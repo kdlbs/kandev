@@ -1,0 +1,158 @@
+---
+id: "01-interrupt"
+specification_version: 1
+title: "Confirm interruption before replacement"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-TASKS-SESSION-TURN-SETTLEMENT-002
+  - REQ-UI-MESSAGE-QUEUE-SEND-NOW-001
+acceptance_criteria:
+  - AC-TASKS-SESSION-TURN-SETTLEMENT-002.12
+  - AC-TASKS-SESSION-TURN-SETTLEMENT-002.13
+  - AC-UI-MESSAGE-QUEUE-SEND-NOW-001.2
+  - AC-UI-MESSAGE-QUEUE-SEND-NOW-001.7
+  - AC-UI-MESSAGE-QUEUE-SEND-NOW-001.10
+system_design:
+  - ../../specs/tasks/system-design/session-turn-settlement.md
+  - ../../specs/ui/system-design/message-queue-send-now.md
+---
+
+# Task 01: Confirm interruption before replacement
+
+## Summary
+
+Reproduce a peer that accepts a cancel notification but continues polling
+without a pending prompt. Prevent false success and prove replacement delivery.
+
+## In scope
+
+Start red with `TestCopilotAsyncCancel`: drive real lifecycle cancellation
+against a peer that issues a new tool ID until stopped. Cover nil and closed
+waiters. Check captured running activity, prompt and attempt ownership before
+retiring only that agent. Reuse bounded status confirmation within the existing
+operation deadline. Invalidate old callbacks and select native resume before
+returning success. Keep cancellation intent distinct from event serialization.
+
+## Out of scope
+
+No live account, new retry loop, tool-ID heuristics, queue reorder, new
+workflow transition or changes to unrelated agents. No new restart storage:
+use existing durable pending rows and recovery rules.
+
+## Acceptance
+
+1. Successful Stop ends polling, leaves one settled turn and preserves the workspace.
+2. One Send Now resumes the conversation and dispatches the selection once.
+3. Failed interruption preserves pending input and cannot affect a successor.
+
+## Scenarios
+
+```json
+{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_dispatch_cancel.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/agent/runtime/lifecycle/session_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_cancel_stop_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async_cancel_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt_cancel.go","apps/backend/internal/agentctl/server/process/manager_stop_test.go","apps/backend/internal/orchestrator/task_operations.go","apps/backend/internal/orchestrator/event_handlers_clarification_pause.go","apps/backend/internal/orchestrator/queue_send_now.go","apps/backend/internal/orchestrator/queue_send_now_copilot_test.go","apps/backend/internal/orchestrator/queue_send_now_restore_drain_test.go"],"scenarios":[
+{"id":"stop","owner":"01-interrupt","ac":["AC-TASKS-SESSION-TURN-SETTLEMENT-002.12"],"setup":"Copilot starts foreground polling outside a prompt; peer ignores cancel","action":"Stop, disconnect one waiter and release exit barrier; replay old output then resume","expected":"No early success, one retirement, no revived turn, workspace survives and a new prompt works. Idle, numbered, dispatch-only and other-provider controls do not retire.","check":"TestCopilotAsyncCancel lifecycle peer exit, execution state and prompt counts","surfaces":[]},
+{"id":"replace","owner":"01-interrupt","ac":["AC-TASKS-SESSION-TURN-SETTLEMENT-002.13","AC-UI-MESSAGE-QUEUE-SEND-NOW-001.2","AC-UI-MESSAGE-QUEUE-SEND-NOW-001.7","AC-UI-MESSAGE-QUEUE-SEND-NOW-001.10"],"setup":"Polling peer and three queued entries","action":"Send middle entry once, hold exit, then confirm exit and replay predecessor events","expected":"No early dispatch, one selected prompt on resumed native session, remaining FIFO intact, no stale settlement or workflow advance","check":"TestSendNowCopilotAsync backend action to peer receipt and persisted queue/turn assertions","surfaces":[]},
+{"id":"unconfirmed","owner":"01-interrupt","ac":["AC-TASKS-SESSION-TURN-SETTLEMENT-002.12","AC-TASKS-SESSION-TURN-SETTLEMENT-002.13","AC-UI-MESSAGE-QUEUE-SEND-NOW-001.10"],"setup":"Agent-only stop denied, exit unknown or captured owner superseded","action":"Attempt Stop and Send Now separately; reload pending rows and retry after recovery","expected":"Explicit error, no successful cancellation or competing dispatch, pending selection survives, successor untouched, one delivery after recovery","check":"TestCopilotAsyncCancel and TestSendNowCopilotAsync failure paths with stop and dispatch counters","surfaces":[]}
+]}
+```
+
+## Verification
+
+Use channel barriers, not real polling delays. The highest risk is a new
+prompt accepted while the old process still runs. Record peer exit before
+first dispatch, persisted turn IDs, queue order and dispatch count. Exercise
+the real cancellation path, not a mock returning successful cancellation.
+Capture red and green results per scenario. No external provider required.
+
+```bash
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v ./internal/agent/runtime/lifecycle ./internal/agentctl/server/process ./internal/orchestrator -run '^Test(CopilotAsyncCancel|SendNowCopilotAsync|CancelAgentEscalationUsesPinnedClient|Manager_CancelAgent_Dispatch|Manager_StopAgentProcessKeepsWorkspaceProcessRunning|SendNowRestoreDrain)')
+git diff --check
+```
+
+## Files likely touched
+
+- `apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go`, `manager_interaction_dispatch_cancel.go`, `leftover_agent.go`, `manager_interaction_cancel_stop_test.go`
+- `apps/backend/internal/orchestrator/queue_send_now_copilot_test.go` (new); check `task_operations.go` and `event_handlers_clarification_pause.go` for propagation.
+
+## Dependencies
+
+None.
+
+## Risks
+
+Never hold a read lease across writer acquisition. Do not treat a disconnected
+stream or an expired wait as proof of process death.
+
+## Parallelism
+
+`sequential`
+
+## Inputs
+
+[Turn settlement](../../specs/tasks/requirements/session-turn-settlement.md),
+[Send Now](../../specs/ui/requirements/message-queue-send-now.md), their
+designs above and the pinned-client cancellation fixture.
+
+## Resume
+
+```json
+{
+  "progress": "Implemented and verified Task 01.",
+  "files": "apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go; apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async_cancel_test.go; apps/backend/internal/orchestrator/queue_send_now_copilot_test.go",
+  "evidence": "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification.txt",
+  "remaining": "Independent review and publication steps.",
+  "next": "Independent Review"
+}
+```
+
+## Results
+
+```json
+[
+  {
+    "id": "stop",
+    "attempt": 1,
+    "revision": "4852921e10c8-dirty",
+    "digest": "c9e5944c070fd733e7315767aa93632df4f95f2647477feec858f692b276eb41",
+    "observed": "TestCopilotAsyncCancel confirmed successful retirement for nil and closed waiters, confirmed stopped status, native readiness and idle/numbered/dispatch-only/other-provider control behavior.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification.txt"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification.txt": "2c164e14eaaa0188632a0d1e969c07d863ceac1e8de614b6b3a320490bc3a473"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "replace",
+    "attempt": 1,
+    "revision": "4852921e10c8-dirty",
+    "digest": "c9e5944c070fd733e7315767aa93632df4f95f2647477feec858f692b276eb41",
+    "observed": "TestSendNowCopilotAsync waited for cancellation before dispatch and delivered the middle queue entry exactly once, preserving the remaining FIFO entries and turning the predecessor turn.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification.txt"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification.txt": "2c164e14eaaa0188632a0d1e969c07d863ceac1e8de614b6b3a320490bc3a473"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "unconfirmed",
+    "attempt": 1,
+    "revision": "4852921e10c8-dirty",
+    "digest": "c9e5944c070fd733e7315767aa93632df4f95f2647477feec858f692b276eb41",
+    "observed": "Stop and Send Now failure cases returned explicit unconfirmed/owner errors, left the queue and successor untouched, and preserved pending input without competing dispatch.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification.txt"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification.txt": "2c164e14eaaa0188632a0d1e969c07d863ceac1e8de614b6b3a320490bc3a473"
+    },
+    "verdict": "pass"
+  }
+]
+```

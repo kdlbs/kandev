@@ -9,6 +9,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/events"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -28,6 +29,9 @@ type cancelPromptSnapshot struct {
 	prompt            promptLifecycleSnapshot
 	dispatchOnly      bool
 	ownershipConflict bool
+	agentStarted      bool
+	startupGeneration uint64
+	startupAttemptID  string
 }
 
 func (m *Manager) captureCancelPromptSnapshot(execution *AgentExecution) cancelPromptSnapshot {
@@ -35,15 +39,27 @@ func (m *Manager) captureCancelPromptSnapshot(execution *AgentExecution) cancelP
 	finished := execution.promptFinished
 	prompt, exists := m.executionStore.promptLifecycleSnapshot(execution.ID)
 	execution.promptFinishedMu.Unlock()
+	startupGeneration := execution.startupAttemptSnapshot()
+	startupAttemptID := execution.currentStartupAttemptID()
+	running := execution.Status == v1.AgentStatusRunning
 
 	if !exists {
 		return cancelPromptSnapshot{
 			finished:          finished,
 			ownershipConflict: execution.dispatchedPromptPending.Load(),
+			agentStarted: execution.AgentID == agents.CopilotACPAgentID &&
+				running && !execution.dispatchedPromptPending.Load(),
+			startupGeneration: startupGeneration,
+			startupAttemptID:  startupAttemptID,
 		}
 	}
 	if prompt.execution != execution {
-		return cancelPromptSnapshot{finished: finished, ownershipConflict: true}
+		return cancelPromptSnapshot{
+			finished:          finished,
+			ownershipConflict: true,
+			startupGeneration: startupGeneration,
+			startupAttemptID:  startupAttemptID,
+		}
 	}
 	pending := execution.dispatchedPromptPending.Load()
 	activePrompt := prompt.generation != 0
@@ -54,6 +70,11 @@ func (m *Manager) captureCancelPromptSnapshot(execution *AgentExecution) cancelP
 		prompt:            prompt,
 		dispatchOnly:      dispatchOnly,
 		ownershipConflict: pending && !activePrompt,
+		agentStarted: execution.AgentID == agents.CopilotACPAgentID &&
+			running && prompt.generation == 0 && !dispatchOnly &&
+			!pending,
+		startupGeneration: startupGeneration,
+		startupAttemptID:  startupAttemptID,
 	}
 }
 

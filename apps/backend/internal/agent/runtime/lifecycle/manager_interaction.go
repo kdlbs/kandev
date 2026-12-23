@@ -166,6 +166,9 @@ func (m *Manager) PromptAgentWithDispatchCallbackAndSubmissionID(
 	if !exists {
 		return nil, fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
+	if err := m.ensureCopilotAsyncInterruptResumed(ctx, execution); err != nil {
+		return nil, err
+	}
 	// A new prompt is an authenticated effect on the retained worker. Refuse it
 	// when the recorded runtime cannot satisfy the selection.
 	if err := m.requireExecutionSelectionCompatibility(ctx, execution); err != nil {
@@ -237,6 +240,9 @@ func (m *Manager) PromptAgentWithAdmissionCallbackAndSubmissionID(
 	if !exists {
 		return nil, fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
+	if err := m.ensureCopilotAsyncInterruptResumed(ctx, execution); err != nil {
+		return nil, err
+	}
 	if err := m.requireExecutionSelectionCompatibility(ctx, execution); err != nil {
 		return nil, err
 	}
@@ -274,6 +280,9 @@ func (m *Manager) SteerAgentWithDispatchCallback(ctx context.Context, executionI
 	execution, exists := m.executionStore.Get(executionID)
 	if !exists {
 		return nil, fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
+	}
+	if err := m.ensureCopilotAsyncInterruptResumed(ctx, execution); err != nil {
+		return nil, err
 	}
 	if err := m.requireExecutionSelectionCompatibility(ctx, execution); err != nil {
 		return nil, err
@@ -386,6 +395,9 @@ func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExec
 
 	if snapshot.ownershipConflict {
 		return ErrPromptActivityNotOwned
+	}
+	if snapshot.agentStarted {
+		return m.retireCopilotAsyncAgentStartedWork(ctx, execution, snapshot, client)
 	}
 	if snapshot.finished == nil && !snapshot.dispatchOnly {
 		// OpenCode can be generating without a Kandev prompt RPC. A lost
@@ -1913,11 +1925,14 @@ func (m *Manager) restartAgentProcess(
 	ctx context.Context,
 	executionID string,
 	runtimeConfigOverride *models.SessionRuntimeConfig,
+	preserveNativeConversation ...bool,
 ) error {
 	execution, exists := m.executionStore.Get(executionID)
 	if !exists {
 		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
+	preserveNative := len(preserveNativeConversation) > 0 && preserveNativeConversation[0]
+	nativeSessionID := execution.ACPSessionID()
 
 	releaseAdmission, err := m.executionPolicy.Admit(executionPolicyType(execution))
 	if err != nil {
@@ -1977,11 +1992,18 @@ func (m *Manager) restartAgentProcess(
 	client.CloseWorkspaceStream()
 	releaseClient()
 
-	// 2. Stop the agent subprocess via agentctl (keeps agentctl server alive)
-	m.stopAgentProcessForRestart(ctx, execution)
+	// 2. Stop the agent subprocess for a fresh restart. Native-interrupt
+	// recovery already stopped it and only reopens the same provider process.
+	if !preserveNative {
+		m.stopAgentProcessForRestart(ctx, execution)
+	}
 
 	// 3. Reset execution state after the replacement command has been validated.
-	m.resetAgentRestartState(executionID, preparation)
+	if preserveNative {
+		m.resetAgentRestartStatePreservingNative(executionID, preparation)
+	} else {
+		m.resetAgentRestartState(executionID, preparation)
+	}
 
 	// 4. Wait for agentctl to be ready (it should still be running)
 	client, releaseClient = execution.AcquireAgentCtlClient()
@@ -2020,7 +2042,19 @@ func (m *Manager) restartAgentProcess(
 			zap.Error(err))
 	}
 
-	if err := m.initializeACPSessionForRestart(operation.context(ctx), execution, preparation.agentConfig, operation.servers); err != nil {
+	if preserveNative {
+		if nativeSessionID == "" || !execution.isSessionInitialized() {
+			return fmt.Errorf("cannot resume interrupted Copilot conversation without native session identity")
+		}
+		if err := m.resumeACPSessionAfterCopilotInterrupt(
+			operation.context(ctx), execution, preparation.agentConfig, operation.servers, nativeSessionID,
+		); err != nil {
+			m.updateExecutionError(executionID, "failed to resume interrupted Copilot conversation: "+err.Error())
+			return fmt.Errorf("failed to resume interrupted Copilot conversation: %w", err)
+		}
+	} else if err := m.initializeACPSessionForRestart(
+		operation.context(ctx), execution, preparation.agentConfig, operation.servers,
+	); err != nil {
 		m.updateExecutionError(executionID, "failed to initialize ACP session after restart: "+err.Error())
 		return fmt.Errorf("failed to initialize ACP session after restart: %w", err)
 	}
@@ -2040,12 +2074,18 @@ func (m *Manager) restartAgentProcess(
 	m.eventPublisher.PublishAgentEvent(ctx, events.AgentBootReady, execution)
 	m.requestBackgroundSessionMCPReconfiguration(context.WithoutCancel(ctx), execution.SessionID)
 
-	m.logger.Info("agent process restarted with fresh context",
-		zap.String("execution_id", executionID),
-		zap.String("session_id", execution.SessionID),
-		zap.String("new_acp_session_id", execution.ACPSessionID()))
-
-	m.eventPublisher.PublishAgentEvent(ctx, events.AgentContextReset, execution)
+	if preserveNative {
+		m.logger.Info("Copilot agent process resumed interrupted native conversation",
+			zap.String("execution_id", executionID),
+			zap.String("session_id", execution.SessionID),
+			zap.String("native_session_id", execution.ACPSessionID()))
+	} else {
+		m.logger.Info("agent process restarted with fresh context",
+			zap.String("execution_id", executionID),
+			zap.String("session_id", execution.SessionID),
+			zap.String("new_acp_session_id", execution.ACPSessionID()))
+		m.eventPublisher.PublishAgentEvent(ctx, events.AgentContextReset, execution)
+	}
 	return nil
 }
 
@@ -2169,6 +2209,40 @@ func (m *Manager) resetAgentRestartState(executionID string, preparation agentRe
 		default:
 		}
 		exec.dispatchedPromptPending.Store(false)
+	})
+}
+
+func (m *Manager) resetAgentRestartStatePreservingNative(
+	executionID string,
+	preparation agentRestartPreparation,
+) {
+	commands := preparation.commands
+	_ = m.executionStore.WithLock(executionID, func(exec *AgentExecution) {
+		exec.Status = v1.AgentStatusStarting
+		exec.ErrorMessage = ""
+		exec.needsResumeContext = false
+		exec.resumeContextInjected = false
+		exec.SetModelState(nil)
+		exec.AgentCommand = commands.initial
+		exec.ContinueCommand = commands.continue_
+		exec.AgentArgs = commands.args
+		exec.ContinueArgs = commands.continueArgs
+		exec.LaunchWrapper = commands.wrapper
+		exec.OpenCodeRuntime = commands.openCodeRuntime
+		if preparation.copilotPluginArgsPrepared {
+			exec.setRuntimeEnvironment(preparation.runtimeEnvironment)
+		}
+		m.resetStreamingStateWithHistory(exec)
+		select {
+		case <-exec.promptDoneCh:
+		default:
+		}
+		exec.promptGeneration = 0
+		exec.promptCompletionGeneration = 0
+		exec.dispatchedPromptGeneration = 0
+		exec.dispatchedPromptPending.Store(false)
+		exec.promptTurnID = ""
+		exec.promptTurnIDs = nil
 	})
 }
 
