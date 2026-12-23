@@ -6,7 +6,9 @@ import (
 	"strconv"
 	"strings"
 
+	acp "github.com/coder/acp-go-sdk"
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
+	legacy "github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
@@ -331,7 +333,8 @@ func (a *Adapter) settleUnsolicitedNotification(
 	}
 	if reason == wire.StopReasonError {
 		event.Type = streams.EventTypeError
-		event.Error = "ACP v2 agent reported a foreground error"
+		event.ProviderError = a.stateProviderErrorLocked(update)
+		event.Error = streams.ACPForegroundFailureMessage
 	}
 	batch.add(event)
 }
@@ -519,13 +522,36 @@ func entityID[T ~string](session wire.SessionID, id T) string {
 	return strconv.Quote(string(session)) + ":" + string(id)
 }
 
+func (a *Adapter) stateProviderErrorLocked(update *wire.StateUpdate) *streams.ProviderError {
+	if update.Error == nil {
+		return nil
+	}
+	var data any
+	if len(update.Error.Data) > 0 && json.Unmarshal(update.Error.Data, &data) != nil {
+		data = nil
+	}
+	providerID, modelID := a.providerErrorContextLocked()
+	diagnostic := legacy.ProviderErrorFromError(&acp.RequestError{
+		Code: update.Error.Code, Message: update.Error.Message, Data: data,
+	}, providerID, modelID)
+	if !diagnostic.Valid() {
+		return nil
+	}
+	return diagnostic
+}
+
 func (a *Adapter) observeForeground(update *wire.StateUpdate, batch *eventBatch) {
 	turn := a.turn
 	if turn == nil {
 		return
 	}
 	reason, _ := update.StopReason.Get()
+	wasTerminal := turn.terminal
 	turn.observeState(string(update.State), string(reason))
+	// The first terminal state owns the diagnostic even if acknowledgement arrives later.
+	if !wasTerminal && turn.terminal && reason == wire.StopReasonError {
+		turn.providerError = a.stateProviderErrorLocked(update)
+	}
 	if turn.active {
 		a.signalTurnStarted(turn)
 	}

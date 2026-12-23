@@ -199,7 +199,11 @@ func TestWireUnsolicitedNotificationReconnectErrorSettlesFailureOnce(t *testing.
 	fixture.event(streams.EventTypeSessionModels)
 	require.Equal(t, "replayed failure", fixture.event(streams.EventTypeMessageChunk).Text)
 	failure := fixture.event(streams.EventTypeError)
-	require.Contains(t, failure.Error, "ACP v2 agent reported a foreground error")
+	require.Equal(t, streams.ACPForegroundFailureMessage, failure.Error)
+	require.NotNil(t, failure.ProviderError)
+	require.Equal(t, "failure fixture", failure.ProviderError.Message)
+	require.Equal(t, 10, failure.ProviderError.RPCCode)
+	require.Equal(t, true, failure.Data[streams.AgentEventDataSynthetic])
 	require.Equal(t, "error", failure.Data["stop_reason"])
 	require.Zero(t, failure.PromptGeneration)
 
@@ -253,7 +257,11 @@ func TestWireUnsolicitedNotificationErrorSettlesFailureOnce(t *testing.T) {
 
 	fixture.state("idle", "error")
 	failure := fixture.event(streams.EventTypeError)
-	require.Contains(t, failure.Error, "ACP v2 agent reported a foreground error")
+	require.Equal(t, streams.ACPForegroundFailureMessage, failure.Error)
+	require.NotNil(t, failure.ProviderError)
+	require.Equal(t, "failure fixture", failure.ProviderError.Message)
+	require.Equal(t, 10, failure.ProviderError.RPCCode)
+	require.Equal(t, true, failure.Data[streams.AgentEventDataSynthetic])
 	require.Equal(t, "error", failure.Data["stop_reason"])
 	require.Zero(t, failure.PromptGeneration)
 
@@ -297,7 +305,7 @@ func TestWireUnsolicitedNotificationErrorCannotCloseSuccessor(t *testing.T) {
 	fixture.state("idle", "error")
 	failure := fixture.event(streams.EventTypeError)
 	require.EqualValues(t, 27, failure.PromptGeneration)
-	require.ErrorContains(t, fixture.wait(done), "reported a foreground error")
+	require.EqualError(t, fixture.wait(done), streams.ACPForegroundFailureMessage)
 
 	fixture.state("idle", "end_turn")
 	requireNoAdapterEvent(t, fixture, 120*time.Millisecond)

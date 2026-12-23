@@ -675,6 +675,17 @@ func retainedTurnFailureData() watcher.AgentEventData {
 	}
 }
 
+// @covers AC-PLATFORM-TURN-CONTINUITY-005.13
+func TestRetainedACPForegroundFailureKeepsCodexWarningPairingText(t *testing.T) {
+	data := retainedTurnFailureData()
+	data.ErrorMessage = streams.ACPForegroundFailureMessage
+	data.ProviderError.Message = "provider policy failure"
+	data.ProviderError.Source = streams.ProviderErrorSourceACPPrompt
+	data.ProviderError.OccurredAt = time.Now()
+
+	require.Equal(t, streams.ACPForegroundFailureMessage, retainedTurnFailureMessage(data))
+}
+
 // testTurnErrorRecorder applies the real metadata ordering rules so tests can
 // assert that a delayed older settlement cannot replace newer attention.
 type testTurnErrorRecorder struct {

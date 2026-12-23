@@ -32,6 +32,7 @@ type promptTurn struct {
 	contextTurnToken     uint64
 	configurationCommand *configurationCommandTracker
 	configurationResult  *streams.ConfigurationCommandResult
+	providerError        *streams.ProviderError
 }
 
 type admittedPrompt struct {
@@ -252,6 +253,10 @@ func (a *Adapter) rejectPrompt(turn *promptTurn, err error) error {
 func (a *Adapter) ProviderErrorContext() (string, string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	return a.providerErrorContextLocked()
+}
+
+func (a *Adapter) providerErrorContextLocked() (string, string) {
 	if a.cfg == nil {
 		return "", ""
 	}
@@ -274,7 +279,7 @@ func (a *Adapter) loseAcceptedTurn(turn *promptTurn, message string) error {
 	a.project(func(batch *eventBatch) {
 		if a.turn == turn {
 			a.blocked = true
-			finishTurn(turn, string(wire.StopReasonError), message, false, batch)
+			finishTurn(turn, string(wire.StopReasonError), message, nil, false, batch)
 		}
 	})
 	return turn.result
@@ -283,7 +288,7 @@ func (a *Adapter) loseAcceptedTurn(turn *promptTurn, message string) error {
 func (a *Adapter) settleTurn(turn *promptTurn, batch *eventBatch) {
 	if turn.userMessage != "" && turn.messageID != "" && turn.userMessage != turn.messageID {
 		a.blocked = true
-		finishTurn(turn, string(wire.StopReasonError), "ACP v2 acknowledged a different user message", false, batch)
+		finishTurn(turn, string(wire.StopReasonError), "ACP v2 acknowledged a different user message", nil, false, batch)
 		return
 	}
 	if !turn.settled() {
@@ -291,19 +296,19 @@ func (a *Adapter) settleTurn(turn *promptTurn, batch *eventBatch) {
 	}
 	switch wire.StopReason(turn.stopReason) {
 	case wire.StopReasonError:
-		finishTurn(turn, turn.stopReason, "ACP v2 agent reported a foreground error", true, batch)
+		finishTurn(turn, turn.stopReason, streams.ACPForegroundFailureMessage, turn.providerError, true, batch)
 	case wire.StopReasonEndTurn:
 		turn.configurationResult = a.configurationCommandResult(turn, turn.session)
-		finishTurn(turn, turn.stopReason, "", false, batch)
+		finishTurn(turn, turn.stopReason, "", nil, false, batch)
 	case wire.StopReasonCancelled, wire.StopReasonRefusal, wire.StopReasonMaxTokens, wire.StopReasonMaxTurnRequests:
-		finishTurn(turn, turn.stopReason, "", false, batch)
+		finishTurn(turn, turn.stopReason, "", nil, false, batch)
 	default:
-		finishTurn(turn, "unknown", "ACP v2 foreground stopped with an unknown outcome", true, batch)
+		finishTurn(turn, "unknown", "ACP v2 foreground stopped with an unknown outcome", nil, true, batch)
 	}
 }
 
 // finishTurn ends callbacks while keeping the turn reserved until its terminal event is enqueued.
-func finishTurn(turn *promptTurn, reason, message string, retain bool, batch *eventBatch) {
+func finishTurn(turn *promptTurn, reason, message string, providerError *streams.ProviderError, retain bool, batch *eventBatch) {
 	event := streams.AgentEvent{
 		Type: streams.EventTypeComplete, SessionID: string(turn.session), OperationID: turn.messageID,
 		PromptGeneration: turn.generation, DeliverySubmissionID: turn.submissionID,
@@ -312,7 +317,7 @@ func finishTurn(turn *promptTurn, reason, message string, retain bool, batch *ev
 		ReplyDisposition:           replyDispositionForStopReason(reason),
 	}
 	if message != "" {
-		event.Type, event.Error = streams.EventTypeError, message
+		event.Type, event.Error, event.ProviderError = streams.EventTypeError, message, providerError
 		if retain {
 			event.PromptFailureDisposition = streams.PromptFailureDispositionRetainRuntime
 		}
