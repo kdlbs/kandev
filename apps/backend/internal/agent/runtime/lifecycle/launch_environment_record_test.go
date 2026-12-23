@@ -294,13 +294,14 @@ func TestLaunchEnvironmentRecordBindsProvisioningIdentity(t *testing.T) {
 	}
 }
 
-func TestWarmResumeDoesNotCaptureNewLaunchBaseline(t *testing.T) {
+func TestWarmResumeOnReusedRuntimeDoesNotCaptureNewLaunchBaseline(t *testing.T) {
 	for _, tc := range []struct {
 		name string
 		req  *LaunchRequest
 	}{
-		{name: "previous execution", req: &LaunchRequest{PreviousExecutionID: "execution-old"}},
-		{name: "native session", req: &LaunchRequest{ACPSessionID: "native-session"}},
+		{name: "previous execution", req: &LaunchRequest{PreviousExecutionID: "execution-old", ExecutorType: "local_docker"}},
+		{name: "native session", req: &LaunchRequest{ACPSessionID: "native-session", ExecutorType: "local_docker"}},
+		{name: "recovery", req: &LaunchRequest{RecoveryAction: "continue_from_history", ExecutorType: "worktree"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := newTestManager(t)
@@ -780,10 +781,8 @@ func (f *slotTestFixture) launchWarmResume(executionID string) map[string]string
 	ctx := f.contextFor("launcher")
 	env, err := f.manager.resolveStrictEnvironment(ctx, executionID, req, &testAgent{id: "test-agent", enabled: true}, f.agent)
 	require.NoError(f.t, err)
-	require.Nil(f.t, req.launchEnvironmentRecord)
 	execution := f.resumedExecution(executionID, true)
-	f.manager.persistLaunchEnvironmentRecord(ctx, execution, req.launchEnvironmentRecord)
-	f.manager.persistResumedLaunchEnvironmentRecord(ctx, execution, previousExecutionID)
+	f.manager.persistStartedLaunchEnvironmentRecord(ctx, execution, req.launchEnvironmentRecord, previousExecutionID)
 	return env
 }
 

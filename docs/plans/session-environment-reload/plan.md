@@ -6,8 +6,10 @@ requirements:
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-002
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-003
   - REQ-EXECUTORS-SESSION-ENV-RELOAD-004
+  - REQ-WORKSPACES-TASK-ENV-MANAGER-010
 system_design:
   - ../../specs/executors/system-design/session-environment-reload.md
+  - ../../specs/workspaces/system-design/task-environment-focus.md
 legacy_specs: []
 ---
 
@@ -220,6 +222,7 @@ it brings back UI-01 or UI-04 on every device.
 - [x] [Task 03: Offer reload from the freshness warning](task-03-web-action.md)
 - [x] [Task 04: Reset from the warning without stranding the session](task-04-reset-session.md)
 - [x] [Task 05: Explain the warning and let the user keep old values](task-05-keep-old-values.md)
+- [x] [Task 06: Record the values a resumed agent receives](task-06-resume-baseline.md)
 
 ## Verification results
 
@@ -240,6 +243,12 @@ Pending.
   values for the rest of the session. They approved one reason line on every warning, shorter fix
   lines, and **Keep old values**, stored on the server so every device agrees, collapsing to a chat
   toolbar icon. Telling the agent about the choice is a follow-up issue filed with the PR (task 05).
+- **2026-12-23, Record the values a resumed agent receives (user, after Test).** The warm-resume
+  journey failed after the web began following the live execution. A probe showed the resumed
+  Worktree agent already had the rotated value: resumes never captured a record, so the panel was
+  unknown and later changes went unnoticed, while the earlier passing test showed a stale warning.
+  The user chose to fix it here: Local and Worktree resumes record the delivered values, a
+  reattached process carries the previous record, and other runtimes stay unverified (task 06).
 
 ## Risks
 

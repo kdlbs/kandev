@@ -49,8 +49,11 @@ Verified on `main` at `1e7ccc199f`.
   environment IDs, and the launch's `ProviderPolicy` (`launchProviderPolicy`). Launch persists it
   through `persistLaunchEnvironmentRecord` only for the execution that wins registration.
   `PutSessionLaunchEnvironment` writes only while `executors_running` still names that execution.
-- `shouldCaptureLaunchEnvironmentRecord` skips resume, recovery, and candidate launches, so a warm
-  resume never refreshes the record.
+- `shouldCaptureLaunchEnvironmentRecord` skips recovery and candidate launches. It captures a
+  resume only on Local and Worktree, where a new agent process receives the resolved values;
+  other runtimes can resume inside a retained container and capture nothing.
+  `persistStartedLaunchEnvironmentRecord` carries the previous record when the resume reattached
+  the retained process, and otherwise stores the new capture.
 - `Manager.TaskEnvironmentPending` (`lifecycle/environment_conflicts.go`) compares the record with
   current definitions after `runtimeenv.SelectSources` applies the same provider policy. A
   different provider policy, a missing record, or a different execution yields `recorded=false`.
@@ -221,8 +224,8 @@ Both surfaces read `environmentFreshnessBySession[sessionId]`, including `reload
   scoped to the task environment and execution it was saved under, so it does not survive a restart.
   A successful environment reset, from the warning or the executor popover, reruns the active
   session's freshness query.
-  A resumed execution has no launch record, so after **Restart agent** the panel reports the
-  environment as unknown until the next fresh launch or reload.
+  On Local and Worktree, **Restart agent** and a resume record the values the new process received,
+  so the warning clears and a later change raises it again.
 
 - **Progress and result.** While the latest event is `running` or the request is in flight, both
   actions show a spinner, read "Reloading environment", and are disabled. Both actions are

@@ -274,6 +274,79 @@ Task 04.
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/desktop-kept-icon.png": "bca1145ddbae75e166cbf5ee484c2961c5b1195368153d641e2cd824c2238343",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/phone-kept-icon.png": "a690497715f6d82f1bdf424d131151a92c7dd3307bf7f9b854886936882cbc98"
     }
+  },
+  {
+    "id": "keep-old-values-backend",
+    "attempt": 2,
+    "resolution": "Inputs changed when Task 06 updated the shared design and lifecycle package; reran the same checks on the current tree.",
+    "revision": "ddaf16b7c9+worktree",
+    "observed": "go test -tags fts5 passed 369 tests across environment, lifecycle, sqlite, service, and handlers, including revision stability, kept matching, keep authorization, and the kept choice surviving a carried record.",
+    "digest": "c069d183420ed1f2684e9d2b7fc9c1ba8372b857d749778e4af87ea0626de450",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/go-test.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/go-test.log": "7fcedcb59f6b527e966d931375eac124e5e3b5b514bdc6b3b30ff230a4dd02ca"
+    }
+  },
+  {
+    "id": "keep-old-values-web-units",
+    "attempt": 2,
+    "resolution": "Inputs changed when Task 06 updated the shared design and lifecycle package; reran the same checks on the current tree.",
+    "revision": "ddaf16b7c9+worktree",
+    "observed": "vitest passed 271 files and 3010 tests: reason line first, Keep old values with a revision, kept view hidden behind the toolbar icon, icon restores.",
+    "digest": "c069d183420ed1f2684e9d2b7fc9c1ba8372b857d749778e4af87ea0626de450",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/vitest.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/vitest.log": "389da1165e59b5a223975150952da1206c8ba9db655cf3d2d03ad6381a494d6e"
+    }
+  },
+  {
+    "id": "keep-old-values-journey",
+    "attempt": 2,
+    "resolution": "Inputs changed when Task 06 updated the shared design and lifecycle package; reran the same checks on the current tree.",
+    "revision": "ddaf16b7c9+worktree",
+    "observed": "chromium and mobile-chrome passed the keep-old-values specs on the current tree: Keep collapses the warning to the toolbar icon, the icon survives a page reload and brings the warning back; the phone icon is at least 44x44.",
+    "digest": "c069d183420ed1f2684e9d2b7fc9c1ba8372b857d749778e4af87ea0626de450",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/e2e-chromium.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/e2e-mobile.log"
+    ],
+    "review": {
+      "desktop/warning-reason": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/desktop-warning-reason.png",
+        "simplicity": "Reason, consequence, and one extra link.",
+        "visual": "Reason reads first; Keep wraps under the actions.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/kept-icon": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/desktop-kept-icon.png",
+        "simplicity": "One icon in the existing toolbar.",
+        "visual": "Amber icon sits with the toolbar controls.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/kept-icon": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/phone-kept-icon.png",
+        "simplicity": "Same icon in the phone toolbar.",
+        "visual": "Touch sized next to Done, no overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/e2e-chromium.log": "aa3ae8369c615f5cb011ed4743e869a146f161c7bc8f87db5fd1f223af7f0916",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/e2e-mobile.log": "947dd1b0154bb9b174a1fdd3799744ca7ec6957e189cb52f3fa0236f68d67687",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/desktop-warning-reason.png": "509774c0834069e199727b03c40ababee574d7502079d138c74a776e4a5c3674",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/desktop-kept-icon.png": "b2d2e60758656749947061f2ed756e161610753ba598eb03d13de28cc499afb2",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-05/phone-kept-icon.png": "a690497715f6d82f1bdf424d131151a92c7dd3307bf7f9b854886936882cbc98"
+    }
   }
 ]
 ```

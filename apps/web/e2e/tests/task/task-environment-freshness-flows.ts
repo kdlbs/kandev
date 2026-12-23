@@ -1,10 +1,11 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, type Locator, type Page } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { dwell, waitForHttp } from "../../helpers/causal-waits";
-import { openTaskSession, waitForSessionDone } from "../../helpers/session";
+import { openTaskSession, waitForAgentMessage, waitForSessionDone } from "../../helpers/session";
 import { routeGatewayNotifications } from "../../helpers/ws-capture";
 import {
   captureEnvironmentSurface,
@@ -28,6 +29,7 @@ import {
   seedFreshnessTask,
   type FreshnessFixture,
   type PendingEnvironmentResponse,
+  SECRET_AFTER_RESUME,
 } from "./task-environment-freshness-journeys";
 
 async function openEnvironmentPanel(page: Page, mobile: boolean): Promise<Locator> {
@@ -266,7 +268,31 @@ async function warmResumeWithoutReprovisioning(
   expect(after?.id).toBe(before?.id);
 }
 
-/** AC-010.2: a generic chat warning links to key details and survives warm resume. */
+/** The resumed agent reports a digest of its value without rendering it. */
+async function expectAgentHasValue(
+  apiClient: ApiClient,
+  fixture: FreshnessFixture,
+  value: string,
+): Promise<void> {
+  requireCompleteFreshnessFixture(fixture);
+  const digest = createHash("sha256").update(value).digest("hex").slice(0, 12);
+  await apiClient.addUserMessage(
+    fixture.taskId,
+    fixture.sessionId,
+    `/e2e:env-probe ${FRESHNESS_KEYS.rotated}`,
+  );
+  await waitForAgentMessage(
+    apiClient,
+    fixture.sessionId,
+    `${FRESHNESS_KEYS.rotated} sha256:${digest}`,
+  );
+  await waitForSessionDone(apiClient, fixture.taskId, fixture.sessionId, "freshness probe");
+}
+
+/**
+ * AC-010.2: a generic chat warning links to key details. A resume that gives
+ * the agent the current values clears it, and a later change brings it back.
+ */
 export async function runFreshnessWarningJourney(
   page: Page,
   apiClient: ApiClient,
@@ -309,11 +335,15 @@ export async function runFreshnessWarningJourney(
     );
 
     await warmResumeWithoutReprovisioning(apiClient, fixture);
+    await expect(warning).toHaveCount(0);
+    await expectAgentHasValue(apiClient, fixture, "E2E_SECRET_ROTATED_AFTER_SENTINEL");
+
+    await editSecretInSettings(settingsPage, secret.name, SECRET_AFTER_RESUME);
     const resumedWarning = page.getByTestId("env-chat-warning");
     await expect(resumedWarning).toBeVisible();
     await expect(resumedWarning).not.toContainText(FRESHNESS_KEYS.rotated);
     await expect(resumedWarning).not.toContainText(secret.value);
-    await expect(resumedWarning).not.toContainText("E2E_SECRET_ROTATED_AFTER_SENTINEL");
+    await expect(resumedWarning).not.toContainText(SECRET_AFTER_RESUME);
     const openWarning = page.getByTestId("env-chat-warning-open");
     const actionsBeforeOpen = traffic.actions.length;
     if (mobile) await openWarning.tap();
@@ -344,7 +374,7 @@ export async function runFreshnessWarningJourney(
       await captureEnvironmentSurface(
         page,
         "phone/details",
-        "Opening the phone chat warning shows the affected key in Environment after warm resume; no reset or launch action came from the warning.",
+        "After a resume delivered the current values, a later rotation shows the warning again and its key in Environment; no reset or launch action came from the warning.",
         { suffix: retrySuffix(retry) },
       );
     }

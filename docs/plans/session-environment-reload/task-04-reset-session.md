@@ -355,6 +355,79 @@ Task 03.
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/desktop-reset-session.png": "4f08a3dc8e788e33907fd504fb70b0e0ae54f848b54cb2c083b635a89400235c",
       "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/phone-reset-session.png": "fc5aebefed9c36fe0b9242e4495ee1c2242053d4f14bc867266cff302a8ff1a4"
     }
+  },
+  {
+    "id": "reset-session-backend",
+    "attempt": 3,
+    "resolution": "Inputs changed when Task 06 updated the shared design and lifecycle package; reran the same checks on the current tree.",
+    "revision": "ddaf16b7c9+worktree",
+    "observed": "go test -tags fts5 passed 48 tests across internal/task/service, internal/task/handlers, internal/agent/handlers, and internal/orchestrator: reset stops an owned idle agent before teardown, a failed push resets nothing, a removed environment reports environment_removed and blocks auto resume.",
+    "digest": "c0518b4a0bf5fee028d1b80527a8280da7184d785fca63277905e77a9cf99d81",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/go-test.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/go-test.log": "208ed678779aa6ea1d14cac1d1820400241b9420799bdb60ed9d8933131b8907"
+    }
+  },
+  {
+    "id": "reset-session-web-units",
+    "attempt": 3,
+    "resolution": "Inputs changed when Task 06 updated the shared design and lifecycle package; reran the same checks on the current tree.",
+    "revision": "ddaf16b7c9+worktree",
+    "observed": "vitest passed 271 files and 3010 tests, including the reset summary, confirmation, removed-environment notice, and push-failed toast.",
+    "digest": "c0518b4a0bf5fee028d1b80527a8280da7184d785fca63277905e77a9cf99d81",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/vitest.log"
+    ],
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/vitest.log": "389da1165e59b5a223975150952da1206c8ba9db655cf3d2d03ad6381a494d6e"
+    }
+  },
+  {
+    "id": "reset-session-journey",
+    "attempt": 3,
+    "resolution": "Inputs changed when Task 06 updated the shared design and lifecycle package; reran the same checks on the current tree.",
+    "revision": "ddaf16b7c9+worktree",
+    "observed": "chromium passed task-environment-reset-session.spec.ts and mobile-chrome passed mobile-task-environment-reload.spec.ts on the current tree: the confirmation names the uncommitted file, the removed notice replaces the composer, and the phone action is touch sized.",
+    "digest": "c0518b4a0bf5fee028d1b80527a8280da7184d785fca63277905e77a9cf99d81",
+    "verdict": "pass",
+    "evidence": [
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/e2e-chromium.log",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/e2e-mobile.log"
+    ],
+    "review": {
+      "desktop/reset-dialog": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/desktop-reset-dialog.png",
+        "simplicity": "Unchanged confirmation with the file count.",
+        "visual": "Unchanged layout; fits without scrolling.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/reset-session": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/desktop-reset-session.png",
+        "simplicity": "One notice with one action.",
+        "visual": "Notice sits where the composer was.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/reset-session": {
+        "capture": "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/phone-reset-session.png",
+        "simplicity": "Same notice, stacked.",
+        "visual": "Touch-sized action, no overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/e2e-chromium.log": "4903d8cdd6e50f69885bf2c84f8db729f0ac66d905837f5380d7759959254823",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/e2e-mobile.log": "9ac3b3cbac0bddea3867ba3a3d16ef532b81afc441f05b1cfe7beeca473a8acc",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/desktop-reset-dialog.png": "433dd35c726a5ac615f7d7506980852ffa770dfd893905712568d96287b2b987",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/desktop-reset-session.png": "e58021f61bb1facc035e024a84720e26ccae6402ffebe8f7aeadf6a6bf6b209c",
+      "/home/user/.cache/kdev-control/runs/session-environment-reload/task-04/phone-reset-session.png": "fc5aebefed9c36fe0b9242e4495ee1c2242053d4f14bc867266cff302a8ff1a4"
+    }
   }
 ]
 ```

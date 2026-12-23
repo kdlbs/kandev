@@ -145,9 +145,32 @@ func (m *Manager) newLaunchEnvironmentRecord(
 }
 
 func shouldCaptureLaunchEnvironmentRecord(req *LaunchRequest) bool {
-	return req != nil && req.SessionID != "" && req.TaskEnvironmentID != "" &&
-		req.ACPSessionID == "" && req.PreviousExecutionID == "" && req.CandidateExecutionID == "" &&
-		req.RecoveryAction == "" && (!req.IsPassthrough || !req.ResumePassthrough)
+	if req == nil || req.SessionID == "" || req.TaskEnvironmentID == "" || req.CandidateExecutionID != "" ||
+		req.RecoveryAction != "" || (req.IsPassthrough && req.ResumePassthrough) {
+		return false
+	}
+	// A Local or Worktree resume gives a new agent process this launch's
+	// environment. Other runtimes can resume inside a retained container that
+	// keeps its original environment.
+	resumed := req.ACPSessionID != "" || req.PreviousExecutionID != ""
+	return !resumed || environmentReloadSupportsExecutor(req.ExecutorType)
+}
+
+// persistStartedLaunchEnvironmentRecord stores the record for the process the
+// launch registered. A reattached process keeps the environment it started
+// with, so it carries the previous record; a new process stores what this
+// launch delivered.
+func (m *Manager) persistStartedLaunchEnvironmentRecord(
+	ctx context.Context,
+	execution *AgentExecution,
+	record *runtimeenv.LaunchRecord,
+	previousExecutionID string,
+) {
+	if previousExecutionID != "" && execution.startupDispositionSnapshot() == AgentStartupReattachedExisting {
+		m.persistResumedLaunchEnvironmentRecord(ctx, execution, previousExecutionID)
+		return
+	}
+	m.persistLaunchEnvironmentRecord(ctx, execution, record)
 }
 
 // secretValueRevisions reads the value revision of every referenced secret
