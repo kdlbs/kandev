@@ -919,10 +919,10 @@ Kandev supports Sprites 1 and Sprites 2. It reads the version from each sandbox 
 
 ### Configure
 
-1. Save the provider token as a Kandev secret.
-2. Choose **Settings > Executors > Sprites.dev**.
-3. Select that secret for the required `SPRITES_API_TOKEN` profile environment variable.
-4. Review remote credential methods, Git identity, prepare/cleanup scripts, and network policy.
+1. Open **Settings > Executors** and choose **Sprites.dev** under **Create New Profile**. You can also choose **Add** on the Sprites.dev executor page.
+2. Name the profile. Under **API Key > Secret**, select a personal global secret or choose **Create new secret** to save your Sprites token. Kandev uses that secret for `SPRITES_API_TOKEN`.
+3. Choose **Test Connection** to check that Kandev can list Sprites with the token.
+4. Review remote credentials, Git identity, scripts, and network policy, then choose **Save changes**.
 
 Sprites profiles do not copy the host-active `gh` CLI token. In **Kandev managed** mode, Kandev may copy explicitly selected agent credential files, resolve selected Kandev secrets into agent environment variables, or run an agent auth setup script. **Use remote host credentials** leaves provider authentication to the Sprite instead. See [Remote Credentials](#remote-credentials). A profile-selected GitHub token is an unmanaged override. With **Managed workspace credentials**, an attached GitHub repository uses the workspace credential broker. With **Inherit executor Git credentials**, configure Git credentials for the Sprite because Kandev injects no broker helper. Set `githubCredentialBroker.publicBaseUrl` (or `KANDEV_GITHUB_CREDENTIAL_BROKER_PUBLIC_BASE_URL`) to an HTTPS Kandev URL reachable from remote executors. Managed launches receive automatic lease recovery by default. The signer uses the installation's `data/master.key`; the sensitive `githubCredentialBroker.reissueSigningKey` setting remains an optional override, and `githubCredentialBroker.disableReissue` suspends capability issuance and exchange. Preserve the matching `master.key` with the database to keep encrypted secrets and outstanding default capabilities usable. A 30-day execution capability is a bearer, so treat the remote sandbox as trusted. The broker uses `/api/v1/git/credentials/resolve` and `/api/v1/git/credentials/reissue`; the older GitHub paths remain compatibility aliases. These settings are independent of GitHub App registration. A credential file transfer error can stop launch. Check setup warnings if the agent later fails to authenticate. Use a scoped provider token and least-privilege repository credentials.
 
