@@ -43,12 +43,14 @@ system owns OMP job identity and state. The
   its job shall change only the workload. They shall not change the card or
   count as foreground activity. The call's own result is not a job update.
 - **AC-AGENTS-BACKGROUND-WORK-012.4:** When OMP reports a final job state, the
-  workload shall settle once as completed, failed, or interrupted, with the
-  result text OMP supplied. Its finish time shall be when that state was
-  received. This includes a state received before the launch result, during a
-  later prompt, or while any prompt is being cancelled. A failed or closed tool card shall not settle the job. Later
-  reports shall not change a settled workload. Reports on a reused call ID shall
-  not settle the earlier job.
+  workload shall settle once as completed, failed, or interrupted. A shell
+  workload shall keep the result text OMP supplied. A subagent workload has no
+  result text, and the agent may summarize task results in its reply. The finish
+  time shall be when the final state was received. This includes a state received
+  before the launch result, during a later prompt, or while any prompt is being
+  cancelled. A failed or closed tool card shall not settle the job. Later reports
+  shall not change a settled workload. Reports on a reused call ID shall not
+  settle the earlier job.
 - **AC-AGENTS-BACKGROUND-WORK-012.5:** When a job is still running and no prompt has
   been open for 10 seconds, the workload shall become unknown. A cancelled
   prompt alone shall not end a job. Later live evidence from the same process

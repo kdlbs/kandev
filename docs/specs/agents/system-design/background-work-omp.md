@@ -118,8 +118,9 @@ retirement, since the fence can drop its earlier report.
 
 Bash uses the full input command, with its first line as the title. Eval uses
 the cell title, or the language and first code line. Task uses the OMP title,
-or the agent name that all children share. Task results stay with the agent
-reply because OMP supplies only a status line on the call.
+or the agent name that all children share. A task workload has no result text,
+because OMP supplies only a status line on the call. The agent may summarize the
+results in its reply.
 
 Shell output is a snapshot of the final text. The adapter keeps the last 64 KiB.
 It marks truncation for its own limit, `details.meta.truncation`, and

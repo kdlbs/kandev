@@ -118,7 +118,7 @@ Oh My Pi keeps its turn open while a background job runs, then continues in the 
 - An `eval` job shows its cell title, or its language and first line of code when it has no title.
 - A `task` call shows one subagent entry, even when it starts several agents.
 
-A finished job moves to **History** as completed, failed, or interrupted. `bash` and `eval` jobs then show the output that Oh My Pi reported, and long output keeps only its end. The results of a `task` call appear in the agent's reply.
+A finished job moves to **History** as completed, failed, or interrupted. `bash` and `eval` jobs then show the output that Oh My Pi reported, and long output keeps only its end. The entry for a `task` call has no result text. The agent may summarize the results in its reply, but does not always do so.
 
 A `task` call can run some agents in the background and wait for others. If the call itself fails, its message in chat shows the failure and any error that Oh My Pi reported. The entry in Background Work keeps the outcome of the background agents, so it can still show **Completed**.
 
