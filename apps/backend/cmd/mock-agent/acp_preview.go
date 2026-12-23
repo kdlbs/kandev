@@ -66,19 +66,20 @@ func inspectMockACPVersion(input io.Reader) (uint16, io.Reader) {
 type previewHistoryEntry struct{ ID, Text string }
 
 type previewFixture struct {
-	conn            *acp.Connection
-	inner           *mockAgent
-	innerConn       *previewV2Conn
-	ready           chan struct{}
-	mu              sync.Mutex
-	ioMu            sync.Mutex
-	lifecycleCtx    context.Context
-	lifecycleCancel context.CancelFunc
-	session         wire.SessionID
-	path            string
-	history         []previewHistoryEntry
-	busy            bool
-	activeInner     bool
+	conn                 *acp.Connection
+	inner                *mockAgent
+	innerConn            *previewV2Conn
+	ready                chan struct{}
+	mu                   sync.Mutex
+	ioMu                 sync.Mutex
+	lifecycleCtx         context.Context
+	lifecycleCancel      context.CancelFunc
+	session              wire.SessionID
+	path                 string
+	history              []previewHistoryEntry
+	busy                 bool
+	activeInner          bool
+	cancellableTerminals map[wire.TerminalID]bool
 }
 
 func runACPPreviewFixture(stdin io.Reader, stdout io.Writer, model string) {
@@ -128,6 +129,19 @@ func (p *previewFixture) handle(ctx context.Context, method string, raw json.Raw
 		}
 		p.busy = false
 		return nil, p.state(ctx, wire.StateIdle, wire.StopReasonCancelled)
+	case "terminal/cancel":
+		var req wire.CancelTerminalRequest
+		if json.Unmarshal(raw, &req) != nil || req.SessionID != p.session || req.TerminalID == "" {
+			return nil, acp.NewInvalidParams(nil)
+		}
+		if !p.cancellableTerminals[req.TerminalID] {
+			return nil, acp.NewInvalidParams("terminal is not cancellable")
+		}
+		p.cancellableTerminals[req.TerminalID] = false
+		traceACP("terminal_cancel", string(p.session), map[string]string{
+			"terminal_id": string(req.TerminalID),
+		})
+		return wire.CancelTerminalResponse{}, nil
 	case "session/close":
 		var req wire.CloseSessionRequest
 		if json.Unmarshal(raw, &req) == nil && req.SessionID != "" {
@@ -263,6 +277,7 @@ func (p *previewFixture) newSession(ctx context.Context, raw json.RawMessage) (w
 	}
 	p.session, p.history = wire.SessionID(uuid.NewString()), nil
 	p.busy, p.activeInner = false, false
+	p.cancellableTerminals = nil
 	p.path = previewHistoryPath(p.session)
 	if err := os.MkdirAll(filepath.Dir(p.path), 0o700); err != nil {
 		return wire.NewSessionResponse{}, acp.NewInternalError(nil)
@@ -295,6 +310,7 @@ func (p *previewFixture) resume(ctx context.Context, raw json.RawMessage) (wire.
 	}
 	p.session, p.path = req.SessionID, path
 	p.busy, p.activeInner = false, false
+	p.cancellableTerminals = nil
 	traceACP("session_load", string(p.session), nil)
 	traceACP("resume", string(p.session), nil)
 	if err := mockContinuationRestoreFailure(acp.SessionId(p.session)); err != nil {
@@ -365,7 +381,8 @@ func (p *previewFixture) prompt(ctx context.Context, raw json.RawMessage) (wire.
 		strings.Contains(promptText, "/claude-notification-recovery") ||
 		strings.Contains(promptText, "/claude-wake-") ||
 		strings.Contains(promptText, "/e2e:codex-policy-warning") ||
-		strings.Contains(promptText, "/e2e:claude-shell-identity") {
+		strings.Contains(promptText, "/e2e:claude-shell-identity") ||
+		strings.Contains(promptText, "/e2e:claude-idle-compaction") {
 		return p.promptPinnedV2(ctx, promptText)
 	}
 	return p.promptDelegated(ctx, p.session, req)
@@ -388,6 +405,9 @@ func (p *previewFixture) promptPinnedV2(
 	}
 	if strings.Contains(promptText, "/e2e:claude-shell-identity") {
 		return p.promptShellIdentity(ctx)
+	}
+	if strings.Contains(promptText, "/e2e:claude-idle-compaction") {
+		return p.promptIdleCompaction(ctx)
 	}
 	entry := previewHistoryEntry{ID: uuid.NewString(), Text: "ACP v2 completed response"}
 	if strings.Contains(promptText, "/e2e:acp-v2-hold") {
@@ -553,50 +573,77 @@ func (p *previewFixture) promptShellIdentity(ctx context.Context) (wire.PromptRe
 	if err := p.answer(ctx, entry); err != nil {
 		return wire.PromptResponse{}, err
 	}
-	terminalID := wire.TerminalID("term-1")
+	if err := p.state(ctx, wire.StateIdle, wire.StopReasonEndTurn); err != nil {
+		return wire.PromptResponse{}, err
+	}
+	terminalID := wire.TerminalID("shell-launch")
 	callID := wire.ToolCallID("shell-launch")
-	initialOutput := base64.StdEncoding.EncodeToString([]byte("Mock shell identity output\n"))
 	rawInput := json.RawMessage(`{"command":"go test ./...","description":"Run detached identity check","run_in_background":true}`)
-	if err := p.update(ctx, wire.ToolCallUpdate{
-		ToolCallID: callID, Name: acp.OptionalValue("Bash"), Title: acp.OptionalValue("Run detached identity check"),
-		Kind: acp.OptionalValue("execute"), Status: acp.OptionalValue("pending"),
-		RawInput: acp.OptionalValue(rawInput),
-	}); err != nil {
-		return wire.PromptResponse{}, err
+	if p.cancellableTerminals == nil {
+		p.cancellableTerminals = make(map[wire.TerminalID]bool)
 	}
-	if err := p.update(ctx, wire.TerminalUpdate{
-		TerminalID: terminalID, Command: acp.OptionalValue("go test ./..."),
-		Output: acp.OptionalValue(wire.TerminalOutput{Data: initialOutput}),
-	}); err != nil {
-		return wire.PromptResponse{}, err
-	}
+	p.cancellableTerminals[terminalID] = true
+	session := p.session
+	signalPath := strings.TrimSpace(os.Getenv("E2E_MOCK_AGENT_CLAUDE_SHELL_IDENTITY_SIGNAL_FILE"))
+	go p.launchShellIdentityNotification(session, signalPath, callID, terminalID, rawInput)
+	return wire.PromptResponse{MessageID: wire.MessageID(entry.ID + "-prompt")}, nil
+}
+
+// launchShellIdentityNotification starts a turn the agent chooses itself after
+// the prompt turn ends. The detached shell launch belongs to that import-free
+// notification turn while the job outlives it.
+func (p *previewFixture) launchShellIdentityNotification(
+	session wire.SessionID,
+	signalPath string,
+	callID wire.ToolCallID,
+	terminalID wire.TerminalID,
+	rawInput json.RawMessage,
+) {
+	time.Sleep(150 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	initialOutput := base64.StdEncoding.EncodeToString([]byte("Mock shell identity output\n"))
 	content, err := json.Marshal([]wire.ToolCallContent{{Type: "terminal", TerminalID: &terminalID}})
 	if err != nil {
-		return wire.PromptResponse{}, acp.NewInternalError(nil)
+		return
 	}
 	var contentPatch acp.Optional[[]wire.ToolCallContent]
 	if json.Unmarshal(content, &contentPatch) != nil {
-		return wire.PromptResponse{}, acp.NewInternalError(nil)
-	}
-	if err := p.update(ctx, wire.ToolCallUpdate{
-		ToolCallID: callID, Title: acp.OptionalValue("Run detached identity check"),
-		Status: acp.OptionalValue("completed"), Content: contentPatch,
-	}); err != nil {
-		return wire.PromptResponse{}, err
+		return
 	}
 	background := acp.OptionalValue([]wire.BackgroundWork{{Type: "terminal", TerminalID: &terminalID}})
-	if err := p.update(ctx, wire.StateUpdate{State: wire.StateRunning, Background: background}); err != nil {
-		return wire.PromptResponse{}, err
+	updates := []wire.SessionUpdateValue{
+		wire.StateUpdate{State: wire.StateRunning},
+		wire.MessageChunk{
+			Kind: wire.UpdateAgentMessageChunk, MessageID: "shell-identity-notification",
+			Content: wire.TextBlock("Starting detached identity check."),
+		},
+		wire.ToolCallUpdate{
+			ToolCallID: callID, Name: acp.OptionalValue("Bash"),
+			Title: acp.OptionalValue("Run detached identity check"),
+			Kind:  acp.OptionalValue("execute"), Status: acp.OptionalValue("pending"),
+			RawInput: acp.OptionalValue(rawInput),
+		},
+		wire.TerminalUpdate{
+			TerminalID: terminalID, Command: acp.OptionalValue("go test ./..."),
+			Output:       acp.OptionalValue(wire.TerminalOutput{Data: initialOutput}),
+			Capabilities: acp.OptionalValue(wire.TerminalCapabilities{Cancel: &wire.Capability{}}),
+		},
+		wire.ToolCallUpdate{
+			ToolCallID: callID, Title: acp.OptionalValue("Run detached identity check"),
+			Status: acp.OptionalValue("completed"), Content: contentPatch,
+		},
+		wire.StateUpdate{State: wire.StateRunning, Background: background},
+		wire.StateUpdate{
+			State: wire.StateIdle, StopReason: acp.OptionalValue(wire.StopReasonEndTurn), Background: background,
+		},
 	}
-	if err := p.update(ctx, wire.StateUpdate{
-		State: wire.StateIdle, StopReason: acp.OptionalValue(wire.StopReasonEndTurn), Background: background,
-	}); err != nil {
-		return wire.PromptResponse{}, err
+	for _, update := range updates {
+		if p.sendUpdate(ctx, session, update) != nil {
+			return
+		}
 	}
-	session := p.session
-	signalPath := strings.TrimSpace(os.Getenv("E2E_MOCK_AGENT_CLAUDE_SHELL_IDENTITY_SIGNAL_FILE"))
 	go p.releaseShellIdentity(signalPath, session, callID, terminalID, rawInput)
-	return wire.PromptResponse{MessageID: wire.MessageID(entry.ID + "-prompt")}, nil
 }
 
 func (p *previewFixture) releaseShellIdentity(
@@ -619,14 +666,20 @@ func (p *previewFixture) releaseShellIdentity(
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+	p.mu.Lock()
+	if p.cancellableTerminals != nil {
+		delete(p.cancellableTerminals, terminalID)
+	}
+	p.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	finalOutput := base64.StdEncoding.EncodeToString([]byte("Mock shell identity output\nfinished\n"))
 	updates := []wire.SessionUpdateValue{
 		wire.TerminalUpdate{
 			TerminalID: terminalID, Command: acp.OptionalValue("go test ./..."),
-			Output:     acp.OptionalValue(wire.TerminalOutput{Data: finalOutput}),
-			ExitStatus: acp.OptionalValue(wire.TerminalExitStatus{}),
+			Output:       acp.OptionalValue(wire.TerminalOutput{Data: finalOutput}),
+			ExitStatus:   acp.OptionalValue(wire.TerminalExitStatus{}),
+			Capabilities: acp.OptionalNull[wire.TerminalCapabilities](),
 		},
 		wire.ToolCallUpdate{
 			ToolCallID: callID, Name: acp.OptionalValue("Bash"),

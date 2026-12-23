@@ -385,6 +385,7 @@
   "liveOutputUnavailable": "Sortie en direct indisponible",
   "backgroundWorkClose": "Fermer le travail en arrière-plan",
   "backgroundWorkDetailsTitle": "Travail en arrière-plan",
+  "backgroundWorkActionUncertain": "Le résultat de l'arrêt est incertain. Vérifiez l'état de la tâche avant de réessayer.",
   "backgroundWorkDetailsDescription": "Processus actifs et sous-agents s'exécutant en arrière-plan.",
   "backgroundWorkLoadFailed": "Impossible de charger le travail en arrière-plan.",
   "backgroundWorkIsRunning": "Le travail en arrière-plan est en cours",

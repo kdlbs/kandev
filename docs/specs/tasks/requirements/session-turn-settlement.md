@@ -84,6 +84,12 @@ finished background job, must not hold the session busy after the agent stops.
   still available after those updates, the next user message shall reach it
   once without a recovery delay or restart. If delivery is uncertain, existing
   recovery safeguards shall still prevent duplicate sends.
+- **AC-TASKS-SESSION-TURN-SETTLEMENT-002.11:** When an agent compacts its context
+  without a prompt and then reports that it is idle, the session shall complete
+  that turn once and become ready, whether the compaction completed, failed or was
+  cancelled. Queued auto-run messages shall be delivered. A turn that contained
+  only compaction shall not advance the workflow. Stop shall release a session
+  whose compaction turn was left open by an earlier version.
 
 ## Exclusions
 
@@ -100,3 +106,4 @@ finished background job, must not hold the session busy after the agent stops.
 - [Codex ACP MCP startup warning repair](../../../plans/codex-acp-mcp-startup-warning/plan.md).
 - [Claude notification recovery](../../../plans/acp-policy-warning/plan.md).
 - [Late command updates after cancellation](../../../plans/cancelled-command-updates/plan.md).
+- [Compaction-only turn settlement](../../../plans/claude-background-job-identity/plan.md).

@@ -154,6 +154,7 @@ func (a *Adapter) commitAttachment(
 		a.state = attach.state
 		a.state.unsolicitedRunning = false
 		a.state.unsolicitedActivity = false
+		a.state.unsolicitedOtherActivity = false
 		a.attach = nil
 		status := streams.SessionStatusNew
 		var policy streams.SessionSettingsPolicy
@@ -183,6 +184,7 @@ func (a *Adapter) commitAttachment(
 		}
 		if !a.state.unsolicitedRunning {
 			a.state.unsolicitedActivity = false
+			a.state.unsolicitedOtherActivity = false
 		}
 	})
 	a.bindOpenCodePluginScheduledSession(string(session))

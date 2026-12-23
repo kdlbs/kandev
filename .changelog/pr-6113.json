@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Claude background jobs now appear once with their description and can be stopped from job details when supported; idle context compaction no longer leaves sessions stuck working."}

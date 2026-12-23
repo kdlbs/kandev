@@ -1335,11 +1335,12 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			zap.String("task_id", data.TaskID), zap.String("session_id", data.SessionID), zap.Error(err))
 	}
 
-	completionFollowUp := models.IsCompletionFollowUpSession(session.Metadata)
+	completionFollowUp := models.IsCompletionFollowUpSession(session.Metadata) || data.MaintenanceOnlyCompletion
 	if completionFollowUp {
-		// A completed task's explicit follow-up turn is conversational only. It
-		// must become promptable again without re-evaluating the final step's
-		// workflow actions or changing the task's completed state.
+		// A completed task's explicit follow-up turn, or a turn that contained
+		// only provider maintenance, is conversational only. It must become
+		// promptable again without re-evaluating the current step's workflow
+		// actions or changing the task's state.
 		if err := s.recordNotRequiredDeliveryWorkflowOutcome(completionCtx, data.TaskID, workflowEffectFromContext(completionCtx)); err != nil {
 			s.logger.Warn("failed to record non-workflow completion outcome",
 				zap.String("task_id", data.TaskID), zap.String("session_id", data.SessionID), zap.Error(err))

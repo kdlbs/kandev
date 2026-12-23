@@ -347,6 +347,7 @@
   "liveOutputUnavailable": "실시간 출력을 사용할 수 없음",
   "backgroundWorkClose": "백그라운드 작업 닫기",
   "backgroundWorkDetailsTitle": "백그라운드 작업",
+  "backgroundWorkActionUncertain": "중지 결과를 확인할 수 없습니다. 다시 시도하기 전에 작업 상태를 확인하세요.",
   "backgroundWorkDetailsDescription": "백그라운드에서 실행 중인 프로세스와 하위 에이전트입니다.",
   "backgroundWorkLoadFailed": "백그라운드 작업을 불러오지 못했습니다.",
   "backgroundWorkIsRunning": "백그라운드 작업이 실행 중입니다",
