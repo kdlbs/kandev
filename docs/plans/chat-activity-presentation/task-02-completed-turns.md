@@ -145,6 +145,7 @@ cd apps/web
 pnpm exec vitest run components/task/chat/message-list-native.test.tsx components/task/chat/completed-turns.test.ts components/task/chat/types.test.ts components/task/chat/message-list-native-scroll.test.ts
 pnpm run typecheck
 pnpm run lint
+pnpm e2e:run --host --shards 1 --project chromium tests/chat/shell-output-echo.spec.ts tests/chat/tool-completion.spec.ts
 ```
 
 ## Files likely touched
@@ -369,6 +370,132 @@ The mock agent and seeded transcript cases ran on Chromium and emulated mobile C
       }
     },
     "resolution": "Kept each transcript row in the same keyed sibling list and drove the summary and row visibility from one-time disclosure state. Updated scroll-to-message to activate the matching completed-turn button."
+  },
+  {
+    "id": "fold",
+    "attempt": 3,
+    "revision": "0e8e53b08c + local activity fixups",
+    "digest": "364605afb690208fe15990b617356a92ea721c153c05acdaade51884e9135bc8",
+    "observed": "Timed completed work folded around one final reply and reopened in order. The unit regression confirms an untimed tail keeps the footer status visible; the desktop and phone fold journeys passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/activity-58920/actunit3.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/actdesk4.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/actphone.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/acttypes7.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/acti18n.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/activity-red.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-unit.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-typecheck.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-lint.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-e2e.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-final-unit.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-desktop-e2e.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-mobile-e2e.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-final-typecheck.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-final-lint.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/activity-58920/actunit3.txt": "bf2c37031320715f217aacd8101578de37d26758501b8d92fef88859dbb871af",
+      "/root/.cache/kdev-control/runs/activity-58920/actdesk4.txt": "8cf9a9aa9ca7e7557f7e986694e096ab8c3eeb980a4e59ba57c20be60ee720e7",
+      "/root/.cache/kdev-control/runs/activity-58920/actphone.txt": "e4eaf24c8aa4c5ccc63c40fac31c23bb5047bbedc6035e943fcc7aa13c193a91",
+      "/root/.cache/kdev-control/runs/activity-58920/acttypes7.txt": "05f7d7f50e3fdcc1093219b21ff9a4d3aaffcd53ff55e15b4024bd29c2f9e163",
+      "/root/.cache/kdev-control/runs/activity-58920/acti18n.txt": "2a928e540d23885917412fca20444068fbfe375b22877cea43c27adbcc3f702f",
+      "/root/.cache/kdev-control/runs/activity-58920/activity-red.txt": "758934ccae98cc91f09b9a067d1b323d97cd60c9b8aa752b0570382bebf7d112",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-unit.txt": "532b7b4f380ee8bcfa22d7d7643e0cfc5f3db622e29c1f001d2e65cc87044edd",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-typecheck.txt": "05f7d7f50e3fdcc1093219b21ff9a4d3aaffcd53ff55e15b4024bd29c2f9e163",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-lint.txt": "49941126a2844d44453979f1544eaff9263b4619b80ee34637a9515222c75635",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-e2e.txt": "d5b9aa73e4e6c1fbf72bb94c90593581fc097b514ad93fdd50ab95d7dca000ca",
+      "/root/.cache/kdev-control/runs/activity-58920/desktop-fold.png": "745254cfceaf9319a36b05159959bcd4c8e199284ba252d24f2a6dcb66539afb",
+      "/root/.cache/kdev-control/runs/activity-58920/phone-fold.png": "c65d74c5d65a562be0f135f0819ea8d50e0fcb2c63d4beeb12d7fd2e3161a86d",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-final-unit.txt": "0c95689f4a8d69d92bcef2f5d22b6f90c78c26701eea0bfbb2f58e143bd76f63",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-desktop-e2e.txt": "11297496f1d8c36ca1f8e55cfd81aa03842e003f450b7690253ea1f3692cc6d5",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-mobile-e2e.txt": "1e32edb5549e964166ad86ded25796a4e33530d74ba46dc25fca19afd643be92",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-final-typecheck.txt": "05f7d7f50e3fdcc1093219b21ff9a4d3aaffcd53ff55e15b4024bd29c2f9e163",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-final-lint.txt": "49941126a2844d44453979f1544eaff9263b4619b80ee34637a9515222c75635",
+      "/root/.cache/kdev-control/runs/activity-58920/final/completed-turn-helpers--desktop-fold.png": "745254cfceaf9319a36b05159959bcd4c8e199284ba252d24f2a6dcb66539afb",
+      "/root/.cache/kdev-control/runs/activity-58920/final/completed-turn-helpers--phone-fold.png": "c65d74c5d65a562be0f135f0819ea8d50e0fcb2c63d4beeb12d7fd2e3161a86d"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/activity-58920/final/completed-turn-helpers--desktop-fold.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Keyboard and pointer use the same disclosure row.",
+        "visual_verdict": "pass",
+        "visual": "The quiet duration sits above the reply and the composer stays in place."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/activity-58920/final/completed-turn-helpers--phone-fold.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Touch uses the full row and a visible disclosure cue.",
+        "visual_verdict": "pass",
+        "visual": "The quiet duration sits above the reply and the composer stays in place."
+      }
+    },
+    "resolution": "Reran the mapped activity and completed-turn checks after refreshing the verification inputs."
+  },
+  {
+    "id": "preserve",
+    "attempt": 3,
+    "revision": "0e8e53b08c + local activity fixups",
+    "digest": "364605afb690208fe15990b617356a92ea721c153c05acdaade51884e9135bc8",
+    "observed": "The browser helper armed a session.turn.completed wait before releasing the mock agent. Desktop and phone kept the inspected command expanded after completion, with the final answer available below.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/activity-58920/actunit3.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/actdesk4.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/actphone.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/acttypes7.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/acti18n.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/activity-red.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-unit.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-typecheck.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-lint.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-e2e.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-final-unit.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-desktop-e2e.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-mobile-e2e.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-final-typecheck.txt",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-final-lint.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/activity-58920/actunit3.txt": "bf2c37031320715f217aacd8101578de37d26758501b8d92fef88859dbb871af",
+      "/root/.cache/kdev-control/runs/activity-58920/actdesk4.txt": "8cf9a9aa9ca7e7557f7e986694e096ab8c3eeb980a4e59ba57c20be60ee720e7",
+      "/root/.cache/kdev-control/runs/activity-58920/actphone.txt": "e4eaf24c8aa4c5ccc63c40fac31c23bb5047bbedc6035e943fcc7aa13c193a91",
+      "/root/.cache/kdev-control/runs/activity-58920/acttypes7.txt": "05f7d7f50e3fdcc1093219b21ff9a4d3aaffcd53ff55e15b4024bd29c2f9e163",
+      "/root/.cache/kdev-control/runs/activity-58920/acti18n.txt": "2a928e540d23885917412fca20444068fbfe375b22877cea43c27adbcc3f702f",
+      "/root/.cache/kdev-control/runs/activity-58920/activity-red.txt": "758934ccae98cc91f09b9a067d1b323d97cd60c9b8aa752b0570382bebf7d112",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-unit.txt": "532b7b4f380ee8bcfa22d7d7643e0cfc5f3db622e29c1f001d2e65cc87044edd",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-typecheck.txt": "05f7d7f50e3fdcc1093219b21ff9a4d3aaffcd53ff55e15b4024bd29c2f9e163",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-lint.txt": "49941126a2844d44453979f1544eaff9263b4619b80ee34637a9515222c75635",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-e2e.txt": "d5b9aa73e4e6c1fbf72bb94c90593581fc097b514ad93fdd50ab95d7dca000ca",
+      "/root/.cache/kdev-control/runs/activity-58920/desktop-preserve.png": "fafef4b7e7fe6c1ca5704668cd2f5fa763f2ee83f28fc3e22c89d335c0ef8601",
+      "/root/.cache/kdev-control/runs/activity-58920/phone-preserve.png": "abf5b2991b2a75b16b05950f86b66824fa1f86e694e9261e9d4df5e18d88d00c",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-final-unit.txt": "0c95689f4a8d69d92bcef2f5d22b6f90c78c26701eea0bfbb2f58e143bd76f63",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-desktop-e2e.txt": "11297496f1d8c36ca1f8e55cfd81aa03842e003f450b7690253ea1f3692cc6d5",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-mobile-e2e.txt": "1e32edb5549e964166ad86ded25796a4e33530d74ba46dc25fca19afd643be92",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-final-typecheck.txt": "05f7d7f50e3fdcc1093219b21ff9a4d3aaffcd53ff55e15b4024bd29c2f9e163",
+      "/root/.cache/kdev-control/runs/activity-58920/fixup-final-lint.txt": "49941126a2844d44453979f1544eaff9263b4619b80ee34637a9515222c75635",
+      "/root/.cache/kdev-control/runs/activity-58920/final/completed-turn-helpers--desktop-preserve.png": "fafef4b7e7fe6c1ca5704668cd2f5fa763f2ee83f28fc3e22c89d335c0ef8601",
+      "/root/.cache/kdev-control/runs/activity-58920/final/completed-turn-helpers--phone-preserve.png": "abf5b2991b2a75b16b05950f86b66824fa1f86e694e9261e9d4df5e18d88d00c"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/activity-58920/final/completed-turn-helpers--desktop-preserve.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Keyboard and pointer use the same disclosure row.",
+        "visual_verdict": "pass",
+        "visual": "The inspected command remains expanded under the duration, with the answer available below it."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/activity-58920/final/completed-turn-helpers--phone-preserve.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Touch uses the full row and a visible disclosure cue.",
+        "visual_verdict": "pass",
+        "visual": "The inspected command remains expanded under the duration, with the answer available below it."
+      }
+    },
+    "resolution": "Reran the mapped activity and completed-turn checks after refreshing the verification inputs."
   }
 ]
 ```

@@ -86,7 +86,7 @@ Run compact-activity.spec.ts on chromium and mobile-compact-activity.spec.ts on 
 
 ## Verification results
 
-The initial implementation batch passed 355 focused tests, 12 desktop Chromium cases and 8 emulated mobile Chrome cases. After PR review fixes, 238 focused chat and scroll tests passed, followed by web type checking and full Oxlint. The rebuilt final browser batch passed seven desktop and mobile cases covering fold, inspection retention, tool completion and scroll independence. The tests used mock agents and seeded transcripts.
+The initial implementation batch passed 355 focused tests, 12 desktop Chromium cases and 8 emulated mobile Chrome cases. The final PR fixup batch passed 239 focused chat and scroll tests, web type checking and full Oxlint. Desktop Chromium passed 14 cases covering compact activity, completed-turn folding, tool completion, shell echo normalization and context compaction; mobile Chrome passed 10 cases covering compact activity, repeated tool grouping, completed-turn preservation and context compaction. The tests used mock agents and seeded transcripts.
 
 ## Risks
 

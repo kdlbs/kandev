@@ -940,7 +940,7 @@ function NativeMessageListBody(props: NativeMessageListBodyProps) {
     launchErrorOccurredAt,
     canHoldReadingPosition,
   } = props;
-  const summarizedTail = Array.from(spans.values()).some((span) => span.end === items.length - 1);
+  const summarizedTail = hasTimedCompletedTail(spans.values(), items.length);
 
   return (
     <div className="p-4" data-chat-content>
@@ -1001,6 +1001,13 @@ function NativeMessageListBody(props: NativeMessageListBodyProps) {
       <TranscriptAutoScrollAnchor enabled={autoScrollEnabled} />
     </div>
   );
+}
+
+export function hasTimedCompletedTail(spans: Iterable<CompletedSpan>, itemCount: number): boolean {
+  for (const span of spans) {
+    if (span.end === itemCount - 1 && span.seconds !== null) return true;
+  }
+  return false;
 }
 
 // The anchor owns the transcript position only while auto-scroll is enabled.

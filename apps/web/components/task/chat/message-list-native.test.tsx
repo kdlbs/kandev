@@ -113,6 +113,7 @@ vi.mock("react-i18next", () => ({
 import {
   shouldRenderTurnChangeFallback,
   shouldShowTurnChangedFiles,
+  hasTimedCompletedTail,
   TranscriptReadingAnchorBoundary,
   turnChangeFallbackIndex,
   useScrollToDividerOrBottom,
@@ -231,6 +232,14 @@ describe("completed turn row placement", () => {
     view.rerender(<>{wrapCompletedRows(rows, items, spans, options)}</>);
     expect(output.parentElement?.hasAttribute("hidden")).toBe(false);
     expect(output.getAttribute("aria-expanded")).toBe("true");
+  });
+});
+
+describe("completed turn footer duration", () => {
+  it("hides the footer duration only when a timed summary reaches the transcript tail", () => {
+    expect(hasTimedCompletedTail([{ id: "turn-1", end: 2, seconds: null }], 3)).toBe(false);
+    expect(hasTimedCompletedTail([{ id: "turn-1", end: 2, seconds: 0 }], 3)).toBe(true);
+    expect(hasTimedCompletedTail([{ id: "turn-1", end: 1, seconds: 12 }], 3)).toBe(false);
   });
 });
 

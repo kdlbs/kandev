@@ -3,6 +3,7 @@ import path from "node:path";
 import { writeFile } from "node:fs/promises";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
+import { watchWs } from "../../helpers/causal-waits";
 
 // @covers AC-UI-COMPACT-ACTIVITY-004.2 AC-UI-COMPACT-ACTIVITY-005.1 AC-UI-COMPACT-ACTIVITY-005.2
 export function completedTurnCases(phone: boolean) {
@@ -125,6 +126,7 @@ function preserveInspection(phone: boolean) {
       },
     );
     try {
+      const ws = watchWs(page);
       await page.goto("/t/" + task.id);
       const session = new SessionPage(page);
       await session.waitForLoad();
@@ -136,7 +138,11 @@ function preserveInspection(phone: boolean) {
       else await group.press("Enter");
       const command = chat.getByTestId("tool-execute-command");
       await expect(command).toBeVisible();
+      const completed = ws.waitForEvent("session.turn.completed", {
+        where: (payload) => payload.session_id === task.session_id,
+      });
       await writeFile(finish, "finish");
+      await completed;
       await expect(chat.getByTestId("completed-turn-toggle")).toBeVisible();
       await expect(command).toBeVisible();
       await expect(group).toHaveAttribute("aria-expanded", "true");
