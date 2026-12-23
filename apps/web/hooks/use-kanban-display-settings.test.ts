@@ -4,9 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => {
   const workspaceId = "workspace-1";
   const workflowId = "workflow-1";
+  const workflowTwo = "workflow-2";
   return {
     workspaceId,
     workflowId,
+    workflowTwo,
     activeWorkspaceId: workspaceId as string | null,
     activeWorkflowId: workflowId as string | null,
     setActiveWorkspace: vi.fn(),
@@ -15,37 +17,51 @@ const mocks = vi.hoisted(() => {
     setView: vi.fn(),
     workflows: [
       { id: workflowId, workspaceId },
-      { id: "workflow-2", workspaceId: "workspace-2" },
+      { id: workflowTwo, workspaceId: "workspace-2" },
     ] as { id: string; workspaceId: string; hidden?: boolean }[],
     snapshots: {} as Record<string, unknown>,
     repositoryIds: [] as string[],
     hiddenWorkflowStepIds: {} as Record<string, string[]>,
     kanbanSort: "created_desc" as "created_desc" | "priority_desc",
     kanbanPriorityFilterTokens: [] as string[],
+    storedWorkflowFilterIds: ["workflow-1"] as string[],
   };
 });
 
+function mockState() {
+  return {
+    workspaces: { items: [], activeId: mocks.activeWorkspaceId },
+    workflows: { items: mocks.workflows, activeId: mocks.activeWorkflowId },
+    kanbanMulti: { snapshots: mocks.snapshots },
+    setActiveWorkspace: mocks.setActiveWorkspace,
+    setActiveWorkflow: mocks.setActiveWorkflow,
+    userSettings: {
+      enablePreviewOnClick: false,
+      workspaceId: mocks.workspaceId,
+      selectionWorkspaceId: mocks.workspaceId,
+      workflowFilterIds: mocks.storedWorkflowFilterIds,
+      repositoryIds: mocks.repositoryIds,
+      hiddenWorkflowStepIds: mocks.hiddenWorkflowStepIds,
+      kanbanSort: mocks.kanbanSort,
+      kanbanPriorityFilterTokens: mocks.kanbanPriorityFilterTokens,
+    },
+  };
+}
+
 vi.mock("@/components/state-provider", () => ({
-  useAppStore: (selector: (state: unknown) => unknown) =>
-    selector({
-      workspaces: { items: [], activeId: mocks.activeWorkspaceId },
-      workflows: { items: mocks.workflows, activeId: mocks.activeWorkflowId },
-      kanbanMulti: { snapshots: mocks.snapshots },
-      setActiveWorkspace: mocks.setActiveWorkspace,
-      setActiveWorkflow: mocks.setActiveWorkflow,
-      userSettings: { enablePreviewOnClick: false },
-    }),
+  useAppStore: (selector: (state: unknown) => unknown) => selector(mockState()),
+  useAppStoreApi: () => ({ getState: mockState }),
 }));
 vi.mock("@/hooks/use-task-listing-view", () => ({
   useTaskListingView: () => ({ effectiveView: "kanban", setView: mocks.setView }),
 }));
 vi.mock("@/hooks/use-user-display-settings", () => ({
   useUserDisplaySettings: () => ({
-    workflowFilterIds: [mocks.workflowId],
+    workflowFilterIds: mocks.storedWorkflowFilterIds,
     repositoryIds: mocks.repositoryIds,
     settings: {
       workspaceId: mocks.workspaceId,
-      workflowFilterIds: [mocks.workflowId],
+      workflowFilterIds: mocks.storedWorkflowFilterIds,
       repositoryIds: mocks.repositoryIds,
       tasksListShowDetails: false,
       hiddenWorkflowStepIds: mocks.hiddenWorkflowStepIds,
@@ -75,6 +91,7 @@ function resetMocks() {
   mocks.commitSettings.mockReset();
   mocks.setView.mockReset();
   mocks.snapshots = {};
+  mocks.storedWorkflowFilterIds = [mocks.workflowId];
   mocks.repositoryIds = [];
   mocks.hiddenWorkflowStepIds = {};
   mocks.kanbanSort = "created_desc";
@@ -93,7 +110,7 @@ describe("useKanbanDisplaySettings", () => {
     expect(window.location.search).toBe("?home=overview&workspaceId=workspace-2");
     rerender();
 
-    act(() => result.current.onWorkflowChange("workflow-2"));
+    act(() => result.current.onWorkflowChange(mocks.workflowTwo));
     expect(window.location.search).toBe(
       "?home=overview&workspaceId=workspace-2&workflowId=workflow-2",
     );
@@ -162,14 +179,14 @@ describe("useKanbanDisplaySettings — step visibility", () => {
   });
 
   it("scopes the toggle to the given workflow, leaving other workflows' hidden sets untouched", () => {
-    mocks.hiddenWorkflowStepIds = { "workflow-2": ["step-z"] };
+    mocks.hiddenWorkflowStepIds = { [mocks.workflowTwo]: ["step-z"] };
     const { result } = renderHook(() => useKanbanDisplaySettings());
 
     act(() => result.current.onToggleStepVisibility(mocks.workflowId, "step-a"));
 
     expect(mocks.commitSettings).toHaveBeenCalledWith(
       expect.objectContaining({
-        hiddenWorkflowStepIds: { "workflow-2": ["step-z"], [mocks.workflowId]: ["step-a"] },
+        hiddenWorkflowStepIds: { [mocks.workflowTwo]: ["step-z"], [mocks.workflowId]: ["step-a"] },
       }),
     );
   });
@@ -218,5 +235,84 @@ describe("useKanbanDisplaySettings — board sort and priority filter", () => {
 
     expect(result.current.boardSort).toBe("priority_desc");
     expect(result.current.priorityFilterTokens).toEqual(["low"]);
+  });
+});
+
+describe("useKanbanDisplaySettings: multi-select workflow and repository handlers", () => {
+  it("two toggles in one tick both land because the set is read when each handler runs", () => {
+    mocks.storedWorkflowFilterIds = [];
+    mocks.commitSettings.mockImplementation((next: { workflowFilterIds: string[] }) => {
+      mocks.storedWorkflowFilterIds = next.workflowFilterIds;
+    });
+    const { result } = renderHook(() => useKanbanDisplaySettings());
+
+    act(() => {
+      result.current.onWorkflowToggle("workflow-a");
+      result.current.onWorkflowToggle("workflow-b");
+    });
+
+    expect(mocks.commitSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ workflowFilterIds: ["workflow-a", "workflow-b"] }),
+    );
+  });
+
+  it("the All row clears the selection and the board URL drops workflowId", () => {
+    window.history.replaceState({}, "", "/?home=overview&workflowId=workflow-1");
+    const { result } = renderHook(() => useKanbanDisplaySettings());
+
+    act(() => result.current.onWorkflowClear());
+
+    expect(mocks.commitSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ workflowFilterIds: [] }),
+    );
+    expect(mocks.setActiveWorkflow).toHaveBeenLastCalledWith(null);
+    expect(window.location.search).toBe("?home=overview");
+  });
+
+  it("exactly one selected workflow is written to the board URL as an app-written entry", () => {
+    mocks.storedWorkflowFilterIds = [];
+    const { result } = renderHook(() => useKanbanDisplaySettings());
+
+    act(() => result.current.onWorkflowToggle(mocks.workflowId));
+
+    expect(window.location.search).toContain("workflowId=workflow-1");
+    expect(window.history.state).toMatchObject({ workflowSelectionUrl: true });
+    expect(mocks.setActiveWorkflow).toHaveBeenLastCalledWith(mocks.workflowId);
+  });
+
+  it("a toggle while a route override shows computes from the overridden selection and ends it", () => {
+    window.history.replaceState({}, "", "/?workflowId=workflow-1");
+    mocks.storedWorkflowFilterIds = [];
+    const { result } = renderHook(() => useKanbanDisplaySettings());
+
+    act(() => result.current.onWorkflowToggle(mocks.workflowTwo));
+
+    expect(mocks.commitSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ workflowFilterIds: [mocks.workflowId, mocks.workflowTwo] }),
+    );
+    expect(window.location.search).not.toContain("workflowId");
+  });
+
+  it("repository toggles use the latest repository set and the All row clears it", () => {
+    mocks.repositoryIds = ["repo-1"];
+    const { result } = renderHook(() => useKanbanDisplaySettings());
+
+    act(() => result.current.onRepositoryToggle("repo-2"));
+    expect(mocks.commitSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ repositoryIds: ["repo-1", "repo-2"] }),
+    );
+    act(() => result.current.onRepositoryClear());
+    expect(mocks.commitSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ repositoryIds: [] }),
+    );
+  });
+
+  it("does not rewrite the URL away from the board route", () => {
+    window.history.replaceState({}, "", "/tasks?workflow=workflow-1");
+    const { result } = renderHook(() => useKanbanDisplaySettings());
+
+    act(() => result.current.onWorkflowClear());
+
+    expect(window.location.pathname + window.location.search).toBe("/tasks?workflow=workflow-1");
   });
 });

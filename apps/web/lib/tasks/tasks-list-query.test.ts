@@ -19,6 +19,19 @@ describe("workspace task list query", () => {
     ).toEqual({ archiveMode: "archived", searchQuery: "", workflowIds: [], repositoryIds: [] });
   });
 
+  it("reads repeated values as a set and lets a mixed all mean empty", () => {
+    expect(
+      resolveTasksListQuery(new URLSearchParams("workflow=b&workflow=a&workflow=b"), defaults)
+        .workflowIds,
+    ).toEqual(["a", "b"]);
+    expect(
+      resolveTasksListQuery(
+        new URLSearchParams("workflow=all&workflow=x&repository=y&repository=all"),
+        defaults,
+      ),
+    ).toMatchObject({ workflowIds: [], repositoryIds: [] });
+  });
+
   it("inherits ordinary saved scope without normalizing literal search text", () => {
     expect(resolveTasksListQuery(new URLSearchParams("q=100%25_"), defaults)).toEqual({
       archiveMode: "active",

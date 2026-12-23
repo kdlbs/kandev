@@ -31,14 +31,12 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 	}
 	settings, hasSettings := b.userSettings(ctx)
 	settingsWorkspaceID := ""
-	settingsWorkflowID := ""
 	var settingsRepositoryIDs []string
 	storedWorkspaceID := ""
 	settingsTasksListSort := ""
 	settingsTasksListGroup := ""
 	if hasSettings {
 		settingsWorkspaceID = settings.Settings.WorkspaceID
-		settingsWorkflowID = soleWorkflowFilterID(settings.Settings.WorkflowFilterIDs)
 		settingsTasksListSort = settings.Settings.TasksListSort
 		settingsTasksListGroup = settings.Settings.TasksListGroup
 		settingsRepositoryIDs = settings.Settings.RepositoryIDs
@@ -72,7 +70,7 @@ func (b bootStateBuilder) tasksPageBootData(ctx context.Context, req *http.Reque
 		b.logBootError("list tasks page workflows", err)
 		return state, nil
 	}
-	activeWorkflowID := validWorkflowOrEmpty(workflows, settingsWorkflowID)
+	activeWorkflowID := validWorkflowOrEmpty(workflows, resolvedSoleWorkflowID(settings, hasSettings, activeWorkspaceID, workflows))
 	workflowItems := workflowItemStates(workflows)
 	state["workflows"] = map[string]any{
 		"items":                     workflowItems,
@@ -125,10 +123,8 @@ func (b bootStateBuilder) routeContextBootData(ctx context.Context, req *http.Re
 	}
 	settings, hasSettings := b.userSettings(ctx)
 	settingsWorkspaceID := ""
-	settingsWorkflowID := ""
 	if hasSettings {
 		settingsWorkspaceID = settings.Settings.WorkspaceID
-		settingsWorkflowID = soleWorkflowFilterID(settings.Settings.WorkflowFilterIDs)
 	}
 	activeWorkspaceID := firstValidID(
 		workspaceIDSet(workspaces),
@@ -155,7 +151,7 @@ func (b bootStateBuilder) routeContextBootData(ctx context.Context, req *http.Re
 		b.logBootError("list route context workflows", err)
 		return state, nil
 	}
-	activeWorkflowID := validWorkflowOrEmpty(workflows, settingsWorkflowID)
+	activeWorkflowID := validWorkflowOrEmpty(workflows, resolvedSoleWorkflowID(settings, hasSettings, activeWorkspaceID, workflows))
 	state["workflows"] = map[string]any{
 		"items":    workflowItemStates(workflows),
 		"activeId": nullString(activeWorkflowID),

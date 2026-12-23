@@ -323,10 +323,8 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 
 	settings, hasSettings := b.userSettings(ctx)
 	settingsWorkspaceID := ""
-	settingsWorkflowID := ""
 	if hasSettings {
 		settingsWorkspaceID = settings.Settings.WorkspaceID
-		settingsWorkflowID = soleWorkflowFilterID(settings.Settings.WorkflowFilterIDs)
 	}
 	activeWorkspaceID := firstValidID(
 		workspaceIDs,
@@ -358,7 +356,12 @@ func (b bootStateBuilder) addHomeKanbanRouteState(ctx context.Context, req *http
 		}
 		workflowItems = append(workflowItems, mapWorkflowItemState(taskdto.FromWorkflow(workflow)))
 	}
-	activeWorkflowID := resolveHomeWorkflowID(workflows, queryValue(req, "workflowId"), settingsWorkflowID, hasSettings)
+	activeWorkflowID := resolveHomeWorkflowID(
+		workflows,
+		queryValue(req, "workflowId"),
+		resolvedSoleWorkflowID(settings, hasSettings, activeWorkspaceID, workflows),
+		hasSettings,
+	)
 	state["workflows"] = map[string]any{
 		"items":                workflowItems,
 		"activeId":             nullString(activeWorkflowID),
@@ -650,7 +653,26 @@ func bootSelectedWorkflowIDs(
 	workflows []*taskmodels.Workflow,
 	queryWorkflowID string,
 ) []string {
-	if !hasSettings || queryWorkflowID != "" {
+	if queryWorkflowID != "" {
+		return nil
+	}
+	resolved := resolvedWorkflowFilterIDs(settings, hasSettings, activeWorkspaceID, workflows)
+	if len(resolved) < 2 {
+		return nil
+	}
+	return resolved
+}
+
+// resolvedWorkflowFilterIDs returns the stored selection restricted to the
+// workflows of the active workspace. A selection stored under another
+// workspace resolves to nothing.
+func resolvedWorkflowFilterIDs(
+	settings userdto.UserSettingsResponse,
+	hasSettings bool,
+	activeWorkspaceID string,
+	workflows []*taskmodels.Workflow,
+) []string {
+	if !hasSettings {
 		return nil
 	}
 	if stored := settings.Settings.WorkspaceID; stored != "" && stored != activeWorkspaceID {
@@ -668,10 +690,18 @@ func bootSelectedWorkflowIDs(
 			resolved = append(resolved, id)
 		}
 	}
-	if len(resolved) < 2 {
-		return nil
-	}
 	return resolved
+}
+
+// resolvedSoleWorkflowID is the one selected workflow that exists in the active
+// workspace, or "" when zero or several resolve.
+func resolvedSoleWorkflowID(
+	settings userdto.UserSettingsResponse,
+	hasSettings bool,
+	activeWorkspaceID string,
+	workflows []*taskmodels.Workflow,
+) string {
+	return soleWorkflowFilterID(resolvedWorkflowFilterIDs(settings, hasSettings, activeWorkspaceID, workflows))
 }
 
 func (b bootStateBuilder) addKanbanSnapshotsStateFor(

@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { enqueueSettingsSave, resetSettingsSaveQueueForTest } from "./settings-save-queue";
 import { createDefaultUserSettings } from "@/lib/ssr/user-settings";
 import {
   buildSettingsUpdatePayload,
   buildQueuedSettingsPayload,
+  guardPendingSave,
   keepQueuedFields,
 } from "./display-settings-payload";
 
@@ -44,5 +46,25 @@ describe("display settings payload", () => {
     expect(
       buildQueuedSettingsPayload({ ...createDefaultUserSettings(), loaded: true }),
     ).not.toBeNull();
+  });
+});
+
+describe("guardPendingSave", () => {
+  it("holds queued fields back from fetched settings only while a save is pending", async () => {
+    const local = { ...createDefaultUserSettings(), workflowFilterIds: ["mine"] };
+    const fetched = { ...createDefaultUserSettings(), workflowFilterIds: ["theirs"] };
+    expect(guardPendingSave(fetched, local).workflowFilterIds).toEqual(["theirs"]);
+
+    let release: () => void = () => {};
+    resetSettingsSaveQueueForTest(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    enqueueSettingsSave(() => ({ x: 1 }));
+    expect(guardPendingSave(fetched, local).workflowFilterIds).toEqual(["mine"]);
+    release();
+    resetSettingsSaveQueueForTest();
   });
 });

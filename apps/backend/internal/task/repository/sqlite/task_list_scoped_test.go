@@ -51,4 +51,8 @@ func TestListTasksByWorkspaceScopedMultiValue(t *testing.T) {
 	ids, total = list(models.TaskListParams{})
 	require.Len(t, ids, 4)
 	require.Equal(t, 4, total)
+	ids, _ = list(models.TaskListParams{RepositoryIDs: []string{"r1"}, Query: "repo r1"})
+	require.ElementsMatch(t, []string{"a", "c"}, ids, "a selected repository's name matches")
+	ids, _ = list(models.TaskListParams{RepositoryIDs: []string{"r1"}, Query: "repo r2"})
+	require.Empty(t, ids, "a linked but unselected repository's name does not match")
 }

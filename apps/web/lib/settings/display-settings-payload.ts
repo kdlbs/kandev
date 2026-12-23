@@ -1,4 +1,5 @@
 import type { UserSettingsState } from "@/lib/state/slices/settings/types";
+import { isSettingsSavePending } from "@/lib/settings/settings-save-queue";
 
 /** The fields one display-settings save carries (and the echo guard protects). */
 export function buildSettingsUpdatePayload(normalized: UserSettingsState): Record<string, unknown> {
@@ -46,4 +47,12 @@ export function keepQueuedFields(
     kanbanSort: local.kanbanSort,
     kanbanPriorityFilterTokens: local.kanbanPriorityFilterTokens,
   };
+}
+
+/** Server-originated settings, with the queued fields held back while a save is pending. */
+export function guardPendingSave(
+  incoming: UserSettingsState,
+  local: UserSettingsState,
+): UserSettingsState {
+  return isSettingsSavePending() ? keepQueuedFields(incoming, local) : incoming;
 }

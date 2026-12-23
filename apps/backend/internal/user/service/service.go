@@ -559,7 +559,11 @@ func applyWorkspaceAndTaskListPreferences(settings *models.UserSettings, req *Up
 		return err
 	}
 	if req.RepositoryIDs != nil {
-		settings.RepositoryIDs = *req.RepositoryIDs
+		ids, err := normalizeIDSet("repository_ids", *req.RepositoryIDs)
+		if err != nil {
+			return err
+		}
+		settings.RepositoryIDs = ids
 	}
 	if err := applyTasksListPreferences(settings, req.TasksListSort, req.TasksListGroup); err != nil {
 		return err
@@ -721,7 +725,7 @@ const (
 func applyWorkflowFilter(settings *models.UserSettings, req *UpdateUserSettingsRequest, workspaceChanged bool) error {
 	switch {
 	case req.WorkflowFilterIDs != nil:
-		ids, err := normalizeWorkflowFilterIDs(*req.WorkflowFilterIDs)
+		ids, err := normalizeIDSet("workflow_filter_ids", *req.WorkflowFilterIDs)
 		if err != nil {
 			return err
 		}
@@ -729,11 +733,11 @@ func applyWorkflowFilter(settings *models.UserSettings, req *UpdateUserSettingsR
 	case workspaceChanged:
 		setWorkflowFilter(settings, nil)
 	case req.WorkflowFilterID != nil && *req.WorkflowFilterID != settings.WorkflowFilterID:
-		if id := strings.TrimSpace(*req.WorkflowFilterID); id != "" {
-			setWorkflowFilter(settings, []string{id})
-		} else {
-			setWorkflowFilter(settings, nil)
+		ids, err := normalizeIDSet("workflow_filter_id", []string{*req.WorkflowFilterID})
+		if err != nil {
+			return err
 		}
+		setWorkflowFilter(settings, ids)
 	}
 	return nil
 }
@@ -749,9 +753,9 @@ func setWorkflowFilter(settings *models.UserSettings, ids []string) {
 	}
 }
 
-// normalizeWorkflowFilterIDs trims, drops empties, dedupes and sorts, then
-// applies the count and per-ID size limits to the normalized set.
-func normalizeWorkflowFilterIDs(ids []string) ([]string, error) {
+// normalizeIDSet trims, drops empties, dedupes and sorts, then applies the
+// count and per-ID size limits to the normalized set.
+func normalizeIDSet(field string, ids []string) ([]string, error) {
 	seen := make(map[string]struct{}, len(ids))
 	out := make([]string, 0, len(ids))
 	for _, id := range ids {
@@ -766,11 +770,11 @@ func normalizeWorkflowFilterIDs(ids []string) ([]string, error) {
 		out = append(out, id)
 	}
 	if len(out) > maxWorkflowFilterIDs {
-		return nil, fmt.Errorf("workflow_filter_ids: max %d ids allowed", maxWorkflowFilterIDs)
+		return nil, fmt.Errorf("%s: max %d ids allowed", field, maxWorkflowFilterIDs)
 	}
 	for _, id := range out {
 		if len(id) > maxWorkflowFilterIDBytes {
-			return nil, fmt.Errorf("workflow_filter_ids: id exceeds %d bytes", maxWorkflowFilterIDBytes)
+			return nil, fmt.Errorf("%s: id exceeds %d bytes", field, maxWorkflowFilterIDBytes)
 		}
 	}
 	sort.Strings(out)

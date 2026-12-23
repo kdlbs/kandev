@@ -22,7 +22,8 @@ export function resolveTasksListQuery(
 /** Repeated URL values select IDs; `all` alone is an explicit empty selection. */
 function resolveScope(values: string[], fallback: string[]): string[] {
   if (values.length === 0) return fallback;
-  const ids = values.map((value) => value.trim()).filter((value) => value !== "all");
+  const ids = values.map((value) => value.trim());
+  if (ids.includes("all")) return [];
   // A blank value stays a selected (unavailable) ID so a malformed link never widens the list.
   return Array.from(new Set(ids)).sort();
 }

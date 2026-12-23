@@ -75,4 +75,53 @@ test.describe("Multi-select workflow filters", () => {
       testPage.getByTestId(`display-workflow-filter-option-${seedData.workflowId}`),
     ).not.toBeChecked();
   });
+
+  test("a toggle with a route workflowId override ends the override and shows both workflows", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const second = await apiClient.createWorkflow(seedData.workspaceId, "Override Board");
+    await apiClient.saveUserSettings({
+      workspace_id: seedData.workspaceId,
+      workflow_filter_ids: [],
+    });
+    await testPage.goto(`/?workflowId=${seedData.workflowId}`);
+    await expect(testPage.getByTestId(`workflow-lane-${second.id}`)).toHaveCount(0);
+    await openFilters(testPage);
+    await testPage.getByTestId(`display-workflow-filter-option-${second.id}`).click();
+
+    await expect(testPage.getByTestId(`workflow-lane-${seedData.workflowId}`)).toBeVisible();
+    await expect(testPage.getByTestId(`workflow-lane-${second.id}`)).toBeVisible();
+    await expect(testPage).not.toHaveURL(/workflowId=/);
+  });
+
+  test("a repository selection persists and the All row resets it", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    await testPage.goto("/");
+    await openFilters(testPage);
+    const option = testPage.getByTestId(
+      `display-repository-filter-option-${seedData.repositoryId}`,
+    );
+    await option.click();
+    await expect
+      .poll(async () => {
+        const { settings } = await apiClient.getUserSettings();
+        return (settings.repository_ids as string[] | undefined) ?? [];
+      })
+      .toEqual([seedData.repositoryId]);
+    await testPage.reload();
+    await openFilters(testPage);
+    await expect(option).toBeChecked();
+    await testPage.getByTestId("display-repository-filter-all").click();
+    await expect
+      .poll(async () => {
+        const { settings } = await apiClient.getUserSettings();
+        return (settings.repository_ids as string[] | undefined) ?? [];
+      })
+      .toEqual([]);
+  });
 });

@@ -24,8 +24,20 @@ export type DisplayFilterSummaryOptions = {
   pluginFilterSelections?: Record<string, string[]>;
 };
 
-function joinNames(ids: readonly string[], names: Map<string, string>, t: TFunction): string {
-  return ids.map((id) => names.get(id) ?? t(UNAVAILABLE_SUMMARY_KEY)).join(", ");
+/** Selected names in option order, then one "Unavailable" per selected ID with no option, by ID. */
+function joinNames(
+  ids: readonly string[],
+  options: readonly { id: string; name: string }[],
+  t: TFunction,
+): string {
+  const selected = new Set(ids);
+  const known = new Set(options.map((option) => option.id));
+  const names = options.filter((option) => selected.has(option.id)).map((option) => option.name);
+  const missing = Array.from(selected)
+    .filter((id) => !known.has(id))
+    .sort()
+    .map(() => t(UNAVAILABLE_SUMMARY_KEY));
+  return [...names, ...missing].join(", ");
 }
 
 function workflowSummary({
@@ -34,7 +46,7 @@ function workflowSummary({
   workflows,
 }: Pick<DisplayFilterSummaryOptions, "t" | "workflowFilterIds" | "workflows">): string {
   if (workflowFilterIds.length === 0) return t("kanban:allWorkflowsTitleCase");
-  return joinNames(workflowFilterIds, new Map(workflows.map((w) => [w.id, w.name])), t);
+  return joinNames(workflowFilterIds, workflows, t);
 }
 
 function repositorySummary({
@@ -52,7 +64,7 @@ function repositorySummary({
       ? t(getRepositoryPlaceholderKey(repositoriesLoading, true))
       : t("kanban:allRepositories");
   }
-  return joinNames(repositoryIds, new Map(repositories.map((r) => [r.id, r.name])), t);
+  return joinNames(repositoryIds, repositories, t);
 }
 
 function prioritySummary(t: TFunction, priorityFilterTokens: TaskPriority[]): string {

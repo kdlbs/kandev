@@ -82,3 +82,37 @@ func TestWorkflowFilterIDsLimits(t *testing.T) {
 		t.Fatalf("len = %d", len(s.WorkflowFilterIDs))
 	}
 }
+
+func TestLegacyWorkflowFilterWriteIsNormalized(t *testing.T) {
+	stored := models.UserSettings{WorkflowFilterIDs: []string{"keep1", "keep2"}}
+	s := stored
+	if err := applyWF(t, &s, &UpdateUserSettingsRequest{WorkflowFilterID: ptr(strings.Repeat("a", 129))}); err == nil {
+		t.Fatal("oversized legacy id must be rejected")
+	}
+	if !reflect.DeepEqual(s.WorkflowFilterIDs, stored.WorkflowFilterIDs) {
+		t.Fatalf("stored changed: %#v", s.WorkflowFilterIDs)
+	}
+	if err := applyWF(t, &s, &UpdateUserSettingsRequest{WorkflowFilterID: ptr("  z ")}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(s.WorkflowFilterIDs, []string{"z"}) || s.WorkflowFilterID != "z" {
+		t.Fatalf("ids = %#v legacy = %q", s.WorkflowFilterIDs, s.WorkflowFilterID)
+	}
+}
+
+func TestRepositoryIDsAreNormalizedAndBounded(t *testing.T) {
+	s := models.UserSettings{}
+	if err := applyBasicSettings(&s, &UpdateUserSettingsRequest{RepositoryIDs: ptr([]string{" b ", "a", "b", ""})}); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(s.RepositoryIDs, []string{"a", "b"}) {
+		t.Fatalf("repository ids = %#v", s.RepositoryIDs)
+	}
+	many := make([]string, 501)
+	for i := range many {
+		many[i] = "r" + strings.Repeat("x", i%7) + string(rune('a'+i%26)) + strings.Repeat("y", i/26)
+	}
+	if err := applyBasicSettings(&s, &UpdateUserSettingsRequest{RepositoryIDs: ptr(many)}); err == nil {
+		t.Fatal("501 repository ids must be rejected")
+	}
+}
