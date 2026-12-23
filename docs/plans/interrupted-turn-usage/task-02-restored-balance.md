@@ -156,3 +156,12 @@ prove a counter-advancing gap receipt prevents recovery onto an earlier turn
 and still allows recovery onto the one later candidate. These focused SQLite
 and ACP checks pass. The PostgreSQL variant remains unrun without a disposable
 DSN.
+
+PR review follow-up: predecessor selection now ignores accepted or gap receipts
+whose counter high-water did not advance. The no-op receipt regression proves
+that a later restored interval with two possible interrupted owners becomes a
+gap instead of charging the wrong turn. The PostgreSQL concurrency test now
+uses multiple connections and waits until the second writer is blocked on the
+counter row. Its first CI attempt exposed a missing workspace in the shared
+fixture; the Postgres test now seeds that workspace. Fresh CI must rerun both
+Postgres cases before this work order can complete.

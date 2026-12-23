@@ -25,8 +25,6 @@ test("phone: shows incomplete usage coverage after a crashed turn and reload", a
   await prCapture.screenshot("covered-phone");
   await drawer.getByRole("button", { name: "Close" }).first().tap();
 
-  await navTrigger.tap();
-  await navTrigger.tap();
   await session.sendMessageViaButton("/crash");
   await expect(session.recoveryResumeButton()).toBeVisible({ timeout: 30_000 });
   await expect

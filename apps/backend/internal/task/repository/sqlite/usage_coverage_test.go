@@ -20,6 +20,9 @@ func TestPostgresUsageCoverage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("initialize PostgreSQL schema: %v", err)
 	}
+	if err := repo.CreateWorkspace(context.Background(), &models.Workspace{ID: "ws-1", Name: "Usage coverage"}); err != nil {
+		t.Fatalf("create PostgreSQL workspace: %v", err)
+	}
 	assertUsageCoverageCases(t, repo, "postgres")
 }
 
@@ -62,6 +65,24 @@ func assertUsageCoverageCases(t *testing.T, repo *Repository, suffix string) {
 		}
 		if _, err := repo.recordGapReceipt(ctx, gap, reason); err != nil {
 			t.Fatalf("record %s gap: %v", reason, err)
+		}
+		assertTaskAndSessionCoverage(t, repo, gapTask, gapSession, false)
+	}
+
+	for index, reason := range []string{"missing_baseline", "missing_counter_endpoint", "unknown_counter_interval"} {
+		gapTask := "task-coverage-unpriced-" + suffix + "-" + string(rune('a'+index))
+		gapSession := "session-coverage-unpriced-" + suffix + "-" + string(rune('a'+index))
+		createCoverageScope(t, repo, gapTask, gapSession)
+		turnID := "turn-coverage-unpriced-" + suffix + "-" + string(rune('a'+index))
+		seedInterruptedUsageTurn(t, repo, gapTask, gapSession, base, turnID, 0, "", "", true)
+		gap := newTestUsageEvent("event-coverage-unpriced-"+suffix+"-"+string(rune('a'+index)), gapTask, gapSession)
+		gap.TurnID = turnID
+		gap.CounterMode = "cumulative"
+		gap.CounterKey = "counter-coverage-unpriced-" + suffix + "-" + string(rune('a'+index))
+		gap.CounterGapReason = reason
+		acceptance, err := repo.AcceptTaskUsageEvent(ctx, gap)
+		if err != nil || acceptance.Status != models.UsageAcceptanceGap || acceptance.Reason != reason {
+			t.Fatalf("accept %s usage gap = %+v, %v", reason, acceptance, err)
 		}
 		assertTaskAndSessionCoverage(t, repo, gapTask, gapSession, false)
 	}

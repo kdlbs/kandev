@@ -32,7 +32,7 @@ func TestErrorEventPublishesPromptUsage(t *testing.T) {
 	eventBus.mu.Lock()
 	defer eventBus.mu.Unlock()
 	for index, published := range eventBus.PublishedEvents {
-		if published.Subject == events.AgentStream {
+		if published.Subject == events.BuildAgentStreamSubject(execution.SessionID) {
 			payload, ok := published.Event.Data.(AgentStreamEventPayload)
 			if ok && payload.Data != nil && payload.Data.Type == "prompt_usage" {
 				streamIndex = index

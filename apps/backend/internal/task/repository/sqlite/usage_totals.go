@@ -175,7 +175,7 @@ func (r *Repository) usageCoverageComplete(ctx context.Context, scopeColumn, sco
 			WHEN EXISTS (
 				SELECT 1 FROM task_usage_receipts
 				 WHERE task_id = ? AND %s = ?
-				   AND reason IN (?, ?)
+				   AND status = ?
 			) THEN 0
 			ELSE 1
 		END`, scopeColumn, scopeColumn, turnScopeColumn, scopeColumn)
@@ -183,7 +183,7 @@ func (r *Repository) usageCoverageComplete(ctx context.Context, scopeColumn, sco
 	err := r.ro.QueryRowxContext(ctx, r.ro.Rebind(query),
 		taskScopeValue, scopeValue, taskScopeValue, scopeValue,
 		taskScopeValue, scopeValue, models.UsageAcceptanceAccepted,
-		taskScopeValue, scopeValue, interruptedUsageGapReason, models.UsageGapAdmissionFailed,
+		taskScopeValue, scopeValue, models.UsageAcceptanceGap,
 	).Scan(&complete)
 	if err != nil {
 		return false, fmt.Errorf("read usage coverage for %s %q: %w", scopeColumn, scopeValue, err)

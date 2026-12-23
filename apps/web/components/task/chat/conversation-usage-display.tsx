@@ -253,49 +253,46 @@ function UsageTurnDetails({ usage, turn }: { usage: ConversationUsage; turn: Usa
 
 function UsageSessionSummary({ usage }: { usage: ConversationUsage }) {
   const { t } = useTranslation();
-  const costUnavailable = useCostUnavailableLabel();
-  const gapOnly = usage.totals?.event_count === 0 && usage.totals.coverage_complete === false;
-  const sessionCost =
-    usage.totals && usage.totals.unpriced_event_count === 0
-      ? formatUsageCost(usage.totals.cost_subcents_decimal)
-      : null;
   return (
     <section className="space-y-1 border-t pt-3">
       <h3 className="text-xs font-semibold text-muted-foreground">
         {t("task:conversationUsage.sessionTotal")}
       </h3>
-      {usage.totals ? (
-        gapOnly ? (
-          <>
-            <UsageUnavailable />
-            <UsageCoverageNote />
-          </>
-        ) : (
-          <>
-            <UsageValue
-              label={t("task:conversationUsage.totalTokens")}
-              value={usage.totals.tokens_total}
-            />
-            <div className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="text-muted-foreground">
-                {t("task:conversationUsage.recordedCost")}
-              </span>
-              <span className="font-medium tabular-nums">{sessionCost ?? costUnavailable}</span>
-            </div>
-            {usage.totals.estimated_event_count > 0 && (
-              <p className="text-xs text-muted-foreground">
-                {t("task:conversationUsage.estimatedCount", {
-                  count: usage.totals.estimated_event_count,
-                })}
-              </p>
-            )}
-            {usage.totals.coverage_complete === false && <UsageCoverageNote />}
-          </>
-        )
-      ) : (
-        <UsageUnavailable />
-      )}
+      <UsageSessionSummaryValues totals={usage.totals} />
     </section>
+  );
+}
+
+function UsageSessionSummaryValues({ totals }: { totals: ConversationUsage["totals"] }) {
+  const { t } = useTranslation();
+  const costUnavailable = t("task:conversationUsage.costUnavailable");
+  if (!totals) return <UsageUnavailable />;
+  if (totals.event_count === 0 && totals.coverage_complete === false) {
+    return (
+      <>
+        <UsageUnavailable />
+        <UsageCoverageNote />
+      </>
+    );
+  }
+  const sessionCost =
+    totals.unpriced_event_count === 0 ? formatUsageCost(totals.cost_subcents_decimal) : null;
+  return (
+    <>
+      <UsageValue label={t("task:conversationUsage.totalTokens")} value={totals.tokens_total} />
+      <div className="flex items-baseline justify-between gap-3 text-sm">
+        <span className="text-muted-foreground">{t("task:conversationUsage.recordedCost")}</span>
+        <span className="font-medium tabular-nums">{sessionCost ?? costUnavailable}</span>
+      </div>
+      {totals.estimated_event_count > 0 && (
+        <p className="text-xs text-muted-foreground">
+          {t("task:conversationUsage.estimatedCount", {
+            count: totals.estimated_event_count,
+          })}
+        </p>
+      )}
+      {totals.coverage_complete === false && <UsageCoverageNote />}
+    </>
   );
 }
 
@@ -510,6 +507,7 @@ export function ConversationUsageDisplay({
 
   const openDisclosure = () => {
     setOpen(true);
+    void usage.refresh();
     if (usage.latestTurn) void usage.loadTurnDetail(usage.latestTurn.turn_id);
   };
   const closeFocus = (event: Event) => {

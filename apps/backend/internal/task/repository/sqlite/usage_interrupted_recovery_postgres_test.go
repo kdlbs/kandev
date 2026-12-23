@@ -8,10 +8,12 @@ import (
 
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/testutil"
+	"github.com/stretchr/testify/require"
 )
 
 func TestInterruptedUsageRecoveryPostgres(t *testing.T) {
 	db := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+	db.SetMaxOpenConns(3)
 	repo, err := NewWithDB(db, db, nil)
 	if err != nil {
 		t.Fatalf("initialize PostgreSQL schema: %v", err)
@@ -28,17 +30,52 @@ func TestInterruptedUsageRecoveryPostgres(t *testing.T) {
 	current.CounterKey = interruptedUsageCounterKey(sessionID, current.CounterEpoch)
 	current.CounterBaselinePresent, current.CounterBaselineSubcents = true, 5000
 
+	hookReached := make(chan struct{})
+	releaseHook := make(chan struct{})
+	var hookOnce, releaseOnce sync.Once
+	repo.usageEventPreRollupHook = func() {
+		hookOnce.Do(func() {
+			close(hookReached)
+			<-releaseHook
+		})
+	}
+	releaseFirst := func() { releaseOnce.Do(func() { close(releaseHook) }) }
 	var wg sync.WaitGroup
 	results := make([]*models.TaskUsageAcceptance, 2)
 	errs := make([]error, 2)
-	for index := range results {
-		wg.Add(1)
-		go func(index int) {
-			defer wg.Done()
-			copyEvent := *current
-			results[index], errs[index] = repo.AcceptTaskUsageEvent(context.Background(), &copyEvent)
-		}(index)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		copyEvent := *current
+		results[0], errs[0] = repo.AcceptTaskUsageEvent(context.Background(), &copyEvent)
+	}()
+	t.Cleanup(func() {
+		releaseFirst()
+		wg.Wait()
+	})
+	select {
+	case <-hookReached:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first recovery transaction did not reach its pre-rollup barrier")
 	}
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		copyEvent := *current
+		results[1], errs[1] = repo.AcceptTaskUsageEvent(context.Background(), &copyEvent)
+	}()
+	var waitErr error
+	require.Eventually(t, func() bool {
+		var lockWaiters int
+		waitErr = db.Get(&lockWaiters, `SELECT COUNT(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'
+			  AND state = 'active' AND query ILIKE '%task_usage_counters%'`)
+		return waitErr == nil && lockWaiters > 0
+	}, 5*time.Second, 10*time.Millisecond, "second recovery must wait on the locked counter row")
+	if waitErr != nil {
+		t.Fatalf("observe concurrent counter lock wait: %v", waitErr)
+	}
+	releaseFirst()
 	wg.Wait()
 	for index := range errs {
 		if errs[index] != nil {

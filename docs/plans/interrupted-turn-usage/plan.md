@@ -148,21 +148,34 @@ AC-COSTS-CONVERSATION-USAGE-007.4. They use the real host and mock agent.
   The recovery fixture preserves its first six costs and verifies two later
   post-load prompt deltas.
 - The capped SQLite focused suite passed `TestInterruptedUsageRecovery`,
-  `TestInterruptedUsageGapReceiptIsCounterPredecessor`, and `TestUsageCoverage`,
-  including the zero-candidate restored start and both advancing-gap
-  predecessor sequences. Earlier task usage DTO checks also passed.
+  `TestInterruptedUsageGapReceiptIsCounterPredecessor`,
+  `TestInterruptedUsageUnchangedReceiptIsNotCounterPredecessor`, and
+  `TestUsageCoverage`, including the zero-candidate restored start, gap
+  predecessors, and ambiguous ownership after a no-op receipt. Earlier task
+  usage DTO checks also passed.
 - The focused conversation usage component suite passed all 10 tests, including
   the gap-only unavailable state without a numeric zero. `go run
 ./cmd/sqlguard ./internal` passed after the query changes.
-- PostgreSQL recovery/coverage tests skipped because `KANDEV_TEST_POSTGRES_DSN`
-  is not configured. Prettier, Go formatting, `git diff --check`, specification
-  validation and specification lint passed after the final review edits. The
-  implementation handoff gate remains blocked by the pending lifecycle,
-  orchestrator, PostgreSQL and managed E2E checks listed below.
-- The focused lifecycle test compile was stopped at about 2.8 GiB RSS after it
-  exceeded the 2 GiB Go heap target and kept growing. The orchestrator package
-  and managed desktop/phone E2E were not started. Their tests are present; run
-  them in CI or a larger VM before marking this plan done.
+- PR review follow-up: the focused SQLite coverage test passed after covering
+  token-bearing cost-gap receipts:
+  ```text
+  GOMAXPROCS=1 GOGC=20 GOMEMLIMIT=1536MiB go test -p=1 -vet=off -trimpath -tags fts5 -count=1 ./internal/task/repository/sqlite -run '^TestUsageCoverage$'
+  ```
+  The conversation usage display suite passed all 10 tests after adding
+  refresh-on-open coverage for the desktop disclosure and phone menu action.
+  Focused Oxlint passes with the web config. The initial PR PostgreSQL coverage
+  run failed because its fixture omitted the task workspace; the test now seeds
+  that workspace. The recovery concurrency case now uses multiple connections
+  and checks for an actual row-lock wait. Fresh CI must rerun both PostgreSQL
+  cases. Prettier, Go formatting, `git diff --check`, specification validation
+  and specification lint passed after the earlier review edits; rerun changed
+  file checks after this fixup.
+- The implementation handoff gate remains blocked by the pending lifecycle,
+  orchestrator, fresh PostgreSQL and managed E2E checks listed below.
+- The focused lifecycle test compile was stopped at about 2.8 GiB RSS with no
+  swap, despite a 1.5 GiB Go memory target. The orchestrator package and managed
+  desktop/phone E2E were not started. Their tests are present; run them in CI
+  or a larger VM before marking this plan done.
 
 ## Risks
 

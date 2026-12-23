@@ -8,8 +8,10 @@ const mocks = vi.hoisted(() => ({
   isFinePointer: true,
   touchDrawer: false,
   loadTurnDetail: vi.fn(),
+  refreshUsage: vi.fn(),
   usage: null as unknown,
 }));
+const USAGE_TRIGGER_TEST_ID = "conversation-usage-trigger";
 
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => ({
@@ -21,8 +23,8 @@ vi.mock("@/hooks/use-compact-task-chrome", () => ({
   useTouchDrawer: () => mocks.touchDrawer,
 }));
 vi.mock("@/hooks/domains/session/use-conversation-usage", () => ({
-  useConversationUsage: () =>
-    mocks.usage ?? {
+  useConversationUsage: () => ({
+    ...(mocks.usage ?? {
       totals: {
         scope: "session",
         scope_id: "session-1",
@@ -90,9 +92,10 @@ vi.mock("@/hooks/domains/session/use-conversation-usage", () => ({
       detail: null,
       loading: false,
       error: false,
-      refresh: vi.fn(),
-      loadTurnDetail: mocks.loadTurnDetail,
-    },
+    }),
+    refresh: mocks.refreshUsage,
+    loadTurnDetail: mocks.loadTurnDetail,
+  }),
 }));
 vi.mock("@kandev/ui/drawer", () => ({
   DrawerClose: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -133,7 +136,7 @@ afterEach(() => {
   mocks.usage = null;
 });
 
-describe("ConversationUsageDisplay", () => {
+describe("ConversationUsageDisplay triggers", () => {
   it("shows an icon-only desktop trigger with its accessible Usage name", () => {
     render(
       <TooltipProvider>
@@ -154,13 +157,14 @@ describe("ConversationUsageDisplay", () => {
         <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
       </TooltipProvider>,
     );
-    const trigger = screen.getByTestId("conversation-usage-trigger");
+    const trigger = screen.getByTestId(USAGE_TRIGGER_TEST_ID);
 
     expect(trigger.className).toContain("h-11");
     fireEvent.click(trigger);
 
     expect(screen.getByRole("dialog", { name: "Conversation usage" })).toBeTruthy();
     expect(screen.getByTestId("usage-turn-summary").textContent).toContain("1,200");
+    expect(mocks.refreshUsage).toHaveBeenCalledTimes(1);
     expect(mocks.loadTurnDetail).toHaveBeenCalledWith("turn-1");
     expect(screen.getByRole("button", { name: "View response details" }).className).toContain(
       "min-h-11",
@@ -200,7 +204,9 @@ describe("ConversationUsageDisplay", () => {
 
     expect(screen.getByRole("dialog", { name: "Conversation usage" })).toBeTruthy();
   });
+});
 
+describe("ConversationUsageDisplay coverage", () => {
   it("shows the coverage note only when the backend marks the session incomplete", () => {
     mocks.touchDrawer = true;
     mocks.usage = {
@@ -221,7 +227,7 @@ describe("ConversationUsageDisplay", () => {
         <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
       </TooltipProvider>,
     );
-    fireEvent.click(screen.getByTestId("conversation-usage-trigger"));
+    fireEvent.click(screen.getByTestId(USAGE_TRIGGER_TEST_ID));
     expect(screen.getByText("Some usage was not recorded. Actual use may be higher.")).toBeTruthy();
 
     cleanup();
@@ -242,7 +248,7 @@ describe("ConversationUsageDisplay", () => {
         <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
       </TooltipProvider>,
     );
-    fireEvent.click(screen.getByTestId("conversation-usage-trigger"));
+    fireEvent.click(screen.getByTestId(USAGE_TRIGGER_TEST_ID));
     expect(screen.queryByText("Some usage was not recorded. Actual use may be higher.")).toBeNull();
   });
 
@@ -276,7 +282,7 @@ describe("ConversationUsageDisplay", () => {
       </TooltipProvider>,
     );
 
-    fireEvent.click(screen.getByTestId("conversation-usage-trigger"));
+    fireEvent.click(screen.getByTestId(USAGE_TRIGGER_TEST_ID));
     expect(screen.getByText("Some usage was not recorded. Actual use may be higher.")).toBeTruthy();
     expect(screen.getAllByText("Not available")).toHaveLength(2);
     expect(screen.queryByText("$0.00")).toBeNull();
@@ -292,7 +298,7 @@ describe("ConversationUsageDisplay subscription disclosure", () => {
         <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
       </TooltipProvider>,
     );
-    fireEvent.click(screen.getByTestId("conversation-usage-trigger"));
+    fireEvent.click(screen.getByTestId(USAGE_TRIGGER_TEST_ID));
     expect(screen.queryByTestId("usage-subscription-cost-disclosure")).toBeNull();
 
     rerender(
@@ -418,7 +424,7 @@ describe("ConversationUsageDisplay refreshed usage", () => {
         <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
       </TooltipProvider>,
     );
-    fireEvent.click(screen.getByTestId("conversation-usage-trigger"));
+    fireEvent.click(screen.getByTestId(USAGE_TRIGGER_TEST_ID));
 
     const summary = screen.getByTestId("usage-turn-summary").textContent;
     expect(summary).toContain("1,200");

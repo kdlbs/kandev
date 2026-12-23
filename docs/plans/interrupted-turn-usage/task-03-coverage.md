@@ -192,3 +192,12 @@ token total, and the session summary renders usage as unavailable beside the
 coverage note. The focused component suite passes all 10 tests. The pseudo
 locale string was corrected to the generator output. Desktop and phone E2E
 remain pending because their builds are resource-heavy in this VM.
+
+PR review follow-up: every `gap` receipt now makes coverage incomplete, even
+when measured tokens were kept in an unpriced event row. `TestUsageCoverage`
+now covers token-bearing `missing_baseline`, `missing_counter_endpoint`, and
+`unknown_counter_interval` receipts for both task and session totals. Opening
+Usage refreshes totals on desktop and phone, and the phone scenario no longer
+reopens the navigation drawer before sending the crash prompt. The focused
+SQLite test and the 10-test conversation usage component suite pass. Managed
+desktop and phone E2E remain pending.

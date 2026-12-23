@@ -129,6 +129,19 @@ func (r *Repository) interruptedUsagePredecessorTx(
 		 WHERE receipt.counter_key = ?
 		   AND receipt.session_id = ?
 		   AND (receipt.status = ? OR (receipt.status = ? AND receipt.reason IN (?, ?)))
+		   AND receipt.counter_high_water > COALESCE((
+		       SELECT MAX(previous.counter_high_water)
+		         FROM task_usage_receipts previous
+		         JOIN task_session_turns previous_turn
+		           ON previous_turn.id = previous.turn_id
+		          AND previous_turn.task_session_id = previous.session_id
+		          AND previous_turn.task_id = previous.task_id
+		        WHERE previous.task_id = receipt.task_id
+		          AND previous.session_id = receipt.session_id
+		          AND previous.counter_key = receipt.counter_key
+		          AND (previous_turn.started_at, previous_turn.created_at, previous_turn.id) <
+		              (turn_row.started_at, turn_row.created_at, turn_row.id)
+		   ), 0)
 		   AND turn_row.task_id = ?
 		   AND (turn_row.started_at, turn_row.created_at, turn_row.id) < (?, ?, ?)
 		 ORDER BY turn_row.started_at DESC, turn_row.created_at DESC, turn_row.id DESC

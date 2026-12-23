@@ -159,3 +159,8 @@ usage from a settled response classified as failure is covered by
 `TestFailedPromptUsagePreservesTypedResponseTokens`. Lifecycle and orchestrator
 dispatch checks remain pending because their prior local compile exceeded the
 VM memory budget.
+
+PR review follow-up: the lifecycle test now matches the session-scoped stream
+subject used by `PublishAgentStreamEvent`. A focused local rerun was stopped at
+about 2.8 GiB compiler RSS with no swap; leave lifecycle and orchestrator
+dispatch checks pending until CI or a larger VM runs them.
