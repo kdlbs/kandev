@@ -15,6 +15,8 @@ let mockSessionError: string | undefined;
 let mockSessionMetadata: Record<string, unknown> | undefined;
 const CREATE_WORKTREE = "Create worktree";
 const MCP_VERIFICATION_KIND = "agent_mcp_verification";
+const UPLOADING_CREDENTIALS = "Uploading credentials";
+const ENVIRONMENT_SETUP_FAILED = "Environment setup failed";
 const SHOW_PREPARATION_DETAILS = "Show preparation details";
 
 vi.mock("@/components/state-provider", () => ({
@@ -108,7 +110,7 @@ describe("PrepareProgress", () => {
     mockSessionState = "STARTING";
     mockSteps = [
       {
-        name: "Uploading credentials",
+        name: UPLOADING_CREDENTIALS,
         status: "skipped",
       },
       {
@@ -119,7 +121,7 @@ describe("PrepareProgress", () => {
 
     render(<PrepareProgress sessionId="session-1" />);
 
-    expect(screen.queryByText("Uploading credentials")).toBeNull();
+    expect(screen.queryByText(UPLOADING_CREDENTIALS)).toBeNull();
     expect(screen.getByText("Waiting for agent controller")).toBeTruthy();
   });
 
@@ -172,7 +174,7 @@ describe("PrepareProgress", () => {
     mockSessionState = "RUNNING";
     mockSteps = [
       {
-        name: "Uploading credentials",
+        name: UPLOADING_CREDENTIALS,
         status: "completed",
         warning: "Some credentials skipped",
       },
@@ -204,16 +206,59 @@ describe("PrepareProgress failure details", () => {
 
     render(<PrepareProgress sessionId="session-1" />);
 
-    expect(screen.getByText("Environment setup failed")).toBeTruthy();
+    expect(screen.getByText(ENVIRONMENT_SETUP_FAILED)).toBeTruthy();
     expect(screen.queryByText(/branch feature\/very-long-name not found/)).toBeNull();
     expect(screen.queryByText(CREATE_WORKTREE)).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: SHOW_PREPARATION_DETAILS }));
 
-    expect(screen.queryByText(/branch feature\/very-long-name not found/)).toBeNull();
+    expect(screen.getByText(/branch feature\/very-long-name not found/)).toBeTruthy();
     expect(screen.getByText("fatal: could not resolve host github.com")).toBeTruthy();
     expect(screen.getByText(CREATE_WORKTREE)).toBeTruthy();
   });
+
+  it("keeps a distinct failure summary beside a generic credential-transfer step error", () => {
+    mockPrepareStatus = "failed";
+    mockSessionState = "FAILED";
+    mockPrepareError = "credential source file could not be read: /tmp/source.json";
+    mockSteps = [
+      {
+        name: UPLOADING_CREDENTIALS,
+        status: "failed",
+        error: "credential files could not be transferred safely",
+      },
+    ];
+
+    render(<PrepareProgress sessionId="session-1" />);
+    fireEvent.click(screen.getByRole("button", { name: SHOW_PREPARATION_DETAILS }));
+
+    expect(
+      screen.getByText("credential source file could not be read: /tmp/source.json"),
+    ).toBeTruthy();
+    expect(screen.getByText("credential files could not be transferred safely")).toBeTruthy();
+  });
+
+  it("suppresses only a summary that duplicates the displayed failed-step error", () => {
+    mockPrepareStatus = "failed";
+    mockSessionState = "FAILED";
+    mockPrepareError = "prepare script failed: exit status 137";
+    mockSteps = [
+      {
+        name: "Running prepare script",
+        status: "failed",
+        error: "prepare script failed: exit status 137",
+      },
+    ];
+
+    render(<PrepareProgress sessionId="session-1" />);
+    fireEvent.click(screen.getByRole("button", { name: SHOW_PREPARATION_DETAILS }));
+
+    expect(screen.getAllByText("prepare script failed: exit status 137")).toHaveLength(1);
+  });
+});
+
+describe("PrepareProgress failure summary rendering", () => {
+  afterEach(resetPrepareProgressMocks);
 
   it("keeps the top-level error summary when no failed step carries its own error", () => {
     mockPrepareStatus = "failed";
@@ -252,7 +297,7 @@ describe("PrepareProgress failure details", () => {
     expect(screen.getByText("warn detail")).toBeTruthy();
     expect(container.textContent).not.toContain("\u001b");
     expect(container.textContent).not.toContain("[36m");
-    expect(screen.queryByText("environment setup failed")).toBeNull();
+    expect(screen.getByText("environment setup failed")).toBeTruthy();
   });
 
   it("strips ANSI escapes from the top summary when no step carries an error", () => {

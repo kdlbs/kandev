@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/managedruntime"
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -150,6 +151,28 @@ func TestOpenCodeCredentialProvisioningClassifiesSafeBootstrapFailure(t *testing
 	}
 	if strings.Contains(cause.Detail, secret) || cause.Detail == "" {
 		t.Fatalf("cause detail = %q, want safe non-empty guidance", cause.Detail)
+	}
+}
+
+func TestOpenCodeCapabilityFailureDistinguishesMissingFromProbeFailure(t *testing.T) {
+	execution := &AgentExecution{
+		AgentID: openCodeCredentialAgentID, RuntimeName: agentruntime.RuntimeDocker,
+		OpenCodeRuntime: managedruntime.OpenCodeRuntime{
+			Family: managedruntime.OpenCodeFamilyV2, Source: managedruntime.OpenCodeSourceManaged, Version: "2.1.2",
+		},
+	}
+	missing := openCodeCredentialBootstrapFailure(
+		execution, "capability", agentctl.ErrOpenCodeCredentialCapabilityMissing,
+	)
+	if !strings.Contains(missing.SafeDetail(), "Update agentctl") {
+		t.Fatalf("missing capability detail = %q", missing.SafeDetail())
+	}
+	probeFailed := openCodeCredentialBootstrapFailure(
+		execution, "capability", errors.New("could not reach agentctl for capability check"),
+	)
+	if strings.Contains(probeFailed.SafeDetail(), "Update agentctl") ||
+		!strings.Contains(probeFailed.SafeDetail(), "connectivity") {
+		t.Fatalf("probe failure detail = %q", probeFailed.SafeDetail())
 	}
 }
 

@@ -74,7 +74,7 @@ On phone (<768px), switching to the Files or Changes view while the failed sessi
 - `frontend-file-browser-keeps-live-tree-on-failed-tab`: Vitest test proving `renderSessionOrLoadState` preserves a loaded workspace tree when the selected tab is `FAILED`, and shows `WorkspaceUnavailable` when no tree exists.
 
 ```bash
-(cd apps/backend && go test ./internal/agent/handlers ./internal/backendapp -run 'Test.*CumulativeDiff|Test.*GitCommits|Test.*WorkspaceFile|Test.*GitStatusSources') && \
+(cd apps/backend && go test -trimpath ./internal/agent/handlers ./internal/backendapp -run 'TestReadOnly|Test.*CumulativeDiff|Test.*GitCommits|Test.*WorkspaceFile|Test.*GitStatusSources') && \
 (cd apps && pnpm --filter @kandev/web exec vitest run components/task/file-browser-load-state.test.tsx)
 ```
 
@@ -117,12 +117,12 @@ None.
 Implemented.
 
 - Extracted canonical task-environment source resolution into `internal/task/workspacesource` and reused it from `backendapp/git_status_sources.go` and the new `lifecycle.Manager.ResolveReadOnlyWorkspaceExecution`.
-- Read-only git and workspace file handlers (`wsCumulativeDiff`, `wsGitCommits`, `wsCommitDiff`, file tree/content/search/root-files) resolve an existing live execution from a canonical sibling in the same `TaskEnvironment` before falling back, using status-based liveness that rejects failed/stopped/completed/uninitialized executions and allows live restored workspace-only executions. Terminal `FAILED` sessions return clean terminal/unavailable responses instead of attempting owner reclaim or `CreateExecution`. Task workspace HTTP upload/preflight endpoints stay on the selected session's own `GetOrEnsureExecution` write path.
+- Read-only git and workspace file handlers (`wsCumulativeDiff`, `wsGitCommits`, `wsCommitDiff`, file tree/content/search/root-files) resolve an existing live execution from a canonical sibling in the same `TaskEnvironment` before falling back, using status-based liveness that rejects failed/stopped/completed/uninitialized executions and allows live restored workspace-only executions. Shared workspace reads enforce task cleanup admission, preserve the sibling's verified recovery-artifact exclusions when the registry is unavailable, and distinguish a temporarily unavailable shared workspace from a terminal response so readers can retry after a sibling attaches. Task workspace HTTP upload/preflight endpoints stay on the selected session's own `GetOrEnsureExecution` write path, and failed-session file views disable workspace mutations.
 - Frontend shared-environment readiness (`useEnvironmentAgentctlReady`) checks selected or same-environment sibling agentctl status with cold-boot state fallback, and failed tabs require a live sibling before loading a read-only tree; commit diff/detail hooks reuse the same readiness helper. `file-browser-load-state.tsx` shows loading/waiting before `WorkspaceUnavailable` when shared readiness exists and keeps a loaded tree visible on a failed selected tab.
 - Added mixed-state, live restored self-resolution, fail-closed, foreign-environment isolation, shared-readiness, and frontend regression tests, plus direct failed-sibling reload coverage in desktop E2E.
 
 Verification:
 
-- `(cd apps/backend && go test ./internal/agent/runtime/lifecycle ./internal/agent/handlers ./internal/task/handlers ./internal/backendapp -run 'TestOpenCodeCredential|TestReadOnly|TestWorkspaceFile|Test.*GitStatus|TestWorkspaceUpload|TestWsCumulativeDiff|TestWsGitCommits' -count=1)` -> passed.
+- `(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle ./internal/agent/handlers ./internal/task/handlers ./internal/backendapp -run 'TestOpenCodeCredential|TestReadOnly|TestWorkspaceFile|Test.*GitStatus|TestWorkspaceUpload|TestWsCumulativeDiff|TestWsGitCommits' -count=1)` -> passed.
 - `(cd apps && pnpm --filter @kandev/web exec vitest run components/task/file-browser-load-state.test.tsx)` -> passed.
 - Playwright desktop `setup-recovery.spec.ts` verifies the Files tree stays populated on a failed sibling tab sharing a live task environment.

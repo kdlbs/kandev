@@ -24,6 +24,7 @@ import type {
 } from "@/lib/state/slices/session-runtime/types";
 import {
   failedPreparationWithoutAttempt,
+  failedStepErrorDuplicatesSummary,
   formatStepDuration,
   isSpriteSetupFailure,
 } from "./prepare-progress-status";
@@ -592,11 +593,9 @@ function PrepareProgressView({
     : baseHeaderLabel;
   const isErrorStatus = status === "failed" || status === "completed_with_error";
   const hasFailureDetails = isErrorStatus && Boolean(prepareState.errorMessage);
-  const hasFailedStepError = visibleSteps.some(
-    (step) =>
-      step.status === "failed" &&
-      Boolean(step.error) &&
-      step.kind?.startsWith("agent_mcp_") !== true,
+  const duplicateFailureSummary = failedStepErrorDuplicatesSummary(
+    prepareState.errorMessage,
+    visibleSteps,
   );
   const hasExpandableContent = hasPrepareDetails(
     visibleSteps.length,
@@ -646,7 +645,7 @@ function PrepareProgressView({
         isExpanded={expanded}
         onToggle={() => setExpanded(!expanded)}
       >
-        {hasFailureDetails && !hasFailedStepError && (
+        {hasFailureDetails && !duplicateFailureSummary && (
           <pre className="mb-2 max-h-48 max-w-full overflow-y-auto whitespace-pre-wrap break-words rounded bg-muted/40 p-2 text-xs text-muted-foreground">
             {stripAnsi(prepareState.errorMessage ?? "")}
           </pre>

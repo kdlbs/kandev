@@ -16,6 +16,12 @@ import (
 
 const OpenCodeCredentialCapability = opencode.CredentialCapability
 
+// ErrOpenCodeCredentialCapabilityMissing means the helper responded without
+// advertising the credential bootstrap capability.
+var ErrOpenCodeCredentialCapabilityMissing = errors.New(
+	"update agentctl: OpenCode credential bootstrap capability is required",
+)
+
 func (c *Client) OpenCodeCredentialStatus(parent context.Context) (string, error) {
 	ctx, cancel := context.WithTimeout(parent, 2*time.Minute)
 	defer cancel()
@@ -65,7 +71,7 @@ func (c *Client) CheckOpenCodeCredentialCapability(parent context.Context) error
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode == http.StatusNotFound {
-		return errors.New("update agentctl: OpenCode credential bootstrap capability is required")
+		return ErrOpenCodeCredentialCapabilityMissing
 	}
 	if resp.StatusCode != http.StatusOK {
 		return errors.New("agentctl OpenCode credential capability check failed")
@@ -78,7 +84,7 @@ func (c *Client) CheckOpenCodeCredentialCapability(parent context.Context) error
 		return errors.New("invalid agentctl credential capability response")
 	}
 	if !slices.Contains(identity.Capabilities, OpenCodeCredentialCapability) {
-		return errors.New("update agentctl: OpenCode credential bootstrap capability is required")
+		return ErrOpenCodeCredentialCapabilityMissing
 	}
 	return nil
 }

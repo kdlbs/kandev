@@ -9,7 +9,12 @@ import { isFreshSpriteControllerStartupFailure } from "@/lib/sprite-controller-r
 import { isEnvironmentSetupError } from "./messages/agent-error-label";
 
 type SessionRecoveryContext = Pick<TaskSession, "state" | "metadata" | "error_message"> &
-  Partial<Pick<TaskSession, "session_recovery_blocks" | "agent_execution_id">>;
+  Partial<
+    Pick<
+      TaskSession,
+      "session_recovery_blocks" | "agent_execution_id" | "downstream_acp_session_id"
+    >
+  >;
 
 export type RemoteContinuityView = {
   shouldRender: boolean;
@@ -109,18 +114,31 @@ function hasFreshSetupFailureEvidence(session: SessionRecoveryContext): boolean 
   );
 }
 
-function hasProviderSessionToken(metadata: Record<string, unknown> | null | undefined): boolean {
+function hasNonEmptyString(value: unknown): boolean {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function hasProviderSessionToken(
+  metadata: Record<string, unknown> | null | undefined,
+  downstreamAcpSessionID?: string | null,
+): boolean {
+  if (hasNonEmptyString(downstreamAcpSessionID)) return true;
   if (!metadata) return false;
+  if (
+    hasNonEmptyString(metadata.acp_session_id) ||
+    hasNonEmptyString(metadata.downstream_acp_session_id)
+  ) {
+    return true;
+  }
   const acp = metadata.acp;
   if (!acp || typeof acp !== "object" || Array.isArray(acp)) return false;
-  const token = (acp as Record<string, unknown>).session_id;
-  return typeof token === "string" && token.trim().length > 0;
+  return hasNonEmptyString((acp as Record<string, unknown>).session_id);
 }
 
 function isFreshFailedWithoutAttachment(session: SessionRecoveryContext): boolean {
   if (session.state !== "FAILED") return false;
   if (hasPersistedDeliveryEvidence(session.metadata)) return false;
-  if (hasProviderSessionToken(session.metadata)) return false;
+  if (hasProviderSessionToken(session.metadata, session.downstream_acp_session_id)) return false;
   return hasFreshSetupFailureEvidence(session);
 }
 

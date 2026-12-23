@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/workspacesource"
@@ -51,6 +52,16 @@ func (m *Manager) ResolveReadOnlyWorkspaceExecution(
 		}
 		return nil, false, nil
 	}
+	if requested.TaskID != "" {
+		if err := m.ensureWorkspaceCleanupInactive(ctx, requested.TaskID, &workspaceAdmissionSnapshot{
+			session: requested,
+		}); err != nil {
+			if errors.Is(err, ErrTaskCleanupActive) {
+				return nil, true, fmt.Errorf("%w: %w", ErrSessionWorkspaceNotReady, err)
+			}
+			return nil, true, err
+		}
+	}
 	sources, ok := workspacesource.Resolve(ctx, sourceRepo, requested, m.logger)
 	if !ok {
 		if requested.State == models.TaskSessionStateFailed {
@@ -77,7 +88,9 @@ func (m *Manager) ResolveReadOnlyWorkspaceExecution(
 		return execution, true, nil
 	}
 	if requested.State == models.TaskSessionStateFailed {
-		return nil, true, ErrSessionTerminal
+		// The failed session itself is terminal, but a sibling may attach to
+		// the shared task environment later; keep read retries possible.
+		return nil, true, fmt.Errorf("%w: no live workspace execution is available", ErrSessionWorkspaceNotReady)
 	}
 	return nil, false, nil
 }

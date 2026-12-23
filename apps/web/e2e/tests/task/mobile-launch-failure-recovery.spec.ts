@@ -9,11 +9,13 @@ import {
 } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import type { ApiClient } from "../../helpers/api-client";
-import { waitForSessionDone } from "../../helpers/session";
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
+import { waitForSessionDone, waitForWorkspacePath } from "../../helpers/session";
 import { readTranscriptScrollState, setTranscriptScrollTop } from "../../helpers/transcript-scroll";
 import {
   FRESH_REMOTE_FAILURE_ERROR,
   FRESH_REMOTE_FAILURE_PREPARE_OUTPUT,
+  seedFailedSiblingSession,
   seedFreshRemoteFailureTask,
 } from "../../helpers/remote-failure-fixture";
 import { SessionPage } from "../../pages/session-page";
@@ -613,6 +615,54 @@ test.describe("mobile task launch failure recovery", () => {
       });
     } finally {
       await fixture.cleanup();
+    }
+  });
+
+  test("keeps phone Files populated when the selected sibling session failed", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }) => {
+    test.setTimeout(120_000);
+    const task = await apiClient.createTaskWithAgent(
+      seedData.workspaceId,
+      `Mobile shared environment files ${Date.now()}`,
+      seedData.agentProfileId,
+      {
+        description: "/e2e:simple-message",
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      },
+    );
+    if (!task.session_id) throw new Error("shared environment fixture has no session");
+    try {
+      await waitForSessionDone(apiClient, task.id, task.session_id, "initial mobile mock session");
+      const workspacePath = await waitForWorkspacePath(apiClient, task.id, task.session_id);
+      const env = await apiClient.getTaskEnvironment(task.id);
+      if (!env?.id) throw new Error("shared environment fixture has no environment");
+      const failedSiblingId = await seedFailedSiblingSession({
+        apiClient,
+        backend,
+        seedData,
+        taskId: task.id,
+        environmentId: env.id,
+        workspacePath,
+      });
+
+      await testPage.goto(`/t/${task.id}?sessionId=${failedSiblingId}`);
+      const session = new SessionPage(testPage);
+      await session.waitForLoad();
+      await switchMobileTaskView(testPage, "Files");
+      await expect(session.files).toBeVisible({ timeout: 15_000 });
+      await expect(session.files.getByTestId("workspace-unavailable")).toHaveCount(0);
+      await expect(session.files.getByTestId("file-tree-node").first()).toBeVisible({
+        timeout: 30_000,
+      });
+      await expect(testPage.getByTestId("last-agent-error-notice")).toHaveCount(0);
+    } finally {
+      await apiClient.deleteTask(task.id).catch(() => undefined);
     }
   });
 });

@@ -129,7 +129,11 @@ func openCodeCredentialBootstrapFailure(execution *AgentExecution, stage string,
 	case code == opencode.CredentialErrorCodeAgentNotIdle:
 		detail = "OpenCode credential provisioning requires an idle agent. Wait for the current OpenCode process to finish, then retry setup."
 	case stage == "capability":
-		detail = "The remote agent controller does not support OpenCode credential provisioning. Update agentctl, then retry setup."
+		if errors.Is(err, agentctl.ErrOpenCodeCredentialCapabilityMissing) {
+			detail = "The remote agent controller does not support OpenCode credential provisioning. Update agentctl, then retry setup."
+		} else {
+			detail = "The remote agent controller capability check could not be completed. Check connectivity to the sandbox, then retry setup."
+		}
 	case stage == "export":
 		detail = "OpenCode credentials could not be exported from the Kandev host. Sign in on the host with a supported V2 CLI, then retry setup."
 	case stage == "import" || code == opencode.CredentialErrorCodeImportFailed:

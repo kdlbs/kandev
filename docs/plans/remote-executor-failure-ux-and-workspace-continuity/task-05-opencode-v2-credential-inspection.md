@@ -61,7 +61,7 @@ Fix destination OpenCode V2 credential inspection in `agentctl` so it runs with 
 - `opencode-credential-bootstrap-failure-classification`: Go tests verifying allowlisted HTTP error propagation, typed `BootstrapFailure` classification, and `OPENCODE_API_KEY` registration.
 
 ```bash
-(cd apps/backend && go test \
+(cd apps/backend && go test -trimpath \
   ./internal/agentctl/server/process \
   ./internal/agentctl/server/api \
   ./internal/agent/runtime/agentctl \
@@ -111,11 +111,11 @@ None.
 Implemented.
 
 - Destination OpenCode credential read/import commands now use the filtered destination `AgentEnv` and suppress npm preambles (`--loglevel=error`, `npm_config_update_notifier=false`) while preserving fail-closed rejection of malformed, truncated, multi-path, or non-zero output. Safe stage/exit/npm-code diagnostics are logged without credential bytes. The host source export also suppresses npm notices and strips benign preamble lines before JSON validation.
-- Added shared allowlisted `internal/common/opencode.CredentialError` codes (`store_path_unresolved`, `credential_export_failed`, `import_failed`, `credential_store_locked`, `agent_not_idle`, `unsupported_runtime`) propagated through agentctl API and client into typed `BootstrapFailure` classes (`opencode_credential_inspection_failed`, `opencode_credential_store_unresolved`). `prepareSessionArgs` failures preserve the operation stage code instead of being reported as unsupported runtime.
-- Registered `OPENCODE_API_KEY` in `providerEnvAliases["opencode-acp"]` and preserved backend stage-specific safe OpenCode inspection detail in the frontend while keeping localized fallback copy across shipped locales.
+- Added shared allowlisted `internal/common/opencode.CredentialError` codes (`store_path_unresolved`, `credential_export_failed`, `import_failed`, `credential_store_locked`, `agent_not_idle`, `unsupported_runtime`) propagated through agentctl API and client into typed `BootstrapFailure` classes (`opencode_credential_inspection_failed`, `opencode_credential_store_unresolved`). `prepareSessionArgs` failures preserve the operation stage code instead of being reported as unsupported runtime, and capability failures distinguish a confirmed missing helper capability from a failed capability probe.
+- Registered `OPENCODE_API_KEY` in `providerEnvAliases["opencode-acp"]` and mapped backend stage-specific safe OpenCode inspection details to localized copy across all 9 shipped locales while preserving the failure stage and keeping raw details hidden.
 - Added/updated Go tests across `process`, `api`, `agentctl`, `remoteauth`, `lifecycle`, and `orchestrator/executor`, plus `session-bootstrap-opencode-recovery.ts` Vitest coverage.
 
 Verification:
 
-- Targeted Go suites passed across `internal/agentctl/server/process`, `internal/agentctl/server/api`, `internal/agent/runtime/agentctl`, `internal/agent/remoteauth`, `internal/agent/runtime/lifecycle`, `internal/agent/handlers`, `internal/task/handlers`, `internal/backendapp`, and `internal/orchestrator/executor`, including `(cd apps/backend && go test ./internal/agent/runtime/lifecycle ./internal/agent/handlers ./internal/task/handlers ./internal/backendapp -run 'TestOpenCodeCredential|TestReadOnly|TestWorkspaceFile|Test.*GitStatus|TestWorkspaceUpload|TestWsCumulativeDiff|TestWsGitCommits' -count=1)` -> passed (OpenCode credential cases).
+- Targeted Go suites passed across `internal/agentctl/server/process`, `internal/agentctl/server/api`, `internal/agent/runtime/agentctl`, `internal/agent/remoteauth`, `internal/agent/runtime/lifecycle`, `internal/agent/handlers`, `internal/task/handlers`, `internal/backendapp`, and `internal/orchestrator/executor`, including `(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle ./internal/agent/handlers ./internal/task/handlers ./internal/backendapp -run 'TestOpenCodeCredential|TestReadOnly|TestWorkspaceFile|Test.*GitStatus|TestWorkspaceUpload|TestWsCumulativeDiff|TestWsGitCommits' -count=1)` -> passed (OpenCode credential cases).
 - `(cd apps && pnpm --filter @kandev/web exec vitest run components/task/chat/session-bootstrap-recovery-model.test.ts)` and touched-file lint/typecheck -> passed.

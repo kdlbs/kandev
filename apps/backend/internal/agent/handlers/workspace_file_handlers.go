@@ -55,22 +55,25 @@ func (h *WorkspaceFileHandlers) refreshRecoveryArtifactExclusions(
 	if h.recoveryArtifacts == nil {
 		return nil
 	}
-	paths := []string{}
 	session, err := h.recoveryArtifacts.GetTaskSession(ctx, sessionID)
-	if err == nil && session != nil && session.TaskEnvironmentID != "" {
-		registered, listErr := h.recoveryArtifacts.ListTaskEnvironmentRecoveryArtifacts(ctx, session.TaskEnvironmentID)
-		if listErr == nil {
-			paths = recoveryartifact.VerifiedLegacyArtifactPaths(registered)
-		} else {
-			h.logger.Warn("recovery artifact registry could not be read", zap.Error(listErr), zap.String("session_id", sessionID))
-		}
-	} else if err != nil {
+	if err != nil {
 		h.logger.Warn("session recovery artifact scope could not be read", zap.Error(err), zap.String("session_id", sessionID))
+		return nil
 	}
-	if err := client.SetWorkspaceRecoveryExclusions(ctx, paths); err != nil {
-		return err
+	if session == nil || session.TaskEnvironmentID == "" {
+		return nil
 	}
-	return nil
+	registered, err := h.recoveryArtifacts.ListTaskEnvironmentRecoveryArtifacts(ctx, session.TaskEnvironmentID)
+	if err != nil {
+		// Keep the last verified exclusions on a live borrowed execution when
+		// registry availability is unknown.
+		h.logger.Warn("recovery artifact registry could not be read", zap.Error(err), zap.String("session_id", sessionID))
+		return nil
+	}
+	return client.SetWorkspaceRecoveryExclusions(
+		ctx,
+		recoveryartifact.VerifiedLegacyArtifactPaths(registered),
+	)
 }
 
 // RegisterHandlers registers workspace file handlers with the dispatcher

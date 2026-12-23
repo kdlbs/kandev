@@ -450,6 +450,27 @@ describe("post-start failure continuity keeps recovery", () => {
     expect(screen.getByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeTruthy();
   });
 
+  it("keeps recovery when a downstream session identity exists on a failed session", () => {
+    const failed = {
+      ...remoteSession("resume"),
+      downstream_acp_session_id: "downstream-session-1",
+      agent_execution_id: EXECUTION_ID,
+      error_message: SPRITE_START_FAILURE_MESSAGE,
+      metadata: {
+        last_agent_error: {
+          message: SPRITE_START_FAILURE_MESSAGE,
+          phase: "bootstrap",
+          execution_id: EXECUTION_ID,
+        },
+      },
+    } as TaskSession;
+
+    render(<RemoteContinuitySummary session={failed} />);
+
+    expect(screen.getByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID)).toBeTruthy();
+    expect(screen.getByTestId(REMOTE_CONTINUITY_RESUME_TEST_ID)).toBeTruthy();
+  });
+
   it("keeps recovery when delivered evidence exists on a failed session", () => {
     const failed = {
       ...remoteSession("resume"),

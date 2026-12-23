@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -20,9 +21,10 @@ import (
 )
 
 type workspaceReuseReader struct {
-	sessions map[string]*models.TaskSession
-	envs     map[string]*models.TaskEnvironment
-	paths    map[string]map[string]string
+	sessions      map[string]*models.TaskSession
+	envs          map[string]*models.TaskEnvironment
+	paths         map[string]map[string]string
+	activeCleanup bool
 }
 
 func (r *workspaceReuseReader) GetTask(context.Context, string) (*models.Task, error) {
@@ -37,7 +39,7 @@ func (r *workspaceReuseReader) GetTaskSession(_ context.Context, id string) (*mo
 }
 
 func (r *workspaceReuseReader) HasActiveTaskResourceCleanupJob(context.Context, string) (bool, error) {
-	return false, nil
+	return r.activeCleanup, nil
 }
 
 func (r *workspaceReuseReader) GetTaskEnvironment(_ context.Context, id string) (*models.TaskEnvironment, error) {
@@ -289,8 +291,8 @@ func TestReadOnlyWorkspaceHandlersFailClosedWhenNoSiblingIsLive(t *testing.T) {
 	if err := json.Unmarshal(response.Payload, &payload); err != nil {
 		t.Fatal(err)
 	}
-	if payload["ready"] != false || payload["reason"] != sessionTerminalReason {
-		t.Fatalf("terminal payload = %#v", payload)
+	if payload["ready"] != false || payload["reason"] != nil {
+		t.Fatalf("unavailable shared workspace payload = %#v", payload)
 	}
 	fileHandlers := NewWorkspaceFileHandlers(fixture.mgr, newTestLogger())
 	msg, _ = ws.NewRequest("id", ws.ActionWorkspaceFileTreeGet, map[string]any{"session_id": "session-failed"})
@@ -306,6 +308,24 @@ func TestReadOnlyWorkspaceHandlersFailClosedWhenNoSiblingIsLive(t *testing.T) {
 	}
 	if strings.Contains(string(response.Payload), "owner reclaim") {
 		t.Fatalf("terminal response attempted owner reclaim: %s", response.Payload)
+	}
+}
+
+func TestReadOnlyWorkspaceHandlersRejectSiblingWhileTaskCleanupIsActive(t *testing.T) {
+	fixture := newWorkspaceReuseFixture(t, true)
+	fixture.reader.activeCleanup = true
+	execution, handled, err := fixture.mgr.ResolveReadOnlyWorkspaceExecution(
+		context.Background(), "session-failed",
+	)
+	if execution != nil || !handled || err == nil {
+		t.Fatalf("active cleanup resolution = (%#v, %t, %v)", execution, handled, err)
+	}
+	if !errors.Is(err, lifecycle.ErrSessionWorkspaceNotReady) ||
+		!errors.Is(err, lifecycle.ErrTaskCleanupActive) {
+		t.Fatalf("active cleanup error = %v", err)
+	}
+	if fixture.liveHits.Load() != 0 || fixture.failedHits.Load() != 0 {
+		t.Fatal("active cleanup returned a workspace execution")
 	}
 }
 

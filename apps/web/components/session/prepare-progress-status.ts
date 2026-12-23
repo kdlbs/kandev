@@ -1,7 +1,26 @@
-import type { SessionPrepareState } from "@/lib/state/slices/session-runtime/types";
+import type {
+  PrepareStepInfo,
+  SessionPrepareState,
+} from "@/lib/state/slices/session-runtime/types";
 import type { TaskSession } from "@/lib/types/http";
 import { isFreshSpriteControllerStartupFailure } from "@/lib/sprite-controller-recovery";
 import { readLastAgentError } from "@/lib/session-last-agent-error";
+import { stripAnsi } from "@/lib/utils/ansi";
+
+export function failedStepErrorDuplicatesSummary(
+  summary: string | undefined,
+  visibleSteps: PrepareStepInfo[],
+): boolean {
+  const normalizedSummary = stripAnsi(summary ?? "").trim();
+  if (!normalizedSummary) return false;
+  return visibleSteps.some(
+    (step) =>
+      step.status === "failed" &&
+      Boolean(step.error) &&
+      step.kind?.startsWith("agent_mcp_") !== true &&
+      stripAnsi(step.error ?? "").trim() === normalizedSummary,
+  );
+}
 
 export function formatStepDuration(startedAt?: string, endedAt?: string): string | null {
   if (!startedAt || !endedAt) return null;
