@@ -2956,7 +2956,7 @@
   "parkedSessionNote": "Cette session est mise en veille pour le flux de travail. L'ouvrir ne la reprend pas. Envoyez un message pour continuer ici.",
   "conversationUsage.title": "Utilisation de la conversation",
   "conversationUsage.open": "Utilisation",
-  "conversationUsage.thisTurn": "Ce tour",
+  "conversationUsage.lastRecordedTurn": "Dernier tour enregistré",
   "conversationUsage.lastResponse": "Dernière réponse",
   "conversationUsage.sessionTotal": "Total enregistré de la session",
   "conversationUsage.coverageIncomplete": "Certaines données d’utilisation n’ont pas été enregistrées. L’utilisation réelle peut être supérieure.",

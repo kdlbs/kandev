@@ -29,7 +29,8 @@ Expose `coverage_complete` in task and session totals. Show one localized note i
 
 ## Out of scope
 
-- Changes to Stats, Office, plugins or the "This turn" section.
+- Changes to Stats, Office, plugins or the data in the "Last recorded turn"
+  section (formerly "This turn").
 
 ## Acceptance
 
@@ -48,7 +49,7 @@ UI-01: Usage disclosure, session total, coverage incomplete
 Desktop popover                    Phone drawer
 +------------------------------+   +--------------------------------+
 | Usage                    [x] |   | Usage                      [x] |
-| This turn                    |   | This turn                      |
+| Last recorded turn           |   | Last recorded turn             |
 |  Total tokens           12   |   |  Total tokens             12   |
 |  ...                         |   |  ...                           |
 |------------------------------|   |--------------------------------|

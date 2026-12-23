@@ -109,6 +109,11 @@ function useCostUnavailableLabel() {
 
 function UsageLoadStatus({ usage }: { usage: ConversationUsage }) {
   const { t } = useTranslation();
+  const detailFailed = usage.detail?.error ?? false;
+  const retry = () => {
+    if (usage.error) void usage.refresh();
+    if (detailFailed && usage.latestTurn) void usage.loadTurnDetail(usage.latestTurn.turn_id);
+  };
   return (
     <>
       {usage.loading && !usage.totals && (
@@ -116,30 +121,10 @@ function UsageLoadStatus({ usage }: { usage: ConversationUsage }) {
           {t("task:conversationUsage.pending")}
         </p>
       )}
-      {usage.error && (
+      {(usage.error || detailFailed) && (
         <div role="alert" className="flex items-center justify-between gap-3">
           <p className="text-sm text-destructive">{t("task:conversationUsage.loadFailed")}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11"
-            onClick={() => void usage.refresh()}
-          >
-            {t("task:conversationUsage.retry")}
-          </Button>
-        </div>
-      )}
-      {usage.detail?.error && (
-        <div role="alert" className="flex items-center justify-between gap-3">
-          <p className="text-sm text-destructive">{t("task:conversationUsage.loadFailed")}</p>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="min-h-11"
-            onClick={() => usage.latestTurn && void usage.loadTurnDetail(usage.latestTurn.turn_id)}
-          >
+          <Button type="button" variant="outline" size="sm" className="min-h-11" onClick={retry}>
             {t("task:conversationUsage.retry")}
           </Button>
         </div>
@@ -155,7 +140,7 @@ function UsageTurnSummary({ turn }: { turn: UsageTurn | null }) {
     return (
       <section className="space-y-1" data-testid="usage-turn-summary">
         <h3 className="text-xs font-semibold text-muted-foreground">
-          {t("task:conversationUsage.thisTurn")}
+          {t("task:conversationUsage.lastRecordedTurn")}
         </h3>
         <UsageUnavailable />
       </section>
@@ -169,7 +154,7 @@ function UsageTurnSummary({ turn }: { turn: UsageTurn | null }) {
   return (
     <section className="space-y-1" data-testid="usage-turn-summary">
       <h3 className="text-xs font-semibold text-muted-foreground">
-        {t("task:conversationUsage.thisTurn")}
+        {t("task:conversationUsage.lastRecordedTurn")}
       </h3>
       <UsageValue label={t("task:conversationUsage.totalTokens")} value={turn.total.total_tokens} />
       <div className="flex items-baseline justify-between gap-3 text-sm">

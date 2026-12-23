@@ -2800,7 +2800,7 @@
   "parkedSessionNote": "이 세션은 워크플로를 위해 대기 중입니다. 열어도 재개되지 않습니다. 여기서 계속하려면 메시지를 보내세요.",
   "conversationUsage.title": "대화 사용량",
   "conversationUsage.open": "사용량",
-  "conversationUsage.thisTurn": "이번 턴",
+  "conversationUsage.lastRecordedTurn": "마지막으로 기록된 턴",
   "conversationUsage.lastResponse": "마지막 응답",
   "conversationUsage.sessionTotal": "기록된 세션 합계",
   "conversationUsage.coverageIncomplete": "일부 사용량이 기록되지 않았습니다. 실제 사용량은 더 많을 수 있습니다.",

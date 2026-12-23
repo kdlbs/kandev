@@ -66,7 +66,8 @@ and after load.
 - Codex native accounting, which has its own recovery path.
 - Repair of old rows. `usage-reconcile` owns reviewed corrections.
 - Journal capacity behavior.
-- The "This turn" section, which continues to show the latest turn with usage.
+- The data in the "Last recorded turn" section (formerly "This turn"), which
+  continues to show the latest turn with usage.
 
 Publication is deferred to the assigned PR step.
 
@@ -101,7 +102,7 @@ UI-01: Usage disclosure, session total, coverage incomplete
 Desktop popover                    Phone drawer
 +------------------------------+   +--------------------------------+
 | Usage                    [x] |   | Usage                      [x] |
-| This turn                    |   | This turn                      |
+| Last recorded turn           |   | Last recorded turn             |
 |  Total tokens           12   |   |  Total tokens             12   |
 |  ...                         |   |  ...                           |
 |------------------------------|   |--------------------------------|

@@ -164,6 +164,7 @@ describe("ConversationUsageDisplay triggers", () => {
 
     expect(screen.getByRole("dialog", { name: "Conversation usage" })).toBeTruthy();
     expect(screen.getByTestId("usage-turn-summary").textContent).toContain("1,200");
+    expect(screen.getByRole("heading", { name: "Last recorded turn" })).toBeTruthy();
     expect(mocks.refreshUsage).toHaveBeenCalledTimes(1);
     expect(mocks.loadTurnDetail).toHaveBeenCalledWith("turn-1");
     expect(screen.getByRole("button", { name: "View response details" }).className).toContain(
@@ -348,6 +349,40 @@ describe("ConversationUsageDisplay read failures", () => {
     fireEvent.click(screen.getByRole("button", { name: "Usage" }));
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(screen.getByRole("dialog").textContent).toContain("1,200");
+  });
+});
+
+describe("ConversationUsageDisplay load failure", () => {
+  it("shows one error whose retry reloads the summary and the turn details", () => {
+    mocks.touchDrawer = true;
+    const breakdown = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
+    mocks.usage = {
+      totals: null,
+      latestTurn: {
+        turn_id: "turn-1",
+        completeness: "exact",
+        direct: breakdown,
+        child: breakdown,
+        total: breakdown,
+        cost_sources: [],
+      },
+      detail: { key: "", turnId: "turn-1", turn: null, loading: false, error: true },
+      loading: false,
+      error: true,
+    };
+    render(
+      <TooltipProvider>
+        <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByTestId(USAGE_TRIGGER_TEST_ID));
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+
+    mocks.refreshUsage.mockClear();
+    mocks.loadTurnDetail.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.refreshUsage).toHaveBeenCalledTimes(1);
+    expect(mocks.loadTurnDetail).toHaveBeenCalledWith("turn-1");
   });
 });
 
