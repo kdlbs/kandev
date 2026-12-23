@@ -59,7 +59,8 @@ func (s *Service) handleWorkflowProcessStatusEvent(ctx context.Context, event *b
 	if !ok {
 		return nil
 	}
-	waits, err := store.ListWorkflowWaitsForSession(ctx, session.TaskID, session.ID, session.QueueIncarnationID)
+	waits, err := store.ListActiveWorkflowWaitsForSessionCandidate(ctx,
+		session.TaskID, session.ID, session.QueueIncarnationID, workflowWaitKindProcess, status.ProcessID)
 	if err != nil {
 		return nil
 	}
@@ -103,7 +104,7 @@ func (s *Service) reconcileMatchingWorkflowProcessWaits(
 		if wait == nil || wait.Kind != workflowWaitKindProcess || wait.CandidateRef != processID {
 			continue
 		}
-		if settled := s.reconcileWorkflowProcessWait(ctx, store, wait); settled != nil {
+		if settled := s.reconcileWorkflowProcessWait(ctx, store, wait, true); settled != nil {
 			s.relayWorkflowWait(ctx, store, settled)
 		}
 	}
@@ -113,11 +114,12 @@ func (s *Service) reconcileWorkflowProcessWait(
 	ctx context.Context,
 	store workflowWaitRecoveryStore,
 	wait *models.WorkflowWait,
+	event bool,
 ) *models.WorkflowWait {
 	if wait == nil || wait.Kind != workflowWaitKindProcess {
 		return nil
 	}
-	claimed, acquired, exhausted, err := store.ClaimWorkflowWaitEvaluation(ctx, wait.WaitID, time.Now().UTC(), true)
+	claimed, acquired, exhausted, err := store.ClaimWorkflowWaitEvaluation(ctx, wait.WaitID, time.Now().UTC(), event)
 	if err != nil {
 		return nil
 	}
@@ -193,13 +195,7 @@ func settleWorkflowProcessWait(
 }
 
 func (s *Service) reconcileActiveWorkflowProcessWaits(ctx context.Context, store workflowWaitRecoveryStore) {
-	storeWithKind, ok := s.repo.(interface {
-		ListActiveWorkflowWaitsByKind(context.Context, string, int) ([]*models.WorkflowWait, error)
-	})
-	if !ok {
-		return
-	}
-	waits, err := storeWithKind.ListActiveWorkflowWaitsByKind(ctx, workflowWaitKindProcess, 128)
+	waits, err := store.ListActiveWorkflowWaitsByKind(ctx, workflowWaitKindProcess, 128)
 	if err != nil {
 		s.logger.Warn("failed to list active process waits", zap.Error(err))
 		return
@@ -215,7 +211,30 @@ func (s *Service) reconcileActiveWorkflowProcessWaits(ctx context.Context, store
 			s.settleWorkflowWaitAndRelay(ctx, store, wait, models.WorkflowWaitStateExpired, "timeout", time.Now().UTC())
 			continue
 		}
-		if settled := s.reconcileWorkflowProcessWait(ctx, store, wait); settled != nil {
+		if settled := s.reconcileWorkflowProcessWait(ctx, store, wait, true); settled != nil {
+			s.relayWorkflowWait(ctx, store, settled)
+		}
+	}
+}
+
+func (s *Service) reconcileScheduledWorkflowProcessWaits(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	now time.Time,
+) {
+	waits, err := store.ListDueWorkflowWaitsByKind(ctx, workflowWaitKindProcess, now, 128)
+	if err != nil {
+		s.logger.Warn("failed to list due process waits", zap.Error(err))
+		return
+	}
+	for _, wait := range waits {
+		if ctx.Err() != nil {
+			return
+		}
+		if wait == nil {
+			continue
+		}
+		if settled := s.reconcileWorkflowProcessWait(ctx, store, wait, false); settled != nil {
 			s.relayWorkflowWait(ctx, store, settled)
 		}
 	}

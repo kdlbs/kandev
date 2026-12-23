@@ -114,6 +114,8 @@ func workflowVerificationQueueEntries(t *testing.T, fixture *profileSwitchFixtur
 func TestWorkflowVerificationWait(t *testing.T) {
 	ctx := context.Background()
 
+	t.Run("verification-1/scheduled_recovery_preserves_event_slot_until_verified", testWorkflowVerificationShortDeadline)
+
 	t.Run("verification-1/trusted_evidence_wakes_once_without_completing_step", func(t *testing.T) {
 		state := seedWorkflowVerificationWait(t)
 		state.service.reconcileActiveWorkflowVerificationWaits(ctx, mustWorkflowWaitStore(t, state.service))

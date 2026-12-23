@@ -5,6 +5,7 @@ import {
   captureWorkflowEditorAndSettingsSurfaces,
   captureWorkflowRecoveryAndTaskSurfaces,
 } from "../../helpers/workflow-completion-capture";
+import { replayDelayedCompletionAutosave } from "../../helpers/workflow-completion-autosave";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
@@ -111,62 +112,28 @@ test("replays a workflow settings edit through reload and execution on phone", a
   await condition.evaluate((element) =>
     element.scrollIntoView({ block: "center", inline: "nearest" }),
   );
-  await expect(condition).toContainText("the agent signals completion");
-  const drawer = testPage.getByRole("dialog", { name: "Completion rule" });
   await expect(condition).toBeEnabled();
-  await condition.tap();
-  await expect(drawer).toBeVisible();
-  await drawer.getByRole("menuitemradio", { name: "the turn ends", exact: true }).tap();
-  await expect(drawer).not.toBeVisible();
-  await expect(condition).toContainText("the turn ends");
-  await expect
-    .poll(
-      async () =>
-        (await apiClient.listWorkflowSteps(workflow.id)).steps.find(
-          (step) => step.id === working.id,
-        )?.auto_advance_requires_signal,
-      { timeout: 5_000, message: "valid phone workflow edit did not autosave" },
-    )
-    .toBe(false);
-
-  await condition.tap();
-  await expect(drawer).toBeVisible();
-  await drawer
-    .getByRole("menuitemradio", { name: "the agent signals completion", exact: true })
-    .tap();
-  await expect(drawer).not.toBeVisible();
   await expect(condition).toContainText("the agent signals completion");
-  await expect
-    .poll(
-      async () =>
-        (await apiClient.listWorkflowSteps(workflow.id)).steps.find(
-          (step) => step.id === working.id,
-        )?.auto_advance_requires_signal,
-      { timeout: 5_000, message: "reverted phone workflow edit did not autosave" },
-    )
-    .toBe(true);
-  await condition.tap();
-  await expect(drawer).toBeVisible();
-  await drawer.getByRole("menuitemradio", { name: "the turn ends", exact: true }).tap();
-  await expect(drawer).not.toBeVisible();
-  await expect(condition).toContainText("the turn ends");
-  await expect
-    .poll(
-      async () =>
-        (await apiClient.listWorkflowSteps(workflow.id)).steps.find(
-          (step) => step.id === working.id,
-        )?.auto_advance_requires_signal,
-      { timeout: 5_000, message: "final phone workflow edit did not autosave" },
-    )
-    .toBe(false);
-
-  await testPage.reload();
-  await settings.goto(seedData.workspaceId);
-  const reloadedCard = await settings.findWorkflowCard(workflow.name, { waitForName: true });
-  const reloadedPanel = await settings.selectStep(reloadedCard, "Working", true);
-  await expect(reloadedPanel.getByTestId("workflow-step-completion-condition")).toContainText(
-    "the turn ends",
-  );
+  await replayDelayedCompletionAutosave({
+    page: testPage,
+    stepId: working.id,
+    condition,
+    readSignalRequired: async () =>
+      (await apiClient.listWorkflowSteps(workflow.id)).steps.find((step) => step.id === working.id)
+        ?.auto_advance_requires_signal,
+    reloadCondition: async () => {
+      await testPage.reload();
+      await settings.goto(seedData.workspaceId);
+      const reloadedCard = await settings.findWorkflowCard(workflow.name, { waitForName: true });
+      const reloadedPanel = await settings.selectStep(reloadedCard, "Working", true);
+      const reloadedCondition = reloadedPanel.getByTestId("workflow-step-completion-condition");
+      await reloadedCondition.evaluate((element) =>
+        element.scrollIntoView({ block: "center", inline: "nearest" }),
+      );
+      return reloadedCondition;
+    },
+    touch: true,
+  });
   const steps = (await apiClient.listWorkflowSteps(workflow.id)).steps;
   expect(steps.find((step) => step.id === working.id)?.auto_advance_requires_signal).toBe(false);
 

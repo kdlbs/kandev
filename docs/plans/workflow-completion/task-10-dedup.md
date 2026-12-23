@@ -250,6 +250,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order10-dedup.log": "d3532949fd834f8c5b368847916f9afcd0a0cc544dbbc5efca0ea71f20cdaf4b"
     }
+  },
+  {
+    "id": "dedup-1",
+    "attempt": 6,
+    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "76e66026e3dfb16ea8e10f1baa4e8f8ab8eb87e809df932c278470f90cc807a8",
+    "command": "Orchestrator and steptelemetry TestWorkflowDedup race selector from Verification with isolated PostgreSQL",
+    "observed": "TestWorkflowDedup passed under race including provider/peer duplicate dispatch, revision-surviving findings, PostgreSQL two-connection replay and bounded telemetry labels; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order08-10.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the three PR #6088 regressions and refreshed the affected selector, capture and declaration evidence for the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order08-10.log": "a0b2b2b7f4368a1bb0a133dd841218e1698887e7b5f9b70b304465ecbc48d938"
+    }
   }
 ]
 ```

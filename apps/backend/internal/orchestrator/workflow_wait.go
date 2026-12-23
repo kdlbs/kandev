@@ -25,8 +25,12 @@ type workflowWaitTurnYielder interface {
 
 type workflowWaitRecoveryStore interface {
 	ListWorkflowWaitsForTaskCandidate(context.Context, string, string) ([]*models.WorkflowWait, error)
-	ListWorkflowWaitsForSession(context.Context, string, string, string) ([]*models.WorkflowWait, error)
+	ListExpiredWorkflowWaits(context.Context, time.Time, int) ([]*models.WorkflowWait, error)
 	ListDueWorkflowWaits(context.Context, time.Time, int) ([]*models.WorkflowWait, error)
+	ListDueWorkflowWaitsByKind(context.Context, string, time.Time, int) ([]*models.WorkflowWait, error)
+	ListActiveWorkflowWaitsByKind(context.Context, string, int) ([]*models.WorkflowWait, error)
+	ListActiveWorkflowWaitsForTaskByKind(context.Context, string, string, int) ([]*models.WorkflowWait, error)
+	ListActiveWorkflowWaitsForSessionCandidate(context.Context, string, string, string, string, string) ([]*models.WorkflowWait, error)
 	ListWorkflowWaitsToDispatch(context.Context, time.Time, int) ([]*models.WorkflowWait, error)
 	ClaimWorkflowWaitEvaluation(context.Context, string, time.Time, bool) (*models.WorkflowWait, bool, bool, error)
 	ReleaseWorkflowWaitEvaluation(context.Context, string, int64) error
@@ -183,7 +187,7 @@ func (s *Service) startWorkflowWaitRecovery(ctx context.Context) {
 		defer s.workflowWaitRecoveryWorkers.Done()
 		ticker := time.NewTicker(time.Minute)
 		defer ticker.Stop()
-		s.runWorkflowWaitRecovery(recoveryCtx, store)
+		s.runWorkflowWaitStartupRecovery(recoveryCtx, store)
 		for {
 			select {
 			case <-recoveryCtx.Done():
@@ -206,18 +210,71 @@ func (s *Service) stopWorkflowWaitRecovery() {
 	s.workflowWaitRecoveryWorkers.Wait()
 }
 
+// runWorkflowWaitRecovery is the periodic scheduled pass. It never consumes the
+// five-minute event-refresh slot; those slots belong to source hints and the
+// one-time restart reconciliation.
 func (s *Service) runWorkflowWaitRecovery(ctx context.Context, store workflowWaitRecoveryStore) {
 	if ctx.Err() != nil {
 		return
 	}
-	s.reconcileDueWorkflowWaits(ctx, store)
+	s.reconcileDueWorkflowWaitsAt(ctx, store, time.Now().UTC())
 	s.relayReadyWorkflowWaits(ctx, store, "")
 }
 
-func (s *Service) reconcileDueWorkflowWaits(ctx context.Context, store workflowWaitRecoveryStore) {
+func (s *Service) runWorkflowWaitStartupRecovery(ctx context.Context, store workflowWaitRecoveryStore) {
+	if ctx.Err() != nil {
+		return
+	}
 	now := time.Now().UTC()
+	s.expireWorkflowWaits(ctx, store, now)
 	s.reconcileActiveWorkflowProcessWaits(ctx, store)
 	s.reconcileActiveWorkflowVerificationWaits(ctx, store)
+	s.reconcileScheduledWorkflowWaits(ctx, store, now)
+	s.relayReadyWorkflowWaits(ctx, store, "")
+}
+
+func (s *Service) reconcileDueWorkflowWaitsAt(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	now time.Time,
+) {
+	s.expireWorkflowWaits(ctx, store, now)
+	s.reconcileScheduledWorkflowWaits(ctx, store, now)
+}
+
+func (s *Service) expireWorkflowWaits(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	now time.Time,
+) {
+	waits, err := store.ListExpiredWorkflowWaits(ctx, now, 128)
+	if err != nil {
+		s.logger.Warn("failed to list expired workflow waits", zap.Error(err))
+		return
+	}
+	for _, wait := range waits {
+		if ctx.Err() != nil || wait == nil {
+			return
+		}
+		s.settleWorkflowWaitAndRelay(ctx, store, wait, models.WorkflowWaitStateExpired, "timeout", now)
+	}
+}
+
+func (s *Service) reconcileScheduledWorkflowWaits(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	now time.Time,
+) {
+	s.reconcileScheduledWorkflowProcessWaits(ctx, store, now)
+	s.reconcileScheduledWorkflowVerificationWaits(ctx, store, now)
+	s.reconcileDueWorkflowWaitKinds(ctx, store, now)
+}
+
+func (s *Service) reconcileDueWorkflowWaitKinds(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	now time.Time,
+) {
 	waits, err := store.ListDueWorkflowWaits(ctx, now, 128)
 	if err != nil {
 		s.logger.Warn("failed to list due workflow waits", zap.Error(err))
@@ -236,7 +293,7 @@ func (s *Service) reconcileDueWorkflowWaits(ctx context.Context, store workflowW
 			continue
 		}
 		switch claimed.Kind {
-		case "ci":
+		case models.WorkflowWaitKindCI:
 			claimedPRByTask[claimed.TaskID] = append(claimedPRByTask[claimed.TaskID], claimed)
 		case workflowWaitKindReviewerReply:
 			s.reconcileClaimedReviewWorkflowWait(ctx, store, claimed)

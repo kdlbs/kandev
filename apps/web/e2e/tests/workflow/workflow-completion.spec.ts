@@ -4,6 +4,7 @@ import {
   captureWorkflowEditorAndSettingsSurfaces,
   captureWorkflowRecoveryAndTaskSurfaces,
 } from "../../helpers/workflow-completion-capture";
+import { replayDelayedCompletionAutosave } from "../../helpers/workflow-completion-autosave";
 import { waitForSessionDone } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
@@ -128,58 +129,25 @@ test.describe("Workflow completion journey captures", () => {
     await settings.goto(seedData.workspaceId);
     const card = await settings.findWorkflowCard(workflow.name, { waitForName: true });
     const panel = await settings.selectStep(card, "Working");
-    await expect(panel.getByTestId("workflow-step-completion-condition")).toContainText(
-      "the agent signals completion",
-    );
     const condition = panel.getByTestId("workflow-step-completion-condition");
-    await condition.click();
-    await testPage.getByRole("menuitemradio", { name: "the turn ends", exact: true }).click();
-    await expect(condition).toContainText("the turn ends");
-    await expect
-      .poll(
-        async () =>
-          (await apiClient.listWorkflowSteps(workflow.id)).steps.find(
-            (step) => step.id === working.id,
-          )?.auto_advance_requires_signal,
-        { timeout: 5_000, message: "valid workflow edit did not autosave" },
-      )
-      .toBe(false);
-
-    // Reverting to the previous saved value must still persist the new edit.
-    await condition.click();
-    await testPage
-      .getByRole("menuitemradio", { name: "the agent signals completion", exact: true })
-      .click();
     await expect(condition).toContainText("the agent signals completion");
-    await expect
-      .poll(
-        async () =>
-          (await apiClient.listWorkflowSteps(workflow.id)).steps.find(
-            (step) => step.id === working.id,
-          )?.auto_advance_requires_signal,
-        { timeout: 5_000, message: "reverted workflow edit did not autosave" },
-      )
-      .toBe(true);
-    await condition.click();
-    await testPage.getByRole("menuitemradio", { name: "the turn ends", exact: true }).click();
-    await expect(condition).toContainText("the turn ends");
-    await expect
-      .poll(
-        async () =>
-          (await apiClient.listWorkflowSteps(workflow.id)).steps.find(
-            (step) => step.id === working.id,
-          )?.auto_advance_requires_signal,
-        { timeout: 5_000, message: "final workflow edit did not autosave" },
-      )
-      .toBe(false);
-
-    await testPage.reload();
-    await settings.goto(seedData.workspaceId);
-    const reloadedCard = await settings.findWorkflowCard(workflow.name, { waitForName: true });
-    const reloadedPanel = await settings.selectStep(reloadedCard, "Working");
-    await expect(reloadedPanel.getByTestId("workflow-step-completion-condition")).toContainText(
-      "the turn ends",
-    );
+    await replayDelayedCompletionAutosave({
+      page: testPage,
+      stepId: working.id,
+      condition,
+      readSignalRequired: async () =>
+        (await apiClient.listWorkflowSteps(workflow.id)).steps.find(
+          (step) => step.id === working.id,
+        )?.auto_advance_requires_signal,
+      reloadCondition: async () => {
+        await testPage.reload();
+        await settings.goto(seedData.workspaceId);
+        const reloadedCard = await settings.findWorkflowCard(workflow.name, { waitForName: true });
+        const reloadedPanel = await settings.selectStep(reloadedCard, "Working");
+        return reloadedPanel.getByTestId("workflow-step-completion-condition");
+      },
+      touch: false,
+    });
     const steps = (await apiClient.listWorkflowSteps(workflow.id)).steps;
     expect(steps.find((step) => step.id === working.id)?.auto_advance_requires_signal).toBe(false);
 

@@ -37,13 +37,8 @@ func (s *Service) handleWorkflowVerificationUpdated(ctx context.Context, event *
 	if !ok {
 		return nil
 	}
-	lister, ok := s.repo.(interface {
-		ListActiveWorkflowWaitsByKind(context.Context, string, int) ([]*models.WorkflowWait, error)
-	})
-	if !ok {
-		return nil
-	}
-	waits, err := lister.ListActiveWorkflowWaitsByKind(ctx, models.WorkflowWaitKindVerification, 128)
+	waits, err := store.ListActiveWorkflowWaitsForTaskByKind(ctx,
+		data["task_id"], models.WorkflowWaitKindVerification, 128)
 	if err != nil {
 		return nil
 	}
@@ -51,7 +46,7 @@ func (s *Service) handleWorkflowVerificationUpdated(ctx context.Context, event *
 		if wait == nil || wait.TaskID != data["task_id"] || wait.Kind != models.WorkflowWaitKindVerification {
 			continue
 		}
-		if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait); settled != nil {
+		if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait, true); settled != nil {
 			s.relayWorkflowWait(ctx, store, settled)
 		}
 	}
@@ -59,13 +54,7 @@ func (s *Service) handleWorkflowVerificationUpdated(ctx context.Context, event *
 }
 
 func (s *Service) reconcileActiveWorkflowVerificationWaits(ctx context.Context, store workflowWaitRecoveryStore) {
-	lister, ok := s.repo.(interface {
-		ListActiveWorkflowWaitsByKind(context.Context, string, int) ([]*models.WorkflowWait, error)
-	})
-	if !ok {
-		return
-	}
-	waits, err := lister.ListActiveWorkflowWaitsByKind(ctx, models.WorkflowWaitKindVerification, 128)
+	waits, err := store.ListActiveWorkflowWaitsByKind(ctx, models.WorkflowWaitKindVerification, 128)
 	if err != nil {
 		if s.logger != nil {
 			s.logger.Warn("failed to list active verification waits", zap.Error(err))
@@ -83,7 +72,32 @@ func (s *Service) reconcileActiveWorkflowVerificationWaits(ctx context.Context, 
 			s.settleWorkflowWaitAndRelay(ctx, store, wait, models.WorkflowWaitStateExpired, "timeout", time.Now().UTC())
 			continue
 		}
-		if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait); settled != nil {
+		if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait, true); settled != nil {
+			s.relayWorkflowWait(ctx, store, settled)
+		}
+	}
+}
+
+func (s *Service) reconcileScheduledWorkflowVerificationWaits(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	now time.Time,
+) {
+	waits, err := store.ListDueWorkflowWaitsByKind(ctx, models.WorkflowWaitKindVerification, now, 128)
+	if err != nil {
+		if s.logger != nil {
+			s.logger.Warn("failed to list due verification waits", zap.Error(err))
+		}
+		return
+	}
+	for _, wait := range waits {
+		if ctx.Err() != nil {
+			return
+		}
+		if wait == nil {
+			continue
+		}
+		if settled := s.reconcileWorkflowVerificationWait(ctx, store, wait, false); settled != nil {
 			s.relayWorkflowWait(ctx, store, settled)
 		}
 	}
@@ -93,11 +107,12 @@ func (s *Service) reconcileWorkflowVerificationWait(
 	ctx context.Context,
 	store workflowWaitRecoveryStore,
 	wait *models.WorkflowWait,
+	event bool,
 ) *models.WorkflowWait {
 	if wait == nil || wait.Kind != models.WorkflowWaitKindVerification {
 		return nil
 	}
-	claimed, acquired, exhausted, err := store.ClaimWorkflowWaitEvaluation(ctx, wait.WaitID, time.Now().UTC(), true)
+	claimed, acquired, exhausted, err := store.ClaimWorkflowWaitEvaluation(ctx, wait.WaitID, time.Now().UTC(), event)
 	if err != nil {
 		return nil
 	}

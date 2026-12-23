@@ -245,6 +245,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order08-interrupt.log": "fcb47abb9ff6705379f498faa0a2eb7fa55346916c88377ad4ebad15e5c51953"
     }
+  },
+  {
+    "id": "interrupt-1",
+    "attempt": 6,
+    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "c2a9f54df87c55e700366d1f137ee3f22f4f3a18461a05f8c51a0e574366a4f0",
+    "command": "TestWorkflowInterrupt race selector from Verification",
+    "observed": "TestWorkflowInterrupt passed under race covering correction/untyped supersession, pending questions, cancellation and late callbacks with the current wait scheduling inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order08-10.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the three PR #6088 regressions and refreshed the affected selector, capture and declaration evidence for the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order08-10.log": "a0b2b2b7f4368a1bb0a133dd841218e1698887e7b5f9b70b304465ecbc48d938"
+    }
   }
 ]
 ```

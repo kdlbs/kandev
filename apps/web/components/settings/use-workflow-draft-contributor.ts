@@ -221,46 +221,92 @@ function workflowMetadataMatchesPersisted(current: Workflow, persisted: Workflow
   );
 }
 
+type WorkflowAutoSaveState = {
+  inFlight: number;
+  baselineVersion: number;
+  acknowledgedRevision: string | number | null;
+};
+
 function useWorkflowDraftAutoSave({
   workflowID,
   isDirty,
   canSave,
+  isBaselineCurrent,
   revision,
   persistBackgroundDraft,
 }: {
   workflowID: string;
   isDirty: boolean;
   canSave: boolean;
+  isBaselineCurrent: boolean;
   revision: string;
   persistBackgroundDraft: (revision: string | number) => Promise<boolean>;
 }) {
   const backgroundPersistRef = useRef(persistBackgroundDraft);
   backgroundPersistRef.current = persistBackgroundDraft;
-  const autoSavedRevisionRef = useRef<string | number | null>(null);
-  const [autoSavedRevision, setAutoSavedRevision] = useState<string | number | null>(null);
+  const inFlightRef = useRef(0);
+  const acknowledgedRevisionRef = useRef<string | number | null>(null);
+  const failedRevisionRef = useRef<string | number | null>(null);
+  const [autoSaveState, setAutoSaveState] = useState<WorkflowAutoSaveState>({
+    inFlight: 0,
+    baselineVersion: 0,
+    acknowledgedRevision: null,
+  });
   const mountedRef = useRef(true);
-  useEffect(
-    () => () => {
-      mountedRef.current = false;
-    },
-    [],
-  );
   useEffect(() => {
-    if (!isDirty || !canSave || workflowID.startsWith(TEMP_WORKFLOW_PREFIX)) return;
-    if (autoSavedRevisionRef.current === revision) return;
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  useEffect(() => {
+    if (
+      !isDirty ||
+      !canSave ||
+      workflowID.startsWith(TEMP_WORKFLOW_PREFIX) ||
+      inFlightRef.current > 0 ||
+      acknowledgedRevisionRef.current === revision ||
+      failedRevisionRef.current === revision
+    ) {
+      return;
+    }
     const timeout = window.setTimeout(() => {
+      inFlightRef.current += 1;
+      if (mountedRef.current) {
+        setAutoSaveState((previous) => ({
+          ...previous,
+          inFlight: inFlightRef.current,
+        }));
+      }
       void backgroundPersistRef
         .current(revision)
         .then((saved) => {
           if (!saved) return;
-          autoSavedRevisionRef.current = revision;
-          if (mountedRef.current) setAutoSavedRevision(revision);
+          failedRevisionRef.current = null;
+          acknowledgedRevisionRef.current = revision;
         })
-        .catch(() => undefined);
+        .catch(() => {
+          failedRevisionRef.current = revision;
+        })
+        .finally(() => {
+          inFlightRef.current = Math.max(0, inFlightRef.current - 1);
+          if (!mountedRef.current) return;
+          setAutoSaveState((previous) => ({
+            inFlight: inFlightRef.current,
+            baselineVersion: previous.baselineVersion + 1,
+            acknowledgedRevision: acknowledgedRevisionRef.current,
+          }));
+        });
     }, 600);
     return () => window.clearTimeout(timeout);
-  }, [canSave, isDirty, revision, workflowID]);
-  return isDirty && autoSavedRevision === revision;
+  }, [autoSaveState.baselineVersion, canSave, isDirty, revision, workflowID]);
+  return (
+    isDirty &&
+    autoSaveState.inFlight === 0 &&
+    inFlightRef.current === 0 &&
+    autoSaveState.acknowledgedRevision === revision &&
+    isBaselineCurrent
+  );
 }
 
 function useWorkflowDraftRemoval(
@@ -339,6 +385,7 @@ export function useWorkflowDraftContributor(args: WorkflowDraftContributorArgs) 
     workflow,
     persistence.latestSavedWorkflowRef.current,
   );
+  const isBaselineCurrent = !persistedStepsDirty && !persistedWorkflowDirty;
   const invalidSessionTargets = hasInvalidWorkflowSessionTargets(workflowSteps);
   const isDirty =
     args.isWorkflowDirty || stepsDirty || persistedStepsDirty || persistedWorkflowDirty;
@@ -348,6 +395,7 @@ export function useWorkflowDraftContributor(args: WorkflowDraftContributorArgs) 
     workflowID: workflow.id,
     isDirty,
     canSave,
+    isBaselineCurrent,
     revision: persistence.revision,
     persistBackgroundDraft: persistence.persistBackgroundDraft,
   });

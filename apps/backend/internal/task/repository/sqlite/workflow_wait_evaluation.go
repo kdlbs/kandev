@@ -112,9 +112,13 @@ func (r *Repository) recordWorkflowWaitEvaluationTx(
 	lastEvent := current.LastEventAt
 	if event {
 		lastEvent = now.UTC()
-	} else {
-		// A small positive offset avoids synchronized catch-up reads after restart.
-		nextAttempt = now.UTC().Add(models.WorkflowWaitObservationInterval + 15*time.Second)
+	}
+	// A small positive offset avoids synchronized catch-up reads after restart.
+	// Event refreshes also advance next_attempt_at so an extra hint cannot keep
+	// the wait permanently due for scheduled fallback observations.
+	scheduled := now.UTC().Add(models.WorkflowWaitObservationInterval + 15*time.Second)
+	if !event || scheduled.After(nextAttempt) {
+		nextAttempt = scheduled
 	}
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE workflow_waits
 		SET evaluations = evaluations + 1, last_event_at = ?, next_attempt_at = ?,

@@ -18,6 +18,7 @@ import (
 type fakeWorkflowProcessObserver struct {
 	mu           sync.Mutex
 	observations map[string]models.WorkflowProcessObservation
+	get          func(context.Context, string, string) (models.WorkflowProcessObservation, error)
 	err          error
 	gets         int
 }
@@ -35,18 +36,29 @@ func (f *fakeWorkflowProcessObserver) ListWorkflowProcesses(context.Context, str
 	return out, nil
 }
 
-func (f *fakeWorkflowProcessObserver) GetWorkflowProcess(_ context.Context, sessionID, processID string) (models.WorkflowProcessObservation, error) {
+func (f *fakeWorkflowProcessObserver) GetWorkflowProcess(ctx context.Context, sessionID, processID string) (models.WorkflowProcessObservation, error) {
 	f.mu.Lock()
-	defer f.mu.Unlock()
 	f.gets++
-	if f.err != nil {
-		return models.WorkflowProcessObservation{}, f.err
-	}
+	override := f.get
+	err := f.err
 	observation, ok := f.observations[processID]
+	f.mu.Unlock()
+	if override != nil {
+		return override(ctx, sessionID, processID)
+	}
+	if err != nil {
+		return models.WorkflowProcessObservation{}, err
+	}
 	if !ok || observation.SessionID != sessionID {
 		return models.WorkflowProcessObservation{}, models.ErrWorkflowProcessLost
 	}
 	return observation, nil
+}
+
+func (f *fakeWorkflowProcessObserver) setGet(hook func(context.Context, string, string) (models.WorkflowProcessObservation, error)) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.get = hook
 }
 
 func (f *fakeWorkflowProcessObserver) set(observation models.WorkflowProcessObservation) {
@@ -238,6 +250,10 @@ func TestWorkflowProcess(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("process-1/scheduled_recovery_preserves_event_slot_until_exit", testWorkflowProcessShortDeadline)
+
+	t.Run("process-1/in_flight_scheduled_read_observes_terminal_exit_once", testWorkflowProcessInFlightCollision)
 
 	t.Run("process-1/http_events_use_real_bus_and_cas_dispatch_once", func(t *testing.T) {
 		ctx := context.Background()

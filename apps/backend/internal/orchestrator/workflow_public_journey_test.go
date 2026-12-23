@@ -103,7 +103,7 @@ func TestWorkflowPublicJourney(t *testing.T) {
 		observer.set(runningProcessObservation())
 		processFixture, processWait, processService := seedWorkflowProcessWait(t, observer)
 		observer.set(exitedProcessObservation("instance-a", 0))
-		processService.runWorkflowWaitRecovery(ctx, mustWorkflowWaitStore(t, processService))
+		processService.runWorkflowWaitStartupRecovery(ctx, mustWorkflowWaitStore(t, processService))
 		processService.runWorkflowWaitRecovery(ctx, mustWorkflowWaitStore(t, processService))
 		processEntries, err := processFixture.svc.messageQueue.ListEntries(ctx, processWait.SessionID)
 		require.NoError(t, err)

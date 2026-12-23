@@ -118,6 +118,7 @@ Wrap status above reachable actions. Announce each change once and preserve focu
     "apps/web/components/settings/settings-save-provider.tsx",
     "apps/web/components/settings/use-workflow-draft-contributor-reconciliation.test.ts",
     "apps/web/components/settings/use-workflow-draft-contributor.test.ts",
+    "apps/web/components/settings/use-workflow-draft-contributor-in-flight.test.ts",
     "apps/web/components/settings/use-workflow-draft-contributor.ts",
     "apps/web/components/settings/workflow-card-actions.test.ts",
     "apps/web/components/settings/workflow-card-actions.ts",
@@ -161,6 +162,7 @@ Wrap status above reachable actions. Announce each change once and preserve focu
     "apps/web/components/task/workflow-step-disclosure.tsx",
     "apps/web/e2e/helpers/workflow-completion-capture.ts",
     "apps/web/e2e/helpers/workflow-completion-fixture.ts",
+    "apps/web/e2e/helpers/workflow-completion-autosave.ts",
     "apps/web/e2e/helpers/workflow-step-layout.ts",
     "apps/web/e2e/pages/workflow-settings-page.ts",
     "apps/web/e2e/tests/workflow/mobile-start-step-vs-auto-start-step.spec.ts",
@@ -380,7 +382,7 @@ Start with the failing case in `apps/web/components/settings/workflow-step-equal
 ```bash
 set -e
 (cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm test components/settings/workflow-step-equality.test.ts components/settings/workflow-pipeline-editor-step-actions.test.tsx components/settings/workflow-card-actions.test.ts components/task/workflow-completion-status.test.tsx lib/ui/waiting-reason.test.ts lib/api/domains/workflow-completion-api.test.ts lib/ws/handlers/tasks-status-summary.test.ts hooks/domains/kanban/use-all-workflow-snapshots.signal-gated.test.ts components/settings/workflow-pipeline-editor-event-transitions.test.tsx components/settings/workflow-pipeline-editor-helpers.test.tsx components/settings/workflow-dirty-state.test.ts components/settings/workflow-session-config-editor.test.tsx components/settings/workflow-step-agent-profile-selector.test.tsx components/settings/workflow-session-target-validation.test.ts components/settings/workflow-step-prompt-section.test.tsx components/settings/workflow-step-editor.test.tsx components/settings/workflow-step-rules.test.ts components/settings/use-workflow-draft-contributor.test.ts components/settings/use-workflow-draft-contributor-reconciliation.test.ts hooks/domains/settings/use-workflow-settings.test.ts components/settings/workflow-card-disclosure.test.tsx components/settings/workflow-card-header-actions.test.tsx app/settings/workspace/workspace-workflows-order.test.ts && pnpm run i18n:check && pnpm run lint:i18n && pnpm run typecheck && pnpm run lint)
+(cd apps/web && pnpm test components/settings/workflow-step-equality.test.ts components/settings/workflow-pipeline-editor-step-actions.test.tsx components/settings/workflow-card-actions.test.ts components/task/workflow-completion-status.test.tsx lib/ui/waiting-reason.test.ts lib/api/domains/workflow-completion-api.test.ts lib/ws/handlers/tasks-status-summary.test.ts hooks/domains/kanban/use-all-workflow-snapshots.signal-gated.test.ts components/settings/workflow-pipeline-editor-event-transitions.test.tsx components/settings/workflow-pipeline-editor-helpers.test.tsx components/settings/workflow-dirty-state.test.ts components/settings/workflow-session-config-editor.test.tsx components/settings/workflow-step-agent-profile-selector.test.tsx components/settings/workflow-session-target-validation.test.ts components/settings/workflow-step-prompt-section.test.tsx components/settings/workflow-step-editor.test.tsx components/settings/workflow-step-rules.test.ts components/settings/use-workflow-draft-contributor.test.ts components/settings/use-workflow-draft-contributor-in-flight.test.ts components/settings/use-workflow-draft-contributor-reconciliation.test.ts hooks/domains/settings/use-workflow-settings.test.ts components/settings/workflow-card-disclosure.test.tsx components/settings/workflow-card-header-actions.test.tsx app/settings/workspace/workspace-workflows-order.test.ts && pnpm run i18n:check && pnpm run lint:i18n && pnpm run typecheck && pnpm run lint)
 ```
 
 ## Files likely touched
@@ -746,167 +748,230 @@ sequential
     "attempt": 5,
     "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
     "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
-    "command": "Focused 23-file web suite, i18n/typecheck/lint, desktop/mobile capture suites, and full Chromium/mobile-chrome workflow E2E suites from Verification",
     "observed": "Focused 23-file web suite passed 180 tests; i18n, typecheck and lint passed; final desktop/mobile capture suites refreshed all 76 captures and full Chromium (42) and mobile-chrome (22) workflow E2E suites passed. Phone header keeps In Progress on one line with the badge on its own row, the completion phrase stays contained, and background autosave retains dirty state until Save while reverting still writes.",
     "evidence": [
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-mobile.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-chromium.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-mobile.log"
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log"
     ],
     "verdict": "pass",
-    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest.",
+    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest."
+  },
+  {
+    "id": "editor-2",
+    "attempt": 5,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
+    "observed": "Full Chromium/mobile-chrome workflow E2E suites passed (42/22), focused web checks passed, and the desktop/phone blocked, offline, checking and recovered captures were refreshed and inspected with reachable recovery actions.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest."
+  },
+  {
+    "id": "editor-routing",
+    "attempt": 5,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
+    "observed": "Full desktop/mobile workflow E2E suites and focused web checks passed; refreshed agent, session, exit, advanced, board, archive and settings captures were inspected; draft baseline revert, discard and reload/execution flows passed on desktop and phone.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest."
+  },
+  {
+    "id": "editor-rules",
+    "attempt": 5,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
+    "observed": "Focused web checks and full workflow E2E suites passed; refreshed rules and conflicting-trigger captures for desktop and phone contain the rule menus and conflict notice without clipping.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest."
+  },
+  {
+    "id": "editor-responsive",
+    "attempt": 5,
+    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
+    "observed": "Focused web checks and full workflow E2E suites passed; refreshed localized, zoom, short-viewport and long-header phone layout assertions pass with full containment and no horizontal overflow.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest."
+  },
+  {
+    "id": "editor-1",
+    "attempt": 6,
+    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
+    "command": "Focused 24-file web suite including in-flight autosave tests, i18n/typecheck/lint, desktop and mobile captures, and full Chromium/mobile-chrome workflow E2E suites from Verification",
+    "observed": "Focused 24-file web suite passed 182 tests including both delayed-autosave reversion directions; i18n/typecheck/lint passed; desktop/phone replay tests passed delayed endpoint both directions with reload readback; full Chromium (42) and mobile-chrome (22) suites passed and fresh captures covered all 76 surfaces.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order05-web.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-chromium.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-mobile.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the three PR #6088 regressions and refreshed the affected selector, capture and declaration evidence for the current digest.",
     "review": {
       "desktop/default": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-default.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-default.png",
         "simplicity_verdict": "pass",
         "simplicity": "The untouched default workflow opens directly on the selected manual step on desktop without extra setup choices.",
         "visual_verdict": "pass",
         "visual": "The compact header, sentence controls and prompt area stay aligned and fully inside the viewport."
       },
       "desktop/expanded": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-expanded.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-expanded.png",
         "simplicity_verdict": "pass",
         "simplicity": "Step settings reveals all five groups in one accordion on desktop without duplicating controls.",
         "visual_verdict": "pass",
         "visual": "Group headings, separators and summaries fit inside the panel without horizontal overflow."
       },
       "desktop/invalid": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-invalid.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-invalid.png",
         "simplicity_verdict": "pass",
         "simplicity": "An incompatible local draft on desktop becomes visibly unsaved and explains the repair before persistence.",
         "visual_verdict": "pass",
         "visual": "The amber conflict callout is readable above unchanged controls and the unsaved marker stays visible."
       },
       "desktop/saved": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-saved.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-saved.png",
         "simplicity_verdict": "pass",
         "simplicity": "The saved rule on desktop remains legible after reload and matches the persisted completion policy.",
         "visual_verdict": "pass",
         "visual": "The reloaded editor keeps the same layout and shows the configured rule without shift."
       },
       "desktop/readonly": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-readonly.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-readonly.png",
         "simplicity_verdict": "pass",
         "simplicity": "A synced workflow on desktop keeps the step inspectable while disabling edits and destructive actions.",
         "visual_verdict": "pass",
         "visual": "The read-only badge and disabled controls remain clear and the panel fits without overflow."
       },
       "desktop/reset": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-reset.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-reset.png",
         "simplicity_verdict": "pass",
         "simplicity": "Reset on desktop removes only the PR policy and immediately restores the local sentence.",
         "visual_verdict": "pass",
         "visual": "The reset sentence is clear and the surrounding editor layout is unchanged."
       },
       "phone/default": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-default.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-default.png",
         "simplicity_verdict": "pass",
         "simplicity": "The untouched default workflow opens directly on the selected manual step on phone without extra setup choices.",
         "visual_verdict": "pass",
         "visual": "The compact header, sentence controls and prompt area stay aligned and fully inside the viewport."
       },
       "phone/expanded": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-expanded.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-expanded.png",
         "simplicity_verdict": "pass",
         "simplicity": "Step settings reveals all five groups in one accordion on phone without duplicating controls.",
         "visual_verdict": "pass",
         "visual": "Group headings, separators and summaries fit inside the panel without horizontal overflow."
       },
       "phone/invalid": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-invalid.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-invalid.png",
         "simplicity_verdict": "pass",
         "simplicity": "An incompatible local draft on phone becomes visibly unsaved and explains the repair before persistence.",
         "visual_verdict": "pass",
         "visual": "The amber conflict callout is readable above unchanged controls and the unsaved marker stays visible."
       },
       "phone/saved": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-saved.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-saved.png",
         "simplicity_verdict": "pass",
         "simplicity": "The saved rule on phone remains legible after reload and matches the persisted completion policy.",
         "visual_verdict": "pass",
         "visual": "The reloaded editor keeps the same layout and shows the configured rule without shift."
       },
       "phone/readonly": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-readonly.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-readonly.png",
         "simplicity_verdict": "pass",
         "simplicity": "A synced workflow on phone keeps the step inspectable while disabling edits and destructive actions.",
         "visual_verdict": "pass",
         "visual": "The read-only badge and disabled controls remain clear and the panel fits without overflow."
       },
       "phone/reset": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-reset.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-reset.png",
         "simplicity_verdict": "pass",
         "simplicity": "Reset on phone removes only the PR policy and immediately restores the local sentence.",
         "visual_verdict": "pass",
         "visual": "The reset sentence is clear and the surrounding editor layout is unchanged."
       },
       "phone/unrelated": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-unrelated.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-unrelated.png",
         "simplicity_verdict": "pass",
         "simplicity": "An unrelated manual step on phone exposes no PR options and stays focused on its local completion state.",
         "visual_verdict": "pass",
         "visual": "The disabled completion control is readable and the empty policy state is obvious."
       },
       "phone/conflicting-trigger": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-conflicting-trigger.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-conflicting-trigger.png",
         "simplicity_verdict": "pass",
         "simplicity": "The conflict on phone names the turn-start trigger and keeps the PR policy visible until repaired.",
         "visual_verdict": "pass",
         "visual": "The conflict notice wraps cleanly and does not hide the primary rule or save status."
       },
       "desktop/unrelated": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-unrelated.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-unrelated.png",
         "simplicity_verdict": "pass",
         "simplicity": "An unrelated manual step on desktop exposes no PR options and stays focused on its local completion state.",
         "visual_verdict": "pass",
         "visual": "The disabled completion control is readable and the empty policy state is obvious."
       },
       "desktop/conflicting-trigger": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-conflicting-trigger.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-conflicting-trigger.png",
         "simplicity_verdict": "pass",
         "simplicity": "The conflict on desktop names the turn-start trigger and keeps the PR policy visible until repaired.",
         "visual_verdict": "pass",
         "visual": "The conflict notice wraps cleanly and does not hide the primary rule or save status."
       },
       "desktop/overview": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-overview.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-overview.png",
         "simplicity_verdict": "pass",
         "simplicity": "The workflow strip remains visible above the selected step editor on desktop with one panel and no duplicate controls.",
         "visual_verdict": "pass",
         "visual": "The selected step border, color dot and sentence flow are clear without clipping or overlap."
       },
       "desktop/completion": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-completion.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-completion.png",
         "simplicity_verdict": "pass",
         "simplicity": "Completion is edited from one phrase on desktop instead of separate form fields.",
         "visual_verdict": "pass",
         "visual": "The option list is readable, contained, and marks the active rule clearly."
       },
       "desktop/custom": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-custom.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-custom.png",
         "simplicity_verdict": "pass",
         "simplicity": "Custom conditions keep PR state and independent checkboxes together on desktop with local Reset and Done actions.",
         "visual_verdict": "pass",
         "visual": "Fields and checkboxes remain inside the popover or sheet and the draft values are clear."
       },
       "phone/overview": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-overview.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-overview.png",
         "simplicity_verdict": "pass",
         "simplicity": "The workflow strip remains visible above the selected step editor on phone with one panel and no duplicate controls.",
         "visual_verdict": "pass",
         "visual": "The selected step border, color dot and sentence flow are clear without clipping or overlap."
       },
       "phone/completion": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-completion.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-completion.png",
         "simplicity_verdict": "pass",
         "simplicity": "Completion is edited from one phrase on phone instead of separate form fields.",
         "visual_verdict": "pass",
         "visual": "The option list is readable, contained, and marks the active rule clearly."
       },
       "phone/custom": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-custom.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-custom.png",
         "simplicity_verdict": "pass",
         "simplicity": "Custom conditions keep PR state and independent checkboxes together on phone with local Reset and Done actions.",
         "visual_verdict": "pass",
@@ -914,103 +979,99 @@ sequential
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log": "d1bc5b4dc1be78c63e261efa313fcb30e1b0aea7e85e3000e7d19373c5bb3e36",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-mobile.log": "ea5bbdd30b0fcd93e255d4a7fdca5d16eab4904d9f16d300e42b59dda348a3fe",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-completion.png": "ab14628ea7e2a6b68e9567355161e3add1de16030fd4596bee2a84272dae4ce8",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-conflicting-trigger.png": "3dd88cd6b4c14f94fe8866c2dcb979979da606ecee52196ff663683911f88016",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-custom.png": "98e98277425a14b6bd17f0b1839ce8475a87fbe6b455500c6dd54c419dbb9259",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-default.png": "63a98f88768fb5d9e49c0237d536f75ba739abbe793f5778ef3d07d7d965f38d",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-expanded.png": "30196cb7fec4d05461f6e4ef1ced54d8b41bf75fdf9963144a0beee1048df8f9",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-invalid.png": "5f7c67bf0671837e0c2d1affdf1994ba2b95b03ee44e2e9e2763bc7576eda56d",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-overview.png": "20b3a71bd2e7dcb2c0a0b91dfe3ad828dcdbda27edce0a7509c7d43b0f506285",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-readonly.png": "242c523ea7c12a13e52b85abcf741ff3b7eddf30ff62cb680a9a6f643d39c8af",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-reset.png": "c13dfa263a8986b8728601789fec0d7f5bfd74d6457fd9f0e52578c26d70ae57",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-saved.png": "a474de6cd5a3eda18a4ec548e824826d89ad30fe84afcb8f029aeaf70ce98dfc",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-unrelated.png": "f3fc22f0977c4d154e61f08e20dd283e6ab99f2dabec6633fd5fc4b933dd3f2a",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-completion.png": "b5cafa422529feac48f6cb8f7a75b9938292fba7efc463706a9e1aa28d1902b5",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-conflicting-trigger.png": "4306f72258d4c6b3aee7aafbaf9d10ca062a171b7b53e94757c50c06971eda1c",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-custom.png": "af9d5061fdb577d98cb9658929ad6878b5f7415ae310dbd7df105d3c2b6be3f9",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-default.png": "4bdf0bfcd550149b8980a1dd8840a438d17c3802403aad57e38ecb680a0d92ff",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-expanded.png": "155354379c80b93ec30d4417cf6448258318a5f6d8a85f7c683fbd2cd6da23d6",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-invalid.png": "7ca6cf49ff1c5938ea95397cc172d90f76fd649a99a485113f92a6aa8948fbf9",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-overview.png": "14a117bbe070c8653a25583874f4297121c5fc091b64e9e3852470fc754b5d25",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-readonly.png": "1baabbf7f6042ddf5784860cb6c468b0e79b75585216de48d4ac0e58eb2af4a2",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-reset.png": "d45681486d4d26ab6305b9b1f31af6bfd7d45cea8d64b784c56df7b08100bf99",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-saved.png": "082f4f18c170cc4e2b8504445bbfc1cf85fd8c6c84904787bee49d24725f6aa8",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-unrelated.png": "4bdf0bfcd550149b8980a1dd8840a438d17c3802403aad57e38ecb680a0d92ff",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log": "a90830fd400d99a22dd9c21ec328a919eb3b56bfa96b571b8db094982866769c",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-chromium.log": "39db528b9a6a5a36505aa3311cad4c70637eba09b951636d8fc04dbbf225677b",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-mobile.log": "5d394ebbdd73a3e06efbb5181bbb30707fd399ca792d6691abdc093116b8f233"
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-completion.png": "9c9604854381353469a072116ffeeba8b475a901168e64eb578bf0a443e02fe7",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-conflicting-trigger.png": "c2b6def87874aba2a4321b7154226a5e43095c1dab17d57e6fae576d3bade4ce",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-custom.png": "870a1bc41c1a688be159ef2c2a007ba3f7bf86f498ea39bad0935124a548618f",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-default.png": "bcd11aec21208afed7607bb486490af99a68f87897beed79ed187257d59d1eff",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-expanded.png": "d1e7fb14ed329d36f868deac98547d5ecca5b46152c8d769cebd1e8ddf58e651",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-invalid.png": "ae95c7262777542446c84aa9cbaaf0fa7b43718f8d2598c2666c39d5156d365a",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-overview.png": "48045f60bb517d135e04da5083f10d450386659f2df024c2da0b902ba337e093",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-readonly.png": "6729b4aaa21692b6383b6f5b83f63e359716a6d38da9f0f30f7df885c51c3419",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-reset.png": "dfb42d063ed3fa405d666e31f744f2b232d234f1dd3b456422aa68f657ee8d5e",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-saved.png": "37bbf1cba66fe2a754ef0ea08c05f86962d97af43cb2d4a9636f892625f90c54",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-unrelated.png": "660d01705276d7eaf4b1a89f02d184677e83b8557267c8eaede451ee3d561e7b",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-completion.png": "b5cafa422529feac48f6cb8f7a75b9938292fba7efc463706a9e1aa28d1902b5",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-conflicting-trigger.png": "4306f72258d4c6b3aee7aafbaf9d10ca062a171b7b53e94757c50c06971eda1c",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-custom.png": "af9d5061fdb577d98cb9658929ad6878b5f7415ae310dbd7df105d3c2b6be3f9",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-default.png": "2a8742ad37f33e3cbc4274cb9bdc5343f29fadcdc39c7e057e5037127d86538c",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-expanded.png": "cd3111e98f96065bc5d211ef7df89705c970dd6914fac49d14f7419bbddb2fb8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-invalid.png": "7ca6cf49ff1c5938ea95397cc172d90f76fd649a99a485113f92a6aa8948fbf9",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-overview.png": "14a117bbe070c8653a25583874f4297121c5fc091b64e9e3852470fc754b5d25",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-readonly.png": "1baabbf7f6042ddf5784860cb6c468b0e79b75585216de48d4ac0e58eb2af4a2",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-reset.png": "d45681486d4d26ab6305b9b1f31af6bfd7d45cea8d64b784c56df7b08100bf99",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-saved.png": "082f4f18c170cc4e2b8504445bbfc1cf85fd8c6c84904787bee49d24725f6aa8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-unrelated.png": "2a8742ad37f33e3cbc4274cb9bdc5343f29fadcdc39c7e057e5037127d86538c",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order05-web.log": "75ac11dc8f63e8702849f69e9854614a532ada4e433940d215d6c0dccbfd9b3d",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-chromium.log": "e2f230135537d64e1297354ea1e06be056733ee26766f1a7586c2948a58f36fd",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-mobile.log": "8def1fde9179192ff80fe3116f3a828f46e3aedfee3607fcb7ff5e4dbc690f24"
     }
   },
   {
     "id": "editor-2",
-    "attempt": 5,
-    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
-    "command": "Focused 23-file web suite, i18n/typecheck/lint, desktop/mobile capture suites, and full Chromium/mobile-chrome workflow E2E suites from Verification",
-    "observed": "Full Chromium/mobile-chrome workflow E2E suites passed (42/22), focused web checks passed, and the desktop/phone blocked, offline, checking and recovered captures were refreshed and inspected with reachable recovery actions.",
+    "attempt": 6,
+    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
+    "command": "Focused web suite, i18n/typecheck/lint, full Chromium/mobile-chrome workflow E2E suites and fresh desktop/phone captures from Verification",
+    "observed": "Web checks passed 182 tests; full desktop (42) and mobile-chrome (22) E2E suites passed; refreshed blocked, offline, checking and recovered captures remain reachable and readable.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-mobile.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-chromium.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-mobile.log"
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order05-web.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-chromium.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-mobile.log"
     ],
     "verdict": "pass",
-    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest.",
+    "resolution": "Corrected the three PR #6088 regressions and refreshed the affected selector, capture and declaration evidence for the current digest.",
     "review": {
       "desktop/blocked": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-blocked.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-blocked.png",
         "simplicity_verdict": "pass",
         "simplicity": "The blocked state on desktop puts expected and observed evidence, the PR link and recovery actions together.",
         "visual_verdict": "pass",
         "visual": "The status row wraps cleanly above the conversation with readable, reachable actions."
       },
       "desktop/offline": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-offline.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-offline.png",
         "simplicity_verdict": "pass",
         "simplicity": "The offline state on desktop explains reconnection while keeping the last evidence visible.",
         "visual_verdict": "pass",
         "visual": "The destructive alert is readable beneath the status row without shifting the page."
       },
       "desktop/checking": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-checking.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-checking.png",
         "simplicity_verdict": "pass",
         "simplicity": "Checking state on desktop uses one live status label and a safe retry path.",
         "visual_verdict": "pass",
         "visual": "The compact checking row shows expected and observed evidence without overflow."
       },
       "desktop/recovered": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-recovered.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-recovered.png",
         "simplicity_verdict": "pass",
         "simplicity": "Recovered state on desktop confirms checks passed after a fresh read.",
         "visual_verdict": "pass",
         "visual": "The success label and evidence remain aligned with no stale warning."
       },
       "phone/blocked": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-blocked.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-blocked.png",
         "simplicity_verdict": "pass",
         "simplicity": "The blocked state on phone puts expected and observed evidence, the PR link and recovery actions together.",
         "visual_verdict": "pass",
         "visual": "The status row wraps cleanly above the conversation with readable, reachable actions."
       },
       "phone/offline": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-offline.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-offline.png",
         "simplicity_verdict": "pass",
         "simplicity": "The offline state on phone explains reconnection while keeping the last evidence visible.",
         "visual_verdict": "pass",
         "visual": "The destructive alert is readable beneath the status row without shifting the page."
       },
       "phone/checking": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-checking.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-checking.png",
         "simplicity_verdict": "pass",
         "simplicity": "Checking state on phone uses one live status label and a safe retry path.",
         "visual_verdict": "pass",
         "visual": "The compact checking row shows expected and observed evidence without overflow."
       },
       "phone/recovered": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-recovered.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-recovered.png",
         "simplicity_verdict": "pass",
         "simplicity": "Recovered state on phone confirms checks passed after a fresh read.",
         "visual_verdict": "pass",
@@ -1018,117 +1079,113 @@ sequential
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log": "d1bc5b4dc1be78c63e261efa313fcb30e1b0aea7e85e3000e7d19373c5bb3e36",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-mobile.log": "ea5bbdd30b0fcd93e255d4a7fdca5d16eab4904d9f16d300e42b59dda348a3fe",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-blocked.png": "9a37943d56d84c0d12c17bad09bd5ce2249f17fa23006af06f40027dadf2c0fe",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-checking.png": "32f52773cd6371cc1868f2f2ac6a5098141440dec9912bd6a0f52fc8fed58e1d",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-offline.png": "28d4417e3dfeb75b654703ee3e6324126978af74f6b51ad4664d84d961e4fc15",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-recovered.png": "9d320ecadcec14fa1596dcfcdd77df0d3204dd699b26638d3cd53b856c428f93",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-blocked.png": "cfdcac3971238114f87192333e6df4672fc7ace88ff3d390cf8fc769ff5035a7",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-checking.png": "f4ef0744a860ee2d494d83b3dc9b05dcb8e6b47af7b3697f14ce7659821710db",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-offline.png": "bf3af5bdfefdbc317a1ab2ecebef70182aa4b9c4917174366ece263bc2e99799",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-recovered.png": "bfc007afdb226e71e83769b41c5e302caed2df7c5ffe1bb628934660c945e030",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log": "a90830fd400d99a22dd9c21ec328a919eb3b56bfa96b571b8db094982866769c",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-chromium.log": "39db528b9a6a5a36505aa3311cad4c70637eba09b951636d8fc04dbbf225677b",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-mobile.log": "5d394ebbdd73a3e06efbb5181bbb30707fd399ca792d6691abdc093116b8f233"
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-blocked.png": "209b9ab84689e80fcb1f35218255cce19cc27ef4a84eccf7332025c291ec2b6d",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-checking.png": "39c05a850c93f0481bcb2143afcd10eb431f7f82c675301778791523c8504100",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-offline.png": "1853010964bcbdfb8db67f2406489d516edb7ee9294f8539396403bde2d85d1c",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-recovered.png": "bfcc5444c982428a7c9ed59812556dd012ce97165ea0985c8fe01a95238af644",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-blocked.png": "bf6049aa1b2446f49accbc778da54bfeefcaddcaf6f92d72a622a531b6723c08",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-checking.png": "139684704c72c49507f3df1833275dd0e796a9016000b4004ab254592b1b566d",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-offline.png": "dad9a1bd69d0556eff610cbebdade7fc6e0048c85469dddfde2ed44652ca6feb",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-recovered.png": "a3c2bce0df459aa89c1159c68bd2949e323c69806f2705dff327e1c7b69cd1f5",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order05-web.log": "75ac11dc8f63e8702849f69e9854614a532ada4e433940d215d6c0dccbfd9b3d",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-chromium.log": "e2f230135537d64e1297354ea1e06be056733ee26766f1a7586c2948a58f36fd",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-mobile.log": "8def1fde9179192ff80fe3116f3a828f46e3aedfee3607fcb7ff5e4dbc690f24"
     }
   },
   {
     "id": "editor-routing",
-    "attempt": 5,
-    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
-    "command": "Focused 23-file web suite, i18n/typecheck/lint, desktop/mobile capture suites, and full Chromium/mobile-chrome workflow E2E suites from Verification",
-    "observed": "Full desktop/mobile workflow E2E suites and focused web checks passed; refreshed agent, session, exit, advanced, board, archive and settings captures were inspected; draft baseline revert, discard and reload/execution flows passed on desktop and phone.",
+    "attempt": 6,
+    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
+    "command": "Focused web suite, full Chromium/mobile-chrome workflow E2E suites and fresh captures from Verification",
+    "observed": "All web and E2E checks passed; refreshed agent/session/exit/advanced/board/archive and settings captures reflect the unchanged rendered layout while delayed autosave baseline reconciliation passed on desktop and phone.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-mobile.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-chromium.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-mobile.log"
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order05-web.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-chromium.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-mobile.log"
     ],
     "verdict": "pass",
-    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest.",
+    "resolution": "Corrected the three PR #6088 regressions and refreshed the affected selector, capture and declaration evidence for the current digest.",
     "review": {
       "desktop/agent": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-agent.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-agent.png",
         "simplicity_verdict": "pass",
         "simplicity": "The agent phrase on desktop opens one picker with the default agent and session target choices.",
         "visual_verdict": "pass",
         "visual": "The picker stays inside the viewport with grouped choices and a clear selected state."
       },
       "desktop/session": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-session.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-session.png",
         "simplicity_verdict": "pass",
         "simplicity": "Agent & conversation on desktop groups entry and exit lifecycle controls without leaving the selected step.",
         "visual_verdict": "pass",
         "visual": "Labels, selectors and help captions stack cleanly and remain reachable."
       },
       "desktop/exit": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-exit.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-exit.png",
         "simplicity_verdict": "pass",
         "simplicity": "Completion & cancellation on desktop keeps signal timing and cancel behavior in one group.",
         "visual_verdict": "pass",
         "visual": "Rows remain aligned and helper text does not overlap controls."
       },
       "desktop/advanced": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-advanced.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-advanced.png",
         "simplicity_verdict": "pass",
         "simplicity": "Capacity & queue on desktop presents WIP and feeder controls with clear summaries.",
         "visual_verdict": "pass",
         "visual": "Numeric and select inputs fit the panel with no horizontal scrolling."
       },
       "desktop/board": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-board.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-board.png",
         "simplicity_verdict": "pass",
         "simplicity": "Board & access on desktop places manual-move, command-panel and start-step controls together.",
         "visual_verdict": "pass",
         "visual": "Checkboxes and labels keep consistent spacing and target size."
       },
       "desktop/archive": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-archive.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-archive.png",
         "simplicity_verdict": "pass",
         "simplicity": "Hold & archive on desktop keeps hold state and archive duration controls together.",
         "visual_verdict": "pass",
         "visual": "Rows wrap cleanly with the helper affordance visible."
       },
       "phone/agent": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-agent.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-agent.png",
         "simplicity_verdict": "pass",
         "simplicity": "The agent phrase on phone opens one picker with the default agent and session target choices.",
         "visual_verdict": "pass",
         "visual": "The picker stays inside the viewport with grouped choices and a clear selected state."
       },
       "phone/session": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-session.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-session.png",
         "simplicity_verdict": "pass",
         "simplicity": "Agent & conversation on phone groups entry and exit lifecycle controls without leaving the selected step.",
         "visual_verdict": "pass",
         "visual": "Labels, selectors and help captions stack cleanly and remain reachable."
       },
       "phone/exit": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-exit.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-exit.png",
         "simplicity_verdict": "pass",
         "simplicity": "Completion & cancellation on phone keeps signal timing and cancel behavior in one group.",
         "visual_verdict": "pass",
         "visual": "Rows remain aligned and helper text does not overlap controls."
       },
       "phone/advanced": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-advanced.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-advanced.png",
         "simplicity_verdict": "pass",
         "simplicity": "Capacity & queue on phone presents WIP and feeder controls with clear summaries.",
         "visual_verdict": "pass",
         "visual": "Numeric and select inputs fit the panel with no horizontal scrolling."
       },
       "phone/board": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-board.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-board.png",
         "simplicity_verdict": "pass",
         "simplicity": "Board & access on phone places manual-move, command-panel and start-step controls together.",
         "visual_verdict": "pass",
         "visual": "Checkboxes and labels keep consistent spacing and target size."
       },
       "phone/archive": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-archive.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-archive.png",
         "simplicity_verdict": "pass",
         "simplicity": "Hold & archive on phone keeps hold state and archive duration controls together.",
         "visual_verdict": "pass",
@@ -1136,65 +1193,61 @@ sequential
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log": "d1bc5b4dc1be78c63e261efa313fcb30e1b0aea7e85e3000e7d19373c5bb3e36",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-mobile.log": "ea5bbdd30b0fcd93e255d4a7fdca5d16eab4904d9f16d300e42b59dda348a3fe",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-advanced.png": "933be9a35b8cf6f43cc92438f63c31ee05d177e65220ba9e71ec078aad0ef5bc",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-agent.png": "b7940786f7960bc2b9a7435bc4fbccc193bdc0e200111ab3e1e6795e0f520f7e",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-archive.png": "e79567d88dbf808c1d2bbd7b7d38eaa5e2a6a0d853111d8e53c8b335b26fb252",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-board.png": "6f868d463353852293c3d2e051f66b1b15cb8d963488d9107341bdf1c3236361",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-exit.png": "3f46b85629cbfdb0148e25a020479c560b6f6f154416ad805416af5cbdc0df52",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-session.png": "8977a9144c3aa8c2a1767d4656832868ea6f68cf247265365555ff814b54677c",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-advanced.png": "0c7da7b378a912073f57d58498658b3fe2b33c972f225a2b76ba51b59ff0f20a",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-agent.png": "ab74ca02d985ac50a18f6e4aa1db4ed031a6ed603b47c36940ea19dc7599add3",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-archive.png": "bf148e58f4d459dddf0e7e878537aa6cc55a0bd60e7fee798bb98db900fe6650",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-board.png": "b3a2901ca6350454dd86517c7f257ffe8bc6f9b8ee950b24e192c6f0d07b5296",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-exit.png": "28746ca582146772b5c8581ed819e1c10204c0ddea63efff6b561a73f99f02a0",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-session.png": "74e83d83b1d7ef5ddb89b7e4db21b57ce8d0179fc46f90a2e85b07b12a331445",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log": "a90830fd400d99a22dd9c21ec328a919eb3b56bfa96b571b8db094982866769c",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-chromium.log": "39db528b9a6a5a36505aa3311cad4c70637eba09b951636d8fc04dbbf225677b",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-mobile.log": "5d394ebbdd73a3e06efbb5181bbb30707fd399ca792d6691abdc093116b8f233"
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-advanced.png": "47e034d280997188986bd5aad569f7b39393056e8a821a7094c94932240ef03e",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-agent.png": "e6e21723aa6c25aab1dbb944b23af91619d7f17efdf08fe70b4ddfdb15a399df",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-archive.png": "b8525ba350ad62b4f01253f029164beb029750cd944d2a4612b4aa9d55623f9d",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-board.png": "bda094dd19ddb6c984162eb9bc13bb21bb5afd669d9f3efeda2f79d0f01c1dc4",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-exit.png": "3f46b85629cbfdb0148e25a020479c560b6f6f154416ad805416af5cbdc0df52",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-session.png": "8977a9144c3aa8c2a1767d4656832868ea6f68cf247265365555ff814b54677c",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-advanced.png": "5c07cc4667ef64b2ce0e7888761cc8f9fb9c930f6b6716b1c021c3c7f00d27d8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-agent.png": "62264eb06fcdf65b69d63566a0129ef478c35f5165ad51435b095aa14ed0fb1e",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-archive.png": "847a2acbf8c9339dc05faec2c238164ce7ebb56e896ea9540c72223866451cb7",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-board.png": "b3a2901ca6350454dd86517c7f257ffe8bc6f9b8ee950b24e192c6f0d07b5296",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-exit.png": "57d7887ade611479dfd7e228cbcd8e56ee672e8bb3d599dd2ee8af6d4d306878",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-session.png": "a2a0419b6af0fd6d2e0e215f5882374080a256843431154bf0e205a5968e072b",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order05-web.log": "75ac11dc8f63e8702849f69e9854614a532ada4e433940d215d6c0dccbfd9b3d",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-chromium.log": "e2f230135537d64e1297354ea1e06be056733ee26766f1a7586c2948a58f36fd",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-mobile.log": "8def1fde9179192ff80fe3116f3a828f46e3aedfee3607fcb7ff5e4dbc690f24"
     }
   },
   {
     "id": "editor-rules",
-    "attempt": 5,
-    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
-    "command": "Focused 23-file web suite, i18n/typecheck/lint, desktop/mobile capture suites, and full Chromium/mobile-chrome workflow E2E suites from Verification",
-    "observed": "Focused web checks and full workflow E2E suites passed; refreshed rules and conflicting-trigger captures for desktop and phone contain the rule menus and conflict notice without clipping.",
+    "attempt": 6,
+    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
+    "command": "Focused web suite, full Chromium/mobile-chrome workflow E2E suites and fresh captures from Verification",
+    "observed": "Focused web suite and full E2E suites passed; refreshed rules and conflicting-trigger captures show valid rules, repairs and preserved signal settings.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-mobile.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-chromium.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-mobile.log"
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order05-web.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-chromium.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-mobile.log"
     ],
     "verdict": "pass",
-    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest.",
+    "resolution": "Corrected the three PR #6088 regressions and refreshed the affected selector, capture and declaration evidence for the current digest.",
     "review": {
       "desktop/rules": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-rules.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-rules.png",
         "simplicity_verdict": "pass",
         "simplicity": "Add rule on desktop stays adjacent to the configured moves and opens a compact event picker.",
         "visual_verdict": "pass",
         "visual": "The three existing rules and the open event list are readable without overlap."
       },
       "desktop/conflict": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-conflict.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-conflict.png",
         "simplicity_verdict": "pass",
         "simplicity": "The closed-PR move on desktop remains visible beside the PR policy and explains the incompatibility.",
         "visual_verdict": "pass",
         "visual": "The amber conflict banner and unsaved label fit the panel on this width."
       },
       "phone/rules": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-rules.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-rules.png",
         "simplicity_verdict": "pass",
         "simplicity": "Add rule on phone stays adjacent to the configured moves and opens a compact event picker.",
         "visual_verdict": "pass",
         "visual": "The three existing rules and the open event list are readable without overlap."
       },
       "phone/conflict": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-conflict.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-conflict.png",
         "simplicity_verdict": "pass",
         "simplicity": "The closed-PR move on phone remains visible beside the PR policy and explains the incompatibility.",
         "visual_verdict": "pass",
@@ -1202,71 +1255,67 @@ sequential
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log": "d1bc5b4dc1be78c63e261efa313fcb30e1b0aea7e85e3000e7d19373c5bb3e36",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-mobile.log": "ea5bbdd30b0fcd93e255d4a7fdca5d16eab4904d9f16d300e42b59dda348a3fe",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-conflict.png": "8fe62ae157efc875c9a66350e81590aa8e0d5dbce45c449d280ff5ebb755f431",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-rules.png": "a256c3e8a074954960f6e6178c42e709c8da198fce05bd7f046f9d5aa7f3cb82",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-conflict.png": "01124e2faa27ff24ec0d540d6eae8fc65b972a2327a0b7f5b6ad1a7688eab14a",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-rules.png": "da70107590d28857695eb5d83c37fa9a4337a162bc4cc44cc8e57266f63bf259",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log": "a90830fd400d99a22dd9c21ec328a919eb3b56bfa96b571b8db094982866769c",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-chromium.log": "39db528b9a6a5a36505aa3311cad4c70637eba09b951636d8fc04dbbf225677b",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-mobile.log": "5d394ebbdd73a3e06efbb5181bbb30707fd399ca792d6691abdc093116b8f233"
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-conflict.png": "c9848041c356414f258b5d3e14b920731fd8d0c051b965e785077abbd2eb8fd6",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-rules.png": "64b8a4490df3c2263e1f6f2e0ff12aa923841ae24bd70b8f4e35cc5c1c399c24",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-conflict.png": "970bcceb6bf85d633baf3b8b3812def75f722759e72f1bbdc48f3ba0e3557b9c",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-rules.png": "da70107590d28857695eb5d83c37fa9a4337a162bc4cc44cc8e57266f63bf259",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order05-web.log": "75ac11dc8f63e8702849f69e9854614a532ada4e433940d215d6c0dccbfd9b3d",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-chromium.log": "e2f230135537d64e1297354ea1e06be056733ee26766f1a7586c2948a58f36fd",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-mobile.log": "8def1fde9179192ff80fe3116f3a828f46e3aedfee3607fcb7ff5e4dbc690f24"
     }
   },
   {
     "id": "editor-responsive",
-    "attempt": 5,
-    "revision": "95da7284f085939c0bef952fe1e8cdd8b8ecfe26 + PR #6088 review correction worktree; digest binds declared order inputs",
-    "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
-    "command": "Focused 23-file web suite, i18n/typecheck/lint, desktop/mobile capture suites, and full Chromium/mobile-chrome workflow E2E suites from Verification",
-    "observed": "Focused web checks and full workflow E2E suites passed; refreshed localized, zoom, short-viewport and long-header phone layout assertions pass with full containment and no horizontal overflow.",
+    "attempt": 6,
+    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
+    "command": "Focused web suite, full Chromium/mobile-chrome workflow E2E suites and fresh captures from Verification",
+    "observed": "Focused web suite, typecheck/lint and full E2E suites passed; refreshed localized, zoom, short-viewport and long-header phone assertions and captures remain contained with 44px targets.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-mobile.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-chromium.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-mobile.log"
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order05-web.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-chromium.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-mobile.log"
     ],
     "verdict": "pass",
-    "resolution": "Corrected the PR #6088 review findings and refreshed the affected selector, captures and declarations against the current digest.",
+    "resolution": "Corrected the three PR #6088 regressions and refreshed the affected selector, capture and declaration evidence for the current digest.",
     "review": {
       "desktop/localized": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-localized.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-localized.png",
         "simplicity_verdict": "pass",
         "simplicity": "Long pseudo-localized labels on desktop reflow within the same sentence controls.",
         "visual_verdict": "pass",
         "visual": "Translated copy wraps inside the panel without clipping or horizontal overflow."
       },
       "desktop/zoom": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-zoom.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-zoom.png",
         "simplicity_verdict": "pass",
         "simplicity": "The completion picker on desktop remains usable at the zoom equivalent and reports the same choices.",
         "visual_verdict": "pass",
         "visual": "The menu or drawer stays inside the viewport and the focused option remains readable."
       },
       "desktop/short-viewport": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-short-viewport.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-short-viewport.png",
         "simplicity_verdict": "pass",
         "simplicity": "The completion picker on desktop remains reachable in the short viewport with its actions scrollable.",
         "visual_verdict": "pass",
         "visual": "The surface stays within the viewport and the final choice is reachable without clipping."
       },
       "phone/localized": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-localized.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-localized.png",
         "simplicity_verdict": "pass",
         "simplicity": "Long pseudo-localized labels on phone reflow within the same sentence controls.",
         "visual_verdict": "pass",
         "visual": "Translated copy wraps inside the panel without clipping or horizontal overflow."
       },
       "phone/zoom": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-zoom.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-zoom.png",
         "simplicity_verdict": "pass",
         "simplicity": "The completion picker on phone remains usable at the zoom equivalent and reports the same choices.",
         "visual_verdict": "pass",
         "visual": "The menu or drawer stays inside the viewport and the focused option remains readable."
       },
       "phone/short-viewport": {
-        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-short-viewport.png",
+        "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-short-viewport.png",
         "simplicity_verdict": "pass",
         "simplicity": "The completion picker on phone remains reachable in the short viewport with its actions scrollable.",
         "visual_verdict": "pass",
@@ -1274,17 +1323,15 @@ sequential
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-desktop.log": "d1bc5b4dc1be78c63e261efa313fcb30e1b0aea7e85e3000e7d19373c5bb3e36",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures-mobile.log": "ea5bbdd30b0fcd93e255d4a7fdca5d16eab4904d9f16d300e42b59dda348a3fe",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-localized.png": "1d988d8ae2e3521e53fa55cf36fb4b7c55ca68c8a71cee52608e4b62f75b0933",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-short-viewport.png": "04268c0aa0ce61659d03eed37ab83bcab42bd82e185361ae844d10beb4aee9ce",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/desktop-zoom.png": "c44bdc59e43f60390adaedcb580aa62850fe5376f3f3207e95aa055b54888fff",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-localized.png": "b97d9f11727f6f59d45677d629e6adeb18e68684ea07b307401c06465cf29f8a",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-short-viewport.png": "eb62451acedcb570c9ba8a262db8f5021ce261991b012e0cd926e0c2222e4ead",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/captures/phone-zoom.png": "47009917d417b0f8e970f2e6901990a9aa4afcb42b5d2b945d40ab4c19cd056a",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order05-web.log": "a90830fd400d99a22dd9c21ec328a919eb3b56bfa96b571b8db094982866769c",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-chromium.log": "39db528b9a6a5a36505aa3311cad4c70637eba09b951636d8fc04dbbf225677b",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order11-e2e-mobile.log": "5d394ebbdd73a3e06efbb5181bbb30707fd399ca792d6691abdc093116b8f233"
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-localized.png": "27fee8de1ff7c2c1d9d5b109b5c99333f7eb9ac740db812a6d354959f3091e01",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-short-viewport.png": "9cbb12a5d1226765fa02b81b38a5fc5dac4f1bc3990f039b7fec90c276de0b75",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/desktop-zoom.png": "c44bdc59e43f60390adaedcb580aa62850fe5376f3f3207e95aa055b54888fff",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-localized.png": "b97d9f11727f6f59d45677d629e6adeb18e68684ea07b307401c06465cf29f8a",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-short-viewport.png": "eb62451acedcb570c9ba8a262db8f5021ce261991b012e0cd926e0c2222e4ead",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/captures/phone-zoom.png": "47009917d417b0f8e970f2e6901990a9aa4afcb42b5d2b945d40ab4c19cd056a",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order05-web.log": "75ac11dc8f63e8702849f69e9854614a532ada4e433940d215d6c0dccbfd9b3d",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-chromium.log": "e2f230135537d64e1297354ea1e06be056733ee26766f1a7586c2948a58f36fd",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order11-e2e-mobile.log": "8def1fde9179192ff80fe3116f3a828f46e3aedfee3607fcb7ff5e4dbc690f24"
     }
   }
 ]

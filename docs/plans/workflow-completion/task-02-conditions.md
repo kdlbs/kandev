@@ -355,6 +355,24 @@ On 2026-12-22, the exact eight-package PostgreSQL race selector and separate `st
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order02-conditions.log": "794ec20c93bf5cfee6b05fa6d5d65a12c8ebe446490b3fc49c87013753d6fb60"
     }
+  },
+  {
+    "id": "conditions-1",
+    "attempt": 11,
+    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "de238ea644443af09e465f9eebcddf967cc9a82b146199ce174f30b79dbc31f7",
+    "command": "Eight-package TestWorkflowConditions race selector from Verification with isolated PostgreSQL",
+    "observed": "TestWorkflowConditions passed under race across all eight packages including SQLite/PostgreSQL repository conformance and worker serialization; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order02-conditions.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the three PR #6088 regressions and refreshed the affected selector, capture and declaration evidence for the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order02-conditions.log": "9c247d8ffe3748137e6b44ec8286b4f74176d09ad4561ff3a109441f2573ac3a"
+    }
   }
 ]
 ```

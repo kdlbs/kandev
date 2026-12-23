@@ -772,6 +772,42 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order01-owner.log": "6cf082ed5a136fe457dfbb6a3ed6c1dd05eb34bc996f0af8a05b986709c3b8b4"
     }
+  },
+  {
+    "id": "owner-1",
+    "attempt": 14,
+    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "2e2f70d0063bccae7b06b802ec76cf32df8fcb820b77431fe3860c17cba28757",
+    "command": "Managed-client owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt selectors from Verification",
+    "observed": "Managed Codex ACP 2.14.1 and OpenCode ACP 2.6.6 owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt/handler selectors passed under the current shared wait declarations; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order01-owner.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the three PR #6088 regressions and refreshed the affected selector, capture and declaration evidence for the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order01-owner.log": "56515c474ce46e3ec71a1093276be492b266818943a18e2b9615d3bccbbf4fcd"
+    }
+  },
+  {
+    "id": "owner-2",
+    "attempt": 14,
+    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "2e2f70d0063bccae7b06b802ec76cf32df8fcb820b77431fe3860c17cba28757",
+    "command": "Managed-client owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt selectors from Verification",
+    "observed": "Both routed owner scenarios and peer handling passed with the current shared wait model/repository inputs; managed clients, lifecycle resume, SSL race selectors and Go lint all passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order01-owner.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the three PR #6088 regressions and refreshed the affected selector, capture and declaration evidence for the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order01-owner.log": "56515c474ce46e3ec71a1093276be492b266818943a18e2b9615d3bccbbf4fcd"
+    }
   }
 ]
 ```

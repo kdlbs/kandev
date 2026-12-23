@@ -467,6 +467,12 @@ func (r *Repository) GetWorkflowWait(ctx context.Context, taskID, waitID string)
 
 const workflowWaitEvaluationLease = time.Minute
 
+const (
+	workflowWaitOrderCreated  = `ORDER BY created_at, wait_id LIMIT ?`
+	workflowWaitOrderFair     = `ORDER BY next_attempt_at, deadline, created_at, wait_id LIMIT ?`
+	workflowWaitOrderDeadline = `ORDER BY deadline, created_at, wait_id LIMIT ?`
+)
+
 // ListWorkflowWaitsForTaskCandidate returns live readers pinned to one source
 // generation. It deliberately omits settled waits so duplicate provider hints
 // cannot produce another wake.
@@ -474,18 +480,59 @@ func (r *Repository) ListWorkflowWaitsForTaskCandidate(
 	ctx context.Context,
 	taskID, candidateRef string,
 ) ([]*models.WorkflowWait, error) {
-	return r.listWorkflowWaits(ctx, `task_id = ? AND candidate_ref = ? AND state IN (?, ?)`,
+	return r.listWorkflowWaits(ctx,
+		`task_id = ? AND candidate_ref = ? AND state IN (?, ?)`,
+		workflowWaitOrderCreated, 128,
 		taskID, candidateRef, models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting)
 }
 
-// ListDueWorkflowWaits returns subscriptions needing a deadline or fallback
-// check. A worker claims each row before provider I/O.
+// ListDueWorkflowWaits returns fallback subscriptions for the kinds handled by
+// the generic worker. Process and verification waits have dedicated readers,
+// so filtering them before LIMIT keeps them from starving CI or review waits.
 func (r *Repository) ListDueWorkflowWaits(ctx context.Context, now time.Time, limit int) ([]*models.WorkflowWait, error) {
 	if now.IsZero() || limit <= 0 {
 		return nil, nil
 	}
-	return r.listWorkflowWaits(ctx, `state IN (?, ?) AND (deadline <= ? OR next_attempt_at <= ?)`,
-		models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting, now.UTC(), now.UTC(), limit)
+	return r.listWorkflowWaits(ctx,
+		`state IN (?, ?) AND kind NOT IN (?, ?) AND (deadline <= ? OR next_attempt_at <= ?)`,
+		workflowWaitOrderDeadline, limit,
+		models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting,
+		models.WorkflowWaitKindProcess, models.WorkflowWaitKindVerification, now.UTC(), now.UTC())
+}
+
+// ListDueWorkflowWaitsByKind returns the bounded, fair page of due fallback
+// observations for one kind. Claiming advances next_attempt_at so the next
+// page drains remaining rows without starvation.
+func (r *Repository) ListDueWorkflowWaitsByKind(
+	ctx context.Context,
+	kind string,
+	now time.Time,
+	limit int,
+) ([]*models.WorkflowWait, error) {
+	if kind == "" || now.IsZero() || limit <= 0 {
+		return nil, nil
+	}
+	return r.listWorkflowWaits(ctx,
+		`state IN (?, ?) AND kind = ? AND deadline > ? AND next_attempt_at <= ?`,
+		workflowWaitOrderFair, limit,
+		models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting,
+		kind, now.UTC(), now.UTC())
+}
+
+// ListExpiredWorkflowWaits returns deadline-expired subscriptions independently
+// of fallback due rows and source kinds so timeout settlement cannot starve.
+func (r *Repository) ListExpiredWorkflowWaits(
+	ctx context.Context,
+	now time.Time,
+	limit int,
+) ([]*models.WorkflowWait, error) {
+	if now.IsZero() || limit <= 0 {
+		return nil, nil
+	}
+	return r.listWorkflowWaits(ctx,
+		`state IN (?, ?) AND deadline <= ?`,
+		workflowWaitOrderDeadline, limit,
+		models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting, now.UTC())
 }
 
 type workflowWaitCancelTxRunner interface {
@@ -671,15 +718,50 @@ func (r *Repository) ListWorkflowWaitWakeQueueIDs(
 	return ids, rows.Err()
 }
 
-// ListActiveWorkflowWaitsByKind returns live subscriptions for one source kind
-// so startup recovery can reconcile process observation without waiting for
-// the next scheduled poll interval.
+// ListActiveWorkflowWaitsByKind returns a bounded fair page of live
+// subscriptions for one source kind so restart recovery can reconcile them
+// without waiting for the next scheduled poll interval.
 func (r *Repository) ListActiveWorkflowWaitsByKind(ctx context.Context, kind string, limit int) ([]*models.WorkflowWait, error) {
 	if kind == "" || limit <= 0 {
 		return nil, nil
 	}
-	return r.listWorkflowWaits(ctx, `state IN (?, ?) AND kind = ?`,
-		models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting, kind, limit)
+	return r.listWorkflowWaits(ctx,
+		`state IN (?, ?) AND kind = ?`,
+		workflowWaitOrderFair, limit,
+		models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting, kind)
+}
+
+// ListActiveWorkflowWaitsForTaskByKind scopes event invalidation to one task
+// before LIMIT so unrelated tasks cannot hide the matching subscriptions.
+func (r *Repository) ListActiveWorkflowWaitsForTaskByKind(
+	ctx context.Context,
+	taskID, kind string,
+	limit int,
+) ([]*models.WorkflowWait, error) {
+	if taskID == "" || kind == "" || limit <= 0 {
+		return nil, nil
+	}
+	return r.listWorkflowWaits(ctx,
+		`task_id = ? AND kind = ? AND state IN (?, ?)`,
+		workflowWaitOrderFair, limit,
+		taskID, kind, models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting)
+}
+
+// ListActiveWorkflowWaitsForSessionCandidate returns live readers bound to the
+// exact session candidate so process status hints do not depend on a global
+// session page or post-filtering.
+func (r *Repository) ListActiveWorkflowWaitsForSessionCandidate(
+	ctx context.Context,
+	taskID, sessionID, incarnationID, kind, candidateRef string,
+) ([]*models.WorkflowWait, error) {
+	if taskID == "" || sessionID == "" || incarnationID == "" || kind == "" || candidateRef == "" {
+		return nil, nil
+	}
+	return r.listWorkflowWaits(ctx,
+		`task_id = ? AND session_id = ? AND session_incarnation_id = ? AND kind = ? AND candidate_ref = ? AND state IN (?, ?)`,
+		workflowWaitOrderCreated, 32,
+		taskID, sessionID, incarnationID, kind, candidateRef,
+		models.WorkflowWaitStateRegistered, models.WorkflowWaitStateWaiting)
 }
 
 // ListWorkflowWaitsToDispatch returns settled subscriptions whose queue receipt
@@ -690,19 +772,18 @@ func (r *Repository) ListWorkflowWaitsToDispatch(ctx context.Context, now time.T
 	}
 	return r.listWorkflowWaits(ctx,
 		`state IN (?, ?, ?, ?) AND next_attempt_at <= ? AND (lease_expires_at IS NULL OR lease_expires_at <= ?)`,
+		workflowWaitOrderFair, limit,
 		models.WorkflowWaitStateReady, models.WorkflowWaitStateExpired, models.WorkflowWaitStateSuperseded,
-		models.WorkflowWaitStateDispatching, now.UTC(), now.UTC(), limit)
+		models.WorkflowWaitStateDispatching, now.UTC(), now.UTC())
 }
 
-func (r *Repository) listWorkflowWaits(ctx context.Context, predicate string, args ...any) ([]*models.WorkflowWait, error) {
-	limit := 128
-	if len(args) > 0 {
-		if candidate, ok := args[len(args)-1].(int); ok {
-			limit = candidate
-			args = args[:len(args)-1]
-		}
-	}
-	query := `SELECT ` + workflowWaitColumns + ` FROM workflow_waits WHERE ` + predicate + ` ORDER BY created_at LIMIT ?`
+func (r *Repository) listWorkflowWaits(
+	ctx context.Context,
+	predicate, order string,
+	limit int,
+	args ...any,
+) ([]*models.WorkflowWait, error) {
+	query := `SELECT ` + workflowWaitColumns + ` FROM workflow_waits WHERE ` + predicate + ` ` + order
 	args = append(args, limit)
 	rows, err := r.db.QueryxContext(ctx, r.db.Rebind(query), args...)
 	if err != nil {

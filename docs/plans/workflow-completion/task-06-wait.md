@@ -81,6 +81,8 @@ Raw shell supervision and policy decisions.
     "apps/backend/internal/orchestrator/workflow_verification_test.go",
     "apps/backend/internal/orchestrator/workflow_wait.go",
     "apps/backend/internal/orchestrator/workflow_wait_budget_test.go",
+    "apps/backend/internal/orchestrator/workflow_wait_fairness_test.go",
+    "apps/backend/internal/orchestrator/workflow_wait_short_deadline_test.go",
     "apps/backend/internal/orchestrator/workflow_wait_review_test.go",
     "apps/backend/internal/orchestrator/workflow_wait_test.go",
     "apps/backend/internal/persistence/requiredstores/catalog.go",
@@ -98,6 +100,7 @@ Raw shell supervision and policy decisions.
     "apps/backend/internal/task/repository/sqlite/workflow_wait.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait_dispatch.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait_evaluation.go",
+    "apps/backend/internal/task/repository/sqlite/workflow_wait_fairness_test.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait_postgres_test.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait_projection_test.go",
     "apps/backend/internal/task/repository/sqlite/workflow_wait_sources.go",
@@ -136,7 +139,7 @@ Start with the failing case in `apps/backend/internal/orchestrator/workflow_wait
 set -e
 test -n "$KANDEV_TEST_POSTGRES_DSN"
 (cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/server -run '^(TestWorkflowWait(Budget)?|TestWorkflowVerificationWait)$')
-(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/handlers ./internal/task/repository/sqlite ./internal/task/statussummary -run '^(TestWorkflowReviewerReplyWait|TestWorkflowWaitTrustedVerification(Source|RegistrationAfterVerificationSettles)|TestGetCurrentWorkflowWaitForTaskProjectsOnlyPrimaryRecipient|TestWorkflowCompletionSummaryFromWait)$')
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/handlers ./internal/task/repository/sqlite ./internal/task/statussummary -run '^(TestWorkflowWaitFairness|TestWorkflowReviewerReplyWait|TestWorkflowWaitTrustedVerification(Source|RegistrationAfterVerificationSettles)|TestGetCurrentWorkflowWaitForTaskProjectsOnlyPrimaryRecipient|TestWorkflowCompletionSummaryFromWait)$')
 (cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/backendapp -run '^TestWorkflowCompletionPublicTools$/^public-wait-verification')
 ```
 
@@ -332,6 +335,24 @@ sequential
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order06-wait.log": "865255abd17474ac293c10cf4e374fb279513bc23af8812a7699d37d0ef31c6c"
+    }
+  },
+  {
+    "id": "wait-1",
+    "attempt": 7,
+    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "d6ad2fa81e6817e5b321e1b5c733353472114b1e3173865c05a3d1fb1b1c97f5",
+    "command": "PostgreSQL-enabled wait/budget/verification race selectors, repository fairness and public verification tool selector from Verification",
+    "observed": "TestWorkflowWait, WaitBudget, VerificationWait, WaitFairness and handler/statussummary/public verification selectors passed under race. Short-deadline scheduled recovery preserves the event slot and wakes once with actual exit/verification results; event evaluations advance next_attempt_at; >128 mixed waits page fairly with task-scoped event lookup and no duplicate wakes; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order06-wait.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the three PR #6088 regressions and refreshed the affected selector, capture and declaration evidence for the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order06-wait.log": "98b49fc4871624f85188dd988ec94829626ba32e91818ff2d5765ae812452030"
     }
   }
 ]

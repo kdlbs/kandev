@@ -1,0 +1,130 @@
+package orchestrator
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/task/models"
+)
+
+func testWorkflowProcessShortDeadline(t *testing.T) {
+	ctx := context.Background()
+	observer := &fakeWorkflowProcessObserver{}
+	observer.set(runningProcessObservation())
+	fixture, wait, service := seedWorkflowProcessWait(t, observer)
+	deadline := time.Now().UTC().Add(2 * time.Minute)
+	_, err := fixture.repo.DB().ExecContext(ctx,
+		`UPDATE workflow_waits SET deadline = ? WHERE wait_id = ?`, deadline, wait.WaitID)
+	require.NoError(t, err)
+
+	service.runWorkflowWaitRecovery(ctx, mustWorkflowWaitStore(t, service))
+	stored, err := fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+	require.NoError(t, err)
+	require.Equal(t, models.WorkflowWaitStateRegistered, stored.State)
+	require.True(t, stored.LastEventAt.IsZero(), "scheduled recovery must not consume the event-refresh slot")
+	require.Zero(t, stored.Evaluations)
+	require.Empty(t, processWaitQueueEntries(t, fixture, wait))
+
+	observer.set(exitedProcessObservation("instance-a", 0))
+	for i := 0; i < 2; i++ {
+		require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx,
+			&bus.Event{Data: processStatusBusEventData(wait.SessionID, wait.CandidateRef, "instance-a")}))
+	}
+	stored, err = fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+	require.NoError(t, err)
+	require.Equal(t, models.WorkflowWaitStateDispatched, stored.State)
+	require.Equal(t, "process:exited:0", stored.ResultRef)
+	require.Equal(t, 1, stored.Evaluations)
+	entries := processWaitQueueEntries(t, fixture, wait)
+	require.Len(t, entries, 1)
+	require.Contains(t, entries[0], "finished with result: exited (exit code 0)")
+	require.NotContains(t, entries[0], "timeout")
+
+	_, err = fixture.repo.DB().ExecContext(ctx,
+		`UPDATE workflow_waits SET deadline = ? WHERE wait_id = ?`,
+		time.Now().UTC().Add(-time.Second), wait.WaitID)
+	require.NoError(t, err)
+	service.runWorkflowWaitRecovery(ctx, mustWorkflowWaitStore(t, service))
+	require.Len(t, processWaitQueueEntries(t, fixture, wait), 1)
+	stored, err = fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+	require.NoError(t, err)
+	require.Equal(t, "process:exited:0", stored.ResultRef)
+}
+
+func testWorkflowProcessInFlightCollision(t *testing.T) {
+	ctx := context.Background()
+	observer := &fakeWorkflowProcessObserver{}
+	observer.set(runningProcessObservation())
+	fixture, wait, service := seedWorkflowProcessWait(t, observer)
+	now := time.Now().UTC()
+	_, err := fixture.repo.DB().ExecContext(ctx,
+		`UPDATE workflow_waits SET deadline = ?, next_attempt_at = ? WHERE wait_id = ?`,
+		now.Add(2*time.Minute), now.Add(-time.Second), wait.WaitID)
+	require.NoError(t, err)
+
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	observer.setGet(func(context.Context, string, string) (models.WorkflowProcessObservation, error) {
+		close(entered)
+		<-release
+		return exitedProcessObservation("instance-a", 0), nil
+	})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		service.runWorkflowWaitRecovery(ctx, mustWorkflowWaitStore(t, service))
+	}()
+	<-entered
+	require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx,
+		&bus.Event{Data: processStatusBusEventData(wait.SessionID, wait.CandidateRef, "instance-a")}))
+	require.Empty(t, processWaitQueueEntries(t, fixture, wait), "an in-flight evaluation must not duplicate the wake")
+	close(release)
+	<-done
+
+	stored, err := fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+	require.NoError(t, err)
+	require.Equal(t, models.WorkflowWaitStateDispatched, stored.State)
+	require.Equal(t, "process:exited:0", stored.ResultRef)
+	require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx,
+		&bus.Event{Data: processStatusBusEventData(wait.SessionID, wait.CandidateRef, "instance-a")}))
+	service.runWorkflowWaitRecovery(ctx, mustWorkflowWaitStore(t, service))
+	entries := processWaitQueueEntries(t, fixture, wait)
+	require.Len(t, entries, 1)
+	require.Contains(t, entries[0], "finished with result: exited (exit code 0)")
+}
+
+func testWorkflowVerificationShortDeadline(t *testing.T) {
+	ctx := context.Background()
+	state := seedWorkflowVerificationWait(t)
+	deadline := time.Now().UTC().Add(2 * time.Minute)
+	_, err := state.fixture.repo.DB().ExecContext(ctx,
+		`UPDATE workflow_waits SET deadline = ? WHERE wait_id = ?`, deadline, state.wait.WaitID)
+	require.NoError(t, err)
+
+	state.service.runWorkflowWaitRecovery(ctx, mustWorkflowWaitStore(t, state.service))
+	stored, err := state.fixture.repo.GetWorkflowWait(ctx, state.task.ID, state.wait.WaitID)
+	require.NoError(t, err)
+	require.Equal(t, models.WorkflowWaitStateRegistered, stored.State)
+	require.True(t, stored.LastEventAt.IsZero(), "scheduled recovery must not consume the event-refresh slot")
+	require.Zero(t, stored.Evaluations)
+	require.Empty(t, workflowVerificationQueueEntries(t, state.fixture, state.session.ID))
+
+	state.verifyCriterion(t, "artifact-rev-1")
+	for i := 0; i < 2; i++ {
+		require.NoError(t, state.service.handleWorkflowVerificationUpdated(ctx,
+			&bus.Event{Data: map[string]string{"task_id": state.task.ID}}))
+	}
+	stored, err = state.fixture.repo.GetWorkflowWait(ctx, state.task.ID, state.wait.WaitID)
+	require.NoError(t, err)
+	require.Equal(t, models.WorkflowWaitStateDispatched, stored.State)
+	require.Equal(t, models.WorkflowVerificationResultRef(state.criterion.ID), stored.ResultRef)
+	require.Equal(t, 1, stored.Evaluations)
+	entries := workflowVerificationQueueEntries(t, state.fixture, state.session.ID)
+	require.Len(t, entries, 1)
+	require.Contains(t, entries[0], "submitted verification evidence")
+	require.NotContains(t, entries[0], "deadline")
+}

@@ -109,6 +109,7 @@ Stopping jobs or granting executor access.
     "apps/backend/internal/orchestrator/workflow_verification_test.go",
     "apps/backend/internal/orchestrator/workflow_wait.go",
     "apps/backend/internal/orchestrator/workflow_wait_budget_test.go",
+    "apps/backend/internal/orchestrator/workflow_wait_short_deadline_test.go",
     "apps/backend/internal/orchestrator/workflow_wait_test.go",
     "apps/backend/internal/task/handlers/process_handlers.go",
     "apps/backend/internal/task/handlers/workflow_process_test.go",
@@ -284,6 +285,24 @@ Pending.
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261222-r2/order07-process.log": "b7a040a28d9cd2fb6236846557c7bfd34bdc2d823345451b53edc171466fd096"
+    }
+  },
+  {
+    "id": "process-1",
+    "attempt": 6,
+    "revision": "6719951ac2e4a916f2eb515fc600fad593cc9bb7 + PR #6088 review correction worktree; digest binds declared order inputs",
+    "digest": "3591dae21a3de0d826a17705f560b58e64e519f87c04bef53ff565dc72703966",
+    "command": "Three-package TestWorkflowProcess race selector and public managed-process selector from Verification",
+    "observed": "TestWorkflowProcess passed under race across orchestrator, agentctl API and task handlers, including short-deadline scheduled recovery preserving the event slot and an in-flight read observing terminal exit once with no duplicate wake; public discover/register/reconnect/exit/unsupported flows passed; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order07-process.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the three PR #6088 regressions and refreshed the affected selector, capture and declaration evidence for the current digest.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r3/order07-process.log": "f6ad2fc717612e11e6de83dd107b45f90a3d5546094faf4f3cfe0fdf04b71b78"
     }
   }
 ]

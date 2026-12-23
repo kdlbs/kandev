@@ -3,6 +3,9 @@ package models
 import "time"
 
 const (
+	WorkflowWaitKindCI              = "ci"
+	WorkflowWaitKindProcess         = "process"
+	WorkflowWaitKindReviewerReply   = "reviewer_reply"
 	WorkflowWaitStateRegistered     = "registered"
 	WorkflowWaitStateWaiting        = "waiting"
 	WorkflowWaitStateReady          = "ready"

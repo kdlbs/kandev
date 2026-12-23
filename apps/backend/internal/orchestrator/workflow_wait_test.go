@@ -10,6 +10,7 @@ import (
 )
 
 func TestWorkflowWait(t *testing.T) {
+	t.Run("wait-1/over_one_hundred_mixed_waits_drain_without_duplicate_wakes", testWorkflowWaitRecoveryFairness)
 	cases := []struct {
 		name           string
 		engine         bool
