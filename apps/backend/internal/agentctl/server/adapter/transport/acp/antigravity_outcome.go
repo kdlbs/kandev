@@ -594,13 +594,18 @@ func queryAntigravityErrorStep(
 	)
 	query := `SELECT CAST(idx AS INTEGER), substr(step_payload, 1, ?)
 		 FROM steps
-		 WHERE CAST(step_type AS INTEGER) = ? AND CAST(idx AS INTEGER) > ?`
+		 WHERE CAST(step_type AS INTEGER) = ? AND CAST(idx AS INTEGER) > ?
+		 ORDER BY CAST(idx AS INTEGER) DESC LIMIT 1`
 	if terminalOnly {
 		// Read the CLI error and the last index in the same SQLite snapshot.
-		query += ` AND idx = (SELECT MAX(idx) FROM steps)`
+		query = `SELECT CAST(idx AS INTEGER), substr(step_payload, 1, ?)
+			 FROM steps
+			 WHERE CAST(step_type AS INTEGER) = ? AND CAST(idx AS INTEGER) > ?
+			   AND idx = (SELECT MAX(idx) FROM steps)
+			 ORDER BY CAST(idx AS INTEGER) DESC LIMIT 1`
 	}
 	err := database.QueryRowContext(
-		ctx, query+` ORDER BY CAST(idx AS INTEGER) DESC LIMIT 1`,
+		ctx, query,
 		acpcompat.AntigravityMaxErrorPayloadBytes,
 		acpcompat.AntigravityErrorStepType,
 		after,

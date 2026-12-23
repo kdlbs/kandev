@@ -142,35 +142,41 @@ journal uses WAL, so a read-only open still creates its shared-memory file.
 
 ## Results
 
-The contributor checked a copied journal, not a live exhausted account with
-the correction. The local regression reproduced two ordinary chunks before
-the error, truncation at `gemini-2.` and conflicting JSON quota evidence on
-a harness 503. The focused race command above passed after correction.
+The contributor checked a copied journal, not live failover. Local regressions
+reproduced two ordinary chunks before the error, truncation at `gemini-2.` and
+conflicting JSON quota evidence on a harness 503. The first SQL-portability
+check found that conditional query assembly hid the existing exact exemption.
+Literal query variants restored static analysis; the same guard and focused
+race command now pass.
 
 ```json
 [
   {
     "id": "journal",
     "attempt": 1,
-    "revision": "75b25ef25f9e55863c5a418a527fe6e97af6cbef plus review corrections",
-    "digest": "aec75eb258099cb501fd038b9804111873c64363db51f6a1a88def2f9e6c3628",
+    "revision": "64ce8096317565e77ce6fe91a818988494832001 plus SQL guard correction in working tree",
+    "digest": "3f2e178513c03947805513c7232b02c7742cc793f2cc59eb52de9f0ed86c4a31",
     "verdict": "pass",
     "observed": "Terminal errors replaced completion. Recovered, stale, missing and invalid journals kept CLI completion. Punctuation and harness precedence were preserved.",
-    "evidence": ["~/.cache/kdev-control/runs/kandev-6137.SNdAEOqf/race.log"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/kandev-6137.SNdAEOqf/race-final.log",
+      "~/.cache/kdev-control/runs/kandev-6137.SNdAEOqf/sqlguard.log"
+    ],
     "sha256": {
-      "~/.cache/kdev-control/runs/kandev-6137.SNdAEOqf/race.log": "d99f2d8c5a3d6f86a84bfa78d9bae709860b015b908f20ef8ec63e25c8213640"
+      "~/.cache/kdev-control/runs/kandev-6137.SNdAEOqf/race-final.log": "7a9916a4a5d3ee5c53f1e9f6d217dfd27b06c3d71fa662cd4f73f7a8ea439e89",
+      "~/.cache/kdev-control/runs/kandev-6137.SNdAEOqf/sqlguard.log": "5836455299dd5fc082ef83a81addcddb2ad6cf98678170558e002b71b91136c4"
     }
   },
   {
     "id": "fallback",
     "attempt": 1,
-    "revision": "75b25ef25f9e55863c5a418a527fe6e97af6cbef plus review corrections",
-    "digest": "aec75eb258099cb501fd038b9804111873c64363db51f6a1a88def2f9e6c3628",
+    "revision": "64ce8096317565e77ce6fe91a818988494832001 plus SQL guard correction in working tree",
+    "digest": "3f2e178513c03947805513c7232b02c7742cc793f2cc59eb52de9f0ed86c4a31",
     "verdict": "pass",
     "observed": "The split warning produced one diagnostic followed by one native error. Mismatched text remained output. The orchestrator accepted diagnostic-only fallback but rejected output or effects.",
-    "evidence": ["~/.cache/kdev-control/runs/kandev-6137.SNdAEOqf/race.log"],
+    "evidence": ["~/.cache/kdev-control/runs/kandev-6137.SNdAEOqf/race-final.log"],
     "sha256": {
-      "~/.cache/kdev-control/runs/kandev-6137.SNdAEOqf/race.log": "d99f2d8c5a3d6f86a84bfa78d9bae709860b015b908f20ef8ec63e25c8213640"
+      "~/.cache/kdev-control/runs/kandev-6137.SNdAEOqf/race-final.log": "7a9916a4a5d3ee5c53f1e9f6d217dfd27b06c3d71fa662cd4f73f7a8ea439e89"
     }
   }
 ]
