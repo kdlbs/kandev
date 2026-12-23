@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- native scroll behavior and regression cases share one harness. */
-import { useCallback, useLayoutEffect, useRef, type Ref } from "react";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@/lib/types/http";
 import type { RenderItem } from "@/hooks/use-processed-messages";
@@ -106,12 +106,18 @@ vi.mock("@/components/state-provider", () => ({
   }),
 }));
 
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+
 import {
   shouldRenderTurnChangeFallback,
   shouldShowTurnChangedFiles,
+  hasTimedCompletedTail,
   TranscriptReadingAnchorBoundary,
   turnChangeFallbackIndex,
   useScrollToDividerOrBottom,
+  wrapCompletedRows,
 } from "./message-list-native";
 import { useTranscriptEdgeTracking } from "./message-list-native";
 import { getItemKey, type LastPromptEdge } from "./message-list-shared";
@@ -142,6 +148,100 @@ const LATEST_MESSAGE_ID = "latest-message";
 const TEST_MESSAGES = [{} as Message];
 /** Always returns false: the harness never locks programmatic scrolling. */
 const NEVER_LOCKED = () => false;
+
+function StatefulDisclosure() {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <button
+      type="button"
+      data-testid="nested-output"
+      aria-expanded={expanded}
+      onClick={() => setExpanded(true)}
+    >
+      output
+    </button>
+  );
+}
+
+describe("completed turn row placement", () => {
+  it("keeps nested expanded output focused when a completed summary appears", () => {
+    const items = [
+      { type: "message", message: { id: "prompt" } as Message },
+      { type: "message", message: { id: "read" } as Message },
+      { type: "message", message: { id: "reply" } as Message },
+    ] as RenderItem[];
+    const rows = items.map((item, index) => (
+      <div key={getItemKey(item)}>{index === 1 ? <StatefulDisclosure /> : index}</div>
+    ));
+    let canHoldPosition = true;
+    const openByKey = new Map<string, boolean>();
+    const options = {
+      sessionId: "session-1",
+      dividerBeforeItemKey: null,
+      inspected: () => false,
+      canHoldReadingPosition: () => canHoldPosition,
+      openByKey,
+      onOpenChange: (key: string, open: boolean) => openByKey.set(key, open),
+    };
+    const view = render(<>{wrapCompletedRows(rows, items, new Map(), options)}</>);
+    const output = screen.getByTestId("nested-output");
+    fireEvent.click(output);
+    output.focus();
+
+    const spans = new Map([[1, { id: "turn-1", end: 2, seconds: null }]]);
+    view.rerender(<>{wrapCompletedRows(rows, items, spans, options)}</>);
+    canHoldPosition = false;
+    view.rerender(<>{wrapCompletedRows(rows, items, spans, options)}</>);
+
+    expect(view.container.querySelector('[data-testid="nested-output"]')).toBe(output);
+    expect(output.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(output);
+  });
+
+  it("keeps an initially closed turn closed when reading position changes", () => {
+    const items = [
+      { type: "message", message: { id: "prompt" } as Message },
+      { type: "message", message: { id: "read" } as Message },
+      { type: "message", message: { id: "reply" } as Message },
+    ] as RenderItem[];
+    const rows = items.map((item, index) => (
+      <div key={getItemKey(item)}>{index === 1 ? <StatefulDisclosure /> : index}</div>
+    ));
+    let canHoldPosition = false;
+    const openByKey = new Map<string, boolean>();
+    const options = {
+      sessionId: "session-1",
+      dividerBeforeItemKey: null,
+      inspected: () => false,
+      canHoldReadingPosition: () => canHoldPosition,
+      openByKey,
+      onOpenChange: (key: string, open: boolean) => openByKey.set(key, open),
+    };
+    const view = render(<>{wrapCompletedRows(rows, items, new Map(), options)}</>);
+    const output = screen.getByTestId("nested-output");
+    fireEvent.click(output);
+
+    const spans = new Map([[1, { id: "turn-1", end: 2, seconds: null }]]);
+    view.rerender(<>{wrapCompletedRows(rows, items, spans, options)}</>);
+    expect(output.parentElement?.hasAttribute("hidden")).toBe(true);
+    canHoldPosition = true;
+    view.rerender(<>{wrapCompletedRows(rows, items, spans, options)}</>);
+    expect(output.parentElement?.hasAttribute("hidden")).toBe(true);
+
+    fireEvent.click(screen.getByTestId("completed-turn-toggle"));
+    view.rerender(<>{wrapCompletedRows(rows, items, spans, options)}</>);
+    expect(output.parentElement?.hasAttribute("hidden")).toBe(false);
+    expect(output.getAttribute("aria-expanded")).toBe("true");
+  });
+});
+
+describe("completed turn footer duration", () => {
+  it("hides the footer duration only when a timed summary reaches the transcript tail", () => {
+    expect(hasTimedCompletedTail([{ id: "turn-1", end: 2, seconds: null }], 3)).toBe(false);
+    expect(hasTimedCompletedTail([{ id: "turn-1", end: 2, seconds: 0 }], 3)).toBe(true);
+    expect(hasTimedCompletedTail([{ id: "turn-1", end: 1, seconds: 12 }], 3)).toBe(false);
+  });
+});
 
 describe("turn change transcript fallback placement", () => {
   it("does not render a fallback before user settings load", () => {
@@ -3345,10 +3445,12 @@ function ScrollToMessageHarness({
   rows,
   onHandle,
   motionEnabled = true,
+  children,
 }: {
   rows: string[];
   motionEnabled?: boolean;
   onHandle: (handle: ScrollToMessageHandle) => void;
+  children?: ReactNode;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const { scrollToMessage } = useScrollToMessage(
@@ -3361,11 +3463,42 @@ function ScrollToMessageHarness({
   }, [onHandle, scrollToMessage]);
   return (
     <div ref={scrollRef} data-testid={SCROLL_TO_MESSAGE_ROOT}>
-      {rows.map((id) => (
-        <div key={id} id={`msg-${id}`} />
-      ))}
+      {children ?? rows.map((id) => <div key={id} id={`msg-${id}`} />)}
     </div>
   );
+}
+
+function testOpensCompletedTurnBeforeNavigation(scrollReceivers: HTMLElement[]) {
+  let scroll!: ScrollToMessageHandle;
+  const handleToggle = vi.fn(() => {
+    const row = document.querySelector<HTMLElement>('[id="msg-completed-target"]');
+    if (row) row.hidden = false;
+  });
+  const view = render(
+    <ScrollToMessageHarness
+      rows={[]}
+      onHandle={(fn) => {
+        scroll = fn;
+      }}
+    >
+      <button
+        type="button"
+        data-testid="completed-turn-toggle"
+        aria-controls="msg-completed-target"
+        onClick={handleToggle}
+      />
+      <div id="msg-completed-target" data-completed-turn-row="session-1:turn-1" hidden />
+    </ScrollToMessageHarness>,
+  );
+  const row = view.container.querySelector<HTMLElement>('[id="msg-completed-target"]')!;
+
+  act(() => {
+    expect(scroll("completed-target")).toBe(true);
+  });
+
+  expect(handleToggle).toHaveBeenCalledOnce();
+  expect(row.hidden).toBe(false);
+  expect(scrollReceivers).toEqual([row]);
 }
 
 describe("useScrollToMessage — root-scoped row lookup", () => {
@@ -3484,6 +3617,25 @@ describe("useScrollToMessage — root-scoped row lookup", () => {
     expect(roots[1].contains(scrollReceivers[0])).toBe(false);
     expect(rows).toHaveLength(2);
   });
+});
+
+describe("completed turn scroll navigation", () => {
+  let scrollIntoView: ReturnType<typeof vi.spyOn>;
+  let scrollReceivers: HTMLElement[];
+
+  beforeEach(() => {
+    scrollReceivers = [];
+    scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      scrollReceivers.push(this);
+    });
+  });
+
+  afterEach(() => scrollIntoView.mockRestore());
+
+  it("opens a completed turn before navigating to one of its hidden rows", () =>
+    testOpensCompletedTurnBeforeNavigation(scrollReceivers));
 });
 
 // eslint-disable-next-line max-lines-per-function -- keeps both canceled-scroll regressions together.

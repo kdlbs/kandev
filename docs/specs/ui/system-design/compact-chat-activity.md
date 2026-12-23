@@ -5,6 +5,8 @@ requirements:
   - REQ-UI-COMPACT-ACTIVITY-001
   - REQ-UI-COMPACT-ACTIVITY-002
   - REQ-UI-COMPACT-ACTIVITY-003
+  - REQ-UI-COMPACT-ACTIVITY-004
+  - REQ-UI-COMPACT-ACTIVITY-005
 created: 2026-12-19
 owners:
   - kandev
@@ -23,6 +25,8 @@ The shared native Task Chat and Quick Chat renderer projects existing session me
 | REQ-UI-COMPACT-ACTIVITY-001 | [Rows](#rows), [Inspection](#inspection) |
 | REQ-UI-COMPACT-ACTIVITY-002 | [Scroll ownership](#scroll-ownership), [Recovery](#recovery) |
 | REQ-UI-COMPACT-ACTIVITY-003 | [Execution identity](#execution-identity), [Live header](#live-header), [Outcomes](#outcomes) |
+| REQ-UI-COMPACT-ACTIVITY-004 | [Activity presentation](#activity-presentation) |
+| REQ-UI-COMPACT-ACTIVITY-005 | [Completed turns](#completed-turns) |
 
 ## Rows
 
@@ -55,9 +59,9 @@ Derive the current action from visible transcript order and active turn identity
 | Pending user input | Keep the existing actionable prompt and waiting state. |
 | Running or pending foreground tool | Latest live call by original order, fixed GridSpinner, localized action and safe detail. Keep independent jobs separate. |
 | Active tail group ending in Thinking | GridSpinner and Thinking with the existing ThinkingMessage plain first meaningful line. Empty preview uses the label alone. Update chunks in place. |
-| Active turn with no current action | Summarize completed groups. Show Working once in AgentStatus with the existing timer. No invented tool or reasoning. |
+| Active turn with no current action | Retain the last safe action detail beside the count at the active tail until a new action or boundary. Show Working once in AgentStatus with the existing timer. No invented tool or reasoning. |
 
-Preserve leading standalone Thinking. Use the existing tool label helpers for file basenames, search, plan and generic tools. For shell use a safe description or program, otherwise a generic command label. Avoid shell bodies, output and raw arguments. Place the live grid between count and action, keep elapsed time in the footer and avoid a second animated indicator for the same foreground work.
+Preserve leading standalone Thinking. Use the existing tool label helpers for file basenames, search, plan and generic tools. For shell use the safe activity presentation below, falling back to the program or generic command label. Avoid shell bodies, output and raw arguments. Place the live grid between count and action, keep elapsed time in the footer and avoid a second animated indicator for the same foreground work.
 
 Keep ContextCompactionMessage outside tool groups. In CompactionHeaderContent and statusIcon center both local icon wrappers with flex alignment so inline grid baseline spacing cannot shift the active indicator. Preserve the existing label and indicator selectors, active-turn guard and metadata layout. Measure the grid box itself against the label, independent of cube animation. Leave shared GridSpinner styling unchanged.
 
@@ -73,7 +77,7 @@ Render compact chronological summaries in TurnGroupContent. Keep compactTurnGrou
 
 Use list-local disclosure state keyed by session and original message identity, including nested controls. Preserve surviving choices across same-session replacements. On prepend merging a partial run transfer the prior choice via its surviving first member, keeping an inspected child open. On split retain the open owner containing that child. Clear removed entries and reset on session replacement or reload. Reuse the current permission map and handler, project each pending request once outside collapsible ancestors by tool ID, suppress its duplicate inside and retain unavailable feedback. Keep clarification controls on their existing independent path. Resolve into history without taking focus from a reader.
 
-Reuse disclosure buttons, muted monospace labels, count badge and GridSpinner. Keep counts and status fixed, truncate only descriptive text, expose the full accessible label and state. No hover dependency. Keep focus on the activated button, returning to the nearest surviving disclosure if a focused child disappears. Localize with i18next across supported locales. Use the existing TaskLayout phone Chat and full-height Quick Chat composer and safe areas. Expand inline for conversational continuity. One transcript scroll root, with bounded output scrolling inside it. Use compact desktop controls and at least 44px phone/coarse targets, including at narrow fine-pointer widths.
+Reuse disclosure buttons and GridSpinner. Use regular muted labels, monospace detail and one count per group. Keep counts and status fixed, truncate only descriptive text, expose the full accessible label and state. No hover dependency. Keep focus on the activated button, returning to the nearest surviving disclosure if a focused child disappears. Localize with i18next across supported locales. Use the existing TaskLayout phone Chat and full-height Quick Chat composer and safe areas. Expand inline for conversational continuity. One transcript scroll root, with bounded output scrolling inside it. Use compact desktop controls and at least 44px phone/coarse targets, including at narrow fine-pointer widths.
 
 ## Scroll ownership
 
@@ -89,3 +93,21 @@ Extend the [native transcript coordinator](transcript-auto-scroll.md) in apps/we
 ## Recovery
 
 Recheck session, root, visibility, navigation ownership and reader generation before every deferred correction. Skip hidden or detached geometry. Cancel stale work on replacement. Initial placement, unread targeting, explicit navigation and existing layout or prepend restoration each retain their own placement authority. Resolve a hidden message ID to its owning header before placement. Do not fetch hidden output. Let prepend restore once against the remapped anchor. A removed target cannot authorize a jump to latest. Restore measurable cached history then reconcile refresh only if still eligible, including failed refresh and reconnect. Resume a hidden follower at latest and a hidden reader at their own position. Preserve existing per-session disabled storage. No new timers, transcript logging or persistence.
+
+## Activity presentation
+
+In `TurnGroupMessage` derive the header from the same ordered operations as inspection. Keep `useActivityDisclosure` in charge of opening a group. No stream event, timer, status or command text may open it or change its identity. Reserve the count and status width. Use one localized action and a shrinkable single-line monospace detail, ellipsized independently. Use the existing GridSpinner in the live slot, never a second timer or output preview. Stop motion between calls, keep the last safe detail and let AgentStatus own elapsed time. Move to a settled summary on a boundary or settlement.
+
+In `activity-label.ts` keep existing string consumers working. For foreground rows use a normalized file basename, short displayable code search query or command description. Show a short recognizable invocation such as `pnpm run typecheck` when its words are safe to display. For opaque commands, assignments, secrets, scripts, multiline or uncertain input use the existing program or generic fallback. Never copy raw arguments into titles or accessible names. Keep specialized content in its existing disclosure.
+
+Count projected operations before repeat compression. Use localized plurals for homogeneous reads, edits, commands and searches, and a generic tool count for unknown or mixed groups. Avoid repeating a numeric badge alongside a counted label. Preserve background jobs, permission controls and cancellation cues. Use the existing FileIcon with path and basename for expanded reads. Keep links and file actions separately focusable. Show one muted command title and optional distinct compact preview. Reuse existing command, diff and output bodies.
+
+Use one fixed icon slot in TurnGroupHeader, CommandEntry and the relevant ExpandableRow paths. Crossfade semantic icon and chevron on row hover or focus-visible, keep the expanded chevron visible and preserve running and error status independently. Use a persistent disclosure cue on touch, a 44px target and no motion with reduced motion. Do not change unrelated consumers. Use existing Thinking content and reliable timing only. Localize new labels in chat across all shipped locales.
+
+## Completed turns
+
+At the shared native transcript rendering boundary derive eligible spans from the existing ordered items and per-session turn records. Keep original message IDs, ordering and per-item rendering. Scope disclosure ownership by session and turn through ActivityDisclosures. Use the confirmed final assistant ID when present. Otherwise require a complete, settled successful turn with a unique trailing ordinary assistant response after work. When terminal evidence, identity or history boundaries are uncertain, leave items visible. Never classify by prose text, inactivity or elapsed time. Leave change cards and response metadata attached to the original reply.
+
+For an eligible span insert one toggle before its intermediate items. Suppress only the enclosed items when closed. Keep the final reply and prompt in their original render paths. Reuse messageTurnDurationSeconds and formatPromptDuration as in MessageActions. Do not duplicate a standalone duration beneath that reply. Preserve prompt hover metadata. Retain the existing layout for direct answers and turns with a failure, cancellation, pending interaction, independent active job, interleaved user content or a rich result that would be hidden.
+
+Activate default folding only when no manually opened child, focus, selection or paused reading target would be lost. Explicit user choices win on subsequent reconciliation. Keep child keys and disclosure state when reopening. Resolve hidden search, unread and deep-link targets to the owning turn before revealing nested rows. Integrate with existing inspection anchors and scroll ownership. Clamp only when necessary. Reuse duration formatting and session-local state on refresh without writing new preferences. Verify with late completion, partial history, replay and session switches.

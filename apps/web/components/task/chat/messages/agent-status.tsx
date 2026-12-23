@@ -16,6 +16,7 @@ import { useActivityDisplay } from "./agent-status-mode";
 import { hasVisibleCurrentActivity } from "@/hooks/chat-activity";
 
 type AgentStatusProps = {
+  hideDuration?: boolean;
   sessionState?: TaskSessionState;
   sessionId: string | null;
   messages?: Message[];
@@ -337,6 +338,7 @@ function renderRegularStatus(
 }
 
 export function AgentStatus({
+  hideDuration,
   sessionState,
   sessionId,
   messages = [],
@@ -372,5 +374,6 @@ export function AgentStatus({
     t,
   });
   if (coarseStatus !== undefined) return coarseStatus;
+  if (hideDuration && !config?.icon) return null;
   return renderRegularStatus(config, agentLabel, sessionId, runningData, t);
 }

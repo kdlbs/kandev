@@ -1,3 +1,4 @@
+import { expandLastActivity } from "../../helpers/chat-activity";
 import { expect, test as dockerTest } from "../../fixtures/docker-test-base";
 import { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import {
@@ -78,7 +79,7 @@ test("inherits the Docker environment on a chat-created task", async ({
   expect(environmentState?.executor_type).toBe("local_docker");
   expect(environmentState?.executor_profile_id).toBe(seedData.dockerExecutorProfileId);
   expect(environmentState?.container_id).toBeTruthy();
-  await dialog.getByTestId("activity-toggle").click({ timeout: 45_000 });
+  await expandLastActivity(dialog, false);
   await expect(dialog.getByText("Kandev: Create Task", { exact: true })).toBeVisible({
     timeout: 45_000,
   });
@@ -96,10 +97,7 @@ test("inherits the Docker environment on a chat-created task", async ({
     ),
   );
   const summaryLayout = await inheritedSummary.evaluate((element) => {
-    let row: HTMLElement | null = element as HTMLElement;
-    while (row && !String(row.className).includes("group/expandable")) {
-      row = row.parentElement;
-    }
+    const row = element.closest('[data-testid="expandable-row"]');
     const range = document.createRange();
     range.selectNodeContents(element);
     const fragments = Array.from(range.getClientRects());

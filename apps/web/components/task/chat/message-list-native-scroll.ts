@@ -1907,6 +1907,17 @@ function findScrollTarget(
   target: ScrollToMessageOptions["target"],
 ) {
   const row = scrollElement && findMessageRow(scrollElement, messageId);
+  const completedRow = row?.closest<HTMLElement>("[data-completed-turn-row]");
+  if (scrollElement && completedRow?.hidden && completedRow.id) {
+    const toggle = Array.from(
+      scrollElement.querySelectorAll<HTMLButtonElement>(
+        '[data-testid="completed-turn-toggle"][aria-controls]',
+      ),
+    ).find((button) =>
+      button.getAttribute("aria-controls")?.split(/\s+/).includes(completedRow.id),
+    );
+    toggle?.click();
+  }
   return target === "agent-response"
     ? row?.querySelector<HTMLElement>("[data-agent-message-body][data-message-id]")
     : row;

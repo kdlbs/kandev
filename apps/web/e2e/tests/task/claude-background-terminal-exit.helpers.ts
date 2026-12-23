@@ -149,15 +149,15 @@ export async function expectClaudeBackgroundTerminalExit(
   expect(launchOrigin).not.toBe("");
   const chip = testPage.getByTestId("background-work-chip");
   await expect(chip).toBeVisible();
-  await expect(chip).toContainText("2 Background Jobs");
+  await expect(chip).toHaveAccessibleName("2 Background Jobs");
 
   const editor: Locator = await session.fillMessage("draft survives Claude terminal exits");
   fs.writeFileSync(signalFile, "release-terminal-frames");
 
   await expectJobState(apiClient, sessionId, jobs.first, "ended");
   await expectRunningCount(apiClient, sessionId, 1);
-  await expect(chip).toContainText("1 Background Job");
-  await expect(chip).not.toContainText("2 Background Jobs");
+  await expect(chip).toHaveAccessibleName("1 Background Job");
+  await expect(chip).not.toHaveAccessibleName("2 Background Jobs");
 
   const { workloads: afterFirst } = await apiClient.listBackgroundWorkloads(sessionId);
   const first = afterFirst.find((workload) => workload.work_id === jobs.first);

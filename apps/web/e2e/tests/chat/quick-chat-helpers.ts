@@ -1,3 +1,4 @@
+import { revealTurnRow } from "../../helpers/chat-activity";
 import { type Locator, type Page, type Response } from "@playwright/test";
 import { expect } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
@@ -385,6 +386,13 @@ export async function sendQuickChatMessage(dialog: Locator, page: Page, text: st
   await expect(dialog.getByTestId("submit-message-button")).toBeEnabled({ timeout: 15000 });
   await dialog.getByTestId("submit-message-button").click();
   await expect(editor).toHaveText("", { timeout: 15_000 });
+}
+
+export async function expandBulkTurn(dialog: Locator, mobile: boolean) {
+  const row = dialog
+    .locator("[data-completed-turn-row]")
+    .filter({ hasText: "Bulk message 20 of 20" });
+  await revealTurnRow(dialog, row, mobile);
 }
 
 export async function readQuickChatViewportLayout(dialog: Locator) {

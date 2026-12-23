@@ -539,6 +539,7 @@ describe("PrepareProgress per-repo setup script", () => {
 
     render(<PrepareProgress sessionId="session-1" />);
 
+    expect(screen.getByTestId("prepare-progress-header-spinner")).toBeTruthy();
     expect(screen.getByText("Run repository setup script")).toBeTruthy();
     expect(screen.getByText("make install")).toBeTruthy();
   });

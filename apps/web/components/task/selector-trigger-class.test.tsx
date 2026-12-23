@@ -141,7 +141,7 @@ describe("task selector trigger styling", () => {
     );
   });
 
-  it("opts the task model selector into its changed-values summary", () => {
+  it("shows the chat model and effort without a slash", () => {
     render(
       <TooltipProvider>
         <ModelSelector sessionId={SESSION_ID} />
@@ -149,7 +149,7 @@ describe("task selector trigger styling", () => {
     );
 
     expect(screen.getByRole("button", { name: "Session model settings" }).textContent).toBe(
-      "GPT-5.5 / Low",
+      "GPT-5.5 Low",
     );
   });
 

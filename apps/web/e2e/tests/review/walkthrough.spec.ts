@@ -1,3 +1,4 @@
+import { expandLastActivity } from "../../helpers/chat-activity";
 import {
   exerciseWalkthroughFeedback,
   checkFeedbackReload,
@@ -191,7 +192,7 @@ test.describe("Code walkthrough", () => {
       await expect(session.activeChat()).not.toContainText("Changed files:");
       await expect(session.activeChat()).not.toContainText("walkthrough_a.txt [");
       await expect(session.activeChat()).not.toContainText("E2E_CUSTOM_CHANGES_WALKTHROUGH");
-      await session.activeChat().getByTestId("activity-toggle").last().click({ timeout: 45_000 });
+      await expandLastActivity(session.activeChat(), false);
       await expect(session.activeChat()).toContainText("Walkthrough: Tour of the change", {
         timeout: 45_000,
       });

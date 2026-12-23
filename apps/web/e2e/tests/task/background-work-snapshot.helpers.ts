@@ -52,7 +52,7 @@ export async function expectLiveJobSurvivesSnapshot(
     await update;
     const chip = page.getByTestId("background-work-chip");
     await expect(chip).toBeVisible();
-    await expect(chip).toContainText("Background Job");
+    await expect(chip).toHaveAccessibleName(/Background Job/);
 
     releaseSnapshot();
     // The store bridge observes the production HTTP publication settling, so
@@ -63,7 +63,7 @@ export async function expectLiveJobSurvivesSnapshot(
       return store.getState().backgroundWork.loadingBySessionId[id] === false;
     }, sessionId);
     await expect(chip).toBeVisible();
-    await expect(chip).toContainText("Background Job");
+    await expect(chip).toHaveAccessibleName(/Background Job/);
   } finally {
     releaseSnapshot();
   }
