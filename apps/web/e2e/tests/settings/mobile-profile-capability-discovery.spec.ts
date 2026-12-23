@@ -3,6 +3,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import {
   approveRuntimeUpdateInOtherTab,
+  checkInlineProfileDiscovery,
   createProfileWithCatalog,
   expectWrapperRetry,
   installProfileRuntimeObservationFixture,
@@ -104,6 +105,14 @@ async function expectNarrowFinePointerRefresh(page: Page, agentName: string, pro
 }
 
 test.describe("Mobile profile capability discovery", () => {
+  test("checks saved fields inline and recovers on retry", async ({
+    testPage,
+    apiClient,
+    prCapture,
+  }) => {
+    await checkInlineProfileDiscovery(testPage, apiClient, prCapture, true);
+  });
+
   test("keeps native runtime details out of profile model settings", async ({
     testPage,
     apiClient,

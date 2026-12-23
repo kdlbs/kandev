@@ -105,13 +105,13 @@ function modelOptionsResponse(
   };
 }
 
-function renderStatefulProfile() {
+function renderStatefulProfile(initial = baselineProfile) {
   function StatefulProfile() {
-    const [profile, setProfile] = useState(baselineProfile);
+    const [profile, setProfile] = useState(initial);
     return (
       <ProfileFormFields
         profile={profile}
-        baselineProfile={baselineProfile}
+        baselineProfile={initial}
         onChange={(patch) => setProfile((current) => ({ ...current, ...patch }))}
         modelConfig={dynamicModelConfig}
         permissionSettings={{}}
@@ -132,6 +132,48 @@ function renderStatefulProfile() {
 }
 
 describe("ProfileFormFields model options after selection", () => {
+  // @covers AC-AGENTS-PROFILE-DISCOVERY-003.6, AC-AGENTS-PROFILE-DISCOVERY-003.7
+  it("shows checking in both saved fields and retries a failed probe without dropping the draft", async () => {
+    let finish!: (value: DynamicModelsResponse) => void;
+    probeAgentProfileMock
+      .mockReturnValueOnce(
+        new Promise<DynamicModelsResponse>((resolve) => {
+          finish = resolve;
+        }),
+      )
+      .mockResolvedValueOnce({
+        ...capabilityResponse(),
+        modes: [{ id: "edit", name: "Edit", description: "Accept edits automatically" }],
+      });
+    resolveAgentModelConfigMock.mockResolvedValue(
+      modelOptionsResponse(MODEL_A, "medium", "Medium"),
+    );
+    renderStatefulProfile({ ...baselineProfile, mode: "edit" });
+    const model = screen.getByRole("button", { name: PROFILE_START_MODEL_LABEL });
+    expect(model.getAttribute("aria-busy")).toBe("true");
+    expect(model.textContent).toContain(MODEL_A);
+    expect(screen.getByRole("combobox").textContent).toContain("edit");
+    expect(screen.getAllByText("Checking…")).toHaveLength(2);
+    await act(async () =>
+      finish({ ...capabilityResponse(), status: "failed", error: "unavailable" }),
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Accept edits automatically")).toBeTruthy();
+    expect(screen.getByRole("button", { name: PROFILE_START_MODEL_LABEL }).textContent).toContain(
+      "Model A",
+    );
+    expect(screen.queryByText("Models match the current launch settings.")).toBeNull();
+    expect(probeAgentProfileMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not invent a default model while the initial catalog is pending", () => {
+    probeAgentProfileMock.mockReturnValueOnce(new Promise(() => {}));
+    renderStatefulProfile({ ...baselineProfile, model: "", config_options: {} });
+    const model = screen.getByRole("button", { name: PROFILE_START_MODEL_LABEL });
+    expect(model.textContent).toBe("Checking…");
+    expect(model.querySelector('[data-slot="skeleton"]')).toBeTruthy();
+  });
+
   it("keeps the model selector open while resolving selected model options", async () => {
     probeAgentProfileMock.mockResolvedValueOnce(capabilityResponse());
     let resolveResponse: ((value: AgentModelConfigResponse) => void) | undefined;
@@ -152,6 +194,7 @@ describe("ProfileFormFields model options after selection", () => {
     fireEvent.click(screen.getByRole("option", { name: /Model B/ }));
 
     await waitFor(() => expect(screen.getByTestId("model-config-options-loading")).toBeTruthy());
+    expect(screen.queryByText("Checking…")).toBeNull();
     expect(screen.queryByTestId(`config-option-trigger-${EFFORT_OPTION_ID}`)).toBeNull();
 
     await act(async () => {

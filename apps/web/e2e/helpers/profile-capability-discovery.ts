@@ -12,6 +12,7 @@ import type { DynamicModelsResponse } from "../../lib/types/http";
 import type { ProfileRuntimeComponent } from "../../lib/types/http-agents";
 import type { ApiClient } from "./api-client";
 import type { BackendContext } from "../fixtures/backend";
+import type { PrAssetCapture } from "./pr-asset-capture";
 import { closeModelConfigSheetIfOpen } from "./model-config-sheet";
 import {
   installRuntimeUpdateFixture,
@@ -24,6 +25,129 @@ export type ProfileDiscoveryRequest = {
   responseStatus?: number;
   failure?: string;
 };
+
+// @covers AC-AGENTS-PROFILE-DISCOVERY-003.6, AC-AGENTS-PROFILE-DISCOVERY-003.7, AC-AGENTS-PROFILE-DISCOVERY-003.8
+export async function checkInlineProfileDiscovery(
+  page: Page,
+  api: ApiClient,
+  capture: PrAssetCapture,
+  phone: boolean,
+) {
+  const agent = (await api.listAgents()).agents.find((item) => item.name === "mock-agent");
+  if (!agent) throw new Error("mock-agent is required for profile discovery");
+  const profile = await api.createAgentProfile(agent.id, "Inline checks", {
+    model: "mock-fast",
+    auto_approve: false,
+  });
+  const activate = (target: Locator) => (phone ? target.tap() : target.click());
+  const model = page.getByRole("button", { name: "Profile start model settings" });
+  const mode = page.getByTestId("profile-mode-field").getByRole("combobox");
+  const risk = page.getByTestId("permission-auto-approve-danger");
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let failed = true;
+  try {
+    const revision = "profile-inline-checks";
+    await page.route("**/api/v1/agent-models/mock-agent/resolve", (route) =>
+      route.fulfill({
+        json: {
+          agent_name: "mock-agent",
+          model: "mock-fast",
+          status: "ok",
+          config_options: [],
+          error: null,
+          context_revision: revision,
+        },
+      }),
+    );
+    await page.route("**/api/v1/agent-models/mock-agent/probe", async (route) => {
+      await gate;
+      if (!failed) {
+        return route.fulfill({
+          json: {
+            agent_name: "mock-agent",
+            status: "ok",
+            error: null,
+            models: [{ id: "mock-fast", name: "Mock Fast" }],
+            modes: [{ id: "edit", name: "Edit", description: "Automatically accept file edits" }],
+            current_model_id: "mock-fast",
+            current_mode_id: "edit",
+            discovery: {
+              source: "static",
+              status: "skipped",
+              executable: "mock-agent",
+              allows_custom_model: true,
+            },
+            commands: [
+              { name: "init", description: "Initialize" },
+              { name: "help", description: "Help" },
+            ],
+            context_revision: revision,
+          },
+        });
+      }
+      await route.fulfill({
+        json: {
+          agent_name: "mock-agent",
+          status: "failed",
+          error: "Probe unavailable",
+          models: [],
+          modes: [],
+          commands: [],
+        },
+      });
+    });
+    await page.goto(`/settings/agents/mock-agent/profiles/${profile.id}`);
+    await expect(model).toHaveAttribute("aria-busy", "true");
+    await expect(model).toBeDisabled();
+    await expect(model).toHaveCSS("opacity", "1");
+    await expect(model).toContainText("mock-fast");
+    await expect(mode).toContainText("Checking…");
+    await expect(mode.locator('[data-slot="skeleton"]')).toHaveCount(1);
+    const height = phone ? 44 : 28;
+    await expect(model).toHaveCSS("height", `${height}px`);
+    await expect(mode).toHaveCSS("height", `${height}px`);
+    await capture.screenshot("checking");
+    release();
+    const retry = page.getByRole("button", { name: "Retry", exact: true });
+    await expect(retry).toBeVisible();
+    await expect(model).toContainText("mock-fast");
+    await capture.screenshot("retry");
+    failed = false;
+    if (phone) await retry.tap();
+    else await retry.press("Enter");
+    await expect(model).toBeEnabled();
+    await expect(model).toContainText("Mock Fast");
+    const commands = page.getByTestId("profile-commands-button");
+    await expect(commands).toBeVisible();
+    const note = page.getByTestId("model-discovery-note");
+    const modeHint = page.getByText("Automatically accept file edits", { exact: true });
+    await expect(note).toBeVisible();
+    await expect(modeHint).toBeVisible();
+    const modelBox = await model.boundingBox();
+    const modeBox = await mode.boundingBox();
+    expect((await commands.boundingBox())!.y).toBeLessThan(modelBox!.y);
+    expect((await note.boundingBox())!.x).toBeCloseTo(modelBox!.x, 0);
+    expect((await modeHint.boundingBox())!.x).toBeCloseTo(modeBox!.x, 0);
+    if (phone) expect((await note.boundingBox())!.y).toBeLessThan(modeBox!.y);
+    await expect(page.getByText("Models match the current launch settings.")).toHaveCount(0);
+    await expect(risk.getByText("High risk")).toHaveCount(0);
+    await activate(risk.getByRole("switch"));
+    await expect(risk.getByText("High risk")).toBeVisible();
+    await expect(risk).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await capture.screenshot("ready-high-risk");
+    await activate(risk.getByRole("switch"));
+    await expect(risk.getByText("High risk")).toHaveCount(0);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+  } finally {
+    release();
+    await api.deleteAgentProfile(profile.id, true);
+  }
+}
 
 export type ProfileProbeEvidence = {
   wrapper: boolean;

@@ -3,10 +3,23 @@ package hostutility
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/copilotplugins"
 )
+
+func (m *Manager) profileFusionTiers(ctx context.Context, profile ProfileProbeContext, workDir string, command []string, models []Model) []string {
+	version, ok := copilotplugins.RuntimeVersionFromCommand(command)
+	if !ok || !slices.ContainsFunc(models, func(model Model) bool { return model.ID == "auto" }) {
+		return nil
+	}
+	return copilotplugins.FusionTiers(ctx, m.copilotPluginRunner(), copilotplugins.LaunchContext{
+		AgentType: agents.CopilotACPAgentID, Env: profile.Env, WorkDir: workDir,
+		CLIFlags: profile.CLIFlags, CommandPrefix: profile.CommandPrefix, RuntimeVersion: version,
+		RuntimeCommand: agents.NewCopilotACP().ManagedNPMRuntime().InteractiveCommand(version).Args(),
+	})
+}
 
 // profileCopilotPluginFlags resolves the profile's Copilot plugin selection
 // into native `--plugin-dir` tokens for one profile-owned subprocess. The

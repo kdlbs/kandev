@@ -757,6 +757,11 @@ func (m *Manager) resolveProfileLaunchTokens(profileInfo *AgentProfileInfo, agen
 		return nil, nil, nil
 	}
 	profileFlags := profileInfo.CLIFlags
+	if profileInfo.AgentName == agents.CopilotACPAgentID || (len(agentIDs) > 0 && agentIDs[0] == agents.CopilotACPAgentID) {
+		if err := cliflags.ValidateFusion(profileFlags, profileInfo.Model, profileInfo.ConfigOptions, profileInfo.CLIPassthrough); err != nil {
+			return nil, nil, err
+		}
+	}
 	if len(agentIDs) > 0 && agentIDs[0] == agents.AntigravityACPAgentID {
 		profileFlags = cliflags.NormalizeExactFlag(profileFlags, cliflags.AntigravitySkipPermissionsFlag)
 	}
@@ -861,6 +866,11 @@ func (m *Manager) buildAgentCommandWithRuntimeOptions(
 	// Allow model override from request (for dynamic model switching)
 	if req.ModelOverride != "" {
 		model = req.ModelOverride
+	}
+	if agentConfig.ID() == agents.CopilotACPAgentID && profileInfo != nil && (req.ModelOverride != "" || req.RouteOverride != nil) {
+		if err := cliflags.ValidateFusion(profileInfo.CLIFlags, model, profileInfo.ConfigOptions, profileInfo.CLIPassthrough, appendRouteOverrideFlags(nil, req)...); err != nil {
+			return agentCommands{}, err
+		}
 	}
 	cliFlagTokens = appendRouteOverrideFlags(cliFlagTokens, req)
 	// Only pass SessionID (for --resume flag) if the agent supports recovery.

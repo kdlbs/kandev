@@ -221,6 +221,7 @@ func profileHMAC(key, data []byte) string {
 func ptrProfileCapabilityResult(in ProfileCapabilityResult) *ProfileCapabilityResult { return &in }
 
 func cloneProfileCapabilityResult(in ProfileCapabilityResult) ProfileCapabilityResult {
+	in.CopilotFusionTiers = append([]string(nil), in.CopilotFusionTiers...)
 	in.Capabilities = cloneAgentCapabilities(in.Capabilities)
 	return in
 }

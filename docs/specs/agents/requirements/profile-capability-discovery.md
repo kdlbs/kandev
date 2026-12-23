@@ -2,7 +2,7 @@
 status: active
 system: agents
 created: 2026-09-29
-updated: 2026-12-10
+updated: 2026-12-23
 owners:
   - kandev
 ---
@@ -70,6 +70,21 @@ This capability extends the launch context of discovery.
   [control-sizing contract](../../ui/requirements/control-sizing.md). Error,
   retry, and authentication recovery shall remain available without enlarging
   the desktop refresh action.
+- **AC-AGENTS-PROFILE-DISCOVERY-003.6:** During initial discovery and refresh,
+  each affected profile field shall show localized checking text and a spinner
+  in place of the dropdown arrow, without dimming the selected value. Only
+  fields without a known selection shall show a skeleton. Unverified choices
+  shall remain unavailable. Model-only resolution shall not mark mode busy.
+- **AC-AGENTS-PROFILE-DISCOVERY-003.7:** On success the editor shall restore
+  the dropdown controls without a visible success message. Model information
+  and the selected mode's description shall appear under their respective
+  fields when supplied. A failed check shall identify affected fields in
+  amber and offer visible, localized recovery without discarding edits.
+  A stale draft shall not appear to be checking until refresh starts.
+- **AC-AGENTS-PROFILE-DISCOVERY-003.8:** In the profile editor, the adjacent
+  auto-approval switch shall retain its trusted-workspace warning in a neutral
+  settings row with an amber triangle. A visible localized high-risk label
+  shall accompany an enabled switch. Discovery shall not change this setting.
 
 ### REQ-AGENTS-PROFILE-DISCOVERY-004: Model-option cache reuse and inline loading feedback
 
@@ -100,3 +115,4 @@ Host discovery remains an editing aid. Executor startup retains its existing mod
 - [Generic launch wrapper implementation plan](../../../plans/generic-launch-wrappers/plan.md)
 - [First-draft profile discovery repair](../../../plans/first-draft-profile-discovery/plan.md)
 - [Profile model options caching and inline loading UX](../../../plans/profile-model-options-cache-and-ux/plan.md)
+- [Inline profile checks](../../../plans/profile-inline-checks/plan.md)

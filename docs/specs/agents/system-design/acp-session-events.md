@@ -268,8 +268,27 @@ Keep its key outside message read cursors and unread-divider selection.
 Reuse the inline Copilot warnings and `StatusMessage` severity styles for one
 shared renderer. Kandev labels use the locale catalog. Provider text renders as
 plain text and wraps in the existing transcript scroller on desktop and phone.
-Use that scroller as the only scroll owner for the row. The notice has no action
-control, so the existing composer remains the task's action surface.
+Use that scroller as the only scroll owner for the row. Disclosing details
+does not send an action to the agent.
+
+For 003.14 and 003.15, `StatusMessage` passes the notice's `agent_type`
+through to `SessionNoticeMessage`. The existing projection retains the
+provider title but not the native warning type. Match only `copilot-acp`,
+severity `warning`, empty or absent condition and description, and this exact
+provider title (never translated or matched against assistant text):
+
+> Connected Connectors could not be loaded; existing local and self-hosted MCP servers remain available.
+
+Use the same predicate for live and hydrated notices. Fall back to ordinary
+rendering on any mismatch so new provider details stay visible. Do not change
+receipt identity, echo handling, storage, or severity.
+
+Keep the triangle visible in muted foreground beside the localized summary.
+Use a single full-row disclosure button with visible Show details / Hide
+details text, focus styling and expanded state. Keep expansion local to the
+notice row, initially closed. Indent the explanation below the button. On
+phones let text wrap and keep a minimum 44px touch target without adding a
+drawer or another scroll region.
 
 See the [session notice plan](../../../plans/provider-session-notices/plan.md)
 for the provider compatibility matrix and verification.

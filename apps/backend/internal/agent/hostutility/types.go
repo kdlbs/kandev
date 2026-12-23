@@ -151,9 +151,10 @@ type ProfileCapabilityRequest struct {
 }
 
 type ProfileCapabilityResult struct {
-	Capabilities    AgentCapabilities
-	ContextRevision string
-	ReasonCode      string `json:"-"`
+	CopilotFusionTiers []string
+	Capabilities       AgentCapabilities
+	ContextRevision    string
+	ReasonCode         string `json:"-"`
 }
 
 // ModelConfigResolution is the provider's complete option snapshot for one
