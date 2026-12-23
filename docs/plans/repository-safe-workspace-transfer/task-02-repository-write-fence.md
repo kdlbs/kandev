@@ -113,7 +113,7 @@ never remove the guard to get the success fixture green.
 
 ## Results
 
-Implemented on `feature/implement-repository-oax`, on upstream main `3c582b481a`.
+Implemented on `feature/implement-repository-oax`, on upstream main `472190ae32`.
 
 - **Quiescence:** `task_transfer_repository_quiescence.go` reads every persisted
   admission under the transfer reservation: sessions, executors, turns, change
@@ -142,17 +142,18 @@ Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 - RED on both dialects: the gate, fence and unsupported-storage cases committed
   or wrote source rows before the change. The blank executor type was found by
   the browser test and reproduced in `TestTransferTaskRepositoryStorage`.
-- GREEN: the verification command passed with `-race`: 235 passed, 0 skipped,
-  11 top-level PostgreSQL tests. That run found no matching test in
-  `internal/delivery`, whose fence is covered from the store tests, or in
-  `orchestrator/executor`. `TestTransferResumeLaunchesWithDestinationContext`
-  was then added there and passed three times with `-race`. It commits a real
-  transfer, then calls `ResumeSession` and checks that the launch keeps the
-  conversation handle, environment and worktree and names the destination
-  workspace and registration. The agent process is mocked. It covers existing
+- GREEN: the verification command passed with `-race`: 236 passed, 0 skipped,
+  11 top-level PostgreSQL tests. The filter matches no test in
+  `internal/delivery`, whose fence is covered from the store tests.
+- `TestTransferResumeLaunchesWithDestinationContext` commits a real transfer,
+  then calls `ResumeSession` and checks that the launch keeps the conversation
+  handle, environment and worktree and names the destination workspace and
+  registration. The agent process is mocked. It covers existing
   resume behavior, so it has no RED run.
 - `git_credentials_transfer_test.go` uses the real broker: source issue, redeem
   and reissue stop working after the move, and a destination request works.
-- `cmd/sqlguard` passed, `internal/persistence/storeconformance` passed with
-  `-race` on both dialects (645), and `scripts/lint-go-changed` reported no
+- The full `github`, `gitlab`, `delivery`, `worktree`, `orchestrator/executor`
+  and `task/repository/sqlite` packages passed on SQLite, as did `cmd/sqlguard`.
+- Before the final rebase, `internal/persistence/storeconformance` passed with
+  `-race` on both dialects (645) and `scripts/lint-go-changed` reported no
   issues.

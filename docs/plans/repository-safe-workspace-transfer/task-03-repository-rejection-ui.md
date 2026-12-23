@@ -102,7 +102,7 @@ operation failed. Keep the existing desktop dialog and phone drawer semantics.
 
 ## Results
 
-Implemented on `feature/implement-repository-oax`, on upstream main `3c582b481a`.
+Implemented on `feature/implement-repository-oax`, on upstream main `472190ae32`.
 
 - The form names the next action for all three repository codes in every
   supported locale. A retryable code on a result check keeps the same check and
@@ -117,9 +117,13 @@ Verification:
 - `i18n:check`, the i18n ratchet, web typecheck and Oxlint on the changed files
   passed, as did `validate-public-docs` (62 pages). The operation unit test
   passed 12 of 12.
-- Desktop Chromium passed 9 of 9 and `mobile-chrome` 6 of 6, without retries.
+- Desktop Chromium passed 9 of 9 without retries. `mobile-chrome` passed 6 of 6
+  before the final rebase and 5 of 6 after it; the failure is the upstream
+  defect below.
   The busy alert, the mapping check and the unchanged drawer and dialog footers
   were inspected in the captures.
-- An earlier phone run failed once in the unchanged catalog-retry test: a
-  destination selector did not open after a tap. It then passed 12 repeated runs
-  and the final run. The cause was not established.
+- Known upstream defect, not changed here: on a phone, an open workflow list
+  closes by itself when the step list finishes loading. This fails the unchanged
+  catalog-retry test in some runs. With a delayed steps response it failed 4 of
+  22 runs on this branch and 3 of 20 with the upstream form, with the same
+  event order: the tap opened the list and it closed about 20 to 50 ms later.
