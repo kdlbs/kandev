@@ -194,6 +194,10 @@ packages passed. In the full lifecycle packages, the same eight retained-workspa
 probe tests failed with status 404 on this branch and on `472190ae32`, and no
 others. Go vet, gofmt, and lint reported nothing on the changed packages.
 
+After the pull request opened, AC-AGENTS-BACKGROUND-WORK-012.4 was reworded to say
+that only shell workloads keep result text. No production code changed. All five
+checks passed again as attempt 3.
+
 ```json
 [
   {
@@ -340,6 +344,81 @@ others. Go vet, gofmt, and lint reported nothing on the changed packages.
       "~/.cache/kdev-control/runs/omp-background-work/release/client-state.txt": "add13791df6925645c95eab30ecb65496609fce3dd564eadaad9eda8fef8edaf"
     },
     "resolution": "Repeated after the rebase onto 472190ae32 and the correction of AC-AGENTS-BACKGROUND-WORK-012.2. Attempt 1 had passed."
+  },
+  {
+    "id": "tracker",
+    "attempt": 3,
+    "revision": "9639d3f3ff9a49eb8d4784f855d4dd92e1a85f05",
+    "digest": "591033c333cd44dd5ca8e56d1cd9179ba2b4e90c7ddcd8317c953ea677bdb7a4",
+    "observed": "The complete ACP adapter package passed with the race detector.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141/tracker.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141/tracker.txt": "23ec19e5096ca248aa5501adab4fc7c4f0c42529c343de2743958b30331f9c50"
+    },
+    "resolution": "Repeated after the wording of AC-AGENTS-BACKGROUND-WORK-012.4 was corrected and the OMP test assertions were made stricter. Attempt 2 had passed."
+  },
+  {
+    "id": "endings",
+    "attempt": 3,
+    "revision": "9639d3f3ff9a49eb8d4784f855d4dd92e1a85f05",
+    "digest": "591033c333cd44dd5ca8e56d1cd9179ba2b4e90c7ddcd8317c953ea677bdb7a4",
+    "observed": "Every ending test and the existing cancellation tests passed with the race detector.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141/orchestrator-focused.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141/orchestrator-focused.txt": "9eb093ef3ae021e434eb7f6782d97587a1fca0ba6c33aade3f393f1c4c9c6ea1"
+    },
+    "resolution": "Repeated after the wording of AC-AGENTS-BACKGROUND-WORK-012.4 was corrected and the OMP test assertions were made stricter. Attempt 2 had passed."
+  },
+  {
+    "id": "late-results",
+    "attempt": 3,
+    "revision": "9639d3f3ff9a49eb8d4784f855d4dd92e1a85f05",
+    "digest": "591033c333cd44dd5ca8e56d1cd9179ba2b4e90c7ddcd8317c953ea677bdb7a4",
+    "observed": "The stored row kept its outcome and first turn, and the stored card showed the failure and its text.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141/orchestrator-focused.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141/orchestrator-focused.txt": "9eb093ef3ae021e434eb7f6782d97587a1fca0ba6c33aade3f393f1c4c9c6ea1"
+    },
+    "resolution": "Repeated after the wording of AC-AGENTS-BACKGROUND-WORK-012.4 was corrected and the OMP test assertions were made stricter. Attempt 2 had passed."
+  },
+  {
+    "id": "reset-fence",
+    "attempt": 3,
+    "revision": "9639d3f3ff9a49eb8d4784f855d4dd92e1a85f05",
+    "digest": "591033c333cd44dd5ca8e56d1cd9179ba2b4e90c7ddcd8317c953ea677bdb7a4",
+    "observed": "The fence delivered unknown reports and final states.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141/reset-fence.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141/reset-fence.txt": "0d92bda28bf3e31faac5185e70571d2334aa6d0fd3d5637082fb01b2aa931a89"
+    },
+    "resolution": "Repeated after the wording of AC-AGENTS-BACKGROUND-WORK-012.4 was corrected and the OMP test assertions were made stricter. Attempt 2 had passed."
+  },
+  {
+    "id": "client-state",
+    "attempt": 3,
+    "revision": "9639d3f3ff9a49eb8d4784f855d4dd92e1a85f05",
+    "digest": "591033c333cd44dd5ca8e56d1cd9179ba2b4e90c7ddcd8317c953ea677bdb7a4",
+    "observed": "All 16 tests in the file passed.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141/client-state.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/pr-6141/client-state.txt": "a9e293a24698cb10841a039eae552403465efff0006175e607c56af6f16a1082"
+    },
+    "resolution": "Repeated after the wording of AC-AGENTS-BACKGROUND-WORK-012.4 was corrected and the OMP test assertions were made stricter. Attempt 2 had passed."
   }
 ]
 ```
