@@ -906,8 +906,20 @@ Pending.
     "attempt": 13,
     "revision": "005a473f0636 + PR #6088 review fixup after merging origin/main 3c582b48; digest binds declared order inputs",
     "digest": "ecebf309f0634f63f4f2074f2d31c69c3f32c0d121686fcc91ef8a0954e02a51",
-    "command": "PostgreSQL-enabled journey and regression race selectors, SQL guard, full race store conformance, fresh Chromium/mobile-chrome workflow E2E suites with captures, focused web suite, backend build and changed-Go lint from Verification",
-    "observed": "TestWorkflowJourney/PublicJourney and all regression selectors passed under race with PostgreSQL after merging current origin/main and retaining all PR #6088 fixes; SQL guard, full race store conformance, backend build, Chromium (42) and mobile-chrome (22) E2E suites with fresh captures, focused web suite and Go lint all passed.",
+    "observed": "TestWorkflowJourney/PublicJourney and all regression selectors passed ",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-journey.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Refreshed affected order evi"
+  },
+  {
+    "id": "journey-1",
+    "attempt": 14,
+    "revision": "85f33efb7d65 + PR #6088 interleaved duplicate-tick fix worktree; digest binds declared order inputs",
+    "digest": "a472941547d552b28186311cd2447d81d7970d718dc41ca0d88714df9770a111",
+    "command": "PostgreSQL-enabled journey and regression race selectors, SQL guard, full race store conformance, backend build and changed-file lint from Verification",
+    "observed": "TestWorkflowJourney/PublicJourney and all regression selectors passed under race with PostgreSQL after differentiating duplicate unchanged hints from failed/in-flight observations. Interleaved continuous and restarted process/verification regressions preserve the reserved evaluation across an ordinary tick and deliver the fresh real result after authority changes with bounded actual reads; charged recovery, transient restart retry, no-new-hint recovery, duplicate wake bounds and prechecked-result survival under exhausted budget remain green. SQL guard, full race store conformance, backend build and changed-file lint all passed.",
     "evidence": [
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-journey.log",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-sqlguard.log",
@@ -919,10 +931,10 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order03-provider.log",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/build-backend.log",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log"
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log"
     ],
     "verdict": "pass",
-    "resolution": "Refreshed affected order evidence after merging current origin/main while retaining the PR #6088 review fixes.",
+    "resolution": "Differentiated duplicate unchanged hints from failed/in-flight observations so duplicate ticks preserve reserved terminal capacity while fresh terminal results still dispatch.",
     "review": {
       "desktop/review": {
         "capture": "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/captures/desktop-review.png",
@@ -1430,7 +1442,7 @@ Pending.
       }
     },
     "sha256": {
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/build-backend.log": "9083f01e188b3422a8e3214d730e4760ef560bfe253c79b55dea7ba1707dd224",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/build-backend.log": "cf564cda29a9b7f37cc22f9e7d4c860b5045e01ea76274840ebe81bff61435fb",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/captures/desktop-advanced.png": "23e3e1bf8c38676fbec6efc4cd2cbefa620e7390017c36ede18cd03df5070591",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/captures/desktop-agent.png": "c716a33c1f2d0e81397ef803997e8505324c063c8fe01c087ad3b762bf9f6b08",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/captures/desktop-archive.png": "e79567d88dbf808c1d2bbd7b7d38eaa5e2a6a0d853111d8e53c8b335b26fb252",
@@ -1503,16 +1515,16 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/captures/phone-unrelated.png": "11e4a37cad2f2237a3cf11e5b5368912f372c38edec26de5a9c1edf5b9017a4b",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/captures/phone-wait.png": "2c34b84fbfb1edb8b1b0141516090be08421b8ef0e71a463ce5ebc184d59ae68",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/captures/phone-zoom.png": "2caa1f9e540cfc15406a22662a68846861163199c356a84209856901a8e78ced",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log": "e70e08e21e0f6ebba91b9a924d733a475d2c48708eaa4025e5bea58690242985",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-transfer.log": "4e4af5b3a593c35495b694358f3daad02be54c5373271ae009996ffc61338e76",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-transfer.log": "0a295b19b29264c5e80eec45b4369351938a7b169e21d3aa509f356e414061ac",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order03-provider.log": "1c79a7709190ae37d169f02b92d6f7a2804758c5ef931f111551d98a0a61da0e",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order05-web.log": "52f26c87275a32e4e93743371cf0bf0121f58892b41b77f633aeead012a2b6cc",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-e2e-chromium.log": "de2e5303142fea0a29ee19e6c4723fa94893985f605e0ebab2946642bc733ca8",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-e2e-mobile.log": "648ebbcf51a00ae720bb1c9f7a461dcb1f6adf695bd14fcc66b27e12a9fe94a4",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-journey.log": "26a6d3af20c91580e7b7690d025aa3b56aee7aa1f128733a5a1ae6c4c1086c13",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-journey.log": "ab6508e98550aa4bf4410fe5caa67db0707556c97235260264e6a842f7ee3c65",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-sqlguard.log": "194ff5bca66278888f0f00be5c7ca523d15098ece958b14952533811089f6106",
-      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-storeconformance.log": "140a3569ea49ccf134ad1e4d0d8bd55c3a95a27c9aa77aca99e2e7dc7be9894a"
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order11-storeconformance.log": "0be72f0138a284d248ad1b958a7d80af70be3977dde3c45308f33b8f4cba9c63"
     }
   }
 ]

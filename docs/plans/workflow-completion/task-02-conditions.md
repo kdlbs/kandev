@@ -453,6 +453,26 @@ On 2026-12-22, the exact eight-package PostgreSQL race selector and separate `st
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-conditions.log": "9d43ba916f59a9f833039b227f74a16b8fd02cc875acbc6060e8852a1065e5ee",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-transfer.log": "4e4af5b3a593c35495b694358f3daad02be54c5373271ae009996ffc61338e76"
     }
+  },
+  {
+    "id": "conditions-1",
+    "attempt": 16,
+    "revision": "85f33efb7d65 + PR #6088 interleaved duplicate-tick fix worktree; digest binds declared order inputs",
+    "digest": "5b769d5d28c4fa2ad4da8acefb63431397e4f1c09d4a738b29e68b9c16e40053",
+    "command": "PostgreSQL-enabled eight-package TestWorkflowConditions race selector plus transfer/sync regression selectors from Verification",
+    "observed": "TestWorkflowConditions passed under race across all eight packages with the current wait claim/recovery inputs, and transfer classification and sync-removal regressions remained green; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-conditions.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-transfer.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Differentiated duplicate unchanged hints from failed/in-flight observations so duplicate ticks preserve reserved terminal capacity while fresh terminal results still dispatch.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-conditions.log": "eff96eeb001d2fa56d980c9cbfd43e0c2d8ac0975a50cb4ded23c0e91ed5cb26",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-transfer.log": "0a295b19b29264c5e80eec45b4369351938a7b169e21d3aa509f356e414061ac"
+    }
   }
 ]
 ```

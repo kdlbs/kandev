@@ -412,6 +412,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order09-revision.log": "621b3f9c142ed9a7574810c3ba33f13a461c83ec7b3fdd99182f9dca76a23402"
     }
+  },
+  {
+    "id": "revision-1",
+    "attempt": 13,
+    "revision": "85f33efb7d65 + PR #6088 interleaved duplicate-tick fix worktree; digest binds declared order inputs",
+    "digest": "5fe928022dab152d58776c001ae9eee78b49f2a530ba9747c4b452b2b5123ef0",
+    "command": "PostgreSQL-enabled review revision/ABA race selectors, move guard and public message tool selector from Verification",
+    "observed": "TestWorkflowRevision, SQLite/PostgreSQL review generation ABA, move guard/fail-closed and public message tool selectors passed under race with the current wait claim/recovery inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order09-revision.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Differentiated duplicate unchanged hints from failed/in-flight observations so duplicate ticks preserve reserved terminal capacity while fresh terminal results still dispatch.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order09-revision.log": "936b66422e78e73295234a1eafe846abd85b30b7c2f08db203447d74b649919f"
+    }
   }
 ]
 ```

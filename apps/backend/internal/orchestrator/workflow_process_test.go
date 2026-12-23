@@ -279,6 +279,10 @@ func TestWorkflowProcess(t *testing.T) {
 
 	t.Run("process-1/hint_stable_identity_and_fresh_fallback", testWorkflowProcessHintStableIdentityAndFreshFallback)
 
+	t.Run("process-1/interleaved_duplicate_tick_preserves_fresh_exit", testWorkflowProcessInterleavedDuplicateTick)
+
+	t.Run("process-1/prechecked_result_survives_exhausted_budget", testWorkflowProcessPrecheckedResultWhenBudgetExhausted)
+
 	t.Run("process-1/charged_pending_recovery_spends_reserved_terminal_read", testWorkflowProcessChargedPendingRecovery)
 
 	t.Run("process-1/http_events_use_real_bus_and_cas_dispatch_once", func(t *testing.T) {

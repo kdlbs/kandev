@@ -446,6 +446,24 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order06-wait.log": "d8dde3bf56ba8c1d31582de0f82faab75052c6cace3b915e481ad6696b803824"
     }
+  },
+  {
+    "id": "wait-1",
+    "attempt": 13,
+    "revision": "85f33efb7d65 + PR #6088 interleaved duplicate-tick fix worktree; digest binds declared order inputs",
+    "digest": "90f7dca3f1e0791354336d1a46c728687c646bcfd867e0d0f3fcf4dc60df6e30",
+    "command": "PostgreSQL-enabled wait/budget/verification race selectors, repository fairness, MCP retry settlement and public verification tool selector from Verification",
+    "observed": "TestWorkflowWait, WaitBudget, VerificationWait, WaitFairness, reviewer reply, MCP retry settlement and public verification selectors passed under race. Duplicate same-key verification hints after an unchanged read no longer set pending_terminal_refresh or spend the reserved evaluation on an ordinary tick; interleaved continuous/restart cases deliver the verified result after the fresh cursor. Failed/in-flight observations still preserve pending retry, transient restart retry, no-new-hint recovery and duplicate wake bounds; prechecked verified results survive exhausted budget. Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order06-wait.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Differentiated duplicate unchanged hints from failed/in-flight observations so duplicate ticks preserve reserved terminal capacity while fresh terminal results still dispatch.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order06-wait.log": "794ed5e42a52131fe4e34152b22e4ccc0bdc9ec2ea5b1d3212e89822670ac5bf"
+    }
   }
 ]
 ```

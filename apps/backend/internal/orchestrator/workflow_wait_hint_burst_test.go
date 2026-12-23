@@ -66,7 +66,13 @@ func testWorkflowProcessHintBurstContinuous(t *testing.T) {
 			require.Equal(t, 1, stored.HintAttempts)
 			require.Equal(t, models.WorkflowWaitStateRegistered, stored.State)
 			require.Empty(t, processWaitQueueEntries(t, fixture, wait))
-			require.False(t, stored.NextAttemptAt.After(time.Now().UTC()), "coalesced hints preserve a pending refresh")
+			if transient {
+				require.True(t, stored.PendingTerminalRefresh)
+				require.False(t, stored.NextAttemptAt.After(time.Now().UTC()), "failed observation preserves a pending refresh")
+			} else {
+				require.False(t, stored.PendingTerminalRefresh)
+				require.True(t, stored.NextAttemptAt.After(time.Now().UTC()), "unchanged duplicate coalesces without scheduling a refresh")
+			}
 
 			observer.err = nil
 			observer.set(exitedProcessObservation("instance-a", 0))
@@ -419,6 +425,93 @@ func testWorkflowVerificationHintBurstConcurrentAndRestarted(t *testing.T) {
 	})
 }
 
+func testWorkflowProcessInterleavedDuplicateTick(t *testing.T) {
+	for _, startup := range []bool{false, true} {
+		t.Run(map[bool]string{true: "restart", false: "continuous"}[startup], func(t *testing.T) {
+			ctx := context.Background()
+			observer := &fakeWorkflowProcessObserver{}
+			observer.set(runningProcessObservation())
+			fixture, wait, service := seedProcessBurstWait(t, observer)
+			store := mustWorkflowWaitStore(t, service)
+			startupGets := 0
+			if startup {
+				service.runWorkflowWaitStartupRecovery(ctx, store)
+				startupGets = 1
+			}
+			require.Equal(t, startupGets, fakeProcessGets(observer))
+
+			oldHint := processStatusBusEvent(wait.SessionID, wait.CandidateRef, "instance-a")
+			oldHint.ID = "process-interleave-old"
+			for i := 0; i < 2; i++ {
+				require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx, oldHint))
+			}
+			stored, err := fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+			require.NoError(t, err)
+			require.False(t, stored.PendingTerminalRefresh, "unchanged duplicate must not schedule a reserved refresh")
+			require.True(t, stored.NextAttemptAt.After(time.Now().UTC()))
+			require.Equal(t, 1, stored.HintAttempts)
+			require.Equal(t, 1, stored.Evaluations)
+			if startup {
+				require.Equal(t, 1, stored.RestartEvaluations)
+			} else {
+				require.Zero(t, stored.RestartEvaluations)
+			}
+			require.Equal(t, startupGets+1, fakeProcessGets(observer))
+
+			// One ordinary scheduler tick runs before authority changes.
+			service.runWorkflowWaitRecovery(ctx, store)
+			stored, err = fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+			require.NoError(t, err)
+			require.Equal(t, models.WorkflowWaitStateRegistered, stored.State)
+			require.Equal(t, 1, stored.Evaluations, "unchanged duplicate tick must not spend the reserved terminal evaluation")
+			require.False(t, stored.PendingTerminalRefresh)
+			require.Equal(t, startupGets+1, fakeProcessGets(observer))
+
+			observer.set(exitedProcessObservation("instance-a", 0))
+			fresh := processStatusBusEvent(wait.SessionID, wait.CandidateRef, "instance-a")
+			fresh.ID = "process-interleave-new"
+			require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx, fresh))
+			stored, err = fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+			require.NoError(t, err)
+			require.Equal(t, models.WorkflowWaitStateDispatched, stored.State)
+			require.Equal(t, "process:exited:0", stored.ResultRef)
+			require.Equal(t, 2, stored.Evaluations)
+			if startup {
+				require.Equal(t, 1, stored.RestartEvaluations)
+			} else {
+				require.Zero(t, stored.RestartEvaluations)
+			}
+			require.False(t, stored.PendingTerminalRefresh)
+			require.LessOrEqual(t, fakeProcessGets(observer), stored.EvaluationBudget())
+			require.Len(t, processWaitQueueEntries(t, fixture, wait), 1)
+
+			require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx, fresh))
+			service.runWorkflowWaitRecovery(ctx, store)
+			require.Len(t, processWaitQueueEntries(t, fixture, wait), 1)
+		})
+	}
+}
+
+func testWorkflowProcessPrecheckedResultWhenBudgetExhausted(t *testing.T) {
+	ctx := context.Background()
+	observer := &fakeWorkflowProcessObserver{}
+	observer.set(exitedProcessObservation("instance-a", 0))
+	fixture, wait, service := seedProcessBurstWait(t, observer)
+	_, err := fixture.repo.DB().ExecContext(ctx,
+		`UPDATE workflow_waits SET evaluations = ? WHERE wait_id = ?`, 3, wait.WaitID)
+	require.NoError(t, err)
+
+	hint := processStatusBusEvent(wait.SessionID, wait.CandidateRef, "instance-a")
+	hint.ID = "process-exhausted-precheck"
+	require.NoError(t, service.handleWorkflowProcessStatusEvent(ctx, hint))
+	stored, err := fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+	require.NoError(t, err)
+	require.Equal(t, models.WorkflowWaitStateDispatched, stored.State)
+	require.Equal(t, "process:exited:0", stored.ResultRef)
+	require.Equal(t, 3, stored.Evaluations)
+	require.Len(t, processWaitQueueEntries(t, fixture, wait), 1)
+}
+
 func testWorkflowProcessChargedPendingRecovery(t *testing.T) {
 	t.Run("after_actual_startup_replay_and_no_new_hint", func(t *testing.T) {
 		for _, replay := range []bool{false, true} {
@@ -544,6 +637,105 @@ func testWorkflowProcessChargedPendingRecovery(t *testing.T) {
 		require.LessOrEqual(t, fakeProcessGets(observer), stored.EvaluationBudget())
 		require.Len(t, processWaitQueueEntries(t, fixture, wait), 1)
 	})
+}
+
+func testWorkflowVerificationInterleavedDuplicateTick(t *testing.T) {
+	for _, startup := range []bool{false, true} {
+		t.Run(map[bool]string{true: "restart", false: "continuous"}[startup], func(t *testing.T) {
+			ctx := context.Background()
+			state, counter := seedVerificationBurstWait(t)
+			store := mustWorkflowWaitStore(t, state.service)
+			startupReads := 0
+			if startup {
+				state.service.runWorkflowWaitStartupRecovery(ctx, store)
+				startupReads = 1
+			}
+			require.Equal(t, startupReads, counter.count())
+
+			oldHint := &bus.Event{
+				ID: "verification-interleave-old",
+				Data: map[string]string{
+					"task_id":           state.task.ID,
+					"criterion_cursors": `{"criterion-external":"older-cursor"}`,
+				},
+			}
+			for i := 0; i < 2; i++ {
+				require.NoError(t, state.service.handleWorkflowVerificationUpdated(ctx, oldHint))
+			}
+			stored, err := state.fixture.repo.GetWorkflowWait(ctx, state.task.ID, state.wait.WaitID)
+			require.NoError(t, err)
+			require.False(t, stored.PendingTerminalRefresh, "unchanged duplicate must not schedule a reserved refresh")
+			require.True(t, stored.NextAttemptAt.After(time.Now().UTC()))
+			require.Equal(t, 1, stored.HintAttempts)
+			require.Equal(t, 1, stored.Evaluations)
+			if startup {
+				require.Equal(t, 1, stored.RestartEvaluations)
+			} else {
+				require.Zero(t, stored.RestartEvaluations)
+			}
+			require.Equal(t, startupReads+1, counter.count())
+
+			// One ordinary scheduler tick runs before verification authority changes.
+			state.service.runWorkflowWaitRecovery(ctx, store)
+			stored, err = state.fixture.repo.GetWorkflowWait(ctx, state.task.ID, state.wait.WaitID)
+			require.NoError(t, err)
+			require.Equal(t, models.WorkflowWaitStateRegistered, stored.State)
+			require.Equal(t, 1, stored.Evaluations, "unchanged duplicate tick must not spend the reserved terminal evaluation")
+			require.False(t, stored.PendingTerminalRefresh)
+			require.Equal(t, startupReads+1, counter.count())
+
+			state.verifyCriterion(t, "artifact-rev-1")
+			fresh := &bus.Event{
+				ID: "verification-interleave-new",
+				Data: map[string]string{
+					"task_id":           state.task.ID,
+					"criterion_cursors": `{"criterion-external":"newer-cursor"}`,
+				},
+			}
+			require.NoError(t, state.service.handleWorkflowVerificationUpdated(ctx, fresh))
+			stored, err = state.fixture.repo.GetWorkflowWait(ctx, state.task.ID, state.wait.WaitID)
+			require.NoError(t, err)
+			require.Equal(t, models.WorkflowWaitStateDispatched, stored.State)
+			require.Equal(t, models.WorkflowVerificationResultRef(state.criterion.ID), stored.ResultRef)
+			require.Equal(t, 2, stored.Evaluations)
+			if startup {
+				require.Equal(t, 1, stored.RestartEvaluations)
+			} else {
+				require.Zero(t, stored.RestartEvaluations)
+			}
+			require.False(t, stored.PendingTerminalRefresh)
+			require.LessOrEqual(t, counter.count(), stored.EvaluationBudget())
+			require.Len(t, workflowVerificationQueueEntries(t, state.fixture, state.session.ID), 1)
+
+			require.NoError(t, state.service.handleWorkflowVerificationUpdated(ctx, fresh))
+			state.service.runWorkflowWaitRecovery(ctx, store)
+			require.Len(t, workflowVerificationQueueEntries(t, state.fixture, state.session.ID), 1)
+		})
+	}
+}
+
+func testWorkflowVerificationPrecheckedResultWhenBudgetExhausted(t *testing.T) {
+	ctx := context.Background()
+	state, _ := seedVerificationBurstWait(t)
+	_, err := state.fixture.repo.DB().ExecContext(ctx,
+		`UPDATE workflow_waits SET evaluations = ? WHERE wait_id = ?`, 3, state.wait.WaitID)
+	require.NoError(t, err)
+	state.verifyCriterion(t, "artifact-rev-1")
+
+	hint := &bus.Event{
+		ID: "verification-exhausted-precheck",
+		Data: map[string]string{
+			"task_id":           state.task.ID,
+			"criterion_cursors": `{"criterion-external":"exhausted-precheck"}`,
+		},
+	}
+	require.NoError(t, state.service.handleWorkflowVerificationUpdated(ctx, hint))
+	stored, err := state.fixture.repo.GetWorkflowWait(ctx, state.task.ID, state.wait.WaitID)
+	require.NoError(t, err)
+	require.Equal(t, models.WorkflowWaitStateDispatched, stored.State)
+	require.Equal(t, models.WorkflowVerificationResultRef(state.criterion.ID), stored.ResultRef)
+	require.Equal(t, 3, stored.Evaluations)
+	require.Len(t, workflowVerificationQueueEntries(t, state.fixture, state.session.ID), 1)
 }
 
 func testWorkflowVerificationChargedPendingRecovery(t *testing.T) {

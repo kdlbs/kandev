@@ -414,6 +414,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order07-process.log": "9f4c6becad45e3befcbcff5ca02fe98d454ed0b8dccf7d1200028bf259b51daf"
     }
+  },
+  {
+    "id": "process-1",
+    "attempt": 13,
+    "revision": "85f33efb7d65 + PR #6088 interleaved duplicate-tick fix worktree; digest binds declared order inputs",
+    "digest": "ee88ef9763a9eb0089d077f755113086b2d723cb972a8a603c080a9bc3497605",
+    "command": "Four-package TestWorkflowProcess race selector including MCP registration/retry settlement and public managed-process selector from Verification",
+    "observed": "TestWorkflowProcess passed under race across orchestrator, agentctl API, task handlers and MCP handlers. Duplicate same-key process hints after a running observation coalesce without scheduling a reserved refresh; interleaved continuous/restart cases deliver process:exited:0 after the fresh event with bounded actual reads and unchanged-tick evaluation capacity preserved. Failed/in-flight observations still mark pending retry, transient restart and no-new-hint recovery remain green, prechecked terminal results survive exhausted budget, and duplicate wake bounds hold. Public process flows and Go lint passed with 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order07-process.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Differentiated duplicate unchanged hints from failed/in-flight observations so duplicate ticks preserve reserved terminal capacity while fresh terminal results still dispatch.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order07-process.log": "13a1145bf161aa55db31abff14a94831adf8c879ccb37abbb2aae670599440ca"
+    }
   }
 ]
 ```

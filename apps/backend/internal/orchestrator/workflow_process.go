@@ -192,11 +192,13 @@ func (s *Service) reconcileWorkflowProcessHintEvent(
 	return s.reconcilePrecheckedWorkflowProcessEvent(ctx, store, wait, resultRef)
 }
 
-func (s *Service) reconcilePrecheckedWorkflowProcessEvent(
+func (s *Service) reconcilePrecheckedWorkflowWaitEvent(
 	ctx context.Context,
 	store workflowWaitRecoveryStore,
 	wait *models.WorkflowWait,
-	resultRef string,
+	resultRef, exhaustedResult string,
+	settle func(context.Context, workflowWaitRecoveryStore, string, int64, string) *models.WorkflowWait,
+	retry func(context.Context, workflowWaitRecoveryStore, *models.WorkflowWait) *models.WorkflowWait,
 ) *models.WorkflowWait {
 	now := time.Now().UTC()
 	claimed, acquired, exhausted, err := claimWorkflowWaitForMode(ctx, store, wait.WaitID, now, workflowWaitClaimEvent)
@@ -204,15 +206,28 @@ func (s *Service) reconcilePrecheckedWorkflowProcessEvent(
 		return nil
 	}
 	if exhausted {
-		return settleWorkflowProcessWait(ctx, store, wait.WaitID, claimed.Version, "process:observation_budget_exhausted")
+		if strings.TrimSpace(resultRef) == "" {
+			resultRef = exhaustedResult
+		}
+		return settle(ctx, store, wait.WaitID, claimed.Version, resultRef)
 	}
 	if !acquired {
-		return s.retryWorkflowWaitEventPending(ctx, store, wait.WaitID, claimed, now,
-			func(ctx context.Context, store workflowWaitRecoveryStore, current *models.WorkflowWait) *models.WorkflowWait {
-				return s.reconcileWorkflowProcessWait(ctx, store, current, workflowWaitClaimEvent)
-			})
+		return s.retryWorkflowWaitEventPending(ctx, store, wait.WaitID, claimed, now, retry)
 	}
-	return settleWorkflowProcessWait(ctx, store, wait.WaitID, claimed.Version, resultRef)
+	return settle(ctx, store, wait.WaitID, claimed.Version, resultRef)
+}
+
+func (s *Service) reconcilePrecheckedWorkflowProcessEvent(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	wait *models.WorkflowWait,
+	resultRef string,
+) *models.WorkflowWait {
+	return s.reconcilePrecheckedWorkflowWaitEvent(ctx, store, wait, resultRef,
+		"process:observation_budget_exhausted", settleWorkflowProcessWait,
+		func(ctx context.Context, store workflowWaitRecoveryStore, current *models.WorkflowWait) *models.WorkflowWait {
+			return s.reconcileWorkflowProcessWait(ctx, store, current, workflowWaitClaimEvent)
+		})
 }
 
 func (s *Service) reconcileWorkflowProcessWait(

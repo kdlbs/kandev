@@ -98,8 +98,9 @@ func (r *Repository) MarkWorkflowWaitEventPending(
 // ClaimWorkflowWaitHintObservation coalesces duplicate hint deliveries and
 // bounds actual precheck I/O before it happens. A successful claim carries a
 // short evaluation lease and records the hint identity plus a bounded attempt
-// counter; duplicates, fallback exhaustion, and in-flight observations mark a
-// pending refresh instead of performing more I/O.
+// counter; duplicate observations of an already checked hint coalesce without
+// scheduling a refresh, while fallback exhaustion and in-flight collisions mark
+// a pending refresh instead of performing more I/O.
 func (r *Repository) ClaimWorkflowWaitHintObservation(
 	ctx context.Context,
 	waitID string,
@@ -163,7 +164,10 @@ func (r *Repository) claimWorkflowWaitHintObservationTx(
 		return current, false, nil
 	}
 	attempts, key := workflowWaitHintAttemptState(current, now)
-	if current.LeaseExpiresAt.After(now) || (key == hintKey && attempts >= keyAttempts) || attempts >= totalAttempts {
+	if key == hintKey && attempts >= keyAttempts && attempts < totalAttempts {
+		return current, false, nil
+	}
+	if current.LeaseExpiresAt.After(now) || attempts >= totalAttempts {
 		return r.markWorkflowWaitHintPendingTx(ctx, tx, current, key, attempts, now)
 	}
 	if _, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE workflow_waits

@@ -769,6 +769,46 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log": "e70e08e21e0f6ebba91b9a924d733a475d2c48708eaa4025e5bea58690242985",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log": "58e59dc8fe05918c8149d1d82a780f45830387bfb831c32e4ad2c95e21935c49"
     }
+  },
+  {
+    "id": "owner-1",
+    "attempt": 20,
+    "revision": "85f33efb7d65 + PR #6088 interleaved duplicate-tick fix worktree; digest binds declared order inputs",
+    "digest": "d741aab3f8cd2751d8852d486c3499f493f666858f58f06180d4effb7d096cc7",
+    "command": "Managed-client owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt selectors from Verification",
+    "observed": "Owner clients, lifecycle resume, five-package race and PostgreSQL receipt/handler selectors passed with the interleaved duplicate-tick hint claim fix and current declared inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Differentiated duplicate unchanged hints from failed/in-flight observations so duplicate ticks preserve reserved terminal capacity while fresh terminal results still dispatch.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log": "e70e08e21e0f6ebba91b9a924d733a475d2c48708eaa4025e5bea58690242985",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log": "5618fe5ff3263e8159d290b038366af7cd9ceaad31db5ab616d78cdfaa86f2d9"
+    }
+  },
+  {
+    "id": "owner-2",
+    "attempt": 20,
+    "revision": "85f33efb7d65 + PR #6088 interleaved duplicate-tick fix worktree; digest binds declared order inputs",
+    "digest": "d741aab3f8cd2751d8852d486c3499f493f666858f58f06180d4effb7d096cc7",
+    "command": "Managed-client owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt selectors from Verification",
+    "observed": "Both routed owner scenarios and peer handling passed with the current shared wait claim/recovery inputs after the duplicate-tick fix; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Differentiated duplicate unchanged hints from failed/in-flight observations so duplicate ticks preserve reserved terminal capacity while fresh terminal results still dispatch.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-merge-api.log": "e70e08e21e0f6ebba91b9a924d733a475d2c48708eaa4025e5bea58690242985",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order01-owner.log": "5618fe5ff3263e8159d290b038366af7cd9ceaad31db5ab616d78cdfaa86f2d9"
+    }
   }
 ]
 ```

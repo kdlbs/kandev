@@ -130,6 +130,10 @@ func TestWorkflowVerificationWait(t *testing.T) {
 
 	t.Run("verification-1/hint_burst_concurrent_and_restarted", testWorkflowVerificationHintBurstConcurrentAndRestarted)
 
+	t.Run("verification-1/interleaved_duplicate_tick_preserves_fresh_verification", testWorkflowVerificationInterleavedDuplicateTick)
+
+	t.Run("verification-1/prechecked_result_survives_exhausted_budget", testWorkflowVerificationPrecheckedResultWhenBudgetExhausted)
+
 	t.Run("verification-1/charged_pending_recovery_spends_reserved_terminal_read", testWorkflowVerificationChargedPendingRecovery)
 
 	t.Run("verification-1/registration_charged_repeated_restarts_keep_terminal_capacity", testWorkflowVerificationStartupWithRegistrationCapacity)

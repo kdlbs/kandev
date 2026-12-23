@@ -151,21 +151,11 @@ func (s *Service) reconcilePrecheckedWorkflowVerificationEvent(
 	wait *models.WorkflowWait,
 	resultRef string,
 ) *models.WorkflowWait {
-	now := time.Now().UTC()
-	claimed, acquired, exhausted, err := claimWorkflowWaitForMode(ctx, store, wait.WaitID, now, workflowWaitClaimEvent)
-	if err != nil {
-		return nil
-	}
-	if exhausted {
-		return settleWorkflowVerificationWait(ctx, store, wait.WaitID, claimed.Version, "verification:observation_budget_exhausted")
-	}
-	if !acquired {
-		return s.retryWorkflowWaitEventPending(ctx, store, wait.WaitID, claimed, now,
-			func(ctx context.Context, store workflowWaitRecoveryStore, current *models.WorkflowWait) *models.WorkflowWait {
-				return s.reconcileWorkflowVerificationWait(ctx, store, current, workflowWaitClaimEvent)
-			})
-	}
-	return settleWorkflowVerificationWait(ctx, store, wait.WaitID, claimed.Version, resultRef)
+	return s.reconcilePrecheckedWorkflowWaitEvent(ctx, store, wait, resultRef,
+		"verification:observation_budget_exhausted", settleWorkflowVerificationWait,
+		func(ctx context.Context, store workflowWaitRecoveryStore, current *models.WorkflowWait) *models.WorkflowWait {
+			return s.reconcileWorkflowVerificationWait(ctx, store, current, workflowWaitClaimEvent)
+		})
 }
 
 func (s *Service) reconcileActiveWorkflowVerificationWaits(ctx context.Context, store workflowWaitRecoveryStore) {
