@@ -109,7 +109,7 @@ function CaptureStore() {
   return null;
 }
 
-function page(fromBoot = true, metadataLoaded = fromBoot) {
+function page(fromBoot = true, metadataLoaded = fromBoot, hiddenLoaded = metadataLoaded) {
   return (
     <StateProvider
       initialState={{
@@ -117,6 +117,7 @@ function page(fromBoot = true, metadataLoaded = fromBoot) {
         workflows: {
           items: fromBoot ? [{ id: "wf1", workspaceId: "ws1", name: "Workflow" } as never] : [],
           activeId: "wf1",
+          hiddenLoadedByWorkspaceId: hiddenLoaded ? { ws1: true } : {},
         },
         userSettings: {
           ...defaultSettingsState.userSettings,
@@ -284,6 +285,7 @@ it("waits for metadata before treating a saved workflow as unavailable", async (
       workflows: {
         items: [{ id: "wf1", workspaceId: "ws1", name: "Workflow" } as never],
         activeId: "wf1",
+        hiddenLoadedByWorkspaceId: { ws1: true },
       },
     });
     state.setWorkspaceContextRead("workflows", "ws1", generation, "success");
@@ -298,6 +300,14 @@ it("waits for metadata before treating a saved workflow as unavailable", async (
     expect.objectContaining({ workflowIds: ["wf1"], repositoryIds: ["repo1"] }),
     expect.anything(),
   );
+});
+
+// @covers AC-UI-BOARD-MULTI-SELECT-FILTERS-004.6
+it("does not judge a saved workflow against a visible-only workflow list", async () => {
+  render(page(true, true, false));
+  await act(async () => {});
+  expect(screen.getByLabelText(UNAVAILABLE_FILTER_LABEL).textContent).toBe("");
+  expect(controls.list).not.toHaveBeenCalled();
 });
 
 // @covers AC-TASKS-LIST-ARCHIVE-FILTERS-004.5

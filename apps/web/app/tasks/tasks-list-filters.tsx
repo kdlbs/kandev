@@ -35,7 +35,7 @@ export function TasksListFilters(
 ) {
   const { t } = useTranslation();
   const { isMobile } = useResponsiveBreakpoint();
-  const count = Number(props.workflowIds.length > 0) + Number(props.repositoryIds.length > 0);
+  const count = props.workflowIds.length + props.repositoryIds.length;
   const fields = <TasksListScopeFields {...props} />;
   return (
     <div className="space-y-3" data-testid="tasks-list-filters">

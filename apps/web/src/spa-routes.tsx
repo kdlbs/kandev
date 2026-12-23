@@ -793,7 +793,12 @@ function useRouteData({
           );
       }
       const [workflowsResult, repositoriesResult, stepsResult] = await Promise.all([
-        settleRouteRead(readJourneyWorkflows(store, workspaceId, { signal: controller.signal })),
+        settleRouteRead(
+          readJourneyWorkflows(store, workspaceId, {
+            includeHidden: true,
+            signal: controller.signal,
+          }),
+        ),
         settleRouteRead(
           readJourneyRepositoryInventory(store, workspaceId, {
             signal: controller.signal,
@@ -846,7 +851,11 @@ function useRouteData({
 
       if (workflowsResult.ok) {
         store.getState().hydrate({
-          workflows: { items: workflowItems, activeId: activeWorkflowId },
+          workflows: {
+            items: workflowItems,
+            activeId: activeWorkflowId,
+            hiddenLoadedByWorkspaceId: { [workspaceId]: true },
+          },
         });
         setRouteWorkflows(workflowsResult.value.workflows);
       }
