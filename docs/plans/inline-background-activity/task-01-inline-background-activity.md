@@ -198,26 +198,26 @@ Chromium and emulated mobile Chrome exercised the composer and inspection surfac
   {
     "id": "summary",
     "attempt": 1,
-    "revision": "5292bb9219 + local inline background activity",
-    "digest": "bae02c289bdcb8822fd777e6edc1e0a706487ff80a8298e12493ee788629400e",
+    "revision": "79cb861943 + mobile QA fixes",
+    "digest": "16a52f1c5cf7523853dfc80a55ffc915dee40131a2297f6fe576a3f912ea84c0",
     "observed": "The pill exposed the running count. Opening kept the draft visible. Both widths identified the monitor. Unit tests checked replacement and elapsed time.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/background-58920/589unit4.txt",
+      "/root/.cache/kdev-control/runs/background-58920/589unit5.txt",
       "/root/.cache/kdev-control/runs/background-58920/589desk.txt",
-      "/root/.cache/kdev-control/runs/background-58920/589phone.txt",
-      "/root/.cache/kdev-control/runs/background-58920/589type2.txt",
+      "/root/.cache/kdev-control/runs/background-58920/589phone2.txt",
+      "/root/.cache/kdev-control/runs/background-58920/589type3.txt",
       "/root/.cache/kdev-control/runs/background-58920/589i18n.txt",
       "/root/.cache/kdev-control/runs/background-58920/589red.txt"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/background-58920/589unit4.txt": "053cab16d45fdd074c1b59e314ddcbc8cd0d390ba93fd92b568276aa580fab15",
+      "/root/.cache/kdev-control/runs/background-58920/589unit5.txt": "46fd5d9254497c36c20a359117538060dac57907a3fd1a6ee2f7cdfc6ce92369",
       "/root/.cache/kdev-control/runs/background-58920/589desk.txt": "6b42613e936d8e700fd9aae7e335ff451e5573fbabb99b6e81d821a7d97faeea",
-      "/root/.cache/kdev-control/runs/background-58920/589phone.txt": "dbaa71c8304d4f001e44556df3c8c576dd995ca8f0d369c32065becc438eb693",
-      "/root/.cache/kdev-control/runs/background-58920/589type2.txt": "05f7d7f50e3fdcc1093219b21ff9a4d3aaffcd53ff55e15b4024bd29c2f9e163",
+      "/root/.cache/kdev-control/runs/background-58920/589phone2.txt": "e9fc71f6546d0673e4fde07ef61a820df28acc9806b90183dd30d9d0dfe881eb",
+      "/root/.cache/kdev-control/runs/background-58920/589type3.txt": "05f7d7f50e3fdcc1093219b21ff9a4d3aaffcd53ff55e15b4024bd29c2f9e163",
       "/root/.cache/kdev-control/runs/background-58920/589i18n.txt": "f9e83b9e9e5dc48ffdf108b349a179d6c7acae9e1929ca61085fcea671a365b1",
       "/root/.cache/kdev-control/runs/background-58920/589red.txt": "4b171a1d944e62787cf4b78a35f1f97b25945d19d56293afa2640f1c1725a412",
       "/root/.cache/kdev-control/runs/background-58920/desktop-summary.png": "3479f58760a61daa5e32c03f6a458358119ca42f39b17580b1b68ea1c83a2f6f",
-      "/root/.cache/kdev-control/runs/background-58920/phone-summary.png": "985ada45d2bdc97d4d54d33c752701ffd651a8d451f2c6d05eb02010b4c15499"
+      "/root/.cache/kdev-control/runs/background-58920/phone-summary.png": "e73525c182c15be5b511b6fc197928d6c2d0bf2466aab328869fa7f7db53f8c7"
     },
     "verdict": "pass",
     "review": {
@@ -240,26 +240,26 @@ Chromium and emulated mobile Chrome exercised the composer and inspection surfac
   {
     "id": "inspection",
     "attempt": 1,
-    "revision": "5292bb9219 + local inline background activity",
-    "digest": "bae02c289bdcb8822fd777e6edc1e0a706487ff80a8298e12493ee788629400e",
-    "observed": "The desktop dock and phone overview both opened. Finishing the last job removed its trigger. The focus regression and successor command cases passed.",
+    "revision": "79cb861943 + mobile QA fixes",
+    "digest": "16a52f1c5cf7523853dfc80a55ffc915dee40131a2297f6fe576a3f912ea84c0",
+    "observed": "The desktop dock and phone overview both opened. Finishing the last job removed its trigger. Landscape kept the editor reachable, Back returned focus to the overview row, and successor command checks passed.",
     "evidence": [
-      "/root/.cache/kdev-control/runs/background-58920/589unit4.txt",
+      "/root/.cache/kdev-control/runs/background-58920/589unit5.txt",
       "/root/.cache/kdev-control/runs/background-58920/589desk.txt",
-      "/root/.cache/kdev-control/runs/background-58920/589phone.txt",
-      "/root/.cache/kdev-control/runs/background-58920/589type2.txt",
+      "/root/.cache/kdev-control/runs/background-58920/589phone2.txt",
+      "/root/.cache/kdev-control/runs/background-58920/589type3.txt",
       "/root/.cache/kdev-control/runs/background-58920/589i18n.txt",
       "/root/.cache/kdev-control/runs/background-58920/589red.txt"
     ],
     "sha256": {
-      "/root/.cache/kdev-control/runs/background-58920/589unit4.txt": "053cab16d45fdd074c1b59e314ddcbc8cd0d390ba93fd92b568276aa580fab15",
+      "/root/.cache/kdev-control/runs/background-58920/589unit5.txt": "46fd5d9254497c36c20a359117538060dac57907a3fd1a6ee2f7cdfc6ce92369",
       "/root/.cache/kdev-control/runs/background-58920/589desk.txt": "6b42613e936d8e700fd9aae7e335ff451e5573fbabb99b6e81d821a7d97faeea",
-      "/root/.cache/kdev-control/runs/background-58920/589phone.txt": "dbaa71c8304d4f001e44556df3c8c576dd995ca8f0d369c32065becc438eb693",
-      "/root/.cache/kdev-control/runs/background-58920/589type2.txt": "05f7d7f50e3fdcc1093219b21ff9a4d3aaffcd53ff55e15b4024bd29c2f9e163",
+      "/root/.cache/kdev-control/runs/background-58920/589phone2.txt": "e9fc71f6546d0673e4fde07ef61a820df28acc9806b90183dd30d9d0dfe881eb",
+      "/root/.cache/kdev-control/runs/background-58920/589type3.txt": "05f7d7f50e3fdcc1093219b21ff9a4d3aaffcd53ff55e15b4024bd29c2f9e163",
       "/root/.cache/kdev-control/runs/background-58920/589i18n.txt": "f9e83b9e9e5dc48ffdf108b349a179d6c7acae9e1929ca61085fcea671a365b1",
       "/root/.cache/kdev-control/runs/background-58920/589red.txt": "4b171a1d944e62787cf4b78a35f1f97b25945d19d56293afa2640f1c1725a412",
       "/root/.cache/kdev-control/runs/background-58920/desktop-inspection.png": "8f18aed42489cbdab24459fc946469bd282c2983c62d3993a0cdd1a0c57b3f5b",
-      "/root/.cache/kdev-control/runs/background-58920/phone-inspection.png": "d3bf3f8fd48b1cdcd956f10b8ff76d03e94dd9a453b49ca04f1341be3029e7c8"
+      "/root/.cache/kdev-control/runs/background-58920/phone-inspection.png": "e99eb98fb265cbf30bc121ab1a6680c216b8057833c93b2721818e15bb05883b"
     },
     "verdict": "pass",
     "review": {

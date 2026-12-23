@@ -32,7 +32,7 @@ export function RunningWorkSummary({
   const close = useRef<HTMLButtonElement>(null);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    close.current?.focus({ preventScroll: true });
+    close.current?.focus();
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
@@ -41,7 +41,7 @@ export function RunningWorkSummary({
       data-background-summary=""
       data-testid="background-work-summary-list"
       aria-label={t("task:backgroundJobs", { count: workloads.length })}
-      className="order-last flex w-full min-w-0 basis-full flex-col rounded-xl border border-foreground/15 bg-background p-1.5 text-xs text-muted-foreground"
+      className="order-last [@media(max-height:30rem)]:order-first [@media(max-height:30rem)]:py-0 flex w-full min-w-0 basis-full flex-col rounded-xl border border-foreground/15 bg-background p-1.5 text-xs text-muted-foreground"
       onFocus={onFocus}
       onBlur={onBlur}
       onKeyDown={(event) => {
@@ -72,7 +72,7 @@ export function RunningWorkSummary({
           <IconX aria-hidden size={15} />
         </button>
       </div>
-      <div className="max-h-[min(14rem,25dvh)] overflow-y-auto overscroll-contain">
+      <div className="max-h-[min(14rem,25dvh)] overflow-y-auto overscroll-contain [@media(max-height:30rem)]:max-h-none">
         {workloads.map((workload) => (
           <RunningRow
             key={workload.work_id}

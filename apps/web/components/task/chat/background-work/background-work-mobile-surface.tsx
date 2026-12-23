@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { IconPlayerPause, IconPlayerStop, IconX } from "@tabler/icons-react";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
@@ -22,19 +22,15 @@ import {
 } from "./presentation";
 import { WorkloadStateBadge } from "./workload-state-badge";
 
-function focusWorkloadRow(workId: string | null) {
+function focusWorkloadRow(overview: HTMLElement | null, workId?: string) {
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
-      const escapedId =
-        typeof CSS !== "undefined" && typeof CSS.escape === "function"
-          ? CSS.escape(String(workId))
-          : String(workId).replace(/["\\]/g, "\\$&");
-      const selector = `[data-testid="background-work-open-button-${escapedId}"], [data-testid="open-workload-${escapedId}"]`;
-      const target = document.querySelector<HTMLElement>(selector);
-      const fallback = document.querySelector<HTMLElement>(
-        '[data-testid^="open-workload-"], [data-testid^="background-work-open-button-"], [data-testid="background-work-chip"]',
+      if (!overview?.isConnected) return;
+      const rows = overview.querySelectorAll<HTMLElement>('[data-testid^="open-workload-"]');
+      const target = Array.from(rows).find(
+        (row) => row.dataset.testid === `open-workload-${workId}`,
       );
-      (target ?? fallback)?.focus();
+      (target ?? rows[0])?.focus();
     });
   });
 }
@@ -62,6 +58,7 @@ export function BackgroundWorkMobileSurface({
   onAction,
 }: BackgroundWorkMobileSurfaceProps) {
   const { t } = useTranslation();
+  const overview = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState(initialWorkId);
   const [fromSummary, setFromSummary] = useState(!!initialWorkId);
   const [requestedTab, setRequestedTab] = useState<{
@@ -82,7 +79,7 @@ export function BackgroundWorkMobileSurface({
       setFromSummary(false);
     }
     setSelected(undefined);
-    focusWorkloadRow(selected ?? null);
+    focusWorkloadRow(overview.current, selected);
   };
   return (
     <div
@@ -91,6 +88,7 @@ export function BackgroundWorkMobileSurface({
     >
       <div
         className={cn("min-h-0 min-w-0 flex-1", inspected && "hidden")}
+        ref={overview}
         aria-hidden={!!inspected}
       >
         <BackgroundWorkOverview

@@ -241,6 +241,13 @@ test.describe("Background work viewer on a phone", () => {
     });
 
     const runningAction = summary.getByTestId(`background-work-open-button-${RUNNING_ID}`);
+    await testPage.setViewportSize({ width: 568, height: 320 });
+    await expect(editor).toBeInViewport({ ratio: 1 });
+    await expect(summary.getByTestId("background-work-summary-close")).toBeInViewport();
+    await runningAction.scrollIntoViewIfNeeded();
+    await expect(runningAction).toBeInViewport({ ratio: 1 });
+    await expect(editor).toBeInViewport({ ratio: 1 });
+    await testPage.setViewportSize({ width: 390, height: 844 });
     await runningAction.scrollIntoViewIfNeeded();
     const runningActionBox = await runningAction.boundingBox();
     expect(runningActionBox).not.toBeNull();
@@ -278,6 +285,12 @@ test.describe("Background work viewer on a phone", () => {
       caption:
         "Phone Background Work overview with tappable rows and an output availability notice",
     });
+
+    const overviewRow = running.getByRole("button");
+    await overviewRow.tap();
+    await expect(detail).toBeVisible();
+    await testPage.getByTestId("background-work-drawer-back").tap();
+    await expect(overviewRow).toBeFocused();
 
     await testPage.getByTestId("background-work-tab-history").tap();
     await expect(testPage.getByTestId(`background-work-state-${UNKNOWN_ID}`)).toHaveText("Unknown");
