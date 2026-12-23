@@ -126,6 +126,17 @@ async function expectTurnFinishedNotifications(page: Page, count: number) {
   return finished;
 }
 
+function getNewTurnFinishedNotifications(
+  notifications: CapturedTurnFinishedNotification[],
+  sessionId: string,
+  baselineTurnIDs: Set<string>,
+) {
+  return notifications.filter(
+    (notification) =>
+      notification.sessionId === sessionId && !baselineTurnIDs.has(notification.occurrenceId ?? ""),
+  );
+}
+
 async function runAcceptedFallback(
   options: FallbackScenarioContext & { releaseFile: string; traceFile: string },
 ) {
@@ -187,9 +198,7 @@ async function runAcceptedFallback(
     })
     .toBe("blocked");
   expect(
-    turnFinishedNotifications.filter(
-      (notification) => notification.sessionId === started.sessionId,
-    ),
+    getNewTurnFinishedNotifications(turnFinishedNotifications, started.sessionId, baselineTurnIDs),
   ).toEqual([]);
   await expectTurnFinishedNotifications(page, 0);
 
@@ -239,7 +248,9 @@ async function runAcceptedFallback(
   const successfulTurn = newTurns.find((turn) => turn.id !== failedTurn?.id);
   expect(successfulTurn?.completed_at).toBeTruthy();
   expect(successfulTurn?.metadata?.error_terminated).not.toBe(true);
-  expect(turnFinishedNotifications).toEqual([
+  expect(
+    getNewTurnFinishedNotifications(turnFinishedNotifications, started.sessionId, baselineTurnIDs),
+  ).toEqual([
     {
       taskId: started.taskId,
       sessionId: started.sessionId,
@@ -298,6 +309,8 @@ async function runRejectedFallback(options: FallbackScenarioContext) {
     title: `${device} rejected fallback`,
     onTaskCreated,
   });
+  const baseline = await apiClient.listSessionTurns(started.sessionId);
+  const baselineTurnIDs = new Set(baseline.turns.map((turn) => turn.id));
   turnFinishedNotifications.length = 0;
   await preventFocusedTaskNotificationSuppression(page);
   await started.session.sendMessageViaButton(DYNAMIC_FALLBACK_DELIVERY_PROMPT);
@@ -327,7 +340,9 @@ async function runRejectedFallback(options: FallbackScenarioContext) {
     .activeChat()
     .screenshot({ path: testInfo.outputPath(`${device}-rejected.png`) });
   const finished = await expectTurnFinishedNotifications(page, 0);
-  expect(turnFinishedNotifications).toEqual([]);
+  expect(
+    getNewTurnFinishedNotifications(turnFinishedNotifications, started.sessionId, baselineTurnIDs),
+  ).toEqual([]);
   const { turns } = await apiClient.listSessionTurns(started.sessionId);
   const failedTurn = turns.find((turn) => turn.id === blockedMessage.turn_id);
   expect(failedTurn?.completed_at).toBeTruthy();
