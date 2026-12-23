@@ -298,6 +298,13 @@ async function openCompletionMenu(page: Page, condition: Locator, touch: boolean
   ).toBeVisible();
 }
 
+async function frameSetting(target: Locator) {
+  await target.evaluate((element) =>
+    element.scrollIntoView({ block: "center", inline: "nearest" }),
+  );
+  await expect(target).toBeInViewport({ ratio: 1 });
+}
+
 async function dismissMenu(page: Page) {
   await page.keyboard.press("Escape");
 }
@@ -320,11 +327,9 @@ async function captureGroup(input: CaptureGroupInput) {
   await settings.goto(workspaceId);
   const card = await settings.findWorkflowCard(workflowName, { waitForName: true });
   const panel = await settings.openStepSettingsGroup(card, stepName, group, touch);
-  await panel.scrollIntoViewIfNeeded();
-  await expect(panel.getByRole("button", { name: group, exact: false })).toHaveAttribute(
-    "aria-expanded",
-    "true",
-  );
+  const toggle = panel.getByRole("button", { name: group, exact: false });
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await frameSetting(toggle);
   await shot(name, caption);
 }
 
@@ -427,6 +432,7 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
     await expect(panel.getByRole("button", { name: "Capacity & queue" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Board & access" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Hold & archive" })).toBeVisible();
+    await frameSetting(panel.getByTestId("workflow-step-settings"));
     await shot(`${layout}-expanded`, "Expanded Step settings showing the five settings groups.");
   }
 
@@ -472,7 +478,8 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
       state: "ready",
       required_ci: true,
     });
-    await reloadedPanel.scrollIntoViewIfNeeded();
+    await expect(reloadedPanel.locator(".monaco-editor").first()).toBeVisible();
+    await frameSetting(reloadedPanel.getByTestId("workflow-step-completion-condition"));
     await shot(`${layout}-saved`, "Saved completion rule after reload and API readback.");
   }
 
@@ -534,7 +541,7 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
     const addRule = page.getByTestId("workflow-step-add-rule");
     await activate(addRule, touch);
     await activate(page.getByRole("option", { name: "A PR is closed" }), touch);
-    await expect(page.getByTestId("workflow-step-rule-conflict")).toBeVisible();
+    await frameSetting(page.getByTestId("workflow-step-rule-conflict"));
     await shot(
       `${layout}-invalid`,
       "Invalid local draft stays visible and unsaved until repaired.",
@@ -759,10 +766,7 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
 
   // Frame the selected setting itself, even when the workflow card is taller than the viewport.
   async function captureSetting(target: Locator, name: string, caption: string) {
-    await target.evaluate((element) =>
-      element.scrollIntoView({ block: "center", inline: "nearest" }),
-    );
-    await expect(target).toBeInViewport({ ratio: 1 });
+    await frameSetting(target);
     await shot(`${layout}-settings-${name}`, caption);
   }
   {
