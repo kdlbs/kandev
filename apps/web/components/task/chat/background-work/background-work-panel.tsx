@@ -21,6 +21,7 @@ import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { canRunWorkloadAction, hasReadableOutput } from "@/lib/background-work/capabilities";
 import { BackgroundWorkOverview } from "./background-work-overview";
 import { WorkloadCommandCopy } from "./workload-command-copy";
+import { runWorkloadAction } from "./workload-action";
 import {
   workloadDisplayLabel,
   workloadExitStatusKey,
@@ -353,27 +354,6 @@ type WorkloadDetailAction = {
   data?: string;
 };
 
-async function runWorkloadDetailAction(
-  onAction: (req: WorkloadDetailAction) => Promise<unknown>,
-  req: WorkloadDetailAction,
-  fallback: string,
-): Promise<string | null> {
-  try {
-    const res = await onAction(req);
-    if (
-      res &&
-      typeof res === "object" &&
-      "success" in res &&
-      !(res as { success: boolean }).success
-    ) {
-      return (res as { error?: string }).error || fallback;
-    }
-    return null;
-  } catch (err) {
-    return err instanceof Error ? err.message : fallback;
-  }
-}
-
 function WorkloadDetailView({
   sessionId,
   workload,
@@ -381,11 +361,7 @@ function WorkloadDetailView({
 }: {
   sessionId: string;
   workload: WorkloadRunObservation;
-  onAction: (req: {
-    action: "stop" | "interrupt" | "write_input";
-    work_id?: string;
-    data?: string;
-  }) => Promise<unknown>;
+  onAction: (req: WorkloadDetailAction) => Promise<unknown>;
 }) {
   const { t } = useTranslation();
   const [input, setInput] = useState("");
@@ -413,11 +389,16 @@ function WorkloadDetailView({
 
   const runDetailAction = async (req: WorkloadDetailAction) => {
     setActionError(null);
-    const error = await runWorkloadDetailAction(onAction, req, t("task:actionFailed"));
-    if (error) {
-      setActionError(req.action === "write_input" ? error : t("task:actionFailed"));
+    const failure = await runWorkloadAction(onAction, req, t("task:actionFailed"));
+    if (!failure) return true;
+    if (req.action === "write_input") {
+      setActionError(failure.error);
+    } else if (failure.uncertain) {
+      setActionError(t("task:backgroundWorkActionUncertain"));
+    } else {
+      setActionError(t("task:actionFailed"));
     }
-    return error === null;
+    return false;
   };
 
   const handleSendInput = async (e: React.FormEvent) => {

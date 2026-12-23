@@ -89,7 +89,18 @@ Phone:   [Shell] [Running]   [Stop 44px]
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates_test.go",
     "apps/backend/internal/task/service/background_work_exact_identity_test.go",
     "apps/web/components/task/chat/background-work/background-work.test.tsx",
-    "apps/web/e2e/helpers/transient-turn-runtime-continuity.ts"
+    "apps/web/e2e/helpers/transient-turn-runtime-continuity.ts",
+    ".changelog/pr-6113.json",
+    "apps/web/components/task/chat/background-work/workload-action.ts",
+    "apps/web/src/locales/en/task.json",
+    "apps/web/src/locales/fr/task.json",
+    "apps/web/src/locales/ja/task.json",
+    "apps/web/src/locales/ko/task.json",
+    "apps/web/src/locales/pt-pt/task.json",
+    "apps/web/src/locales/zh-cn/task.json",
+    "apps/web/src/locales/zh-hk/task.json",
+    "apps/web/src/locales/zh-tw/task.json",
+    "apps/web/src/locales/pseudo/task.json"
   ],
   "scenarios": [
     {
@@ -113,9 +124,9 @@ Phone:   [Shell] [Running]   [Stop 44px]
         "AC-AGENTS-CLAUDE-BACKGROUND-JOBS-001.3",
         "AC-AGENTS-BACKGROUND-WORK-003.3"
       ],
-      "setup": "Use ended, unknown, withdrawn, foreign-session and non-Claude jobs, plus a peer that errors or never replies.",
+      "setup": "Use ended, unknown, delisted, withdrawn, foreign-session and non-Claude jobs, plus a peer that errors or never replies.",
       "action": "Request Stop.",
-      "expected": "Invalid targets send nothing. Peer errors return failure and a timeout returns uncertain without a resend.",
+      "expected": "Invalid targets including delisted jobs send nothing. Peer errors return failure and a timeout returns uncertain without a resend.",
       "check": "Go wire and service tests",
       "surfaces": [],
       "owner": "03-stop-job"
@@ -130,7 +141,7 @@ Phone:   [Shell] [Running]   [Stop 44px]
       "cadence": "integrated",
       "setup": "Launch a described job in a turn the mock agent starts itself, then let that turn end.",
       "action": "Open the summary and detail, reload, press Stop, release the exit and open History.",
-      "expected": "One named job throughout; Stop leaves it running until exit, then the chip clears and History keeps one ended row.",
+      "expected": "One named job throughout, including the phone detail header; successful Stop shows no error; Stop leaves it running until exit, then the chip clears and History keeps one ended row.",
       "check": "Managed Playwright, chromium and mobile-chrome, with API readback",
       "surfaces": [
         "desktop/summary",
@@ -146,9 +157,9 @@ Phone:   [Shell] [Running]   [Stop 44px]
         "AC-AGENTS-BACKGROUND-WORK-003.3",
         "AC-AGENTS-CLAUDE-BACKGROUND-JOBS-001.3"
       ],
-      "setup": "Render running details whose Stop action fails.",
+      "setup": "Render running details whose Stop action is rejected or has an uncertain outcome.",
       "action": "Press Stop.",
-      "expected": "The error is visible and Stop can be used again.",
+      "expected": "Rejected Stop shows existing failed copy and uncertain Stop shows localized uncertainty copy; both stay visible and Stop can be used again.",
       "check": "Vitest component test on both details",
       "surfaces": [
         "desktop/stop-error",
@@ -165,10 +176,10 @@ Phone:   [Shell] [Running]   [Stop 44px]
 Prove the wire request before the browser work. The highest risk is cancelling the turn instead of the job, so assert that no `session/cancel` is sent. Record the merged SDK revision in Results.
 
 ```bash
-(cd apps/backend && go test ./internal/agentctl/server/adapter/... -run 'TestWire.*(Background|Terminal)' -count=1)
-(cd apps/backend && go test -race ./internal/agentctl/server/adapter/transport/acpv2 -run 'TestWireBackgroundShellStop' -count=1)
-(cd apps/backend && go test ./internal/task/service -run 'ClaudeShell|BackgroundWork' -count=1)
-(cd apps/backend && go test ./cmd/mock-agent -run 'Preview' -count=1)
+(cd apps/backend && go test -trimpath ./internal/agentctl/server/adapter/... -run 'TestWire.*(Background|Terminal)' -count=1)
+(cd apps/backend && go test -trimpath -race ./internal/agentctl/server/adapter/transport/acpv2 -run 'TestWireBackgroundShellStop' -count=1)
+(cd apps/backend && go test -trimpath ./internal/task/service -run 'ClaudeShell|BackgroundWork' -count=1)
+(cd apps/backend && go test -trimpath ./cmd/mock-agent -run 'Preview' -count=1)
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm exec vitest run components/task/chat/background-work)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/session/claude-shell-identity.spec.ts)
@@ -216,7 +227,7 @@ The SDK change must merge in `kdlbs/acp-go-sdk` first. Tasks 01 and 02 can ship 
 
 ## Results
 
-Added typed `CancelTerminal` to `kdlbs/acp-go-sdk` (merged main commit `6e5770a2bfe2`, pinned `v0.13.6-0.20261223003450-6e5770a2bfe2`), declared targeted Stop capability, implemented adapter cancellation without holding the lock, localized both detail error paths and extended mock/E2E flows to a self-started turn. Fresh Go race/wire/service tests, Vitest, desktop/mobile E2E and captures passed.
+Added typed `CancelTerminal` to `kdlbs/acp-go-sdk` (main `6e5770a2bfe2`, pinned `v0.13.6-0.20261223003450-6e5770a2bfe2`), enforced current listing/running eligibility before dispatch, declared targeted Stop only for capable Claude shells, shared one action-result helper preserving uncertainty, added localized uncertainty copy for every supported locale, showed the job title in the phone detail header, synchronized successful-Stop E2E assertions, and refreshed desktop/mobile captures. Evidence is under `~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/`.
 
 ```json
 [
@@ -225,123 +236,127 @@ Added typed `CancelTerminal` to `kdlbs/acp-go-sdk` (merged main commit `6e5770a2
     "attempt": 1,
     "revision": "3e59dca7cdd31fa50141f6134e7d07cbaf3c4fd2 + working tree",
     "observed": "A targeted terminal/cancel names only the first session terminal by launch or shell ID, leaves both jobs running after acknowledgement until the first exits, does not hold the adapter lock, and never sends session/cancel.",
-    "digest": "39d8d10d271e22401e039530fe8d439de6d8a574b3967e2fe7ccb0f7ba7f0494",
+    "digest": "8712a0599c8b63dd26c73208d69eb027a713dd762fd1f6112fd53be02c305780",
     "verdict": "pass",
     "evidence": [
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/acpv2-stop-race.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/adapter-background-terminal.log"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/acpv2-stop-race.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/acpv2-stop.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/service-background-work.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/acpv2-stop-race.log": "20f71b15009e97ca3466cf9deef7261eb259dd7f5f90d024f6f536052411505a",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/adapter-background-terminal.log": "225a64bdb07efcb8084277d8c3b2a8a189d1d185f3ebfcb82f785afe98172403"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/acpv2-stop-race.log": "bbf98d3657a5fbf364a33e97ca0293510cb6a9a1e408cf2ca6d9b59fcd30f1d7",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/acpv2-stop.log": "40918f065bccf24d4a91848cce818b93f90ecc3f9e7d959515f6dc22125c9fc6",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/service-background-work.log": "b556f7e42f28318c09582090d7c5ff47041b29b7982d7e335f45238d8b617257"
     }
   },
   {
     "id": "cancel-rejected",
     "attempt": 1,
     "revision": "3e59dca7cdd31fa50141f6134e7d07cbaf3c4fd2 + working tree",
-    "observed": "Unknown, ended, withdrawn, foreign-session, unsupported and non-Claude targets send no request; a peer error returns failure without resend; a timeout returns uncertain without resend; capability withdrawal replaces the stored action declaration.",
-    "digest": "39d8d10d271e22401e039530fe8d439de6d8a574b3967e2fe7ccb0f7ba7f0494",
+    "observed": "Unknown, ended, delisted, withdrawn, foreign-session, unsupported and non-Claude targets send no request; a delisted resolver target is rejected before dispatch; a peer error returns failure without resend; a timeout returns uncertain without resend; capability withdrawal replaces the stored action declaration.",
+    "digest": "8712a0599c8b63dd26c73208d69eb027a713dd762fd1f6112fd53be02c305780",
     "verdict": "pass",
     "evidence": [
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/acpv2-stop-race.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/service-stop-capability.log"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/acpv2-stop-race.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/acpv2-stop.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/service-background-work.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/acpv2-stop-race.log": "20f71b15009e97ca3466cf9deef7261eb259dd7f5f90d024f6f536052411505a",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/service-stop-capability.log": "775c72c11fbbacb00cb746ead5f1fde6f60583ea34b275782d9ec0c44265ea77"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/acpv2-stop-race.log": "bbf98d3657a5fbf364a33e97ca0293510cb6a9a1e408cf2ca6d9b59fcd30f1d7",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/acpv2-stop.log": "40918f065bccf24d4a91848cce818b93f90ecc3f9e7d959515f6dc22125c9fc6",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/service-background-work.log": "b556f7e42f28318c09582090d7c5ff47041b29b7982d7e335f45238d8b617257"
     }
   },
   {
     "id": "job-journey",
     "attempt": 1,
     "revision": "3e59dca7cdd31fa50141f6134e7d07cbaf3c4fd2 + working tree",
-    "observed": "Desktop chromium and mobile-chrome Claude shell identity E2E passed on the final build: one named job appeared in a self-started turn, the summary/detail showed description and command, Stop sent one terminal/cancel and kept the job running until exit, failed Stop stayed visible, exit cleared the chip and history kept one ended named row.",
-    "digest": "39d8d10d271e22401e039530fe8d439de6d8a574b3967e2fe7ccb0f7ba7f0494",
+    "observed": "Desktop chromium and mobile-chrome Claude shell identity E2E passed on the final build: one named job appeared in a self-started turn, summary and detail showed description and command, the phone header showed the truncated job title, a correlated successful Stop response showed no error line, failed Stop stayed visible, exit cleared the chip and history kept one ended named row.",
+    "digest": "8712a0599c8b63dd26c73208d69eb027a713dd762fd1f6112fd53be02c305780",
     "verdict": "pass",
     "evidence": [
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/e2e-shell-desktop.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/e2e-shell-mobile.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/claude-shell-identity--desktop-live.png",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/claude-shell-identity--desktop-detail.png",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/mobile-claude-shell-identity--phone-live.png",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/mobile-claude-shell-identity--phone-detail.png"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/e2e-mobile.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/claude-shell-identity--desktop-live.png",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/claude-shell-identity--desktop-detail.png",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/mobile-claude-shell-identity--phone-live.png",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/mobile-claude-shell-identity--phone-detail.png"
     ],
     "review": {
       "desktop/summary": {
-        "capture": "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/claude-shell-identity--desktop-live.png",
+        "capture": "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/claude-shell-identity--desktop-live.png",
         "simplicity": "The summary shows one named shell job with the existing Running work row and no new controls.",
         "visual": "Desktop popover displays Running work (1) with the full description and View all work cleanly above the composer.",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass"
       },
       "desktop/detail": {
-        "capture": "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/claude-shell-identity--desktop-detail.png",
+        "capture": "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/claude-shell-identity--desktop-detail.png",
         "simplicity": "The detail keeps Shell, Running, Stop, command and output on one toolbar with no duplicate job identity.",
         "visual": "Desktop panel shows the full command, live output and a visible Stop button without clipping or overlap.",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass"
       },
       "phone/summary": {
-        "capture": "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/mobile-claude-shell-identity--phone-live.png",
+        "capture": "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/mobile-claude-shell-identity--phone-live.png",
         "simplicity": "The phone summary presents one named job with a touch-sized row and no extra controls.",
         "visual": "Mobile sheet shows Running work (1) with the description, View all work and the close control within the viewport.",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass"
       },
       "phone/detail": {
-        "capture": "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/mobile-claude-shell-identity--phone-detail.png",
-        "simplicity": "Phone detail places the 44px Stop button beside status and keeps command and output readable below.",
-        "visual": "The full-height phone detail shows Back, Background Work, Running, Shell, Stop, Command, Copy command and output without horizontal overflow.",
+        "capture": "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/mobile-claude-shell-identity--phone-detail.png",
+        "simplicity": "Phone detail places the truncated job name in the header beside Back and Close, and keeps the 44px Stop button beside status.",
+        "visual": "The full-height phone detail shows Back, the job title, Running, Shell, Stop, Command, Copy command and output without horizontal overflow.",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass"
       }
     },
     "sha256": {
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/e2e-shell-desktop.log": "ce3c226498d55e844db31bee74182fcf47fdf5a517a036c17129ca9ea0725c0a",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/e2e-shell-mobile.log": "41e9303247128a4a7a6075c65b49d18b76618d666f353ff72e8025482d9f8ec0",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/claude-shell-identity--desktop-live.png": "69ed0a3a095404447d4038adc7e886ab9ac333d1495c2bcd9388748b20920641",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/claude-shell-identity--desktop-detail.png": "b8d7ddcd4ce032e3683a03d285372fdbbf54b564158a51a1336d1329d3d0f0f2",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/mobile-claude-shell-identity--phone-live.png": "b1a00a41cc89cdeacf577e49962cf93ca56615d8eb2989a069deb1fd6910b5fd",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/mobile-claude-shell-identity--phone-detail.png": "621de5cd3b9467aa0354dd4cad5de3cf6c4c53ed1a09bd66aa9ced0d5fe5680e"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/e2e-desktop.log": "dbdeee66dc616628206604a875aacb18135e8e04842652b7f052ee69288b13a8",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/e2e-mobile.log": "4e373d2365d12f87f2c716f04e0bc04ab493f6ac03cc7f4c4655b5d8063f9cfd",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/claude-shell-identity--desktop-live.png": "34b57e88b1b6285bd73322e51e7456fe2b9a9e92fc26424a1b52f6bf38aa5088",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/claude-shell-identity--desktop-detail.png": "0e7b470056c2f82a3f939a5e3984ced90d39ee9ae51457d4924a2da1e95e0b67",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/mobile-claude-shell-identity--phone-live.png": "7f9c78ead6bac706ecd589c3d271f4be104e1f0c44df4d8e3c50c4f6c94f018b",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/mobile-claude-shell-identity--phone-detail.png": "a9621417e38e80e52cf2baa4313abe5105cb489dec42498be6cb9d80e8e11c53"
     }
   },
   {
     "id": "stop-failure-visible",
     "attempt": 1,
     "revision": "3e59dca7cdd31fa50141f6134e7d07cbaf3c4fd2 + working tree",
-    "observed": "Vitest background-work coverage on both desktop and phone details asserts a failed Stop shows existing localized Action failed copy, keeps Stop enabled and clears the error after retry; final shell identity E2E captures the same failed-Stop state on both surfaces.",
-    "digest": "39d8d10d271e22401e039530fe8d439de6d8a574b3967e2fe7ccb0f7ba7f0494",
+    "observed": "Vitest background-work coverage on desktop and phone details asserts rejected Stop shows existing localized Action failed copy and uncertain Stop shows distinct localized uncertainty copy, keeps Stop enabled and clears the error after retry; final shell identity E2E captures the failed-Stop state on both surfaces.",
+    "digest": "8712a0599c8b63dd26c73208d69eb027a713dd762fd1f6112fd53be02c305780",
     "verdict": "pass",
     "evidence": [
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/web-vitest-background-work.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/e2e-shell-desktop.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/e2e-shell-mobile.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/claude-shell-identity--desktop-stop-error.png",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/mobile-claude-shell-identity--phone-stop-error.png"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/web-vitest-background-work.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/e2e-mobile.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/claude-shell-identity--desktop-stop-error.png",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/mobile-claude-shell-identity--phone-stop-error.png"
     ],
     "review": {
       "desktop/stop-error": {
-        "capture": "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/claude-shell-identity--desktop-stop-error.png",
+        "capture": "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/claude-shell-identity--desktop-stop-error.png",
         "simplicity": "A rejected Stop shows one existing error line and leaves Stop usable without a new dialog or retry loop.",
         "visual": "Desktop detail shows the red Action failed line below the output while the Running state and Stop button stay visible.",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass"
       },
       "phone/stop-error": {
-        "capture": "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/mobile-claude-shell-identity--phone-stop-error.png",
+        "capture": "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/mobile-claude-shell-identity--phone-stop-error.png",
         "simplicity": "The phone error sits directly under the detail header with the same existing Stop control still usable.",
-        "visual": "Phone detail displays Action failed in a single readable line above the command and output, with Stop still visible and tappable.",
+        "visual": "Phone detail displays the job title in the header and Action failed in a single readable line above the command and output, with Stop still visible and tappable.",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass"
       }
     },
     "sha256": {
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/web-vitest-background-work.log": "7fc06d984ddc1cadd46ead034d3b0e398d3c276e37a63075612e011678d01fa7",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/e2e-shell-desktop.log": "ce3c226498d55e844db31bee74182fcf47fdf5a517a036c17129ca9ea0725c0a",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/e2e-shell-mobile.log": "41e9303247128a4a7a6075c65b49d18b76618d666f353ff72e8025482d9f8ec0",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/claude-shell-identity--desktop-stop-error.png": "f21da47aa657a634bf587c880827bbf01545cb27a1ab1d0a5bbb2bdf79046497",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/mobile-claude-shell-identity--phone-stop-error.png": "d900cdad30d3e54e1d3272f1c0d6554a7a9480430a4e628bbcba4463cfa8bdf4"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/web-vitest-background-work.log": "319b27cbd78257bb4d49b46fb77086613f80a4880077f265f86023759dea5718",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/e2e-desktop.log": "dbdeee66dc616628206604a875aacb18135e8e04842652b7f052ee69288b13a8",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/e2e-mobile.log": "4e373d2365d12f87f2c716f04e0bc04ab493f6ac03cc7f4c4655b5d8063f9cfd",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/claude-shell-identity--desktop-stop-error.png": "ace68a85f35f77532218820953eb0a9427a4b2dcd501d8858f7f049a751e60fb",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/mobile-claude-shell-identity--phone-stop-error.png": "0db13a820543bf801f3eb552af5638644a8034e5dec77421c0deb5e50c2b7f05"
     }
   }
 ]

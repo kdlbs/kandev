@@ -199,6 +199,60 @@ func TestClaudeShellTitleSurvivesReplay(t *testing.T) {
 	}
 }
 
+// @covers AC-AGENTS-CLAUDE-BACKGROUND-JOBS-001.2
+func TestClaudeShellPlaceholderTitleFallsBackToCommand(t *testing.T) {
+	svc, ctx, taskID, sessionID, _ := newClaudeShellSession(t)
+	native := "native-placeholder"
+	launch := claudeShellEntity(native, "toolu_placeholder")
+	shell := claudeShellExactTerminalID(native, "toolu_placeholder")
+	for _, title := range []string{"Terminal", "go test ./..."} {
+		observation := claudeShellAliasObservation(
+			sessionID, native, shell, launch, "turn-1", title, streams.RunStateRunning,
+		)
+		observation.Command = ""
+		if title != "Terminal" {
+			observation.Command = title
+		}
+		_, _, err := svc.RecordBackgroundWorkloadObservationWithResult(ctx, observation, taskID, sessionID)
+		require.NoError(t, err)
+	}
+	rows, err := svc.ListBackgroundWorkloads(ctx, sessionID)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, "go test ./...", rows[0].Title)
+	require.Equal(t, "go test ./...", rows[0].Command)
+}
+
+// @covers AC-AGENTS-CLAUDE-BACKGROUND-JOBS-001.2
+func TestClaudeShellVerifiedPairRepairReplacesPlaceholderTitle(t *testing.T) {
+	svc, ctx, taskID, sessionID, repo := newClaudeShellSession(t)
+	native := "native-placeholder-pair"
+	launch := claudeShellEntity(native, "toolu_placeholder_pair")
+	shell := claudeShellExactTerminalID(native, "toolu_placeholder_pair")
+	startedAt := time.Now().UTC()
+	seedVerifiedClaudeShellRow(t, repo, &models.BackgroundWorkload{
+		ID: launch, TaskID: taskID, SessionID: sessionID,
+		Kind: string(streams.WorkloadKindShell), Title: "Terminal",
+		State: string(streams.RunStateRunning), OriginTurnID: "turn-1", SourceCallID: launch,
+		SourceProvenance: models.BackgroundWorkProvenanceClaudeVerified,
+		Capabilities:     streams.EncodeWorkloadCapabilities(claudeShellCaps("none", true)),
+		StartedAt:        &startedAt, Revision: 1,
+	})
+	seedVerifiedClaudeShellRow(t, repo, &models.BackgroundWorkload{
+		ID: shell, TaskID: taskID, SessionID: sessionID,
+		Kind: string(streams.WorkloadKindShell), Title: "go test ./...", Command: "go test ./...",
+		State: string(streams.RunStateRunning), OriginTurnID: "", SourceCallID: launch,
+		SourceProvenance: models.BackgroundWorkProvenanceClaudeVerified,
+		Capabilities:     streams.EncodeWorkloadCapabilities(claudeShellCaps("stream", false)),
+		StartedAt:        &startedAt, Revision: 1,
+	})
+	rows, err := svc.ListBackgroundWorkloads(ctx, sessionID)
+	require.NoError(t, err)
+	require.Len(t, rows, 1)
+	require.Equal(t, "go test ./...", rows[0].Title)
+	require.Equal(t, "go test ./...", rows[0].Command)
+}
+
 // @covers AC-AGENTS-CLAUDE-BACKGROUND-JOBS-001.3
 func TestClaudeShellStopCapabilityFollowsNewestDeclaration(t *testing.T) {
 	svc, ctx, taskID, sessionID, repo := newClaudeShellSession(t)

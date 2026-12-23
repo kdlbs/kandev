@@ -239,7 +239,9 @@ and terminal precedence. No migration is needed.
 The ACP v2 projection reads `description` from the bound launch call's merged
 raw input. It becomes the observation title; `Command` keeps the full command.
 A later verified update whose title only repeats the command does not replace
-a stored description. Do not change the transcript's tool-call payload.
+a stored description. The `Terminal` placeholder written before terminal
+evidence arrives is not a description, so the command replaces it and pair
+merges prefer a real title. Do not change the transcript's tool-call payload.
 
 ## Targeted Stop
 
@@ -251,12 +253,14 @@ stored one, so withdrawal reaches the persisted row.
 
 The ACP v2 adapter implements the optional `BackgroundWorkProvider`. It maps
 the persisted launch ID or the `shell:` ID to one tracked terminal in the
-attached native session, rechecks the capability, and sends `terminal/cancel`
-with `sessionId` and `terminalId`. Unknown, ended or uncancellable jobs are
-rejected before dispatch. An empty success response acknowledges the request
-only; the later terminal exit settles the job. A timeout or lost connection is
-uncertain. Never fall back to `session/cancel` or a host process ID. ACP v1
-sessions declare no Stop action.
+attached native session, rechecks current list membership, running state and
+the capability, and sends `terminal/cancel` with `sessionId` and `terminalId`.
+Unknown, delisted, ended or uncancellable jobs are rejected before dispatch.
+An empty success response acknowledges the request only; the later terminal
+exit settles the job. A timeout or lost connection is uncertain. Desktop and
+phone details show uncertain Stop feedback separately from a rejected Stop and
+keep the control usable. Never fall back to `session/cancel` or a host process
+ID. ACP v1 sessions declare no Stop action.
 
 The typed request belongs in the v2 client of `kdlbs/acp-go-sdk`, under the
 [wire boundary](acp-v2-preview.md#go-wire-boundary). See the

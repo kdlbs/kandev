@@ -358,6 +358,7 @@
   "liveOutputUnavailable": "實時輸出不可用",
   "backgroundWorkClose": "關閉後台任務",
   "backgroundWorkDetailsTitle": "後台任務",
+  "backgroundWorkActionUncertain": "停止結果不確定。重試前請檢查任務狀態。",
   "backgroundWorkDetailsDescription": "在後台執行的活動程序和子代理。",
   "backgroundWorkLoadFailed": "無法載入後台工作。",
   "backgroundWorkIsRunning": "後台工作正在執行",

@@ -393,6 +393,7 @@
   "liveOutputUnavailable": "Live output unavailable",
   "backgroundWorkClose": "Close background work",
   "backgroundWorkDetailsTitle": "Background Work",
+  "backgroundWorkActionUncertain": "The Stop result is uncertain. Check the job status before trying again.",
   "backgroundWorkDetailsDescription": "Active processes and subagents running in the background.",
   "backgroundWorkLoadFailed": "Could not load background work.",
   "backgroundWorkIsRunning": "Background work is running",

@@ -234,11 +234,19 @@ func mergeClaudeShellWorkloadModels(
 	if merged.ParentWorkID == nil {
 		merged.ParentWorkID = provider.ParentWorkID
 	}
-	if merged.Title == "" {
-		merged.Title = provider.Title
-	}
 	if merged.Command == "" {
 		merged.Command = provider.Command
+	}
+	if merged.Title == "" || claudeShellPlaceholderTitle(merged.Title) {
+		switch {
+		case provider.Title != "" && !claudeShellPlaceholderTitle(provider.Title):
+			merged.Title = provider.Title
+		case merged.Title == "":
+			merged.Title = provider.Title
+		}
+	}
+	if claudeShellPlaceholderTitle(merged.Title) && merged.Command != "" {
+		merged.Title = merged.Command
 	}
 	if merged.SourceCallID == "" {
 		merged.SourceCallID = provider.SourceCallID

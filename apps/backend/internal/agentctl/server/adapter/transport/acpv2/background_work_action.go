@@ -104,11 +104,21 @@ func (a *Adapter) resolveClaudeShellStopTarget(
 	if terminal.exit.IsSet() {
 		return claudeShellStopTarget{}, nil, "background terminal has already ended"
 	}
+	terminalID := strings.TrimPrefix(matches[0], prefix)
+	record, listed := a.state.backgroundWork[backgroundWorkKey{
+		session: a.session, kind: streams.WorkloadKindShell, id: terminalID,
+	}]
+	if !listed || !record.listed {
+		return claudeShellStopTarget{}, nil, "background terminal is no longer listed"
+	}
+	if !streams.WorkloadActionableState(record.observation.State) {
+		return claudeShellStopTarget{}, nil, "background terminal is not running"
+	}
 	if !terminal.cancelCapable {
 		return claudeShellStopTarget{}, nil, "background terminal does not support cancellation"
 	}
 	return claudeShellStopTarget{
-		session: a.session, terminalID: strings.TrimPrefix(matches[0], prefix),
+		session: a.session, terminalID: terminalID,
 	}, a.client, ""
 }
 

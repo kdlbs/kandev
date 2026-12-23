@@ -30,6 +30,7 @@ const TAB_HISTORY_TEST_ID = "background-work-tab-history";
 const UNKNOWN_TITLE = "Unknown poller";
 const CARD_WORK_1_TEST_ID = "background-workload-card-work-1";
 const DETAIL_COMMAND_TEST_ID = "background-work-detail-command";
+const DETAIL_ERROR_TEST_ID = "background-work-detail-error";
 const STOP_BUTTON_TEST_ID = "stop-workload-button";
 const INTERRUPT_BUTTON_TEST_ID = "interrupt-workload-button";
 const ACTIVE_TAB_STATE = "active";
@@ -162,12 +163,38 @@ describe("BackgroundWorkPanel detail actions", () => {
     const stopButton = screen.getByTestId(STOP_BUTTON_TEST_ID);
     fireEvent.click(stopButton);
     await waitFor(() =>
-      expect(screen.getByTestId("background-work-detail-error").textContent).toBe("Action failed"),
+      expect(screen.getByTestId(DETAIL_ERROR_TEST_ID).textContent).toBe("Action failed"),
     );
     expect(stopButton.hasAttribute("disabled")).toBe(false);
 
     fireEvent.click(stopButton);
-    await waitFor(() => expect(screen.queryByTestId("background-work-detail-error")).toBeNull());
+    await waitFor(() => expect(screen.queryByTestId(DETAIL_ERROR_TEST_ID)).toBeNull());
+    expect(executeActionMock).toHaveBeenCalledTimes(2);
+    executeActionMock.mockResolvedValue({ success: true });
+  });
+
+  it("shows an uncertain stop separately and keeps the control usable", async () => {
+    executeActionMock
+      .mockResolvedValueOnce({
+        success: false,
+        work_id: WORK_ID,
+        action: "stop",
+        uncertain: true,
+      })
+      .mockResolvedValueOnce({ success: true, work_id: WORK_ID, action: "stop" });
+    render(<BackgroundWorkPanel panelId="background-work:work-1" params={{ workId: WORK_ID }} />);
+
+    const stopButton = screen.getByTestId(STOP_BUTTON_TEST_ID);
+    fireEvent.click(stopButton);
+    await waitFor(() =>
+      expect(screen.getByTestId(DETAIL_ERROR_TEST_ID).textContent).toBe(
+        "The Stop result is uncertain. Check the job status before trying again.",
+      ),
+    );
+    expect(stopButton.hasAttribute("disabled")).toBe(false);
+
+    fireEvent.click(stopButton);
+    await waitFor(() => expect(screen.queryByTestId(DETAIL_ERROR_TEST_ID)).toBeNull());
     expect(executeActionMock).toHaveBeenCalledTimes(2);
     executeActionMock.mockResolvedValue({ success: true });
   });

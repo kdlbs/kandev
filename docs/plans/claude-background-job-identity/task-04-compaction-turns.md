@@ -74,7 +74,12 @@ After:  Context compacted /                         [Continue working... ] [Send
     "apps/web/e2e/helpers/claude-notification-recovery.ts",
     "apps/web/e2e/tests/session/acp-v2-notification-recovery.spec.ts",
     "apps/web/e2e/tests/session/mobile-acp-v2-notification-recovery.spec.ts",
-    "apps/backend/internal/orchestrator/watcher/watcher_test.go"
+    "apps/backend/internal/orchestrator/watcher/watcher_test.go",
+    "apps/backend/cmd/mock-agent/acp_preview_compaction.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/compaction_activity_test.go",
+    "apps/backend/cmd/mock-agent/acp_preview_compaction_test.go",
+    "apps/backend/internal/orchestrator/service.go",
+    "apps/backend/internal/orchestrator/turn_outcome_completion_test.go"
   ],
   "scenarios": [
     {
@@ -85,8 +90,8 @@ After:  Context compacted /                         [Continue working... ] [Send
       "risk": "high",
       "cadence": "early",
       "setup": "Attach a v2 wire session with no prompt.",
-      "action": "Send running, compaction in_progress, then completed, failed or cancelled, then idle twice. Repeat with a message in the cycle.",
-      "expected": "One synthetic completion per cycle. Only the compaction-only cycles carry the maintenance marker.",
+      "action": "Send running, compaction in_progress, then completed, failed or cancelled, then idle twice. Repeat with a message, new completed tool, terminal-bound shell tool, root plan, statusless shell update or permission in the cycle.",
+      "expected": "One synthetic completion per cycle. Only the compaction-only cycles carry the maintenance marker and excluded reply disposition; mixed cycles do not.",
       "check": "Go wire test",
       "surfaces": [],
       "owner": "04-compaction-turns"
@@ -135,8 +140,8 @@ After:  Context compacted /                         [Continue working... ] [Send
         "AC-TASKS-SESSION-TURN-SETTLEMENT-002.11"
       ],
       "setup": "Finish a mock v2 turn, then release a compaction-only cycle.",
-      "action": "Queue a message during compaction, let it finish, then reload.",
-      "expected": "The working timer ends, the queued message is answered once, and the composer sends directly afterwards.",
+      "action": "Queue a message during compaction after an explicit start signal, let it finish, then reload.",
+      "expected": "The working timer ends, the queued message is answered once, no empty-reply notice appears live or after reload, and the composer sends directly afterwards.",
       "check": "Managed Playwright, chromium and mobile-chrome, with session state readback",
       "surfaces": [
         "desktop/chat",
@@ -153,10 +158,10 @@ After:  Context compacted /                         [Continue working... ] [Send
 Write `TestWireCompactionOnlyTurnSettles` first and confirm that it times out waiting for `complete`. The highest risk is an idle compaction moving a task, so run the workflow test before the browser work.
 
 ```bash
-(cd apps/backend && go test ./internal/agentctl/server/adapter/transport/acpv2 -run 'TestWire.*(Compaction|Unsolicited|Wake)' -count=1)
-(cd apps/backend && go test ./internal/agent/runtime/lifecycle -run 'NativeAsync|Wakeup' -count=1)
-(cd apps/backend && go test ./internal/orchestrator/... -run 'NativeAsync|MaintenanceOnly|WakeRequest|CancelAgent|ExplicitCancellation' -count=1)
-(cd apps/backend && go test ./cmd/mock-agent -run 'Preview' -count=1)
+(cd apps/backend && go test -trimpath ./internal/agentctl/server/adapter/transport/acpv2 -run 'TestWire.*(Compaction|Unsolicited|Wake)' -count=1)
+(cd apps/backend && go test -trimpath ./internal/agent/runtime/lifecycle -run 'NativeAsync|Wakeup' -count=1)
+(cd apps/backend && go test -trimpath ./internal/orchestrator/... -run 'NativeAsync|MaintenanceOnly|WakeRequest|CancelAgent|ExplicitCancellation' -count=1)
+(cd apps/backend && go test -trimpath ./cmd/mock-agent -run 'Preview' -count=1)
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/session/acp-v2-notification-recovery.spec.ts)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome tests/session/mobile-acp-v2-notification-recovery.spec.ts)
@@ -204,7 +209,7 @@ A lost or wrong marker changes workflow behavior. Clear it on any other qualifyi
 
 ## Results
 
-Implemented maintenance-only compaction turn settlement through adapter marker, lifecycle payload, watcher field and orchestrator no-workflow branch, plus mock compaction cycle and desktop/mobile E2E. Fresh focused Go tests and both Chromium projects passed.
+Separated maintenance classification from the narrower settlement-arming predicate, carried excluded reply disposition plus maintenance marker through synthetic completion, watcher and orchestrator no-workflow settlement, made rollback/cleanup turn completion exclude empty-reply notices, and replaced the mock compaction delay with explicit start/release signals that watch shutdown. Focused Go tests, Vitest, both Chromium projects and refreshed captures passed. Evidence is under `~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/`.
 
 ```json
 [
@@ -212,50 +217,52 @@ Implemented maintenance-only compaction turn settlement through adapter marker, 
     "id": "compaction-settles",
     "attempt": 1,
     "revision": "3e59dca7cdd31fa50141f6134e7d07cbaf3c4fd2 + working tree",
-    "observed": "ACP v2 arms activity from live root compaction updates and emits one synthetic maintenance-only completion at idle for completed, failed and cancelled compaction, clears it on duplicate idle, and keeps a normal completion with message or permission activity.",
-    "digest": "ed12d2a1d6e88a7df718e7e70a26d62a80ffe5c69568048cf6edb11f5dfc95d5",
+    "observed": "ACP v2 arms activity from live root compaction updates and emits one synthetic maintenance-only completion at idle for completed, failed and cancelled compaction, clears it on duplicate idle, and keeps a normal completion with message, permission, new completed tool, terminal-bound shell tool, root plan or statusless projected shell activity. Statusless non-shell activity and stale terminal updates do not arm, compaction updates stay maintenance, and synthetic notification completions carry an excluded reply disposition.",
+    "digest": "3a144daea63c832f0aca29a414423e1e5fe8259e3a57b4ca56fd7b5c5d5e369b",
     "verdict": "pass",
     "evidence": [
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/acpv2-compaction.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/lifecycle-maintenance.log"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/acpv2-compaction.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/lifecycle-maintenance.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/mock-agent-preview.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/acpv2-compaction.log": "569f1edbb2f433b8f32906026c66bdce8d698a539a5495142ff161a1d14f4cf7",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/lifecycle-maintenance.log": "7a52a983bdceeddb1a5c2feaf854958279a727edf366bb1fabc4698ba74d1e2e"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/acpv2-compaction.log": "99e64c9d55ca5c71eb631031781d7ec4fdd5140961fcb0b44c163859b36d0239",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/lifecycle-maintenance.log": "31bc53e5e905226ea67b66d7f3c3662b334d375f2de46c21c928e706fcbe3ac6",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/mock-agent-preview.log": "91083b402257dbd106b78a6a37bbbef4b4f163d570ca81db0e4c0e0b26a85662"
     }
   },
   {
     "id": "compaction-fences",
     "attempt": 1,
     "revision": "3e59dca7cdd31fa50141f6134e7d07cbaf3c4fd2 + working tree",
-    "observed": "Replayed and child compactions and terminal updates for a known compaction do not arm or settle a turn; a prompt sent during compaction keeps its own numbered completion.",
-    "digest": "ed12d2a1d6e88a7df718e7e70a26d62a80ffe5c69568048cf6edb11f5dfc95d5",
+    "observed": "Replayed and child compactions and terminal updates for a known compaction do not arm or settle a turn; stale terminal tool updates do not arm another cycle; a prompt sent during compaction keeps its own numbered completion.",
+    "digest": "3a144daea63c832f0aca29a414423e1e5fe8259e3a57b4ca56fd7b5c5d5e369b",
     "verdict": "pass",
     "evidence": [
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/acpv2-compaction.log"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/acpv2-compaction.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/acpv2-full.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/acpv2-compaction.log": "569f1edbb2f433b8f32906026c66bdce8d698a539a5495142ff161a1d14f4cf7"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/acpv2-compaction.log": "99e64c9d55ca5c71eb631031781d7ec4fdd5140961fcb0b44c163859b36d0239",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/acpv2-full.log": "4aa6de9e74da1a5cd7d17c8c9d030edc8e7ec355b7aec6cbd92341c0b37c7578"
     }
   },
   {
     "id": "workflow-stays",
     "attempt": 1,
     "revision": "3e59dca7cdd31fa50141f6134e7d07cbaf3c4fd2 + working tree",
-    "observed": "Lifecycle carries the maintenance marker only on live synthetic async idle completions; orchestrator marked completions close the turn, keep the workflow step, make the session ready and drain a queued auto-run message once, while unmarked completions still advance the workflow and watcher preserves the marker.",
-    "digest": "ed12d2a1d6e88a7df718e7e70a26d62a80ffe5c69568048cf6edb11f5dfc95d5",
+    "observed": "Lifecycle carries the maintenance marker and excluded reply disposition only on live synthetic async idle completions; orchestrator marked completions close the turn, keep the workflow step, make the session ready and drain a queued auto-run message once, while unmarked completions still advance the workflow. Watcher preserves the marker and rollback/cleanup completion uses the excluded disposition so no empty-reply notice appears.",
+    "digest": "3a144daea63c832f0aca29a414423e1e5fe8259e3a57b4ca56fd7b5c5d5e369b",
     "verdict": "pass",
     "evidence": [
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/orchestrator-maintenance.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/orchestrator-settlement.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/lifecycle-maintenance.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/watcher-maintenance.log"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/orchestrator-maintenance.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/lifecycle-maintenance.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/watcher-maintenance.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/orchestrator-maintenance.log": "caae30328e0e908cbec9c1fd92f38c2e7a8704804b6fae75eaf3161e89ec2280",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/orchestrator-settlement.log": "917a26b7d03da0db9706fcab83e7f5dfd7ae5c4788a689fe8d08d03b92280f9b",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/lifecycle-maintenance.log": "7a52a983bdceeddb1a5c2feaf854958279a727edf366bb1fabc4698ba74d1e2e",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/watcher-maintenance.log": "70a4738384f5fc675b4b92b2f492a2b03a8bd2beaa7472d3d867dba54d757364"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/orchestrator-maintenance.log": "0abc4426a23d39ac269b00d7a23955361b25511f75ae280fc553f217b642059b",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/lifecycle-maintenance.log": "31bc53e5e905226ea67b66d7f3c3662b334d375f2de46c21c928e706fcbe3ac6",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/watcher-maintenance.log": "8025776b4702ce5c6b9f40281b2bdc34c21452ebc5c2deb6098a8bea9a4624c6"
     }
   },
   {
@@ -263,51 +270,51 @@ Implemented maintenance-only compaction turn settlement through adapter marker, 
     "attempt": 1,
     "revision": "3e59dca7cdd31fa50141f6134e7d07cbaf3c4fd2 + working tree",
     "observed": "CancelAgent on a RUNNING session with an open turn and idle agent closes the turn, moves the session to WAITING_FOR_INPUT and delivers the next message once.",
-    "digest": "ed12d2a1d6e88a7df718e7e70a26d62a80ffe5c69568048cf6edb11f5dfc95d5",
+    "digest": "3a144daea63c832f0aca29a414423e1e5fe8259e3a57b4ca56fd7b5c5d5e369b",
     "verdict": "pass",
     "evidence": [
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/orchestrator-maintenance.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/orchestrator-settlement.log"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/orchestrator-maintenance.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/orchestrator-maintenance.log": "caae30328e0e908cbec9c1fd92f38c2e7a8704804b6fae75eaf3161e89ec2280",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/orchestrator-settlement.log": "917a26b7d03da0db9706fcab83e7f5dfd7ae5c4788a689fe8d08d03b92280f9b"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/orchestrator-maintenance.log": "0abc4426a23d39ac269b00d7a23955361b25511f75ae280fc553f217b642059b"
     }
   },
   {
     "id": "idle-compaction-journey",
     "attempt": 1,
     "revision": "3e59dca7cdd31fa50141f6134e7d07cbaf3c4fd2 + working tree",
-    "observed": "Desktop chromium and mobile-chrome ACP v2 notification recovery suites passed: idle compaction settled with Context compacted, a queued message was answered once, the composer sent directly after reload and the workflow did not stall.",
-    "digest": "ed12d2a1d6e88a7df718e7e70a26d62a80ffe5c69568048cf6edb11f5dfc95d5",
+    "observed": "Desktop chromium and mobile-chrome ACP v2 notification recovery suites passed on the final build with an explicit mock compaction start gate and observable started marker: idle compaction settled, the queued message was answered once, no empty-reply notice appeared live or after reload, the composer sent directly after reload and the workflow did not stall. Desktop and mobile empty-turn specs still showed the genuine empty-prompt notice.",
+    "digest": "3a144daea63c832f0aca29a414423e1e5fe8259e3a57b4ca56fd7b5c5d5e369b",
     "verdict": "pass",
     "evidence": [
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/e2e-notification-desktop.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/e2e-notification-mobile.log",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/acp-v2-notification-recovery--desktop-compaction.png",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/mobile-acp-v2-notification-recovery--phone-compaction.png"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/e2e-desktop.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/e2e-mobile.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/mock-agent-preview.log",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/acp-v2-notification-recovery--desktop-compaction.png",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/mobile-acp-v2-notification-recovery--phone-compaction.png"
     ],
     "review": {
       "desktop/chat": {
-        "capture": "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/acp-v2-notification-recovery--desktop-compaction.png",
-        "simplicity": "The idle compaction settles without extra controls; the queued message is visible and answered once before the composer returns to direct input.",
-        "visual": "Desktop chat shows Context compacted, the queued /e2e:simple-message bubble, one mock response and the idle Continue working composer cleanly.",
+        "capture": "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/acp-v2-notification-recovery--desktop-compaction.png",
+        "simplicity": "The idle compaction settles without extra controls; no empty-reply notice appears and the queued message is answered once before the composer returns to direct input.",
+        "visual": "Desktop chat shows Context compacted, the queued /e2e:simple-message bubble, Thinking, one mock response and the idle Continue working composer cleanly.",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass"
       },
       "phone/chat": {
-        "capture": "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/mobile-acp-v2-notification-recovery--phone-compaction.png",
-        "simplicity": "Phone chat uses the existing composer and message layout after compaction with no added controls.",
-        "visual": "Mobile chat shows Context compacted, the queued message, one response and an editable Continue working composer inside the viewport.",
+        "capture": "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/mobile-acp-v2-notification-recovery--phone-compaction.png",
+        "simplicity": "Phone chat uses the existing composer and message layout after compaction with no added controls and no empty-reply notice.",
+        "visual": "Mobile chat shows Context compacted, the queued message, Thinking, one response and an editable Continue working composer inside the viewport.",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass"
       }
     },
     "sha256": {
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/e2e-notification-desktop.log": "f0851d4920908086a55253f9d244964935e31e16c401f3412c4a81716fc9b4a5",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/e2e-notification-mobile.log": "3d684a19e41dc2a4929248e4f843034fbd06a464ffaf8db3fc3dc3dd0cbf569b",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/acp-v2-notification-recovery--desktop-compaction.png": "25c6b8d4f65f62d9f9b5b7176853602771721d4c7fcc60a5158ee67eab4db68c",
-      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/captures/mobile-acp-v2-notification-recovery--phone-compaction.png": "83a4b5ff1a6af1bacc2aacd42d3dc2b7a13f8e5a936f982eb60bf1cef1358aad"
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/e2e-desktop.log": "dbdeee66dc616628206604a875aacb18135e8e04842652b7f052ee69288b13a8",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/e2e-mobile.log": "4e373d2365d12f87f2c716f04e0bc04ab493f6ac03cc7f4c4655b5d8063f9cfd",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/mock-agent-preview.log": "91083b402257dbd106b78a6a37bbbef4b4f163d570ca81db0e4c0e0b26a85662",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/acp-v2-notification-recovery--desktop-compaction.png": "57d5cb74e5b472c1b74fcb9e6aa78876a1e7e1033e149be8216c8079ef22a854",
+      "~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/captures/mobile-acp-v2-notification-recovery--phone-compaction.png": "9e9ef8c29fec2853a0ec139c8b3bc0d86818590ed24088647ba72c2b1c0de55d"
     }
   }
 ]

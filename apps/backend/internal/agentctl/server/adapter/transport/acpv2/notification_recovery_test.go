@@ -26,6 +26,7 @@ func requireSyntheticNotificationComplete(t *testing.T, fixture *wireFixture) st
 	require.Equal(t, true, event.Data[streams.AgentEventDataSynthetic])
 	require.Equal(t, streams.SyntheticReasonAsyncTurnIdle, event.Data[streams.AgentEventDataSyntheticReason])
 	require.Equal(t, "end_turn", event.Data["stop_reason"])
+	require.Equal(t, streams.ReplyDispositionExcluded, event.ReplyDisposition)
 	return event
 }
 

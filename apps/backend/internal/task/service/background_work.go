@@ -234,14 +234,19 @@ func claudeShellMergesCapabilities(
 		isVerifiedClaudeShellObservation(obs)
 }
 
+func claudeShellPlaceholderTitle(title string) bool {
+	return strings.TrimSpace(title) == "Terminal"
+}
+
 // preserveClaudeShellDescription keeps a stored Claude description when a
 // launch replay or terminal update only repeats the command as its title.
 func preserveClaudeShellDescription(
 	work, existing *models.BackgroundWorkload,
 	obs streams.WorkloadRunObservation,
 ) {
-	if existing == nil || existing.Title == "" || existing.Title == existing.Command ||
-		!isVerifiedClaudeShellObservation(obs) {
+	if existing == nil || existing.Title == "" ||
+		claudeShellPlaceholderTitle(existing.Title) ||
+		existing.Title == existing.Command || !isVerifiedClaudeShellObservation(obs) {
 		return
 	}
 	if work.Title == "" || work.Title == existing.Command || work.Title == work.Command {

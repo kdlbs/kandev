@@ -9,6 +9,7 @@ import { pollUntil } from "./poll-until";
 import { firstSessionId, waitForSessionState } from "./session";
 import { readMockACPTrace } from "./transient-turn-runtime-continuity";
 import type { PrAssetCapture } from "./pr-asset-capture";
+import { watchWs, type WsWatcher } from "./causal-waits";
 import { SessionPage } from "../pages/session-page";
 
 type ShellFixture = {
@@ -231,6 +232,7 @@ type ShellJourney = ClaudeShellIdentityFlowOptions & {
   session: SessionPage;
   fixture: ShellFixture;
   surface: string;
+  ws: WsWatcher;
 };
 
 const SHELL_DESCRIPTION = "Run detached identity check";
@@ -264,6 +266,7 @@ async function expectShellDetailOpen(journey: ShellJourney, running: ShellWorklo
   await expect(detail).toBeVisible();
   await expect(detail.getByTestId("stop-workload-button")).toBeVisible();
   if (surface === "phone") {
+    await expect(detail.getByTestId("background-work-drawer-title")).toHaveText(SHELL_DESCRIPTION);
     await expect(detail.getByTestId("background-work-detail-command")).toHaveText(SHELL_COMMAND);
   } else {
     await expect(detail.getByTestId("background-work-detail-command-preview")).toHaveText(
@@ -320,10 +323,18 @@ async function expectTargetedStop(
   running: ShellWorkload,
   detail: Awaited<ReturnType<typeof expectShellDetailOpen>>,
 ): Promise<void> {
-  const { apiClient, fixture, surface, prCapture } = journey;
+  const { apiClient, fixture, surface, prCapture, ws } = journey;
   const stopButton = detail.getByTestId("stop-workload-button");
+  const stopResponse = ws.waitForResponse("session.background_work.action", {
+    requestWhere: (payload) => {
+      const request = payload as { action?: unknown; work_id?: unknown };
+      return request.action === "stop" && request.work_id === running.work_id;
+    },
+  });
   if (surface === "phone") await stopButton.tap();
   else await stopButton.click();
+  await stopResponse;
+  await expect(detail.getByTestId("background-work-detail-error")).toHaveCount(0);
   const cancellations = await pollUntil(
     () =>
       readMockACPTrace(fixture.tracePath).filter((record) => record.event === "terminal_cancel"),
@@ -485,6 +496,7 @@ export async function expectClaudeShellIdentityFlow({
   const surface = (testPage.viewportSize()?.width ?? 0) < 768 ? "phone" : "desktop";
   const fixture = await createClaudeShellIdentityFixture(backend, apiClient, seedData, signalFile);
   try {
+    const ws = watchWs(testPage);
     const session = new SessionPage(testPage);
     await testPage.goto(`/t/${fixture.taskId}`);
     await session.waitForLoad();
@@ -499,6 +511,7 @@ export async function expectClaudeShellIdentityFlow({
       session,
       fixture,
       surface,
+      ws,
     };
     const running = await expectRunningShellJob(journey);
     await expectTerminalShellJob(journey, running);

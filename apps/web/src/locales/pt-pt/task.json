@@ -358,6 +358,7 @@
   "liveOutputUnavailable": "Saída em tempo real indisponível",
   "backgroundWorkClose": "Fechar trabalho em segundo plano",
   "backgroundWorkDetailsTitle": "Trabalho em segundo plano",
+  "backgroundWorkActionUncertain": "O resultado da paragem é incerto. Verifique o estado da tarefa antes de tentar novamente.",
   "backgroundWorkDetailsDescription": "Processos ativos e subagentes em execução em segundo plano.",
   "backgroundWorkLoadFailed": "Não foi possível carregar o trabalho em segundo plano.",
   "backgroundWorkIsRunning": "Há trabalho em segundo plano em execução",

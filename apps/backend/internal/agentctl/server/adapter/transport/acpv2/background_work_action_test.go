@@ -238,6 +238,22 @@ func TestWireBackgroundShellStop(t *testing.T) {
 			})
 		})
 
+		t.Run("delisted job", func(t *testing.T) {
+			fixture := backgroundFixture(t)
+			addCancellableBackgroundTerminal(fixture, "term-a", "launch-a", true)
+			fixture.update(fixtureSession, backgroundState(backgroundEntries("term-a"), true))
+			backgroundObservationsByWorkID(t, fixture, "delisted-setup-marker")
+			fixture.update(fixtureSession, backgroundState(backgroundEntries(), true))
+			delisted := backgroundObservationsByWorkID(t, fixture, "delisted-state-marker")
+			capability := delisted[entityID(fixtureSession, "shell:term-a")].
+				Capabilities.Actions[streams.WorkloadActionStop]
+			require.False(t, capability.Available)
+			require.Equal(t, string(streams.ActionReasonNotRunning), capability.Reason)
+			expectBackgroundActionRejectedNoWire(t, fixture, streams.BackgroundWorkActionRequest{
+				WorkID: entityID(fixtureSession, "launch-a"), Action: streams.WorkloadActionStop,
+			})
+		})
+
 		t.Run("withdrawn capability", func(t *testing.T) {
 			fixture := backgroundFixture(t)
 			addCancellableBackgroundTerminal(fixture, "term-a", "launch-a", true)

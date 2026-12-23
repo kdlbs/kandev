@@ -115,9 +115,14 @@ func (a *Adapter) projectUpdate(
 	if a.suppressesScheduledUnsolicitedUpdate(notification) {
 		return
 	}
-	if notification.SessionID == a.session &&
-		a.projectRootUpdate(notification.Update.Value, batch, allowSynthetic, requireFreshCycle) {
-		return
+	if notification.SessionID == a.session {
+		before := len(batch.events)
+		if a.projectRootUpdate(notification.Update.Value, batch, allowSynthetic, requireFreshCycle) {
+			a.noteUnsolicitedForegroundActivity(
+				notification, batch, before, len(batch.events) > before, allowSynthetic,
+			)
+			return
+		}
 	}
 	before := len(batch.events)
 	projected := a.projectEntity(&a.state, a.session, notification, batch)
@@ -169,14 +174,58 @@ func (a *Adapter) noteUnsolicitedForegroundActivity(
 		a.state.unsolicitedActivity = true
 		return
 	}
-	if !a.isUnsolicitedForegroundUpdate(notification) {
-		return
+	if a.isUnsolicitedForegroundUpdate(notification) &&
+		!unsolicitedBackgroundWork(&primary) {
+		a.state.unsolicitedActivity = true
 	}
-	if primary.NormalizedPayload != nil && primary.NormalizedPayload.BackgroundWork() != nil {
-		return
+	if a.unsolicitedUpdateIsOtherWork(notification, &primary) {
+		a.state.unsolicitedOtherActivity = true
 	}
-	a.state.unsolicitedActivity = true
-	a.state.unsolicitedOtherActivity = true
+}
+
+func unsolicitedBackgroundWork(event *streams.AgentEvent) bool {
+	return event != nil && event.NormalizedPayload != nil &&
+		event.NormalizedPayload.BackgroundWork() != nil
+}
+
+// unsolicitedUpdateIsOtherWork classifies foreground content that makes an
+// armed notification cycle more than provider maintenance. It is deliberately
+// broader than isUnsolicitedForegroundUpdate, which decides whether an update
+// may arm settlement by itself.
+func (a *Adapter) unsolicitedUpdateIsOtherWork(
+	notification wire.UpdateSessionNotification, event *streams.AgentEvent,
+) bool {
+	if event == nil || unsolicitedBackgroundWork(event) {
+		return false
+	}
+	if event.NormalizedPayload != nil && event.NormalizedPayload.ContextCompaction() != nil {
+		return false
+	}
+	switch notification.Update.Value.(type) {
+	case *wire.MessageChunk, *wire.MessageUpdate:
+		return true
+	case *wire.PlanUpdate:
+		return event.Type == streams.EventTypePlan || event.Type == streams.EventTypeAgentPlan
+	case *wire.ToolCallUpdate, *wire.ToolCallContentChunk:
+		return unsolicitedToolEventIsOtherWork(event)
+	default:
+		return false
+	}
+}
+
+func unsolicitedToolEventIsOtherWork(event *streams.AgentEvent) bool {
+	if event.ToolStatusMissing {
+		return false
+	}
+	switch event.Type {
+	case streams.EventTypeToolCall:
+		return true
+	case streams.EventTypeToolUpdate:
+		status := toolStatus(event.ToolStatus)
+		return status == toolStatusRunning || status == "started"
+	default:
+		return false
+	}
 }
 
 // compactionUpdateArmsUnsolicitedActivity accepts a live root compaction's
@@ -275,9 +324,10 @@ func (a *Adapter) settleUnsolicitedNotification(
 		data[streams.AgentEventDataMaintenanceOnly] = true
 	}
 	event := streams.AgentEvent{
-		Type:      streams.EventTypeComplete,
-		SessionID: string(a.session),
-		Data:      data,
+		Type:             streams.EventTypeComplete,
+		SessionID:        string(a.session),
+		Data:             data,
+		ReplyDisposition: streams.ReplyDispositionExcluded,
 	}
 	if reason == wire.StopReasonError {
 		event.Type = streams.EventTypeError

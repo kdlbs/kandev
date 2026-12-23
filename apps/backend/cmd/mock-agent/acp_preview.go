@@ -693,63 +693,6 @@ func (p *previewFixture) releaseShellIdentity(
 	}
 }
 
-func (p *previewFixture) promptIdleCompaction(ctx context.Context) (wire.PromptResponse, *acp.RequestError) {
-	entry := previewHistoryEntry{ID: uuid.NewString(), Text: "Idle compaction fixture ready."}
-	p.history = append(p.history, entry)
-	if err := p.saveHistory(); err != nil {
-		return wire.PromptResponse{}, err
-	}
-	if err := p.state(ctx, wire.StateRunning, ""); err != nil {
-		return wire.PromptResponse{}, err
-	}
-	if err := p.answer(ctx, entry); err != nil {
-		return wire.PromptResponse{}, err
-	}
-	if err := p.state(ctx, wire.StateIdle, wire.StopReasonEndTurn); err != nil {
-		return wire.PromptResponse{}, err
-	}
-	session := p.session
-	releasePath := strings.TrimSpace(os.Getenv("E2E_MOCK_AGENT_CLAUDE_NOTIFICATION_RELEASE_FILE"))
-	go p.runIdleCompactionCycle(session, releasePath)
-	return wire.PromptResponse{MessageID: wire.MessageID(entry.ID + "-prompt")}, nil
-}
-
-func (p *previewFixture) runIdleCompactionCycle(session wire.SessionID, releasePath string) {
-	time.Sleep(150 * time.Millisecond)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	if p.sendUpdate(ctx, session, wire.StateUpdate{State: wire.StateRunning}) != nil {
-		return
-	}
-	compactionID := wire.CompactionID("idle-compaction")
-	if p.sendUpdate(ctx, session, wire.CompactionUpdate{
-		CompactionID: compactionID, Status: acp.OptionalValue("in_progress"),
-	}) != nil {
-		return
-	}
-	deadline := time.Now().Add(2 * time.Minute)
-	for {
-		if releasePath != "" {
-			if raw, err := os.ReadFile(releasePath); err == nil &&
-				strings.TrimSpace(string(raw)) == "release-compaction" {
-				break
-			}
-		}
-		if time.Now().After(deadline) {
-			return
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	if p.sendUpdate(ctx, session, wire.CompactionUpdate{
-		CompactionID: compactionID, Status: acp.OptionalValue("completed"),
-	}) != nil {
-		return
-	}
-	_ = p.sendUpdate(ctx, session, wire.StateUpdate{
-		State: wire.StateIdle, StopReason: acp.OptionalValue(wire.StopReasonEndTurn),
-	})
-}
-
 func (p *previewFixture) sendUpdate(ctx context.Context, session wire.SessionID, update wire.SessionUpdateValue) *acp.RequestError {
 	p.ioMu.Lock()
 	defer p.ioMu.Unlock()

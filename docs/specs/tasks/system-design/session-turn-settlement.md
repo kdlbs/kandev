@@ -155,9 +155,17 @@ projects a `tool_call` or reports an in-progress status. A terminal update for a
 known compaction does not arm it. Replayed and child compactions never arm it.
 Explicit idle then settles through `settleUnsolicitedNotification`.
 
-The adapter tracks whether the cycle had any other qualifying activity,
-including a dispatched permission or form. If not, it adds a `maintenance_only`
-marker to the synthetic completion data. The lifecycle ready payload carries the
+The adapter tracks whether the cycle had any other foreground work separately
+from the narrower predicate that arms settlement. New tool calls (including a
+tool first reported completed), projected active or status-less shell updates,
+root plan content, messages and dispatched permissions or forms count as other
+work; stale terminal updates, compaction updates and background-work updates do
+not. If none occurred, it adds a `maintenance_only` marker to the synthetic
+completion data. The synthetic completion carries an excluded reply disposition,
+so maintenance-only settlement persists `reply_outcome=none` and shows no
+empty-turn notice live or after reload. A provisional dispatch turn closed by
+rollback or cleanup also records `reply_outcome=none`, so an undelivered retry
+cannot render an empty-reply notice. The lifecycle ready payload carries the
 marker. `handleAgentReady` closes the turn, drains the queue and makes the
 session ready through the existing completion follow-up branch, which skips
 `on_turn_complete`. Mixed cycles and a missing marker keep current behavior.

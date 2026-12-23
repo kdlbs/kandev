@@ -13,7 +13,9 @@ import { cn } from "@/lib/utils";
 import { BackgroundWorkOverview } from "./background-work-overview";
 import { RunningWorkSummary } from "./background-work-summary";
 import { WorkloadCommandCopy } from "./workload-command-copy";
+import { runWorkloadAction } from "./workload-action";
 import {
+  workloadDisplayLabel,
   workloadExitStatusKey,
   workloadKindLabelKey,
   workloadOutputUnavailableKey,
@@ -250,31 +252,6 @@ function MobileWorkloadActions({
 
 type MobileWorkloadAction = "stop" | "interrupt";
 
-async function runMobileWorkloadAction(
-  onAction:
-    | ((req: { action: MobileWorkloadAction; work_id?: string }) => Promise<unknown>)
-    | undefined,
-  workId: string,
-  action: MobileWorkloadAction,
-  fallback: string,
-): Promise<string | null> {
-  if (!onAction) return null;
-  try {
-    const res = await onAction({ work_id: workId, action });
-    if (
-      res &&
-      typeof res === "object" &&
-      "success" in res &&
-      !(res as { success: boolean }).success
-    ) {
-      return (res as { error?: string }).error || fallback;
-    }
-    return null;
-  } catch (err) {
-    return err instanceof Error ? err.message : fallback;
-  }
-}
-
 function MobileWorkloadDetailHeader({
   workload,
   actionsEnabled,
@@ -292,6 +269,8 @@ function MobileWorkloadDetailHeader({
 }) {
   const { t } = useTranslation();
   const exitKey = workloadExitStatusKey(workload);
+  const label = workloadDisplayLabel(workload.title, workload.kind);
+  const title = label.kind === "text" ? label.text : t(label.key, label.values ?? {});
   return (
     <div className="shrink-0 border-b border-border px-3 py-2">
       <div className="flex min-w-0 items-center gap-2">
@@ -305,10 +284,12 @@ function MobileWorkloadDetailHeader({
         >
           {t("task:back")}
         </Button>
-        <span className="min-w-0 flex-1 truncate text-xs font-semibold">
-          {isActiveWorkload(workload)
-            ? t("task:backgroundWorkDetailsTitle")
-            : t("task:backgroundWorkHistoryTitle")}
+        <span
+          title={title}
+          data-testid="background-work-drawer-title"
+          className="min-w-0 flex-1 truncate text-xs font-semibold"
+        >
+          {title}
         </span>
         <Button
           type="button"
@@ -362,13 +343,16 @@ function MobileWorkloadDetail({
   const [actionError, setActionError] = useState<string | null>(null);
   const runAction = async (action: MobileWorkloadAction) => {
     setActionError(null);
-    const error = await runMobileWorkloadAction(
+    const failure = await runWorkloadAction(
       onAction,
-      workload.work_id,
-      action,
+      { work_id: workload.work_id, action },
       t("task:actionFailed"),
     );
-    if (error) setActionError(t("task:actionFailed"));
+    if (failure) {
+      setActionError(
+        failure.uncertain ? t("task:backgroundWorkActionUncertain") : t("task:actionFailed"),
+      );
+    }
   };
   return (
     <div

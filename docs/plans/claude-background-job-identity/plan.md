@@ -190,23 +190,25 @@ current working tree. The SDK fork change is merged on
 `v0.13.6-0.20261223003450-6e5770a2bfe2`.
 
 - Focused Go service tests passed for exact-origin merge, verified-pair repair,
-  title replay preservation, capability withdrawal, fences and the full
-  `ClaudeShell|BackgroundWork` set (`service-*.log`).
-- Focused ACP v2 wire and race tests passed for launch descriptions, targeted
-  Stop, cancellation rejection/timeout and compaction-only turns
-  (`acpv2-description.log`, `acpv2-stop-race.log`, `acpv2-compaction.log`);
-  adapter background/terminal tests, lifecycle, watcher, orchestrator
-  maintenance/settlement and mock-agent preview tests also passed.
-- Web background-work Vitest passed 5 files / 62 tests; web typecheck and
-  changed-file oxlint `--deny-warnings` passed; changed Go lint passed with no
-  issues.
+  title replay preservation, placeholder fallback, capability withdrawal,
+  delisted-target rejection, fences and the full `ClaudeShell|BackgroundWork`
+  set (`service-*.log`).
+- Focused ACP v2 wire, race and package tests passed for launch descriptions,
+  targeted Stop including delisted rejection, compaction classification and
+  reply disposition (`acpv2-description.log`, `acpv2-stop-race.log`,
+  `acpv2-stop.log`, `acpv2-compaction.log`, `acpv2-full.log`); lifecycle,
+  watcher, orchestrator maintenance/settlement/rollback and mock-agent preview
+  tests passed.
+- Web background-work Vitest passed 5 files / 63 tests; web typecheck,
+  changed-file oxlint `--deny-warnings`, i18n checks and changed Go lint passed.
 - Desktop chromium and mobile-chrome Playwright passed the Claude shell
-  identity and ACP v2 notification recovery specs (including self-started
-  launch, Stop, failed Stop and idle compaction journeys), with reviewed
-  captures for both surfaces. All logs and captures are retained in
-  `~/.cache/kdev-control/runs/claude-background-job-identity-20261223/`.
-- Specification catalogs, spec lint, package validation and `git diff --check`
-  passed.
+  identity, ACP v2 notification recovery and empty-turn specs on the final
+  build, including explicit compaction start gating, phone header title,
+  successful/failed Stop, no empty-reply notice live or after reload, and the
+  genuine empty-prompt notice. Reviewed desktop/phone captures are retained in
+  `~/.cache/kdev-control/runs/claude-background-job-identity-20261223/review-fix/`.
+- Specification catalogs, spec lint, package validation, handoff and
+  `git diff --check` passed.
 
 ## Risks
 
