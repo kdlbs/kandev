@@ -128,6 +128,10 @@ const (
 	// contain multiple model responses.
 	EventTypeUsageObservation = "usage_observation"
 
+	// EventTypePromptUsage carries usage observed at a prompt terminal boundary,
+	// including provider-reported cost from an incomplete prompt.
+	EventTypePromptUsage = "prompt_usage"
+
 	// EventTypeContextCompactionObservation carries provider-attributed native
 	// compaction evidence. The authoritative count is committed only by durable
 	// canonical projection.

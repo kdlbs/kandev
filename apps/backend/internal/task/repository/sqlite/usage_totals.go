@@ -97,6 +97,10 @@ func (r *Repository) scanUsageTotals(ctx context.Context, scopeColumn, scopeValu
 
 	totals.UnpricedEventCount = unpricedEventCount.Int64
 	totals.OutputTokensComplete = outputIncompleteEventCount.Int64 == 0
+	totals.CoverageComplete, err = r.usageCoverageComplete(ctx, scopeColumn, scopeValue)
+	if err != nil {
+		return nil, err
+	}
 
 	firstEventAt, err := parseUsageTotalsTimestamp(rawFirstEventAt)
 	if err != nil {
@@ -129,6 +133,62 @@ func (r *Repository) scanUsageTotals(ctx context.Context, scopeColumn, scopeValu
 		totals.FirstEventAt, totals.LastEventAt = nil, nil
 	}
 	return &totals, nil
+}
+
+// usageCoverageComplete marks a scope incomplete only when it has usage
+// evidence and that evidence leaves an ended turn or an explicit accounting
+// gap unrecorded.
+func (r *Repository) usageCoverageComplete(ctx context.Context, scopeColumn, scopeValue string) (bool, error) {
+	turnScopeColumn := "task_id"
+	taskScopeValue := scopeValue
+	if scopeColumn == "session_id" {
+		turnScopeColumn = "task_session_id"
+		if err := r.ro.QueryRowxContext(ctx, r.ro.Rebind(`SELECT task_id FROM task_sessions WHERE id = ?`), scopeValue).Scan(&taskScopeValue); err != nil {
+			if err == sql.ErrNoRows {
+				return true, nil
+			}
+			return false, fmt.Errorf("find usage session task for %q: %w", scopeValue, err)
+		}
+	}
+	query := fmt.Sprintf(`
+		SELECT CASE
+			WHEN NOT EXISTS (
+				SELECT 1 FROM task_usage_events WHERE task_id = ? AND %s = ?
+				UNION ALL
+				SELECT 1 FROM task_usage_receipts WHERE task_id = ? AND %s = ?
+			) THEN 1
+			WHEN EXISTS (
+				SELECT 1
+				  FROM task_session_turns turn_row
+				 WHERE turn_row.task_id = ? AND turn_row.%s = ?
+				   AND turn_row.completed_at IS NOT NULL
+				   AND NOT EXISTS (
+					   SELECT 1 FROM task_usage_events usage_row
+					    WHERE usage_row.task_id = turn_row.task_id AND usage_row.turn_id = turn_row.id
+				   )
+				   AND NOT EXISTS (
+					   SELECT 1 FROM task_usage_receipts receipt
+					    WHERE receipt.task_id = turn_row.task_id AND receipt.turn_id = turn_row.id
+					      AND receipt.status = ?
+				   )
+			) THEN 0
+			WHEN EXISTS (
+				SELECT 1 FROM task_usage_receipts
+				 WHERE task_id = ? AND %s = ?
+				   AND reason IN (?, ?)
+			) THEN 0
+			ELSE 1
+		END`, scopeColumn, scopeColumn, turnScopeColumn, scopeColumn)
+	var complete bool
+	err := r.ro.QueryRowxContext(ctx, r.ro.Rebind(query),
+		taskScopeValue, scopeValue, taskScopeValue, scopeValue,
+		taskScopeValue, scopeValue, models.UsageAcceptanceAccepted,
+		taskScopeValue, scopeValue, interruptedUsageGapReason, models.UsageGapAdmissionFailed,
+	).Scan(&complete)
+	if err != nil {
+		return false, fmt.Errorf("read usage coverage for %s %q: %w", scopeColumn, scopeValue, err)
+	}
+	return complete, nil
 }
 
 // parseUsageTotalsTimestamp converts a MIN/MAX(occurred_at) scan result to a

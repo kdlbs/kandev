@@ -1558,6 +1558,11 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 			}
 			providerID, modelID := providerErrorContext(adapter)
 			providerError := acptransport.ProviderErrorFromError(err, providerID, modelID)
+			var promptUsage *streams.PromptUsage
+			var usageCarrier interface{ PromptUsage() *streams.PromptUsage }
+			if errors.As(err, &usageCarrier) {
+				promptUsage = usageCarrier.PromptUsage()
+			}
 			// The raw error string is only safe for the correlated stderr
 			// diagnostic (its Error() is the sanitized message). A structured
 			// ACP RequestError serializes its Data — including action_url and
@@ -1569,10 +1574,11 @@ func (s *Server) handleWSPrompt(ctx context.Context, msg *ws.Message) *ws.Messag
 				message = providerError.Message
 			}
 			s.logger.Error("async prompt failed", zap.String("error_message", message))
-			s.procMgr.SendErrorEventWithProviderError(
+			s.procMgr.SendErrorEventWithUsage(
 				message,
 				req.PromptGeneration,
 				providerError,
+				promptUsage,
 				streams.DeliveryStorageDiagnosticFromError(err),
 			)
 		}

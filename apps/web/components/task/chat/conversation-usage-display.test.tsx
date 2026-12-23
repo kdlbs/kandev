@@ -200,6 +200,88 @@ describe("ConversationUsageDisplay", () => {
 
     expect(screen.getByRole("dialog", { name: "Conversation usage" })).toBeTruthy();
   });
+
+  it("shows the coverage note only when the backend marks the session incomplete", () => {
+    mocks.touchDrawer = true;
+    mocks.usage = {
+      totals: {
+        scope: "session",
+        scope_id: "session-1",
+        tokens_total: 1200,
+        cost_subcents_decimal: "150000",
+        event_count: 1,
+        unpriced_event_count: 0,
+        estimated_event_count: 0,
+        coverage_complete: false,
+      } as SessionUsageTotals,
+      latestTurn: null,
+    };
+    render(
+      <TooltipProvider>
+        <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByTestId("conversation-usage-trigger"));
+    expect(screen.getByText("Some usage was not recorded. Actual use may be higher.")).toBeTruthy();
+
+    cleanup();
+    mocks.usage = {
+      totals: {
+        scope: "session",
+        scope_id: "session-1",
+        tokens_total: 1200,
+        cost_subcents_decimal: "150000",
+        event_count: 1,
+        unpriced_event_count: 0,
+        estimated_event_count: 0,
+      } as SessionUsageTotals,
+      latestTurn: null,
+    };
+    render(
+      <TooltipProvider>
+        <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByTestId("conversation-usage-trigger"));
+    expect(screen.queryByText("Some usage was not recorded. Actual use may be higher.")).toBeNull();
+  });
+
+  it("keeps Usage available for a gap-only session with no ledger rows", () => {
+    mocks.touchDrawer = true;
+    mocks.usage = {
+      totals: {
+        scope: "session",
+        scope_id: "session-1",
+        tokens_in: 0,
+        tokens_cached_read: 0,
+        tokens_cached_write: 0,
+        tokens_out: 0,
+        tokens_thought: 0,
+        tokens_total: 0,
+        cost_subcents: 0,
+        cost_subcents_decimal: "0",
+        event_count: 0,
+        estimated_event_count: 0,
+        unpriced_event_count: 0,
+        output_tokens_complete: true,
+        coverage_complete: false,
+        first_event_at: null,
+        last_event_at: null,
+      } as SessionUsageTotals,
+      latestTurn: null,
+    };
+    render(
+      <TooltipProvider>
+        <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId("conversation-usage-trigger"));
+    expect(screen.getByText("Some usage was not recorded. Actual use may be higher.")).toBeTruthy();
+    expect(screen.getAllByText("Not available")).toHaveLength(2);
+    expect(screen.queryByText("$0.00")).toBeNull();
+    expect(screen.queryByText("Total tokens")).toBeNull();
+  });
 });
 
 describe("ConversationUsageDisplay subscription disclosure", () => {

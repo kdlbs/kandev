@@ -1314,6 +1314,17 @@ func (m *Manager) handleCompleteEventLeasedWithInitialPromptReservation(
 	if !claimed {
 		return false
 	}
+	if isError && event.Usage != nil && event.TurnID != "" {
+		m.eventPublisher.PublishAgentStreamEvent(execution, agentctl.AgentEvent{
+			Type:             streams.EventTypePromptUsage,
+			SessionID:        event.SessionID,
+			PromptGeneration: event.PromptGeneration,
+			TurnID:           event.TurnID,
+			AttemptID:        event.AttemptID,
+			CurrentModelID:   event.CurrentModelID,
+			Usage:            event.Usage,
+		})
+	}
 	if event.DeliverySubmissionID != "" {
 		execution.clearDeliverySubmissionID(event.DeliverySubmissionID)
 		clearInitialDeliverySubmissionID(execution, event.DeliverySubmissionID)

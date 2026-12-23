@@ -69,6 +69,7 @@ export type SessionUsageTotals = {
   estimated_event_count: number;
   unpriced_event_count: number;
   output_tokens_complete: boolean;
+  coverage_complete?: boolean;
   first_event_at: string | null;
   last_event_at: string | null;
 };

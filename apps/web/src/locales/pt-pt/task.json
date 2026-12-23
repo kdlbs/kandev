@@ -2856,6 +2856,7 @@
   "conversationUsage.thisTurn": "Esta interação",
   "conversationUsage.lastResponse": "Última resposta",
   "conversationUsage.sessionTotal": "Total registado da sessão",
+  "conversationUsage.coverageIncomplete": "Parte da utilização não foi registada. A utilização real pode ser superior.",
   "conversationUsage.input": "Entrada",
   "conversationUsage.cachedRead": "Entrada em cache",
   "conversationUsage.cachedWrite": "Entrada escrita na cache",

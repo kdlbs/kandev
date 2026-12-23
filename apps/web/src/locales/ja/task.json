@@ -1682,6 +1682,7 @@
   "conversationUsage.thisTurn": "このターン",
   "conversationUsage.lastResponse": "最後の応答",
   "conversationUsage.sessionTotal": "セッションの記録済み合計",
+  "conversationUsage.coverageIncomplete": "一部の使用量が記録されていません。実際の使用量はこれより多い可能性があります。",
   "conversationUsage.input": "入力",
   "conversationUsage.cachedRead": "キャッシュ入力",
   "conversationUsage.cachedWrite": "キャッシュ書き込み入力",

@@ -2872,6 +2872,7 @@
   "conversationUsage.thisTurn": "This turn",
   "conversationUsage.lastResponse": "Last response",
   "conversationUsage.sessionTotal": "Session recorded total",
+  "conversationUsage.coverageIncomplete": "Some usage was not recorded. Actual use may be higher.",
   "conversationUsage.input": "Input",
   "conversationUsage.cachedRead": "Cached input",
   "conversationUsage.cachedWrite": "Cache-write input",

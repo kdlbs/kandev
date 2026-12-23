@@ -2803,6 +2803,7 @@
   "conversationUsage.thisTurn": "이번 턴",
   "conversationUsage.lastResponse": "마지막 응답",
   "conversationUsage.sessionTotal": "기록된 세션 합계",
+  "conversationUsage.coverageIncomplete": "일부 사용량이 기록되지 않았습니다. 실제 사용량은 더 많을 수 있습니다.",
   "conversationUsage.input": "입력",
   "conversationUsage.cachedRead": "캐시된 입력",
   "conversationUsage.cachedWrite": "캐시에 쓴 입력",

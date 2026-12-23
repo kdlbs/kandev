@@ -96,7 +96,7 @@ func runOpenCodeCounterRecovery(t *testing.T) {
 		{2.03955, false, false, false},
 		{2.13326, false, false, true},
 		{2.13326, true, true, false},
-		{2.13326, true, false, false},
+		{2.13326, false, false, false},
 	}
 	var lastReplaySample float64
 	publishCompletion := func(seq int, sample usageSample, duplicate bool) {
@@ -159,6 +159,17 @@ func runOpenCodeCounterRecovery(t *testing.T) {
 		lastReplaySample = def.amount
 		publishCompletion(i, sample, i == 2)
 	}
+	// A loaded session keeps reporting restored starts for this adapter. Each
+	// cumulative reading must become the next prompt's proved baseline.
+	wantBaselines := []int64{21332, 22000}
+	for i, amount := range []float64{2.2, 2.25} {
+		adapter.convertUsageUpdate(sessionID, usageUpdateWithCost(200_000, int64(170+i), amount, "USD"))
+		sample := adapter.consumeUsageSample(sessionID)
+		if !sample.baselinePresent || sample.baselineSubcents != wantBaselines[i] {
+			t.Fatalf("post-load sample %d baseline = %+v, want previous cumulative reading", i, sample)
+		}
+		publishCompletion(len(samples)+i, sample, false)
+	}
 	// Second monetary sequence on an independent counter.
 	for i, amount := range []float64{0.26797612, 0.34175721} {
 		adapter.convertUsageUpdate("session-oc-2", usageUpdateWithCost(200_000, int64(50+i), amount, "USD"))
@@ -188,7 +199,7 @@ func runOpenCodeCounterRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list rows: %v", err)
 	}
-	want := []int64{4964, 13455, 1976, 937, 0, 0, 2679, 738}
+	want := []int64{4964, 13455, 1976, 937, 0, 0, 668, 500, 2679, 738}
 	if len(rows) != len(want) {
 		t.Fatalf("row count = %d, want %d", len(rows), len(want))
 	}
@@ -197,15 +208,15 @@ func runOpenCodeCounterRecovery(t *testing.T) {
 			t.Fatalf("row %d cost = %d, want %d (all=%v)", i, rows[i].CostSubcents, expected, rowCosts(rows))
 		}
 	}
-	if sum := int64(4964 + 13455 + 1976 + 937); sum != 21332 {
-		t.Fatalf("sum arithmetic = %d, want last cumulative 21332", sum)
+	if sum := int64(4964 + 13455 + 1976 + 937 + 668 + 500); sum != 22500 {
+		t.Fatalf("sum arithmetic = %d, want last cumulative 22500", sum)
 	}
 	var highWater int64
 	if err := db.Get(&highWater, `SELECT high_water FROM task_usage_counters WHERE counter_key = ?`, adapter.usageCounterKey(sessionID, "USD")); err != nil {
 		t.Fatalf("counter row: %v", err)
 	}
-	if highWater != 21332 {
-		t.Fatalf("high water = %d, want 21332", highWater)
+	if highWater != 22500 {
+		t.Fatalf("high water = %d, want 22500", highWater)
 	}
 	// Deliver the accepted obligations through the real Office repository and
 	// compare the independent Office projection with the ledger.
@@ -260,8 +271,8 @@ func runOpenCodeCounterRecovery(t *testing.T) {
 			t.Fatalf("office event lacks accepted usage identity: %#v", event)
 		}
 	}
-	if officeSum != 24749 {
-		t.Fatalf("office cost sum = %d, want 24749", officeSum)
+	if officeSum != 25917 {
+		t.Fatalf("office cost sum = %d, want 25917", officeSum)
 	}
 	repeat, err := officeRepo.ListPendingUsageObligations(ctx, "ws-oc", 100)
 	if err != nil || len(repeat) != 0 {

@@ -2856,6 +2856,7 @@
   "conversationUsage.thisTurn": "本轮",
   "conversationUsage.lastResponse": "上次响应",
   "conversationUsage.sessionTotal": "会话记录总量",
+  "conversationUsage.coverageIncomplete": "部分用量未记录。实际用量可能更高。",
   "conversationUsage.input": "输入",
   "conversationUsage.cachedRead": "缓存输入",
   "conversationUsage.cachedWrite": "缓存写入输入",

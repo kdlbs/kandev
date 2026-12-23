@@ -241,6 +241,11 @@ func (a *Adapter) sendPrompt(
 			a.markQuotaNoticeSessionAmbiguous(sessionID)
 			turn.endTurn(waitErr)
 		}
+		var providerErr *providerPromptError
+		if errors.As(waitErr, &providerErr) && providerErr.rpcSettled && a.claimPromptTurnCompletion(turn) {
+			a.syncNotifQueue()
+			providerErr.usage = a.promptUsageForTerminal(sessionID, nil, true)
+		}
 		promptSpan.RecordError(waitErr)
 		promptSpan.End()
 		a.clearPromptTraceCtx(turn)
@@ -279,6 +284,10 @@ func (a *Adapter) sendPrompt(
 		// agent_message_chunk cannot be overtaken by the terminal failure event.
 		notificationsDrained := a.syncNotifQueue()
 		a.flushPromptQuotaNotice(turn, false)
+		var failureUsage *streams.PromptUsage
+		if !errors.Is(err, errPromptAbandonedAfterCancel) {
+			failureUsage = a.promptUsageForTerminal(sessionID, nil, true)
+		}
 		if a.dialect.continuationError != nil && a.dialect.continuationError(err) {
 			if a.dialect.continuationSupportForError != nil {
 				if support := a.dialect.continuationSupportForError(err); support != "" {
@@ -292,7 +301,7 @@ func (a *Adapter) sendPrompt(
 			a.cancelAsyncTurnComplete(sessionID)
 			failure := AgentEvent{Type: streams.EventTypeError, SessionID: sessionID,
 				PromptGeneration: promptGeneration, Error: "peer disconnected before response", ContinuationSafety: snapshot,
-				Data: promptTerminalEventData(syntheticReason, nil),
+				Data: promptTerminalEventData(syntheticReason, nil), Usage: failureUsage,
 			}
 			if snapshot != nil {
 				failure.PromptFailureDisposition = a.promptFailureDisposition(
@@ -307,13 +316,13 @@ func (a *Adapter) sendPrompt(
 			conn, sessionID, turn, promptGeneration, notificationsDrained,
 		)
 		if a.sendCursorPromptStreamClosedFailure(
-			sessionID, promptGeneration, turn, disposition, normalizedErr, syntheticReason,
+			sessionID, promptGeneration, turn, disposition, normalizedErr, syntheticReason, failureUsage,
 		) {
 			return nil
 		}
 		if providerError, ok := a.antigravityPromptProviderError(normalizedErr); ok && disposition != "" {
 			a.sendRetainedPromptError(
-				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason,
+				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason, failureUsage,
 			)
 			return nil
 		}
@@ -330,17 +339,21 @@ func (a *Adapter) sendPrompt(
 					mergeAllowlistedProviderErrorMetadata(providerError, err, a.agentID, "")
 					a.sendRetainedPromptError(
 						sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason,
+						failureUsage,
 					)
 					return nil
 				}
-				return &providerPromptError{ProviderError: *providerError, cause: normalizedErr}
+				return &providerPromptError{ProviderError: *providerError, cause: normalizedErr, usage: failureUsage}
 			}
 		}
 		if providerError, ok := a.retainedACPApplicationError(normalizedErr); ok && disposition != "" {
 			a.sendRetainedPromptError(
-				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason,
+				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason, failureUsage,
 			)
 			return nil
+		}
+		if failureUsage != nil {
+			return &promptUsageError{cause: normalizedErr, usage: failureUsage}
 		}
 		return normalizedErr
 	}
@@ -397,6 +410,7 @@ func (a *Adapter) sendPrompt(
 					conn, sessionID, turn, promptGeneration, notificationsDrained,
 				),
 				ProviderError: failure.providerError,
+				Usage:         a.promptUsageForTerminal(sessionID, &resp, true),
 			})
 			return nil
 		}
@@ -409,7 +423,7 @@ func (a *Adapter) sendPrompt(
 		disposition := a.promptFailureDisposition(conn, sessionID, turn, promptGeneration, notificationsDrained)
 		a.sendCursorTransportFailure(
 			sessionID, promptGeneration, continuationSafety, disposition, safeMessage, occurredAt, identityComplete,
-			syntheticReason,
+			syntheticReason, a.promptUsageForTerminal(sessionID, &resp, true),
 		)
 		return nil
 	}
@@ -436,13 +450,14 @@ func (a *Adapter) sendPrompt(
 				Message:    safeMessage,
 				OccurredAt: time.Now().UTC(),
 			},
+			Usage: a.promptUsageForTerminal(sessionID, &resp, true),
 		})
 		return nil
 	}
 
 	acceptQuotaNotice := notificationsDrained && stopReason == string(acp.StopReasonEndTurn) && context.Cause(traceCtx) == nil
 	if diagnostic := a.flushPromptQuotaNotice(turn, acceptQuotaNotice); diagnostic != nil {
-		return a.reportQuotaNotice(traceCtx, sessionID, promptGeneration, diagnostic)
+		return a.reportQuotaNotice(traceCtx, sessionID, promptGeneration, diagnostic, &resp)
 	}
 
 	// Emit complete event via the stream, including the StopReason from the agent.
@@ -450,61 +465,7 @@ func (a *Adapter) sendPrompt(
 		zap.String("session_id", sessionID),
 		zap.String("stop_reason", stopReason))
 	a.cancelAsyncTurnComplete(sessionID)
-	usage := a.dialect.promptUsage(extractUsage(&resp), resp.Meta)
-	// Typed per-turn usage frames aren't universal — an adapter with no
-	// result.usage and no recognized _meta shape leaves usage nil here.
-	// usageBySession tracks cumulative context-window occupancy
-	// (usage_update frames) as a fallback signal for that case; see
-	// fallbackUsageForNilTypedUsage's doc comment. The original cumulative
-	// USD reading is carried separately so the durable counter, not the
-	// process-local baseline, owns cumulative spend.
-	sample := a.consumeUsageSample(sessionID)
-	if usage == nil {
-		usage = fallbackUsageForNilTypedUsage(sample.deltaUsed, sample.deltaCostSubcents, sample.costPresent)
-	} else if sample.costPresent {
-		usage.ProviderReportedCostSubcents = sample.deltaCostSubcents
-		usage.ProviderReportedCostPresent = true
-	}
-	if a.agentID == openCodeAgentID && !sample.cumulativePresent && (usage == nil || !usage.ProviderReportedCostPresent) {
-		if counterKey, epoch, verified := a.usageCounterIdentity(sessionID, acpUSDCurrency); verified {
-			if usage == nil {
-				usage = &streams.PromptUsage{}
-			}
-			usage.CounterGapReason = "missing_counter_endpoint"
-			usage.CounterKey, usage.CounterMode = counterKey, "cumulative"
-			usage.CostCurrency, usage.CounterEpoch = acpUSDCurrency, epoch
-		}
-	}
-	if usage != nil && sample.cumulativePresent {
-		currency := sample.costCurrency
-		if currency == "" {
-			currency = acpUSDCurrency
-		}
-		if counterKey, epoch, verified := a.usageCounterIdentity(sessionID, currency); verified {
-			usage.ProviderReportedCostCumulativeSubcents = sample.cumulativeSubcents
-			usage.ProviderReportedCostCumulativePresent = true
-			usage.CostCurrency = currency
-			usage.CounterKey = counterKey
-			usage.CounterMode = "cumulative"
-			usage.CounterEpoch = epoch
-			usage.CounterStartMode = sample.startMode
-			usage.CounterBaselinePresent = sample.baselinePresent
-			usage.CounterBaselineSubcents = sample.baselineSubcents
-		} else {
-			usage.ProviderReportedCostSubcents = 0
-			usage.ProviderReportedCostPresent = false
-			usage.ProviderReportedCostCumulativeSubcents = 0
-			usage.ProviderReportedCostCumulativePresent = false
-			usage.CostCurrency = ""
-			usage.CounterKey = ""
-			usage.CounterMode = ""
-			usage.CounterEpoch = ""
-			usage.CounterGapReason = "missing_counter_identity"
-		}
-		usage.UsageTransport = "acp"
-		usage.UsageLifecycle = a.usageLifecycleEvidence()
-		usage.CorrelationID = acpOpaqueCorrelationID(sessionID)
-	}
+	usage := a.promptUsageForTerminal(sessionID, &resp, false)
 	var configurationResult *streams.ConfigurationCommandResult
 	if stopReason == string(acp.StopReasonEndTurn) {
 		configurationResult = a.configurationCommandResult(turn, sessionID)

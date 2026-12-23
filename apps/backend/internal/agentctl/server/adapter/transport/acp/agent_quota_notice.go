@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	acp "github.com/coder/acp-go-sdk"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
@@ -131,12 +132,14 @@ func (a *Adapter) reportQuotaNotice(
 	sessionID string,
 	generation uint64,
 	diagnostic *streams.ProviderError,
+	response *acp.PromptResponse,
 ) error {
 	_, diagnostic.ModelID = a.ProviderErrorContext()
+	usage := a.promptUsageForTerminal(sessionID, response, true)
 	a.cancelAsyncTurnComplete(sessionID)
 	a.sendUpdate(AgentEvent{
 		Type: streams.EventTypeError, SessionID: sessionID, PromptGeneration: generation,
-		Error: diagnostic.Message, ProviderError: diagnostic, DeliverySubmissionID: streams.PromptSubmissionID(ctx),
+		Error: diagnostic.Message, ProviderError: diagnostic, DeliverySubmissionID: streams.PromptSubmissionID(ctx), Usage: usage,
 	})
 	return &streams.ReportedPromptFailure{Message: diagnostic.Message}
 }

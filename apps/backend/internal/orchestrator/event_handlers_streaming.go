@@ -145,7 +145,8 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		if eventType == agentEventToolCall || eventType == agentEventToolUpdate || eventType == streams.EventTypeUsageObservation {
 			s.recordSubagentContextFromFrame(ctx, payload, s.nonCreatingActiveTurnID(ctx, payload.SessionID))
 		}
-		if eventType != streams.EventTypeUsageObservation {
+		if eventType != streams.EventTypeUsageObservation &&
+			(eventType != streams.EventTypePromptUsage || payload.Data.TurnID == "") {
 			return
 		}
 	}
@@ -336,6 +337,16 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 
 	case streams.EventTypeUsageObservation:
 		s.publishNativeUsageObservation(ctx, payload)
+
+	case streams.EventTypePromptUsage:
+		if payload.Data.TurnID == "" {
+			return
+		}
+		session, ok := s.loadCompleteEventSession(ctx, payload)
+		if !ok {
+			return
+		}
+		s.publishPromptUsage(ctx, payload, session, payload.Data.TurnID)
 
 	case streams.EventTypeContextCompactionObservation:
 		if payload != nil && payload.Data != nil {

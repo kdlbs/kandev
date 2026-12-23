@@ -4060,6 +4060,19 @@ func (m *Manager) SendErrorEventWithProviderError(
 	providerError *streams.ProviderError,
 	storage ...*streams.DeliveryStorageDiagnostic,
 ) {
+	m.SendErrorEventWithUsage(errorMessage, promptGeneration, providerError, nil, storage...)
+}
+
+// SendErrorEventWithUsage sends a prompt failure with optional provider usage.
+// The usage payload is persisted with the failure so it keeps the same ordered
+// delivery guarantees as the terminal event.
+func (m *Manager) SendErrorEventWithUsage(
+	errorMessage string,
+	promptGeneration uint64,
+	providerError *streams.ProviderError,
+	usage *streams.PromptUsage,
+	storage ...*streams.DeliveryStorageDiagnostic,
+) {
 	if adpt := m.GetAdapter(); adpt != nil {
 		m.syncOpenCodePluginClaims(adpt)
 	}
@@ -4068,6 +4081,7 @@ func (m *Manager) SendErrorEventWithProviderError(
 		Error:            errorMessage,
 		PromptGeneration: promptGeneration,
 		ProviderError:    providerError,
+		Usage:            usage,
 	}
 	if len(storage) > 0 && storage[0] != nil {
 		event.Storage = storage[0]

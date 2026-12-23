@@ -2959,6 +2959,7 @@
   "conversationUsage.thisTurn": "Ce tour",
   "conversationUsage.lastResponse": "Dernière réponse",
   "conversationUsage.sessionTotal": "Total enregistré de la session",
+  "conversationUsage.coverageIncomplete": "Certaines données d’utilisation n’ont pas été enregistrées. L’utilisation réelle peut être supérieure.",
   "conversationUsage.input": "Entrée",
   "conversationUsage.cachedRead": "Entrée en cache",
   "conversationUsage.cachedWrite": "Entrée écrite en cache",
