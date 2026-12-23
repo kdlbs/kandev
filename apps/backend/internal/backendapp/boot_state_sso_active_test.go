@@ -70,8 +70,8 @@ func TestSSOProvidersForBootUsesSeededHostBinding(t *testing.T) {
 		t.Fatalf("seed binding: %v", err)
 	}
 	if _, err := conn.Exec(conn.Rebind(`INSERT INTO auth_sso_binding_revisions
-		(binding_id, revision, config_sha256, approved_digest, created_at)
-		VALUES ('binding-1', 1, 'config-digest', 'approved-digest', ?)`), now); err != nil {
+		(binding_id, revision, config_sha256, approved_digest, coverage_sha256, created_at)
+		VALUES ('binding-1', 1, 'config-digest', 'approved-digest', ?, ?)`), authstore.SSOCoverageSHA256(nil, nil), now); err != nil {
 		t.Fatalf("seed binding revision: %v", err)
 	}
 	cfg := &config.Config{}

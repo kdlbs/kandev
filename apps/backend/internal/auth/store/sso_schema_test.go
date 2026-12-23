@@ -210,3 +210,59 @@ func newTestStoreForEngine(t *testing.T, engine string) *Store {
 	}
 	return s
 }
+
+func TestSSOSchemaV3AddsEmptyCoverageWithoutBackfill(t *testing.T) {
+	s := newTestStore(t)
+	now := time.Now().UTC()
+	if _, err := s.db.Exec(s.db.Rebind(`INSERT INTO auth_sso_bindings
+		(id, plugin_id, provider_id, issuer, authorization_endpoint, canonical_origin, client_id, group_claim,
+		 default_role, admission_domains_json, admission_groups_json, role_rules_json, trust_unverified_email,
+		 sync_role, client_secret_ref, org_id, scope_kind, package_digest, revision, enabled, created_at, updated_at)
+		VALUES ('binding-v2', 'plugin', 'provider', 'https://idp.example', 'https://idp.example/auth',
+		 'https://team.example', 'client', 'groups', 'member', '["example.com"]', '[]', '[]', ?, ?,
+		 'secret', '', 'instance', 'package', 1, TRUE, ?, ?)`), false, false, now, now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(s.db.Rebind(`INSERT INTO auth_sso_binding_revisions
+		(binding_id, revision, config_sha256, approved_digest, slot_revision, coverage_sha256, created_at)
+		VALUES ('binding-v2', 1, 'config', 'approved', 'slot', ?, ?)`), SSOCoverageSHA256([]string{}, nil), now); err != nil {
+		t.Fatal(err)
+	}
+	// Recreate the pre-v3 revision shape and marker, then replay the migration.
+	if _, err := s.db.Exec(`DROP TABLE auth_sso_binding_revisions`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`CREATE TABLE auth_sso_binding_revisions (
+		binding_id TEXT NOT NULL REFERENCES auth_sso_bindings(id) ON DELETE CASCADE,
+		revision BIGINT NOT NULL CHECK (revision > 0),
+		config_sha256 TEXT NOT NULL,
+		approved_digest TEXT NOT NULL,
+		slot_revision TEXT NOT NULL DEFAULT '',
+		created_at DATETIME NOT NULL,
+		PRIMARY KEY (binding_id, revision))`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`CREATE UNIQUE INDEX idx_auth_sso_binding_revisions_pair
+		ON auth_sso_binding_revisions(binding_id, revision)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(s.db.Rebind(`INSERT INTO auth_sso_binding_revisions
+		(binding_id, revision, config_sha256, approved_digest, slot_revision, created_at)
+		VALUES ('binding-v2', 1, 'config', 'approved', 'slot', ?)`), now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.db.Exec(`UPDATE auth_sso_schema_version SET version = 2 WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.initSchema(); err != nil {
+		t.Fatalf("upgrade v2 to v3: %v", err)
+	}
+	var version int
+	var coverage string
+	if err := s.db.Get(&version, `SELECT version FROM auth_sso_schema_version WHERE id = 1`); err != nil || version != 3 {
+		t.Fatalf("schema version = %d err=%v, want 3", version, err)
+	}
+	if err := s.db.Get(&coverage, `SELECT coverage_sha256 FROM auth_sso_binding_revisions WHERE binding_id = 'binding-v2'`); err != nil || coverage != "" {
+		t.Fatalf("migrated coverage = %q err=%v, want empty default without backfill", coverage, err)
+	}
+}

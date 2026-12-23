@@ -321,9 +321,9 @@ func seedLifecycleSSOBinding(t *testing.T, database *sqlx.DB, orgID string) {
 			 'package-digest', 1, TRUE, ?, ?)`), false, false, orgID, now, now); err != nil {
 		t.Fatalf("seed lifecycle SSO binding: %v", err)
 	}
-	if _, err := database.Exec(`INSERT INTO auth_sso_binding_revisions
-		(binding_id, revision, config_sha256, approved_digest, created_at)
-		VALUES ('binding-lifecycle', 1, 'config-digest', 'approved-digest', CURRENT_TIMESTAMP)`); err != nil {
+	if _, err := database.Exec(database.Rebind(`INSERT INTO auth_sso_binding_revisions
+		(binding_id, revision, config_sha256, approved_digest, coverage_sha256, created_at)
+		VALUES ('binding-lifecycle', 1, 'config-digest', 'approved-digest', ?, CURRENT_TIMESTAMP)`), authstore.SSOCoverageSHA256(nil, nil)); err != nil {
 		t.Fatalf("seed lifecycle binding revision: %v", err)
 	}
 }

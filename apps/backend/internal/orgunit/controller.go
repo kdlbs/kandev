@@ -64,7 +64,28 @@ func (c *Controller) listMembers(ctx *gin.Context) {
 		c.fail(ctx, err)
 		return
 	}
-	ctx.JSON(http.StatusOK, gin.H{"members": members, "total": len(members)})
+	memberAccess, err := c.service.Store().ListUnitMemberAccess(ctx.Request.Context(), id)
+	if err != nil {
+		c.fail(ctx, err)
+		return
+	}
+	byUser := make(map[string]UnitMemberAccess, len(memberAccess))
+	for _, row := range memberAccess {
+		byUser[row.UserID] = row
+	}
+	for _, member := range members {
+		if row, ok := byUser[member.UserID]; ok {
+			member.EffectiveRole = row.EffectiveRole
+			member.EffectiveSource = row.EffectiveSource
+			member.Managed = row.Managed
+			if row.Manual != nil {
+				member.ManualRole = row.Manual.Role
+			}
+		}
+	}
+	ctx.JSON(http.StatusOK, gin.H{
+		"members": members, "member_access": memberAccess, "total": len(members),
+	})
 }
 
 type createUnitRequest struct {

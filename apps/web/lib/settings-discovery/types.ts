@@ -22,7 +22,8 @@ export type SettingsDiscoveryDefinition = {
     | "organizations"
     | "sshConnections"
     | "office"
-    | "executor-policy";
+    | "executor-policy"
+    | "sso";
 };
 
 export type SettingsDiscoveryGroupDefinition = {
@@ -49,6 +50,7 @@ export type SettingsDiscoveryContext = {
   showAccount: boolean;
   showUsers: boolean;
   showOrganizations: boolean;
+  showSSO?: boolean;
   canManageExecutorPolicy?: boolean;
   /** Gates the per-workspace Coordinators entry. Defaults to false (flag off). */
   coordinatorEnabled?: boolean;

@@ -365,8 +365,9 @@ func (f *refreshFixture) seedBinding(rules []authstore.SSORoleRule) authstore.SS
 		 'secret-ref', ?, ?, 'package-digest', 1, TRUE, ?, ?)`,
 		string(domainJSON), string(groupJSON), string(ruleJSON), orgID, scopeKind, f.now, f.now)
 	f.exec(`INSERT INTO auth_sso_binding_revisions
-		(binding_id, revision, config_sha256, approved_digest, slot_revision, created_at)
-		VALUES ('binding-refresh', 1, ?, 'approved-digest', ?, ?)`, f.liveDigest, f.liveSlot, f.now)
+		(binding_id, revision, config_sha256, approved_digest, slot_revision, coverage_sha256, created_at)
+		VALUES ('binding-refresh', 1, ?, 'approved-digest', ?, ?, ?)`, f.liveDigest, f.liveSlot,
+		authstore.SSOCoverageSHA256([]string{}, rules), f.now)
 	for _, rule := range rules {
 		if rule.Role == "viewer" || rule.Role == "collaborator" || rule.Role == "maintainer" {
 			f.exec(`INSERT INTO sso_unit_rule_targets

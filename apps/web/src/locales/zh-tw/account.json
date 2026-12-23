@@ -110,5 +110,21 @@
   "selectedWorkspaceCount_other": "已選擇 {{count}} 個",
   "unavailableWorkspaceCount_one": "不可用的工作區：{{count}}",
   "unavailableWorkspaceCount_other": "不可用的工作區：{{count}}",
-  "workspaceUnavailable": "工作區不可用"
+  "workspaceUnavailable": "工作區不可用",
+  "ssoTitle": "單點登入",
+  "ssoEligible": "將此帳戶連線到團隊身分提供者。",
+  "ssoConnected": "已連線",
+  "ssoConnectedHelp": "再次使用 SSO 登入以重新整理受管存取權限。密碼登入絕不會延長受管存取權限。",
+  "ssoRefreshAccess": "使用 SSO 登入",
+  "ssoConnect": "連線",
+  "ssoConfirmPassword": "確認本地密碼",
+  "ssoContinue": "繼續前往提供者",
+  "ssoConnectHelp": "成功連線會保留此帳戶和工作階段。需要新的 SSO 登入才能獲得受管存取權限。",
+  "ssoCancelHandoff": "取消待處理的連線",
+  "ssoCancelHandoffFailed": "無法取消待處理的連線。請重試。",
+  "ssoOutcomeConnected": "已連線。再次使用 SSO 登入以重新整理受管存取權限。",
+  "ssoOutcomeCancelled": "連線已取消。未更改任何帳戶。",
+  "ssoOutcomeDenied": "連線未獲批准。請檢查密碼和提供者帳戶。",
+  "ssoOutcomeUnavailable": "提供者不可用。您目前的登入保持不變。請重試或使用本地密碼。",
+  "ssoOutcomeInvalid": "連線嘗試已過期或已使用。請重新開始。"
 }

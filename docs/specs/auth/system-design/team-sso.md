@@ -77,8 +77,6 @@ Compute the live config digest from canonical validated settings on the host. In
 
 For any mutation that can affect those inputs, take the host configuration/dispatch write fence and then the auth guard. Revalidate independent local operator authority and expected revision. Commit suspension, an advanced revision, pending write identity and a redacted audit before the first settings or vault write, including a same-slot replacement with identical config bytes. Keep approval fenced through writes, compensation and runtime publication. If suspension cannot commit, abort before configuration effects. If a later write fails, use existing config/vault rollback where possible and keep the new revision suspended across restart. Reapproval requires live readback and fresh local proof. Bind completion to the pending write identity and revision. An abandoned write requires verified recovery under exclusive configuration ownership before clearing it. A Finish that pinned and committed first is invalidated by the later suspension. A Finish that reaches commit after suspension cannot publish a session or grants. Legacy mode keeps its current config semantics.
 
-Order 05 binds approval to the sorted, deduplicated exact group IDs from admission, administrator and unit rules. A changed set suspends approval and requires fresh confirmation. An unchanged set retains its coverage approval while policy edits still revoke the previous revision. Order 06 proves the combined contract with the packaged adapter.
-
 ### Unit grant projection and deletion
 
 Order 03 gives the organization-unit store ownership of `sso_unit_grants`, `sso_unit_link_authority` and `sso_unit_user_grant_generations` under `sso_unit_grant_schema_version`. The `requiredstores` catalog initializes `user` before `auth` and `organizations`. Make `organization-units` depend on both `auth` and `organizations`. Run the expansion after those owners and the base unit schema, even when auth is off. Add and validate the tables, keys, references and indexes in one transaction on the immediate SQLite writer or under a namespaced PostgreSQL transaction advisory lock. Reinspect after locking and commit the marker with the DDL. Order 02's auth schema version and rows retain their existing contract.
@@ -97,7 +95,51 @@ Order 04 owns the scoped, audited operator API for removing or retargeting the s
 
 ## Surfaces (REQ-AUTH-SSO-005)
 
-Extend login-page.tsx and Account Security with host navigation and link status. Access Control reads operator-only redacted binding details and saves conditional on revision with CSRF checks. Return conflict for stale edits, field errors for invalid targets, no foreign identifiers. Show exact callback, write-only secret replacement, recovery test, policy preview, refresh warning and disable consequences. Display managed rows separately from manual controls with source label, effective role, last sync, expiry and revoked or expired status. Warn that policy edits revoke current managed access across the binding. Draft save never performs the offline switch. Phone uses stacked sections and full-page rule editing. Preserve keyboard focus, announce failures and localize all states.
+**Policy and preparation (005.1, 005.3).** Access Control uses the redacted
+`/api/v1/sso/admin/bindings` contract and conditional policy writes. Reuse
+`WithSSOControlMutation` and same-origin checks for draft, approval and
+revocation. Create the initial disabled, unapproved draft in the existing
+binding and revision tables in legacy mode. Validate targets under the
+deletion fence. Live policy writes register current rule references. Order 07
+registers validated staged references under the cutover lock.
+Show the host-derived callback and vault presence. Link to the adapter's
+generated settings for write-only replacement. Check recovery with fresh
+local proof against current authority. Save and approval leave the mode and
+browser generation intact. Only the offline cutover can expose staged sign-in.
+
+Store `coverage_sha256` on binding revisions in an additive auth schema
+version. Empty means unapproved. Compute SHA-256 over the canonical JSON
+array of sorted, deduplicated exact group IDs from admission, org-admin and
+unit rules. Preview changes against the saved policy. Coverage is a
+separate part of the approval tuple alongside
+package, live config and slot revision. A source coverage checkbox in adapter
+settings is an input to that review. The operator confirms the displayed
+set on the current revision. Under the existing fence, re-read config,
+package and vault revision and compare that confirmation to the server's
+recomputed set. Deny missing or mismatched approval in discovery, dispatch,
+commit and managed authority. A changed set saves a suspended revision,
+invalidates attempts and revokes managed authority in the policy transaction.
+Keep suspension on later saves until explicit reapproval. A real same-set
+edit carries valid coverage forward and still advances the policy revision.
+Reapproval permits fresh attempts without restoring old grants. Order 06
+checks the contract with the packaged adapter.
+
+**Member views (005.2, 005.4).** Extend the guarded unit-directory response
+for unit managers with separate manual and managed source details and
+the server-evaluated effective role at that unit. Use one evaluation time
+and the existing eligibility predicate. Retained inactive sources are
+informational. Existing effective-member consumers keep their projection.
+Access Control uses link readback for scoped managed revocation. Account
+Security reads only the signed-in member's connection eligibility or status.
+Use a same-origin password form for connect and fixed clean host destinations
+for browser outcomes. Correlate cancellation to the browser's owned attempt
+and consume it under the same guard as Finish. Redirect with only a coarse
+outcome. Keep existing API errors and legacy login behavior compatible.
+
+**Responsive interaction (005.5).** Reuse shared form state and settings
+primitives across layouts. Phone rule editing uses a focused full-height
+view with one scroll owner. Keep localized feedback, focus return and
+touch actions usable at narrow widths. See the [work order](../../../plans/team-sso/task-05-access-ui.md).
 
 ## Coordinated cutover (REQ-AUTH-SSO-006)
 

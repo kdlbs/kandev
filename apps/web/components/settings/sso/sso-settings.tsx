@@ -1,0 +1,228 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@kandev/ui/button";
+import { useAppStore } from "@/components/state-provider";
+import { useSsoSettings } from "@/hooks/domains/auth/use-sso-settings";
+import { listSsoBindings, type SsoBinding } from "@/lib/api/domains/auth-api";
+import { listUnits, type OrgUnit } from "@/lib/api/domains/org-units-api";
+import { SettingsErrorText, SettingsPageHeader } from "@/components/settings/settings-typography";
+import { SettingsGroup } from "@/components/settings/settings-group";
+import { SsoCreateDraftForm } from "./sso-create-draft-form";
+import { SsoPolicyEditor } from "./sso-policy-editor";
+
+export function SsoSettings() {
+  const { t } = useTranslation();
+  const mode = useAppStore((state) => state.auth.mode);
+  const authenticated = useAppStore((state) => state.auth.authenticated);
+  const ssoAdmin = useAppStore((state) => state.auth.sso?.admin === true);
+  const allowed = mode === "enabled" && authenticated && ssoAdmin;
+  return (
+    <div className="flex min-w-0 flex-col gap-6" data-testid="sso-settings-page">
+      <SettingsPageHeader
+        title={t("settings:navSingleSignOn")}
+        description={t("settings:ssoPageDescription")}
+      />
+      {allowed ? <SsoSettingsBody /> : <SsoAccessDenied />}
+    </div>
+  );
+}
+
+function SsoAccessDenied() {
+  const { t } = useTranslation();
+  return (
+    <SettingsGroup
+      title={t("settings:ssoAccessDeniedTitle")}
+      description={t("settings:ssoAccessDeniedDescription")}
+    >
+      <div data-testid="sso-access-denied" role="alert" className="text-sm">
+        <p>{t("settings:ssoAccessDeniedDescription")}</p>
+        <Button variant="outline" asChild className="mt-3 min-h-11 cursor-pointer">
+          <a href="/settings">{t("settings:ssoBackToSettings")}</a>
+        </Button>
+      </div>
+    </SettingsGroup>
+  );
+}
+
+function useSsoPageData() {
+  const sso = useSsoSettings();
+  const [units, setUnits] = useState<OrgUnit[]>([]);
+  const [unitsError, setUnitsError] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    listUnits()
+      .then((response) => {
+        if (!cancelled) {
+          setUnits((response.units ?? []).filter((unit) => unit.kind === "standard"));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setUnitsError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  const selected = useMemo(() => {
+    if (sso.bindings.length === 0) return null;
+    return sso.bindings.find((binding) => binding.id === selectedId) ?? sso.bindings[0]!;
+  }, [selectedId, sso.bindings]);
+  useEffect(() => {
+    if (sso.bindings.length > 0 && !sso.bindings.some((binding) => binding.id === selectedId)) {
+      setSelectedId(sso.bindings[0]!.id);
+    }
+  }, [selectedId, sso.bindings]);
+  const scopedUnits = useMemo(() => {
+    if (!selected?.org_id) return units;
+    return units.filter((unit) => unit.org_id === selected.org_id);
+  }, [selected, units]);
+  const reloadBinding = useCallback(async (bindingId: string): Promise<SsoBinding | null> => {
+    try {
+      const response = await listSsoBindings();
+      return (response.bindings ?? []).find((binding) => binding.id === bindingId) ?? null;
+    } catch {
+      return null;
+    }
+  }, []);
+  return {
+    sso,
+    selected,
+    scopedUnits,
+    unitsError,
+    showCreate,
+    setShowCreate,
+    setSelectedId,
+    reloadBinding,
+  };
+}
+
+function SsoSettingsBody() {
+  const { t } = useTranslation();
+  const data = useSsoPageData();
+  const { sso } = data;
+  if (sso.loading && sso.bindings.length === 0) {
+    return (
+      <p role="status" className="text-sm text-muted-foreground" data-testid="sso-settings-loading">
+        {t("common:loading")}
+      </p>
+    );
+  }
+  if (sso.loadError) {
+    return (
+      <div className="flex flex-col gap-3" data-testid="sso-settings-error">
+        <SettingsErrorText role="alert">{t("settings:ssoLoadError")}</SettingsErrorText>
+        <Button
+          variant="outline"
+          className="min-h-11 w-fit cursor-pointer"
+          onClick={() => void sso.reload()}
+          data-testid="sso-settings-retry"
+        >
+          {t("settings:ssoRetry")}
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-5" data-testid="sso-settings-body">
+      <BindingTabs
+        bindings={sso.bindings}
+        selectedId={data.selected?.id ?? null}
+        onSelect={data.setSelectedId}
+      />
+      <DraftCreationSection data={data} />
+      {data.unitsError && (
+        <p className="text-xs text-muted-foreground">{t("settings:ssoUnitsLoadFailed")}</p>
+      )}
+      {data.selected && (
+        <SsoPolicyEditor
+          key={data.selected.id}
+          binding={data.selected}
+          units={data.scopedUnits}
+          busy={sso.busy || sso.linkBusy}
+          onSave={sso.savePolicy}
+          onReapprove={sso.reapprove}
+          onCheckRecovery={sso.checkRecovery}
+          loadLinks={sso.loadLinks}
+          onRevokeLink={sso.revokeLink}
+          onClearGrants={sso.clearLinkGrants}
+          onRetire={sso.retireBinding}
+          onReloadBinding={data.reloadBinding}
+        />
+      )}
+    </div>
+  );
+}
+
+function BindingTabs({
+  bindings,
+  selectedId,
+  onSelect,
+}: {
+  bindings: SsoBinding[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const { t } = useTranslation();
+  if (bindings.length <= 1) return null;
+  return (
+    <div role="tablist" aria-label={t("settings:ssoBindings")} className="flex flex-wrap gap-2">
+      {bindings.map((binding) => (
+        <Button
+          key={binding.id}
+          role="tab"
+          aria-selected={selectedId === binding.id}
+          variant={selectedId === binding.id ? "default" : "outline"}
+          className="min-h-11 cursor-pointer"
+          onClick={() => onSelect(binding.id)}
+          data-testid={`sso-binding-tab-${binding.id}`}
+        >
+          {binding.provider_id}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
+function DraftCreationSection({ data }: { data: ReturnType<typeof useSsoPageData> }) {
+  const { t } = useTranslation();
+  const { sso } = data;
+  const visible = sso.bindings.length === 0 || data.showCreate;
+  return (
+    <>
+      {sso.bindings.length === 0 && (
+        <p className="text-sm text-muted-foreground" data-testid="sso-empty-state">
+          {t("settings:ssoEmptyState")}
+        </p>
+      )}
+      {visible && (
+        <SsoCreateDraftForm
+          busy={sso.busy}
+          onCreate={async (payload) => {
+            const result = await sso.createDraft(payload);
+            if (result.ok) {
+              data.setSelectedId(result.binding.id);
+              data.setShowCreate(false);
+            }
+            return result;
+          }}
+        />
+      )}
+      {sso.bindings.length > 0 && !data.showCreate && (
+        <div>
+          <Button
+            variant="outline"
+            className="min-h-11 cursor-pointer"
+            onClick={() => data.setShowCreate(true)}
+            data-testid="sso-create-draft-toggle"
+          >
+            {t("settings:ssoCreateDraft")}
+          </Button>
+        </div>
+      )}
+    </>
+  );
+}

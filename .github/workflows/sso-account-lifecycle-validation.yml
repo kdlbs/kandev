@@ -8,7 +8,10 @@ on:
       - .github/scripts/sso_test_results_test.py
       - .github/scripts/sso_editor_clock_overlay.py
       - .github/scripts/sso_editor_clock_overlay_test.py
+      - .github/workflows/e2e-tests.yml
       - .github/workflows/sso-account-lifecycle-validation.yml
+      - Makefile
+      - apps/backend/Makefile
       - apps/backend/cmd/plugin-fixture/**
       - apps/backend/internal/analytics/**
       - apps/backend/internal/auth/**
@@ -25,6 +28,8 @@ on:
       - apps/backend/internal/secrets/**
       - apps/backend/internal/task/repository/sqlite/**
       - apps/backend/internal/task/service/**
+      - apps/pnpm-lock.yaml
+      - apps/web/**
       - docs/plans/team-sso/**
       - docs/specs/auth/**
   workflow_dispatch:
@@ -76,6 +81,14 @@ jobs:
           - order: "04"
             prior_revision: d644dac4783aa387ff09727083d3bda8cbc083aa
             control_revision: ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6
+            pg_version: "18"
+          - order: "05"
+            prior_revision: 5292bb9219da4b7b86107cfe478bbc5736319ca3
+            control_revision: 5292bb9219da4b7b86107cfe478bbc5736319ca3
+            pg_version: "16"
+          - order: "05"
+            prior_revision: 5292bb9219da4b7b86107cfe478bbc5736319ca3
+            control_revision: 5292bb9219da4b7b86107cfe478bbc5736319ca3
             pg_version: "18"
 
     services:
@@ -241,6 +254,43 @@ jobs:
           (cd apps/backend && go run -trimpath ./cmd/sqlguard ./internal)
           (cd apps/backend && go test -p=1 -parallel=1 -trimpath -race -count=1 ./internal/persistence/storeconformance)
 
+      - name: Run order 05 access UI, upgrade negative and persistence guards
+        if: matrix.order == '05'
+        env:
+          SSO_EVIDENCE_DIR: ${{ runner.temp }}/sso-account-lifecycle-evidence
+        run: |
+          set -euo pipefail
+          test -n "$KANDEV_TEST_POSTGRES_DSN"
+          test "$KANDEV_SSO_UPGRADE_ORDER" = "05"
+          test "$KANDEV_SSO_UPGRADE_PRIOR_REVISION" = "5292bb9219da4b7b86107cfe478bbc5736319ca3"
+          test -d "$KANDEV_SSO_UPGRADE_PRIOR_SOURCE"
+          test -f "$KANDEV_SSO_EDITOR_OVERLAY_FILE"
+          test -n "$KANDEV_SSO_UPGRADE_REPORT"
+          test -d "$SSO_EVIDENCE_DIR"
+          (cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -race -count=1 -json \
+            -run '^TestSSOAccessUI$' ./internal/backendapp) > "$SSO_EVIDENCE_DIR/access-ui-05.jsonl"
+          python3 .github/scripts/sso-test-results.py verify access-ui --jsonl "$SSO_EVIDENCE_DIR/access-ui-05.jsonl"
+          (cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -count=1 -json \
+            -run '^(TestSSOUpgradeComparatorRejectsUnapprovedDifferences|TestSSOUpgradeManifestPinsHistoricalRevision)$/^(order05|05)$' \
+            ./internal/backendapp) > "$SSO_EVIDENCE_DIR/upgrade-negative-05.jsonl"
+          python3 .github/scripts/sso-test-results.py verify upgrade-negative-05 --jsonl "$SSO_EVIDENCE_DIR/upgrade-negative-05.jsonl"
+          (cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -count=1 -json \
+            -run '^$' ./internal/backendapp) > "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match.jsonl"
+          sso05_no_match_status=0
+          python3 .github/scripts/sso-test-results.py verify upgrade-negative-05 \
+            --jsonl "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match.jsonl" \
+            > "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match-checker.log" 2>&1 || sso05_no_match_status=$?
+          printf '%s\n' "$sso05_no_match_status" > "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match-checker-exit.txt"
+          test "$sso05_no_match_status" -eq 1
+          rg -Fq 'upgrade-negative-05: missing required tests:' "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match-checker.log"
+          python3 .github/scripts/sso_test_results_test.py -v > "$SSO_EVIDENCE_DIR/checker-negative-05.log" 2>&1
+          python3 .github/scripts/sso_editor_clock_overlay_test.py
+          (cd apps/backend && go run -trimpath ./cmd/sqlguard ./internal)
+          (cd apps/backend && go test -p=1 -parallel=1 -trimpath -race -count=1 ./internal/persistence/storeconformance)
+          python3 scripts/list-docs.py validate
+          python3 scripts/lint-spec-files.py --all
+          git diff --check
+
       - name: Run database-backed auth lifecycle on SQLite
         if: matrix.order == '01' && matrix.pg_version == '16'
         env:
@@ -351,6 +401,69 @@ jobs:
           name: sso-account-lifecycle-${{ matrix.order }}-postgres-${{ matrix.pg_version }}
           path: ${{ runner.temp }}/sso-account-lifecycle-evidence
           if-no-files-found: warn
+          retention-days: 14
+
+  access-ui-browser:
+    name: 05 / Browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GOFLAGS: -trimpath
+      GOMAXPROCS: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      SSO_EVIDENCE_DIR: ${{ runner.temp }}/sso-access-ui-browser
+    steps:
+      - name: Check out the exact candidate commit
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@5064d95ba18d4a9dda7c4cc67adeb03aea1a2a14 # v7.0.0 + upstream dependency refresh
+        with:
+          go-version-file: apps/backend/go.mod
+          cache-dependency-path: apps/backend/go.sum
+      - name: Set up Node
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: "24"
+      - name: Set up pnpm
+        uses: pnpm/action-setup@a8198c4bff370c8506180b035930dea56dbd5288 # v5
+      - name: Prepare evidence directory
+        run: mkdir -p "$SSO_EVIDENCE_DIR"
+      - name: Run browser journeys and selectors
+        run: |
+          set -euo pipefail
+          test -d "$SSO_EVIDENCE_DIR"
+          (cd apps && pnpm install --frozen-lockfile)
+          (cd apps/web && pnpm run i18n:check)
+          (cd apps/web && pnpm exec playwright install --with-deps chromium)
+          make -C apps/backend build-dev e2e-plugin-package build-e2e-sso-fixture
+          make build-web-e2e
+          sso05_filter='@sso05-(policy|managed|connection|accessible|upgrade)\b'
+          (cd apps/web && PLAYWRIGHT_JSON_OUTPUT_FILE="$SSO_EVIDENCE_DIR/browser-desktop.json" \
+            pnpm e2e:raw --project=auth e2e/tests/auth/team-sso.spec.ts \
+            --grep "$sso05_filter" --retries=0 --reporter=json --output "$SSO_EVIDENCE_DIR/desktop")
+          (cd apps/web && PLAYWRIGHT_JSON_OUTPUT_FILE="$SSO_EVIDENCE_DIR/browser-phone.json" \
+            pnpm e2e:raw --project=mobile-chrome e2e/tests/auth/mobile-team-sso.spec.ts \
+            --grep "$sso05_filter" --retries=0 --reporter=json --output "$SSO_EVIDENCE_DIR/phone")
+          python3 .github/scripts/sso-test-results.py verify access-ui-browser \
+            --desktop "$SSO_EVIDENCE_DIR/browser-desktop.json" --phone "$SSO_EVIDENCE_DIR/browser-phone.json"
+      - name: Checksum retained evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          mkdir -p "$SSO_EVIDENCE_DIR"
+          cd "$SSO_EVIDENCE_DIR"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+      - name: Upload browser evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: sso-access-ui-browser-05
+          path: ${{ runner.temp }}/sso-access-ui-browser
+          if-no-files-found: error
           retention-days: 14
 
   prerequisite-focused:

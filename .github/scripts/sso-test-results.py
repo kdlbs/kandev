@@ -17,6 +17,7 @@ UPGRADE_CONTROL_REVISIONS = {
     "02": CONTROL_REVISION,
     "03": "2414ef406edbf9efdad0f32394a96f1385e61e52",
     "04": "ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6",
+    "05": "5292bb9219da4b7b86107cfe478bbc5736319ca3",
 }
 UPGRADE_CELLS = tuple(
     f"{engine}/{mode}"
@@ -171,6 +172,73 @@ UPGRADE_ORDER04_PROBE_CHECKPOINTS = frozenset(
         "auth-post-commit-retry-2",
         "orgunit-post-commit-retry-1",
         "orgunit-post-commit-retry-2",
+    }
+)
+UPGRADE_ORDER05_CHECKPOINTS = frozenset(
+    {
+        "baseline",
+        "base-control",
+        "base-control-restart-1",
+        "base-control-restart-2",
+        "upgrade",
+        "restart-1",
+        "restart-2",
+        "unsupported-opt-in",
+        "matched-prior-restore",
+        "auth-interrupt-before-commit",
+        "auth-interrupt-retry-1",
+        "auth-interrupt-retry-2",
+        "auth-interrupt-after-commit-before-version-ack",
+        "auth-post-commit-retry-1",
+        "auth-post-commit-retry-2",
+    }
+)
+UPGRADE_CHECKPOINTS["05"] = UPGRADE_ORDER05_CHECKPOINTS
+UPGRADE_ORDER05_MATCH_BASELINE = {
+    checkpoint: checkpoint != "auth-interrupt-before-commit"
+    for checkpoint in UPGRADE_ORDER05_CHECKPOINTS
+}
+UPGRADE_ORDER05_SCHEMA_MARKERS = {
+    "baseline": "prior",
+    "base-control": "control",
+    "base-control-restart-1": "control",
+    "base-control-restart-2": "control",
+    "upgrade": "candidate",
+    "restart-1": "candidate",
+    "restart-2": "candidate",
+    "unsupported-opt-in": "candidate",
+    "matched-prior-restore": "prior",
+    "auth-interrupt-before-commit": "prior",
+    "auth-interrupt-retry-1": "prior",
+    "auth-interrupt-retry-2": "prior",
+    "auth-interrupt-after-commit-before-version-ack": "prior",
+    "auth-post-commit-retry-1": "candidate",
+    "auth-post-commit-retry-2": "candidate",
+}
+UPGRADE_ORDER05_BUILD_REVISIONS = {
+    "baseline": "prior",
+    "base-control": "control",
+    "base-control-restart-1": "control",
+    "base-control-restart-2": "control",
+    "matched-prior-restore": "prior",
+}
+UPGRADE_ORDER05_BUILDS = {
+    "baseline": "prior",
+    "base-control": "base-control",
+    "base-control-restart-1": "base-control",
+    "base-control-restart-2": "base-control",
+    "matched-prior-restore": "prior",
+}
+UPGRADE_ORDER05_PROBE_CHECKPOINTS = frozenset(
+    {
+        "baseline",
+        "upgrade",
+        "restart-1",
+        "restart-2",
+        "unsupported-opt-in",
+        "matched-prior-restore",
+        "auth-post-commit-retry-1",
+        "auth-post-commit-retry-2",
     }
 )
 REFRESH_SCENARIOS = {
@@ -977,6 +1045,8 @@ def verify_upgrade_report(path: Path, order: str, prior: str, candidate: str) ->
         verify_order03_upgrade_report(cells, prior, candidate)
     if order == "04":
         verify_order04_upgrade_report(cells, prior, candidate)
+    if order == "05":
+        verify_order05_upgrade_report(cells, prior, candidate)
 
 
 def verify_order03_upgrade_report(cells: dict[str, Any], prior: str, candidate: str) -> None:
@@ -1136,11 +1206,11 @@ def verify_order04_upgrade_report(cells: dict[str, Any], prior: str, candidate: 
                 )
             )
             if checkpoint in {"upgrade", "restart-1", "restart-2"}:
-                require_detail("auth_sso_schema_version", "2")
+                require_detail("auth_sso_schema_version", "3")
                 require_detail("sso_unit_grant_schema_version", "2")
                 require_detail("sso_mode", "legacy")
             if checkpoint == "unsupported-opt-in":
-                require_detail("auth_sso_schema_version", "2")
+                require_detail("auth_sso_schema_version", "3")
                 require_detail("sso_unit_grant_schema_version", "2")
                 require_detail("legacy_login_unchanged", "true")
                 require_detail("declared_v2_files", "1")
@@ -1149,16 +1219,16 @@ def verify_order04_upgrade_report(cells: dict[str, Any], prior: str, candidate: 
                 require_detail("auth_sso_schema_version", "0")
                 require_detail("outer_version", prior)
             if checkpoint in {"auth-interrupt-retry-1", "auth-interrupt-retry-2"}:
-                require_detail("auth_sso_schema_version", "2")
+                require_detail("auth_sso_schema_version", "3")
                 require_detail("outer_version", prior)
             if checkpoint == "auth-interrupt-retry-2":
                 require_detail("duplicate_rows", "0")
             if checkpoint == "auth-interrupt-after-commit-before-version-ack":
-                require_detail("auth_sso_schema_version", "2")
+                require_detail("auth_sso_schema_version", "3")
                 require_detail("outer_version", prior)
                 require_detail("table_present", "true")
             if checkpoint in {"auth-post-commit-retry-1", "auth-post-commit-retry-2"}:
-                require_detail("auth_sso_schema_version", "2")
+                require_detail("auth_sso_schema_version", "3")
                 require_detail("sso_unit_grant_schema_version", "2")
                 require_detail("outer_version", candidate)
                 require_detail("duplicate_rows", "0")
@@ -1179,10 +1249,271 @@ def verify_order04_upgrade_report(cells: dict[str, Any], prior: str, candidate: 
                 require_detail("outer_version", prior)
                 require_detail("table_present", "true")
             if checkpoint in {"orgunit-post-commit-retry-1", "orgunit-post-commit-retry-2"}:
-                require_detail("auth_sso_schema_version", "2")
+                require_detail("auth_sso_schema_version", "3")
                 require_detail("sso_unit_grant_schema_version", "2")
                 require_detail("outer_version", candidate)
                 require_detail("duplicate_rows", "0")
+
+
+ACCESS_UI_SCENARIOS = {
+    "policy": ("draft-readback", "authority", "targets-and-conflict"),
+    "binding-coverage-05": (
+        "exact-union",
+        "changed-set",
+        "reapproval",
+        "stale-start",
+        "stale-finish",
+        "same-set-policy-edit",
+    ),
+    "managed-05": ("independent-sources", "expiry", "scoped-revoke"),
+    "connection": ("explicit-connect", "cancelled-or-obsolete", "provider-unavailable"),
+}
+ACCESS_UI_PACKAGE = "github.com/kandev/kandev/internal/backendapp"
+
+
+def access_ui_required_tests() -> frozenset[str]:
+    tests = {"TestSSOAccessUI"}
+    for engine in ("sqlite", "postgres"):
+        engine_root = f"TestSSOAccessUI/{engine}"
+        tests.add(engine_root)
+        for scenario, children in ACCESS_UI_SCENARIOS.items():
+            scenario_root = f"{engine_root}/{scenario}"
+            tests.add(scenario_root)
+            for child in children:
+                tests.add(f"{scenario_root}/{child}")
+    return frozenset(tests)
+
+
+UPGRADE_NEGATIVE_ORDER05_COMPARATOR = "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order05"
+UPGRADE_NEGATIVE_ORDER05_CASES = (
+    "valid",
+    "missing-coverage-column",
+    "wrong-type",
+    "wrong-nullability",
+    "wrong-default",
+    "wrong-backfill",
+    "auth-marker-value",
+    "orgunit-marker-value",
+    "mode-changed",
+    "wrong-outer-version",
+    "existing-row-changed",
+    "unexpected-table",
+    "unexpected-column",
+    "index-change",
+    "constraint-change",
+    "file-change",
+    "control-difference",
+)
+
+
+def upgrade_negative_05_tests() -> frozenset[str]:
+    names = {
+        "TestSSOUpgradeComparatorRejectsUnapprovedDifferences",
+        UPGRADE_NEGATIVE_ORDER05_COMPARATOR,
+        "TestSSOUpgradeManifestPinsHistoricalRevision",
+        "TestSSOUpgradeManifestPinsHistoricalRevision/05",
+    }
+    names.update(f"{UPGRADE_NEGATIVE_ORDER05_COMPARATOR}/{case}" for case in UPGRADE_NEGATIVE_ORDER05_CASES)
+    return frozenset(names)
+
+
+def verify_access_ui(events: list[dict[str, Any]]) -> None:
+    verify_package_results(events, {ACCESS_UI_PACKAGE: access_ui_required_tests()}, "access-ui")
+
+
+def verify_upgrade_negative_05(events: list[dict[str, Any]]) -> None:
+    verify_package_results(
+        events, {ACCESS_UI_PACKAGE: upgrade_negative_05_tests()}, "upgrade-negative-05"
+    )
+
+
+BROWSER_TAGS = (
+    "@sso05-policy",
+    "@sso05-managed",
+    "@sso05-connection",
+    "@sso05-accessible",
+    "@sso05-upgrade",
+)
+
+
+def _playwright_tests(report: dict[str, Any]) -> list[dict[str, Any]]:
+    found: list[dict[str, Any]] = []
+
+    def add_test(spec: dict[str, Any] | None, test: dict[str, Any]) -> None:
+        item = dict(test)
+        if spec is not None:
+            item.setdefault("title", spec.get("title", ""))
+            if "tags" not in item and isinstance(spec.get("tags"), list):
+                item["tags"] = spec["tags"]
+        found.append(item)
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            specs = node.get("specs")
+            if isinstance(specs, list):
+                for spec in specs:
+                    if not isinstance(spec, dict):
+                        continue
+                    tests = spec.get("tests")
+                    if isinstance(tests, list):
+                        for test in tests:
+                            if isinstance(test, dict):
+                                add_test(spec, test)
+            elif isinstance(node.get("tests"), list):
+                for test in node["tests"]:
+                    if isinstance(test, dict):
+                        add_test(node, test)
+            for key in ("suites", "children"):
+                value = node.get(key)
+                if isinstance(value, list):
+                    for child in value:
+                        walk(child)
+        elif isinstance(node, list):
+            for child in node:
+                walk(child)
+
+    walk(report.get("suites", []))
+    return found
+
+
+def verify_browser_report(path: Path, project: str) -> None:
+    report = json.loads(path.read_text(encoding="utf-8"))
+    suites = report.get("suites")
+    if not isinstance(suites, list):
+        raise ValueError(f"{project}: Playwright JSON report has no suites")
+    tests = _playwright_tests(report)
+    if not tests:
+        raise ValueError(f"{project}: no browser tests collected")
+    covered: set[str] = set()
+    for test in tests:
+        project_name = test.get("projectName")
+        if project_name is not None and project_name != project:
+            raise ValueError(f"{project}: browser test project = {project_name!r}")
+        title = str(test.get("title", ""))
+        tags = test.get("tags")
+        tag_text = " ".join(str(tag) for tag in tags) if isinstance(tags, list) else ""
+        matched = [tag for tag in BROWSER_TAGS if tag in title or tag in tag_text]
+        if len(matched) != 1:
+            raise ValueError(f"{project}: browser test {title!r} must match exactly one @sso05 tag")
+        tag = matched[0]
+        if tag in covered:
+            raise ValueError(f"{project}: duplicate browser test for {tag}")
+        status = test.get("status")
+        results = test.get("results")
+        if status not in ("expected", "passed"):
+            raise ValueError(f"{project}: {tag} status = {status!r}")
+        if not isinstance(results, list) or len(results) != 1:
+            raise ValueError(f"{project}: {tag} must have exactly one result")
+        if results[0].get("status") != "passed":
+            raise ValueError(f"{project}: {tag} result status = {results[0].get('status')!r}")
+        covered.add(tag)
+    missing = sorted(set(BROWSER_TAGS) - covered)
+    if missing:
+        raise ValueError(f"{project}: missing required @sso05 tags: {missing}")
+    if len(tests) != len(BROWSER_TAGS):
+        raise ValueError(f"{project}: collected {len(tests)} browser tests, want {len(BROWSER_TAGS)}")
+
+
+def verify_access_ui_browser(desktop: Path, phone: Path) -> None:
+    verify_browser_report(desktop, "auth")
+    verify_browser_report(phone, "mobile-chrome")
+
+
+def verify_order05_upgrade_report(cells: dict[str, Any], prior: str, candidate: str) -> None:
+    control = UPGRADE_CONTROL_REVISIONS["05"]
+    revisions = {"prior": prior, "control": control, "candidate": candidate}
+    for name in UPGRADE_CELLS:
+        cell = cells[name]
+        engine = name.split("/", 1)[0]
+        prefix = f"upgrade report cell {name}"
+        if not isinstance(cell, dict) or cell.get("engine") != engine:
+            raise ValueError(f"{prefix} engine = {cell.get('engine')!r}, want {engine!r}")
+        probes = cell.get("baseline_probes")
+        if not isinstance(probes, dict):
+            raise ValueError(f"{prefix} has no baseline probe object")
+        engine_version = probes.get("engine_version")
+        if not isinstance(engine_version, str) or not engine_version.startswith(engine + ":"):
+            raise ValueError(f"{prefix} engine version = {engine_version!r}")
+        if probes.get("readiness") is not True:
+            raise ValueError(f"{prefix} readiness probe did not pass")
+        mode = "disabled" if "auth-off" in name else "enabled"
+        if probes.get("state_mode") != mode or probes.get("auth_mode") != mode:
+            raise ValueError(f"{prefix} auth/state mode = {probes.get('auth_mode')!r}/{probes.get('state_mode')!r}, want {mode!r}")
+        for key in ("settings", "logins", "credentials", "identity_links"):
+            if not isinstance(probes.get(key), dict) or not probes[key]:
+                raise ValueError(f"{prefix} baseline probe {key} is empty or malformed")
+        for key in ("roles", "manual_grants", "workspace_access"):
+            if not isinstance(probes.get(key), list) or not probes[key]:
+                raise ValueError(f"{prefix} baseline probe {key} is empty or malformed")
+        providers = probes.get("sso_providers")
+        if providers is not None and not isinstance(providers, list):
+            raise ValueError(f"{prefix} baseline probe sso_providers is malformed")
+        if "legacy-plugin" in name and not providers:
+            raise ValueError(f"{prefix} baseline probe sso_providers is missing the legacy fixture provider")
+        checkpoints = cell.get("checkpoints")
+        baseline_digest = checkpoints["baseline"].get("probe_digest")
+        if not isinstance(baseline_digest, str) or not baseline_digest:
+            raise ValueError(f"{prefix} baseline has no probe digest")
+        for checkpoint in sorted(UPGRADE_ORDER05_CHECKPOINTS):
+            check = checkpoints[checkpoint]
+            checkpoint_prefix = f"{prefix} checkpoint {checkpoint}"
+            if not isinstance(check, dict):
+                raise ValueError(f"{checkpoint_prefix} is malformed")
+            expected_match = UPGRADE_ORDER05_MATCH_BASELINE[checkpoint]
+            if check.get("match_baseline") is not expected_match:
+                raise ValueError(f"{checkpoint_prefix} match_baseline = {check.get('match_baseline')!r}, want {expected_match!r}")
+            expected_revision = revisions[UPGRADE_ORDER05_BUILD_REVISIONS.get(checkpoint, "candidate")]
+            if check.get("revision") != expected_revision:
+                raise ValueError(f"{checkpoint_prefix} revision = {check.get('revision')!r}, want {expected_revision!r}")
+            expected_marker = revisions[UPGRADE_ORDER05_SCHEMA_MARKERS[checkpoint]]
+            if check.get("schema_version") != expected_marker:
+                raise ValueError(f"{checkpoint_prefix} schema_version = {check.get('schema_version')!r}, want {expected_marker!r}")
+            details = check.get("details")
+            if not isinstance(details, dict):
+                raise ValueError(f"{checkpoint_prefix} has no details object")
+            expected_build = UPGRADE_ORDER05_BUILDS.get(checkpoint, "candidate")
+            if details.get("build") != expected_build or details.get("engine") != engine:
+                raise ValueError(f"{checkpoint_prefix} build/engine = {details.get('build')!r}/{details.get('engine')!r}")
+            expected_probe = baseline_digest if checkpoint in UPGRADE_ORDER05_PROBE_CHECKPOINTS else ""
+            if check.get("probe_digest") != expected_probe:
+                raise ValueError(f"{checkpoint_prefix} probe_digest = {check.get('probe_digest')!r}, want {expected_probe!r}")
+            for field in ("table_digest", "file_digest"):
+                if not isinstance(check.get(field), str) or not check[field]:
+                    raise ValueError(f"{checkpoint_prefix} has no {field}")
+            table_count = check.get("table_count")
+            if isinstance(table_count, bool) or not isinstance(table_count, int) or table_count <= 0:
+                raise ValueError(f"{checkpoint_prefix} table_count = {table_count!r}")
+            expected_details: dict[str, str] = {}
+            if checkpoint in {"upgrade", "restart-1", "restart-2"}:
+                expected_details.update({
+                    "auth_sso_schema_version": "3", "sso_unit_grant_schema_version": "2", "sso_mode": "legacy",
+                })
+            if checkpoint == "unsupported-opt-in":
+                expected_details.update({
+                    "auth_sso_schema_version": "3", "sso_unit_grant_schema_version": "2",
+                    "legacy_login_unchanged": "true", "declared_v2_files": "1",
+                })
+            if checkpoint == "auth-interrupt-before-commit":
+                expected_details.update({
+                    "failure": "SSO schema version constraint", "auth_sso_schema_version": "0",
+                    "outer_version": prior,
+                })
+            if checkpoint in {"auth-interrupt-retry-1", "auth-interrupt-retry-2"}:
+                expected_details.update({"auth_sso_schema_version": "3", "outer_version": prior})
+            if checkpoint == "auth-interrupt-retry-2":
+                expected_details["duplicate_rows"] = "0"
+            if checkpoint == "auth-interrupt-after-commit-before-version-ack":
+                expected_details.update({
+                    "auth_sso_schema_version": "3", "outer_version": prior, "table_present": "true",
+                })
+            if checkpoint in {"auth-post-commit-retry-1", "auth-post-commit-retry-2"}:
+                expected_details.update({
+                    "auth_sso_schema_version": "3", "sso_unit_grant_schema_version": "2",
+                    "outer_version": candidate, "duplicate_rows": "0",
+                })
+            for key, value in expected_details.items():
+                if details.get(key) != value:
+                    raise ValueError(f"{checkpoint_prefix} {key} = {details.get(key)!r}, want {value!r}")
 
 
 def verify_dsn_only(events: list[dict[str, Any]]) -> None:
@@ -1202,6 +1533,14 @@ def selector_regex(selectors: tuple[str, ...]) -> str:
 
 
 def verify_command(args: argparse.Namespace) -> None:
+    if args.kind == "access-ui-browser":
+        if args.desktop is None or args.phone is None:
+            raise ValueError("access-ui-browser verification requires --desktop and --phone")
+        verify_access_ui_browser(args.desktop, args.phone)
+        print("access-ui-browser: required browser tags passed without skips")
+        return
+    if args.jsonl is None:
+        raise ValueError(f"{args.kind} verification requires --jsonl")
     events = load_events(args.jsonl)
     if args.kind == "upgrade":
         expected = ("TestSSOUpgradeCompatibility",) + tuple(
@@ -1225,6 +1564,10 @@ def verify_command(args: argparse.Namespace) -> None:
         verify_unit_grants(events)
     elif args.kind == "refresh":
         verify_refresh(events)
+    elif args.kind == "access-ui":
+        verify_access_ui(events)
+    elif args.kind == "upgrade-negative-05":
+        verify_upgrade_negative_05(events)
     print(f"{args.kind}: required selectors passed without skips")
 
 
@@ -1246,13 +1589,18 @@ def main(argv: list[str] | None = None) -> int:
             "prerequisite-focused",
             "unit-grants",
             "refresh",
+            "access-ui",
+            "upgrade-negative-05",
+            "access-ui-browser",
         ),
     )
-    verify.add_argument("--jsonl", type=Path, required=True)
+    verify.add_argument("--jsonl", type=Path)
     verify.add_argument("--report", type=Path)
-    verify.add_argument("--order", choices=("01", "02", "03", "04"))
+    verify.add_argument("--order", choices=("01", "02", "03", "04", "05"))
     verify.add_argument("--prior")
     verify.add_argument("--candidate")
+    verify.add_argument("--desktop", type=Path)
+    verify.add_argument("--phone", type=Path)
     args = parser.parse_args(argv)
     try:
         if args.command == "selector":
@@ -1268,6 +1616,11 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.kind == "upgrade" and any(value is None for value in (args.report, args.order, args.prior, args.candidate)):
             parser.error("upgrade verification requires --report, --order, --prior and --candidate")
+        if args.kind == "access-ui-browser":
+            if args.desktop is None or args.phone is None:
+                parser.error("access-ui-browser verification requires --desktop and --phone")
+        elif args.jsonl is None:
+            parser.error(f"{args.kind} verification requires --jsonl")
         verify_command(args)
         return 0
     except (OSError, ValueError, json.JSONDecodeError) as error:

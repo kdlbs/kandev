@@ -173,9 +173,10 @@ func seedSSOControlBinding(t *testing.T, db *sqlx.DB) {
 			 ?, ?, 'secret-reference', '', 'instance', 'package-digest', 1, TRUE, ?, ?)`, false, false, now, now); err != nil {
 		t.Fatalf("seed SSO binding: %v", err)
 	}
+	coverage := authstore.SSOCoverageSHA256([]string{}, []authstore.SSORoleRule{})
 	if _, err := db.Exec(`INSERT INTO auth_sso_binding_revisions
-		(binding_id, revision, config_sha256, approved_digest, slot_revision, created_at)
-		VALUES ('binding-1', 1, 'config-digest', 'approved-digest', 'slot-1', ?)`, now); err != nil {
+		(binding_id, revision, config_sha256, approved_digest, slot_revision, coverage_sha256, created_at)
+		VALUES ('binding-1', 1, 'config-digest', 'approved-digest', 'slot-1', ?, ?)`, coverage, now); err != nil {
 		t.Fatalf("seed SSO binding revision: %v", err)
 	}
 }
@@ -290,9 +291,10 @@ func TestSSOControlOperatorBindingRecoveryAndReapprovalRoutes(t *testing.T) {
 		pending_write_id = 'write-1', pending_write_revision = 2 WHERE id = 'binding-1'`); err != nil {
 		t.Fatalf("seed suspended binding: %v", err)
 	}
+	coverage := authstore.SSOCoverageSHA256([]string{}, nil)
 	if _, err := db.Exec(`INSERT INTO auth_sso_binding_revisions
-		(binding_id, revision, config_sha256, approved_digest, slot_revision, created_at)
-		VALUES ('binding-1', 2, 'config-digest', 'approved-digest', 'slot-1', ?)`, now); err != nil {
+		(binding_id, revision, config_sha256, approved_digest, slot_revision, coverage_sha256, created_at)
+		VALUES ('binding-1', 2, 'config-digest', 'approved-digest', 'slot-1', ?, ?)`, coverage, now); err != nil {
 		t.Fatalf("seed suspended revision: %v", err)
 	}
 	readBinding := func() auth.SSOControlBinding {
@@ -323,7 +325,9 @@ func TestSSOControlOperatorBindingRecoveryAndReapprovalRoutes(t *testing.T) {
 	if rec := admin.do(http.MethodPost, reapprovePath, map[string]any{"revision": 2, "password": "wrong"}, sameSSOControlOrigin); rec.Code != http.StatusForbidden {
 		t.Fatalf("wrong-password reapprove = %d, want 403", rec.Code)
 	}
-	if rec := admin.do(http.MethodPost, reapprovePath, map[string]any{"revision": 2, "password": "adminpass123"}, sameSSOControlOrigin); rec.Code != http.StatusOK {
+	if rec := admin.do(http.MethodPost, reapprovePath, map[string]any{
+		"revision": 2, "password": "adminpass123", "coverage_confirmed": true,
+	}, sameSSOControlOrigin); rec.Code != http.StatusOK {
 		t.Fatalf("reapprove = %d body=%s, want 200", rec.Code, rec.Body.String())
 	}
 	if binding := readBinding(); binding.Suspended || binding.Revision != 3 {

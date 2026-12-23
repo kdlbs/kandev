@@ -22,6 +22,7 @@ func TestSSOUpgradeManifestPinsHistoricalRevision(t *testing.T) {
 		{name: "02", priorRevision: ssoUpgradeOrder02PriorRevision, fixtureRevision: "upgrade-02-prior-1"},
 		{name: "03", priorRevision: ssoUpgradeOrder03PriorRevision, fixtureRevision: "upgrade-03-prior-1"},
 		{name: "04", priorRevision: ssoUpgradeOrder04PriorRevision, fixtureRevision: "upgrade-04-prior-1"},
+		{name: "05", priorRevision: ssoUpgradeOrder05PriorRevision, fixtureRevision: "upgrade-05-prior-1"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {

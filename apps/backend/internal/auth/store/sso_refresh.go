@@ -198,8 +198,8 @@ func SuspendSSOBindingInTransaction(
 		return SSOProviderBinding{}, false, ErrSSOProviderBindingChanged
 	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`INSERT INTO auth_sso_binding_revisions
-		(binding_id, revision, config_sha256, approved_digest, slot_revision, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)`), bindingID, nextRevision, current.ConfigSHA256, current.ApprovedDigest,
+		(binding_id, revision, config_sha256, approved_digest, slot_revision, coverage_sha256, created_at)
+		VALUES (?, ?, ?, ?, ?, '', ?)`), bindingID, nextRevision, current.ConfigSHA256, current.ApprovedDigest,
 		current.SlotRevision, now.UTC()); err != nil {
 		return SSOProviderBinding{}, false, err
 	}
@@ -255,15 +255,16 @@ func RecoverSSOBindingWriteInTransaction(
 // config and secret slot readback outside this transaction.
 func ReapproveSSOBindingInTransaction(
 	ctx context.Context, tx *sqlx.Tx, bindingID string, expectedRevision int64,
-	configSHA256, approvedDigest, slotRevision string, now time.Time,
+	configSHA256, approvedDigest, slotRevision, coverageSHA256 string, now time.Time,
 ) (SSOProviderBinding, error) {
 	current, err := GetSSOProviderBindingInTransaction(ctx, tx, bindingID)
 	if err != nil {
 		return SSOProviderBinding{}, err
 	}
-	if !current.Suspended || current.Revision != expectedRevision || current.PendingWriteID != "" ||
+	if current.Revision != expectedRevision || current.PendingWriteID != "" ||
 		current.Revision <= 0 || current.Revision == math.MaxInt64 ||
-		configSHA256 == "" || approvedDigest == "" || slotRevision == "" {
+		configSHA256 == "" || approvedDigest == "" || slotRevision == "" || coverageSHA256 == "" ||
+		coverageSHA256 != SSOCoverageSHA256(current.AdmissionGroups, current.RoleRules) {
 		return SSOProviderBinding{}, ErrSSOProviderBindingChanged
 	}
 	nextRevision := current.Revision + 1
@@ -281,8 +282,9 @@ func ReapproveSSOBindingInTransaction(
 		return SSOProviderBinding{}, ErrSSOProviderBindingChanged
 	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`INSERT INTO auth_sso_binding_revisions
-		(binding_id, revision, config_sha256, approved_digest, slot_revision, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)`), bindingID, nextRevision, configSHA256, approvedDigest, slotRevision, now.UTC()); err != nil {
+		(binding_id, revision, config_sha256, approved_digest, slot_revision, coverage_sha256, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`), bindingID, nextRevision, configSHA256, approvedDigest, slotRevision,
+		coverageSHA256, now.UTC()); err != nil {
 		return SSOProviderBinding{}, err
 	}
 	return GetSSOProviderBindingInTransaction(ctx, tx, bindingID)
@@ -316,8 +318,8 @@ func RetireSSOBindingInTransaction(
 		return SSOProviderBinding{}, ErrSSOProviderBindingChanged
 	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`INSERT INTO auth_sso_binding_revisions
-		(binding_id, revision, config_sha256, approved_digest, slot_revision, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)`), bindingID, nextRevision, current.ConfigSHA256, current.ApprovedDigest,
+		(binding_id, revision, config_sha256, approved_digest, slot_revision, coverage_sha256, created_at)
+		VALUES (?, ?, ?, ?, ?, '', ?)`), bindingID, nextRevision, current.ConfigSHA256, current.ApprovedDigest,
 		current.SlotRevision, now.UTC()); err != nil {
 		return SSOProviderBinding{}, err
 	}
