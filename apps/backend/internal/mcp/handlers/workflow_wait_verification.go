@@ -183,9 +183,68 @@ func (h *Handlers) reconcileRegisteredVerificationWait(
 	gate, err := h.workflowCompletionGateReader.GetTaskCompletionGate(ctx, taskID)
 	if err != nil {
 		_ = store.ReleaseWorkflowWaitEvaluation(ctx, wait.WaitID, claimed.Version)
+		if settled := h.retryPendingRegisteredVerificationWait(ctx, wait.TaskID, wait.WaitID, store); settled != nil {
+			return settled
+		}
 		return claimed
 	}
-	return settleWorkflowVerificationWaitIfChanged(ctx, store, claimed, gate)
+	return h.settleRegisteredVerificationOrRetry(ctx, wait.TaskID, store, claimed, gate)
+}
+
+func (h *Handlers) settleRegisteredVerificationOrRetry(
+	ctx context.Context,
+	taskID string,
+	store workflowWaitStore,
+	claimed *models.WorkflowWait,
+	gate *models.TaskCompletionGateSnapshot,
+) *models.WorkflowWait {
+	settled, needsRetry := settleWorkflowVerificationWaitIfChanged(ctx, store, claimed, gate, false)
+	if settled != nil {
+		return settled
+	}
+	if needsRetry {
+		if retried := h.retryPendingRegisteredVerificationWait(ctx, taskID, claimed.WaitID, store); retried != nil {
+			return retried
+		}
+	}
+	return claimed
+}
+
+func (h *Handlers) retryPendingRegisteredVerificationWait(
+	ctx context.Context,
+	taskID, waitID string,
+	store workflowWaitStore,
+) *models.WorkflowWait {
+	if h.workflowCompletionGateReader == nil {
+		return nil
+	}
+	if _, ok := pendingWorkflowWaitAfterLease(ctx, taskID, waitID, store); !ok {
+		return nil
+	}
+	claimed, acquired, exhausted, err := store.ClaimWorkflowWaitEvaluation(ctx, waitID, time.Now().UTC(), true)
+	if err != nil || !acquired {
+		return nil
+	}
+	if exhausted {
+		return settleRegisteredWorkflowWait(ctx, store, waitID, claimed.Version,
+			models.WorkflowWaitStateReady, "verification:observation_budget_exhausted", claimed)
+	}
+	gate, err := h.workflowCompletionGateReader.GetTaskCompletionGate(ctx, taskID)
+	if err != nil {
+		_ = store.ReleaseWorkflowWaitEventEvaluation(ctx, waitID, claimed.Version)
+		if retried := h.retryPendingRegisteredVerificationWait(ctx, taskID, waitID, store); retried != nil {
+			return retried
+		}
+		return claimed
+	}
+	settled, _ := settleWorkflowVerificationWaitIfChanged(ctx, store, claimed, gate, true)
+	if settled == nil {
+		if retried := h.retryPendingRegisteredVerificationWait(ctx, taskID, waitID, store); retried != nil {
+			return retried
+		}
+		return claimed
+	}
+	return settled
 }
 
 func settleWorkflowVerificationWaitIfChanged(
@@ -193,22 +252,27 @@ func settleWorkflowVerificationWaitIfChanged(
 	store workflowWaitStore,
 	claimed *models.WorkflowWait,
 	gate *models.TaskCompletionGateSnapshot,
-) *models.WorkflowWait {
+	consumedEvent bool,
+) (*models.WorkflowWait, bool) {
 	criterion, found := findWorkflowVerificationCriterion(gate, claimed.CandidateRef)
 	if !found ||
 		models.WorkflowVerificationSourceGeneration(claimed.TaskID, criterion) != claimed.SourceGeneration {
 		return settleRegisteredWorkflowWait(ctx, store, claimed.WaitID, claimed.Version,
-			models.WorkflowWaitStateSuperseded, "verification:source_changed", claimed)
+			models.WorkflowWaitStateSuperseded, "verification:source_changed", claimed), false
 	}
 	if models.WorkflowCompletionCriterionVerified(&criterion) {
 		return settleRegisteredWorkflowWait(ctx, store, claimed.WaitID, claimed.Version,
-			models.WorkflowWaitStateReady, models.WorkflowVerificationResultRef(criterion.ID), claimed)
+			models.WorkflowWaitStateReady, models.WorkflowVerificationResultRef(criterion.ID), claimed), false
 	}
 	currentCursor := models.WorkflowVerificationWaitCursor(gate.Revision, criterion)
 	if currentCursor == claimed.SourceCursor {
-		_ = store.ReleaseWorkflowWaitEvaluation(ctx, claimed.WaitID, claimed.Version)
-		return claimed
+		if consumedEvent {
+			_ = store.ReleaseWorkflowWaitEventEvaluation(ctx, claimed.WaitID, claimed.Version)
+		} else {
+			_ = store.ReleaseWorkflowWaitEvaluation(ctx, claimed.WaitID, claimed.Version)
+		}
+		return nil, !consumedEvent
 	}
 	return settleRegisteredWorkflowWait(ctx, store, claimed.WaitID, claimed.Version,
-		models.WorkflowWaitStateSuperseded, "verification:source_changed", claimed)
+		models.WorkflowWaitStateSuperseded, "verification:source_changed", claimed), false
 }

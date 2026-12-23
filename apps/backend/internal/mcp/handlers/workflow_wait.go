@@ -30,7 +30,9 @@ type workflowWaitStore interface {
 	CancelWorkflowWait(context.Context, string, string, string, string, string, string, time.Time) (*models.WorkflowWait, bool, error)
 	ClaimWorkflowWaitEvaluation(context.Context, string, time.Time, bool) (*models.WorkflowWait, bool, bool, error)
 	ReleaseWorkflowWaitEvaluation(context.Context, string, int64) error
+	ReleaseWorkflowWaitEventEvaluation(context.Context, string, int64) error
 	SettleWorkflowWait(context.Context, string, int64, string, string, time.Time) (*models.WorkflowWait, bool, error)
+	GetWorkflowWait(context.Context, string, string) (*models.WorkflowWait, error)
 	UpsertWorkflowWaitSource(context.Context, *models.WorkflowWaitSource, time.Time) (*models.WorkflowWaitSource, error)
 	GetWorkflowWaitSource(context.Context, string, string, string, string, time.Time) (*models.WorkflowWaitSource, error)
 	ListWorkflowWaitSources(context.Context, string, string, string, string, time.Time) ([]*models.WorkflowWaitSource, error)
@@ -290,7 +292,7 @@ func (h *Handlers) reconcileRegisteredProcessWait(
 	if !ok {
 		return claimed
 	}
-	return h.reconcileClaimedProcessWorkflowWait(ctx, sessionID, wait, claimed, store)
+	return h.reconcileClaimedProcessWorkflowWait(ctx, sessionID, wait, claimed, store, false)
 }
 
 func (h *Handlers) reconcileClaimedProcessWorkflowWait(
@@ -299,6 +301,7 @@ func (h *Handlers) reconcileClaimedProcessWorkflowWait(
 	wait *models.WorkflowWait,
 	claimed *models.WorkflowWait,
 	store workflowWaitStore,
+	consumedEvent bool,
 ) *models.WorkflowWait {
 	if h.workflowProcessObserver == nil {
 		return settleRegisteredWorkflowWait(ctx, store, wait.WaitID, claimed.Version,
@@ -314,8 +317,7 @@ func (h *Handlers) reconcileClaimedProcessWorkflowWait(
 			return settleRegisteredWorkflowWait(ctx, store, wait.WaitID, claimed.Version,
 				models.WorkflowWaitStateReady, "process:lost", claimed)
 		}
-		_ = store.ReleaseWorkflowWaitEvaluation(ctx, wait.WaitID, claimed.Version)
-		return claimed
+		return h.releaseRegisteredProcessEvaluation(ctx, wait, claimed, store, consumedEvent)
 	}
 	if observation.ProcessID != claimed.CandidateRef || observation.SessionID != sessionID ||
 		observation.InstanceID != claimed.SourceGeneration {
@@ -330,8 +332,62 @@ func (h *Handlers) reconcileClaimedProcessWorkflowWait(
 		return settleRegisteredWorkflowWait(ctx, store, wait.WaitID, claimed.Version,
 			models.WorkflowWaitStateReady, resultRef, claimed)
 	}
-	_ = store.ReleaseWorkflowWaitEvaluation(ctx, wait.WaitID, claimed.Version)
+	return h.releaseRegisteredProcessEvaluation(ctx, wait, claimed, store, consumedEvent)
+}
+
+func (h *Handlers) releaseRegisteredProcessEvaluation(
+	ctx context.Context,
+	wait *models.WorkflowWait,
+	claimed *models.WorkflowWait,
+	store workflowWaitStore,
+	consumedEvent bool,
+) *models.WorkflowWait {
+	if consumedEvent {
+		_ = store.ReleaseWorkflowWaitEventEvaluation(ctx, wait.WaitID, claimed.Version)
+	} else {
+		_ = store.ReleaseWorkflowWaitEvaluation(ctx, wait.WaitID, claimed.Version)
+	}
+	if settled := h.retryPendingRegisteredProcessWait(ctx, wait.TaskID, wait.SessionID, wait.WaitID, store); settled != nil {
+		return settled
+	}
 	return claimed
+}
+
+func (h *Handlers) retryPendingRegisteredProcessWait(
+	ctx context.Context,
+	taskID, sessionID, waitID string,
+	store workflowWaitStore,
+) *models.WorkflowWait {
+	current, ok := pendingWorkflowWaitAfterLease(ctx, taskID, waitID, store)
+	if !ok {
+		return nil
+	}
+	claimed, acquired, exhausted, err := store.ClaimWorkflowWaitEvaluation(ctx, waitID, time.Now().UTC(), true)
+	if err != nil || !acquired {
+		return nil
+	}
+	if exhausted {
+		return settleRegisteredWorkflowWait(ctx, store, waitID, claimed.Version,
+			models.WorkflowWaitStateReady, "process:observation_budget_exhausted", claimed)
+	}
+	return h.reconcileClaimedProcessWorkflowWait(ctx, sessionID, current, claimed, store, true)
+}
+
+func pendingWorkflowWaitAfterLease(
+	ctx context.Context,
+	taskID, waitID string,
+	store workflowWaitStore,
+) (*models.WorkflowWait, bool) {
+	current, err := store.GetWorkflowWait(ctx, taskID, waitID)
+	if err != nil || current == nil {
+		return nil, false
+	}
+	now := time.Now().UTC()
+	if (current.State != models.WorkflowWaitStateRegistered && current.State != models.WorkflowWaitStateWaiting) ||
+		!current.Deadline.After(now) || current.NextAttemptAt.After(now) {
+		return nil, false
+	}
+	return current, true
 }
 
 func settleRegisteredWorkflowWait(

@@ -118,6 +118,14 @@ func TestWorkflowVerificationWait(t *testing.T) {
 
 	t.Run("verification-1/startup_preserves_event_slot_until_verified", testWorkflowVerificationStartupShortDeadline)
 
+	t.Run("verification-1/unchanged_event_replay_preserves_terminal_slot", testWorkflowVerificationUnchangedEventReplay)
+
+	t.Run("verification-1/registration_charged_repeated_restarts_keep_terminal_capacity", testWorkflowVerificationStartupWithRegistrationCapacity)
+
+	t.Run("verification-1/registration_lease_release_rechecks_pending_verification", testWorkflowVerificationRegistrationLeasePending)
+
+	t.Run("verification-1/pending_terminal_hint_survives_competing_lease_release", testWorkflowVerificationPendingHintAfterLeaseRelease)
+
 	t.Run("verification-1/trusted_evidence_wakes_once_without_completing_step", func(t *testing.T) {
 		state := seedWorkflowVerificationWait(t)
 		state.service.reconcileActiveWorkflowVerificationWaits(ctx, mustWorkflowWaitStore(t, state.service))

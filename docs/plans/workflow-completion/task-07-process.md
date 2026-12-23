@@ -91,6 +91,7 @@ Stopping jobs or granting executor access.
     "apps/backend/internal/github/workflow_wait_test.go",
     "apps/backend/internal/mcp/handlers/handlers.go",
     "apps/backend/internal/mcp/handlers/workflow_wait.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait_registration_retry_test.go",
     "apps/backend/internal/mcp/handlers/workflow_wait_sources.go",
     "apps/backend/internal/mcp/handlers/workflow_wait_test.go",
     "apps/backend/internal/mcp/handlers/workflow_wait_verification.go",
@@ -152,7 +153,7 @@ Start with the failing case in `apps/backend/internal/orchestrator/workflow_proc
 
 ```bash
 set -e
-(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/agentctl/server/api ./internal/task/handlers -run '^TestWorkflowProcess$')
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/agentctl/server/api ./internal/task/handlers ./internal/mcp/handlers -run '^(TestWorkflowProcess|TestWorkflowWaitProcessRegistrationRetriesPendingTerminalHint)$')
 (cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/backendapp -run '^TestWorkflowCompletionPublicTools$/^public-process')
 ```
 
@@ -321,6 +322,24 @@ Pending.
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order07-process.log": "e99cf8f4d053d1e38d4119d80dd8ce0465ad4379d253367ee838e2dccfe8bc70"
+    }
+  },
+  {
+    "id": "process-1",
+    "attempt": 8,
+    "revision": "4faa8a3f431d80a0b2662a812baa31a8ceb172a7 + PR #6088 round-5 review correction worktree; digest binds declared order inputs",
+    "digest": "6c259ee79adec6055a45b76a6cfb29f85f9bd0e7a5aa9276837d911ac2b3f23d",
+    "command": "Four-package TestWorkflowProcess race selector including MCP registration retry and public managed-process selector from Verification",
+    "observed": "TestWorkflowProcess passed under race across orchestrator, agentctl API, task handlers and MCP handlers, including stale-instance filtering, running/replayed process hints preserving terminal capacity, repeated startup coalescing with registration charged, actual exit wake once and pending hints surviving competing lease release; public discover/register/reconnect/exit/unsupported flows passed; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order07-process.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 terminal-slot and repeated-restart capacity review findings and refreshed affected backend evidence while reusing unchanged UI proof.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order07-process.log": "9c9b4376105993569055442a1b9f19096861c68df620fb5377c1b34ebd9f0b1b"
     }
   }
 ]

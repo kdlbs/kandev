@@ -281,6 +281,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order08-10.log": "b4716fb7f4df07822dd3a1ee299f1c74cf216261d562c16c768141cd7dbc91df"
     }
+  },
+  {
+    "id": "interrupt-1",
+    "attempt": 8,
+    "revision": "4faa8a3f431d80a0b2662a812baa31a8ceb172a7 + PR #6088 round-5 review correction worktree; digest binds declared order inputs",
+    "digest": "eab081fb83687c3e8c0b05f32edb82a6eed6fdb22cbdf6866c622d9b543005dd",
+    "command": "TestWorkflowInterrupt race selector from Verification",
+    "observed": "TestWorkflowInterrupt passed under race covering correction/untyped supersession, pending questions, cancellation and late callbacks with the current wait scheduling and schema inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order08-10.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 terminal-slot and repeated-restart capacity review findings and refreshed affected backend evidence while reusing unchanged UI proof.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order08-10.log": "de3572888f8881f6a0d6dac97cfd4671cbeeffd1611826ee5a51d68a2109008d"
+    }
   }
 ]
 ```

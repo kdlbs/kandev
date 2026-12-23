@@ -121,8 +121,11 @@ func (s *Service) reconcileWorkflowVerificationWait(
 		return settleWorkflowVerificationWait(ctx, store, wait.WaitID, claimed.Version, "verification:observation_budget_exhausted")
 	}
 	if !acquired {
-		if mode == workflowWaitClaimEvent && claimed != nil && claimed.LeaseExpiresAt.After(now) {
-			_, _ = store.MarkWorkflowWaitEventPending(ctx, wait.WaitID, now)
+		if mode == workflowWaitClaimEvent {
+			return s.retryWorkflowWaitEventPending(ctx, store, wait.WaitID, claimed, now,
+				func(ctx context.Context, store workflowWaitRecoveryStore, current *models.WorkflowWait) *models.WorkflowWait {
+					return s.reconcileWorkflowVerificationWait(ctx, store, current, workflowWaitClaimEvent)
+				})
 		}
 		return nil
 	}
@@ -130,9 +133,10 @@ func (s *Service) reconcileWorkflowVerificationWait(
 	if !ok {
 		return settleWorkflowVerificationWait(ctx, store, wait.WaitID, claimed.Version, "verification:unsupported")
 	}
+	consumedEvent := mode == workflowWaitClaimEvent
 	gate, err := reader.GetTaskCompletionGate(ctx, claimed.TaskID)
 	if err != nil {
-		_ = store.ReleaseWorkflowWaitEvaluation(ctx, wait.WaitID, claimed.Version)
+		releaseWorkflowWaitEvaluation(ctx, store, claimed.WaitID, claimed.Version, consumedEvent)
 		return s.retryPendingWorkflowVerificationWait(ctx, store, claimed)
 	}
 	criterion, found := findWorkflowVerificationGateCriterion(gate, claimed.CandidateRef)
@@ -145,7 +149,7 @@ func (s *Service) reconcileWorkflowVerificationWait(
 	}
 	currentCursor := models.WorkflowVerificationWaitCursor(gate.Revision, criterion)
 	if currentCursor == claimed.SourceCursor {
-		_ = store.ReleaseWorkflowWaitEvaluation(ctx, wait.WaitID, claimed.Version)
+		releaseWorkflowWaitEvaluation(ctx, store, wait.WaitID, claimed.Version, consumedEvent)
 		return s.retryPendingWorkflowVerificationWait(ctx, store, claimed)
 	}
 	return settleWorkflowVerificationWait(ctx, store, wait.WaitID, claimed.Version, "verification:source_changed")

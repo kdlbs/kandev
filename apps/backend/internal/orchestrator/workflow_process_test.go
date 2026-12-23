@@ -259,6 +259,14 @@ func TestWorkflowProcess(t *testing.T) {
 
 	t.Run("process-1/stale_scheduled_read_rechecks_after_terminal_hint", testWorkflowProcessStaleScheduledCollision)
 
+	t.Run("process-1/running_hint_and_stale_instance_preserve_terminal_slot", testWorkflowProcessHintFiltering)
+
+	t.Run("process-1/registration_charged_repeated_restarts_keep_terminal_capacity", testWorkflowProcessStartupWithRegistrationCapacity)
+
+	t.Run("process-1/registration_lease_release_rechecks_pending_exit", testWorkflowProcessRegistrationLeasePending)
+
+	t.Run("process-1/pending_terminal_hint_survives_competing_lease_release", testWorkflowProcessPendingHintAfterLeaseRelease)
+
 	t.Run("process-1/http_events_use_real_bus_and_cas_dispatch_once", func(t *testing.T) {
 		ctx := context.Background()
 		observer := &fakeWorkflowProcessObserver{}

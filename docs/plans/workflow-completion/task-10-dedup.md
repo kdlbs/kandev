@@ -286,6 +286,24 @@ Pending.
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order08-10.log": "b4716fb7f4df07822dd3a1ee299f1c74cf216261d562c16c768141cd7dbc91df"
     }
+  },
+  {
+    "id": "dedup-1",
+    "attempt": 8,
+    "revision": "4faa8a3f431d80a0b2662a812baa31a8ceb172a7 + PR #6088 round-5 review correction worktree; digest binds declared order inputs",
+    "digest": "34d3ce931d547ae48369ca2835371fc820e8d626c01b36fb1b2f57c0d615ad41",
+    "command": "Orchestrator and steptelemetry TestWorkflowDedup race selector from Verification with isolated PostgreSQL",
+    "observed": "TestWorkflowDedup passed under race including provider/peer duplicate dispatch, revision-surviving findings, PostgreSQL two-connection replay and bounded telemetry labels with the current wait schema/model inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order10-dedup.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 terminal-slot and repeated-restart capacity review findings and refreshed affected backend evidence while reusing unchanged UI proof.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order10-dedup.log": "a0f82ed08d41e5674c319259b6788c2803a8892d5836338236ff045a4c8078b2"
+    }
   }
 ]
 ```

@@ -568,6 +568,42 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order02-04.log": "5e8ad5de6b4f1af3c7d4847d4d33d692f0bf5cd1a59f99955f4a67dd0cdfd470"
     }
+  },
+  {
+    "id": "commit-1",
+    "attempt": 11,
+    "revision": "4faa8a3f431d80a0b2662a812baa31a8ceb172a7 + PR #6088 round-5 review correction worktree; digest binds declared order inputs",
+    "digest": "2ab1e65d6d54795e27eb4401cf3b7ac832e18bce343c4bb9739a95625ef61571",
+    "command": "Four-package TestWorkflowCommit/PostgresWorkflowCommit/automatic and completion recovery race selector from Verification",
+    "observed": "TestWorkflowCommit, PostgreSQL proof-admission/replay races and completion recovery selectors passed with the current shared wait schema/model inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order04-commit.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 terminal-slot and repeated-restart capacity review findings and refreshed affected backend evidence while reusing unchanged UI proof.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order04-commit.log": "e9d10d25f6ae464d930fc3c1a505c4dc080c8cf8a7142e36180255f09a35c543"
+    }
+  },
+  {
+    "id": "commit-2",
+    "attempt": 11,
+    "revision": "4faa8a3f431d80a0b2662a812baa31a8ceb172a7 + PR #6088 round-5 review correction worktree; digest binds declared order inputs",
+    "digest": "2ab1e65d6d54795e27eb4401cf3b7ac832e18bce343c4bb9739a95625ef61571",
+    "command": "TestWorkflowCommit recovery/retry, automatic completion recovery and lease-expiry selectors from Verification",
+    "observed": "Commit retry/recovery, forbidden recovery visibility and completion recovery lease/late-result selectors passed under race with the current migration inputs; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order04-commit.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 terminal-slot and repeated-restart capacity review findings and refreshed affected backend evidence while reusing unchanged UI proof.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order04-commit.log": "e9d10d25f6ae464d930fc3c1a505c4dc080c8cf8a7142e36180255f09a35c543"
+    }
   }
 ]
 ```

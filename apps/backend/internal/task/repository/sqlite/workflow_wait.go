@@ -51,6 +51,7 @@ const workflowWaitSchemaDDL = `
 		evaluations INTEGER NOT NULL DEFAULT 0,
 		restart_evaluations INTEGER NOT NULL DEFAULT 0,
 		last_event_at TIMESTAMP,
+		last_probe_at TIMESTAMP,
 		deadline TIMESTAMP NOT NULL,
 		next_attempt_at TIMESTAMP NOT NULL,
 		lease_expires_at TIMESTAMP,
@@ -124,7 +125,7 @@ func (r *Repository) completeWorkflowWaitTurn(ctx context.Context, turnID string
 const workflowWaitColumns = `wait_id, task_id, workspace_id, session_id, session_incarnation_id,
 	workflow_id, step_id, entry_id, owner_epoch, candidate_ref, kind, source_ref, source_label, source_generation, source_cursor,
 	operation_id, payload_digest, yield_turn_id, state, result_ref, settlement_id, queue_message_id,
-	cancel_operation_id, cancel_payload_digest, version, evaluations, restart_evaluations, last_event_at, deadline, next_attempt_at,
+	cancel_operation_id, cancel_payload_digest, version, evaluations, restart_evaluations, last_event_at, last_probe_at, deadline, next_attempt_at,
 	lease_expires_at, created_at, updated_at`
 
 type workflowWaitScanner interface {
@@ -135,12 +136,13 @@ func scanWorkflowWait(row workflowWaitScanner) (*models.WorkflowWait, error) {
 	var wait models.WorkflowWait
 	var lease sql.NullTime
 	var lastEvent sql.NullTime
+	var lastProbe sql.NullTime
 	err := row.Scan(
 		&wait.WaitID, &wait.TaskID, &wait.WorkspaceID, &wait.SessionID, &wait.SessionIncarnationID,
 		&wait.WorkflowID, &wait.StepID, &wait.EntryID, &wait.OwnerEpoch, &wait.CandidateRef, &wait.Kind,
 		&wait.SourceRef, &wait.SourceLabel, &wait.SourceGeneration, &wait.SourceCursor, &wait.OperationID, &wait.PayloadDigest, &wait.YieldTurnID,
 		&wait.State, &wait.ResultRef, &wait.SettlementID, &wait.QueueMessageID,
-		&wait.CancelOperationID, &wait.CancelPayloadDigest, &wait.Version, &wait.Evaluations, &wait.RestartEvaluations, &lastEvent,
+		&wait.CancelOperationID, &wait.CancelPayloadDigest, &wait.Version, &wait.Evaluations, &wait.RestartEvaluations, &lastEvent, &lastProbe,
 		&wait.Deadline, &wait.NextAttemptAt, &lease, &wait.CreatedAt, &wait.UpdatedAt,
 	)
 	if err != nil {
@@ -151,6 +153,9 @@ func scanWorkflowWait(row workflowWaitScanner) (*models.WorkflowWait, error) {
 	}
 	if lastEvent.Valid {
 		wait.LastEventAt = lastEvent.Time
+	}
+	if lastProbe.Valid {
+		wait.LastProbeAt = lastProbe.Time
 	}
 	return &wait, nil
 }

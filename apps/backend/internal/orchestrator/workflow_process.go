@@ -15,7 +15,11 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
-const workflowWaitKindProcess = "process"
+const (
+	workflowWaitKindProcess      = "process"
+	workflowProcessStatusExited  = "exited"
+	workflowProcessStatusStopped = "stopped"
+)
 
 // WorkflowProcessObserver revalidates managed process handles for a task
 // session against the exact lifecycle instance.
@@ -64,7 +68,7 @@ func (s *Service) handleWorkflowProcessStatusEvent(ctx context.Context, event *b
 	if err != nil {
 		return nil
 	}
-	s.reconcileMatchingWorkflowProcessWaits(ctx, store, waits, status.ProcessID)
+	s.reconcileMatchingWorkflowProcessWaits(ctx, store, waits, status)
 	return nil
 }
 
@@ -94,17 +98,31 @@ func (s *Service) workflowProcessEventSession(
 	return session, true
 }
 
+func workflowProcessStatusIsTerminal(status string) bool {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case workflowProcessStatusExited, agentEventFailed, workflowProcessStatusStopped:
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *Service) reconcileMatchingWorkflowProcessWaits(
 	ctx context.Context,
 	store workflowWaitRecoveryStore,
 	waits []*models.WorkflowWait,
-	processID string,
+	status workflowProcessStatusEvent,
 ) {
 	for _, wait := range waits {
-		if wait == nil || wait.Kind != workflowWaitKindProcess || wait.CandidateRef != processID {
+		if wait == nil || wait.Kind != workflowWaitKindProcess || wait.CandidateRef != status.ProcessID ||
+			status.InstanceID == "" || wait.SourceGeneration != status.InstanceID {
 			continue
 		}
-		if settled := s.reconcileWorkflowProcessWait(ctx, store, wait, workflowWaitClaimEvent); settled != nil {
+		mode := workflowWaitClaimProbe
+		if workflowProcessStatusIsTerminal(status.Status) {
+			mode = workflowWaitClaimEvent
+		}
+		if settled := s.reconcileWorkflowProcessWait(ctx, store, wait, mode); settled != nil {
 			s.relayWorkflowWait(ctx, store, settled)
 		}
 	}
@@ -128,13 +146,18 @@ func (s *Service) reconcileWorkflowProcessWait(
 		return settleWorkflowProcessWait(ctx, store, wait.WaitID, claimed.Version, "process:observation_budget_exhausted")
 	}
 	if !acquired {
-		if mode == workflowWaitClaimEvent && claimed != nil && claimed.LeaseExpiresAt.After(now) {
-			_, _ = store.MarkWorkflowWaitEventPending(ctx, wait.WaitID, now)
+		if mode == workflowWaitClaimEvent {
+			if settled := s.retryWorkflowWaitEventPending(ctx, store, wait.WaitID, claimed, now,
+				func(ctx context.Context, store workflowWaitRecoveryStore, current *models.WorkflowWait) *models.WorkflowWait {
+					return s.reconcileWorkflowProcessWait(ctx, store, current, workflowWaitClaimEvent)
+				}); settled != nil {
+				return settled
+			}
 		}
 		steptelemetry.RecordWorkflowDuplicateRequest("provider", "coalesced")
 		return nil
 	}
-	return s.reconcileClaimedWorkflowProcessWait(ctx, store, claimed)
+	return s.reconcileClaimedWorkflowProcessWait(ctx, store, claimed, mode == workflowWaitClaimEvent)
 }
 
 func (s *Service) retryPendingWorkflowProcessWait(
@@ -152,6 +175,7 @@ func (s *Service) reconcileClaimedWorkflowProcessWait(
 	ctx context.Context,
 	store workflowWaitRecoveryStore,
 	claimed *models.WorkflowWait,
+	consumedEvent bool,
 ) *models.WorkflowWait {
 	if s.workflowProcessObserver == nil {
 		steptelemetry.RecordWorkflowWake(workflowWaitKindProcess, "observer_unsupported")
@@ -159,14 +183,14 @@ func (s *Service) reconcileClaimedWorkflowProcessWait(
 	}
 	observation, err := s.workflowProcessObserver.GetWorkflowProcess(ctx, claimed.SessionID, claimed.CandidateRef)
 	if err != nil {
-		return s.reconcileWorkflowProcessObservationError(ctx, store, claimed, err)
+		return s.reconcileWorkflowProcessObservationError(ctx, store, claimed, err, consumedEvent)
 	}
 	if observation.ProcessID != claimed.CandidateRef || observation.SessionID != claimed.SessionID ||
 		observation.InstanceID != claimed.SourceGeneration {
 		return settleWorkflowProcessWait(ctx, store, claimed.WaitID, claimed.Version, "process:lost")
 	}
 	if !observation.Terminal() {
-		_ = store.ReleaseWorkflowWaitEvaluation(ctx, claimed.WaitID, claimed.Version)
+		releaseWorkflowWaitEvaluation(ctx, store, claimed.WaitID, claimed.Version, consumedEvent)
 		return s.retryPendingWorkflowProcessWait(ctx, store, claimed)
 	}
 	resultRef := observation.ResultRef
@@ -181,6 +205,7 @@ func (s *Service) reconcileWorkflowProcessObservationError(
 	store workflowWaitRecoveryStore,
 	claimed *models.WorkflowWait,
 	err error,
+	consumedEvent bool,
 ) *models.WorkflowWait {
 	if errors.Is(err, models.ErrWorkflowProcessUnsupported) {
 		steptelemetry.RecordWorkflowWake(workflowWaitKindProcess, "observer_unsupported")
@@ -190,7 +215,7 @@ func (s *Service) reconcileWorkflowProcessObservationError(
 		steptelemetry.RecordWorkflowWake(workflowWaitKindProcess, "observer_lost")
 		return settleWorkflowProcessWait(ctx, store, claimed.WaitID, claimed.Version, "process:lost")
 	}
-	_ = store.ReleaseWorkflowWaitEvaluation(ctx, claimed.WaitID, claimed.Version)
+	releaseWorkflowWaitEvaluation(ctx, store, claimed.WaitID, claimed.Version, consumedEvent)
 	return s.retryPendingWorkflowProcessWait(ctx, store, claimed)
 }
 

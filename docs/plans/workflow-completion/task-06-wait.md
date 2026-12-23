@@ -56,6 +56,7 @@ Raw shell supervision and policy decisions.
     "apps/backend/internal/mcp/handlers/task_change_request.go",
     "apps/backend/internal/mcp/handlers/task_pr_enrich.go",
     "apps/backend/internal/mcp/handlers/workflow_wait.go",
+    "apps/backend/internal/mcp/handlers/workflow_wait_registration_retry_test.go",
     "apps/backend/internal/mcp/handlers/workflow_wait_sources.go",
     "apps/backend/internal/mcp/handlers/workflow_wait_test.go",
     "apps/backend/internal/mcp/handlers/workflow_wait_verification.go",
@@ -139,7 +140,7 @@ Start with the failing case in `apps/backend/internal/orchestrator/workflow_wait
 set -e
 test -n "$KANDEV_TEST_POSTGRES_DSN"
 (cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/server -run '^(TestWorkflowWait(Budget)?|TestWorkflowVerificationWait)$')
-(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/handlers ./internal/task/repository/sqlite ./internal/task/statussummary -run '^(TestWorkflowWaitFairness|TestWorkflowReviewerReplyWait|TestWorkflowWaitTrustedVerification(Source|RegistrationAfterVerificationSettles)|TestGetCurrentWorkflowWaitForTaskProjectsOnlyPrimaryRecipient|TestWorkflowCompletionSummaryFromWait)$')
+(cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/orchestrator ./internal/mcp/handlers ./internal/task/repository/sqlite ./internal/task/statussummary -run '^(TestWorkflowWaitFairness|TestWorkflowReviewerReplyWait|TestWorkflowWaitTrustedVerification(Source|RegistrationAfterVerificationSettles)|TestWorkflowWait(Process|Verification)RegistrationRetriesPendingTerminalHint|TestGetCurrentWorkflowWaitForTaskProjectsOnlyPrimaryRecipient|TestWorkflowCompletionSummaryFromWait)$')
 (cd apps/backend && go test -trimpath -tags fts5 -p 1 -race -count=1 -v ./internal/backendapp -run '^TestWorkflowCompletionPublicTools$/^public-wait-verification')
 ```
 
@@ -371,6 +372,24 @@ sequential
     "sha256": {
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order06-wait.log": "17007dc68ed16565c0924e896a9b915b85a8c991eccef97d482f150b650201a5"
+    }
+  },
+  {
+    "id": "wait-1",
+    "attempt": 9,
+    "revision": "4faa8a3f431d80a0b2662a812baa31a8ceb172a7 + PR #6088 round-5 review correction worktree; digest binds declared order inputs",
+    "digest": "7c6e313cf8b6dbb6b65c270b35859c21a8d446183d484a850b87bba1032f0c7f",
+    "command": "PostgreSQL-enabled wait/budget/verification race selectors, repository fairness and public verification tool selector from Verification",
+    "observed": "TestWorkflowWait, WaitBudget, VerificationWait, WaitFairness, reviewer reply, MCP pending registration retries and public verification tool selectors passed under race. Final evaluation capacity is reserved for terminal event refreshes; running probes and restarts coalesce through last_probe_at without consuming the event slot; replayed or unchanged events release that slot; pending terminal hints survive registration lease release and competing lease-release races for both process and verification; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order06-wait.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 terminal-slot and repeated-restart capacity review findings and refreshed affected backend evidence while reusing unchanged UI proof.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order06-wait.log": "d3bd4a4dd113ef6746c0d152299dc6bd13630fc04587dcf675dbef7d931ff86e"
     }
   }
 ]

@@ -34,8 +34,10 @@ type workflowWaitRecoveryStore interface {
 	ListWorkflowWaitsToDispatch(context.Context, time.Time, int) ([]*models.WorkflowWait, error)
 	ClaimWorkflowWaitEvaluation(context.Context, string, time.Time, bool) (*models.WorkflowWait, bool, bool, error)
 	ClaimWorkflowWaitRestartEvaluation(context.Context, string, time.Time) (*models.WorkflowWait, bool, bool, error)
+	ClaimWorkflowWaitProbeEvaluation(context.Context, string, time.Time) (*models.WorkflowWait, bool, bool, error)
 	MarkWorkflowWaitEventPending(context.Context, string, time.Time) (bool, error)
 	ReleaseWorkflowWaitEvaluation(context.Context, string, int64) error
+	ReleaseWorkflowWaitEventEvaluation(context.Context, string, int64) error
 	SettleWorkflowWait(context.Context, string, int64, string, string, time.Time) (*models.WorkflowWait, bool, error)
 	SupersedeWorkflowWait(context.Context, string, string, time.Time) (*models.WorkflowWait, bool, error)
 	ClaimWorkflowWaitDispatch(context.Context, string, time.Time) (*models.WorkflowWait, bool, error)
@@ -59,6 +61,7 @@ const (
 	workflowWaitClaimScheduled workflowWaitClaimMode = iota
 	workflowWaitClaimEvent
 	workflowWaitClaimRestart
+	workflowWaitClaimProbe
 )
 
 func claimWorkflowWaitForMode(
@@ -73,6 +76,8 @@ func claimWorkflowWaitForMode(
 		return store.ClaimWorkflowWaitEvaluation(ctx, waitID, now, true)
 	case workflowWaitClaimRestart:
 		return store.ClaimWorkflowWaitRestartEvaluation(ctx, waitID, now)
+	case workflowWaitClaimProbe:
+		return store.ClaimWorkflowWaitProbeEvaluation(ctx, waitID, now)
 	default:
 		return store.ClaimWorkflowWaitEvaluation(ctx, waitID, now, false)
 	}
@@ -97,6 +102,38 @@ func (s *Service) retryPendingWorkflowWaitRecheck(
 		return nil
 	}
 	return retry(ctx, store, current)
+}
+
+func (s *Service) retryWorkflowWaitEventPending(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	waitID string,
+	claimed *models.WorkflowWait,
+	now time.Time,
+	retry func(context.Context, workflowWaitRecoveryStore, *models.WorkflowWait) *models.WorkflowWait,
+) *models.WorkflowWait {
+	if claimed == nil {
+		return nil
+	}
+	marked, err := store.MarkWorkflowWaitEventPending(ctx, waitID, now)
+	if err != nil || !marked {
+		return nil
+	}
+	return s.retryPendingWorkflowWaitRecheck(ctx, store, claimed, retry)
+}
+
+func releaseWorkflowWaitEvaluation(
+	ctx context.Context,
+	store workflowWaitRecoveryStore,
+	waitID string,
+	version int64,
+	consumedEvent bool,
+) {
+	if consumedEvent {
+		_ = store.ReleaseWorkflowWaitEventEvaluation(ctx, waitID, version)
+		return
+	}
+	_ = store.ReleaseWorkflowWaitEvaluation(ctx, waitID, version)
 }
 
 func (s *Service) workflowWaitStore() (workflowWaitRecoveryStore, bool) {

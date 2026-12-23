@@ -844,6 +844,42 @@ sequential
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r4/order01-owner.log": "07533ebf2df2008a4017802a5836f19986cf82a60905890f457e4dc7660e46da"
     }
+  },
+  {
+    "id": "owner-1",
+    "attempt": 16,
+    "revision": "4faa8a3f431d80a0b2662a812baa31a8ceb172a7 + PR #6088 round-5 review correction worktree; digest binds declared order inputs",
+    "digest": "158ac674663196e79d42df4325e6a0f8c80a0d35b2f072d85f287bb4c0057d5b",
+    "command": "Managed-client owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt selectors from Verification",
+    "observed": "Managed Codex ACP 2.14.1 and OpenCode ACP 2.6.6 owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt/handler selectors passed with the current wait schema, probe timestamp and repository declarations; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order01-owner.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 terminal-slot and repeated-restart capacity review findings and refreshed affected backend evidence while reusing unchanged UI proof.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order01-owner.log": "547b611725ca30f72f9e9fc94652d79924d6f858ba6dc7581abb1b251045539d"
+    }
+  },
+  {
+    "id": "owner-2",
+    "attempt": 16,
+    "revision": "4faa8a3f431d80a0b2662a812baa31a8ceb172a7 + PR #6088 round-5 review correction worktree; digest binds declared order inputs",
+    "digest": "158ac674663196e79d42df4325e6a0f8c80a0d35b2f072d85f287bb4c0057d5b",
+    "command": "Managed-client owner journeys, fresh-transport lifecycle resume, five-package owner race and PostgreSQL receipt selectors from Verification",
+    "observed": "Both routed owner scenarios and peer handling passed with the current shared wait schema/model/repository inputs; managed clients, lifecycle resume, SSL race selectors and Go lint all passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order01-owner.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Corrected the PR #6088 terminal-slot and repeated-restart capacity review findings and refreshed affected backend evidence while reusing unchanged UI proof.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/go-lint-changed.log": "adfe48507b04540ba98b3dad852ff8833f36d41ca5b5c4013142e4f5c0633352",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r5/order01-owner.log": "547b611725ca30f72f9e9fc94652d79924d6f858ba6dc7581abb1b251045539d"
+    }
   }
 ]
 ```

@@ -120,6 +120,63 @@ func TestWorkflowWaitFairness(t *testing.T) {
 		require.Len(t, waits, 1)
 		require.Equal(t, "wait-target", waits[0].WaitID)
 	})
+
+	t.Run("registration and repeated restarts retain terminal event capacity", func(t *testing.T) {
+		for _, kind := range []string{models.WorkflowWaitKindVerification, models.WorkflowWaitKindProcess} {
+			repo, task := seedTaskTransferFixture(t)
+			ctx := t.Context()
+			session, err := repo.GetTaskSession(ctx, "session-running")
+			require.NoError(t, err)
+			now := time.Now().UTC().Truncate(time.Microsecond)
+			waitID := "wait-restart-capacity-" + kind
+			insertWorkflowWaitRow(t, repo, task, session, waitID, kind,
+				now.Add(2*time.Minute), now.Add(time.Minute), now)
+
+			registration, acquired, exhausted, err := repo.ClaimWorkflowWaitRegistrationEvaluation(ctx, waitID, now)
+			require.NoError(t, err)
+			require.True(t, acquired)
+			require.False(t, exhausted)
+			require.NoError(t, repo.ReleaseWorkflowWaitEvaluation(ctx, registration.WaitID, registration.Version))
+
+			firstRestart, acquired, exhausted, err := repo.ClaimWorkflowWaitRestartEvaluation(ctx, waitID, now.Add(time.Second))
+			require.NoError(t, err)
+			require.True(t, acquired)
+			require.False(t, exhausted)
+			require.Equal(t, 1, firstRestart.RestartEvaluations)
+			require.NoError(t, repo.ReleaseWorkflowWaitEvaluation(ctx, firstRestart.WaitID, firstRestart.Version))
+
+			_, acquired, exhausted, err = repo.ClaimWorkflowWaitRestartEvaluation(ctx, waitID, now.Add(2*time.Second))
+			require.NoError(t, err)
+			require.False(t, acquired, "repeated startup read must coalesce")
+			require.False(t, exhausted, "coalescing must not settle the wait")
+
+			terminal, acquired, exhausted, err := repo.ClaimWorkflowWaitEvaluation(ctx, waitID, now.Add(4*time.Second), true)
+			require.NoError(t, err)
+			require.True(t, acquired, "terminal event must retain capacity")
+			require.False(t, exhausted)
+			require.Equal(t, 1, terminal.RestartEvaluations)
+			require.Equal(t, 2, terminal.Evaluations)
+			require.NoError(t, repo.ReleaseWorkflowWaitEvaluation(ctx, terminal.WaitID, terminal.Version))
+		}
+	})
+
+	t.Run("terminal pending hint lowers next attempt after lease release", func(t *testing.T) {
+		repo, task := seedTaskTransferFixture(t)
+		ctx := t.Context()
+		session, err := repo.GetTaskSession(ctx, "session-running")
+		require.NoError(t, err)
+		now := time.Now().UTC().Truncate(time.Microsecond)
+		waitID := "wait-pending-after-release"
+		insertWorkflowWaitRow(t, repo, task, session, waitID,
+			models.WorkflowWaitKindProcess, now.Add(2*time.Minute), now.Add(time.Minute), now)
+
+		marked, err := repo.MarkWorkflowWaitEventPending(ctx, waitID, now)
+		require.NoError(t, err)
+		require.True(t, marked, "a terminal hint must not be dropped when the competing lease already released")
+		stored, err := repo.GetWorkflowWait(ctx, task.ID, waitID)
+		require.NoError(t, err)
+		require.False(t, stored.NextAttemptAt.After(now))
+	})
 }
 
 func insertWorkflowWaitRow(
