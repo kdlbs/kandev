@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/jmoiron/sqlx"
+
 	"github.com/kandev/kandev/internal/common/usagecorrection"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -67,7 +69,12 @@ func (r *Repository) scanUsageTotals(ctx context.Context, scopeColumn, scopeValu
 	if scopeColumn != "task_id" && scopeColumn != "session_id" {
 		return nil, fmt.Errorf("scanUsageTotals: unsupported scope column %q", scopeColumn)
 	}
-	query := r.ro.Rebind(fmt.Sprintf(usageTotalsAggregateQuery, scopeColumn))
+	tx, err := r.ro.BeginTxx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	if err != nil {
+		return nil, fmt.Errorf("begin usage totals snapshot: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	query := tx.Rebind(fmt.Sprintf(usageTotalsAggregateQuery, scopeColumn))
 
 	var (
 		totals                     models.TaskUsageTotals
@@ -76,7 +83,7 @@ func (r *Repository) scanUsageTotals(ctx context.Context, scopeColumn, scopeValu
 		unpricedEventCount         sql.NullInt64
 		outputIncompleteEventCount sql.NullInt64
 	)
-	err := r.ro.QueryRowxContext(ctx, query, costSourceUnpriced, scopeValue).Scan(
+	err = tx.QueryRowxContext(ctx, query, costSourceUnpriced, scopeValue).Scan(
 		&totals.EventCount,
 		&totals.TokensIn,
 		&totals.TokensCachedRead,
@@ -97,9 +104,12 @@ func (r *Repository) scanUsageTotals(ctx context.Context, scopeColumn, scopeValu
 
 	totals.UnpricedEventCount = unpricedEventCount.Int64
 	totals.OutputTokensComplete = outputIncompleteEventCount.Int64 == 0
-	totals.CoverageComplete, err = r.usageCoverageComplete(ctx, scopeColumn, scopeValue)
+	totals.CoverageComplete, err = r.usageCoverageCompleteTx(ctx, tx, scopeColumn, scopeValue)
 	if err != nil {
 		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit usage totals snapshot: %w", err)
 	}
 
 	firstEventAt, err := parseUsageTotalsTimestamp(rawFirstEventAt)
@@ -135,15 +145,19 @@ func (r *Repository) scanUsageTotals(ctx context.Context, scopeColumn, scopeValu
 	return &totals, nil
 }
 
-// usageCoverageComplete marks a scope incomplete only when it has usage
+// usageCoverageCompleteTx marks a scope incomplete only when it has usage
 // evidence and that evidence leaves an ended turn or an explicit accounting
-// gap unrecorded.
-func (r *Repository) usageCoverageComplete(ctx context.Context, scopeColumn, scopeValue string) (bool, error) {
+// gap unrecorded. It shares the aggregate query's snapshot.
+func (r *Repository) usageCoverageCompleteTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	scopeColumn, scopeValue string,
+) (bool, error) {
 	turnScopeColumn := "task_id"
 	taskScopeValue := scopeValue
 	if scopeColumn == "session_id" {
 		turnScopeColumn = "task_session_id"
-		if err := r.ro.QueryRowxContext(ctx, r.ro.Rebind(`SELECT task_id FROM task_sessions WHERE id = ?`), scopeValue).Scan(&taskScopeValue); err != nil {
+		if err := tx.QueryRowxContext(ctx, tx.Rebind(`SELECT task_id FROM task_sessions WHERE id = ?`), scopeValue).Scan(&taskScopeValue); err != nil {
 			if err == sql.ErrNoRows {
 				return true, nil
 			}
@@ -180,7 +194,7 @@ func (r *Repository) usageCoverageComplete(ctx context.Context, scopeColumn, sco
 			ELSE 1
 		END`, scopeColumn, scopeColumn, turnScopeColumn, scopeColumn)
 	var complete bool
-	err := r.ro.QueryRowxContext(ctx, r.ro.Rebind(query),
+	err := tx.QueryRowxContext(ctx, tx.Rebind(query),
 		taskScopeValue, scopeValue, taskScopeValue, scopeValue,
 		taskScopeValue, scopeValue, models.UsageAcceptanceAccepted,
 		taskScopeValue, scopeValue, models.UsageAcceptanceGap,

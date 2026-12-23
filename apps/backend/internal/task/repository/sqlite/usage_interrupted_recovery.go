@@ -48,8 +48,11 @@ func (r *Repository) recoverRestoredUsageIntervalTx(
 	highWater int64,
 	baseline int64,
 ) error {
-	if baseline <= highWater || event.SessionID == "" || event.TurnID == "" {
+	if baseline <= highWater {
 		return nil
+	}
+	if event.SessionID == "" || event.TurnID == "" {
+		return r.recordUnattributedCounterIntervalGapTx(ctx, tx, event, baseline)
 	}
 	current, err := r.interruptedUsageTurnOrderTx(ctx, tx, event)
 	if err != nil {
@@ -203,7 +206,10 @@ func (r *Repository) insertInterruptedUsageRecoveryTx(
 ) error {
 	metadata := make(map[string]interface{})
 	if candidate.Metadata.Valid {
-		_ = json.Unmarshal([]byte(candidate.Metadata.String), &metadata)
+		if err := json.Unmarshal([]byte(candidate.Metadata.String), &metadata); err != nil {
+			// Malformed metadata cannot prove the model that priced recovered usage.
+			metadata = nil
+		}
 	}
 	model, _ := models.LoadTurnRuntimeConfigSnapshot(metadata)
 	occurredAt := candidate.CompletedAt.UTC()

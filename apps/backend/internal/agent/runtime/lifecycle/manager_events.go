@@ -1056,6 +1056,42 @@ func completeEventResult(event *agentctl.AgentEvent) (bool, string) {
 	return false, "end_turn"
 }
 
+func failedTerminalPromptUsage(event agentctl.AgentEvent) (agentctl.AgentEvent, bool) {
+	if event.Usage == nil {
+		return agentctl.AgentEvent{}, false
+	}
+	isError := event.Type == streams.EventTypeError
+	if event.Type == streams.EventTypeComplete {
+		isError, _ = completeEventResult(&event)
+	}
+	if !isError {
+		return agentctl.AgentEvent{}, false
+	}
+	return agentctl.AgentEvent{
+		Type:             streams.EventTypePromptUsage,
+		SessionID:        event.SessionID,
+		PromptGeneration: event.PromptGeneration,
+		TurnID:           event.TurnID,
+		AttemptID:        event.AttemptID,
+		CurrentModelID:   event.CurrentModelID,
+		Usage:            event.Usage,
+	}, true
+}
+
+func (m *Manager) publishFailedTerminalUsage(
+	execution *AgentExecution,
+	event agentctl.AgentEvent,
+) error {
+	usageEvent, ok := failedTerminalPromptUsage(event)
+	if !ok || usageEvent.TurnID == "" {
+		return nil
+	}
+	if m.eventPublisher == nil {
+		return fmt.Errorf("publish failed terminal usage: event publisher is unavailable")
+	}
+	return m.eventPublisher.PublishAgentStreamEvent(execution, usageEvent)
+}
+
 func (m *Manager) finishPromptCompletion(
 	execution *AgentExecution,
 	event *agentctl.AgentEvent,
@@ -1315,6 +1351,11 @@ func (m *Manager) handleCompleteEventLeasedWithInitialPromptReservation(
 		return false
 	}
 	if isError && event.Usage != nil && event.TurnID != "" {
+		if claim.locked && event.PromptGeneration != 0 {
+			// Stream publication can synchronously enter the orchestrator, which
+			// may be waiting for this lock while holding the session cancel guard.
+			execution.promptLifecycleMu.Unlock()
+		}
 		m.eventPublisher.PublishAgentStreamEvent(execution, agentctl.AgentEvent{
 			Type:             streams.EventTypePromptUsage,
 			SessionID:        event.SessionID,
@@ -1324,6 +1365,9 @@ func (m *Manager) handleCompleteEventLeasedWithInitialPromptReservation(
 			CurrentModelID:   event.CurrentModelID,
 			Usage:            event.Usage,
 		})
+		if claim.locked && event.PromptGeneration != 0 {
+			execution.promptLifecycleMu.Lock()
+		}
 	}
 	if event.DeliverySubmissionID != "" {
 		execution.clearDeliverySubmissionID(event.DeliverySubmissionID)

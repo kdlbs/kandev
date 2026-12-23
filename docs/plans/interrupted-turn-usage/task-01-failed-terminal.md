@@ -164,3 +164,11 @@ PR review follow-up: the lifecycle test now matches the session-scoped stream
 subject used by `PublishAgentStreamEvent`. A focused local rerun was stopped at
 about 2.8 GiB compiler RSS with no swap; leave lifecycle and orchestrator
 dispatch checks pending until CI or a larger VM runs them.
+
+Durable delivery review follow-up: failed terminal usage is now published
+before the terminal projection and acknowledgement. A bus publication error
+leaves the terminal replayable, and replay keeps the same usage idempotency key.
+The orchestrator routes accounting directly without activity or cancellation
+side effects. Regression tests cover publication ordering, replay and failure;
+lifecycle and orchestrator dispatch checks remain pending because this VM is
+memory constrained.

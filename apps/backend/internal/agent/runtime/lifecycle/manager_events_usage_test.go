@@ -21,6 +21,17 @@ func TestErrorEventPublishesPromptUsage(t *testing.T) {
 		CostCurrency:                           "USD",
 		CounterMode:                            "cumulative",
 	}
+	publicationReleasedLifecycleLock := false
+	eventBus.onPublish = func(published trackedEvent) {
+		payload, ok := published.Event.Data.(AgentStreamEventPayload)
+		if !ok || payload.Data == nil || payload.Data.Type != streams.EventTypePromptUsage {
+			return
+		}
+		publicationReleasedLifecycleLock = execution.promptLifecycleMu.TryLock()
+		if publicationReleasedLifecycleLock {
+			execution.promptLifecycleMu.Unlock()
+		}
+	}
 
 	manager.handleAgentEvent(execution, agentctl.AgentEvent{
 		Type: streams.EventTypeError, SessionID: execution.SessionID,
@@ -48,6 +59,8 @@ func TestErrorEventPublishesPromptUsage(t *testing.T) {
 		"the event must retain the turn captured before error settlement")
 	require.Equal(t, uint64(7), promptUsage.Data.PromptGeneration)
 	require.Equal(t, usage, promptUsage.Data.Usage)
+	require.True(t, publicationReleasedLifecycleLock,
+		"synchronous usage stream publication must not hold the prompt lifecycle lock")
 	require.GreaterOrEqual(t, terminalIndex, 0, "error settlement must publish a terminal lifecycle event")
 	require.Less(t, streamIndex, terminalIndex, "usage publication must precede error settlement")
 }

@@ -18,9 +18,12 @@ import (
 
 // StreamCallbacks defines callbacks for stream events
 type StreamCallbacks struct {
-	OnAgentEvent       func(execution *AgentExecution, event agentctl.AgentEvent)
-	OnStreamDisconnect func(execution *AgentExecution, err error, promptGeneration uint64)
-	OnSessionNotice    func(context.Context, *AgentExecution, models.SessionNotice)
+	OnAgentEvent func(execution *AgentExecution, event agentctl.AgentEvent)
+	// OnDurableTerminalUsage runs before terminal delivery is acknowledged so a
+	// failed terminal's accounting event remains replayable if publication fails.
+	OnDurableTerminalUsage func(execution *AgentExecution, event agentctl.AgentEvent) error
+	OnStreamDisconnect     func(execution *AgentExecution, err error, promptGeneration uint64)
+	OnSessionNotice        func(context.Context, *AgentExecution, models.SessionNotice)
 	// Generation-aware callbacks are used for startup replacement streams. The
 	// lifecycle manager owns the completion signal and callback lease for this
 	// path; the legacy callbacks remain available to isolated callers and tests.

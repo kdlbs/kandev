@@ -78,6 +78,84 @@ func TestInterruptedUsageRecovery(t *testing.T) {
 	}
 }
 
+func TestInterruptedUsageRecoveryWithoutTurnOwnerRecordsGap(t *testing.T) {
+	ctx := context.Background()
+	repo := newUsageEventsTestRepo(t)
+	const taskID, sessionID = "task-ownerless-gap", "session-ownerless-gap"
+	createUsageEventsTestTask(t, repo, taskID)
+	createUsageEventsTestSession(t, repo, sessionID, taskID)
+	base := time.Date(2026, 12, 22, 10, 30, 0, 0, time.UTC)
+	seedInterruptedUsageTurn(t, repo, taskID, sessionID, base, "ownerless-predecessor", 0, "", "", true)
+	seedInterruptedUsageEventForTask(
+		t, repo, taskID, sessionID, "ownerless-predecessor", 1000, "epoch-1", false, 0, base.Add(2*time.Minute),
+	)
+
+	current := interruptedUsageEvent("event-ownerless-current", "", 2000, base.Add(4*time.Minute))
+	current.TaskID, current.SessionID = taskID, sessionID
+	current.CounterKey = interruptedUsageCounterKey(sessionID, current.CounterEpoch)
+	current.CounterBaselinePresent, current.CounterBaselineSubcents = true, 1500
+	if _, err := repo.AcceptTaskUsageEvent(ctx, current); err != nil {
+		t.Fatalf("accept ownerless current event: %v", err)
+	}
+
+	var gaps int
+	if err := repo.db.Get(&gaps, repo.db.Rebind(`
+		SELECT COUNT(*) FROM task_usage_receipts
+		 WHERE task_id = ? AND session_id = ? AND status = ? AND reason = ?
+		   AND counter_high_water = ?
+	`), taskID, sessionID, models.UsageAcceptanceGap, interruptedUsageGapReason, 1500); err != nil {
+		t.Fatalf("count unattributed interval gaps: %v", err)
+	}
+	if gaps != 1 {
+		t.Fatalf("ownerless interval gaps = %d, want 1", gaps)
+	}
+	var currentCost int64
+	if err := repo.db.Get(&currentCost, repo.db.Rebind(`
+		SELECT cost_subcents FROM task_usage_events WHERE usage_event_id = ?
+	`), current.UsageEventID); err != nil {
+		t.Fatalf("read current event cost: %v", err)
+	}
+	if currentCost != 500 {
+		t.Fatalf("current event cost = %d, want its 500 above the restored baseline", currentCost)
+	}
+}
+
+func TestInterruptedUsageRecoveryLeavesModelEmptyForMalformedTurnMetadata(t *testing.T) {
+	ctx := context.Background()
+	repo := newUsageEventsTestRepo(t)
+	const taskID, sessionID = "task-malformed-model", "session-malformed-model"
+	createUsageEventsTestTask(t, repo, taskID)
+	createUsageEventsTestSession(t, repo, sessionID, taskID)
+	base := time.Date(2026, 12, 22, 10, 45, 0, 0, time.UTC)
+	seedInterruptedUsageTurn(t, repo, taskID, sessionID, base, "model-predecessor", 0, "", "", true)
+	seedInterruptedUsageTurn(t, repo, taskID, sessionID, base, "model-candidate", 2, "", "candidate-model", true)
+	seedInterruptedUsageTurn(t, repo, taskID, sessionID, base, "model-current", 4, "", "current-model", true)
+	if _, err := repo.db.Exec(repo.db.Rebind(`UPDATE task_session_turns SET metadata = ? WHERE id = ?`), "{bad", "model-candidate"); err != nil {
+		t.Fatalf("set malformed turn metadata: %v", err)
+	}
+	seedInterruptedUsageEventForTask(t, repo, taskID, sessionID, "model-predecessor", 1000, "epoch-1", false, 0, base.Add(2*time.Minute))
+
+	current := interruptedUsageEvent("event-malformed-model-current", "model-current", 6000, base.Add(6*time.Minute))
+	current.TaskID, current.SessionID = taskID, sessionID
+	current.CounterKey = interruptedUsageCounterKey(sessionID, current.CounterEpoch)
+	current.CounterBaselinePresent, current.CounterBaselineSubcents = true, 5000
+	acceptInterruptedUsageEvent(t, repo, current)
+
+	rows, err := repo.ListTaskUsageEvents(ctx, taskID, 0)
+	if err != nil {
+		t.Fatalf("list usage rows: %v", err)
+	}
+	for _, row := range rows {
+		if row.TurnID == "model-candidate" && row.UsageCompleteness == interruptedUsageCompleteness {
+			if row.Model != "" {
+				t.Fatalf("recovered model = %q, want empty for malformed turn metadata", row.Model)
+			}
+			return
+		}
+	}
+	t.Fatal("interrupted turn has no partial recovery row")
+}
+
 func TestInterruptedUsageRecoveryAmbiguity(t *testing.T) {
 	tests := []struct {
 		name            string

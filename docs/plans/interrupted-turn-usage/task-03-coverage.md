@@ -201,3 +201,9 @@ Usage refreshes totals on desktop and phone, and the phone scenario no longer
 reopens the navigation drawer before sending the crash prompt. The focused
 SQLite test and the 10-test conversation usage component suite pass. Managed
 desktop and phone E2E remain pending.
+
+Further review follow-up: task and session aggregate values and coverage are
+now read in one repeatable-read snapshot. Restored intervals without a session
+or turn owner produce an explicit gap receipt, and malformed turn metadata
+cannot assign a model to recovered cost. Focused regression cases cover both
+behaviors; managed E2E and PostgreSQL checks remain pending.

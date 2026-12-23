@@ -41,13 +41,16 @@ carries it to `SendErrorEventWithProviderError`. A suppressed or handed-off
 prompt consumes nothing. Failed terminals never synthesize tokens from context
 growth and never add a `missing_counter_endpoint` gap.
 
-Lifecycle settles a raw `error` event without publishing it. Before settlement
-it publishes one internal `prompt_usage` stream event with the execution, prompt
-generation and captured turn ID. The orchestrator sends that event through
-`publishPromptUsage`. The existing event ID from session, execution and
-generation deduplicates replay. The event has no other effect. It bypasses the
-completed-execution guard, as `usage_observation` does. It never selects the
-active turn when the captured turn ID is absent.
+Lifecycle settles a raw `error` event without publishing it. For durable agent
+delivery, the stream processor publishes one internal `prompt_usage` stream
+event with the execution, prompt generation and captured turn ID before it
+projects or acknowledges the terminal event. A failed publication leaves the
+terminal event available for replay. Once the handoff succeeds, the terminal
+lifecycle callback does not publish the same sample again. Non-durable delivery
+keeps the direct before-settlement publish. The existing event ID from session,
+execution and generation deduplicates replay. The orchestrator routes
+`prompt_usage` directly to usage acceptance before activity and cancellation
+guards. It never selects the active turn when the captured turn ID is absent.
 
 ## Restored balance
 
@@ -70,6 +73,7 @@ the predecessor and before the current turn, and that have no usage row.
 | Predecessor and exactly one candidate                                 | One cost-only row for the candidate                                         |
 | No predecessor, no candidate or several candidates                    | Gap receipt `unattributed_counter_interval`                                 |
 | No counter row and a positive baseline                                | Gap receipt `unattributed_counter_interval`                                 |
+| Positive baseline with no session or turn owner                       | Gap receipt `unattributed_counter_interval`                                 |
 | Observed counter, restored start, no baseline, at least one candidate | Existing `unknown_counter_interval` gap for the current sample. Tokens stay |
 | Observed counter, restored start, no baseline, no candidate           | Charge the current cumulative reading above high water                      |
 | Counter with `observed = 0`                                           | Existing unknown interval rule. No recovery                                 |
@@ -100,6 +104,10 @@ at least one usage row or receipt and either condition is true:
 
 - An ended turn has neither a usage row nor an accepted receipt.
 - An `unattributed_counter_interval` or `usage_admission_failed` receipt exists.
+
+The aggregate and coverage flag are read from one repeatable-read snapshot so a
+recovery cannot make the response pair pre-recovery amounts with post-recovery
+coverage.
 
 A scope without any usage evidence stays complete, because the agent might not
 report usage. The recovered turn itself reads as `partial` through the existing
