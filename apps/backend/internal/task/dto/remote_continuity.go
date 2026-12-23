@@ -81,7 +81,34 @@ type RecoverySummaryDTO struct {
 	SafeAction           string     `json:"safe_action"`
 	WorkspaceLost        bool       `json:"workspace_lost,omitempty"`
 	SendBlocked          bool       `json:"send_blocked,omitempty"`
+	// Optional foreground recovery progress. Older servers omit these
+	// fields; absent values never grant a new action.
+	Stage          string     `json:"stage,omitempty"`
+	Reason         string     `json:"reason,omitempty"`
+	LastProgressAt *time.Time `json:"last_progress_at,omitempty"`
+	RecheckAllowed bool       `json:"recheck_allowed,omitempty"`
 }
+
+// Closed sanitized recovery stage and blocker reason values shared with the
+// web parser. Raw provider messages never appear here.
+const (
+	RecoveryStageChecking  = "checking"
+	RecoveryStageWaking    = "waking"
+	RecoveryStageAttaching = "attaching"
+	RecoveryStageVerifying = "verifying"
+	RecoveryStageReplaying = "replaying"
+
+	RecoveryReasonProviderAsleep        = "provider_asleep"
+	RecoveryReasonProviderMissing       = "provider_missing"
+	RecoveryReasonControllerUnavailable = "controller_unavailable"
+	RecoveryReasonProviderTimeout       = "provider_timeout"
+	RecoveryReasonProviderAuth          = "provider_auth"
+	RecoveryReasonOwnerMismatch         = "owner_mismatch"
+	RecoveryReasonMissingSubmission     = "missing_submission"
+	RecoveryReasonReplayGap             = "replay_gap"
+	RecoveryReasonProviderUnavailable   = "provider_unavailable"
+	RecoveryReasonRecoveryBlocked       = "recovery_blocked"
+)
 
 func (s RecoverySummaryDTO) GetSessionID() string { return s.SessionID }
 

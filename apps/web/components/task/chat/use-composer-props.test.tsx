@@ -341,6 +341,7 @@ describe("canonical interrupted prompt recovery", () => {
       const { result, rerender } = renderHook(() => useComposerProps(args));
       expect(result.current.uncertainDelivery).toBe(true);
       expect(result.current.deliveryRecoveryPhase).toBe("uncertain");
+      expect(result.current.recoveryDraftEditable).toBe(false);
       expect(result.current.needsRecovery).toBe(true);
       args.panelState.session.session_recovery_blocks = [];
       rerender();
@@ -380,4 +381,52 @@ it("keeps bound delivery controls when automatic launch reports a request-local 
   args.panelState.session.session_recovery_blocks = [];
   rerender();
   expect(result.current.uncertainDelivery).toBe(false);
+});
+
+describe("active foreground recovery composer state", () => {
+  it("keeps the draft editable while blocking dispatch until attachment", () => {
+    const args = composerArgs();
+    args.panelState.session = {
+      id: sessionId("session-1"),
+      task_id: taskId("task-1"),
+      state: "WAITING_FOR_INPUT",
+      started_at: FIXTURE_TIME,
+      updated_at: FIXTURE_TIME,
+      execution_runtime: "sprites",
+      recovery_summary: {
+        task_id: "task-1",
+        session_id: "session-1",
+        generation: 1,
+        revision: 1,
+        workspace_lifetime: "resource",
+        output_recovery: "journaled",
+        offline_cancellation: "supported",
+        connection: "reconnecting",
+        history_integrity: "unverified",
+        turn_disposition: "unknown",
+        safe_action: "none",
+        stage: "waking",
+        recheck_allowed: true,
+      },
+    } as never;
+    const { result, rerender } = renderHook(() => useComposerProps(args));
+    expect(result.current.needsRecovery).toBe(true);
+    expect(result.current.recoveryDraftEditable).toBe(true);
+    const activeSession = args.panelState.session as unknown as {
+      recovery_summary: Record<string, unknown>;
+    };
+    args.panelState.session = {
+      ...(activeSession as Record<string, unknown>),
+      recovery_summary: {
+        ...activeSession.recovery_summary,
+        revision: 2,
+        connection: "connected",
+        history_integrity: "verified",
+        turn_disposition: "running",
+      },
+    } as never;
+    rerender();
+    expect(result.current.needsRecovery).toBe(false);
+    expect(result.current.recoveryDraftEditable).toBe(false);
+  });
 });

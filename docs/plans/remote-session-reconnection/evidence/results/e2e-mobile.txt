@@ -1,0 +1,4 @@
+  ✓  1 [mobile-chrome] › e2e/tests/system/mobile-restore-reconnect.spec.ts:4:5 › remote continuity restart reattaches live sessions and previews stopped controls (43.8s)
+  1 passed (46.6s)
+  ✓  1 [mobile-chrome] › e2e/tests/session/mobile-durable-stream-recovery.spec.ts:138:5 › ordinary native resume surfaces recovery before first send and retains the draft (25.4s)
+  1 passed (28.6s)

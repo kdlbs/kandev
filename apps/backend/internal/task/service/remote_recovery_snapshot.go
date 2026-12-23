@@ -20,6 +20,7 @@ type remoteRecoverySnapshotInputs struct {
 type remoteRecoveryDeliverySnapshot struct {
 	sourcePresent bool
 	pending       bool
+	phase         string
 	recovery      models.AgentDeliveryRecovery
 }
 
@@ -210,7 +211,9 @@ func remoteRecoveryDeliveryStatus(session *models.TaskSession, running *models.E
 		recovery.StreamID != "" && recovery.IncarnationID != "" && recovery.HarnessGeneration > 0 && recovery.Revision > 0
 	pending := sourcePresent && (recovery.Phase == models.AgentDeliveryRecoveryUncertain ||
 		recovery.Phase == models.AgentDeliveryRecoveryReconnecting)
-	return remoteRecoveryDeliverySnapshot{sourcePresent: sourcePresent, pending: pending, recovery: recovery}
+	return remoteRecoveryDeliverySnapshot{
+		sourcePresent: sourcePresent, pending: pending, phase: recovery.Phase, recovery: recovery,
+	}
 }
 
 func assembleRemoteRecoverySnapshot(
@@ -247,6 +250,7 @@ func assembleRemoteRecoverySnapshot(
 		TaskResourceCleanupRunning:     cleanupRunning,
 		RecoverySourcePresent:          delivery.sourcePresent,
 		RecoverableDeliveryPending:     delivery.pending,
+		RecoveryPhase:                  delivery.phase,
 		RecoveryExecutionID:            delivery.recovery.AgentExecutionID,
 		RecoverySubmissionID:           delivery.recovery.SubmissionID,
 		RecoveryStreamID:               delivery.recovery.StreamID,

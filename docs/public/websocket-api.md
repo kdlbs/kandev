@@ -316,7 +316,22 @@ Invalid input returns a validation error. Ambiguous inventory, a path or branch 
 
 Every task-session response includes immutable `queue_incarnation_id`. Kandev generates a new value when a session is created, including when a deleted textual session ID is reused. Queue clients must retain this value with the task and session IDs rather than looking up a replacement after starting an operation.
 
-### Search work-item references over HTTP
+### Reconnect delivery and foreground recovery
+
+`session.recover` accepts `retry_connection` as an explicit inspect-only check for a retained remote session. The request still requires the authorized `task_id` and `session_id`. For a pending remote owner, an eligible foreground request may initiate one shared wake or attachment check before it returns a delivery recovery response with `task_id`, `session_id`, `outcome`, optional sanitized `reason`, and `recovery_revision`. It does not launch, resume, replace, or dispatch a prompt. Access, auto-start, queue destination, and workspace authorization rules still apply. Repeated requests coalesce with an in-flight check, and Stop continues to win over late results.
+
+The recovery summary notification is `task_session.recovery_summary_changed`. Its payload uses the same revisioned session recovery summary returned in task-session snapshots. Connection state, history integrity, turn outcome, `send_blocked`, and `safe_action` remain independent. Optional foreground progress fields are:
+
+| Field | Contract |
+| --- | --- |
+| `stage` | One of `checking`, `waking`, `attaching`, `verifying`, or `replaying`. |
+| `reason` | One sanitized blocker value: `provider_asleep`, `provider_missing`, `controller_unavailable`, `provider_timeout`, `provider_auth`, `owner_mismatch`, `missing_submission`, `replay_gap`, `provider_unavailable`, or `recovery_blocked`. |
+| `last_progress_at` | Strict RFC3339 timestamp for the last genuine stage or blocker change. Identical repeated snapshots keep the same time. |
+| `recheck_allowed` | True only when a repeatable inspect-only check is safe. |
+
+Older servers omit the optional progress fields, and those missing fields never authorize a new action. Apply existing generation and revision ordering, refresh the authorized session snapshot after a socket reconnect, and keep `send_blocked` and `safe_action` conservative when progress is absent. The server publishes meaningful transitions rather than repeated polling updates.
+
+### Search work-item references over HTTP### Search work-item references over HTTP
 
 The structured chat composer's `#` search calls `GET /api/v1/workspaces/:workspaceId/mentions/search?q=<plain-text>&limit=<per-source-limit>&exclude_task_id=<optional-task-id>`. `q` is required after trimming and accepts 1–200 Unicode characters. `limit` defaults to 5 and is clamped to 1–10. When supplied, `exclude_task_id` must belong to the requested workspace.
 

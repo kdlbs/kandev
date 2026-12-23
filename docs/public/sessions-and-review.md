@@ -329,6 +329,16 @@ so the recovery card can appear promptly even when the agent is quiet or the
 browser is closed. A live agent process does not prove that output delivery
 still works.
 
+### Reconnect a remote session
+
+When one session on a shared workspace is reconnecting, only its tab or phone session picker entry shows a recovery indicator. Other sessions on the same workspace remain usable. The task cloud reports workspace readiness separately from the selected session facts.
+
+While Kandev checks saved messages, wakes a cold Sprite, reattaches, or restores output, the affected chat shows one progress notice. You can read history and edit your draft, including retained attachments, but submit, shortcuts, queue dispatch, and continuation controls remain blocked until attachment is verified. A successful check removes the notice without sending your draft. Draft text and staged attachment references persist across tab switches and reload under the normal draft rules.
+
+After 15 seconds without progress, the notice explains the wait. By 60 seconds, or immediately for a definitive blocker such as changed ownership, missing credentials, a missing submission, or a replay gap, Kandev shows the cause and next step instead of indefinite progress. Select **Details** for read-only facts about connection, last confirmed save, history integrity, turn outcome, and the current step. **Check again** appears only when the server reports a repeatable check is safe. **Resume** appears only for an eligible stopped session. **Stop** remains available in the normal session controls. While a session is unavailable, automatic commit and comparison refresh pauses for that session only; saved changes stay visible and refresh once after recovery.
+
+An unknown owner, storage failure, quota error, or incomplete history keeps its own cause and permitted action. Kandev never retries an uncertain prompt or claims files survived before verification.
+
 An older session can already have its conversation loaded while a delivery block
 still prevents new messages. For an empty historical delivery block, the card
 also offers **Resume**. Resume checks and reconciles the saved delivery against

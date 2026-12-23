@@ -587,6 +587,8 @@ func (m *Manager) ListLivePluginExecutorsRunning(ctx context.Context) ([]*models
 // ListLiveRemoteExecutorsRunning returns supported remote runtime rows from a
 // single persisted inventory snapshot. Plugin rows keep their separate
 // lister because it intentionally includes terminal rows for plugin cleanup.
+// A stopped row is included only when an active pending delivery recovery and
+// intact owner bindings identify it as a previously misclassified live owner.
 func (m *Manager) ListLiveRemoteExecutorsRunning(ctx context.Context) ([]*models.ExecutorRunning, error) {
 	lister, ok := m.runningWriter.(executorRunningInventoryLister)
 	if !ok {
@@ -599,8 +601,13 @@ func (m *Manager) ListLiveRemoteExecutorsRunning(ctx context.Context) ([]*models
 	remote := make([]*models.ExecutorRunning, 0, len(rows))
 	for _, row := range rows {
 		if row == nil || remoteRecoveryOwnerUnsupported(row) || !isRemoteRecoveryRuntime(row.Runtime) || row.Runtime == agentruntime.RuntimePluginRemote ||
-			row.SessionID == "" || row.AgentExecutionID == "" || isTerminalExecutorRunningStatus(row.Status) {
+			row.SessionID == "" || row.AgentExecutionID == "" {
 			continue
+		}
+		if isTerminalExecutorRunningStatus(row.Status) {
+			if row.Status != models.ExecutorRunningStatusStopped || !m.stoppedRemoteOwnerInspectable(ctx, row) {
+				continue
+			}
 		}
 		remote = append(remote, cloneRemoteRecoveryRecord(row))
 	}

@@ -267,6 +267,11 @@ type Manager struct {
 	remoteRecoveryMu         sync.Mutex
 	remoteRecoveryPending    map[string]*remoteRecoveryRetry
 	remoteRecoveryCursor     string
+	remoteRecoveryProgressMu sync.Mutex
+	remoteRecoveryProgress   map[string]RemoteRecoveryProgress
+	remoteRecoveryListener   func(string)
+	remoteWakeMu             sync.Mutex
+	remoteWakes              map[string]*remoteWakeOperation
 	stopContext              context.Context
 	cancelStop               context.CancelFunc
 	// Bounds the non-mutating contribution push check before agent launch.
