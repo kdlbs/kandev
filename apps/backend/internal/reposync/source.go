@@ -2,6 +2,7 @@ package reposync
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/kandev/kandev/internal/common/githubhost"
@@ -24,23 +25,30 @@ const (
 )
 
 // Target is the user-supplied repository location of a sync source.
+// GitHubHost, RepoOwner, RepoName, and ProjectPath address the built-in
+// providers; GitRemote addresses a plugin-contributed provider, whose
+// credential is resolved from the workspace's connection at sync time and
+// never stored here.
 type Target struct {
 	GitHubHost      string
 	Provider        string
 	RepoOwner       string
 	RepoName        string
 	ProjectPath     string
+	GitRemote       string
 	Branch          string
 	Path            string
 	IntervalSeconds int
 }
 
-// Normalize validates the target and fills defaults. Validation failures wrap
-// invalid, the calling feature's sentinel, so handlers can map them to 400.
-func (t *Target) Normalize(defaultPath string, invalid error) error {
+// Normalize validates the target and fills defaults. catalog supplies the
+// plugin-contributed providers this deployment accepts; a nil catalog accepts
+// only the built-ins. Validation failures wrap invalid, the calling feature's
+// sentinel, so handlers can map them to 400.
+func (t *Target) Normalize(defaultPath string, invalid error, catalog *ProviderCatalog) error {
 	t.Branch = strings.TrimSpace(t.Branch)
 	t.Path = strings.Trim(strings.TrimSpace(t.Path), "/")
-	if err := t.normalizeProvider(invalid); err != nil {
+	if err := t.normalizeProvider(invalid, catalog); err != nil {
 		return err
 	}
 	if t.Branch == "" {
@@ -71,7 +79,7 @@ func (t *Target) Normalize(defaultPath string, invalid error) error {
 
 // normalizeProvider validates the coordinates for the selected provider and
 // clears the other provider's fields, so a switch leaves no stale values.
-func (t *Target) normalizeProvider(invalid error) error {
+func (t *Target) normalizeProvider(invalid error, catalog *ProviderCatalog) error {
 	t.Provider = strings.TrimSpace(t.Provider)
 	if t.Provider == "" {
 		t.Provider = ProviderGitHub
@@ -79,18 +87,26 @@ func (t *Target) normalizeProvider(invalid error) error {
 	t.RepoOwner = strings.TrimSpace(t.RepoOwner)
 	t.RepoName = strings.TrimSpace(t.RepoName)
 	t.ProjectPath = strings.TrimSpace(t.ProjectPath)
+	t.GitRemote = strings.TrimSpace(t.GitRemote)
 
 	switch t.Provider {
 	case ProviderGitHub:
 		return t.normalizeGitHub(invalid)
 	case ProviderGitLab:
 		return t.normalizeGitLab(invalid)
-	default:
-		return fmt.Errorf("%w: provider must be %q or %q", invalid, ProviderGitHub, ProviderGitLab)
 	}
+	if catalog.IsPluginProvider(t.Provider) {
+		return t.normalizePluginProvider(invalid, catalog)
+	}
+	return fmt.Errorf(
+		"%w: provider must be %q, %q, or a provider contributed by an installed plugin",
+		invalid, ProviderGitHub, ProviderGitLab)
 }
 
 func (t *Target) normalizeGitHub(invalid error) error {
+	if t.GitRemote != "" {
+		return fmt.Errorf("%w: git_remote is only valid for plugin-contributed providers", invalid)
+	}
 	if t.GitHubHost == "" {
 		t.GitHubHost = githubhost.Public().String()
 	}
@@ -115,6 +131,9 @@ func (t *Target) normalizeGitHub(invalid error) error {
 // arbitrarily nested paths, so the value is validated as a whole.
 func (t *Target) normalizeGitLab(invalid error) error {
 	t.GitHubHost = ""
+	if t.GitRemote != "" {
+		return fmt.Errorf("%w: git_remote is only valid for plugin-contributed providers", invalid)
+	}
 	if t.RepoOwner != "" || t.RepoName != "" {
 		return fmt.Errorf(
 			"%w: repo_owner and repo_name are only valid for the %q provider", invalid, ProviderGitHub)
@@ -138,6 +157,52 @@ func (t *Target) normalizeGitLab(invalid error) error {
 		if segment == "." || segment == ".." {
 			return fmt.Errorf("%w: project_path cannot contain \".\" or \"..\" segments", invalid)
 		}
+	}
+	return nil
+}
+
+// normalizePluginProvider validates a plugin-contributed provider. Such a
+// provider addresses its repository by Git remote alone; the built-in
+// coordinate fields are rejected, and the credential is resolved from the
+// workspace's connection at sync time, never stored here.
+func (t *Target) normalizePluginProvider(invalid error, catalog *ProviderCatalog) error {
+	provider, _ := catalog.PluginProvider(t.Provider)
+	t.Provider = provider.ID
+	t.GitHubHost = ""
+	if t.ProjectPath != "" {
+		return fmt.Errorf("%w: project_path is only valid for the %q provider", invalid, ProviderGitLab)
+	}
+	if t.RepoOwner != "" || t.RepoName != "" {
+		return fmt.Errorf(
+			"%w: repo_owner and repo_name are only valid for the %q provider", invalid, ProviderGitHub)
+	}
+	t.RepoOwner, t.RepoName = "", ""
+	if t.GitRemote == "" {
+		return fmt.Errorf("%w: git_remote is required", invalid)
+	}
+	if strings.ContainsAny(t.GitRemote, " \t\r\n") {
+		return fmt.Errorf("%w: git_remote cannot contain whitespace", invalid)
+	}
+	return validateGitRemote(t.GitRemote, invalid)
+}
+
+// validateGitRemote rejects remotes that cannot carry a sync source: only
+// HTTPS URLs and local file paths are fetchable, and a remote never embeds
+// credentials — the credential comes from the workspace connection at sync
+// time.
+func validateGitRemote(remote string, invalid error) error {
+	parsed, err := url.Parse(remote)
+	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "file") {
+		return fmt.Errorf("%w: git_remote must be an https URL or a local file path", invalid)
+	}
+	if parsed.User != nil {
+		return fmt.Errorf("%w: git_remote must not contain credentials", invalid)
+	}
+	if parsed.Scheme == "https" && parsed.Host == "" {
+		return fmt.Errorf("%w: git_remote must include a host", invalid)
+	}
+	if parsed.RawQuery != "" || parsed.Fragment != "" {
+		return fmt.Errorf("%w: git_remote must not contain a query or fragment", invalid)
 	}
 	return nil
 }

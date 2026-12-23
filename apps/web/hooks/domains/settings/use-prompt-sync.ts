@@ -50,6 +50,7 @@ function draftFromConfig(cfg: PromptSyncConfig | null, workspaceId: string): Dra
         repo_owner: "",
         repo_name: "",
         project_path: "",
+        git_remote: "",
         branch: "main",
         path: DEFAULT_PROMPTS_PATH,
         interval_seconds: 300,

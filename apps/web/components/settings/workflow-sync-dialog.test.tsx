@@ -1,14 +1,30 @@
 import { cleanup, fireEvent, render, screen, waitFor, act } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { TooltipProvider } from "@kandev/ui/tooltip";
 import type {
   WorkflowSyncController,
   WorkflowSyncFormState,
 } from "@/hooks/domains/settings/use-workflow-sync";
-import type { WorkflowSyncConfig } from "@/lib/types/workflow-sync";
+import type { SyncProviderEntry, WorkflowSyncConfig } from "@/lib/types/workflow-sync";
 import { WorkflowSyncDialog } from "./workflow-sync-dialog";
+
+// catalogState.providers drives the mocked catalog read: null keeps the read
+// failing so the picker exercises its built-in fallback.
+const catalogState = vi.hoisted(() => ({ providers: null as SyncProviderEntry[] | null }));
+vi.mock("@/lib/api/domains/workflow-sync-api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/api/domains/workflow-sync-api")>();
+  return {
+    ...actual,
+    getWorkflowSyncProviders: () =>
+      catalogState.providers
+        ? Promise.resolve(catalogState.providers)
+        : Promise.reject(new Error("catalog unavailable")),
+  };
+});
 
 afterEach(() => {
   cleanup();
+  catalogState.providers = null;
   Object.defineProperty(window, "innerWidth", { configurable: true, value: 1024 });
 });
 
@@ -23,6 +39,7 @@ const EMPTY_FORM: WorkflowSyncFormState = {
   repo_owner: "",
   repo_name: "",
   project_path: "",
+  git_remote: "",
   branch: "main",
   path: WORKFLOWS_DIR,
   interval_seconds: 300,
@@ -56,6 +73,7 @@ function formForConfig(currentConfig: WorkflowSyncConfig | null): WorkflowSyncFo
     repo_owner: currentConfig.repo_owner,
     repo_name: currentConfig.repo_name,
     project_path: currentConfig.project_path,
+    git_remote: currentConfig.git_remote ?? "",
     branch: currentConfig.branch,
     path: currentConfig.path,
     interval_seconds: currentConfig.interval_seconds,
@@ -270,5 +288,63 @@ describe("WorkflowSyncDialog wider removal confirmation", () => {
 
     await waitFor(() => expect(screen.queryByTestId(REMOVE_CONFIRMATION_TEST_ID)).toBeNull());
     expect(screen.getByTestId(REMOVE_TEST_ID)).toBeTruthy();
+  });
+});
+
+// The plugin marker renders its tooltip notice, so the picker needs the
+// tooltip provider even when the catalog read fails.
+function renderDialog(sync: WorkflowSyncController) {
+  return render(
+    <TooltipProvider>
+      <WorkflowSyncDialog open onOpenChange={vi.fn()} sync={sync} />
+    </TooltipProvider>,
+  );
+}
+
+// @covers AC-INTEGRATIONS-PLUGIN-SYNC-001.2
+describe("WorkflowSyncDialog plugin-contributed providers", () => {
+  it("keeps the built-in picker when the catalog read fails", () => {
+    renderDialog(controller());
+    expect(screen.getByRole("tab", { name: "GitHub" })).toBeTruthy();
+    expect(screen.queryByRole("tab", { name: /azure/i })).toBeNull();
+  });
+
+  it("lists catalog providers and marks plugin-contributed ones", async () => {
+    catalogState.providers = [
+      { id: "github", plugin_contributed: false },
+      { id: "gitlab", plugin_contributed: false },
+      { id: "azure_devops", plugin_contributed: true, plugin_id: "kandev-plugin-azure-devops" },
+    ];
+    const sync = controller();
+    renderDialog(sync);
+    const tab = await screen.findByRole("tab", { name: "Azure Devops. Contributed by a plugin" });
+    fireEvent.mouseDown(tab, { button: 0, ctrlKey: false });
+    expect(sync.setProvider).toHaveBeenCalledWith("azure_devops");
+  });
+
+  it("shows a Git remote field without credential input for a saved plugin source", () => {
+    const remote = "https://dev.azure.com/contoso/_git/project";
+    const sync = controller({
+      config: config({
+        provider: "azure_devops",
+        repo_owner: "",
+        repo_name: "",
+        git_remote: remote,
+      }),
+      url: remote,
+    });
+    renderDialog(sync);
+    expect(screen.getByLabelText("Git remote URL")).toBe(
+      screen.getByTestId("workflow-sync-url-input"),
+    );
+    expect((screen.getByTestId("workflow-sync-url-input") as HTMLInputElement).value).toBe(remote);
+    expect(
+      screen.getByText(
+        "Paste the repository's Git HTTPS URL. Sync uses the workspace's provider connection.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Repository link")).toBeNull();
+    expect(screen.queryByLabelText(/credential|token/i)).toBeNull();
+    expect((screen.getByTestId("workflow-sync-save") as HTMLButtonElement).disabled).toBe(false);
   });
 });

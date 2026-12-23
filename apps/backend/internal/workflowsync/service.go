@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
 	"sort"
 	"strings"
 	"sync"
@@ -102,8 +103,42 @@ type Service struct {
 	// the periodic poller) means unscoped, matching every other integration
 	// service's default before auth is wired up.
 	workspaceAuthorizer func(context.Context, string) error
-	now                 func() time.Time
-	jitter              func(time.Duration) time.Duration
+	// pluginProviderSource reports the providers contributed by installed,
+	// active plugins. Evaluated per catalog build (never cached) so plugin
+	// installs, removals, and activation changes take effect without a
+	// restart. Nil means no plugin contributions.
+	pluginProviderSource func() []reposync.PluginProvider
+	// pluginSourceFetch fetches a plugin-contributed source over Git.
+	// Installed by backendapp; nil means no fetcher is wired.
+	pluginSourceFetch reposync.PluginSourceFetch
+	now               func() time.Time
+	jitter            func(time.Duration) time.Duration
+}
+
+// SetPluginProviderSource installs the source of plugin-contributed sync
+// providers for the provider catalog.
+func (s *Service) SetPluginProviderSource(source func() []reposync.PluginProvider) {
+	s.pluginProviderSource = source
+}
+
+// SetPluginSourceFetch installs the Git fetcher for plugin-contributed sync
+// sources.
+func (s *Service) SetPluginSourceFetch(fetch reposync.PluginSourceFetch) {
+	s.pluginSourceFetch = fetch
+}
+
+// catalog builds the current provider catalog from the plugin registry.
+func (s *Service) catalog() *reposync.ProviderCatalog {
+	if s.pluginProviderSource == nil {
+		return reposync.NewProviderCatalog(nil)
+	}
+	return reposync.NewProviderCatalog(s.pluginProviderSource())
+}
+
+// ProviderCatalog lists the providers the sync settings API serves: the
+// built-ins plus the plugin-contributed ones, each flagged.
+func (s *Service) ProviderCatalog() []reposync.CatalogEntry {
+	return s.catalog().Entries()
 }
 
 type syncMode uint8
@@ -222,7 +257,7 @@ func (s *Service) SetConfigForWorkspace(ctx context.Context, workspaceID string,
 	if err := s.authorizeWorkspaceAccess(ctx, workspaceID); err != nil {
 		return nil, err
 	}
-	if err := req.Normalize(); err != nil {
+	if err := req.Normalize(s.catalog()); err != nil {
 		return nil, err
 	}
 	lock := s.workspaceLock(workspaceID)
@@ -318,6 +353,36 @@ func (s *Service) syncWorkspaceWithAutomaticState(
 	return s.syncWorkspaceLocked(ctx, workspaceID, mode, force, state)
 }
 
+// checkPluginProviderAvailable fails a stored config whose plugin-contributed
+// provider is no longer in the catalog (plugin removed or deactivated), so
+// the failure is recorded and actionable instead of the source being silently
+// dropped. Built-in providers are always available.
+func (s *Service) checkPluginProviderAvailable(cfg *Config) error {
+	if cfg.Provider == ProviderGitHub || cfg.Provider == ProviderGitLab {
+		return nil
+	}
+	if s.catalog().IsPluginProvider(cfg.Provider) {
+		return nil
+	}
+	return fmt.Errorf("%w (%q)", reposync.ErrProviderUnavailable, cfg.Provider)
+}
+
+// usesPluginFetch reports whether cfg's provider is contributed by a plugin
+// and its source is fetched over Git instead of the provider API. Only a
+// catalog-known plugin provider takes the Git path; any other unknown value
+// keeps the built-in error path.
+func (s *Service) usesPluginFetch(cfg *Config) bool {
+	return cfg.Provider != ProviderGitHub && cfg.Provider != ProviderGitLab &&
+		s.catalog().IsPluginProvider(cfg.Provider)
+}
+
+// bindsGitHubHost reports whether cfg reads through the GitHub API and must
+// bind the workspace GitHub host boundary. A plugin-contributed provider
+// fetches over Git and never touches it.
+func (s *Service) bindsGitHubHost(cfg *Config) bool {
+	return cfg.Provider != ProviderGitLab && !s.usesPluginFetch(cfg)
+}
+
 func (s *Service) syncWorkspaceLocked(
 	ctx context.Context, workspaceID string, mode syncMode, force bool, state *automaticJobState,
 ) (*SyncResult, error) {
@@ -331,7 +396,11 @@ func (s *Service) syncWorkspaceLocked(
 	if err := s.prepareSyncAttempt(ctx, cfg, mode, force, state); err != nil {
 		return nil, err
 	}
-	if cfg.Provider != ProviderGitLab && s.githubClients != nil {
+	if err := s.checkPluginProviderAvailable(cfg); err != nil {
+		s.recordFailure(ctx, workspaceID, cfg, err, mode)
+		return nil, err
+	}
+	if s.bindsGitHubHost(cfg) && s.githubClients != nil {
 		ctx, err = s.githubClients.BindWorkspaceGitHubHost(ctx, workspaceID, cfg.GitHubHost)
 		if err != nil {
 			s.recordFailure(ctx, workspaceID, cfg, err, mode)
@@ -354,7 +423,7 @@ func (s *Service) syncWorkspaceLocked(
 		result, applyErr = s.applyFetchedFiles(applyCtx, cfg, files, mode)
 		return applyErr
 	}
-	if cfg.Provider != ProviderGitLab && s.githubClients != nil {
+	if s.bindsGitHubHost(cfg) && s.githubClients != nil {
 		err = s.githubClients.CommitWorkspaceGitHubHost(ctx, workspaceID, apply)
 	} else {
 		err = apply(ctx)
@@ -382,10 +451,39 @@ func (s *Service) prepareSyncAttempt(
 }
 
 func (s *Service) fetchSyncFiles(ctx context.Context, cfg *Config, state *automaticJobState) ([]fetchedFile, error) {
+	if s.usesPluginFetch(cfg) {
+		return s.fetchPluginSyncFiles(ctx, cfg)
+	}
 	if state == nil {
 		return s.fetchFiles(ctx, cfg)
 	}
 	return s.fetchStableAutomaticFiles(ctx, cfg, state)
+}
+
+// fetchPluginSyncFiles fetches a plugin-contributed source in one atomic Git
+// operation. The automatic continuation machinery (multi-round API fetch with
+// credential-change detection between rounds) does not apply: one clone fetch
+// returns the whole file set.
+func (s *Service) fetchPluginSyncFiles(ctx context.Context, cfg *Config) ([]fetchedFile, error) {
+	if s.pluginSourceFetch == nil {
+		return nil, fmt.Errorf("%w: plugin sync fetch is not configured", reposync.ErrProviderUnavailable)
+	}
+	sourceFiles, err := s.pluginSourceFetch(ctx, sourceForConfig(cfg))
+	if err != nil {
+		return nil, err
+	}
+	var files []fetchedFile
+	for _, source := range sourceFiles {
+		if !isSyncableFile(path.Base(source.Path)) {
+			continue
+		}
+		if source.TooLarge {
+			return nil, fmt.Errorf("failed to fetch %s: synced file is too large", source.Path)
+		}
+		files = append(files, fetchedFile{path: source.Path, content: source.Content})
+	}
+	sort.Slice(files, func(i, j int) bool { return files[i].path < files[j].path })
+	return files, nil
 }
 
 func (s *Service) handleSyncFetchFailure(
@@ -684,7 +782,7 @@ func (s *Service) reader() reposync.Reader {
 func sourceForConfig(cfg *Config) reposync.Source {
 	return reposync.Source{
 		WorkspaceID: cfg.WorkspaceID, Provider: cfg.Provider, RepoOwner: cfg.RepoOwner, RepoName: cfg.RepoName,
-		ProjectPath: cfg.ProjectPath, Branch: cfg.Branch, Path: cfg.Path,
+		ProjectPath: cfg.ProjectPath, GitRemote: cfg.GitRemote, Branch: cfg.Branch, Path: cfg.Path,
 	}
 }
 

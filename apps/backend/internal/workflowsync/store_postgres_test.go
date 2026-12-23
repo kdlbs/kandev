@@ -34,7 +34,7 @@ func TestPostgresStoreSchemaReplay(t *testing.T) {
 		IntervalSeconds: 120,
 		PollEnabled:     &pollEnabled,
 	}
-	if err := request.Normalize(); err != nil {
+	if err := request.Normalize(nil); err != nil {
 		t.Fatalf("normalize workflow sync config: %v", err)
 	}
 	if _, err := replayed.UpsertConfigForWorkspace(ctx, "ws-1", request); err != nil {
