@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 type ExpandableRowProps = {
   /** The icon to display (will transition to chevron on hover when expandable) */
   icon: ReactNode;
+  keepStatusIcon?: boolean;
   /** Header content displayed next to the icon */
   header: ReactNode;
   /** Whether there is expandable content */
@@ -22,6 +23,7 @@ type ExpandableRowProps = {
 
 export const ExpandableRow = memo(function ExpandableRow({
   icon,
+  keepStatusIcon,
   header,
   hasExpandableContent,
   isExpanded,
@@ -63,7 +65,13 @@ export const ExpandableRow = memo(function ExpandableRow({
             onClick={handleToggleButton}
             className="relative flex h-5 w-4 shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-md:h-11 max-md:w-11 max-md:-mx-3.5 [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:w-11 [@media(pointer:coarse)]:-mx-3.5"
           >
-            <ActivityIcon expanded={isExpanded}>{icon}</ActivityIcon>
+            {keepStatusIcon ? (
+              <span className="flex size-4 items-center justify-center" aria-hidden>
+                {icon}
+              </span>
+            ) : (
+              <ActivityIcon expanded={isExpanded}>{icon}</ActivityIcon>
+            )}
           </button>
         ) : (
           <div className="flex-shrink-0 relative w-4 h-4">{icon}</div>

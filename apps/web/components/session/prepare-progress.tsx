@@ -611,6 +611,7 @@ function PrepareProgressView({
     >
       <ExpandableRow
         icon={<HeaderIcon status={status} />}
+        keepStatusIcon={status === "preparing"}
         header={
           <div className="flex min-w-0 items-center justify-between gap-2">
             <span
