@@ -1,6 +1,6 @@
 ---
 name: e2e
-description: Write and run web E2E tests (Playwright) using TDD — locations, patterns, commands, and debugging.
+description: Write, run or debug web end-to-end tests with Playwright and TDD.
 ---
 
 # E2E Tests

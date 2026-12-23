@@ -1,6 +1,6 @@
 ---
 name: qa
-description: Run targeted adversarial QA for an assigned independent feature review, a user QA request, or an actionable PR/CI finding.
+description: Test edge cases and failure paths for QA requests, assigned reviews or PR/CI findings.
 ---
 
 # QA

@@ -1,6 +1,6 @@
 ---
 name: spec-driven-development
-description: "Single-session Kandev feature workflow: clarify intent, create durable requirements, system designs, plans, and work orders, then hand off before implementation and verification."
+description: For features or behavior-changing fixes, write specs, plan and work orders. Stop before coding.
 ---
 
 # Spec-Driven Development

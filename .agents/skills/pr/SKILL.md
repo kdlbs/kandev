@@ -1,6 +1,6 @@
 ---
 name: pr
-description: Create a PR from a committed and pushed branch after task-defined checks pass. Ready PRs continue to fixup in the same conversation.
+description: Open a pull request from a verified, pushed branch. Run /pr-fixup for ready PRs.
 ---
 
 # PR

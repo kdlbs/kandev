@@ -1,6 +1,6 @@
 ---
 name: create-kandev-plugin
-description: Create, modify, debug, test, package, or publish a Kandev runtime plugin in its dedicated repository. Use only when the requested work targets a Kandev plugin implementation or its release and marketplace lifecycle, including fixing a bug in an existing plugin. Do not use for agent skills, MCP servers, general integrations, or Kandev host, SDK, loader, and registry changes that do not also change a plugin.
+description: Use for Kandev runtime plugin work or official marketplace catalog changes. Not agent skills, MCP servers or host-only loader/SDK work.
 ---
 
 # Create Kandev Plugin

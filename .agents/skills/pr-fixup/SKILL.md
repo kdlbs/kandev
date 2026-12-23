@@ -1,6 +1,6 @@
 ---
 name: pr-fixup
-description: Wait for CI and automated reviews on a PR, handle CI approval according to repository permissions, fix valid failures and comments, disposition every review thread, verify, and push.
+description: Monitor PR checks, fix CI failures, resolve review threads and push verified fixes.
 ---
 
 # PR Fixup

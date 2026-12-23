@@ -1,6 +1,6 @@
 ---
 name: push
-description: Push a committed branch whose task-defined checks passed. With --fixup, continue with CI and review handling in the same conversation.
+description: Push verified commits. With --fixup, monitor CI and address PR feedback.
 ---
 
 # Push
