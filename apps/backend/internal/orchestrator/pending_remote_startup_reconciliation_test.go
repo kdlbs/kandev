@@ -264,8 +264,8 @@ func (s *failOnceAbandonRemoteTurn) AbandonOpenTurns(ctx context.Context, sessio
 }
 
 type failOnceRemoteWaitingWrite struct {
-	*sqliterepo.Repository
-	failed bool
+	Repository *sqliterepo.Repository
+	failed     bool
 }
 
 func (r *failOnceRemoteWaitingWrite) UpdateTaskSessionStateIfCurrentIdentity(
@@ -298,7 +298,7 @@ func TestSettleAbsentRemoteOwnerRetriesBeforeMakingSessionPromptable(t *testing.
 	seedMockTaskState(taskRepo, taskID, v1.TaskStateInProgress)
 	svc := createTestService(repo, newMockStepGetter(), taskRepo)
 	svc.turnService = &failOnceAbandonRemoteTurn{TurnService: &repoTurnService{repo: repo}}
-	svc.repo = &failOnceRemoteWaitingWrite{Repository: repo}
+	svc.repo = newRepoDouble(&failOnceRemoteWaitingWrite{Repository: repo})
 	owner := &models.ExecutorRunning{TaskID: taskID, SessionID: sessionID}
 
 	check := func(wantState models.TaskSessionState, wantOpen int) {

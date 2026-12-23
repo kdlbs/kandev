@@ -581,6 +581,22 @@ func (r *repoDouble) UpdateTaskSessionStateIfCurrent(ctx context.Context, id str
 	return r.Repository.UpdateTaskSessionStateIfCurrent(ctx, id, expected, status, errorMessage)
 }
 
+func (r *repoDouble) UpdateTaskSessionStateIfCurrentIdentity(
+	ctx context.Context,
+	taskID, id, incarnationID string,
+	expected, status models.TaskSessionState,
+	errorMessage string,
+) (bool, time.Time, error) {
+	if o, ok := r.overrides.(interface {
+		UpdateTaskSessionStateIfCurrentIdentity(context.Context, string, string, string, models.TaskSessionState, models.TaskSessionState, string) (bool, time.Time, error)
+	}); ok {
+		return o.UpdateTaskSessionStateIfCurrentIdentity(ctx, taskID, id, incarnationID, expected, status, errorMessage)
+	}
+	return r.Repository.UpdateTaskSessionStateIfCurrentIdentity(
+		ctx, taskID, id, incarnationID, expected, status, errorMessage,
+	)
+}
+
 func (r *repoDouble) UpdateTaskSessionWorktreeBranchByWorktree(ctx context.Context, sessionID string, worktreeID string, branch string) error {
 	if o, ok := r.overrides.(interface {
 		UpdateTaskSessionWorktreeBranchByWorktree(context.Context, string, string, string) error

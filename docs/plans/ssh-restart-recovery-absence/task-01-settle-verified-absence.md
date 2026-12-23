@@ -47,6 +47,7 @@ system_design:
     "apps/backend/internal/backendapp/main.go",
     "apps/backend/internal/orchestrator/service.go",
     "apps/backend/internal/orchestrator/pending_remote_startup_reconciliation_test.go",
+    "apps/backend/internal/orchestrator/repo_double_test.go",
     "apps/backend/internal/orchestrator/remote_recovery_absence.go",
     "docs/public/executors.md"
   ],
@@ -59,7 +60,7 @@ system_design:
       "setup": "A persisted resumable SSH owner whose reconcile helper reports the recorded launch absent.",
       "action": "Start the manager after a backend restart.",
       "expected": "The launch guard is released and the row is stopped with its resume token. A session that was mid-turn accepts prompts again. A legacy no-match stays guarded.",
-      "check": "TestSSHRecoveryReportsAbsentController, TestRemoteRecoverySettlesReceiptVerifiedSSHAbsence, TestDeferredSSHRecoveryHandsOverInterruptedSession, TestSettleAbsentRemoteOwnerUnblocksInterruptedSession, TestSettleAbsentRemoteOwnerRetriesBeforeMakingSessionPromptable, TestSettleAbsentRemoteOwnerKeepsTaskInProgressWithWorkingSibling, TestRecoverySummaryCountsRecordedResourceAbsence and TestRemoteRecoveryAbsenceRequiresSupportedSuccessfulEvidence.",
+      "check": "TestSSHRecoveryReportsAbsentController, TestRemoteRecoverySettlesReceiptVerifiedSSHAbsence, TestDeferredSSHRecoveryHandsOverInterruptedSession, TestSettleAbsentRemoteOwnerUnblocksInterruptedSession, TestSettleAbsentRemoteOwnerRetriesBeforeMakingSessionPromptable, TestSettleAbsentRemoteOwnerKeepsTaskInProgressWithWorkingSibling, TestRepoDoubleIsTheOnlyRepositoryEmbedding, TestRecoverySummaryCountsRecordedResourceAbsence and TestRemoteRecoveryAbsenceRequiresSupportedSuccessfulEvidence.",
       "surfaces": []
     }
   ]
@@ -160,6 +161,47 @@ go test -trimpath -count=1 -run 'Test(SettleAbsentRemoteOwner|StartupReconciliat
     },
     "verdict": "pass",
     "resolution": "Close the interrupted turn before committing the waiting state, propagate failures to the guarded recovery attempt, and use the normal sibling-aware task reconciliation."
+  },
+  {
+    "id": "verified-absence",
+    "attempt": 5,
+    "revision": "8f8faeb09a + main b35c3f156b (merged working tree)",
+    "digest": "6d47cfafaa4f040874d877f5fed9dcf2684f1013821b42102e8abdaea1049237",
+    "proof_kind": "simulated",
+    "observed": "After merging main's remote-recovery progress changes, the SSH absence settlement tests, upstream recovery tests, and orchestrator startup tests passed under the race detector. The backendapp recovery action integration selector also passed. No real SSH host was rebooted.",
+    "commands": [
+      "cd apps/backend && go test -race -trimpath -count=1 -run 'Test.*(RemoteRecovery|Remote.*Wake|Remote.*Reattach|SSHRecovery|SettleAbsentRemoteOwner|StartupReconciliation|RecoverySummary)' ./internal/agent/runtime/lifecycle ./internal/orchestrator",
+      "cd apps/backend && go test -trimpath -count=1 -run '^TestRemoteRecoveryAbsencePublicRecoveryActions$' ./internal/backendapp"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/pr-6110-maintainer/merged-base-race.log",
+      "~/.cache/kdev-control/runs/pr-6110-maintainer/merged-base-backendapp.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/pr-6110-maintainer/merged-base-race.log": "718d36cf8baf7a4404c0e01609dc87c9ab3c4f1534825b5136937254639f55bd",
+      "~/.cache/kdev-control/runs/pr-6110-maintainer/merged-base-backendapp.log": "4850399269763caff6f961381fd44502762490c8af28612eaacc28a6a27f1e22"
+    },
+    "verdict": "pass",
+    "resolution": "Merged the new recovery progress listener alongside the absence-settlement callback and used the progress-aware completion path to clear settled owners."
+  },
+  {
+    "id": "verified-absence",
+    "attempt": 6,
+    "revision": "7a87e5dd62 + working tree",
+    "digest": "c28b089d43afc108a99611b2d123d0a58ea8f7336d0948947d071d77ab087d2a",
+    "proof_kind": "local",
+    "observed": "Before this correction, TestRepoDoubleIsTheOnlyRepositoryEmbedding failed because failOnceRemoteWaitingWrite embedded the concrete SQLite repository. After using the Repository field through repoDouble's forwarding method, the guard passes and the injected state-write failure test remains green.",
+    "commands": [
+      "cd apps/backend && go test -trimpath -count=1 -run '^(TestRepoDoubleIsTheOnlyRepositoryEmbedding|TestSettleAbsentRemoteOwnerRetriesBeforeMakingSessionPromptable)$' ./internal/orchestrator"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/pr-6110-maintainer/repo-double-fix.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/pr-6110-maintainer/repo-double-fix.log": "6b1fa0a3d4f0ab5224af7114b2d371c3a2f6db0fd9cf5c44a8e2d63428cb1435"
+    },
+    "verdict": "pass",
+    "resolution": "Changed the test double to a named Repository field and routed it through repoDouble, which now forwards the identity-fenced session-state update."
   }
 ]
 ```
