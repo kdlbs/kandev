@@ -188,6 +188,12 @@ workload with the recorded outcome. Two test cases were added for the recorded
 shapes, and only the adapter package was run again. No production code changed
 after the other checks.
 
+The branch was then rebased onto `472190ae32`, and AC-AGENTS-BACKGROUND-WORK-012.2
+was corrected. All five checks passed again as attempt 2. The full orchestrator
+packages passed. In the full lifecycle packages, the same eight retained-workspace
+probe tests failed with status 404 on this branch and on `472190ae32`, and no
+others. Go vet, gofmt, and lint reported nothing on the changed packages.
+
 ```json
 [
   {
@@ -259,6 +265,81 @@ after the other checks.
     "sha256": {
       "~/.cache/kdev-control/runs/omp-background-work/client-state.txt": "39a4cc97dc11bc865d4e4c1bad8211153a67beed15d4b4412b8f7b08e8532895"
     }
+  },
+  {
+    "id": "tracker",
+    "attempt": 2,
+    "revision": "9c05a18fff2fd450a3c4e314a31e41215a4b2bec",
+    "digest": "644a597859243ecbd3374629bbdf5dcf991d025a3c12e63767972ae37b946c31",
+    "observed": "The complete ACP adapter package passed with the race detector on the combined branch.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/release/tracker.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/release/tracker.txt": "93f456146cd83fd3866c63c59ce5d674afcf6c37d3389b2e91fe0ddae1003186"
+    },
+    "resolution": "Repeated after the rebase onto 472190ae32 and the correction of AC-AGENTS-BACKGROUND-WORK-012.2. Attempt 1 had passed."
+  },
+  {
+    "id": "endings",
+    "attempt": 2,
+    "revision": "9c05a18fff2fd450a3c4e314a31e41215a4b2bec",
+    "digest": "644a597859243ecbd3374629bbdf5dcf991d025a3c12e63767972ae37b946c31",
+    "observed": "Every ending test and the existing cancellation tests passed with the race detector on the combined branch.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/release/orchestrator-focused.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/release/orchestrator-focused.txt": "082a2190c703ac00c6efc9490f6ea1701afe487b821d17747cc667b2f850c082"
+    },
+    "resolution": "Repeated after the rebase onto 472190ae32 and the correction of AC-AGENTS-BACKGROUND-WORK-012.2. Attempt 1 had passed."
+  },
+  {
+    "id": "late-results",
+    "attempt": 2,
+    "revision": "9c05a18fff2fd450a3c4e314a31e41215a4b2bec",
+    "digest": "644a597859243ecbd3374629bbdf5dcf991d025a3c12e63767972ae37b946c31",
+    "observed": "The stored row kept its outcome and first turn, and the stored card showed the failure and its text on the combined branch.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/release/orchestrator-focused.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/release/orchestrator-focused.txt": "082a2190c703ac00c6efc9490f6ea1701afe487b821d17747cc667b2f850c082"
+    },
+    "resolution": "Repeated after the rebase onto 472190ae32 and the correction of AC-AGENTS-BACKGROUND-WORK-012.2. Attempt 1 had passed."
+  },
+  {
+    "id": "reset-fence",
+    "attempt": 2,
+    "revision": "9c05a18fff2fd450a3c4e314a31e41215a4b2bec",
+    "digest": "644a597859243ecbd3374629bbdf5dcf991d025a3c12e63767972ae37b946c31",
+    "observed": "The fence delivered unknown reports and final states on the combined branch.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/release/reset-fence.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/release/reset-fence.txt": "4c38e7e763a72911afea3e236239d75776f1948b3fcc89bbfc535f0a8537c0e1"
+    },
+    "resolution": "Repeated after the rebase onto 472190ae32 and the correction of AC-AGENTS-BACKGROUND-WORK-012.2. Attempt 1 had passed."
+  },
+  {
+    "id": "client-state",
+    "attempt": 2,
+    "revision": "9c05a18fff2fd450a3c4e314a31e41215a4b2bec",
+    "digest": "644a597859243ecbd3374629bbdf5dcf991d025a3c12e63767972ae37b946c31",
+    "observed": "All 16 tests in the file passed on the combined branch.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/release/client-state.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/release/client-state.txt": "add13791df6925645c95eab30ecb65496609fce3dd564eadaad9eda8fef8edaf"
+    },
+    "resolution": "Repeated after the rebase onto 472190ae32 and the correction of AC-AGENTS-BACKGROUND-WORK-012.2. Attempt 1 had passed."
   }
 ]
 ```

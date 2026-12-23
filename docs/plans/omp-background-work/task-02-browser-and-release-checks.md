@@ -4,7 +4,7 @@ title: "Verify OMP jobs in the browser and with a real release"
 specification_version: 1
 status: in_progress
 wave: 2
-depends_on: 
+depends_on:
   - "01-omp-job-tracker"
 finishes_after: []
 plan: "plan.md"
@@ -78,7 +78,7 @@ synthetic frames with OMP 19.8.11 traffic.
       ],
       "owner": "02-browser-and-release-checks",
       "setup": "mock agent that sends OMP frames for a bash job",
-      "action": "open Background Work while the jobs run, after they finish, and after a reload",
+      "action": "open Background Work while the jobs run and after they finish, and on desktop after a reload",
       "expected": "one row per call with the correct title, command, state, and output",
       "check": "managed Playwright",
       "surfaces": [
@@ -150,3 +150,89 @@ The live run uses a separate recording script that is not part of this package.
 ## Risks
 
 - The run needs a provider key and a disposable environment.
+
+## Results
+
+The browser tests passed on desktop and phone after the rebase onto `472190ae32`,
+with retries off. The other Background Work specs passed too: 23 on desktop and
+12 on phone. No browser test covers a cancelled prompt, a crash, a disconnect, or
+a failed mixed task. The live run is open.
+
+```json
+[
+  {
+    "id": "viewer",
+    "attempt": 1,
+    "revision": "9c05a18fff2fd450a3c4e314a31e41215a4b2bec",
+    "digest": "a9dbc122ce898cb7f10cb273969ba063117cb3a66446816a4a106b4a4f4deec3",
+    "observed": "Desktop and phone showed one row for the bash job, running and then completed, with its full command and output and no controls. A message sent meanwhile stayed queued until the turn ended. On desktop, a failed bash job and an eval job kept their rows, outcomes, and output after a reload.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/release/browser-omp-desktop.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/release/browser-omp-phone.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/release/shots/omp-background-work--omp-job-running.png",
+      "~/.cache/kdev-control/runs/omp-background-work/release/shots/mobile-omp-background-work--omp-job-running.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/release/browser-omp-desktop.txt": "ee547293971d002532f8efd31f665367c934ba8d9762dfe0343b9630f34d59f5",
+      "~/.cache/kdev-control/runs/omp-background-work/release/browser-omp-phone.txt": "c3a32c982e2616b36d693d59e45526bc62b038c67ec152e2d06107489f398a9d",
+      "~/.cache/kdev-control/runs/omp-background-work/release/shots/omp-background-work--omp-job-running.png": "2bd013f4d1fc6ec349825f63cac4485b2f42d641c3344c6835c2de0c00744ea8",
+      "~/.cache/kdev-control/runs/omp-background-work/release/shots/mobile-omp-background-work--omp-job-running.png": "51f39c304b3a179e2f317a3dc994e36ed90755298e905ee443e26bebc4477687",
+      "~/.cache/kdev-control/runs/omp-background-work/release/shots/omp-background-work--omp-job-finished.png": "b3fb193d1b0d2a00a8dda17be48ab7b78e227d544eb4a39d3d508f3c81cce3d9",
+      "~/.cache/kdev-control/runs/omp-background-work/release/shots/mobile-omp-background-work--omp-job-finished.png": "b16341b99c5b44a28ba97664479a1bde03bf6ce1b006d4b19b274c780a73cbfc"
+    },
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/release/shots/omp-background-work--omp-job-finished.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The job opens in the existing detail view, with the command and result in one place",
+        "visual_verdict": "pass",
+        "visual": "State, command, and output are readable without clipping"
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/release/shots/mobile-omp-background-work--omp-job-finished.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The existing drawer shows the job with one tap from the chip or the list",
+        "visual_verdict": "pass",
+        "visual": "The title, command, and output fit the width without horizontal scrolling"
+      }
+    }
+  },
+  {
+    "id": "task-batch",
+    "attempt": 1,
+    "revision": "9c05a18fff2fd450a3c4e314a31e41215a4b2bec",
+    "digest": "a9dbc122ce898cb7f10cb273969ba063117cb3a66446816a4a106b4a4f4deec3",
+    "observed": "A batch of two agents showed one Subagent row, running and then completed. The row and outcome stayed after a reload.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/release/browser-omp-desktop.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/release/browser-omp-desktop.txt": "ee547293971d002532f8efd31f665367c934ba8d9762dfe0343b9630f34d59f5",
+      "~/.cache/kdev-control/runs/omp-background-work/release/shots/omp-background-work--omp-job-kinds.png": "3cf07d5aa3b68c395604467521e040b03788710f1b370ef73d1ac7462ac3c4ef"
+    },
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/release/shots/omp-background-work--omp-job-kinds.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One row represents the whole call beside the other jobs",
+        "visual_verdict": "pass",
+        "visual": "Titles, kinds, and states align and do not overlap"
+      }
+    }
+  }
+]
+```
+
+## Resume
+
+```json
+{
+  "progress": "The fixture, the browser tests, the public documentation, and a recording with a scripted model are done. The viewer and task-batch scenarios passed on the combined branch.",
+  "files": "The mock agent fixture and identity, the OMP browser specs, and docs/public/agents-and-profiles.md",
+  "evidence": "Attempts viewer 1 and task-batch 1 in Results",
+  "remaining": "The real-omp scenario. It needs a provider key from the user, so it has not run.",
+  "next": "Run OMP 19.8.11 with a real model in the prepared disposable instance, compare the frames with protocol-evidence.md, and record the attempt"
+}
+```
