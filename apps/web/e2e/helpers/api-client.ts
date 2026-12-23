@@ -993,6 +993,7 @@ export class ApiClient {
       enabled: boolean;
       unclassifiedEnabled: boolean;
       consecutiveFailureThreshold: number;
+      transientOnExhausted?: "skip" | "stop";
     }>,
   ): Promise<AgentProfile> {
     const errorPolicy = {
@@ -1011,7 +1012,10 @@ export class ApiClient {
           enabled: candidate.enabled,
           policies: {
             version: 1,
-            transient: errorPolicy,
+            transient: {
+              ...errorPolicy,
+              on_exhausted: candidate.transientOnExhausted ?? "stop",
+            },
             hard: errorPolicy,
             unclassified: {
               enabled: candidate.unclassifiedEnabled,

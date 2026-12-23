@@ -2,7 +2,7 @@
 status: draft
 system: agents
 created: 2026-08-13
-updated: 2026-11-29
+updated: 2026-12-24
 owners:
   - cfl
 ---
@@ -51,6 +51,8 @@ Users often name profiles by the capability they want rather than a provider bra
 - **AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.31:** When a workspace-only execution created with a logical profile is promoted to an agent execution after a concrete profile is resolved, the execution shall be bound to and persist that concrete profile, even when no Office profile is supplied. An acting Office profile shall remain in its separate field. Startup, persistence, and restart shall read the concrete profile.
 - **AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.32:** Only a live dynamic profile is a dependency of its candidates. A soft-deleted dynamic profile shall not block deleting or disabling a candidate and shall not appear in the profile-in-use response or dialog. Deleting a candidate shall attempt to remove its routes from soft-deleted dynamic profiles on a best-effort basis; a cleanup failure may leave inert routes in a soft-deleted profile. One delete conflict response shall report every reference (live dynamic profiles, routing tiers, utility agents, active sessions, watchers, and automations), with routing tiers still a hard blocker. An unforced disable response shall report every live dynamic profile and utility agent that uses the candidate together and shall leave the profile enabled until the user confirms force. The delete and disable conflict dialogs shall name each live dynamic profile, and confirming them shall retry with force on desktop and phone. On phone, the disable dialog body shall scroll inside a viewport-bounded surface while the footer actions remain visible and touch sized.
 - **AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.33:** The Settings menu shall not show a Not installed badge on the Dynamic agent. Dynamic has no CLI to install, so CLI discovery never reports it. Undetected CLI agents shall keep the badge.
+- **AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.34:** When a dynamic task automatically retries a saved instruction on another candidate after a provider limit before any output or effects, the rejected turn shall follow the [failed turn notification rule](../../platform/requirements/acp-prompt-error-continuity.md). Only the successful successor qualifies for a turn-finished notification.
+- **AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.35:** Once that successor accepts the instruction, its original message shall lose the blocked badge on desktop and phone, live and after reload, even if the original failure arrives late. Launch alone, cancellation or rejection shall leave blocked delivery visible. Other messages, including identical instructions, shall keep their own status.
 
 ### REQ-AGENTS-DYNAMIC-AGENT-ROUTING-002: Repeated unclassified failure fallback
 

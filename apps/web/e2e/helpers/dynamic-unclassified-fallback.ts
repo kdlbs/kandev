@@ -19,13 +19,23 @@ type E2EStoreWindow = Window & {
 export async function createDynamicFallbackProfile(
   apiClient: ApiClient,
   seedData: SeedData,
-  options: { name: string; enabled: boolean; threshold?: number },
+  options: {
+    name: string;
+    enabled: boolean;
+    threshold?: number;
+    successorModel?: string;
+    successorEnvVars?: Array<{ key: string; value?: string }>;
+    transientOnExhausted?: "skip" | "stop";
+  },
 ) {
   const firstCandidate = await apiClient.getAgentProfile(seedData.agentProfileId);
   const secondCandidate = await apiClient.createAgentProfile(
     firstCandidate.agentId,
     `${options.name} successor`,
-    { model: firstCandidate.model || "mock-fast" },
+    {
+      model: options.successorModel ?? firstCandidate.model ?? "mock-fast",
+      env_vars: options.successorEnvVars,
+    },
   );
   const dynamicProfile = await apiClient.createDynamicAgentProfile(options.name, [
     {
@@ -33,6 +43,7 @@ export async function createDynamicFallbackProfile(
       enabled: true,
       unclassifiedEnabled: options.enabled,
       consecutiveFailureThreshold: options.threshold ?? 3,
+      transientOnExhausted: options.transientOnExhausted,
     },
     {
       executionProfileId: secondCandidate.id,
@@ -67,6 +78,7 @@ export async function startDynamicFallbackSession(
   apiClient: ApiClient,
   seedData: SeedData,
   options: { title: string; prompt: string; profileId: string },
+  onTaskCreated?: (taskId: string) => void,
 ) {
   const task = await apiClient.createTaskWithAgent(
     seedData.workspaceId,
@@ -79,6 +91,7 @@ export async function startDynamicFallbackSession(
       repository_ids: [seedData.repositoryId],
     },
   );
+  onTaskCreated?.(task.id);
   if (!task.session_id) throw new Error("Dynamic fallback task did not return a session ID");
   const session = await openTaskSession(testPage, task.id);
   return { taskId: task.id, sessionId: task.session_id, session };
