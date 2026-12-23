@@ -59,7 +59,7 @@ Reuse the existing chat disclosure and scroll owner. Values are illustrative.
 "apps/backend/internal/repoclone/checkout_options.go","apps/backend/internal/repoclone/clone_checkout_options_test.go",
 "apps/backend/internal/orchestrator/executor/executor_execute.go","apps/backend/internal/orchestrator/executor/executor_resume.go","apps/backend/internal/repoclone/clone.go","apps/backend/internal/repoclone/clone_test.go","apps/backend/internal/repoclone/progress.go","apps/backend/internal/common/subproc/shared.go","apps/backend/internal/backendapp/adapters.go",
 "apps/backend/internal/agent/runtime/lifecycle/manager_launch.go","apps/backend/internal/agent/runtime/lifecycle/env_preparer.go","apps/backend/internal/agent/runtime/lifecycle/env_preparer_worktree.go","apps/backend/internal/agent/runtime/lifecycle/event_types.go","apps/backend/internal/agent/runtime/lifecycle/repository_progress.go","apps/backend/internal/orchestrator/event_handlers_prepare.go","apps/backend/internal/orchestrator/event_handlers_prepare_test.go","apps/backend/internal/orchestrator/remote_continuity_projection.go","apps/backend/internal/gateway/websocket/task_notifications.go",
-"apps/web/lib/types/executor-payloads.ts","apps/web/lib/state/slices/session-runtime/types.ts","apps/web/lib/state/slices/session-runtime/prepare-result.ts","apps/web/lib/state/slices/session-runtime/prepare-result.test.ts","apps/web/lib/state/slices/session/session-environment-sync.ts","apps/web/lib/ws/handlers/executor-prepare.ts","apps/web/lib/ws/handlers/executor-prepare.test.ts","apps/web/hooks/use-processed-messages.ts","apps/web/hooks/use-processed-messages.test.ts","apps/web/components/session/prepare-progress.tsx","apps/web/components/session/prepare-progress.test.tsx",
+"apps/web/lib/types/executor-payloads.ts","apps/web/lib/state/slices/session-runtime/types.ts","apps/web/lib/state/slices/session-runtime/prepare-step-info.ts","apps/web/lib/state/slices/session-runtime/prepare-result.ts","apps/web/lib/state/slices/session-runtime/prepare-result.test.ts","apps/web/lib/state/slices/session/session-environment-sync.ts","apps/web/lib/ws/handlers/executor-prepare.ts","apps/web/lib/ws/handlers/executor-prepare.test.ts","apps/web/hooks/use-processed-messages.ts","apps/web/hooks/use-processed-messages.test.ts","apps/web/components/session/prepare-progress.tsx","apps/web/components/session/prepare-progress-labels.ts","apps/web/components/session/prepare-progress-details.tsx","apps/web/components/session/prepare-progress.test.tsx",
 "apps/web/src/locales/en/task.json","apps/web/src/locales/fr/task.json","apps/web/src/locales/ja/task.json","apps/web/src/locales/ko/task.json","apps/web/src/locales/pt-pt/task.json","apps/web/src/locales/zh-cn/task.json","apps/web/src/locales/zh-hk/task.json","apps/web/src/locales/zh-tw/task.json","apps/web/src/locales/pseudo/task.json","docs/public/use-kandev.md",
 "apps/web/e2e/fixtures/test-base.ts","apps/web/e2e/tests/session-preparation-helpers.ts","apps/web/e2e/tests/session-preparation.spec.ts","apps/web/e2e/tests/mobile-session-preparation.spec.ts"],"scenarios":[
 {"id":"stream","owner":"01-launch-progress","risk":"high","cadence":"early","ac":["AC-TASKS-SESSION-PREPARATION-PROGRESS-001.1","AC-TASKS-SESSION-PREPARATION-PROGRESS-001.2","AC-TASKS-SESSION-PREPARATION-PROGRESS-001.3"],"setup":"Gate Git clone with split CR records, malformed data and a secret sentinel","action":"Observe before release, cancel, retry, replay late events and compare warm fetch and scratch","expected":"One ordered attempt, bounded metrics, no raw bytes or phantom stages, terminal state wins","check":"TestSessionPreparationProgress event and session metadata assertions","surfaces":[]},
@@ -115,6 +115,11 @@ After preserving the warning classification, both paths rejected the checkout
 before cache publication. The focused checkout command passed, including a
 standard retry and authenticated lazy reads. The expanded Go selector,
 79 web tests, locale checks and both host browser projects passed again.
+
+The final pre-commit hook found the preparation view and two state helpers above
+their lint-complexity limits. The existing labels, details and attempt branches
+were extracted without changing rendering. The complete hook set, affected
+component tests, typecheck and both managed E2E projects passed afterward.
 
 Initial Go marker assertion failed on absent stage; Vitest failed on stale
 completion and lost samples. The focused Go selector plus recorder and
@@ -191,5 +196,55 @@ notifications remain separate from the preparation result.
 "~/.cache/kdev-control/runs/c1674ee7/phone-3/loading.png":"6232df4b3d8216d1cf138a718aa84bcb4333a8ac12e445cffd9e647eed949fcb",
 "~/.cache/kdev-control/runs/c1674ee7/phone-3/recovered.png":"60e072a64123c67089f3963814c2b0982d295eeb054338274d5bdda2031d21c9",
 "~/.cache/kdev-control/runs/c1674ee7/phone-3/transfer.png":"aa4f64e4eb7eb3509130e25ea61c320a5fe034489946e58c7cef0250cde67007"}}
+,
+{"id":"stream","attempt":4,"revision":"a51b5a40+working-tree","digest":"bc14d44ab0f520e1a7456fda549610e8ae6bd8e2fe7323e33944504bb33b0656","resolution":"Rechecked clone/server compatibility after the final progress parsing and UI source extraction.","observed":"Unsupported filter failed before cache publication; filtered and standard clones passed. Progress, attempt persistence and terminal ordering regressions passed.","evidence":["~/.cache/kdev-control/runs/c1674ee7/final/stream.txt"],"sha256":{"~/.cache/kdev-control/runs/c1674ee7/final/stream.txt":"b51510f1c9ae61e1e0782b7a818fec9d1289f927ba56f8bfdafcb77d394b3ef4"},"verdict":"pass"},
+{"id":"chat","attempt":4,"revision":"a51b5a40+working-tree","digest":"bc14d44ab0f520e1a7456fda549610e8ae6bd8e2fe7323e33944504bb33b0656","resolution":"Extracted labels and step details to satisfy changed-file lint; reran typecheck, browser projects and component tests on the final tree.","observed":"The 570-line main component, extracted label/details helpers and session/runtime state passed typecheck and all browser, progress, reload and retry tests.","verdict":"pass","evidence":["~/.cache/kdev-control/runs/c1674ee7/final/web.txt","~/.cache/kdev-control/runs/c1674ee7/final/typecheck.txt","~/.cache/kdev-control/runs/c1674ee7/final/desktop.txt","~/.cache/kdev-control/runs/c1674ee7/final/phone.txt","~/.cache/kdev-control/runs/c1674ee7/final/hooks.txt"],
+"review":{
+"desktop/loading":{"capture":"~/.cache/kdev-control/runs/c1674ee7/final/desktop/loading.png","simplicity_verdict":"pass","simplicity":"Clone stage is immediately visible.","visual_verdict":"pass","visual":"Header and details control align."},
+"desktop/transfer":{"capture":"~/.cache/kdev-control/runs/c1674ee7/final/desktop/transfer.png","simplicity_verdict":"pass","simplicity":"No interaction to see progress.","visual_verdict":"pass","visual":"Percentage and bytes fit inline."},
+"desktop/error":{"capture":"~/.cache/kdev-control/runs/c1674ee7/final/desktop/error.png","simplicity_verdict":"pass","simplicity":"Error and recovery guidance are direct.","visual_verdict":"pass","visual":"Error row remains readable."},
+"desktop/recovered":{"capture":"~/.cache/kdev-control/runs/c1674ee7/final/desktop/recovered.png","simplicity_verdict":"pass","simplicity":"Success replaces progress.","visual_verdict":"pass","visual":"Worktree completion remains clear."},
+"phone/loading":{"capture":"~/.cache/kdev-control/runs/c1674ee7/final/phone/loading.png","simplicity_verdict":"pass","simplicity":"One task stage at a time.","visual_verdict":"pass","visual":"Touch disclosure remains reachable."},
+"phone/transfer":{"capture":"~/.cache/kdev-control/runs/c1674ee7/final/phone/transfer.png","simplicity_verdict":"pass","simplicity":"Progress appears without opening details.","visual_verdict":"pass","visual":"Metrics wrap under stage text."},
+"phone/error":{"capture":"~/.cache/kdev-control/runs/c1674ee7/final/phone/error.png","simplicity_verdict":"pass","simplicity":"Recovery action is apparent.","visual_verdict":"pass","visual":"Error text wraps within chat."},
+"phone/recovered":{"capture":"~/.cache/kdev-control/runs/c1674ee7/final/phone/recovered.png","simplicity_verdict":"pass","simplicity":"The stale failure clears.","visual_verdict":"pass","visual":"Success stays within the narrow layout."}},
+"sha256":{
+"~/.cache/kdev-control/runs/c1674ee7/final/web.txt":"d726e1255c7b363aa65f26656dd3a13abd094769d0245f523faa3bfd2aead9ca",
+"~/.cache/kdev-control/runs/c1674ee7/final/typecheck.txt":"86d053c331f14efef710147855dcc7da058223089d01d1d8acacb31679c01554",
+"~/.cache/kdev-control/runs/c1674ee7/final/desktop.txt":"a4cb7bdac4076fd5420eceeabd7ed6ecebb41f6bbe700ea69e994879d34cf92f",
+"~/.cache/kdev-control/runs/c1674ee7/final/phone.txt":"75c4bd6089b22a2593af39b53601bca56cd408cf79a352d53abd37eba731d70f",
+"~/.cache/kdev-control/runs/c1674ee7/final/hooks.txt":"fd762be7b7fa5b16f6798e805863981973b631d43d97dcf964c9b363991331c3",
+"~/.cache/kdev-control/runs/c1674ee7/final/desktop/error.png":"2ae1dbe63b9c7305f3f6ca4c441bfbd934c8d174c897172656f4d347991ee302",
+"~/.cache/kdev-control/runs/c1674ee7/final/desktop/loading.png":"be72ad3bcf5a07016ef9de41c1c9727fa2fc9ae490dbffeacee774a80c79c5ee",
+"~/.cache/kdev-control/runs/c1674ee7/final/desktop/recovered.png":"41d998cd2bffb90a25b6cd41c4ce9d908261288648b2b4e20e5cd24bfd96ad1b",
+"~/.cache/kdev-control/runs/c1674ee7/final/desktop/transfer.png":"a7e969b51403bf20b403fb994317a675bac806e67297b26b4fd404a452e1073f",
+"~/.cache/kdev-control/runs/c1674ee7/final/phone/error.png":"76718d5d0d510e57e01cd3bd4681e9240a84df240dbd90a0fc8bcdb16e780ee6",
+"~/.cache/kdev-control/runs/c1674ee7/final/phone/loading.png":"6232df4b3d8216d1cf138a718aa84bcb4333a8ac12e445cffd9e647eed949fcb",
+"~/.cache/kdev-control/runs/c1674ee7/final/phone/recovered.png":"60e072a64123c67089f3963814c2b0982d295eeb054338274d5bdda2031d21c9",
+"~/.cache/kdev-control/runs/c1674ee7/final/phone/transfer.png":"aa4f64e4eb7eb3509130e25ea61c320a5fe034489946e58c7cef0250cde67007"}},
+{"id":"stream","attempt":5,"revision":"a51b5a40+web-lint-refactor","digest":"bc14d44ab0f520e1a7456fda549610e8ae6bd8e2fe7323e33944504bb33b0656","resolution":"Rechecked the focused backend path alongside the UI helper extraction.","observed":"Unsupported-filter rejection, standard and supported partial clones, progress publication and terminal persistence passed.","evidence":["~/.cache/kdev-control/runs/c1674ee7/final/stream.txt","~/.cache/kdev-control/runs/c1674ee7/final/hooks.txt"],"sha256":{"~/.cache/kdev-control/runs/c1674ee7/final/stream.txt":"b51510f1c9ae61e1e0782b7a818fec9d1289f927ba56f8bfdafcb77d394b3ef4","~/.cache/kdev-control/runs/c1674ee7/final/hooks.txt":"fd762be7b7fa5b16f6798e805863981973b631d43d97dcf964c9b363991331c3"},"verdict":"pass"},
+{"id":"chat","attempt":5,"revision":"a51b5a40+web-lint-refactor","digest":"bc14d44ab0f520e1a7456fda549610e8ae6bd8e2fe7323e33944504bb33b0656","resolution":"Rechecked component behavior, types and both managed browser projects after the presentation-only extraction.","observed":"Desktop and phone still show clone progress, authentication recovery and replacement-attempt success; tests and typecheck pass with the extracted helpers.","verdict":"pass","evidence":["~/.cache/kdev-control/runs/c1674ee7/final/web.txt","~/.cache/kdev-control/runs/c1674ee7/final/typecheck.txt","~/.cache/kdev-control/runs/c1674ee7/final/desktop.txt","~/.cache/kdev-control/runs/c1674ee7/final/phone.txt"],
+"review":{
+"desktop/loading":{"capture":"~/.cache/kdev-control/runs/c1674ee7/final/desktop/loading.png","simplicity_verdict":"pass","simplicity":"Clone stage is immediately visible.","visual_verdict":"pass","visual":"Header and details control align."},
+"desktop/transfer":{"capture":"~/.cache/kdev-control/runs/c1674ee7/final/desktop/transfer.png","simplicity_verdict":"pass","simplicity":"No interaction to see progress.","visual_verdict":"pass","visual":"Percentage and bytes fit inline."},
+"desktop/error":{"capture":"~/.cache/kdev-control/runs/c1674ee7/final/desktop/error.png","simplicity_verdict":"pass","simplicity":"Error and recovery guidance are direct.","visual_verdict":"pass","visual":"Error row remains readable."},
+"desktop/recovered":{"capture":"~/.cache/kdev-control/runs/c1674ee7/final/desktop/recovered.png","simplicity_verdict":"pass","simplicity":"Success replaces progress.","visual_verdict":"pass","visual":"Worktree completion remains clear."},
+"phone/loading":{"capture":"~/.cache/kdev-control/runs/c1674ee7/final/phone/loading.png","simplicity_verdict":"pass","simplicity":"One task stage at a time.","visual_verdict":"pass","visual":"Touch disclosure remains reachable."},
+"phone/transfer":{"capture":"~/.cache/kdev-control/runs/c1674ee7/final/phone/transfer.png","simplicity_verdict":"pass","simplicity":"Progress appears without opening details.","visual_verdict":"pass","visual":"Metrics wrap under stage text."},
+"phone/error":{"capture":"~/.cache/kdev-control/runs/c1674ee7/final/phone/error.png","simplicity_verdict":"pass","simplicity":"Recovery action is apparent.","visual_verdict":"pass","visual":"Error text wraps within chat."},
+"phone/recovered":{"capture":"~/.cache/kdev-control/runs/c1674ee7/final/phone/recovered.png","simplicity_verdict":"pass","simplicity":"The stale failure clears.","visual_verdict":"pass","visual":"Success stays within the narrow layout."}},
+"sha256":{
+"~/.cache/kdev-control/runs/c1674ee7/final/web.txt":"d726e1255c7b363aa65f26656dd3a13abd094769d0245f523faa3bfd2aead9ca",
+"~/.cache/kdev-control/runs/c1674ee7/final/typecheck.txt":"86d053c331f14efef710147855dcc7da058223089d01d1d8acacb31679c01554",
+"~/.cache/kdev-control/runs/c1674ee7/final/desktop.txt":"a4cb7bdac4076fd5420eceeabd7ed6ecebb41f6bbe700ea69e994879d34cf92f",
+"~/.cache/kdev-control/runs/c1674ee7/final/phone.txt":"75c4bd6089b22a2593af39b53601bca56cd408cf79a352d53abd37eba731d70f",
+"~/.cache/kdev-control/runs/c1674ee7/final/desktop/error.png":"2ae1dbe63b9c7305f3f6ca4c441bfbd934c8d174c897172656f4d347991ee302",
+"~/.cache/kdev-control/runs/c1674ee7/final/desktop/loading.png":"be72ad3bcf5a07016ef9de41c1c9727fa2fc9ae490dbffeacee774a80c79c5ee",
+"~/.cache/kdev-control/runs/c1674ee7/final/desktop/recovered.png":"41d998cd2bffb90a25b6cd41c4ce9d908261288648b2b4e20e5cd24bfd96ad1b",
+"~/.cache/kdev-control/runs/c1674ee7/final/desktop/transfer.png":"a7e969b51403bf20b403fb994317a675bac806e67297b26b4fd404a452e1073f",
+"~/.cache/kdev-control/runs/c1674ee7/final/phone/error.png":"76718d5d0d510e57e01cd3bd4681e9240a84df240dbd90a0fc8bcdb16e780ee6",
+"~/.cache/kdev-control/runs/c1674ee7/final/phone/loading.png":"6232df4b3d8216d1cf138a718aa84bcb4333a8ac12e445cffd9e647eed949fcb",
+"~/.cache/kdev-control/runs/c1674ee7/final/phone/recovered.png":"60e072a64123c67089f3963814c2b0982d295eeb054338274d5bdda2031d21c9",
+"~/.cache/kdev-control/runs/c1674ee7/final/phone/transfer.png":"aa4f64e4eb7eb3509130e25ea61c320a5fe034489946e58c7cef0250cde67007"}}
 ]
 ```

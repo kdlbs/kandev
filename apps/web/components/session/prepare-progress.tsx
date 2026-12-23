@@ -7,7 +7,6 @@ import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
 import { CursorMcpDiscoveryDetails } from "./cursor-mcp-discovery-details";
 import { ExpandableRow } from "@/components/task/chat/messages/expandable-row";
-import { isFallbackNoticeStep } from "@/lib/prepare/summarize";
 import { cn } from "@/lib/utils";
 import { stripAnsi } from "@/lib/utils/ansi";
 import { isSetupScriptMessage } from "@/hooks/use-processed-messages";
@@ -18,6 +17,7 @@ import { isAgentMcpAuthWarning } from "@/lib/prepare/agent-mcp-warning";
 import { formatEnvironmentLabel } from "@/lib/environment-label";
 import { formatBytes } from "@/lib/utils/format-bytes";
 import { SessionInfo } from "./prepare-progress-session-info";
+import { StepDetails, StepMessages } from "./prepare-progress-details";
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
 import type {
   PrepareStepInfo,
@@ -29,6 +29,13 @@ import {
   formatStepDuration,
   isSpriteSetupFailure,
 } from "./prepare-progress-status";
+import {
+  getHeaderLabel,
+  isCheckoutStep,
+  isVisibleStep,
+  remoteHelperDownloadStepLabel,
+  type EffectiveStatus,
+} from "./prepare-progress-labels";
 
 const debug = createDebugLogger("chat:prepare-progress");
 
@@ -36,79 +43,9 @@ type PrepareProgressProps = {
   sessionId: string;
 };
 
-type EffectiveStatus =
-  | "preparing"
-  | "failed"
-  | "completed"
-  | "completed_with_error"
-  | "completed_with_warnings";
-
 /** True when the command is short enough to display inline next to the step name. */
 function isInlineCommand(cmd: string): boolean {
   return !cmd.includes("\n") && cmd.length <= 60;
-}
-
-function StepDetails({ step, blockCommand }: { step: PrepareStepInfo; blockCommand?: string }) {
-  return (
-    <div className="border-muted-foreground/20 mt-1 ml-0.5 border-l pl-3">
-      {blockCommand && (
-        <pre className="bg-muted/50 text-muted-foreground/60 mb-1 max-h-24 overflow-auto rounded px-2 py-1 font-mono text-[10px] whitespace-pre-wrap">
-          {blockCommand}
-        </pre>
-      )}
-      {step.output && (
-        <pre className="text-muted-foreground/60 max-h-48 max-w-full overflow-y-auto whitespace-pre-wrap break-words text-xs">
-          {stripAnsi(step.output)}
-        </pre>
-      )}
-    </div>
-  );
-}
-
-function StepWarning({ warning, warningDetail }: { warning: string; warningDetail?: string }) {
-  const { t } = useTranslation();
-  const [detailExpanded, setDetailExpanded] = useState(false);
-  return (
-    <div data-testid="prepare-warning-banner">
-      <span className="text-amber-500 mt-0.5 block text-xs">{warning}</span>
-      {warningDetail && (
-        <>
-          <button
-            type="button"
-            className="text-amber-500/70 hover:text-amber-500 mt-0.5 flex cursor-pointer items-center gap-0.5 text-xs"
-            onClick={() => setDetailExpanded(!detailExpanded)}
-          >
-            {t("task:details")}
-          </button>
-          {detailExpanded && (
-            <pre className="text-amber-500/60 mt-0.5 max-w-full whitespace-pre-wrap break-words text-xs">
-              {stripAnsi(warningDetail)}
-            </pre>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-function StepMessages({ step }: { step: PrepareStepInfo }) {
-  const { t } = useTranslation();
-  const remoteHelperDownload = step.kind === "remote_helper_download";
-  return (
-    <>
-      {step.warning && <StepWarning warning={step.warning} warningDetail={step.warningDetail} />}
-      {remoteHelperDownload && step.status === "failed" && (
-        <span className="text-muted-foreground mt-0.5 block text-xs">
-          {t("task:remoteHelperDownloadRecovery")}
-        </span>
-      )}
-      {step.error && (
-        <pre className="text-destructive mt-0.5 max-w-full whitespace-pre-wrap break-words text-xs">
-          {stripAnsi(step.error)}
-        </pre>
-      )}
-    </>
-  );
 }
 
 const AGENT_MCP_STEP_LABEL_KEYS: Record<string, string> = {
@@ -344,74 +281,6 @@ function HeaderIcon({ status }: { status: EffectiveStatus }) {
     return <IconAlertTriangle className="h-4 w-4 text-amber-500" />;
   }
   return <IconTerminal2 className="h-4 w-4 text-muted-foreground" />;
-}
-
-function getHeaderLabel(
-  t: TFunction,
-  status: EffectiveStatus,
-  prepareState: SessionPrepareState,
-): string {
-  const stage = prepareState.steps.findLast(
-    (step) => step.status === "running" || step.status === "failed",
-  );
-  if (stage?.kind?.startsWith("repository_") && status === "failed") {
-    return stage.failureCode === "authentication"
-      ? t("task:repositoryAuthFailed")
-      : t("task:repositoryTransferFailed");
-  }
-  if (status === "preparing") {
-    if (stage && isCheckoutStep(stage)) return remoteHelperDownloadStepLabel(t, stage);
-    return t("task:preparingEnvironmentEllipsis");
-  }
-  if (status === "failed") return t("task:environmentSetupFailed");
-  if (status === "completed_with_error") {
-    return t("task:environmentSetupFinishedWithErrors");
-  }
-  if (status === "completed_with_warnings") {
-    const warningSteps = prepareState.steps.filter(
-      (s) => Boolean(s.warning) || isAgentMcpAuthWarning(s),
-    );
-    if (warningSteps.length === 1 && isFallbackNoticeStep(warningSteps[0])) {
-      return t("task:environmentPreparedOnFreshSandbox");
-    }
-    return t("task:environmentPreparedWithWarnings");
-  }
-  return t("task:environmentPrepared");
-}
-
-function hasStepDetails(step: PrepareStepInfo): boolean {
-  return Boolean(step.command || step.output || step.error || step.warning || step.warningDetail);
-}
-
-function isCheckoutStep(step: PrepareStepInfo): boolean {
-  return (
-    step.kind === "repository_clone" ||
-    step.kind === "repository_fetch" ||
-    step.kind === "worktree_create"
-  );
-}
-
-function isVisibleStep(step: PrepareStepInfo): boolean {
-  if (step.status === "skipped" && !hasStepDetails(step)) return false;
-  if (step.kind === "remote_helper_download") return true;
-  if (isCheckoutStep(step)) return true;
-  if (step.kind?.startsWith("agent_mcp_")) return true;
-  return step.name.trim() !== "" || hasStepDetails(step);
-}
-
-function remoteHelperDownloadStepLabel(t: TFunction, step: PrepareStepInfo): string {
-  if (step.kind === "repository_clone") return t("task:repositoryCloneStage");
-  if (step.kind === "repository_fetch") return t("task:repositoryFetchStage");
-  if (step.kind === "worktree_create") return t("task:worktreeCreateStage");
-  if (step.kind !== "remote_helper_download") return step.name;
-  const options = { platform: step.remotePlatform ?? "" };
-  if (step.status === "running") return t("task:remoteHelperDownloadRunning", options);
-  if (step.status === "completed") return t("task:remoteHelperDownloadCompleted", options);
-  if (step.status === "failed" && step.failureCode === "timeout") {
-    return t("task:remoteHelperDownloadTimedOut", options);
-  }
-  if (step.status === "failed") return t("task:remoteHelperDownloadFailed", options);
-  return t("task:preparingEllipsis");
 }
 
 type ScriptStatus = "starting" | "running" | "exited" | "failed";
