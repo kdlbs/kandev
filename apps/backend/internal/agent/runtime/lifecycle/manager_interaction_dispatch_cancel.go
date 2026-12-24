@@ -41,16 +41,10 @@ func (m *Manager) captureCancelPromptSnapshot(execution *AgentExecution) cancelP
 	execution.promptFinishedMu.Unlock()
 	startupGeneration := execution.startupAttemptSnapshot()
 	startupAttemptID := execution.currentStartupAttemptID()
-	running := execution.Status == v1.AgentStatusRunning
-
 	if !exists {
 		return cancelPromptSnapshot{
 			finished:          finished,
-			ownershipConflict: execution.dispatchedPromptPending.Load(),
-			agentStarted: execution.AgentID == agents.CopilotACPAgentID &&
-				running && !execution.dispatchedPromptPending.Load(),
-			startupGeneration: startupGeneration,
-			startupAttemptID:  startupAttemptID,
+			ownershipConflict: execution.AgentID == agents.CopilotACPAgentID || execution.dispatchedPromptPending.Load(),
 		}
 	}
 	if prompt.execution != execution {
@@ -75,7 +69,7 @@ func (m *Manager) captureCancelPromptSnapshot(execution *AgentExecution) cancelP
 		dispatchOnly:      dispatchOnly,
 		ownershipConflict: pending && !activePrompt,
 		agentStarted: execution.AgentID == agents.CopilotACPAgentID &&
-			running && !pending &&
+			prompt.status == v1.AgentStatusRunning && !pending && !promptBarrierOpen(finished) &&
 			((prompt.generation == 0) || completedAsyncPrompt),
 		startupGeneration: startupGeneration,
 		startupAttemptID:  startupAttemptID,

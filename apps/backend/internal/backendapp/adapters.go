@@ -308,6 +308,7 @@ type lifecycleAdapter struct {
 // engaged (WO-38 review), and handleAgentStalled's ActivityEpoch check
 // always bailed out whenever a payload carried a nonzero epoch.
 var _ interface {
+	EnsureCopilotAsyncInterruptResumed(context.Context, string) error
 	OwnsPromptGeneration(sessionID, executionID string, generation uint64) bool
 	GetPromptGenerationForSession(ctx context.Context, sessionID string) (uint64, error)
 	AcknowledgeRetainedPromptFailure(executionID string, generation uint64) bool
@@ -1032,6 +1033,10 @@ func (a *lifecycleAdapter) SteerAgentWithDispatchCallback(ctx context.Context, a
 // CancelAgent interrupts the current agent turn without terminating the process.
 func (a *lifecycleAdapter) CancelAgent(ctx context.Context, sessionID string) error {
 	return a.mgr.CancelAgentBySessionID(ctx, sessionID)
+}
+
+func (a *lifecycleAdapter) EnsureCopilotAsyncInterruptResumed(ctx context.Context, sessionID string) error {
+	return a.mgr.EnsureCopilotAsyncInterruptResumed(ctx, sessionID)
 }
 
 // RestartAgentProcess stops the agent subprocess and starts a fresh one with a new ACP session.

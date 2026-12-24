@@ -44,7 +44,6 @@ func (m *Manager) retireCopilotAsyncAgentStartedWork(
 		return err
 	}
 
-	client.CloseUpdatesStream()
 	stopCtx, cancelStop := context.WithTimeout(ctx, copilotAsyncInterruptStopTimeout)
 	err = client.StopAgentProcess(stopCtx)
 	cancelStop()
@@ -61,6 +60,7 @@ func (m *Manager) retireCopilotAsyncAgentStartedWork(
 		return err
 	}
 
+	client.CloseUpdatesStream()
 	execution.beginStartupAttempt()
 	execution.promptFinishedMu.Lock()
 	execution.promptFinished = nil
@@ -71,20 +71,24 @@ func (m *Manager) retireCopilotAsyncAgentStartedWork(
 	}
 	execution.dispatchedPromptPending.Store(false)
 
-	err = m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
+	// Keep completed generations distinct from the next prompt on this execution.
+	err = m.executionStore.WithPromptLifecycleLock(execution.ID, func(current *AgentExecution) {
+		if current != execution || current.promptGeneration != snapshot.prompt.generation {
+			return
+		}
 		current.Status = v1.AgentStatusReady
-		current.promptGeneration = 0
 		current.initialPromptReservation = 0
 		current.initialPromptPending = false
-		current.promptCompletionGeneration = 0
 		current.dispatchedPromptGeneration = 0
 		current.promptTurnID = ""
-		current.promptTurnIDs = nil
+		current.copilotAsyncInterruptRetired.Store(true)
 	})
 	if err != nil {
 		return err
 	}
-	execution.copilotAsyncInterruptRetired.Store(true)
+	if !execution.copilotAsyncInterruptRetired.Load() {
+		return ErrPromptActivityNotOwned
+	}
 	return nil
 }
 
@@ -92,11 +96,8 @@ func (m *Manager) validateCopilotAsyncInterruptOwner(
 	execution *AgentExecution,
 	snapshot cancelPromptSnapshot,
 ) error {
-	current, exists := m.executionStore.Get(execution.ID)
-	if !exists || current != execution {
-		return ErrPromptActivityNotOwned
-	}
-	if execution.Status != v1.AgentStatusRunning {
+	prompt, exists := m.executionStore.promptLifecycleSnapshot(execution.ID)
+	if !exists || prompt.execution != execution || prompt.status != v1.AgentStatusRunning {
 		return ErrPromptActivityNotOwned
 	}
 	if execution.startupAttemptSnapshot() != snapshot.startupGeneration {
@@ -106,21 +107,8 @@ func (m *Manager) validateCopilotAsyncInterruptOwner(
 		execution.currentStartupAttemptID() != snapshot.startupAttemptID {
 		return ErrPromptActivityNotOwned
 	}
-	prompt, exists := m.executionStore.promptLifecycleSnapshot(execution.ID)
-	if snapshot.prompt.generation != 0 {
-		if !exists || prompt.execution != execution || prompt.generation != snapshot.prompt.generation {
-			return ErrPromptActivityNotOwned
-		}
-	} else if exists && prompt.execution == execution && prompt.generation != 0 {
-		return ErrPromptActivityNotOwned
-	}
-	if exists && prompt.execution == execution && prompt.generation != 0 {
-		if !snapshot.agentStarted ||
-			prompt.completedGeneration != prompt.generation {
-			return ErrPromptActivityNotOwned
-		}
-	}
-	if execution.dispatchedPromptPending.Load() {
+	if !snapshot.agentStarted || prompt.generation != snapshot.prompt.generation ||
+		prompt.completedGeneration != prompt.generation || execution.dispatchedPromptPending.Load() {
 		return ErrPromptActivityNotOwned
 	}
 	return nil
@@ -190,8 +178,6 @@ func (m *Manager) ensureCopilotAsyncInterruptResumed(ctx context.Context, execut
 	if nativeID == "" || !execution.isSessionInitialized() {
 		return fmt.Errorf("Copilot interrupted conversation has no native session identity")
 	}
-	replacementTurnID := execution.promptTurnIDSnapshot()
-
 	err = m.restartAgentProcess(ctx, execution.ID, nil, true)
 	if err != nil {
 		_ = m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
@@ -200,7 +186,6 @@ func (m *Manager) ensureCopilotAsyncInterruptResumed(ctx context.Context, execut
 		})
 		return fmt.Errorf("failed to resume interrupted Copilot conversation: %w", err)
 	}
-	execution.setPromptTurnID(replacementTurnID)
 	execution.copilotAsyncInterruptRetired.Store(false)
 	return nil
 }

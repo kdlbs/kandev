@@ -52,7 +52,7 @@ use existing durable pending rows and recovery rules.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":[".changelog/pr-6152.json","apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_dispatch_cancel.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/agent/runtime/lifecycle/session_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_cancel_stop_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async_cancel_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt_cancel.go","apps/backend/internal/agentctl/server/process/manager_stop_test.go","apps/backend/internal/orchestrator/task_operations.go","apps/backend/internal/orchestrator/event_handlers_clarification_pause.go","apps/backend/internal/orchestrator/queue_send_now.go","apps/backend/internal/orchestrator/queue_send_now_copilot_test.go","apps/backend/internal/orchestrator/queue_send_now_restore_drain_test.go"],"scenarios":[
+{"version":1,"inputs":[".changelog/pr-6152.json","apps/backend/internal/backendapp/adapters.go","apps/backend/internal/backendapp/adapters_acp_session_test.go","apps/backend/internal/agent/runtime/lifecycle/execution_store.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_dispatch_cancel.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/agent/runtime/lifecycle/session_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_cancel_stop_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async_cancel_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt_cancel.go","apps/backend/internal/agentctl/server/process/manager_stop_test.go","apps/backend/internal/orchestrator/task_operations.go","apps/backend/internal/orchestrator/event_handlers_clarification_pause.go","apps/backend/internal/orchestrator/queue_send_now.go","apps/backend/internal/orchestrator/queue_send_now_copilot_test.go","apps/backend/internal/orchestrator/queue_send_now_restore_drain_test.go"],"scenarios":[
 {"id":"stop","owner":"01-interrupt","ac":["AC-TASKS-SESSION-TURN-SETTLEMENT-002.12"],"setup":"Copilot starts foreground polling outside a prompt; peer ignores cancel","action":"Stop, disconnect one waiter and release exit barrier; replay old output then resume","expected":"No early success, one retirement, no revived turn, workspace survives and a new prompt works. Idle, numbered, dispatch-only and other-provider controls do not retire.","check":"TestCopilotAsyncCancel lifecycle peer exit, execution state and prompt counts","surfaces":[]},
 {"id":"replace","owner":"01-interrupt","ac":["AC-TASKS-SESSION-TURN-SETTLEMENT-002.13","AC-UI-MESSAGE-QUEUE-SEND-NOW-001.2","AC-UI-MESSAGE-QUEUE-SEND-NOW-001.7","AC-UI-MESSAGE-QUEUE-SEND-NOW-001.10"],"setup":"Polling peer and three queued entries","action":"Send middle entry once, hold exit, then confirm exit and replay predecessor events","expected":"No early dispatch, one selected prompt on resumed native session, remaining FIFO intact, no stale settlement or workflow advance","check":"TestSendNowCopilotAsync backend action to peer receipt and persisted queue/turn assertions","surfaces":[]},
 {"id":"unconfirmed","owner":"01-interrupt","ac":["AC-TASKS-SESSION-TURN-SETTLEMENT-002.12","AC-TASKS-SESSION-TURN-SETTLEMENT-002.13","AC-UI-MESSAGE-QUEUE-SEND-NOW-001.10"],"setup":"Agent-only stop denied, exit unknown or captured owner superseded","action":"Attempt Stop and Send Now separately; reload pending rows and retry after recovery","expected":"Explicit error, no successful cancellation or competing dispatch, pending selection survives, successor untouched, one delivery after recovery","check":"TestCopilotAsyncCancel and TestSendNowCopilotAsync failure paths with stop and dispatch counters","surfaces":[]}
@@ -68,7 +68,7 @@ the real cancellation path, not a mock returning successful cancellation.
 Capture red and green results per scenario. No external provider required.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v ./internal/agent/runtime/lifecycle ./internal/agentctl/server/process ./internal/orchestrator -run '^Test(CopilotAsyncCancel|SendNowCopilotAsync|CancelAgentEscalationUsesPinnedClient|Manager_CancelAgent_Dispatch|Manager_StopAgentProcessKeepsWorkspaceProcessRunning|SendNowRestoreDrain)')
+(cd apps/backend && go test -race -trimpath -tags fts5 -count=1 -v ./internal/agent/runtime/lifecycle ./internal/agentctl/server/process ./internal/orchestrator ./internal/backendapp -run '^Test(CopilotAsyncCancel|SendNowCopilotAsync|CancelAgent|Manager_CancelAgent_|Manager_StopAgentProcessKeepsWorkspaceProcessRunning|SendNowRestoreDrain|LifecycleAdapter_CopilotAsyncResume)')
 git diff --check
 ```
 
@@ -102,7 +102,7 @@ designs above and the pinned-client cancellation fixture.
 {
   "progress": "Implemented and verified Task 01.",
   "files": "apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go; apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async_cancel_test.go; apps/backend/internal/orchestrator/queue_send_now_copilot_test.go",
-  "evidence": "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification.txt; /Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification-fixup.txt",
+  "evidence": "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/qa-final4.txt",
   "remaining": "Independent review and publication steps.",
   "next": "Independent Review"
 }
@@ -242,6 +242,39 @@ designs above and the pinned-client cancellation fixture.
     "sha256": {
       "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/verification-fixup-attempt3.txt": "3b7bc11dcfc3040f57e52b79b0726ba1e2f3239959e74377bc3d21b649675351"
     },
+    "verdict": "pass"
+  },
+  {
+    "id": "stop",
+    "attempt": 4,
+    "revision": "772e0c112a-dirty",
+    "digest": "4f1a5a8778bd0c18f83fdbc28a52223658fe28f5624ccd5855aaa52740971016",
+    "observed": "Race tests passed for closed and nil waiters, completed prompt wake, workspace survival and unchanged control paths.",
+    "resolution": "A stale cancellation previously sent agent.cancel to a new startup. Verify ownership before transport and reject the stale request.",
+    "evidence": ["/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/qa-final4.txt"],
+    "sha256": {"/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/qa-final4.txt": "59abcc25a9b609622632f742a8501db8a46678b8d0dfcb834838bffac3ab3321"},
+    "verdict": "pass"
+  },
+  {
+    "id": "replace",
+    "attempt": 4,
+    "revision": "772e0c112a-dirty",
+    "digest": "4f1a5a8778bd0c18f83fdbc28a52223658fe28f5624ccd5855aaa52740971016",
+    "observed": "Native load retained the turn and rejected an old completion. Send Now resumed once and delivered the middle entry once, retaining the other IDs in order.",
+    "resolution": "The production adapter lacked resume forwarding and generation 1 was reused. Wire the adapter, retain generations and simulate a stopped agent in the queue test.",
+    "evidence": ["/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/qa-final4.txt"],
+    "sha256": {"/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/qa-final4.txt": "59abcc25a9b609622632f742a8501db8a46678b8d0dfcb834838bffac3ab3321"},
+    "verdict": "pass"
+  },
+  {
+    "id": "unconfirmed",
+    "attempt": 4,
+    "revision": "772e0c112a-dirty",
+    "digest": "4f1a5a8778bd0c18f83fdbc28a52223658fe28f5624ccd5855aaa52740971016",
+    "observed": "Denied exit retained the stream and a subsequent Stop succeeded. Unconfirmed Send Now retained all entries without dispatch.",
+    "resolution": "The denial regression showed a disconnected live peer. Close its stream only after confirmed exit.",
+    "evidence": ["/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/qa-final4.txt"],
+    "sha256": {"/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/qa-final4.txt": "59abcc25a9b609622632f742a8501db8a46678b8d0dfcb834838bffac3ab3321"},
     "verdict": "pass"
   }
 ]

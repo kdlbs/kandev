@@ -154,6 +154,12 @@ func TestCopilotAsyncCancelUnconfirmedStopFails(t *testing.T) {
 	require.Contains(t, err.Error(), "exit is unconfirmed")
 	require.Contains(t, mockHTTPLog(t, mock), "agent-stop")
 	require.Equal(t, v1.AgentStatusRunning, execution.Status)
+	require.True(t, execution.agentctl.HasAgentStream(), "a denied stop must leave the live process observable")
+	mock.mu.Lock()
+	mock.stopAgentProcessFails = false
+	mock.mu.Unlock()
+	require.NoError(t, manager.CancelAgent(t.Context(), execution.ID))
+	require.Equal(t, v1.AgentStatusReady, execution.Status)
 }
 
 func TestCopilotAsyncCancelDoesNotConfirmRunningExit(t *testing.T) {
@@ -235,6 +241,7 @@ func TestCopilotAsyncCancelStaleRestartCannotIssueStop(t *testing.T) {
 	require.ErrorIs(t, <-done, ErrPromptActivityNotOwned)
 	require.False(t, execution.copilotAsyncInterruptRetired.Load())
 	require.NotContains(t, mockHTTPLog(t, mock), "agent-stop")
+	require.NotContains(t, mockActionLog(t, mock), "agent.cancel", "the replacement must not receive the old cancellation")
 }
 
 func TestCopilotAsyncCancelReplacementResumesNativeSession(t *testing.T) {
@@ -311,6 +318,10 @@ func TestCopilotAsyncCancelCompletedNumberedPromptThenAsyncWake(t *testing.T) {
 	require.False(t, execution.copilotAsyncInterruptRetired.Load())
 	require.Equal(t, "replacement-turn", execution.promptTurnIDSnapshot(),
 		"native replacement must preserve the replacement turn ID")
+	require.Greater(t, execution.promptGeneration, generation, "a resumed prompt must not reuse the previous generation")
+	require.False(t, manager.handleCompleteEvent(execution, &agentctl.AgentEvent{
+		Type: "complete", SessionID: execution.SessionID, PromptGeneration: generation,
+	}))
 	require.Equal(t, "native-copilot-session", execution.ACPSessionID())
 
 	mockBus, ok := manager.eventBus.(*MockEventBus)

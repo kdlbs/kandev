@@ -370,16 +370,13 @@ func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExec
 			return err
 		}
 		defer execution.remoteInstanceLifecycleMu.Unlock()
-		current, exists := m.executionStore.Get(executionID)
-		if !exists || current != execution {
+		current := m.captureCancelPromptSnapshot(execution)
+		if snapshot.ownershipConflict || current.ownershipConflict || current.startupGeneration != snapshot.startupGeneration ||
+			current.startupAttemptID != snapshot.startupAttemptID || current.prompt.generation != snapshot.prompt.generation ||
+			current.agentStarted != snapshot.agentStarted {
 			return ErrPromptActivityNotOwned
 		}
-		currentSnapshot := m.captureCancelPromptSnapshot(execution)
-		snapshot.finished = currentSnapshot.finished
-		snapshot.prompt = currentSnapshot.prompt
-		snapshot.dispatchOnly = currentSnapshot.dispatchOnly
-		snapshot.ownershipConflict = currentSnapshot.ownershipConflict
-		snapshot.agentStarted = currentSnapshot.agentStarted
+		snapshot = current
 	}
 
 	// Hold this lease through escalation and durable submission settlement so a
@@ -2270,12 +2267,7 @@ func (m *Manager) resetAgentRestartStatePreservingNative(
 		case <-exec.promptDoneCh:
 		default:
 		}
-		exec.promptGeneration = 0
-		exec.promptCompletionGeneration = 0
-		exec.dispatchedPromptGeneration = 0
 		exec.dispatchedPromptPending.Store(false)
-		exec.promptTurnID = ""
-		exec.promptTurnIDs = nil
 	})
 }
 

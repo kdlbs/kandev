@@ -46,13 +46,15 @@ cannot be considered fixed until the same session accepts the next prompt.
 
 ## Tests
 
-`manager_interaction_cancel_stop_test.go`: `TestCopilotAsyncCancel` covers
-AC-TASKS-SESSION-TURN-SETTLEMENT-002.12 and ownership controls.
+`manager_interaction_copilot_async_cancel_test.go`: `TestCopilotAsyncCancel`
+and its companion cases cover AC-TASKS-SESSION-TURN-SETTLEMENT-002.12,
+ownership controls and native resume against a controlled agentctl peer.
+`TestLifecycleAdapter_CopilotAsyncResume` checks production adapter wiring.
 
 ## E2E tests
 
 `queue_send_now_copilot_test.go`: `TestSendNowCopilotAsync` drives the backend
-from queue action through lifecycle to a controlled agentctl peer and persisted
+from queue action through a simulated retired agent manager and persisted
 turns for AC-TASKS-SESSION-TURN-SETTLEMENT-002.13 and
 AC-UI-MESSAGE-QUEUE-SEND-NOW-001.2, .7 and .10. Nonvisual; no layout changes.
 

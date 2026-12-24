@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -13,11 +14,24 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+type copilotQueueManager struct {
+	*mockAgentManager
+	retired atomic.Bool
+	resumes atomic.Int32
+}
+
+func (m *copilotQueueManager) EnsureCopilotAsyncInterruptResumed(_ context.Context, sessionID string) error {
+	if sessionID == "session-copilot" && m.retired.Swap(false) {
+		m.resumes.Add(1)
+	}
+	return nil
+}
+
 type copilotSendNowFixture struct {
 	ctx     context.Context
 	repo    *sqliterepo.Repository
 	service *Service
-	manager *mockAgentManager
+	manager *copilotQueueManager
 	turns   *repoTurnService
 	turn    *models.Turn
 }
@@ -36,12 +50,16 @@ func newCopilotSendNowFixture(t *testing.T, cancelBlock chan struct{}, cancelEnt
 		ctx, "session-copilot", models.TaskSessionStateRunning, "",
 	))
 
-	manager := &mockAgentManager{
-		isAgentRunning:         true,
+	manager := &copilotQueueManager{mockAgentManager: &mockAgentManager{
 		repoForExecutionLookup: repo,
 		cancelAgentBlock:       cancelBlock,
 		cancelAgentEntered:     cancelEntered,
 		promptDone:             make(chan struct{}),
+	}}
+	manager.isAgentRunningFn = func(context.Context, string) bool { return !manager.retired.Load() }
+	manager.cancelAgentFunc = func(context.Context, string) error {
+		manager.retired.Store(true)
+		return nil
 	}
 	service := createTestServiceWithAgent(
 		repo,
@@ -121,9 +139,9 @@ func TestSendNowCopilotAsync(t *testing.T) {
 		block := make(chan struct{})
 		entered := make(chan struct{}, 1)
 		fixture := newCopilotSendNowFixture(t, block, entered)
-		fixture.queueEntry(t, "first")
+		first := fixture.queueEntry(t, "first")
 		middle := fixture.queueEntry(t, "middle")
-		fixture.queueEntry(t, "last")
+		last := fixture.queueEntry(t, "last")
 
 		done := make(chan error, 1)
 		go func() {
@@ -161,11 +179,12 @@ func TestSendNowCopilotAsync(t *testing.T) {
 		}
 
 		require.Equal(t, int32(1), fixture.manager.cancelAgentCalls.Load())
+		require.Equal(t, int32(1), fixture.manager.resumes.Load())
 		require.Equal(t, []string{"middle"}, fixture.manager.capturedPrompts)
-		require.Equal(t, 2, fixture.service.messageQueue.GetStatus(
-			fixture.ctx,
-			"session-copilot",
-		).Count)
+		status := fixture.service.messageQueue.GetStatus(fixture.ctx, "session-copilot")
+		require.Len(t, status.Entries, 2)
+		require.Equal(t, first.ID, status.Entries[0].ID)
+		require.Equal(t, last.ID, status.Entries[1].ID)
 
 		turn, err := fixture.repo.GetTurn(fixture.ctx, fixture.turn.ID)
 		require.NoError(t, err)
