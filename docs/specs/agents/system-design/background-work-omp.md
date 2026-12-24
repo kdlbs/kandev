@@ -115,7 +115,7 @@ Events from a previous execution or resume attempt are still rejected.
 | Later prompt reports the job | Running or settled |
 | New session handle from a reset | Unknown |
 | Adapter closes | Unknown is reported before the update channel closes |
-| Stop, failed process, or idle reclaim | Ended by the shared settlement path |
+| Stop, failed process, or idle reclaim | Ended by the shared settlement path, with one exception under [Limits](#limits) |
 | Backend restarts, agent process alive | Unchanged; agentctl keeps the tracker |
 | Backend restarts, agent process gone | Ended by the shared startup settlement |
 | Session deleted | Row deleted with the session |
@@ -157,6 +157,9 @@ Eval exit codes belong to cells, and a task has no single code.
   arrives while it runs. The row then keeps its last state until the process ends.
 - An agent that exits with code 0 while idle sends no exit event. Its running
   jobs become unknown after the grace period.
+- Idle reclaim does not end the jobs of a session whose execution is no longer
+  tracked and whose process is already dead. It repairs the runtime row without
+  settling the workloads. This shared behavior applies to every agent.
 - Workload events are not shortened for delivery. A command near the 2 MiB
   delivery limit would exceed it.
 
