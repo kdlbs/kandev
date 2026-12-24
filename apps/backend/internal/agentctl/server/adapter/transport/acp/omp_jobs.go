@@ -503,16 +503,17 @@ func (a *Adapter) closeOMPCardsAfterCancel(ctx context.Context, sessionID string
 	}
 }
 
-// queueForPromptTurn queues work in the same step that checks that the turn and
-// session are still current, so no update of a later one can be ahead of it. It
-// skips the work otherwise, or if the queue is full. The end of the prompt closes
-// its cards in either case.
+// queueForPromptTurn queues work in the same step that checks that no later
+// prompt or session is open, so no update of a later one can be ahead of it. It
+// skips the work otherwise, or if the queue is full. The end of the open prompt
+// closes the remaining cards in either case. A prompt can lose its turn to a
+// resume of the same session, which leaves its cards open without a prompt.
 func (a *Adapter) queueForPromptTurn(sessionID string, turn *promptTurnState, work notifWork) bool {
 	a.promptTurnMu.Lock()
 	defer a.promptTurnMu.Unlock()
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if a.promptTurn != turn || a.sessionID != sessionID {
+	if (a.promptTurn != nil && a.promptTurn != turn) || a.sessionID != sessionID {
 		return false
 	}
 	select {

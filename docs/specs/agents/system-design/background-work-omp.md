@@ -86,12 +86,12 @@ updates as tool events, once each:
   therefore the return, delivered late.
 
 The conversion needs the card's content to store an error, and closing the card
-discards it. The tracker keeps that content until the call returns and restores
-it for a failure. On a subagent card, the error text becomes `ResultText`. A
-generic card stores the raw output. If that is over the card's size limit, a marker
-replaces `details.results`, because the text usually contains those results and the
-limit would otherwise remove the error. A successful inline result stays in the event's `ToolCallContents`, which a subagent
-card does not show.
+discards it. The tracker keeps that content until the call returns and restores it
+for a failure. On a subagent card, the error text becomes `ResultText`. A generic
+card stores the raw output. If that is over the card's size limit, a marker
+replaces `details.results`, because the text usually contains those results and
+the limit would otherwise remove the error. A successful inline result stays in
+the event's `ToolCallContents`, which a subagent card does not show.
 
 OMP sends no more results for a call after its prompt ends. Every card that is
 still open is closed as cancelled when the user cancels, and when a prompt ends or
@@ -101,13 +101,14 @@ closed card for it in the same way.
 A cancel closes the cards on the update worker, behind the updates already
 received, as for Claude. A result among them therefore decides its card. The
 cancel waits for this step for at most 250 ms. The step can finish later, but
-still before any update of the next prompt, because it enters the queue in the same
-locked step that checks that the cancelled prompt and its session are still current.
-If they are not, there is nothing left to close. The cancel then ends only the
-prompt that was open when it started. Other agents keep the shared lookup, because
-a Claude prompt can hand its turn to the next one. A prompt that Kandev abandons
-needs no step of its own, because the cancel came first. When a new session is
-bound, the open cards of the old session's calls are forgotten with their records.
+still before any update of the next prompt, because it enters the queue in the
+same locked step that checks that no later prompt or session is open. If one is,
+the step is skipped, and the end of that prompt closes the cards that are still
+open. The cancel then ends only the prompt that was open when it started. Other
+agents keep the shared lookup, because a Claude prompt can hand its turn to the
+next one. A prompt that Kandev abandons needs no step of its own, because the
+cancel came first. When a new session is bound, the open cards of the old
+session's calls are forgotten with their records.
 
 On a reused call ID, a job report can belong to the earlier launch. Job names do
 not help, because they repeat and change. The new card therefore takes only the
@@ -219,10 +220,11 @@ Eval exit codes belong to cells, and a task has no single code.
   happen without the tracker.
 - A generic card stores at most 64 KiB of output and shows the first 4 KiB of
   anything larger. The error text of a failed task can then be missing. JSON
-  escaping counts toward the limit. With OMP's default inline limit of 50 KB, this
-  therefore needs text with many escaped characters, such as markup.
-- When the output of a failed task is over that limit, the card does not show an
-  inline result that OMP listed only in `details.results`.
+  escaping counts toward the limit. Output with more than 256 values, or nested
+  deeper than 16 levels, is shortened in the same way, whatever its size. A task
+  with many children can reach that number through its progress records alone.
+- When the output of a failed task is over one of these limits, the card does not
+  show an inline result that OMP listed only in `details.results`.
 - An update lost to a crash or disconnect is not recovered. The workload
   can stay unknown or show Ended. A reset that fails can drop a job report that
   arrives while it runs. The row then keeps its last state until the process ends.

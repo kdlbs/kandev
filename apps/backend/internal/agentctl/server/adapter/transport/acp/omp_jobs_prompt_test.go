@@ -509,6 +509,65 @@ func TestOMPDelayedCancelLeavesLaterCardsOpen(t *testing.T) {
 	}
 }
 
+// Resuming the same session takes the turn from a prompt but keeps its cards.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.3
+func TestOMPCancelDuringAResumeClosesTheOpenCard(t *testing.T) {
+	for _, successor := range []bool{false, true} {
+		t.Run(fmt.Sprintf("next prompt open %t", successor), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a, agent := newOMPPromptAdapter(t)
+				a.capabilities.SessionCapabilities.Resume = &acp.SessionResumeCapabilities{}
+				hang := make(chan struct{})
+				defer close(hang)
+				wait := func(until chan struct{}) func(context.Context) (acp.PromptResponse, error) {
+					return func(context.Context) (acp.PromptResponse, error) {
+						<-until
+						return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
+					}
+				}
+				agent.steps <- wait(hang)
+				go func() { _ = a.Prompt(context.Background(), "hang", nil, 1) }()
+				synctest.Wait()
+				feedOMPSession(a, a.GetSessionID(), 1, ompBashLaunch("call-old"))
+				ctx := &pausedContext{Context: context.Background(), reached: make(chan struct{}), release: make(chan struct{})}
+				cancelled := make(chan error, 1)
+				go func() { cancelled <- a.Cancel(ctx) }()
+				<-ctx.reached
+				loaded := a.LoadSession(t.Context(), a.GetSessionID(), nil)
+
+				answer, second := make(chan struct{}), make(chan error, 1)
+				if successor {
+					agent.steps <- wait(answer)
+					go func() { second <- a.Prompt(context.Background(), "go", nil, 2) }()
+					synctest.Wait()
+					feedOMPSession(a, a.GetSessionID(), 2, ompBashLaunch("call-new"))
+				}
+				close(ctx.release)
+				unanswered := <-cancelled
+				var later []AgentEvent
+				if successor {
+					later = feedOMPSession(a, a.GetSessionID(), 2, ompBashRunning("call-new", "bg_1")).card
+					close(answer)
+					require.NoError(t, <-second)
+				}
+				synctest.Wait()
+				require.NoError(t, loaded)
+				require.Error(t, unanswered)
+				if successor {
+					require.Len(t, later, 1)
+					require.Equal(t, "call-new", later[0].ToolCallID)
+					require.Equal(t, toolStatusComplete, later[0].ToolStatus)
+				}
+				card := collectOMP(a).card
+				require.Len(t, card, 1)
+				require.Equal(t, "call-old", card[0].ToolCallID)
+				require.Equal(t, toolStatusCancelled, card[0].ToolStatus)
+			})
+		})
+	}
+}
+
 // An abandoned prompt can end while an update that starts a job is still queued.
 //
 // @covers AC-AGENTS-MCP-APPLY-001.6
