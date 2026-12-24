@@ -206,6 +206,10 @@ func (m *Manager) BindInitialPromptInput(
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	execution, exists := m.executionStore.Get(executionID)
+	if !exists {
+		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
+	}
 	return execution.bindInitialPromptInput(uuid.NewString(), prompt, attachments)
 }
 
