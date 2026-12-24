@@ -705,6 +705,7 @@ UNIT_GRANT_TESTS = {
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/auth-marker-value",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/control-difference",
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/environment_setup_tables_are_allowed_only_as_a_complete_empty_set",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/existing-row-changed",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/foreign-key",
             "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order04/missing-audit-index",
