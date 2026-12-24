@@ -96,7 +96,14 @@ open then is closed as cancelled, also when the prompt failed or was abandoned
 because OMP did not answer the cancel. This happens when a job on a reused call ID
 finished first and the prompt was cancelled, because OMP then sends no failure.
 A failure can still be on its way. The tracker keeps the content of the closed
-card for it in the same way.
+card for it in the same way. A cancel leaves a card alone while the call's own
+result is being converted, because that result closes it.
+
+After a failed or abandoned prompt, this step is queued behind the updates
+already received. The prompt waits for it for at most 250 ms, so that a stalled
+queue does not hold up the next prompt. It can then finish later, but still
+before any update of that prompt. When a new session is bound, the open cards of
+the old session's calls are forgotten with their records.
 
 On a reused call ID, a job report can belong to the earlier launch. Job names do
 not help, because they repeat and change. The new card therefore takes only the

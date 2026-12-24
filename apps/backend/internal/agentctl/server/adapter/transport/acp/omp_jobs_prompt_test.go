@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -297,6 +298,74 @@ func TestOMPCardWithoutAReturnClosesWithItsPrompt(t *testing.T) {
 			require.Equal(t, failure, card[0].NormalizedPayload.SubagentTask().ResultText)
 		})
 	}
+}
+
+// Closing the cards of an abandoned prompt must not keep the next prompt waiting.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.3
+func TestOMPAbandonedPromptIsReleasedWhileUpdatesAreStalled(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, agent := newOMPPromptAdapter(t)
+		hang, stalled := make(chan struct{}), make(chan struct{})
+		defer close(hang)
+		agent.steps <- func(context.Context) (acp.PromptResponse, error) {
+			<-hang
+			return acp.PromptResponse{}, nil
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_ = a.Prompt(context.Background(), "hang", nil, 1)
+		}()
+		synctest.Wait()
+		a.enqueueACPUpdate(makeNotification(a.GetSessionID(), ompTaskLaunch("call-old", "scout")), 1)
+		synctest.Wait()
+		a.notifQueue <- notifWork{sync: make(chan struct{}), afterBarrier: func() { <-stalled }}
+		require.Error(t, a.Cancel(t.Context()))
+		time.Sleep(time.Second)
+		synctest.Wait()
+		select {
+		case <-done:
+		default:
+			close(stalled)
+			t.Fatal("the abandoned prompt still holds the turn")
+		}
+
+		a.enqueueACPUpdate(makeNotification(a.GetSessionID(), ompTaskLaunch("call-new", "scout")), 2)
+		close(stalled)
+		synctest.Wait()
+		card := collectOMP(a).card
+		require.Len(t, card, 3)
+		require.Equal(t, "call-old", card[1].ToolCallID)
+		require.Equal(t, toolStatusCancelled, card[1].ToolStatus)
+		require.Equal(t, "call-new", card[2].ToolCallID, "a card of the next prompt stays open")
+	})
+}
+
+// A cancel can arrive while a card's final update is being converted.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.2
+func TestOMPCancelLeavesACardWhoseResultIsBeingConverted(t *testing.T) {
+	const failure = "isolation setup failed"
+	a, _ := newOMPPromptAdapter(t)
+	launch := ompNamedLaunch("task", ompTestCall, acp.ToolKindOther, map[string]any{"tasks": []any{}})
+	launch.ToolCall.Title = "Check the build"
+	feedOMPSession(a, a.GetSessionID(), 1, launch,
+		ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Detached", "running", "Running inline", nil),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "completed", "Done", nil))
+	late := ompJobFrame(ompTestCall, acp.ToolCallStatusFailed, "task", "Detached", "completed", failure, nil)
+	late.ToolCallUpdate.RawOutput.(map[string]any)["isError"] = true
+
+	notification := makeNotification(a.GetSessionID(), late)
+	require.False(t, a.routeOMPJobUpdate(a.GetSessionID(), notification, 1, time.Now()))
+	a.cancelActiveToolCalls(a.GetSessionID())
+	require.Empty(t, collectOMP(a).card)
+	event := a.convertNotificationForGeneration(notification, 1)
+	require.Equal(t, toolStatusError, event.ToolStatus)
+	require.NotNil(t, event.NormalizedPayload)
+	output, err := json.Marshal(event.NormalizedPayload)
+	require.NoError(t, err)
+	require.Contains(t, string(output), failure)
 }
 
 // @covers AC-AGENTS-BACKGROUND-WORK-012.4

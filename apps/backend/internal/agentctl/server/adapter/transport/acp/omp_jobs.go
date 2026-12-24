@@ -20,6 +20,9 @@ const (
 	// ompJobGrace is how long a job stays running with no prompt open. OMP
 	// reports jobs only while a prompt is open.
 	ompJobGrace = 10 * time.Second
+	// ompCardCloseWait limits how long a failed or abandoned prompt waits for its
+	// cards to close, because the next prompt waits for it.
+	ompCardCloseWait = 250 * time.Millisecond
 	// ompOutputLimit keeps a job update well below the delivery size limit.
 	ompOutputLimit = 64 << 10
 
@@ -456,15 +459,23 @@ func (a *Adapter) keepOMPCardLocked(callID string, card *streams.NormalizedPaylo
 	}
 }
 
+// isReturningOMPCardLocked reports whether a card's call has returned. Such a
+// card is open only while that result is converted, which also closes it.
+func (a *Adapter) isReturningOMPCardLocked(callID string) bool {
+	call := a.ompCalls[callID]
+	return call != nil && call.returned
+}
+
 // closeOMPCardsWithPrompt closes the open cards of a prompt that failed or was
-// abandoned. It runs behind updates already received, and only while the prompt
-// still owns the turn, so it cannot reach the cards of a later prompt.
+// abandoned. It is queued behind updates already received while the prompt still
+// owns the turn. Updates of a later prompt queue behind it, so it cannot reach
+// their cards, even if it runs after the wait has ended.
 func (a *Adapter) closeOMPCardsWithPrompt(turn *promptTurnState, sessionID string) {
-	if !a.tracksOMPJobs() {
+	if !a.tracksOMPJobs() || a.currentPromptTurn() != turn {
 		return
 	}
-	a.syncNotifQueueThen(func() {
-		if a.currentPromptTurn() == turn {
+	a.syncNotifQueueThenBounded(a.lifetimeCtx, ompCardCloseWait, func() {
+		if a.GetSessionID() == sessionID {
 			a.cancelPromptEndToolCalls(sessionID)
 		}
 	})
@@ -535,14 +546,15 @@ func (a *Adapter) expireOMPJobs() []AgentEvent {
 	return events
 }
 
-// retireOMPJobsLocked forgets every call and returns an unknown report for each
-// unfinished job, addressed to the session that will still accept it. A job that
-// is already unknown is reported again because its last report may have been
-// fenced off by the transition.
+// retireOMPJobsLocked forgets every call with its open card and returns an
+// unknown report for each unfinished job, addressed to the session that will
+// still accept it. A job that is already unknown is reported again because its
+// last report may have been fenced off by the transition.
 func (a *Adapter) retireOMPJobsLocked(eventSessionID string) []AgentEvent {
 	a.stopOMPGraceLocked()
 	var events []AgentEvent
-	for _, call := range a.ompCalls {
+	for callID, call := range a.ompCalls {
+		delete(a.activeToolCalls, callID)
 		if call.job != nil && !call.job.State.IsTerminal() {
 			call.job.State = streams.RunStateUnknown
 			events = append(events, *call.event(eventSessionID, call.snapshot()))

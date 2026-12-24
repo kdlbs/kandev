@@ -142,6 +142,21 @@ func TestOMPFinalStateBeforeTheNewSessionIsBoundSettlesItsJob(t *testing.T) {
 	require.Equal(t, open.WorkID, retired[0].WorkID)
 }
 
+// @covers AC-AGENTS-BACKGROUND-WORK-012.6
+// @covers AC-AGENTS-MCP-APPLY-001.6
+func TestOMPReplacedSessionLeavesNoOpenCard(t *testing.T) {
+	a, agent := newOMPPromptAdapter(t)
+	feedOMPSession(a, a.GetSessionID(), 1, ompTaskLaunch(ompTestCall, "detached", "blocking"),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Detached", "running", "Running inline", nil))
+	_, err := a.ResetSession(t.Context(), nil)
+	require.NoError(t, err)
+	requireOMPStates(t, collectOMP(a).jobs, streams.RunStateUnknown)
+	require.NoError(t, a.ProviderMCPReplacementReady(t.Context()))
+	agent.steps <- endOMPPrompt(acp.StopReasonEndTurn)
+	require.NoError(t, a.Prompt(t.Context(), "go", nil, 2))
+	require.Empty(t, collectOMP(a).card, "the new session must not report the old card")
+}
+
 // Display output has no job state. It must not be added to a command of the
 // new session that has the same call ID.
 //

@@ -893,6 +893,8 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 			preserved[tcID] = payload
 		case preserveSubagents && payload != nil && payload.Kind() == streams.ToolKindSubagentTask:
 			preserved[tcID] = payload
+		case !preserveHandoff && a.isReturningOMPCardLocked(tcID):
+			preserved[tcID] = payload
 		case a.toolCallHasActiveOpenCodeChildLocked(tcID):
 			preserved[tcID] = payload
 		default:
