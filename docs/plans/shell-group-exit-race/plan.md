@@ -49,7 +49,8 @@ Linux is unaffected: signaling such a group succeeds, and the liveness probe ign
 ## Technical approach
 
 - In `cleanupShellProcessGroup`, keep the kill error instead of returning it, then run the existing `waitGroupExitFn` or polling wait. Return nil on absence. On timeout, join the kill error with the existing "remains alive" error.
-- In `interactive_lifecycle.go`, after a kill error other than a missing group, call the existing `waitForProcessGroupExit` bounded by `processGroupTerminateGrace` and the caller context. Return the kill error only if the group remains.
+- In `interactive_lifecycle.go`, after a kill error other than a missing group, call the existing `waitForProcessGroupExit` bounded by `processGroupTerminateGrace` and the caller context when the platform can verify absence. Preserve the error when it cannot.
+- Unix and Linux support group-exit probes; Windows does not, so failed `taskkill` requests remain errors.
 - Add `.changelog/pr-6171.json` and validate its summary against the PR base and head.
 
 This reuses the current waits and probes. It needs no platform branch, new configuration or retry layer. Ignoring EPERM outright would be shorter but could hide live work.
@@ -57,7 +58,7 @@ This reuses the current waits and probes. It needs no platform branch, new confi
 ## Tests
 
 - .1 and .4 in `apps/backend/internal/agentctl/server/shell/session_test.go` `TestSessionStopSignalErrorRequiresGroupExit`: the signal fails with EPERM; the group is then absent or remains.
-- .1 and .4 in `apps/backend/internal/agentctl/server/process/interactive_lifecycle_test.go` `TestInteractiveStopSignalErrorRequiresGroupExit`: the same two outcomes for an owned interactive group.
+- .1 and .4 in `apps/backend/internal/agentctl/server/process/interactive_lifecycle_test.go` `TestInteractiveStopSignalErrorRequiresGroupExit` and `TestInteractiveStopSignalErrorWithoutGroupProbeIsPreserved`: confirm absence on Unix; preserve the error when a platform cannot verify it.
 - Validate the PR-specific release note with `node scripts/release/pr-changelog.mjs validate`.
 
 ## E2E tests
@@ -74,11 +75,11 @@ Completed on macOS. Logs are under `~/.cache/kdev-control/runs/shell-group-exit-
 
 - Before the correction, the "group exits" case of both new tests failed with `operation not permitted`.
 - `go test -race` passed for the full shell package and for the listed process tests.
-- Native stop loop: 0 of 40 stops failed while EPERM occurred 26 times. The temporary test was removed.
-- `GOOS=windows go vet` passed for both packages.
+- Native stop loop: 0 of 40 stops failed while EPERM occurred 21 times. The temporary test was removed.
+- Windows keeps failed `taskkill` errors when group absence cannot be verified; the no-probe regression passed, and `GOOS=windows go vet` passed for both packages.
 
 ## Risks
 
 - A process that cannot be signaled now takes up to two seconds to report failure. It still fails.
-- Unit tests inject EPERM because the native race is timing dependent; the temporary
-  macOS stop loop passed with 0 failures in 40 attempts.
+- Windows cannot verify descendant absence after a `taskkill` error; preserve the error and fail closed.
+- Unit tests inject EPERM because the native race is timing dependent; the temporary macOS stop loop passed with 0 failures in 40 attempts.

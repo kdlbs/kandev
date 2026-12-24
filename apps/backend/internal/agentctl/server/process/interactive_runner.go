@@ -136,8 +136,9 @@ type InteractiveRunner struct {
 	userShellsMu sync.RWMutex
 	userShells   map[string]*userShellEntry
 
-	killGroupFn     func(int) error
-	waitGroupExitFn func(context.Context, int) bool
+	killGroupFn                      func(int) error
+	waitGroupExitFn                  func(context.Context, int) bool
+	processGroupExitProbeSupportedFn func() bool
 }
 
 // NewInteractiveRunner creates a new interactive process runner.

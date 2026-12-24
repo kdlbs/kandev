@@ -510,12 +510,22 @@ func (r *InteractiveRunner) killOwnedProcessGroup(ctx context.Context, pid int) 
 	if err == nil || isProcessGroupMissing(err) {
 		return nil
 	}
+	if !r.canVerifyProcessGroupExit() {
+		return fmt.Errorf("interactive process group %d termination could not be verified: %w", pid, err)
+	}
 	waitCtx, cancel := context.WithTimeout(ctx, processGroupTerminateGrace)
 	defer cancel()
 	if r.waitForProcessGroupExit(waitCtx, pid) {
 		return nil
 	}
 	return fmt.Errorf("interactive process group %d remains alive after force kill: %w", pid, err)
+}
+
+func (r *InteractiveRunner) canVerifyProcessGroupExit() bool {
+	if r.processGroupExitProbeSupportedFn != nil {
+		return r.processGroupExitProbeSupportedFn()
+	}
+	return processGroupExitProbeSupported()
 }
 
 func (r *InteractiveRunner) killProcessGroup(pid int) error {

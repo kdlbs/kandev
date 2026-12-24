@@ -77,3 +77,23 @@ func TestInteractiveStopSignalErrorRequiresGroupExit(t *testing.T) {
 		})
 	}
 }
+
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.4
+func TestInteractiveStopSignalErrorWithoutGroupProbeIsPreserved(t *testing.T) {
+	runner := NewInteractiveRunner(nil, newTestLogger(t), 1024)
+	runner.killGroupFn = func(int) error { return syscall.EPERM }
+	runner.processGroupExitProbeSupportedFn = func() bool { return false }
+	waitCalled := false
+	runner.waitGroupExitFn = func(context.Context, int) bool {
+		waitCalled = true
+		return true
+	}
+
+	err := runner.killOwnedProcessGroup(context.Background(), 123)
+	if !errors.Is(err, syscall.EPERM) {
+		t.Fatalf("killOwnedProcessGroup() error = %v, want EPERM", err)
+	}
+	if waitCalled {
+		t.Fatal("waitGroupExitFn was called without a reliable group probe")
+	}
+}
