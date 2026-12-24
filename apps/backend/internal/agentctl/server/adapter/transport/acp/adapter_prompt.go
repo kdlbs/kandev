@@ -381,6 +381,9 @@ func (a *Adapter) sendPrompt(
 			failure = a.antigravityOutcomeUnverifiedFailure(unverified)
 		}
 		if failure != nil {
+			if notificationsDrained && context.Cause(traceCtx) == nil {
+				a.confirmAntigravityWarning(turn, failure)
+			}
 			a.logger.Info("antigravity prompt ended with a current-turn failure",
 				zap.String("session_id", sessionID),
 				zap.Uint64("prompt_generation", promptGeneration),
