@@ -102,13 +102,15 @@ designs above and the pinned-client cancellation fixture.
 {
   "progress": "Implemented and verified Task 01.",
   "files": "apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go; apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async_cancel_test.go; apps/backend/internal/orchestrator/queue_send_now_copilot_test.go",
-  "evidence": "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/qa-final4.txt",
+  "evidence": "/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/ci-fix5.txt",
   "remaining": "Independent review and publication steps.",
   "next": "Independent Review"
 }
 ```
 
 ## Results
+
+CI follow-up: `bash scripts/lint-go-changed apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go` passed with zero issues. The race suite above also passed.
 
 ```json
 [
@@ -275,6 +277,39 @@ designs above and the pinned-client cancellation fixture.
     "resolution": "The denial regression showed a disconnected live peer. Close its stream only after confirmed exit.",
     "evidence": ["/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/qa-final4.txt"],
     "sha256": {"/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/qa-final4.txt": "59abcc25a9b609622632f742a8501db8a46678b8d0dfcb834838bffac3ab3321"},
+    "verdict": "pass"
+  },
+  {
+    "id": "stop",
+    "attempt": 5,
+    "revision": "93e5d800e4-dirty",
+    "digest": "df18a9a97a7015e133b8095a9f8a26940153f21d2d9a501b76c57c279e0b39a7",
+    "observed": "Scoped Go lint passed and race-enabled Stop and ownership controls passed.",
+    "resolution": "Backend Static Checks flagged an unchecked publication result, a duplicate stopped status, and two capitalized errors. The backend aggregate failed only because of that leaf check.",
+    "evidence": ["/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/ci-fix5.txt"],
+    "sha256": {"/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/ci-fix5.txt": "7ce8a15ca2fb3bd5848931a9c913731f0f454d4641c85ba624193efe09b3d251"},
+    "verdict": "pass"
+  },
+  {
+    "id": "replace",
+    "attempt": 5,
+    "revision": "93e5d800e4-dirty",
+    "digest": "df18a9a97a7015e133b8095a9f8a26940153f21d2d9a501b76c57c279e0b39a7",
+    "observed": "Race-enabled native replacement, production adapter wiring, and Send Now checks passed after the lint fix.",
+    "resolution": "Handle the publish return without changing asynchronous boot-ready delivery.",
+    "evidence": ["/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/ci-fix5.txt"],
+    "sha256": {"/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/ci-fix5.txt": "7ce8a15ca2fb3bd5848931a9c913731f0f454d4641c85ba624193efe09b3d251"},
+    "verdict": "pass"
+  },
+  {
+    "id": "unconfirmed",
+    "attempt": 5,
+    "revision": "93e5d800e4-dirty",
+    "digest": "df18a9a97a7015e133b8095a9f8a26940153f21d2d9a501b76c57c279e0b39a7",
+    "observed": "Race-enabled failed stop, retry and undelivered queue retention checks passed; the typed error still identifies unconfirmed exit.",
+    "resolution": "Reuse the stopped wire status constant and preserve the typed failure.",
+    "evidence": ["/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/ci-fix5.txt"],
+    "sha256": {"/Users/cfl12/.cache/kdev-control/runs/copilot-async-cancel/ci-fix5.txt": "7ce8a15ca2fb3bd5848931a9c913731f0f454d4641c85ba624193efe09b3d251"},
     "verdict": "pass"
   }
 ]

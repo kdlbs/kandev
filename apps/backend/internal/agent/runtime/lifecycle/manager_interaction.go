@@ -2100,7 +2100,9 @@ func (m *Manager) restartAgentProcess(
 		if attemptID := ResumeAttemptIDFromContext(ctx); attemptID != "" {
 			payload.AttemptID = attemptID
 		}
-		go m.eventPublisher.publishAgentEventPayload(context.Background(), events.AgentBootReady, payload)
+		go func() {
+			_ = m.eventPublisher.publishAgentEventPayload(context.Background(), events.AgentBootReady, payload)
+		}()
 	}
 	m.requestBackgroundSessionMCPReconfiguration(context.WithoutCancel(ctx), execution.SessionID)
 

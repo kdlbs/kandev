@@ -66,6 +66,8 @@ AC-UI-MESSAGE-QUEUE-SEND-NOW-001.2, .7 and .10. Nonvisual; no layout changes.
 
 Implementation verification passed for lifecycle exit confirmation, native replacement, Send Now
 queue ownership and the existing cancellation escalation controls.
+The CI lint follow-up passed scoped Go lint and repeated the race-enabled
+regressions without changing cancellation policy.
 
 ## Risks
 

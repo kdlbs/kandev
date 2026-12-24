@@ -15,7 +15,7 @@ import (
 var (
 	// ErrCopilotAsyncInterruptUnconfirmed means an agent-started Copilot turn
 	// was interrupted, but the provider process exit could not be proven.
-	ErrCopilotAsyncInterruptUnconfirmed = errors.New("Copilot agent process exit is unconfirmed")
+	ErrCopilotAsyncInterruptUnconfirmed = errors.New("agent process exit is unconfirmed for Copilot")
 
 	copilotAsyncInterruptStopTimeout = 15 * time.Second
 	copilotAsyncInterruptExitTimeout = 15 * time.Second
@@ -125,7 +125,7 @@ func (m *Manager) confirmCopilotAsyncAgentExit(ctx context.Context, client *agen
 		lastErr = err
 		if err == nil && status != nil {
 			lastStatus = status.AgentStatus
-			if status.AgentStatus == "stopped" {
+			if status.AgentStatus == agentProcessStatusStopped {
 				return nil
 			}
 		}
@@ -176,7 +176,7 @@ func (m *Manager) ensureCopilotAsyncInterruptResumed(ctx context.Context, execut
 	}
 	nativeID := execution.ACPSessionID()
 	if nativeID == "" || !execution.isSessionInitialized() {
-		return fmt.Errorf("Copilot interrupted conversation has no native session identity")
+		return fmt.Errorf("interrupted Copilot conversation has no native session identity")
 	}
 	err = m.restartAgentProcess(ctx, execution.ID, nil, true)
 	if err != nil {
