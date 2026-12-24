@@ -67,9 +67,10 @@ func TestModelSwitchDeliveryAdapterCarriesStartupInput(t *testing.T) {
 	}
 	got := buildLifecycleLaunchRequest(&orchestratorexecutor.LaunchAgentRequest{
 		TaskDescription: "switch prompt", Attachments: attachments, ModelSwitchInput: true,
+		ModelSwitchAttemptID: "switch-attempt-1",
 	}, "/workspace", "profile-1")
 
-	if got.TaskDescription != "switch prompt" || !got.ModelSwitchInput {
+	if got.TaskDescription != "switch prompt" || !got.ModelSwitchInput || got.ModelSwitchAttemptID != "switch-attempt-1" {
 		t.Fatalf("startup text and marker were not forwarded: %#v", got)
 	}
 	if len(got.Attachments) != len(attachments) {

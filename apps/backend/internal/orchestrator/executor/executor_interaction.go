@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/agent/agents"
 	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
@@ -1437,7 +1438,7 @@ func (e *Executor) launchModelSwitchAgent(
 		return fmt.Errorf("failed to launch agent with new model: %w", err)
 	}
 	if err := e.registerModelSwitchInitialPromptCallbacks(
-		resp.AgentExecutionID, beforeAdmission, onDispatched, onFailure,
+		resp.AgentExecutionID, req.ModelSwitchAttemptID, beforeAdmission, onDispatched, onFailure,
 	); err != nil {
 		e.cleanupUnstartedExecutionAfterPersistError(ctx, sessionID, resp.AgentExecutionID, err)
 		return err
@@ -1475,17 +1476,43 @@ func (e *Executor) launchModelSwitchAgent(
 
 func (e *Executor) registerModelSwitchInitialPromptCallbacks(
 	executionID string,
+	attemptID string,
 	beforeAdmission func(executionID string) error,
 	onDispatched func(executionID string),
 	onFailure func(),
 ) error {
-	if beforeAdmission != nil {
-		return e.registerInitialPromptAdmissionCallbacks(executionID, beforeAdmission, onDispatched, onFailure)
-	}
 	if onDispatched == nil && onFailure == nil {
-		return nil
+		if beforeAdmission == nil {
+			return nil
+		}
 	}
-	return e.registerInitialPromptDispatchCallbacks(executionID, onDispatched, onFailure)
+	registrar, ok := e.agentManager.(interface {
+		RegisterInitialPromptAdmissionCallbacksForAttempt(
+			string, string, func(context.Context, string, []v1.MessageAttachment) error, func(), func(),
+		) error
+	})
+	if !ok {
+		return errors.New("agent manager cannot register attempt-owned initial prompt callbacks")
+	}
+	if err := registrar.RegisterInitialPromptAdmissionCallbacksForAttempt(
+		executionID,
+		attemptID,
+		func(_ context.Context, _ string, _ []v1.MessageAttachment) error {
+			if beforeAdmission != nil {
+				return beforeAdmission(executionID)
+			}
+			return nil
+		},
+		func() {
+			if onDispatched != nil {
+				onDispatched(executionID)
+			}
+		},
+		onFailure,
+	); err != nil {
+		return fmt.Errorf("failed to register attempt-owned initial prompt callbacks: %w", err)
+	}
+	return nil
 }
 
 func (e *Executor) registerInitialPromptAdmissionCallbacks(
@@ -1591,6 +1618,7 @@ func (e *Executor) buildSwitchModelRequest(
 		TaskDescription:         prompt,
 		Attachments:             append([]v1.MessageAttachment(nil), attachments...),
 		ModelSwitchInput:        true,
+		ModelSwitchAttemptID:    uuid.NewString(),
 		ModelOverride:           newModel,
 		ACPSessionID:            acpSessionID,
 		ExecutorType:            execConfig.ExecutorType,

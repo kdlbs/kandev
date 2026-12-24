@@ -62,6 +62,7 @@ Office scheduling, terminal capabilities or presentation changes.
     "apps/backend/internal/orchestrator/task_operations_model_switch_cancellation_test.go",
     "apps/backend/internal/orchestrator/task_operations_resumed_turn_cancellation_test.go",
     "apps/backend/internal/orchestrator/model_switch_delivery_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_test.go",
     "apps/backend/internal/orchestrator/executor/executor.go",
     "apps/backend/internal/orchestrator/executor/executor_builtin_mcp_test.go",
     "apps/backend/internal/orchestrator/executor/executor_interaction.go",
@@ -75,11 +76,17 @@ Office scheduling, terminal capabilities or presentation changes.
     "apps/backend/internal/agent/runtime/lifecycle/types.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_launch.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_startup.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_passthrough.go",
+    "apps/backend/internal/agent/runtime/lifecycle/passthrough_comment_files.go",
+    "apps/backend/internal/agent/runtime/lifecycle/comment_attachments_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_profile.go",
     "apps/backend/internal/agent/runtime/lifecycle/session.go",
     "apps/backend/internal/agent/runtime/lifecycle/session_attachments_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_launch_metadata_test.go",
-    "apps/backend/internal/agent/runtime/lifecycle/model_switch_delivery_test.go"
+    "apps/backend/internal/agent/runtime/lifecycle/model_switch_delivery_test.go",
+    "apps/backend/internal/orchestrator/executor/executor_execute.go",
+    "apps/backend/internal/orchestrator/executor/executor_mocks_test.go",
+    "apps/backend/internal/orchestrator/executor/executor_start_ownership_test.go"
   ],
   "scenarios": [
     {
@@ -103,9 +110,9 @@ Office scheduling, terminal capabilities or presentation changes.
       ],
       "owner": "01-preserve-message",
       "setup": "Real launch conversion and ACP startup with a recording agentctl endpoint and claimed files",
-      "action": "Start fresh and retained replacements with mixed, text-only and attachment-only input. Repeat ordinary resume after acceptance",
-      "expected": "One complete provider request per switch, correct bytes and modes, no replay of old or accepted input",
-      "check": "TestModelSwitchDeliveryStartup through backendapp, TestModelSwitchDeliveryResume and TestModelSwitchDeliveryCannotReattachWithoutDispatch in lifecycle",
+      "action": "Start fresh and retained replacements with mixed, text-only and attachment-only input. Exercise passthrough startup and ordinary resumed runtime reuse, then repeat passive resume after acceptance",
+      "expected": "One complete provider request per switch or explicit reuse message, correct bytes and modes, no replay of old or accepted input",
+      "check": "TestModelSwitchDeliveryStartup through backendapp, TestModelSwitchDeliveryResume, TestModelSwitchDeliveryPassthroughUsesTransientInput, TestSSHPassthroughStartupUsesTransientAttachments and TestRetainedRuntimeReuseUsesCurrentAttachmentsOnly",
       "surfaces": []
     },
     {
@@ -115,10 +122,10 @@ Office scheduling, terminal capabilities or presentation changes.
         "AC-TASKS-PROMPT-ATTACHMENTS-001.19"
       ],
       "owner": "01-preserve-message",
-      "setup": "Successful in-place change, paused queue drain and two successive launch generations with identical text",
-      "action": "Send normally, cancel before admission and run the older callback after replacement",
-      "expected": "One ordinary prompt without restart, zero cancelled sends, newer input survives and Office wake remains independent",
-      "check": "TestModelSwitchDeliveryPromptTask, TestModelSwitchDeliveryResume and existing pause and Office tests",
+      "setup": "Successful in-place change, paused queue drain and two fallback launches that target one retained execution",
+      "action": "Send normally, cancel before admission and try to install an older callback after a replacement attempt owns the startup input",
+      "expected": "One ordinary prompt without restart, zero cancelled sends, a different fallback attempt cannot bind or settle another attempt, and Office wake remains independent",
+      "check": "TestModelSwitchDeliveryPromptTask, TestModelSwitchDeliveryAttemptOwnsInitialCallbacks and existing pause and Office tests",
       "surfaces": []
     },
     {
@@ -128,9 +135,9 @@ Office scheduling, terminal capabilities or presentation changes.
         "AC-TASKS-PROMPT-ATTACHMENTS-001.19"
       ],
       "owner": "01-preserve-message",
-      "setup": "Replacement with text and one unreadable claimed file",
-      "action": "Force materialization failure, observe terminal state, restore file and explicitly resubmit",
-      "expected": "No partial send, current delivery failure is durably visible, and a later explicit submission can use the normal prompt path",
+      "setup": "Replacement with text, a valid claimed file and a second unreadable claimed file",
+      "action": "Force materialization failure, observe terminal state and empty dispatch, restore attachment storage, then explicitly submit the complete message again",
+      "expected": "No partial send or false active state, current delivery failure is durably visible, and the explicit resubmission reaches startup once with all attachments in order",
       "check": "TestModelSwitchDeliveryFailure in backendapp, TestModelSwitchDeliveryFailureUsesCurrentInitialPromptReservation in lifecycle, and TestModelSwitchDeliveryPromptTask",
       "surfaces": []
     }
@@ -150,14 +157,14 @@ Exercise a pre-dispatch retry and subsequent ordinary resume. No browser or
 live cluster is required for these nonvisual dispatch boundaries.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'Test(ModelSwitchDelivery|SwitchModelFallback|PromptTask_.*ModelSwitch|ResumeAttempt_ModelSwitch|ResumedOfficeWake|GetTaskDescriptionFromMetadata|DispatchInitialPrompt|OfficeWakeRetained)' ./internal/orchestrator ./internal/orchestrator/executor ./internal/backendapp ./internal/agent/runtime/lifecycle)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'Test(ModelSwitchDelivery|RetainedRuntimeReuseUsesCurrentAttachmentsOnly|SSHPassthroughStartupUsesTransientAttachments|SwitchModelFallback|PromptTask_.*ModelSwitch|ResumeAttempt_ModelSwitch|ResumedOfficeWake|GetTaskDescriptionFromMetadata|DispatchInitialPrompt|OfficeWakeRetained|ExistingWorkspaceStartBindsOnlyExplicitCurrentAttachments)' ./internal/orchestrator ./internal/orchestrator/executor ./internal/backendapp ./internal/agent/runtime/lifecycle)
 git diff --check
 ```
 
 ## Files likely touched
 
-The Scenarios inputs list exact source, fixture and test paths. Add the three
-`model_switch_delivery_test.go` files for the service, adapter and runtime.
+The Scenarios inputs list exact source, fixture and test paths across lifecycle,
+executor reuse, passthrough materialization and backendapp delivery.
 
 ## Dependencies
 
@@ -165,8 +172,9 @@ None.
 
 ## Risks
 
-Clearing by text equality could consume a later identical message. Reading
-attachments independently from retained metadata could replay a prior file.
+Distinct fallback attempts can share one session execution and callback slot.
+Stale launch metadata can be returned by resumed startup when the current
+message is not kept with that launch.
 
 ## Parallelism
 
@@ -187,7 +195,9 @@ the Kubernetes authority fixture and Office wake dispatch tests.
     "revision": "4852921e10 (prior-session dirty candidate; exact tree identity not retained)",
     "digest": "not recorded in the prior session",
     "observed": "The direct and queued regression cases reached the replacement launch request with no attachment descriptors, though both expected two ordered descriptors. The prior-session record is a summary; raw stdout was not retained.",
-    "evidence": ["/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/prior-tdd-observations.md"],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/prior-tdd-observations.md"
+    ],
     "sha256": {
       "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/prior-tdd-observations.md": "7a82a89a3d077e4aec440d5622f69e8e3597074f26a73f27173b8149d49e6f33"
     },
@@ -200,7 +210,9 @@ the Kubernetes authority fixture and Office wake dispatch tests.
     "digest": "7aedbeb24324d7f98d94ef2cc075ea4aa7a60c50a127ea8b90e80030f1962328",
     "command": "The focused selector under Verification",
     "observed": "Direct and queued fallback plus authoritative Kubernetes fallback retained the complete input. The in-place path dispatched once through the regular prompt path. All four package results passed.",
-    "evidence": ["/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused.log"],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused.log"
+    ],
     "sha256": {
       "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused.log": "e910e387aaaf66251763f75ed23598c2bddcfd0513a4ae00265cb581ead211ff"
     },
@@ -214,7 +226,9 @@ the Kubernetes authority fixture and Office wake dispatch tests.
     "digest": "7aedbeb24324d7f98d94ef2cc075ea4aa7a60c50a127ea8b90e80030f1962328",
     "command": "The focused selector under Verification",
     "observed": "Real lifecycle adapter startup delivered text with ordered attachments, text only, and attachment only. Lifecycle checks passed for ordinary resume silence, retained pre-dispatch input, and fail-closed reattachment.",
-    "evidence": ["/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused.log"],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused.log"
+    ],
     "sha256": {
       "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused.log": "e910e387aaaf66251763f75ed23598c2bddcfd0513a4ae00265cb581ead211ff"
     },
@@ -227,7 +241,9 @@ the Kubernetes authority fixture and Office wake dispatch tests.
     "digest": "7aedbeb24324d7f98d94ef2cc075ea4aa7a60c50a127ea8b90e80030f1962328",
     "command": "The focused selector under Verification",
     "observed": "Current and stale acceptance callbacks, identical text on a successor message, queued cancellation, in-place delivery, ordinary resume, and Office wake dispatch checks passed.",
-    "evidence": ["/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused.log"],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused.log"
+    ],
     "sha256": {
       "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused.log": "e910e387aaaf66251763f75ed23598c2bddcfd0513a4ae00265cb581ead211ff"
     },
@@ -239,7 +255,9 @@ the Kubernetes authority fixture and Office wake dispatch tests.
     "revision": "4852921e10 (prior-session dirty candidate; exact tree identity not retained)",
     "digest": "not recorded in the prior session",
     "observed": "The asynchronous initial-prompt failure carried the Kandev session ID into lifecycle event validation, which compares the provider ACP session ID. The prior-session record is a summary; raw stdout was not retained.",
-    "evidence": ["/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/prior-tdd-observations.md"],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/prior-tdd-observations.md"
+    ],
     "sha256": {
       "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/prior-tdd-observations.md": "7a82a89a3d077e4aec440d5622f69e8e3597074f26a73f27173b8149d49e6f33"
     },
@@ -252,7 +270,9 @@ the Kubernetes authority fixture and Office wake dispatch tests.
     "digest": "7aedbeb24324d7f98d94ef2cc075ea4aa7a60c50a127ea8b90e80030f1962328",
     "command": "The focused selector under Verification",
     "observed": "The failure callback settled against the current prompt reservation and provider session identity. Backendapp read back the durable LastAgentError and confirmed no partial prompt reached agentctl. The affected package result passed.",
-    "evidence": ["/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused.log"],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused.log"
+    ],
     "sha256": {
       "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused.log": "e910e387aaaf66251763f75ed23598c2bddcfd0513a4ae00265cb581ead211ff"
     },
@@ -266,7 +286,9 @@ the Kubernetes authority fixture and Office wake dispatch tests.
     "digest": "a2e65509fe2ca4d34196895841ba29efb9fa6bb33d5170f7abae2bf277afe0d1",
     "command": "The focused selector under Verification",
     "observed": "The final focused selector passed for direct and queued fallback, Kubernetes fallback, and the in-place path after adding the PR release highlight to the declared inputs.",
-    "evidence": ["/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log"],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log"
+    ],
     "sha256": {
       "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log": "2e37cbb40c4f725a0bbf63ad4e4bbf334dc5a3abe78b43e0ecbca39372fa5f47"
     },
@@ -280,7 +302,9 @@ the Kubernetes authority fixture and Office wake dispatch tests.
     "digest": "a2e65509fe2ca4d34196895841ba29efb9fa6bb33d5170f7abae2bf277afe0d1",
     "command": "The focused selector under Verification",
     "observed": "Mixed text and ordered attachments, text-only and attachment-only startup passed through the real lifecycle adapter; ordinary resume and reattachment protections passed.",
-    "evidence": ["/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log"],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log"
+    ],
     "sha256": {
       "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log": "2e37cbb40c4f725a0bbf63ad4e4bbf334dc5a3abe78b43e0ecbca39372fa5f47"
     },
@@ -294,7 +318,9 @@ the Kubernetes authority fixture and Office wake dispatch tests.
     "digest": "a2e65509fe2ca4d34196895841ba29efb9fa6bb33d5170f7abae2bf277afe0d1",
     "command": "The focused selector under Verification",
     "observed": "Stale acceptance callbacks, successor input ownership, in-place delivery, cancellation, ordinary resume, and Office wake checks passed.",
-    "evidence": ["/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log"],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log"
+    ],
     "sha256": {
       "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log": "2e37cbb40c4f725a0bbf63ad4e4bbf334dc5a3abe78b43e0ecbca39372fa5f47"
     },
@@ -308,12 +334,126 @@ the Kubernetes authority fixture and Office wake dispatch tests.
     "digest": "a2e65509fe2ca4d34196895841ba29efb9fa6bb33d5170f7abae2bf277afe0d1",
     "command": "The focused selector under Verification",
     "observed": "The current failure reservation settled with the provider ACP identity. No partial prompt reached agentctl, and durable LastAgentError readback passed.",
-    "evidence": ["/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log"],
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log"
+    ],
     "sha256": {
       "/root/.cache/kdev-control/runs/model-switch-delivery-20261223-impl-a7766fed/focused-release-note.log": "2e37cbb40c4f725a0bbf63ad4e4bbf334dc5a3abe78b43e0ecbca39372fa5f47"
     },
     "verdict": "pass",
     "resolution": "Re-ran the exact selector against the updated work-order input digest."
+  },
+  {
+    "id": "agent-input",
+    "attempt": 3,
+    "revision": "2a623e82-dirty",
+    "digest": "17a920ba493422d452531bacee41601f073a309afc7620d67f86bd1780593dc6",
+    "command": "The focused selector under Verification",
+    "observed": "The combined command reached the passthrough startup regression; the assertion expected the submitted descriptor name, while claimed storage correctly supplied its authoritative filename.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-review-fixup-a7766fed/focused-attempt-1.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-review-fixup-a7766fed/focused-attempt-1.log": "9dfa90ea946a41d5031d1e8e8313b384a612d30d43de5ca4770446e5fa751171"
+    },
+    "verdict": "fail",
+    "resolution": "Updated the assertion to the authoritative stored filename and retained the SSH upload byte checks."
+  },
+  {
+    "id": "ownership",
+    "attempt": 3,
+    "revision": "2a623e82-dirty",
+    "digest": "17a920ba493422d452531bacee41601f073a309afc7620d67f86bd1780593dc6",
+    "command": "The focused selector under Verification",
+    "observed": "The lifecycle session guard rejected a second launch before the test reached attempt ownership, so this run did not exercise the intended overlap assertion.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-review-fixup-a7766fed/focused-attempt-1.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-review-fixup-a7766fed/focused-attempt-1.log": "9dfa90ea946a41d5031d1e8e8313b384a612d30d43de5ca4770446e5fa751171"
+    },
+    "verdict": "fail",
+    "resolution": "Moved the regression to direct input binding and launch attempt validation while preserving the runtime ownership checks."
+  },
+  {
+    "id": "failure",
+    "attempt": 4,
+    "revision": "2a623e82-dirty",
+    "digest": "17a920ba493422d452531bacee41601f073a309afc7620d67f86bd1780593dc6",
+    "command": "The focused selector under Verification",
+    "observed": "The valid sibling reached the fake agentctl endpoint, which lacked multipart attachment materialization support; the test failed before the injected second-file read failure.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-review-fixup-a7766fed/focused-attempt-1.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-review-fixup-a7766fed/focused-attempt-1.log": "9dfa90ea946a41d5031d1e8e8313b384a612d30d43de5ca4770446e5fa751171"
+    },
+    "verdict": "fail",
+    "resolution": "Added materialization handling and byte capture to the managed agentctl fixture so the failure and resubmission paths are exercised end to end."
+  },
+  {
+    "id": "restart",
+    "attempt": 4,
+    "revision": "2a623e82-dirty",
+    "digest": "ad857968b7664e5329969d36f451c7384d0ad48e042c63b9f3ed8f16608eb288",
+    "command": "The focused selector under Verification",
+    "observed": "Direct and queued model-switch fallback and the authoritative Kubernetes path retained prompt text and ordered attachments; workspace-only promotion passed with and without a previous execution ID.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-review-fixup-a7766fed/focused-passing.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-review-fixup-a7766fed/focused-passing.log": "f921eee544e66500b0789a21efd552f3a50e3b1b777cbe557b22616aa4c23b96"
+    },
+    "verdict": "pass",
+    "resolution": "Completed the focused combined candidate after repairing the included review regressions."
+  },
+  {
+    "id": "agent-input",
+    "attempt": 4,
+    "revision": "2a623e82-dirty",
+    "digest": "ad857968b7664e5329969d36f451c7384d0ad48e042c63b9f3ed8f16608eb288",
+    "command": "The focused selector under Verification",
+    "observed": "ACP startup, local and SSH passthrough, and ordinary retained-runtime reuse delivered the current input; passive resume and Office wake behavior passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-review-fixup-a7766fed/focused-passing.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-review-fixup-a7766fed/focused-passing.log": "f921eee544e66500b0789a21efd552f3a50e3b1b777cbe557b22616aa4c23b96"
+    },
+    "verdict": "pass",
+    "resolution": "The combined focused candidate passed after correcting the stored filename expectation and exercising attachment materialization."
+  },
+  {
+    "id": "ownership",
+    "attempt": 4,
+    "revision": "2a623e82-dirty",
+    "digest": "ad857968b7664e5329969d36f451c7384d0ad48e042c63b9f3ed8f16608eb288",
+    "command": "The focused selector under Verification",
+    "observed": "Attempt-bound admission and settlement rejected stale callbacks, promotion cleared accepted transient input, cancellation remained silent, and Office wake tests passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-review-fixup-a7766fed/focused-passing.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-review-fixup-a7766fed/focused-passing.log": "f921eee544e66500b0789a21efd552f3a50e3b1b777cbe557b22616aa4c23b96"
+    },
+    "verdict": "pass",
+    "resolution": "The combined focused candidate passed after moving the overlap regression past the earlier session guard."
+  },
+  {
+    "id": "failure",
+    "attempt": 5,
+    "revision": "2a623e82-dirty",
+    "digest": "ad857968b7664e5329969d36f451c7384d0ad48e042c63b9f3ed8f16608eb288",
+    "command": "The focused selector under Verification",
+    "observed": "A valid sibling was materialized before the second-file failure; no partial prompt or false active state occurred. After storage recovery, explicit resubmission materialized both byte payloads and delivered one complete prompt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-review-fixup-a7766fed/focused-passing.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-review-fixup-a7766fed/focused-passing.log": "f921eee544e66500b0789a21efd552f3a50e3b1b777cbe557b22616aa4c23b96"
+    },
+    "verdict": "pass",
+    "resolution": "The fake agentctl fixture now accepts materialized files, and the complete failure plus resubmission scenario passed."
   }
 ]
 ```

@@ -79,10 +79,13 @@ func TestModelSwitchDeliveryStartup(t *testing.T) {
 }
 
 func TestModelSwitchDeliveryFailure(t *testing.T) {
-	fixture := newModelSwitchDeliveryBackendAppFixture(t, failingModelSwitchAttachmentReader{})
-	response, err := fixture.adapter.LaunchAgent(context.Background(), fixture.launchRequest("continue with the new model", []v1.MessageAttachment{
+	const prompt = "continue with the new model"
+	attachments := []v1.MessageAttachment{
+		{Type: "resource", AttachmentID: "readable-sibling", Name: "sibling.txt", MimeType: "text/plain", DeliveryMode: "path"},
 		{Type: "resource", AttachmentID: "unreadable-file", Name: "context.zip", MimeType: "application/zip", DeliveryMode: "path"},
-	}))
+	}
+	fixture := newModelSwitchDeliveryBackendAppFixture(t, modelSwitchDeliveryAttachmentReader{failedID: "unreadable-file"})
+	response, err := fixture.adapter.LaunchAgent(context.Background(), fixture.launchRequest(prompt, attachments))
 	require.NoError(t, err)
 	require.NotNil(t, response)
 	failed := make(chan struct{}, 1)
@@ -132,6 +135,40 @@ func TestModelSwitchDeliveryFailure(t *testing.T) {
 		}
 	}
 	require.Empty(t, fixture.server.PromptMessages(), "no partial text may reach agentctl")
+	require.Len(t, fixture.server.MaterializedAttachments(), 1, "the valid sibling must have been prepared before the later failure")
+	require.NotEqual(t, models.TaskSessionStateStarting, session.State, "failed delivery must not leave the session starting")
+	require.NotEqual(t, models.TaskSessionStateRunning, session.State, "failed delivery must not claim an active agent turn")
+
+	healthyReader := modelSwitchDeliveryAttachmentReader{}
+	fixture.manager.SetAttachmentReader(healthyReader)
+	resubmission := newModelSwitchDeliveryBackendAppFixture(t, healthyReader)
+	resubmitted, err := resubmission.adapter.LaunchAgent(
+		context.Background(), resubmission.launchRequest(prompt, attachments),
+	)
+	require.NoError(t, err, "an explicit resubmission must be accepted after storage recovers")
+	accepted := make(chan struct{}, 1)
+	require.NoError(t, resubmission.adapter.RegisterInitialPromptDispatchCallbacks(
+		resubmitted.AgentExecutionID, func() { accepted <- struct{}{} }, nil,
+	))
+	require.NoError(t, resubmission.adapter.StartAgentProcess(context.Background(), resubmitted.AgentExecutionID))
+	select {
+	case <-accepted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for the explicitly resubmitted message")
+	}
+	deliveries := resubmission.server.PromptMessages()
+	require.Len(t, deliveries, 1)
+	require.Equal(t, prompt, deliveries[0].Text)
+	require.Len(t, deliveries[0].Attachments, len(attachments))
+	for index := range attachments {
+		require.Equal(t, attachments[index].AttachmentID, deliveries[0].Attachments[index].AttachmentID)
+	}
+	materialized := resubmission.server.MaterializedAttachments()
+	require.Len(t, materialized, len(attachments))
+	for index, attachment := range attachments {
+		require.Equal(t, attachment.AttachmentID, materialized[index].AttachmentID)
+		require.Equal(t, "bytes for "+attachment.AttachmentID, materialized[index].Content)
+	}
 }
 
 type modelSwitchDeliveryBackendAppFixture struct {
@@ -241,10 +278,17 @@ func (f *modelSwitchDeliveryBackendAppFixture) launchRequest(
 	}
 }
 
-type failingModelSwitchAttachmentReader struct{}
+type modelSwitchDeliveryAttachmentReader struct {
+	failedID string
+}
 
-func (failingModelSwitchAttachmentReader) OpenClaimed(
-	context.Context, string, string, string,
+func (reader modelSwitchDeliveryAttachmentReader) OpenClaimed(
+	_ context.Context, attachmentID, _, _ string,
 ) (io.ReadCloser, string, string, int64, error) {
-	return nil, "", "", 0, errors.New("unreadable-file: storage unavailable")
+	if attachmentID == reader.failedID {
+		return nil, "", "", 0, errors.New("unreadable-file: storage unavailable")
+	}
+	name := attachmentID + ".txt"
+	content := "bytes for " + attachmentID
+	return io.NopCloser(strings.NewReader(content)), name, "text/plain", int64(len(content)), nil
 }

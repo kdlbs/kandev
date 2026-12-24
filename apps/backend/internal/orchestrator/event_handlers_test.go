@@ -528,6 +528,14 @@ func (m *mockAgentManager) RegisterInitialPromptAdmissionCallbacks(
 	return nil
 }
 
+func (m *mockAgentManager) RegisterInitialPromptAdmissionCallbacksForAttempt(
+	executionID, _ string,
+	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
+	onDispatched, onFailure func(),
+) error {
+	return m.RegisterInitialPromptAdmissionCallbacks(executionID, beforeAdmission, onDispatched, onFailure)
+}
+
 func (m *mockAgentManager) IsAgentCommandConfigured(_ string) bool { return true }
 func (m *mockAgentManager) StopAgent(ctx context.Context, agentExecutionID string, force bool) error {
 	m.mu.Lock()

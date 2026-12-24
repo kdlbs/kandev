@@ -37,7 +37,7 @@ func (m *Manager) contributionPreflightTimeout() time.Duration {
 // resume or fresh launch path. profileInfo may be nil — see routePassthrough's
 // contract.
 func (m *Manager) startPassthroughExecution(ctx context.Context, execution *AgentExecution, profileInfo *AgentProfileInfo) error {
-	if execution.isResumedSession {
+	if execution.isResumedSession && execution.initialPromptInput.Load() == nil {
 		// Startup retains its observed execution; terminal reconnects separately
 		// resolve whichever execution currently owns the session.
 		if err := m.resumePassthroughExecution(ctx, execution, ""); err != nil {
@@ -282,9 +282,9 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 	var bootCommand string
 	var mcpOperation *preparedMCPOperation
 	if reuseExisting {
-		if execution.modelSwitchPromptInput.Load() != nil {
+		if execution.initialPromptInput.Load() != nil {
 			execution.remoteInstanceLifecycleMu.Unlock()
-			return fmt.Errorf("model-switch prompt cannot be delivered while reattaching to an existing agent session")
+			return fmt.Errorf("initial prompt cannot be delivered while reattaching to an existing agent session")
 		}
 		m.logger.Info("reattaching to existing agent session without ACP initialization",
 			zap.String("execution_id", executionID),
