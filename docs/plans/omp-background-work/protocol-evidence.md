@@ -96,6 +96,9 @@ Both versions:
 - Shortened output is described by `details.meta.truncation`,
   `details.meta.limits.columnTruncated`, and `details.meta.minimized` with its
   byte counts. `details.outputIncomplete` marks a lost tail.
+- The optional Spotlight experiment, off by default, records a cut in
+  `details.spotlight` as `inChars` and `outChars`. With `holdout`, the text is
+  complete and the sizes describe a cut that was not applied.
 - A job that ends just before its mixed task call returns can send an update that
   lists the inline results with only a status line as text. The call's return
   follows with `async.state: running` and the result text.

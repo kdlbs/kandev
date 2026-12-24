@@ -150,8 +150,8 @@ results in its reply.
 Shell output is a snapshot of the final text. The adapter keeps the last 64 KiB.
 It marks truncation for its own limit, `details.meta.truncation`,
 `details.meta.limits.columnTruncated`, `details.outputIncomplete`, and a
-`details.meta.minimized` that made the text shorter. Only a bash job uses
-`details.exitCode`.
+`details.meta.minimized` or an applied `details.spotlight` cut that made the text
+shorter. Only a bash job uses `details.exitCode`.
 Eval exit codes belong to cells, and a task has no single code.
 
 ## Limits
@@ -178,6 +178,8 @@ Eval exit codes belong to cells, and a task has no single code.
 - Idle reclaim does not end the jobs of a session whose execution is no longer
   tracked and whose process is already dead. It repairs the runtime row without
   settling the workloads. This shared behavior applies to every agent.
+- OMP can shorten text without a marker field: its last inline size limit, and
+  the `log()` lines of an eval cell. Only the notice in the text shows this.
 - Workload events are not shortened for delivery. A command near the 2 MiB
   delivery limit would exceed it.
 

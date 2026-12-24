@@ -230,6 +230,10 @@ shortened output were ignored. It also showed that a repeated call ID updates th
 earlier stored card. A run with the tracker off, and one with a `read` call, gave
 the same result, so the design lists this as a limit of the shared message store.
 
+A third review found one more marker for shortened output, the optional Spotlight
+cut. All marker fields of OMP 19.8.11 for bash and eval were then compared with
+the tracker. The design lists the two cases that have no field.
+
 ```json
 [
   {

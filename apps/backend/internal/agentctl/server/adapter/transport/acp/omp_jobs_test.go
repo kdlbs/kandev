@@ -802,13 +802,25 @@ func TestOMPJobReportsProviderTruncation(t *testing.T) {
 			require.Equal(t, test.want, result.jobs[1].OutputTruncated)
 		})
 	}
-	t.Run("lost tail", func(t *testing.T) {
-		a := newOMPJobsAdapter(t)
-		result := feedOMP(a, 1, ompBashLaunch(ompTestCall), ompBashRunning(ompTestCall, "make-e2e"),
-			ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "make-e2e", "completed", "head",
-				map[string]any{"outputIncomplete": true}))
-		require.True(t, result.jobs[1].OutputTruncated)
-	})
+	for name, test := range map[string]struct {
+		details map[string]any
+		want    bool
+	}{
+		"lost tail": {map[string]any{"outputIncomplete": true}, true},
+		"spotlight cut": {map[string]any{"spotlight": map[string]any{
+			"inChars": float64(5010), "outChars": float64(225)}}, true},
+		"spotlight cut held out": {map[string]any{"spotlight": map[string]any{
+			"inChars": float64(5010), "outChars": float64(225), "holdout": true}}, false},
+		"spotlight kept": {map[string]any{"spotlight": map[string]any{
+			"inChars": float64(5010), "outChars": float64(5010)}}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := newOMPJobsAdapter(t)
+			result := feedOMP(a, 1, ompBashLaunch(ompTestCall), ompBashRunning(ompTestCall, "make-e2e"),
+				ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "make-e2e", "completed", "text", test.details))
+			require.Equal(t, test.want, result.jobs[1].OutputTruncated)
+		})
+	}
 }
 
 // @covers AC-AGENTS-BACKGROUND-WORK-012.1

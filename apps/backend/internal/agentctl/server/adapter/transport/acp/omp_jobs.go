@@ -490,7 +490,7 @@ func ompJobOutput(output, details map[string]any) (string, bool) {
 	meta, _ := details["meta"].(map[string]any)
 	limits, _ := meta["limits"].(map[string]any)
 	truncated := ompPresent(meta["truncation"]) || ompPresent(limits["columnTruncated"]) ||
-		details["outputIncomplete"] == true || ompSummarized(meta)
+		details["outputIncomplete"] == true || ompSummarized(meta) || ompCut(details)
 	if len(text) <= ompOutputLimit {
 		return text, truncated
 	}
@@ -510,6 +510,15 @@ func ompSummarized(meta map[string]any) bool {
 	before, _ := minimized["inputBytes"].(float64)
 	after, _ := minimized["outputBytes"].(float64)
 	return after < before
+}
+
+// ompCut reports whether OMP's Spotlight experiment cut the text. A held-out
+// result keeps its full text but records the size it would have had.
+func ompCut(details map[string]any) bool {
+	spotlight, _ := details["spotlight"].(map[string]any)
+	before, _ := spotlight["inChars"].(float64)
+	after, _ := spotlight["outChars"].(float64)
+	return after < before && spotlight["holdout"] != true
 }
 
 func ompExitCode(details map[string]any) *int {
