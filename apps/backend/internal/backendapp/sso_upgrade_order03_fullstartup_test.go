@@ -8,17 +8,25 @@ import (
 	"maps"
 )
 
-// A full application start adds empty MCP and usage tables and two profile
+// A full application start adds MCP, usage, and environment setup tables plus
 // columns that the order 03 control revision predates. Auth-store-only boots
 // never add them, so each addition is optional but exact when present.
 var ssoOrder03FullStartupTables = func() map[string]bool {
-	tables := map[string]bool{"agent_provider_mcp_bindings": true, "task_builtin_mcp_applications": true}
+	tables := map[string]bool{
+		"agent_provider_mcp_bindings":          true,
+		"task_builtin_mcp_applications":        true,
+		"executor_environment_agent_results":   true,
+		"executor_environment_setup_checks":    true,
+		"executor_environment_setup_revisions": true,
+		"executor_environment_setup_runs":      true,
+	}
 	maps.Copy(tables, ssoCandidateUsageTables)
 	return tables
 }()
 
 var ssoOrder03FullStartupColumns = map[string]map[string]ssoColumnExpectation{
 	"dynamic_agent_profiles": ssoRetryProfileColumns,
+	"task_environments":      ssoEnvironmentSetupTokenColumns,
 	"task_usage_events":      ssoCandidateUsageColumns,
 }
 
@@ -58,6 +66,16 @@ func ssoOrder03FullStartupAdditions(
 			}
 		}
 	}
+	environmentTables, err := ssoEnvironmentSetupTableAdditions(expected, current)
+	if err != nil {
+		return nil, nil, err
+	}
+	maps.Copy(tables, environmentTables)
+	if expectedTable, exists := expected.Tables["task_environments"]; exists {
+		if currentTable, present := current.Tables["task_environments"]; present && environmentSetupTokenColumnAdded(expectedTable, currentTable) {
+			columns["task_environments"] = ssoEnvironmentSetupTokenColumns
+		}
+	}
 	return tables, columns, nil
 }
 
@@ -71,6 +89,11 @@ func mergeSSOTableSets(sets ...map[string]bool) map[string]bool {
 
 func ssoOrder03FullStartupFixture() (control, candidate *ssoSnapshot) {
 	_, control = ssoOrder03ComparisonFixture()
+	control.Tables["task_environments"] = ssoTableData{
+		Columns:      []string{"id"},
+		ColumnSchema: []ssoColumnSchema{{Name: "id", Type: "TEXT", PrimaryKeyOrder: 1}},
+		Rows:         [][]ssoCellValue{{{Kind: "string", Value: "environment-1"}}},
+	}
 	control.Tables["dynamic_agent_profiles"] = ssoTableData{
 		Columns:      []string{"id", "name"},
 		ColumnSchema: []ssoColumnSchema{{Name: "id", Type: "TEXT", PrimaryKeyOrder: 1}, {Name: "name", Type: "TEXT"}},
@@ -82,6 +105,10 @@ func ssoOrder03FullStartupFixture() (control, candidate *ssoSnapshot) {
 		{Name: "failed_route_auto_retry_enabled", Type: "INTEGER", Default: "0", HasDefault: true},
 		{Name: "failed_route_auto_retry_max", Type: "INTEGER", Default: "1", HasDefault: true},
 	}, []ssoCellValue{{Kind: "int", Value: "0"}, {Kind: "int", Value: "1"}})
+	table = candidate.Tables["task_environments"]
+	candidate.Tables["task_environments"] = appendColumns(table, []ssoColumnSchema{
+		{Name: "sprites_token_secret_id", Type: "TEXT", Nullable: false, Default: "''", HasDefault: true},
+	}, []ssoCellValue{{Kind: "string", Value: ""}})
 	for name := range ssoOrder03FullStartupTables {
 		candidate.Tables[name] = ssoTableData{}
 	}
@@ -98,6 +125,7 @@ func TestSSOOrder03ComparatorFullStartupAdditions(t *testing.T) {
 	t.Run("auth-only boot without the additions", func(t *testing.T) {
 		_, authOnly := ssoOrder03FullStartupFixture()
 		authOnly.Tables["dynamic_agent_profiles"] = control.Tables["dynamic_agent_profiles"]
+		authOnly.Tables["task_environments"] = control.Tables["task_environments"]
 		for name := range ssoOrder03FullStartupTables {
 			delete(authOnly.Tables, name)
 		}
