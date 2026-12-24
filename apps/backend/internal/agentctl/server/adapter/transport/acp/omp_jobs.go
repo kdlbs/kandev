@@ -70,10 +70,11 @@ type ompCall struct {
 	// background is set once an update can come from a job of this call ID.
 	background bool
 	// inlineSent is set once an update that lists the results of a task's inline
-	// children has reached the tool card. returned is set once an update that only
-	// the call itself can send has. closedCard keeps the card's content when the
-	// card closed first.
+	// children has reached the tool card, and inlineAt is when OMP made it.
+	// returned is set once an update that only the call itself can send has.
+	// closedCard keeps the card's content when the card closed first.
 	inlineSent   bool
+	inlineAt     float64
 	returned     bool
 	closedCard   *streams.NormalizedPayload
 	earlyOutcome *ompJobOutcome
@@ -246,6 +247,7 @@ func (a *Adapter) routeOMPCardLocked(
 ) bool {
 	returned, failed := ompCallResult(update.Status, report, reported)
 	inline := report.inlineResults && update.Status != nil && *update.Status == acp.ToolCallStatusCompleted
+	returned = returned || (inline && call.olderThanInlineSent(report))
 	if reported {
 		call.background = true
 		if call.reused && !call.ownsReport(report, returned || inline) {
@@ -254,10 +256,12 @@ func (a *Adapter) routeOMPCardLocked(
 	}
 	card, cardOpen := a.activeToolCalls[callID]
 	if !cardOpen {
-		return a.routeClosedOMPCardLocked(callID, call, update, returned, failed, inline)
+		return a.routeClosedOMPCardLocked(callID, call, update, report, returned, failed, inline)
 	}
 	call.returned = call.returned || returned
-	call.inlineSent = call.inlineSent || inline
+	if inline {
+		call.inlineSent, call.inlineAt = true, report.elapsed
+	}
 	if !call.returned && report.state.IsTerminal() {
 		call.closedCard = card
 	}
@@ -272,7 +276,7 @@ func (a *Adapter) routeOMPCardLocked(
 // update can list the results but carry only a status line, so it does not stand
 // in for the return.
 func (a *Adapter) routeClosedOMPCardLocked(
-	callID string, call *ompCall, update *acp.SessionToolCallUpdate, returned, failed, inline bool,
+	callID string, call *ompCall, update *acp.SessionToolCallUpdate, report ompJobReport, returned, failed, inline bool,
 ) bool {
 	if !call.background {
 		return false
@@ -280,7 +284,9 @@ func (a *Adapter) routeClosedOMPCardLocked(
 	if call.returned || (!failed && (!inline || (call.inlineSent && !returned))) {
 		return true
 	}
-	call.inlineSent = call.inlineSent || inline
+	if inline {
+		call.inlineSent, call.inlineAt = true, report.elapsed
+	}
 	if !returned {
 		return false
 	}
@@ -291,6 +297,13 @@ func (a *Adapter) routeClosedOMPCardLocked(
 	}
 	call.returned, call.closedCard = true, nil
 	return false
+}
+
+// olderThanInlineSent identifies the call's return among reports with inline
+// results. The return is the first one that OMP makes, so a report that is older
+// than the one already sent is the return.
+func (c *ompCall) olderThanInlineSent(report ompJobReport) bool {
+	return c.inlineSent && report.elapsed < c.inlineAt
 }
 
 // ownsReport reports whether a job report on a reused call ID may reach the
@@ -309,7 +322,7 @@ func ompCallResult(status *acp.ToolCallStatus, report ompJobReport, reported boo
 	}
 	switch *status {
 	case acp.ToolCallStatusCompleted:
-		return !reported || !report.state.IsTerminal(), false
+		return !reported || report.state != streams.RunStateCompleted, false
 	case acp.ToolCallStatusFailed:
 		jobFailed := report.state == streams.RunStateFailed || report.state == streams.RunStateInterrupted
 		failed = report.callFailed || !jobFailed
@@ -434,11 +447,27 @@ func (a *Adapter) hasUnsettledOMPWorkLocked() bool {
 	return false
 }
 
-// isOMPTaskCallLocked identifies a task call by its tool name. Its card can be
-// generic, because OMP can title the call with its intent.
-func (a *Adapter) isOMPTaskCallLocked(callID string) bool {
+// keepOMPCardLocked keeps the content of a card that closes with its prompt, so
+// that a failure already on its way can still be stored.
+func (a *Adapter) keepOMPCardLocked(callID string, card *streams.NormalizedPayload) {
 	call := a.ompCalls[callID]
-	return call != nil && call.tool == ompJobTask
+	if call != nil && !call.returned && (call.background || call.tool == ompJobTask) {
+		call.closedCard = card
+	}
+}
+
+// closeOMPCardsWithPrompt closes the open cards of a prompt that failed or was
+// abandoned. It runs behind updates already received, and only while the prompt
+// still owns the turn, so it cannot reach the cards of a later prompt.
+func (a *Adapter) closeOMPCardsWithPrompt(turn *promptTurnState, sessionID string) {
+	if !a.tracksOMPJobs() {
+		return
+	}
+	a.syncNotifQueueThen(func() {
+		if a.currentPromptTurn() == turn {
+			a.cancelPromptEndToolCalls(sessionID)
+		}
+	})
 }
 
 // tracksOMPJobs reports whether the tracker is active for this agent.

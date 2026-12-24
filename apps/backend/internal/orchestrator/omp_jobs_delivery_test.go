@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"sync"
 	"testing"
 	"time"
 
@@ -34,10 +35,13 @@ type ompWireAgent struct {
 	conn      *acp.AgentSideConnection
 	scripts   chan func(send func(acp.SessionUpdate)) acp.StopReason
 	cancelled chan struct{}
+	cancel    sync.Once
 }
 
+// Cancel can arrive twice, because the SDK sends one of its own when the client
+// gives up on a prompt.
 func (a *ompWireAgent) Cancel(context.Context, acp.CancelNotification) error {
-	close(a.cancelled)
+	a.cancel.Do(func() { close(a.cancelled) })
 	return nil
 }
 

@@ -242,19 +242,61 @@ func TestOMPWorkWithoutARowDefersProviderReplacement(t *testing.T) {
 // @covers AC-AGENTS-BACKGROUND-WORK-012.2
 // @covers AC-AGENTS-MCP-APPLY-001.6
 func TestOMPCardWithoutAReturnClosesWithItsPrompt(t *testing.T) {
-	a, agent := newOMPPromptAdapter(t)
+	const failure = "isolation setup failed"
 	completed := acp.ToolCallStatusCompleted
-	feedOMPSession(a, a.GetSessionID(), 1, ompBashLaunch(ompTestCall),
-		acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: ompTestCall, Status: &completed}},
-		ompTaskLaunch(ompTestCall, "detached", "blocking"),
-		ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Detached", "running", "Running inline", nil),
-		ompJobFrame(ompTestCall, completed, "task", "Detached", "completed", "Done", nil))
-	agent.steps <- endOMPPrompt(acp.StopReasonCancelled)
-	require.NoError(t, a.Prompt(t.Context(), "go", nil, 1))
-	card := collectOMP(a).card
-	require.Len(t, card, 1)
-	require.Equal(t, toolStatusCancelled, card[0].ToolStatus)
-	require.NoError(t, a.ProviderMCPReplacementReady(t.Context()))
+	hang := make(chan struct{})
+	defer close(hang)
+	for name, answer := range map[string]func() (acp.PromptResponse, error){
+		"cancelled": func() (acp.PromptResponse, error) {
+			return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
+		},
+		"error": func() (acp.PromptResponse, error) {
+			return acp.PromptResponse{}, acp.NewInternalError(nil)
+		},
+		"no answer": func() (acp.PromptResponse, error) {
+			<-hang
+			return acp.PromptResponse{}, nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, agent := newOMPPromptAdapter(t)
+			a.cancelJoinTimeout = 40 * time.Millisecond
+			opened := make(chan struct{})
+			agent.steps <- func(ctx context.Context) (acp.PromptResponse, error) {
+				close(opened)
+				if name != "error" {
+					<-ctx.Done()
+				}
+				return answer()
+			}
+			feedOMPSession(a, a.GetSessionID(), 1, ompBashLaunch(ompTestCall),
+				acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: ompTestCall, Status: &completed}},
+				ompTaskLaunch(ompTestCall, "detached", "blocking"),
+				ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Detached", "running", "Running inline", nil),
+				ompJobFrame(ompTestCall, completed, "task", "Detached", "completed", "Done", nil))
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				_ = a.Prompt(context.Background(), "go", nil, 1)
+			}()
+			<-opened
+			if name != "error" {
+				_ = a.Cancel(t.Context())
+			}
+			<-done
+			card := collectOMP(a).card
+			require.Len(t, card, 1)
+			require.Equal(t, toolStatusCancelled, card[0].ToolStatus)
+			require.NoError(t, a.ProviderMCPReplacementReady(t.Context()))
+
+			late := ompJobFrame(ompTestCall, acp.ToolCallStatusFailed, "task", "Detached", "completed", failure, nil)
+			late.ToolCallUpdate.RawOutput.(map[string]any)["isError"] = true
+			card = feedOMPSession(a, a.GetSessionID(), 1, late).card
+			require.Len(t, card, 1)
+			require.Equal(t, toolStatusError, card[0].ToolStatus)
+			require.Equal(t, failure, card[0].NormalizedPayload.SubagentTask().ResultText)
+		})
+	}
 }
 
 // @covers AC-AGENTS-BACKGROUND-WORK-012.4

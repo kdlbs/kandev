@@ -241,6 +241,7 @@ func (a *Adapter) sendPrompt(
 			a.markQuotaNoticeSessionAmbiguous(sessionID)
 			turn.endTurn(waitErr)
 		}
+		a.closeOMPCardsWithPrompt(turn, sessionID)
 		promptSpan.RecordError(waitErr)
 		promptSpan.End()
 		a.clearPromptTraceCtx(turn)
@@ -278,6 +279,7 @@ func (a *Adapter) sendPrompt(
 		// asynchronously. Drain it before returning the error so a diagnostic
 		// agent_message_chunk cannot be overtaken by the terminal failure event.
 		notificationsDrained := a.syncNotifQueue()
+		a.closeOMPCardsWithPrompt(turn, sessionID)
 		a.flushPromptQuotaNotice(turn, false)
 		if a.dialect.continuationError != nil && a.dialect.continuationError(err) {
 			if a.dialect.continuationSupportForError != nil {
@@ -927,13 +929,12 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 			preserved[tcID] = payload
 		case preserveSubagents && payload != nil && payload.Kind() == streams.ToolKindSubagentTask:
 			preserved[tcID] = payload
-		case preserveSubagents && a.isOMPTaskCallLocked(tcID):
-			preserved[tcID] = payload
 		case a.toolCallHasActiveOpenCodeChildLocked(tcID):
 			preserved[tcID] = payload
 		default:
 			backgroundWork := a.endUnconfirmedClaudeBackgroundShellLocked(payload, tcID)
 			toCancel[tcID] = cancelledToolCall{payload: payload, backgroundWork: backgroundWork}
+			a.keepOMPCardLocked(tcID, payload)
 			a.retireToolCallLocked(sessionID, tcID)
 			a.forgetPromptHandoffToolLocked(tcID)
 		}

@@ -81,6 +81,9 @@ updates as tool events, once each:
   because a job that has ended leaves both with the same state.
 - The call's own return, if it has results or failed. It follows even after such
   a job update, which can carry only a status line instead of the result text.
+  OMP builds the return in the step that adds the results. A report with results
+  whose `details.totalDurationMs` is lower than that of the one already sent is
+  therefore the return, delivered late.
 
 The conversion needs the card's content to store an error, and closing the card
 discards it. The tracker keeps that content until the call returns and restores
@@ -88,11 +91,12 @@ it for a failure. On a subagent card, the error text becomes `ResultText`. A
 successful inline result stays in the event's `ToolCallContents`, which that card
 does not show.
 
-Cancelling a prompt leaves its task cards open, whatever their title, because a
-failure can already be on its way.
-OMP sends no more results for a call after its prompt ends. A task card that is
-still open then is closed as cancelled. This happens when a job on a reused call ID
+OMP sends no more results for a call after its prompt ends. A card that is still
+open then is closed as cancelled, also when the prompt failed or was abandoned
+because OMP did not answer the cancel. This happens when a job on a reused call ID
 finished first and the prompt was cancelled, because OMP then sends no failure.
+A failure can still be on its way. The tracker keeps the content of the closed
+card for it in the same way.
 
 On a reused call ID, a job report can belong to the earlier launch. Job names do
 not help, because they repeat and change. The new card therefore takes only the

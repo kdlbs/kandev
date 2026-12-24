@@ -42,6 +42,35 @@ func TestOMPReusedCallWithARepeatedJobNameStillFinishesItsCard(t *testing.T) {
 	require.Empty(t, second.jobs)
 }
 
+// OMP can deliver a call's return after a child has run again. The later run's
+// reports also list the inline results.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.2
+func TestOMPInlineResultFollowsALaterRun(t *testing.T) {
+	for state, status := range map[string]acp.ToolCallStatus{
+		"completed": acp.ToolCallStatusCompleted, "failed": acp.ToolCallStatusFailed,
+	} {
+		t.Run("first run "+state, func(t *testing.T) {
+			a := newOMPJobsAdapter(t)
+			made := func(elapsed float64, status acp.ToolCallStatus, state, text string, results ...any) acp.SessionUpdate {
+				return ompJobFrame(ompTestCall, status, "task", "Detached", state, text,
+					map[string]any{"totalDurationMs": elapsed, "results": results})
+			}
+			feedOMP(a, 1, ompTaskLaunch(ompTestCall, "detached", "blocking"),
+				made(10, acp.ToolCallStatusInProgress, "running", "Running inline"),
+				made(20, status, state, "Background task done"),
+				made(40, acp.ToolCallStatusInProgress, "running", "Resumed", "inline"),
+				made(50, acp.ToolCallStatusCompleted, "completed", "woken answer", "inline"))
+			result := made(30, acp.ToolCallStatusCompleted, state, "inline answer", "inline")
+			returned := feedOMP(a, 1, result)
+			require.Len(t, returned.card, 1)
+			require.Equal(t, "inline answer", returned.card[0].ToolCallContents[0].Content.Text)
+			require.Empty(t, returned.jobs)
+			require.Empty(t, feedOMP(a, 1, result).card, "the inline result is sent once")
+		})
+	}
+}
+
 // The background child finishes before the inline one, so the call returns with
 // a final job state.
 //
