@@ -103,6 +103,15 @@ func (s *Store) HasLiveSSOLink(ctx context.Context, userID string) (bool, error)
 	return exists, err
 }
 
+// HasAnySSOLink reports whether an account holds any retained link row.
+func (s *Store) HasAnySSOLink(ctx context.Context, userID string) (bool, error) {
+	var exists bool
+	err := s.ro.GetContext(ctx, &exists, s.ro.Rebind(`SELECT EXISTS (
+		SELECT 1 FROM auth_sso_links WHERE user_id = ?
+	)`), userID)
+	return exists, err
+}
+
 // HasMappedOrgAdmin returns only the projection for a binding in the
 // account's current organization at the current host time.
 func (s *Store) HasMappedOrgAdmin(ctx context.Context, userID, orgID string) (bool, error) {

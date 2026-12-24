@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/kandev/kandev/internal/agentctl/server/adapter"
 )
 
@@ -262,7 +264,9 @@ func TestManagerFailingProcessHelper(t *testing.T) {
 // agent process died at all.
 func TestWaitForExitParksTheExitErrorEventOnAFullChannel(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=TestManagerFailingProcessHelper")
-	cmd.Env = append(os.Environ(), "KANDEV_MANAGER_FAILING_PROCESS_HELPER=1")
+	// The subprocess should exit before testing the channel send, without
+	// waiting for the race detector's default exit delay.
+	cmd.Env = append(os.Environ(), "KANDEV_MANAGER_FAILING_PROCESS_HELPER=1", "GORACE=atexit_sleep_ms=0")
 	stderr, stderrWriter, err := os.Pipe()
 	if err != nil {
 		t.Fatalf("stderr pipe: %v", err)
@@ -284,10 +288,12 @@ func TestWaitForExitParksTheExitErrorEventOnAFullChannel(t *testing.T) {
 	// the same way Start() does, or the send below would return immediately
 	// on a fast cmd.Wait() instead of parking -- a real flake this test hit
 	// before the snapshot was added here.
-	m.stopChSnapshot.Store(make(chan struct{}))
+	stopCh := make(chan struct{})
+	m.stopChSnapshot.Store(stopCh)
 	m.updatesCh <- adapter.AgentEvent{Type: adapter.EventTypeComplete} // fill the buffer
 	t.Cleanup(func() {
-		if cmd.ProcessState == nil && cmd.Process != nil {
+		close(stopCh)
+		if cmd.Process != nil {
 			_ = cmd.Process.Kill()
 		}
 		_ = stderrWriter.Close()
@@ -305,10 +311,23 @@ func TestWaitForExitParksTheExitErrorEventOnAFullChannel(t *testing.T) {
 	m.wg.Add(2)
 	go m.readStderr(stderrDone)
 
-	parkThenAssertRelease(t,
-		func() { m.waitForExit(stderrDone) },
-		func() { <-m.updatesCh },
-	)
+	go m.waitForExit(stderrDone)
+	// The exit reader has its own startup and scheduling budget. Only
+	// probe event delivery once waitForExit has observed the process exit.
+	require.Eventually(t, func() bool { return m.ExitError() != nil }, 15*time.Second, 10*time.Millisecond,
+		"helper process did not exit")
+	select {
+	case <-m.doneCh:
+		t.Fatal("exit handling returned while the updates channel was full")
+	case <-time.After(50 * time.Millisecond):
+	}
+
+	<-m.updatesCh
+	select {
+	case <-m.doneCh:
+	case <-time.After(5 * time.Second):
+		t.Fatal("exit handling did not finish after releasing the updates channel")
+	}
 
 	select {
 	case event := <-m.updatesCh:

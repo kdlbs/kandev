@@ -51,6 +51,52 @@ func checkTenantDeletionFenceInTransaction(ctx context.Context, tx *sqlx.Tx, org
 	return nil
 }
 
+// ValidateRuleTargetsInTransaction checks that every supplied unit rule target
+// is a valid standard unit in the binding's scope without registering live
+// deletion references. Drafts use this path until approval/enablement.
+func ValidateRuleTargetsInTransaction(
+	ctx context.Context, tx *sqlx.Tx, bindingID string, targets []UnitRuleTarget,
+) error {
+	var scopeKind, orgID string
+	var revision int64
+	if err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT scope_kind, org_id, revision
+		FROM auth_sso_bindings WHERE id = ?`), bindingID).Scan(&scopeKind, &orgID, &revision); err != nil {
+		return fmt.Errorf("read binding for rule targets: %w", err)
+	}
+	return validateScopeRuleTargetsInTransaction(ctx, tx, scopeKind, orgID, revision, targets)
+}
+
+// ValidateScopeRuleTargetsInTransaction validates target units for a binding
+// shape that has not been inserted yet (draft creation) without writing refs.
+func ValidateScopeRuleTargetsInTransaction(
+	ctx context.Context, tx *sqlx.Tx, scopeKind, orgID string, targets []UnitRuleTarget,
+) error {
+	return validateScopeRuleTargetsInTransaction(ctx, tx, scopeKind, orgID, 1, targets)
+}
+
+func validateScopeRuleTargetsInTransaction(
+	ctx context.Context, tx *sqlx.Tx, scopeKind, orgID string, revision int64, targets []UnitRuleTarget,
+) error {
+	if err := checkTenantDeletionFenceInTransaction(ctx, tx, orgID); err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for index := range targets {
+		target := &targets[index]
+		target.ScopeKind = scopeKind
+		target.OrgID = orgID
+		target.BindingRevision = revision
+		if err := validateRuleTargetFields(target, seen); err != nil {
+			return err
+		}
+		seen[target.RuleID] = true
+		if err := validateRuleTargetUnit(ctx, tx, target); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // ReplaceRuleTargetsInTransaction replaces every current unit rule target for
 // one binding inside the auth policy transaction.
 func ReplaceRuleTargetsInTransaction(

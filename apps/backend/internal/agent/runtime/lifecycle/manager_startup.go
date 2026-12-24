@@ -37,7 +37,7 @@ func (m *Manager) contributionPreflightTimeout() time.Duration {
 // resume or fresh launch path. profileInfo may be nil — see routePassthrough's
 // contract.
 func (m *Manager) startPassthroughExecution(ctx context.Context, execution *AgentExecution, profileInfo *AgentProfileInfo) error {
-	if execution.isResumedSession {
+	if execution.isResumedSession && execution.initialPromptInput.Load() == nil {
 		// Startup retains its observed execution; terminal reconnects separately
 		// resolve whichever execution currently owns the session.
 		if err := m.resumePassthroughExecution(ctx, execution, ""); err != nil {
@@ -155,10 +155,12 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 	}
 	defer releaseAdmission()
 	startupDisposition := execution.startupDispositionSnapshot()
+	startupInput := execution.initialPromptInput.Load()
 	defer func() {
 		if retErr != nil {
-			_, _, onInitialPromptFailure := execution.takeInitialPromptDispatchCallbacks()
-			if onInitialPromptFailure != nil {
+			_, _, onInitialPromptFailure, matched := execution.takeInitialPromptDispatchCallbacksForInput(startupInput)
+			execution.takeInitialPromptCompletionCallback()
+			if matched && onInitialPromptFailure != nil {
 				onInitialPromptFailure()
 			}
 			if startupDisposition == AgentStartupReattachedExisting {
@@ -256,13 +258,14 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 		return fmt.Errorf("agentctl not ready: %w", err)
 	}
 	var taskDescription, agentDisplayName string
+	var attachments []MessageAttachment
 	if !reuseExisting {
 		err = m.preflightRemoteContributionPushes(operationCtx, execution)
 		if err != nil {
 			m.updateExecutionError(executionID, "contribution push preflight failed: "+err.Error())
 			return err
 		}
-		taskDescription = execution.acpStartupPrompt()
+		taskDescription, attachments, _ = execution.acpStartupInput()
 		agentDisplayName = m.resolveAgentDisplayName(operationCtx, execution)
 	}
 
@@ -281,6 +284,10 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 	var bootCommand string
 	var mcpOperation *preparedMCPOperation
 	if reuseExisting {
+		if execution.initialPromptInput.Load() != nil {
+			execution.remoteInstanceLifecycleMu.Unlock()
+			return fmt.Errorf("initial prompt cannot be delivered while reattaching to an existing agent session")
+		}
 		m.logger.Info("reattaching to existing agent session without ACP initialization",
 			zap.String("execution_id", executionID),
 			zap.String("task_id", execution.TaskID))
@@ -317,7 +324,7 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 	}
 	execution.remoteInstanceLifecycleMu.Unlock()
 
-	if err := m.initializeAgentSession(operationCtx, execution, bootCommand, agentDisplayName, taskDescription, mcpOperation); err != nil {
+	if err := m.initializeAgentSession(operationCtx, execution, bootCommand, agentDisplayName, taskDescription, attachments, mcpOperation); err != nil {
 		return routingerr.NewAgentStartupFailure(routingerr.PhaseSessionInit, execution.AgentID, err)
 	}
 	return nil

@@ -31,16 +31,16 @@ func officeRelaunchFailureEvent() watcher.AgentEventData {
 func TestOfficeDynamicRelaunchRejectsTurnAdmissionFailure(t *testing.T) {
 	turnErr := errors.New("turn store unavailable")
 	cases := []struct {
-		name    string
-		service func(TurnService) TurnService
-		wantErr error
+		name      string
+		service   func(TurnService) TurnService
+		wantErr   error
+		wantError bool
 	}{
 		{
-			name: "lookup error",
+			name: "lookup error refuses unverified owner",
 			service: func(base TurnService) TurnService {
 				return &failingActiveTurnLookup{TurnService: base, err: turnErr}
 			},
-			wantErr: turnErr,
 		},
 		{
 			name: "write error",
@@ -49,7 +49,11 @@ func TestOfficeDynamicRelaunchRejectsTurnAdmissionFailure(t *testing.T) {
 			},
 			wantErr: turnErr,
 		},
-		{name: "turn service unavailable", service: func(TurnService) TurnService { return nil }},
+		{
+			name:      "turn service unavailable",
+			service:   func(TurnService) TurnService { return nil },
+			wantError: true,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -61,9 +65,12 @@ func TestOfficeDynamicRelaunchRejectsTurnAdmissionFailure(t *testing.T) {
 			)
 
 			require.Equal(t, dynamicRelaunchFailed, outcome)
-			require.Error(t, err)
 			if tc.wantErr != nil {
 				require.ErrorIs(t, err, tc.wantErr)
+			} else if tc.wantError {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
 			}
 			require.Nil(t, *captured, "turn admission must succeed before provider dispatch")
 		})

@@ -144,12 +144,13 @@ func TestProbeOpenCodeModelsCleansDescendantThatRetainsOutputPipes(t *testing.T)
 trap '' TERM
 sleep 30 &
 child=$!
-echo "$child" > "$OPENCODE_CHILD_PID_FILE"
+echo "$child" > "$OPENCODE_CHILD_PID_FILE.tmp"
+mv "$OPENCODE_CHILD_PID_FILE.tmp" "$OPENCODE_CHILD_PID_FILE"
 wait "$child"
 `)
 	t.Setenv("OPENCODE_CHILD_PID_FILE", pidFile)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 150*time.Millisecond)
+	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	result := make(chan error, 1)
 	go func() {
@@ -167,11 +168,12 @@ wait "$child"
 			_ = syscall.Kill(pid, syscall.SIGKILL)
 		}
 	})
+	cancel()
 
 	select {
 	case err := <-result:
 		if err == nil {
-			t.Fatal("probe unexpectedly succeeded after its context expired")
+			t.Fatal("probe unexpectedly succeeded after its context was cancelled")
 		}
 	case <-time.After(2 * time.Second):
 		_ = syscall.Kill(pid, syscall.SIGKILL)

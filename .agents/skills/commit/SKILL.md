@@ -1,6 +1,6 @@
 ---
 name: commit
-description: Stage and commit changes using Conventional Commits. Use when there are dirty/staged files to commit, the user says "commit", or before pushing a PR.
+description: Stage changes and write a Conventional Commit on request or before pushing a PR.
 ---
 
 # Commit

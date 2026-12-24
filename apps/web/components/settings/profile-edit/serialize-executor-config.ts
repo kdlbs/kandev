@@ -2,7 +2,11 @@ import type { NetworkPolicyRule } from "@/lib/api/domains/settings-api";
 import type { ExecutorType } from "@/lib/types/http";
 import type { AdditionalNetworkRow } from "@/components/settings/profile-edit/use-docker-networks-form-state";
 import { serializeAdditionalNetworks } from "@/components/settings/profile-edit/build-docker-network-config";
-import { AUTH_MODE_CONFIG_KEY, type AgentAuthMode } from "./executor-profile-baselines";
+import {
+  splitSpriteLogin,
+  AUTH_MODE_CONFIG_KEY,
+  type AgentAuthMode,
+} from "./executor-profile-baselines";
 import {
   LLM_PROXY_BINDINGS_CONFIG_KEY,
   hasLLMProxyBindings,
@@ -78,6 +82,12 @@ export type LLMProxyBindingsWriteIntent = {
   draft: LLMProxyBindingsDraft;
 };
 
+function applyRemoteCredentials(config: Record<string, string>, form: ExecutorProfileConfigForm) {
+  const { login, methods } = splitSpriteLogin(form.remoteCredentials);
+  setTextConfig(config, "sprites_github_login", form.isSprites ? (login ?? "") : "");
+  setJsonConfig(config, "remote_credentials", form.isRemote, methods);
+}
+
 export function buildSaveConfig(
   form: ExecutorProfileConfigForm,
   baseConfig: Record<string, string> = {},
@@ -88,7 +98,7 @@ export function buildSaveConfig(
   if (form.isRemote) applyAuthModeConfig(config, authMode);
   if (form.isRemote && llmProxy) applyLLMProxyBindingsConfig(config, llmProxy);
   setJsonConfig(config, "sprites_network_policy_rules", form.isSprites, form.networkPolicyRules);
-  setJsonConfig(config, "remote_credentials", form.isRemote, form.remoteCredentials);
+  applyRemoteCredentials(config, form);
   setJsonConfig(config, "agent_config_bundles", form.isRemote, form.configBundleIds);
   const envVars = Object.fromEntries(
     Object.entries(form.agentEnvVars).filter(([, v]) => v != null),

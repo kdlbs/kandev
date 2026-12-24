@@ -2,8 +2,12 @@
 
 `pnpm --filter @kandev/desktop e2e` builds the Linux desktop bundle, launches the compiled Tauri app under `xvfb-run` when no display is available, and points it at a fake native runtime.
 
-The fake runtime exposes `/health` and `/`. The smoke test passes only after the WebView requests `/`, which proves the startup screen transitioned to the backend UI after health succeeded.
-
+The fake runtime exposes `/health`, `/ready`, and `/`. The smoke waits for the
+WebView to request `/`, which proves it navigated after backend readiness.
+On Linux, the smoke also launches the real packaged runtime. It holds the
+preferred desktop port open to exercise fallback, reads the selected port
+from the launcher's private manifest, and verifies the backend's health token
+before probing readiness.
 
 ## Managed SSH native startup and restart
 

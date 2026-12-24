@@ -1,6 +1,6 @@
 ---
 name: record
-description: 'Keep durable architecture decisions, requirements, and system designs in sync. Auto-invoke when a request establishes or changes a long-lived boundary, public contract, ownership rule, operational invariant, or repo-wide convention with meaningful alternatives. Also use for explicit ADR or specification-recording requests.'
+description: Record ADRs and specs when contracts, architecture, ownership or durable repo rules change.
 ---
 
 # Record Knowledge

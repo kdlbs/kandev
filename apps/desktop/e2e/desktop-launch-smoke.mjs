@@ -204,28 +204,39 @@ async function runReleaseShapedSmoke(appBinary) {
   );
 
   const tmp = await mkdtemp(join(tmpdir(), "kandev-desktop-release-e2e-"));
-  const runtimeDir = join(tmp, "runtime");
-  const homeDir = join(tmp, "home");
-  const port = await findAvailablePort();
-  const runtime = await writeReleaseShapedRuntime({
-    sourceBinDir: join(backendRoot, "bin"),
-    runtimeDir,
-    homeDir,
-    version: DESKTOP_SMOKE_VERSION,
-    commit,
-  });
+  try {
+    const runtimeDir = join(tmp, "runtime");
+    const homeDir = join(tmp, "home");
+    const runtime = await writeReleaseShapedRuntime({
+      sourceBinDir: join(backendRoot, "bin"),
+      runtimeDir,
+      homeDir,
+      version: DESKTOP_SMOKE_VERSION,
+      commit,
+    });
+    await runPackagedLauncherSmoke(runtimeDir, join(tmp, "launcher-home"));
+    await runPackagedDesktopSmoke(appBinary, runtimeDir, homeDir, join(tmp, "user-home"), commit);
 
-  await runPackagedLauncherSmoke(runtimeDir, homeDir);
+    console.log(
+      `Release-shaped Desktop smoke passed: the actual launcher served / from a standard bundle and the resolver selected the verified cached helper at ${runtime.cachePath}.`,
+    );
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
 
+async function runPackagedDesktopSmoke(appBinary, runtimeDir, homeDir, userHome, commit) {
   const launchedViaXvfb = !process.env.DISPLAY && commandExists("xvfb-run");
   const command = launchedViaXvfb ? "xvfb-run" : appBinary;
   const args = launchedViaXvfb ? ["-a", appBinary] : [];
+  // Keep the preferred port occupied to exercise the real desktop fallback.
+  const { server, port } = await reserveLoopbackPort();
   const child = spawn(command, args, {
     cwd: repoRoot,
     detached: true,
     env: {
       ...process.env,
-      HOME: join(tmp, "user-home"),
+      HOME: userHome,
       KANDEV_DESKTOP_RUNTIME_DIR: runtimeDir,
       KANDEV_DESKTOP_PORT: String(port),
       KANDEV_HOME_DIR: homeDir,
@@ -239,6 +250,10 @@ async function runReleaseShapedSmoke(appBinary) {
     stdio: ["ignore", "pipe", "pipe"],
   });
 
+  let spawnError;
+  child.on("error", (error) => {
+    spawnError = error.code ?? "unknown error";
+  });
   let stdout = "";
   let stderr = "";
   child.stdout?.on("data", (chunk) => {
@@ -248,29 +263,25 @@ async function runReleaseShapedSmoke(appBinary) {
     stderr += chunk;
   });
   const failIfExited = () => {
-    if (child.exitCode !== null) {
+    if (spawnError) {
+      throw new Error(`Could not start release-shaped desktop app (${spawnError})`);
+    }
+    if (child.exitCode !== null || child.signalCode !== null) {
       throw new Error(
-        `release-shaped desktop app exited early with code ${child.exitCode}\n${stdout}\n${stderr}`,
+        `release-shaped desktop app exited early (${child.signalCode ?? `code ${child.exitCode}`})\n${stdout}\n${stderr}`,
       );
     }
   };
   const describeChild = () => `[stdout]\n${stdout}\n[stderr]\n${stderr}`;
 
   try {
-    await waitForHttp(
-      `http://127.0.0.1:${port}/ready`,
+    const backendPort = await waitForDesktopBackend(
+      homeDir,
+      port,
       RELEASE_DESKTOP_STARTUP_TIMEOUT_MS,
-      failIfExited,
-      undefined,
-      describeChild,
+      { tick: failIfExited, describeDetail: describeChild },
     );
-    await waitForHttp(
-      `http://127.0.0.1:${port}/`,
-      RELEASE_DESKTOP_STARTUP_TIMEOUT_MS,
-      failIfExited,
-      undefined,
-      describeChild,
-    );
+    assert.notEqual(backendPort, port, "Desktop should use a fallback port");
     execFileSync(
       "go",
       [
@@ -299,13 +310,12 @@ async function runReleaseShapedSmoke(appBinary) {
       },
     );
   } finally {
-    await stopProcess(child);
-    await rm(tmp, { recursive: true, force: true });
+    try {
+      await stopProcess(child);
+    } finally {
+      await closeServer(server);
+    }
   }
-
-  console.log(
-    `Release-shaped Desktop smoke passed: the actual launcher served / from a standard bundle and the resolver selected the verified cached helper at ${runtime.cachePath}.`,
-  );
 }
 
 async function runPackagedLauncherSmoke(runtimeDir, homeDir) {
@@ -346,17 +356,12 @@ async function runPackagedLauncherSmoke(runtimeDir, homeDir) {
     await waitForHttp(
       `http://127.0.0.1:${launcherPort}/ready`,
       RELEASE_DESKTOP_STARTUP_TIMEOUT_MS,
-      failIfExited,
-      undefined,
-      describeChild,
+      { tick: failIfExited, describeDetail: describeChild },
     );
-    await waitForHttp(
-      `http://127.0.0.1:${launcherPort}/`,
-      RELEASE_DESKTOP_STARTUP_TIMEOUT_MS,
-      failIfExited,
-      undefined,
-      describeChild,
-    );
+    await waitForHttp(`http://127.0.0.1:${launcherPort}/`, RELEASE_DESKTOP_STARTUP_TIMEOUT_MS, {
+      tick: failIfExited,
+      describeDetail: describeChild,
+    });
   } finally {
     await stopProcess(child);
   }
@@ -681,13 +686,15 @@ function processIsRunning(pid) {
   }
 }
 
-async function waitForCondition(predicate, timeoutMs, label) {
+async function waitForCondition(predicate, timeoutMs, label, describeDetail) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (await predicate()) return;
+    const result = await predicate();
+    if (result) return result;
     await new Promise((resolveWait) => setTimeout(resolveWait, 200));
   }
-  throw new Error(`Timed out waiting for ${label}`);
+  const detail = describeDetail?.();
+  throw new Error(`Timed out waiting for ${label}${detail ? `\n\n${detail}` : ""}`);
 }
 
 export async function writeReleaseShapedRuntime({
@@ -928,20 +935,32 @@ export async function waitForFile(path, timeoutMs, tick, describeDetail) {
 export async function waitForHttp(
   url,
   timeoutMs,
-  tick,
-  pause = (ms) => new Promise((resolveWait) => setTimeout(resolveWait, ms)),
-  describeDetail,
+  {
+    tick,
+    pause = (ms) => new Promise((resolveWait) => setTimeout(resolveWait, ms)),
+    describeDetail,
+    accept = (response) => response.ok,
+  } = {},
 ) {
   const deadline = Date.now() + timeoutMs;
   let lastError = "no response";
   while (Date.now() < deadline) {
     tick?.();
+    let response;
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(2_000) });
-      if (response.ok) return;
-      lastError = `HTTP ${response.status}`;
+      response = await fetch(url, {
+        signal: AbortSignal.timeout(Math.min(2_000, Math.max(1, deadline - Date.now()))),
+        redirect: "manual",
+      });
     } catch (error) {
-      lastError = error.message;
+      lastError = error.name === "TimeoutError" ? "request timed out" : "fetch failed";
+    }
+    if (response) {
+      if (accept(response)) {
+        tick?.();
+        return;
+      }
+      lastError = `HTTP ${response.status}${response.ok ? " (unexpected response)" : ""}`;
     }
     await pause(100);
   }
@@ -951,20 +970,76 @@ export async function waitForHttp(
   );
 }
 
+async function readDesktopLaunchManifest(path) {
+  let manifest;
+  try {
+    manifest = JSON.parse(await readFile(path, "utf8"));
+  } catch (error) {
+    // The supervisor can still be writing launch.json when the smoke first reads it.
+    if (error.code === "ENOENT" || error instanceof SyntaxError) return null;
+    throw error;
+  }
+  const port = manifest?.port;
+  const token = manifest?.env?.KANDEV_DESKTOP_HEALTH_TOKEN;
+  if (
+    !Number.isInteger(port) ||
+    port < 1 ||
+    port > 65535 ||
+    typeof token !== "string" ||
+    !/^[0-9a-f]{64}$/.test(token)
+  ) {
+    throw new Error("Desktop backend launch manifest has an invalid port or health token");
+  }
+  return { port, token };
+}
+
+export async function waitForDesktopBackend(homeDir, preferredPort, timeoutMs, options = {}) {
+  const deadline = Date.now() + timeoutMs;
+  const manifestPath = join(homeDir, "supervisor", "launch.json");
+  const { port, token } = await waitForCondition(
+    () => {
+      options.tick?.();
+      return readDesktopLaunchManifest(manifestPath);
+    },
+    timeoutMs,
+    `Desktop backend launch manifest (preferred port ${preferredPort})`,
+    options.describeDetail,
+  );
+  const origin = `http://127.0.0.1:${port}`;
+  await waitForHttp(`${origin}/health`, deadline - Date.now(), {
+    ...options,
+    accept: (response) =>
+      response.status === 200 && response.headers.get("x-kandev-desktop-health-token") === token,
+  });
+  await waitForHttp(`${origin}/ready`, deadline - Date.now(), options);
+  await waitForHttp(`${origin}/`, deadline - Date.now(), options);
+  return port;
+}
+
 async function findAvailablePort() {
-  const server = createServer();
+  const { server, port } = await reserveLoopbackPort();
+  await closeServer(server);
+  return port;
+}
+
+async function reserveLoopbackPort() {
+  const server = createServer((_req, res) => res.writeHead(503).end());
   await new Promise((resolveListen, reject) => {
     server.once("error", reject);
     server.listen(0, "127.0.0.1", resolveListen);
   });
   const address = server.address();
   if (!address || typeof address === "string") {
+    await closeServer(server);
     throw new Error("Could not determine an available Desktop smoke port");
   }
-  await new Promise((resolveClose, reject) => {
+  return { server, port: address.port };
+}
+
+function closeServer(server) {
+  return new Promise((resolveClose, reject) => {
     server.close((error) => (error ? reject(error) : resolveClose()));
   });
-  return address.port;
 }
 
 export async function stopProcess(child) {

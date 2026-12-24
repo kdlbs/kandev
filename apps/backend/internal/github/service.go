@@ -129,7 +129,7 @@ type Service struct {
 	installationActorContext    func(context.Context, string) (context.Context, error)
 	executorContext             func(context.Context, string, string) (context.Context, error)
 	mu                          sync.Mutex
-	connectionMutationLocks     [64]sync.Mutex
+	connectionMutationLocks     [64]sync.RWMutex
 	legacyCredentialMu          sync.Mutex
 	legacyCredentialRevision    string
 	prWatchLifecycleLocksMu     sync.Mutex
@@ -314,6 +314,11 @@ func NewService(client Client, authMethod string, secrets SecretProvider, store 
 	}
 	if store != nil {
 		service.resolver = NewCredentialResolver(store, secrets)
+		service.resolver.SetWorkspacePATReadLock(func(workspaceID string) func() {
+			lock := service.workspaceConnectionMutationLock(workspaceID)
+			lock.RLock()
+			return lock.RUnlock
+		})
 		service.resolver.SetRateCoordinator(service.rateCoordinator)
 		service.resolver.SetLegacyFactory(func(ctx context.Context) (Client, string, error) {
 			return NewClient(ctx, secrets, log)

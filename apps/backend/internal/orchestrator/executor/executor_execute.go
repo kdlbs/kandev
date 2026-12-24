@@ -2257,6 +2257,15 @@ func (e *Executor) LaunchPreparedSession(ctx context.Context, task *v1.Task, ses
 	return e.launchPreparedSession(ctx, task, sessionID, opts)
 }
 
+func (e *Executor) beginRepositoryPreparation(ctx context.Context, taskID, sessionID string) (context.Context, func(error)) {
+	if manager, ok := e.agentManager.(interface {
+		BeginRepositoryPreparation(context.Context, string, string) (context.Context, func(error))
+	}); ok {
+		return manager.BeginRepositoryPreparation(ctx, taskID, sessionID)
+	}
+	return ctx, func(error) {}
+}
+
 //nolint:cyclop,funlen,gocognit,maintidx // Session launch keeps its validation sequence in one function.
 func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, sessionID string, opts LaunchOptions) (*TaskExecution, error) {
 	agentProfileID := opts.AgentProfileID
@@ -2282,7 +2291,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 	defer sessionLock.Unlock()
 
 	sessionOwned := false
-	execution, err := func() (*TaskExecution, error) {
+	execution, err := func() (_ *TaskExecution, launchErr error) {
 		// Re-fetch the session under the lock so the fast-path check below sees
 		// any AgentExecutionID the previous holder just persisted. Without the
 		// re-fetch we'd hold a stale snapshot and run a second full launch.
@@ -2396,6 +2405,9 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		// Inject session handover context if there are previous sessions for this task.
 		prompt = e.injectHandoverIfNeeded(ctx, task.ID, sessionID, prompt)
 
+		var finishPreparation func(error)
+		ctx, finishPreparation = e.beginRepositoryPreparation(ctx, task.ID, sessionID)
+		defer func() { finishPreparation(launchErr) }()
 		allRepos, err := e.resolveAllRepoInfoForSession(ctx, task.ID, sessionID)
 		if err != nil {
 			return nil, err
@@ -2484,6 +2496,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		if execCfg.ExecutorID != "" {
 			session.ExecutorID = execCfg.ExecutorID
 		}
+		req.scratchCLIExecutorID = session.ExecutorID
 		req.OfficeAgentProfileID = opts.OfficeAgentProfileID
 		req.TurnID = opts.TurnID
 		req.InitialDeliverySubmissionID = opts.DeliverySubmissionID
@@ -2600,7 +2613,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 			result, existingErr := e.startAgentOnExistingWorkspaceWithRequest(
 				launchCtx, task, session, prompt, startAgent, opts.McpMode, req,
 				opts.OnExecutionAdmitted, opts.OnStartAttemptClaimed, opts.BeforeInitialPromptDispatch,
-				opts.OnInitialPromptAccepted, opts.OnInitialPromptFailed,
+				opts.OnInitialPromptAccepted, opts.OnInitialPromptCompleted, opts.OnInitialPromptFailed,
 				opts.RefuseIfAgentRunning, expectedStartState, opts.TurnID,
 			)
 			switch {
@@ -2670,7 +2683,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		if startAgent && (prompt != "" || len(opts.Attachments) > 0) {
 			if err := e.registerInitialPromptCallbacks(
 				resp.AgentExecutionID, opts.BeforeInitialPromptDispatch,
-				opts.OnInitialPromptAccepted, opts.OnInitialPromptFailed,
+				opts.OnInitialPromptAccepted, opts.OnInitialPromptCompleted, opts.OnInitialPromptFailed,
 			); err != nil {
 				e.cleanupUnstartedExecutionAfterPersistError(launchCtx, sessionID, resp.AgentExecutionID, err)
 				return nil, fmt.Errorf("register initial prompt dispatch callbacks: %w", err)
@@ -3759,7 +3772,7 @@ func (e *Executor) startAgentOnExistingWorkspace(ctx context.Context, task *v1.T
 		Env:         cloneStringMap(env),
 	}
 	return e.startAgentOnExistingWorkspaceWithRequest(
-		ctx, task, session, prompt, startAgent, mcpMode, request, nil, nil, nil, nil, nil, false, session.State, turnIDs...,
+		ctx, task, session, prompt, startAgent, mcpMode, request, nil, nil, nil, nil, nil, nil, false, session.State, turnIDs...,
 	)
 }
 
@@ -3775,6 +3788,7 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	onStartAttemptClaimed func(string),
 	beforeInitialPromptDispatch func(context.Context, string, string, []v1.MessageAttachment) error,
 	onInitialPromptAccepted func(string),
+	onInitialPromptCompleted func(string),
 	onInitialPromptFailed func(),
 	refuseIfAgentRunning bool,
 	expectedStartState models.TaskSessionState,
@@ -3835,6 +3849,17 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 			return nil, err
 		}
 	}
+	if request.CausingRunID == "" && len(request.Attachments) > 0 {
+		binder, ok := e.agentManager.(interface {
+			BindInitialPromptInput(context.Context, string, string, []v1.MessageAttachment) error
+		})
+		if !ok {
+			return nil, errors.New("agent manager cannot bind initial prompt attachments")
+		}
+		if err := binder.BindInitialPromptInput(ctx, executionID, prompt, request.Attachments); err != nil {
+			return nil, fmt.Errorf("bind initial prompt attachments: %w", err)
+		}
+	}
 	// Transition session to STARTING
 	expectedState := expectedStartState
 	now := time.Now().UTC()
@@ -3865,7 +3890,7 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	if prompt != "" || len(request.Attachments) > 0 {
 		if err := e.registerInitialPromptCallbacks(
 			executionID, beforeInitialPromptDispatch,
-			onInitialPromptAccepted, onInitialPromptFailed,
+			onInitialPromptAccepted, onInitialPromptCompleted, onInitialPromptFailed,
 		); err != nil {
 			return nil, fmt.Errorf("register initial prompt dispatch callbacks: %w", err)
 		}

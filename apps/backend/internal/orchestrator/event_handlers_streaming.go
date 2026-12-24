@@ -65,6 +65,18 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 	if payload == nil || payload.Data == nil {
 		return
 	}
+	eventType := payload.Data.Type
+	if eventType == streams.EventTypePromptUsage {
+		if payload.Data.TurnID == "" {
+			return
+		}
+		session, ok := s.loadCompleteEventSession(ctx, payload)
+		if !ok {
+			return
+		}
+		s.publishPromptUsage(ctx, payload, session, payload.Data.TurnID)
+		return
+	}
 	var streamGuard *lockedCancelInFlightGuard
 	if payload.SessionID != "" {
 		// Serialize stream side effects with cancellation/interrupt decisions.
@@ -84,7 +96,6 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 	if eventExecutionID == "" {
 		eventExecutionID = payload.AgentID
 	}
-	eventType := payload.Data.Type
 	if !s.resumeAttemptAllowsExecution(payload.SessionID, eventExecutionID, payload.AttemptID) {
 		s.logger.Debug("ignoring stream event from a stale resume attempt",
 			zap.String("task_id", payload.TaskID),
@@ -1376,7 +1387,7 @@ func (s *Service) persistToolUpdateMessageWithOwnership(
 }
 
 const (
-	toolUpdateStatusRunning    = actionVisibilityRunning
+	toolUpdateStatusRunning    = statusRunning
 	toolUpdateStatusSuccess    = ciAutomationCheckSuccess
 	toolUpdateStatusPending    = "pending"
 	toolUpdateStatusInProgress = "in_progress"
@@ -5090,12 +5101,11 @@ func nativeUsageEventIDFor(sessionID string, observation *streams.NativeUsageObs
 // AgentProfileID always comes from the persistent task session. It must not
 // be resolved from the mutable workflow runner projection after publication.
 //
-// turnID is resolved by the caller (handleCompleteStreamEvent), not here:
-// the terminal-execution snapshot and the live active-turn lookup are both
-// call-site concerns. usageEventID is derived here, once, at the single
-// publish site by usageEventIDFor — that is what makes it a stable
-// idempotency key across a republished frame; a downstream consumer
-// deriving its own would defeat the point.
+// turnID is supplied by the caller from captured turn identity; this function
+// never falls back to the active turn. usageEventID is derived here, once, at
+// the single publish site by usageEventIDFor — that is what makes it a stable
+// idempotency key across a republished frame; a downstream consumer deriving
+// its own would defeat the point.
 func (s *Service) publishPromptUsage(
 	ctx context.Context,
 	payload *lifecycle.AgentStreamEventPayload,

@@ -291,7 +291,7 @@ func (r *SpritesExecutor) runPrepareScript(
 		outputMu.Lock()
 		outputBuf.Write(chunk)
 		if onOutput != nil {
-			onOutput(lastLines(stripPrepareANSI(outputBuf.String()), spriteOutputMaxLines))
+			onOutput(spritePrepareProgress(outputBuf.String(), req))
 		}
 		outputMu.Unlock()
 	}
@@ -353,6 +353,22 @@ func (r *SpritesExecutor) runPrepareScript(
 	return nil
 }
 
+func spritePrepareProgress(raw string, req *ExecutorCreateRequest) string {
+	output := stripPrepareANSI(raw)
+	if spriteHostLogin(req) && req.Env["GH_TOKEN"] != "" {
+		secret := req.Env["GH_TOKEN"]
+		output = strings.ReplaceAll(output, secret, "[REDACTED]")
+		// Hold a trailing fragment until the next chunk disambiguates it.
+		for length := min(len(secret)-1, len(output)); length > 0; length-- {
+			if strings.HasSuffix(output, secret[:length]) {
+				output = output[:len(output)-length]
+				break
+			}
+		}
+	}
+	return lastLines(output, spriteOutputMaxLines)
+}
+
 // resolvePrepareScript builds the resolved prepare script using scriptengine.
 //
 // The kandev-managed feature-branch checkout is appended as an invariant
@@ -388,6 +404,11 @@ func (r *SpritesExecutor) resolvePrepareScript(req *ExecutorCreateRequest) (stri
 	}
 
 	installScripts := r.collectAgentInstallScripts(req)
+	injector := injectGitHubTokenIntoCloneURL
+	if spriteHostLogin(req) {
+		injector = spriteCloneURL
+		script = strings.ReplaceAll(script, "{{kandev.agentctl.start}}", "(\nunset GH_TOKEN GITHUB_TOKEN\n{{kandev.agentctl.start}}\n)")
+	}
 
 	resolver := scriptengine.NewResolver().
 		WithStatic(map[string]string{"repository.clone_url": "''"}).
@@ -411,7 +432,7 @@ func (r *SpritesExecutor) resolvePrepareScript(req *ExecutorCreateRequest) (stri
 			req.Metadata,
 			req.Env,
 			getGitRemoteURL,
-			injectGitHubTokenIntoCloneURL,
+			injector,
 		))
 
 	if req.StateLayout == string(models.TaskSessionStateLayoutDurableStateV1) &&
@@ -495,6 +516,12 @@ func spritesAgentctlCreateRequest(req *ExecutorCreateRequest) (agentctl.CreateIn
 	if err != nil {
 		return agentctl.CreateInstanceRequest{}, err
 	}
+	if spriteHostLogin(req) && !selectedCheckoutIsPullRequest(req.Metadata) {
+		instanceReq.Env, err = spriteGitLoginEnv(instanceReq.Env)
+		if err != nil {
+			return agentctl.CreateInstanceRequest{}, fmt.Errorf("compose Sprite Git configuration: %w", err)
+		}
+	}
 	instanceReq.DurableJournalPath = journalPath
 	instanceReq.DurableJournalInitialize = cloneBoolPointer(req.DurableJournalInitialize)
 	return instanceReq, nil
@@ -509,6 +536,9 @@ func (r *SpritesExecutor) createAgentInstance(
 ) (*agentctl.CreateInstanceResponse, error) {
 	instanceReq, err := spritesAgentctlCreateRequest(req)
 	if err != nil {
+		return nil, err
+	}
+	if err := r.prepareSpritePush(ctx, token, sprite, backend, req); err != nil {
 		return nil, err
 	}
 	reqJSON, err := json.Marshal(instanceReq)

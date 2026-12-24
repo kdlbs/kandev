@@ -1546,6 +1546,9 @@ func (m *Manager) prepareExecutionCreateRequestForPurpose(
 		},
 		profileInfo: profileInfo,
 	}
+	if err := m.resolveRecoveredSpriteLogin(ctx, info, preparation.request); err != nil {
+		return nil, err
+	}
 	if err := resolveLLMProxyExecutionIntent(preparation.request, executionID); err != nil {
 		return nil, err
 	}

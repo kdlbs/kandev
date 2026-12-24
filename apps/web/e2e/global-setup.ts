@@ -27,6 +27,28 @@ export default function globalSetup() {
   }
 }
 
+function ssoFixtureArtifacts(fixtureTargets: Set<string>): BackendArtifact[] {
+  if (!fixtureTargets.has("build-e2e-sso-fixture")) return [];
+  return [
+    {
+      path: path.join(
+        BACKEND_DIR,
+        "bin",
+        `e2e-sso-fixture${process.platform === "win32" ? ".exe" : ""}`,
+      ),
+      rebuildTarget: "build-e2e-sso-fixture",
+      sourceFiles: [
+        path.join(BACKEND_DIR, "internal/backendapp/sso_access_ui_browser_fixture_test.go"),
+        path.join(BACKEND_DIR, "internal/backendapp/sso_access_ui_connection_test.go"),
+        path.join(BACKEND_DIR, "internal/backendapp/sso_access_ui_test.go"),
+        path.join(BACKEND_DIR, "internal/backendapp/sso_refresh_test.go"),
+        path.join(BACKEND_DIR, "internal/backendapp/helpers_test.go"),
+        path.join(BACKEND_DIR, "internal/backendapp/adapters_test.go"),
+      ],
+    },
+  ];
+}
+
 export function runGlobalSetup(options: GlobalSetupOptions = {}): void {
   const containerRun = isContainerRun(process.env);
   const runtimeTarget = containerRun ? "build" : "build-dev";
@@ -36,6 +58,7 @@ export function runGlobalSetup(options: GlobalSetupOptions = {}): void {
   const fixtureTargets = new Set(resolveFixtureBuildTargets(playwrightArgs));
   const artifacts: BackendArtifact[] = [
     { path: path.join(BACKEND_DIR, "bin", "mock-agent"), rebuildTarget: runtimeTarget },
+    ...ssoFixtureArtifacts(fixtureTargets),
     ...(fixtureTargets.has("build-e2e-delivery-fixture")
       ? [
           {

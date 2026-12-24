@@ -9,6 +9,28 @@ import (
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 )
 
+func TestDynamicAttemptAntigravityNativeQuota(t *testing.T) {
+	const notice = "Antigravity quota reached: Your usage limit has been reached. Contact your administrator to enable overages"
+	for _, tc := range []struct{ output, effect bool }{{}, {output: true}, {effect: true}} {
+		var service Service
+		service.beginPromptAttempt("session-1", "execution-1", 1, true)
+		data := service.withPromptAttemptEvidence(watcher.AgentEventData{
+			SessionID: "session-1", AgentExecutionID: "execution-1", AgentID: "antigravity-acp", PromptGeneration: 1,
+			EvidenceKnown: true, ProviderDiagnosticCandidate: true, ProviderDiagnosticText: notice,
+			OutputObserved: tc.output, EffectObserved: tc.effect, ErrorMessage: notice,
+			ProviderError: &streams.ProviderError{
+				Source: streams.ProviderErrorSourceAntigravityNative, ProviderID: "antigravity-acp",
+				Message: notice, OccurredAt: time.Now().UTC(),
+			},
+		})
+		classified := classifyKanbanFailure(data)
+		if classified.Code != routingerr.CodeQuotaLimited || !classified.FallbackAllowed ||
+			dynamicPreResultSafe(data) != (!tc.output && !tc.effect) {
+			t.Fatalf("unexpected fallback for %+v: %+v, %+v", tc, data, classified)
+		}
+	}
+}
+
 func TestDynamicAttemptEvidenceMatchesRelativeQuotaNotice(t *testing.T) {
 	const notice = "Error: You have reached your current quota for this period. Your limit will reset in 1 hour, 30 minutes."
 	for _, effectObserved := range []bool{false, true} {

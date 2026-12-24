@@ -1056,6 +1056,42 @@ func completeEventResult(event *agentctl.AgentEvent) (bool, string) {
 	return false, "end_turn"
 }
 
+func failedTerminalPromptUsage(event agentctl.AgentEvent) (agentctl.AgentEvent, bool) {
+	if event.Usage == nil {
+		return agentctl.AgentEvent{}, false
+	}
+	isError := event.Type == streams.EventTypeError
+	if event.Type == streams.EventTypeComplete {
+		isError, _ = completeEventResult(&event)
+	}
+	if !isError {
+		return agentctl.AgentEvent{}, false
+	}
+	return agentctl.AgentEvent{
+		Type:             streams.EventTypePromptUsage,
+		SessionID:        event.SessionID,
+		PromptGeneration: event.PromptGeneration,
+		TurnID:           event.TurnID,
+		AttemptID:        event.AttemptID,
+		CurrentModelID:   event.CurrentModelID,
+		Usage:            event.Usage,
+	}, true
+}
+
+func (m *Manager) publishFailedTerminalUsage(
+	execution *AgentExecution,
+	event agentctl.AgentEvent,
+) error {
+	usageEvent, ok := failedTerminalPromptUsage(event)
+	if !ok || usageEvent.TurnID == "" {
+		return nil
+	}
+	if m.eventPublisher == nil {
+		return fmt.Errorf("publish failed terminal usage: event publisher is unavailable")
+	}
+	return m.eventPublisher.PublishAgentStreamEvent(execution, usageEvent)
+}
+
 func (m *Manager) finishPromptCompletion(
 	execution *AgentExecution,
 	event *agentctl.AgentEvent,
@@ -1313,6 +1349,31 @@ func (m *Manager) handleCompleteEventLeasedWithInitialPromptReservation(
 	)
 	if !claimed {
 		return false
+	}
+	if isError && event.Usage != nil && event.TurnID != "" {
+		if claim.locked && event.PromptGeneration != 0 {
+			// Stream publication can synchronously enter the orchestrator, which
+			// may be waiting for this lock while holding the session cancel guard.
+			execution.promptLifecycleMu.Unlock()
+		}
+		publishErr := m.eventPublisher.PublishAgentStreamEvent(execution, agentctl.AgentEvent{
+			Type:             streams.EventTypePromptUsage,
+			SessionID:        event.SessionID,
+			PromptGeneration: event.PromptGeneration,
+			TurnID:           event.TurnID,
+			AttemptID:        event.AttemptID,
+			CurrentModelID:   event.CurrentModelID,
+			Usage:            event.Usage,
+		})
+		if claim.locked && event.PromptGeneration != 0 {
+			execution.promptLifecycleMu.Lock()
+		}
+		if publishErr != nil {
+			m.logger.Warn("failed to publish usage for failed prompt",
+				zap.String("execution_id", execution.ID),
+				zap.String("turn_id", event.TurnID),
+				zap.Error(publishErr))
+		}
 	}
 	if event.DeliverySubmissionID != "" {
 		execution.clearDeliverySubmissionID(event.DeliverySubmissionID)
@@ -2306,6 +2367,7 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 		m.noteForegroundTurnStarted(execution)
 	}
 	event = m.resolveSettledToolUpdate(execution, event)
+	m.acceptInitialPromptWorkIfObserved(execution, event, attemptID)
 	if event.PromptGeneration == 0 && event.Type != toolStatusComplete && event.Type != toolStatusError && !event.SettledToolUpdate {
 		execution.observeGenerationZeroDeliverySequence(event)
 	}
@@ -2328,6 +2390,65 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 		return
 	}
 	m.eventPublisher.publishAgentStreamEventWithAttempt(execution, event, attemptID)
+}
+
+func (m *Manager) acceptInitialPromptWorkIfObserved(
+	execution *AgentExecution,
+	event agentctl.AgentEvent,
+	attemptID string,
+) {
+	if !isInitialPromptWorkEvidence(event) {
+		return
+	}
+	promptGeneration := event.PromptGeneration
+	if promptGeneration == 0 {
+		promptGeneration = execution.promptGenerationSnapshot()
+	}
+	if promptGeneration == 0 {
+		return
+	}
+	execution.acceptInitialPromptWork(
+		promptGeneration, event.SessionSettingsSourceGeneration, attemptID,
+	)
+}
+
+func isInitialPromptWorkEvidence(event agentctl.AgentEvent) bool {
+	if event.Recovered || event.SettledToolUpdate || streams.IsOpencodeScheduledTurnData(event.Data) {
+		return false
+	}
+	switch event.Type {
+	case streams.EventTypeMessageChunk:
+		return initialPromptMessageHasContent(event)
+	case streams.EventTypeReasoning:
+		return initialPromptReasoningHasContent(event)
+	case streams.EventTypeToolCall:
+		return initialPromptToolCallHasEffect(event)
+	case streams.EventTypeToolUpdate:
+		return initialPromptToolUpdateHasEffect(event)
+	case streams.EventTypePlan, streams.EventTypeAgentPlan:
+		return event.Text != "" || len(event.Data) > 0
+	case streams.EventTypePermissionRequest:
+		return event.PendingID != "" || event.RequestID != "" || event.PermissionTitle != ""
+	default:
+		return false
+	}
+}
+
+func initialPromptMessageHasContent(event agentctl.AgentEvent) bool {
+	return event.Role != "user" && !event.ProviderDiagnosticCandidate &&
+		(event.Text != "" || event.ReplaceMessageContent)
+}
+
+func initialPromptReasoningHasContent(event agentctl.AgentEvent) bool {
+	return !event.ProviderDiagnosticCandidate && (event.ReasoningText != "" || event.ReplaceMessageContent)
+}
+
+func initialPromptToolCallHasEffect(event agentctl.AgentEvent) bool {
+	return event.ToolCallID != "" || event.ToolName != "" || event.ToolTitle != "" || len(event.ToolCallContents) > 0
+}
+
+func initialPromptToolUpdateHasEffect(event agentctl.AgentEvent) bool {
+	return !event.ToolStatusMissing && event.ToolCallID != "" && event.ToolStatus != ""
 }
 
 func (m *Manager) handleCopilotInterruptionNoticeEvent(

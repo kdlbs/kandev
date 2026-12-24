@@ -1,6 +1,6 @@
 ---
 name: product-video-capture
-description: Record, camera-process, encode, stage, and validate polished Kandev product films, landing-page loops, screenshots, and alternate framing from isolated demo data. Use when the user asks for product videos, GIF-like feature demos, cursor-follow camera motion, desktop/mobile captures, recaptures, landing media, or different framing; always invoke product-demo-seeding first.
+description: Capture product videos, landing loops or desktop/mobile screenshots after product-demo-seeding.
 ---
 
 # Product Video Capture

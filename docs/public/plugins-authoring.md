@@ -3209,6 +3209,13 @@ Use it for a live estimate for that session. Saved usage and historical import
 still require Usage History. Hosts that lack the field and Hosts with Usage
 History enabled omit it.
 
+`Session.AgentRegistryID` identifies the agent captured at launch (for example,
+`copilot-acp`), independently of the profile UUID, display label and model.
+Eligible `UsageCollectionTargetV1` records expose the same ID when the original
+session snapshot is available. It can be empty on older hosts or after deletion.
+Treat external session IDs as opaque: some clients use case-sensitive IDs rather
+than UUIDs. Use the host's source handle for ownership claims.
+
 The host gives each action 15 seconds and cancels its RPC when the browser
 abandons the request. Pass the `AbortSignal` supplied to your UI calls, and in
 the backend check `ctx.Done()` before and during provider I/O. An action reply

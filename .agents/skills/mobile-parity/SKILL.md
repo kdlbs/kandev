@@ -1,6 +1,6 @@
 ---
 name: mobile-parity
-description: Ensures Kandev UI work uses native mobile interaction patterns instead of compressed desktop adaptations while preserving desktop/mobile capability parity, responsive behavior, and mobile Playwright E2E coverage. Use when implementing, planning, reviewing, or testing any new feature, page, component, workflow, form, dialog, sidebar, navigation, dashboard, or visual UI change; if work touches frontend or user-facing UI, this skill must run even when user mentions only desktop or says "new feature".
+description: Required for all frontend planning, UI changes, reviews and tests, even desktop-only. Ensure mobile parity and E2E coverage.
 kandev:
   system: true
   version: "0.51.0"

@@ -644,6 +644,8 @@ func (a githubExecutorCredentialPolicyAdapter) ResolveTaskGitCredentialPolicy(
 		return executorpkg.TaskGitCredentialPolicy{}, err
 	}
 	return executorpkg.TaskGitCredentialPolicy{
+		WorkspaceHost:   policy.WorkspaceHost,
+		Generation:      policy.Generation,
 		Mode:            policy.Mode,
 		WorkspaceMethod: policy.WorkspaceMethod,
 		WorkspaceActor:  policy.WorkspaceActor,

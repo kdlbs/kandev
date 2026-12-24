@@ -23,6 +23,7 @@ func (a *Adapter) sendCursorPromptStreamClosedFailure(
 	disposition streams.PromptFailureDisposition,
 	err error,
 	syntheticReason string,
+	usage *streams.PromptUsage,
 ) bool {
 	if a.agentID != cursorAgentID || disposition != streams.PromptFailureDispositionRetainRuntime ||
 		!cursorPromptStreamClosed(err) {
@@ -37,6 +38,7 @@ func (a *Adapter) sendCursorPromptStreamClosedFailure(
 		time.Now().UTC(),
 		false,
 		syntheticReason,
+		usage,
 	)
 	return true
 }
@@ -50,6 +52,7 @@ func (a *Adapter) sendCursorTransportFailure(
 	occurredAt time.Time,
 	identityComplete bool,
 	syntheticReason string,
+	usage *streams.PromptUsage,
 ) {
 	if occurredAt.IsZero() {
 		occurredAt = time.Now().UTC()
@@ -63,6 +66,7 @@ func (a *Adapter) sendCursorTransportFailure(
 		Error:                    safeMessage,
 		ContinuationSafety:       continuationSafety,
 		PromptFailureDisposition: disposition,
+		Usage:                    usage,
 		ProviderError: &streams.ProviderError{
 			Source:                     streams.ProviderErrorSourceCursorACP,
 			ProviderID:                 acpcompat.CursorAgentID,

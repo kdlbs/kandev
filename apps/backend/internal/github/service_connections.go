@@ -130,7 +130,10 @@ func (s *Service) SetWorkspaceConnection(
 	if _, err := s.authorizeConnectionManagement(ctx, workspaceID, observed, req.TeamManaged); err != nil {
 		return nil, err
 	}
-	expectedGeneration := workspaceConnectionGeneration(observed)
+	expectedGeneration, err := s.store.GetWorkspaceConnectionCredentialGeneration(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("load workspace credential generation: %w", err)
+	}
 
 	switch req.Source {
 	case ConnectionSourcePAT:
@@ -180,31 +183,18 @@ func (s *Service) newWorkspaceConnection(
 	workspaceID string,
 	source ConnectionSource,
 	existing *WorkspaceConnection,
+	generation int64,
 ) *WorkspaceConnection {
 	now := time.Now().UTC()
 	connection := &WorkspaceConnection{
 		WorkspaceID: workspaceID, Source: source, GitHubHost: defaultGitHubHost,
-		Status: ConnectionStatusActive, CredentialGeneration: nextCredentialGeneration(existing),
+		Status: ConnectionStatusActive, CredentialGeneration: generation,
 		CreatedAt: now, UpdatedAt: now,
 	}
 	if existing != nil && !existing.CreatedAt.IsZero() {
 		connection.CreatedAt = existing.CreatedAt
 	}
 	return connection
-}
-
-func nextCredentialGeneration(existing *WorkspaceConnection) int64 {
-	if existing == nil || existing.CredentialGeneration < 1 {
-		return 1
-	}
-	return existing.CredentialGeneration + 1
-}
-
-func workspaceConnectionGeneration(connection *WorkspaceConnection) int64 {
-	if connection == nil {
-		return 0
-	}
-	return connection.CredentialGeneration
 }
 
 func (s *Service) commitWorkspacePAT(
@@ -221,14 +211,18 @@ func (s *Service) commitWorkspacePAT(
 	if err != nil {
 		return nil, fmt.Errorf("load workspace connection: %w", err)
 	}
-	if workspaceConnectionGeneration(existing) != expectedGeneration {
+	currentGeneration, err := s.store.GetWorkspaceConnectionCredentialGeneration(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("load workspace credential generation: %w", err)
+	}
+	if currentGeneration != expectedGeneration {
 		return nil, ErrWorkspaceConnectionStale
 	}
 	team, err := s.authorizeConnectionManagement(ctx, workspaceID, existing, requestedTeam)
 	if err != nil {
 		return nil, err
 	}
-	connection := s.newWorkspaceConnection(workspaceID, ConnectionSourcePAT, existing)
+	connection := s.newWorkspaceConnection(workspaceID, ConnectionSourcePAT, existing, currentGeneration+1)
 	connection.TeamManaged = team
 	connection.CanManage = s.teamManagement.CanManage(ctx, workspaceID, team)
 	connection.Login = login
@@ -313,14 +307,18 @@ func (s *Service) commitWorkspaceGHCLI(
 	if err != nil {
 		return nil, fmt.Errorf("load workspace connection: %w", err)
 	}
-	if workspaceConnectionGeneration(existing) != expectedGeneration {
+	currentGeneration, err := s.store.GetWorkspaceConnectionCredentialGeneration(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("load workspace credential generation: %w", err)
+	}
+	if currentGeneration != expectedGeneration {
 		return nil, ErrWorkspaceConnectionStale
 	}
 	team, err := s.authorizeConnectionManagement(ctx, workspaceID, existing, requestedTeam)
 	if err != nil {
 		return nil, err
 	}
-	connection := s.newWorkspaceConnection(workspaceID, ConnectionSourceGHCLI, existing)
+	connection := s.newWorkspaceConnection(workspaceID, ConnectionSourceGHCLI, existing, currentGeneration+1)
 	connection.TeamManaged = team
 	connection.CanManage = s.teamManagement.CanManage(ctx, workspaceID, team)
 	connection.GitHubHost = host
@@ -478,7 +476,7 @@ func (s *Service) deleteWorkspaceConnectionMetadata(
 	})
 }
 
-func (s *Service) workspaceConnectionMutationLock(workspaceID string) *sync.Mutex {
+func (s *Service) workspaceConnectionMutationLock(workspaceID string) *sync.RWMutex {
 	return &s.connectionMutationLocks[s.workspaceConnectionMutationIndex(workspaceID)]
 }
 
@@ -561,6 +559,10 @@ func (s *Service) CopyWorkspaceConnectionToWorkspace(ctx context.Context, srcWor
 	if err != nil {
 		return err
 	}
+	generation, err := s.store.GetWorkspaceConnectionCredentialGeneration(ctx, dstWorkspaceID)
+	if err != nil {
+		return fmt.Errorf("load destination workspace credential generation: %w", err)
+	}
 	team, err := s.authorizeConnectionManagement(ctx, dstWorkspaceID, existing, nil)
 	if err != nil {
 		return err
@@ -576,7 +578,7 @@ func (s *Service) CopyWorkspaceConnectionToWorkspace(ctx context.Context, srcWor
 		InstallationAccountType:  src.InstallationAccountType,
 		AppRegistrationID:        src.AppRegistrationID,
 		Status:                   src.Status,
-		CredentialGeneration:     nextCredentialGeneration(existing),
+		CredentialGeneration:     generation + 1,
 		CreatedAt:                time.Now().UTC(),
 		UpdatedAt:                time.Now().UTC(),
 	}

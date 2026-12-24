@@ -90,16 +90,27 @@ finished background job, must not hold the session busy after the agent stops.
   cancelled. Queued auto-run messages shall be delivered. A turn that contained
   only compaction shall not advance the workflow. Stop shall release a session
   whose compaction turn was left open by an earlier version.
+- **AC-TASKS-SESSION-TURN-SETTLEMENT-002.12:** When Stop interrupts a
+  Copilot turn that started without a user prompt, success means the interrupted
+  work cannot keep polling or reopen the conversation under fresh tool IDs.
+  A later user prompt can continue the same conversation. If termination cannot
+  be confirmed, report the failure rather than showing a successful stop.
+- **AC-TASKS-SESSION-TURN-SETTLEMENT-002.13:** For the same turn, one
+  [Send Now](../../ui/requirements/message-queue-send-now.md) action shall
+  deliver the selected instruction once after confirmed interruption, without
+  another click. If the old work cannot be stopped, retain the instruction
+  without starting a competing turn.
 
 ## Exclusions
 
 - Changing dispatch-only prompt completion eligibility.
-- Changing cancellation, workflow movement, or idle-session reclamation policy.
+- Changing queue policy, workflow movement, or idle-session reclamation policy.
 - Recovering a mutex deadlock that already exists in a running backend.
 - Changing desktop or phone controls, copy, or presentation.
 
 ## Implementation plans
 
+- [Copilot agent-started turn cancellation](../../../plans/copilot-async-cancel/plan.md).
 - [Completion callback lease repair](../../../plans/completion-callback-lease/plan.md).
 - [Stuck turn and queue delivery repair](../../../plans/stuck-turn-queue-delivery/plan.md).
 - [Send Now claim loss repair](../../../plans/send-now-claim-loss/plan.md).

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -302,9 +303,23 @@ type managedGoCacheAgentCtlServer struct {
 	failConfigure     int
 	configureFailures int
 	nextSession       int
+	prompts           []managedGoCachePrompt
+	attachments       []managedGoCacheMaterializedAttachment
 	upgrader          websocket.Upgrader
 	healthGate        <-chan struct{}
 	healthEntered     chan<- struct{}
+}
+
+type managedGoCachePrompt struct {
+	Text        string                 `json:"text"`
+	Attachments []v1.MessageAttachment `json:"attachments"`
+}
+
+type managedGoCacheMaterializedAttachment struct {
+	SessionID    string
+	AttachmentID string
+	Name         string
+	Content      string
 }
 
 func newManagedGoCacheAgentCtlServer(t *testing.T) *managedGoCacheAgentCtlServer {
@@ -354,6 +369,42 @@ func newManagedGoCacheAgentCtlServer(t *testing.T) *managedGoCacheAgentCtlServer
 	})
 	mux.HandleFunc("/api/v1/start", func(w http.ResponseWriter, _ *http.Request) {
 		writeManagedGoCacheJSON(w, map[string]any{"success": true, "command": "mock-agent"})
+	})
+	mux.HandleFunc("/api/v1/attachments/materialize", func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseMultipartForm(16 << 20); err != nil {
+			http.Error(w, "invalid attachment upload", http.StatusBadRequest)
+			return
+		}
+		file, header, err := r.FormFile("file")
+		if err != nil {
+			http.Error(w, "attachment file is required", http.StatusBadRequest)
+			return
+		}
+		defer func() { _ = file.Close() }()
+		content, err := io.ReadAll(file)
+		if err != nil {
+			http.Error(w, "attachment read failed", http.StatusBadRequest)
+			return
+		}
+		declaredSize, err := strconv.ParseInt(r.FormValue("size_bytes"), 10, 64)
+		if err != nil || declaredSize != int64(len(content)) {
+			http.Error(w, "attachment size mismatch", http.StatusBadRequest)
+			return
+		}
+		name := r.FormValue("name")
+		if name == "" {
+			name = header.Filename
+		}
+		sessionID := r.FormValue("session_id")
+		attachmentID := r.FormValue("attachment_id")
+		s.mu.Lock()
+		s.attachments = append(s.attachments, managedGoCacheMaterializedAttachment{
+			SessionID: sessionID, AttachmentID: attachmentID, Name: name, Content: string(content),
+		})
+		s.mu.Unlock()
+		writeManagedGoCacheJSON(w, map[string]any{
+			"name": name, "path": filepath.Join("/managed-cache-agent", sessionID, name), "size_bytes": len(content),
+		})
 	})
 	mux.HandleFunc("/api/v1/agent/stream", s.handleAgentStream)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
@@ -419,6 +470,12 @@ func (s *managedGoCacheAgentCtlServer) handleAgentStream(w http.ResponseWriter, 
 			_ = json.Unmarshal(request.Payload, &load)
 			s.loadedTokens = append(s.loadedTokens, load.SessionID)
 			payload["session_id"] = load.SessionID
+		case "agent.prompt":
+			var prompt managedGoCachePrompt
+			if err := json.Unmarshal(request.Payload, &prompt); err == nil {
+				prompt.Attachments = append([]v1.MessageAttachment(nil), prompt.Attachments...)
+				s.prompts = append(s.prompts, prompt)
+			}
 		}
 		s.mu.Unlock()
 		response, err := ws.NewResponse(request.ID, request.Action, payload)
@@ -451,6 +508,24 @@ func (s *managedGoCacheAgentCtlServer) NewSessionIDs() []string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return append([]string(nil), s.newSessions...)
+}
+
+func (s *managedGoCacheAgentCtlServer) PromptMessages() []managedGoCachePrompt {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prompts := make([]managedGoCachePrompt, len(s.prompts))
+	for i, prompt := range s.prompts {
+		prompts[i] = managedGoCachePrompt{
+			Text: prompt.Text, Attachments: append([]v1.MessageAttachment(nil), prompt.Attachments...),
+		}
+	}
+	return prompts
+}
+
+func (s *managedGoCacheAgentCtlServer) MaterializedAttachments() []managedGoCacheMaterializedAttachment {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]managedGoCacheMaterializedAttachment(nil), s.attachments...)
 }
 
 func writeManagedGoCacheJSON(w http.ResponseWriter, value any) {

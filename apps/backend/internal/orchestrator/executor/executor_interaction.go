@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/agent/agents"
 	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
@@ -1123,7 +1124,7 @@ func workspaceFromTaskEnvironment(env *models.TaskEnvironment) string {
 // the agent doesn't support in-place switching, it falls back to stopping and
 // restarting the agent with the new model.
 func (e *Executor) SwitchModel(ctx context.Context, taskID, sessionID, newModel, prompt string) (*PromptResult, error) {
-	return e.switchModel(ctx, taskID, sessionID, newModel, prompt, nil, nil, nil, nil)
+	return e.switchModel(ctx, taskID, sessionID, newModel, prompt, nil, nil, nil, nil, nil)
 }
 
 // SwitchModelWithDispatchCallbacks is the model-switch variant used by a
@@ -1136,7 +1137,7 @@ func (e *Executor) SwitchModelWithDispatchCallbacks(
 	onDispatched func(executionID string),
 	onFailure func(),
 ) (*PromptResult, error) {
-	return e.switchModel(ctx, taskID, sessionID, newModel, prompt, nil, onDispatched, onFailure, nil)
+	return e.switchModel(ctx, taskID, sessionID, newModel, prompt, nil, nil, onDispatched, onFailure, nil)
 }
 
 // SwitchModelWithAdmissionCallbacks adds a final admission callback for the
@@ -1144,13 +1145,14 @@ func (e *Executor) SwitchModelWithDispatchCallbacks(
 func (e *Executor) SwitchModelWithAdmissionCallbacks(
 	ctx context.Context,
 	taskID, sessionID, newModel, prompt string,
+	attachments []v1.MessageAttachment,
 	beforeAdmission func(executionID string) error,
 	onDispatched func(executionID string),
 	onFailure func(),
 	onInPlaceSwitchFallback func(),
 ) (*PromptResult, error) {
 	return e.switchModel(
-		ctx, taskID, sessionID, newModel, prompt,
+		ctx, taskID, sessionID, newModel, prompt, attachments,
 		beforeAdmission, onDispatched, onFailure, onInPlaceSwitchFallback,
 	)
 }
@@ -1158,6 +1160,7 @@ func (e *Executor) SwitchModelWithAdmissionCallbacks(
 func (e *Executor) switchModel(
 	ctx context.Context,
 	taskID, sessionID, newModel, prompt string,
+	attachments []v1.MessageAttachment,
 	beforeAdmission func(executionID string) error,
 	onDispatched func(executionID string),
 	onFailure func(),
@@ -1209,7 +1212,9 @@ func (e *Executor) switchModel(
 		return nil, err
 	}
 
-	req, err := e.buildSwitchModelRequest(ctx, task, session, sessionID, newModel, prompt, acpSessionID, execConfig, existingRunning)
+	req, err := e.buildSwitchModelRequest(
+		ctx, task, session, sessionID, newModel, prompt, attachments, acpSessionID, execConfig, existingRunning,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -1433,7 +1438,7 @@ func (e *Executor) launchModelSwitchAgent(
 		return fmt.Errorf("failed to launch agent with new model: %w", err)
 	}
 	if err := e.registerModelSwitchInitialPromptCallbacks(
-		resp.AgentExecutionID, beforeAdmission, onDispatched, onFailure,
+		resp.AgentExecutionID, req.ModelSwitchAttemptID, beforeAdmission, onDispatched, onFailure,
 	); err != nil {
 		e.cleanupUnstartedExecutionAfterPersistError(ctx, sessionID, resp.AgentExecutionID, err)
 		return err
@@ -1471,34 +1476,33 @@ func (e *Executor) launchModelSwitchAgent(
 
 func (e *Executor) registerModelSwitchInitialPromptCallbacks(
 	executionID string,
+	attemptID string,
 	beforeAdmission func(executionID string) error,
 	onDispatched func(executionID string),
 	onFailure func(),
 ) error {
-	if beforeAdmission != nil {
-		return e.registerInitialPromptAdmissionCallbacks(executionID, beforeAdmission, onDispatched, onFailure)
-	}
 	if onDispatched == nil && onFailure == nil {
-		return nil
+		if beforeAdmission == nil {
+			return nil
+		}
 	}
-	return e.registerInitialPromptDispatchCallbacks(executionID, onDispatched, onFailure)
-}
-
-func (e *Executor) registerInitialPromptAdmissionCallbacks(
-	executionID string,
-	beforeAdmission func(executionID string) error,
-	onDispatched func(executionID string),
-	onFailure func(),
-) error {
 	registrar, ok := e.agentManager.(interface {
-		RegisterInitialPromptAdmissionCallbacks(string, func(context.Context, string, []v1.MessageAttachment) error, func(), func()) error
+		RegisterInitialPromptAdmissionCallbacksForAttempt(
+			string, string, func(context.Context, string, []v1.MessageAttachment) error, func(), func(),
+		) error
 	})
 	if !ok {
-		return errors.New("agent manager cannot register initial prompt admission callbacks")
+		return errors.New("agent manager cannot register attempt-owned initial prompt callbacks")
 	}
-	if err := registrar.RegisterInitialPromptAdmissionCallbacks(
+	if err := registrar.RegisterInitialPromptAdmissionCallbacksForAttempt(
 		executionID,
-		func(_ context.Context, _ string, _ []v1.MessageAttachment) error { return beforeAdmission(executionID) },
+		attemptID,
+		func(_ context.Context, _ string, _ []v1.MessageAttachment) error {
+			if beforeAdmission != nil {
+				return beforeAdmission(executionID)
+			}
+			return nil
+		},
 		func() {
 			if onDispatched != nil {
 				onDispatched(executionID)
@@ -1506,7 +1510,7 @@ func (e *Executor) registerInitialPromptAdmissionCallbacks(
 		},
 		onFailure,
 	); err != nil {
-		return fmt.Errorf("failed to register initial prompt admission callbacks: %w", err)
+		return fmt.Errorf("failed to register attempt-owned initial prompt callbacks: %w", err)
 	}
 	return nil
 }
@@ -1544,10 +1548,14 @@ func (e *Executor) registerInitialPromptCallbacks(
 	executionID string,
 	beforeAdmission func(context.Context, string, string, []v1.MessageAttachment) error,
 	onDispatched func(executionID string),
+	onCompleted func(executionID string),
 	onFailure func(),
 ) error {
 	if beforeAdmission == nil {
-		return e.registerInitialPromptDispatchCallbacks(executionID, onDispatched, onFailure)
+		if err := e.registerInitialPromptDispatchCallbacks(executionID, onDispatched, onFailure); err != nil {
+			return err
+		}
+		return e.registerInitialPromptCompletionCallback(executionID, onCompleted)
 	}
 	registrar, ok := e.agentManager.(interface {
 		RegisterInitialPromptAdmissionCallbacks(string, func(context.Context, string, []v1.MessageAttachment) error, func(), func()) error
@@ -1555,19 +1563,52 @@ func (e *Executor) registerInitialPromptCallbacks(
 	if !ok {
 		return errors.New("agent manager cannot register initial prompt admission callbacks")
 	}
-	return registrar.RegisterInitialPromptAdmissionCallbacks(executionID,
+	if err := registrar.RegisterInitialPromptAdmissionCallbacks(executionID,
 		func(ctx context.Context, prompt string, attachments []v1.MessageAttachment) error {
 			return beforeAdmission(ctx, executionID, prompt, attachments)
 		}, func() {
 			if onDispatched != nil {
 				onDispatched(executionID)
 			}
-		}, onFailure)
+		}, onFailure); err != nil {
+		return err
+	}
+	return e.registerInitialPromptCompletionCallback(executionID, onCompleted)
+}
+
+func (e *Executor) registerInitialPromptCompletionCallback(
+	executionID string,
+	onCompleted func(executionID string),
+) error {
+	if onCompleted == nil {
+		return nil
+	}
+	registrar, ok := e.agentManager.(interface {
+		RegisterInitialPromptCompletionCallback(string, func()) error
+	})
+	if !ok {
+		return errors.New("agent manager cannot register initial prompt completion callback")
+	}
+	if err := registrar.RegisterInitialPromptCompletionCallback(executionID, func() {
+		onCompleted(executionID)
+	}); err != nil {
+		return fmt.Errorf("failed to register initial prompt completion callback: %w", err)
+	}
+	return nil
 }
 
 // buildSwitchModelRequest constructs a LaunchAgentRequest for a model switch, applying
 // repository and worktree config from the existing session.
-func (e *Executor) buildSwitchModelRequest(ctx context.Context, task *models.Task, session *models.TaskSession, sessionID, newModel, prompt, acpSessionID string, execConfig executorConfig, running *models.ExecutorRunning) (*LaunchAgentRequest, error) {
+func (e *Executor) buildSwitchModelRequest(
+	ctx context.Context,
+	task *models.Task,
+	session *models.TaskSession,
+	sessionID, newModel, prompt string,
+	attachments []v1.MessageAttachment,
+	acpSessionID string,
+	execConfig executorConfig,
+	running *models.ExecutorRunning,
+) (*LaunchAgentRequest, error) {
 	req := &LaunchAgentRequest{
 		TaskID:                  task.ID,
 		OwnerUserID:             e.managedRuntimeOwnerUserID(ctx, task.WorkspaceID),
@@ -1576,6 +1617,9 @@ func (e *Executor) buildSwitchModelRequest(ctx context.Context, task *models.Tas
 		TaskTitle:               task.Title,
 		AgentProfileID:          session.AgentProfileID,
 		TaskDescription:         prompt,
+		Attachments:             append([]v1.MessageAttachment(nil), attachments...),
+		ModelSwitchInput:        true,
+		ModelSwitchAttemptID:    uuid.NewString(),
 		ModelOverride:           newModel,
 		ACPSessionID:            acpSessionID,
 		ExecutorType:            execConfig.ExecutorType,

@@ -1090,8 +1090,10 @@ func (a *Adapter) consumeUsageSample(sessionID string) usageSample {
 	tr.consumedCostSubcents = tr.latestCostSubcents
 	tr.costObserved = false
 	tr.latestCostSample = false
-	tr.baselineCostPresent = false
-	tr.baselineCostSubcents = 0
+	if sample.cumulativePresent {
+		tr.baselineCostPresent = true
+		tr.baselineCostSubcents = sample.cumulativeSubcents
+	}
 	return sample
 }
 

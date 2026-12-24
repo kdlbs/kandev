@@ -1,6 +1,6 @@
 ---
 name: clean-branches
-description: Delete local branches whose remote has been deleted ([gone]), including their worktrees. Use for branch cleanup after merging PRs.
+description: After PR merges, remove local branches marked [gone] and their worktrees.
 ---
 
 # Clean Branches

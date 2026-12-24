@@ -70,6 +70,10 @@ type restartMockAgentctlServer struct {
 	failMode                          bool
 	modeResult                        *agentctl.ModeResult
 	failModel                         bool
+	setModelResult                    *streams.ConfigurationResult
+	setModelCatalogLateEvent          *agentctl.AgentEvent
+	setModelCatalogLateEventSent      chan struct{}
+	setModelCatalogLateEventReady     <-chan struct{}
 	failConfigOptionID                string
 	stderrLines                       []string
 	stderrConfigured                  bool
@@ -451,9 +455,16 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 				if m.failModel {
 					resp, _ = ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "model rejected", nil)
 				} else {
-					resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
-						"success": true,
-					})
+					m.mu.Lock()
+					result := m.setModelResult
+					m.mu.Unlock()
+					if result != nil {
+						resp, _ = ws.NewResponse(msg.ID, msg.Action, *result)
+					} else {
+						resp, _ = ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
+							"success": true,
+						})
+					}
 				}
 			case "agent.session.set_config_option":
 				var payload struct {
@@ -509,6 +520,11 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 					m.newLateEventOnce.Do(func() { close(m.newLateEventSent) })
 				}
 			}
+			if msg.Action == "agent.session.set_config_option" {
+				if err := m.sendSetModelCatalogLateEvent(r.Context(), conn); err != nil {
+					return
+				}
+			}
 		}
 	})
 	mux.HandleFunc("/api/v1/workspace/stream", func(w http.ResponseWriter, r *http.Request) {
@@ -532,6 +548,36 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 	m.server = httptest.NewServer(mux)
 	t.Cleanup(m.server.Close)
 	return m
+}
+
+func (m *restartMockAgentctlServer) sendSetModelCatalogLateEvent(ctx context.Context, conn *websocket.Conn) error {
+	m.mu.Lock()
+	event := m.setModelCatalogLateEvent
+	m.setModelCatalogLateEvent = nil
+	sent := m.setModelCatalogLateEventSent
+	ready := m.setModelCatalogLateEventReady
+	m.mu.Unlock()
+	if event == nil {
+		return nil
+	}
+	if ready != nil {
+		select {
+		case <-ready:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	eventData, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+	if err := conn.WriteMessage(websocket.TextMessage, eventData); err != nil {
+		return err
+	}
+	if sent != nil {
+		close(sent)
+	}
+	return nil
 }
 
 func (m *restartMockAgentctlServer) recordHTTP(action string) {

@@ -5,6 +5,7 @@ requirements:
   - REQ-EXECUTORS-REPOSITORY-BRANCH-001
   - REQ-EXECUTORS-REPOSITORY-BRANCH-002
   - REQ-EXECUTORS-REPOSITORY-BRANCH-003
+  - REQ-EXECUTORS-REPOSITORY-BRANCH-004
 ---
 
 # Repository branch resolution
@@ -25,6 +26,7 @@ The existing URL resolver reads `origin`; this correction does not introduce rem
 | AC-EXECUTORS-REPOSITORY-BRANCH-001.4 | Script integration; Template expansion |
 | AC-EXECUTORS-REPOSITORY-BRANCH-001.5 | Failure behavior |
 | AC-EXECUTORS-REPOSITORY-BRANCH-002.6, .7, .8 | Remote materialization request budget |
+| AC-EXECUTORS-REPOSITORY-BRANCH-004.1, .2, .3 | Sprite task branch push |
 
 ## Branch conversion
 
@@ -317,3 +319,34 @@ the environment availability guard. A concurrent user branch switch or row
 replacement must fail the write. If the runtime returns a successful operation
 with a post-operation error, still attempt the environment snapshot write so
 the durable views can converge.
+
+## Sprite task branch push
+
+Run the same bounded Sprite setup after the fresh prepare script and on
+retained workspace launches before starting a new agent. The reconnect
+return in `stepSetupEnvironment` skips the script. Keep the repair independent
+of saved templates and avoid running setup again on a live reattachment.
+Leave other executors and the shared checkout postlude unchanged.
+
+Confirm an ordinary generated task checkout from launch metadata, the
+workspace path, symbolic HEAD and origin. Exclude selected checkouts,
+contributions, switched or detached heads and custom push destinations.
+Use literal arguments and validate the full branch ref. In a base-only clone,
+unshallowing restores history but leaves the fetch mapping unchanged. Append
+the exact same-name origin mapping for the task branch only when missing.
+Respect wildcard coverage, exclusions and custom mappings. Keep the base
+mapping. Set repository-local `push.autoSetupRemote=true` only if unset and
+compatible with the effective push settings. Preserve existing upstream
+choices. Git establishes missing tracking on successful push, even when the
+remote branch already exists. Never fetch, reset, change branches or publish
+as part of repair. Report configuration failures without exposing remote
+URLs and allow idempotent retry.
+
+Use the [named account launch environment](sprites-github-cli.md#launch)
+for Git in the agent process, including when a retained checkout skipped
+`github.auth_setup`. Reuse existing Git environment composition with a
+github.com HTTPS credential helper that reads the process token at request
+time. Reset competing helpers for that host in the opted-in process only.
+Preserve unrelated Git configuration and existing broker and secret paths.
+Keep credentials out of helper text, Git config, URLs, controller defaults
+and errors. No token reaches an unrelated host or a disabled launch.

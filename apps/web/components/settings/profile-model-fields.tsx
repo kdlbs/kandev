@@ -5,6 +5,8 @@ import { useTranslation } from "react-i18next";
 import { Input } from "@kandev/ui/input";
 import { Switch } from "@kandev/ui/switch";
 import { ModeCombobox } from "@/components/settings/mode-combobox";
+import type { useCopilotFusionPicker } from "./copilot-fusion-field";
+import { ProfileFieldPreview, type ProfileFieldState } from "./profile-capability-status";
 import {
   configOptionToModelOptions,
   isModelConfigOption,
@@ -103,22 +105,61 @@ function withProfileConfigValues(configOptions: SelectConfigOption[], profile: P
   }));
 }
 
-export function ModelPicker({
-  profile,
+function profileModelOptions(
+  models: ModelEntry[],
+  modelConfig?: SelectConfigOption,
+): ModelSelectorOption[] {
+  // ACP config options omit usage multipliers included in the model list.
+  const usageByModelId = new Map(
+    models
+      .filter((model) => typeof model.meta?.copilotUsage === "string")
+      .map((model) => [model.id, model.meta!.copilotUsage as string]),
+  );
+  if (modelConfig) {
+    return configOptionToModelOptions(modelConfig).map((option) => ({
+      ...option,
+      usageMultiplier: option.usageMultiplier ?? usageByModelId.get(option.id),
+    }));
+  }
+  return models.map((model) => ({
+    id: model.id,
+    name: model.name,
+    description: model.description || (model.id !== model.name ? model.id : undefined),
+    source: model.source,
+    usageMultiplier: usageByModelId.get(model.id),
+  }));
+}
+
+function pickerChoices({
   models,
-  currentModelId,
   configOptions,
-  onChange,
-  ariaLabel,
-  placeholder,
-  goneModelLabel,
-  disabled,
-  configOptionsLoading,
-  keepOpenOnModelChange,
   discovery,
-  resolveConfigurationOptions,
-  onConfigurationApply,
-}: {
+  profile,
+  currentModelId,
+  disabled,
+  goneModelLabel,
+}: ModelPickerProps) {
+  const modelConfig = configOptions.find(isModelConfigOption);
+  const modelOptions = profileModelOptions(models, discovery ? undefined : modelConfig);
+  const currentModel = profile.model || modelConfig?.currentValue || currentModelId || null;
+  const allowCustomModel = Boolean(discovery?.allows_custom_model);
+  const modelIsGone = Boolean(
+    profile.model && !disabled && !modelOptions.some((m) => m.id === profile.model),
+  );
+  if (modelIsGone) {
+    modelOptions.unshift(goneModelOption(profile.model, allowCustomModel, goneModelLabel));
+  }
+  return {
+    modelOptions,
+    currentModel,
+    allowCustomModel,
+    modelIsUnavailable: modelIsGone && !allowCustomModel,
+  };
+}
+
+type ModelPickerProps = {
+  fieldState?: ProfileFieldState;
+  fusion?: ReturnType<typeof useCopilotFusionPicker>;
   profile: ProfileFormData;
   models: ModelEntry[];
   currentModelId: string | undefined;
@@ -136,7 +177,21 @@ export function ModelPicker({
   resolveConfigurationOptions?: ModelConfigSelectorProps["resolveConfigurationOptions"];
   /** Applies the exact model plus its chosen provider options to the draft. */
   onConfigurationApply?: ModelConfigSelectorProps["onConfigurationApply"];
-}) {
+};
+
+export function ModelPicker(props: ModelPickerProps) {
+  const {
+    profile,
+    configOptions,
+    onChange,
+    ariaLabel,
+    placeholder,
+    disabled,
+    configOptionsLoading,
+    keepOpenOnModelChange,
+    resolveConfigurationOptions,
+    onConfigurationApply,
+  } = props;
   const { t } = useTranslation();
   if (profile.provider_kind === "openai_compatible") {
     return (
@@ -149,48 +204,31 @@ export function ModelPicker({
       />
     );
   }
-  const modelConfig = configOptions.find(isModelConfigOption);
-  // The config_options model list drops the ACP `_meta`, so the usage
-  // multiplier (e.g. Copilot's "15x") only survives on `models`. Look it up by
-  // id to enrich the config-option-derived options.
-  const usageByModelId = new Map(
-    models
-      .filter((model) => typeof model.meta?.copilotUsage === "string")
-      .map((model) => [model.id, model.meta!.copilotUsage as string]),
-  );
-  const modelOptions: ModelSelectorOption[] =
-    modelConfig && !discovery
-      ? configOptionToModelOptions(modelConfig).map((option) => ({
-          ...option,
-          usageMultiplier: option.usageMultiplier ?? usageByModelId.get(option.id),
-        }))
-      : models.map((model) => ({
-          id: model.id,
-          name: model.name,
-          description: model.description || (model.id !== model.name ? model.id : undefined),
-          source: model.source,
-          usageMultiplier:
-            typeof model.meta?.copilotUsage === "string" ? model.meta.copilotUsage : undefined,
-        }));
-  const currentModel = profile.model || modelConfig?.currentValue || currentModelId || null;
-  const allowCustomModel = Boolean(discovery?.allows_custom_model);
-  const modelIsGone = Boolean(
-    profile.model && !disabled && !modelOptions.some((m) => m.id === profile.model),
-  );
-  if (modelIsGone) {
-    modelOptions.unshift(goneModelOption(profile.model, allowCustomModel, goneModelLabel));
-  }
-  const selectedConfigOptions = withProfileConfigValues(configOptions, profile);
-
-  const modelIsUnavailable = modelIsGone && !allowCustomModel;
+  const { modelOptions, currentModel, allowCustomModel, modelIsUnavailable } = pickerChoices(props);
+  const { option, current, footer, cancel, selectModel } = props.fusion ?? {};
+  const choices = option ? [option, ...modelOptions] : modelOptions;
+  const selection = current ?? currentModel;
+  const previewValue = choices.find((item) => item.id === selection)?.name ?? selection;
 
   return (
     <div className="space-y-1.5">
       <ModelConfigSelector
-        modelOptions={modelOptions}
-        currentModel={currentModel}
-        configOptions={selectedConfigOptions}
-        onModelChange={(value) => onChange({ model: value })}
+        fieldPreview={
+          props.fieldState
+            ? {
+                busy: props.fieldState === "loading",
+                content: (
+                  <ProfileFieldPreview state={props.fieldState} value={previewValue ?? undefined} />
+                ),
+              }
+            : undefined
+        }
+        modelOptions={choices}
+        currentModel={selection}
+        configOptions={current ? [] : withProfileConfigValues(configOptions, profile)}
+        modelFooter={footer}
+        onPickerClose={cancel}
+        onModelChange={selectModel ?? ((model) => onChange({ model }))}
         onConfigChange={(configId, value) =>
           onChange({ config_options: { ...(profile.config_options ?? {}), [configId]: value } })
         }
@@ -199,7 +237,7 @@ export function ModelPicker({
         popoverAlign="start"
         disabled={disabled}
         configOptionsLoading={configOptionsLoading}
-        keepOpenOnModelChange={keepOpenOnModelChange}
+        keepOpenOnModelChange={Boolean(option) || keepOpenOnModelChange}
         triggerClassName={modelIsUnavailable ? "text-destructive" : undefined}
         allowCustomModel={allowCustomModel}
         resolveConfigurationOptions={resolveConfigurationOptions}

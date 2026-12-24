@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
+	"github.com/kandev/kandev/internal/agent/settings/cliflags"
 	"github.com/kandev/kandev/internal/agent/settings/controller"
 	"github.com/kandev/kandev/internal/agent/settings/dto"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
@@ -179,9 +180,7 @@ func (h *Handlers) httpCreateProfile(c *gin.Context) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		if errors.Is(err, controller.ErrInvalidProfileEnvVars) || errors.Is(err, controller.ErrInvalidCommandPrefix) ||
-			errors.Is(err, controller.ErrInvalidProviderConfig) || errors.Is(err, controller.ErrInvalidDevinPermissionIntent) ||
-			errors.Is(err, controller.ErrRequireExactModelNeedsModel) || errors.Is(err, controller.ErrRequireExactModelUnsupported) {
+		if isInvalidProfileUpdateError(err) {
 			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
@@ -250,7 +249,8 @@ func writeProfileUpdateError(c *gin.Context, err error) bool {
 }
 
 func isInvalidProfileUpdateError(err error) bool {
-	return errors.Is(err, controller.ErrInvalidProfileEnvVars) ||
+	return errors.Is(err, cliflags.ErrFusionConflict) ||
+		errors.Is(err, controller.ErrInvalidProfileEnvVars) ||
 		errors.Is(err, controller.ErrInvalidCommandPrefix) ||
 		errors.Is(err, controller.ErrInvalidProviderConfig) ||
 		errors.Is(err, controller.ErrInvalidDevinPermissionIntent) ||

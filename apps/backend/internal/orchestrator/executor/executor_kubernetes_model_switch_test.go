@@ -9,6 +9,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
 func TestSwitchModelFallbackReusesAuthoritativeKubernetesRuntime(t *testing.T) {
@@ -47,6 +48,7 @@ func TestSwitchModelFallbackReusesAuthoritativeKubernetesRuntime(t *testing.T) {
 		Metadata: recordedKubernetesResumeMetadataFor("task-k8s", "session-k8s", "recorded-execution"),
 	}
 	var launched *LaunchAgentRequest
+	var registeredAttemptID string
 	manager := &mockAgentManager{
 		getExecutionIDForSessionFunc: func(context.Context, string) (string, error) {
 			return "recorded-execution", nil
@@ -55,11 +57,27 @@ func TestSwitchModelFallbackReusesAuthoritativeKubernetesRuntime(t *testing.T) {
 			launched = req
 			return &LaunchAgentResponse{AgentExecutionID: "replacement-execution"}, nil
 		},
+		registerInitialPromptAdmissionCallbacksForAttemptFunc: func(
+			executionID, attemptID string,
+			_ func(context.Context, string, []v1.MessageAttachment) error,
+			_, _ func(),
+		) error {
+			if executionID != "replacement-execution" {
+				t.Fatalf("callback execution = %q, want replacement-execution", executionID)
+			}
+			registeredAttemptID = attemptID
+			return nil
+		},
 	}
 	exec := newTestExecutor(t, manager, repo)
+	attachments := []v1.MessageAttachment{
+		{Type: "image", AttachmentID: "image-1", Name: "screen.png", MimeType: "image/png", SizeBytes: 12, DeliveryMode: "prompt"},
+		{Type: "resource", AttachmentID: "file-1", Name: "notes.txt", MimeType: "text/plain", SizeBytes: 6, DeliveryMode: "path"},
+	}
 
-	_, err := exec.SwitchModel(
-		context.Background(), "task-k8s", "session-k8s", "new-model", "continue",
+	_, err := exec.SwitchModelWithAdmissionCallbacks(
+		context.Background(), "task-k8s", "session-k8s", "new-model", "continue", attachments,
+		nil, func(string) {}, nil, nil,
 	)
 
 	if err != nil {
@@ -73,6 +91,23 @@ func TestSwitchModelFallbackReusesAuthoritativeKubernetesRuntime(t *testing.T) {
 	}
 	if launched.PreviousExecutionID != "recorded-execution" {
 		t.Fatalf("PreviousExecutionID = %q, want recorded-execution", launched.PreviousExecutionID)
+	}
+	if !launched.ModelSwitchInput {
+		t.Fatal("model-switch fallback did not mark its startup input as transient")
+	}
+	if launched.ModelSwitchAttemptID == "" {
+		t.Fatal("model-switch fallback did not bind startup input to an attempt")
+	}
+	if registeredAttemptID != launched.ModelSwitchAttemptID {
+		t.Fatalf("registered callback attempt = %q, want %q", registeredAttemptID, launched.ModelSwitchAttemptID)
+	}
+	if len(launched.Attachments) != len(attachments) {
+		t.Fatalf("Attachments = %#v, want %d ordered descriptors", launched.Attachments, len(attachments))
+	}
+	for i, want := range attachments {
+		if got := launched.Attachments[i]; got != want {
+			t.Fatalf("Attachments[%d] = %#v, want %#v", i, got, want)
+		}
 	}
 	if got := launched.Metadata[lifecycle.MetadataKeyKubernetesPodUID]; got != "recorded-pod-uid" {
 		t.Fatalf("Pod UID = %v, want recorded-pod-uid", got)

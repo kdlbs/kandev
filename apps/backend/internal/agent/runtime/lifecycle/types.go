@@ -35,7 +35,13 @@ import (
 // AgentCtlPort is the default agentctl control port.
 const AgentCtlPort = ports.AgentCtl
 
-// AgentExecution represents a running agent execution
+type initialPromptInput struct {
+	attemptID       string
+	taskDescription string
+	attachments     []MessageAttachment
+}
+
+// AgentExecution represents a running agent execution.
 type AgentExecution struct {
 	// Immutable after registration. Recovered executions have no generation proof.
 	generatedSSH   generatedSSHBranch
@@ -274,6 +280,10 @@ type AgentExecution struct {
 	// resulting disconnect is expected teardown and must not replace the
 	// reusable execution with a failed one.
 	cancelEscalatedPromptGeneration atomic.Uint64
+	// copilotAsyncInterruptRetired is set only after a Copilot agent-started
+	// turn has its old provider process and stream owner retired. The next
+	// prompt must resume the native conversation before dispatch.
+	copilotAsyncInterruptRetired atomic.Bool
 
 	// recoveryAppliedControlTurnID is the control-server-assigned turn
 	// identifier (streams.AgentEvent.ControlTurnID) of a retained turn
@@ -393,6 +403,9 @@ type AgentExecution struct {
 	// A scheduled Office wake can restore a conversation and bring a new prompt.
 	// Only the current launch can supply it. Passive recovery must never replay it.
 	officeWakePrompt atomic.Pointer[string]
+	// An explicitly supplied startup message belongs to one attempt and is transient.
+	initialPromptInputMu sync.Mutex
+	initialPromptInput   atomic.Pointer[initialPromptInput]
 	// attachedExistingCompute records that this attempt attached to runtime
 	// storage that already existed instead of allocating it. Recovery retention
 	// reads it so a reused workspace is not destroyed with the failed attempt.
@@ -504,10 +517,14 @@ type AgentExecution struct {
 	// model-switch launches. Lifecycle sends the initial prompt asynchronously,
 	// so they must be captured before startup begins and consumed once that
 	// prompt is accepted or fails before acceptance.
-	initialPromptAdmissionCallback  func(context.Context, string, []v1.MessageAttachment) error
-	initialPromptDispatchCallback   func()
-	initialPromptFailureCallback    func()
-	initialPromptDispatchCallbackMu sync.Mutex
+	initialPromptAdmissionCallback     func(context.Context, string, []v1.MessageAttachment) error
+	initialPromptDispatchCallback      func()
+	initialPromptCompletedCallback     func()
+	initialPromptFailureCallback       func()
+	initialPromptDispatchCallbackInput *initialPromptInput
+	initialPromptDispatchCallbackMu    sync.Mutex
+	initialPromptWorkMu                sync.Mutex
+	initialPromptWork                  *initialPromptWorkAcceptance
 
 	// Closed when the current SendPrompt returns, so CancelAgent can wait
 	// for the in-flight prompt to finish before the caller retries.
@@ -580,6 +597,13 @@ type AgentExecution struct {
 	// callback cannot validate one generation and mutate another after the
 	// validation lock is released.
 	startupCallbackMu sync.RWMutex
+}
+
+type initialPromptWorkAcceptance struct {
+	promptGeneration  uint64
+	startupGeneration uint64
+	attemptID         string
+	callback          func()
 }
 
 func (e *AgentExecution) settleRegistration() {
@@ -746,10 +770,25 @@ func (e *AgentExecution) setInitialPromptDispatchCallbacks(
 	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
 	onDispatched, onFailure func(),
 ) {
+	e.setInitialPromptDispatchCallbacksForInput(e.initialPromptInput.Load(), beforeAdmission, onDispatched, onFailure)
+}
+
+func (e *AgentExecution) setInitialPromptDispatchCallbacksForInput(
+	input *initialPromptInput,
+	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
+	onDispatched, onFailure func(),
+) {
 	e.initialPromptDispatchCallbackMu.Lock()
+	e.initialPromptDispatchCallbackInput = input
 	e.initialPromptAdmissionCallback = beforeAdmission
 	e.initialPromptDispatchCallback = onDispatched
 	e.initialPromptFailureCallback = onFailure
+	e.initialPromptDispatchCallbackMu.Unlock()
+}
+
+func (e *AgentExecution) setInitialPromptCompletionCallback(onCompleted func()) {
+	e.initialPromptDispatchCallbackMu.Lock()
+	e.initialPromptCompletedCallback = onCompleted
 	e.initialPromptDispatchCallbackMu.Unlock()
 }
 
@@ -758,11 +797,91 @@ func (e *AgentExecution) takeInitialPromptDispatchCallbacks() (func(context.Cont
 	beforeAdmission := e.initialPromptAdmissionCallback
 	onDispatched := e.initialPromptDispatchCallback
 	onFailure := e.initialPromptFailureCallback
+	e.initialPromptDispatchCallbackInput = nil
 	e.initialPromptAdmissionCallback = nil
 	e.initialPromptDispatchCallback = nil
 	e.initialPromptFailureCallback = nil
 	e.initialPromptDispatchCallbackMu.Unlock()
 	return beforeAdmission, onDispatched, onFailure
+}
+
+func (e *AgentExecution) takeInitialPromptDispatchCallbacksForInput(
+	input *initialPromptInput,
+) (func(context.Context, string, []v1.MessageAttachment) error, func(), func(), bool) {
+	e.initialPromptInputMu.Lock()
+	defer e.initialPromptInputMu.Unlock()
+	if e.initialPromptInput.Load() != input {
+		return nil, nil, nil, false
+	}
+	e.initialPromptDispatchCallbackMu.Lock()
+	defer e.initialPromptDispatchCallbackMu.Unlock()
+	hasCallbacks := e.initialPromptAdmissionCallback != nil ||
+		e.initialPromptDispatchCallback != nil || e.initialPromptFailureCallback != nil
+	if hasCallbacks && e.initialPromptDispatchCallbackInput != input {
+		return nil, nil, nil, false
+	}
+	beforeAdmission := e.initialPromptAdmissionCallback
+	onDispatched := e.initialPromptDispatchCallback
+	onFailure := e.initialPromptFailureCallback
+	e.initialPromptDispatchCallbackInput = nil
+	e.initialPromptAdmissionCallback = nil
+	e.initialPromptDispatchCallback = nil
+	e.initialPromptFailureCallback = nil
+	return beforeAdmission, onDispatched, onFailure, true
+}
+
+func (e *AgentExecution) takeInitialPromptCompletionCallback() func() {
+	e.initialPromptDispatchCallbackMu.Lock()
+	defer e.initialPromptDispatchCallbackMu.Unlock()
+	onCompleted := e.initialPromptCompletedCallback
+	e.initialPromptCompletedCallback = nil
+	return onCompleted
+}
+
+func (e *AgentExecution) armInitialPromptWorkAcceptance(
+	promptGeneration uint64,
+	callback func(),
+) (uint64, string) {
+	startupGeneration, attemptID := e.startupAttemptIdentitySnapshot()
+	if callback == nil {
+		return startupGeneration, attemptID
+	}
+	e.initialPromptWorkMu.Lock()
+	e.initialPromptWork = &initialPromptWorkAcceptance{
+		promptGeneration:  promptGeneration,
+		startupGeneration: startupGeneration,
+		attemptID:         attemptID,
+		callback:          callback,
+	}
+	e.initialPromptWorkMu.Unlock()
+	return startupGeneration, attemptID
+}
+
+func (e *AgentExecution) acceptInitialPromptWork(
+	promptGeneration, startupGeneration uint64,
+	attemptID string,
+) bool {
+	e.initialPromptWorkMu.Lock()
+	acceptance := e.initialPromptWork
+	if acceptance == nil || acceptance.promptGeneration != promptGeneration ||
+		acceptance.startupGeneration != startupGeneration || acceptance.attemptID != attemptID {
+		e.initialPromptWorkMu.Unlock()
+		return false
+	}
+	e.initialPromptWork = nil
+	e.initialPromptWorkMu.Unlock()
+	acceptance.callback()
+	return true
+}
+
+func (e *AgentExecution) clearInitialPromptWorkAcceptance(promptGeneration, startupGeneration uint64, attemptID string) {
+	e.initialPromptWorkMu.Lock()
+	if acceptance := e.initialPromptWork; acceptance != nil &&
+		acceptance.promptGeneration == promptGeneration &&
+		acceptance.startupGeneration == startupGeneration && acceptance.attemptID == attemptID {
+		e.initialPromptWork = nil
+	}
+	e.initialPromptWorkMu.Unlock()
 }
 
 type activeTopLevelTool struct {
@@ -1176,6 +1295,19 @@ func (e *AgentExecution) currentStartupAttemptID() string {
 		return attemptID
 	}
 	return e.ResumeAttemptID
+}
+
+func (e *AgentExecution) startupAttemptIdentitySnapshot() (uint64, string) {
+	if e == nil {
+		return 0, ""
+	}
+	e.startupLifecycleMu.Lock()
+	defer e.startupLifecycleMu.Unlock()
+	attemptID := e.startupAttemptIDs[e.startupAttemptGeneration]
+	if attemptID == "" {
+		attemptID = e.ResumeAttemptID
+	}
+	return e.startupAttemptGeneration, attemptID
 }
 
 func (e *AgentExecution) finishStartupRecovery() {
@@ -1940,6 +2072,8 @@ type LaunchRequest struct {
 	OriginalWorkspacePath     string              // First agent-visible path for native restore policy
 	TaskDescription           string              // Task description to send via ACP prompt
 	Attachments               []MessageAttachment // Attachments (images/files) for the initial prompt
+	ModelSwitchInput          bool                `json:"-"` // Keep this prompt transient across replacement startup
+	ModelSwitchAttemptID      string              `json:"-"`
 	Env                       map[string]string   // Additional env vars
 	// StateLayout is the session's persisted native state layout. Known is
 	// false for historical rows whose column predates layout pinning. Persist

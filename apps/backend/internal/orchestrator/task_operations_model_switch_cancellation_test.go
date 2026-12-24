@@ -14,13 +14,14 @@ import (
 )
 
 type queuedModelSwitchPauseFixture struct {
-	svc       *Service
-	repo      *sqliterepo.Repository
-	manager   *mockAgentManager
-	identity  messagequeue.QueueSessionIdentity
-	queuedID  string
-	taskID    string
-	sessionID string
+	svc         *Service
+	repo        *sqliterepo.Repository
+	manager     *mockAgentManager
+	identity    messagequeue.QueueSessionIdentity
+	queuedID    string
+	taskID      string
+	sessionID   string
+	attachments []v1.MessageAttachment
 }
 
 func TestTrySwitchModelRejectsInPlaceMutationAfterCompletedPause(t *testing.T) {
@@ -64,7 +65,7 @@ func TestTrySwitchModelRejectsInPlaceMutationAfterCompletedPause(t *testing.T) {
 	}
 
 	_, handled, err := svc.trySwitchModelForPromptWithAdmission(
-		ctx, taskID, sessionID, "new-model", "queued prompt", session, nil,
+		ctx, taskID, sessionID, "new-model", "queued prompt", nil, session, nil,
 		beforeAdmission, nil, nil, nil, nil,
 	)
 	if !handled || !errors.Is(err, ErrAgentPromptInProgress) {
@@ -87,6 +88,7 @@ func newQueuedModelSwitchPauseFixture(
 	inPlace bool,
 	switchEntered chan<- struct{},
 	switchRelease <-chan struct{},
+	queuedAttachments ...[]v1.MessageAttachment,
 ) *queuedModelSwitchPauseFixture {
 	t.Helper()
 	ctx := context.Background()
@@ -137,8 +139,20 @@ func newQueuedModelSwitchPauseFixture(
 	if err := svc.messageQueue.SetAutoRun(ctx, sessionID, true); err != nil {
 		t.Fatalf("enable auto-run: %v", err)
 	}
+	var attachments []v1.MessageAttachment
+	if len(queuedAttachments) > 0 {
+		attachments = queuedAttachments[0]
+	}
+	queueAttachments := make([]messagequeue.MessageAttachment, len(attachments))
+	for i, attachment := range attachments {
+		queueAttachments[i] = messagequeue.MessageAttachment{
+			CommentID: attachment.CommentID, Type: attachment.Type, Data: attachment.Data,
+			AttachmentID: attachment.AttachmentID, MimeType: attachment.MimeType,
+			Name: attachment.Name, SizeBytes: attachment.SizeBytes, DeliveryMode: attachment.DeliveryMode,
+		}
+	}
 	if _, err := svc.messageQueue.QueueMessageWithMetadata(
-		ctx, sessionID, taskID, "queued model-switch prompt", "", messagequeue.QueuedByUser, false, nil, nil,
+		ctx, sessionID, taskID, "queued model-switch prompt", "", messagequeue.QueuedByUser, false, queueAttachments, nil,
 	); err != nil {
 		t.Fatalf("queue prompt: %v", err)
 	}
@@ -155,13 +169,13 @@ func newQueuedModelSwitchPauseFixture(
 	}
 	return &queuedModelSwitchPauseFixture{
 		svc: svc, repo: repo, manager: manager, identity: identity, queuedID: queued.ID,
-		taskID: taskID, sessionID: sessionID,
+		taskID: taskID, sessionID: sessionID, attachments: attachments,
 	}
 }
 
 func (f *queuedModelSwitchPauseFixture) promptTask(ctx context.Context) error {
 	_, err := f.svc.promptTask(
-		ctx, f.taskID, f.sessionID, "queued model-switch prompt", "new-model", false, nil, true,
+		ctx, f.taskID, f.sessionID, "queued model-switch prompt", "new-model", false, f.attachments, true,
 		launchOriginAutomatic,
 		promptTaskOptions{claimEntryID: f.queuedID, expectedSessionIdentity: &f.identity},
 	)
@@ -217,7 +231,7 @@ func TestResumeAttempt_ModelSwitchFallbackCancellationBeforeInitialPromptAccepta
 		context.WithoutCancel(ctx), taskID, sessionID, session, promptTaskOptions{}, attempt, nil,
 	)
 	_, handled, err := svc.trySwitchModelForPromptWithAdmission(
-		ctx, taskID, sessionID, "new-model", "model-switch prompt", session,
+		ctx, taskID, sessionID, "new-model", "model-switch prompt", nil, session,
 		&foregroundDispatch{}, beforeAdmission, acceptAdmission, releaseAdmission, attempt, releaseSwitchGuard,
 	)
 	if err != nil {

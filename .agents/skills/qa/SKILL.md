@@ -1,6 +1,6 @@
 ---
 name: qa
-description: Run targeted adversarial QA for an assigned independent feature review, a user QA request, or an actionable PR/CI finding.
+description: Test edge cases and failure paths for QA requests, assigned reviews or PR/CI findings.
 ---
 
 # QA
@@ -66,6 +66,9 @@ enough for the user.
 6. **Report** — Summarize findings with verdict
 
 Keep one concise verdict with evidence pointers and any open limitations.
+Keep captures in private runs, not plan folders. Follow the
+[plan artifact guide](../../../docs/specs/guide/plans-and-work-orders.md#plan-artifacts)
+for sanitized PR attachments.
 
 ---
 

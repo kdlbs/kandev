@@ -197,6 +197,10 @@ func readUnixDependencyNames(dirFD int) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	if _, err := unix.Seek(readFD, 0, io.SeekStart); err != nil {
+		_ = unix.Close(readFD)
+		return nil, err
+	}
 	dir := os.NewFile(uintptr(readFD), "dependency-directory")
 	if dir == nil {
 		_ = unix.Close(readFD)
