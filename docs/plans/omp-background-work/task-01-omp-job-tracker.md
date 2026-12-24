@@ -224,6 +224,12 @@ The tracker no longer uses job names. On a reused call ID, only the call's own
 result reaches its card. The 308 recorded messages of the live run gave the same
 tool and job events before and after these changes.
 
+The next review found two more defects. Their tests also failed first. A status
+line could take the place of a task's inline result, and two OMP markers for
+shortened output were ignored. It also showed that a repeated call ID updates the
+earlier stored card. A run with the tracker off, and one with a `read` call, gave
+the same result, so the design lists this as a limit of the shared message store.
+
 ```json
 [
   {

@@ -67,9 +67,10 @@ type ompCall struct {
 
 	// background is set once an update can come from a job of this call ID.
 	background bool
-	// inlineSent is set once the results of a task's inline children have reached
-	// the tool card. returned is set once an update that only the call itself can
-	// send has. closedCard keeps the card's content when the card closed first.
+	// inlineSent is set once an update that lists the results of a task's inline
+	// children has reached the tool card. returned is set once an update that only
+	// the call itself can send has. closedCard keeps the card's content when the
+	// card closed first.
 	inlineSent   bool
 	returned     bool
 	closedCard   *streams.NormalizedPayload
@@ -200,7 +201,7 @@ func (a *Adapter) routeOMPCardLocked(
 	}
 	card, cardOpen := a.activeToolCalls[callID]
 	if !cardOpen {
-		return a.routeClosedOMPCardLocked(callID, call, update, failed, inline)
+		return a.routeClosedOMPCardLocked(callID, call, update, returned, failed, inline)
 	}
 	call.returned = call.returned || returned
 	call.inlineSent = call.inlineSent || inline
@@ -213,22 +214,24 @@ func (a *Adapter) routeOMPCardLocked(
 	return false
 }
 
-// routeClosedOMPCardLocked lets through the inline results once and, whether or
-// not they were sent, one failure of the call.
+// routeClosedOMPCardLocked lets through one update that may be the call's inline
+// results, and the call's own return with those results or a failure. A job
+// update can list the results but carry only a status line, so it does not stand
+// in for the return.
 func (a *Adapter) routeClosedOMPCardLocked(
-	callID string, call *ompCall, update *acp.SessionToolCallUpdate, failed, inline bool,
+	callID string, call *ompCall, update *acp.SessionToolCallUpdate, returned, failed, inline bool,
 ) bool {
 	if !call.background {
 		return false
 	}
-	if call.returned || (!failed && (!inline || call.inlineSent)) {
+	if call.returned || (!failed && (!inline || (call.inlineSent && !returned))) {
 		return true
 	}
-	if !failed {
-		call.inlineSent = true
+	call.inlineSent = call.inlineSent || inline
+	if !returned {
 		return false
 	}
-	if call.closedCard != nil {
+	if failed && call.closedCard != nil {
 		card := call.closedCard.Snapshot()
 		setOMPFailureText(card, update.RawOutput)
 		a.activeToolCalls[callID] = card
@@ -486,7 +489,8 @@ func ompJobOutput(output, details map[string]any) (string, bool) {
 	text := strings.ToValidUTF8(strings.Join(parts, "\n"), "\uFFFD")
 	meta, _ := details["meta"].(map[string]any)
 	limits, _ := meta["limits"].(map[string]any)
-	truncated := ompPresent(meta["truncation"]) || ompPresent(limits["columnTruncated"])
+	truncated := ompPresent(meta["truncation"]) || ompPresent(limits["columnTruncated"]) ||
+		details["outputIncomplete"] == true || ompSummarized(meta)
 	if len(text) <= ompOutputLimit {
 		return text, truncated
 	}
@@ -498,6 +502,15 @@ func ompJobOutput(output, details map[string]any) (string, bool) {
 }
 
 func ompPresent(value any) bool { return value != nil && value != false }
+
+// ompSummarized reports whether an OMP output filter replaced the text with a
+// shorter one.
+func ompSummarized(meta map[string]any) bool {
+	minimized, _ := meta["minimized"].(map[string]any)
+	before, _ := minimized["inputBytes"].(float64)
+	after, _ := minimized["outputBytes"].(float64)
+	return after < before
+}
 
 func ompExitCode(details map[string]any) *int {
 	value, ok := details["exitCode"].(float64)

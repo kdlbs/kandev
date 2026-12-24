@@ -74,13 +74,13 @@ The status of a job update always repeats its `async.state`. A `completed` or
 value is the call's own result.
 
 A mixed task call can finish its background part before its inline children. The
-background result then closes the card first. The tracker still forwards two
-kinds of update as tool events, once each:
+background result then closes the card first. The tracker still forwards these
+updates as tool events, once each:
 
-- A `completed` update with `details.results`, if the card has not received these
-  results.
-- The call's own failure, even after its results. A job update can carry the
-  results just before the call fails.
+- A `completed` job update with `details.results`. It can be the call's return,
+  because a job that has ended leaves both with the same state.
+- The call's own return, if it has results or failed. It follows even after such
+  a job update, which can carry only a status line instead of the result text.
 
 The conversion needs the card's content to store an error, and closing the card
 discards it. The tracker keeps that content until the call returns and restores
@@ -148,8 +148,10 @@ because OMP supplies only a status line on the call. The agent may summarize the
 results in its reply.
 
 Shell output is a snapshot of the final text. The adapter keeps the last 64 KiB.
-It marks truncation for its own limit, `details.meta.truncation`, and
-`details.meta.limits.columnTruncated`. Only a bash job uses `details.exitCode`.
+It marks truncation for its own limit, `details.meta.truncation`,
+`details.meta.limits.columnTruncated`, `details.outputIncomplete`, and a
+`details.meta.minimized` that made the text shorter. Only a bash job uses
+`details.exitCode`.
 Eval exit codes belong to cells, and a task has no single code.
 
 ## Limits
@@ -161,6 +163,10 @@ Eval exit codes belong to cells, and a task has no single code.
 - A task whose first report is already final has no workload.
 - When a task reuses the call ID of an earlier mixed task, a late final report of
   the earlier job can carry its inline results and finish the new card early.
+- The message store finds a tool card by session and call ID and takes the oldest
+  one. When a provider repeats a call ID in a later prompt, updates reach the
+  earlier stored card and the new one stays open. This affects every tool and
+  agent, with or without the tracker.
 - A task card does not show a successful inline result, in either finishing
   order. The card shows only `ResultText`, and the conversion does not copy the
   result there. This also happens without the tracker.

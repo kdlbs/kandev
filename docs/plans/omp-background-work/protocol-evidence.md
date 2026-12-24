@@ -93,8 +93,12 @@ Both versions:
 - Tool call IDs are made unique within one prompt. A provider can repeat an ID in
   a later prompt.
 - Cell exit codes are under `details.cells[]` for eval.
-- Shortened output is described by `details.meta.truncation` and
-  `details.meta.limits.columnTruncated`.
+- Shortened output is described by `details.meta.truncation`,
+  `details.meta.limits.columnTruncated`, and `details.meta.minimized` with its
+  byte counts. `details.outputIncomplete` marks a lost tail.
+- A job that ends just before its mixed task call returns can send an update that
+  lists the inline results with only a status line as text. The call's return
+  follows with `async.state: running` and the result text.
 - `session/load` replays earlier tool calls and their stored job state.
 
 Changed in 19.8.11:

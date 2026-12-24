@@ -339,6 +339,21 @@ func TestOMPMixedTaskEventCarriesInlineResultOnce(t *testing.T) {
 		require.Equal(t, "one child failed", failed.card[0].NormalizedPayload.SubagentTask().ResultText)
 	})
 
+	t.Run("the job ends just before the call returns", func(t *testing.T) {
+		a := newOMPJobsAdapter(t)
+		// The job's update already lists the results, but its text is a status line.
+		// The call's return was prepared earlier, so it still says running.
+		status := ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "completed",
+			"Background task Detached complete.", ompInlineResult(inline))
+		first := feedOMP(a, 1, launch, running, status)
+		requireOMPStates(t, first.jobs, streams.RunStateRunning, streams.RunStateCompleted)
+		result := ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "running", inline, ompInlineResult(inline))
+		returned := feedOMP(a, 1, result)
+		requireInlineEvent(t, returned.card)
+		require.Empty(t, returned.jobs)
+		require.Empty(t, feedOMP(a, 1, result, status).card, "the inline result is sent once")
+	})
+
 	t.Run("no child was scheduled", func(t *testing.T) {
 		a := newOMPJobsAdapter(t)
 		feedOMP(a, 1, launch,
@@ -773,6 +788,8 @@ func TestOMPJobReportsProviderTruncation(t *testing.T) {
 	}{
 		"window":       {map[string]any{"truncation": map[string]any{"direction": "tail", "truncatedBy": "lines"}}, true},
 		"long lines":   {map[string]any{"limits": map[string]any{"columnTruncated": map[string]any{"maxColumn": float64(500)}}}, true},
+		"summarized":   {map[string]any{"minimized": map[string]any{"filter": "go-test", "inputBytes": float64(900), "outputBytes": float64(90)}}, true},
+		"reformatted":  {map[string]any{"minimized": map[string]any{"filter": "json", "inputBytes": float64(90), "outputBytes": float64(120)}}, false},
 		"other limits": {map[string]any{"limits": map[string]any{"matchLimit": map[string]any{"reached": float64(1)}}}, false},
 		"none":         {nil, false},
 	} {
@@ -785,6 +802,13 @@ func TestOMPJobReportsProviderTruncation(t *testing.T) {
 			require.Equal(t, test.want, result.jobs[1].OutputTruncated)
 		})
 	}
+	t.Run("lost tail", func(t *testing.T) {
+		a := newOMPJobsAdapter(t)
+		result := feedOMP(a, 1, ompBashLaunch(ompTestCall), ompBashRunning(ompTestCall, "make-e2e"),
+			ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "bash", "make-e2e", "completed", "head",
+				map[string]any{"outputIncomplete": true}))
+		require.True(t, result.jobs[1].OutputTruncated)
+	})
 }
 
 // @covers AC-AGENTS-BACKGROUND-WORK-012.1
