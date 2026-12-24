@@ -317,6 +317,9 @@ func provideGateway(
 	go gateway.Hub.Run(processRuntimeContext(ctx))
 	taskNotifications := gateways.RegisterTaskNotifications(ctx, eventBus, gateway.Hub, log)
 	if taskSvc != nil {
+		gateway.Hub.AddSessionModeListener(func(sessionID string, mode gateways.SessionMode) {
+			taskSvc.SetTimelineSubscribed(sessionID, mode != gateways.SessionModePaused)
+		})
 		taskNotifications.SetProtectedTaskLookup(taskSvc.IsProtectedAutomationTask)
 		taskNotifications.SetProtectedAutomationRunLookup(taskSvc.IsProtectedAutomationRun)
 	}

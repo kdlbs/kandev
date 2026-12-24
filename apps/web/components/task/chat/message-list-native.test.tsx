@@ -499,6 +499,7 @@ type NativeScrollMetrics = {
 function useNativeScrollMetrics(
   scrollRef: { current: HTMLDivElement | null },
   metrics?: NativeScrollMetrics,
+  clampScrollTop = false,
 ) {
   useLayoutEffect(() => {
     const element = scrollRef.current;
@@ -510,11 +511,13 @@ function useNativeScrollMetrics(
         configurable: true,
         get: () => metrics.scrollTop,
         set: (value: number) => {
-          metrics.scrollTop = value;
+          metrics.scrollTop = clampScrollTop
+            ? Math.max(0, Math.min(value, metrics.scrollHeight - metrics.clientHeight))
+            : value;
         },
       },
     });
-  }, [metrics, scrollRef]);
+  }, [clampScrollTop, metrics, scrollRef]);
 }
 
 function useNativeScrollHarnessPlacement({
@@ -529,8 +532,6 @@ function useNativeScrollHarnessPlacement({
   historyRefreshPending,
   claimReaderPosition,
   isReaderPositionClaimed,
-  clampScrollTop,
-  metrics,
 }: {
   scrollRef: { current: HTMLDivElement | null };
   items: RenderItem[];
@@ -543,8 +544,6 @@ function useNativeScrollHarnessPlacement({
   historyRefreshPending: boolean;
   claimReaderPosition: () => void;
   isReaderPositionClaimed: () => boolean;
-  clampScrollTop: boolean;
-  metrics?: NativeScrollMetrics;
 }) {
   useScrollToDividerOrBottom(
     scrollRef,
@@ -561,20 +560,6 @@ function useNativeScrollHarnessPlacement({
       isReaderPositionClaimed: includeDividerPlacement ? isReaderPositionClaimed : undefined,
     },
   );
-  useLayoutEffect(() => {
-    const element = scrollRef.current;
-    if (!clampScrollTop || !element || !metrics) return;
-    Object.defineProperty(element, "scrollTop", {
-      configurable: true,
-      get: () => metrics.scrollTop,
-      set: (value: number) => {
-        metrics.scrollTop = Math.max(
-          0,
-          Math.min(value, metrics.scrollHeight - metrics.clientHeight),
-        );
-      },
-    });
-  }, [clampScrollTop, metrics, scrollRef]);
 }
 
 function NativeScrollHarnessContent({
@@ -653,7 +638,7 @@ function NativeScrollManagementHarness({
   internalScrollRef?: { current: ((scrollTop: number) => void) | null };
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  useNativeScrollMetrics(scrollRef, metrics);
+  useNativeScrollMetrics(scrollRef, metrics, clampScrollTop);
   const {
     sentinelRef,
     showRecovery,
@@ -691,8 +676,6 @@ function NativeScrollManagementHarness({
     historyRefreshPending,
     claimReaderPosition,
     isReaderPositionClaimed,
-    clampScrollTop,
-    metrics,
   });
   setOptionalRef(latestRef, scrollToLatest);
   setOptionalRef(scrollToMessageRef, handleScrollToMessage);

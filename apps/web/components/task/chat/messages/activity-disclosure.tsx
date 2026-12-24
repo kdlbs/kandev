@@ -9,6 +9,7 @@ import {
 } from "react";
 import { TranscriptInspectionContext } from "../chat-motion";
 import type { Message } from "@/lib/types/http";
+import { TimelineInspection } from "../timeline-inspection";
 
 type ActivityDisclosureState = {
   open: Set<string>;
@@ -78,14 +79,16 @@ export function ActivityDisclosures({
     () => ({ open: new Set(), closed: new Set() }),
     [sessionId],
   );
+  const timeline = useContext(TimelineInspection);
   useLayoutEffect(() => {
-    if (!open.open.size && !open.closed.size) return;
+    // Lazily loaded members are absent from the window, so only raw history can prune.
+    if (timeline || (!open.open.size && !open.closed.size)) return;
     const live = new Set(messages.map((m) => m.id));
     nested?.forEach((entries) => entries.forEach((entry) => live.add(entry.id)));
     for (const values of [open.open, open.closed]) {
       for (const key of values) if (!live.has(key.slice(key.indexOf(":") + 1))) values.delete(key);
     }
-  }, [messages, nested, open]);
+  }, [messages, nested, open, timeline]);
   return <OpenActivity.Provider value={open}>{children}</OpenActivity.Provider>;
 }
 

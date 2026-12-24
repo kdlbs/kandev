@@ -8,6 +8,7 @@ import {
   isLiveDetachedChildTool,
 } from "@/lib/ws/handlers/live-detached-work";
 import { sessionId, taskId, type Message, type MessageType } from "@/lib/types/http";
+import { timelineListener } from "@/lib/state/slices/session/timeline";
 
 type MessagePayload = MessageAddedPayload;
 type MessageUpdate = Omit<Message, "session_id" | "task_id"> & {
@@ -174,6 +175,7 @@ export function createMessageUpdateScheduler(
       ),
     );
     if (messages.length > 0) store.getState().updateMessages(messages);
+    for (const message of messages) timelineListener(store, message.session_id)?.changed(message);
   };
 
   const enqueue = (payload: MessagePayload) => {
@@ -209,7 +211,9 @@ export function createMessagesHandlerRegistration(
       const payload = message.payload;
       if (!payload.session_id) return;
       scheduler.flush();
-      store.getState().addMessage(settleMessageForCompletedTurn(store, toMessage(payload)));
+      const added = settleMessageForCompletedTurn(store, toMessage(payload));
+      store.getState().addMessage(added);
+      timelineListener(store, payload.session_id)?.changed(added);
       applyPendingActionProjection(store, payload);
     },
     "session.message.updated": (message) => {
@@ -228,6 +232,7 @@ export function createMessagesHandlerRegistration(
       // the deleted row.
       scheduler.flush();
       store.getState().removeMessage(sessionId(payload.session_id), payload.message_id);
+      timelineListener(store, payload.session_id)?.removed(payload.message_id);
       applyPendingActionProjection(store, payload);
     },
   };

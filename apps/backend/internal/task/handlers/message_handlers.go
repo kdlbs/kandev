@@ -388,6 +388,8 @@ func (h *MessageHandlers) registerHTTP(router *gin.Engine) {
 	api.GET("/agent-sessions/:id/messages", h.httpListMessages)
 	api.GET("/task-sessions/:id/messages", h.httpListMessages) // Alias for SSR compatibility
 	api.GET("/task-sessions/:id/messages/:message_id/shell-output", h.httpGetShellOutput)
+	api.GET("/task-sessions/:id/activity-groups/:group_id", h.httpTimelineMembers)
+	api.GET("/task-sessions/:id/subagents/:message_id/children", h.httpTimelineMembers)
 }
 
 func (h *MessageHandlers) httpGetShellOutput(c *gin.Context) {
@@ -652,6 +654,10 @@ func (h *MessageHandlers) httpListMessages(c *gin.Context) {
 	}
 	params, ok := h.parseListMessageParams(c)
 	if !ok {
+		return
+	}
+	if c.Query("projection") == service.TimelineProjection {
+		h.httpTimeline(c, params)
 		return
 	}
 	resp, err := h.fetchMessages(c.Request.Context(), sessionID, params)
@@ -2431,6 +2437,8 @@ func (h *MessageHandlers) waitForSessionReady(ctx context.Context, sessionID str
 }
 
 type wsListMessagesRequest struct {
+	Projection    string `json:"projection"`
+	Around        string `json:"around"`
 	TaskSessionID string `json:"session_id"`
 	Limit         int    `json:"limit"`
 	Before        string `json:"before"`
@@ -2606,6 +2614,9 @@ func (h *MessageHandlers) wsListMessages(ctx context.Context, msg *ws.Message) (
 		req.Limit = service.DefaultMessagesPageSize
 	}
 
+	if req.Projection == service.TimelineProjection {
+		return h.wsTimeline(ctx, msg, req)
+	}
 	request := service.ListMessagesRequest{
 		TaskSessionID: req.TaskSessionID,
 		Limit:         req.Limit,

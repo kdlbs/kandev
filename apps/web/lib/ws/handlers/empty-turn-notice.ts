@@ -221,6 +221,18 @@ export function computeEmptyTurnNotice(input: EmptyTurnNoticeInput): Message | n
  * Reads the store, computes the empty-turn notice for a completed turn, and
  * injects it into the chat when warranted.
  */
+function turnHasProjectedActivity(state: AppState, sid: string, turn: string) {
+  return state.messages.timelineBySession?.[sid]?.rows.some(
+    (row) => row.turn_id === turn && row.type === "activity_group",
+  );
+}
+
+function noticeMessages(state: AppState, id: string) {
+  return (
+    state.messages.timelineBySession?.[id]?.readerMessages ?? state.messages.bySession[id] ?? []
+  );
+}
+
 export function maybeEmitEmptyTurnNotice(
   store: StoreApi<AppState>,
   payload: TurnEventPayload,
@@ -229,7 +241,8 @@ export function maybeEmitEmptyTurnNotice(
   const state = store.getState();
   const sid = payload.session_id;
   const id = noticeId(payload.id);
-  const messages = state.messages.bySession[sid] ?? [];
+  if (turnHasProjectedActivity(state, sid, payload.id)) return;
+  const messages = noticeMessages(state, sid);
   const existing = messages.find((message) => message.id === id);
   const isEphemeralSurface = state.quickChat.sessions.some((s) => s.sessionId === sid);
 

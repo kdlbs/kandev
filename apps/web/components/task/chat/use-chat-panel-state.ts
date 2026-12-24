@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { useLayoutStore } from "@/lib/state/layout-store";
 import { useDockviewStore } from "@/lib/state/dockview-store";
-import { useSessionMessages } from "@/hooks/domains/session/use-session-messages";
+import { useNativeHistory, useProjectedChatRows, useReaderTodos } from "./projected-chat";
 import { useSessionState } from "@/hooks/domains/session/use-session-state";
 import {
   deriveSessionInputMode,
@@ -409,6 +409,7 @@ function useSessionData(
 ) {
   const { taskId, taskDescription, detailActive, isEphemeralSurface } = options;
   const {
+    timeline,
     messages,
     isLoading: messagesLoading,
     isInitialMessagesLoading,
@@ -419,7 +420,7 @@ function useSessionData(
     historyStatus,
     historyError,
     retryHistory,
-  } = useSessionMessages(resolvedSessionId, { detailActive });
+  } = useNativeHistory(resolvedSessionId, detailActive, !isPassthroughSession(session));
   const turns = useAppStore((state) =>
     resolvedSessionId ? state.turns.bySession[resolvedSessionId] : undefined,
   );
@@ -442,8 +443,9 @@ function useSessionData(
     isPassthrough ? null : resolvedSessionId,
     taskId,
   );
-  const noticeSession = isPassthrough ? undefined : (session ?? undefined);
-  const sessionNotices = useSessionNoticeStatusMessages(noticeSession);
+  const sessionNotices = useSessionNoticeStatusMessages(
+    isPassthrough ? undefined : (session ?? undefined),
+  );
   const localStatusMessages = useMemo(() => {
     const combined = [...(configurationStatusMessages ?? []), ...(sessionNotices ?? [])];
     return combined.length > 0 ? combined : undefined;
@@ -467,10 +469,7 @@ function useSessionData(
     availableCommands: agentCommands,
     isEphemeralSurface,
   });
-  const { sessionModel, activeModel } = useSessionModel(
-    resolvedSessionId,
-    session?.agent_profile_id,
-  );
+  const model = useSessionModel(resolvedSessionId, session?.agent_profile_id);
   const chatSubmitKey = useAppStore((state) => state.userSettings.chatSubmitKey);
   const {
     clearAll: clearQueue,
@@ -490,8 +489,9 @@ function useSessionData(
     historyError,
     retryHistory,
     ...processed,
-    sessionModel,
-    activeModel,
+    todoItems: useReaderTodos(timeline, processed.todoItems),
+    groupedItems: useProjectedChatRows(processed.groupedItems, timeline),
+    ...model,
     chatSubmitKey,
     agentCommands,
     clearQueue,

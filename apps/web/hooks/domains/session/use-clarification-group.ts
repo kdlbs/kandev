@@ -826,7 +826,10 @@ export function useClarificationGroup(
 
   const getLatestMessage = useCallback(
     (sessionId: string, messageId: string) => {
-      const messages = storeApi.getState().messages?.bySession?.[sessionId];
+      const state = storeApi.getState();
+      const messages =
+        state.messages?.timelineBySession?.[sessionId]?.readerMessages ??
+        state.messages?.bySession?.[sessionId];
       return messages?.find((message) => message.id === messageId);
     },
     [storeApi],

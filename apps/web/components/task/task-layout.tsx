@@ -3,7 +3,6 @@
 import { TaskGraphPanelRequest } from "@/components/task-graph/task-graph-panel-request";
 import { memo, useCallback, useMemo, useState, type ReactNode } from "react";
 import { ClarificationDraftProvider } from "./chat/clarification-draft-context";
-import dynamic from "@/lib/routing/client-dynamic";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useRouter, useTaskViewActivation } from "@/lib/routing/client-router";
 import { canvasHref, type Canvas } from "@/lib/api/domains/canvas-api";
@@ -21,15 +20,10 @@ import type { TaskTopbarRepository } from "./task-page-content-helpers";
 import { statusSummaryTaskError } from "@/lib/task-status-summary";
 import { SessionlessChatContentContext } from "./sessionless-chat-content";
 import { useTaskLaunchErrorContext } from "./task-launch-error-context";
+import { DockviewDesktopLayout } from "./desktop-layout-loader";
 
 // Re-export for backwards compatibility
 export type { SelectedDiff } from "@/hooks/use-session-layout-state";
-
-// Dynamic import for dockview (no SSR)
-const DockviewDesktopLayout = dynamic(
-  () => import("./dockview-desktop-layout").then((mod) => mod.DockviewDesktopLayout),
-  { ssr: false },
-);
 
 type TaskLayoutProps = {
   taskId?: string | null;

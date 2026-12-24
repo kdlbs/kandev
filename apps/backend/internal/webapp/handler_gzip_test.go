@@ -81,15 +81,15 @@ func TestWebAppGzipLeavesShellUncompressedAndNoTransform(t *testing.T) {
 func TestWebAppBootPayloadReceivesTaskSummaryCapability(t *testing.T) {
 	var options BootPayloadOptions
 	handler := NewHandler(fstest.MapFS{
-		"index.html": {Data: []byte(`<html><head><meta name="kandev-boot-capabilities" content="task-summary-v1" /></head><body></body></html>`)},
+		"index.html": {Data: []byte(`<html><head><meta name="kandev-boot-capabilities" content="task-summary-v1 timeline-v1" /></head><body></body></html>`)},
 	}, WithPayloadBuilder(func(_ *http.Request, route RouteClassification, opts BootPayloadOptions) BootPayload {
 		options = opts
 		return NewBootPayload(route, RuntimeConfig{}, nil)
 	}))
 	resp := httptest.NewRecorder()
 	handler.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/", nil))
-	if !options.TaskSummary {
-		t.Fatal("boot payload options did not negotiate task-summary-v1")
+	if !options.TaskSummary || !options.Timeline {
+		t.Fatal("boot payload options did not negotiate both declared capabilities")
 	}
 }
 
@@ -103,7 +103,7 @@ func TestWebAppBootPayloadStaysFullWithoutCapability(t *testing.T) {
 	}))
 	resp := httptest.NewRecorder()
 	handler.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, "/", nil))
-	if options.TaskSummary {
+	if options.TaskSummary || options.Timeline {
 		t.Fatal("boot payload negotiated summary without the capability marker")
 	}
 }

@@ -233,14 +233,16 @@ function ClarificationRequestMessageAdapter({
   const lateAnswer = useLateClarificationMessage(comment);
   const sessionMessages = useAppStore(
     useCallback(
-      (state) => state.messages.bySession[comment.session_id] ?? [],
+      (state) =>
+        state.messages.timelineBySession?.[comment.session_id]?.readerMessages ??
+        state.messages.bySession[comment.session_id],
       [comment.session_id],
     ),
   );
   const bundle = useMemo(() => {
     const pendingId = (comment.metadata as { pending_id?: string } | undefined)?.pending_id;
     if (!pendingId) return [comment];
-    const matching = sessionMessages.filter(
+    const matching = (sessionMessages ?? []).filter(
       (message) =>
         message.type === "clarification_request" &&
         (message.metadata as { pending_id?: string } | undefined)?.pending_id === pendingId,

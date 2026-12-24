@@ -26,6 +26,7 @@ function renderItemMessageIds(item: RenderItem): string[] {
     return isSyntheticStatusMessageId(item.message.id) ? [] : [item.message.id];
   }
   if (item.type === "turn_group") {
+    if (item.projected) return [item.projected.last_id];
     return item.messages
       .map((message) => message.id)
       .filter((id) => !isSyntheticStatusMessageId(id));

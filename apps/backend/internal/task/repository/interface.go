@@ -513,6 +513,11 @@ type MessageTurnWindowReader interface {
 	ReadMessageTurnWindow(context.Context, string, models.ListMessagesOptions) (models.MessageTurnWindow, error)
 }
 
+// TimelineReader selects turn coverage inside the same snapshot as the projected rows.
+type TimelineReader interface {
+	ReadTimelineSource(context.Context, string, func([]*models.Message, bool) ([]*models.Message, error)) (models.MessageTurnWindow, error)
+}
+
 // ConversationMutationWriter returns a transient receipt from the same
 // transaction as a source mutation. It is optional during the migration so
 // existing repository fakes and exceptional bulk writers remain operational.

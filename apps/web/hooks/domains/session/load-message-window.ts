@@ -2,6 +2,7 @@ import { captureActiveTurnWindowObservation } from "@/lib/state/slices/session/t
 import type { StoreApi } from "zustand";
 import type { AppState } from "@/lib/state/store";
 import { listTaskSessionMessages } from "@/lib/api/domains/session-api";
+import { currentTimeline } from "./use-session-timeline";
 import type { Message } from "@/lib/types/http";
 import {
   compareMessageTimestamps,
@@ -44,6 +45,14 @@ export async function loadMessageWindowAround(
   guard: () => boolean,
   store: SessionStore,
 ): Promise<LoadMessageWindowResult> {
+  const view = currentTimeline(store, sessionId);
+  if (view) {
+    const path = await view.around(targetMessageId);
+    if (!guard()) return { kind: "stale", merged: false, current: false, targetFound: false };
+    if (!path?.includes(targetMessageId))
+      return { kind: "deleted-target", merged: false, current: true, targetFound: false };
+    return { kind: "merged", merged: true, current: true, targetFound: true };
+  }
   const turnWindowObservation = captureActiveTurnWindowObservation(store.getState(), sessionId);
   const turnHydrationEpoch = turnWindowObservation.reconcileEpoch;
   const response = await listTaskSessionMessages(sessionId, {

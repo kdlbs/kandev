@@ -10,6 +10,7 @@ import { ExpandableRow } from "@/components/task/chat/messages/expandable-row";
 import { cn } from "@/lib/utils";
 import { stripAnsi } from "@/lib/utils/ansi";
 import { isSetupScriptMessage } from "@/hooks/use-processed-messages";
+import { timelineMessages } from "@/lib/state/slices/session/timeline";
 import type { Message } from "@/lib/types/http";
 import { AgentMcpPrepareActions } from "@/components/task/agent-mcp-prepare-actions";
 import { StepIcon } from "./prepare-step-icon";
@@ -332,7 +333,7 @@ function setupScriptMessageToStep(t: TFunction, message: Message): PrepareStepIn
 
 function useSetupScriptSteps(sessionId: string): PrepareStepInfo[] {
   const { t } = useTranslation();
-  const messages = useAppStore((state) => state.messages.bySession[sessionId]);
+  const messages = useAppStore((state) => timelineMessages(state.messages, sessionId));
   if (!messages || messages.length === 0) return [];
   return messages.filter(isSetupScriptMessage).map((m) => setupScriptMessageToStep(t, m));
 }

@@ -109,6 +109,7 @@ function useSetActiveHit(
   setActiveHitIdState: (id: string | null) => void,
   genRef: React.RefObject<number>,
   navigate?: (id: string) => HTMLElement | null,
+  locate?: (id: string) => Promise<unknown>,
 ) {
   return useCallback(
     async (id: string | null) => {
@@ -116,6 +117,11 @@ function useSetActiveHit(
       if (!id) return;
       const myGen = ++genRef.current;
       if (focusMessageElement(id, navigate)) return;
+      if (locate) {
+        await locate(id);
+        if (genRef.current === myGen) focusMessageElement(id, navigate);
+        return;
+      }
       if (!loadOlder) return;
       for (let i = 0; i < MAX_BACKFILL_ITERATIONS; i++) {
         const loaded = await loadOlder();
@@ -125,7 +131,7 @@ function useSetActiveHit(
         if (focusMessageElement(id, navigate)) return;
       }
     },
-    [loadOlder, setActiveHitIdState, genRef, navigate],
+    [loadOlder, setActiveHitIdState, genRef, navigate, locate],
   );
 }
 
@@ -133,6 +139,7 @@ export function useSessionSearch(
   sessionId: string | null | undefined,
   loadOlder?: () => Promise<number>,
   navigate?: (id: string) => HTMLElement | null,
+  locate?: (id: string) => Promise<unknown>,
 ): SessionSearchHook {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQueryState] = useState("");
@@ -191,7 +198,13 @@ export function useSessionSearch(
     retireQuery();
     setIsOpen(false);
   }, [isCurrentSession, resetSearch, retireQuery]);
-  const selectHit = useSetActiveHit(loadOlder, setActiveHitIdState, activeHitGenRef, navigate);
+  const selectHit = useSetActiveHit(
+    loadOlder,
+    setActiveHitIdState,
+    activeHitGenRef,
+    navigate,
+    locate,
+  );
   const setActiveHit = useCallback(
     (id: string | null) => {
       if (isCurrentSession()) return selectHit(id);
