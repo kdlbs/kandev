@@ -206,6 +206,7 @@ grep -qxF 'export PATH="$HOME/.local/bin:$PATH"' "$HOME/.bashrc" 2>/dev/null || 
 		inferenceArgv:      []string{"maki", "acp"},
 		passthroughArgv:    []string{"maki"},
 		installViaNpm:      false,
+		stripEnv:           []string{"XDG_STATE_HOME"},
 		sessionDirTemplate: "{home}/.local/state/maki",
 	}},
 }

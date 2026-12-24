@@ -22,6 +22,7 @@ acceptance_criteria:
   - AC-AGENTS-MAKI-ACP-003.2
   - AC-AGENTS-MAKI-ACP-003.3
   - AC-AGENTS-MAKI-ACP-003.4
+  - AC-AGENTS-MAKI-ACP-003.5
 system_design:
   - ../../specs/agents/system-design/maki-acp-agent.md
 ---
@@ -72,7 +73,7 @@ resumed without a custom agent definition.
   "scenarios": [
     {
       "id": "declarations",
-      "ac": ["AC-AGENTS-MAKI-ACP-001.1", "AC-AGENTS-MAKI-ACP-001.2", "AC-AGENTS-MAKI-ACP-002.1", "AC-AGENTS-MAKI-ACP-002.3", "AC-AGENTS-MAKI-ACP-002.4", "AC-AGENTS-MAKI-ACP-003.2", "AC-AGENTS-MAKI-ACP-003.3", "AC-AGENTS-MAKI-ACP-003.4"],
+      "ac": ["AC-AGENTS-MAKI-ACP-001.1", "AC-AGENTS-MAKI-ACP-001.2", "AC-AGENTS-MAKI-ACP-002.1", "AC-AGENTS-MAKI-ACP-002.3", "AC-AGENTS-MAKI-ACP-002.4", "AC-AGENTS-MAKI-ACP-003.2", "AC-AGENTS-MAKI-ACP-003.3", "AC-AGENTS-MAKI-ACP-003.4", "AC-AGENTS-MAKI-ACP-003.5"],
       "owner": "01-add-maki-acp-agent",
       "setup": "Fake maki and curl executables on PATH",
       "action": "Load the registry, detect Maki, build every command, run the install script, and build a container config",
@@ -98,9 +99,9 @@ resumed without a custom agent definition.
 
 ```bash
 cd apps/backend
-CGO_ENABLED=1 go test -tags fts5 ./internal/agent/agents ./internal/agent/registry \
+CGO_ENABLED=1 go test -trimpath -tags fts5 ./internal/agent/agents ./internal/agent/registry \
   ./internal/agent/remoteauth ./internal/agentctl/server/utility
-CGO_ENABLED=1 go test -tags fts5 ./internal/agent/runtime/lifecycle -run 'SessionDir'
+CGO_ENABLED=1 go test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -run 'SessionDir'
 cd ../..
 python3 scripts/list-docs.py validate && python3 scripts/lint-spec-files.py --all
 node scripts/validate-public-docs.mjs
@@ -120,7 +121,7 @@ node scripts/validate-public-docs.mjs
 
 ## Results
 
-The Go tests, specification validators, and public-docs validator pass.
+The commands in Verification pass.
 
 Live checks on macOS arm64 with Maki 0.8.2 and a local stand-in for the model
 API:

@@ -24,7 +24,7 @@ frontend code.
 | Detection | `maki acp --help` through `WithCommandCheck` | REQ-AGENTS-MAKI-ACP-001 |
 | Structured session, inference, probe | `maki acp` | REQ-AGENTS-MAKI-ACP-002 |
 | Passthrough | `maki`, `--model {model}`, `-c`, `--resume {id}`, `-- {prompt}` | REQ-AGENTS-MAKI-ACP-002 |
-| Login | `maki auth login` | REQ-AGENTS-MAKI-ACP-003 |
+| Login | `env -u XDG_STATE_HOME maki auth login`; on Windows, `maki auth login` | REQ-AGENTS-MAKI-ACP-003 |
 | Install (POSIX) | official `install.sh` with `MAKI_INSTALL_DIR` | REQ-AGENTS-MAKI-ACP-003 |
 | Remote credentials | `files` and `env` `RemoteAuth` methods | REQ-AGENTS-MAKI-ACP-003 |
 
@@ -47,7 +47,9 @@ Kandev serves logos as `image/svg+xml`. `RuntimeReleaseSource` names the
   prompt such as `update` as a subcommand.
 - **Storage:** `SessionDirTemplate` is `{home}/.local/state/maki` and
   `SessionDirTarget` is `/root/.local/state/maki`. The `files` method targets
-  `.local/state/maki/auth`, which is inside that mount.
+  `.local/state/maki/auth`, which is inside that mount. On POSIX, Maki follows
+  `XDG_STATE_HOME` when it is set, so `StripEnv` removes it from sessions and
+  the login command unsets it, as Muse does for its own XDG paths.
 - **Copied files:** `anthropic.json`, `openai.json`, `google.json`,
   `copilot.json`, `xai.json`, and `zai.json`. Missing files are skipped by the
   existing uploader. Other providers use an environment key or a sign-in on

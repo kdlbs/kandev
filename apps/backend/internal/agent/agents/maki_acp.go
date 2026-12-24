@@ -25,6 +25,8 @@ const (
 	// makiStateDir is Maki's home-relative state directory. It holds both the
 	// provider sign-ins (auth/<provider>.json) and the saved sessions.
 	makiStateDir = ".local/state/maki"
+	// makiStateEnv moves the state directory away from makiStateDir.
+	makiStateEnv = "XDG_STATE_HOME"
 )
 
 var (
@@ -109,6 +111,9 @@ func (a *MakiACP) Runtime() *RuntimeConfig {
 		WorkingDir:     "{workspace}",
 		ResourceLimits: DefaultResourceLimits,
 		Protocol:       agent.ProtocolACP,
+		// Container mounts and copied sign-ins use the default state directory,
+		// so remove host, profile, and image overrides before starting Maki.
+		StripEnv: []string{makiStateEnv},
 		SessionConfig: SessionConfig{
 			NativeSessionResume: true,
 			CanRecover:          &canRecover,
@@ -152,9 +157,19 @@ func (a *MakiACP) RemoteAuth() *RemoteAuth {
 // API key).
 func (a *MakiACP) LoginCommand() *LoginCommand {
 	return &LoginCommand{
-		Cmd:         []string{makiBin, "auth", "login"},
+		Cmd:         makiLoginCommand(runtime.GOOS),
 		Description: "Pick a model provider and sign in.",
 	}
+}
+
+// makiLoginCommand saves sign-ins where Runtime().StripEnv makes sessions look
+// for them. Windows has no env command, and Maki ignores the variable there.
+func makiLoginCommand(goos string) []string {
+	login := []string{makiBin, "auth", "login"}
+	if goos == osWindows {
+		return login
+	}
+	return append([]string{"env", "-u", makiStateEnv}, login...)
 }
 
 func (a *MakiACP) RuntimeReleaseSource() RuntimeReleaseSource {

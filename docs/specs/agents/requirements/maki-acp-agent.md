@@ -83,6 +83,9 @@ and on executors.
   Kandev-managed directory at the container user's Maki state directory. It
   shall hold both the delivered sign-ins and the saved sessions. Host sessions
   and Maki configuration shall not be copied.
+- **AC-AGENTS-MAKI-ACP-003.5:** Kandev shall remove an `XDG_STATE_HOME` override
+  from Maki sessions and, on POSIX hosts, from the login action, so that
+  sign-ins and sessions stay in the Maki state directory.
 
 ## Exclusions
 
