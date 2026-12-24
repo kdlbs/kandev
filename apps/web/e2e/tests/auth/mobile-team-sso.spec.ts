@@ -191,7 +191,7 @@ test.describe.serial("mobile team SSO access", () => {
       });
     expect((await logout()).ok()).toBeTruthy();
     await fixture.setIdpMode({ mode: "outage" });
-    await page.goto(`${fixture.baseUrl}/login`);
+    await page.goto(`${fixture.baseUrl}/login`, { waitUntil: "domcontentloaded" });
     await page.getByTestId("login-sso-provider-browser").click();
     await expect(page.getByTestId("login-sso-status")).toBeVisible({ timeout: 15_000 });
     await expect(page.getByTestId("login-sso-retry")).toBeVisible();
