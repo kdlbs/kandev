@@ -652,5 +652,11 @@
   "llmProxyEditorConflictDescription": "此编辑器打开期间，{{agent}} 的已保存代理绑定已更改。应用此草稿将替换它。",
   "llmProxyError_reference_unknown": "正在等待密钥和句柄元数据。请重试后再创建配置文件。",
   "llmProxyLoadingSecrets": "正在加载已保存的密钥...",
-  "llmProxySecretsUnavailable": "无法加载已保存的密钥。请重新打开编辑器重试。"
+  "llmProxySecretsUnavailable": "无法加载已保存的密钥。请重新打开编辑器重试。",
+  "spriteLogin": "主机 GitHub CLI 账号",
+  "spriteLoginConflict": "选择主机账号前，请先移除 GitHub 令牌密钥。",
+  "spriteLoginMissing": "主机账号不可用。请在 Kandev 主机上使用 gh 登录。",
+  "spriteLoginRetired": "旧的主机登录方式已停用。请选择账号以启用访问。",
+  "spriteLoginRetry": "重试",
+  "spriteLoginWarning": "此 Sprite 中的代码可使用该账号令牌的所有权限。请仅运行可信代码。"
 }

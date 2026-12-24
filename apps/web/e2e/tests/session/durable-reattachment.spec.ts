@@ -1,3 +1,4 @@
+import { revealTurnRow } from "../../helpers/chat-activity";
 import { expect, test } from "../../fixtures/test-base";
 import { verifyAutomaticRestartReconciliation } from "../../helpers/restart-reconciliation";
 import { SessionPage } from "../../pages/session-page";
@@ -89,6 +90,11 @@ test.describe("durable delivery reattachment", () => {
     ).toBeVisible({
       timeout: 30_000,
     });
+    await revealTurnRow(
+      session.chat,
+      session.chat.getByText("Running slow response (1s total)...", { exact: false }),
+      false,
+    );
     const afterNextPrompt = await apiClient.listSessionMessages(active.id);
     expect(
       afterNextPrompt.messages.filter(

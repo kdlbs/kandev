@@ -1263,6 +1263,7 @@ type Executor struct {
 	secretStore                          secrets.SecretStore
 	shellPrefs                           ShellPreferenceProvider
 	managedRuntimeSingleUserOwner        func() (string, bool)
+	spriteGitHubLogin                    func(context.Context, string) (string, error)
 	capabilities                         ExecutorTypeCapabilities
 	gitlabCredentials                    GitLabCredentialResolver
 	logger                               *logger.Logger

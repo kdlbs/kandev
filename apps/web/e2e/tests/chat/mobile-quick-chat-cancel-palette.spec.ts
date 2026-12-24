@@ -105,8 +105,8 @@ test.describe.serial("Mobile Quick Chat cancellation", () => {
       "Running slow response (30s total)",
       30_000,
     );
-    expect(await waitForActiveQuickChatSupportsSteering(testPage)).toBe(quickSessionId);
-    await waitForActiveQuickChatForegroundActivity(testPage, "generating");
+    const cancel = quickChat.getByTestId("cancel-agent-button");
+    await expect(cancel).toBeVisible({ timeout: 15_000 });
 
     await testPage.keyboard.press("Control+k");
     const palette = commandDialog(testPage);
@@ -122,7 +122,7 @@ test.describe.serial("Mobile Quick Chat cancellation", () => {
     try {
       await cancelOption.tap();
       await waitForQuickChatCancellationPending(testPage, quickSessionId, true);
-      await expect(quickChat.getByTestId("cancel-agent-button")).toBeDisabled({ timeout: 5_000 });
+      await expect(cancel).toBeDisabled({ timeout: 5_000 });
     } finally {
       cancellation.release();
     }

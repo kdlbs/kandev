@@ -132,6 +132,7 @@ type Manager struct {
 	// managedRuntimeSingleUserOwner supplies the disabled-authentication
 	// single-user repair owner. Backend composition owns the live auth mode.
 	managedRuntimeSingleUserOwner func() (string, bool)
+	spriteGitHubLogin             func(context.Context, string) (string, error)
 
 	// preparerRegistry maps executor types to environment preparers.
 	preparerRegistry *PreparerRegistry
@@ -1152,4 +1153,9 @@ func (m *Manager) SetExecutionPolicy(p *policy.Policy) {
 			standalone.executionPolicy = p
 		}
 	}
+}
+
+// SetSpriteGitHubLoginResolver wires verified host login for workspace recovery.
+func (m *Manager) SetSpriteGitHubLoginResolver(resolve func(context.Context, string) (string, error)) {
+	m.spriteGitHubLogin = resolve
 }

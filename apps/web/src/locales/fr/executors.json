@@ -665,5 +665,11 @@
   "llmProxyEditorConflictDescription": "La liaison de proxy enregistrée pour {{agent}} a changé pendant que cet éditeur était ouvert. Appliquer ce brouillon la remplace.",
   "llmProxyError_reference_unknown": "En attente des métadonnées du secret et de la référence. Réessayez avant de créer le profil.",
   "llmProxyLoadingSecrets": "Chargement des secrets stockés...",
-  "llmProxySecretsUnavailable": "Les secrets stockés n'ont pas pu être chargés. Rouvrez l'éditeur pour réessayer."
+  "llmProxySecretsUnavailable": "Les secrets stockés n'ont pas pu être chargés. Rouvrez l'éditeur pour réessayer.",
+  "spriteLogin": "Compte GitHub CLI de l’hôte",
+  "spriteLoginConflict": "Supprimez le secret du jeton GitHub avant de choisir un compte de l’hôte.",
+  "spriteLoginMissing": "Compte indisponible. Connectez-vous avec gh sur l’hôte Kandev.",
+  "spriteLoginRetired": "L’ancienne méthode de connexion a été retirée. Choisissez un compte pour activer l’accès.",
+  "spriteLoginRetry": "Réessayer",
+  "spriteLoginWarning": "Le code de ce Sprite dispose de toutes les autorisations du jeton de ce compte. Exécutez uniquement du code de confiance."
 }

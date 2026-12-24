@@ -350,6 +350,10 @@ func (r *SpritesExecutor) spriteControllerLaunchEnv(req *ExecutorCreateRequest) 
 			values[key] = value
 		}
 	}
+	if spriteHostLogin(req) {
+		delete(values, "GH_TOKEN")
+		delete(values, "GITHUB_TOKEN")
+	}
 	if durableStateLayoutActive(req) {
 		controlToken := getMetadataString(req.Metadata, MetadataKeySpritesControlToken)
 		if strings.TrimSpace(controlToken) == "" {
