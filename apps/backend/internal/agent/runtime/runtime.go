@@ -69,6 +69,11 @@ type TurnChangeSummaryPublisher = lifecycle.TurnChangeSummaryPublisher
 type RuntimeStorageObservation = lifecycle.RuntimeStorageObservation
 
 const (
+	RuntimeStorageStateNormal  = lifecycle.RuntimeStorageStateNormal
+	RuntimeStorageStateWarning = lifecycle.RuntimeStorageStateWarning
+)
+
+const (
 	BackgroundWorkloadProbeResultLive    = client.ProbeResultLive
 	BackgroundWorkloadProbeResultSettled = client.ProbeResultSettled
 	BackgroundWorkloadProbeResultUnknown = client.ProbeResultUnknown
