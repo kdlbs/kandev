@@ -69,9 +69,12 @@ func (s *Service) StartCheck(ctx context.Context, profileID string, req StartChe
 		return nil, err
 	}
 	s.publishUpdated(ctx, profileID)
-	s.startCheckRunner(check.ID, func(runCtx context.Context) {
+	if !s.startCheckRunner(ctx, check.ID, func(runCtx context.Context) {
 		s.runCheck(runCtx, check.ID, profile, executor)
-	})
+	}) {
+		s.interruptCheckStart(ctx, check)
+		return nil, ErrServiceShuttingDown
+	}
 	return check, nil
 }
 
@@ -91,12 +94,17 @@ func (s *Service) authorizeAgentProfiles(ctx context.Context, ids []string) erro
 	return nil
 }
 
-func (s *Service) startCheckRunner(checkID string, fn func(context.Context)) {
-	ctx, cancel := context.WithCancel(context.Background())
+func (s *Service) startCheckRunner(parent context.Context, checkID string, fn func(context.Context)) bool {
 	s.checkMu.Lock()
+	if s.checkClosed {
+		s.checkMu.Unlock()
+		return false
+	}
+	// Retain the caller identity while allowing the worker to outlive its request.
+	ctx, cancel := context.WithCancel(context.WithoutCancel(parent))
 	s.checkCancel[checkID] = cancel
-	s.checkMu.Unlock()
 	s.runningChecks.Add(1)
+	s.checkMu.Unlock()
 	go func() {
 		defer s.runningChecks.Done()
 		defer func() {
@@ -110,6 +118,22 @@ func (s *Service) startCheckRunner(checkID string, fn func(context.Context)) {
 		}()
 		fn(ctx)
 	}()
+	return true
+}
+
+func (s *Service) interruptCheckStart(ctx context.Context, check *taskmodels.EnvironmentSetupCheck) {
+	now := s.now()
+	check.Status = taskmodels.EnvironmentSetupCheckInterrupted
+	check.FinishedAt = &now
+	s.updateCheck(ctx, check, true)
+	if check.Kind == taskmodels.EnvironmentSetupCheckCandidate && check.RevisionID != "" {
+		_ = s.store.UpdateEnvironmentSetupRevisionStatus(context.WithoutCancel(ctx), check.RevisionID,
+			[]taskmodels.EnvironmentSetupRevisionStatus{taskmodels.EnvironmentSetupRevisionChecking},
+			taskmodels.EnvironmentSetupRevisionProposed)
+	}
+	s.expectedEnvMu.Lock()
+	delete(s.expectedEnv, check.ID)
+	s.expectedEnvMu.Unlock()
 }
 
 func (s *Service) cancelCheckRunner(checkID string) {

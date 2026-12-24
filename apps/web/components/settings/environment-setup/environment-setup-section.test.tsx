@@ -2,7 +2,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type {
+  EnvironmentSetupCheck,
   EnvironmentSetupRevision,
+  EnvironmentSetupSecretBinding,
   EnvironmentSetupSnapshot,
 } from "@/lib/api/domains/environment-setup-api";
 
@@ -88,8 +90,32 @@ vi.mock("./agent-results-table", () => ({
   AgentResultsTable: () => <div data-testid="agent-results-table" />,
 }));
 vi.mock("@/components/task/environment-setup/proposal-review", () => ({
-  ProposalReview: ({ revision }: { revision: { id: string } }) => (
-    <div data-testid="proposal-review">{revision.id}</div>
+  ProposalReview: ({
+    revision,
+    onApprove,
+    readOnly,
+  }: {
+    revision: {
+      id: string;
+      digest: string;
+      secret_bindings: EnvironmentSetupSecretBinding[];
+    };
+    onApprove?: (digest: string, bindings: EnvironmentSetupSecretBinding[]) => void;
+    readOnly?: boolean;
+  }) => (
+    <div data-testid="proposal-review">
+      {revision.id}
+      {onApprove && (
+        <button
+          type="button"
+          disabled={readOnly}
+          data-testid="mock-proposal-approve"
+          onClick={() => onApprove(revision.digest, revision.secret_bindings)}
+        >
+          Approve
+        </button>
+      )}
+    </div>
   ),
 }));
 vi.mock("@/components/task/environment-setup/clean-check-progress", () => ({
@@ -411,6 +437,44 @@ describe("EnvironmentSetupSection", () => {
     );
     expect(screen.getByTestId("proposal-review").textContent).toContain("rev-open");
   });
+
+  it.each(["cancelled", "interrupted"] as const)(
+    "allows a %s candidate check proposal to be approved again",
+    async (status) => {
+      mocks.hook.snapshot = emptySnapshot({
+        open_revision: activeRevision({
+          id: "rev-open",
+          status: "proposed",
+          source: "agent",
+        }),
+        latest_check: {
+          id: `check-${status}`,
+          executor_profile_id: "profile-1",
+          revision_id: "rev-open",
+          kind: "candidate",
+          status,
+          steps: [],
+          created_at: "2026-12-20T10:00:00Z",
+          updated_at: "2026-12-20T10:00:00Z",
+        } satisfies EnvironmentSetupCheck,
+      });
+      render(
+        <EnvironmentSetupSection
+          profileId="profile-1"
+          profileName="Cloud dev"
+          executorType="mock_remote"
+        />,
+      );
+
+      fireEvent.click(screen.getByTestId("environment-setup-proposal-toggle"));
+      const approve = screen.getByTestId("mock-proposal-approve") as HTMLButtonElement;
+      expect(approve.disabled).toBe(false);
+      fireEvent.click(approve);
+      await waitFor(() =>
+        expect(mocks.actions.approve).toHaveBeenCalledWith("rev-open", "digest-active", []),
+      );
+    },
+  );
 
   it("loads history on demand", async () => {
     mocks.hook.snapshot = emptySnapshot({ active_revision: activeRevision(), history_count: 1 });

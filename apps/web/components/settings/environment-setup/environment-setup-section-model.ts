@@ -28,6 +28,10 @@ function isVerifyFailure(
   );
 }
 
+function isFailedOpenCheck(check?: EnvironmentSetupCheck): boolean {
+  return check?.status === "failed";
+}
+
 export function getSetupStatusBadge(
   t: Translate,
   state: {
@@ -44,12 +48,15 @@ export function getSetupStatusBadge(
     return { label: t("executors:environmentSetupStatusNeedsAttention"), variant: "destructive" };
   }
   if (state.active) {
-    if (isVerifyFailure(state.active, state.latestCheck) || Boolean(state.failedOpenCheck)) {
+    if (
+      isVerifyFailure(state.active, state.latestCheck) ||
+      isFailedOpenCheck(state.failedOpenCheck)
+    ) {
       return { label: t("executors:environmentSetupStatusNeedsAttention"), variant: "destructive" };
     }
     return { label: t("executors:environmentSetupStatusVerified"), variant: "secondary" };
   }
-  if (state.failedOpenCheck || state.open?.status === "failed") {
+  if (isFailedOpenCheck(state.failedOpenCheck) || state.open?.status === "failed") {
     return { label: t("executors:environmentSetupStatusNeedsAttention"), variant: "destructive" };
   }
   if (
@@ -134,7 +141,7 @@ function deriveSectionStage({
   failedOpen?: EnvironmentSetupCheck;
   activeRun?: EnvironmentSetupRun;
 }): SetupStage | null {
-  if (open) return openRunning || failedOpen ? "check" : "review";
+  if (open) return openRunning || failedOpen?.status === "failed" ? "check" : "review";
   if (activeRun?.status === "starting" || activeRun?.status === "active") return "agent";
   return null;
 }

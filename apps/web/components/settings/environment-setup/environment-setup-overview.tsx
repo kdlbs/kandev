@@ -259,7 +259,7 @@ function OverviewStatusBody({
     <>
       <SectionStageRow
         stage={setup.stage}
-        checkFailed={Boolean(setup.failedOpenCheck)}
+        checkFailed={setup.failedOpenCheck?.status === "failed"}
         showStop={Boolean(
           (setup.activeRun?.status === "starting" || setup.activeRun?.status === "active") &&
           setup.open &&

@@ -265,7 +265,11 @@ revision and the user can start another run or edit by hand.
 ### Clean check
 
 One runner in `environmentsetup` owns a check from claim to cleanup. Its context
-belongs to the backend process, not to the approving request.
+retains the approving caller's identity while detaching from the HTTP request's
+cancellation and deadline. The service owns cancellation and joining: shutdown
+closes check admission, cancels active runners and waits for them before the
+store closes. Startup recovery runs before new checks are accepted and returns
+interrupted candidate revisions to review.
 
 1. Create an ephemeral task with origin `environment_check` and the revision's
    repositories.
@@ -316,9 +320,13 @@ at a time in the check environment. Each result is stored when it finishes.
 ### Workflow readiness
 
 `POST /agent-readiness` accepts `workspace_id`, `workflow_id`,
-`agent_profile_id` and `workflow_agent_overrides`. It lists steps, selects fixed
-step agents with `fixedWorkflowAgentOverrideSteps`, applies replacements, adds
-the starting agent, and evaluates each distinct profile:
+`agent_profile_id`, `workflow_agent_overrides`, and the selected
+`executor_profile_id` or `executor_id`. An explicit profile is used directly. If
+only an executor ID is supplied, the evaluator uses that executor's sole profile
+when exactly one exists. The workspace default executor is consulted only when
+neither selection ID is supplied. It lists steps, selects fixed step agents
+with `fixedWorkflowAgentOverrideSteps`, applies replacements, adds the starting
+agent, and evaluates each distinct profile:
 
 | State | Condition | Effect |
 | --- | --- | --- |

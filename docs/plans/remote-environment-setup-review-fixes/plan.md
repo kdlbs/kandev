@@ -4,6 +4,8 @@ status: implemented
 requirements:
   - REQ-EXECUTORS-ENVIRONMENT-SETUP-002
   - REQ-EXECUTORS-ENVIRONMENT-SETUP-003
+  - REQ-EXECUTORS-ENVIRONMENT-SETUP-004
+  - REQ-EXECUTORS-ENVIRONMENT-SETUP-006
   - REQ-EXECUTORS-SPRITE-RUNTIME-001
   - REQ-TASKS-COMPLETION-003
   - REQ-TASKS-SESSION-STOP-SETTLEMENT-001
@@ -201,6 +203,7 @@ surfaces. Applicable criterion: `AC-EXECUTORS-ENVIRONMENT-SETUP-002.8`.
 | `AC-EXECUTORS-ENVIRONMENT-SETUP-002.6`, `.7` | A starting-run proposal authorization test plus a blocked/slow launcher service test and an HTTP handler test with a shorter server write timeout; settings start-dialog and setup-panel tests |
 | `AC-EXECUTORS-ENVIRONMENT-SETUP-002.8`, `.9` | SQLite run persistence, cleanup retry, and channel-coordinated cancellation/launch tests; profile and Saved panel Vitest |
 | `AC-EXECUTORS-ENVIRONMENT-SETUP-002.10`, `AC-EXECUTORS-ENVIRONMENT-SETUP-003.5` | Store writes after timed-out release, terminal cleanup retry and workspace-filtered run visibility tests |
+| `AC-EXECUTORS-ENVIRONMENT-SETUP-004.4`, `AC-EXECUTORS-ENVIRONMENT-SETUP-006.5` | Race tests for owner-scoped check workers and shutdown; readiness tests for selected executor; profile and task proposal retry tests |
 | `AC-TASKS-SESSION-STOP-SETTLEMENT-001.4` | `executor_interaction_test.go` for cancelled and completed target states |
 
 ## E2E tests
@@ -229,7 +232,7 @@ surfaces. Applicable criterion: `AC-EXECUTORS-ENVIRONMENT-SETUP-002.8`.
 - [x] [Task 07: Fall back after an unavailable Sprites token secret](task-07-sprites-token-fallback.md)
 - [x] [Task 08: Preserve setup cleanup recovery across timeouts and terminal runs](task-08-setup-cleanup-recovery.md)
 - [x] [Task 09: Authorize terminal run details by workspace](task-09-run-visibility-authorization.md)
-- [x] [Task 10: Recheck round five changes and web checks](task-10-round-five-integrated-regression.md)
+- [x] [Task 10: Recheck round five changes and follow-up review fixes](task-10-round-five-integrated-regression.md)
 
 ## Verification results
 
@@ -239,6 +242,13 @@ changed Go packages, 68 focused web tests, web type-check/lint/i18n/Prettier,
 clean-check journey. Public docs and specification validation passed. Sprites
 destroy tests use a fake provider; no live Sprites, SSH, Kubernetes or
 PostgreSQL environment was tested.
+
+The follow-up review regressions also passed: the environment-setup package
+passed with the race detector, Go changed-file lint reported zero issues, both
+setup UI suites passed 25 tests, and the web fast type-check, lint and Prettier
+checks passed. This included owner-scoped check workers, shutdown joining,
+selected-executor readiness, and reapproval after a cancelled or interrupted
+candidate check.
 
 ## Risks
 

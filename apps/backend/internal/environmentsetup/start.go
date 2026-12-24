@@ -43,12 +43,23 @@ func (s *Service) Shutdown(ctx context.Context) error {
 		cancels = append(cancels, cancel)
 	}
 	s.runLaunchMu.Unlock()
+	s.checkMu.Lock()
+	s.checkClosed = true
+	checkCancels := make([]context.CancelFunc, 0, len(s.checkCancel))
+	for _, cancel := range s.checkCancel {
+		checkCancels = append(checkCancels, cancel)
+	}
+	s.checkMu.Unlock()
 	for _, cancel := range cancels {
+		cancel()
+	}
+	for _, cancel := range checkCancels {
 		cancel()
 	}
 	done := make(chan struct{})
 	go func() {
 		s.runLaunchWorkers.Wait()
+		s.runningChecks.Wait()
 		close(done)
 	}()
 	select {
