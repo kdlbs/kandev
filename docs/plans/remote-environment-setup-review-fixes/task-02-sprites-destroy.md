@@ -298,6 +298,44 @@ Task 01.
       "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/task04-backend-race.log": "147a9b85f7ea520afcaf58d0bc4b4f9e8b51274d3808c77256fc43661962a722"
     },
     "resolution": "Refreshed against the current package inputs. Preserved prior focused evidence and captures; added current regression checks for any affected setup worker or UI behavior."
+  },
+  {
+    "id": "resource-bound-sprites-destroy",
+    "attempt": 5,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "7438700a3083e6d0e572679d717ed237eb4ce7d25449a2b3dae2bb2e28225243",
+    "observed": "The fake-server lifecycle and task reset cases, SQLite secret-reference tests, model and executor persistence checks, Sprites error classification, sqlguard, and store conformance all passed. Full changed-file Go lint reported 0 issues after the standard five-minute package-loading timeout was extended to 15 minutes. Provider destroy behavior is tested with a fake server.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task02-backend.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/go-changed-lint-5m-timeout.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/go-changed-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task02-backend.log": "ff167b8b6699f243567f7ed294773f9670e96b1f476200ffb6d1e47e3e313a29",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/go-changed-lint-5m-timeout.log": "81ff2de3b9f14a98b26c0230721d14a4c3016dbffaa361f3ef077b13a9aae4b2",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/go-changed-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "resolution": "Revalidated the full Sprites credential and persistence scenario against the rebased tree; the complete changed-Go set finished with no lint issues."
+  },
+  {
+    "id": "resource-bound-sprites-destroy",
+    "attempt": 6,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "6819413c200e166ef8177e09df6e9a2e3a4744657043644ea7e7328b598999ad",
+    "observed": "Fake-provider destroy and task-reset regressions passed, including unavailable/deleted resource-secret fallback, corrected-secret retry, isolated empty-execution token keys, resource-token 404 success, and profile-fallback 404 row retention. Changed-Go lint reported 0 issues.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task02-backend.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/sprites-destroy-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/go-changed-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task02-backend.log": "ff167b8b6699f243567f7ed294773f9670e96b1f476200ffb6d1e47e3e313a29",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/sprites-destroy-race.log": "02fff924315b3976f264a227581abf509095f5fb5430d34c8cb6227b3a6284a6",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/go-changed-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "resolution": "Rebound the fake-server lifecycle and persistence proof to the finalized package inputs; no live provider was used."
   }
 ]
 ```

@@ -470,6 +470,99 @@ Task 03.
       "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/environmentsetup-race.log": "aa599b9ff49afa9abc53f4d880efd707fd0c5f93bce322b7f6c3ac370906bb17"
     },
     "resolution": "Revalidated the passing implementation evidence against the final package inputs; focused or integrated checks were rerun for changed UI behavior."
+  },
+  {
+    "id": "saved-run-cleanup-retry",
+    "attempt": 6,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "ca2ace2cbbda73b245a0e462ed8ff691265fc0045af8c682eb25c59f693c1d5f",
+    "observed": "Saved-run cleanup and cancellation race tests passed under the race detector. The profile and Saved panel tests passed; desktop and phone browser journeys passed, including the saved cleanup error and its single retry action.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log": "d7f7baf6e0b779f1b52ebbf03ba3b9a184c07009e51fffc417f3cf3ff786c104",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log": "0fefe9292bf3508e0528973295b2483dad08dfe7be487b5bebf7edab76fdf136",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log": "f58405075174dc4251aa4aa5e89788d42179e11e530e48324e59204b2412a846",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log": "c704e73f55c2d63f1b87a2da1fa2fa1417e04a99047929b01f44f852c3658c5c",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png": "dd2f60e017b4a21a61e12d2f36072a970c4f99629d6eee2408011e263fdd5bcc",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry-phone.png": "b5cbee3c0a9bd395224877ecb5624d11e2f2829139279b83150b3ab8cd2c739b"
+    },
+    "resolution": "Rechecked the saved-run cleanup and retry flow on the rebased tree; inspected fresh desktop and phone captures.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One concise cleanup status and one retry action appear in the existing profile card.",
+        "visual_verdict": "pass",
+        "visual": "The cleanup message and Retry removal control are readable and clearly grouped."
+      },
+      "phone": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The short cleanup status and one retry action remain in the existing phone card.",
+        "visual_verdict": "pass",
+        "visual": "The status stays on one line and the retry control fits below it."
+      }
+    }
+  },
+  {
+    "id": "saved-run-cleanup-retry",
+    "attempt": 7,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "2dc8bb567c56f95a7be7e9aca999d97d72d4c57461f8f855dd69a5185943896b",
+    "observed": "Race tests passed for persisted cleanup failures and retry; setup profile and Saved panel tests passed. Desktop and phone setup journeys passed with the saved cleanup error and one retry action.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log": "d7f7baf6e0b779f1b52ebbf03ba3b9a184c07009e51fffc417f3cf3ff786c104",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log": "0fefe9292bf3508e0528973295b2483dad08dfe7be487b5bebf7edab76fdf136",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log": "f58405075174dc4251aa4aa5e89788d42179e11e530e48324e59204b2412a846",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log": "c704e73f55c2d63f1b87a2da1fa2fa1417e04a99047929b01f44f852c3658c5c",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png": "dd2f60e017b4a21a61e12d2f36072a970c4f99629d6eee2408011e263fdd5bcc",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry-phone.png": "b5cbee3c0a9bd395224877ecb5624d11e2f2829139279b83150b3ab8cd2c739b"
+    },
+    "resolution": "Rebound the saved-run cleanup evidence to the finalized package inputs and inspected fresh desktop and phone retry captures.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One concise cleanup status and one retry action appear in the setup card.",
+        "visual_verdict": "pass",
+        "visual": "The cleanup message and retry control are readable and grouped."
+      },
+      "phone": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The short cleanup status and single retry action fit the phone card.",
+        "visual_verdict": "pass",
+        "visual": "The message stays on one line and the retry control fits."
+      }
+    }
+  },
+  {
+    "id": "cancel-run-launch-race",
+    "attempt": 6,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "2dc8bb567c56f95a7be7e9aca999d97d72d4c57461f8f855dd69a5185943896b",
+    "observed": "The channel-coordinated launch/cancellation race passed under the race detector: cancellation persists before launch cancellation, Stop succeeds, and the late launch failure does not return a second task-deletion error.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log": "d7f7baf6e0b779f1b52ebbf03ba3b9a184c07009e51fffc417f3cf3ff786c104"
+    },
+    "resolution": "Rebound the cancellation-first race proof to the finalized package inputs."
   }
 ]
 ```

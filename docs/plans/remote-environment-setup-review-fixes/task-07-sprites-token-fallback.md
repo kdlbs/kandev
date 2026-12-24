@@ -165,6 +165,25 @@ Focused fake-provider and task-reset regressions passed. Live Sprites behavior w
       "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/resource-provenance-race.log": "9cae3f45801522da3b30c8b7478719be170ed3a2d7e17b8454b9b8f400bab48d"
     },
     "resolution": "Refreshed against the current package inputs. Preserved prior focused evidence and captures; added current regression checks for any affected setup worker or UI behavior."
+  },
+  {
+    "id": "sprites-missing-secret-fallback",
+    "attempt": 5,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "06ed961b299c55e836ab937e4505b2c0a113132c64133a6b9369b69f86e3fd8c",
+    "observed": "Lifecycle and task-service race tests passed for a deleted recorded secret, same-execution cache precedence, profile fallback, a resource-token 404, and a fallback 404 that preserves the environment row. Provider requests used a fake HTTP server.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task07-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task02-backend.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/sprites-destroy-race.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task07-backend-race.log": "e651d5e7a9fe255712ae99700cf07889002059e843d7db8954831cd065189383",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task02-backend.log": "ff167b8b6699f243567f7ed294773f9670e96b1f476200ffb6d1e47e3e313a29",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/sprites-destroy-race.log": "02fff924315b3976f264a227581abf509095f5fb5430d34c8cb6227b3a6284a6"
+    },
+    "resolution": "Rebound the resource-token and fallback-error cases to the finalized package inputs; live Sprites behavior remains untested."
   }
 ]
 ```
