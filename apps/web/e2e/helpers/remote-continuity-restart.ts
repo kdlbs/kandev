@@ -139,8 +139,9 @@ async function reloadWithCurrentSummaries(
 }
 
 async function expectQuietProgress(ctx: RestartJourneyContext, message: string) {
-  const cloud = ctx.page.getByTestId("executor-settings-button").filter({ visible: true }).first();
-  await expect(cloud).toHaveAttribute("aria-label", new RegExp(message));
+  const cloud = ctx.page.getByTestId("executor-settings-button").filter({ visible: true });
+  await expect(cloud).toHaveCount(1);
+  await expect(ctx.page.getByTestId("executor-recovery-progress")).toHaveText(message);
   await expect(cloud.getByTestId("executor-settings-button-spinner")).toBeVisible();
   await expect(activeSummary(ctx)).toHaveCount(0);
   await expect(ctx.session.activeChat().getByTestId("session-recovery-card")).toHaveCount(0);
@@ -149,6 +150,22 @@ async function expectQuietProgress(ctx: RestartJourneyContext, message: string) 
 async function verifyCheckingDraftAndWake(ctx: RestartJourneyContext): Promise<void> {
   const { fixture, mobile } = ctx;
   await expectQuietProgress(ctx, "Checking saved messages");
+  if (!mobile) {
+    const cloud = ctx.page
+      .getByTestId("executor-settings-button")
+      .filter({ visible: true })
+      .first();
+    await ctx.page.mouse.move(0, 0);
+    await cloud.focus();
+    await ctx.page.keyboard.press("Enter");
+    await expect(ctx.page.getByTestId("remote-continuity-detail-stage")).toContainText(
+      "Checking saved messages",
+    );
+    await expect(ctx.page.getByTestId("executor-settings-popover")).toBeFocused();
+    await ctx.page.keyboard.press("Escape");
+    await expect(ctx.page.getByTestId("executor-settings-popover")).toBeHidden();
+    await expect(cloud).toBeFocused();
+  }
   await expect(activeSubmit(ctx)).toBeDisabled();
   await expect(activeEditor(ctx)).toHaveAttribute("contenteditable", "true");
   await expect(ctx.session.activeChat().getByText(fixture.quotaHistoryText)).toBeVisible();

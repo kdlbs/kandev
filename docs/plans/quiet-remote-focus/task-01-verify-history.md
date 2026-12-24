@@ -48,7 +48,8 @@ Provider calls, presentation, SQL writes to repair history and changing admissio
     "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_progress.go",
     "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_progress_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_settled_reattach_test.go",
-    "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_ordered_history_test.go"
+    "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_ordered_history_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/durable_adoption.go"
   ],
   "scenarios": [
     {
@@ -143,6 +144,74 @@ Sequential.
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/quiet-focus-b56d/1.log": "eacaaa26ae7a9add50118dbf12b5e63c5ce7a78135dfd86a83fd31bbad55eaf3"
+    }
+  },
+  {
+    "id": "ordered-history",
+    "attempt": 2,
+    "revision": "beebc35d64f279c31d1a62708b1f2b96ab03db58",
+    "digest": "62f92f651b72529b7ee04abc2c5a075abe98cf003f7db75888f19b924b677c01",
+    "observed": "After review, the live filter accepts the ordered pair while the general filter retains it. The focused real-SQLite recovery cases and changed-file Go lint passed.",
+    "resolution": "Kept the two-record exception on live attachment and retained the original filtering rules for stopped settlement.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quiet-focus-b56d/fixup/6169-go.log",
+      "/root/.cache/kdev-control/runs/quiet-focus-b56d/fixup/6169-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quiet-focus-b56d/fixup/6169-go.log": "e3cae210e0726ca800401645d285df4050f531a34ae0794782f956a426b6a63b",
+      "/root/.cache/kdev-control/runs/quiet-focus-b56d/fixup/6169-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "unsafe-history",
+    "attempt": 2,
+    "revision": "beebc35d64f279c31d1a62708b1f2b96ab03db58",
+    "digest": "62f92f651b72529b7ee04abc2c5a075abe98cf003f7db75888f19b924b677c01",
+    "observed": "After review, the live filter accepts the ordered pair while the general filter retains it. The focused real-SQLite recovery cases and changed-file Go lint passed.",
+    "resolution": "Kept the two-record exception on live attachment and retained the original filtering rules for stopped settlement.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quiet-focus-b56d/fixup/6169-go.log",
+      "/root/.cache/kdev-control/runs/quiet-focus-b56d/fixup/6169-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quiet-focus-b56d/fixup/6169-go.log": "e3cae210e0726ca800401645d285df4050f531a34ae0794782f956a426b6a63b",
+      "/root/.cache/kdev-control/runs/quiet-focus-b56d/fixup/6169-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "ordered-history",
+    "attempt": 3,
+    "revision": "beebc35d64f279c31d1a62708b1f2b96ab03db58",
+    "digest": "a47702efbf44086f40aa826b18d0e5317bc7c2b75e2b499e75152784209b1a90",
+    "observed": "The live-owner filter accepts the verified ordered pair and reattaches the existing owner without dispatching a prompt. The general recovery filter retains the older interrupted row.",
+    "resolution": "Verified the review correction in the working tree. Prior results describe the original implementation.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quiet-focus-b56d/fixup/6169-go.log",
+      "/root/.cache/kdev-control/runs/quiet-focus-b56d/fixup/6169-lint.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quiet-focus-b56d/fixup/6169-go.log": "e3cae210e0726ca800401645d285df4050f531a34ae0794782f956a426b6a63b",
+      "/root/.cache/kdev-control/runs/quiet-focus-b56d/fixup/6169-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
+  },
+  {
+    "id": "unsafe-history",
+    "attempt": 3,
+    "revision": "beebc35d64f279c31d1a62708b1f2b96ab03db58",
+    "digest": "a47702efbf44086f40aa826b18d0e5317bc7c2b75e2b499e75152784209b1a90",
+    "observed": "The stopped recovery tests and invalid history cases passed. Conflicts stay guarded. Scoped Go lint found no issues.",
+    "resolution": "Verified the review correction in the working tree. Prior results describe the original implementation.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quiet-focus-b56d/fixup/6169-go.log",
+      "/root/.cache/kdev-control/runs/quiet-focus-b56d/fixup/6169-lint.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quiet-focus-b56d/fixup/6169-go.log": "e3cae210e0726ca800401645d285df4050f531a34ae0794782f956a426b6a63b",
+      "/root/.cache/kdev-control/runs/quiet-focus-b56d/fixup/6169-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
   }
 ]

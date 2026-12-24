@@ -24,7 +24,7 @@ import {
 import { cn } from "@/lib/utils";
 import { isRemoteExecutionRuntime } from "@/lib/remote-runtime";
 import { summarizeRecoveryView as summarizeRemoteRecoveryView } from "./remote-continuity-view";
-import { useTaskCloudAvailability } from "@/components/task/task-cloud-availability";
+import { useTaskCloudForSession } from "@/components/task/task-cloud-availability";
 
 function isRemoteSession(session: TaskSession): boolean {
   return isRemoteExecutionRuntime(session.execution_runtime);
@@ -400,7 +400,7 @@ function RemoteContinuitySummaryContent({
   summary: RecoverySummary | null;
 }) {
   const { t } = useTranslation();
-  const taskCloudAvailable = useTaskCloudAvailability();
+  const taskCloudAvailable = useTaskCloudForSession(session.id);
   const recoveryStateKey = recoveryStateKeyForSummary(summary);
   const recoveryActions = useSessionRecoveryActions({
     taskId: session.task_id,
@@ -422,11 +422,7 @@ function RemoteContinuitySummaryContent({
     !recoveryActions.recoveryError &&
     (view.phase === "progress" || view.phase === "slow")
   ) {
-    return (
-      <span role="status" className="sr-only">
-        {view.adviceKey && t(view.adviceKey)}
-      </span>
-    );
+    return null;
   }
   const onRecovery = (action: "resume" | "fresh_start" | "retry_connection") =>
     dispatchCurrentRecoveryAction(recoveryActions, action, view);

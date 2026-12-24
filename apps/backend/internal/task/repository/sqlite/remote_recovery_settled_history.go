@@ -214,6 +214,14 @@ func (r *Repository) FilterResolvedHistoricalAgentDeliverySubmissions(
 	sessionID string,
 	submissions []*models.AgentDeliverySubmission,
 ) ([]*models.AgentDeliverySubmission, error) {
+	return r.filterResolvedHistoricalAgentDeliverySubmissions(ctx, sessionID, submissions, false)
+}
+
+func (r *Repository) FilterResolvedLiveHistoricalAgentDeliverySubmissions(ctx context.Context, sessionID string, submissions []*models.AgentDeliverySubmission) ([]*models.AgentDeliverySubmission, error) {
+	return r.filterResolvedHistoricalAgentDeliverySubmissions(ctx, sessionID, submissions, true)
+}
+
+func (r *Repository) filterResolvedHistoricalAgentDeliverySubmissions(ctx context.Context, sessionID string, submissions []*models.AgentDeliverySubmission, allowPair bool) ([]*models.AgentDeliverySubmission, error) {
 	if sessionID == "" || len(submissions) == 0 {
 		return submissions, nil
 	}
@@ -243,7 +251,7 @@ func (r *Repository) FilterResolvedHistoricalAgentDeliverySubmissions(
 				ID: submission.ID, State: submission.State,
 				HarnessGeneration: submission.HarnessGeneration, CreatedAt: submission.CreatedAt,
 			},
-			pinnedCreatedAt,
+			pinnedCreatedAt, allowPair,
 		)
 		if err != nil {
 			return nil, err
@@ -305,7 +313,7 @@ func (r *Repository) settledRemoteHistoricalNoOtherWorkTx(
 				return false, nil
 			}
 			resolved, err := r.settledHistoricalInterruptedSubmissionResolvedTx(
-				ctx, tx, request, submission, pinnedCreatedAt,
+				ctx, tx, request, submission, pinnedCreatedAt, true,
 			)
 			if err != nil || !resolved {
 				return false, err
@@ -337,13 +345,15 @@ func verifiedReconnectThenResume(first, last settledHistoricalBlockRow, streamID
 		return false
 	}
 	for _, block := range []settledHistoricalBlockRow{first, last} {
-		if block.State != models.RecoveryBlockResolved || block.StreamID != streamID ||
-			block.ConsumerReference != "agent_delivery" || !block.ResolvedAt.Valid ||
-			block.CreatedAt.IsZero() || block.ResolvedAt.Time.Before(block.CreatedAt) {
+		if !blockResolvedForStream(block, streamID) {
 			return false
 		}
 	}
 	return !first.CreatedAt.Before(submitted) && first.ResolvedAt.Time.Before(last.CreatedAt) && last.ResolvedAt.Time.Before(pinned)
+}
+
+func blockResolvedForStream(block settledHistoricalBlockRow, streamID string) bool {
+	return block.State == models.RecoveryBlockResolved && block.StreamID == streamID && block.ConsumerReference == "agent_delivery" && block.ResolvedAt.Valid && !block.CreatedAt.IsZero() && !block.ResolvedAt.Time.Before(block.CreatedAt)
 }
 
 func (r *Repository) settledHistoricalInterruptedSubmissionResolvedTx(
@@ -352,6 +362,7 @@ func (r *Repository) settledHistoricalInterruptedSubmissionResolvedTx(
 	request models.RemoteSettledOwnerRequest,
 	submission settledHistoricalSubmissionRow,
 	pinnedCreatedAt time.Time,
+	allowPair bool,
 ) (bool, error) {
 	var blocks []settledHistoricalBlockRow
 	if err := tx.SelectContext(ctx, &blocks, r.db.Rebind(`
@@ -365,7 +376,7 @@ func (r *Repository) settledHistoricalInterruptedSubmissionResolvedTx(
 	); err != nil {
 		return false, err
 	}
-	if len(blocks) == 2 {
+	if allowPair && len(blocks) == 2 {
 		return verifiedReconnectThenResume(blocks[0], blocks[1], request.StreamID, submission.CreatedAt, pinnedCreatedAt), nil
 	}
 	if len(blocks) != 1 {

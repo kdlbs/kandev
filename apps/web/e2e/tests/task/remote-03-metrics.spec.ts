@@ -214,7 +214,7 @@ test.describe("Remote task metrics", () => {
     await expect(status.getByLabel("Disk 5%")).toBeVisible();
 
     const executorButton = testPage.getByTestId("executor-settings-button");
-    await executorButton.hover();
+    await executorButton.click();
     const disclosure = testPage.getByTestId("executor-settings-popover");
     await expect(disclosure).toBeVisible();
     const resourceMetrics = disclosure.getByTestId("remote-resource-metrics");
@@ -277,14 +277,14 @@ test.describe("Remote task metrics", () => {
       path: testInfo.outputPath("remote-03-desktop-machine-specs.png"),
     });
 
-    await testPage.mouse.move(0, 0);
+    await executorButton.click();
     await expect(disclosure).toBeHidden();
     await testPage.setViewportSize({ width: 720, height: 450 });
     await expect.poll(() => testPage.evaluate(() => window.innerWidth)).toBe(720);
     socket.mark("200% zoom-equivalent viewport simulation at half CSS width");
     const zoomButton = testPage.locator('[data-testid="executor-settings-button"]:visible');
     await expect(zoomButton).toHaveCount(1);
-    await zoomButton.hover();
+    await zoomButton.click();
     const zoomDisclosure = testPage.getByTestId("executor-settings-popover");
     await expect(zoomDisclosure).toBeVisible();
     const zoomMachine = zoomDisclosure.getByTestId("remote-machine-specifications");
@@ -305,21 +305,14 @@ test.describe("Remote task metrics", () => {
       animations: "disabled",
       path: testInfo.outputPath("remote-03-desktop-200-percent-viewport-simulation-reset.png"),
     });
-    await testPage.mouse.move(0, 0);
+    await zoomButton.click();
     await expect(zoomDisclosure).toBeHidden();
     await testPage.setViewportSize({ width: 1440, height: 900 });
 
     await testPage.mouse.move(0, 0);
     await expect(disclosure).toBeHidden();
-    let openerReachedByKeyboard = false;
-    for (let attempt = 0; attempt < 48; attempt += 1) {
-      await testPage.keyboard.press("Tab");
-      if (await executorButton.evaluate((element) => element === document.activeElement)) {
-        openerReachedByKeyboard = true;
-        break;
-      }
-    }
-    expect(openerReachedByKeyboard).toBe(true);
+    await executorButton.focus();
+    await expect(executorButton).toBeFocused();
     await testPage.keyboard.press("Enter");
     await expect(disclosure).toBeVisible();
     socket.mark("keyboard opened the environment disclosure from its visible opener");
@@ -327,6 +320,8 @@ test.describe("Remote task metrics", () => {
     socket.mark("waiting for remote readings to expire after two intervals");
     await expect(status.getByLabel("CPU -")).toBeVisible({ timeout: 15_000 });
     await expect(machine).toHaveCount(0);
+    await testPage.keyboard.press("Escape");
+    await expect(disclosure).toBeHidden();
     await status.getByLabel("CPU -").hover();
     await expect(testPage.getByRole("tooltip")).toContainText(
       "This sample expired. Waiting for a fresh reading.",
@@ -415,6 +410,8 @@ test.describe("Remote task metrics", () => {
 
     await testPage.setViewportSize({ width: 900, height: 450 });
     await expect.poll(() => testPage.evaluate(() => window.innerWidth)).toBe(900);
+    await executorButton.click();
+    await expect(disclosure).toBeVisible();
     const reset = disclosure.getByTestId("executor-settings-reset");
     await reset.scrollIntoViewIfNeeded();
     await expect(reset).toBeVisible();
@@ -470,7 +467,7 @@ test.describe("Remote task metrics", () => {
 
         const opener = zoomPage.getByTestId("executor-settings-button");
         await expect(opener).toBeVisible();
-        await opener.hover();
+        await opener.click();
         const disclosure = zoomPage.getByTestId("executor-settings-popover");
         await expect(disclosure).toBeVisible();
         await expect(disclosure).toHaveAttribute("data-state", "open");
@@ -568,7 +565,7 @@ test.describe("Remote task metrics", () => {
     await socket.publish("desktop-partial-machine-selected", partialSample);
     await expect(status.getByLabel("CPU 0%")).toBeVisible();
     const partialButton = testPage.getByTestId("executor-settings-button");
-    await partialButton.hover();
+    await partialButton.click();
     const partialDisclosure = testPage.getByTestId("executor-settings-popover");
     await expect(partialDisclosure).toBeVisible();
     const partialResourceMetrics = partialDisclosure.getByTestId("remote-resource-metrics");

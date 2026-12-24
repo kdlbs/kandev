@@ -280,10 +280,10 @@ async function expectSandboxTaskState(
   await page.goto(`/t/${taskID}?sessionId=${sessionID}`);
   const session = new SessionPage(page);
   await session.waitForLoad(30_000);
-  await page.getByTestId("executor-settings-button").hover();
+  await page.getByTestId("executor-settings-button").click();
   const summary = page.getByTestId("kubernetes-environment-summary");
   await expect(summary.locator('[data-slot="badge"]')).toHaveText(state);
-  await page.mouse.move(0, 0);
+  await page.getByTestId("executor-settings-button").click();
   await expect(summary).toBeHidden();
   return session;
 }

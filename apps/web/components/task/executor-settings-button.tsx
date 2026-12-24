@@ -6,7 +6,7 @@ import { deriveRecoveryProgressFlow } from "@/lib/session-recovery-flow";
 import { summaryForSession } from "@/lib/session-recovery-summary";
 import { useContext, forwardRef, useCallback, useState } from "react";
 import { IconBox, IconLoader2 } from "@tabler/icons-react";
-import { HoverCard, HoverCardContent, HoverCardTrigger } from "@kandev/ui/hover-card";
+import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { Button } from "@kandev/ui/button";
 import {
   Drawer,
@@ -116,7 +116,12 @@ function FocusProgress({ progress }: { progress: ReturnType<typeof useFocusProgr
     <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground">
       {progress.message}
       {progress.retry && (
-        <Button variant="outline" size="sm" onClick={() => void progress.retry?.()}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="pointer-coarse:min-h-11"
+          onClick={() => void progress.retry?.()}
+        >
           {t("task:retry")}
         </Button>
       )}
@@ -168,9 +173,7 @@ export function ExecutorSettingsButton({
   if (!taskId) return null;
 
   const executorType = env?.executor_type || remoteExecutorType || null;
-  const ariaLabel = [computeAriaLabel(isPreparing, status), progress.message]
-    .filter(Boolean)
-    .join(", ");
+  const ariaLabel = computeAriaLabel(isPreparing, status);
   const content = (
     <>
       <PrepareStatusSection summary={prepare} />
@@ -200,27 +203,32 @@ export function ExecutorSettingsButton({
   );
 
   return (
-    <ExecutorDisclosureSurface
-      touch={usesTouchDrawer}
-      open={open}
-      onOpenChange={setOpen}
-      content={content}
-      trigger={{
-        ariaLabel,
-        disabled,
-        executorType,
-        loading,
-        preparing: isPreparing || !!progress.message,
-        status,
-      }}
-      resetDialog={{
-        open: resetDialogOpen,
-        onOpenChange: setResetDialogOpen,
-        hasWorktreePath,
-        isResetting,
-        onConfirm: handleReset,
-      }}
-    />
+    <>
+      <span role="status" data-testid="executor-recovery-progress" className="sr-only">
+        {progress.message}
+      </span>
+      <ExecutorDisclosureSurface
+        touch={usesTouchDrawer}
+        open={open}
+        onOpenChange={setOpen}
+        content={content}
+        trigger={{
+          ariaLabel,
+          disabled,
+          executorType,
+          loading,
+          preparing: isPreparing || !!progress.message,
+          status,
+        }}
+        resetDialog={{
+          open: resetDialogOpen,
+          onOpenChange: setResetDialogOpen,
+          hasWorktreePath,
+          isResetting,
+          onConfirm: handleReset,
+        }}
+      />
+    </>
   );
 }
 
@@ -277,18 +285,24 @@ function ExecutorDisclosureSurface({
   }
   return (
     <>
-      <HoverCard open={open} onOpenChange={onOpenChange} openDelay={150} closeDelay={250}>
-        <HoverCardTrigger asChild>
+      <Popover open={open} onOpenChange={onOpenChange}>
+        <PopoverTrigger asChild>
           <ExecutorTrigger {...trigger} expanded={open} />
-        </HoverCardTrigger>
-        <HoverCardContent
+        </PopoverTrigger>
+        <PopoverContent
+          aria-label={t("task:executorSettings")}
+          onOpenAutoFocus={(event) => {
+            if (!(event.target instanceof HTMLElement)) return;
+            event.preventDefault();
+            event.target.focus();
+          }}
           align="start"
           className="max-h-[70vh] w-[348px] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-xl border-border/80 p-0 text-sm shadow-xl"
           data-testid="executor-settings-popover"
         >
           {content}
-        </HoverCardContent>
-      </HoverCard>
+        </PopoverContent>
+      </Popover>
       <TaskResetEnvConfirmDialog {...resetDialog} />
     </>
   );

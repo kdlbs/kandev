@@ -1139,7 +1139,7 @@ it("keeps routine checks in the available cloud and shows one actionable recover
   vi.useFakeTimers();
   vi.setSystemTime(START);
   const renderSession = (summary: RecoverySummary) => (
-    <TaskCloudAvailabilityProvider available>
+    <TaskCloudAvailabilityProvider available sessionId={SESSION_ID}>
       <RemoteContinuitySummary session={activeSession(summary)} />
     </TaskCloudAvailabilityProvider>
   );
@@ -1150,4 +1150,14 @@ it("keeps routine checks in the available cloud and shows one actionable recover
     "task:recoveryReviewPrompt",
   );
   expect(screen.getByTestId(CHECK_AGAIN_TEST_ID)).toBeTruthy();
+});
+
+it("keeps recovery details for a different visible session", () => {
+  const summary = activeSummary();
+  render(
+    <TaskCloudAvailabilityProvider available sessionId="other">
+      <RemoteContinuitySummary session={activeSession(summary)} />
+    </TaskCloudAvailabilityProvider>,
+  );
+  expect(screen.getByTestId(REMOTE_CONTINUITY_SUMMARY_TEST_ID)).toBeTruthy();
 });

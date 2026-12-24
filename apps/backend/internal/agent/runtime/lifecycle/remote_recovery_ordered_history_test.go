@@ -47,8 +47,11 @@ func checkOrderedHistory(t *testing.T) {
 			require.NoError(t, err)
 			other, err := f.repo.GetAgentDeliverySubmission(ctx, "other")
 			require.NoError(t, err)
-			remaining, err := f.repo.FilterResolvedHistoricalAgentDeliverySubmissions(ctx, f.sessionID, []*models.AgentDeliverySubmission{old, other})
+			remaining, err := f.repo.FilterResolvedLiveHistoricalAgentDeliverySubmissions(ctx, f.sessionID, []*models.AgentDeliverySubmission{old, other})
 			require.NoError(t, err)
+			ordinary, err := f.repo.FilterResolvedHistoricalAgentDeliverySubmissions(ctx, f.sessionID, []*models.AgentDeliverySubmission{old, other})
+			require.NoError(t, err)
+			require.Equal(t, []*models.AgentDeliverySubmission{old}, ordinary)
 			if variant == "valid" {
 				require.Empty(t, remaining)
 			} else {

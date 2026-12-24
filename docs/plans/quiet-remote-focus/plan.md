@@ -80,7 +80,7 @@ AC-PLATFORM-REMOTE-CONTINUITY-006.4 and AC-PLATFORM-REMOTE-CONTINUITY-005.11 use
 
 ## E2E tests
 
-Run sprite-focus.spec.ts on chromium and mobile-sprite-focus.spec.ts on mobile-chrome for UI-01 through UI-03. Record screenshots and request counts. The simulated provider does not prove a live Sprites wake. Use the Go fixture for the actual SQL decision.
+Run sprite-focus.spec.ts and mobile-sprite-focus.spec.ts for UI-01 and UI-02. Run restore-reconnect.spec.ts and mobile-restore-reconnect.spec.ts for UI-03. Record screenshots and request counts. The simulated provider does not prove a live Sprites wake. Use the Go fixture for the actual SQL decision.
 
 ## Work orders
 
@@ -88,6 +88,16 @@ Run sprite-focus.spec.ts on chromium and mobile-sprite-focus.spec.ts on mobile-c
 - [x] [Task 02: Keep routine recovery out of the conversation](task-02-quiet-focus.md)
 
 ## Verification results
+
+The fixup verified the desktop status popover, kept the two-record history exception on live attachment and synchronized the external-management tests with archive cleanup.
+
+- Focused lifecycle tests for settled reattachment and stopped recovery passed with `go test -trimpath -tags fts5 -count=1 -run '^(TestRemoteSettledReattach|TestRemoteRecoverySettlesStoppedRetainedAgent)$' ./internal/agent/runtime/lifecycle` from `apps/backend`. The changed-file Go lint reported zero issues.
+- The five focused Vitest files passed with 75 tests. The web type check and changed-file lint passed.
+- The managed Chromium restart and Sprite focus cases passed. The metrics, Kubernetes status and detached continuity checks passed on focused reruns. The five mobile recovery cases passed.
+- The mobile external-management case and both desktop auth cases passed with Playwright retries disabled after the fixture began waiting for archive cleanup to succeed.
+- `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`, `node scripts/validate-public-docs.mjs`, and `git diff --check` passed.
+
+Original implementation evidence follows.
 
 The focused Go regressions passed after reproducing both failures. The ordered pair passed two attachment attempts without dispatch or a cursor change. Conflicting histories remained guarded.
 
