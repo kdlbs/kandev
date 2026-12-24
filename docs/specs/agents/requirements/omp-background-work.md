@@ -72,8 +72,9 @@ system owns OMP job identity and state. The
 
 ## Known limits
 
-- The launch card of a task call does not show a successful inline result. This
-  is existing behavior and does not depend on background work.
+- A subagent card does not show a successful inline result. A task call that OMP
+  titles with its intent gets a generic card, whose raw output can include the
+  result. This is existing behavior and does not depend on background work.
 
 ## Out of scope
 

@@ -234,6 +234,11 @@ A third review found one more marker for shortened output, the optional Spotligh
 cut. All marker fields of OMP 19.8.11 for bash and eval were then compared with
 the tracker. The design lists the two cases that have no field.
 
+A fourth review found a gap at the end of a prompt. The grace timer of the
+previous prompt could still expire between the end of the prompt and its new
+grace period. A new prompt now stops the timer. The test failed on the earlier
+code.
+
 ```json
 [
   {

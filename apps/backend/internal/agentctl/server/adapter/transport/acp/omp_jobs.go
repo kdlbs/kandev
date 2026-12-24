@@ -160,8 +160,13 @@ func ompMayStartJob(tool string) bool {
 
 func (a *Adapter) observeOMPUpdate(sessionID string, update *acp.SessionToolCallUpdate) (*AgentEvent, bool) {
 	report, reported := readOMPJobReport(update.RawOutput)
-	promptOpen := a.currentPromptTurn() != nil
 	callID := string(update.ToolCallId)
+	running := false
+	defer func() {
+		if running {
+			a.armOMPGrace()
+		}
+	}()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.closed || sessionID != a.sessionID {
@@ -176,9 +181,7 @@ func (a *Adapter) observeOMPUpdate(sessionID string, update *acp.SessionToolCall
 		return nil, jobOnly
 	}
 	observation := call.observe(callID, sessionID, report, time.Now().UTC())
-	if call.job != nil && call.job.State == streams.RunStateRunning && !promptOpen {
-		a.armOMPGraceLocked()
-	}
+	running = call.job != nil && call.job.State == streams.RunStateRunning
 	if observation == nil {
 		return nil, jobOnly
 	}
@@ -369,8 +372,14 @@ func (c *ompCall) event(sessionID string, job *streams.WorkloadRunObservation) *
 	}
 }
 
-// armOMPGrace starts the grace period when a prompt ends with jobs running.
+// armOMPGrace starts a new grace period if jobs are running and no prompt is
+// open. It holds promptTurnMu, so a prompt that opens later always disarms it.
 func (a *Adapter) armOMPGrace() {
+	a.promptTurnMu.Lock()
+	defer a.promptTurnMu.Unlock()
+	if a.promptTurn != nil {
+		return
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.closed {
@@ -378,16 +387,20 @@ func (a *Adapter) armOMPGrace() {
 	}
 	for _, call := range a.ompCalls {
 		if call.job != nil && call.job.State == streams.RunStateRunning {
-			a.armOMPGraceLocked()
+			a.stopOMPGraceLocked()
+			a.ompGraceDeadline = time.Now().Add(ompJobGrace)
+			a.ompGraceTimer = time.AfterFunc(ompJobGrace, a.expireOMPGrace)
 			return
 		}
 	}
 }
 
-func (a *Adapter) armOMPGraceLocked() {
+// disarmOMPGrace ends the grace period when a prompt opens. That prompt's end
+// starts a new one.
+func (a *Adapter) disarmOMPGrace() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
 	a.stopOMPGraceLocked()
-	a.ompGraceDeadline = time.Now().Add(ompJobGrace)
-	a.ompGraceTimer = time.AfterFunc(ompJobGrace, a.expireOMPGrace)
 }
 
 func (a *Adapter) stopOMPGraceLocked() {
@@ -398,14 +411,11 @@ func (a *Adapter) stopOMPGraceLocked() {
 }
 
 // expireOMPGrace marks running jobs unknown. It runs behind updates already
-// received, and an open prompt cancels it because that prompt's end rearms it.
+// received, so the grace period can have been disarmed or restarted since.
 func (a *Adapter) expireOMPGrace() {
 	a.syncNotifQueueThen(func() {
-		if a.currentPromptTurn() != nil {
-			return
-		}
 		a.mu.Lock()
-		if a.closed || time.Now().Before(a.ompGraceDeadline) {
+		if a.closed || a.ompGraceTimer == nil || time.Now().Before(a.ompGraceDeadline) {
 			a.mu.Unlock()
 			return
 		}

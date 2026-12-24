@@ -85,7 +85,7 @@ updates as tool events, once each:
 The conversion needs the card's content to store an error, and closing the card
 discards it. The tracker keeps that content until the call returns and restores
 it for a failure. On a subagent card, the error text becomes `ResultText`. A
-successful inline result stays in the event's `ToolCallContents`, which the card
+successful inline result stays in the event's `ToolCallContents`, which that card
 does not show.
 
 On a reused call ID, a job report can belong to the earlier launch. Job names do
@@ -130,9 +130,10 @@ Events from a previous execution or resume attempt are still rejected.
 | Backend restarts, agent process gone | Ended by the shared startup settlement |
 | Session deleted | Row deleted with the session |
 
-One timer covers the grace period. The end of each prompt starts it, and running
-evidence with no open prompt restarts it. Expiry runs behind queued updates and
-does nothing while a prompt is open.
+One timer covers the grace period and runs only while no prompt is open. The end
+of a prompt starts it, running evidence restarts it, and a new prompt stops it.
+Expiry runs behind queued updates and does nothing if the timer was stopped or
+restarted in the meantime.
 
 Retirement events carry the replacement session ID, because the context-reset
 fence accepts only that session. The fence now accepts unknown shell workloads
@@ -167,9 +168,11 @@ Eval exit codes belong to cells, and a task has no single code.
   one. When a provider repeats a call ID in a later prompt, updates reach the
   earlier stored card and the new one stays open. This affects every tool and
   agent, with or without the tracker.
-- A task card does not show a successful inline result, in either finishing
+- A subagent card does not show a successful inline result, in either finishing
   order. The card shows only `ResultText`, and the conversion does not copy the
-  result there. This also happens without the tracker.
+  result there. OMP can also title a task call with its intent. The conversion
+  then makes a generic card, whose raw output can include the result. Both also
+  happen without the tracker.
 - An update lost to a crash or disconnect is not recovered. The workload
   can stay unknown or show Ended. A reset that fails can drop a job report that
   arrives while it runs. The row then keeps its last state until the process ends.

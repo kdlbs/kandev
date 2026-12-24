@@ -109,6 +109,7 @@ func (a *Adapter) sendPrompt(
 	if err := a.acquirePromptTurn(ctx, turn, humanPrompt); err != nil {
 		return err
 	}
+	a.disarmOMPGrace()
 	defer a.armOMPGrace()
 	defer a.finishPromptTurn(turn)
 	if b, ok := a.OpenCodePluginScheduledBinding(); ok && humanPrompt {
