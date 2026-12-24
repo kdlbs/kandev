@@ -1745,7 +1745,7 @@ func (sm *SessionManager) waitForPromptDone(
 	stallInterval, stallThreshold := promptStallTiming()
 	stallTicker := time.NewTicker(stallInterval)
 	defer stallTicker.Stop()
-	stallReported := false
+	var reportedStall stallReport
 	startupGeneration := execution.startupAttemptSnapshot()
 
 	for {
@@ -1820,29 +1820,36 @@ func (sm *SessionManager) waitForPromptDone(
 			return nil, ctx.Err()
 
 		case <-stallTicker.C:
-			if !stallReported {
-				_, stallReported = sm.reportPromptStall(ctx, execution, promptGeneration, stallThreshold)
-			}
+			reportedStall = sm.reportPromptStall(ctx, execution, promptGeneration, stallThreshold, reportedStall)
 		}
 	}
 }
 
-// reportPromptStall publishes the generation's single stall notice once its
-// silence reaches threshold. owned is false once the generation has settled
-// or been superseded.
+// stallReport identifies one reported silence. Turn activity advances the epoch,
+// so a later silence in the same prompt has a different identity.
+type stallReport struct {
+	generation    uint64
+	activityEpoch uint64
+}
+
+// reportPromptStall publishes one stall notice when the current silence reaches
+// threshold and was not already reported as last. It returns the most recently
+// reported silence.
 func (sm *SessionManager) reportPromptStall(
 	ctx context.Context,
 	execution *AgentExecution,
 	promptGeneration uint64,
 	threshold time.Duration,
-) (owned, reported bool) {
+	last stallReport,
+) stallReport {
 	snapshot, owned := sm.capturePromptStall(ctx, execution, promptGeneration)
 	if !owned {
-		return false, false
+		return last
 	}
+	current := stallReport{generation: promptGeneration, activityEpoch: snapshot.activityEpoch}
 	elapsed := time.Since(snapshot.lastActivity)
-	if elapsed < threshold {
-		return true, false
+	if current == last || elapsed < threshold {
+		return last
 	}
 	snapshot.diagnostic.StreamStages = captureStreamStages(execution)
 	snapshot.diagnostic.ElapsedMillis = elapsed.Milliseconds()
@@ -1860,7 +1867,7 @@ func (sm *SessionManager) reportPromptStall(
 			snapshot.accepted,
 		)
 	}
-	return true, true
+	return current
 }
 
 func isCancelReleaseError(msg string) bool {

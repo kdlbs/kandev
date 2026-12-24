@@ -16,6 +16,9 @@ const (
 	stallCancelTurnButtonTestID = "stall-cancel-turn-button"
 	metaKeyActionVisibility     = "action_visibility"
 	statusRunning               = "running"
+
+	stallNoticeGeneric           = "Still waiting for the agent."
+	stallNoticeBackgroundCommand = "Still waiting on a background command."
 )
 
 // handleAgentStalled preserves a silent turn and exposes controlled cancellation.
@@ -84,10 +87,14 @@ func (s *Service) handleAgentStalled(ctx context.Context, payload lifecycle.Agen
 			"payload": map[string]interface{}{metaKeySessionID: payload.SessionID},
 		},
 	}}
+	content := stallNoticeContent(payload)
+	if content == stallNoticeGeneric && s.hasRunningBackgroundShell(payload.SessionID, payload.AgentExecutionID) {
+		content = stallNoticeBackgroundCommand
+	}
 	if err := s.messageCreator.CreateSessionMessage(
 		ctx,
 		payload.TaskID,
-		stallNoticeContent(payload),
+		content,
 		payload.SessionID,
 		string(v1.MessageTypeStatus),
 		turnID,
@@ -107,7 +114,7 @@ func stallNoticeContent(payload lifecycle.AgentStalledPayload) string {
 		tool = strings.TrimSpace(payload.ToolName)
 	}
 	if tool == "" {
-		return "Still waiting for the agent."
+		return stallNoticeGeneric
 	}
 	return fmt.Sprintf("Still waiting on %s.", tool)
 }

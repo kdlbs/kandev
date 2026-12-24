@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
@@ -63,5 +64,50 @@ func TestWaitForPromptDone_AcceptedSilentPromptIsAdvisory(t *testing.T) {
 		if err := <-done; !errors.Is(err, context.Canceled) {
 			t.Fatalf("wait error = %v, want cancellation", err)
 		}
+	})
+}
+
+// @covers AC-AGENTS-AGENT-STALL-RECOVERY-001.2
+// @covers AC-AGENTS-AGENT-STALL-RECOVERY-001.8
+// @covers AC-AGENTS-AGENT-STALL-RECOVERY-001.15
+func TestWaitForPromptDone_ReportsEachSilenceOnce(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		eventBus := &MockEventBusWithTracking{}
+		sm := NewSessionManager(newSessionTestLogger(), make(chan struct{}))
+		sm.eventPublisher = NewEventPublisher(eventBus, newSessionTestLogger())
+		m := &Manager{sessionManager: sm, eventPublisher: sm.eventPublisher}
+		execution := &AgentExecution{
+			ID: "execution", TaskID: "task", SessionID: "session",
+			promptDoneCh: make(chan PromptCompletionSignal, 1),
+			Status:       v1.AgentStatusRunning,
+		}
+		generation := beginExecutionPrompt(execution)
+		sm.markPromptDispatched(execution, generation)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := make(chan error, 1)
+		go func() {
+			_, err := sm.waitForPromptDone(ctx, execution, generation)
+			done <- err
+		}()
+		assertStalls := func(want int) {
+			t.Helper()
+			synctest.Wait()
+			if got := countPublishedEvents(eventBus, "agent.stalled"); got != want {
+				t.Fatalf("stall notices = %d, want %d", got, want)
+			}
+		}
+		time.Sleep(10 * time.Minute)
+		assertStalls(1)
+		m.recordActivity(execution, agentctl.AgentEvent{Type: "message_chunk"})
+		time.Sleep(4 * time.Minute)
+		assertStalls(1)
+		time.Sleep(6 * time.Minute)
+		assertStalls(2)
+		m.recordActivity(execution, agentctl.AgentEvent{Type: "usage_update"})
+		time.Sleep(10 * time.Minute)
+		assertStalls(2)
+		cancel()
+		<-done
 	})
 }

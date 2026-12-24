@@ -47,12 +47,15 @@ export function registerSilentPromptStallTests() {
       cancelReleasePath = undefined;
     });
 
-    test("output clears the real watchdog notice without ending the turn", async ({
+    // @covers AC-AGENTS-AGENT-STALL-RECOVERY-001.2
+    // @covers AC-AGENTS-AGENT-STALL-RECOVERY-001.6
+    test("output clears the watchdog notice and a later silence shows a new one", async ({
       backend,
       testPage,
       apiClient,
       seedData,
       isMobile,
+      prCapture,
     }) => {
       test.setTimeout(120_000);
       releaseEnvironment = await backend.useEnv({ KANDEV_E2E_PROMPT_STALL_TIMEOUT: "1s" });
@@ -75,20 +78,34 @@ export function registerSilentPromptStallTests() {
           },
         );
         const notice = session.activeChat().getByTestId("running-action-notice");
-        await expect(notice).toHaveCount(1);
+        // The silence starts after prompt admission, which can take several seconds.
+        await expect(notice).toHaveCount(1, { timeout: 20_000 });
         const cancel = notice.getByTestId("stall-cancel-turn-button");
         const box = await cancel.boundingBox();
-        expect(box!.height).toBeGreaterThanOrEqual(44);
+        // Browser scaling can report a 44px target as 43.99997px.
+        expect(Math.round(box!.height)).toBeGreaterThanOrEqual(44);
         await outputGate.release();
         await expect(
           session.activeChat().getByText("silent-turn-progress", { exact: true }),
         ).toBeVisible({ timeout: 20_000 });
-        await expect(notice).toHaveCount(0);
+        // Two stored notices with one visible row prove that output cleared the
+        // first notice and the next silence produced its own.
+        await expect
+          .poll(async () => {
+            const { messages } = await apiClient.listSessionMessages(sessionId);
+            return messages.filter((row) => row.content === "Still waiting for the agent.").length;
+          })
+          .toBe(2);
+        await expect(notice).toHaveCount(1);
         expect((await apiClient.getTaskSession(sessionId)).session.state).toBe("RUNNING");
         await testPage.reload();
         await session.waitForLoad();
-        await expect(notice).toHaveCount(0);
+        await expect(notice).toHaveCount(1);
+        await expect(cancel).toBeEnabled();
         await assertNoDocumentHorizontalOverflow(testPage);
+        await prCapture.screenshot(`${isMobile ? "phone" : "desktop"}-repeated-silence`, {
+          caption: "A second silence in the same turn shows a new notice.",
+        });
         await apiClient.stopSession({ session_id: sessionId, force: true });
       } finally {
         await Promise.all([outputGate.release(), completionGate.release()]);
