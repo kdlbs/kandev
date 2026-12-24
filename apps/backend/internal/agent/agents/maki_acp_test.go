@@ -66,10 +66,20 @@ func TestMakiACP_PassthroughCommands(t *testing.T) {
 	}
 }
 
+// @covers AC-AGENTS-MAKI-ACP-003.1 AC-AGENTS-MAKI-ACP-003.5
 func TestMakiACP_LoginCommand(t *testing.T) {
 	cmd := NewMakiACP().LoginCommand()
-	if cmd == nil || !slices.Equal(cmd.Cmd, []string{"maki", "auth", "login"}) || cmd.Description == "" {
+	if cmd == nil || !slices.Equal(cmd.Cmd, makiLoginCommand(runtime.GOOS)) || cmd.Description == "" {
 		t.Fatalf("LoginCommand() = %+v, want described maki auth login", cmd)
+	}
+	for goos, want := range map[string][]string{
+		"darwin":  {"env", "-u", "XDG_STATE_HOME", "maki", "auth", "login"},
+		"linux":   {"env", "-u", "XDG_STATE_HOME", "maki", "auth", "login"},
+		osWindows: {"maki", "auth", "login"},
+	} {
+		if got := makiLoginCommand(goos); !slices.Equal(got, want) {
+			t.Errorf("makiLoginCommand(%s) = %v, want %v", goos, got, want)
+		}
 	}
 }
 

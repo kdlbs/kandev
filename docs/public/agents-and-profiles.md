@@ -449,7 +449,9 @@ For remote and container executors, select **Copy auth files** to deliver the
 Anthropic, OpenAI, Google, Copilot, xAI, and Z.AI sign-ins saved in
 `~/.local/state/maki/auth`. You can also bind `ANTHROPIC_API_KEY`,
 `OPENAI_API_KEY`, `GEMINI_API_KEY`, or `OPENROUTER_API_KEY` from a secret.
-Containers keep sign-ins and sessions in an isolated
+Kandev removes an `XDG_STATE_HOME` override from Maki processes, so sign-ins
+and sessions always use that default location. If you set the variable, sign in
+again from Kandev. Containers keep sign-ins and sessions in an isolated
 `/root/.local/state/maki`. Kandev does not copy host sessions or
 `~/.config/maki`. A copied OAuth sign-in can refresh on the executor and
 invalidate the host copy. To recover, run `maki auth login` on the host, then
