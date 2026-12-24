@@ -5,9 +5,7 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"time"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/kdlbs/kandev/pluginsdk"
@@ -41,38 +39,10 @@ func (r *Repository) usageOwnershipNamespaceKeyTx(ctx context.Context, tx *sqlx.
 func (r *Repository) attachUsageOwnershipSourceHandleTx(ctx context.Context, tx *sqlx.Tx, collector string, target *retainedTarget) error {
 	target.OwnershipSourceHandle = nil
 	target.PriorOwnershipSource = nil
-	if target.SourceScopeStatus == usageSourceEligible && target.ExternalSessionID != "" {
-		if err := r.attachUsageAgentTx(ctx, tx, target); err != nil {
-			return err
-		}
-	}
 	if pluginsdk.ValidUsageTranscriptID(target.ExternalSessionID) {
 		return r.attachReadableUsageOwnershipSourceTx(ctx, tx, collector, target)
 	}
 	return r.attachPriorUsageOwnershipSourceByBindingTx(ctx, tx, collector, target)
-}
-
-func (r *Repository) attachUsageAgentTx(ctx context.Context, tx *sqlx.Tx, target *retainedTarget) error {
-	var created time.Time
-	var raw []byte
-	err := tx.QueryRowxContext(ctx, r.db.Rebind(`SELECT t.created_at, ts.agent_profile_snapshot
-		FROM task_sessions ts JOIN tasks t ON t.id=ts.task_id
-		WHERE ts.id=? AND ts.task_id=? AND t.workspace_id=? AND COALESCE(NULLIF(ts.queue_incarnation_id,''),ts.id)=?`),
-		target.SessionID, target.TaskID, target.WorkspaceID, target.SessionIncarnationID).Scan(&created, &raw)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil
-	}
-	if err != nil || usageTaskIncarnationID(created) != target.TaskIncarnationID || len(raw) == 0 {
-		return err
-	}
-	var snapshot struct {
-		AgentName string `json:"agent_name"`
-	}
-	if err := json.Unmarshal(raw, &snapshot); err != nil {
-		return err
-	}
-	target.AgentRegistryID = snapshot.AgentName
-	return nil
 }
 
 func (r *Repository) attachReadableUsageOwnershipSourceTx(ctx context.Context, tx *sqlx.Tx, collector string, target *retainedTarget) error {
