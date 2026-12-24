@@ -119,10 +119,9 @@ returned `action=complete` at base
 Detailed evidence is retained privately under
 `~/.cache/kdev-control/runs/6156r8/`.
 
-At the last captured remote PR head `34ad09ef4437838014fd572f4372a7b4213c59be`,
-the Backend Tests and E2E aggregate checks failed in workflow change-detection
-and report planning before validating this rebased candidate. Their current-
-head status will be refreshed after the authorized push.
+At the inspected remote PR head `8433b02265ee94466cd9a8380ccc0768ee8ea9a6`, PR #6156 remained open and ready for review against `main`. The Backend Tests workflow was still in progress; an early shard had failed while other jobs remained active, so the run was not treated as terminal evidence.
+
+The pending-reset repair passed the focused race selection, changed-file Go lint, a fresh production-build Chromium suite, a mobile-chrome suite on those verified artifacts, and three sequential accepted-fallback repetitions. UI source did not change; the inspected desktop and phone captures under `~/.cache/kdev-control/runs/6156r8/` were reused for visual review. Hosted checks on the pushed candidate will be refreshed after the authorized update.
 
 ## Risks
 

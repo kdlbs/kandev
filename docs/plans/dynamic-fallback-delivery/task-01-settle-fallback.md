@@ -76,6 +76,7 @@ Accepted:  You: Continue
   "version": 1,
   "inputs": [
     "apps/backend/internal/orchestrator/dynamic_launch.go",
+    "apps/backend/internal/orchestrator/dynamic_route_recovery_test.go",
     "apps/backend/internal/orchestrator/agent_delivery_submission.go",
     "apps/backend/internal/orchestrator/event_handlers_agent.go",
     "apps/backend/internal/orchestrator/event_handlers_transient.go",
@@ -219,7 +220,6 @@ and [automatic fallback design](../../specs/agents/system-design/dynamic-agent-r
 Reuse the created-session attempt fixture and message service event assertions.
 
 ## Results
-
 
 ```json
 [
@@ -733,107 +733,8 @@ Reuse the created-session attempt fixture and message service event assertions.
       "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/phone-reloaded.png": "2dcff669bcf2fd46223efa9275b11a197df44d35dce78a87fa80a7e2e2960b42"
     },
     "verdict": "pass",
-    "review": {
-      "desktop/blocked": {
-        "capture": "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/desktop-blocked.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The original row is visibly blocked while recovery is pending.",
-        "visual_verdict": "pass",
-        "visual": "The badge and message are readable without clipping."
-      },
-      "desktop/accepted": {
-        "capture": "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/desktop-accepted.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The successor response confirms delivery without a second send.",
-        "visual_verdict": "pass",
-        "visual": "The delivered row, response and composer remain clear."
-      },
-      "desktop/reloaded": {
-        "capture": "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/desktop-reloaded.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Reload retains the delivered state and reply.",
-        "visual_verdict": "pass",
-        "visual": "The transcript remains readable after reload."
-      },
-      "desktop/rejected": {
-        "capture": "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/desktop-rejected.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The blocked row and recovery choices explain the current state.",
-        "visual_verdict": "pass",
-        "visual": "The warning and message remain legible above the recovery panel."
-      },
-      "desktop/rejected-reloaded": {
-        "capture": "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/desktop-rejected-reloaded.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The same blocked row remains after reload.",
-        "visual_verdict": "pass",
-        "visual": "The warning, row and recovery state remain readable."
-      },
-      "phone/blocked": {
-        "capture": "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/phone-blocked.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The saved row and blocked warning are visible while recovery is pending.",
-        "visual_verdict": "pass",
-        "visual": "The warning and message fit the phone width; the composer remains reachable."
-      },
-      "phone/accepted": {
-        "capture": "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/phone-accepted.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The successor response confirms delivery without another send.",
-        "visual_verdict": "pass",
-        "visual": "The reply and composer fit the phone layout."
-      },
-      "phone/reloaded": {
-        "capture": "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/phone-reloaded.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The delivered state persists after reload.",
-        "visual_verdict": "pass",
-        "visual": "The same message and reply remain readable."
-      },
-      "phone/rejected": {
-        "capture": "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/phone-rejected.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The blocked message and recovery actions are visible together.",
-        "visual_verdict": "pass",
-        "visual": "The recovery panel and saved row are readable at phone width."
-      },
-      "phone/rejected-reloaded": {
-        "capture": "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/phone-rejected-reloaded.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "Reload shows the same blocked row and warning.",
-        "visual_verdict": "pass",
-        "visual": "The warning and message are visible without clipping."
-      },
-      "desktop/working-before-completion": {
-        "capture": "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/desktop/desktop-working-before-completion.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The original message is delivered and the successor response remains visible while the turn is active.",
-        "visual_verdict": "pass",
-        "visual": "The saved row, response, working state and composer remain readable without clipping."
-      },
-      "desktop/working-reloaded-before-completion": {
-        "capture": "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/desktop/desktop-working-reloaded-before-completion.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The original message is delivered and the successor response remains visible while the turn is active.",
-        "visual_verdict": "pass",
-        "visual": "The saved row, response, working state and composer remain readable without clipping."
-      },
-      "phone/working-before-completion": {
-        "capture": "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/mobile/phone-working-before-completion.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The original message is delivered and the successor response remains visible while the turn is active.",
-        "visual_verdict": "pass",
-        "visual": "The saved row, response, working state and composer fit the phone layout."
-      },
-      "phone/working-reloaded-before-completion": {
-        "capture": "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/mobile/phone-working-reloaded-before-completion.png",
-        "simplicity_verdict": "pass",
-        "simplicity": "The original message is delivered and the successor response remains visible while the turn is active.",
-        "visual_verdict": "pass",
-        "visual": "The saved row, response, working state and composer fit the phone layout."
-      }
-    },
-    "resolution": "Held output and live/reload persistence were inspected; UI source was unchanged."
+    "resolution": "Held output and live/reload persistence were inspected; UI source was unchanged.",
+    "review_summary": "Visual review passed on desktop and phone; the same inspected captures are reused in the current attempt because UI source is unchanged."
   },
   {
     "id": "delivery-order",
@@ -893,104 +794,164 @@ Reuse the created-session attempt fixture and message service event assertions.
     "verdict": "pass",
     "observed": "Managed Chromium and mobile-chrome each pass accepted, rejected and held-successor journeys. The held successor emits its first answer while the turn stays open; the same saved row is delivered live and after reload, with no finish notification until release. Rejection retains the blocked row and emits no finish notification.",
     "resolution": "The scenario helper now asserts active candidate A before send and attaches persisted route state when successor dispatch times out. Both project suites passed all three scenarios on the candidate.",
+    "review_summary": "Visual review passed on desktop and phone; the same inspected captures are reused in the current attempt because UI source is unchanged."
+  },
+  {
+    "id": "delivery-order",
+    "attempt": 9,
+    "revision": "8433b02265ee94466cd9a8380ccc0768ee8ea9a6 + pending reset repair candidate",
+    "digest": "5b74ce2e4ed170974b8673168da7a9478fb11e6cf9ffaaa409443531de56a6c8",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review6156-pending-reset-2026-12-24/summary.json"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review6156-pending-reset-2026-12-24/summary.json": "ee66451a7878132272e49264fbf1b0b9fdfa95e5717c32848d2f9a8ad631a5c1"
+    },
+    "verdict": "pass",
+    "observed": "The focused race regression advances a classified 529 to candidate B even while the prior completion reset is in progress.",
+    "resolution": "Current classified prompt evidence now owns the same streak clear; unrelated failures still wait for the pending reset."
+  },
+  {
+    "id": "failed-turn",
+    "attempt": 9,
+    "revision": "8433b02265ee94466cd9a8380ccc0768ee8ea9a6 + pending reset repair candidate",
+    "digest": "5b74ce2e4ed170974b8673168da7a9478fb11e6cf9ffaaa409443531de56a6c8",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review6156-pending-reset-2026-12-24/summary.json"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review6156-pending-reset-2026-12-24/summary.json": "ee66451a7878132272e49264fbf1b0b9fdfa95e5717c32848d2f9a8ad631a5c1"
+    },
+    "verdict": "pass",
+    "observed": "Desktop and mobile accepted/rejected paths pass; rejected B keeps the same original row blocked after reload.",
+    "resolution": "Candidate A is asserted before send, and isolated B rejection is observed as a distinct failed turn."
+  },
+  {
+    "id": "fallback-chat",
+    "attempt": 9,
+    "revision": "8433b02265ee94466cd9a8380ccc0768ee8ea9a6 + pending reset repair candidate",
+    "digest": "5b74ce2e4ed170974b8673168da7a9478fb11e6cf9ffaaa409443531de56a6c8",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review6156-pending-reset-2026-12-24/summary.json"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review6156-pending-reset-2026-12-24/summary.json": "ee66451a7878132272e49264fbf1b0b9fdfa95e5717c32848d2f9a8ad631a5c1",
+      "/root/.cache/kdev-control/runs/6156r8/desk-blocked.png": "5a78d322b0b3f4f75fe477a50fa485a1f7125c45de6720b9ff09a89556564226",
+      "/root/.cache/kdev-control/runs/6156r8/desk-accepted.png": "d7231fc519463bdadbf5a0a29c740d4a38f967a1fc81a57be005a612bf9e6e87",
+      "/root/.cache/kdev-control/runs/6156r8/desk-reloaded.png": "0154160375382b90704c7f3c64c87baebd11ae753c6b84e2de3e7457b0ee27bb",
+      "/root/.cache/kdev-control/runs/6156r8/desk-rejected.png": "2a78bc300a5fe6682faa68d663095270544af8bb9c0d72e5beb557a3869e50ba",
+      "/root/.cache/kdev-control/runs/6156r8/desk-rejected-reloaded.png": "593ce115eb756513737a4c6ce28aeeb622c024172ba9005978f74bec241f5d14",
+      "/root/.cache/kdev-control/runs/6156r8/phone-blocked.png": "f03444d4602683e5cb2d4ade9f444963b40d32f0f6d170174344f712b6d5bfa3",
+      "/root/.cache/kdev-control/runs/6156r8/phone-accepted.png": "62e53bfc729acdc5ff0caf649f0906f534c70cb691512029915eab72f1f8cec5",
+      "/root/.cache/kdev-control/runs/6156r8/phone-reloaded.png": "2dcff669bcf2fd46223efa9275b11a197df44d35dce78a87fa80a7e2e2960b42",
+      "/root/.cache/kdev-control/runs/6156r8/phone-rejected.png": "eef22c58cbed924113c7aaebf3df2cf3ed33633d307efc4cfb70225405aa2683",
+      "/root/.cache/kdev-control/runs/6156r8/phone-rejected-reloaded.png": "6bd2193b0d31da8c5a388bdc66664e40ff2c9dc11562f1509e68e1a616689e31",
+      "/root/.cache/kdev-control/runs/6156r8/desk-working.png": "4d73e2ed177ea0d89f029773a082fe699370020d142725469dc225e0558ad106",
+      "/root/.cache/kdev-control/runs/6156r8/desk-working-reloaded.png": "ef62705d99f990217c3d79ddfaea012649ddc9b13512fbde4ff6697d5896455b",
+      "/root/.cache/kdev-control/runs/6156r8/phone-working.png": "14d076cd419a5ccf97381383787186172705b07368f863c5f10e2cc0c74cf433",
+      "/root/.cache/kdev-control/runs/6156r8/phone-working-reloaded.png": "1196cd611458fbf33940be62e8abd4b574fc3c632ba266c29d58cb70406478df"
+    },
+    "verdict": "pass",
+    "observed": "Desktop and mobile each passed accepted, rejected and held-successor journeys; three extra accepted runs passed.",
+    "resolution": "The same row clears live and after reload while B works; captures are reused because UI source is unchanged.",
     "review": {
       "desktop/blocked": {
         "capture": "/root/.cache/kdev-control/runs/6156r8/desk-blocked.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The original row is visibly blocked while recovery is pending.",
+        "simplicity": "The saved message and warning are clear.",
         "visual_verdict": "pass",
-        "visual": "The badge and message are readable without clipping."
+        "visual": "The text and controls are readable on this layout."
       },
       "desktop/accepted": {
         "capture": "/root/.cache/kdev-control/runs/6156r8/desk-accepted.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The successor response confirms delivery without a second send.",
+        "simplicity": "The reply confirms accepted delivery.",
         "visual_verdict": "pass",
-        "visual": "The delivered row, response and composer remain clear."
+        "visual": "The text and controls are readable on this layout."
       },
       "desktop/reloaded": {
         "capture": "/root/.cache/kdev-control/runs/6156r8/desk-reloaded.png",
         "simplicity_verdict": "pass",
-        "simplicity": "Reload retains the delivered state and reply.",
+        "simplicity": "Reload preserves the expected state.",
         "visual_verdict": "pass",
-        "visual": "The transcript remains readable after reload."
+        "visual": "The text and controls are readable on this layout."
       },
       "desktop/rejected": {
         "capture": "/root/.cache/kdev-control/runs/6156r8/desk-rejected.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The blocked row and recovery choices explain the current state.",
+        "simplicity": "The blocked row remains clear.",
         "visual_verdict": "pass",
-        "visual": "The warning and message remain legible above the recovery panel."
+        "visual": "The text and controls are readable on this layout."
       },
       "desktop/rejected-reloaded": {
         "capture": "/root/.cache/kdev-control/runs/6156r8/desk-rejected-reloaded.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The same blocked row remains after reload.",
+        "simplicity": "The blocked row remains clear.",
         "visual_verdict": "pass",
-        "visual": "The warning, row and recovery state remain readable."
+        "visual": "The text and controls are readable on this layout."
       },
       "phone/blocked": {
         "capture": "/root/.cache/kdev-control/runs/6156r8/phone-blocked.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The saved row and blocked warning are visible while recovery is pending.",
+        "simplicity": "The saved message and warning are clear.",
         "visual_verdict": "pass",
-        "visual": "The warning and message fit the phone width; the composer remains reachable."
+        "visual": "The text and controls are readable on this layout."
       },
       "phone/accepted": {
         "capture": "/root/.cache/kdev-control/runs/6156r8/phone-accepted.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The successor response confirms delivery without another send.",
+        "simplicity": "The reply confirms accepted delivery.",
         "visual_verdict": "pass",
-        "visual": "The reply and composer fit the phone layout."
+        "visual": "The text and controls are readable on this layout."
       },
       "phone/reloaded": {
         "capture": "/root/.cache/kdev-control/runs/6156r8/phone-reloaded.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The delivered state persists after reload.",
+        "simplicity": "Reload preserves the expected state.",
         "visual_verdict": "pass",
-        "visual": "The same message and reply remain readable."
+        "visual": "The text and controls are readable on this layout."
       },
       "phone/rejected": {
         "capture": "/root/.cache/kdev-control/runs/6156r8/phone-rejected.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The blocked message and recovery actions are visible together.",
+        "simplicity": "The blocked row remains clear.",
         "visual_verdict": "pass",
-        "visual": "The recovery panel and saved row are readable at phone width."
+        "visual": "The text and controls are readable on this layout."
       },
       "phone/rejected-reloaded": {
         "capture": "/root/.cache/kdev-control/runs/6156r8/phone-rejected-reloaded.png",
         "simplicity_verdict": "pass",
-        "simplicity": "Reload shows the same blocked row and warning.",
+        "simplicity": "The blocked row remains clear.",
         "visual_verdict": "pass",
-        "visual": "The warning and message are visible without clipping."
+        "visual": "The text and controls are readable on this layout."
       },
       "desktop/working-before-completion": {
         "capture": "/root/.cache/kdev-control/runs/6156r8/desk-working.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The original message is delivered and the successor response remains visible while the turn is active.",
+        "simplicity": "The row clears while B is active.",
         "visual_verdict": "pass",
-        "visual": "The saved row, response, working state and composer remain readable without clipping."
+        "visual": "The text and controls are readable on this layout."
       },
       "desktop/working-reloaded-before-completion": {
         "capture": "/root/.cache/kdev-control/runs/6156r8/desk-working-reloaded.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The original message is delivered and the successor response remains visible while the turn is active.",
+        "simplicity": "The row clears while B is active.",
         "visual_verdict": "pass",
-        "visual": "The saved row, response, working state and composer remain readable without clipping."
+        "visual": "The text and controls are readable on this layout."
       },
       "phone/working-before-completion": {
         "capture": "/root/.cache/kdev-control/runs/6156r8/phone-working.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The original message is delivered and the successor response remains visible while the turn is active.",
+        "simplicity": "The row clears while B is active.",
         "visual_verdict": "pass",
-        "visual": "The saved row, response, working state and composer fit the phone layout."
+        "visual": "The text and controls are readable on this layout."
       },
       "phone/working-reloaded-before-completion": {
         "capture": "/root/.cache/kdev-control/runs/6156r8/phone-working-reloaded.png",
         "simplicity_verdict": "pass",
-        "simplicity": "The original message is delivered and the successor response remains visible while the turn is active.",
+        "simplicity": "The row clears while B is active.",
         "visual_verdict": "pass",
-        "visual": "The saved row, response, working state and composer fit the phone layout."
+        "visual": "The text and controls are readable on this layout."
       }
     }
   }

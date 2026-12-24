@@ -932,7 +932,11 @@ func (s *Service) routeDynamicAgentFailureWithEvidence(
 	}
 	data = s.withDynamicAttemptEvidence(data)
 	if !s.flushPendingDynamicStreakReset(ctx, data.SessionID, &data) {
-		if _, pending := s.pendingDynamicStreakResets.Load(data.SessionID); pending {
+		// A classified current attempt clears this same policy streak in
+		// prepareDynamicFailureEvidence. It should not lose fallback while a
+		// previous completion's equivalent reset is still finishing.
+		if _, pending := s.pendingDynamicStreakResets.Load(data.SessionID); pending &&
+			!s.currentClassifiedDynamicFailure(data, classified) {
 			return dynamicFailureRouteResult{}
 		}
 	}
@@ -1006,6 +1010,17 @@ func (s *Service) routeDynamicAgentFailureWithEvidence(
 	}
 	handled = s.launchDynamicSuccessorAfterFailure(ctx, data, session, conductor, decision, continuationInput, launchClaim)
 	return dynamicFailureRouteResult{handled: handled}
+}
+
+func (s *Service) currentClassifiedDynamicFailure(
+	data watcher.AgentEventData,
+	classified *routingerr.Error,
+) bool {
+	return classified != nil && routingerr.ClassForCode(classified.Code) != routingerr.ClassUnclassified &&
+		data.DynamicRouteAttempt && data.EvidenceKnown &&
+		data.AgentExecutionID != "" && data.PromptGeneration != 0 && s.currentDynamicPromptAttempt(
+		data.SessionID, data.AgentExecutionID, data.PromptGeneration,
+	)
 }
 
 // holdBlockedAccount holds the execution profile whose provider account was
@@ -1152,6 +1167,7 @@ func (s *Service) clearStreakAfterCurrentClassifiedFailure(
 			zap.String("session_id", session.ID), zap.Error(err))
 		return false
 	}
+	s.deletePendingDynamicStreakReset(data.SessionID)
 	return true
 }
 
