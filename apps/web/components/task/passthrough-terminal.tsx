@@ -38,6 +38,7 @@ import {
 } from "@/hooks/domains/session/use-workspace-restoration";
 import { WorkspaceUnavailable } from "./workspace-unavailable";
 import { isUnavailableTerminalTarget } from "./ws-reconnect";
+import { useTerminalWaitingState, useWakeOnWorkspaceReady } from "./use-terminal-waiting-state";
 import { TerminalJumpToLatest } from "./terminal-jump-to-latest";
 
 type BaseProps = {
@@ -287,6 +288,7 @@ type PassthroughConnectionState = {
   terminal: Terminal | null;
   isConnected: boolean;
   isUnavailable: boolean;
+  isWaiting: boolean;
   onTerminalReady: () => void;
   onConnected: () => void;
   onDisconnected: (event: CloseEvent) => void;
@@ -314,6 +316,10 @@ function usePassthroughConnection({
   const [unavailableTargetId, setUnavailableTargetId] = useState<string | null>(null);
   const isConnected = connectionID != null && connectedTargetId === connectionID;
   const isUnavailable = connectionID != null && unavailableTargetId === connectionID;
+  const { isWaiting, confirmConnected, recordClose } = useTerminalWaitingState(
+    connectionID ?? null,
+    wsRef,
+  );
   const passthroughEscapeGuard = useCallback(
     (event: KeyboardEvent) =>
       shouldGuardPassthroughEscape(
@@ -328,16 +334,19 @@ function usePassthroughConnection({
   useClarificationEscapeGuard(passthroughEscapeGuard);
 
   const onConnected = useCallback(() => {
-    setConnectedTargetId(connectionID ?? null);
-    if (autoFocus) xtermRef.current?.textarea?.focus({ preventScroll: true });
-  }, [connectionID, autoFocus, xtermRef]);
+    confirmConnected(() => {
+      setConnectedTargetId(connectionID ?? null);
+      if (autoFocus) xtermRef.current?.textarea?.focus({ preventScroll: true });
+    });
+  }, [connectionID, autoFocus, confirmConnected, xtermRef]);
   const onDisconnected = useCallback(
     (event: CloseEvent) => {
       const disconnectedTargetId = connectionID ?? null;
       setConnectedTargetId((current) => (current === disconnectedTargetId ? null : current));
+      recordClose(event);
       if (isUnavailableTerminalTarget(event)) setUnavailableTargetId(disconnectedTargetId);
     },
-    [connectionID],
+    [connectionID, recordClose],
   );
 
   return {
@@ -345,6 +354,7 @@ function usePassthroughConnection({
     terminal,
     isConnected,
     isUnavailable,
+    isWaiting,
     onTerminalReady,
     onConnected,
     onDisconnected,
@@ -440,7 +450,7 @@ function usePassthroughEffects({
   });
   useTerminalBusyTracking(terminalId, xtermRef, mode === "shell", isTerminalReady);
   useTouchScroll({ terminalRef, xtermRef, enabled: !!enableTouchScroll, isTerminalReady });
-  useWebSocketConnection({
+  const wake = useWebSocketConnection({
     taskId,
     sessionId: mode === "agent" ? sessionId : null,
     environmentId,
@@ -460,6 +470,7 @@ function usePassthroughEffects({
     manualInputRouting,
     onWsReady,
   });
+  useWakeOnWorkspaceReady(environmentId, wake);
   usePendingCommand(pendingCommand, isConnected, wsRef, onCommandSent);
   return { containerRef, search, isConnected };
 }
@@ -547,6 +558,7 @@ export function PassthroughTerminal(props: PassthroughTerminalProps) {
         mode={mode}
         workspaceRestoration={workspaceRestoration}
         isUnavailable={connection.isUnavailable}
+        isWaiting={connection.isWaiting}
       />
     </div>
   );
@@ -561,11 +573,13 @@ function TerminalPaneOverlay({
   mode,
   workspaceRestoration,
   isUnavailable,
+  isWaiting,
 }: {
   paneState: ReturnType<typeof computeTerminalPaneState>;
   mode: "agent" | "shell";
   workspaceRestoration?: WorkspaceRestorationResult;
   isUnavailable: boolean;
+  isWaiting: boolean;
 }) {
   const { t } = useTranslation();
   if (
@@ -595,11 +609,12 @@ function TerminalPaneOverlay({
       </div>
     );
   }
+  const shellLabel = isWaiting ? t("task:startingWorkspace") : t("task:connectingTerminal");
   return (
     <PanelLoadingState
       testId="passthrough-loading"
       className="absolute inset-0 bg-background"
-      label={mode === "agent" ? t("task:preparingWorkspace") : t("task:connectingTerminal")}
+      label={mode === "agent" ? t("task:preparingWorkspace") : shellLabel}
     />
   );
 }

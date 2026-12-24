@@ -164,6 +164,10 @@ func (h *TerminalHandler) handleEnvironmentUserShellWS(c *gin.Context, environme
 			zap.String("task_environment_id", environmentID),
 			zap.String("terminal_id", terminalID),
 			zap.Error(err))
+		if errors.Is(err, lifecycle.ErrSessionWorkspaceNotReady) {
+			closeNotReadyTerminal(c, err.Error())
+			return
+		}
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
 		return
 	}
@@ -172,7 +176,7 @@ func (h *TerminalHandler) handleEnvironmentUserShellWS(c *gin.Context, environme
 			ctx, execution.SessionID, passthroughReadyTimeout,
 		)
 		if !ok {
-			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "remote execution not available"})
+			closeNotReadyTerminal(c, "remote execution not available")
 			return
 		}
 		execution = remoteExecution
@@ -195,24 +199,39 @@ func (h *TerminalHandler) handleEnvironmentUserShellWS(c *gin.Context, environme
 }
 
 func (h *TerminalHandler) closeMissingEnvironmentTerminal(c *gin.Context) {
-	closeUnavailableTerminal(c, http.StatusNotFound, "task environment not found", "environment_not_found")
+	closeUnavailableTerminal(c, http.StatusNotFound, "task environment not found",
+		gorillaws.CloseNormalClosure, "environment_not_found")
 }
 
-func closeUnavailableTerminal(c *gin.Context, status int, message, reason string) {
+// workspaceNotReadyReason tells the web client to keep retrying a workspace
+// that is still starting.
+const workspaceNotReadyReason = "workspace_not_ready"
+
+func closeNotReadyTerminal(c *gin.Context, message string) {
+	closeUnavailableTerminal(c, http.StatusServiceUnavailable, message,
+		gorillaws.CloseTryAgainLater, workspaceNotReadyReason)
+}
+
+func closeUnavailableTerminal(c *gin.Context, status int, message string, closeCode int, reason string) {
 	if !gorillaws.IsWebSocketUpgrade(c.Request) {
 		c.JSON(status, gin.H{"error": message})
 		return
 	}
 	// Browsers hide failed handshake status codes. Complete the upgrade so a
-	// retained terminal can distinguish a removed target from a temporary outage.
+	// retained terminal can distinguish these targets from a temporary outage.
 	conn, err := terminalUpgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
 		return
 	}
 	defer func() { _ = conn.Close() }()
 	_ = conn.WriteControl(gorillaws.CloseMessage,
-		gorillaws.FormatCloseMessage(gorillaws.CloseNormalClosure, reason),
+		gorillaws.FormatCloseMessage(closeCode, reason),
 		time.Now().Add(time.Second))
+	// Closing before the peer answers can drop the close frame.
+	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
+	for err == nil {
+		_, _, err = conn.ReadMessage()
+	}
 }
 
 func (h *TerminalHandler) handleRemoteUserShellWS(
@@ -485,7 +504,7 @@ func (h *TerminalHandler) startUserShellProcess(
 		h.logger.Warn("handleUserShellWS: workspace path not ready",
 			zap.String("session_id", sessionID),
 			zap.Error(err))
-		return "", http.StatusServiceUnavailable, err.Error()
+		return "", http.StatusServiceUnavailable, workspaceNotReadyReason
 	}
 
 	shellEnv := execution.RuntimeEnvironment()
@@ -615,6 +634,10 @@ func (h *TerminalHandler) handleUserShellWS(
 			closeFrame := gorillaws.FormatCloseMessage(gorillaws.CloseNormalClosure, "initial_command_completed")
 			_ = conn.WriteControl(gorillaws.CloseMessage, closeFrame, time.Now().Add(time.Second))
 			_ = conn.Close()
+			return
+		}
+		if errMsg == workspaceNotReadyReason {
+			closeNotReadyTerminal(c, errMsg)
 			return
 		}
 		c.JSON(httpStatus, gin.H{"error": errMsg})

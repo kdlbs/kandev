@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import type { FitAddon } from "@xterm/addon-fit";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildTerminalWsUrl, useFitAndResize } from "./use-passthrough-terminal";
 import {
   computeCanConnect,
@@ -92,17 +92,11 @@ describe("reconnectDelayMs", () => {
     expect(reconnectDelayMs(0)).toBe(300);
     expect(reconnectDelayMs(1)).toBe(600);
     expect(reconnectDelayMs(2)).toBe(1200);
-    expect(reconnectDelayMs(3)).toBe(2400);
-    expect(reconnectDelayMs(4)).toBe(4800);
   });
 
-  it("caps at 5000ms", () => {
-    expect(reconnectDelayMs(5)).toBe(5000);
-  });
-
-  it("caps attempt at 5 so high values stay at 5000ms", () => {
-    expect(reconnectDelayMs(10)).toBe(5000);
-    expect(reconnectDelayMs(100)).toBe(5000);
+  it("caps at 2000ms", () => {
+    expect(reconnectDelayMs(3)).toBe(2000);
+    expect(reconnectDelayMs(100)).toBe(2000);
   });
 });
 
@@ -164,7 +158,7 @@ describe("startReconnectLoop", () => {
       onSocketClose({ code: 1006 } as CloseEvent);
     });
 
-    const stop = startReconnectLoop({
+    const { stop } = startReconnectLoop({
       environmentId: "env-1",
       wsBaseUrl: WS_BASE_URL,
       mode: "shell",
@@ -198,7 +192,7 @@ describe("startReconnectLoop", () => {
       }
     });
 
-    const stop = startReconnectLoop({
+    const { stop } = startReconnectLoop({
       environmentId: "env-1",
       wsBaseUrl: WS_BASE_URL,
       mode: "shell",
@@ -246,7 +240,7 @@ describe("startReconnectLoop one-shot terminal completion", () => {
         onSocketClose({ code: 1000, reason } as CloseEvent);
       });
       const onDisconnected = vi.fn();
-      const stop = startReconnectLoop({
+      const { stop } = startReconnectLoop({
         environmentId: "env-1",
         wsBaseUrl: WS_BASE_URL,
         mode: "shell",
@@ -279,7 +273,7 @@ describe("startReconnectLoop one-shot terminal completion", () => {
         onSocketClose({ code: 1000, reason: "normal close" } as CloseEvent);
       }
     });
-    const stop = startReconnectLoop({
+    const { stop } = startReconnectLoop({
       environmentId: "env-1",
       wsBaseUrl: WS_BASE_URL,
       mode: "shell",
@@ -301,8 +295,132 @@ describe("startReconnectLoop one-shot terminal completion", () => {
   });
 });
 
+const HOUR_MS = 3_600_000;
+let visibility: DocumentVisibilityState = "visible";
+let stopLoop: (() => void) | undefined;
+
+function setVisibility(next: DocumentVisibilityState) {
+  visibility = next;
+  document.dispatchEvent(new Event("visibilitychange"));
+}
+
+function startLoop() {
+  const attemptTimes: number[] = [];
+  let closeSocket: (() => void) | undefined;
+  const loop = startReconnectLoop({
+    environmentId: "env-1",
+    wsBaseUrl: WS_BASE_URL,
+    mode: "shell",
+    terminalId: "shell-1",
+    label: undefined,
+    terminal: { reset: vi.fn() } as unknown as Terminal,
+    fitAndResize: vi.fn(),
+    wsRef: { current: null },
+    attachAddonRef: { current: null },
+    onConnected: vi.fn(),
+    connectWebSocket: ({ onSocketClose }) => {
+      attemptTimes.push(Date.now());
+      closeSocket = () => onSocketClose({ code: 1006, reason: "" } as CloseEvent);
+    },
+  });
+  stopLoop = loop.stop;
+  return { ...loop, attemptTimes, closeSocket: () => closeSocket?.() };
+}
+
+// @covers AC-TASKS-TERMINAL-TARGET-004.1, .4, .5, .7
+describe("startReconnectLoop scheduling", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    visibility = "visible";
+    vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
+  });
+
+  afterEach(() => {
+    stopLoop?.();
+    stopLoop = undefined;
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it("never waits more than 2 seconds while visible", () => {
+    const { attemptTimes, closeSocket } = startLoop();
+    vi.advanceTimersByTime(150);
+    for (let attempt = 1; attempt < 10; attempt += 1) {
+      closeSocket();
+      vi.advanceTimersByTime(2_000);
+      expect(attemptTimes).toHaveLength(attempt + 1);
+    }
+  });
+
+  it("makes only the first attempt when mounted hidden", () => {
+    visibility = "hidden";
+    const { attemptTimes, closeSocket } = startLoop();
+    vi.advanceTimersByTime(150);
+    closeSocket();
+    vi.advanceTimersByTime(HOUR_MS);
+    expect(attemptTimes).toHaveLength(1);
+  });
+
+  it("cancels a pending retry when the page becomes hidden", () => {
+    const { attemptTimes, closeSocket } = startLoop();
+    vi.advanceTimersByTime(150);
+    closeSocket();
+    setVisibility("hidden");
+    vi.advanceTimersByTime(HOUR_MS);
+    expect(attemptTimes).toHaveLength(1);
+  });
+
+  it("keeps the first attempt when the page hides before it starts", () => {
+    const { attemptTimes } = startLoop();
+    setVisibility("hidden");
+    vi.advanceTimersByTime(150);
+    expect(attemptTimes).toHaveLength(1);
+  });
+
+  it("starts one immediate attempt when visibility and focus arrive together", () => {
+    const { attemptTimes, closeSocket } = startLoop();
+    vi.advanceTimersByTime(150);
+    closeSocket();
+    setVisibility("hidden");
+    window.dispatchEvent(new Event("focus"));
+    expect(attemptTimes).toHaveLength(1);
+    setVisibility("visible");
+    window.dispatchEvent(new Event("focus"));
+    expect(attemptTimes).toHaveLength(2);
+    vi.advanceTimersByTime(HOUR_MS);
+    expect(attemptTimes).toHaveLength(2);
+  });
+
+  it("wakes a visible waiting loop and restarts its delay sequence", () => {
+    const { attemptTimes, closeSocket, wake } = startLoop();
+    vi.advanceTimersByTime(150);
+    for (let i = 0; i < 4; i += 1) {
+      closeSocket();
+      vi.advanceTimersByTime(2_000);
+    }
+    closeSocket();
+    wake();
+    expect(attemptTimes).toHaveLength(6);
+    closeSocket();
+    vi.advanceTimersByTime(300);
+    expect(attemptTimes).toHaveLength(7);
+  });
+
+  it("starts nothing after it stops", () => {
+    const { attemptTimes, closeSocket, stop, wake } = startLoop();
+    vi.advanceTimersByTime(150);
+    closeSocket();
+    stop();
+    setVisibility("visible");
+    window.dispatchEvent(new Event("focus"));
+    wake();
+    vi.advanceTimersByTime(HOUR_MS);
+    expect(attemptTimes).toHaveLength(1);
+  });
+});
+
 // The env handler refuses a shell on an ended session, identically every time.
-// Opening the socket anyway only restarts the 5s retry timer.
+// Opening the socket anyway only restarts the retry timer.
 describe("computeCanConnect on ended sessions", () => {
   it("refuses a shell terminal for an ended environment", () => {
     expect(computeCanConnect("shell", "env-1", "session-1", true)).toBe(false);
