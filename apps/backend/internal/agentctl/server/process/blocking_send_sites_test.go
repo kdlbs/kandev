@@ -264,7 +264,9 @@ func TestManagerFailingProcessHelper(t *testing.T) {
 // agent process died at all.
 func TestWaitForExitParksTheExitErrorEventOnAFullChannel(t *testing.T) {
 	cmd := exec.Command(os.Args[0], "-test.run=TestManagerFailingProcessHelper")
-	cmd.Env = append(os.Environ(), "KANDEV_MANAGER_FAILING_PROCESS_HELPER=1")
+	// The subprocess should exit before testing the channel send, without
+	// waiting for the race detector's default exit delay.
+	cmd.Env = append(os.Environ(), "KANDEV_MANAGER_FAILING_PROCESS_HELPER=1", "GORACE=atexit_sleep_ms=0")
 	stderr, stderrWriter, err := os.Pipe()
 	if err != nil {
 		t.Fatalf("stderr pipe: %v", err)

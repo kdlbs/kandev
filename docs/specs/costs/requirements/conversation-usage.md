@@ -85,6 +85,17 @@ The [native Codex integration](../../agents/requirements/codex-app-server.md) su
 - **AC-COSTS-CONVERSATION-USAGE-006.1:** An authorized operator shall be able to compare bounded scopes of provider evidence, recorded work, dependent totals and available history without writes. Reports shall separate proved discrepancies from ambiguous, inaccessible or incomplete coverage and support continuation without a startup scan.
 - **AC-COSTS-CONVERSATION-USAGE-006.2:** Only explicit application of reviewed, still verifiable corrections may change amounts or ownership. Repeating a repair shall have no additional effect. Recovery and reversal shall preserve original evidence, reconcile affected totals and respect erasure. Unprovable cases shall remain unchanged and reported.
 
+### REQ-COSTS-CONVERSATION-USAGE-007: Interrupted turn accounting
+
+**Intent:** A turn that fails, is interrupted or loses its final report keeps its measured usage or shows that usage is missing.
+
+#### Acceptance criteria
+
+- **AC-COSTS-CONVERSATION-USAGE-007.1:** When a turn ends without success and the provider reported usage before it ended, Kandev shall record that usage once for that turn. Duplicate and late reports shall not increase totals twice.
+- **AC-COSTS-CONVERSATION-USAGE-007.2:** When a restored provider balance exceeds the recorded balance and exactly one ended turn in between has no recorded usage, Kandev shall record the difference as partial, provider-reported cost for that turn. It shall not charge the difference to the resumed turn or infer tokens.
+- **AC-COSTS-CONVERSATION-USAGE-007.3:** When unrecorded spend cannot be assigned to one turn, Kandev shall leave amounts unassigned and record an explicit coverage gap.
+- **AC-COSTS-CONVERSATION-USAGE-007.4:** Session and task totals with a coverage gap shall state that usage is missing, after reload and on desktop and phone. A gap shall never appear as measured zero.
+
 ## Out of scope
 
 - Invoices, billing reconciliation, subscription purchase, and pricing claims for undocumented amounts.
@@ -97,3 +108,4 @@ The [native Codex integration](../../agents/requirements/codex-app-server.md) su
 - [Native Codex support](../../../plans/codex-app-server/plan.md)
 - [Chat Usage control placement](../../../plans/conversation-usage-toolbar/plan.md)
 - [Live usage recovery](../../../plans/live-usage-recovery/plan.md)
+- [Interrupted turn usage](../../../plans/interrupted-turn-usage/plan.md)

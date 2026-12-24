@@ -784,7 +784,10 @@ impossible data when reported use exceeds the reported window.
 
 In phone task chat, open the menu in the task header and select **Usage**
 under **Task actions** to see recorded tokens and costs for the active session.
-The menu hides **Usage** when the session has no recorded usage.
+The menu keeps **Usage** available when the session has a recorded coverage gap,
+even if it has no recorded usage row.
+If an ended turn or a counter gap left usage unrecorded, the session total says
+some usage may be missing. The note remains after reload on desktop and phone.
 
 For workspace token and cost totals, open **Stats > Token Usage**.
 Its [retained accounting](usage-history.md) combines accepted native usage and external collector observations.

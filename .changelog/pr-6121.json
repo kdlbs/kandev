@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "You now retain reported usage from failed prompts, recover attributable spend after session resumes, and see when a session total may be incomplete."
+}
