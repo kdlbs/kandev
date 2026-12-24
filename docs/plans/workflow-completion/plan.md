@@ -292,6 +292,11 @@ The candidate now includes main through `4efb6ccd6a16`. The R9 implementation ha
 
 Code revision `135bcdae76e7ada616600f7cc9a94ff63d3a1b41` fixes PTY turn admission and false dirty state on workflow hydration. The editor and journey work orders also carry fresh implementation receipts for the 72 reviewed desktop and phone states on `028f86dd8ff9`. Historical full UI result records are available in Git revision `66c67180c024` and the run directory. Independent Review remains open. Current evidence is in `/root/.cache/kdev-control/runs/pr6088-rebase`, including the PostgreSQL race selectors, managed clients, 185 frontend tests, real desktop/phone editor captures, direct PTY cascades and ACP restart. Hosted checks follow the PR head.
 
+### Resume checkpoint — 2026-12-24 (PR #6088 rebase)
+
+Rebased onto main `1b4e00dfac3a`. The lifecycle test fixture retains both catalog event delivery from main and workflow invocation support from the PR. The editor gallery links to the same 22 approved images at an immutable revision to comply with the new plan artifact check.
+
+Current verification evidence lives in `/root/.cache/kdev-control/runs/pr6088-fixup3/`. Use the latest work-order receipts for this base. Hosted checks follow the rebased PR head, and independent review remains open.
 
 ## Verification results
 

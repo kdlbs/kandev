@@ -473,6 +473,28 @@ On 2026-12-22, the exact eight-package PostgreSQL race selector and separate `st
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-conditions.log": "eff96eeb001d2fa56d980c9cbfd43e0c2d8ac0975a50cb4ded23c0e91ed5cb26",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-transfer.log": "0a295b19b29264c5e80eec45b4369351938a7b169e21d3aa509f356e414061ac"
     }
+  },
+  {
+    "id": "conditions-1",
+    "attempt": 17,
+    "revision": "ea6256e615e7427c4342c82f1efcd7750bb783bb plus text-only plan evidence",
+    "digest": "6294127ec861f45a1adcafdbc2808ae6a05db8fc73cb26c1b1f914ea31550f5b",
+    "command": "PostgreSQL-enabled eight-package TestWorkflowConditions race selector plus transfer/sync regression selectors from Verification Current scoped Go verification on the rebased tree.",
+    "observed": "TestWorkflowConditions passed under race across all eight packages with the current wait claim/recovery inputs, and transfer classification and sync-removal regressions remained green; Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-conditions.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-transfer.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-conditions-provider.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rebased onto main 1b4e00dfac3a. Reused matching proof for unchanged contracts, and checked the affected paths on the rebased tree.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-conditions.log": "eff96eeb001d2fa56d980c9cbfd43e0c2d8ac0975a50cb4ded23c0e91ed5cb26",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-transfer.log": "0a295b19b29264c5e80eec45b4369351938a7b169e21d3aa509f356e414061ac",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-conditions-provider.log": "e983460e647f42a86a81c6774a23cf10f521d7c18be4cbde5a3395c2bdfac45a"
+    }
   }
 ]
 ```

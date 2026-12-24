@@ -481,10 +481,10 @@ sequential
   "digest": "120da395d43176131be5121a7377d6c1d4233492e6ec767e209ffef88708c0ca",
   "observed": "The first complete mobile suite was interrupted after four passing tes",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "blocked",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-1",
@@ -493,10 +493,10 @@ sequential
   "digest": "f1f537b27c5b28463b746486d740fb66426f0e79268c52bbebc4d0a0de88af95",
   "observed": "The focused 17-file suite passed 117 tests and the full desktop/mobile",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-2",
@@ -505,10 +505,10 @@ sequential
   "digest": "120da395d43176131be5121a7377d6c1d4233492e6ec767e209ffef88708c0ca",
   "observed": "The first complete mobile suite was interrupted after four passing tes",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "blocked",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-2",
@@ -517,10 +517,10 @@ sequential
   "digest": "f1f537b27c5b28463b746486d740fb66426f0e79268c52bbebc4d0a0de88af95",
   "observed": "Desktop and phone recovery E2E passed. Inspected the blocked status an",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-routing",
@@ -529,10 +529,10 @@ sequential
   "digest": "120da395d43176131be5121a7377d6c1d4233492e6ec767e209ffef88708c0ca",
   "observed": "The mobile restore round-trip timed out while opening the Agent & conv",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "fail",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-routing",
@@ -541,10 +541,10 @@ sequential
   "digest": "f1f537b27c5b28463b746486d740fb66426f0e79268c52bbebc4d0a0de88af95",
   "observed": "The full desktop/mobile workflow suites and focused checks pass. The w",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-rules",
@@ -553,10 +553,10 @@ sequential
   "digest": "120da395d43176131be5121a7377d6c1d4233492e6ec767e209ffef88708c0ca",
   "observed": "The mobile child-completion transition test timed out checking a stand",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "fail",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-rules",
@@ -565,10 +565,10 @@ sequential
   "digest": "f1f537b27c5b28463b746486d740fb66426f0e79268c52bbebc4d0a0de88af95",
   "observed": "The child-completion settings case passes with the current step-action",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-responsive",
@@ -577,10 +577,10 @@ sequential
   "digest": "120da395d43176131be5121a7377d6c1d4233492e6ec767e209ffef88708c0ca",
   "observed": "The mobile suite was interrupted after four passing tests; the remaini",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "blocked",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-responsive",
@@ -589,10 +589,10 @@ sequential
   "digest": "f1f537b27c5b28463b746486d740fb66426f0e79268c52bbebc4d0a0de88af95",
   "observed": "Desktop and mobile workflow suites pass. The mobile completion drawer ",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-1",
@@ -601,10 +601,10 @@ sequential
   "digest": "e99035e261b88e058dbb2065ebbead7ccdf5afc14489c8255c8e814d0d700ae3",
   "observed": "17 focused Vitest files (118 tests), i18n checks, typecheck and lint p",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-2",
@@ -613,10 +613,10 @@ sequential
   "digest": "e99035e261b88e058dbb2065ebbead7ccdf5afc14489c8255c8e814d0d700ae3",
   "observed": "17 focused Vitest files (118 tests), i18n checks, typecheck and lint p",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-routing",
@@ -625,10 +625,10 @@ sequential
   "digest": "e99035e261b88e058dbb2065ebbead7ccdf5afc14489c8255c8e814d0d700ae3",
   "observed": "17 focused Vitest files (118 tests), i18n checks, typecheck and lint p",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-rules",
@@ -637,10 +637,10 @@ sequential
   "digest": "e99035e261b88e058dbb2065ebbead7ccdf5afc14489c8255c8e814d0d700ae3",
   "observed": "17 focused Vitest files (118 tests), i18n checks, typecheck and lint p",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-responsive",
@@ -649,10 +649,10 @@ sequential
   "digest": "e99035e261b88e058dbb2065ebbead7ccdf5afc14489c8255c8e814d0d700ae3",
   "observed": "17 focused Vitest files (118 tests), i18n checks, typecheck and lint p",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-1",
@@ -661,10 +661,10 @@ sequential
   "digest": "117f20c5a19691429bf6102f2f4593817dee8f8d1091a5c9dc16b9614432b674",
   "observed": "The focused 19-file Vitest suite passed 152 tests, followed by i18n ch",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-2",
@@ -673,10 +673,10 @@ sequential
   "digest": "117f20c5a19691429bf6102f2f4593817dee8f8d1091a5c9dc16b9614432b674",
   "observed": "The focused 19-file Vitest suite passed 152 tests, followed by i18n ch",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-routing",
@@ -685,10 +685,10 @@ sequential
   "digest": "117f20c5a19691429bf6102f2f4593817dee8f8d1091a5c9dc16b9614432b674",
   "observed": "The focused 19-file Vitest suite passed 152 tests, followed by i18n ch",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-rules",
@@ -697,10 +697,10 @@ sequential
   "digest": "117f20c5a19691429bf6102f2f4593817dee8f8d1091a5c9dc16b9614432b674",
   "observed": "The focused 19-file Vitest suite passed 152 tests, followed by i18n ch",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-responsive",
@@ -709,10 +709,10 @@ sequential
   "digest": "117f20c5a19691429bf6102f2f4593817dee8f8d1091a5c9dc16b9614432b674",
   "observed": "The focused 19-file Vitest suite passed 152 tests, followed by i18n ch",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-1",
@@ -721,10 +721,10 @@ sequential
   "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
   "observed": "Focused 23-file web suite passed 180 tests; i18n, typecheck and lint p",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-2",
@@ -733,10 +733,10 @@ sequential
   "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
   "observed": "Full Chromium/mobile-chrome workflow E2E suites passed (42/22), focuse",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-routing",
@@ -745,10 +745,10 @@ sequential
   "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
   "observed": "Full desktop/mobile workflow E2E suites and focused web checks passed;",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-rules",
@@ -757,10 +757,10 @@ sequential
   "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
   "observed": "Focused web checks and full workflow E2E suites passed; refreshed rule",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-responsive",
@@ -769,10 +769,10 @@ sequential
   "digest": "af40de4e901309c85b0f81b21e1558401ce631a0b4d46b2ba52097829ea880f4",
   "observed": "Focused web checks and full workflow E2E suites passed; refreshed loca",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-1",
@@ -781,10 +781,10 @@ sequential
   "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
   "observed": "Focused 24-file web suite passed 182 tests including both delayed-auto",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-2",
@@ -793,10 +793,10 @@ sequential
   "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
   "observed": "Web checks passed 182 tests; full desktop (42) and mobile-chrome (22) ",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-routing",
@@ -805,10 +805,10 @@ sequential
   "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
   "observed": "All web and E2E checks passed; refreshed agent/session/exit/advanced/b",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-rules",
@@ -817,10 +817,10 @@ sequential
   "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
   "observed": "Focused web suite and full E2E suites passed; refreshed rules and conf",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-responsive",
@@ -829,10 +829,10 @@ sequential
   "digest": "24ca9d3a94c957fba4bc42bab2990008d9f41d837c6cb367103449ce73feb1f7",
   "observed": "Focused web suite, typecheck/lint and full E2E suites passed; refreshe",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-1",
@@ -841,10 +841,10 @@ sequential
   "digest": "b4d41f8fda0e3ce1026ff8e5fe62f2111458cbe3f19bcd327907f67b10a7de58",
   "observed": "Focused 24-file web suite passed 184 tests including both first-PUT an",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-2",
@@ -853,10 +853,10 @@ sequential
   "digest": "b4d41f8fda0e3ce1026ff8e5fe62f2111458cbe3f19bcd327907f67b10a7de58",
   "observed": "Web checks passed 184 tests; full desktop (42) and mobile-chrome (22) ",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-routing",
@@ -865,10 +865,10 @@ sequential
   "digest": "b4d41f8fda0e3ce1026ff8e5fe62f2111458cbe3f19bcd327907f67b10a7de58",
   "observed": "All web and E2E checks passed; refreshed agent/session/exit/advanced/b",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-rules",
@@ -877,10 +877,10 @@ sequential
   "digest": "b4d41f8fda0e3ce1026ff8e5fe62f2111458cbe3f19bcd327907f67b10a7de58",
   "observed": "Focused web suite and full E2E suites passed; refreshed rules and conf",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-responsive",
@@ -889,81 +889,81 @@ sequential
   "digest": "b4d41f8fda0e3ce1026ff8e5fe62f2111458cbe3f19bcd327907f67b10a7de58",
   "observed": "Focused web suite, typecheck/lint and full E2E suites passed; refreshe",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-1",
   "attempt": 8,
   "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
   "digest": "c71a36635af643cbe976c52291ba72ac7000f38af0e03867340d7cdf6bade8b8",
-  "observed": "Opening Custom conditions no longer writes the default policy into the draft before a field changes; the updated editor regression proves op…",
+  "observed": "Opening Custom conditions no longer writes the default policy into the d…",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-2",
   "attempt": 8,
   "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
   "digest": "c71a36635af643cbe976c52291ba72ac7000f38af0e03867340d7cdf6bade8b8",
-  "observed": "Web checks passed 184 tests and full desktop (42) and mobile-chrome (22) E2E suites passed; refreshed blocked, offline, checking and recover…",
+  "observed": "Web checks passed 184 tests and full desktop (42) and mobile-chrome (22)…",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-routing",
   "attempt": 8,
   "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
   "digest": "c71a36635af643cbe976c52291ba72ac7000f38af0e03867340d7cdf6bade8b8",
-  "observed": "All web and E2E checks passed with fresh captures; agent/session/exit/advanced/board/archive and settings surfaces remain unchanged and read…",
+  "observed": "All web and E2E checks passed with fresh captures; agent/session/exit/ad…",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-rules",
   "attempt": 8,
   "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
   "digest": "c71a36635af643cbe976c52291ba72ac7000f38af0e03867340d7cdf6bade8b8",
-  "observed": "Focused web suite and full E2E suites passed; refreshed rules and conflicting-trigger captures show valid rules, repairs and preserved signa…",
+  "observed": "Focused web suite and full E2E suites passed; refreshed rules and confli…",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-responsive",
   "attempt": 8,
   "revision": "622f625a8d7f + PR #6088 merge and review fixup worktree; digest binds declared order inputs",
   "digest": "c71a36635af643cbe976c52291ba72ac7000f38af0e03867340d7cdf6bade8b8",
-  "observed": "Focused web suite, typecheck/lint and full E2E suites passed; refreshed localized, zoom, short-viewport and long-header phone assertions and…",
+  "observed": "Focused web suite, typecheck/lint and full E2E suites passed; refreshed …",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ],
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt."
+  "resolution": "See prior Git revision."
  },
  {
   "id": "editor-1",
   "attempt": 9,
   "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
   "digest": "7a3d6c8fe4f4e9f3c01f8758145200031c1dc62808b61ff34dc84fdf3bfc1142",
-  "observed": "Freshly loaded workflows stayed clean, the saved rule survived reload and the invalid rule stayed local.",
+  "observed": "Freshly loaded workflows stayed clean, the saved rule survived reload an…",
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt.",
+  "resolution": "See prior Git revision.",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ]
  },
  {
@@ -971,11 +971,11 @@ sequential
   "attempt": 9,
   "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
   "digest": "7a3d6c8fe4f4e9f3c01f8758145200031c1dc62808b61ff34dc84fdf3bfc1142",
-  "observed": "Blocked, checking, offline and recovered task states retained their action and status hierarchy.",
+  "observed": "Blocked, checking, offline and recovered task states retained their acti…",
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt.",
+  "resolution": "See prior Git revision.",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ]
  },
  {
@@ -983,11 +983,11 @@ sequential
   "attempt": 9,
   "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
   "digest": "7a3d6c8fe4f4e9f3c01f8758145200031c1dc62808b61ff34dc84fdf3bfc1142",
-  "observed": "Agent, lifecycle and the advanced groups remained reachable on both layouts.",
+  "observed": "Agent, lifecycle and the advanced groups remained reachable on both layo…",
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt.",
+  "resolution": "See prior Git revision.",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ]
  },
  {
@@ -995,11 +995,11 @@ sequential
   "attempt": 9,
   "revision": "028f86dd8ff97b8a981365b699b7f3750eb956d2",
   "digest": "7a3d6c8fe4f4e9f3c01f8758145200031c1dc62808b61ff34dc84fdf3bfc1142",
-  "observed": "Conflicting rules identified the relevant trigger; the separate rules stayed visible.",
+  "observed": "Conflicting rules identified the relevant trigger; the separate rules st…",
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt.",
+  "resolution": "See prior Git revision.",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ]
  },
  {
@@ -1009,9 +1009,9 @@ sequential
   "digest": "7a3d6c8fe4f4e9f3c01f8758145200031c1dc62808b61ff34dc84fdf3bfc1142",
   "observed": "Narrow and pseudo-localized layouts kept the active chooser usable.",
   "verdict": "pass",
-  "resolution": "Full prior attempt preserved in the versioned work order and its archived receipt.",
+  "resolution": "See prior Git revision.",
   "evidence": [
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/05-editor-pre-rebase-results.json"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
   ]
  },
  {
@@ -1019,7 +1019,67 @@ sequential
   "attempt": 10,
   "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
   "digest": "aa1a3713e85523b4e9895f87ea63f24c1aa47352ba2dc89c104b235d7a38f9fb",
-  "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Current public docs, focused frontend, typecheck and desktop/phone Playwright.",
+  "observed": "Freshly loaded workflows stayed clean, the saved rule survived reload an…",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "See prior Git revision."
+ },
+ {
+  "id": "editor-2",
+  "attempt": 10,
+  "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
+  "digest": "aa1a3713e85523b4e9895f87ea63f24c1aa47352ba2dc89c104b235d7a38f9fb",
+  "observed": "Blocked, checking, offline and recovered task states retained their acti…",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "See prior Git revision."
+ },
+ {
+  "id": "editor-routing",
+  "attempt": 10,
+  "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
+  "digest": "aa1a3713e85523b4e9895f87ea63f24c1aa47352ba2dc89c104b235d7a38f9fb",
+  "observed": "Agent, lifecycle and the advanced groups remained reachable on both layo…",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "See prior Git revision."
+ },
+ {
+  "id": "editor-rules",
+  "attempt": 10,
+  "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
+  "digest": "aa1a3713e85523b4e9895f87ea63f24c1aa47352ba2dc89c104b235d7a38f9fb",
+  "observed": "Conflicting rules identified the relevant trigger; the separate rules st…",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "See prior Git revision."
+ },
+ {
+  "id": "editor-responsive",
+  "attempt": 10,
+  "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
+  "digest": "aa1a3713e85523b4e9895f87ea63f24c1aa47352ba2dc89c104b235d7a38f9fb",
+  "observed": "Narrow and pseudo-localized layouts kept the active chooser usable. The …",
+  "evidence": [
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/05-editor-pre-rebase-results.json"
+  ],
+  "verdict": "pass",
+  "resolution": "See prior Git revision."
+ },
+ {
+  "id": "editor-1",
+  "attempt": 11,
+  "revision": "ea6256e615e7427c4342c82f1efcd7750bb783bb plus text-only plan evidence",
+  "digest": "293a9dcbcf51addb0f59918e2acf9d5cc7e2b3e2d4835618445f6a6a5acfcf21",
+  "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Current public docs, focused frontend, typecheck and desktop/phone Playwright. Current frontend, documentation and browser checks.",
   "observed": "Freshly loaded workflows stayed clean, the saved rule survived reload and the invalid rule stayed local. The phone and desktop browser tests now wait for acknowledgement before reloading the saved settings.",
   "evidence": [
    "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log",
@@ -1029,10 +1089,12 @@ sequential
    "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-mobile-chrome.log",
    "/root/.cache/kdev-control/runs/pr6088-fixup2/second-public-docs.log",
    "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log",
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-chromium.log"
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-chromium.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/browser-chromium.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/browser-mobile-chrome.log"
   ],
   "verdict": "pass",
-  "resolution": "Rechecked changed integration boundaries after both upstream updates. Prior evidence is retained for unchanged surfaces and contracts.",
+  "resolution": "Rebased onto main 1b4e00dfac3a. Reused matching proof for unchanged contracts, and checked the affected paths on the rebased tree.",
   "review": {
    "desktop/default": {
     "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-default.png",
@@ -1219,25 +1281,30 @@ sequential
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log": "4d9329d89cda542433e6c7a99d9118fbb3424efb22d5ec6e107475855b733721",
    "/root/.cache/kdev-control/runs/pr6088-fixup2/second-public-docs.log": "ced9fe1bbd2692ad89ac17af81003d94a645fda32d01040f4e27df119ae9b968",
    "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log": "bbdc9be2a6bd3fe07a0e7c84ac1aa8e92661850a9d984cea10db26d7c844c2f6",
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-chromium.log": "efee380c2d15a0fc44665eb8c098c896501f90c7dd72c0723ececa84f23c8e84"
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-chromium.log": "efee380c2d15a0fc44665eb8c098c896501f90c7dd72c0723ececa84f23c8e84",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/browser-chromium.log": "d817d02a4bcacb827b3e6ddf697a3981f93bed7d61a1649b68300522afb94675",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/browser-mobile-chrome.log": "4fa29693b4165a780cfc71eeda4baed1d571f5bc209af8cda6b3b87b76cb413b"
   }
  },
  {
   "id": "editor-2",
-  "attempt": 10,
-  "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
-  "digest": "aa1a3713e85523b4e9895f87ea63f24c1aa47352ba2dc89c104b235d7a38f9fb",
-  "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Current public docs, focused frontend, typecheck and desktop/phone Playwright.",
+  "attempt": 11,
+  "revision": "ea6256e615e7427c4342c82f1efcd7750bb783bb plus text-only plan evidence",
+  "digest": "293a9dcbcf51addb0f59918e2acf9d5cc7e2b3e2d4835618445f6a6a5acfcf21",
+  "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Current public docs, focused frontend, typecheck and desktop/phone Playwright. Current frontend, documentation and browser checks.",
   "observed": "Blocked, checking, offline and recovered task states retained their action and status hierarchy. The phone and desktop browser tests now wait for acknowledgement before reloading the saved settings.",
   "evidence": [
    "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log",
    "/root/.cache/kdev-control/runs/pr6088-rebase/journey-chromium.log",
    "/root/.cache/kdev-control/runs/pr6088-rebase/journey-mobile-chrome.log",
    "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-tests.log",
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log"
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/web-tests.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/web-usage.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/browser-mobile-chrome.log"
   ],
   "verdict": "pass",
-  "resolution": "Rechecked changed integration boundaries after both upstream updates. Prior evidence is retained for unchanged surfaces and contracts.",
+  "resolution": "Rebased onto main 1b4e00dfac3a. Reused matching proof for unchanged contracts, and checked the affected paths on the rebased tree.",
   "review": {
    "desktop/blocked": {
     "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-blocked.png",
@@ -1309,15 +1376,18 @@ sequential
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-offline.png": "cd16b2059898042735109e0dc9b392174cd4f461853cbb038f5322a7ad203b72",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-recovered.png": "2df3f92396945d7a309ea06317229322f4e38fe2bd1ed67c66c0f8d0744abff5",
    "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-tests.log": "7c2cbcd94a692a4082ba1a3136ee5208149eedec26e34b87f78c9877ce37d01a",
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log": "bbdc9be2a6bd3fe07a0e7c84ac1aa8e92661850a9d984cea10db26d7c844c2f6"
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log": "bbdc9be2a6bd3fe07a0e7c84ac1aa8e92661850a9d984cea10db26d7c844c2f6",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/web-tests.log": "30e8a94427ef702f0a02e8b69464346e6d08cf5badf74f9da070a52b5480138d",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/web-usage.log": "6c44673ca498d0334a3c203a53ef69a23fbaa5d05c61ff1bf32361fda189ee7e",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/browser-mobile-chrome.log": "4fa29693b4165a780cfc71eeda4baed1d571f5bc209af8cda6b3b87b76cb413b"
   }
  },
  {
   "id": "editor-routing",
-  "attempt": 10,
-  "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
-  "digest": "aa1a3713e85523b4e9895f87ea63f24c1aa47352ba2dc89c104b235d7a38f9fb",
-  "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Current public docs, focused frontend, typecheck and desktop/phone Playwright.",
+  "attempt": 11,
+  "revision": "ea6256e615e7427c4342c82f1efcd7750bb783bb plus text-only plan evidence",
+  "digest": "293a9dcbcf51addb0f59918e2acf9d5cc7e2b3e2d4835618445f6a6a5acfcf21",
+  "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Current public docs, focused frontend, typecheck and desktop/phone Playwright. Current frontend, documentation and browser checks.",
   "observed": "Agent, lifecycle and the advanced groups remained reachable on both layouts. The phone and desktop browser tests now wait for acknowledgement before reloading the saved settings.",
   "evidence": [
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log",
@@ -1325,10 +1395,12 @@ sequential
    "/root/.cache/kdev-control/runs/pr6088-rebase/desktop-r2.log",
    "/root/.cache/kdev-control/runs/pr6088-rebase/mobile.log",
    "/root/.cache/kdev-control/runs/pr6088-fixup2/second-chromium.log",
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-types.log"
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-types.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/browser-chromium.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/web-typecheck.log"
   ],
   "verdict": "pass",
-  "resolution": "Rechecked changed integration boundaries after both upstream updates. Prior evidence is retained for unchanged surfaces and contracts.",
+  "resolution": "Rebased onto main 1b4e00dfac3a. Reused matching proof for unchanged contracts, and checked the affected paths on the rebased tree.",
   "review": {
    "desktop/agent": {
     "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-agent.png",
@@ -1433,15 +1505,17 @@ sequential
    "/root/.cache/kdev-control/runs/pr6088-rebase/desktop-r2.log": "dfc8dd3eab341ba6bb6eef8e409ce938166ffc98309b02df491db203332cdc3d",
    "/root/.cache/kdev-control/runs/pr6088-rebase/mobile.log": "40c9c162be3d8f7dd94375f5326b792f708e7e5f1a0766b70313457d668ee0a1",
    "/root/.cache/kdev-control/runs/pr6088-fixup2/second-chromium.log": "efee380c2d15a0fc44665eb8c098c896501f90c7dd72c0723ececa84f23c8e84",
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-types.log": "6803ff884b3349d26d03c719ed2316ad4a77cdae736499c7e02f8d6e0fca0b5f"
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-types.log": "6803ff884b3349d26d03c719ed2316ad4a77cdae736499c7e02f8d6e0fca0b5f",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/browser-chromium.log": "d817d02a4bcacb827b3e6ddf697a3981f93bed7d61a1649b68300522afb94675",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/web-typecheck.log": "6803ff884b3349d26d03c719ed2316ad4a77cdae736499c7e02f8d6e0fca0b5f"
   }
  },
  {
   "id": "editor-rules",
-  "attempt": 10,
-  "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
-  "digest": "aa1a3713e85523b4e9895f87ea63f24c1aa47352ba2dc89c104b235d7a38f9fb",
-  "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Current public docs, focused frontend, typecheck and desktop/phone Playwright.",
+  "attempt": 11,
+  "revision": "ea6256e615e7427c4342c82f1efcd7750bb783bb plus text-only plan evidence",
+  "digest": "293a9dcbcf51addb0f59918e2acf9d5cc7e2b3e2d4835618445f6a6a5acfcf21",
+  "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Current public docs, focused frontend, typecheck and desktop/phone Playwright. Current frontend, documentation and browser checks.",
   "observed": "Conflicting rules identified the relevant trigger; the separate rules stayed visible. The phone and desktop browser tests now wait for acknowledgement before reloading the saved settings.",
   "evidence": [
    "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log",
@@ -1450,10 +1524,12 @@ sequential
    "/root/.cache/kdev-control/runs/pr6088-rebase/mobile.log",
    "/root/.cache/kdev-control/runs/pr6088-rebase/desktop-cycles.log",
    "/root/.cache/kdev-control/runs/pr6088-fixup2/second-chromium.log",
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-tests.log"
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-tests.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/web-tests.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/browser-chromium.log"
   ],
   "verdict": "pass",
-  "resolution": "Rechecked changed integration boundaries after both upstream updates. Prior evidence is retained for unchanged surfaces and contracts.",
+  "resolution": "Rebased onto main 1b4e00dfac3a. Reused matching proof for unchanged contracts, and checked the affected paths on the rebased tree.",
   "review": {
    "desktop/rules": {
     "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-rules.png",
@@ -1495,23 +1571,26 @@ sequential
    "/root/.cache/kdev-control/runs/pr6088-rebase/mobile.log": "40c9c162be3d8f7dd94375f5326b792f708e7e5f1a0766b70313457d668ee0a1",
    "/root/.cache/kdev-control/runs/pr6088-rebase/desktop-cycles.log": "4807e9f6cd69554ebef15353a82e78d7de8957c5e90b65bd0142820c4fec985a",
    "/root/.cache/kdev-control/runs/pr6088-fixup2/second-chromium.log": "efee380c2d15a0fc44665eb8c098c896501f90c7dd72c0723ececa84f23c8e84",
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-tests.log": "7c2cbcd94a692a4082ba1a3136ee5208149eedec26e34b87f78c9877ce37d01a"
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-web-tests.log": "7c2cbcd94a692a4082ba1a3136ee5208149eedec26e34b87f78c9877ce37d01a",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/web-tests.log": "30e8a94427ef702f0a02e8b69464346e6d08cf5badf74f9da070a52b5480138d",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/browser-chromium.log": "d817d02a4bcacb827b3e6ddf697a3981f93bed7d61a1649b68300522afb94675"
   }
  },
  {
   "id": "editor-responsive",
-  "attempt": 10,
-  "revision": "bd1b74ae289ef96e34c3707825cb2f7616b3a3ab plus tested CI fixture corrections",
-  "digest": "aa1a3713e85523b4e9895f87ea63f24c1aa47352ba2dc89c104b235d7a38f9fb",
-  "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Current public docs, focused frontend, typecheck and desktop/phone Playwright.",
+  "attempt": 11,
+  "revision": "ea6256e615e7427c4342c82f1efcd7750bb783bb plus text-only plan evidence",
+  "digest": "293a9dcbcf51addb0f59918e2acf9d5cc7e2b3e2d4835618445f6a6a5acfcf21",
+  "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Current public docs, focused frontend, typecheck and desktop/phone Playwright. Current frontend, documentation and browser checks.",
   "observed": "Narrow and pseudo-localized layouts kept the active chooser usable. The phone and desktop browser tests now wait for acknowledgement before reloading the saved settings.",
   "evidence": [
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-mobile-chrome.log",
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log"
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/browser-mobile-chrome.log"
   ],
   "verdict": "pass",
-  "resolution": "Rechecked changed integration boundaries after both upstream updates. Prior evidence is retained for unchanged surfaces and contracts.",
+  "resolution": "Rebased onto main 1b4e00dfac3a. Reused matching proof for unchanged contracts, and checked the affected paths on the rebased tree.",
   "review": {
    "desktop/localized": {
     "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-localized.png",
@@ -1565,7 +1644,8 @@ sequential
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-zoom.png": "2caa1f9e540cfc15406a22662a68846861163199c356a84209856901a8e78ced",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log": "4d9329d89cda542433e6c7a99d9118fbb3424efb22d5ec6e107475855b733721",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-mobile-chrome.log": "f11b6a29a7eca9401fc370cf3fea2b6474c317c4890be65f9ed62e65df19a69d",
-   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log": "bbdc9be2a6bd3fe07a0e7c84ac1aa8e92661850a9d984cea10db26d7c844c2f6"
+   "/root/.cache/kdev-control/runs/pr6088-fixup2/second-mobile-chrome.log": "bbdc9be2a6bd3fe07a0e7c84ac1aa8e92661850a9d984cea10db26d7c844c2f6",
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/browser-mobile-chrome.log": "4fa29693b4165a780cfc71eeda4baed1d571f5bc209af8cda6b3b87b76cb413b"
   }
  }
 ]

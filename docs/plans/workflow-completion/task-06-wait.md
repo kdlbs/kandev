@@ -505,6 +505,32 @@ sequential
       "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
       "/root/.cache/kdev-control/runs/pr6088-rebase/regressions.log": "e78f2ca9088c77f319bb524aa901f46922cf523eee4b46a7e014ef680c96af0c"
     }
+  },
+  {
+    "id": "wait-1",
+    "attempt": 16,
+    "revision": "ea6256e615e7427c4342c82f1efcd7750bb783bb plus text-only plan evidence",
+    "digest": "b2f4d7dee3cdb6ae6292ee889ed094df47790fbab4f7813764b172652c06825b",
+    "command": "Verification Go race selectors, local PostgreSQL and changed-Go lint. Reused unaffected packages from the rebased parent. Current scoped Go verification on the rebased tree.",
+    "observed": "Wait registration, fallback budget, fairness, trusted verification and public tools passed, including the independent duplicate-terminal replay.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/regressions.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-race.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rebased onto main 1b4e00dfac3a. Reused matching proof for unchanged contracts, and checked the affected paths on the rebased tree.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log": "98fb9a0cc4b137b805d761a9c05ba47cb65800025ced8797b7b469d936c91eff",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log": "b667a4940cacb414088624b19394757fe22d29878ef8bd910d23d602d9feff26",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log": "b860546bc2e880ec396ed74eb562aaa9210f613e080a020d16e7bf7f4c86947a",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/regressions.log": "e78f2ca9088c77f319bb524aa901f46922cf523eee4b46a7e014ef680c96af0c",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-race.log": "86246e44691cfcfe4f9b7387b29da941e470d37dc466535ad955799691fd5aa5"
+    }
   }
 ]
 ```

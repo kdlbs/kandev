@@ -919,6 +919,90 @@ sequential
       "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log": "3030ad5f0363fc171efbd86c3dac869ad40031816b74268b32232a7088673de0",
       "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
+  },
+  {
+    "id": "owner-1",
+    "attempt": 25,
+    "revision": "ea6256e615e7427c4342c82f1efcd7750bb783bb plus text-only plan evidence",
+    "digest": "3698be8745e816b9970c64e90f0f306085672c10446ab23ec50d78dc31cfa469",
+    "command": "Verification Go race selectors, local PostgreSQL and changed-Go lint. Reused unaffected packages from the rebased parent. Real Codex/OpenCode clients, lifecycle and PTY browser fixtures. Current scoped Go race selectors and changed-file lint. Current scoped Go verification on the rebased tree.",
+    "observed": "The runtime fixture retains both catalog-event and workflow-invocation support. Managed Codex and OpenCode and the routed ownership checks passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-chromium.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-clients.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-catalog.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/go-lint.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rebased onto main 1b4e00dfac3a. Reused matching proof for unchanged contracts, and checked the affected paths on the rebased tree.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log": "98fb9a0cc4b137b805d761a9c05ba47cb65800025ced8797b7b469d936c91eff",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log": "b667a4940cacb414088624b19394757fe22d29878ef8bd910d23d602d9feff26",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log": "b860546bc2e880ec396ed74eb562aaa9210f613e080a020d16e7bf7f4c86947a",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log": "45062991e130e27330f997b300bb977d728f6adfa94fff0d50d8c285912f7e80",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log": "288d688bffb375c8dcb8e111d92805e5cec5b3ace45a8e81e21f3b795159c93c",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log": "bc14b04e69e351e6d4be6fb9656f38747766f3bac2e23407dd58c0a98486c42a",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-chromium.log": "c5b31c845eac10e246150977c635af7977c6b31dc2494e9ceb912ef6edc58c42",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log": "3030ad5f0363fc171efbd86c3dac869ad40031816b74268b32232a7088673de0",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-race.log": "86246e44691cfcfe4f9b7387b29da941e470d37dc466535ad955799691fd5aa5",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-clients.log": "84dae573da4c104c65de9cf2d00d9d6e5f99a78346651a42750e17bcc4e58e5f",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-catalog.log": "8817a73ac6126a4af038852208aec024088a0e7806043b0e7275b52c6b06df3e",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
+  },
+  {
+    "id": "owner-2",
+    "attempt": 25,
+    "revision": "ea6256e615e7427c4342c82f1efcd7750bb783bb plus text-only plan evidence",
+    "digest": "3698be8745e816b9970c64e90f0f306085672c10446ab23ec50d78dc31cfa469",
+    "command": "Verification Go race selectors, local PostgreSQL and changed-Go lint. Reused unaffected packages from the rebased parent. Real Codex/OpenCode clients, lifecycle and PTY browser fixtures. Current scoped Go race selectors and changed-file lint. Current scoped Go verification on the rebased tree.",
+    "observed": "The runtime fixture retains both catalog-event and workflow-invocation support. Managed Codex and OpenCode and the routed ownership checks passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-chromium.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-clients.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-catalog.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/go-lint.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rebased onto main 1b4e00dfac3a. Reused matching proof for unchanged contracts, and checked the affected paths on the rebased tree.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log": "98fb9a0cc4b137b805d761a9c05ba47cb65800025ced8797b7b469d936c91eff",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log": "b667a4940cacb414088624b19394757fe22d29878ef8bd910d23d602d9feff26",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log": "b860546bc2e880ec396ed74eb562aaa9210f613e080a020d16e7bf7f4c86947a",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/managed-clients-final.log": "45062991e130e27330f997b300bb977d728f6adfa94fff0d50d8c285912f7e80",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/runtime-capability-final.log": "288d688bffb375c8dcb8e111d92805e5cec5b3ace45a8e81e21f3b795159c93c",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-browser-receipt.log": "bc14b04e69e351e6d4be6fb9656f38747766f3bac2e23407dd58c0a98486c42a",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-chromium.log": "c5b31c845eac10e246150977c635af7977c6b31dc2494e9ceb912ef6edc58c42",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log": "3030ad5f0363fc171efbd86c3dac869ad40031816b74268b32232a7088673de0",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-race.log": "86246e44691cfcfe4f9b7387b29da941e470d37dc466535ad955799691fd5aa5",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-clients.log": "84dae573da4c104c65de9cf2d00d9d6e5f99a78346651a42750e17bcc4e58e5f",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-catalog.log": "8817a73ac6126a4af038852208aec024088a0e7806043b0e7275b52c6b06df3e",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    }
   }
 ]
 ```
