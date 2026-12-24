@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/stretchr/testify/require"
 )
@@ -50,6 +52,37 @@ func TestTimelineLiveBudget(t *testing.T) {
 	_, ok, err := svc.timelineHeader(ctx, "session", first.ID)
 	require.NoError(t, err)
 	require.False(t, ok)
+}
+
+func TestTimelineReadsOutsideTheWindow(t *testing.T) {
+	svc, repo := timelineDB(t, 300)
+	ctx := context.Background()
+	at := time.Unix(0, 0).UTC()
+	add := func(m *models.Message) {
+		m.TaskSessionID, m.TaskID, m.TurnID, m.AuthorType = "session", "task", "turn", "agent"
+		require.NoError(t, repo.CreateMessage(ctx, m))
+	}
+	add(&models.Message{ID: "early-setup", Type: "script_execution", CreatedAt: at, UpdatedAt: at, Metadata: map[string]any{"script_type": "setup"}})
+	add(&models.Message{ID: "early-todo", Type: "todo", CreatedAt: at, UpdatedAt: at})
+	later := time.Unix(1000, 0).UTC()
+	monitor := map[string]any{"normalized": map[string]any{"generic": map[string]any{"output": map[string]any{"monitor": map[string]any{"status": "running"}}}}}
+	add(&models.Message{ID: "monitor", Type: "tool_execute", CreatedAt: later, UpdatedAt: later, Metadata: monitor})
+	for i := 0; i < 300; i++ {
+		when := later.Add(time.Duration(i+1) * time.Second)
+		add(&models.Message{ID: fmt.Sprintf("note-%03d", i), Type: "message", Content: "note", CreatedAt: when, UpdatedAt: when})
+	}
+	window, err := svc.ReadTimeline(ctx, TimelineRequest{SessionID: "session"})
+	require.NoError(t, err)
+	require.Equal(t, "early-todo", window.Context["todo"].ID)
+	require.Contains(t, window.Context, "setup:early-setup")
+
+	all, err := svc.ReadTimeline(ctx, TimelineRequest{SessionID: "session", Around: "monitor"})
+	require.NoError(t, err)
+	monitorRow := slices.IndexFunc(all.Rows, func(r TimelineRow) bool { return r.ID == "monitor" })
+	require.GreaterOrEqual(t, monitorRow, 0, "a monitor stays a standalone row")
+
+	_, err = svc.ReadTimeline(ctx, TimelineRequest{SessionID: "session", Before: "missing"})
+	require.ErrorIs(t, err, repoerrors.ErrTaskNotFound)
 }
 
 func timelineFixture(t testing.TB, n int) []*models.Message {

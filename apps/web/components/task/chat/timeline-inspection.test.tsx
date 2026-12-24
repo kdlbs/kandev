@@ -8,6 +8,8 @@ import * as api from "@/lib/api/domains/session-api";
 import { TimelineInspection, TimelineMembers } from "./timeline-inspection";
 import { ActivityDisclosures, useActivityDisclosure } from "./messages/activity-disclosure";
 import { createMessageHistorySelector } from "./message-history";
+import { findUnreadDividerItemId } from "@/lib/session-unread-divider";
+import type { RenderItem } from "@/hooks/use-processed-messages";
 import { ApiError } from "@/lib/api/client";
 
 const summary: ActivitySummary = {
@@ -46,6 +48,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const LOAD_OLDER = "Load older messages";
+
+function activityGroup(view: SessionTimeline, header: ActivitySummary) {
+  return (
+    <TimelineInspection.Provider value={{ view, rows: [] }}>
+      <TimelineMembers kind="activity" owner="run" summary={header}>
+        {(rows) => <div>{rows.map((r) => r.id).join(",")}</div>}
+      </TimelineMembers>
+    </TimelineInspection.Provider>
+  );
+}
+
 it("live paging loads just the opened owner and retries inline", async () => {
   const view = new SessionTimeline(createAppStore(), "s");
   const fetch = vi
@@ -61,7 +75,7 @@ it("live paging loads just the opened owner and retries inline", async () => {
     </TimelineInspection.Provider>,
   );
   fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Load older messages" }));
+  fireEvent.click(await screen.findByRole("button", { name: LOAD_OLDER }));
   await screen.findByText("a,b");
   expect(fetch.mock.calls[2][1]).toMatchObject({ before: "b", owner: "run", epoch: "epoch" });
   view.close();
@@ -98,7 +112,7 @@ it("does not cancel an older members page when live activity advances", async ()
     </TimelineInspection.Provider>
   );
   const screenView = render(renderGroup(summary));
-  fireEvent.click(await screen.findByRole("button", { name: "Load older messages" }));
+  fireEvent.click(await screen.findByRole("button", { name: LOAD_OLDER }));
   await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
   screenView.rerender(renderGroup({ ...summary, count: 301, epoch: "new-prefix", revision: "2" }));
   expect(fetch.mock.calls[1][2]?.aborted).toBe(false);
@@ -125,7 +139,7 @@ it("re-resolves the inspected member when its old group disappears", async () =>
     </TimelineInspection.Provider>
   );
   const screenView = render(renderGroup("run"));
-  fireEvent.click(await screen.findByRole("button", { name: "Load older messages" }));
+  fireEvent.click(await screen.findByRole("button", { name: LOAD_OLDER }));
   await waitFor(() => expect(locate.mock.calls[0]?.[1]).toEqual({ around: "b" }));
   screenView.rerender(renderGroup("new-group", ["new-group", "b"]));
   await screen.findByText("b");
@@ -153,6 +167,42 @@ it("keeps a lazily loaded disclosure open when the window changes", async () => 
   screenView.rerender(tree(live.type === "message" ? [live.message] : []));
   expect(screen.getByRole("button").textContent).toBe("open");
   view.close();
+});
+
+it("shows new members after older ones were loaded", async () => {
+  const view = new SessionTimeline(createAppStore(), "s");
+  const fetch = vi
+    .spyOn(api, "readTimelineMembers")
+    .mockResolvedValueOnce({ ...page("b"), before: "b" })
+    .mockResolvedValueOnce(page("a"))
+    .mockResolvedValue({ ...page("b"), before: "b", rows: [...page("b").rows, ...page("c").rows] });
+  const screenView = render(activityGroup(view, summary));
+  fireEvent.click(await screen.findByRole("button", { name: LOAD_OLDER }));
+  await screen.findByText("a,b");
+  screenView.rerender(activityGroup(view, { ...summary, count: 301, revision: "2" }));
+  await screen.findByText("a,b,c");
+  expect(fetch.mock.calls[2][1]).not.toHaveProperty("before");
+  view.close();
+});
+
+it("keeps the unread divider after a group that grew past the read cursor", () => {
+  const items: RenderItem[] = [
+    {
+      type: "turn_group",
+      id: "run",
+      turnId: "turn",
+      messages: [],
+      projected: {
+        ...summary,
+        type: "activity_group",
+        id: "run",
+        turn_id: "turn",
+        read_cursor: "read",
+      },
+    },
+    { type: "message", message: (page("after").rows[0] as { message: Message }).message },
+  ];
+  expect(findUnreadDividerItemId(items, "read")).toBe("after");
 });
 
 it("prompt navigation retains identical prompts separated by a collapsed run", async () => {

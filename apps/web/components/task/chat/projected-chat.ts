@@ -44,12 +44,18 @@ function historyState(timeline: ReturnType<typeof useSessionTimeline>) {
   };
 }
 
+// The row that fixes an item's place: a message, or a locally grouped background tool.
+function anchorId(item: RenderItem) {
+  if (item.type === "message") return item.message.id;
+  return item.type === "turn_group" && !item.projected ? item.messages[0]?.id : undefined;
+}
+
 // Insert each summary before the next surviving original row. Synthetic
 // preparation, local warnings and footer controls retain their native owners.
 export function projectChatRows(items: RenderItem[], timeline: SessionTimelineState) {
   const before = new Map<string, RenderItem[]>();
   let groups: RenderItem[] = [];
-  const keys = new Set(items.flatMap((item) => (item.type === "message" ? [item.message.id] : [])));
+  const keys = new Set(items.map(anchorId));
   for (const row of timeline.rows) {
     if (row.type === "activity_group") {
       const coverage = timeline.timeline_coverage?.[row.turn_id];
@@ -72,7 +78,8 @@ export function projectChatRows(items: RenderItem[], timeline: SessionTimelineSt
   }
   const output: RenderItem[] = [];
   for (const item of items) {
-    if (item.type === "message") output.push(...(before.get(item.message.id) ?? []));
+    const anchor = anchorId(item);
+    if (anchor) output.push(...(before.get(anchor) ?? []));
     output.push(item);
   }
   output.push(...groups);

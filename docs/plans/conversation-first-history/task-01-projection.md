@@ -2,7 +2,7 @@
 id: "01-projection"
 specification_version: 1
 title: Project session history and resolve members
-status: done
+status: in_progress
 wave: 2
 depends_on: ["00-baseline"]
 finishes_after: []

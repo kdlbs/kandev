@@ -111,7 +111,9 @@ export async function installConversationFrameProbe(
         return state.activeLoads.get(page.sessionId) ?? null;
       };
       const isHistoryUrl = (url: URL) =>
-        /\/api\/v1\/(?:task-sessions|agent-sessions)\/[^/]+\/messages(?:\/|$)/.test(url.pathname);
+        /\/api\/v1\/(?:task-sessions|agent-sessions)\/[^/]+\/(?:messages|activity-groups|subagents)(?:\/|$)/.test(
+          url.pathname,
+        );
       const originalFetch = window.fetch;
       window.fetch = function (input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
         const request = input instanceof Request ? input : null;
@@ -402,8 +404,12 @@ export async function stopConversationFrameProbe(page: Page): Promise<Conversati
     const visibleSamples = state.samples.filter(
       (sample) => sample.targetVisible && sample.targetTop !== null,
     );
+    // After the first reveal, an offscreen target is the largest possible movement.
+    const placedSamples = anchor
+      ? state.samples.slice(state.samples.indexOf(anchor)).filter((s) => s.targetTop !== null)
+      : [];
     const maxDisplacement = anchor
-      ? visibleSamples.reduce(
+      ? placedSamples.reduce(
           (maximum, sample) =>
             Math.max(
               maximum,

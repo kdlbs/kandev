@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { sessionId, taskId, type Message } from "@/lib/types/http";
 import { createAppStore } from "@/lib/state/store";
-import { timelineMessages } from "@/lib/state/slices/session/timeline";
+import { timelineMessages, pendingReaderMessages } from "@/lib/state/slices/session/timeline";
+import { projectChatRows } from "@/components/task/chat/projected-chat";
 import { SessionTimeline, sharedMemberPage } from "./use-session-timeline";
 import type { TimelineWindow } from "@/lib/api/domains/session-api";
 import { createMessagesHandlerRegistration } from "@/lib/ws/handlers/messages";
@@ -190,5 +191,104 @@ describe("timeline group membership", () => {
       expect(items).toHaveLength(1);
       expect(describeActivity(visible)).toMatchObject({ count: run.operationCount, running: true });
     }
+  });
+});
+
+describe("timeline reconciliation", () => {
+  const group = (id: string) => ({
+    type: "activity_group" as const,
+    id: `turn-group-${id}`,
+    turn_id: "turn",
+    count: 1,
+    epoch: "1",
+    revision: "1",
+    last_id: id,
+    latest_action: "tool_read",
+    running: false,
+    failed: false,
+    cancelled: false,
+    fold_eligible: true,
+  });
+  const children = { ...group("child"), epoch: "children" };
+
+  it("does not restore a message deleted while its older page was pending", async () => {
+    const view = new SessionTimeline(createAppStore(), sid);
+    await view.refresh(async () => ({ ...snapshot(message("c")), before: "c", has_more: true }));
+    const page = Promise.withResolvers<TimelineWindow>();
+    const read = vi.spyOn(api, "readTimelinePage").mockReturnValue(page.promise);
+    try {
+      const request = view.older();
+      view.removed("b");
+      page.resolve({ ...snapshot(message("a"), message("b")), has_more: false });
+      await request;
+      expect(view.current()?.rows.map((r) => r.id)).toEqual(["a", "c"]);
+    } finally {
+      read.mockRestore();
+      view.close();
+    }
+  });
+
+  it("places an older page at the cursor and keeps the turns it returned", async () => {
+    const store = createAppStore();
+    store.setState((state) => ({
+      taskSessions: {
+        ...state.taskSessions,
+        items: { [sid]: { id: sid, task_id: taskId("task"), state: "RUNNING" } as never },
+      },
+    }));
+    const view = new SessionTimeline(store, sid);
+    await view.refresh(async () => ({ ...snapshot(message("z")), before: "z", has_more: true }));
+    const read = vi
+      .spyOn(api, "readTimelinePage")
+      .mockResolvedValueOnce({ ...snapshot(message("target")), path: ["target"] })
+      .mockResolvedValueOnce({
+        ...snapshot(message("middle")),
+        turns: [{ id: "old-turn", session_id: sid, task_id: taskId("task") } as never],
+      });
+    try {
+      await view.around("target");
+      await view.older();
+      expect(view.current()?.rows.map((r) => r.id)).toEqual(["target", "middle", "z"]);
+      expect(store.getState().turns.bySession[sid]?.map((t) => t.id)).toContain("old-turn");
+    } finally {
+      read.mockRestore();
+      view.close();
+    }
+  });
+
+  it("keeps subagent history on a live update and drops pending authority when closed", async () => {
+    const store = createAppStore();
+    const view = new SessionTimeline(store, sid);
+    const window = snapshot(message("agent"));
+    window.rows[0] = { ...window.rows[0], children } as TimelineWindow["rows"][number];
+    await view.refresh(async () => window);
+    view.changed(message("agent", "progress"));
+    expect(view.current()?.rows[0]).toMatchObject({ children: { epoch: "children" } });
+    expect(pendingReaderMessages(store.getState().messages)[sid]).toEqual([]);
+    view.close();
+    expect(pendingReaderMessages(store.getState().messages)[sid]).toBeUndefined();
+  });
+
+  it("keeps a background tool between the summary and later prose", async () => {
+    const view = new SessionTimeline(createAppStore(), sid);
+    const background = { ...message("background"), type: "tool_execute" as const };
+    await view.refresh(async () => {
+      const window = snapshot(background, message("after"));
+      window.rows.unshift(group("run"));
+      return window;
+    });
+    const items = projectChatRows(
+      [
+        { type: "turn_group", id: "local", turnId: "turn", messages: [background] },
+        { type: "message", message: message("after") },
+      ],
+      view.current()!,
+    );
+    expect(items.map((item) => ("id" in item ? item.id : item.type))).toEqual([
+      "turn-group-run",
+      "local",
+      "message",
+    ]);
+    view.close();
   });
 });

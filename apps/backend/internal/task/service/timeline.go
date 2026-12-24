@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -18,6 +19,10 @@ import (
 )
 
 const TimelineProjection = "timeline_v1"
+
+const timelineGroupPrefix = "turn-group-"
+
+const timelineSetupScript = "setup"
 
 var (
 	ErrTimelineChanged = errors.New("timeline membership changed")
@@ -42,6 +47,8 @@ type TimelineSummary struct {
 	Epoch        string `json:"epoch"`
 	Revision     string `json:"revision"`
 	DurationMS   int64  `json:"duration_ms,omitempty"`
+	// ReadCursor is the persisted read cursor when this group contains it.
+	ReadCursor string `json:"read_cursor,omitempty"`
 }
 
 type TimelineRow struct {
@@ -85,19 +92,20 @@ type timelineEntry struct {
 
 func (e timelineEntry) key() string {
 	if e.members != nil {
-		return "turn-group-" + e.source.ID
+		return timelineGroupPrefix + e.source.ID
 	}
 	return e.source.ID
 }
 
 type timelineIndex struct {
-	nextUser  map[string]string
-	rows      []timelineEntry
-	children  map[string][]*models.Message
-	parent    map[string]string
-	protected map[string]bool
-	pending   []*models.Message
-	facts     map[string]*models.Message
+	readCursor string
+	nextUser   map[string]string
+	rows       []timelineEntry
+	children   map[string][]*models.Message
+	parent     map[string]string
+	protected  map[string]bool
+	pending    []*models.Message
+	facts      map[string]*models.Message
 }
 
 func (req TimelineRequest) conflictingCursors() bool {
@@ -125,10 +133,20 @@ func (req TimelineRequest) member() bool { return req.GroupID != "" || req.Paren
 
 // timelineSelection builds the window from the newest chunks the reader has scanned.
 type timelineSelection struct {
-	req      TimelineRequest
-	keepTail bool
-	result   *TimelineWindow
-	tail     *timelineTail
+	req        TimelineRequest
+	readCursor string
+	keepTail   bool
+	result     *TimelineWindow
+	tail       *timelineTail
+}
+
+// holdsAll reports that older chunks cannot add members to the requested owner:
+// a visible row already precedes the group, or the subagent's parent is scanned.
+func (idx *timelineIndex) holdsAll(req TimelineRequest) bool {
+	if req.GroupID != "" {
+		return slices.IndexFunc(idx.rows, func(e timelineEntry) bool { return e.key() == req.GroupID }) > 0
+	}
+	return req.ParentID != "" && len(idx.children[req.ParentID]) > 0
 }
 
 // pick returns nil rows to ask for an older chunk.
@@ -136,12 +154,13 @@ func (sel *timelineSelection) pick(newestFirst []*models.Message, more bool) ([]
 	rows := slices.Clone(newestFirst)
 	slices.Reverse(rows)
 	index := buildTimelineIndex(rows)
+	index.readCursor = sel.readCursor
 	req := sel.req
 	if more && !req.member() && len(index.rows) < req.Limit {
 		return nil, nil
 	}
 	window, selected, err := index.window(req, more)
-	if more && (err != nil || len(selected) < req.Limit || len(index.rows) == 0 ||
+	if more && !index.holdsAll(req) && (err != nil || len(selected) < req.Limit || len(index.rows) == 0 ||
 		selected[0].TurnID == rows[0].TurnID || req.member() && index.parent[rows[0].ID] != "") {
 		return nil, nil
 	}
@@ -150,6 +169,25 @@ func (sel *timelineSelection) pick(newestFirst []*models.Message, more bool) ([]
 		sel.tail = index.tail()
 	}
 	return selected, err
+}
+
+// requireTimelineAnchors rejects a cursor or owner outside the session before
+// the scan would otherwise walk the whole history looking for it.
+func (s *Service) requireTimelineAnchors(ctx context.Context, req TimelineRequest) error {
+	group := strings.TrimPrefix(req.GroupID, timelineGroupPrefix)
+	for _, id := range []string{req.Before, req.After, req.Around, req.ParentID, group} {
+		if id == "" {
+			continue
+		}
+		message, err := s.messages.GetMessage(ctx, id)
+		if errors.Is(err, sql.ErrNoRows) || err == nil && message.TaskSessionID != req.SessionID {
+			return repoerrors.ErrTaskNotFound
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Service) ReadTimeline(ctx context.Context, req TimelineRequest) (*TimelineWindow, error) {
@@ -166,11 +204,23 @@ func (s *Service) ReadTimeline(ctx context.Context, req TimelineRequest) (*Timel
 			return summaryWindow(req.GroupID, summary), nil
 		}
 	}
+	if err := s.requireTimelineAnchors(ctx, req); err != nil {
+		return nil, err
+	}
 	sub, revision, err := s.timelineSeed(ctx, req)
 	if err != nil {
 		return nil, err
 	}
 	sel := &timelineSelection{req: req, keepTail: sub != nil}
+	if !req.member() && s.sessions != nil {
+		session, err := s.sessions.GetTaskSession(ctx, req.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		if session != nil {
+			sel.readCursor = session.LastReadMessageID
+		}
+	}
 	if err := s.scanTimeline(ctx, sel); err != nil {
 		return nil, err
 	}
@@ -185,7 +235,7 @@ func (s *Service) scanTimeline(ctx context.Context, sel *timelineSelection) erro
 	if !ok {
 		return s.scanWholeTimeline(ctx, sel)
 	}
-	window, err := reader.ReadTimelineSource(ctx, sel.req.SessionID, sel.pick)
+	window, err := reader.ReadTimelineSource(ctx, sel.req.SessionID, !sel.req.member(), sel.pick)
 	if err != nil {
 		return err
 	}
@@ -232,6 +282,7 @@ func (s *Service) populateTimeline(ctx context.Context, req TimelineRequest, out
 	if req.GroupID != "" || req.ParentID != "" {
 		return nil
 	}
+	fillTimelineFacts(out.Context, messages)
 	sessionID := req.SessionID
 	pending, err := s.messages.ListPendingInteractions(ctx, models.PendingInteractionFilter{SessionIDs: []string{sessionID}})
 	if err != nil {
@@ -253,6 +304,19 @@ func (s *Service) populateTimeline(ctx context.Context, req TimelineRequest, out
 		}
 	}
 	return nil
+}
+
+// fillTimelineFacts adds facts that precede the scanned window. Every setup
+// script keeps its own entry, since a multi-repository task runs several.
+func fillTimelineFacts(facts map[string]*v1.Message, messages []*models.Message) {
+	for _, m := range messages {
+		switch {
+		case m.Type == models.MessageTypeTodo && facts["todo"] == nil:
+			facts["todo"] = m.ToAPI()
+		case m.Type == models.MessageTypeScriptExecution && m.Metadata["script_type"] == timelineSetupScript:
+			facts["setup:"+m.ID] = m.ToAPI()
+		}
+	}
 }
 
 func (idx *timelineIndex) window(req TimelineRequest, more bool) (*TimelineWindow, []*models.Message, error) {
@@ -286,7 +350,11 @@ func (idx *timelineIndex) window(req TimelineRequest, more bool) (*TimelineWindo
 			out.Before = msg.ID
 		}
 		if entry.members != nil {
-			out.Rows = append(out.Rows, TimelineRow{ID: entry.key(), Type: "activity_group", TurnID: msg.TurnID, TimelineSummary: idx.summary(entry.members)})
+			summary := idx.summary(entry.members)
+			if slices.ContainsFunc(entry.members, func(m *models.Message) bool { return m.ID == idx.readCursor }) {
+				summary.ReadCursor = idx.readCursor
+			}
+			out.Rows = append(out.Rows, TimelineRow{ID: entry.key(), Type: "activity_group", TurnID: msg.TurnID, TimelineSummary: summary})
 		} else {
 			out.Rows = append(out.Rows, idx.messageRow(msg))
 		}

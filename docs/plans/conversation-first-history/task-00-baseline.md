@@ -2,7 +2,7 @@
 id: "00-baseline"
 specification_version: 1
 title: Establish the reload baseline
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []

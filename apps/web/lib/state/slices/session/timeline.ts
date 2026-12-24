@@ -30,15 +30,21 @@ export function timelineWindowMessages(messages: MessagesState, sessionId: strin
   return messages.timelineBySession?.[sessionId]?.messages ?? messages.bySession[sessionId];
 }
 
+const pendingReaders = new WeakMap<MessagesState, Record<string, Message[] | undefined>>();
+
 // A raw WS addition can predate the first authoritative pending-action read.
+// Every task indicator selects this, so it is computed once per message state.
 export function pendingReaderMessages(messages: MessagesState) {
+  const cached = pendingReaders.get(messages);
+  if (cached) return cached;
   const result: Record<string, Message[] | undefined> = { ...messages.bySession };
   for (const [id, meta] of Object.entries(messages.metaBySession ?? {})) {
     if (!meta.historyInitialized) delete result[id];
   }
   for (const [id, view] of Object.entries(messages.timelineBySession ?? {})) {
-    result[id] = view.pending_actions;
+    if (!view.inactive) result[id] = view.pending_actions;
   }
+  pendingReaders.set(messages, result);
   return result;
 }
 

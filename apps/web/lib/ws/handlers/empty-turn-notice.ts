@@ -227,10 +227,13 @@ function turnHasProjectedActivity(state: AppState, sid: string, turn: string) {
   );
 }
 
+// Live rows can precede the projected read, so both sources count.
 function noticeMessages(state: AppState, id: string) {
-  return (
-    state.messages.timelineBySession?.[id]?.readerMessages ?? state.messages.bySession[id] ?? []
-  );
+  const raw = state.messages.bySession[id] ?? [];
+  const projected = state.messages.timelineBySession?.[id]?.readerMessages;
+  if (!projected) return raw;
+  const known = new Set(projected.map((message) => message.id));
+  return [...projected, ...raw.filter((message) => !known.has(message.id))];
 }
 
 export function maybeEmitEmptyTurnNotice(
@@ -241,7 +244,10 @@ export function maybeEmitEmptyTurnNotice(
   const state = store.getState();
   const sid = payload.session_id;
   const id = noticeId(payload.id);
-  if (turnHasProjectedActivity(state, sid, payload.id)) return;
+  // Projected activity is output, unless the backend reported an empty or filtered reply.
+  const outcome = readReplyOutcome(payload.metadata);
+  const reported = outcome === "empty" || outcome === "content_filtered";
+  if (!reported && turnHasProjectedActivity(state, sid, payload.id)) return;
   const messages = noticeMessages(state, sid);
   const existing = messages.find((message) => message.id === id);
   const isEphemeralSurface = state.quickChat.sessions.some((s) => s.sessionId === sid);

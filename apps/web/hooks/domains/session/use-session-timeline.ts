@@ -3,7 +3,16 @@ import type { StoreApi } from "zustand";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import type { AppState } from "@/lib/state/store";
 import { observeTimeline, timelineState as toState } from "@/lib/state/slices/session/timeline";
-import { isIncomingMessageAtLeastAsFresh } from "@/lib/state/slices/session/message-timestamp";
+import { compareMessageTimestamps } from "@/lib/state/slices/session/message-timestamp";
+import {
+  combineCoverage,
+  insertBefore,
+  isStale,
+  joinRows,
+  mergeLatest,
+  settleRows,
+  type Journal,
+} from "./timeline-pages";
 import { captureActiveTurnWindowObservation } from "@/lib/state/slices/session/turn-actions";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { SESSION_ENTRY_REQUEST_TIMEOUT_MS } from "@/lib/ws/client";
@@ -79,54 +88,10 @@ function isOrdinaryTool(message: Message) {
   );
 }
 
-function joinRows(older: TimelineRow[], newer: TimelineRow[]) {
-  const ids = new Set(newer.map((row) => row.id));
-  return [...older.filter((row) => !ids.has(row.id)), ...newer];
-}
-
-function combineCoverage(older: TimelineWindow, newer: TimelineWindow) {
-  const result = { ...older.timeline_coverage, ...newer.timeline_coverage };
-  const last = older.rows.at(-1);
-  const first = newer.rows[0];
-  if (last?.turn_id && last.turn_id === first?.turn_id) {
-    const a = older.timeline_coverage?.[last.turn_id];
-    const b = newer.timeline_coverage?.[last.turn_id];
-    if (a && b)
-      result[last.turn_id] = {
-        ...b,
-        first: a.first,
-        start_complete: a.start_complete,
-        contiguous: a.contiguous && b.contiguous,
-      };
-  }
-  return result;
-}
-
 function textCount(page: TimelineWindow) {
   return page.rows.filter(
     (row) => row.type === "message" && ["message", "content"].includes(row.message.type),
   ).length;
-}
-
-function mergeLatest(previous: SessionTimelineState | undefined, next: TimelineWindow) {
-  if (!previous || !next.has_more) return next;
-  const first = previous.rows.findIndex((row) => row.id === next.rows[0]?.id);
-  if (first <= 0) return next;
-  return {
-    ...next,
-    rows: joinRows(previous.rows.slice(0, first), next.rows),
-    before: previous.before,
-    has_more: previous.has_more,
-    timeline_coverage: { ...previous.timeline_coverage, ...next.timeline_coverage },
-  };
-}
-
-function isStale(existing: TimelineRow | undefined, message: Message | null) {
-  return (
-    existing?.type === "message" &&
-    message &&
-    !isIncomingMessageAtLeastAsFresh(existing.message, message)
-  );
 }
 
 // The empty-turn notice exists only in this client, so a server window never carries it.
@@ -145,7 +110,9 @@ function insertionIndex(rows: TimelineRow[], message: Message) {
     if (turn >= 0) return turn + 1;
   }
   const later = rows.findIndex(
-    (row) => row.type === "message" && row.message.created_at > message.created_at,
+    (row) =>
+      row.type === "message" &&
+      compareMessageTimestamps(row.message.created_at, message.created_at) === 1,
   );
   return later < 0 ? rows.length : later;
 }
@@ -154,7 +121,9 @@ function insertionIndex(rows: TimelineRow[], message: Message) {
 function placeRow(rows: TimelineRow[], message: Message, partial: boolean) {
   const existing = rows.findIndex((row) => row.id === message.id);
   if (existing >= 0) {
-    rows[existing] = rowFor(message);
+    // Keep server facts about the row, such as its subagent summary.
+    const previous = rows[existing];
+    rows[existing] = previous.type === "message" ? { ...previous, message } : rowFor(message);
     return;
   }
   const index = insertionIndex(rows, message);
@@ -196,6 +165,8 @@ function overlay(window: TimelineWindow, changes: Map<string, Message | null>): 
       removeEverywhere(id, pending, context);
     } else if (message.type === "permission_request" || message.type === "clarification_request") {
       trackPending(pending, message);
+      // A settled interaction can also be a transcript row.
+      if (index >= 0) placeRow(rows, message, window.has_more);
     } else if (isVisibleChange(message, existing)) {
       placeRow(rows, message, window.has_more);
     }
@@ -217,11 +188,14 @@ export class SessionTimeline {
   private full = false;
   private navigation = 0;
   private users = 0;
+  private published: boolean;
+  private readonly journals = new Set<Journal>();
 
   constructor(
     private store: Store,
     readonly id: string,
   ) {
+    this.published = !!this.current();
     const sessions = visits.get(store) ?? new Map<string, SessionTimeline>();
     visits.set(store, sessions);
     sessions.set(id, this);
@@ -257,12 +231,45 @@ export class SessionTimeline {
 
   private publish(value: SessionTimelineState) {
     if (this.controller.signal.aborted) return;
+    // The session was removed: a pending read must not bring its history back.
+    if (this.published && !this.current()) return this.close();
+    this.published = true;
     this.store.setState((state) => ({
       messages: {
         ...state.messages,
         timelineBySession: { ...state.messages.timelineBySession, [this.id]: value },
       },
     }));
+  }
+
+  private mergeTurns(
+    window: Pick<TimelineWindow, "turns" | "active_turn_id">,
+    observation: ReturnType<typeof captureActiveTurnWindowObservation>,
+  ) {
+    this.store
+      .getState()
+      .mergeTurnsWindow(
+        this.id,
+        window.turns ?? [],
+        { message_ids: [], active_turn_id: window.active_turn_id ?? null },
+        observation.reconcileEpoch,
+        observation,
+      );
+  }
+
+  private async journaled<T>(read: (journal: Journal) => Promise<T>) {
+    const journal: Journal = new Map();
+    this.journals.add(journal);
+    try {
+      return await read(journal);
+    } finally {
+      this.journals.delete(journal);
+    }
+  }
+
+  private record(id: string, message: Message | null) {
+    if (this.loading) this.changes.set(id, message);
+    for (const journal of this.journals) journal.set(id, message);
   }
 
   refresh(fetch: FetchWindow): Promise<void> {
@@ -278,15 +285,7 @@ export class SessionTimeline {
           mergeLatest(current, window),
           new Map([...localNotices(this.store, this.id), ...this.changes]),
         );
-        this.store
-          .getState()
-          .mergeTurnsWindow(
-            this.id,
-            window.turns ?? [],
-            { message_ids: [], active_turn_id: window.active_turn_id ?? null },
-            obs.reconcileEpoch,
-            obs,
-          );
+        this.mergeTurns(window, obs);
         this.publish({
           ...toState(next, current?.loadingOlder),
           path: current?.path,
@@ -303,7 +302,7 @@ export class SessionTimeline {
 
   changed(message: Message) {
     const current = this.current();
-    if (this.loading) this.changes.set(message.id, message);
+    this.record(message.id, message);
     if (current) {
       const tail = current.rows.at(-1);
       if (
@@ -323,7 +322,7 @@ export class SessionTimeline {
   }
 
   removed(id: string) {
-    if (this.loading) this.changes.set(id, null);
+    this.record(id, null);
     const current = this.current();
     if (current)
       this.publish(toState(overlay(current, new Map([[id, null]])), current.loadingOlder));
@@ -379,7 +378,16 @@ export class SessionTimeline {
       ) {
         this.publish({
           ...current,
-          rows: [...current.rows.slice(0, -1), { ...summary, turn_id: header.turn_id }],
+          error: undefined,
+          rows: [
+            ...current.rows.slice(0, -1),
+            {
+              ...summary,
+              turn_id: header.turn_id,
+              // The cached live header carries no cursor marker.
+              read_cursor: summary.read_cursor ?? header.read_cursor,
+            },
+          ],
         });
         return;
       }
@@ -394,50 +402,53 @@ export class SessionTimeline {
     );
   }
 
+  private async readOlder(before: string) {
+    let page = await readTimelinePage(this.id, { before }, this.controller.signal);
+    let count = textCount(page);
+    const seen = new Set([before]);
+    for (
+      let n = 1;
+      n < 10 && count < 20 && page.has_more && page.before && !seen.has(page.before);
+      n++
+    ) {
+      seen.add(page.before);
+      const next = await readTimelinePage(this.id, { before: page.before }, this.controller.signal);
+      if (!next.rows.length) break;
+      count += textCount(next);
+      page = {
+        ...next,
+        rows: joinRows(next.rows, page.rows),
+        turns: [...(next.turns ?? []), ...(page.turns ?? [])],
+        timeline_coverage: combineCoverage(next, page),
+      };
+    }
+    return page;
+  }
+
   async older() {
     const current = this.current();
     if (!current?.has_more || !current.before || current.loadingOlder) return 0;
+    const before = current.before;
     this.publish({ ...current, loadingOlder: true });
     try {
-      let page = await readTimelinePage(
-        this.id,
-        { before: current.before },
-        this.controller.signal,
-      );
-      let count = textCount(page);
-      const seen = new Set([current.before]);
-      for (
-        let n = 1;
-        n < 10 && count < 20 && page.has_more && page.before && !seen.has(page.before);
-        n++
-      ) {
-        seen.add(page.before);
-        const next = await readTimelinePage(
-          this.id,
-          { before: page.before },
-          this.controller.signal,
+      return await this.journaled(async (journal) => {
+        const observation = captureActiveTurnWindowObservation(this.store.getState(), this.id);
+        const page = await this.readOlder(before);
+        const latest = this.current();
+        if (!latest || latest.before !== before) return 0;
+        const rows = insertBefore(latest.rows, settleRows(page.rows, journal), before);
+        this.mergeTurns(page, observation);
+        this.publish(
+          toState({
+            ...latest,
+            rows,
+            has_more: page.has_more,
+            before: page.before,
+            timeline_coverage: combineCoverage(page, latest),
+          }),
         );
-        if (!next.rows.length) break;
-        count += textCount(next);
-        page = {
-          ...next,
-          rows: joinRows(next.rows, page.rows),
-          timeline_coverage: combineCoverage(next, page),
-        };
-      }
-      const latest = this.current();
-      if (!latest || latest.before !== current.before) return 0;
-      const rows = joinRows(page.rows, latest.rows);
-      this.publish(
-        toState({
-          ...latest,
-          rows,
-          has_more: page.has_more,
-          before: page.before,
-          timeline_coverage: combineCoverage(page, latest),
-        }),
-      );
-      return rows.length - latest.rows.length;
+        return rows.length - latest.rows.length;
+      });
     } finally {
       const latest = this.current();
       if (latest?.loadingOlder) this.publish({ ...latest, loadingOlder: false });
@@ -449,34 +460,42 @@ export class SessionTimeline {
     if (current) this.publish({ ...current, reveals: (current.reveals ?? 0) + 1 });
   }
 
-  async around(id: string) {
+  async around(id: string, owns: () => boolean = () => true) {
     const token = ++this.navigation;
-    const page = await readTimelinePage(this.id, { around: id }, this.controller.signal);
-    if (this.controller.signal.aborted || this.navigation !== token) return;
-    const current = this.current();
-    if (current) {
-      const index = current.rows.findIndex((row) => row.id === page.rows[0]?.id);
-      const rows =
-        index < 0
-          ? joinRows(page.rows, current.rows)
-          : joinRows(current.rows.slice(0, index), joinRows(page.rows, current.rows.slice(index)));
-      this.publish(
-        toState({
-          ...current,
-          rows,
-          path: page.path,
-          timeline_coverage: { ...page.timeline_coverage, ...current.timeline_coverage },
-        }),
-      );
-    } else this.publish(toState(page));
-    return page.path;
+    return this.journaled(async (journal) => {
+      const observation = captureActiveTurnWindowObservation(this.store.getState(), this.id);
+      const page = await readTimelinePage(this.id, { around: id }, this.controller.signal);
+      if (this.controller.signal.aborted || this.navigation !== token || !owns()) return;
+      const target = { ...page, rows: settleRows(page.rows, journal) };
+      this.mergeTurns(page, observation);
+      const current = this.current();
+      if (current) {
+        const index = current.rows.findIndex((row) => row.id === target.rows[0]?.id);
+        const rows =
+          index < 0
+            ? joinRows(target.rows, current.rows)
+            : joinRows(
+                current.rows.slice(0, index),
+                joinRows(target.rows, current.rows.slice(index)),
+              );
+        this.publish(
+          toState({
+            ...current,
+            rows,
+            path: target.path,
+            timeline_coverage: { ...target.timeline_coverage, ...current.timeline_coverage },
+          }),
+        );
+      } else this.publish(toState(target));
+      return target.path;
+    });
   }
 
   close() {
     this.stop();
     const current = this.current();
-    if (current && (current.loadingOlder || current.path))
-      this.publish({ ...current, loadingOlder: false, path: undefined });
+    // Nothing observes a closed view, so its pending list stops being authoritative.
+    if (current) this.publish({ ...current, loadingOlder: false, path: undefined, inactive: true });
     this.controller.abort();
     clearTimeout(this.timer);
     for (const entry of this.flights.values()) entry.controller.abort();
@@ -485,8 +504,7 @@ export class SessionTimeline {
   }
 }
 
-// The boot snapshot is interactive even before a socket exists. Share a visit
-// between the rendered list and the subscriber, not between separate stores.
+// The rendered list and the subscriber share a visit, even before a socket exists.
 export function useTimelineVisit(store: Store, id: string | null) {
   const [visit, setVisit] = useState<SessionTimeline>();
   useLayoutEffect(() => {

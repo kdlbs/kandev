@@ -514,8 +514,10 @@ type MessageTurnWindowReader interface {
 }
 
 // TimelineReader selects turn coverage inside the same snapshot as the projected rows.
+// TimelineReader scans one session in a single snapshot. facts adds the latest
+// todo and the setup scripts, which can precede the selected window.
 type TimelineReader interface {
-	ReadTimelineSource(context.Context, string, func([]*models.Message, bool) ([]*models.Message, error)) (models.MessageTurnWindow, error)
+	ReadTimelineSource(ctx context.Context, sessionID string, facts bool, selectRows func([]*models.Message, bool) ([]*models.Message, error)) (models.MessageTurnWindow, error)
 }
 
 // ConversationMutationWriter returns a transient receipt from the same

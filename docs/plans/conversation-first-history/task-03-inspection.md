@@ -2,7 +2,7 @@
 id: "03-inspection"
 specification_version: 1
 title: Inspect activity and navigate by original ID
-status: done
+status: in_progress
 wave: 4
 depends_on: ["02-reconciliation"]
 finishes_after: []

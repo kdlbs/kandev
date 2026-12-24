@@ -47,7 +47,7 @@ export async function loadMessageWindowAround(
 ): Promise<LoadMessageWindowResult> {
   const view = currentTimeline(store, sessionId);
   if (view) {
-    const path = await view.around(targetMessageId);
+    const path = await view.around(targetMessageId, guard);
     if (!guard()) return { kind: "stale", merged: false, current: false, targetFound: false };
     if (!path?.includes(targetMessageId))
       return { kind: "deleted-target", merged: false, current: true, targetFound: false };

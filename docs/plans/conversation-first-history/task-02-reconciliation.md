@@ -2,7 +2,7 @@
 id: "02-reconciliation"
 specification_version: 1
 title: Reconcile timeline and member reads
-status: done
+status: in_progress
 wave: 3
 depends_on: ["01-projection"]
 finishes_after: []
@@ -63,7 +63,7 @@ Rendered changes, activation, new subscription types and retaining output bodies
 
 ```json
 {"version":1,"inputs":["apps/web/lib/state/slices/session/timeline.ts","apps/web/lib/state/slices/session/session-slice.ts","apps/web/lib/types/session-timeline.ts","apps/web/lib/ws/handlers/turns.test.ts",
-"apps/backend/internal/task/service/testdata/timeline.json","apps/web/hooks/chat-activity.ts","apps/web/hooks/chat-activity.test.ts","apps/web/hooks/domains/session/use-session-messages.ts","apps/web/hooks/domains/session/use-session-timeline.ts","apps/web/hooks/domains/session/use-session-timeline.test.ts","apps/web/lib/api/domains/session-api.ts","apps/web/lib/ws/handlers/messages.ts","apps/web/lib/ws/handlers/messages.test.ts",
+"apps/backend/internal/task/service/testdata/timeline.json","apps/web/hooks/chat-activity.ts","apps/web/hooks/chat-activity.test.ts","apps/web/hooks/domains/session/use-session-messages.ts","apps/web/hooks/domains/session/use-session-timeline.ts","apps/web/hooks/domains/session/use-session-timeline.test.ts","apps/web/hooks/domains/session/timeline-pages.ts","apps/web/lib/api/domains/session-api.ts","apps/web/lib/ws/handlers/messages.ts","apps/web/lib/ws/handlers/messages.test.ts",
 "apps/web/hooks/use-continue-turn-error.ts","apps/web/components/task/chat/messages/action-message-state.ts","apps/web/components/task/chat/background-work/wakeup-chip.tsx","apps/web/hooks/use-message-navigation.ts","apps/web/lib/ws/handlers/turns.ts","apps/web/lib/ws/handlers/empty-turn-notice.ts","apps/web/components/task/chat/message-renderer.tsx","apps/web/hooks/domains/session/use-clarification-group.ts","apps/web/hooks/use-late-clarification-message.ts","apps/web/components/task/chat/messages/use-assistant-sandbox-references.ts","apps/web/components/task/chat/messages/assistant-sandbox-references.ts","apps/web/components/task/chat/messages/git-push-error-dismiss-button.tsx",
 "apps/web/hooks/use-task-pending-input.ts","apps/web/components/task/chat/message-history.ts","apps/web/components/task/chat/tiptap-input.tsx","apps/web/components/task/dockview-todo-panel-sync.ts","apps/web/components/task/todos-panel-content.tsx","apps/web/components/session/prepare-progress.tsx","apps/web/components/task/new-session-dialog.tsx","apps/web/components/task/new-subtask-dialog.tsx","apps/web/hooks/use-prompt-suggestion.ts","apps/web/hooks/domains/session/use-automatic-recovery-chat-owner.ts","apps/web/components/task/chat/messages/action-message-recovery-history.tsx","apps/web/components/task/chat/messages/agent-status.tsx",
 "apps/web/hooks/domains/session/use-session-messages.test.ts","apps/web/hooks/processed-message-filtering.ts","apps/web/hooks/processed-message-filtering.test.ts","apps/web/hooks/use-processed-messages.ts","apps/web/lib/state/slices/session/types.ts"],"scenarios":[

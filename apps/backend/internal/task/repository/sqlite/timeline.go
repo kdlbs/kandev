@@ -18,7 +18,8 @@ func timelineColumns(driver string) string {
 		'normalized',json_object('kind',json_extract(metadata,'$.normalized.kind'),
 			'shell_exec',json_object('background',json_extract(metadata,'$.normalized.shell_exec.background'),
 				'command',json_extract(metadata,'$.normalized.shell_exec.command'),
-				'output',json_object('exit_code',json_extract(metadata,'$.normalized.shell_exec.output.exit_code')))))`
+				'output',json_object('exit_code',json_extract(metadata,'$.normalized.shell_exec.output.exit_code'))),
+			'generic',json_object('output',json_object('monitor',json_extract(metadata,'$.normalized.generic.output.monitor')))))`
 	if dialect.IsPostgres(driver) {
 		metadata = `jsonb_build_object('tool_call_id',metadata::jsonb->'tool_call_id',
 			'parent_tool_call_id',metadata::jsonb->'parent_tool_call_id',
@@ -26,7 +27,8 @@ func timelineColumns(driver string) string {
 			'normalized',jsonb_build_object('kind',metadata::jsonb#>'{normalized,kind}',
 				'shell_exec',jsonb_build_object('background',metadata::jsonb#>'{normalized,shell_exec,background}',
 					'command',metadata::jsonb#>'{normalized,shell_exec,command}',
-					'output',jsonb_build_object('exit_code',metadata::jsonb#>'{normalized,shell_exec,output,exit_code}'))))::text`
+					'output',jsonb_build_object('exit_code',metadata::jsonb#>'{normalized,shell_exec,output,exit_code}')),
+				'generic',jsonb_build_object('output',jsonb_build_object('monitor',metadata::jsonb#>'{normalized,generic,output,monitor}'))))::text`
 	}
 	const tools = `type IN ('tool_read','tool_edit','tool_search','tool_execute')`
 	return `CASE WHEN ` + tools + ` THEN '' ELSE content END, requests_input, type,
@@ -102,9 +104,40 @@ func readTimelineChunk(ctx context.Context, tx *sqlx.Tx, driver, sessionID strin
 	return scanPromptIndexedMessageRows(rows, timelineChunk)
 }
 
+// readTimelineFacts returns the latest todo and the setup scripts that the
+// selection does not already hold.
+func readTimelineFacts(ctx context.Context, tx *sqlx.Tx, driver, sessionID string, selected []*models.Message) ([]*models.Message, error) {
+	held := make(map[string]bool, len(selected))
+	for _, m := range selected {
+		held[m.ID] = true
+	}
+	lookups := []struct {
+		where string
+		limit int
+	}{
+		{where: `type='todo'`, limit: 1},
+		{where: `type='script_execution' AND ` + dialect.JSONExtract(driver, "metadata", "script_type") + `='setup'`, limit: 20},
+	}
+	var facts []*models.Message
+	for _, lookup := range lookups {
+		var ids []string
+		query := `SELECT id FROM task_session_messages WHERE task_session_id=? AND ` + lookup.where +
+			` ORDER BY created_at DESC,id DESC LIMIT ?`
+		if err := tx.SelectContext(ctx, &ids, tx.Rebind(query), sessionID, lookup.limit); err != nil {
+			return nil, err
+		}
+		for _, id := range ids {
+			if !held[id] {
+				facts = append(facts, &models.Message{ID: id})
+			}
+		}
+	}
+	return readTimelineSelection(ctx, tx, sessionID, facts)
+}
+
 // ReadTimelineSource keeps keyset chunks, boundary classification and turn reads
 // in one snapshot, including on PostgreSQL's repeatable-read connection.
-func (r *Repository) ReadTimelineSource(ctx context.Context, sessionID string,
+func (r *Repository) ReadTimelineSource(ctx context.Context, sessionID string, facts bool,
 	selectRows func([]*models.Message, bool) ([]*models.Message, error),
 ) (models.MessageTurnWindow, error) {
 	var result models.MessageTurnWindow
@@ -134,6 +167,13 @@ func (r *Repository) ReadTimelineSource(ctx context.Context, sessionID string,
 		return result, err
 	}
 	result.Coverage = &models.MessageTurnCoverage{ActiveTurnID: active}
+	if facts {
+		extra, err := readTimelineFacts(ctx, tx, driver, sessionID, selected)
+		if err != nil {
+			return result, err
+		}
+		result.Messages = append(result.Messages, extra...)
+	}
 	if err := tx.Commit(); err != nil {
 		return result, fmt.Errorf("commit timeline snapshot: %w", err)
 	}

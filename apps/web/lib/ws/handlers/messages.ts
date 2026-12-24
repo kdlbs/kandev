@@ -134,6 +134,13 @@ function defaultCancel(handle: number): void {
   globalThis.clearTimeout(handle);
 }
 
+// A delayed frame for a deleted message must not bring it back.
+function notifyTimeline(store: StoreApi<AppState>, message: MessageUpdate) {
+  const deleted = store.getState().messagePrompts?.deletedIdsBySession?.[message.session_id];
+  if (deleted?.[message.id]) return;
+  timelineListener(store, message.session_id)?.changed(message as Message);
+}
+
 export function createMessageUpdateScheduler(
   store: StoreApi<AppState>,
   options: MessageFrameSchedulerOptions = {},
@@ -175,7 +182,7 @@ export function createMessageUpdateScheduler(
       ),
     );
     if (messages.length > 0) store.getState().updateMessages(messages);
-    for (const message of messages) timelineListener(store, message.session_id)?.changed(message);
+    for (const message of messages) notifyTimeline(store, message);
   };
 
   const enqueue = (payload: MessagePayload) => {
@@ -213,7 +220,7 @@ export function createMessagesHandlerRegistration(
       scheduler.flush();
       const added = settleMessageForCompletedTurn(store, toMessage(payload));
       store.getState().addMessage(added);
-      timelineListener(store, payload.session_id)?.changed(added);
+      notifyTimeline(store, added);
       applyPendingActionProjection(store, payload);
     },
     "session.message.updated": (message) => {

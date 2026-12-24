@@ -119,7 +119,8 @@ void demoReady
     await Promise.all([
       preloadLocale(resolveInitialLocale(payload)),
       payload.routeData?.taskDetail && getCurrentResponsiveBreakpoint().usesDesktopWorkbench
-        ? prepareDesktopTaskLayout()
+        ? // Optional: on failure the lazy component still loads inside the route boundary.
+          prepareDesktopTaskLayout().catch(() => undefined)
         : undefined,
     ]);
 

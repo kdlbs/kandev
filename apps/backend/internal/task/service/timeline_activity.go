@@ -168,8 +168,9 @@ func (idx *timelineIndex) remember(m *models.Message) {
 	}
 	if m.Type == models.MessageTypeScriptExecution {
 		switch m.Metadata["script_type"] {
-		case "setup":
+		case timelineSetupScript:
 			idx.facts["setup"] = m
+			idx.facts["setup:"+m.ID] = m
 		case "agent_boot":
 			idx.facts["boot"] = m
 		}
@@ -256,7 +257,7 @@ func timelineHidden(m *models.Message, latest map[string]string, output, stamps 
 	if m.Type == models.MessageTypeStatus && (m.Content == "Session resumed" || m.Content == "New session started") {
 		return true
 	}
-	if m.Type == models.MessageTypeScriptExecution && m.Metadata["script_type"] == "setup" {
+	if m.Type == models.MessageTypeScriptExecution && m.Metadata["script_type"] == timelineSetupScript {
 		return true
 	}
 	if m.Metadata["empty_turn"] == true && output[m.TurnID] {
@@ -354,7 +355,14 @@ func timelineOperations(rows []*models.Message) [][]*models.Message {
 func (idx *timelineIndex) summary(rows []*models.Message) *TimelineSummary {
 	last := rows[len(rows)-1]
 	s := &TimelineSummary{Epoch: timelineEpoch(rows), Revision: timelineRevision(rows), LastID: last.ID, FoldEligible: true}
-	s.DurationMS = max(0, last.UpdatedAt.Sub(rows[0].CreatedAt).Milliseconds())
+	// Members can finish out of order, so the latest update bounds the run.
+	finished := rows[0].UpdatedAt
+	for _, m := range rows {
+		if m.UpdatedAt.After(finished) {
+			finished = m.UpdatedAt
+		}
+	}
+	s.DurationMS = max(0, finished.Sub(rows[0].CreatedAt).Milliseconds())
 	for _, op := range timelineOperations(rows) {
 		if op[0].Type == models.MessageTypeThinking {
 			continue

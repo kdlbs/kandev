@@ -33,7 +33,7 @@ func assertTimelineCursor(t *testing.T, r *Repository) {
 		m := &models.Message{ID: fmt.Sprintf("tool-%03d", i), TaskSessionID: "session", TaskID: "task", TurnID: "turn", Type: "tool_read", AuthorType: "agent", CreatedAt: at, UpdatedAt: at, Content: "body", Metadata: map[string]any{"status": "complete"}}
 		require.NoError(t, r.CreateMessage(ctx, m))
 	}
-	window, err := r.ReadTimelineSource(ctx, "session", func(rows []*models.Message, more bool) ([]*models.Message, error) {
+	window, err := r.ReadTimelineSource(ctx, "session", false, func(rows []*models.Message, more bool) ([]*models.Message, error) {
 		if more {
 			return nil, nil
 		}
@@ -68,7 +68,7 @@ func assertTimelineCursor(t *testing.T, r *Repository) {
 	}
 	cancelled, cancel := context.WithCancel(ctx)
 	cancel()
-	_, err = r.ReadTimelineSource(cancelled, "session", func([]*models.Message, bool) ([]*models.Message, error) {
+	_, err = r.ReadTimelineSource(cancelled, "session", false, func([]*models.Message, bool) ([]*models.Message, error) {
 		t.Fatal("cancelled scan reached projection")
 		return nil, nil
 	})

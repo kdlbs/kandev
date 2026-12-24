@@ -42,7 +42,11 @@ function useEarlierTurnRows(
   timeline: SessionTimelineState | undefined,
   needed: boolean,
 ) {
-  const [result, setResult] = useState<{ key: string; rows: Message[] } | null>(null);
+  const [result, setResult] = useState<{
+    key: string;
+    rows: Message[];
+    complete: boolean;
+  } | null>(null);
   const cursor =
     needed && turnId && timeline?.has_more && !timeline.timeline_coverage?.[turnId]?.start_complete
       ? timeline.before
@@ -55,22 +59,29 @@ function useEarlierTurnRows(
     async function read() {
       const rows: Message[] = [];
       let before = cursor;
+      let complete = false;
       for (let page = 0; before && page < MAX_PROJECTED_LOOKUPS; page++) {
         const window = await readTimelinePage(sessionId, { before }, controller.signal);
         for (const row of window.rows)
           if (row.type === "message" && row.turn_id === turnId) rows.push(row.message);
         const started = window.timeline_coverage?.[turnId!]?.start_complete;
-        before = started || !window.has_more ? undefined : window.before;
+        complete = Boolean(started) || !window.has_more;
+        before = complete ? undefined : window.before;
       }
-      setResult({ key, rows });
+      setResult({ key, rows, complete });
     }
     void read().catch(() => {
-      if (!controller.signal.aborted) setResult({ key, rows: [] });
+      if (!controller.signal.aborted) setResult({ key, rows: [], complete: false });
     });
     return () => controller.abort();
   }, [cursor, key, sessionId, turnId]);
 
-  return { earlier: result?.key === key ? result.rows : undefined, reading: Boolean(cursor) };
+  const current = result?.key === key ? result : undefined;
+  return {
+    earlier: current?.rows,
+    confirmed: current?.complete ?? false,
+    reading: Boolean(cursor) && !current,
+  };
 }
 
 function useReferenceMessages(
@@ -90,7 +101,12 @@ function useReferenceMessages(
     (s) => s.messages?.timelineBySession?.[sessionId],
     undefined,
   );
-  const { earlier, reading } = useEarlierTurnRows(sessionId, turnId, timeline, hasSandboxReference);
+  const { earlier, confirmed, reading } = useEarlierTurnRows(
+    sessionId,
+    turnId,
+    timeline,
+    hasSandboxReference,
+  );
   const messages = useMemo(
     () =>
       earlier?.length
@@ -100,7 +116,7 @@ function useReferenceMessages(
   );
   const raw = useOptionalAppStore((s) => s.messages?.metaBySession?.[sessionId], undefined);
   const turnComplete =
-    Boolean(earlier) || Boolean(turnId && timeline?.timeline_coverage?.[turnId]?.start_complete);
+    confirmed || Boolean(turnId && timeline?.timeline_coverage?.[turnId]?.start_complete);
   const meta = useMemo(
     () =>
       timeline
@@ -112,7 +128,7 @@ function useReferenceMessages(
         : raw,
     [timeline, raw, turnComplete],
   );
-  return { messages, timeline, meta, lookingUp: reading && !earlier };
+  return { messages, timeline, meta, lookingUp: reading };
 }
 
 export function useAssistantSandboxReferences(

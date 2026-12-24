@@ -1,6 +1,6 @@
 ---
 created: 2026-12-23
-status: done
+status: in_progress
 requirements:
   - REQ-UI-CONVERSATION-FIRST-001
 system_design:
@@ -109,11 +109,11 @@ no mandatory evidence deferred to PR CI.
 
 ## Work orders
 
-- [x] [Task 00: Establish the reload baseline](task-00-baseline.md)
-- [x] [Task 01: Project session history and resolve members](task-01-projection.md)
-- [x] [Task 02: Reconcile timeline and member reads](task-02-reconciliation.md)
-- [x] [Task 03: Inspect activity and navigate by original ID](task-03-inspection.md)
-- [x] [Task 04: Activate conversation-first native chat](task-04-native-chat.md)
+- [ ] [Task 00: Establish the reload baseline](task-00-baseline.md)
+- [ ] [Task 01: Project session history and resolve members](task-01-projection.md)
+- [ ] [Task 02: Reconcile timeline and member reads](task-02-reconciliation.md)
+- [ ] [Task 03: Inspect activity and navigate by original ID](task-03-inspection.md)
+- [ ] [Task 04: Activate conversation-first native chat](task-04-native-chat.md)
 
 ## Decisions
 
@@ -138,6 +138,15 @@ latency for either blocks activation regardless of tool-heavy gains. Task 02
 owns the inventory and Task 04 verifies the activated paths without raw history.
 
 ## Verification results
+
+Resume: PR review fixes and a rebase onto a newer `main` changed the inputs
+of Tasks 00-04 after their receipts, so those tasks are in progress again.
+After the fixes, all 25,060 web tests, the focused Go timeline tests,
+type-check and lint passed. Chromium passed 29 of 30 and phone passed 28 of
+28. The Chromium failure (live activity header position) also reproduces 4/4
+on a clean build of the new base. Not done: rerunning the work-order
+verification commands, the reload performance comparison, and measurements
+for delayed panel restore and 600-event live lag.
 
 Task 00 attempt 2 reproduced automatic HTTP traversal following initial
 placement. In each of five reloads per size, a 300-operation run triggered

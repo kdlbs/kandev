@@ -11,6 +11,8 @@ export type ActivitySummary = {
   epoch: string;
   revision: string;
   duration_ms?: number;
+  /** The persisted read cursor, when this group contains it. */
+  read_cursor?: string;
 };
 export type GroupRow = ActivitySummary & { type: "activity_group"; id: string; turn_id: string };
 export type TimelineRow =
@@ -46,6 +48,8 @@ export type TimelineWindow = {
   path?: string[];
   /** Advances when a member page on the target path has rendered. */
   reveals?: number;
+  /** No view observes this cached window, so its pending list may be out of date. */
+  inactive?: boolean;
   epoch?: string;
   revision?: string;
 };

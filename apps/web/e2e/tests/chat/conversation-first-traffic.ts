@@ -135,12 +135,16 @@ function flattenStack(stack: ProtocolStack | undefined): string[] {
   return frames;
 }
 
+// Member reads count as history traffic, so eager downloads cannot go unnoticed.
+const HISTORY_PATH =
+  /\/api\/v1\/(?:task-sessions|agent-sessions)\/([^/]+)\/(?:messages|activity-groups|subagents)(?:\/|$)/;
+
 function isHistoryUrl(url: URL): boolean {
-  return /\/api\/v1\/(?:task-sessions|agent-sessions)\/[^/]+\/messages(?:\/|$)/.test(url.pathname);
+  return HISTORY_PATH.test(url.pathname);
 }
 
 function sessionIdFromUrl(url: URL): string | null {
-  const match = /\/api\/v1\/(?:task-sessions|agent-sessions)\/([^/]+)\/messages/.exec(url.pathname);
+  const match = HISTORY_PATH.exec(url.pathname);
   if (!match) return null;
   try {
     return decodeURIComponent(match[1]);

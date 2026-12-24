@@ -41,13 +41,37 @@ type Props = {
   children: (messages: Message[]) => ReactNode;
 };
 
+// Rows of the returned page replace cached copies; the other side keeps its place.
+function joinPages(first: TimelineWindow, last: TimelineWindow, page: TimelineWindow) {
+  const byId = new Map([...first.rows, ...last.rows].map((row) => [row.id, row]));
+  for (const row of page.rows) byId.set(row.id, row);
+  return Array.from(byId.values());
+}
+
 function mergePage(previous: TimelineWindow | undefined, page: TimelineWindow, cursor: PageCursor) {
-  if (!previous || (!cursor.before && !cursor.after)) return page;
-  const [first, last] = cursor.before ? [page, previous] : [previous, page];
-  const rows = Array.from(
-    new Map([...first.rows, ...last.rows].map((row) => [row.id, row])).values(),
-  );
-  return { ...page, rows, before: first.before, after: last.after };
+  if (!previous) return page;
+  if (cursor.before)
+    return {
+      ...page,
+      rows: joinPages(page, previous, page),
+      before: page.before,
+      after: previous.after,
+    };
+  if (cursor.after)
+    return {
+      ...page,
+      rows: joinPages(previous, page, page),
+      before: previous.before,
+      after: page.after,
+    };
+  // A newest-page read keeps the older members already loaded.
+  const first = previous.rows.findIndex((row) => row.id === page.rows[0]?.id);
+  if (first <= 0) return page;
+  return {
+    ...page,
+    rows: joinPages({ ...previous, rows: previous.rows.slice(0, first) }, page, page),
+    before: previous.before,
+  };
 }
 
 function useMembers(context: Inspection, props: Props) {
@@ -74,8 +98,11 @@ function useMembers(context: Inspection, props: Props) {
       !error &&
       lastRead.current &&
       (lastRead.current.epoch !== summary.epoch || lastRead.current.revision !== summary.revision)
-    )
+    ) {
+      // Live members arrive at the tail, not at the pagination cursor.
+      setCursor((current) => (current.before || current.after ? {} : current));
       setRefresh((value) => value + 1);
+    }
   }, [loading, error, summary.epoch, summary.revision]);
   useEffect(() => {
     let active = true;
@@ -101,8 +128,9 @@ function useMembers(context: Inspection, props: Props) {
         ) {
           repaired.current = true;
           try {
-            const next = await view.around(anchor.current);
+            const next = await view.around(anchor.current, () => active);
             if (active && next) {
+              setPage(undefined);
               setCursor({});
               return;
             }

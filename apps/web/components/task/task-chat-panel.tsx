@@ -1476,6 +1476,9 @@ function SessionChatPanel({
   // non-Dockview host. Keep read visibility separate from scroll geometry.
   const transcriptIsVisible = panelId === null || isVisible;
   const dockviewTarget = useDockviewStore((state) => state.scrollTarget);
+  const reveals = useAppStore((state) =>
+    resolvedSessionId ? state.messages.timelineBySession?.[resolvedSessionId]?.reveals : undefined,
+  );
   const dockviewTargetMessageId = dockviewTarget?.messageId ?? null;
   const isDockviewJumpLoading = useScrollTargetConsumption({
     resolvedSessionId,
@@ -1486,7 +1489,8 @@ function SessionChatPanel({
     targetRendered: Boolean(
       dockviewTargetMessageId && isMessageRowRendered(groupedItems, dockviewTargetMessageId),
     ),
-    renderedMessageCount: allMessages.length,
+    // A member page that mounts the target changes no top-level count.
+    renderedMessageCount: allMessages.length + (reveals ?? 0),
   });
   const windowMessages = useAppStore((state) =>
     resolvedSessionId
@@ -1507,9 +1511,6 @@ function SessionChatPanel({
     pendingScrollTarget?.messageId ?? pendingScrollToMessageId ?? localTarget?.messageId;
   const targetRowRendered = Boolean(
     pendingRowId && isMessageRowRendered(groupedItems, pendingRowId),
-  );
-  const reveals = useAppStore((state) =>
-    resolvedSessionId ? state.messages.timelineBySession?.[resolvedSessionId]?.reveals : undefined,
   );
   const readinessKey = `${windowMessages.length}:${isInitialMessagesLoading}:${
     windowMessages[0]?.id ?? ""
@@ -1858,17 +1859,23 @@ function SessionChatPanel({
   });
   // Resolves once the target has settled, so search can centre and highlight it.
   const locateHit = useCallback(
-    (id: string) => {
+    (id: string, signal?: AbortSignal) => {
       if (!resolvedSessionId) return Promise.resolve();
+      const token = ++localToken.current;
       setLocalTarget({
         sessionId: resolvedSessionId,
         messageId: id,
-        token: ++localToken.current,
+        token,
         hostPanelId: panelId ?? "pending",
         generation,
       });
       return new Promise<void>((resolve) => {
         landing.current = { messageId: id, resolve };
+        // A closed or superseded search must not keep steering the transcript.
+        signal?.addEventListener("abort", () => {
+          setLocalTarget((target) => (target?.token === token ? null : target));
+          resolve();
+        });
       });
     },
     [resolvedSessionId, panelId, generation],
