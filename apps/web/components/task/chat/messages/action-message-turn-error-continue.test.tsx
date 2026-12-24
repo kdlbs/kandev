@@ -254,7 +254,9 @@ describe("ActionMessage Claude quota card recovery controls", () => {
       summary: turnError(claudeQuotaError(), { turn_error: undefined }),
     });
 
-    expect(screen.getByTestId(PROVIDER_QUOTA_RECOVERY_TEST_ID)).toBeTruthy();
+    const card = screen.getByTestId(PROVIDER_QUOTA_RECOVERY_TEST_ID);
+    expect(card.className).toContain("border-border/60");
+    expect(card.className).not.toContain("border-amber-500/25");
     expect(screen.queryByTestId(TURN_ERROR_ACTIONS_TEST_ID)).toBeNull();
     expect(screen.queryByTestId(CONTINUE_TEST_ID)).toBeNull();
     expect(screen.queryByTestId(DISMISS_TEST_ID)).toBeNull();

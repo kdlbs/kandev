@@ -374,7 +374,7 @@ func (s *Service) persistRetainedTurnFailureMessage(
 		return "", fmt.Errorf("turn failure message creator is unavailable")
 	}
 	message := retainedTurnFailureMessage(data)
-	classified := routingerr.Classify(data.ProviderError.RoutingInput(routingerr.PhasePromptSend, data.AgentID, message))
+	classified := s.classifyKanbanFailure(data)
 	metadata := map[string]interface{}{
 		"variant":           "error",
 		"scope":             "turn",

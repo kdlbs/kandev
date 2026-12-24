@@ -245,13 +245,11 @@ function SettledFailureMessage({
     metadata,
     onRecoveryRequested,
   });
-
   const specialRecovery = renderSpecialRecovery({
     metadata: renderedMetadata,
     message,
     sessionError,
     taskId,
-    actionControls,
     onRecoveryRequested,
   });
   if (specialRecovery) return specialRecovery;
@@ -263,6 +261,17 @@ function SettledFailureMessage({
       executionEnvironmentLabel={executionEnvironmentLabel}
     />
   );
+  if (renderedMetadata?.failure_kind === "provider_quota_limited") {
+    return (
+      <ProviderQuotaRecovery
+        metadata={renderedMetadata}
+        isHistorical={isHistoricalTurnError}
+        actionControls={actionControls}
+        details={details}
+        feedback={<RetainedTurnRecoveryFeedback metadata={metadata} />}
+      />
+    );
+  }
   if (metadata?.codex_policy_warning === true) {
     return (
       <CodexPolicyWarningMessage
@@ -420,14 +429,12 @@ function renderSpecialRecovery({
   message,
   sessionError,
   taskId,
-  actionControls,
   onRecoveryRequested,
 }: {
   metadata: ActionMeta | undefined;
   message: string;
   sessionError?: string;
   taskId?: string;
-  actionControls?: ReactElement | null;
   onRecoveryRequested: () => void;
 }): ReactElement | null {
   if (metadata?.failure_kind === "missing_pr_branch") {
@@ -439,9 +446,6 @@ function renderSpecialRecovery({
         technicalDetails={sessionError}
       />
     );
-  }
-  if (metadata?.failure_kind === "provider_quota_limited") {
-    return <ProviderQuotaRecovery metadata={metadata} actionControls={actionControls} />;
   }
   if (
     metadata?.failure_kind === "managed_runtime_npm_resolution" ||
@@ -469,10 +473,16 @@ function renderSpecialRecovery({
 
 function ProviderQuotaRecovery({
   metadata,
+  isHistorical,
   actionControls,
+  details,
+  feedback,
 }: {
   metadata: ActionMeta;
+  isHistorical: boolean;
   actionControls?: ReactElement | null;
+  details: ReactElement;
+  feedback: ReactElement;
 }) {
   const { t } = useTranslation();
   const provider = metadata.provider_name?.trim() || t("chat:providerQuotaProviderFallback");
@@ -484,15 +494,26 @@ function ProviderQuotaRecovery({
     <section
       data-testid="provider-quota-recovery"
       role="alert"
-      className="w-full min-w-0 rounded-md border border-amber-500/25 bg-amber-500/[0.06] p-3 sm:p-4"
+      className={cn(
+        "w-full min-w-0 rounded-md border p-3 sm:p-4",
+        isHistorical ? "border-border/60" : "border-amber-500/25 bg-amber-500/[0.06]",
+      )}
     >
       <div className="flex min-w-0 items-start gap-3">
         <IconAlertTriangle
-          className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-500"
+          className={cn(
+            "mt-0.5 h-4 w-4 flex-shrink-0",
+            isHistorical ? "text-muted-foreground/60" : "text-amber-500",
+          )}
           aria-hidden="true"
         />
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-medium text-foreground">
+          <h3
+            className={cn(
+              "text-sm font-medium",
+              isHistorical ? "text-muted-foreground" : "text-foreground",
+            )}
+          >
             {t("chat:providerQuotaTitle", { provider })}
           </h3>
           <div className="mt-1 space-y-1 text-xs leading-relaxed text-muted-foreground">
@@ -503,9 +524,9 @@ function ProviderQuotaRecovery({
                 : t("chat:providerQuotaResetUnknown")}
             </p>
           </div>
-          <RetainedTurnRecoveryFeedback metadata={metadata} />
+          {feedback}
           {actionControls}
-          <ActionMessageDetails metadata={metadata} />
+          {details}
         </div>
       </div>
     </section>
