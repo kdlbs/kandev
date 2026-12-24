@@ -417,6 +417,7 @@ func TestBuildContainerConfig_SessionDirIsKandevManagedForEveryAgent(t *testing.
 		{"grok-acp", agents.NewGrokACP()},
 		{"muse-acp", agents.NewMuseACP()},
 		{"freehand-acp", agents.NewFreeHandACP()},
+		{"maki-acp", agents.NewMakiACP()},
 	}
 	const kandevHome = "/tmp/kandev-test-home"
 	const instanceID = "0123456789abcdef"
