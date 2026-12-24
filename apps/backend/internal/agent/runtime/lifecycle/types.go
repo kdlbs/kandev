@@ -519,6 +519,8 @@ type AgentExecution struct {
 	initialPromptFailureCallback       func()
 	initialPromptDispatchCallbackInput *initialPromptInput
 	initialPromptDispatchCallbackMu    sync.Mutex
+	initialPromptWorkMu                sync.Mutex
+	initialPromptWork                  *initialPromptWorkAcceptance
 
 	// Closed when the current SendPrompt returns, so CancelAgent can wait
 	// for the in-flight prompt to finish before the caller retries.
@@ -591,6 +593,13 @@ type AgentExecution struct {
 	// callback cannot validate one generation and mutate another after the
 	// validation lock is released.
 	startupCallbackMu sync.RWMutex
+}
+
+type initialPromptWorkAcceptance struct {
+	promptGeneration  uint64
+	startupGeneration uint64
+	attemptID         string
+	callback          func()
 }
 
 func (e *AgentExecution) settleRegistration() {
@@ -823,6 +832,52 @@ func (e *AgentExecution) takeInitialPromptCompletionCallback() func() {
 	onCompleted := e.initialPromptCompletedCallback
 	e.initialPromptCompletedCallback = nil
 	return onCompleted
+}
+
+func (e *AgentExecution) armInitialPromptWorkAcceptance(
+	promptGeneration uint64,
+	callback func(),
+) (uint64, string) {
+	startupGeneration, attemptID := e.startupAttemptIdentitySnapshot()
+	if callback == nil {
+		return startupGeneration, attemptID
+	}
+	e.initialPromptWorkMu.Lock()
+	e.initialPromptWork = &initialPromptWorkAcceptance{
+		promptGeneration:  promptGeneration,
+		startupGeneration: startupGeneration,
+		attemptID:         attemptID,
+		callback:          callback,
+	}
+	e.initialPromptWorkMu.Unlock()
+	return startupGeneration, attemptID
+}
+
+func (e *AgentExecution) acceptInitialPromptWork(
+	promptGeneration, startupGeneration uint64,
+	attemptID string,
+) bool {
+	e.initialPromptWorkMu.Lock()
+	acceptance := e.initialPromptWork
+	if acceptance == nil || acceptance.promptGeneration != promptGeneration ||
+		acceptance.startupGeneration != startupGeneration || acceptance.attemptID != attemptID {
+		e.initialPromptWorkMu.Unlock()
+		return false
+	}
+	e.initialPromptWork = nil
+	e.initialPromptWorkMu.Unlock()
+	acceptance.callback()
+	return true
+}
+
+func (e *AgentExecution) clearInitialPromptWorkAcceptance(promptGeneration, startupGeneration uint64, attemptID string) {
+	e.initialPromptWorkMu.Lock()
+	if acceptance := e.initialPromptWork; acceptance != nil &&
+		acceptance.promptGeneration == promptGeneration &&
+		acceptance.startupGeneration == startupGeneration && acceptance.attemptID == attemptID {
+		e.initialPromptWork = nil
+	}
+	e.initialPromptWorkMu.Unlock()
 }
 
 type activeTopLevelTool struct {
@@ -1236,6 +1291,19 @@ func (e *AgentExecution) currentStartupAttemptID() string {
 		return attemptID
 	}
 	return e.ResumeAttemptID
+}
+
+func (e *AgentExecution) startupAttemptIdentitySnapshot() (uint64, string) {
+	if e == nil {
+		return 0, ""
+	}
+	e.startupLifecycleMu.Lock()
+	defer e.startupLifecycleMu.Unlock()
+	attemptID := e.startupAttemptIDs[e.startupAttemptGeneration]
+	if attemptID == "" {
+		attemptID = e.ResumeAttemptID
+	}
+	return e.startupAttemptGeneration, attemptID
 }
 
 func (e *AgentExecution) finishStartupRecovery() {

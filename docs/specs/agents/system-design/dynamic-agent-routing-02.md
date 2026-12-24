@@ -5,7 +5,7 @@ requirements:
   - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
   - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-ROLLOUT-BLOCKERS-001
 created: 2026-08-13
-updated: 2026-12-23
+updated: 2026-12-24
 owners:
   - cfl
 ---
@@ -26,24 +26,28 @@ This design preserves the technical source detail for `REQ-AGENTS-DYNAMIC-AGENT-
 
 ## Automatic fallback before the first result
 
-For AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.33, after predecessor stop and
+For AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.34, after predecessor stop and
 the guarded session reset succeed, mark the failed task turn with
 `markTurnErrorTerminated` before completing it. Keep the existing turn
 completion event and gateway filter. Preserve the successor's independent
 turn and normal completion. Apply this only to a failed attempt that owns
 the turn. A stale event cannot settle another execution's turn.
 
-For AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.34, capture the saved user message
+For AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.35, capture the saved user message
 ID alongside the retry prompt from the original submission. Pass this ID
 explicitly through repeated relaunches, separately from transport submission
 IDs. On cache miss keep the ID of the same eligible transcript row selected
 by `dynamicRelaunchPrompt` under the queue exclusions below. Never infer
 ownership from equal text or a continuation package.
 
-In `startDynamicRelaunchCreatedSession`, record delivery only after the
-initial prompt completes successfully. A process start, dispatch
-acknowledgment, deferred launch, rejected or cancelled attempt cannot confirm
-it.
+In `startDynamicRelaunchCreatedSession`, bind delivery acceptance to the exact
+initial prompt generation and startup attempt. The first attributable provider
+output or effect confirms delivery while the turn is still active. If the
+prompt succeeds without output or effects, its successful terminal completion
+is the fallback confirmation. A process start, dispatch acknowledgment,
+deferred launch, rejection, or cancellation before output or effects cannot
+confirm delivery. Clearing the blocked badge does not complete the turn or
+emit a turn-finished notification.
 Use the task service's `SetUserMessageDeliveryStatus` for both this write
 and the handler's blocked write. Serialize the read, transition and update
 publication for each message within the service. Validate session and user

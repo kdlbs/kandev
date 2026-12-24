@@ -38,15 +38,20 @@ not enough to mark B's instruction delivered because the ACP prompt may still
 reject after dispatch.
 
 Mark A before completion, then carry the exact row ID to B's acceptance
-callback. Use one serialized task service transition for both writers and
-the existing update event. See the [design](../../specs/agents/system-design/dynamic-agent-routing-02.md#automatic-fallback-before-the-first-result).
+callback. Bind that callback to the initial prompt generation and startup
+attempt. The first attributable provider output or effect clears the warning
+while B is working; a successful terminal completion is the fallback for a
+silent prompt. Use one serialized task service transition for both writers and
+the existing update event. Clearing the badge does not finish B's turn or send
+its finished notification. See the
+[design](../../specs/agents/system-design/dynamic-agent-routing-02.md#automatic-fallback-before-the-first-result).
 No migration or new notification filter is needed.
 
 ## ASCII UI preview
 
 ### UI-01: Task chat after fallback
 
-AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.34. Desktop and phone share this
+AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.35. Desktop and phone share this
 scrolling transcript. Text and wrapping are illustrative. Keep one user
 row and remove its existing warning only after acceptance.
 
@@ -58,12 +63,15 @@ You: Continue             You: Continue
 
 ## Tests
 
-- AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.33 uses
+- AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.34 uses
   `dynamic_relaunch_messages_test.go` / `TestAutomaticRelaunchSettlesFailedTurn`
   and `gateway_git_association_test.go` / `TestErrorTerminatedTurnDoesNotNotify`.
-- AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.34 uses the same relaunch fixture,
+- AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.35 uses the same relaunch fixture,
   `service_message_delivery_status_race_test.go` / `TestSetUserMessageDeliveryStatusFallbackRace`
   and `message_handlers_resume_readiness_test.go` / `TestForwardMessageAsPrompt_KeepsFallbackDelivery`.
+  `initial_prompt_work_acceptance_test.go` verifies first output acceptance
+  before completion, cancellation before output, and successful silent
+  completion fallback for the exact initial prompt.
   The Review regressions also use `dynamic_relaunch_messages_test.go` /
   `TestDynamicRelaunchCreatedSessionPreservesDirectPromptInWorkflowStep`,
   `prompt_launch_fallback_test.go` / `TestPromptTask_InitialTaskBriefAfterRecovery`,
@@ -79,8 +87,11 @@ You: Continue             You: Continue
 
 Exercise UI-01 and both criteria in chromium and mobile-chrome with
 `dynamic-fallback-delivery.spec.ts` and `mobile-dynamic-fallback-delivery.spec.ts`.
-Capture notifications by turn ID in the backend fixture and verify the
-successor reply, original message ID and badge through reload.
+Include a successor held after its first answer line: confirm the same row is
+delivered live and after reload while its turn remains active, with no
+turn-finished notification until release. Capture notifications by turn ID in
+the backend fixture and verify the successor reply, original message ID and
+badge through reload.
 
 ## Work orders
 
@@ -91,8 +102,8 @@ successor reply, original message ID and badge through reload.
 The race-enabled backend selection passed across orchestrator, backendapp,
 task service, handlers, lifecycle, executor and mock-agent packages, including
 the transient retry message-ID regression. Changed-file Go lint reported zero
-issues. Desktop Chromium and mobile-chrome each passed both accepted and
-rejected cases. E2E sleep lint, TypeScript formatting, repository format,
+issues. Desktop Chromium and mobile-chrome each passed accepted, rejected and
+held-after-first-output cases. E2E sleep lint, TypeScript formatting, repository format,
 documentation validation, specification lint and `git diff --check` passed.
 The implementation handoff command
 `python3 scripts/plan.py handoff docs/plans/dynamic-fallback-delivery --phase implement --base origin/main --check-format --summary`
@@ -108,10 +119,20 @@ started at B. Each scenario now creates an isolated candidate A and verifies A
 before sending. The rejected path observes B's prompt trace and distinct failed
 successor turn, retains the same blocked row after reload, and emits no
 finished notification. Accepted notification waits are armed before B is
-released; rejection uses a bounded negative window. The row changes to
-delivered only after successful initial-prompt completion; a dispatch
-acknowledgment followed by an ACP error does not count as delivery. The
-combined desktop and phone runs pass both scenarios per project.
+released; rejection uses a bounded negative window. The row becomes delivered
+on the first attributable output or effect from the exact initial prompt while
+the successor is working; successful silent terminal completion is the
+fallback. Dispatch followed by pre-output cancellation or ACP rejection stays
+blocked. Desktop and phone runs cover accepted, held and rejected cases per
+project. Held runs verify the same persisted row live and after reload while
+the successor turn remains open and no finish notification has fired.
+
+For the active-acceptance repair, the race-enabled seven-package Go regression
+selection passed, as did the exact lifecycle boundary overlay. Changed-file Go
+lint, web lint, Prettier, spec lint, documentation validation and diff checks
+passed. Managed Chromium and mobile-chrome each passed all three accepted,
+held and rejected journeys. The mobile run used `E2E_PORT_OFFSET=0` after the
+default offset collided with a separate local listener.
 
 Review repairs on PR #6156 preserve direct instructions in created-session
 successors, carry the exact delivery message ID through resumed fallback

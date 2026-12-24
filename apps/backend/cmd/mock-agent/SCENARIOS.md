@@ -35,6 +35,7 @@ Set `E2E_MOCK_AGENT_INITIALIZE_DELAY` to a positive Go duration to hold a new AC
 progress for deterministic startup UI checks. The delay is context-cancellable.
 For a browser-controlled handshake, set `E2E_MOCK_AGENT_INITIALIZE_RELEASE_FILE` to a new file path.
 The mock waits for the test to create the file or for the request to be cancelled. This takes precedence over the delay.
+For dynamic fallback delivery, set `E2E_MOCK_AGENT_DYNAMIC_FALLBACK_RELEASE_FILE` to hold the successful successor after its first answer line. The test can inspect delivery state while the turn is still active, then create the file to let the turn finish.
 
 The ACP v2 fixture accepts `/e2e:acp-v2-hold` to send an answer and hold
 foreground work until cancellation. Other prompts complete with a fixed

@@ -10,8 +10,8 @@ plan: plan.md
 requirements:
   - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
 acceptance_criteria:
-  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.33
   - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.34
+  - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.35
 system_design:
   - ../../specs/agents/system-design/dynamic-agent-routing-02.md
 ---
@@ -30,9 +30,11 @@ in one pass. Begin with the failing Go regressions listed in the plan.
    Verify the actual completion payload against the gateway predicate.
 2. Keep the saved message ID from the handler through prompt capture, cold
    reconstruction and further automatic retries. Keep it separate from new
-   dispatch keys. Confirm only after the initial ACP prompt completes
-   successfully; a dispatch acknowledgment followed by an ACP prompt error must
-   leave the row blocked.
+   dispatch keys. Bind acceptance to the exact initial prompt generation and
+   startup attempt. Confirm on its first attributable provider output or effect
+   while the turn is active; use successful terminal completion only when the
+   prompt produced no output or effects. Dispatch alone, pre-output cancellation
+   and rejection leave the row blocked.
 3. Route blocked and delivered through the same task service method with
    session ID. Serialize both operations through publication, skip duplicate
    and stale writes, and preserve other metadata. Bound cleanup after caller
@@ -45,9 +47,12 @@ launches as negative controls.
 ## Acceptance conditions
 
 - Only B's successful turn qualifies for a finished notification.
-- Only successful completion of the matching initial prompt clears its warning,
-  live and after reload, regardless of failure callback ordering. An ACP
-  rejection after dispatch leaves the same row blocked.
+- The first attributable output or effect from the matching initial prompt
+  clears its warning while the turn is active, live and after reload,
+  regardless of failure callback ordering. A successful silent completion is
+  the fallback. An ACP rejection or cancellation before output leaves the same
+  row blocked.
+- Clearing delivery does not settle the turn or send a finished notification.
 - Stale attempts, duplicate callbacks, missing IDs and queued or foreign rows
   cannot change other messages or trigger another prompt.
 
@@ -56,7 +61,7 @@ launches as negative controls.
 ### UI-01: Task chat after fallback
 
 [Shared desktop and phone preview](plan.md#ascii-ui-preview) for
-AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.34. Verify the same scrolling user row.
+AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.35. Verify the same scrolling user row.
 
 ```text
 Pending:   You: Continue  [Delivery is blocked]
@@ -77,9 +82,11 @@ Accepted:  You: Continue
     "apps/backend/internal/orchestrator/event_handlers_transient_delivery_test.go",
     "apps/backend/internal/orchestrator/task_operations.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_events.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_startup.go",
     "apps/backend/internal/agent/runtime/lifecycle/session.go",
     "apps/backend/internal/agent/runtime/lifecycle/types.go",
+    "apps/backend/internal/agent/runtime/lifecycle/initial_prompt_work_acceptance_test.go",
     "apps/backend/internal/orchestrator/event_handlers_test.go",
     "apps/backend/internal/orchestrator/executor/executor.go",
     "apps/backend/internal/orchestrator/executor/executor_execute.go",
@@ -99,6 +106,7 @@ Accepted:  You: Continue
     "apps/backend/internal/task/service/service_message_delivery_status_test.go",
     "apps/backend/internal/task/service/service_message_delivery_status_race_test.go",
     "apps/backend/cmd/mock-agent/handler.go",
+    "apps/backend/cmd/mock-agent/SCENARIOS.md",
     "apps/backend/cmd/mock-agent/main.go",
     "apps/backend/cmd/mock-agent/dynamic_fallback_delivery_test.go",
     "apps/web/components/task/chat/messages/chat-message.tsx",
@@ -115,17 +123,17 @@ Accepted:  You: Continue
   "scenarios": [
     {
       "id": "delivery-order", "owner": "01-settle-fallback",
-      "ac": ["AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.34"],
+      "ac": ["AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.35"],
       "risk": "high", "cadence": "early",
-      "setup": "Two identical saved instructions, one blocked writer and separate initial-prompt dispatch and successful-completion callbacks",
-      "action": "Run both orders, overlapping writes and duplicate acceptance. Repeat with cache miss and a held queue row.",
-      "expected": "Only a successfully completed initial prompt for the matching instruction ends delivered. Dispatch followed by an ACP prompt error stays blocked; no stale blocked event, duplicate update or unrelated metadata loss occurs.",
+      "setup": "Two identical saved instructions, one blocked writer and separate initial-prompt dispatch and work-acceptance callbacks bound to exact generation and startup attempt",
+      "action": "Run both write orders, overlapping writes and duplicate acceptance. Hold B after first output, verify the same row live and after reload before completion, then cancel a no-output prompt.",
+      "expected": "The first attributable output or effect from the matching prompt ends blocked delivery while the turn stays active; a successful silent terminal completion is the fallback. Dispatch followed by cancellation or ACP rejection stays blocked; no stale blocked event, early finished notification, duplicate update or unrelated metadata loss occurs.",
       "check": "Go handler, service and orchestrator regressions below with independent history and event reads",
       "surfaces": []
     },
     {
       "id": "failed-turn", "owner": "01-settle-fallback",
-      "ac": ["AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.33"],
+      "ac": ["AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.34"],
       "setup": "Running task with an owned turn and a classified limit before output",
       "action": "Relaunch, inspect completion and finish the successor. Repeat with stale generation or failed stop.",
       "expected": "Only the failed predecessor has error_terminated. Only the successful successor qualifies. Stale or refused relaunch leaves the active turn alone.",
@@ -134,13 +142,13 @@ Accepted:  You: Continue
     },
     {
       "id": "fallback-chat", "owner": "01-settle-fallback",
-      "ac": ["AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.33","AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.34"],
+      "ac": ["AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.34","AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.35"],
       "cadence": "focused",
-      "setup": "Each accepted and rejected scenario gets an isolated profile A and candidate B. Confirm A is current before send, with turn-finished capture enabled.",
-      "action": "Run accepted and rejected cases together per project. For rejection, capture B's actual prompt dispatch, distinct successor turn and ACP rejection, then reload both layouts.",
-      "expected": "One original message, warning cleared after successful B completion, warning retained after B rejection and reload, and no finished notification for either failed turn",
+      "setup": "Each accepted, held and rejected scenario gets an isolated profile A and candidate B. Confirm A is current before send, with turn-finished capture enabled.",
+      "action": "Run accepted, held and rejected cases together per project. Hold B after first output and reload before completion. For rejection, capture B's actual prompt dispatch, distinct successor turn and ACP rejection, then reload both layouts.",
+      "expected": "One original message, warning cleared while B is working and retained after B rejection and reload. The held turn has no early finished notification; rejected turns emit none.",
       "check": "Managed Playwright commands below, inspect UI-01, verify B's prompt trace and route, and compare both failed turn IDs and the same message ID with persisted history",
-      "surfaces": ["desktop/blocked","desktop/accepted","desktop/reloaded","desktop/rejected","desktop/rejected-reloaded","phone/blocked","phone/accepted","phone/reloaded","phone/rejected","phone/rejected-reloaded"]
+      "surfaces": ["desktop/blocked","desktop/accepted","desktop/reloaded","desktop/working-before-completion","desktop/working-reloaded-before-completion","desktop/rejected","desktop/rejected-reloaded","phone/blocked","phone/accepted","phone/reloaded","phone/working-before-completion","phone/working-reloaded-before-completion","phone/rejected","phone/rejected-reloaded"]
     }
   ]
 }
@@ -158,8 +166,10 @@ the same identity after two rejections.
 
 For dynamic created-session recovery, inspect the real successor prompt with
 and without `{{task_prompt}}`, and count the saved instruction exactly once.
-Mark delivery only after the initial prompt completes successfully; a dispatch
-acknowledgment followed by an ACP rejection must leave the saved row blocked.
+Mark delivery on the first attributable output or effect from the exact
+initial prompt; a successful silent terminal completion is the fallback.
+Dispatch, pre-output cancellation and ACP rejection must leave the saved row
+blocked.
 For resumed direct prompts, capture the exact message ID in the retry cache
 before the missing-runtime fallback. For status updates, assert no-deadline
 callers receive a bound context and cancellation during admission or message
@@ -167,15 +177,17 @@ work returns without retaining the admission lease.
 
 Use the dynamic fallback helper with an isolated candidate A for every
 scenario and a candidate-specific mock failure. Assert A is current before
-send and keep B independent of A's provider session counter. Arm the accepted
-successor notification wait before releasing B; use a bounded negative window
-for rejection. Record turn IDs in the notification test sink, excluding
-fixture setup. Capture both layouts at each named state, inspect wrapping,
-warning visibility and accessibility, and compare the user row ID before and
-after reload. Save evidence privately and record verdicts by scenario.
+send and keep B independent of A's provider session counter. Hold B after its
+first answer line and keep its terminal completion blocked until after the
+live and reload checks. Arm the accepted successor notification wait before
+releasing B; use a bounded negative window for rejection and the held turn.
+Record turn IDs in the notification test sink, excluding fixture setup.
+Capture both layouts at each named state, inspect wrapping, warning visibility
+and accessibility, and compare the user row ID before and after reload. Save
+evidence privately and record verdicts by scenario.
 
 ```bash
-scripts/run-quiet backend-test -- go -C apps/backend test -race -trimpath -tags fts5 -count=1 -run 'Test(AutomaticRelaunch|DynamicRelaunch|RelaunchDynamicTaskAfterFailure|ErrorTerminatedTurnDoesNotNotify|SetUserMessageDeliveryStatus|ForwardMessageAsPrompt_|HandleDynamicFallbackDeliveryUsesCandidateModel|DynamicRelaunchCreatedSessionPreservesDirectPromptInWorkflowStep|DynamicRelaunchMarksSavedMessageDeliveredAfterPromptCompletion|TransientRetryPreservesSavedMessageThroughDynamicFallback|MockAvailableCommandsAdvertisesDynamicFallbackDelivery)$' ./internal/orchestrator ./internal/backendapp ./internal/task/service ./internal/task/handlers ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor ./cmd/mock-agent
+scripts/run-quiet backend-test -- go -C apps/backend test -race -trimpath -tags fts5 -count=1 -run 'Test(AutomaticRelaunch|DynamicRelaunch|RelaunchDynamicTaskAfterFailure|ErrorTerminatedTurnDoesNotNotify|SetUserMessageDeliveryStatus|ForwardMessageAsPrompt_|HandleDynamicFallbackDeliveryUsesCandidateModel|DynamicRelaunchCreatedSessionPreservesDirectPromptInWorkflowStep|DynamicRelaunchMarksSavedMessageDeliveredAfterPromptCompletion|InitialPromptCompletionCallback|InitialPromptWorkAcceptanceRequiresPromptAndStartupIdentity|InitialPromptWorkEvidenceRequiresProviderWork|TransientRetryPreservesSavedMessageThroughDynamicFallback|MockAvailableCommandsAdvertisesDynamicFallbackDelivery)$' ./internal/orchestrator ./internal/backendapp ./internal/task/service ./internal/task/handlers ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor ./cmd/mock-agent
 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --project chromium e2e/tests/session/dynamic-fallback-delivery.spec.ts
 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome e2e/tests/session/mobile-dynamic-fallback-delivery.spec.ts
 git diff --check
@@ -645,70 +657,80 @@ Reuse the created-session attempt fixture and message service event assertions.
   {
     "id": "delivery-order",
     "attempt": 7,
-    "revision": "5cc6b233c2d85cdf89f5d572a3252a3b1e924643 + dirty review candidate after web-lint repair",
-    "digest": "028037b7bb1e646ec1668020a6e2cf8185cc08fac85de2fd24373c43b89a0c4a",
-    "observed": "The race-enabled backend selection remains valid because the final change touched only the E2E helper. The exact saved message ID survives transient retry, dynamic fallback and successful prompt completion; the mock-agent command regression passes. Final E2E reruns also passed both projects. The old PR head still has a failed SSO PostgreSQL job and a failed Backend Tests (4/4) shard; the latter has a queued rerun with logs unavailable.",
+    "revision": "34ad09ef4437838014fd572f4372a7b4213c59be + active-acceptance repair candidate",
+    "digest": "4290c968355a6cf3d93e09e8371053a7b523ef5169171b507835e9de4f26bd0a",
+    "observed": "The exact lifecycle boundary overlay accepts after first assistant output while the turn remains open. A pre-output cancelled stop does not accept. Silent successful completion and prompt/startup identity regressions pass alongside the cross-package race selection.",
     "evidence": [
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/summary.json",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/backend-race.log",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/old-head-sso-failure.log",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/old-head-backend-status.json",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/old-head-backend-log-unavailable.log"
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/summary.json",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/backend-race-regressions.log",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/lifecycle-boundary.log",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/mobile-e2e.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/summary.json": "930062314d3490f4116aae111a547f3f84b08cefe8369947161262f41797b7b6",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/backend-race.log": "63ff3be1dab01dc286f89ede81154da2e3f966daf2f161c819ec521d6c6d19f4",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/old-head-sso-failure.log": "a208a3a682b774d2907716ff54ca336eca57847708ff68e214a0c99c67a2b195",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/old-head-backend-status.json": "5f7561bff0bb0775859e6ebffa0c657fe112a7941bdb6a9dae30803a6bbaa879",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/old-head-backend-log-unavailable.log": "f40746dd0521addb5f18792d24cd2b3495bf8e078d6539ac9939b8b72fe77037"
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/backend-race-regressions.log": "c1aca7776853d8e6a10c868feb06c67a660295d7bb105ab4c370f2e9c8787645",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/desktop-e2e.log": "4347794b3cde404d22ae36eea144ef1e0198aa8205902a1cd8f16d807a1c6281",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/lifecycle-boundary.log": "1a87816ddac8c20312a734ee787238cc742e2a044464ead4dc56bce83a67f352",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/mobile-e2e.log": "70daf48442873966e71732dc284da2c8662aa087270375e3422dcbbea2310db9",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/summary.json": "13771be4446d5c5199f3ed7a227dd365e02267003ec135a9ed09458ddc3bbbf9"
     },
     "verdict": "pass",
-    "resolution": "The final lint repair only extracted rejected-turn assertions; the race-enabled backend evidence remains applicable, and both E2E projects passed again."
+    "resolution": "The Review repair moved delivery acceptance to the first attributable output or effect from the exact initial prompt and retained successful silent completion as the fallback."
   },
   {
     "id": "failed-turn",
     "attempt": 7,
-    "revision": "5cc6b233c2d85cdf89f5d572a3252a3b1e924643 + dirty review candidate after web-lint repair",
-    "digest": "028037b7bb1e646ec1668020a6e2cf8185cc08fac85de2fd24373c43b89a0c4a",
-    "observed": "The final desktop Chromium and mobile-chrome reruns each passed both accepted and rejected cases. Rejection records the actual B prompt, a distinct error-terminated successor turn, action_required recovery and no finished notifications; both layouts retain the saved blocked row after reload.",
+    "revision": "34ad09ef4437838014fd572f4372a7b4213c59be + active-acceptance repair candidate",
+    "digest": "4290c968355a6cf3d93e09e8371053a7b523ef5169171b507835e9de4f26bd0a",
+    "observed": "The race-enabled backend selection and both browser projects pass. Rejected fallback cases observe B prompt dispatch, a distinct failed successor turn and action_required recovery; the same row remains blocked after reload and no finished notification fires.",
     "evidence": [
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/summary.json",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/desktop-e2e-recheck.log",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/mobile-e2e-recheck.log"
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/summary.json",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/backend-race-regressions.log",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/mobile-e2e.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/summary.json": "930062314d3490f4116aae111a547f3f84b08cefe8369947161262f41797b7b6",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/desktop-e2e-recheck.log": "f2c73d981fb2e0fd95d9a0431340629c0a5d4cc1685366e5e84a07c1287d5a63",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/mobile-e2e-recheck.log": "f9f1cc9cbf7e315a928749a9afbc5d4c352c419ab7390e146a9de4f6f16dba05"
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/backend-race-regressions.log": "c1aca7776853d8e6a10c868feb06c67a660295d7bb105ab4c370f2e9c8787645",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/desktop-e2e.log": "4347794b3cde404d22ae36eea144ef1e0198aa8205902a1cd8f16d807a1c6281",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/mobile-e2e.log": "70daf48442873966e71732dc284da2c8662aa087270375e3422dcbbea2310db9",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/summary.json": "13771be4446d5c5199f3ed7a227dd365e02267003ec135a9ed09458ddc3bbbf9"
     },
     "verdict": "pass",
-    "resolution": "The final lint repair only extracted rejected-turn assertions; the race-enabled backend evidence remains applicable, and both E2E projects passed again."
+    "resolution": "The held scenario was added without changing rejection ownership: each case starts on its isolated candidate A and verifies the rejected B successor."
   },
   {
     "id": "fallback-chat",
     "attempt": 7,
-    "revision": "5cc6b233c2d85cdf89f5d572a3252a3b1e924643 + dirty review candidate after web-lint repair",
-    "digest": "028037b7bb1e646ec1668020a6e2cf8185cc08fac85de2fd24373c43b89a0c4a",
-    "observed": "After the web-lint extraction, accepted and rejected scenarios passed together in Chromium and mobile-chrome. Each starts with isolated A and observes B prompt dispatch. Accepted delivery waits for the successor notification before release; rejection has a bounded negative window, two distinct failed turns, no finish notification, and the same blocked message ID and badge after reload. UI source did not change; the inspected captures remain applicable.",
+    "revision": "34ad09ef4437838014fd572f4372a7b4213c59be + active-acceptance repair candidate",
+    "digest": "4290c968355a6cf3d93e09e8371053a7b523ef5169171b507835e9de4f26bd0a",
+    "observed": "Managed Chromium and mobile-chrome each pass accepted, held and rejected journeys. The held successor emits output but remains open; the same saved row is delivered live and after reload, and no turn-finished notification appears until the prompt is released. Rejection preserves the blocked row and emits no finish notification.",
     "evidence": [
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/summary.json",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/desktop-e2e-recheck.log",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/mobile-e2e-recheck.log"
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/summary.json",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/backend-race-regressions.log",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/lifecycle-boundary.log",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/mobile-e2e.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/summary.json": "930062314d3490f4116aae111a547f3f84b08cefe8369947161262f41797b7b6",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/desktop-e2e-recheck.log": "f2c73d981fb2e0fd95d9a0431340629c0a5d4cc1685366e5e84a07c1287d5a63",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/mobile-e2e-recheck.log": "f9f1cc9cbf7e315a928749a9afbc5d4c352c419ab7390e146a9de4f6f16dba05",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/desktop-blocked.png": "5a78d322b0b3f4f75fe477a50fa485a1f7125c45de6720b9ff09a89556564226",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/backend-race-regressions.log": "c1aca7776853d8e6a10c868feb06c67a660295d7bb105ab4c370f2e9c8787645",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/desktop-e2e.log": "4347794b3cde404d22ae36eea144ef1e0198aa8205902a1cd8f16d807a1c6281",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/desktop/desktop-working-before-completion.png": "4d73e2ed177ea0d89f029773a082fe699370020d142725469dc225e0558ad106",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/desktop/desktop-working-reloaded-before-completion.png": "ef62705d99f990217c3d79ddfaea012649ddc9b13512fbde4ff6697d5896455b",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/lifecycle-boundary.log": "1a87816ddac8c20312a734ee787238cc742e2a044464ead4dc56bce83a67f352",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/mobile-e2e.log": "70daf48442873966e71732dc284da2c8662aa087270375e3422dcbbea2310db9",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/mobile/phone-working-before-completion.png": "14d076cd419a5ccf97381383787186172705b07368f863c5f10e2cc0c74cf433",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/mobile/phone-working-reloaded-before-completion.png": "1196cd611458fbf33940be62e8abd4b574fc3c632ba266c29d58cb70406478df",
+      "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/summary.json": "13771be4446d5c5199f3ed7a227dd365e02267003ec135a9ed09458ddc3bbbf9",
       "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/desktop-accepted.png": "d7231fc519463bdadbf5a0a29c740d4a38f967a1fc81a57be005a612bf9e6e87",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/desktop-reloaded.png": "0154160375382b90704c7f3c64c87baebd11ae753c6b84e2de3e7457b0ee27bb",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/desktop-rejected.png": "2a78bc300a5fe6682faa68d663095270544af8bb9c0d72e5beb557a3869e50ba",
+      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/desktop-blocked.png": "5a78d322b0b3f4f75fe477a50fa485a1f7125c45de6720b9ff09a89556564226",
       "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/desktop-rejected-reloaded.png": "593ce115eb756513737a4c6ce28aeeb622c024172ba9005978f74bec241f5d14",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/phone-blocked.png": "f03444d4602683e5cb2d4ade9f444963b40d32f0f6d170174344f712b6d5bfa3",
+      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/desktop-rejected.png": "2a78bc300a5fe6682faa68d663095270544af8bb9c0d72e5beb557a3869e50ba",
+      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/desktop-reloaded.png": "0154160375382b90704c7f3c64c87baebd11ae753c6b84e2de3e7457b0ee27bb",
       "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/phone-accepted.png": "62e53bfc729acdc5ff0caf649f0906f534c70cb691512029915eab72f1f8cec5",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/phone-reloaded.png": "2dcff669bcf2fd46223efa9275b11a197df44d35dce78a87fa80a7e2e2960b42",
+      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/phone-blocked.png": "f03444d4602683e5cb2d4ade9f444963b40d32f0f6d170174344f712b6d5bfa3",
+      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/phone-rejected-reloaded.png": "6bd2193b0d31da8c5a388bdc66664e40ff2c9dc11562f1509e68e1a616689e31",
       "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/phone-rejected.png": "eef22c58cbed924113c7aaebf3df2cf3ed33633d307efc4cfb70225405aa2683",
-      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/phone-rejected-reloaded.png": "6bd2193b0d31da8c5a388bdc66664e40ff2c9dc11562f1509e68e1a616689e31"
+      "~/.cache/kdev-control/runs/review6156-5cc6b233-repair2/final/evidence/phone-reloaded.png": "2dcff669bcf2fd46223efa9275b11a197df44d35dce78a87fa80a7e2e2960b42"
     },
     "verdict": "pass",
     "review": {
@@ -781,9 +803,37 @@ Reuse the created-session attempt fixture and message service event assertions.
         "simplicity": "Reload shows the same blocked row and warning.",
         "visual_verdict": "pass",
         "visual": "The warning and message are visible without clipping."
+      },
+      "desktop/working-before-completion": {
+        "capture": "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/desktop/desktop-working-before-completion.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The original message is delivered and the successor response remains visible while the turn is active.",
+        "visual_verdict": "pass",
+        "visual": "The saved row, response, working state and composer remain readable without clipping."
+      },
+      "desktop/working-reloaded-before-completion": {
+        "capture": "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/desktop/desktop-working-reloaded-before-completion.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The original message is delivered and the successor response remains visible while the turn is active.",
+        "visual_verdict": "pass",
+        "visual": "The saved row, response, working state and composer remain readable without clipping."
+      },
+      "phone/working-before-completion": {
+        "capture": "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/mobile/phone-working-before-completion.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The original message is delivered and the successor response remains visible while the turn is active.",
+        "visual_verdict": "pass",
+        "visual": "The saved row, response, working state and composer fit the phone layout."
+      },
+      "phone/working-reloaded-before-completion": {
+        "capture": "/root/.cache/kdev-control/runs/review6156-34ad09e-acceptance-2026-12-24/mobile/phone-working-reloaded-before-completion.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The original message is delivered and the successor response remains visible while the turn is active.",
+        "visual_verdict": "pass",
+        "visual": "The saved row, response, working state and composer fit the phone layout."
       }
     },
-    "resolution": "The final lint repair only extracted rejected-turn assertions; the race-enabled backend evidence remains applicable, and both E2E projects passed again."
+    "resolution": "The lifecycle boundary now clears delivery during successor work. The managed E2E holds terminal completion through live and reloaded checks on both layouts; the new captures were inspected and remain readable."
   }
 ]
 ```

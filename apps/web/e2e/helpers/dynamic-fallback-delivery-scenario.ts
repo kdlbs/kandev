@@ -10,15 +10,43 @@ import {
 import { attachTurnFinishedNotificationCapture } from "./notifications-capture";
 import {
   runAcceptedFallback,
+  runHeldFallback,
   runRejectedFallback,
   type FallbackScenarioContext,
 } from "./dynamic-fallback-delivery";
+
+type FallbackOutcome = "accepted" | "held" | "rejected";
+
+function fallbackSuccessorEnvVars(
+  outcome: FallbackOutcome,
+  releaseFile: string,
+  promptReleaseFile: string,
+  traceFile: string,
+) {
+  if (outcome === "accepted") {
+    return [
+      { key: "E2E_MOCK_AGENT_INITIALIZE_RELEASE_FILE", value: releaseFile },
+      { key: "E2E_MOCK_AGENT_ACP_TRACE_FILE", value: traceFile },
+    ];
+  }
+  if (outcome === "held") {
+    return [
+      { key: "E2E_MOCK_AGENT_INITIALIZE_RELEASE_FILE", value: releaseFile },
+      { key: "E2E_MOCK_AGENT_DYNAMIC_FALLBACK_RELEASE_FILE", value: promptReleaseFile },
+      { key: "E2E_MOCK_AGENT_ACP_TRACE_FILE", value: traceFile },
+    ];
+  }
+  return [
+    { key: "E2E_MOCK_AGENT_REJECT_DYNAMIC_FALLBACK", value: "true" },
+    { key: "E2E_MOCK_AGENT_ACP_TRACE_FILE", value: traceFile },
+  ];
+}
 
 async function createFallbackScenarioSetup(options: {
   apiClient: ApiClient;
   seedData: SeedData;
   testInfo: TestInfo;
-  outcome: "accepted" | "rejected";
+  outcome: FallbackOutcome;
   device: string;
   notificationProviderIDs: string[];
   dynamicProfileIDs: string[];
@@ -47,9 +75,14 @@ async function createFallbackScenarioSetup(options: {
   const notificationProvider = (await notificationProviderResponse.json()) as { id: string };
   notificationProviderIDs.push(notificationProvider.id);
   const releaseFile =
-    outcome === "accepted" ? testInfo.outputPath("fallback-successor.release") : "";
+    outcome === "accepted" || outcome === "held"
+      ? testInfo.outputPath("fallback-successor-initialize.release")
+      : "";
+  const promptReleaseFile =
+    outcome === "held" ? testInfo.outputPath("fallback-successor-prompt.release") : "";
   const traceFile = testInfo.outputPath("fallback-successor-acp.jsonl");
   if (releaseFile) await fs.rm(releaseFile, { force: true });
+  if (promptReleaseFile) await fs.rm(promptReleaseFile, { force: true });
   await fs.rm(traceFile, { force: true });
   const profile = await createDynamicFallbackProfile(apiClient, seedData, {
     name: `${device} dynamic fallback delivery ${outcome} ${Date.now()}`,
@@ -57,20 +90,11 @@ async function createFallbackScenarioSetup(options: {
     isolateFirstCandidate: true,
     transientOnExhausted: "skip",
     successorModel: "mock-smart",
-    successorEnvVars:
-      outcome === "accepted"
-        ? [
-            { key: "E2E_MOCK_AGENT_INITIALIZE_RELEASE_FILE", value: releaseFile },
-            { key: "E2E_MOCK_AGENT_ACP_TRACE_FILE", value: traceFile },
-          ]
-        : [
-            { key: "E2E_MOCK_AGENT_REJECT_DYNAMIC_FALLBACK", value: "true" },
-            { key: "E2E_MOCK_AGENT_ACP_TRACE_FILE", value: traceFile },
-          ],
+    successorEnvVars: fallbackSuccessorEnvVars(outcome, releaseFile, promptReleaseFile, traceFile),
   });
   dynamicProfileIDs.push(profile.dynamicProfile.id);
   candidateProfileIDs.push(profile.firstCandidate.id, profile.secondCandidate.id);
-  return { profile, releaseFile, traceFile };
+  return { profile, releaseFile, promptReleaseFile, traceFile };
 }
 
 export async function runDynamicFallbackDeliveryScenario(options: {
@@ -79,7 +103,7 @@ export async function runDynamicFallbackDeliveryScenario(options: {
   backend: BackendContext;
   seedData: SeedData;
   testInfo: TestInfo;
-  outcome: "accepted" | "rejected";
+  outcome: FallbackOutcome;
 }) {
   const { page, apiClient, backend, seedData, testInfo, outcome } = options;
   const device = testInfo.project.name.startsWith("mobile") ? "phone" : "desktop";
@@ -103,7 +127,7 @@ export async function runDynamicFallbackDeliveryScenario(options: {
       dynamicProfileIDs,
       candidateProfileIDs,
     });
-    const { profile, releaseFile, traceFile } = setup;
+    const { profile, releaseFile, promptReleaseFile, traceFile } = setup;
     const onTaskCreated = (taskID: string) => taskIDs.push(taskID);
     const scenarioContext: FallbackScenarioContext = {
       page,
@@ -118,6 +142,8 @@ export async function runDynamicFallbackDeliveryScenario(options: {
     };
     if (outcome === "accepted") {
       await runAcceptedFallback({ ...scenarioContext, releaseFile, traceFile });
+    } else if (outcome === "held") {
+      await runHeldFallback({ ...scenarioContext, releaseFile, promptReleaseFile });
     } else {
       await runRejectedFallback(scenarioContext);
     }

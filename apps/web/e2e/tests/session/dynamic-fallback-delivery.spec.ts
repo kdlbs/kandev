@@ -9,7 +9,7 @@ import { runDynamicFallbackDeliveryScenario } from "../../helpers/dynamic-fallba
 test.use({ trace: "retain-on-failure" });
 
 async function runScenario(options: {
-  outcome: "accepted" | "rejected";
+  outcome: "accepted" | "held" | "rejected";
   testPage: Page;
   apiClient: ApiClient;
   backend: BackendContext;
@@ -52,6 +52,15 @@ test("keeps the original instruction blocked when the automatic fallback is reje
   seedData,
 }, testInfo) => {
   await runScenario({ outcome: "rejected", testPage, apiClient, backend, seedData, testInfo });
+});
+
+test("clears the original warning while the fallback is working", async ({
+  testPage,
+  apiClient,
+  backend,
+  seedData,
+}, testInfo) => {
+  await runScenario({ outcome: "held", testPage, apiClient, backend, seedData, testInfo });
 });
 
 test.afterEach(async ({ backend }, testInfo) => {

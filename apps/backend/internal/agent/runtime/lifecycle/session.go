@@ -108,6 +108,7 @@ type sendPromptCallbacks struct {
 	onAdmissionRejected      func(InitialPromptFailure)
 	onDispatched             func()
 	onFailure                func(InitialPromptFailure)
+	onInitialPromptWork      func()
 	deliverySubmissionID     string
 	initialPromptReservation uint64
 }
@@ -1596,7 +1597,7 @@ func (sm *SessionManager) dispatchInitialTaskPrompt(
 	}
 	acpAttachments := convertAttachments(attachments)
 	beforeAdmission, onDispatched, onInitialPromptFailure := execution.takeInitialPromptDispatchCallbacks()
-	onInitialPromptCompleted := execution.takeInitialPromptCompletionCallback()
+	onInitialPromptWorkAccepted := execution.takeInitialPromptCompletionCallback()
 	onDispatched = wrapStartupNoticeDispatch(onDispatched, closeAdmission)
 	onDispatched = wrapOfficeWakeDispatch(execution, taskDescription, onDispatched)
 	initialSubmissionID := initialPromptDeliverySubmissionID(execution)
@@ -1620,6 +1621,7 @@ func (sm *SessionManager) dispatchInitialTaskPrompt(
 				onAdmissionRejected:      admissionRejectedHandler,
 				onDispatched:             onDispatched,
 				onFailure:                failureHandler,
+				onInitialPromptWork:      onInitialPromptWorkAccepted,
 				deliverySubmissionID:     initialSubmissionID,
 				initialPromptReservation: reservation,
 			},
@@ -1641,9 +1643,6 @@ func (sm *SessionManager) dispatchInitialTaskPrompt(
 					zap.Error(err))
 			}
 			return
-		}
-		if onInitialPromptCompleted != nil {
-			onInitialPromptCompleted()
 		}
 	}()
 }
@@ -2350,6 +2349,16 @@ func (sm *SessionManager) sendPrompt(
 	if sm.beforePromptDispatchHook != nil {
 		sm.beforePromptDispatchHook()
 	}
+	var initialWorkStartupGeneration uint64
+	var initialWorkAttemptID string
+	if callbacks.onInitialPromptWork != nil {
+		initialWorkStartupGeneration, initialWorkAttemptID = execution.armInitialPromptWorkAcceptance(
+			promptGeneration, callbacks.onInitialPromptWork,
+		)
+		defer execution.clearInitialPromptWorkAcceptance(
+			promptGeneration, initialWorkStartupGeneration, initialWorkAttemptID,
+		)
+	}
 	transportStarted = true
 	for {
 		err = sm.triggerPrompt(
@@ -2393,8 +2402,25 @@ func (sm *SessionManager) sendPrompt(
 	)
 	if err != nil {
 		sm.reportPromptFailure(execution, promptGeneration, err, callbacks.onFailure, callbacks.initialPromptReservation)
+	} else if callbacks.onInitialPromptWork != nil && result != nil && successfulInitialPromptStopReason(result.StopReason) {
+		execution.withStartupAttempt(initialWorkStartupGeneration, func(activeAttemptID string) {
+			if activeAttemptID == initialWorkAttemptID {
+				execution.acceptInitialPromptWork(
+					promptGeneration, initialWorkStartupGeneration, initialWorkAttemptID,
+				)
+			}
+		})
 	}
 	return result, err
+}
+
+func successfulInitialPromptStopReason(stopReason string) bool {
+	switch strings.ToLower(strings.TrimSpace(stopReason)) {
+	case "cancelled", "canceled", "interrupted", "abort", "aborted", pluginExecutorReasonStopped, PromptStopReasonDispatched:
+		return false
+	default:
+		return true
+	}
 }
 
 func (e *AgentExecution) acquireInitialPromptDispatch(reservation uint64) (func(), error) {

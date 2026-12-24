@@ -389,6 +389,251 @@ export async function runAcceptedFallback(
   expect(afterReload.id).toBe(blockedMessage.id);
 }
 
+export async function runHeldFallback(
+  options: FallbackScenarioContext & { releaseFile: string; promptReleaseFile: string },
+) {
+  const state = await startHeldFallback(options);
+  const working = await assertHeldFallbackWorking(options, state);
+  await finishHeldFallback(options, state, working);
+}
+
+type HeldFallbackState = {
+  started: Awaited<ReturnType<typeof startReadyFallbackSession>>;
+  blockedMessage: SessionMessage;
+  baselineTurnIDs: Set<string>;
+  turnFinishedBaseline: number;
+  browserNotificationBaseline: number;
+};
+
+async function startHeldFallback(
+  options: FallbackScenarioContext & { releaseFile: string; promptReleaseFile: string },
+): Promise<HeldFallbackState> {
+  const {
+    page,
+    apiClient,
+    seedData,
+    profile,
+    releaseFile,
+    traceFile,
+    device,
+    turnFinishedNotifications,
+    onTaskCreated,
+  } = options;
+  const started = await startReadyFallbackSession({
+    page,
+    apiClient,
+    seedData,
+    profileId: profile.dynamicProfile.id,
+    title: `${device} held fallback`,
+    onTaskCreated,
+  });
+  expect(profile.firstCandidate.id).not.toBe(seedData.agentProfileId);
+  await expectCurrentCandidate(
+    apiClient,
+    started.taskId,
+    started.sessionId,
+    profile.dynamicProfile.id,
+    profile.firstCandidate.id,
+  );
+  const baseline = await apiClient.listSessionTurns(started.sessionId);
+  const baselineTurnIDs = new Set(baseline.turns.map((turn) => turn.id));
+  const turnFinishedBaseline = turnFinishedNotifications.length;
+  await preventFocusedTaskNotificationSuppression(page);
+  const browserNotificationBaseline = (await getCapturedNotifications(page)).length;
+  await started.session.sendMessageViaButton(DYNAMIC_FALLBACK_DELIVERY_PROMPT);
+
+  const blockedMessage = await waitForSavedMessageStatus(
+    apiClient,
+    started.sessionId,
+    DYNAMIC_FALLBACK_DELIVERY_PROMPT,
+    "blocked",
+  );
+  const chat = started.session.activeChat();
+  const blockedBadge = chat.getByTestId("user-message-delivery-blocked");
+  await expect(blockedBadge).toHaveCount(1);
+
+  await waitForCandidateInitialize(traceFile);
+  await expectCurrentCandidate(
+    apiClient,
+    started.taskId,
+    started.sessionId,
+    profile.dynamicProfile.id,
+    profile.secondCandidate.id,
+  );
+  await fs.writeFile(releaseFile, "release fallback candidate initialization");
+  const successorTrace = await waitForCandidatePrompt(traceFile);
+  expect(successorTrace.filter((event) => event.event === "initialize")).toHaveLength(1);
+  expect(successorTrace.filter((event) => event.event === "session_new")).toHaveLength(1);
+  expect(successorTrace.filter((event) => event.event === "prompt")).toMatchObject([
+    { prompt: expect.stringContaining(DYNAMIC_FALLBACK_DELIVERY_PROMPT) },
+  ]);
+
+  return {
+    started,
+    blockedMessage,
+    baselineTurnIDs,
+    turnFinishedBaseline,
+    browserNotificationBaseline,
+  };
+}
+
+async function assertHeldFallbackWorking(
+  options: FallbackScenarioContext,
+  state: HeldFallbackState,
+) {
+  const { page, apiClient, testInfo, device, turnFinishedNotifications } = options;
+  const {
+    started,
+    blockedMessage,
+    baselineTurnIDs,
+    turnFinishedBaseline,
+    browserNotificationBaseline,
+  } = state;
+  const chat = started.session.activeChat();
+  const blockedBadge = chat.getByTestId("user-message-delivery-blocked");
+  const workingMessage = await waitForSavedMessageStatus(
+    apiClient,
+    started.sessionId,
+    DYNAMIC_FALLBACK_DELIVERY_PROMPT,
+    "delivered",
+  );
+  expect(workingMessage.id).toBe(blockedMessage.id);
+  await waitForAgentMessage(
+    apiClient,
+    started.sessionId,
+    DYNAMIC_FALLBACK_DELIVERY_RESPONSE,
+    60_000,
+  );
+  await expect(blockedBadge).toHaveCount(0);
+  await expect(chat.getByText(DYNAMIC_FALLBACK_DELIVERY_RESPONSE, { exact: false })).toBeVisible();
+
+  const turnsWhileWorking = await apiClient.listSessionTurns(started.sessionId);
+  const successorTurn = turnsWhileWorking.turns.find(
+    (turn) => !baselineTurnIDs.has(turn.id) && turn.id !== blockedMessage.turn_id,
+  );
+  expect(successorTurn?.id).toBeTruthy();
+  expect(successorTurn?.completed_at ?? null).toBeNull();
+  expect(
+    getNewTurnFinishedNotifications(
+      turnFinishedNotifications,
+      turnFinishedBaseline,
+      started.sessionId,
+      baselineTurnIDs,
+    ),
+  ).toEqual([]);
+  expect(await getTurnFinishedNotifications(page, browserNotificationBaseline)).toEqual([]);
+  await started.session
+    .activeChat()
+    .screenshot({ path: testInfo.outputPath(`${device}-working-before-completion.png`) });
+
+  await page.reload();
+  await started.session.waitForLoad();
+  await expect(
+    started.session.activeChat().getByText(DYNAMIC_FALLBACK_DELIVERY_PROMPT, { exact: true }),
+  ).toBeVisible();
+  await expect(
+    started.session.activeChat().getByTestId("user-message-delivery-blocked"),
+  ).toHaveCount(0);
+  await expect(
+    started.session.activeChat().getByText(DYNAMIC_FALLBACK_DELIVERY_RESPONSE, { exact: false }),
+  ).toBeVisible();
+  const afterReload = await waitForSavedMessageStatus(
+    apiClient,
+    started.sessionId,
+    DYNAMIC_FALLBACK_DELIVERY_PROMPT,
+    "delivered",
+  );
+  expect(afterReload.id).toBe(blockedMessage.id);
+  const turnsAfterReload = await apiClient.listSessionTurns(started.sessionId);
+  expect(
+    turnsAfterReload.turns.find((turn) => turn.id === successorTurn?.id)?.completed_at ?? null,
+  ).toBeNull();
+  await started.session
+    .activeChat()
+    .screenshot({ path: testInfo.outputPath(`${device}-working-reloaded-before-completion.png`) });
+  await expectNoNewTurnFinishedNotificationDuringWindow(
+    turnFinishedNotifications,
+    turnFinishedBaseline,
+    started.sessionId,
+    baselineTurnIDs,
+    1_000,
+  );
+  expect(await getTurnFinishedNotifications(page, browserNotificationBaseline)).toEqual([]);
+
+  return { afterReload, successorTurn, turnsAfterReload };
+}
+
+async function finishHeldFallback(
+  options: FallbackScenarioContext & { promptReleaseFile: string },
+  state: HeldFallbackState,
+  working: Awaited<ReturnType<typeof assertHeldFallbackWorking>>,
+) {
+  const { apiClient, testInfo, device, promptReleaseFile, turnFinishedNotifications } = options;
+  const { started, blockedMessage, baselineTurnIDs, turnFinishedBaseline } = state;
+  const { afterReload, successorTurn, turnsAfterReload } = working;
+  const successorNotification = expect
+    .poll(
+      () =>
+        getNewTurnFinishedNotifications(
+          turnFinishedNotifications,
+          turnFinishedBaseline,
+          started.sessionId,
+          baselineTurnIDs,
+        ).find((notification) => notification.occurrenceId === successorTurn?.id) ?? null,
+      { timeout: 60_000, message: "Waiting for the held successor's finished notification" },
+    )
+    .not.toBeNull();
+  await fs.writeFile(promptReleaseFile, "release successful fallback prompt");
+  await successorNotification;
+  await waitForSessionDone(
+    apiClient,
+    started.taskId,
+    started.sessionId,
+    "held fallback successor settled",
+  );
+
+  const finalTurns = await apiClient.listSessionTurns(started.sessionId);
+  const finalSuccessorTurn = finalTurns.turns.find((turn) => turn.id === successorTurn?.id);
+  expect(finalSuccessorTurn?.completed_at).toBeTruthy();
+  expect(
+    getNewTurnFinishedNotifications(
+      turnFinishedNotifications,
+      turnFinishedBaseline,
+      started.sessionId,
+      baselineTurnIDs,
+    ),
+  ).toEqual([
+    {
+      taskId: started.taskId,
+      sessionId: started.sessionId,
+      occurrenceId: successorTurn?.id,
+    },
+  ]);
+
+  const evidencePath = testInfo.outputPath(`${device}-held-turn-evidence.json`);
+  await fs.writeFile(
+    evidencePath,
+    JSON.stringify(
+      {
+        message_id: blockedMessage.id,
+        reloaded_message_id: afterReload.id,
+        successor_turn_id: successorTurn?.id,
+        turn_completed_before_release: turnsAfterReload.turns.find(
+          (turn) => turn.id === successorTurn?.id,
+        )?.completed_at,
+        turn_finished_notifications_before_release: 0,
+        turn_finished_notifications_after_release: 1,
+      },
+      null,
+      2,
+    ),
+  );
+  await testInfo.attach(`${device}-held-turn-evidence.json`, {
+    path: evidencePath,
+    contentType: "application/json",
+  });
+}
+
 function assertRejectedFallbackTurnPair(
   turns: Awaited<ReturnType<ApiClient["listSessionTurns"]>>["turns"],
   baselineTurnIDs: Set<string>,

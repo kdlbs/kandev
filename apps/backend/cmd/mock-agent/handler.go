@@ -30,6 +30,7 @@ const (
 	dynamicFallbackDeliveryPrompt        = "/e2e:dynamic-fallback-delivery"
 	dynamicFallbackDeliveryResponse      = "Dynamic fallback successor response."
 	dynamicFallbackDeliveryRejectEnv     = "E2E_MOCK_AGENT_REJECT_DYNAMIC_FALLBACK"
+	dynamicFallbackDeliveryReleaseEnv    = "E2E_MOCK_AGENT_DYNAMIC_FALLBACK_RELEASE_FILE"
 	dynamicFallbackDeliveryRejectMessage = "mock dynamic fallback prompt rejected by E2E fixture"
 )
 
@@ -151,7 +152,15 @@ func (a *mockAgent) handleDynamicFallbackDelivery(
 			}, true
 		}
 		e := &emitter{ctx: ctx, conn: a.conn, sid: sid}
-		e.text(dynamicFallbackDeliveryResponse)
+		releaseFile := strings.TrimSpace(os.Getenv(dynamicFallbackDeliveryReleaseEnv))
+		if releaseFile != "" {
+			e.text(dynamicFallbackDeliveryResponse + "\n")
+			if err := waitForScriptFile(ctx, releaseFile); err != nil {
+				return acp.PromptResponse{}, err, true
+			}
+		} else {
+			e.text(dynamicFallbackDeliveryResponse)
+		}
 		return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil, true
 	default:
 		return acp.PromptResponse{}, nil, false

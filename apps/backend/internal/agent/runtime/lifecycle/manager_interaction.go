@@ -209,8 +209,10 @@ func (m *Manager) BindInitialPromptInput(
 	return execution.bindInitialPromptInput(uuid.NewString(), prompt, attachments)
 }
 
-// RegisterInitialPromptCompletionCallback installs a one-shot callback for a
-// successful initial prompt completion during StartAgentProcess.
+// RegisterInitialPromptCompletionCallback installs a one-shot delivery
+// acceptance callback for the initial prompt sent during StartAgentProcess.
+// It fires on the first attributable work event, or after successful terminal
+// completion when the prompt produced no output or effects.
 func (m *Manager) RegisterInitialPromptCompletionCallback(executionID string, onCompleted func()) error {
 	execution, exists := m.executionStore.Get(executionID)
 	if !exists {
