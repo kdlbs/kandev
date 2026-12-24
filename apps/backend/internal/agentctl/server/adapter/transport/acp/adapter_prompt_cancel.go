@@ -246,12 +246,18 @@ func (a *Adapter) currentPromptTurn() *promptTurnState {
 	return a.promptTurn
 }
 
-// signalAbort wakes the waiter of this prompt via abortCh. It does
+// signalPromptTurnAbort wakes the in-flight prompt waiter via abortCh. It does
 // not cancel promptCtx here: for a compliant agent, conn.Cancel triggers the
 // agent to close its session/prompt RPC normally with stop_reason=cancelled, and
 // cancelling promptCtx pre-emptively would race that response and surface as
 // context.Canceled. promptCtx is cancelled only on the join-timeout branches
 // below, after the agent has had its chance to acknowledge.
+func (a *Adapter) signalPromptTurnAbort() *promptTurnState {
+	turn := a.currentPromptTurn()
+	turn.signalAbort()
+	return turn
+}
+
 func (t *promptTurnState) signalAbort() {
 	if t == nil {
 		return

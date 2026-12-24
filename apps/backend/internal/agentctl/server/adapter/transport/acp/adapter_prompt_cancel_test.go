@@ -7,6 +7,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func TestWaitForPromptRPCAfterCancel_Acknowledged(t *testing.T) {
@@ -182,12 +184,12 @@ func TestRegisterPromptTurn_CancelCause(t *testing.T) {
 	}
 }
 
-// signalAbort must only wake the waiter via abortCh — it must NOT
+// signalPromptTurnAbort must only wake the waiter via abortCh — it must NOT
 // cancel promptCtx, because a compliant agent will close session/prompt
 // naturally after receiving session/cancel and we don't want to race that
 // response with a context.Canceled. promptCtx is cancelled only on the
 // timeout branches of the waiters.
-func TestSignalAbort_DoesNotCancelPromptCtx(t *testing.T) {
+func TestSignalPromptTurnAbort_DoesNotCancelPromptCtx(t *testing.T) {
 	a := newTestAdapter()
 	ctx, turn := a.registerPromptTurn(context.Background(), 0)
 	defer a.clearPromptTurn(turn)
@@ -195,7 +197,10 @@ func TestSignalAbort_DoesNotCancelPromptCtx(t *testing.T) {
 	turn.rpcDone = make(chan struct{})
 	turn.abortCh = make(chan struct{})
 
-	turn.signalAbort()
+	got := a.signalPromptTurnAbort()
+	if got != turn {
+		t.Fatalf("expected signalPromptTurnAbort to return current turn")
+	}
 	select {
 	case <-turn.abortCh:
 	default:
@@ -278,11 +283,10 @@ func TestTransferredPromptOwnsCancelAndReleasesGate(t *testing.T) {
 	}
 	a.finishPromptTurn(first)
 
-	cancelled := a.currentPromptTurn()
+	cancelled := a.signalPromptTurnAbort()
 	if cancelled != second {
 		t.Fatalf("cancel targeted %p, want transferred successor %p", cancelled, second)
 	}
-	cancelled.signalAbort()
 	select {
 	case <-second.abortCh:
 	default:
@@ -376,4 +380,30 @@ func TestOpenCodeAutomaticCancel(t *testing.T) {
 	if err := a.Cancel(ctx); err == nil {
 		t.Fatal("unconfirmed interrupt accepted")
 	}
+}
+
+// Another prompt can take over the turn while the cleanup of a cancel is queued.
+// Ending the earlier request then makes the SDK cancel the session a second time,
+// which can reach a prompt that the user did not cancel.
+func TestCancelAfterAHandoffDoesNotEndTheEarlierRequest(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := claudeTerminalAdapter(t)
+		a.cancelJoinTimeout = 40 * time.Millisecond
+		peer := newClaudeCancelTestConnection(t, a, "session-claude")
+		release := make(chan struct{})
+		a.notifQueue <- notifWork{sync: make(chan struct{}), afterBarrier: func() { <-release }}
+
+		firstCtx, first := newPromptTurnState(t.Context(), 1, true)
+		require.NoError(t, a.acquirePromptTurn(t.Context(), first, true))
+		cancelled := make(chan error, 1)
+		go func() { cancelled <- a.Cancel(context.Background()) }()
+		<-peer.cancelRequests
+		require.True(t, a.beginSteerHandoff())
+		_, second := newPromptTurnState(t.Context(), 2, true)
+		require.NoError(t, a.acquirePromptTurn(t.Context(), second, true))
+		a.finishPromptTurn(second)
+		close(release)
+		require.NoError(t, <-cancelled)
+		require.NoError(t, firstCtx.Err())
+	})
 }

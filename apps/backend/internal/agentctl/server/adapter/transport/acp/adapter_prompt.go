@@ -778,35 +778,41 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 
 	a.logger.Info("cancelling session", zap.String("session_id", sessionID))
 
-	// The next prompt can own the turn by the time the cleanup below is done.
 	turn := a.currentPromptTurn()
 	if turn != nil {
 		turn.quotaNoticeCancelled.Store(true)
 	}
 	a.prepareSessionCancel(sessionID)
 	name, version := a.connectedAgentIdentity()
-	orderedCleanup := verifiedClaudeTerminalBridge(a.agentID, name, version) || a.tracksOMPJobs()
-	if !orderedCleanup {
+	orderedClaudeCleanup := verifiedClaudeTerminalBridge(a.agentID, name, version)
+	tracksOMPJobs := a.tracksOMPJobs()
+	if !orderedClaudeCleanup && !tracksOMPJobs {
 		a.cancelActiveToolCalls(sessionID)
 	}
 
 	cancelErr := conn.Cancel(ctx, acp.CancelNotification{
 		SessionId: acp.SessionId(sessionID),
 	})
-	if orderedCleanup {
-		a.waitForOrderedCancelCleanup(ctx, sessionID)
+	if orderedClaudeCleanup {
+		a.waitForClaudeCancelCleanup(ctx, sessionID)
+	}
+	if tracksOMPJobs {
+		// The next prompt can own the turn after this wait. OMP has no prompt
+		// handoff, so the cancel still belongs to the prompt captured above.
+		a.closeOMPCardsAfterCancel(ctx, sessionID, turn)
+		turn.signalAbort()
+	} else {
+		turn = a.signalPromptTurnAbort()
 	}
 	if cancelErr != nil {
 		span.RecordError(cancelErr)
-		// Still wake the in-flight prompt waiter so sendPrompt can exit within
-		// promptCancelJoinTimeout rather than blocking the gate forever. The
-		// timeout branch in waitForPromptRPCAfterUserCancel will cancel
+		// The in-flight prompt waiter was woken above, so sendPrompt can exit
+		// within promptCancelJoinTimeout rather than blocking the gate forever.
+		// The timeout branch in waitForPromptRPCAfterUserCancel will cancel
 		// promptCtx if the agent never acknowledges.
-		turn.signalAbort()
 		return cancelErr
 	}
 
-	turn.signalAbort()
 	if err := a.waitForPromptRPCAfterCancel(turn); err != nil {
 		span.RecordError(err)
 		a.logger.Warn("session/cancel sent but in-flight prompt did not end",
@@ -820,15 +826,12 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 	return nil
 }
 
-// waitForOrderedCancelCleanup closes the open cards behind the updates already
-// received, so that a result among them decides its card. If the wait ends first,
-// the cleanup still runs before any update of a later prompt.
-func (a *Adapter) waitForOrderedCancelCleanup(ctx context.Context, sessionID string) {
+func (a *Adapter) waitForClaudeCancelCleanup(ctx context.Context, sessionID string) {
 	drained := a.syncNotifQueueThenBounded(ctx, updateQueueDrainTimeout, func() {
 		a.cancelActiveToolCalls(sessionID)
 	})
 	if !drained {
-		a.logger.Warn("cancellation cleanup remains queued behind ACP notifications",
+		a.logger.Warn("Claude cancellation cleanup remains queued behind ACP notifications",
 			zap.String("session_id", sessionID))
 	}
 }

@@ -3,6 +3,8 @@ package acp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -438,6 +440,73 @@ func TestOMPCancelLeavesTheNextPromptAlone(t *testing.T) {
 		require.NoError(t, <-second)
 		require.NoError(t, <-cancelled)
 	})
+}
+
+// pausedContext holds its first user until it is released.
+type pausedContext struct {
+	context.Context
+	once             sync.Once
+	reached, release chan struct{}
+}
+
+func (c *pausedContext) Done() <-chan struct{} {
+	c.once.Do(func() {
+		close(c.reached)
+		<-c.release
+	})
+	return c.Context.Done()
+}
+
+// A cancel can be delayed until the prompt or session it was meant for is gone.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.3
+func TestOMPDelayedCancelLeavesLaterCardsOpen(t *testing.T) {
+	for _, reset := range []bool{false, true} {
+		t.Run(fmt.Sprintf("session replaced %t", reset), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a, agent := newOMPPromptAdapter(t)
+				prompt := func(generation uint64) (answer chan struct{}, done chan error) {
+					answer, done = make(chan struct{}), make(chan error, 1)
+					agent.steps <- func(context.Context) (acp.PromptResponse, error) {
+						<-answer
+						return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
+					}
+					go func() { done <- a.Prompt(context.Background(), "go", nil, generation) }()
+					synctest.Wait()
+					return answer, done
+				}
+				var answer chan struct{}
+				var first chan error
+				if !reset {
+					answer, first = prompt(1)
+				}
+				ctx := &pausedContext{Context: context.Background(), reached: make(chan struct{}), release: make(chan struct{})}
+				cancelled := make(chan error, 1)
+				go func() { cancelled <- a.Cancel(ctx) }()
+				<-ctx.reached
+				if reset {
+					_, err := a.ResetSession(t.Context(), nil)
+					require.NoError(t, err)
+				} else {
+					close(answer)
+					require.NoError(t, <-first)
+				}
+
+				answer, second := prompt(2)
+				a.enqueueACPUpdate(makeNotification(a.GetSessionID(), ompBashLaunch(ompTestCall)), 1)
+				synctest.Wait()
+				close(ctx.release)
+				require.NoError(t, <-cancelled)
+				a.enqueueACPUpdate(makeNotification(a.GetSessionID(), ompBashRunning(ompTestCall, "bg_1")), 1)
+				synctest.Wait()
+				card := collectOMP(a).card
+				close(answer)
+				require.NoError(t, <-second)
+				require.Len(t, card, 2)
+				require.Equal(t, toolStatusComplete, card[1].ToolStatus)
+			})
+		})
+	}
 }
 
 // An abandoned prompt can end while an update that starts a job is still queued.

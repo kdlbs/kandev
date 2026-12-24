@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -436,6 +437,25 @@ func TestOMPOnlyTheCallsOwnFailureReachesAClosedCard(t *testing.T) {
 		require.Equal(t, toolStatusError, returned.card[1].ToolStatus)
 		require.Empty(t, returned.jobs)
 	})
+}
+
+// OMP can keep the output of a finished child when a later step of the call
+// fails. The text then has only the error.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.2
+func TestOMPFailedTaskKeepsAResultThatItsTextLacks(t *testing.T) {
+	a := newOMPJobsAdapter(t)
+	launch := ompTaskLaunch(ompTestCall, "detached", "blocking")
+	launch.ToolCall.Title = "Check the build"
+	failed := ompJobFrame(ompTestCall, acp.ToolCallStatusFailed, "task", "Detached", "running", "apply failed",
+		map[string]any{"results": []any{map[string]any{"output": "finished child output"}}})
+	failed.ToolCallUpdate.RawOutput.(map[string]any)["isError"] = true
+	card := feedOMP(a, 1, launch, failed).card
+	require.Len(t, card, 2)
+	stored, err := json.Marshal(streams.PrepareToolEvent(card[1]).NormalizedPayload)
+	require.NoError(t, err)
+	require.Contains(t, string(stored), "apply failed")
+	require.Contains(t, string(stored), "finished child output")
 }
 
 func ompNamedLaunch(name, callID string, kind acp.ToolKind, input map[string]any) acp.SessionUpdate {

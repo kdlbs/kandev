@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"context"
 	"encoding/json"
 	"maps"
 	"math"
@@ -353,20 +354,21 @@ func setOMPFailureText(card *streams.NormalizedPayload, rawOutput any) {
 	}
 }
 
-// ompCardOutput returns the output that a card stores. A failed task lists its
-// inline results in the text and again in the details. The second copy can push
-// the output over the size limit of a generic card and so remove the error.
+// ompCardOutput returns the output that a card stores. A failed task can list its
+// inline results in the text and again in the details. The second copy is left
+// out if it would push the output over the size limit of a generic card, because
+// the limit would then remove the error.
 func (a *Adapter) ompCardOutput(status string, rawOutput any) any {
 	if status != toolStatusError || !a.tracksOMPJobs() {
 		return rawOutput
 	}
 	report, _ := readOMPJobReport(rawOutput)
-	if report.kind != ompJobTask || !report.inlineResults {
+	if report.kind != ompJobTask || !report.inlineResults || streams.ToolValueFits(rawOutput) {
 		return rawOutput
 	}
 	output := maps.Clone(rawOutput.(map[string]any))
 	details := maps.Clone(output["details"].(map[string]any))
-	delete(details, "results")
+	details["results"] = map[string]any{"truncated": true}
 	output["details"] = details
 	return output
 }
@@ -480,6 +482,46 @@ func (a *Adapter) keepOMPCardLocked(callID string, card *streams.NormalizedPaylo
 	call := a.ompCalls[callID]
 	if call != nil && !call.returned && (call.background || call.tool == ompJobTask) {
 		call.closedCard = card
+	}
+}
+
+// closeOMPCardsAfterCancel closes the open cards behind the updates already
+// received, so that a result among them decides its card. The step can finish
+// after the wait.
+func (a *Adapter) closeOMPCardsAfterCancel(ctx context.Context, sessionID string, turn *promptTurnState) {
+	closed := make(chan struct{})
+	if !a.queueForPromptTurn(sessionID, turn, notifWork{sync: closed, afterBarrier: func() {
+		a.cancelActiveToolCalls(sessionID)
+	}}) {
+		return
+	}
+	select {
+	case <-closed:
+	case <-ctx.Done():
+	case <-a.lifetimeCtx.Done():
+	case <-time.After(updateQueueDrainTimeout):
+	}
+}
+
+// queueForPromptTurn queues work in the same step that checks that the turn and
+// session are still current, so no update of a later one can be ahead of it. It
+// skips the work otherwise, or if the queue is full. The end of the prompt closes
+// its cards in either case.
+func (a *Adapter) queueForPromptTurn(sessionID string, turn *promptTurnState, work notifWork) bool {
+	a.promptTurnMu.Lock()
+	defer a.promptTurnMu.Unlock()
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if a.promptTurn != turn || a.sessionID != sessionID {
+		return false
+	}
+	select {
+	case a.notifQueue <- work:
+		return true
+	default:
+		a.logger.Warn("update queue is full; open OMP cards close when the prompt ends",
+			zap.String("session_id", sessionID))
+		return false
 	}
 }
 

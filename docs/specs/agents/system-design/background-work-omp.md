@@ -88,9 +88,9 @@ updates as tool events, once each:
 The conversion needs the card's content to store an error, and closing the card
 discards it. The tracker keeps that content until the call returns and restores
 it for a failure. On a subagent card, the error text becomes `ResultText`. A
-generic card stores the raw output without `details.results`, because the text
-already contains those results and the copy counts toward the card's size limit. A
-successful inline result stays in the event's `ToolCallContents`, which a subagent
+generic card stores the raw output. If that is over the card's size limit, a marker
+replaces `details.results`, because the text usually contains those results and the
+limit would otherwise remove the error. A successful inline result stays in the event's `ToolCallContents`, which a subagent
 card does not show.
 
 OMP sends no more results for a call after its prompt ends. Every card that is
@@ -101,10 +101,13 @@ closed card for it in the same way.
 A cancel closes the cards on the update worker, behind the updates already
 received, as for Claude. A result among them therefore decides its card. The
 cancel waits for this step for at most 250 ms. The step can finish later, but
-still before any update of the next prompt. The cancel then ends only the prompt
-that was open when it started, for every agent. A prompt that OMP abandons needs
-no step of its own, because the cancel came first. When a new session is bound,
-the open cards of the old session's calls are forgotten with their records.
+still before any update of the next prompt, because it enters the queue in the same
+locked step that checks that the cancelled prompt and its session are still current.
+If they are not, there is nothing left to close. The cancel then ends only the
+prompt that was open when it started. Other agents keep the shared lookup, because
+a Claude prompt can hand its turn to the next one. A prompt that Kandev abandons
+needs no step of its own, because the cancel came first. When a new session is
+bound, the open cards of the old session's calls are forgotten with their records.
 
 On a reused call ID, a job report can belong to the earlier launch. Job names do
 not help, because they repeat and change. The new card therefore takes only the
@@ -218,6 +221,8 @@ Eval exit codes belong to cells, and a task has no single code.
   anything larger. The error text of a failed task can then be missing. JSON
   escaping counts toward the limit. With OMP's default inline limit of 50 KB, this
   therefore needs text with many escaped characters, such as markup.
+- When the output of a failed task is over that limit, the card does not show an
+  inline result that OMP listed only in `details.results`.
 - An update lost to a crash or disconnect is not recovered. The workload
   can stay unknown or show Ended. A reset that fails can drop a job report that
   arrives while it runs. The row then keeps its last state until the process ends.
@@ -231,7 +236,9 @@ Eval exit codes belong to cells, and a task has no single code.
   user can restart the session, which resumes with the saved selection.
 - When the adapter's update queue has reached its size limit, an update that waits
   to enter it can be processed after a cancel or a check for an MCP restart that
-  came later. OMP jobs share this queue with every other agent update.
+  came later. OMP jobs share this queue with every other agent update. A cancel
+  that finds the queue full does not close the open cards. They then close when the
+  prompt ends, or stay open if OMP never answers the cancel.
 - Idle reclaim does not end the jobs of a session whose execution is no longer
   tracked and whose process is already dead. It repairs the runtime row without
   settling the workloads. This shared behavior applies to every agent.
