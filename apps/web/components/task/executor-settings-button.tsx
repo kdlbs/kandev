@@ -1,6 +1,10 @@
 "use client";
 
-import { forwardRef, useCallback, useState } from "react";
+import { SpriteFocusContext } from "./sprite-focus-context";
+import { useRecoveryProgressClock } from "@/hooks/domains/session/use-recovery-progress-clock";
+import { deriveRecoveryProgressFlow } from "@/lib/session-recovery-flow";
+import { summaryForSession } from "@/lib/session-recovery-summary";
+import { useContext, forwardRef, useCallback, useState } from "react";
 import { IconBox, IconLoader2 } from "@tabler/icons-react";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@kandev/ui/hover-card";
 import { Button } from "@kandev/ui/button";
@@ -86,6 +90,40 @@ function useSpriteStatus({ taskId, sessionId }: ExecutorSettingsButtonProps, ena
   return enabled ? { label: t(spriteLabels[state]), tone: spriteTone(state) } : null;
 }
 
+function useFocusProgress(sessionId: ExecutorSettingsButtonProps["sessionId"]) {
+  const focus = useContext(SpriteFocusContext);
+  const session = useAppStore((state) =>
+    sessionId ? state.taskSessions.items[sessionId] : undefined,
+  );
+  const summary = session ? summaryForSession(session) : null;
+  const { now, anchorMs } = useRecoveryProgressClock(session, summary);
+  const flow = deriveRecoveryProgressFlow(summary, { now, progressStartedAt: anchorMs });
+  if (flow.active)
+    return {
+      message: flow.showSpinner && flow.messageKey ? t(flow.messageKey) : null,
+      retry: null,
+    };
+  if (!focus || focus.sessionId !== sessionId) return { message: null, retry: null };
+  return {
+    message: focus.phase === "waking" ? t("task:spriteWaking") : t("task:recoverySessionProgress"),
+    retry: focus.phase === "pending" ? focus.retry : null,
+  };
+}
+
+function FocusProgress({ progress }: { progress: ReturnType<typeof useFocusProgress> }) {
+  if (!progress.message) return null;
+  return (
+    <div className="flex items-center justify-between gap-2 px-3 py-2 text-xs text-muted-foreground">
+      {progress.message}
+      {progress.retry && (
+        <Button variant="outline" size="sm" onClick={() => void progress.retry?.()}>
+          {t("task:retry")}
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function ExecutorSettingsButton({
   taskId,
   sessionId,
@@ -126,13 +164,17 @@ export function ExecutorSettingsButton({
   }, []);
   const handleReset = useExecutorResetAction(taskEnvironment.reset, closeDisclosure);
 
+  const progress = useFocusProgress(sessionId);
   if (!taskId) return null;
 
   const executorType = env?.executor_type || remoteExecutorType || null;
-  const ariaLabel = computeAriaLabel(isPreparing, status);
+  const ariaLabel = [computeAriaLabel(isPreparing, status), progress.message]
+    .filter(Boolean)
+    .join(", ");
   const content = (
     <>
       <PrepareStatusSection summary={prepare} />
+      <FocusProgress progress={progress} />
       <ExecutorEnvironmentDisclosure
         spriteStatus={spriteStatus}
         taskId={taskId}
@@ -168,7 +210,7 @@ export function ExecutorSettingsButton({
         disabled,
         executorType,
         loading,
-        preparing: isPreparing,
+        preparing: isPreparing || !!progress.message,
         status,
       }}
       resetDialog={{
@@ -289,6 +331,7 @@ const ExecutorTrigger = forwardRef<HTMLButtonElement, ExecutorTriggerProps>(
         aria-haspopup="dialog"
         aria-expanded={expanded}
         aria-label={ariaLabel}
+        title={ariaLabel}
         data-testid="executor-settings-button"
         className={
           touch
@@ -301,7 +344,7 @@ const ExecutorTrigger = forwardRef<HTMLButtonElement, ExecutorTriggerProps>(
           preparing={preparing}
           hasError={status?.tone === "error"}
         />
-        <ExecutorStatusDot status={status} loading={loading} />
+        {!preparing && <ExecutorStatusDot status={status} loading={loading} />}
       </Button>
     );
   },

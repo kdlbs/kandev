@@ -126,6 +126,7 @@ function RecoveryNotice({
   const { t } = useTranslation();
   const hasAdvice = adviceKey !== null;
   if (!hasAdvice && !resuming) return null;
+  const review = adviceKey === "task:recoveryReasonMissingSubmission";
   const Icon = recoveryNoticeIcon(summary, warning, showSpinner);
   return (
     <p
@@ -133,18 +134,31 @@ function RecoveryNotice({
       aria-live="polite"
       aria-atomic="true"
       data-testid={hasAdvice ? "remote-continuity-warning" : "remote-continuity-busy-status"}
-      className={recoveryNoticeClassName(hasAdvice, warning)}
+      className={cn(recoveryNoticeClassName(hasAdvice, warning && !review), review && "basis-60")}
     >
       {hasAdvice && (
         <Icon
           aria-hidden="true"
-          className={cn("mt-0.5 size-3.5 shrink-0", showSpinner && "animate-spin")}
+          className={cn(
+            "mt-0.5 size-3.5 shrink-0",
+            showSpinner && "animate-spin",
+            review && "text-amber-600 dark:text-amber-500",
+          )}
         />
       )}
       {hasAdvice && (
         <span className="min-w-0">
-          {t(adviceKey)}
-          {nextStepKey && ` ${t(nextStepKey)}`}
+          {review ? (
+            <>
+              <strong className="block font-medium text-foreground">{t(adviceKey)}</strong>
+              {t("task:recoveryReviewPrompt")}
+            </>
+          ) : (
+            <>
+              {t(adviceKey)}
+              {nextStepKey && ` ${t(nextStepKey)}`}
+            </>
+          )}
         </span>
       )}
       {resuming && <span className={hasAdvice ? "sr-only" : undefined}>{t("task:resuming")}</span>}
@@ -185,7 +199,12 @@ function RecoveryControls({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+    <div
+      className={cn(
+        "flex min-w-0 flex-wrap items-center gap-1.5",
+        summary?.reason === "missing_submission" && "md:flex-row-reverse",
+      )}
+    >
       <RecoveryDetails
         summary={summary}
         pressure={pressure}
@@ -342,6 +361,8 @@ function RecoveryErrorNotice({ error }: { error: Error | null }) {
 
 function recoverySummaryClassName(view: ReturnType<typeof summarizeRecoveryView>): string {
   if (view.compact) return "my-1 min-w-0 text-xs text-muted-foreground";
+  if (view.adviceKey === "task:recoveryReasonMissingSubmission")
+    return "my-1 min-w-0 rounded-md border bg-muted/40 px-3 py-2 text-xs";
   if (view.warning) {
     return "my-1 min-w-0 text-xs rounded-md border border-amber-500/25 bg-amber-500/5 px-2 py-1.5";
   }
@@ -395,6 +416,18 @@ function RemoteContinuitySummaryContent({
   const busyFlags = recoveryBusyFlags(recoveryActions);
   const sessionName = session.name?.trim() || t("task:sessionFallbackLabel");
   if (!view.shouldRender) return null;
+  if (
+    taskCloudAvailable &&
+    !view.warning &&
+    !recoveryActions.recoveryError &&
+    (view.phase === "progress" || view.phase === "slow")
+  ) {
+    return (
+      <span role="status" className="sr-only">
+        {view.adviceKey && t(view.adviceKey)}
+      </span>
+    );
+  }
   const onRecovery = (action: "resume" | "fresh_start" | "retry_connection") =>
     dispatchCurrentRecoveryAction(recoveryActions, action, view);
   const detailsTriggerText = view.connectedFallback ? (

@@ -12,6 +12,10 @@ export function spriteFocusFlow() {
       apiClient,
       seedData,
     }, testInfo) => {
+      const phone = (page.viewportSize()?.width ?? 0) < 600;
+      await page.setViewportSize(
+        phone ? { width: 390, height: 844 } : { width: 1280, height: 800 },
+      );
       const task = await createSettledHistoryTask(apiClient, seedData, "Sprite recovery");
       const sibling =
         state === "warm"
@@ -134,7 +138,9 @@ export function spriteFocusFlow() {
       }
       if (state !== "stopped") {
         try {
-          await expect(waking).toBeVisible();
+          await expect(cloud.getByTestId("executor-settings-button-spinner")).toBeVisible();
+          await expect(waking).not.toBeVisible();
+          await expect(page.getByTestId("remote-continuity-warning")).not.toBeVisible();
           await expect(cloud).toHaveAttribute(
             "aria-label",
             state === "warm" ? /Standby/ : /Sleeping/,
@@ -170,12 +176,8 @@ export function spriteFocusFlow() {
       if (sibling) {
         await showEnvironment(sibling.session_id);
         await page.goto(linkToTask(task.id, { sessionId: sibling.session_id }));
-        await expect(
-          page
-            .getByText(/Kandev is checking the agent after a restart/)
-            .filter({ visible: true })
-            .first(),
-        ).toBeVisible();
+        await expect(cloud).toHaveAttribute("aria-label", /Session check in progress/);
+        await expect(page.getByText(/Kandev is checking the agent after a restart/)).toHaveCount(0);
         await assertNoDocumentHorizontalOverflow(page);
         await expect(page.getByText("Couldn't start a session", { exact: true })).toHaveCount(0);
         await expect(page.getByText("Session recovery failed", { exact: true })).toHaveCount(0);

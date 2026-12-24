@@ -222,7 +222,7 @@ func (r *Repository) FilterResolvedHistoricalAgentDeliverySubmissions(
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	pinnedCreatedAt, err := r.settledHistoricalPinTimeTx(ctx, tx, sessionID)
+	pinnedCreatedAt, streamID, err := r.settledHistoricalPinTimeTx(ctx, tx, sessionID)
 	if err != nil {
 		return nil, err
 	}
@@ -238,7 +238,7 @@ func (r *Repository) FilterResolvedHistoricalAgentDeliverySubmissions(
 		}
 		resolved, err := r.settledHistoricalInterruptedSubmissionResolvedTx(
 			ctx, tx,
-			models.RemoteSettledOwnerRequest{SessionID: submission.SessionID, IncarnationID: submission.IncarnationID},
+			models.RemoteSettledOwnerRequest{StreamID: streamID, SessionID: submission.SessionID, IncarnationID: submission.IncarnationID},
 			settledHistoricalSubmissionRow{
 				ID: submission.ID, State: submission.State,
 				HarnessGeneration: submission.HarnessGeneration, CreatedAt: submission.CreatedAt,
@@ -263,6 +263,9 @@ type settledHistoricalSubmissionRow struct {
 }
 
 type settledHistoricalBlockRow struct {
+	Reason            string       `db:"reason"`
+	StreamID          string       `db:"delivery_stream_id"`
+	CreatedAt         time.Time    `db:"created_at"`
 	State             string       `db:"state"`
 	AuthorizedAction  string       `db:"authorized_action"`
 	ConsumerReference string       `db:"consumer_reference"`
@@ -322,10 +325,27 @@ func (r *Repository) settledRemoteHistoricalNoOtherWorkTx(
 	return blocks == 0, nil
 }
 
-// settledHistoricalInterruptedSubmissionResolvedTx accepts one older
-// interrupted_unknown submission only when exactly one block binds its exact
-// session incarnation and generation to an explicit resume resolution that
-// happened after that submission and before the pinned completed prompt.
+// A restored connection may precede an explicit resume of the same interruption.
+// Neither record alone proves this sequence.
+func verifiedReconnectThenResume(first, last settledHistoricalBlockRow, streamID string, submitted, pinned time.Time) bool {
+	if last.AuthorizedAction == "durable_delivery_reconnected" {
+		first, last = last, first
+	}
+	if streamID == "" || first.AuthorizedAction != "durable_delivery_reconnected" ||
+		first.Reason != "unknown_prompt_outcome" || last.AuthorizedAction != nativeResumeRecoveryAction ||
+		last.Reason != "unresolved_durable_work" {
+		return false
+	}
+	for _, block := range []settledHistoricalBlockRow{first, last} {
+		if block.State != models.RecoveryBlockResolved || block.StreamID != streamID ||
+			block.ConsumerReference != "agent_delivery" || !block.ResolvedAt.Valid ||
+			block.CreatedAt.IsZero() || block.ResolvedAt.Time.Before(block.CreatedAt) {
+			return false
+		}
+	}
+	return !first.CreatedAt.Before(submitted) && first.ResolvedAt.Time.Before(last.CreatedAt) && last.ResolvedAt.Time.Before(pinned)
+}
+
 func (r *Repository) settledHistoricalInterruptedSubmissionResolvedTx(
 	ctx context.Context,
 	tx *sqlx.Tx,
@@ -335,7 +355,8 @@ func (r *Repository) settledHistoricalInterruptedSubmissionResolvedTx(
 ) (bool, error) {
 	var blocks []settledHistoricalBlockRow
 	if err := tx.SelectContext(ctx, &blocks, r.db.Rebind(`
-		SELECT state, authorized_action, consumer_reference, resolved_at
+		SELECT state, authorized_action, consumer_reference, resolved_at,
+               reason, COALESCE(delivery_stream_id, '') AS delivery_stream_id, created_at
 		FROM session_recovery_blocks
 		WHERE session_id = ? AND incarnation_id = ? AND expected_generation = ?
 		  AND delivery_submission_id = ?`),
@@ -343,6 +364,9 @@ func (r *Repository) settledHistoricalInterruptedSubmissionResolvedTx(
 		submission.ID,
 	); err != nil {
 		return false, err
+	}
+	if len(blocks) == 2 {
+		return verifiedReconnectThenResume(blocks[0], blocks[1], request.StreamID, submission.CreatedAt, pinnedCreatedAt), nil
 	}
 	if len(blocks) != 1 {
 		return false, nil
@@ -377,30 +401,31 @@ func (r *Repository) settledRemoteHistoricalNoOpenTurnTx(
 	return open == 0, nil
 }
 
-func (r *Repository) settledHistoricalPinTimeTx(ctx context.Context, tx *sqlx.Tx, sessionID string) (time.Time, error) {
+func (r *Repository) settledHistoricalPinTimeTx(ctx context.Context, tx *sqlx.Tx, sessionID string) (time.Time, string, error) {
 	var metadata sql.NullString
 	err := tx.GetContext(ctx, &metadata, r.db.Rebind(`
 		SELECT metadata FROM task_sessions WHERE id = ?`), sessionID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return time.Time{}, nil
+		return time.Time{}, "", nil
 	}
 	if err != nil {
-		return time.Time{}, err
+		return time.Time{}, "", err
 	}
 	decoded, err := decodeAgentDeliveryMetadata(metadata)
 	if err != nil {
-		return time.Time{}, err
+		return time.Time{}, "", err
 	}
 	recovery, exists, err := agentDeliveryRecoveryFromMetadata(decoded)
 	if err != nil {
-		return time.Time{}, err
+		return time.Time{}, "", err
 	}
 	if !exists || recovery.Phase != models.AgentDeliveryRecoverySettled ||
 		recovery.SessionID != sessionID || recovery.SubmissionID == "" {
-		return time.Time{}, nil
+		return time.Time{}, "", nil
 	}
 
-	return r.terminalSubmissionTimeTx(ctx, tx, recovery)
+	at, err := r.terminalSubmissionTimeTx(ctx, tx, recovery)
+	return at, recovery.StreamID, err
 }
 
 func (r *Repository) terminalSubmissionTimeTx(ctx context.Context, tx *sqlx.Tx, recovery models.AgentDeliveryRecovery) (time.Time, error) {
