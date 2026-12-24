@@ -737,6 +737,58 @@ pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/task
         "visual": "The phone capture keeps the setup status, controls and content readable at the tested viewport."
       }
     }
+  },
+  {
+    "id": "evaluator",
+    "attempt": 7,
+    "revision": "3ca3fd8c77a6a95feac3e32fa6744a3ad6daa558-dirty",
+    "digest": "8ceb4ecbd297bee5692c141c27f4c19a31135798b66d1fcf560dea8828d01a8d",
+    "observed": "Prior scenario-specific checks and captures remain valid for this behavior. The final environment-setup race suite and changed Go lint passed; current setup UI tests, fast type-check, lint and Prettier passed where relevant.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/setup-mcp-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/web-vitest-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/setup-mcp-race.log": "3c43a2adc68f0fdf5955aa29207cfec52f08ee6681af890a744db7a4acddf0eb",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/web-vitest-final.log": "47a519cc7668b2ca667ac7a1904d25cbcfedad9426a7ab1942c550600a3b779d"
+    },
+    "resolution": "Revalidated the passing implementation evidence against the final package inputs; focused or integrated checks were rerun for changed UI behavior."
+  },
+  {
+    "id": "task-warning",
+    "attempt": 7,
+    "revision": "3ca3fd8c77a6a95feac3e32fa6744a3ad6daa558-dirty",
+    "digest": "8ceb4ecbd297bee5692c141c27f4c19a31135798b66d1fcf560dea8828d01a8d",
+    "observed": "Prior scenario-specific checks and captures remain valid for this behavior. The final environment-setup race suite and changed Go lint passed; current setup UI tests, fast type-check, lint and Prettier passed where relevant.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/mobile-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log": "1b5fd2d0895ca8c6a000d87d88445ee8cc1eb03ca335e3f3669840cdb32d74f3",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/mobile-e2e.log": "6f028d5527b430a00be9e40d059b5954acdc3aad90c79794a9448933521fc20c",
+      "/root/.cache/kdev-control/runs/20261223-remote-environment-setup/screenshots/desktop-06-task-readiness.png": "8d008cb88ebf96822e8074d2686af258520950d743cdb716e5b05260b671e225",
+      "/root/.cache/kdev-control/runs/20261223-remote-environment-setup/continued/screenshots/m09-create-blocked.png": "9e1edbc34402eef32c6dc19b49b8c47bcffe9ae0bf0ff5f298e319404f839efd"
+    },
+    "resolution": "Revalidated the passing implementation evidence against the final package inputs; focused or integrated checks were rerun for changed UI behavior.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/20261223-remote-environment-setup/screenshots/desktop-06-task-readiness.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The desktop flow keeps the setup state and its primary action in the existing panel structure.",
+        "visual": "The desktop capture keeps the setup status, controls and content readable at the tested viewport."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/20261223-remote-environment-setup/continued/screenshots/m09-create-blocked.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The phone flow keeps the setup state and its primary action in the existing panel structure.",
+        "visual": "The phone capture keeps the setup status, controls and content readable at the tested viewport."
+      }
+    }
   }
 ]
 ```

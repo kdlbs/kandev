@@ -784,6 +784,76 @@ node scripts/validate-public-docs.mjs
       "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-lint.log": "ec378d0bff04d7bdf3bdf6df6d817c9c1a56c598beec13ede1331b159243ed9a"
     },
     "resolution": "Refreshed against the current package inputs. Preserved prior focused evidence and captures; added current regression checks for any affected setup worker or UI behavior."
+  },
+  {
+    "id": "environment-setup-journey",
+    "attempt": 7,
+    "revision": "3ca3fd8c77a6a95feac3e32fa6744a3ad6daa558-dirty",
+    "digest": "0dfd50fe94ddc9a4ec80ea057deb3ecb325468aeb33a0976c9a677365e858dcb",
+    "observed": "The full desktop Chromium journey passed 5 tests and mobile-chrome passed 3, including completed-workspace restoration. The setup panel exposes and invokes retry for cancelled and interrupted checks.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docker-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-desktop-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-mobile-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-vitest-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-typecheck-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-lint-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-prettier-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log": "1b5fd2d0895ca8c6a000d87d88445ee8cc1eb03ca335e3f3669840cdb32d74f3",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docker-e2e.log": "7c6c08db6df5afa431454d62173b9532638abcbd911e971b5810150d2271eb00",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-desktop-final.log": "ddf0e867faeaac68891c1da21526e7fd5bbcf2a3cfa8fa6540bec17f39e89c1b",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-mobile-final.log": "29f62538d83c683d15e1a3b604ecca08b0fc76e157786ee80d7d742030fe8912",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-vitest-final.log": "a6da110ccf01d7fdf21c26f46f5e6b48c3dd707a147e2313104d19bcc4ab9244",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-typecheck-final.log": "28b118cb53414295fa330e2519c108600165b6d1be8b9cdd5681d8472d2267ce",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-lint-final.log": "ec378d0bff04d7bdf3bdf6df6d817c9c1a56c598beec13ede1331b159243ed9a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-prettier-final.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/20261223-remote-environment-setup/continued/screenshots/s02-after-save-on-task.png": "9c527872345b77ad85e19811f4ec42bb103ec6109ad975656bcc0376e1aea10f",
+      "/root/.cache/kdev-control/runs/20261223-remote-environment-setup/continued/screenshots/m06-review.png": "0c0ddce5bf3b7251a9484d731393592a42fc69907227bf0b047686578075a9b7"
+    },
+    "resolution": "Revalidated the passing implementation evidence against the final package inputs; focused or integrated checks were rerun for changed UI behavior.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/20261223-remote-environment-setup/continued/screenshots/s02-after-save-on-task.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The desktop flow keeps the setup state and its primary action in the existing panel structure.",
+        "visual": "The desktop capture keeps the setup status, controls and content readable at the tested viewport."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/20261223-remote-environment-setup/continued/screenshots/m06-review.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The phone flow keeps the setup state and its primary action in the existing panel structure.",
+        "visual": "The phone capture keeps the setup status, controls and content readable at the tested viewport."
+      }
+    }
+  },
+  {
+    "id": "docs",
+    "attempt": 7,
+    "revision": "3ca3fd8c77a6a95feac3e32fa6744a3ad6daa558-dirty",
+    "digest": "0dfd50fe94ddc9a4ec80ea057deb3ecb325468aeb33a0976c9a677365e858dcb",
+    "observed": "Prior scenario-specific checks and captures remain valid for this behavior. The final environment-setup race suite and changed Go lint passed; current setup UI tests, fast type-check, lint and Prettier passed where relevant.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docs-catalog.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/public-doc-pages.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/public-docs-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/docs-catalog-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/spec-lint-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docs-catalog.log": "227dbd9b31efca4d87201712cff976a5a4b2dd4ec0824db40020e543ff650517",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/public-doc-pages.log": "ced9fe1bbd2692ad89ac17af81003d94a645fda32d01040f4e27df119ae9b968",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/public-docs-final.log": "ced9fe1bbd2692ad89ac17af81003d94a645fda32d01040f4e27df119ae9b968",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/docs-catalog-final.log": "2c3ab79c1e386c04b457e68bb493caa29b94336f1a1467ae47e21db6f398d942",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/spec-lint-final.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
+    },
+    "resolution": "Revalidated the passing implementation evidence against the final package inputs; focused or integrated checks were rerun for changed UI behavior."
   }
 ]
 ```

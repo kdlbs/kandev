@@ -5,6 +5,7 @@ import {
   enableEnvironmentSetup,
   getSetupSnapshot,
   openEnvironmentSetupProfile,
+  setupSnapshotWithCheck,
 } from "../../helpers/environment-setup";
 
 test.describe("Environment setup agent journey", () => {
@@ -14,6 +15,32 @@ test.describe("Environment setup agent journey", () => {
   });
   test.afterAll(async () => {
     await releaseEnv?.();
+  });
+
+  test("offers a retry after a cancelled check", async ({ testPage, apiClient, prCapture }) => {
+    const profile = await createMockRemoteProfile(apiClient, "E2E Stopped Check");
+    const basePath = `/api/v1/executor-profiles/${encodeURIComponent(profile.profileId)}/environment-setup`;
+    const snapshot = setupSnapshotWithCheck(profile.profileId);
+    snapshot.open_revision = { ...snapshot.open_revision, status: "proposed" };
+    snapshot.latest_check = { ...snapshot.latest_check, status: "cancelled" };
+    try {
+      await testPage.route(`**${basePath}`, (route) =>
+        route.fulfill({ status: 200, json: snapshot }),
+      );
+      await testPage.route(`**${basePath}/revisions`, (route) =>
+        route.fulfill({ status: 200, json: { revisions: [snapshot.open_revision] } }),
+      );
+      await openEnvironmentSetupProfile(testPage, profile.profileId);
+
+      const retry = testPage.getByTestId("environment-setup-check-again");
+      await expect(retry).toBeVisible();
+      await prCapture.screenshot("setup-cancelled-check-retry", {
+        caption: "Retry action after a cancelled setup check",
+        locator: testPage.getByTestId("environment-setup-check-progress"),
+      });
+    } finally {
+      await profile.cleanup();
+    }
   });
 
   test("agent proposes, clean check fails with output, agent corrects, setup saves and run finishes", async ({
