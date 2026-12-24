@@ -12,8 +12,33 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
+type launchFailureBarrierStore struct {
+	*runLaunchTestStore
+	launchFailurePersisted chan struct{}
+}
+
+func (s *launchFailureBarrierStore) GetEnvironmentSetupRun(ctx context.Context, id string) (*taskmodels.EnvironmentSetupRun, error) {
+	select {
+	case <-s.launchFailurePersisted:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+	return s.runLaunchTestStore.GetEnvironmentSetupRun(ctx, id)
+}
+
+func (s *launchFailureBarrierStore) SetEnvironmentSetupRunLaunchError(ctx context.Context, id, message string) error {
+	if err := s.runLaunchTestStore.SetEnvironmentSetupRunLaunchError(ctx, id, message); err != nil {
+		return err
+	}
+	close(s.launchFailurePersisted)
+	return nil
+}
+
 func TestEnvironmentSetupRunLaunchFailurePersistsForReload(t *testing.T) {
-	store := &runLaunchTestStore{stubStore: &stubStore{}}
+	store := &launchFailureBarrierStore{
+		runLaunchTestStore:     &runLaunchTestStore{stubStore: &stubStore{}},
+		launchFailurePersisted: make(chan struct{}),
+	}
 	launchReturned := make(chan struct{})
 	svc, tasks := newRunLaunchTestService(store, launchSessionFunc(func(context.Context, *orchestrator.LaunchSessionRequest) (*orchestrator.LaunchSessionResponse, error) {
 		close(launchReturned)
@@ -31,6 +56,11 @@ func TestEnvironmentSetupRunLaunchFailurePersistsForReload(t *testing.T) {
 	case <-launchReturned:
 	case <-time.After(time.Second):
 		t.Fatal("launch worker did not call launcher")
+	}
+	select {
+	case <-store.launchFailurePersisted:
+	case <-time.After(time.Second):
+		t.Fatal("launch worker did not persist its failure")
 	}
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()

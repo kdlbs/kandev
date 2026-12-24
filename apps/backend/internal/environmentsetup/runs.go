@@ -158,10 +158,10 @@ func (s *Service) StartRun(ctx context.Context, profileID string, req *StartRunR
 	}
 	if err := s.startRunLaunch(ctx, profile, run, resolved, req); err != nil {
 		s.failSetupRun(context.Background(), run, err)
-	}
-	current, err := s.store.GetEnvironmentSetupRun(ctx, run.ID)
-	if err == nil && current != nil {
-		run = current
+		current, readErr := s.store.GetEnvironmentSetupRun(ctx, run.ID)
+		if readErr == nil && current != nil {
+			run = current
+		}
 	}
 	return runView(run), nil
 }
@@ -242,11 +242,12 @@ func (s *Service) startRunLaunch(
 	s.runLaunchCancel[run.ID] = cancel
 	s.runLaunchWorkers.Add(1)
 	s.runLaunchMu.Unlock()
+	launchRun := *run
 	go func() {
 		defer s.runLaunchWorkers.Done()
 		defer s.untrackRunLaunch(run.ID)
 		defer cancel()
-		if err := s.launchSetupRun(launchCtx, profile, run, resolved, req); err != nil {
+		if err := s.launchSetupRun(launchCtx, profile, &launchRun, resolved, req); err != nil {
 			s.logger.Warn("environment setup launch worker failed",
 				zap.String("profile_id", profile.ID), zap.String("run_id", run.ID), zap.Error(err))
 		}

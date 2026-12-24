@@ -233,7 +233,7 @@ func (f launchSessionFunc) LaunchSession(ctx context.Context, req *orchestrator.
 	return f(ctx, req)
 }
 
-func newRunLaunchTestService(store *runLaunchTestStore, launcher SessionLauncher, timeout time.Duration) (*Service, *runLaunchTestTasks) {
+func newRunLaunchTestService(store Store, launcher SessionLauncher, timeout time.Duration) (*Service, *runLaunchTestTasks) {
 	tasks := &runLaunchTestTasks{stubTasks: &stubTasks{
 		profile:  &taskmodels.ExecutorProfile{ID: "profile-1", ExecutorID: "exec-1", Name: "Sprites"},
 		executor: &taskmodels.Executor{ID: "exec-1", Type: taskmodels.ExecutorTypeMockRemote},
