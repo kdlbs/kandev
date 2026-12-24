@@ -62,7 +62,9 @@ Unknown IDs and repeated results do nothing. Session replacement clears the map.
 Existing process-end settlement covers shells with no later result.
 
 Exit code zero is completed and nonzero is failed. A stopped shell has no exit
-code and is interrupted.
+code and is interrupted. When an exit code is reported, copy it onto the
+launch's normalized shell output as well as its background-work observation.
+This keeps the existing chat card and Background history consistent.
 
 ## Limits
 

@@ -115,6 +115,9 @@ func (l copilotShellLaunch) settle(sessionID string, result copilotShellResult) 
 	l.payload.SetBackgroundWorkIdentity(streams.BackgroundWorkKindShell, l.toolCallID, true, true)
 	observation := detachedShellEndObservation(l.payload, l.toolCallID, time.Now().UTC())
 	observation.ExitCode = result.exitCode
+	if result.exitCode != nil {
+		ensureShellOutput(l.payload.ShellExec()).ExitCode = result.exitCode
+	}
 	status := toolStatusComplete
 	switch {
 	case result.phase == copilotShellStopped:

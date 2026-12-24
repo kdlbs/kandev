@@ -88,7 +88,24 @@ export function registerCopilotBackgroundShellTest() {
       );
 
       fs.writeFileSync(releasePath, "release");
-      await expect(chat.getByText("The remote check passed.", { exact: true })).toBeVisible();
+      await expect(
+        chat.getByText("The remote check failed with exit code 3.", { exact: true }),
+      ).toBeVisible();
+      const { messages } = await apiClient.listSessionMessages(sessionId);
+      const shellCall = messages.find(
+        (message) => message.metadata?.tool_call_id === "copilot-shell-launch",
+      );
+      expect(shellCall?.metadata).toMatchObject({
+        status: "error",
+        normalized: { shell_exec: { output: { exit_code: 3 } } },
+      });
+      const shellGroup = chat.getByTestId("activity-toggle").filter({ hasText: "Ran 1 command" });
+      await expect(shellGroup).toHaveCount(1);
+      await shellGroup.click();
+      await expect(chat.getByTestId("tool-execute-exit-code")).toHaveText("Exit code 3");
+      await prCapture.screenshot(`${isMobile ? "phone" : "desktop"}-copilot-shell-exit`, {
+        caption: "The Copilot shell's reported exit code appears on its original chat card.",
+      });
       await session.waitForChatIdle({ timeout: 30_000 });
       await expect(notice).toHaveCount(0);
       await expect(chip).toHaveCount(0);

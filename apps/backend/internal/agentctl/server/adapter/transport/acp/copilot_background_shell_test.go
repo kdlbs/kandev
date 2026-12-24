@@ -67,6 +67,12 @@ func TestCopilotBackgroundShellLifecycle(t *testing.T) {
 			(tc.exitCode != nil && *observation.ExitCode != *tc.exitCode) {
 			t.Fatalf("%s: exit code = %v, want %v", tc.launchID, observation.ExitCode, tc.exitCode)
 		}
+		if tc.exitCode != nil {
+			output := settlements[0].NormalizedPayload.ShellExec().Output
+			if output == nil || output.ExitCode == nil || *output.ExitCode != *tc.exitCode {
+				t.Fatalf("%s: chat shell exit code = %v, want %d", tc.launchID, output, *tc.exitCode)
+			}
+		}
 	}
 	if launches, settlements := copilotShellEvents(events, "foreground"); len(launches)+len(settlements) != 0 {
 		t.Fatal("a command that finished in its launch call became background work")

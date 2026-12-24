@@ -102,6 +102,15 @@ Before                               After
 +------------------------------+
 ```
 
+### View C: The Copilot shell reports a failure
+
+```text
+Desktop and phone, on the original shell card:
+
+Check the remote
+Exit code 3
+```
+
 The notice and pill are existing components. Structure and copy are required.
 Spacing is illustrative. Cancel turn keeps its 44px minimum target.
 

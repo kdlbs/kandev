@@ -41,7 +41,7 @@ func (a *mockAgent) handleCopilotBackgroundShellFixture(
 		return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil, true
 	}
 	e.startTool("copilot-shell-read", "Reading shell output", acp.ToolKindRead, map[string]any{"shellId": shellID})
-	e.completeTool("copilot-shell-read", result("<shellId: 7 completed with exit code 0>"))
-	e.textWithID("The remote check passed.")
+	e.completeTool("copilot-shell-read", result("<shellId: 7 completed with exit code 3>"))
+	e.textWithID("The remote check failed with exit code 3.")
 	return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil, true
 }

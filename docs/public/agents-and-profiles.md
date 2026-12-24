@@ -1268,6 +1268,7 @@ still runs. Chat then shows **Still waiting on a background command.** Select
 the command ends. Kandev cannot stop one Copilot command separately, and
 **Cancel turn** can leave the command running. To stop it, end its process on the
 machine that runs the agent.
+The command's reported exit code also appears on its original chat card.
 
 Select **Cancel turn** to request cancellation. The control stays disabled and
 shows a progress indicator until the request settles, including after a page reload.
