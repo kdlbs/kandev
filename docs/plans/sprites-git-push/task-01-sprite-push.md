@@ -47,6 +47,7 @@ branches, other executors and UI changes.
   "version": 1,
   "inputs": [
     ".changelog/pr-6142.json",
+    "apps/backend/cmd/mock-agent/acp_preview_compat.go",
     "apps/backend/internal/agent/runtime/lifecycle/default_scripts.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_backend.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_sprites.go",
@@ -179,6 +180,19 @@ cancellation journeys and an assertion about a collapsed completed turn
 after reconnect. The mobile GitLab toast assertion also matched its
 accessibility announcement. The fixes apply to the tests. All seven cases
 across the four affected files passed with retries disabled.
+
+### ACP preview fixture regression
+
+Backend shard 4 failed when the mock ACP v2 prompt error missed its
+acknowledgment window. The fixture now waits for known prompt errors before
+acknowledging the request. An isolated delay reproduced the failure and
+passed ten times after the correction. The full mock-agent package passed
+with the race detector. No production ACP behavior changed.
+
+```bash
+(cd apps/backend && go test -p 1 -race -trimpath ./cmd/mock-agent -count=1)
+bash scripts/lint-go-changed apps/backend/cmd/mock-agent/acp_preview_compat.go
+```
 
 ## Files likely touched
 
@@ -612,6 +626,105 @@ and [launch design](../../specs/executors/system-design/repository-branch-resolu
     },
     "verdict": "pass",
     "resolution": "Retained the previous Sprite verification and reran the four browser specs touched by CI remediation. Seven cases passed with retries disabled."
+  },
+  {
+    "id": "fresh",
+    "attempt": 7,
+    "revision": "a9349c4e9d2882d6889a9b5e237cb3068af7f3ce+dirty",
+    "digest": "82d268c35521c86df9b56823e885beca9318a7a9a76a35fffac2640dac5f6a08",
+    "observed": "Focused backend regressions and profile tests passed on the rebased candidate. Account selection and visible layout matched prior Playwright coverage.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/browser-ci-fix/playwright.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/delayed-after.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/package.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/lint.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/delayed-before.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt": "82049df24b01a152416d9a82801462425383fb18c002e9ffcafdf47eae1b7fa5",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt": "6c200b49b6c8562dfb4a8ba68ddfcd1da55470e77d59512b92e36de0607fd34a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt": "11022a41efe3afdf43b196c6ce28d87a8fed99f127157670dbe8d7fd2cc61645",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt": "20790c96b9079ea43e0858f0f9fa2477b1e680b6b612027d396dc4906d89ceae",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt": "d04ec2656b3043eb0254af0c712e774f0b6524f4373ce69193d9d4d872ec00fe",
+      "/root/.cache/kdev-control/runs/81dd-sprite/browser-ci-fix/playwright.txt": "9747a72820d68899c44c1bdedb387314ebed5688ae7496f0860361077782f498",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/delayed-after.txt": "8b0c3a891ebc58bc18e1ed4fcc1bd8e2d3ebcfad2273370b5dcc5d1ea6597af2",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/package.txt": "a4697fe9ea32943e8a0de8eb2f1abeb8938c4e96e7271b7cf26a8a85eabd5238",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/lint.txt": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/delayed-before.txt": "4ddf7dcd3f56de3079f22c39b84310436af0f71f62dbf4dd15568dabc9ac22a7"
+    },
+    "verdict": "pass",
+    "resolution": "Retained the Sprite verification and exercised the mock-agent CI correction with a simulated scheduling delay, full package race tests and scoped lint."
+  },
+  {
+    "id": "resume",
+    "attempt": 7,
+    "revision": "a9349c4e9d2882d6889a9b5e237cb3068af7f3ce+dirty",
+    "digest": "82d268c35521c86df9b56823e885beca9318a7a9a76a35fffac2640dac5f6a08",
+    "observed": "Focused backend regressions and profile tests passed on the rebased candidate. Account selection and visible layout matched prior Playwright coverage.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/browser-ci-fix/playwright.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/delayed-after.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/package.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/lint.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/delayed-before.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt": "82049df24b01a152416d9a82801462425383fb18c002e9ffcafdf47eae1b7fa5",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt": "6c200b49b6c8562dfb4a8ba68ddfcd1da55470e77d59512b92e36de0607fd34a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt": "11022a41efe3afdf43b196c6ce28d87a8fed99f127157670dbe8d7fd2cc61645",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt": "20790c96b9079ea43e0858f0f9fa2477b1e680b6b612027d396dc4906d89ceae",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt": "d04ec2656b3043eb0254af0c712e774f0b6524f4373ce69193d9d4d872ec00fe",
+      "/root/.cache/kdev-control/runs/81dd-sprite/browser-ci-fix/playwright.txt": "9747a72820d68899c44c1bdedb387314ebed5688ae7496f0860361077782f498",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/delayed-after.txt": "8b0c3a891ebc58bc18e1ed4fcc1bd8e2d3ebcfad2273370b5dcc5d1ea6597af2",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/package.txt": "a4697fe9ea32943e8a0de8eb2f1abeb8938c4e96e7271b7cf26a8a85eabd5238",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/lint.txt": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/delayed-before.txt": "4ddf7dcd3f56de3079f22c39b84310436af0f71f62dbf4dd15568dabc9ac22a7"
+    },
+    "verdict": "pass",
+    "resolution": "Retained the Sprite verification and exercised the mock-agent CI correction with a simulated scheduling delay, full package race tests and scoped lint."
+  },
+  {
+    "id": "auth",
+    "attempt": 7,
+    "revision": "a9349c4e9d2882d6889a9b5e237cb3068af7f3ce+dirty",
+    "digest": "82d268c35521c86df9b56823e885beca9318a7a9a76a35fffac2640dac5f6a08",
+    "observed": "Focused backend regressions and profile tests passed on the rebased candidate. Account selection and visible layout matched prior Playwright coverage.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/browser-ci-fix/playwright.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/delayed-after.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/package.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/lint.txt",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/delayed-before.txt"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/web.txt": "82049df24b01a152416d9a82801462425383fb18c002e9ffcafdf47eae1b7fa5",
+      "/root/.cache/kdev-control/runs/81dd-sprite/rebase/backend.txt": "6c200b49b6c8562dfb4a8ba68ddfcd1da55470e77d59512b92e36de0607fd34a",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-before.txt": "11022a41efe3afdf43b196c6ce28d87a8fed99f127157670dbe8d7fd2cc61645",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/slow-after.txt": "20790c96b9079ea43e0858f0f9fa2477b1e680b6b612027d396dc4906d89ceae",
+      "/root/.cache/kdev-control/runs/81dd-sprite/ci-fix/race.txt": "d04ec2656b3043eb0254af0c712e774f0b6524f4373ce69193d9d4d872ec00fe",
+      "/root/.cache/kdev-control/runs/81dd-sprite/browser-ci-fix/playwright.txt": "9747a72820d68899c44c1bdedb387314ebed5688ae7496f0860361077782f498",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/delayed-after.txt": "8b0c3a891ebc58bc18e1ed4fcc1bd8e2d3ebcfad2273370b5dcc5d1ea6597af2",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/package.txt": "a4697fe9ea32943e8a0de8eb2f1abeb8938c4e96e7271b7cf26a8a85eabd5238",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/lint.txt": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/81dd-sprite/mock-ci/delayed-before.txt": "4ddf7dcd3f56de3079f22c39b84310436af0f71f62dbf4dd15568dabc9ac22a7"
+    },
+    "verdict": "pass",
+    "resolution": "Retained the Sprite verification and exercised the mock-agent CI correction with a simulated scheduling delay, full package race tests and scoped lint."
   }
 ]
 ```
