@@ -25,4 +25,7 @@ const (
 	sourceStatusMeasured        = "measured"
 	errorCodeDatabaseChanged    = "database_changed"
 	errorCodeUnsupported        = "unsupported"
+	analysisPageReadAttempts    = 3
+	analysisRetryMaxRows        = 25
+	analysisFinalRetryMaxRows   = 1
 )
