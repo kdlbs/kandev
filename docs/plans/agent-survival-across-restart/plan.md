@@ -57,6 +57,7 @@ turn outcome.
 
 - [x] [Task 01: Survive a backend restart on the standalone runtime](task-01-worktree-local-agent-survival.md)
 - [x] [Task 02: Keep locally launched agentctl listeners on the standalone host](task-02-standalone-listen-host.md)
+- [x] [Task 03: Restore the workspace path of sessions without a git worktree](task-03-restore-workspace-path.md)
 
 ## Validation
 

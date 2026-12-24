@@ -784,7 +784,21 @@ func (m *Manager) hydrateRecoveredTaskEnvironmentID(ctx context.Context, executi
 		return errRecoveredTaskEnvironmentAbsent
 	}
 	execution.TaskEnvironmentID = info.TaskEnvironmentID
+	m.restoreMissingWorkspacePath(ctx, execution, info)
 	return nil
+}
+
+// restoreMissingWorkspacePath covers sessions without a git worktree: their
+// inventory record has no worktree path, only the durable environment does.
+func (m *Manager) restoreMissingWorkspacePath(ctx context.Context, execution *AgentExecution, info *WorkspaceInfo) {
+	if execution.WorkspacePath != "" {
+		return
+	}
+	m.resolveWorkspaceInfoPath(ctx, info)
+	execution.WorkspacePath = info.WorkspacePath
+	if execution.OriginalWorkspacePath == "" {
+		execution.OriginalWorkspacePath = info.WorkspacePath
+	}
 }
 
 // reDeriveRecoveredAgentIdentity derives child commands from the authorized

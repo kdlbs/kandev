@@ -111,7 +111,8 @@ inventing a different answer per value:
 
 | Value | Declared source |
 | --- | --- |
-| Session, task, workspace path, container identity, runtime, instance identity and port, persisted metadata | Recovery-inventory record (already carried today) |
+| Session, task, container identity, runtime, instance identity and port, persisted metadata | Recovery-inventory record (already carried today) |
+| Workspace path | Recovery-inventory record's worktree path when the session has a git worktree. A session without one has no worktree path to record, so its source is the durable task-environment record |
 | Agent profile identity | Recovery-inventory record, execution-profile column |
 | Office profile identity | Recovery-inventory record, persisted metadata. The row already stores a filtered metadata map, so this is a new key in an existing column rather than a schema change. Empty for every non-Office launch, which `AC-EXECUTORS-SURVIVAL-002.14` classifies as legitimately empty rather than missing |
 | Task-environment identity | Durable store, from the session record's own task-environment reference |
