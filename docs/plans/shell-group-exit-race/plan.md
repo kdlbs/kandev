@@ -38,6 +38,7 @@ Linux is unaffected: signaling such a group succeeds, and the liveness probe ign
 
 - Embedded and terminal shell group cleanup.
 - The matching early return in `InteractiveRunner` for processes that own their group. This one was found by code inspection and has not been observed failing.
+- Add the PR-specific release note for this user-visible fix.
 
 ### Out of scope
 
@@ -49,6 +50,7 @@ Linux is unaffected: signaling such a group succeeds, and the liveness probe ign
 
 - In `cleanupShellProcessGroup`, keep the kill error instead of returning it, then run the existing `waitGroupExitFn` or polling wait. Return nil on absence. On timeout, join the kill error with the existing "remains alive" error.
 - In `interactive_lifecycle.go`, after a kill error other than a missing group, call the existing `waitForProcessGroupExit` bounded by `processGroupTerminateGrace` and the caller context. Return the kill error only if the group remains.
+- Add `.changelog/pr-6171.json` and validate its summary against the PR base and head.
 
 This reuses the current waits and probes. It needs no platform branch, new configuration or retry layer. Ignoring EPERM outright would be shorter but could hide live work.
 
@@ -56,6 +58,7 @@ This reuses the current waits and probes. It needs no platform branch, new confi
 
 - .1 and .4 in `apps/backend/internal/agentctl/server/shell/session_test.go` `TestSessionStopSignalErrorRequiresGroupExit`: the signal fails with EPERM; the group is then absent or remains.
 - .1 and .4 in `apps/backend/internal/agentctl/server/process/interactive_lifecycle_test.go` `TestInteractiveStopSignalErrorRequiresGroupExit`: the same two outcomes for an owned interactive group.
+- Validate the PR-specific release note with `node scripts/release/pr-changelog.mjs validate`.
 
 ## E2E tests
 
@@ -71,7 +74,7 @@ Completed on macOS. Logs are under `~/.cache/kdev-control/runs/shell-group-exit-
 
 - Before the correction, the "group exits" case of both new tests failed with `operation not permitted`.
 - `go test -race` passed for the full shell package and for the listed process tests.
-- Native stop loop: 0 of 40 stops failed while EPERM occurred 29 times. The temporary test was removed.
+- Native stop loop: 0 of 40 stops failed while EPERM occurred 26 times. The temporary test was removed.
 - `GOOS=windows go vet` passed for both packages.
 
 ## Risks

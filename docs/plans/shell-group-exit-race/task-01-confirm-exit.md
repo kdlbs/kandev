@@ -26,6 +26,7 @@ Let shell and owned interactive process cleanup succeed when a group signal fail
 
 - `Session.cleanupShellProcessGroup` and its callers' existing error handling.
 - The owned-group kill at the end of `InteractiveRunner` stop.
+- Add and validate the PR-specific release note.
 
 ## Out of scope
 
@@ -36,6 +37,7 @@ Let shell and owned interactive process cleanup succeed when a group signal fail
 
 - A signal error followed by confirmed group absence returns success from one stop.
 - A group still present at the deadline returns an error that retains the signal cause.
+- The PR release note describes the macOS fix and retained live-work guard.
 
 ## Scenarios
 
@@ -43,6 +45,7 @@ Let shell and owned interactive process cleanup succeed when a group signal fail
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6171.json",
     "apps/backend/internal/agentctl/server/shell/session.go",
     "apps/backend/internal/agentctl/server/shell/session_test.go",
     "apps/backend/internal/agentctl/server/process/interactive_lifecycle.go",
@@ -79,6 +82,16 @@ Let shell and owned interactive process cleanup succeed when a group signal fail
       "expected": "No stop fails; the uncorrected baseline was 14 of 40",
       "check": "Temporary native shell stop loop, with the recorded failure count",
       "surfaces": []
+    },
+    {
+      "id": "release-highlight",
+      "ac": ["AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.1"],
+      "owner": "01-confirm-exit",
+      "setup": "Add the schema-v2 release note for PR 6171",
+      "action": "Validate the note against the PR base and head",
+      "expected": "The PR-specific note passes schema and provenance checks",
+      "check": "node scripts/release/pr-changelog.mjs validate 6171 be638727ba725440400ce9ee274c7046d9f3c379 HEAD",
+      "surfaces": []
     }
   ]
 }
@@ -91,6 +104,8 @@ Run from the repository root. Confirm that the new tests fail before the correct
 ```bash
 (cd apps/backend && go test -trimpath -tags fts5 -race ./internal/agentctl/server/shell -count=1)
 (cd apps/backend && go test -trimpath -tags fts5 -race ./internal/agentctl/server/process -run 'Test(Interactive|SessionShutdown|WaitForProcessExit)' -count=1)
+(cd apps/backend && GOOS=windows go vet -tags fts5 ./internal/agentctl/server/shell ./internal/agentctl/server/process)
+node scripts/release/pr-changelog.mjs validate 6171 be638727ba725440400ce9ee274c7046d9f3c379 HEAD
 ```
 
 ## Files likely touched
@@ -100,6 +115,7 @@ Run from the repository root. Confirm that the new tests fail before the correct
 - `apps/backend/internal/agentctl/server/process/interactive_lifecycle.go`
 - `apps/backend/internal/agentctl/server/process/interactive_lifecycle_test.go`
 - `apps/backend/internal/agentctl/server/process/interactive_runner.go`
+- `.changelog/pr-6171.json`
 
 ## Dependencies
 
@@ -125,46 +141,60 @@ None.
   {
     "id": "signal-error-absent",
     "attempt": 1,
-    "revision": "be638727ba72-dirty",
-    "digest": "d8853fd2ece4aafdf6f3570a2d017127fafc9dc32811e64380d173813be3828a",
-    "observed": "With EPERM injected and the group absent, one stop succeeded in both packages under the race detector. Both cases failed before the correction.",
+    "revision": "e28ea53443b4-dirty",
+    "digest": "3678ff15703891b0a6c951d990349b6cce99dc3797a3309ae707c706aa118849",
+    "observed": "TestSessionStopSignalErrorRequiresGroupExit passed in both packages under -race: after EPERM, confirmed group absence lets one stop succeed.",
     "evidence": [
-      "~/.cache/kdev-control/runs/shell-group-exit-race/shell-tests.log",
-      "~/.cache/kdev-control/runs/shell-group-exit-race/process-tests.log"
+      "~/.cache/kdev-control/runs/shell-group-exit-race/shell-tests-pr6171.log",
+      "~/.cache/kdev-control/runs/shell-group-exit-race/process-tests-pr6171.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/shell-group-exit-race/shell-tests.log": "be9e6ab683f6ffdac54e13d722fbddf5613ab87c70b24b9d654821c53a7e482b",
-      "~/.cache/kdev-control/runs/shell-group-exit-race/process-tests.log": "555d412a1d27c5900bc91fc7c76628c055433a39ebb56eb4787fa34fc33ff9ea"
+      "~/.cache/kdev-control/runs/shell-group-exit-race/shell-tests-pr6171.log": "9a64a425336f4cd2ccf95a120c069162aba40b12a698af28388a71c9ca71bbc1",
+      "~/.cache/kdev-control/runs/shell-group-exit-race/process-tests-pr6171.log": "917f86fe79725f0ea810b0b5c5f51f182a7542e81c5fede3c7bf30b4e86d829f"
     },
     "verdict": "pass"
   },
   {
     "id": "signal-error-present",
     "attempt": 1,
-    "revision": "be638727ba72-dirty",
-    "digest": "d8853fd2ece4aafdf6f3570a2d017127fafc9dc32811e64380d173813be3828a",
-    "observed": "With EPERM injected and the group still present, stop failed in both packages and errors.Is found EPERM.",
+    "revision": "e28ea53443b4-dirty",
+    "digest": "3678ff15703891b0a6c951d990349b6cce99dc3797a3309ae707c706aa118849",
+    "observed": "Both tests kept EPERM when the process group remained live; errors.Is retained the original signal cause.",
     "evidence": [
-      "~/.cache/kdev-control/runs/shell-group-exit-race/shell-tests.log",
-      "~/.cache/kdev-control/runs/shell-group-exit-race/process-tests.log"
+      "~/.cache/kdev-control/runs/shell-group-exit-race/shell-tests-pr6171.log",
+      "~/.cache/kdev-control/runs/shell-group-exit-race/process-tests-pr6171.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/shell-group-exit-race/shell-tests.log": "be9e6ab683f6ffdac54e13d722fbddf5613ab87c70b24b9d654821c53a7e482b",
-      "~/.cache/kdev-control/runs/shell-group-exit-race/process-tests.log": "555d412a1d27c5900bc91fc7c76628c055433a39ebb56eb4787fa34fc33ff9ea"
+      "~/.cache/kdev-control/runs/shell-group-exit-race/shell-tests-pr6171.log": "9a64a425336f4cd2ccf95a120c069162aba40b12a698af28388a71c9ca71bbc1",
+      "~/.cache/kdev-control/runs/shell-group-exit-race/process-tests-pr6171.log": "917f86fe79725f0ea810b0b5c5f51f182a7542e81c5fede3c7bf30b4e86d829f"
     },
     "verdict": "pass"
   },
   {
     "id": "native-stop-loop",
     "attempt": 1,
-    "revision": "be638727ba72-dirty",
-    "digest": "d8853fd2ece4aafdf6f3570a2d017127fafc9dc32811e64380d173813be3828a",
-    "observed": "40 default macOS shells stopped once each: 0 failures with 29 EPERM results. The temporary test was removed.",
+    "revision": "e28ea53443b4-dirty",
+    "digest": "3678ff15703891b0a6c951d990349b6cce99dc3797a3309ae707c706aa118849",
+    "observed": "40 default macOS shells stopped once each: 0 failures with 26 EPERM results. The temporary test was removed.",
     "evidence": [
-      "~/.cache/kdev-control/runs/shell-group-exit-race/native-loop.log"
+      "~/.cache/kdev-control/runs/shell-group-exit-race/native-loop-pr6171.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/shell-group-exit-race/native-loop.log": "87c89181a4a9d12418de074435a2ecb2111e29f1818dcee37a720b8b72a4b14b"
+      "~/.cache/kdev-control/runs/shell-group-exit-race/native-loop-pr6171.log": "fa6a12a8783afbe3bbf4d9a7f4b3cd69c707497ced5b518dde90baed44302da1"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "release-highlight",
+    "attempt": 1,
+    "revision": "e28ea53443b4-dirty",
+    "digest": "3678ff15703891b0a6c951d990349b6cce99dc3797a3309ae707c706aa118849",
+    "observed": "PR 6171 release note passed schema and provenance validation against base be638727ba725440400ce9ee274c7046d9f3c379 and head e28ea53443b4530a712f0beb72272c1b7d9d3403.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/shell-group-exit-race/pr-changelog-6171.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/shell-group-exit-race/pr-changelog-6171.log": "8e836d6d0daca140b219b734999ec31d0fa5eba8df9e62a49539a514e3516546"
     },
     "verdict": "pass"
   }
