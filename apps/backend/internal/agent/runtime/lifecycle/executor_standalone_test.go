@@ -51,11 +51,11 @@ type standaloneControlServer struct {
 	deleteAttempts map[string]int
 	deleteStarted  chan standaloneDeleteStarted
 	// deleteDelay, keyed by instance ID, makes that instance's DELETE
-	// response take at least this long -- used to prove a recovery deadline
-	// (AC-EXECUTORS-SURVIVAL-003.7) can elapse while a stop is genuinely
-	// still in flight, without the fixture holding s.mu for the whole sleep
-	// (which would otherwise serialize every other concurrent stop request).
+	// response take at least this long.
 	deleteDelay map[string]time.Duration
+	// deleteRelease, keyed by instance ID, holds that instance's DELETE
+	// response until a test releases it, without serializing other requests.
+	deleteRelease map[string]<-chan struct{}
 
 	// turnOutcomes, keyed by instance ID, is what GET
 	// .../turn-outcome answers with; an absent key answers "nothing
@@ -91,6 +91,7 @@ func newStandaloneControlServer(t *testing.T, healthy bool) *standaloneControlSe
 		deleteFailures:      make(map[string]int),
 		deleteAttempts:      make(map[string]int),
 		deleteDelay:         make(map[string]time.Duration),
+		deleteRelease:       make(map[string]<-chan struct{}),
 		turnOutcomes:        make(map[string]agentctlclient.TurnOutcome),
 		turnOutcomeFailures: make(map[string]int),
 		turnOutcomeAttempts: make(map[string]int),
@@ -127,13 +128,19 @@ func newStandaloneControlServer(t *testing.T, healthy bool) *standaloneControlSe
 				}
 			}
 			delay := s.deleteDelay[id]
+			release := s.deleteRelease[id]
 			fail := s.deleteFailures[id] > 0
 			if fail {
 				s.deleteFailures[id]--
 			}
-			if delay > 0 {
+			if delay > 0 || release != nil {
 				s.mu.Unlock()
-				time.Sleep(delay)
+				if delay > 0 {
+					time.Sleep(delay)
+				}
+				if release != nil {
+					<-release
+				}
 				s.mu.Lock()
 			}
 			if fail {
@@ -791,10 +798,15 @@ func TestStandaloneExecutorRecoverInstancesDeadlineMarksGuardInFlightAndReleases
 		{ID: "loser", Port: 5002, SessionID: "session-1"},
 	}
 	control.deleteStarted = make(chan standaloneDeleteStarted, 1)
-	// Let the test wait for DELETE to begin before the recovery deadline; the
-	// delay then keeps that stop in flight through the deadline without making
-	// an HTTP attempt timeout, so the background success path is exercised.
-	control.deleteDelay["loser"] = 3 * time.Second
+	releaseDelete := make(chan struct{})
+	var releaseDeleteOnce sync.Once
+	releaseLoserDelete := func() {
+		releaseDeleteOnce.Do(func() { close(releaseDelete) })
+	}
+	defer releaseLoserDelete()
+	// Keep the loser stop in flight across the recovery deadline, then let the
+	// test release it after verifying the guard is still held.
+	control.deleteRelease["loser"] = releaseDelete
 	exec := control.executor(t)
 	exec.SetRecoveryRetryConfig(5*time.Second, 0)
 	guard := NewRecoveryGuard()
@@ -825,8 +837,8 @@ func TestStandaloneExecutorRecoverInstancesDeadlineMarksGuardInFlightAndReleases
 		if started.id != "loser" {
 			t.Fatalf("first recovery DELETE targeted %q, want loser", started.id)
 		}
-		if remaining := deadline.Sub(started.at); remaining < 100*time.Millisecond {
-			t.Fatalf("loser DELETE started with %s remaining before the recovery deadline; want at least 100ms", remaining)
+		if !started.at.Before(deadline) {
+			t.Fatal("loser DELETE did not start before the recovery deadline")
 		}
 	case <-ctx.Done():
 		select {
@@ -865,6 +877,7 @@ func TestStandaloneExecutorRecoverInstancesDeadlineMarksGuardInFlightAndReleases
 		t.Fatalf("guard state right after the deadline = %v, want still held (ErrSessionRecoveryGuarded)", err)
 	}
 
+	releaseLoserDelete()
 	pollDeadline := time.Now().Add(2 * time.Second)
 	for guard.CheckLaunchAllowed("session-1") != nil {
 		if time.Now().After(pollDeadline) {

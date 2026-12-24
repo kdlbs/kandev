@@ -26,8 +26,10 @@ ordering, cancellation, Windows cleanup and retry scheduling unchanged.
 
 For delivery, stabilize the existing standalone recovery deadline test after
 the required backend suite exposed a race in its fixture setup. This is a
-test-only follow-up: it synchronizes on the loser DELETE and keeps that stop
-pending past the recovery deadline without changing lifecycle production code.
+test-only follow-up: it synchronizes on the loser DELETE, keeps that stop
+pending past the recovery deadline with an explicit release channel, and
+releases it after the guard assertion without changing lifecycle production
+code.
 
 ## Files likely touched
 
@@ -45,8 +47,9 @@ Under `apps/backend/internal/system/storage/workspaces/`:
 
 The delivery-only CI fixture follow-up changes
 `apps/backend/internal/agent/runtime/lifecycle/executor_standalone_test.go`.
-It synchronizes the delayed loser stop with the test and does not change
-lifecycle production code.
+It synchronizes the loser stop with the test and releases that response after
+the deadline and retained-guard assertions; it does not change lifecycle
+production code.
 
 ## Acceptance
 
@@ -108,7 +111,7 @@ risk, deleting an unrelated directory through a substituted path.
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^TestReadUnixDependencyNamesRewindsPinnedDirectory$' ./internal/system/storage/workspaces)
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^(TestReadUnixDependencyNamesRewindsPinnedDirectory|TestDirectoryHandlePinsWorktreeAcrossPathReplacement|TestRemoveDependencyDirectoryDoesNotFollowWorkspaceReplacement)$' ./internal/system/storage/workspaces)
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^TestArchiveCleanupRemovesCheckoutDirtiedByCleanupScript$' ./internal/task/service)
-(cd apps/backend && go test -trimpath -tags fts5 -count=5 -v -run '^TestStandaloneExecutorRecoverInstancesDeadlineMarksGuardInFlightAndReleasesOnResolution$' ./internal/agent/runtime/lifecycle)
+(cd apps/backend && go test -trimpath -tags fts5 -count=5 -v -run '^(TestStandaloneExecutorRecoverInstancesDeadlineMarksGuardInFlightAndReleasesOnResolution|TestStandaloneExecutorRecoverInstancesDeadlineDropsPendingSessionAndFinishesInBackground)$' ./internal/agent/runtime/lifecycle)
 gofmt -l apps/backend/internal/system/storage/workspaces/{dependency_cleanup_unix,directory_handle_unix_test}.go
 git diff --check
 ```
@@ -131,12 +134,18 @@ scan returned no entries after the first scan drained the shared descriptor
 cursor. After rewinding the duplicate, the rescan and both replacement-path
 tests passed, followed by the real archive cleanup integration test.
 
-Delivery CI follow-up: the standalone recovery deadline test now synchronizes
-with the loser DELETE, verifies it started before the recovery deadline, and
-waits on the deadline before checking the guard lifecycle. It passed five
-consecutive focused runs; no lifecycle production code changed. The private
-log is `/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-recovery-deadline-v2-green.log`
-with SHA-256 `646242a2fdfa9863bff79e1049a517ac2497a1c42dbd72755ade358f22762deb`.
+Delivery CI follow-up: renewed review reproduced a late-start schedule where
+the delayed DELETE outlasted the guard poll window. The fixture now blocks the
+DELETE on a test-controlled channel, verifies the guard remains held across
+the recovery deadline, and releases the response before waiting for the guard
+to clear. The deadline test and the existing background-drain test passed five
+consecutive focused runs; changed-file Go lint reported 0 issues. No lifecycle
+production code changed. The focused run is
+`/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-recovery-deadline-v4-green.log`
+with SHA-256 `f893c22fa3f32fab08efa50dfef109d4ac316fe759ad02b3c2ee32ac65f5cbbd`.
+The reviewer’s reproduction is
+`/root/.cache/kdev-control/runs/renew6149-qZr9Sq/slow.log` with SHA-256
+`ae435c4ea6130816b2516fcf0713014d80ea66e7465e762cf19a48042681a80a`.
 
 ```json
 [
@@ -274,6 +283,48 @@ with SHA-256 `646242a2fdfa9863bff79e1049a517ac2497a1c42dbd72755ade358f22762deb`.
     "evidence": ["/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-archive-v2-green.log"],
     "sha256": {
       "/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-archive-v2-green.log": "fbaf8cd8a60cdcf4b115ddf846af305138d56e01a68fb4b8e0e0c527b262e702"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "rescan",
+    "attempt": 5,
+    "command": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^(TestReadUnixDependencyNamesRewindsPinnedDirectory|TestDirectoryHandlePinsWorktreeAcrossPathReplacement|TestRemoveDependencyDirectoryDoesNotFollowWorkspaceReplacement)$' ./internal/system/storage/workspaces)",
+    "revision": "a9f56e2bcf307fd5c68387f02ec37dee155f261d + dirty explicit DELETE release-channel fixture update",
+    "digest": "a1f692470bca3b4d75aa00b405058407cf941c34562acc0c63f1e90480d1a6cc",
+    "observed": "The rescan returned both names exactly once, and the original descriptor remained usable.",
+    "resolution": "Reran the rescan and replacement package checks after replacing the deadline fixture's timed DELETE delay with an explicit release channel.",
+    "evidence": ["/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-workspaces-v3-green.log"],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-workspaces-v3-green.log": "16d5391f428db747a735baa76787cb752fdfa3b697b4877dbd03484b6a5fef30"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "replacement",
+    "attempt": 4,
+    "command": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^(TestReadUnixDependencyNamesRewindsPinnedDirectory|TestDirectoryHandlePinsWorktreeAcrossPathReplacement|TestRemoveDependencyDirectoryDoesNotFollowWorkspaceReplacement)$' ./internal/system/storage/workspaces)",
+    "revision": "a9f56e2bcf307fd5c68387f02ec37dee155f261d + dirty explicit DELETE release-channel fixture update",
+    "digest": "a1f692470bca3b4d75aa00b405058407cf941c34562acc0c63f1e90480d1a6cc",
+    "observed": "Both replacement-path tests passed; the external replacement contents survived and removal stayed on the pinned original directory.",
+    "resolution": "Reran both replacement-path protections on the candidate containing the explicit DELETE release channel.",
+    "evidence": ["/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-workspaces-v3-green.log"],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-workspaces-v3-green.log": "16d5391f428db747a735baa76787cb752fdfa3b697b4877dbd03484b6a5fef30"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "archive",
+    "attempt": 4,
+    "command": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^TestArchiveCleanupRemovesCheckoutDirtiedByCleanupScript$' ./internal/task/service)",
+    "revision": "a9f56e2bcf307fd5c68387f02ec37dee155f261d + dirty explicit DELETE release-channel fixture update",
+    "digest": "a1f692470bca3b4d75aa00b405058407cf941c34562acc0c63f1e90480d1a6cc",
+    "observed": "The archive cleanup job succeeded once, the script-dirtied checkout was absent, and the worktree was no longer active.",
+    "resolution": "Reran the archive cleanup integration test on the candidate containing the explicit DELETE release channel.",
+    "evidence": ["/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-archive-v3-green.log"],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-archive-v3-green.log": "663a5cfc178a30048bb5edcf51c342fe28065f8dac947c3c65c59ad43bae3022"
     },
     "verdict": "pass"
   }

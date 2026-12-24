@@ -47,7 +47,9 @@ scan on ext4 alone would miss the defect. Writes after enumeration can still
 cause a legitimate retryable failure. The helper also serves dependency
 cleanup, so check that replacement paths remain untouched. A delivery-only
 CI follow-up stabilizes the existing standalone recovery deadline test after
-the required backend suite exposed a race in its fixture setup.
+the required backend suite exposed a race in its fixture setup. Renewed review
+found a late-start timing gap; the fixture now holds DELETE on an explicit
+release channel across the deadline and releases it after checking the guard.
 
 ## Work orders
 
@@ -58,5 +60,5 @@ the required backend suite exposed a race in its fixture setup.
 The Unix dependency reader rewinds its duplicated directory descriptor before
 enumerating, so entries created after an earlier scan are visible. The rescan
 regression, both path-replacement protections, the archive cleanup job, and
-the standalone recovery deadline fixture passed. Results and private log
-hashes are recorded in [Task 01](task-01-rewind.md).
+both standalone recovery deadline tests passed. Results and private log hashes
+are recorded in [Task 01](task-01-rewind.md).
