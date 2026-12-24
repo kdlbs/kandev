@@ -297,7 +297,7 @@ describe("run-e2e.sh", () => {
       "build-dev",
       false,
       [],
-      ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture"],
+      ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture", "build-e2e-sso-fixture"],
     ],
     [
       "host",
@@ -305,7 +305,7 @@ describe("run-e2e.sh", () => {
       "build-dev",
       false,
       [],
-      ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture"],
+      ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture", "build-e2e-sso-fixture"],
     ],
     [
       "host",
@@ -313,7 +313,7 @@ describe("run-e2e.sh", () => {
       "build",
       true,
       [],
-      ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture"],
+      ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture", "build-e2e-sso-fixture"],
     ],
     [
       "host",
@@ -321,7 +321,7 @@ describe("run-e2e.sh", () => {
       "build",
       true,
       [],
-      ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture"],
+      ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture", "build-e2e-sso-fixture"],
     ],
     [
       "host",
@@ -329,7 +329,7 @@ describe("run-e2e.sh", () => {
       "build",
       true,
       [],
-      ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture"],
+      ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture", "build-e2e-sso-fixture"],
     ],
     [
       "docker",
@@ -337,7 +337,7 @@ describe("run-e2e.sh", () => {
       "build",
       false,
       [],
-      ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture"],
+      ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture", "build-e2e-sso-fixture"],
     ],
     ["host", "chromium", "build-dev", false, ["tests/task/task-create-composition.spec.ts"], []],
     [
@@ -383,9 +383,25 @@ describe("run-e2e.sh", () => {
       "build-dev",
       false,
       ["tests/chat/*.spec.ts"],
-      ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture"],
+      ["build-e2e-delivery-fixture", "build-e2e-send-now-fixture", "build-e2e-sso-fixture"],
     ],
     ["docker", "chromium", "build", false, ["tests/task/task-create-composition.spec.ts"], []],
+    [
+      "host",
+      "auth",
+      "build-dev",
+      false,
+      ["tests/auth/team-sso.spec.ts"],
+      ["build-e2e-sso-fixture"],
+    ],
+    [
+      "host",
+      "mobile-chrome",
+      "build-dev",
+      false,
+      ["tests/auth/mobile-team-sso.spec.ts"],
+      ["build-e2e-sso-fixture"],
+    ],
   ])(
     "builds the required backend targets for %s / %s (%s)",
     (

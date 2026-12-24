@@ -32,6 +32,8 @@ export type ExecutorProfilePayload = {
 };
 
 export type PrepareProgressPayload = {
+  sequence?: number;
+  transfer?: { percent: number; bytes?: number };
   task_id: string;
   session_id: string;
   execution_id: string;

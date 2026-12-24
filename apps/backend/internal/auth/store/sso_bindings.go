@@ -61,6 +61,63 @@ func listSSOProviderBindings(ctx context.Context, db sqlx.ExtContext, enabledOnl
 	return bindings, nil
 }
 
+// InsertSSODraftInTransaction creates the initial disabled and unapproved
+// binding revision. Provider credentials and policy targets are validated by
+// the auth service before this write.
+func InsertSSODraftInTransaction(
+	ctx context.Context, tx *sqlx.Tx, binding *SSOProviderBinding,
+	configSHA256, approvedDigest, slotRevision string, now time.Time,
+) error {
+	if binding == nil {
+		return ErrSSOProviderBindingChanged
+	}
+	required := []string{
+		configSHA256, approvedDigest, slotRevision, binding.ID, binding.PluginID, binding.ProviderID,
+		binding.Issuer, binding.AuthorizationEndpoint, binding.CanonicalOrigin, binding.ClientID,
+		binding.GroupClaim, binding.ClientSecretRef, binding.PackageDigest,
+	}
+	for _, value := range required {
+		if value == "" {
+			return ErrSSOProviderBindingChanged
+		}
+	}
+	domains := nonNilSSOStrings(binding.AdmissionDomains)
+	groups := nonNilSSOStrings(binding.AdmissionGroups)
+	rules := nonNilSSORoleRules(binding.RoleRules)
+	domainJSON, groupJSON, ruleJSON, err := marshalSSOPolicy(domains, groups, rules)
+	if err != nil {
+		return err
+	}
+	binding.Revision = 1
+	binding.Enabled = false
+	binding.Suspended = false
+	binding.CoverageSHA256 = ""
+	binding.ConfigSHA256 = configSHA256
+	binding.ApprovedDigest = approvedDigest
+	binding.SlotRevision = slotRevision
+	binding.AdmissionDomains = domains
+	binding.AdmissionGroups = groups
+	binding.RoleRules = rules
+	if _, err := tx.ExecContext(ctx, tx.Rebind(`INSERT INTO auth_sso_bindings
+		(id, plugin_id, provider_id, issuer, authorization_endpoint, canonical_origin, client_id,
+		 group_claim, default_role, admission_domains_json, admission_groups_json, role_rules_json,
+		 trust_unverified_email, sync_role, client_secret_ref, org_id, scope_kind, package_digest,
+		 revision, enabled, suspended, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+		binding.ID, binding.PluginID, binding.ProviderID, binding.Issuer, binding.AuthorizationEndpoint,
+		binding.CanonicalOrigin, binding.ClientID, binding.GroupClaim, binding.DefaultRole,
+		string(domainJSON), string(groupJSON), string(ruleJSON), binding.TrustUnverifiedEmail,
+		binding.SyncRole, binding.ClientSecretRef, binding.OrgID, binding.ScopeKind, binding.PackageDigest,
+		binding.Revision, false, false, now.UTC(), now.UTC()); err != nil {
+		return err
+	}
+	_, err = tx.ExecContext(ctx, tx.Rebind(`INSERT INTO auth_sso_binding_revisions
+		(binding_id, revision, config_sha256, approved_digest, slot_revision, coverage_sha256, created_at)
+		VALUES (?, ?, ?, ?, ?, '', ?)`), binding.ID, binding.Revision, configSHA256, approvedDigest,
+		slotRevision, now.UTC())
+	return err
+}
+
 // UpdateSSOProviderBindingPolicyInTransaction changes only admission policy
 // and enabled state, retaining the native provider pins and secret reference.
 func UpdateSSOProviderBindingPolicyInTransaction(
@@ -85,13 +142,28 @@ func UpdateSSOProviderBindingPolicyInTransaction(
 		slices.Equal(groups, current.AdmissionGroups) && slices.Equal(rules, current.RoleRules) {
 		return current, nil
 	}
+	oldCoverage := SSOCoverageSHA256(current.AdmissionGroups, current.RoleRules)
+	newCoverage := SSOCoverageSHA256(groups, rules)
+	coverageChanged := oldCoverage != newCoverage
+	nextCoverage := current.CoverageSHA256
+	if coverageChanged || nextCoverage != oldCoverage {
+		nextCoverage = ""
+	}
+	nextSuspended := current.Suspended
+	if coverageChanged && (current.Enabled || current.CoverageSHA256 != "") {
+		nextSuspended = true
+	}
+	if enabled && nextCoverage != newCoverage {
+		nextSuspended = true
+	}
 	domainJSON, groupJSON, ruleJSON, err := marshalSSOPolicy(domains, groups, rules)
 	if err != nil {
 		return SSOProviderBinding{}, err
 	}
 	nextRevision := current.Revision + 1
 	now := time.Now().UTC()
-	if err := persistSSOPolicyRevision(ctx, tx, id, nextRevision, string(domainJSON), string(groupJSON), string(ruleJSON), enabled, current, now); err != nil {
+	if err := persistSSOPolicyRevision(ctx, tx, id, nextRevision, string(domainJSON), string(groupJSON),
+		string(ruleJSON), enabled, nextCoverage, nextSuspended, current, now); err != nil {
 		return SSOProviderBinding{}, err
 	}
 	return GetSSOProviderBindingInTransaction(ctx, tx, id)
@@ -112,16 +184,20 @@ func marshalSSOPolicy(domains, groups []string, rules []SSORoleRule) ([]byte, []
 
 func persistSSOPolicyRevision(
 	ctx context.Context, tx *sqlx.Tx, id string, revision int64,
-	domainJSON, groupJSON, ruleJSON string, enabled bool, current SSOProviderBinding, now time.Time,
+	domainJSON, groupJSON, ruleJSON string, enabled bool, coverageSHA256 string, suspended bool,
+	current SSOProviderBinding, now time.Time,
 ) error {
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE auth_sso_bindings SET admission_domains_json = ?,
-		admission_groups_json = ?, role_rules_json = ?, enabled = ?, revision = ?, updated_at = ? WHERE id = ?`),
-		domainJSON, groupJSON, ruleJSON, enabled, revision, now, id); err != nil {
+		admission_groups_json = ?, role_rules_json = ?, enabled = ?, suspended = ?, revision = ?, updated_at = ?
+		WHERE id = ?`),
+		domainJSON, groupJSON, ruleJSON, enabled, suspended, revision, now, id); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`INSERT INTO auth_sso_binding_revisions
-		(binding_id, revision, config_sha256, approved_digest, slot_revision, created_at) VALUES (?, ?, ?, ?, ?, ?)`),
-		id, revision, current.ConfigSHA256, current.ApprovedDigest, current.SlotRevision, now); err != nil {
+		(binding_id, revision, config_sha256, approved_digest, slot_revision, coverage_sha256, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`),
+		id, revision, current.ConfigSHA256, current.ApprovedDigest, current.SlotRevision,
+		coverageSHA256, now); err != nil {
 		return err
 	}
 	return nil
@@ -132,7 +208,7 @@ func getSSOProviderBinding(ctx context.Context, db sqlx.ExtContext, where string
 		b.client_id, b.group_claim, b.default_role, b.admission_domains_json, b.admission_groups_json, b.role_rules_json,
 		b.trust_unverified_email, b.sync_role, b.client_secret_ref, b.org_id, b.scope_kind,
 		b.package_digest, b.revision, b.enabled, b.suspended, b.pending_write_id, b.pending_write_revision,
-		r.config_sha256, r.approved_digest, r.slot_revision
+		r.config_sha256, r.approved_digest, r.slot_revision, r.coverage_sha256
 		FROM auth_sso_bindings b
 		LEFT JOIN auth_sso_binding_revisions r ON r.binding_id = b.id AND r.revision = b.revision
 		WHERE ` + where
@@ -231,15 +307,20 @@ func ssoBindingPolicyMatches(current ssoBindingRow, expected SSOProviderBinding)
 }
 
 func validateSSOBindingRevision(ctx context.Context, tx *sqlx.Tx, expected SSOProviderBinding) error {
-	var configDigest, approvedDigest string
-	if err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT config_sha256, approved_digest FROM auth_sso_binding_revisions
-		WHERE binding_id = ? AND revision = ?`), expected.ID, expected.Revision).Scan(&configDigest, &approvedDigest); err != nil {
+	var configDigest, approvedDigest, coverage string
+	if err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT config_sha256, approved_digest, coverage_sha256
+		FROM auth_sso_binding_revisions
+		WHERE binding_id = ? AND revision = ?`), expected.ID, expected.Revision).Scan(
+		&configDigest, &approvedDigest, &coverage); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrSSOProviderBindingChanged
 		}
 		return err
 	}
 	if configDigest != expected.ConfigSHA256 || approvedDigest != expected.ApprovedDigest {
+		return ErrSSOProviderBindingChanged
+	}
+	if coverage == "" || coverage != SSOCoverageSHA256(expected.AdmissionGroups, expected.RoleRules) {
 		return ErrSSOProviderBindingChanged
 	}
 	return nil

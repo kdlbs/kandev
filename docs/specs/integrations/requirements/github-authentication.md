@@ -46,6 +46,10 @@ Host families and host-specific authentication policy are defined by the
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.22:** The bus policy shall affect only Kandev-managed GitHub CLI command environments on Linux. It shall preserve each caller's credential-selection environment, leave the parent environment unchanged, and preserve behavior on other operating systems.
 - **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.23:** Native GitHub pull request creation shall resolve `gh` using the task PATH and, on Windows, the task PATHEXT so the managed shim can use the repository-scoped lease. If the task PATH is missing or has no usable `gh`, the command shall fail without searching the agentctl process PATH.
 
+- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.24:** On launch and resume of a managed task with no attached repositories, ordinary `gh` commands shall use the workspace's named CLI or PAT account with its provider-granted permissions, including writes. Changing the host's active login shall not change this identity. Kandev shall not switch the host login or change the agent's own authentication.
+- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.25:** Without a usable managed identity, `gh` shall give a safe actionable error instead of using ambient credentials. App access requires an attached repository. A revoked grant or wrong host shall not select another identity. Unrelated scratch work shall remain possible.
+- **AC-INTEGRATIONS-GITHUB-AUTHENTICATION-001.26:** Explicit executor-profile credentials and executor inheritance shall retain precedence. Attaching a repository shall not extend scratch access into repository-bound execution. Existing repository routing and other providers shall not gain new grants.
+
 ### REQ-INTEGRATIONS-GITHUB-AUTHENTICATION-002: Executor HTTPS access through host GitHub CLI
 
 **Intent:** Local and Worktree tasks can use an available host GitHub CLI credential for HTTPS Git operations.

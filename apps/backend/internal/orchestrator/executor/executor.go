@@ -609,6 +609,7 @@ type LaunchAgentRequest struct {
 	SessionSettingsPolicy ResumeSettingsPolicy
 	WorkspaceID           string // Kandev workspace ID — used to build scratch dir for repo-less tasks
 	SessionID             string
+	scratchCLIExecutorID  string
 	TaskEnvironmentID     string // Env owning this session (shared across sessions in the same task)
 	// CausingRunID is the trusted Office run that initiated this task-owned
 	// launch. It is lifecycle metadata, not runtime ownership identity.
@@ -901,7 +902,11 @@ type LaunchOptions struct {
 	// OnInitialPromptAccepted transfers startup ownership after lifecycle reports
 	// that the initial prompt was accepted by the provider. OnInitialPromptFailed
 	// closes that ownership when delivery fails before acceptance.
-	OnInitialPromptAccepted     func(executionID string)
+	OnInitialPromptAccepted func(executionID string)
+	// OnInitialPromptCompleted confirms a saved initial prompt after its first
+	// attributable provider output or effect. A successful terminal completion
+	// is the fallback when the prompt produced no output or effects.
+	OnInitialPromptCompleted    func(executionID string)
 	OnInitialPromptFailed       func()
 	BeforeInitialPromptDispatch func(context.Context, string, string, []v1.MessageAttachment) error
 	Prompt                      string

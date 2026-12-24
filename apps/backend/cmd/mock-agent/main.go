@@ -615,6 +615,11 @@ func (a *mockAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.Prom
 		}
 		return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
 	}
+	if resp, err, handled := a.handleDynamicFallbackDelivery(
+		promptCtx, req.SessionId, prompt, a.sessionModel(req.SessionId),
+	); handled {
+		return resp, err
+	}
 	// Dynamic unclassified fallback scenarios must return a terminal ACP
 	// RequestError directly from Prompt, just like real provider failures.
 	if resp, err, handled := a.handleDynamicUnclassifiedFallback(promptCtx, req.SessionId, prompt); handled {
@@ -988,6 +993,7 @@ func mockAvailableCommands() []acp.AvailableCommand {
 		{Name: "async-followup", Description: "Agent-started follow-up with a status-less tool update"},
 		{Name: toolKeyError, Description: "Simulate an error"},
 		{Name: "overloaded", Description: "Simulate a transient 529 Overloaded error (fails once, then recovers)"},
+		{Name: "e2e:dynamic-fallback-delivery", Description: "E2E: fail mock-fast and succeed mock-smart for fallback delivery"},
 		{Name: "transport-lost", Description: "Simulate an ACP transport disconnect (fails once, then recovers)"},
 		{Name: "prompt-error", Description: "Simulate a generic prompt error on a usable connection (fails once, then recovers)"},
 		{Name: "thinking", Description: "Emit thinking/reasoning blocks"},

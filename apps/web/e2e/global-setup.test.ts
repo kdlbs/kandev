@@ -520,6 +520,7 @@ describe("globalSetup", () => {
       "e2e-delivery-fixture",
       "build-e2e-delivery-fixture",
     ],
+    ["tests/auth/team-sso.spec.ts", "e2e-sso-fixture", "build-e2e-sso-fixture"],
   ])("requires %s fixture for its audited dependent spec", (specPath, artifactName, target) => {
     vi.stubEnv("KANDEV_E2E_SKIP_FRESHNESS", "1");
     process.argv = [
@@ -583,6 +584,9 @@ describe("globalSetup", () => {
     );
     expect(existsSync).toHaveBeenCalledWith(
       path.join(backendDirForTest(), "bin", "e2e-send-now-fixture"),
+    );
+    expect(existsSync).toHaveBeenCalledWith(
+      path.join(backendDirForTest(), "bin", "e2e-sso-fixture"),
     );
   });
 });

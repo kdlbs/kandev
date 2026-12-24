@@ -845,6 +845,7 @@
       ],
       "settingsRoutes": [
         "/settings/system/users",
+        "/settings/sso",
         "/settings/account/security"
       ]
     },

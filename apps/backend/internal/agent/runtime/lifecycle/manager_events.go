@@ -2367,6 +2367,7 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 		m.noteForegroundTurnStarted(execution)
 	}
 	event = m.resolveSettledToolUpdate(execution, event)
+	m.acceptInitialPromptWorkIfObserved(execution, event, attemptID)
 	if event.PromptGeneration == 0 && event.Type != toolStatusComplete && event.Type != toolStatusError && !event.SettledToolUpdate {
 		execution.observeGenerationZeroDeliverySequence(event)
 	}
@@ -2389,6 +2390,65 @@ func (m *Manager) handleAgentEventAtContextResetBoundaryInternal(
 		return
 	}
 	m.eventPublisher.publishAgentStreamEventWithAttempt(execution, event, attemptID)
+}
+
+func (m *Manager) acceptInitialPromptWorkIfObserved(
+	execution *AgentExecution,
+	event agentctl.AgentEvent,
+	attemptID string,
+) {
+	if !isInitialPromptWorkEvidence(event) {
+		return
+	}
+	promptGeneration := event.PromptGeneration
+	if promptGeneration == 0 {
+		promptGeneration = execution.promptGenerationSnapshot()
+	}
+	if promptGeneration == 0 {
+		return
+	}
+	execution.acceptInitialPromptWork(
+		promptGeneration, event.SessionSettingsSourceGeneration, attemptID,
+	)
+}
+
+func isInitialPromptWorkEvidence(event agentctl.AgentEvent) bool {
+	if event.Recovered || event.SettledToolUpdate || streams.IsOpencodeScheduledTurnData(event.Data) {
+		return false
+	}
+	switch event.Type {
+	case streams.EventTypeMessageChunk:
+		return initialPromptMessageHasContent(event)
+	case streams.EventTypeReasoning:
+		return initialPromptReasoningHasContent(event)
+	case streams.EventTypeToolCall:
+		return initialPromptToolCallHasEffect(event)
+	case streams.EventTypeToolUpdate:
+		return initialPromptToolUpdateHasEffect(event)
+	case streams.EventTypePlan, streams.EventTypeAgentPlan:
+		return event.Text != "" || len(event.Data) > 0
+	case streams.EventTypePermissionRequest:
+		return event.PendingID != "" || event.RequestID != "" || event.PermissionTitle != ""
+	default:
+		return false
+	}
+}
+
+func initialPromptMessageHasContent(event agentctl.AgentEvent) bool {
+	return event.Role != "user" && !event.ProviderDiagnosticCandidate &&
+		(event.Text != "" || event.ReplaceMessageContent)
+}
+
+func initialPromptReasoningHasContent(event agentctl.AgentEvent) bool {
+	return !event.ProviderDiagnosticCandidate && (event.ReasoningText != "" || event.ReplaceMessageContent)
+}
+
+func initialPromptToolCallHasEffect(event agentctl.AgentEvent) bool {
+	return event.ToolCallID != "" || event.ToolName != "" || event.ToolTitle != "" || len(event.ToolCallContents) > 0
+}
+
+func initialPromptToolUpdateHasEffect(event agentctl.AgentEvent) bool {
+	return !event.ToolStatusMissing && event.ToolCallID != "" && event.ToolStatus != ""
 }
 
 func (m *Manager) handleCopilotInterruptionNoticeEvent(

@@ -110,5 +110,21 @@
   "selectedWorkspaceCount_other": "{{count}}개 선택",
   "unavailableWorkspaceCount_one": "사용할 수 없는 워크스페이스: {{count}}",
   "unavailableWorkspaceCount_other": "사용할 수 없는 워크스페이스: {{count}}",
-  "workspaceUnavailable": "워크스페이스 사용 불가"
+  "workspaceUnavailable": "워크스페이스 사용 불가",
+  "ssoTitle": "싱글 사인온",
+  "ssoEligible": "이 계정을 팀 ID 공급자에 연결합니다.",
+  "ssoConnected": "연결됨",
+  "ssoConnectedHelp": "관리 액세스를 갱신하려면 SSO로 다시 로그인하세요. 비밀번호 로그인은 관리 액세스를 연장하지 않습니다.",
+  "ssoRefreshAccess": "SSO로 로그인",
+  "ssoConnect": "연결",
+  "ssoConfirmPassword": "로컬 비밀번호 확인",
+  "ssoContinue": "공급자로 계속",
+  "ssoConnectHelp": "연결에 성공하면 이 계정과 세션이 유지됩니다. 관리 액세스를 받으려면 새 SSO 로그인이 필요합니다.",
+  "ssoCancelHandoff": "대기 중인 연결 취소",
+  "ssoCancelHandoffFailed": "대기 중인 연결을 취소하지 못했습니다. 다시 시도하세요.",
+  "ssoOutcomeConnected": "연결되었습니다. 관리 액세스를 갱신하려면 SSO로 다시 로그인하세요.",
+  "ssoOutcomeCancelled": "연결이 취소되었습니다. 계정이 변경되지 않았습니다.",
+  "ssoOutcomeDenied": "연결이 승인되지 않았습니다. 비밀번호와 공급자 계정을 확인하세요.",
+  "ssoOutcomeUnavailable": "공급자를 사용할 수 없습니다. 현재 로그인은 변경되지 않습니다. 다시 시도하거나 로컬 비밀번호를 사용하세요.",
+  "ssoOutcomeInvalid": "연결 시도가 만료되었거나 이미 사용되었습니다. 다시 시작하세요."
 }

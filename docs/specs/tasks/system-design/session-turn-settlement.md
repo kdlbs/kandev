@@ -228,6 +228,36 @@ readiness gates for disconnected or indeterminate delivery. A historical
 update is neither a readiness acknowledgement nor permission to retry a
 submission. Verify admission with dispatch and recovery call counts.
 
+### Interrupting Copilot agent-started turns (002.12, 002.13)
+
+`cancelAgentWhileUnlocked` serves both Stop and silent queue replacement.
+For Copilot ACP, distinguish a running agent-started turn from an idle
+execution or a numbered prompt before issuing cancellation. Use the captured
+execution, attempt and activity ownership, `captureCancelPromptSnapshot`
+and `promptBarrierOpen`. A closed waiter can survive an earlier prompt.
+Neither generation zero nor a missing waiter alone proves activity.
+
+`Adapter.Cancel` sends a notification. `waitForPromptRPCAfterCancel` has
+nothing to join without a prompt RPC. A successful write, local tool cleanup
+or an already closed prompt barrier does not prove the agent stopped. For
+this case use bounded, execution-owned agent process retirement under the
+existing cancellation operation. Prefer `StopAgentProcess` to workspace
+teardown. Confirm exit, retire the old stream owner and route the next
+prompt through native session resume, not the stopped client's ready path.
+Serialize retirement against new dispatch, recheck ownership before stopping
+and never acquire a teardown writer while holding its client read lease.
+Keep the event path free to drain. A caller disconnect only ends its wait.
+
+Propagate unconfirmed exit, including permission errors, as a cancellation
+failure, not local success via `ErrCancelEscalated`. Do not claim the queue
+selection on failure. On success retain the existing [Send Now
+handoff](../../ui/system-design/message-queue-send-now.md), including
+restoration before acceptance and no resend on uncertain delivery.
+Old callbacks cannot wake or settle a successor. Do not filter fresh calls
+by tool name, delay or missing generation: genuine agent-started turns on a
+live binding remain valid. Numbered prompts and other providers retain their
+existing cancellation paths.
+
 ### MCP startup reports
 
 Codex ACP can report MCP startup failures after the session RPC succeeds. The
@@ -249,6 +279,7 @@ completion drive queued prompt delivery. [Resume prompt queue design](resume-pro
 
 ## Implementation plans
 
+- [Copilot agent-started turn cancellation](../../../plans/copilot-async-cancel/plan.md).
 - [Completion callback lease repair](../../../plans/completion-callback-lease/plan.md).
 - [Stuck turn and queue delivery repair](../../../plans/stuck-turn-queue-delivery/plan.md).
 - [Send Now claim loss repair](../../../plans/send-now-claim-loss/plan.md).
