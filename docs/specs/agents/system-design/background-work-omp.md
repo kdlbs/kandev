@@ -88,6 +88,10 @@ it for a failure. On a subagent card, the error text becomes `ResultText`. A
 successful inline result stays in the event's `ToolCallContents`, which that card
 does not show.
 
+OMP sends no more results for a call after its prompt ends. A task card that is
+still open then is closed as cancelled. This happens when a job on a reused call ID
+finished first and the prompt was cancelled, because OMP then sends no failure.
+
 On a reused call ID, a job report can belong to the earlier launch. Job names do
 not help, because they repeat and change. The new card therefore takes only the
 call's own result, or `completed` results of inline children, and only from the
@@ -138,8 +142,17 @@ same lock, it does nothing if a prompt is open or a newer period has started.
 
 Applying a task's MCP packages restarts the provider process, and OMP jobs can run
 inside it without a child process. The adapter therefore reports unresolved
-background work while a job is running or unknown, which defers the restart under
-[task MCP application](../requirements/task-mcp-application.md).
+background work while such work may run, which defers the restart under
+[task MCP application](../requirements/task-mcp-application.md). Each call keeps
+this state apart from its workload, because work can run without one:
+
+- `async.state` covers all jobs of a launch, including later runs of a settled
+  task. The last report decides. The call's return can carry an older state, so
+  its `running` does not count after a final state.
+- On a reused call ID, reports count as well. If work of an earlier launch was
+  running, or its task can wake again, a final state does not show whose work
+  ended. Work reported as running then counts until the session handle changes or
+  the process ends.
 
 Start and finish times are taken when the adapter receives an update, before it
 waits in the queue.
@@ -187,6 +200,9 @@ Eval exit codes belong to cells, and a task has no single code.
   arrives while it runs. The row then keeps its last state until the process ends.
 - An agent that exits with code 0 while idle sends no exit event. Its running
   jobs become unknown after the grace period.
+- A repeated call ID can defer changes to the task's MCP packages after all jobs
+  have ended, as described under [Lifecycle](#lifecycle). Restarting the session
+  applies them.
 - A job that stays unknown defers changes to the task's MCP packages until OMP
   reports its final state, the session handle changes, or the process ends. The
   user can restart the session, which resumes with the saved selection.

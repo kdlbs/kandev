@@ -882,6 +882,9 @@ func (a *Adapter) prepareSessionCancel(sessionID string) {
 // terminated even though the SDK keeps streaming its real tool_call_update
 // when the subagent finishes seconds later. Leaving the entry in
 // activeToolCalls lets that authoritative terminal update land naturally.
+//
+// OMP is the exception at the end of a prompt: it sends no more results for the
+// calls of that prompt, and its jobs are tracked apart from their cards.
 func (a *Adapter) cancelActiveToolCalls(sessionID string) {
 	a.cancelActiveToolCallsPreservingHandoff(sessionID, false)
 }
@@ -897,6 +900,7 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 	sessionID string,
 	preserveHandoff bool,
 ) {
+	preserveSubagents := !preserveHandoff || !a.tracksOMPJobs()
 	a.mu.Lock()
 	if !preserveHandoff {
 		a.clearPromptHandoffToolTrackingLocked()
@@ -921,7 +925,7 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 			// A completed detached shell keeps its exact binding so the qualified
 			// bridge's later tool-scoped exit can settle the workload.
 			preserved[tcID] = payload
-		case payload != nil && payload.Kind() == streams.ToolKindSubagentTask:
+		case preserveSubagents && payload != nil && payload.Kind() == streams.ToolKindSubagentTask:
 			preserved[tcID] = payload
 		case a.toolCallHasActiveOpenCodeChildLocked(tcID):
 			preserved[tcID] = payload

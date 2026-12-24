@@ -64,6 +64,7 @@ Background Work path. Every ending leaves each job settled, unknown, or ended.
     "apps/backend/internal/agentctl/server/adapter/transport/acp/omp_jobs_prompt_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_capacity_continuation.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt_cancel.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_copilot_native.go",
@@ -244,6 +245,11 @@ timer now change in one locked step. The tests failed on the earlier code.
 A sixth review found that a change to the task's MCP packages could restart OMP
 while a job was running or unknown, and that a job's times included the wait in
 the update queue. Both have a test that failed on the earlier code.
+
+A seventh review found that this protection missed work without a row, and that a
+cancelled task on a reused call ID could block the change for good. The tracker now
+keeps the state of the work apart from the rows, and the end of a prompt closes
+leftover task cards. The tests failed on the earlier code.
 
 ```json
 [

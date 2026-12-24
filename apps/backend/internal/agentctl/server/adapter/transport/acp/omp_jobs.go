@@ -76,6 +76,40 @@ type ompCall struct {
 	closedCard   *streams.NormalizedPayload
 	earlyOutcome *ompJobOutcome
 	job          *streams.WorkloadRunObservation
+	work         ompWork
+}
+
+// ompWork records whether work of a call ID may still run in the OMP process.
+// It is separate from the job, which does not show the later runs of a settled
+// task or work on a reused call ID.
+type ompWork struct {
+	running bool
+	// settled is set once the current launch reported a final state.
+	settled bool
+	// canWake is set for task jobs, whose agents can run again after they settle.
+	canWake bool
+	// unclear is set when reports can come from more than one launch, so that a
+	// final state no longer shows that all work has stopped.
+	unclear bool
+}
+
+// relaunch records that the call ID launched again.
+func (w *ompWork) relaunch() {
+	w.unclear = w.unclear || w.running || w.canWake
+	w.settled = false
+}
+
+// note applies a job report. The state covers all jobs of a launch, including
+// later runs. The call's return can carry an older state than the last report.
+func (w *ompWork) note(report ompJobReport, returned bool) {
+	w.canWake = w.canWake || report.kind == ompJobTask
+	switch {
+	case report.state.IsTerminal():
+		w.settled = true
+		w.running = w.running && w.unclear
+	case w.unclear || !w.settled || !returned:
+		w.running = true
+	}
 }
 
 // routeOMPJobUpdate updates background work from an OMP tool notification. It
@@ -84,7 +118,7 @@ type ompCall struct {
 func (a *Adapter) routeOMPJobUpdate(
 	sessionID string, notification acp.SessionNotification, promptGeneration uint64, receivedAt time.Time,
 ) bool {
-	if a.agentID != ompAgentID || !a.backgroundWorkEnabled {
+	if !a.tracksOMPJobs() {
 		return false
 	}
 	launch, update := notification.Update.ToolCall, notification.Update.ToolCallUpdate
@@ -129,6 +163,7 @@ func (a *Adapter) recordOMPLaunch(
 	if call := a.ompCalls[callID]; call != nil {
 		call.tool, call.reused, call.background = tool, true, true
 		call.inlineSent, call.returned, call.closedCard = false, false, nil
+		call.work.relaunch()
 		return true
 	}
 	if callID == "" || !ompMayStartJob(tool) {
@@ -181,7 +216,12 @@ func (a *Adapter) observeOMPUpdate(
 		return nil, false
 	}
 	jobOnly := a.routeOMPCardLocked(callID, call, update, report, reported)
-	if !reported || call.reused {
+	if !reported {
+		return nil, jobOnly
+	}
+	returned, _ := ompCallResult(update.Status, report, reported)
+	call.work.note(report, returned)
+	if call.reused {
 		return nil, jobOnly
 	}
 	observation := call.observe(callID, sessionID, report, receivedAt)
@@ -376,15 +416,21 @@ func (c *ompCall) event(sessionID string, job *streams.WorkloadRunObservation) *
 	}
 }
 
-// hasUnsettledOMPJobLocked reports whether a job may still run inside the OMP
-// process. An unknown job counts, because nothing shows that it stopped.
-func (a *Adapter) hasUnsettledOMPJobLocked() bool {
+// hasUnsettledOMPWorkLocked reports whether background work may still run inside
+// the OMP process. Work that OMP stopped reporting on counts, because nothing
+// shows that it ended.
+func (a *Adapter) hasUnsettledOMPWorkLocked() bool {
 	for _, call := range a.ompCalls {
-		if call.job != nil && !call.job.State.IsTerminal() {
+		if call.work.running {
 			return true
 		}
 	}
 	return false
+}
+
+// tracksOMPJobs reports whether the tracker is active for this agent.
+func (a *Adapter) tracksOMPJobs() bool {
+	return a.agentID == ompAgentID && a.backgroundWorkEnabled
 }
 
 // armOMPGraceIfIdle starts a new grace period if jobs are running and no prompt

@@ -182,6 +182,69 @@ func TestOMPUnsettledJobDefersProviderReplacement(t *testing.T) {
 	})
 }
 
+// Work can run without a row of its own: a woken child of a settled task, or a
+// job on a reused call ID.
+//
+// @covers AC-AGENTS-MCP-APPLY-001.6
+func TestOMPWorkWithoutARowDefersProviderReplacement(t *testing.T) {
+	bash, task := ompBashLaunch(ompTestCall), ompTaskLaunch(ompTestCall, "scout")
+	completed := acp.ToolCallStatusCompleted
+	foreground := acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: ompTestCall, Status: &completed}}
+	returned := ompJobFrame(ompTestCall, completed, "task", "Scout", "running", "Spawned", nil)
+	done := ompJobFrame(ompTestCall, completed, "task", "Scout", "completed", "Done", nil)
+	wake := ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Scout-2", "running", "Running", nil)
+	wakeDone := ompJobFrame(ompTestCall, completed, "task", "Scout-2", "completed", "Done", nil)
+	for name, test := range map[string]struct {
+		updates []acp.SessionUpdate
+		held    bool
+	}{
+		"woken child":                            {[]acp.SessionUpdate{task, returned, done, wake}, true},
+		"woken child finished":                   {[]acp.SessionUpdate{task, returned, done, wake, wakeDone}, false},
+		"call returns after its job ended":       {[]acp.SessionUpdate{task, done, returned}, false},
+		"ID of a foreground call":                {[]acp.SessionUpdate{bash, foreground, task, returned}, true},
+		"ID of a foreground call, job finished":  {[]acp.SessionUpdate{bash, foreground, task, returned, done}, false},
+		"ID of a settled task":                   {[]acp.SessionUpdate{task, returned, done, task}, false},
+		"ID of a settled task, one job finished": {[]acp.SessionUpdate{task, returned, done, task, returned, done}, true},
+		"ID of a running job, one job finished":  {[]acp.SessionUpdate{bash, ompBashRunning(ompTestCall, "bg_1"), task, returned, done}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, agent := newOMPPromptAdapter(t)
+			feedOMPSession(a, a.GetSessionID(), 1, test.updates...)
+			agent.steps <- endOMPPrompt(acp.StopReasonCancelled)
+			require.NoError(t, a.Prompt(t.Context(), "go", nil, 1))
+			if !test.held {
+				require.NoError(t, a.ProviderMCPReplacementReady(t.Context()))
+				return
+			}
+			require.Error(t, a.ProviderMCPReplacementReady(t.Context()))
+			_, err := a.ResetSession(t.Context(), nil)
+			require.NoError(t, err)
+			require.NoError(t, a.ProviderMCPReplacementReady(t.Context()), "a new session has no jobs")
+		})
+	}
+}
+
+// OMP takes a call off its open list when its job finishes, so a cancelled
+// prompt sends no failure for it.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.2
+// @covers AC-AGENTS-MCP-APPLY-001.6
+func TestOMPCardWithoutAReturnClosesWithItsPrompt(t *testing.T) {
+	a, agent := newOMPPromptAdapter(t)
+	completed := acp.ToolCallStatusCompleted
+	feedOMPSession(a, a.GetSessionID(), 1, ompBashLaunch(ompTestCall),
+		acp.SessionUpdate{ToolCallUpdate: &acp.SessionToolCallUpdate{ToolCallId: ompTestCall, Status: &completed}},
+		ompTaskLaunch(ompTestCall, "detached", "blocking"),
+		ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Detached", "running", "Running inline", nil),
+		ompJobFrame(ompTestCall, completed, "task", "Detached", "completed", "Done", nil))
+	agent.steps <- endOMPPrompt(acp.StopReasonCancelled)
+	require.NoError(t, a.Prompt(t.Context(), "go", nil, 1))
+	card := collectOMP(a).card
+	require.Len(t, card, 1)
+	require.Equal(t, toolStatusCancelled, card[0].ToolStatus)
+	require.NoError(t, a.ProviderMCPReplacementReady(t.Context()))
+}
+
 // @covers AC-AGENTS-BACKGROUND-WORK-012.4
 func TestOMPJobTimesAreWhenItsUpdatesWereReceived(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
