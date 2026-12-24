@@ -112,12 +112,37 @@ func TestModelSwitchDeliveryResume(t *testing.T) {
 func TestRetainedRuntimeReuseUsesCurrentAttachmentsOnly(t *testing.T) {
 	current := MessageAttachment{AttachmentID: "current-file", Type: "resource", Name: "current.txt", DeliveryMode: "path"}
 	for _, test := range []struct {
-		name        string
-		attachments []MessageAttachment
-		wantCurrent bool
+		name                        string
+		taskDescription             string
+		deliverySubmissionID        string
+		forceContextContinuation    bool
+		attachments                 []MessageAttachment
+		wantPrompt                  string
+		wantAttachments             []MessageAttachment
+		wantInitialPromptInputBound bool
 	}{
-		{name: "attachment-only reuse", attachments: []MessageAttachment{current}, wantCurrent: true},
-		{name: "passive resume"},
+		{
+			name: "attachment-only reuse", taskDescription: "stale task description",
+			attachments: []MessageAttachment{current}, wantAttachments: []MessageAttachment{current},
+			wantInitialPromptInputBound: true,
+		},
+		{name: "passive resume", taskDescription: "stale task description"},
+		{
+			name: "submitted text-only reuse", taskDescription: "current submitted message",
+			deliverySubmissionID: "current-submission", wantPrompt: "current submitted message",
+			wantInitialPromptInputBound: true,
+		},
+		{
+			name: "submitted message with attachments", taskDescription: "current submitted message",
+			deliverySubmissionID: "current-submission", attachments: []MessageAttachment{current},
+			wantPrompt: "current submitted message", wantAttachments: []MessageAttachment{current},
+			wantInitialPromptInputBound: true,
+		},
+		{
+			name: "context continuation", taskDescription: "current continuation prompt",
+			forceContextContinuation: true, wantPrompt: "current continuation prompt",
+			wantInitialPromptInputBound: true,
+		},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			execution := &AgentExecution{
@@ -130,19 +155,18 @@ func TestRetainedRuntimeReuseUsesCurrentAttachmentsOnly(t *testing.T) {
 				},
 			}
 			request := &LaunchRequest{
-				StartAgent: true, PreviousExecutionID: "previous-execution", Attachments: test.attachments,
+				StartAgent: true, PreviousExecutionID: "previous-execution",
+				TaskDescription: test.taskDescription, InitialDeliverySubmissionID: test.deliverySubmissionID,
+				ForceContextContinuation: test.forceContextContinuation, Attachments: test.attachments,
 			}
 			require.NoError(t, execution.bindLaunchPromptInput(request))
 			prompt, attachments, input := execution.acpStartupInput()
-			require.Empty(t, prompt, "attachment-only startup must not restore stale text")
-			if test.wantCurrent {
-				require.Equal(t, []MessageAttachment{current}, attachments)
-				require.NotNil(t, input)
+			require.Equal(t, test.wantPrompt, prompt)
+			require.Equal(t, test.wantAttachments, attachments)
+			require.Equal(t, test.wantInitialPromptInputBound, input != nil)
+			if test.wantInitialPromptInputBound {
 				require.NotContains(t, execution.MetadataSnapshot(), "attachments")
-				return
 			}
-			require.Empty(t, attachments, "passive resume cannot replay stale launch attachments")
-			require.Nil(t, input)
 		})
 	}
 }
@@ -420,6 +444,59 @@ func TestModelSwitchDeliveryPassthroughAdmission(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestModelSwitchDeliveryPassthroughLegacyPromptSkipsDurableAdmission(t *testing.T) {
+	manager, _, execution := newPassthroughRunnerManager(t)
+	execution.setMetadataValue("task_description", "legacy passthrough prompt")
+	execution.PassthroughProcessID = "legacy-process"
+	execution.passthroughInitialPromptProcessID = execution.PassthroughProcessID
+	runner := &fakePassthroughRunner{}
+	var admitted, accepted, failed int
+	require.NoError(t, manager.RegisterInitialPromptAdmissionCallbacks(
+		execution.ID,
+		func(context.Context, string, []v1.MessageAttachment) error {
+			admitted++
+			return nil
+		},
+		func() { accepted++ },
+		func() { failed++ },
+	))
+
+	manager.autoInjectInitialPromptWithInput(
+		runner, execution, agents.PassthroughConfig{SubmitSequence: "\r"}, execution.PassthroughProcessID, nil,
+	)
+
+	require.Equal(t, []string{"legacy passthrough prompt\r"}, runner.writes)
+	require.Zero(t, admitted, "legacy metadata prompts do not create an unresolved ACP submission")
+	require.Equal(t, 1, accepted)
+	require.Zero(t, failed)
+}
+
+func TestModelSwitchDeliveryPassthroughLegacyPromptFlagSkipsDurableAdmission(t *testing.T) {
+	manager, _, execution := newPassthroughRunnerManager(t)
+	var admitted int
+	var accepted, failed int
+	require.NoError(t, manager.RegisterInitialPromptAdmissionCallbacks(
+		execution.ID,
+		func(context.Context, string, []v1.MessageAttachment) error {
+			admitted++
+			return nil
+		}, func() { accepted++ }, func() { failed++ },
+	))
+
+	onDispatched, onFailure, err := manager.admitPassthroughPromptFlag(
+		context.Background(), execution,
+		passthroughCommand{initialPrompt: "legacy passthrough prompt"},
+	)
+
+	require.NoError(t, err)
+	require.Zero(t, admitted, "legacy metadata prompts do not create an unresolved ACP submission")
+	require.NotNil(t, onDispatched)
+	require.NotNil(t, onFailure)
+	onDispatched()
+	require.Equal(t, 1, accepted)
+	require.Zero(t, failed)
 }
 
 type replacedPassthroughRunner struct {

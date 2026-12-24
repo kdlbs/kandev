@@ -340,6 +340,16 @@ func TestWorkflowAutoStartAttachmentOnlyHandoffIsRecorded(t *testing.T) {
 				t.Fatalf("recorded user messages = %d, want 1", got)
 			}
 			if state == models.TaskSessionStateCreated {
+				if len(fixture.agent.boundInitialPromptInputs) != 1 {
+					t.Fatalf("bound initial prompt inputs = %#v, want one launch binding", fixture.agent.boundInitialPromptInputs)
+				}
+				bound := fixture.agent.boundInitialPromptInputs[0]
+				if strings.Contains(bound.Prompt, fixture.taskDescription) {
+					t.Fatalf("bound attachment-only input reintroduced task description: %q", bound.Prompt)
+				}
+				if len(bound.Attachments) != 1 || bound.Attachments[0].AttachmentID != attachment.AttachmentID {
+					t.Fatalf("bound attachments = %#v, want only the queued attachment", bound.Attachments)
+				}
 				for _, call := range fixture.agent.setExecutionDescriptionCalls {
 					if strings.Contains(call.Prompt, fixture.taskDescription) {
 						t.Fatalf("created attachment-only handoff reintroduced task description: %#v", fixture.agent.setExecutionDescriptionCalls)

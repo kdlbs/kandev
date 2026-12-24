@@ -4159,9 +4159,13 @@ func (e *AgentExecution) bindLaunchPromptInput(req *LaunchRequest) error {
 		e.deleteMetadataValues("task_description", "attachments")
 		return e.bindInitialPromptInput(req.ModelSwitchAttemptID, req.TaskDescription, req.Attachments)
 	}
-	if req.StartAgent && req.resumesSession() && req.CausingRunID == "" &&
-		(req.TaskDescription != "" || len(req.Attachments) > 0) {
-		return e.bindInitialPromptInput(uuid.NewString(), req.TaskDescription, req.Attachments)
+	if req.StartAgent && req.resumesSession() && req.CausingRunID == "" {
+		if req.InitialDeliverySubmissionID != "" || req.ForceContextContinuation && req.TaskDescription != "" {
+			return e.bindInitialPromptInput(uuid.NewString(), req.TaskDescription, req.Attachments)
+		}
+		if len(req.Attachments) > 0 {
+			return e.bindInitialPromptInput(uuid.NewString(), "", req.Attachments)
+		}
 	}
 	e.initialPromptInputMu.Lock()
 	e.initialPromptInput.Store(nil)

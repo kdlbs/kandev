@@ -60,10 +60,11 @@ viewports without rendered changes. Kubernetes identity is simulated.
 ## Verification results
 
 The focused implementation selector passed for orchestrator, executor,
-backendapp, and lifecycle. Specification validation, specification lint,
-format checks for all 18 changed Go files, and `git diff --check` also passed.
-The tested candidate is based on `4852921e10` with the current working tree
-changes recorded in the work order.
+backendapp, and lifecycle. The two targeted SSH passthrough stop/resume E2E
+cases also passed. Specification validation, specification lint, format checks
+for the changed Go files, and `git diff --check` passed. The tested candidate
+is based on `4852921e10` with the current working tree changes recorded in the
+work order.
 
 ## Risks
 

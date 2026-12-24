@@ -1157,7 +1157,9 @@ func (m *Manager) admitPassthroughPromptFlag(
 	if !matched {
 		return nil, nil, ErrInitialPromptInputSuperseded
 	}
-	if beforeAdmission == nil {
+	// Metadata-backed startup prompts use legacy passthrough delivery. Only a
+	// transient input has an ACP admission callback for its payload.
+	if beforeAdmission == nil || command.startupInput == nil {
 		return onDispatched, onFailure, nil
 	}
 	var attachments []v1.MessageAttachment
@@ -2073,6 +2075,10 @@ func (m *Manager) autoInjectInitialPromptWithInput(
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	err := m.writePassthroughPrompt(ctx, runner, execution, pt, processID, description, func(admissionCtx context.Context) error {
+		// Metadata-backed prompts keep the legacy passthrough startup contract.
+		if startupInput == nil {
+			return nil
+		}
 		if execution.initialPromptInput.Load() != startupInput {
 			return ErrInitialPromptInputSuperseded
 		}

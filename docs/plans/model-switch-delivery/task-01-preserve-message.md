@@ -63,6 +63,7 @@ Office scheduling, terminal capabilities or presentation changes.
     "apps/backend/internal/orchestrator/task_operations_resumed_turn_cancellation_test.go",
     "apps/backend/internal/orchestrator/model_switch_delivery_test.go",
     "apps/backend/internal/orchestrator/event_handlers_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_initial_prompt_dedup_test.go",
     "apps/backend/internal/orchestrator/executor/executor.go",
     "apps/backend/internal/orchestrator/executor/executor_builtin_mcp_test.go",
     "apps/backend/internal/orchestrator/executor/executor_interaction.go",
@@ -112,7 +113,7 @@ Office scheduling, terminal capabilities or presentation changes.
       "setup": "Real launch conversion and ACP startup with a recording agentctl endpoint and claimed files",
       "action": "Start fresh and retained replacements with mixed, text-only and attachment-only input. Exercise passthrough startup and ordinary resumed runtime reuse, then repeat passive resume after acceptance",
       "expected": "One complete provider request per switch or explicit reuse message, correct bytes and modes, no replay of old or accepted input",
-      "check": "TestModelSwitchDeliveryStartup through backendapp, TestModelSwitchDeliveryResume, TestModelSwitchDeliveryPassthroughAdmission, TestModelSwitchDeliveryPassthroughPromptFlagAdmission, TestModelSwitchDeliveryPassthroughUsesTransientInput, TestSSHPassthroughStartupUsesTransientAttachments and TestRetainedRuntimeReuseUsesCurrentAttachmentsOnly",
+      "check": "TestModelSwitchDeliveryStartup through backendapp, TestModelSwitchDeliveryResume, TestModelSwitchDeliveryPassthroughAdmission, TestModelSwitchDeliveryPassthroughPromptFlagAdmission, TestModelSwitchDeliveryPassthroughUsesTransientInput, TestModelSwitchDeliveryPassthroughLegacyPromptSkipsDurableAdmission, TestModelSwitchDeliveryPassthroughLegacyPromptFlagSkipsDurableAdmission, TestSSHPassthroughStartupUsesTransientAttachments, TestRetainedRuntimeReuseUsesCurrentAttachmentsOnly and TestWorkflowAutoStartAttachmentOnlyHandoffIsRecorded",
       "surfaces": []
     },
     {
@@ -153,11 +154,13 @@ with zero agent requests on Kubernetes. Carry recorded execution identity
 through real startup and wait for asynchronous dispatch or terminal failure.
 Capture call counts, model, text, file contents, order, modes, callback identity
 and persisted error state. Use deterministic barriers for stale callbacks.
-Exercise a pre-dispatch retry and subsequent ordinary resume. No browser or
-live cluster is required for these nonvisual dispatch boundaries.
+Exercise a pre-dispatch retry and subsequent ordinary resume. The SSH
+passthrough stop/resume E2E cases also verify that legacy metadata prompts do
+not acquire an unresolved ACP delivery submission.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'Test(ModelSwitchDelivery|RetainedRuntimeReuseUsesCurrentAttachmentsOnly|SSHPassthroughStartupUsesTransientAttachments|SwitchModelFallback|PromptTask_.*ModelSwitch|ResumeAttempt_ModelSwitch|ResumedOfficeWake|GetTaskDescriptionFromMetadata|DispatchInitialPrompt|OfficeWakeRetained|ExistingWorkspaceStartBindsOnlyExplicitCurrentAttachments)' ./internal/orchestrator ./internal/orchestrator/executor ./internal/backendapp ./internal/agent/runtime/lifecycle)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run 'Test(ModelSwitchDelivery|RetainedRuntimeReuseUsesCurrentAttachmentsOnly|SSHPassthroughStartupUsesTransientAttachments|SwitchModelFallback|PromptTask_.*ModelSwitch|ResumeAttempt_ModelSwitch|ResumedOfficeWake|GetTaskDescriptionFromMetadata|DispatchInitialPrompt|OfficeWakeRetained|ExistingWorkspaceStartBindsOnlyExplicitCurrentAttachments|WorkflowAutoStartAttachmentOnlyHandoffIsRecorded)' ./internal/orchestrator ./internal/orchestrator/executor ./internal/backendapp ./internal/agent/runtime/lifecycle)
+scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --shards 1 --project=containers e2e/tests/ssh/passthrough.spec.ts e2e/tests/ssh/mobile-passthrough.spec.ts -- --retries=0 --grep 'Stop ends the remote CLI and Resume preserves its workspace|phone input and reconnect use the same remote passthrough process'
 git diff --check
 ```
 
@@ -646,6 +649,140 @@ the Kubernetes authority fixture and Office wake dispatch tests.
     },
     "verdict": "pass",
     "resolution": "Re-ran the materialization and recovery scenario with the passthrough terminal-state regressions."
+  },
+  {
+    "id": "restart",
+    "attempt": 8,
+    "revision": "1b0a4148-dirty",
+    "digest": "fa7d515821d47b01b005edb11acb829ef7f0f7503a0dfeb3384304680138507c",
+    "command": "The focused selector under Verification",
+    "observed": "The selector passed for direct and queued fallback, authoritative Kubernetes fallback, workspace-only promotion, and in-place prompt dispatch.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/focused-fixed.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/focused-fixed.log": "ed2514ad997bea61cc5765dcaaebd9ceb85db6cef71d4345d70396203764740c"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran the integrated selector after separating passive resume from current initial input."
+  },
+  {
+    "id": "agent-input",
+    "attempt": 8,
+    "revision": "1b0a4148-dirty",
+    "digest": "fa7d515821d47b01b005edb11acb829ef7f0f7503a0dfeb3384304680138507c",
+    "command": "The focused selector under Verification",
+    "observed": "Attachment-only reuse preserved current descriptors without stale task text; passive resume stayed empty; submitted text-only input and context continuation remained bound. The workflow attachment-only handoff assertion passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/focused-fixed.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/focused-fixed.log": "ed2514ad997bea61cc5765dcaaebd9ceb85db6cef71d4345d70396203764740c"
+    },
+    "verdict": "pass",
+    "resolution": "Bound only current delivery submissions, explicit continuations, and current attachment descriptors on resumed runtimes."
+  },
+  {
+    "id": "ownership",
+    "attempt": 8,
+    "revision": "1b0a4148-dirty",
+    "digest": "fa7d515821d47b01b005edb11acb829ef7f0f7503a0dfeb3384304680138507c",
+    "command": "The focused selector under Verification",
+    "observed": "Switch-attempt callback ownership, cancellation, ordinary resume, passthrough admission and Office wake cases passed on the updated binding behavior.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/focused-fixed.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/focused-fixed.log": "ed2514ad997bea61cc5765dcaaebd9ceb85db6cef71d4345d70396203764740c"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked current switch ownership together with passive resume and Office wake boundaries."
+  },
+  {
+    "id": "failure",
+    "attempt": 9,
+    "revision": "1b0a4148-dirty",
+    "digest": "fa7d515821d47b01b005edb11acb829ef7f0f7503a0dfeb3384304680138507c",
+    "command": "The focused selector under Verification",
+    "observed": "Materialization failure remained atomic and visible; the same-session resubmission path and durable error assertions passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/focused-fixed.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/focused-fixed.log": "ed2514ad997bea61cc5765dcaaebd9ceb85db6cef71d4345d70396203764740c"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked the existing failure and resubmission behavior with the updated runtime reuse test."
+  },
+  {
+    "id": "restart",
+    "attempt": 9,
+    "revision": "1b0a4148-dirty",
+    "digest": "f8c7b74f13bb82b6059abdff2926010a718b85571e0e5a189803b074d27c6b1e",
+    "command": "The focused selector under Verification",
+    "observed": "The integrated selector passed across all four backend packages, including model-switch fallback, retained-runtime promotion and SSH passthrough startup coverage.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-late-fix-a7766fed/focused.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-late-fix-a7766fed/focused.log": "e0ba2ae04e959513fe205437702c2248fecaf14cb5ba2aec7e424700f8a2e2f4"
+    },
+    "verdict": "pass",
+    "resolution": "Revalidated direct and queued fallback, Kubernetes authority, promotion and in-place dispatch on the integrated candidate."
+  },
+  {
+    "id": "agent-input",
+    "attempt": 9,
+    "revision": "1b0a4148-dirty",
+    "digest": "f8c7b74f13bb82b6059abdff2926010a718b85571e0e5a189803b074d27c6b1e",
+    "command": "The focused selector and targeted SSH passthrough resume E2E cases",
+    "observed": "Both targeted SSH passthrough resume E2E cases passed. Metadata-backed legacy prompts skipped ACP durable admission while transient model-switch prompts kept their admission checks.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-late-fix-a7766fed/focused.log",
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-late-fix-a7766fed/passthrough-resume-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-late-fix-a7766fed/focused.log": "e0ba2ae04e959513fe205437702c2248fecaf14cb5ba2aec7e424700f8a2e2f4",
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-late-fix-a7766fed/passthrough-resume-e2e.log": "c72f52f64d0be1e74164fc62caef96904ee0fe4907690a14d270490b8aa60f83"
+    },
+    "verdict": "pass",
+    "resolution": "Retained durable admission for the transient input owner and restored legacy passthrough stop/resume behavior."
+  },
+  {
+    "id": "ownership",
+    "attempt": 9,
+    "revision": "1b0a4148-dirty",
+    "digest": "f8c7b74f13bb82b6059abdff2926010a718b85571e0e5a189803b074d27c6b1e",
+    "command": "The focused selector under Verification and targeted SSH passthrough resume E2E cases",
+    "observed": "Transient model-switch callback admission and acceptance/failure ownership passed; legacy metadata startup still delivered and accepted the prompt without invoking ACP admission.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-late-fix-a7766fed/focused.log",
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-late-fix-a7766fed/passthrough-resume-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-late-fix-a7766fed/focused.log": "e0ba2ae04e959513fe205437702c2248fecaf14cb5ba2aec7e424700f8a2e2f4",
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-late-fix-a7766fed/passthrough-resume-e2e.log": "c72f52f64d0be1e74164fc62caef96904ee0fe4907690a14d270490b8aa60f83"
+    },
+    "verdict": "pass",
+    "resolution": "Kept current switch callbacks bound to their transient input while preserving callback settlement for legacy startup."
+  },
+  {
+    "id": "failure",
+    "attempt": 10,
+    "revision": "1b0a4148-dirty",
+    "digest": "f8c7b74f13bb82b6059abdff2926010a718b85571e0e5a189803b074d27c6b1e",
+    "command": "The focused selector under Verification and targeted SSH passthrough resume E2E cases",
+    "observed": "Both passthrough stop/resume flows succeeded after the legacy path stopped persisting an unresolved ACP submission. The model-switch materialization failure and same-session resubmission checks also passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-late-fix-a7766fed/focused.log",
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-late-fix-a7766fed/passthrough-resume-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-late-fix-a7766fed/focused.log": "e0ba2ae04e959513fe205437702c2248fecaf14cb5ba2aec7e424700f8a2e2f4",
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-late-fix-a7766fed/passthrough-resume-e2e.log": "c72f52f64d0be1e74164fc62caef96904ee0fe4907690a14d270490b8aa60f83"
+    },
+    "verdict": "pass",
+    "resolution": "Rechecked failure recovery and ordinary passthrough resume on the repaired startup path."
   }
 ]
 ```

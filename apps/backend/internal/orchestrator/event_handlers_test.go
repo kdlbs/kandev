@@ -344,6 +344,7 @@ type mockAgentManager struct {
 	capturedPrompts              []string
 	capturedPromptCalls          []promptCall
 	setExecutionDescriptionCalls []promptCall
+	boundInitialPromptInputs     []initialPromptInputCall
 	// Steer tracking. capturedSteerCalls records every SteerAgentWithDispatchCallback
 	// invocation; steerErr, when set, is returned instead of dispatching. Having
 	// this method also makes the mock satisfy the executor's optional
@@ -471,6 +472,12 @@ type promptCall struct {
 	ExecutionID  string
 	Prompt       string
 	DispatchOnly bool
+}
+
+type initialPromptInputCall struct {
+	ExecutionID string
+	Prompt      string
+	Attachments []v1.MessageAttachment
 }
 
 type passthroughStdinCall struct {
@@ -819,6 +826,18 @@ func (m *mockAgentManager) SetExecutionDescription(_ context.Context, executionI
 	m.setExecutionDescriptionCalls = append(m.setExecutionDescriptionCalls, promptCall{
 		ExecutionID: executionID,
 		Prompt:      description,
+	})
+	m.mu.Unlock()
+	return nil
+}
+func (m *mockAgentManager) BindInitialPromptInput(
+	_ context.Context, executionID, prompt string, attachments []v1.MessageAttachment,
+) error {
+	m.mu.Lock()
+	m.boundInitialPromptInputs = append(m.boundInitialPromptInputs, initialPromptInputCall{
+		ExecutionID: executionID,
+		Prompt:      prompt,
+		Attachments: append([]v1.MessageAttachment(nil), attachments...),
 	})
 	m.mu.Unlock()
 	return nil
