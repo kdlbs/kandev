@@ -227,6 +227,25 @@ describe("SetupPanel", () => {
     );
   });
 
+  it.each(["cancelled", "interrupted"] as const)(
+    "returns a %s proposal to review so it can be approved again",
+    async (status) => {
+      mocks.snapshot = snapshot({
+        open_revision: revision({ status: "proposed", required_secrets: [] }),
+        latest_check: { ...failedCheck(), status },
+      });
+      render(<SetupPanel profileId="profile-1" taskId="task-setup" />);
+
+      fireEvent.click(screen.getByTestId("environment-setup-proposal-toggle"));
+      const approve = screen.getByTestId("environment-setup-approve") as HTMLButtonElement;
+      expect(approve.disabled).toBe(false);
+      fireEvent.click(approve);
+      await waitFor(() =>
+        expect(mocks.actions.approve).toHaveBeenCalledWith("rev-1", "digest-1", []),
+      );
+    },
+  );
+
   it("keeps the Saved panel and profile link after the setup run finishes", () => {
     mocks.snapshot = snapshot({
       active_revision: revision({ status: "active" }),

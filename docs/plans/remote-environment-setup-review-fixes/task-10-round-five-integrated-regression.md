@@ -1,7 +1,7 @@
 ---
 id: "10-round-five-integrated-regression"
 specification_version: 1
-title: "Recheck round five changes and web checks"
+title: "Recheck round five changes and follow-up review fixes"
 status: done
 wave: 10
 depends_on:
@@ -13,6 +13,8 @@ plan: "plan.md"
 requirements:
   - REQ-EXECUTORS-ENVIRONMENT-SETUP-002
   - REQ-EXECUTORS-ENVIRONMENT-SETUP-003
+  - REQ-EXECUTORS-ENVIRONMENT-SETUP-004
+  - REQ-EXECUTORS-ENVIRONMENT-SETUP-006
   - REQ-EXECUTORS-SPRITE-RUNTIME-001
 system_design:
   - ../../specs/executors/system-design/environment-setup.md
@@ -21,23 +23,27 @@ acceptance_criteria:
   - AC-EXECUTORS-ENVIRONMENT-SETUP-002.8
   - AC-EXECUTORS-ENVIRONMENT-SETUP-002.10
   - AC-EXECUTORS-ENVIRONMENT-SETUP-003.5
+  - AC-EXECUTORS-ENVIRONMENT-SETUP-004.4
+  - AC-EXECUTORS-ENVIRONMENT-SETUP-006.5
   - AC-EXECUTORS-SPRITE-RUNTIME-001.6
   - AC-EXECUTORS-SPRITE-RUNTIME-001.7
 ---
 
-# Task 10: Recheck round five changes and web checks
+# Task 10: Recheck round five changes and follow-up review fixes
 
 ## Summary
 
-Repair the file-browser type narrowing and format affected setup UI files.
-Recheck the focused review regressions and existing completed-workspace and
-setup journeys after the changes are integrated.
+Recheck the file-browser type narrowing and setup UI formatting, then cover the
+follow-up regressions in clean-check ownership, readiness executor selection,
+and proposal reapproval after cancellation or interruption.
 
 ## In scope
 
 - File-browser `setupRun` narrowing and Prettier compliance.
 - Web fast type-check and focused cleanup panel tests.
 - Integrated backend and desktop/phone regressions.
+- Owner-scoped check workers, service shutdown, and selected-executor readiness.
+- Reapproval of a cancelled or interrupted candidate proposal on profile and task surfaces.
 - Specification, plan and diff validation.
 
 ## Out of scope
@@ -48,12 +54,14 @@ setup journeys after the changes are integrated.
 
 - Fast web type-check and Prettier check pass on changed web inputs.
 - The completed-workspace and environment setup journeys pass on desktop and phone.
+- Check workers retain caller identity, stop before stores close, and use the explicitly selected executor when profile identity is omitted.
+- Cancelled and interrupted candidate checks return the proposal to an approvable review state on profile and task surfaces.
 - The review fix plan and specifications validate with actual fresh results recorded.
 
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/web/components/settings/environment-setup/environment-setup-overview.tsx","apps/web/components/settings/environment-setup/environment-setup-section-model.ts","apps/web/components/settings/environment-setup/environment-setup-section-parts.tsx","apps/web/components/settings/environment-setup/environment-setup-section.test.tsx","apps/web/components/settings/environment-setup/use-environment-setup.test.tsx","apps/web/components/task/environment-setup/setup-panel.test.tsx","apps/web/components/task/environment-setup/setup-panel.tsx","apps/web/components/task/file-browser-data.ts","apps/web/components/task/file-browser-load-state.test.tsx","apps/web/e2e/fixtures/test-base.ts","apps/web/e2e/helpers/pr-asset-capture.test.ts","apps/web/e2e/helpers/pr-asset-capture.ts","apps/web/e2e/tests/session/completed-workspace-restoration.spec.ts","apps/web/e2e/tests/session/mobile-completed-workspace-restoration.spec.ts","apps/web/e2e/tests/settings/environment-setup-agent-journey.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-journey.spec.ts","docs/plans/remote-environment-setup-review-fixes/plan.md","docs/specs/executors/requirements/environment-setup.md","docs/specs/executors/requirements/sprite-runtime.md"],"scenarios":[{"id":"round-five-integrated-regression","ac":["AC-EXECUTORS-ENVIRONMENT-SETUP-002.8","AC-EXECUTORS-ENVIRONMENT-SETUP-002.10","AC-EXECUTORS-ENVIRONMENT-SETUP-003.5","AC-EXECUTORS-SPRITE-RUNTIME-001.6","AC-EXECUTORS-SPRITE-RUNTIME-001.7"],"owner":"10-round-five-integrated-regression","setup":"Use managed Chromium and mobile-chrome fixtures plus local fake-provider and SQLite tests.","action":"Run the changed web type-check, format check, focused cleanup tests, completed-workspace restoration and setup journeys.","expected":"No type or formatting errors; terminal cleanup retry and workspace authorization remain visible and safe; retained workspaces and setup journeys pass on desktop and phone.","check":"Run the exact web, backend, browser, documentation and plan commands in Verification.","surfaces":["desktop","phone"]}]}
+{"version":1,"inputs":["apps/backend/internal/environmentsetup/checks.go","apps/backend/internal/environmentsetup/checks_lifecycle_context_test.go","apps/backend/internal/environmentsetup/proposals.go","apps/backend/internal/environmentsetup/readiness.go","apps/backend/internal/environmentsetup/readiness_executor_selection_test.go","apps/backend/internal/environmentsetup/service.go","apps/backend/internal/environmentsetup/start.go","apps/web/components/settings/environment-setup/environment-setup-overview.tsx","apps/web/components/settings/environment-setup/environment-setup-section-model.ts","apps/web/components/settings/environment-setup/environment-setup-section-parts.tsx","apps/web/components/settings/environment-setup/environment-setup-section-review.tsx","apps/web/components/settings/environment-setup/environment-setup-section.test.tsx","apps/web/components/settings/environment-setup/use-environment-setup.test.tsx","apps/web/components/task/environment-setup/setup-panel.test.tsx","apps/web/components/task/environment-setup/setup-panel.tsx","apps/web/components/task/file-browser-data.ts","apps/web/components/task/file-browser-load-state.test.tsx","apps/web/e2e/fixtures/test-base.ts","apps/web/e2e/helpers/pr-asset-capture.test.ts","apps/web/e2e/helpers/pr-asset-capture.ts","apps/web/e2e/tests/session/completed-workspace-restoration.spec.ts","apps/web/e2e/tests/session/mobile-completed-workspace-restoration.spec.ts","apps/web/e2e/tests/settings/environment-setup-agent-journey.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-journey.spec.ts","docs/plans/remote-environment-setup-review-fixes/plan.md","docs/plans/remote-environment-setup/task-01-saved-setup.md","docs/plans/remote-environment-setup/task-02-setup-task.md","docs/plans/remote-environment-setup/task-03-clean-check.md","docs/plans/remote-environment-setup/task-04-agent-checks.md","docs/plans/remote-environment-setup/task-05-task-readiness.md","docs/plans/remote-environment-setup/task-06-complete-journey.md","docs/specs/executors/requirements/environment-setup.md","docs/specs/executors/requirements/sprite-runtime.md","docs/specs/executors/system-design/environment-setup.md"],"scenarios":[{"id":"round-five-integrated-regression","ac":["AC-EXECUTORS-ENVIRONMENT-SETUP-002.8","AC-EXECUTORS-ENVIRONMENT-SETUP-002.10","AC-EXECUTORS-ENVIRONMENT-SETUP-003.5","AC-EXECUTORS-ENVIRONMENT-SETUP-004.4","AC-EXECUTORS-ENVIRONMENT-SETUP-006.5","AC-EXECUTORS-SPRITE-RUNTIME-001.6","AC-EXECUTORS-SPRITE-RUNTIME-001.7"],"owner":"10-round-five-integrated-regression","setup":"Use local fake-provider and SQLite regression tests plus shared desktop and phone UI components.","action":"Run the environment-setup race suite, changed Go lint, profile and task proposal tests, web fast type-check, lint and Prettier.","expected":"Owner identity is retained by detached check workers, shutdown cancels and joins them, an explicit executor controls readiness when no profile is supplied, and cancelled or interrupted proposals can be approved again.","check":"Run the exact changed backend and web commands in Verification.","surfaces":[]}]}
 ```
 
 ## Verification
@@ -62,6 +70,10 @@ setup journeys after the changes are integrated.
 (cd apps/web && pnpm exec tsrs --noEmit --fast)
 (cd apps/web && pnpm exec prettier --check components/task/file-browser-data.ts components/task/environment-setup/setup-panel.tsx components/settings/environment-setup/environment-setup-section-model.ts components/settings/environment-setup/environment-setup-section-parts.tsx components/settings/environment-setup/environment-setup-overview.tsx components/settings/environment-setup/environment-setup-section.test.tsx)
 (cd apps/web && pnpm exec vitest run components/task/file-browser-load-state.test.tsx components/settings/environment-setup/environment-setup-section.test.tsx components/task/environment-setup/setup-panel.test.tsx)
+(cd apps/backend && go test -race -trimpath -count=1 ./internal/environmentsetup)
+(cd apps/web && pnpm exec vitest run components/settings/environment-setup/environment-setup-section.test.tsx components/task/environment-setup/setup-panel.test.tsx)
+(cd apps/web && pnpm exec prettier --check components/settings/environment-setup/environment-setup-section.test.tsx components/settings/environment-setup/environment-setup-overview.tsx components/settings/environment-setup/environment-setup-section-model.ts components/settings/environment-setup/environment-setup-section-review.tsx components/task/environment-setup/setup-panel.test.tsx components/task/environment-setup/setup-panel.tsx)
+(cd apps/web && pnpm exec tsrs --noEmit --fast && pnpm run lint)
 (cd apps/web && pnpm e2e:run --project chromium tests/session/completed-workspace-restoration.spec.ts tests/settings/environment-setup-agent-journey.spec.ts -- --retries=0)
 (cd apps/web && pnpm e2e:run --project mobile-chrome tests/session/mobile-completed-workspace-restoration.spec.ts tests/settings/mobile-environment-setup-journey.spec.ts -- --retries=0)
 GOTMPDIR=/root/.cache/kdev-control/tmp/remote-env-round5 go test -trimpath -race ./internal/agent/runtime/lifecycle ./internal/task/service ./internal/environmentsetup ./internal/orchestrator/executor -run '^(TestDestroySandboxWithMetadata(UsesProfileFallback(Secret)?WhenRecordedSecretIsUnavailable|UsesCachedTokenBeforeProfileFallback|KeepsProfileFallbackNotFoundAsError|RetryUsesCorrectedSecretAfterFailure|EmptyExecutionIDDoesNotShareTokens)|TestResetTaskEnvironment(UsesProfileFallbackWhenRecordedSecretIsUnavailable|KeepsRowOnProfileFallbackNotFoundWithRecordedSecret)|TestEnvironmentSetup(FinishRunStoresAndRetriesCleanupError(AfterTimeout)?|SessionCompletionAndReleaseHaveSeparateBudgets|CleanupCheckStoresErrorAfterTimeout|RunCleanupRetriesFailedAndCancelledRuns|RunCleanupRetryTreatsMissingTaskAsSuccess|StartRunHandlerReturnsCreatedBeforeSlowLaunch|RunLaunchFailurePersistsForReload|RunStartupRecoveryFailsAndCleansStartingRun|LaunchSurvivesRequestCancellationAfterRunCreation|CancelRun(PersistsBeforeCancellingLaunch|CancelsInFlightLaunch)|Snapshot(TerminalRun(RequiresWorkspaceRead|AfterTaskDeletion|KeepsRepositoryFiltering)|HidesInaccessibleCheckStepsAndActiveRun))|Test(SessionStopErrorDescribesRequestedFinalState|CompleteSessionSynchronously(RecordsCompletedWithoutError|TransitionsWithoutLiveExecution)))$' -count=1
@@ -202,6 +214,172 @@ tested.
       "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png": "b2ff7ed17011a183c38791a5f437cdefb939d504b36706d54b85cc6f1945872a"
     },
     "resolution": "Refreshed against the final post-merge review-fix tree and validated with current package and browser checks.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The desktop flow keeps the setup state and its primary action in the existing panel structure.",
+        "visual": "The desktop capture keeps the setup status, controls and content readable at the tested viewport."
+      },
+      "phone": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The phone flow keeps the setup state and its primary action in the existing panel structure.",
+        "visual": "The phone capture keeps the setup status, controls and content readable at the tested viewport."
+      }
+    }
+  },
+  {
+    "id": "round-five-integrated-regression",
+    "attempt": 3,
+    "revision": "c04518769ecdb00226c3f710435930a68259e453-dirty",
+    "digest": "53e406ddca8ceedc4d558a68c52247fcbc4585bd5ecf69d32113bb520f6e5018",
+    "observed": "The environment-setup package passed with the race detector; changed Go lint reported zero issues. Both setup UI files passed 25 tests; web fast type-check, lint and Prettier passed. Specification and docs catalog checks passed. No live Sprites, SSH, Kubernetes or PostgreSQL environment was tested.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docker-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docs-catalog.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/focused-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/mobile-readiness-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/runtime-facade-follow-up.md",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/setup-mcp-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/spec-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/verification-summary.md",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/web-vitest-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-web-prettier.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-web-tsrs.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-web-vitest.log",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry-phone.png",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/environmentsetup-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/go-changed-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-prettier.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-typecheck.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/docs-catalog.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/spec-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/diff-check.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log": "1b5fd2d0895ca8c6a000d87d88445ee8cc1eb03ca335e3f3669840cdb32d74f3",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docker-e2e.log": "7c6c08db6df5afa431454d62173b9532638abcbd911e971b5810150d2271eb00",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docs-catalog.log": "227dbd9b31efca4d87201712cff976a5a4b2dd4ec0824db40020e543ff650517",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/focused-backend-race.log": "2c4c19d8309235867f53a71df6771457fa260b854a7d116489de9441b79f0074",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/mobile-e2e.log": "6f028d5527b430a00be9e40d059b5954acdc3aad90c79794a9448933521fc20c",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/mobile-readiness-e2e.log": "75e0f0924374ddefba22ebfe0d98fc5b86a472e2ed3a7d0dda59ac10c0b9a5df",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/runtime-facade-follow-up.md": "ba34a0622806a34e058889c31f7119dc4bb0169354a1f2c2c324b431d3a00b54",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/setup-mcp-race.log": "3c43a2adc68f0fdf5955aa29207cfec52f08ee6681af890a744db7a4acddf0eb",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/verification-summary.md": "d271ee7203c8dc288424cbe1c40d0d7619c4e087240bbce015cbbd5e8e0a034f",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/web-vitest-final.log": "47a519cc7668b2ca667ac7a1904d25cbcfedad9426a7ab1942c550600a3b779d",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-desktop-e2e.log": "ca482757f80ab9c3138fef16434102f3f4f68e88050a8a8106dcce36613434d6",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-mobile-e2e.log": "739628e5247689fba6d104cf2bad6b53533e6c8ce8626f074e228a5c657dcc5c",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-web-prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-web-tsrs.log": "292803282d1d8fee57af986548e3f29d83d755d353b9c6e1db10d5b32c9f67d6",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-web-vitest.log": "6992d45eb94d75914dcefd00a54a1f5b107cde179c51e87893db8dba49e88c9d",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry-phone.png": "71cc61d6e8bbafd9bacd10f28babba9f1cc4265a327da00732c2faafa1ec2af4",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png": "b2ff7ed17011a183c38791a5f437cdefb939d504b36706d54b85cc6f1945872a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/environmentsetup-race.log": "aa599b9ff49afa9abc53f4d880efd707fd0c5f93bce322b7f6c3ac370906bb17",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/go-changed-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-vitest.log": "bbd1441356968752a59d98f2f9056679e3b2e51aff501bc20ecf12c1978dcb1e",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-typecheck.log": "7b9059a336a3bf4b624918e2e5badc00be6a0ebec331921b9d482e432a53eba4",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-lint.log": "ec378d0bff04d7bdf3bdf6df6d817c9c1a56c598beec13ede1331b159243ed9a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/docs-catalog.log": "227dbd9b31efca4d87201712cff976a5a4b2dd4ec0824db40020e543ff650517",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/diff-check.log": "f6a7d2113895ff7c42d5ce1b8ed901898e65102abf499b98eebd4c7ba5a0c7a2"
+    },
+    "resolution": "Refreshed against the current package inputs. Preserved prior focused evidence and captures; added current regression checks for any affected setup worker or UI behavior.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The desktop flow keeps the setup state and its primary action in the existing panel structure.",
+        "visual": "The desktop capture keeps the setup status, controls and content readable at the tested viewport."
+      },
+      "phone": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The phone flow keeps the setup state and its primary action in the existing panel structure.",
+        "visual": "The phone capture keeps the setup status, controls and content readable at the tested viewport."
+      }
+    }
+  },
+  {
+    "id": "round-five-integrated-regression",
+    "attempt": 4,
+    "revision": "c04518769ecdb00226c3f710435930a68259e453-dirty",
+    "digest": "867d3d993e1cd4e96e240e2933eb24494b700ee891ef46b7e06803b2344c3041",
+    "observed": "The environment-setup package passed with the race detector; changed Go lint reported zero issues. Both setup UI files passed 25 tests; web fast type-check, lint and Prettier passed. Both work-order packages and the docs catalog/specifications validate. No live Sprites, SSH, Kubernetes or PostgreSQL environment was tested.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docker-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docs-catalog.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/focused-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/mobile-readiness-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/runtime-facade-follow-up.md",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/setup-mcp-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/spec-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/verification-summary.md",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/web-vitest-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-web-prettier.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-web-tsrs.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-web-vitest.log",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry-phone.png",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/environmentsetup-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/go-changed-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-prettier.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-typecheck.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/docs-catalog.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/spec-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/diff-check.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log": "1b5fd2d0895ca8c6a000d87d88445ee8cc1eb03ca335e3f3669840cdb32d74f3",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docker-e2e.log": "7c6c08db6df5afa431454d62173b9532638abcbd911e971b5810150d2271eb00",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docs-catalog.log": "227dbd9b31efca4d87201712cff976a5a4b2dd4ec0824db40020e543ff650517",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/focused-backend-race.log": "2c4c19d8309235867f53a71df6771457fa260b854a7d116489de9441b79f0074",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/mobile-e2e.log": "6f028d5527b430a00be9e40d059b5954acdc3aad90c79794a9448933521fc20c",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/mobile-readiness-e2e.log": "75e0f0924374ddefba22ebfe0d98fc5b86a472e2ed3a7d0dda59ac10c0b9a5df",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/runtime-facade-follow-up.md": "ba34a0622806a34e058889c31f7119dc4bb0169354a1f2c2c324b431d3a00b54",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/setup-mcp-race.log": "3c43a2adc68f0fdf5955aa29207cfec52f08ee6681af890a744db7a4acddf0eb",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/verification-summary.md": "d271ee7203c8dc288424cbe1c40d0d7619c4e087240bbce015cbbd5e8e0a034f",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/web-vitest-final.log": "47a519cc7668b2ca667ac7a1904d25cbcfedad9426a7ab1942c550600a3b779d",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-desktop-e2e.log": "ca482757f80ab9c3138fef16434102f3f4f68e88050a8a8106dcce36613434d6",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-mobile-e2e.log": "739628e5247689fba6d104cf2bad6b53533e6c8ce8626f074e228a5c657dcc5c",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-web-prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-web-tsrs.log": "292803282d1d8fee57af986548e3f29d83d755d353b9c6e1db10d5b32c9f67d6",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round5-web-vitest.log": "6992d45eb94d75914dcefd00a54a1f5b107cde179c51e87893db8dba49e88c9d",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry-phone.png": "71cc61d6e8bbafd9bacd10f28babba9f1cc4265a327da00732c2faafa1ec2af4",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png": "b2ff7ed17011a183c38791a5f437cdefb939d504b36706d54b85cc6f1945872a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/environmentsetup-race.log": "aa599b9ff49afa9abc53f4d880efd707fd0c5f93bce322b7f6c3ac370906bb17",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/go-changed-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-vitest.log": "bbd1441356968752a59d98f2f9056679e3b2e51aff501bc20ecf12c1978dcb1e",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-typecheck.log": "7b9059a336a3bf4b624918e2e5badc00be6a0ebec331921b9d482e432a53eba4",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/web-lint.log": "ec378d0bff04d7bdf3bdf6df6d817c9c1a56c598beec13ede1331b159243ed9a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/docs-catalog.log": "227dbd9b31efca4d87201712cff976a5a4b2dd4ec0824db40020e543ff650517",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/diff-check.log": "f6a7d2113895ff7c42d5ce1b8ed901898e65102abf499b98eebd4c7ba5a0c7a2"
+    },
+    "resolution": "Refreshed the final regression receipt after adding both review-fix package records to the scenario inputs.",
     "review": {
       "desktop": {
         "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png",

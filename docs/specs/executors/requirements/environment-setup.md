@@ -177,7 +177,8 @@ decision.
   propose a correction.
 - **AC-EXECUTORS-ENVIRONMENT-SETUP-004.4:** The user shall be able to stop a
   clean check. A stop or a backend restart shall leave the saved setup unchanged,
-  return the proposal to review, and remove the check environment.
+  return the proposal to review with approval available for a new check, and
+  remove the check environment.
 - **AC-EXECUTORS-ENVIRONMENT-SETUP-004.5:** The check environment shall be
   removed after success, failure or stop. When removal fails, the system shall
   name the remaining environment and offer a retry.
@@ -233,6 +234,10 @@ workflow steps later.
   profile, agent or a replacement shall update the result for the new selection.
   An older result shall not appear for the new selection. The task draft shall
   survive following an action and returning.
+- **AC-EXECUTORS-ENVIRONMENT-SETUP-006.5:** When task creation supplies an
+  executor ID without an executor profile ID, the system shall evaluate the
+  selected executor's sole profile when exactly one exists. It shall not use a
+  different executor from the workspace default.
 
 ### REQ-EXECUTORS-ENVIRONMENT-SETUP-007: Access on desktop and phone
 

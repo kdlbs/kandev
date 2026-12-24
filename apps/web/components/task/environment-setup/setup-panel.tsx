@@ -58,7 +58,9 @@ function isFailedCheck(check: EnvironmentSetupCheck): boolean {
 
 function deriveStage(state: DerivedSetupState): SetupStage {
   if (state.open) {
-    return state.openRunningCheck || state.failedOpenCheck ? "check" : "review";
+    return state.openRunningCheck || state.failedOpenCheck?.status === "failed"
+      ? "check"
+      : "review";
   }
   if (state.runMatches) return "agent";
   return state.active ? "saved" : "review";
@@ -249,6 +251,7 @@ function FailedProposalSection({
   secrets,
   isSSH,
   requestChanges,
+  onApprove,
   checkAgain,
   onRetryCleanup,
 }: {
@@ -258,6 +261,10 @@ function FailedProposalSection({
   secrets: SecretListItem[];
   isSSH: boolean;
   requestChanges?: (message: string) => Promise<void>;
+  onApprove: (
+    digest: string,
+    bindings: EnvironmentSetupRevision["secret_bindings"],
+  ) => Promise<void>;
   checkAgain?: () => Promise<void>;
   onRetryCleanup: (checkId: string) => void | Promise<unknown>;
 }) {
@@ -296,7 +303,9 @@ function FailedProposalSection({
               activeRevision={active}
               secrets={secrets}
               isSSH={isSSH}
-              readOnly
+              readOnly={failedCheck.status === "failed"}
+              onApprove={onApprove}
+              onRequestChanges={requestChanges}
             />
           </div>
         )}
@@ -340,6 +349,9 @@ function ProposalArea({
         secrets={secrets}
         isSSH={isSSH}
         requestChanges={requestChanges}
+        onApprove={async (digest, bindings) => {
+          await actions.approve(open.id, digest, bindings);
+        }}
         checkAgain={checkAgain}
         onRetryCleanup={(checkId) => actions.retryCleanup(checkId)}
       />
@@ -389,7 +401,7 @@ function SetupPanelContent({
     <div className="space-y-4" aria-live="polite" data-testid="environment-setup-panel-content">
       <SetupPanelHeader
         stage={stage}
-        failed={Boolean(state.failedOpenCheck)}
+        failed={state.failedOpenCheck?.status === "failed"}
         run={state.run}
         runMatches={state.runMatches}
         runningCheck={Boolean(state.openRunningCheck)}

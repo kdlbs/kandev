@@ -412,6 +412,55 @@ None.
         "visual": "The phone capture keeps the setup status, controls and content readable at the tested viewport."
       }
     }
+  },
+  {
+    "id": "retained-completed-files",
+    "attempt": 7,
+    "revision": "c04518769ecdb00226c3f710435930a68259e453-dirty",
+    "digest": "1ffa0fd14f832888e479c5dde74244acb298c51800cf4d9fc4499cf70b93b64c",
+    "observed": "Prior scenario-specific checks and captures remain valid for this behavior. The final environment-setup race suite and changed Go lint passed; current setup UI tests, fast type-check, lint and Prettier passed where relevant.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/focused-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/runtime-facade-follow-up.md",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/verification-summary.md",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/web-vitest-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/f1-cleanup-order-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/f1-files-desktop.png",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/f1-files-phone.png",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/f1-files-vitest-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log": "1b5fd2d0895ca8c6a000d87d88445ee8cc1eb03ca335e3f3669840cdb32d74f3",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/focused-backend-race.log": "2c4c19d8309235867f53a71df6771457fa260b854a7d116489de9441b79f0074",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/mobile-e2e.log": "6f028d5527b430a00be9e40d059b5954acdc3aad90c79794a9448933521fc20c",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/runtime-facade-follow-up.md": "ba34a0622806a34e058889c31f7119dc4bb0169354a1f2c2c324b431d3a00b54",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/verification-summary.md": "d271ee7203c8dc288424cbe1c40d0d7619c4e087240bbce015cbbd5e8e0a034f",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/web-vitest-final.log": "47a519cc7668b2ca667ac7a1904d25cbcfedad9426a7ab1942c550600a3b779d",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/f1-cleanup-order-final.log": "a84fefdc7c48421f2340610229c218fc0f7b03e9d8f64c6e2bbb1bb137829971",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/f1-files-desktop.png": "5a35fb62046155132808ea70ceb973d239d42622b0d44c479b0f37e30f3dfefd",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/f1-files-phone.png": "98b3a0540b8e64d3fe69cd3990627e9d486f67d127ff1d4fad28661f81a2584d",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/f1-files-vitest-final.log": "803936994893ed2831c1ef95768421088d53c4b0f9dc6e8a855c3e6fe1706fe6"
+    },
+    "resolution": "Refreshed against the current package inputs. Preserved prior focused evidence and captures; added current regression checks for any affected setup worker or UI behavior.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/f1-files-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The desktop flow keeps the setup state and its primary action in the existing panel structure.",
+        "visual": "The desktop capture keeps the setup status, controls and content readable at the tested viewport."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/f1-files-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The phone flow keeps the setup state and its primary action in the existing panel structure.",
+        "visual": "The phone capture keeps the setup status, controls and content readable at the tested viewport."
+      }
+    }
   }
 ]
 ```

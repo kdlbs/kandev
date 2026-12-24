@@ -88,7 +88,9 @@ export function OpenProposalArea({
               activeRevision={active}
               secrets={secrets}
               isSSH={isSSH}
-              readOnly
+              readOnly={failedOpenCheck.status === "failed"}
+              onApprove={onApprove}
+              onRequestChanges={onRequestChanges}
             />
           </div>
         )}

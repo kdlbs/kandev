@@ -111,23 +111,61 @@ func (s *Service) resolveReadinessProfile(
 	ctx context.Context,
 	req ReadinessRequest,
 ) (*taskmodels.ExecutorProfile, *taskmodels.Executor, error) {
-	if strings.TrimSpace(req.ExecutorProfileID) == "" {
-		// Draft readiness is only meaningful on a remote profile. Without an
-		// explicit profile, resolve the workspace default executor's single
-		// profile when one is unambiguous.
-		workspace, err := s.tasks.GetWorkspace(ctx, req.WorkspaceID)
-		if err == nil && workspace != nil && workspace.DefaultExecutorID != nil && s.tasks != nil {
-			if profile, err := s.defaultProfileForExecutor(ctx, *workspace.DefaultExecutorID); err == nil && profile != nil {
-				req.ExecutorProfileID = profile.ID
-			}
+	executorID := strings.TrimSpace(req.ExecutorID)
+	profileID := strings.TrimSpace(req.ExecutorProfileID)
+	if profileID == "" && executorID == "" {
+		executorID = s.workspaceDefaultReadinessExecutor(ctx, req.WorkspaceID)
+	}
+	if profileID == "" {
+		if executorID == "" {
+			return nil, nil, fmt.Errorf("%w: executor_profile_id is required", ErrInvalidInput)
 		}
+		profile, executor, err := s.defaultReadinessSelection(ctx, executorID)
+		if err != nil {
+			return nil, nil, err
+		}
+		if profile == nil {
+			return nil, executor, nil
+		}
+		profileID = profile.ID
 	}
-	if strings.TrimSpace(req.ExecutorProfileID) == "" {
-		return nil, nil, fmt.Errorf("%w: executor_profile_id is required", ErrInvalidInput)
+	return s.resolveReadinessProfileByID(ctx, profileID, executorID)
+}
+
+func (s *Service) workspaceDefaultReadinessExecutor(ctx context.Context, workspaceID string) string {
+	workspace, err := s.tasks.GetWorkspace(ctx, workspaceID)
+	if err != nil || workspace == nil || workspace.DefaultExecutorID == nil {
+		return ""
 	}
-	profile, err := s.tasks.GetExecutorProfile(ctx, req.ExecutorProfileID)
+	return strings.TrimSpace(*workspace.DefaultExecutorID)
+}
+
+func (s *Service) defaultReadinessSelection(
+	ctx context.Context,
+	executorID string,
+) (*taskmodels.ExecutorProfile, *taskmodels.Executor, error) {
+	profile, err := s.defaultProfileForExecutor(ctx, executorID)
+	if err != nil || profile != nil {
+		return profile, nil, err
+	}
+	executor, err := s.tasks.GetExecutor(ctx, executorID)
+	if err != nil || executor == nil {
+		return nil, nil, ErrNotFound
+	}
+	return nil, executor, nil
+}
+
+func (s *Service) resolveReadinessProfileByID(
+	ctx context.Context,
+	profileID string,
+	executorID string,
+) (*taskmodels.ExecutorProfile, *taskmodels.Executor, error) {
+	profile, err := s.tasks.GetExecutorProfile(ctx, profileID)
 	if err != nil || profile == nil {
 		return nil, nil, ErrNotFound
+	}
+	if executorID != "" && profile.ExecutorID != executorID {
+		return nil, nil, ErrInvalidInput
 	}
 	executor, err := s.tasks.GetExecutor(ctx, profile.ExecutorID)
 	if err != nil || executor == nil {

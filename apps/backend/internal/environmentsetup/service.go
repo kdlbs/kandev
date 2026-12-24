@@ -46,6 +46,8 @@ var (
 	ErrRunInactive = errors.New("environment setup run is not active")
 	// ErrRunActiveManualEdit rejects manual script edits while a setup run owns the profile.
 	ErrRunActiveManualEdit = errors.New("stop the active setup before editing scripts manually")
+	// ErrServiceShuttingDown rejects new checks after their owner has started draining.
+	ErrServiceShuttingDown = errors.New("environment setup service is shutting down")
 	// ErrRevisionNotFound / ErrRunNotFound / ErrCheckNotFound are route-level misses.
 	ErrRevisionNotFound = taskmodels.ErrEnvironmentSetupRevisionNotFound
 	ErrRunNotFound      = taskmodels.ErrEnvironmentSetupRunNotFound
@@ -214,6 +216,7 @@ type Service struct {
 
 	checkMu       sync.Mutex
 	checkCancel   map[string]context.CancelFunc
+	checkClosed   bool
 	runningChecks sync.WaitGroup
 
 	runLaunchMu      sync.Mutex

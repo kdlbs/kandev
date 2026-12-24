@@ -334,6 +334,17 @@ func (s *Service) ApproveRevision(
 			taskmodels.EnvironmentSetupRevisionProposed)
 		return nil, err
 	}
+	return s.startCandidateCheck(ctx, profileID, revision, executor, check, expectedEnv)
+}
+
+func (s *Service) startCandidateCheck(
+	ctx context.Context,
+	profileID string,
+	revision *taskmodels.EnvironmentSetupRevision,
+	executor *taskmodels.Executor,
+	check *taskmodels.EnvironmentSetupCheck,
+	expectedEnv []taskmodels.ProfileEnvVar,
+) (*taskmodels.EnvironmentSetupCheck, error) {
 	s.expectedEnvMu.Lock()
 	s.expectedEnv[check.ID] = expectedEnv
 	s.expectedEnvMu.Unlock()
@@ -341,9 +352,12 @@ func (s *Service) ApproveRevision(
 	s.logger.Info("environment setup approved for clean check",
 		zap.String("profile_id", profileID), zap.String("revision_id", revision.ID),
 		zap.String("check_id", check.ID), zap.String("executor_type", string(executor.Type)))
-	s.startCheckRunner(check.ID, func(runCtx context.Context) {
+	if !s.startCheckRunner(ctx, check.ID, func(runCtx context.Context) {
 		s.runCandidateCheck(runCtx, check.ID, revision.ID, profileID)
-	})
+	}) {
+		s.interruptCheckStart(ctx, check)
+		return nil, ErrServiceShuttingDown
+	}
 	return check, nil
 }
 

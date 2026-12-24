@@ -141,6 +141,27 @@ None.
       "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/task05-backend-race.log": "2c193182a3bd234d7f1e96ac189edb27b530200df2a2af294e6d683064fb462f"
     },
     "resolution": "Refreshed against the final post-merge review-fix tree and validated with current package and browser checks."
+  },
+  {
+    "id": "session-target-state-error",
+    "attempt": 4,
+    "revision": "c04518769ecdb00226c3f710435930a68259e453-dirty",
+    "digest": "c599e4add917285557972acca01ee8bddaa65c289f313ff4e8b8e603b873b83d",
+    "observed": "Prior scenario-specific checks and captures remain valid for this behavior. The final environment-setup race suite and changed Go lint passed; current setup UI tests, fast type-check, lint and Prettier passed where relevant.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/focused-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/runtime-facade-follow-up.md",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/verification-summary.md",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/task05-backend-race.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/focused-backend-race.log": "2c4c19d8309235867f53a71df6771457fa260b854a7d116489de9441b79f0074",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/runtime-facade-follow-up.md": "ba34a0622806a34e058889c31f7119dc4bb0169354a1f2c2c324b431d3a00b54",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/verification-summary.md": "d271ee7203c8dc288424cbe1c40d0d7619c4e087240bbce015cbbd5e8e0a034f",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/task05-backend-race.log": "2c193182a3bd234d7f1e96ac189edb27b530200df2a2af294e6d683064fb462f"
+    },
+    "resolution": "Refreshed against the current package inputs. Preserved prior focused evidence and captures; added current regression checks for any affected setup worker or UI behavior."
   }
 ]
 ```
