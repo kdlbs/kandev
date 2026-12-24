@@ -32,6 +32,19 @@ Starting another agent inside an existing task is another prompt-authoring flow,
 - **AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-001.10:** A session summary shall start only when the user explicitly selects a session summary option. The selected session supplies the summary. Opening, profile selection, and session-list updates shall not select context or start summarization.
 - **AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-001.11:** On desktop and phone, handoff shall retain the selected compatible target profile while starting with Blank context. Users can type a prompt and launch without configuring or invoking summarization.
 
+### REQ-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002: Launch without blocking the workbench
+
+**Intent:** Environment and MCP preparation can take many seconds. The user can
+continue working as soon as Kandev accepts the new session.
+
+#### Acceptance criteria
+
+- **AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.1:** When Kandev accepts a New Agent or handoff launch, the dialog shall close and the new session shall become active without waiting for environment preparation, MCP preparation, or agent startup.
+- **AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.2:** While an accepted session prepares, its conversation shall show the submitted prompt, attachments, and live preparation progress. Other sessions and panels shall remain usable.
+- **AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.3:** If Kandev rejects a launch before acceptance, the dialog shall remain open with the prompt, attachments, and selections, and shall show the launch error. Start Agent shall be available again.
+- **AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.4:** If an accepted launch fails, the new session shall show the failure and existing recovery actions, and shall retain the submitted prompt after reload. The dialog shall not reopen.
+- **AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.5:** Closing the page or losing the connection after acceptance shall not cancel the launch. One submission shall create at most one session.
+
 ## Migrated source detail
 
 ## Why
@@ -54,7 +67,7 @@ Starting another agent inside an existing task is another prompt-authoring flow,
 - If a saved prompt lookup fails or returns no matches, the typed draft remains editable and the dialog remains open.
 - If an attachment is unreadable or exceeds the shared composer limits, the existing attachment feedback is shown and the invalid attachment is not submitted.
 - If enhancement completes after the prompt changed or the editor is unavailable, the generated result remains available through the existing Apply or Copy recovery actions instead of overwriting the draft.
-- If session launch fails, the dialog remains available with the authored prompt and attachments and shows the existing launch error toast.
+- Launch rejection and later startup failure follow AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.3 and 002.4.
 
 ## Scenarios
 
@@ -79,6 +92,7 @@ copy-prompt selection, profile compatibility, and launch contracts remain availa
 
 ## Implementation Plans
 
+- [Responsive New Agent launch](../../../plans/new-agent-async-launch/plan.md) delivers REQ-002.
 - [Shared composer delivery](../../../plans/agent-launch-prompt-composer/plan.md) records the completed composer integration.
 - [Blank handoff context](../../../plans/handoff-blank-context/plan.md) delivers AC-001.9 through AC-001.11 and supersedes the earlier automatic-summary expectation.
 

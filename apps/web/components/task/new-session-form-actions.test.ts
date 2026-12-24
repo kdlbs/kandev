@@ -277,6 +277,7 @@ describe("useSessionLaunchSubmit", () => {
     const mockActivateSession = vi.fn();
     const mockSetIsCreating = vi.fn();
     const mockOnClose = vi.fn();
+    const mockOnLaunched = vi.fn();
 
     const { result } = renderHook(() =>
       useSessionLaunchSubmit({
@@ -290,6 +291,7 @@ describe("useSessionLaunchSubmit", () => {
         agentProfiles: [AGENT_PROFILE_A],
         groupId: GROUP_ID,
         onClose: mockOnClose,
+        onLaunched: mockOnLaunched,
         toast: mockToast,
         setActiveSession: mockSetActiveSession,
         activateSession: mockActivateSession,
@@ -309,6 +311,7 @@ describe("useSessionLaunchSubmit", () => {
       prompt: "hello",
       profileExplicit: true,
       attachments: MESSAGE_ATTACHMENTS,
+      returnOnAccept: true,
     });
     expect(mockLaunchSession).toHaveBeenCalledWith({
       task_id: TASK_ID,
@@ -323,6 +326,7 @@ describe("useSessionLaunchSubmit", () => {
       mockSetActiveSession,
     );
     expect(mockOnClose).toHaveBeenCalled();
+    expect(mockOnLaunched).toHaveBeenCalledTimes(1);
     expect(mockRecordRecentUse).toHaveBeenCalledWith(
       "task_session",
       PROFILE_ID,
@@ -583,6 +587,8 @@ describe("useSessionLaunchSubmit", () => {
     });
     expect(mockRecordRecentUse).not.toHaveBeenCalled();
     expect(mockActivateSession).not.toHaveBeenCalled();
+    expect(mockOnClose).not.toHaveBeenCalled();
+    expect(promptRef.current?.getValue()).toBe("hello");
     expect(mockSetIsCreating).toHaveBeenLastCalledWith(false);
   });
 });

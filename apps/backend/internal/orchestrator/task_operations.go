@@ -1828,6 +1828,9 @@ func (s *Service) StartTaskWithLaunchContext(
 // already long positional parameter list for every new orthogonal concern.
 type startTaskOptions struct {
 	reusePreparedPrimary bool
+	// onAccepted reports that every synchronous check passed and the session
+	// exists. Later errors are recorded on that session.
+	onAccepted func(sessionID, agentProfileID string)
 	// ProfileExplicit marks a non-empty profile selected through an explicit
 	// selector-backed choice. It bypasses workflow-step profile resolution for
 	// this new session.
@@ -2563,6 +2566,9 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	}
 	if err := s.configureRetryInitialLaunch(ctx, sessionID, initialTurnID, &launchOptions); err != nil {
 		return nil, failPreparedLaunch(err)
+	}
+	if opts.onAccepted != nil {
+		opts.onAccepted(sessionID, agentProfileID)
 	}
 	execution, err := s.launchPreparedSessionWithDynamicFallback(ctx, task, sessionID, launchOptions)
 	if err != nil {
@@ -5655,8 +5661,8 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 		s.applyRemoteRuntimeStatus(ctx, sessionID, &resp)
 	}
 
-	activeResumeAttempt := s.hasActiveResumeAttempt(sessionID)
-	if !activeResumeAttempt && shouldHealStuckStartingSession(session, running) {
+	launchInProgress := s.hasActiveResumeAttempt(sessionID) || s.IsAcceptedLaunchPending(sessionID)
+	if !launchInProgress && shouldHealStuckStartingSession(session, running) {
 		s.logger.Info("healing stale STARTING session state from ready runtime status",
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID),
@@ -5682,7 +5688,7 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 	if !skipAgentProbe && s.reportLiveTaskSession(sessionID, &resp) {
 		return resp, nil
 	}
-	if activeResumeAttempt {
+	if launchInProgress {
 		resp.IsIdleSuspended = false
 		resp.NeedsResume = false
 		resp.ResumeReason = resumeReasonLaunchInProgress

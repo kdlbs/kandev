@@ -329,6 +329,12 @@ type LaunchSessionRequest struct {
 	// ActivationSource distinguishes passive task opening from an explicit
 	// launch action. An omitted value preserves the existing behavior.
 	ActivationSource LaunchActivationSource `json:"activation_source,omitempty"`
+	// ReturnOnAccept makes IntentStart respond once the session is accepted,
+	// before environment preparation and agent startup. Later failures are
+	// recorded on the session.
+	ReturnOnAccept bool `json:"return_on_accept,omitempty"`
+	// onStartAccepted is called once, immediately before runtime launch.
+	onStartAccepted func(sessionID, agentProfileID string)
 }
 
 // SpawnOrigin describes the agent session that spawned a new sibling session.
@@ -569,7 +575,11 @@ func (s *Service) dispatchLaunchIntent(
 	case IntentPrepare:
 		response, err = s.launchPrepare(ctx, req)
 	case IntentStart:
-		response, err = s.launchStart(ctx, req)
+		if req.ReturnOnAccept {
+			response, err = s.launchStartUntilAccepted(ctx, req)
+		} else {
+			response, err = s.launchStart(ctx, req)
+		}
 	case IntentStartCreated:
 		response, err = s.launchStartCreated(ctx, req)
 	case IntentResume:
@@ -1167,6 +1177,7 @@ func (s *Service) launchStart(ctx context.Context, req *LaunchSessionRequest) (*
 			PreserveWorkflowSourceBinding: req.PreserveWorkflowSourceBinding,
 			MCPServerIDs:                  req.MCPServerIDs,
 			reusePreparedPrimary:          req.reusePreparedPrimary,
+			onAccepted:                    req.onStartAccepted,
 		},
 	)
 	if errors.Is(err, ErrCeilingLaunchDeferred) {

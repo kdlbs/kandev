@@ -56,7 +56,7 @@ function buildSessionStartOptions(
   attachments: ReturnType<typeof toMessageAttachments>,
   mcpServerIds: string[] | undefined,
 ) {
-  const options = { executorId, prompt, profileExplicit, attachments };
+  const options = { executorId, prompt, profileExplicit, attachments, returnOnAccept: true };
   return mcpServerIds?.length ? { ...options, mcpServerIds } : options;
 }
 
@@ -162,6 +162,7 @@ export function useSessionLaunchSubmit({
   groupId,
   mcpServerIds,
   onClose,
+  onLaunched,
   toast,
   setActiveSession,
   activateSession,
@@ -178,6 +179,7 @@ export function useSessionLaunchSubmit({
   groupId?: string;
   mcpServerIds?: string[];
   onClose: () => void;
+  onLaunched?: () => void;
   toast: SummaryToastFn;
   setActiveSession: (taskId: string, sessionId: string) => void;
   activateSession: (
@@ -214,6 +216,7 @@ export function useSessionLaunchSubmit({
           applyAgentProfileRecentUse,
         });
         onClose();
+        onLaunched?.();
       } catch (error) {
         toast({
           title: t("task:failedToCreateSession"),
@@ -236,6 +239,7 @@ export function useSessionLaunchSubmit({
       groupId,
       mcpServerIds,
       onClose,
+      onLaunched,
       toast,
       setActiveSession,
       activateSession,
