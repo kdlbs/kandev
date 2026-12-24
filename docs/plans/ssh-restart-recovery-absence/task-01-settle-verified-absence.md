@@ -49,6 +49,9 @@ system_design:
     "apps/backend/internal/orchestrator/pending_remote_startup_reconciliation_test.go",
     "apps/backend/internal/orchestrator/repo_double_test.go",
     "apps/backend/internal/orchestrator/remote_recovery_absence.go",
+    "apps/web/e2e/tests/chat/auto-scroll-toggle.spec.ts",
+    "apps/web/e2e/tests/integrations/watcher-auto-start-flow.ts",
+    "apps/web/e2e/tests/kubernetes/kubernetes-failure-recovery.spec.ts",
     "docs/public/executors.md"
   ],
   "scenarios": [
@@ -202,6 +205,31 @@ go test -trimpath -count=1 -run 'Test(SettleAbsentRemoteOwner|StartupReconciliat
     },
     "verdict": "pass",
     "resolution": "Changed the test double to a named Repository field and routed it through repoDouble, which now forwards the identity-fenced session-state update."
+  },
+  {
+    "id": "verified-absence",
+    "attempt": 7,
+    "revision": "3761c36f26 + CI test fixes",
+    "digest": "5870c1bd27cea8785fa99191af646731a6da5cbfec3629e6da0c756f38eb2df4",
+    "proof_kind": "simulated",
+    "observed": "After rebasing onto main ab12ac0282, the focused backend recovery tests and repository double guard passed. The mobile Sentry watcher tests and the desktop transcript scroll regression passed with retries disabled. No real SSH host was rebooted.",
+    "commands": [
+      "cd apps/backend && go test -trimpath -count=1 -run 'Test(SSHRecoveryReportsAbsentController|RemoteRecoveryAbsence|RemoteRecoverySettlesReceiptVerifiedSSHAbsence|DeferredSSHRecovery|SettleAbsentRemoteOwner|RepoDoubleIsTheOnlyRepositoryEmbedding|RecoverySummaryCountsRecordedResourceAbsence)' ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/backendapp",
+      "scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --no-build --project mobile-chrome e2e/tests/integrations/mobile-watcher-auto-start-defaults.spec.ts -- --retries=0",
+      "scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --no-build --project chromium e2e/tests/chat/auto-scroll-toggle.spec.ts -- --grep 'preserve reader position and live catch-up' --retries=0"
+    ],
+    "evidence": [
+      "~/.cache/kdev-control/runs/pr-6110-maintainer/latest-main-recovery.log",
+      "~/.cache/kdev-control/runs/pr-6110-maintainer/latest-main-sentry-mobile.log",
+      "~/.cache/kdev-control/runs/pr-6110-maintainer/latest-main-auto-scroll.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/pr-6110-maintainer/latest-main-recovery.log": "daabab3c7a38f6fc6395c27eabca9f0f1ca5e8f11fa62e01983cefd094ee6827",
+      "~/.cache/kdev-control/runs/pr-6110-maintainer/latest-main-sentry-mobile.log": "b63d3799c7007835814d9573b084d8a3487dd5f29c07d51115587857686e8398",
+      "~/.cache/kdev-control/runs/pr-6110-maintainer/latest-main-auto-scroll.log": "876e89c7028188c0f38a1a443dc954b29e8723430bf03e7d2f8cbdc6ba1c183d"
+    },
+    "verdict": "pass",
+    "resolution": "Observe Sentry auto-start failure regardless of which poll creates the task, and measure live transcript scroll drift from a settled pre-submit position."
   }
 ]
 ```
