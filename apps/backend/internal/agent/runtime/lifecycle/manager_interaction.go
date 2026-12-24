@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agent/agents"
@@ -122,12 +123,94 @@ func (m *Manager) RegisterInitialPromptAdmissionCallbacks(
 	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
 	onDispatched, onFailure func(),
 ) error {
+	return m.registerInitialPromptAdmissionCallbacks(executionID, "", beforeAdmission, onDispatched, onFailure)
+}
+
+// RegisterInitialPromptAdmissionCallbacksForAttempt binds startup callbacks to the owning launch attempt.
+func (m *Manager) RegisterInitialPromptAdmissionCallbacksForAttempt(
+	executionID, attemptID string,
+	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
+	onDispatched, onFailure func(),
+) error {
+	if attemptID == "" {
+		return errors.New("initial prompt callback registration requires an attempt identity")
+	}
+	return m.registerInitialPromptAdmissionCallbacks(executionID, attemptID, beforeAdmission, onDispatched, onFailure)
+}
+
+func (m *Manager) registerInitialPromptAdmissionCallbacks(
+	executionID, attemptID string,
+	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
+	onDispatched, onFailure func(),
+) error {
 	execution, exists := m.executionStore.Get(executionID)
 	if !exists {
 		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
-	execution.setInitialPromptDispatchCallbacks(beforeAdmission, onDispatched, onFailure)
+	execution.initialPromptInputMu.Lock()
+	defer execution.initialPromptInputMu.Unlock()
+	input := execution.initialPromptInput.Load()
+	if attemptID != "" && (input == nil || input.attemptID != attemptID) {
+		return ErrInitialPromptInputSuperseded
+	}
+	if input != nil {
+		beforeAdmission = guardInitialPromptAdmission(execution, input, beforeAdmission)
+		onDispatched = retireInitialPromptInputOnDispatch(execution, input, onDispatched)
+		onFailure = notifyInitialPromptFailure(execution, input, onFailure)
+	}
+	execution.setInitialPromptDispatchCallbacksForInput(input, beforeAdmission, onDispatched, onFailure)
 	return nil
+}
+
+func guardInitialPromptAdmission(
+	execution *AgentExecution,
+	input *initialPromptInput,
+	admission func(context.Context, string, []v1.MessageAttachment) error,
+) func(context.Context, string, []v1.MessageAttachment) error {
+	return func(ctx context.Context, prompt string, attachments []v1.MessageAttachment) error {
+		if execution.initialPromptInput.Load() != input {
+			return ErrInitialPromptInputSuperseded
+		}
+		if admission == nil {
+			return nil
+		}
+		return admission(ctx, prompt, attachments)
+	}
+}
+
+func retireInitialPromptInputOnDispatch(execution *AgentExecution, input *initialPromptInput, dispatched func()) func() {
+	return func() {
+		if !execution.initialPromptInput.CompareAndSwap(input, nil) || dispatched == nil {
+			return
+		}
+		dispatched()
+	}
+}
+
+func notifyInitialPromptFailure(execution *AgentExecution, input *initialPromptInput, failed func()) func() {
+	return func() {
+		if execution.initialPromptInput.Load() != input || failed == nil {
+			return
+		}
+		failed()
+	}
+}
+
+// BindInitialPromptInput carries explicitly supplied attachments through a
+// retained runtime's startup without making them available to passive resume.
+func (m *Manager) BindInitialPromptInput(
+	ctx context.Context,
+	executionID, prompt string,
+	attachments []MessageAttachment,
+) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	execution, exists := m.executionStore.Get(executionID)
+	if !exists {
+		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
+	}
+	return execution.bindInitialPromptInput(uuid.NewString(), prompt, attachments)
 }
 
 // PromptAgentWithDispatchCallback exposes agentctl acceptance to callers that

@@ -666,6 +666,13 @@ func (m *Manager) handleInitialPromptFailure(failure InitialPromptFailure) {
 			zap.Uint64("prompt_generation", failure.PromptGeneration))
 		return
 	}
+	if failure.SessionID != "" && execution.SessionID != failure.SessionID {
+		m.logger.Debug("ignoring initial prompt failure for a different session",
+			zap.String("execution_id", failure.ExecutionID),
+			zap.String("failure_session_id", failure.SessionID),
+			zap.String("execution_session_id", execution.SessionID))
+		return
+	}
 	storage, _ := agentctl.StorageDiagnosticFromError(failure.Err)
 	settled := m.handleErrorEventWithInitialPromptReservation(execution, agentctl.AgentEvent{
 		Type: toolStatusError,
@@ -675,7 +682,7 @@ func (m *Manager) handleInitialPromptFailure(failure InitialPromptFailure) {
 		// indistinguishable from a local delivery failure.
 		Error:            routingerr.Sanitize(failure.Err.Error()),
 		Storage:          storage,
-		SessionID:        failure.SessionID,
+		SessionID:        execution.ACPSessionID(),
 		PromptGeneration: failure.PromptGeneration,
 		TurnID:           failure.TurnID,
 	}, failure.InitialPromptReservation)

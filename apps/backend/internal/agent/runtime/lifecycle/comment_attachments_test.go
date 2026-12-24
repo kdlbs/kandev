@@ -2,6 +2,7 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agentruntime"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -126,4 +129,55 @@ func TestSSHPassthroughCommentFilesUseRemoteMaterialization(t *testing.T) {
 	if !handled || err != nil || got != want {
 		t.Fatalf("SSH prompt = %q, handled = %t, error = %v", got, handled, err)
 	}
+}
+
+func TestSSHPassthroughStartupUsesTransientAttachments(t *testing.T) {
+	manager, _, execution := newPassthroughRunnerManager(t)
+	execution.RuntimeName = agentruntime.RuntimeSSH
+	manager.SetAttachmentReader(testAttachmentReader{})
+	uploaded := make(map[string]string)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		file, header, err := r.FormFile("file")
+		if err != nil {
+			t.Errorf("parse materialization: %v", err)
+			http.Error(w, "missing file", http.StatusBadRequest)
+			return
+		}
+		defer func() { _ = file.Close() }()
+		body, err := io.ReadAll(file)
+		if err != nil {
+			t.Errorf("read materialized file: %v", err)
+		}
+		id := r.FormValue("attachment_id")
+		uploaded[id] = string(body)
+		if got := r.FormValue("session_id"); got != execution.SessionID {
+			t.Errorf("remote terminal scope = %q, want %q", got, execution.SessionID)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"name": header.Filename, "path": "/remote/project/" + header.Filename, "size_bytes": len(body),
+		})
+	}))
+	defer server.Close()
+	execution.agentctl = createTestClient(t, server.URL)
+	defer execution.agentctl.Close()
+
+	prompt, err := manager.preparePassthroughStartupPrompt(context.Background(), execution, "read both", []MessageAttachment{
+		{AttachmentID: "uploaded", Type: "resource", Name: "uploaded.txt", DeliveryMode: "path"},
+		{Type: "resource", Data: "aW5saW5l", Name: "inline.txt", MimeType: "text/plain", DeliveryMode: "path"},
+	})
+	require.NoError(t, err)
+	require.Equal(t, "attachment bytes", uploaded["uploaded"])
+	require.Contains(t, uploaded, "uploaded", "the claimed descriptor must be materialized")
+	var inlineID string
+	for id := range uploaded {
+		if id != "uploaded" {
+			inlineID = id
+		}
+	}
+	require.NotEmpty(t, inlineID, "inline content must be materialized under a runtime identity")
+	require.Equal(t, "inline", uploaded[inlineID])
+	require.Contains(t, prompt, "bundle.zip")
+	require.Contains(t, prompt, "/remote/project/bundle.zip")
+	require.Contains(t, prompt, "inline.txt")
+	require.Contains(t, prompt, "/remote/project/inline.txt")
 }

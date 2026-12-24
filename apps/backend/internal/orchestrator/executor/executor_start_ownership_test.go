@@ -211,6 +211,73 @@ func TestExistingWorkspaceStart_BindsInitialDeliveryBeforeAdmission(t *testing.T
 	}
 }
 
+func TestExistingWorkspaceStartBindsOnlyExplicitCurrentAttachments(t *testing.T) {
+	attachment := v1.MessageAttachment{
+		Type: "resource", AttachmentID: "current-attachment", Name: "current.txt", DeliveryMode: "path",
+	}
+	for _, test := range []struct {
+		name        string
+		attachments []v1.MessageAttachment
+		wantBound   bool
+	}{
+		{name: "attachment-only runtime reuse", attachments: []v1.MessageAttachment{attachment}, wantBound: true},
+		{name: "passive resume", wantBound: false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			repo := newMockRepository()
+			task := &v1.Task{ID: "task-initial-attachments", WorkspaceID: "workspace-initial-attachments"}
+			session := &models.TaskSession{
+				ID: "session-initial-attachments", TaskID: task.ID,
+				State: models.TaskSessionStateCreated, AgentProfileID: "profile-initial-attachments",
+			}
+			repo.sessions[session.ID] = cloneMockTaskSession(session)
+			repo.executorsRunning[session.ID] = &models.ExecutorRunning{
+				ID: "runtime-initial-attachments", TaskID: task.ID, SessionID: session.ID,
+				Status: models.ExecutorRunningStatusPrepared, AgentExecutionID: "execution-initial-attachments",
+			}
+			started := make(chan struct{}, 1)
+			var bindCalls atomic.Int32
+			manager := &mockAgentManager{
+				getExecutionIDForSessionFunc: func(context.Context, string) (string, error) {
+					return "execution-initial-attachments", nil
+				},
+				bindInitialPromptInputFunc: func(_ context.Context, executionID, prompt string, attachments []v1.MessageAttachment) error {
+					require.Equal(t, "execution-initial-attachments", executionID)
+					require.Empty(t, prompt)
+					require.Equal(t, test.attachments, attachments)
+					bindCalls.Add(1)
+					return nil
+				},
+				startAgentProcessFunc: func(context.Context, string) error {
+					started <- struct{}{}
+					return nil
+				},
+			}
+			executor := newTestExecutor(t, manager, repo)
+			request := &LaunchAgentRequest{
+				TaskID: task.ID, WorkspaceID: task.WorkspaceID, SessionID: session.ID,
+				Attachments: test.attachments,
+			}
+
+			_, err := executor.startAgentOnExistingWorkspaceWithRequest(
+				context.Background(), task, session, "", true, "", request,
+				nil, nil, nil, nil, nil, false, session.State,
+			)
+			require.NoError(t, err)
+			select {
+			case <-started:
+			case <-time.After(time.Second):
+				t.Fatal("existing workspace did not start the agent")
+			}
+			if test.wantBound {
+				require.EqualValues(t, 1, bindCalls.Load())
+			} else {
+				require.Zero(t, bindCalls.Load(), "passive resume must not bind prior startup metadata")
+			}
+		})
+	}
+}
+
 type cancelledResumeStartupCase struct {
 	name             string
 	startErr         error

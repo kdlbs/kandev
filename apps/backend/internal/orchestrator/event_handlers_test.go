@@ -344,6 +344,7 @@ type mockAgentManager struct {
 	capturedPrompts              []string
 	capturedPromptCalls          []promptCall
 	setExecutionDescriptionCalls []promptCall
+	boundInitialPromptInputs     []initialPromptInputCall
 	// Steer tracking. capturedSteerCalls records every SteerAgentWithDispatchCallback
 	// invocation; steerErr, when set, is returned instead of dispatching. Having
 	// this method also makes the mock satisfy the executor's optional
@@ -473,6 +474,12 @@ type promptCall struct {
 	DispatchOnly bool
 }
 
+type initialPromptInputCall struct {
+	ExecutionID string
+	Prompt      string
+	Attachments []v1.MessageAttachment
+}
+
 type passthroughStdinCall struct {
 	SessionID string
 	Data      string
@@ -526,6 +533,14 @@ func (m *mockAgentManager) RegisterInitialPromptAdmissionCallbacks(
 	m.initialPromptFailureCallback = onFailure
 	m.mu.Unlock()
 	return nil
+}
+
+func (m *mockAgentManager) RegisterInitialPromptAdmissionCallbacksForAttempt(
+	executionID, _ string,
+	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
+	onDispatched, onFailure func(),
+) error {
+	return m.RegisterInitialPromptAdmissionCallbacks(executionID, beforeAdmission, onDispatched, onFailure)
 }
 
 func (m *mockAgentManager) IsAgentCommandConfigured(_ string) bool { return true }
@@ -811,6 +826,18 @@ func (m *mockAgentManager) SetExecutionDescription(_ context.Context, executionI
 	m.setExecutionDescriptionCalls = append(m.setExecutionDescriptionCalls, promptCall{
 		ExecutionID: executionID,
 		Prompt:      description,
+	})
+	m.mu.Unlock()
+	return nil
+}
+func (m *mockAgentManager) BindInitialPromptInput(
+	_ context.Context, executionID, prompt string, attachments []v1.MessageAttachment,
+) error {
+	m.mu.Lock()
+	m.boundInitialPromptInputs = append(m.boundInitialPromptInputs, initialPromptInputCall{
+		ExecutionID: executionID,
+		Prompt:      prompt,
+		Attachments: append([]v1.MessageAttachment(nil), attachments...),
 	})
 	m.mu.Unlock()
 	return nil

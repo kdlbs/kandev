@@ -3835,6 +3835,17 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 			return nil, err
 		}
 	}
+	if request.CausingRunID == "" && len(request.Attachments) > 0 {
+		binder, ok := e.agentManager.(interface {
+			BindInitialPromptInput(context.Context, string, string, []v1.MessageAttachment) error
+		})
+		if !ok {
+			return nil, errors.New("agent manager cannot bind initial prompt attachments")
+		}
+		if err := binder.BindInitialPromptInput(ctx, executionID, prompt, request.Attachments); err != nil {
+			return nil, fmt.Errorf("bind initial prompt attachments: %w", err)
+		}
+	}
 	// Transition session to STARTING
 	expectedState := expectedStartState
 	now := time.Now().UTC()
