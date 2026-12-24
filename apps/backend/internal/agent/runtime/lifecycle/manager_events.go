@@ -1696,14 +1696,24 @@ func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.Agent
 	// AgentRunning. In practice the adapter always emits agent_capabilities
 	// during Initialize (before MarkBootReady), so firstActivityOnce fires
 	// while Status is still Running — this is defensive hardening.
-	if execution.Status != v1.AgentStatusReady {
+	status := execution.Status
+	if m.executionStore != nil {
+		_ = m.executionStore.WithRLock(execution.ID, func(current *AgentExecution) {
+			status = current.Status
+		})
+	}
+	if status != v1.AgentStatusReady {
 		publishRunning := false
 		execution.firstActivityOnce.Do(func() {
 			publishRunning = true
 		})
+		var payload AgentEventPayload
+		if publishRunning {
+			payload = m.snapshotAgentEventPayloadPromptLocked(execution)
+		}
 		unlockPromptLifecycle()
 		if publishRunning {
-			m.eventPublisher.PublishAgentEvent(context.Background(), events.AgentRunning, execution)
+			_ = m.eventPublisher.publishAgentEventPayload(context.Background(), events.AgentRunning, payload)
 		}
 		return
 	}
@@ -1730,8 +1740,21 @@ func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.Agent
 		zap.String("execution_id", execution.ID),
 		zap.String("session_id", execution.SessionID),
 		zap.String("trigger_event_type", event.Type))
+	payload := m.snapshotAgentEventPayloadPromptLocked(execution)
 	unlockPromptLifecycle()
-	m.eventPublisher.PublishAgentEvent(context.Background(), events.AgentRunning, execution)
+	_ = m.eventPublisher.publishAgentEventPayload(context.Background(), events.AgentRunning, payload)
+}
+
+func (m *Manager) snapshotAgentEventPayloadPromptLocked(execution *AgentExecution) AgentEventPayload {
+	if m.executionStore != nil {
+		var payload AgentEventPayload
+		if err := m.executionStore.WithRLock(execution.ID, func(current *AgentExecution) {
+			payload = newAgentEventPayloadPromptLocked(current)
+		}); err == nil {
+			return payload
+		}
+	}
+	return newAgentEventPayloadPromptLocked(execution)
 }
 
 func (m *Manager) streamDisconnectExecutionIsCurrent(execution *AgentExecution) bool {

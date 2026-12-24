@@ -25,26 +25,38 @@ async function changeMotionPreference(page: Page, reducedMotion: "reduce" | "no-
   });
 }
 
-async function verifyHiddenFallbackPreference(page: Page, cubes: Locator) {
-  const grid = cubes.first().locator("..");
-  await grid.evaluate((element) => {
-    (element as HTMLElement).style.transform = "translateX(-200vw)";
-  });
-  const expectPaused = () =>
-    expect
-      .poll(() =>
-        cubes.evaluateAll((elements) =>
-          elements.every((element) => getComputedStyle(element).animationPlayState === "paused"),
-        ),
-      )
-      .toBe(true);
-  await expectPaused();
-  await changeMotionPreference(page, "reduce");
-  await changeMotionPreference(page, "no-preference");
-  await expectPaused();
-  await grid.evaluate((element) => {
-    (element as HTMLElement).style.removeProperty("transform");
-  });
+async function verifyHiddenFallbackPreference(page: Page, gridLocator: Locator) {
+  await expect(gridLocator).toBeVisible({ timeout: 15_000 });
+  const grid = await gridLocator.elementHandle();
+  if (!grid) throw new Error("Expected a visible spinner grid");
+  try {
+    await grid.evaluate((element) => {
+      (element as HTMLElement).style.transform = "translateX(-200vw)";
+    });
+    const expectPaused = () =>
+      expect
+        .poll(() =>
+          grid.evaluate((element) => {
+            const items = element.querySelectorAll(".spinner-grid-cube");
+            return (
+              items.length > 0 &&
+              Array.from(items).every(
+                (item) => getComputedStyle(item).animationPlayState === "paused",
+              )
+            );
+          }),
+        )
+        .toBe(true);
+    await expectPaused();
+    await changeMotionPreference(page, "reduce");
+    await changeMotionPreference(page, "no-preference");
+    await expectPaused();
+    await grid.evaluate((element) => {
+      (element as HTMLElement).style.removeProperty("transform");
+    });
+  } finally {
+    await grid.dispose();
+  }
 }
 
 export async function verifyReducedMotionFallback(
@@ -113,7 +125,10 @@ export async function verifyReducedMotionFallback(
     )
     .toBe(true);
   await expectReducedStatusMotion(page);
-  await verifyHiddenFallbackPreference(page, cubes);
+  await verifyHiddenFallbackPreference(
+    page,
+    session.activeChat().locator('div[role="status"] .spinner-grid').first(),
+  );
   await expect
     .poll(() =>
       cubes.evaluateAll((elements) =>
