@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"sync"
 	"testing"
@@ -98,6 +99,8 @@ type ompWire struct {
 	manager *mockAgentManager
 	adapter *acpadapter.Adapter
 	agent   *ompWireAgent
+	// closed lets a script wait until a cancel has closed the cards.
+	closed chan struct{}
 }
 
 func newOMPWire(t *testing.T) *ompWire {
@@ -138,7 +141,9 @@ func newOMPWire(t *testing.T) *ompWire {
 	require.NoError(t, adapter.Initialize(ctx))
 	_, err := adapter.NewSession(ctx, nil)
 	require.NoError(t, err)
-	return &ompWire{t: t, svc: svc, repo: repo, manager: manager, adapter: adapter, agent: agent}
+	return &ompWire{
+		t: t, svc: svc, repo: repo, manager: manager, adapter: adapter, agent: agent, closed: make(chan struct{}),
+	}
 }
 
 // prompt opens a turn and starts its script. The returned channel closes when
@@ -337,30 +342,45 @@ func TestBackgroundJobUpdateDuringAnotherPromptsCancellation(t *testing.T) {
 // @covers AC-AGENTS-BACKGROUND-WORK-012.2
 func TestOMPTaskFailureAfterACancelReachesTheStoredCard(t *testing.T) {
 	const failure = "Task execution failed: isolation setup failed"
-	for _, title := range []string{"task", "Check the build"} {
-		t.Run(title, func(t *testing.T) {
+	for _, test := range []struct {
+		title    string
+		reported bool
+	}{{"task", true}, {"Check the build", true}, {"task", false}, {"Check the build", false}} {
+		t.Run(fmt.Sprintf("%s, job reported %t", test.title, test.reported), func(t *testing.T) {
 			w := newOMPWire(t)
 			tool := "task"
 			done := w.prompt(1, func(send func(acp.SessionUpdate)) acp.StopReason {
 				send(acp.SessionUpdate{ToolCall: &acp.SessionUpdateToolCall{
-					ToolCallId: ompCallID, Name: &tool, Title: title, Status: acp.ToolCallStatusPending,
+					ToolCallId: ompCallID, Name: &tool, Title: test.title, Status: acp.ToolCallStatusPending,
 					RawInput: map[string]any{"tasks": []any{
 						map[string]any{"agent": "detached", "task": "a"}, map[string]any{"agent": "blocking", "task": "b"},
 					}},
 				}})
-				send(ompWireUpdate(acp.ToolCallStatusInProgress, "Running inline", ompAsync("task", "running")))
+				returned := map[string]any{"details": map[string]any{}}
+				if test.reported {
+					send(ompWireUpdate(acp.ToolCallStatusInProgress, "Running inline", ompAsync("task", "running")))
+					returned = ompAsync("task", "running")
+				}
 				<-w.agent.cancelled
-				returned := ompAsync("task", "running")
+				<-w.closed
 				returned["isError"] = true
 				send(ompWireUpdate(acp.ToolCallStatusFailed, failure, returned))
 				return acp.StopReasonCancelled
 			})
-			w.deliver(ompExecutionID, jobIs(streams.RunStateRunning))
-			require.NoError(t, w.adapter.Cancel(t.Context()))
+			toolStatus := func(status string) func(acpadapter.AgentEvent) bool {
+				return func(event acpadapter.AgentEvent) bool {
+					return event.ToolCallID == ompCallID && event.ToolStatus == status
+				}
+			}
+			w.deliver(ompExecutionID, toolStatus("pending"))
+			if test.reported {
+				w.deliver(ompExecutionID, toolStatus("in_progress"))
+			}
+			go func() { _ = w.adapter.Cancel(context.Background()) }()
+			w.deliver(ompExecutionID, toolStatus("cancelled"))
+			close(w.closed)
 			<-done
-			w.deliver(ompExecutionID, func(event acpadapter.AgentEvent) bool {
-				return event.Type == streams.EventTypeToolUpdate && event.ToolStatus == "error"
-			})
+			w.deliver(ompExecutionID, toolStatus("error"))
 
 			status, payload := w.card()
 			require.Equal(t, "error", status)

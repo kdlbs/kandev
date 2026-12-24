@@ -278,10 +278,7 @@ func (a *Adapter) routeOMPCardLocked(
 func (a *Adapter) routeClosedOMPCardLocked(
 	callID string, call *ompCall, update *acp.SessionToolCallUpdate, report ompJobReport, returned, failed, inline bool,
 ) bool {
-	if !call.background {
-		return false
-	}
-	if call.returned || (!failed && (!inline || (call.inlineSent && !returned))) {
+	if call.background && (call.returned || (!failed && (!inline || (call.inlineSent && !returned)))) {
 		return true
 	}
 	if inline {
@@ -290,6 +287,8 @@ func (a *Adapter) routeClosedOMPCardLocked(
 	if !returned {
 		return false
 	}
+	// A task that fails before its first job report also has a card here, if a
+	// cancel closed it.
 	if failed && call.closedCard != nil {
 		card := call.closedCard.Snapshot()
 		setOMPFailureText(card, update.RawOutput)
