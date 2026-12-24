@@ -38,8 +38,8 @@ system owns OMP job identity and state. The
   call runs inline shall not become workloads. The call's tool event shall carry
   their results once, and job updates shall not remove or repeat them. When the
   call itself fails, the launch card shall show the failure and its error text,
-  even when the background part succeeded or finished first. The workload shall
-  keep its own outcome.
+  even when the background part succeeded or finished first. The shared display
+  size limits apply to that text. The workload shall keep its own outcome.
 - **AC-AGENTS-BACKGROUND-WORK-012.3:** After the launch card finishes, updates for
   its job shall change only the workload. They shall not change the card or
   count as foreground activity. The call's own result is not a job update.

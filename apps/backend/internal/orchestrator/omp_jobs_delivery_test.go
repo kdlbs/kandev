@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -398,25 +399,42 @@ func TestOMPFailedTaskCallKeepsItsErrorOnTheStoredCard(t *testing.T) {
 		output["isError"] = true
 		return output
 	}
+	// OMP lists each inline result in the text and again in the details.
+	inline := strings.Repeat("inline result ", 2500)
+	withResults := ompAsync("task", "completed")
+	withResults["details"].(map[string]any)["results"] = []any{map[string]any{"output": inline}}
 	for name, test := range map[string]struct {
 		title     string
 		jobState  string
 		jobStatus acp.ToolCallStatus
 		returned  map[string]any
 		want      streams.RunState
+		text      string
 	}{
+		"error after long results under an intent title": {
+			title: "Check the build", jobState: "completed", jobStatus: acp.ToolCallStatusCompleted,
+			returned: withError(withResults), want: streams.RunStateCompleted, text: inline + failure,
+		},
+		"error before long results": {
+			title: "task", jobState: "completed", jobStatus: acp.ToolCallStatusCompleted,
+			returned: withError(ompAsync("task", "completed")), want: streams.RunStateCompleted,
+			text: failure + strings.Repeat(inline, 3),
+		},
 		"inline child failed": {
-			"task", "completed", acp.ToolCallStatusCompleted, withError(ompAsync("task", "completed")), streams.RunStateCompleted,
+			"task", "completed", acp.ToolCallStatusCompleted,
+			withError(ompAsync("task", "completed")), streams.RunStateCompleted, failure,
 		},
 		"inline child failed under an intent title": {
-			"Check the build", "completed", acp.ToolCallStatusCompleted, withError(ompAsync("task", "completed")), streams.RunStateCompleted,
+			"Check the build", "completed", acp.ToolCallStatusCompleted,
+			withError(ompAsync("task", "completed")), streams.RunStateCompleted, failure,
 		},
 		"both children failed": {
-			"task", "failed", acp.ToolCallStatusFailed, withError(ompAsync("task", "failed")), streams.RunStateFailed,
+			"task", "failed", acp.ToolCallStatusFailed,
+			withError(ompAsync("task", "failed")), streams.RunStateFailed, failure,
 		},
 		"the call itself threw": {
 			"task", "completed", acp.ToolCallStatusCompleted,
-			map[string]any{"details": map[string]any{}, "isError": true}, streams.RunStateCompleted,
+			map[string]any{"details": map[string]any{}, "isError": true}, streams.RunStateCompleted, failure,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -430,7 +448,7 @@ func TestOMPFailedTaskCallKeepsItsErrorOnTheStoredCard(t *testing.T) {
 				}})
 				send(ompWireUpdate(acp.ToolCallStatusInProgress, "Running inline", ompAsync("task", "running")))
 				send(ompWireUpdate(test.jobStatus, "Background task done", ompAsync("task", test.jobState)))
-				send(ompWireUpdate(acp.ToolCallStatusFailed, failure, test.returned))
+				send(ompWireUpdate(acp.ToolCallStatusFailed, test.text, test.returned))
 				// A child that wakes later reports on the same call.
 				send(ompWireUpdate(acp.ToolCallStatusInProgress, "Resumed", ompAsync("task", "running")))
 				send(ompWireUpdate(acp.ToolCallStatusCompleted, "Resumed task done", ompAsync("task", "completed")))

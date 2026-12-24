@@ -182,12 +182,12 @@ func TestRegisterPromptTurn_CancelCause(t *testing.T) {
 	}
 }
 
-// signalPromptTurnAbort must only wake the waiter via abortCh — it must NOT
+// signalAbort must only wake the waiter via abortCh — it must NOT
 // cancel promptCtx, because a compliant agent will close session/prompt
 // naturally after receiving session/cancel and we don't want to race that
 // response with a context.Canceled. promptCtx is cancelled only on the
 // timeout branches of the waiters.
-func TestSignalPromptTurnAbort_DoesNotCancelPromptCtx(t *testing.T) {
+func TestSignalAbort_DoesNotCancelPromptCtx(t *testing.T) {
 	a := newTestAdapter()
 	ctx, turn := a.registerPromptTurn(context.Background(), 0)
 	defer a.clearPromptTurn(turn)
@@ -195,10 +195,7 @@ func TestSignalPromptTurnAbort_DoesNotCancelPromptCtx(t *testing.T) {
 	turn.rpcDone = make(chan struct{})
 	turn.abortCh = make(chan struct{})
 
-	got := a.signalPromptTurnAbort()
-	if got != turn {
-		t.Fatalf("expected signalPromptTurnAbort to return current turn")
-	}
+	turn.signalAbort()
 	select {
 	case <-turn.abortCh:
 	default:
@@ -281,10 +278,11 @@ func TestTransferredPromptOwnsCancelAndReleasesGate(t *testing.T) {
 	}
 	a.finishPromptTurn(first)
 
-	cancelled := a.signalPromptTurnAbort()
+	cancelled := a.currentPromptTurn()
 	if cancelled != second {
 		t.Fatalf("cancel targeted %p, want transferred successor %p", cancelled, second)
 	}
+	cancelled.signalAbort()
 	select {
 	case <-second.abortCh:
 	default:

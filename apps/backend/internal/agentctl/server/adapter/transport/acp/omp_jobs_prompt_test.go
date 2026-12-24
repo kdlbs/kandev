@@ -199,6 +199,8 @@ func TestOMPWorkWithoutARowDefersProviderReplacement(t *testing.T) {
 	made := func(elapsed float64, status acp.ToolCallStatus, state string) acp.SessionUpdate {
 		return ompJobFrame(ompTestCall, status, "task", "Scout", state, "Scout", map[string]any{"totalDurationMs": elapsed})
 	}
+	bashDone := ompJobFrame(ompTestCall, completed, "bash", "bg_1", "completed", "done", nil)
+	bashProgress := ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "bash", "bg_1", "running", "", nil)
 	wokenBeforeReturn := []acp.SessionUpdate{
 		task, made(10, acp.ToolCallStatusInProgress, "running"), made(9000, completed, "completed"),
 		made(10400, acp.ToolCallStatusInProgress, "running"), made(9800, completed, "completed"),
@@ -213,6 +215,13 @@ func TestOMPWorkWithoutARowDefersProviderReplacement(t *testing.T) {
 		"older return during a later run":  {wokenBeforeReturn, true},
 		"older return, later run finished": {
 			append(wokenBeforeReturn[:5:5], made(12000, completed, "completed")), false,
+		},
+		"finished task, older progress repeated": {[]acp.SessionUpdate{
+			task, made(10, acp.ToolCallStatusInProgress, "running"), made(20, completed, "completed"),
+			made(10, acp.ToolCallStatusInProgress, "running"),
+		}, false},
+		"finished bash job, progress repeated": {
+			[]acp.SessionUpdate{bash, ompBashRunning(ompTestCall, "bg_1"), bashDone, bashProgress}, false,
 		},
 		"ID of a foreground call":                {[]acp.SessionUpdate{bash, foreground, task, returned}, true},
 		"ID of a foreground call, job finished":  {[]acp.SessionUpdate{bash, foreground, task, returned, done}, false},
@@ -386,6 +395,49 @@ func TestOMPCancelComesAfterAResultAlreadyReceived(t *testing.T) {
 			})
 		})
 	}
+}
+
+// The cleanup of a cancel can outlast the prompt that the user cancelled.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.3
+func TestOMPCancelLeavesTheNextPromptAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, agent := newOMPPromptAdapter(t)
+		a.cancelJoinTimeout = 40 * time.Millisecond
+		stall := func() chan struct{} {
+			release := make(chan struct{})
+			a.notifQueue <- notifWork{sync: make(chan struct{}), afterBarrier: func() { <-release }}
+			return release
+		}
+		prompt := func(generation uint64) chan error {
+			done := make(chan error, 1)
+			go func() { done <- a.Prompt(context.Background(), "go", nil, generation) }()
+			synctest.Wait()
+			return done
+		}
+
+		beforeEnd := stall()
+		agent.steps <- endOMPPrompt(acp.StopReasonEndTurn)
+		first := prompt(1)
+		beforeCleanup := stall()
+		cancelled := make(chan error, 1)
+		go func() { cancelled <- a.Cancel(context.Background()) }()
+		synctest.Wait()
+		close(beforeEnd)
+		require.NoError(t, <-first)
+
+		answer := make(chan struct{})
+		agent.steps <- func(context.Context) (acp.PromptResponse, error) {
+			<-answer
+			return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
+		}
+		second := prompt(2)
+		close(beforeCleanup)
+		time.Sleep(time.Second)
+		close(answer)
+		require.NoError(t, <-second)
+		require.NoError(t, <-cancelled)
+	})
 }
 
 // An abandoned prompt can end while an update that starts a job is still queued.

@@ -778,7 +778,9 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 
 	a.logger.Info("cancelling session", zap.String("session_id", sessionID))
 
-	if turn := a.currentPromptTurn(); turn != nil {
+	// The next prompt can own the turn by the time the cleanup below is done.
+	turn := a.currentPromptTurn()
+	if turn != nil {
 		turn.quotaNoticeCancelled.Store(true)
 	}
 	a.prepareSessionCancel(sessionID)
@@ -800,11 +802,11 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 		// promptCancelJoinTimeout rather than blocking the gate forever. The
 		// timeout branch in waitForPromptRPCAfterUserCancel will cancel
 		// promptCtx if the agent never acknowledges.
-		a.signalPromptTurnAbort()
+		turn.signalAbort()
 		return cancelErr
 	}
 
-	turn := a.signalPromptTurnAbort()
+	turn.signalAbort()
 	if err := a.waitForPromptRPCAfterCancel(turn); err != nil {
 		span.RecordError(err)
 		a.logger.Warn("session/cancel sent but in-flight prompt did not end",

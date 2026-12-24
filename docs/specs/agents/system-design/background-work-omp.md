@@ -88,8 +88,10 @@ updates as tool events, once each:
 The conversion needs the card's content to store an error, and closing the card
 discards it. The tracker keeps that content until the call returns and restores
 it for a failure. On a subagent card, the error text becomes `ResultText`. A
-successful inline result stays in the event's `ToolCallContents`, which that card
-does not show.
+generic card stores the raw output without `details.results`, because the text
+already contains those results and the copy counts toward the card's size limit. A
+successful inline result stays in the event's `ToolCallContents`, which a subagent
+card does not show.
 
 OMP sends no more results for a call after its prompt ends. Every card that is
 still open is closed as cancelled when the user cancels, and when a prompt ends or
@@ -99,9 +101,10 @@ closed card for it in the same way.
 A cancel closes the cards on the update worker, behind the updates already
 received, as for Claude. A result among them therefore decides its card. The
 cancel waits for this step for at most 250 ms. The step can finish later, but
-still before any update of the next prompt. A prompt that OMP abandons needs no
-step of its own, because the cancel came first. When a new session is bound, the
-open cards of the old session's calls are forgotten with their records.
+still before any update of the next prompt. The cancel then ends only the prompt
+that was open when it started, for every agent. A prompt that OMP abandons needs
+no step of its own, because the cancel came first. When a new session is bound,
+the open cards of the old session's calls are forgotten with their records.
 
 On a reused call ID, a job report can belong to the earlier launch. Job names do
 not help, because they repeat and change. The new card therefore takes only the
@@ -161,8 +164,10 @@ from its workload, because work can run without one:
 - `async.state` covers all jobs of a launch, including later runs of a settled
   task. The newest report decides. OMP can deliver the call's return after newer
   reports, with an older state. Its `running` does not count after a final state.
-  A final state does not count if its `details.totalDurationMs`, the time since
-  the launch, is lower than that of a `running` report.
+  Neither does other `running` progress, unless a task can have woken: its
+  `details.totalDurationMs`, the time since the launch, is missing or not lower
+  than that of the final state. A final state does not count if its time is lower
+  than that of a `running` report.
 - On a reused call ID, reports count as well. If work of an earlier launch was
   running, or its task can wake again, a final state does not show whose work
   ended. Work reported as running then counts until the session handle changes or
@@ -209,6 +214,10 @@ Eval exit codes belong to cells, and a task has no single code.
   result there. OMP can also title a task call with its intent. The conversion
   then makes a generic card, whose raw output can include the result. Both also
   happen without the tracker.
+- A generic card stores at most 64 KiB of output and shows the first 4 KiB of
+  anything larger. The error text of a failed task can then be missing. JSON
+  escaping counts toward the limit. With OMP's default inline limit of 50 KB, this
+  therefore needs text with many escaped characters, such as markup.
 - An update lost to a crash or disconnect is not recovered. The workload
   can stay unknown or show Ended. A reset that fails can drop a job report that
   arrives while it runs. The row then keeps its last state until the process ends.

@@ -2,6 +2,7 @@ package acp
 
 import (
 	"encoding/json"
+	"maps"
 	"math"
 	"strings"
 	"time"
@@ -87,8 +88,10 @@ type ompCall struct {
 // task or work on a reused call ID.
 type ompWork struct {
 	running bool
-	// settled is set once the current launch reported a final state.
-	settled bool
+	// settled is set once the current launch reported a final state, and
+	// settledAt is the elapsed time of the newest one.
+	settled   bool
+	settledAt float64
 	// canWake is set for task jobs, whose agents can run again after they settle.
 	canWake bool
 	// unclear is set when reports can come from more than one launch, so that a
@@ -101,7 +104,7 @@ type ompWork struct {
 // relaunch records that the call ID launched again.
 func (w *ompWork) relaunch() {
 	w.unclear = w.unclear || w.running || w.canWake
-	w.settled, w.runningAt = false, 0
+	w.settled, w.settledAt, w.runningAt = false, 0, 0
 }
 
 // note applies a job report. The state covers all jobs of a launch, including
@@ -112,11 +115,18 @@ func (w *ompWork) note(report ompJobReport, returned bool) {
 	switch {
 	case report.state.IsTerminal():
 		w.settled = true
+		w.settledAt = max(w.settledAt, report.elapsed)
 		w.running = w.running && (w.unclear || report.elapsed < w.runningAt)
-	case w.unclear || !w.settled || !returned:
+	case w.unclear || !w.settled || (!returned && w.wokeAfter(report)):
 		w.running = true
 		w.runningAt = max(w.runningAt, report.elapsed)
 	}
+}
+
+// wokeAfter reports whether a running report that follows a final state can come
+// from a later run. A report without a time counts as one.
+func (w *ompWork) wokeAfter(report ompJobReport) bool {
+	return w.canWake && (report.elapsed == 0 || report.elapsed >= w.settledAt)
 }
 
 // routeOMPJobUpdate updates background work from an OMP tool notification. It
@@ -338,9 +348,27 @@ func setOMPFailureText(card *streams.NormalizedPayload, rawOutput any) {
 		return
 	}
 	output, _ := rawOutput.(map[string]any)
-	if text, _ := ompJobOutput(output, nil); text != "" {
+	if text := ompResultText(output); text != "" {
 		card.SubagentTask().ResultText = text
 	}
+}
+
+// ompCardOutput returns the output that a card stores. A failed task lists its
+// inline results in the text and again in the details. The second copy can push
+// the output over the size limit of a generic card and so remove the error.
+func (a *Adapter) ompCardOutput(status string, rawOutput any) any {
+	if status != toolStatusError || !a.tracksOMPJobs() {
+		return rawOutput
+	}
+	report, _ := readOMPJobReport(rawOutput)
+	if report.kind != ompJobTask || !report.inlineResults {
+		return rawOutput
+	}
+	output := maps.Clone(rawOutput.(map[string]any))
+	details := maps.Clone(output["details"].(map[string]any))
+	delete(details, "results")
+	output["details"] = details
+	return output
 }
 
 // observe applies a report and returns the job to publish, if it changed. Only a
@@ -575,9 +603,8 @@ func readOMPJobReport(rawOutput any) (ompJobReport, bool) {
 	return report, true
 }
 
-// ompJobOutput returns the end of a job's result text and whether OMP or this
-// limit shortened it.
-func ompJobOutput(output, details map[string]any) (string, bool) {
+// ompResultText returns the text of a tool result.
+func ompResultText(output map[string]any) string {
 	var parts []string
 	blocks, _ := output["content"].([]any)
 	for _, block := range blocks {
@@ -585,7 +612,13 @@ func ompJobOutput(output, details map[string]any) (string, bool) {
 			parts = append(parts, ompText(fields, contentTypeText))
 		}
 	}
-	text := strings.ToValidUTF8(strings.Join(parts, "\n"), "\uFFFD")
+	return strings.ToValidUTF8(strings.Join(parts, "\n"), "\uFFFD")
+}
+
+// ompJobOutput returns the end of a job's result text and whether OMP or this
+// limit shortened it.
+func ompJobOutput(output, details map[string]any) (string, bool) {
+	text := ompResultText(output)
 	meta, _ := details["meta"].(map[string]any)
 	limits, _ := meta["limits"].(map[string]any)
 	truncated := ompPresent(meta["truncation"]) || ompPresent(limits["columnTruncated"]) ||

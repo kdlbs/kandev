@@ -1016,7 +1016,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 				result = normalizedResult
 			}
 		}
-		a.normalizer.NormalizeToolResult(payload, result)
+		a.normalizer.NormalizeToolResult(payload, a.ompCardOutput(status, result))
 	}
 	var shellExitCode *int
 	if payload != nil && payload.ShellExec() != nil && payload.ShellExec().Output != nil {
