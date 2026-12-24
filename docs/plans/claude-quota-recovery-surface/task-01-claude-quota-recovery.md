@@ -132,6 +132,7 @@ existing React component test.
 ```bash
 (cd apps/backend && go test -trimpath ./internal/agentctl/server/adapter/transport/acpv2 -run '^(TestClaudeLimitInAcceptedTurnReachesRouting|TestObservedClaudeFiveHourLimitInAcceptedTurnReachesQuotaRecovery|TestWireProviderErrorIsolation)$' -count=1 -v)
 (cd apps/backend && go test -trimpath ./internal/orchestrator -run '^(TestAgentTurnFailedPersistsClaudeQuotaRecoveryMetadata|TestApplyProviderQuotaMetadataRequiresApprovedTypedClaudeQuota|TestRetainedACPForegroundFailureKeepsCodexWarningPairingText|TestAgentTurnFailedGenericPromptError|TestCreateRecoveryStatusMessage_OpenCodeQuotaCarriesSafeMetadata|TestCreateRecoveryStatusMessage_ClaudeQuotaCarriesSafeMetadata|TestMidTurnFailover_EnabledHandsOffOnceWithContinuation)$' -count=1 -v)
+(cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm exec vitest run components/task/chat/messages/action-message.test.tsx -t 'provider quota recovery')
 (cd apps/web && pnpm exec vitest run components/task/chat/messages/action-message-turn-error-continue.test.tsx components/task/chat/messages/action-message-recovery.test.tsx -t 'quota card')
 (cd apps/web && pnpm exec vitest run components/task/chat/messages/action-message.test.tsx components/task/chat/messages/action-message-actions.test.tsx components/task/chat/messages/action-message-recovery.test.tsx components/task/chat/messages/action-message-turn-error-continue.test.tsx components/task/chat/messages/turn-error-actions.test.tsx)
@@ -180,12 +181,12 @@ that metadata cannot be backfilled and retain their generic error text.
     "attempt": 1,
     "observed": "Accepted-turn wire tests pass against the existing fixture, the exact observed rate_limit payload with an 8pm Europe/Prague reset, and missing/mismatched diagnostics. The observed payload produces the sanitized ProviderError, stable generic foreground text, and high-confidence hard quota with a reset at 20:00 Europe/Prague.",
     "evidence": [
-      "docs/plans/claude-quota-recovery-surface/evidence/backend-wire-tests.txt"
+      "~/.cache/kdev-control/runs/claude-quota-recovery-surface/backend-wire-tests.txt"
     ],
     "sha256": {
-      "docs/plans/claude-quota-recovery-surface/evidence/backend-wire-tests.txt": "000eead402cfd61b81875870c78b8c55e41365d447a909398a89cbc53bbf7e27"
+      "~/.cache/kdev-control/runs/claude-quota-recovery-surface/backend-wire-tests.txt": "000eead402cfd61b81875870c78b8c55e41365d447a909398a89cbc53bbf7e27"
     },
-    "digest": "60464131771f729b3ec048ccfba1740dc5e315f9e1864e89f4f783969b94371b",
+    "digest": "319aa168956c1738695bee16cb4182cf7d4b9f23d9b628752946e9ef446ece77",
     "verdict": "pass",
     "revision": "cabaad17f dirty worktree inputs"
   },
@@ -194,12 +195,12 @@ that metadata cannot be backfilled and retain their generic error text.
     "attempt": 1,
     "observed": "Retained and generic recovery tests pass. Claude quota metadata carries provider_quota_limited, Claude, the model, the classified 19:00 UTC reset, and sanitized error_output while transcript content stays generic and task preview is informative. Invalid, unapproved, non-quota, generic, OpenCode compatibility, Codex pairing, and mid-turn failover controls retain their expected behavior.",
     "evidence": [
-      "docs/plans/claude-quota-recovery-surface/evidence/backend-orchestrator-tests.txt"
+      "~/.cache/kdev-control/runs/claude-quota-recovery-surface/backend-orchestrator-tests.txt"
     ],
     "sha256": {
-      "docs/plans/claude-quota-recovery-surface/evidence/backend-orchestrator-tests.txt": "0218a521b649c4be43c487581ac8de37e9e3ffccc145ba60f9d2437400923ba0"
+      "~/.cache/kdev-control/runs/claude-quota-recovery-surface/backend-orchestrator-tests.txt": "0218a521b649c4be43c487581ac8de37e9e3ffccc145ba60f9d2437400923ba0"
     },
-    "digest": "60464131771f729b3ec048ccfba1740dc5e315f9e1864e89f4f783969b94371b",
+    "digest": "319aa168956c1738695bee16cb4182cf7d4b9f23d9b628752946e9ef446ece77",
     "verdict": "pass",
     "revision": "cabaad17f dirty worktree inputs"
   },
@@ -208,12 +209,12 @@ that metadata cannot be backfilled and retain their generic error text.
     "attempt": 1,
     "observed": "ActionMessage quota tests pass (3 passed, 60 skipped). The typed Claude metadata renders the localized Claude title, model, reset guidance, collapsed sanitized details, and provider structured fields; existing OpenCode and missing-reset cases remain green.",
     "evidence": [
-      "docs/plans/claude-quota-recovery-surface/evidence/frontend-quota-tests.txt"
+      "~/.cache/kdev-control/runs/claude-quota-recovery-surface/frontend-quota-tests.txt"
     ],
     "sha256": {
-      "docs/plans/claude-quota-recovery-surface/evidence/frontend-quota-tests.txt": "a425db5549754aa415ae4bb53bcc34c2019f6276d3a62978cc706c37564c0cdc"
+      "~/.cache/kdev-control/runs/claude-quota-recovery-surface/frontend-quota-tests.txt": "a425db5549754aa415ae4bb53bcc34c2019f6276d3a62978cc706c37564c0cdc"
     },
-    "digest": "60464131771f729b3ec048ccfba1740dc5e315f9e1864e89f4f783969b94371b",
+    "digest": "319aa168956c1738695bee16cb4182cf7d4b9f23d9b628752946e9ef446ece77",
     "verdict": "pass",
     "revision": "cabaad17f dirty worktree inputs"
   },
@@ -222,12 +223,12 @@ that metadata cannot be backfilled and retain their generic error text.
     "attempt": 1,
     "observed": "Quota-card action tests pass (3 passed, 36 skipped). The current Claude typed quota card contains Dismiss and continue and Dismiss turn error; the historical card remains read-only; a session-aware quota-card resume refusal keeps its follow-up choice and workflow inside the card.",
     "evidence": [
-      "docs/plans/claude-quota-recovery-surface/evidence/frontend-quota-controls-tests.txt"
+      "~/.cache/kdev-control/runs/claude-quota-recovery-surface/frontend-quota-controls-tests.txt"
     ],
     "sha256": {
-      "docs/plans/claude-quota-recovery-surface/evidence/frontend-quota-controls-tests.txt": "aa3ac856f2c78c6b906493564dd80de78fcd1c57d883dfac667786891d98fae4"
+      "~/.cache/kdev-control/runs/claude-quota-recovery-surface/frontend-quota-controls-tests.txt": "aa3ac856f2c78c6b906493564dd80de78fcd1c57d883dfac667786891d98fae4"
     },
-    "digest": "60464131771f729b3ec048ccfba1740dc5e315f9e1864e89f4f783969b94371b",
+    "digest": "319aa168956c1738695bee16cb4182cf7d4b9f23d9b628752946e9ef446ece77",
     "verdict": "pass",
     "revision": "cabaad17f dirty worktree inputs"
   }
