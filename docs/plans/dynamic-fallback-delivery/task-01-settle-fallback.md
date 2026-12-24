@@ -111,6 +111,7 @@ Accepted:  You: Continue
     "apps/backend/cmd/mock-agent/SCENARIOS.md",
     "apps/backend/cmd/mock-agent/main.go",
     "apps/backend/cmd/mock-agent/dynamic_fallback_delivery_test.go",
+    "apps/backend/cmd/mock-agent/acp_preview_compat_test.go",
     "apps/web/components/task/chat/messages/chat-message.tsx",
     "apps/web/e2e/helpers/dynamic-unclassified-fallback.ts",
     "apps/web/e2e/helpers/api-client.ts",
@@ -189,7 +190,7 @@ and accessibility, and compare the user row ID before and after reload. Save
 evidence privately and record verdicts by scenario.
 
 ```bash
-scripts/run-quiet backend-test -- go -C apps/backend test -race -trimpath -tags fts5 -count=1 -run 'Test(AutomaticRelaunch|DynamicRelaunch|RelaunchDynamicTaskAfterFailure|ErrorTerminatedTurnDoesNotNotify|SetUserMessageDeliveryStatus|ForwardMessageAsPrompt_|HandleDynamicFallbackDeliveryUsesCandidateModel|DynamicRelaunchCreatedSessionPreservesDirectPromptInWorkflowStep|DynamicRelaunchMarksSavedMessageDeliveredAfterPromptCompletion|InitialPromptCompletionCallback|InitialPromptWorkAcceptanceRequiresPromptAndStartupIdentity|InitialPromptWorkEvidenceRequiresProviderWork|TransientRetryPreservesSavedMessageThroughDynamicFallback|MockAvailableCommandsAdvertisesDynamicFallbackDelivery|OfficeDynamicRelaunchRejectsTurnAdmissionFailure)$' ./internal/orchestrator ./internal/backendapp ./internal/task/service ./internal/task/handlers ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor ./cmd/mock-agent
+scripts/run-quiet backend-test -- go -C apps/backend test -race -trimpath -tags fts5 -count=1 -run 'Test(AutomaticRelaunch|DynamicRelaunch|RelaunchDynamicTaskAfterFailure|ErrorTerminatedTurnDoesNotNotify|SetUserMessageDeliveryStatus|ForwardMessageAsPrompt_|HandleDynamicFallbackDeliveryUsesCandidateModel|DynamicRelaunchCreatedSessionPreservesDirectPromptInWorkflowStep|DynamicRelaunchMarksSavedMessageDeliveredAfterPromptCompletion|InitialPromptCompletionCallback|InitialPromptWorkAcceptanceRequiresPromptAndStartupIdentity|InitialPromptWorkEvidenceRequiresProviderWork|TransientRetryPreservesSavedMessageThroughDynamicFallback|MockAvailableCommandsAdvertisesDynamicFallbackDelivery|OfficeDynamicRelaunchRejectsTurnAdmissionFailure|PreviewPromptErrorSurfacesBeforeOrAfterAcceptance|CompleteDelegatedPromptErrorBeforeOrAfterAcceptance)$' ./internal/orchestrator ./internal/backendapp ./internal/task/service ./internal/task/handlers ./internal/agent/runtime/lifecycle ./internal/orchestrator/executor ./cmd/mock-agent
 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --project chromium e2e/tests/session/dynamic-fallback-delivery.spec.ts
 scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome e2e/tests/session/mobile-dynamic-fallback-delivery.spec.ts
 git diff --check
@@ -827,137 +828,12 @@ Reuse the created-session attempt fixture and message service event assertions.
 "observed": "Desktop and mobile accepted/rejected paths pass; rejected B keeps the same original row blocked after reload.",
 "resolution": "Candidate A is asserted before send, and isolated B rejection is observed as a distinct failed turn."
 },
-{
-"id": "fallback-chat",
-"attempt": 9,
-"revision": "8433b02265ee94466cd9a8380ccc0768ee8ea9a6 + pending reset repair candidate",
-"digest": "5b74ce2e4ed170974b8673168da7a9478fb11e6cf9ffaaa409443531de56a6c8",
-"evidence": [
-"/root/.cache/kdev-control/runs/review6156-pending-reset-2026-12-24/summary.json"
-],
-"sha256": {
-"/root/.cache/kdev-control/runs/review6156-pending-reset-2026-12-24/summary.json": "ee66451a7878132272e49264fbf1b0b9fdfa95e5717c32848d2f9a8ad631a5c1",
-"/root/.cache/kdev-control/runs/6156r8/desk-blocked.png": "5a78d322b0b3f4f75fe477a50fa485a1f7125c45de6720b9ff09a89556564226",
-"/root/.cache/kdev-control/runs/6156r8/desk-accepted.png": "d7231fc519463bdadbf5a0a29c740d4a38f967a1fc81a57be005a612bf9e6e87",
-"/root/.cache/kdev-control/runs/6156r8/desk-reloaded.png": "0154160375382b90704c7f3c64c87baebd11ae753c6b84e2de3e7457b0ee27bb",
-"/root/.cache/kdev-control/runs/6156r8/desk-rejected.png": "2a78bc300a5fe6682faa68d663095270544af8bb9c0d72e5beb557a3869e50ba",
-"/root/.cache/kdev-control/runs/6156r8/desk-rejected-reloaded.png": "593ce115eb756513737a4c6ce28aeeb622c024172ba9005978f74bec241f5d14",
-"/root/.cache/kdev-control/runs/6156r8/phone-blocked.png": "f03444d4602683e5cb2d4ade9f444963b40d32f0f6d170174344f712b6d5bfa3",
-"/root/.cache/kdev-control/runs/6156r8/phone-accepted.png": "62e53bfc729acdc5ff0caf649f0906f534c70cb691512029915eab72f1f8cec5",
-"/root/.cache/kdev-control/runs/6156r8/phone-reloaded.png": "2dcff669bcf2fd46223efa9275b11a197df44d35dce78a87fa80a7e2e2960b42",
-"/root/.cache/kdev-control/runs/6156r8/phone-rejected.png": "eef22c58cbed924113c7aaebf3df2cf3ed33633d307efc4cfb70225405aa2683",
-"/root/.cache/kdev-control/runs/6156r8/phone-rejected-reloaded.png": "6bd2193b0d31da8c5a388bdc66664e40ff2c9dc11562f1509e68e1a616689e31",
-"/root/.cache/kdev-control/runs/6156r8/desk-working.png": "4d73e2ed177ea0d89f029773a082fe699370020d142725469dc225e0558ad106",
-"/root/.cache/kdev-control/runs/6156r8/desk-working-reloaded.png": "ef62705d99f990217c3d79ddfaea012649ddc9b13512fbde4ff6697d5896455b",
-"/root/.cache/kdev-control/runs/6156r8/phone-working.png": "14d076cd419a5ccf97381383787186172705b07368f863c5f10e2cc0c74cf433",
-"/root/.cache/kdev-control/runs/6156r8/phone-working-reloaded.png": "1196cd611458fbf33940be62e8abd4b574fc3c632ba266c29d58cb70406478df"
-},
-"verdict": "pass",
-"observed": "Desktop and mobile each passed accepted, rejected and held-successor journeys; three extra accepted runs passed.",
-"resolution": "The same row clears live and after reload while B works; captures are reused because UI source is unchanged.",
-"review": {
-"desktop/blocked": {
-"capture": "/root/.cache/kdev-control/runs/6156r8/desk-blocked.png",
-"simplicity_verdict": "pass",
-"simplicity": "The saved message and warning are clear.",
-"visual_verdict": "pass",
-"visual": "The text and controls are readable on this layout."
-},
-"desktop/accepted": {
-"capture": "/root/.cache/kdev-control/runs/6156r8/desk-accepted.png",
-"simplicity_verdict": "pass",
-"simplicity": "The reply confirms accepted delivery.",
-"visual_verdict": "pass",
-"visual": "The text and controls are readable on this layout."
-},
-"desktop/reloaded": {
-"capture": "/root/.cache/kdev-control/runs/6156r8/desk-reloaded.png",
-"simplicity_verdict": "pass",
-"simplicity": "Reload preserves the expected state.",
-"visual_verdict": "pass",
-"visual": "The text and controls are readable on this layout."
-},
-"desktop/rejected": {
-"capture": "/root/.cache/kdev-control/runs/6156r8/desk-rejected.png",
-"simplicity_verdict": "pass",
-"simplicity": "The blocked row remains clear.",
-"visual_verdict": "pass",
-"visual": "The text and controls are readable on this layout."
-},
-"desktop/rejected-reloaded": {
-"capture": "/root/.cache/kdev-control/runs/6156r8/desk-rejected-reloaded.png",
-"simplicity_verdict": "pass",
-"simplicity": "The blocked row remains clear.",
-"visual_verdict": "pass",
-"visual": "The text and controls are readable on this layout."
-},
-"phone/blocked": {
-"capture": "/root/.cache/kdev-control/runs/6156r8/phone-blocked.png",
-"simplicity_verdict": "pass",
-"simplicity": "The saved message and warning are clear.",
-"visual_verdict": "pass",
-"visual": "The text and controls are readable on this layout."
-},
-"phone/accepted": {
-"capture": "/root/.cache/kdev-control/runs/6156r8/phone-accepted.png",
-"simplicity_verdict": "pass",
-"simplicity": "The reply confirms accepted delivery.",
-"visual_verdict": "pass",
-"visual": "The text and controls are readable on this layout."
-},
-"phone/reloaded": {
-"capture": "/root/.cache/kdev-control/runs/6156r8/phone-reloaded.png",
-"simplicity_verdict": "pass",
-"simplicity": "Reload preserves the expected state.",
-"visual_verdict": "pass",
-"visual": "The text and controls are readable on this layout."
-},
-"phone/rejected": {
-"capture": "/root/.cache/kdev-control/runs/6156r8/phone-rejected.png",
-"simplicity_verdict": "pass",
-"simplicity": "The blocked row remains clear.",
-"visual_verdict": "pass",
-"visual": "The text and controls are readable on this layout."
-},
-"phone/rejected-reloaded": {
-"capture": "/root/.cache/kdev-control/runs/6156r8/phone-rejected-reloaded.png",
-"simplicity_verdict": "pass",
-"simplicity": "The blocked row remains clear.",
-"visual_verdict": "pass",
-"visual": "The text and controls are readable on this layout."
-},
-"desktop/working-before-completion": {
-"capture": "/root/.cache/kdev-control/runs/6156r8/desk-working.png",
-"simplicity_verdict": "pass",
-"simplicity": "The row clears while B is active.",
-"visual_verdict": "pass",
-"visual": "The text and controls are readable on this layout."
-},
-"desktop/working-reloaded-before-completion": {
-"capture": "/root/.cache/kdev-control/runs/6156r8/desk-working-reloaded.png",
-"simplicity_verdict": "pass",
-"simplicity": "The row clears while B is active.",
-"visual_verdict": "pass",
-"visual": "The text and controls are readable on this layout."
-},
-"phone/working-before-completion": {
-"capture": "/root/.cache/kdev-control/runs/6156r8/phone-working.png",
-"simplicity_verdict": "pass",
-"simplicity": "The row clears while B is active.",
-"visual_verdict": "pass",
-"visual": "The text and controls are readable on this layout."
-},
-"phone/working-reloaded-before-completion": {
-"capture": "/root/.cache/kdev-control/runs/6156r8/phone-working-reloaded.png",
-"simplicity_verdict": "pass",
-"simplicity": "The row clears while B is active.",
-"visual_verdict": "pass",
-"visual": "The text and controls are readable on this layout."
-}
-}
-},
+{"id":"fallback-chat","attempt":9,"revision":"8433b02265ee94466cd9a8380ccc0768ee8ea9a6 + pending reset repair candidate","digest":"5b74ce2e4ed170974b8673168da7a9478fb11e6cf9ffaaa409443531de56a6c8","evidence":["/root/.cache/kdev-control/runs/review6156-pending-reset-2026-12-24/summary.json"],"sha256":{"/root/.cache/kdev-control/runs/review6156-pending-reset-2026-12-24/summary.json":"ee66451a7878132272e49264fbf1b0b9fdfa95e5717c32848d2f9a8ad631a5c1","/root/.cache/kdev-control/runs/6156r8/desk-blocked.png":"5a78d322b0b3f4f75fe477a50fa485a1f7125c45de6720b9ff09a89556564226","/root/.cache/kdev-control/runs/6156r8/desk-accepted.png":"d7231fc519463bdadbf5a0a29c740d4a38f967a1fc81a57be005a612bf9e6e87","/root/.cache/kdev-control/runs/6156r8/desk-reloaded.png":"0154160375382b90704c7f3c64c87baebd11ae753c6b84e2de3e7457b0ee27bb","/root/.cache/kdev-control/runs/6156r8/desk-rejected.png":"2a78bc300a5fe6682faa68d663095270544af8bb9c0d72e5beb557a3869e50ba","/root/.cache/kdev-control/runs/6156r8/desk-rejected-reloaded.png":"593ce115eb756513737a4c6ce28aeeb622c024172ba9005978f74bec241f5d14","/root/.cache/kdev-control/runs/6156r8/phone-blocked.png":"f03444d4602683e5cb2d4ade9f444963b40d32f0f6d170174344f712b6d5bfa3","/root/.cache/kdev-control/runs/6156r8/phone-accepted.png":"62e53bfc729acdc5ff0caf649f0906f534c70cb691512029915eab72f1f8cec5","/root/.cache/kdev-control/runs/6156r8/phone-reloaded.png":"2dcff669bcf2fd46223efa9275b11a197df44d35dce78a87fa80a7e2e2960b42","/root/.cache/kdev-control/runs/6156r8/phone-rejected.png":"eef22c58cbed924113c7aaebf3df2cf3ed33633d307efc4cfb70225405aa2683","/root/.cache/kdev-control/runs/6156r8/phone-rejected-reloaded.png":"6bd2193b0d31da8c5a388bdc66664e40ff2c9dc11562f1509e68e1a616689e31","/root/.cache/kdev-control/runs/6156r8/desk-working.png":"4d73e2ed177ea0d89f029773a082fe699370020d142725469dc225e0558ad106","/root/.cache/kdev-control/runs/6156r8/desk-working-reloaded.png":"ef62705d99f990217c3d79ddfaea012649ddc9b13512fbde4ff6697d5896455b","/root/.cache/kdev-control/runs/6156r8/phone-working.png":"14d076cd419a5ccf97381383787186172705b07368f863c5f10e2cc0c74cf433","/root/.cache/kdev-control/runs/6156r8/phone-working-reloaded.png":"1196cd611458fbf33940be62e8abd4b574fc3c632ba266c29d58cb70406478df"},"verdict":"pass","observed":"Desktop and mobile each passed accepted, rejected and held-successor journeys; three extra accepted runs passed.","resolution":"The same row clears live and after reload while B works; captures are reused because UI source is unchanged."},
 {"id":"delivery-order","attempt":10,"revision":"b5a3b28696b206355621b82df0d66f7201e2f9d2 + test-only admission expectation repair","digest":"a3a69ff4fd09e98ccb7a282c1a6bc8e0bb33c381b09d8816ad164afee208cbd9","evidence":["/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/summary.json","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/backend-test-full.log"],"sha256":{"/root/.cache/kdev-control/runs/review6156-pending-reset-2026-12-24/summary.json":"ee66451a7878132272e49264fbf1b0b9fdfa95e5717c32848d2f9a8ad631a5c1","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/summary.json":"c1bd853b1a9293cbe106396454d6cc9f67fd2a3a333307b24fd33e873787273c","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/backend-test-full.log":"21ca701ac679abd4b7742298f9cb7167458151f865f0ade8473722a4fc2a9ad0"},"verdict":"pass","observed":"The race-enabled backend selection passes, including the lookup-error rejection regression; desktop and phone accepted, held and rejected journeys remain green.","resolution":"The stale error assertion now matches fail-closed ownership semantics; the successor is never dispatched without a verified turn owner."},
 {"id":"failed-turn","attempt":10,"revision":"b5a3b28696b206355621b82df0d66f7201e2f9d2 + test-only admission expectation repair","digest":"a3a69ff4fd09e98ccb7a282c1a6bc8e0bb33c381b09d8816ad164afee208cbd9","evidence":["/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/summary.json","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/backend-test-full.log"],"sha256":{"/root/.cache/kdev-control/runs/review6156-pending-reset-2026-12-24/summary.json":"ee66451a7878132272e49264fbf1b0b9fdfa95e5717c32848d2f9a8ad631a5c1","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/summary.json":"c1bd853b1a9293cbe106396454d6cc9f67fd2a3a333307b24fd33e873787273c","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/backend-test-full.log":"21ca701ac679abd4b7742298f9cb7167458151f865f0ade8473722a4fc2a9ad0"},"verdict":"pass","observed":"The admission regression and targeted race-enabled relaunch selection pass. Lookup failure rejects before dispatch; write failure and unavailable turn service still return errors.","resolution":"The test distinguishes unverifiable ownership from a failed turn write while preserving the no-dispatch assertion."},
-{"id":"fallback-chat","attempt":10,"revision":"b5a3b28696b206355621b82df0d66f7201e2f9d2 + test-only admission expectation repair","digest":"a3a69ff4fd09e98ccb7a282c1a6bc8e0bb33c381b09d8816ad164afee208cbd9","evidence":["/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/summary.json","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/e2e-desktop-full.log","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/e2e-mobile-full.log"],"sha256":{"/root/.cache/kdev-control/runs/review6156-pending-reset-2026-12-24/summary.json":"ee66451a7878132272e49264fbf1b0b9fdfa95e5717c32848d2f9a8ad631a5c1","/root/.cache/kdev-control/runs/6156r8/desk-blocked.png":"5a78d322b0b3f4f75fe477a50fa485a1f7125c45de6720b9ff09a89556564226","/root/.cache/kdev-control/runs/6156r8/desk-accepted.png":"d7231fc519463bdadbf5a0a29c740d4a38f967a1fc81a57be005a612bf9e6e87","/root/.cache/kdev-control/runs/6156r8/desk-reloaded.png":"0154160375382b90704c7f3c64c87baebd11ae753c6b84e2de3e7457b0ee27bb","/root/.cache/kdev-control/runs/6156r8/desk-rejected.png":"2a78bc300a5fe6682faa68d663095270544af8bb9c0d72e5beb557a3869e50ba","/root/.cache/kdev-control/runs/6156r8/desk-rejected-reloaded.png":"593ce115eb756513737a4c6ce28aeeb622c024172ba9005978f74bec241f5d14","/root/.cache/kdev-control/runs/6156r8/phone-blocked.png":"f03444d4602683e5cb2d4ade9f444963b40d32f0f6d170174344f712b6d5bfa3","/root/.cache/kdev-control/runs/6156r8/phone-accepted.png":"62e53bfc729acdc5ff0caf649f0906f534c70cb691512029915eab72f1f8cec5","/root/.cache/kdev-control/runs/6156r8/phone-reloaded.png":"2dcff669bcf2fd46223efa9275b11a197df44d35dce78a87fa80a7e2e2960b42","/root/.cache/kdev-control/runs/6156r8/phone-rejected.png":"eef22c58cbed924113c7aaebf3df2cf3ed33633d307efc4cfb70225405aa2683","/root/.cache/kdev-control/runs/6156r8/phone-rejected-reloaded.png":"6bd2193b0d31da8c5a388bdc66664e40ff2c9dc11562f1509e68e1a616689e31","/root/.cache/kdev-control/runs/6156r8/desk-working.png":"4d73e2ed177ea0d89f029773a082fe699370020d142725469dc225e0558ad106","/root/.cache/kdev-control/runs/6156r8/desk-working-reloaded.png":"ef62705d99f990217c3d79ddfaea012649ddc9b13512fbde4ff6697d5896455b","/root/.cache/kdev-control/runs/6156r8/phone-working.png":"14d076cd419a5ccf97381383787186172705b07368f863c5f10e2cc0c74cf433","/root/.cache/kdev-control/runs/6156r8/phone-working-reloaded.png":"1196cd611458fbf33940be62e8abd4b574fc3c632ba266c29d58cb70406478df","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/summary.json":"c1bd853b1a9293cbe106396454d6cc9f67fd2a3a333307b24fd33e873787273c","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/e2e-desktop-full.log":"f12cdda64e0f0f5e37831ab2de670c1236f9b13469c06272cab032892323e622","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/e2e-mobile-full.log":"e9e965531f42d802d563b82dd200624961bff242967b911e47169ee46b0f770d"},"verdict":"pass","observed":"Fresh Chromium and mobile-chrome runs each pass accepted, rejected and held-successor journeys; candidate A isolation, same-row reload checks and notification assertions pass.","resolution":"The only production sources are unchanged from the approved run; fresh E2E runs confirm the test-only repair did not alter delivery or UI behavior.","review":{"desktop/blocked":{"capture":"/root/.cache/kdev-control/runs/6156r8/desk-blocked.png","simplicity_verdict":"pass","simplicity":"The saved message and warning are clear.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"desktop/accepted":{"capture":"/root/.cache/kdev-control/runs/6156r8/desk-accepted.png","simplicity_verdict":"pass","simplicity":"The reply confirms accepted delivery.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"desktop/reloaded":{"capture":"/root/.cache/kdev-control/runs/6156r8/desk-reloaded.png","simplicity_verdict":"pass","simplicity":"Reload preserves the expected state.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"desktop/rejected":{"capture":"/root/.cache/kdev-control/runs/6156r8/desk-rejected.png","simplicity_verdict":"pass","simplicity":"The blocked row remains clear.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"desktop/rejected-reloaded":{"capture":"/root/.cache/kdev-control/runs/6156r8/desk-rejected-reloaded.png","simplicity_verdict":"pass","simplicity":"The blocked row remains clear.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"phone/blocked":{"capture":"/root/.cache/kdev-control/runs/6156r8/phone-blocked.png","simplicity_verdict":"pass","simplicity":"The saved message and warning are clear.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"phone/accepted":{"capture":"/root/.cache/kdev-control/runs/6156r8/phone-accepted.png","simplicity_verdict":"pass","simplicity":"The reply confirms accepted delivery.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"phone/reloaded":{"capture":"/root/.cache/kdev-control/runs/6156r8/phone-reloaded.png","simplicity_verdict":"pass","simplicity":"Reload preserves the expected state.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"phone/rejected":{"capture":"/root/.cache/kdev-control/runs/6156r8/phone-rejected.png","simplicity_verdict":"pass","simplicity":"The blocked row remains clear.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"phone/rejected-reloaded":{"capture":"/root/.cache/kdev-control/runs/6156r8/phone-rejected-reloaded.png","simplicity_verdict":"pass","simplicity":"The blocked row remains clear.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"desktop/working-before-completion":{"capture":"/root/.cache/kdev-control/runs/6156r8/desk-working.png","simplicity_verdict":"pass","simplicity":"The row clears while B is active.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"desktop/working-reloaded-before-completion":{"capture":"/root/.cache/kdev-control/runs/6156r8/desk-working-reloaded.png","simplicity_verdict":"pass","simplicity":"The row clears while B is active.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"phone/working-before-completion":{"capture":"/root/.cache/kdev-control/runs/6156r8/phone-working.png","simplicity_verdict":"pass","simplicity":"The row clears while B is active.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"phone/working-reloaded-before-completion":{"capture":"/root/.cache/kdev-control/runs/6156r8/phone-working-reloaded.png","simplicity_verdict":"pass","simplicity":"The row clears while B is active.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."}}}
+{"id":"fallback-chat","attempt":10,"revision":"b5a3b28696b206355621b82df0d66f7201e2f9d2 + test-only admission expectation repair","digest":"a3a69ff4fd09e98ccb7a282c1a6bc8e0bb33c381b09d8816ad164afee208cbd9","evidence":["/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/summary.json","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/e2e-desktop-full.log","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/e2e-mobile-full.log"],"sha256":{"/root/.cache/kdev-control/runs/review6156-pending-reset-2026-12-24/summary.json":"ee66451a7878132272e49264fbf1b0b9fdfa95e5717c32848d2f9a8ad631a5c1","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/summary.json":"c1bd853b1a9293cbe106396454d6cc9f67fd2a3a333307b24fd33e873787273c","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/e2e-desktop-full.log":"f12cdda64e0f0f5e37831ab2de670c1236f9b13469c06272cab032892323e622","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/e2e-mobile-full.log":"e9e965531f42d802d563b82dd200624961bff242967b911e47169ee46b0f770d"},"verdict":"pass","observed":"Fresh Chromium and mobile-chrome runs each pass accepted, rejected and held-successor journeys; candidate A isolation, same-row reload checks and notification assertions pass.","resolution":"The only production sources are unchanged from the approved run; fresh E2E runs confirm the test-only repair did not alter delivery or UI behavior."},
+{"id":"delivery-order","attempt":11,"revision":"18c5164c19781aed31e2e187dbf2889f901414b1 + preview error-path regression repair","digest":"c3f178ab30379d42026a092cd243dd2acdd1212b74e980b114bf71d8442fc51c","evidence":["/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/attempt-11-summary.json","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/preview-errors-repeat.log"],"sha256":{"/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/attempt-11-summary.json":"fbcc90adaba86e70e4f44a6217a2e9180dfb41c8f0ec4bcf10d9875e4764be55","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/preview-errors-repeat.log":"abf968a490211bba892a4dd14530b59c0fda4afb3f2a8d8255f66f3437f705ae"},"verdict":"pass","observed":"Both prompt error paths passed 20 race-enabled repetitions; integrated selection and fallback E2E also passed.","resolution":"Assert the exact RPC or accepted-turn error, preserving the adapter’s valid grace paths."},
+{"id":"failed-turn","attempt":11,"revision":"18c5164c19781aed31e2e187dbf2889f901414b1 + preview error-path regression repair","digest":"c3f178ab30379d42026a092cd243dd2acdd1212b74e980b114bf71d8442fc51c","evidence":["/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/attempt-11-summary.json","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/preview-errors-race.log"],"sha256":{"/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/attempt-11-summary.json":"fbcc90adaba86e70e4f44a6217a2e9180dfb41c8f0ec4bcf10d9875e4764be55","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/preview-errors-race.log":"23a52bd7c4591a47b776e566ed2ac4efd9560e40384497ce50c161a8c9bf0fd0"},"verdict":"pass","observed":"Race-enabled backend selection and both fallback E2E runs passed.","resolution":"The prior assertion rejected a valid late accepted-turn error; both response paths are now tested."},
+{"id":"fallback-chat","attempt":11,"revision":"18c5164c19781aed31e2e187dbf2889f901414b1 + preview error-path regression repair","digest":"c3f178ab30379d42026a092cd243dd2acdd1212b74e980b114bf71d8442fc51c","evidence":["/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/attempt-11-summary.json","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/e2e-desktop-recheck.log","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/e2e-phone-recheck.log"],"sha256":{"/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/attempt-11-summary.json":"fbcc90adaba86e70e4f44a6217a2e9180dfb41c8f0ec4bcf10d9875e4764be55","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/e2e-desktop-recheck.log":"e8efc96a9ef4c6ed66503576fc2c84f669a3c200231ff2537ec20e49e9212714","/root/.cache/kdev-control/runs/delivery6156-test-repair-2026-12-24/e2e-phone-recheck.log":"0277e09afd16690d8e2790a65dd8b4eee39882e20798590212e34fca995b11fe","/root/.cache/kdev-control/runs/6156r8/desk-blocked.png":"5a78d322b0b3f4f75fe477a50fa485a1f7125c45de6720b9ff09a89556564226","/root/.cache/kdev-control/runs/6156r8/desk-accepted.png":"d7231fc519463bdadbf5a0a29c740d4a38f967a1fc81a57be005a612bf9e6e87","/root/.cache/kdev-control/runs/6156r8/desk-reloaded.png":"0154160375382b90704c7f3c64c87baebd11ae753c6b84e2de3e7457b0ee27bb","/root/.cache/kdev-control/runs/6156r8/desk-rejected.png":"2a78bc300a5fe6682faa68d663095270544af8bb9c0d72e5beb557a3869e50ba","/root/.cache/kdev-control/runs/6156r8/desk-rejected-reloaded.png":"593ce115eb756513737a4c6ce28aeeb622c024172ba9005978f74bec241f5d14","/root/.cache/kdev-control/runs/6156r8/phone-blocked.png":"f03444d4602683e5cb2d4ade9f444963b40d32f0f6d170174344f712b6d5bfa3","/root/.cache/kdev-control/runs/6156r8/phone-accepted.png":"62e53bfc729acdc5ff0caf649f0906f534c70cb691512029915eab72f1f8cec5","/root/.cache/kdev-control/runs/6156r8/phone-reloaded.png":"2dcff669bcf2fd46223efa9275b11a197df44d35dce78a87fa80a7e2e2960b42","/root/.cache/kdev-control/runs/6156r8/phone-rejected.png":"eef22c58cbed924113c7aaebf3df2cf3ed33633d307efc4cfb70225405aa2683","/root/.cache/kdev-control/runs/6156r8/phone-rejected-reloaded.png":"6bd2193b0d31da8c5a388bdc66664e40ff2c9dc11562f1509e68e1a616689e31","/root/.cache/kdev-control/runs/6156r8/desk-working.png":"4d73e2ed177ea0d89f029773a082fe699370020d142725469dc225e0558ad106","/root/.cache/kdev-control/runs/6156r8/desk-working-reloaded.png":"ef62705d99f990217c3d79ddfaea012649ddc9b13512fbde4ff6697d5896455b","/root/.cache/kdev-control/runs/6156r8/phone-working.png":"14d076cd419a5ccf97381383787186172705b07368f863c5f10e2cc0c74cf433","/root/.cache/kdev-control/runs/6156r8/phone-working-reloaded.png":"1196cd611458fbf33940be62e8abd4b574fc3c632ba266c29d58cb70406478df"},"verdict":"pass","observed":"Desktop and phone each passed all 3 fallback cases.","resolution":"Carry forward unchanged UI captures; no UI behavior changed.","review":{"desktop/blocked":{"capture":"/root/.cache/kdev-control/runs/6156r8/desk-blocked.png","simplicity_verdict":"pass","simplicity":"The saved message and warning are clear.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"desktop/accepted":{"capture":"/root/.cache/kdev-control/runs/6156r8/desk-accepted.png","simplicity_verdict":"pass","simplicity":"The reply confirms accepted delivery.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"desktop/reloaded":{"capture":"/root/.cache/kdev-control/runs/6156r8/desk-reloaded.png","simplicity_verdict":"pass","simplicity":"Reload preserves the expected state.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"desktop/rejected":{"capture":"/root/.cache/kdev-control/runs/6156r8/desk-rejected.png","simplicity_verdict":"pass","simplicity":"The blocked row remains clear.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"desktop/rejected-reloaded":{"capture":"/root/.cache/kdev-control/runs/6156r8/desk-rejected-reloaded.png","simplicity_verdict":"pass","simplicity":"The blocked row remains clear.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"phone/blocked":{"capture":"/root/.cache/kdev-control/runs/6156r8/phone-blocked.png","simplicity_verdict":"pass","simplicity":"The saved message and warning are clear.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"phone/accepted":{"capture":"/root/.cache/kdev-control/runs/6156r8/phone-accepted.png","simplicity_verdict":"pass","simplicity":"The reply confirms accepted delivery.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"phone/reloaded":{"capture":"/root/.cache/kdev-control/runs/6156r8/phone-reloaded.png","simplicity_verdict":"pass","simplicity":"Reload preserves the expected state.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"phone/rejected":{"capture":"/root/.cache/kdev-control/runs/6156r8/phone-rejected.png","simplicity_verdict":"pass","simplicity":"The blocked row remains clear.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"phone/rejected-reloaded":{"capture":"/root/.cache/kdev-control/runs/6156r8/phone-rejected-reloaded.png","simplicity_verdict":"pass","simplicity":"The blocked row remains clear.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"desktop/working-before-completion":{"capture":"/root/.cache/kdev-control/runs/6156r8/desk-working.png","simplicity_verdict":"pass","simplicity":"The row clears while B is active.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"desktop/working-reloaded-before-completion":{"capture":"/root/.cache/kdev-control/runs/6156r8/desk-working-reloaded.png","simplicity_verdict":"pass","simplicity":"The row clears while B is active.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"phone/working-before-completion":{"capture":"/root/.cache/kdev-control/runs/6156r8/phone-working.png","simplicity_verdict":"pass","simplicity":"The row clears while B is active.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."},"phone/working-reloaded-before-completion":{"capture":"/root/.cache/kdev-control/runs/6156r8/phone-working-reloaded.png","simplicity_verdict":"pass","simplicity":"The row clears while B is active.","visual_verdict":"pass","visual":"The text and controls are readable on this layout."}}}
 ]
 ```
