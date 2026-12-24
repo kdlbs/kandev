@@ -380,6 +380,10 @@ func compareSSOOrder03Snapshots(
 	if err != nil {
 		return err
 	}
+	expected, err = ssoExpectedCandidateTemplateSnapshot(expected, current, expectedRevision, featureTables)
+	if err != nil {
+		return err
+	}
 	if err := compareSSOTableSet(expected.Tables, current.Tables, mergeSSOTableSets(addedTables, fullTables, featureTables)); err != nil {
 		return fmt.Errorf("added table set: %w", err)
 	}

@@ -202,6 +202,8 @@ Wrap status above reachable actions. Announce each change once and preserve focu
     "apps/backend/internal/backendapp/task_change_link_coordinator.go",
     "apps/backend/internal/backendapp/task_change_request_read.go",
     "apps/backend/internal/backendapp/workflow_completion_provider.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_events.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_interaction_runtime_config_catalog_correlation_test.go",
     "apps/backend/internal/backendapp/sso_upgrade_candidate_schema_test.go",
     "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go",
     "apps/backend/internal/backendapp/sso_upgrade_control_test.go",
@@ -977,8 +979,20 @@ Pending.
   "attempt": 20,
   "revision": "e91053be7f51 + starter and editor changes",
   "digest": "08edc5a8e316f552028108ad22410afcba6fa7c7f6c7f75a661839bcbb5fc7ac",
-  "command": "Reused e91053be7f51 evidence for unchanged behavior. Targeted Playwright workflow specs, chromium and mobile-chrome. See browser.sh and capture.sh in the run directory.",
-  "observed": "Retained routed engine and task journey proof. Rechecked desktop and mobile editor surfaces, starter loading and persistence.",
+  "observed": "See previous revision.",
+  "evidence": [
+   "git:b4cbc5f5ae43"
+  ],
+  "verdict": "pass",
+  "resolution": "Archived."
+ },
+ {
+  "id": "journey-1",
+  "attempt": 21,
+  "revision": "b4cbc5f5ae43 + CI corrections",
+  "digest": "d7059efcd308e531a9f16fe6538cd1dd051a14be3987dfe3f1884a56953e1bf7",
+  "command": "Pinned order 03 historical upgrade replay on SQLite and PostgreSQL, focused lifecycle race tests repeated eight times, and the starter-template comparator regression.",
+  "observed": "Verified exact starter definitions and strict custom-row preservation after upgrade. Correlated restart and reset passed with the race detector. Earlier browser and workflow integration evidence remains applicable.",
   "evidence": [
    "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log",
    "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-types.log",
@@ -1018,10 +1032,13 @@ Pending.
    "/root/.cache/kdev-control/runs/pr6088-defaults/browser-mobile-chrome.log",
    "/root/.cache/kdev-control/runs/pr6088-defaults/shots-chromium.log",
    "/root/.cache/kdev-control/runs/pr6088-defaults/shots-mobile-chrome.log",
-   "/root/.cache/kdev-control/runs/pr6088-defaults/final-mobile.log"
+   "/root/.cache/kdev-control/runs/pr6088-defaults/final-mobile.log",
+   "/root/.cache/kdev-control/runs/pr6088-ci-fix/local03-r3.log",
+   "/root/.cache/kdev-control/runs/pr6088-ci-fix/race2.log",
+   "/root/.cache/kdev-control/runs/pr6088-ci-fix/comparator.log"
   ],
   "verdict": "pass",
-  "resolution": "Retained prior proof for unchanged contracts. Scope of this follow-up is the editor and four built-in templates.",
+  "resolution": "The historical comparison validates refreshed bundled rows. Activity events capture lifecycle state under the execution store and prompt locks. The catalog fixture waits for its delayed event.",
   "review": {
    "desktop/review": {
     "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-review.png",
@@ -1639,7 +1656,10 @@ Pending.
    "/root/.cache/kdev-control/runs/pr6088-defaults/browser-mobile-chrome.log": "518fbb820a14f90c47291eef90fb5838a92018d8814146de82f4323d3143c558",
    "/root/.cache/kdev-control/runs/pr6088-defaults/shots-chromium.log": "764168924b2b3874f0706cdb4d184846f8c32d118adddcdfff43424df36dc461",
    "/root/.cache/kdev-control/runs/pr6088-defaults/shots-mobile-chrome.log": "e64842b0166ab806bff3d0f28cb50eef38cacac256a2a6c796931c542cc249d0",
-   "/root/.cache/kdev-control/runs/pr6088-defaults/final-mobile.log": "75d1f32feb1c68967524747b49b9a7fecda8255ce8ca9bd39c08a40c584a1788"
+   "/root/.cache/kdev-control/runs/pr6088-defaults/final-mobile.log": "75d1f32feb1c68967524747b49b9a7fecda8255ce8ca9bd39c08a40c584a1788",
+   "/root/.cache/kdev-control/runs/pr6088-ci-fix/local03-r3.log": "f5e989c1db10f807e04ae3cf10e6549215f9c10eb407093dcf89ac5e196d2c15",
+   "/root/.cache/kdev-control/runs/pr6088-ci-fix/race2.log": "5380385917e9e3b17443617383039ff23ea664ea0ea330e4cd72b1e8f55062db",
+   "/root/.cache/kdev-control/runs/pr6088-ci-fix/comparator.log": "fcf678792b4548fa78b5e9bf0fd7b3bd66b3d1416224c629ad71185701767075"
   }
  }
 ]

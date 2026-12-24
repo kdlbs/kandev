@@ -1650,23 +1650,19 @@ func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.Agent
 	if event.SettledToolUpdate {
 		return
 	}
-	promptLifecycleLocked := false
-	unlockPromptLifecycle := func() {
-		if promptLifecycleLocked {
-			execution.promptLifecycleMu.Unlock()
-			promptLifecycleLocked = false
-		}
+	execution.promptLifecycleMu.Lock()
+	payload := m.recordActivityLocked(execution, event)
+	execution.promptLifecycleMu.Unlock()
+	if payload != nil {
+		_ = m.eventPublisher.publishAgentEventPayload(context.Background(), events.AgentRunning, *payload)
 	}
-	if event.PromptGeneration != 0 {
-		// A retained event can arrive after its prompt has completed. Keep it
-		// from reviving the execution or refreshing its activity timestamp.
-		execution.promptLifecycleMu.Lock()
-		promptLifecycleLocked = true
-		if execution.promptGeneration != event.PromptGeneration ||
-			execution.promptCompletionGeneration == event.PromptGeneration {
-			unlockPromptLifecycle()
-			return
-		}
+}
+
+func (m *Manager) recordActivityLocked(execution *AgentExecution, event agentctl.AgentEvent) *AgentEventPayload {
+	if event.PromptGeneration != 0 &&
+		(execution.promptGeneration != event.PromptGeneration ||
+			execution.promptCompletionGeneration == event.PromptGeneration) {
+		return nil
 	}
 
 	_, isTurnContent := turnContentEventTypes[event.Type]
@@ -1691,47 +1687,56 @@ func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.Agent
 		execution.lastActivityAtMu.Unlock()
 	}
 
-	// Gate firstActivityOnce on `Status != Ready` so a delayed metadata
-	// event arriving after MarkBootReady can't accidentally fire
-	// AgentRunning. In practice the adapter always emits agent_capabilities
-	// during Initialize (before MarkBootReady), so firstActivityOnce fires
-	// while Status is still Running — this is defensive hardening.
-	if execution.Status != v1.AgentStatusReady {
-		publishRunning := false
-		execution.firstActivityOnce.Do(func() {
-			publishRunning = true
-		})
-		unlockPromptLifecycle()
-		if publishRunning {
-			m.eventPublisher.PublishAgentEvent(context.Background(), events.AgentRunning, execution)
-		}
-		return
+	ready, payload := m.captureRunningActivity(execution, true)
+	if ready && isTurnContent && !isProviderDiagnostic &&
+		!isTerminalToolUpdate(event) && !isStatuslessToolUpdate(event) {
+		payload = m.resumeRunningActivity(execution, event.Type)
 	}
+	return payload
+}
+
+// captureRunningActivity requires promptLifecycleMu. Status and event fields
+// must come from the same execution snapshot under the store lock.
+func (m *Manager) captureRunningActivity(execution *AgentExecution, firstOnly bool) (bool, *AgentEventPayload) {
 	if m.executionStore == nil {
-		unlockPromptLifecycle()
-		return
+		return false, nil
 	}
-	if isTerminalToolUpdate(event) || isStatuslessToolUpdate(event) {
-		unlockPromptLifecycle()
-		return
-	}
-	if _, ok := turnContentEventTypes[event.Type]; !ok || isProviderDiagnostic {
-		unlockPromptLifecycle()
-		return
-	}
+	var ready bool
+	var payload *AgentEventPayload
+	_ = m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
+		if current != execution {
+			return
+		}
+		ready = current.Status == v1.AgentStatusReady
+		if ready {
+			return
+		}
+		capture := func() {
+			event := newAgentEventPayloadPromptLocked(current)
+			payload = &event
+		}
+		if firstOnly {
+			current.firstActivityOnce.Do(capture)
+		} else if current.Status == v1.AgentStatusRunning {
+			capture()
+		}
+	})
+	return ready, payload
+}
+
+func (m *Manager) resumeRunningActivity(execution *AgentExecution, eventType string) *AgentEventPayload {
 	if err := m.UpdateStatus(execution.ID, v1.AgentStatusRunning); err != nil {
-		unlockPromptLifecycle()
 		m.logger.Warn("failed to persist wakeup-driven running status",
 			zap.String("execution_id", execution.ID),
 			zap.Error(err))
-		return
+		return nil
 	}
 	m.logger.Info("wakeup-driven turn detected; flipping execution back to Running",
 		zap.String("execution_id", execution.ID),
 		zap.String("session_id", execution.SessionID),
-		zap.String("trigger_event_type", event.Type))
-	unlockPromptLifecycle()
-	m.eventPublisher.PublishAgentEvent(context.Background(), events.AgentRunning, execution)
+		zap.String("trigger_event_type", eventType))
+	_, payload := m.captureRunningActivity(execution, false)
+	return payload
 }
 
 func (m *Manager) streamDisconnectExecutionIsCurrent(execution *AgentExecution) bool {
