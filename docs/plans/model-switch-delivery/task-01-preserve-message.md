@@ -582,6 +582,70 @@ the Kubernetes authority fixture and Office wake dispatch tests.
     },
     "verdict": "pass",
     "resolution": "Re-ran the full failure and recovery scenario with the integrated selector."
+  },
+  {
+    "id": "restart",
+    "attempt": 7,
+    "revision": "222aa30-dirty",
+    "digest": "a5fafa1120d5ad8a0ad86d495f88e8f1079ac16f10a78b5e36af8d9eeb828337",
+    "command": "The integrated focused selector in the Verification section",
+    "observed": "The integrated selector passed after the passthrough failure repair; model-switch fallback, Kubernetes authority, promotion and in-place delivery cases passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/kandev-run.backend-test.JQdipCJ7.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/kandev-run.backend-test.JQdipCJ7.log": "96f0843a71fdef38affc3f574e5be91b2ef26981919190227d96c6c799735578"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran the complete selector after fencing terminal failure updates to the current passthrough process and launch input."
+  },
+  {
+    "id": "agent-input",
+    "attempt": 7,
+    "revision": "222aa30-dirty",
+    "digest": "a5fafa1120d5ad8a0ad86d495f88e8f1079ac16f10a78b5e36af8d9eeb828337",
+    "command": "The integrated focused selector in the Verification section",
+    "observed": "ACP startup, local and SSH passthrough, retained-runtime reuse, passive resume and Office wake cases passed; readiness timeout and passthrough write failures now settle visibly.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/kandev-run.backend-test.JQdipCJ7.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/kandev-run.backend-test.JQdipCJ7.log": "96f0843a71fdef38affc3f574e5be91b2ef26981919190227d96c6c799735578"
+    },
+    "verdict": "pass",
+    "resolution": "Verified readiness timeout and write failure reporting with the complete startup and reuse selector."
+  },
+  {
+    "id": "ownership",
+    "attempt": 7,
+    "revision": "222aa30-dirty",
+    "digest": "a5fafa1120d5ad8a0ad86d495f88e8f1079ac16f10a78b5e36af8d9eeb828337",
+    "command": "The integrated focused selector in the Verification section",
+    "observed": "A late write from a replaced PTY did not fail the replacement execution; refused, accepted and failed delivery callbacks settled exactly once.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/kandev-run.backend-test.JQdipCJ7.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/kandev-run.backend-test.JQdipCJ7.log": "96f0843a71fdef38affc3f574e5be91b2ef26981919190227d96c6c799735578"
+    },
+    "verdict": "pass",
+    "resolution": "Added the replacement-process late-write regression and confirmed failed delivery cannot claim replacement status."
+  },
+  {
+    "id": "failure",
+    "attempt": 8,
+    "revision": "222aa30-dirty",
+    "digest": "a5fafa1120d5ad8a0ad86d495f88e8f1079ac16f10a78b5e36af8d9eeb828337",
+    "command": "The integrated focused selector in the Verification section",
+    "observed": "The integrated materialization failure, no-partial-dispatch and same-session explicit resubmission cases passed alongside the new passthrough failure regressions.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/kandev-run.backend-test.JQdipCJ7.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/kandev-run.backend-test.JQdipCJ7.log": "96f0843a71fdef38affc3f574e5be91b2ef26981919190227d96c6c799735578"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran the materialization and recovery scenario with the passthrough terminal-state regressions."
   }
 ]
 ```

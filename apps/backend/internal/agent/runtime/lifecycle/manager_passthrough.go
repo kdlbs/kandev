@@ -34,7 +34,7 @@ import (
 
 var (
 	errPassthroughProcessReplaced = errors.New("passthrough process was replaced")
-	errPassthroughPromptWrite     = errors.New("write passthrough prompt")
+	errPassthroughPromptDelivery  = errors.New("passthrough prompt delivery failed")
 )
 
 // PreparePassthroughRunning marks a passthrough execution as running and
@@ -2087,12 +2087,12 @@ func (m *Manager) autoInjectInitialPromptWithInput(
 	})
 	if err != nil {
 		m.logger.Warn("failed to deliver initial passthrough prompt", zap.String("process_id", processID), zap.Error(err))
-		if errors.Is(err, errPassthroughPromptWrite) {
+		if errors.Is(err, errPassthroughPromptDelivery) {
 			attemptID := ""
 			if startupInput != nil {
 				attemptID = startupInput.attemptID
 			}
-			m.markPassthroughPromptWriteFailed(execution, attemptID, err)
+			m.markPassthroughInitialPromptFailed(execution, processID, startupInput, attemptID, err)
 		}
 		settlePassthroughInitialPrompt(execution, startupInput, nil, onFailure, err)
 		return
@@ -2100,15 +2100,36 @@ func (m *Manager) autoInjectInitialPromptWithInput(
 	settlePassthroughInitialPrompt(execution, startupInput, onDispatched, nil, nil)
 }
 
-func (m *Manager) markPassthroughPromptWriteFailed(execution *AgentExecution, attemptID string, err error) {
+func (m *Manager) markPassthroughInitialPromptFailed(
+	execution *AgentExecution,
+	processID string,
+	input *initialPromptInput,
+	attemptID string,
+	err error,
+) {
+	execution.initialPromptInputMu.Lock()
+	if execution.initialPromptInput.Load() != input {
+		execution.initialPromptInputMu.Unlock()
+		return
+	}
+	execution.passthroughLifecycleMu.Lock()
+	if execution.PassthroughProcessID != processID {
+		execution.passthroughLifecycleMu.Unlock()
+		execution.initialPromptInputMu.Unlock()
+		return
+	}
 	if m.IsShuttingDown() {
+		execution.passthroughLifecycleMu.Unlock()
+		execution.initialPromptInputMu.Unlock()
 		if stopErr := m.markStoppedDuringShutdown(execution, 1, err.Error(), execution.promptTurnIDSnapshot()); stopErr != nil {
-			m.logger.Warn("failed to mark passthrough prompt write as stopped",
+			m.logger.Warn("failed to mark passthrough prompt as stopped",
 				zap.String("execution_id", execution.ID), zap.Error(stopErr))
 		}
 		return
 	}
 	status, applied := m.applyCompletionStatus(execution, 1, err.Error())
+	execution.passthroughLifecycleMu.Unlock()
+	execution.initialPromptInputMu.Unlock()
 	if !applied {
 		return
 	}
@@ -2156,7 +2177,7 @@ func (m *Manager) writePassthroughPrompt(
 	beforeAdmission func(context.Context) error,
 ) error {
 	if err := runner.WaitForFirstIdle(ctx, processID); err != nil {
-		return fmt.Errorf("wait for passthrough input: %w", err)
+		return fmt.Errorf("%w: wait for passthrough input: %w", errPassthroughPromptDelivery, err)
 	}
 	if !m.passthroughProcessMatches(execution, processID) {
 		return errPassthroughProcessReplaced
@@ -2180,10 +2201,10 @@ func (m *Manager) writePassthroughPrompt(
 	}
 	for _, chunk := range agents.PlanPassthroughStdinChunks(description, pt) {
 		if err := waitPassthroughChunkDelay(ctx, chunk.DelayBefore); err != nil {
-			return err
+			return fmt.Errorf("%w: wait between passthrough prompt chunks: %w", errPassthroughPromptDelivery, err)
 		}
 		if err := runner.WriteStdin(processID, chunk.Data); err != nil {
-			return fmt.Errorf("%w: %w", errPassthroughPromptWrite, err)
+			return fmt.Errorf("%w: write passthrough prompt: %w", errPassthroughPromptDelivery, err)
 		}
 	}
 	m.logger.Info("autoInjectInitialPrompt wrote task description to PTY",

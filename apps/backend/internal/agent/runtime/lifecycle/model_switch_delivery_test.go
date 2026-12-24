@@ -340,14 +340,17 @@ func TestModelSwitchDeliveryPassthroughAdmission(t *testing.T) {
 	tests := []struct {
 		name         string
 		refuse       bool
+		waitErr      error
 		writeErr     error
+		wantAdmitted int
 		wantWrites   int
 		wantAccepted int
 		wantFailed   int
 	}{
-		{name: "refused", refuse: true, wantFailed: 1},
-		{name: "accepted", wantWrites: 2, wantAccepted: 1},
-		{name: "write failed", writeErr: errors.New("runner disconnected"), wantWrites: 1, wantFailed: 1},
+		{name: "refused", refuse: true, wantAdmitted: 1, wantFailed: 1},
+		{name: "accepted", wantAdmitted: 1, wantWrites: 2, wantAccepted: 1},
+		{name: "write failed", writeErr: errors.New("runner disconnected"), wantAdmitted: 1, wantWrites: 1, wantFailed: 1},
+		{name: "readiness timed out", waitErr: context.DeadlineExceeded, wantFailed: 1},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -373,7 +376,7 @@ func TestModelSwitchDeliveryPassthroughAdmission(t *testing.T) {
 
 			execution.PassthroughProcessID = "proc-switch-admission"
 			execution.passthroughInitialPromptProcessID = execution.PassthroughProcessID
-			runner := &fakePassthroughRunner{writeErr: test.writeErr}
+			runner := &fakePassthroughRunner{waitErr: test.waitErr, writeErr: test.writeErr}
 			admitted, accepted, failed := 0, 0, 0
 			require.NoError(t, manager.RegisterInitialPromptAdmissionCallbacksForAttempt(
 				execution.ID, request.ModelSwitchAttemptID,
@@ -394,7 +397,7 @@ func TestModelSwitchDeliveryPassthroughAdmission(t *testing.T) {
 				command.startupInput, command.initialPrompt,
 			)
 
-			require.Equal(t, 1, admitted)
+			require.Equal(t, test.wantAdmitted, admitted)
 			require.Equal(t, test.wantAccepted, accepted)
 			require.Equal(t, test.wantFailed, failed)
 			require.Len(t, runner.writes, test.wantWrites)
@@ -406,13 +409,70 @@ func TestModelSwitchDeliveryPassthroughAdmission(t *testing.T) {
 			} else {
 				require.NotNil(t, execution.initialPromptInput.Load(), "failed input remains available for an explicit retry")
 			}
-			if test.writeErr != nil {
+			if test.writeErr != nil || test.waitErr != nil {
 				require.Equal(t, v1.AgentStatusFailed, execution.Status)
-				require.Contains(t, execution.ErrorMessage, test.writeErr.Error())
+				wantError := test.writeErr
+				if wantError == nil {
+					wantError = test.waitErr
+				}
+				require.Contains(t, execution.ErrorMessage, wantError.Error())
 				require.Contains(t, publishedSubjects(eventBus), events.AgentFailed)
 			}
 		})
 	}
+}
+
+type replacedPassthroughRunner struct {
+	execution *AgentExecution
+	writes    int
+}
+
+func (r *replacedPassthroughRunner) WaitForFirstIdle(context.Context, string) error { return nil }
+
+func (r *replacedPassthroughRunner) WriteStdin(processID, _ string) error {
+	r.writes++
+	if r.writes == 1 {
+		r.execution.passthroughLifecycleMu.Lock()
+		r.execution.PassthroughProcessID = "replacement-process"
+		r.execution.passthroughLifecycleMu.Unlock()
+		return nil
+	}
+	return errors.New("old PTY closed")
+}
+
+// @covers AC-TASKS-PROMPT-ATTACHMENTS-001.18
+// @covers AC-TASKS-PROMPT-ATTACHMENTS-001.19
+func TestModelSwitchDeliveryPassthroughLateWriteDoesNotFailReplacement(t *testing.T) {
+	manager, _, execution := newPassthroughRunnerManager(t)
+	eventBus := &MockEventBusWithTracking{}
+	manager.eventPublisher = NewEventPublisher(eventBus, newTestRegistryLogger())
+	execution.isResumedSession = true
+	request := &LaunchRequest{
+		ModelSwitchInput: true, ModelSwitchAttemptID: "late-write-attempt", TaskDescription: "switch message",
+	}
+	require.NoError(t, execution.bindLaunchPromptInput(request))
+	_, passthroughConfig, _, command, _, err := manager.passthroughAgentCommandWithPreparation(
+		context.Background(), execution, nil, nil,
+	)
+	require.NoError(t, err)
+	execution.PassthroughProcessID = "original-process"
+	execution.passthroughInitialPromptProcessID = execution.PassthroughProcessID
+	runner := &replacedPassthroughRunner{execution: execution}
+
+	failureCalls := 0
+	require.NoError(t, manager.RegisterInitialPromptAdmissionCallbacksForAttempt(
+		execution.ID, request.ModelSwitchAttemptID, nil, nil, func() { failureCalls++ },
+	))
+	manager.autoInjectInitialPromptWithInput(
+		runner, execution, passthroughConfig, "original-process", command.startupInput, command.initialPrompt,
+	)
+
+	require.Equal(t, "replacement-process", execution.PassthroughProcessID)
+	require.Equal(t, v1.AgentStatusRunning, execution.Status)
+	require.Empty(t, execution.ErrorMessage)
+	require.Equal(t, 1, failureCalls)
+	require.NotNil(t, execution.initialPromptInput.Load(), "failed delivery remains available for explicit retry")
+	require.NotContains(t, publishedSubjects(eventBus), events.AgentFailed)
 }
 
 // @covers AC-TASKS-PROMPT-ATTACHMENTS-001.18
