@@ -188,7 +188,8 @@ Eval exit codes belong to cells, and a task has no single code.
 - An agent that exits with code 0 while idle sends no exit event. Its running
   jobs become unknown after the grace period.
 - A job that stays unknown defers changes to the task's MCP packages until OMP
-  reports its final state, the session handle changes, or the process ends.
+  reports its final state, the session handle changes, or the process ends. The
+  user can restart the session, which resumes with the saved selection.
 - Idle reclaim does not end the jobs of a session whose execution is no longer
   tracked and whose process is already dead. It repairs the runtime row without
   settling the workloads. This shared behavior applies to every agent.

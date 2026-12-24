@@ -131,7 +131,7 @@ Limits:
 - You cannot stop a job or send it input from Background Work, and its output appears only after it finishes.
 - If you cancel the turn, the job can keep running, but Oh My Pi reports on jobs only during a turn. Soon after the cancellation, the job becomes **Unknown** until Oh My Pi reports on it again.
 - A crash or lost connection can leave a job **Unknown** or **Ended**, even if it finished.
-- Changes to the task's MCP packages wait while a job is running or **Unknown**, because applying them restarts Oh My Pi.
+- Changes to the task's MCP packages wait while a job is running or **Unknown**, because applying them restarts Oh My Pi. To apply them without waiting, use [**Restart session**](sessions-and-review.md#manage-session-state), which also ends the job.
 - The `task` message in chat may not show successful results, even from agents that the call waited for.
 - Commands that a shell starts with `&`, and Oh My Pi named services, do not appear.
 
