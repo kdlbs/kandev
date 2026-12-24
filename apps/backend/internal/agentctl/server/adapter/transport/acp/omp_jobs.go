@@ -1,7 +1,6 @@
 package acp
 
 import (
-	"context"
 	"encoding/json"
 	"maps"
 	"math"
@@ -22,6 +21,8 @@ const (
 	// ompJobGrace is how long a job stays running with no prompt open. OMP
 	// reports jobs only while a prompt is open.
 	ompJobGrace = 10 * time.Second
+	// ompUpdateDrainTimeout bounds the wait for updates that are already queued.
+	ompUpdateDrainTimeout = 250 * time.Millisecond
 	// ompOutputLimit keeps a job update well below the delivery size limit.
 	ompOutputLimit = 64 << 10
 
@@ -47,7 +48,9 @@ type ompJobReport struct {
 	inlineResults bool
 	callFailed    bool
 	// elapsed is when OMP made a task report, in milliseconds since the launch.
+	// timed is not set if the report does not say.
 	elapsed float64
+	timed   bool
 }
 
 type ompJobOutcome struct {
@@ -74,7 +77,7 @@ type ompCall struct {
 	// inlineSent is set once an update that lists the results of a task's inline
 	// children has reached the tool card, and inlineAt is when OMP made it.
 	// returned is set once an update that only the call itself can send has.
-	// closedCard keeps the card's content when the card closed first.
+	// closedCard keeps the card's content when the job closed it first.
 	inlineSent   bool
 	inlineAt     float64
 	returned     bool
@@ -127,7 +130,7 @@ func (w *ompWork) note(report ompJobReport, returned bool) {
 // wokeAfter reports whether a running report that follows a final state can come
 // from a later run. A report without a time counts as one.
 func (w *ompWork) wokeAfter(report ompJobReport) bool {
-	return w.canWake && (report.elapsed == 0 || report.elapsed >= w.settledAt)
+	return w.canWake && (!report.timed || report.elapsed >= w.settledAt)
 }
 
 // routeOMPJobUpdate updates background work from an OMP tool notification. It
@@ -298,8 +301,6 @@ func (a *Adapter) routeClosedOMPCardLocked(
 	if !returned {
 		return false
 	}
-	// A task that fails before its first job report also has a card here, if a
-	// cancel closed it.
 	if failed && call.closedCard != nil {
 		card := call.closedCard.Snapshot()
 		setOMPFailureText(card, update.RawOutput)
@@ -476,79 +477,6 @@ func (a *Adapter) hasUnsettledOMPWorkLocked() bool {
 	return false
 }
 
-// keepOMPCardLocked keeps the content of a card that closes with its prompt, so
-// that a failure already on its way can still be stored.
-func (a *Adapter) keepOMPCardLocked(callID string, card *streams.NormalizedPayload) {
-	call := a.ompCalls[callID]
-	if call != nil && !call.returned && (call.background || call.tool == ompJobTask) {
-		call.closedCard = card
-	}
-}
-
-// closeOMPCardsAfterCancel closes the open cards behind the updates already
-// received, so that a result among them decides its card. The step can finish
-// after the wait.
-func (a *Adapter) closeOMPCardsAfterCancel(ctx context.Context, sessionID string, turn *promptTurnState) {
-	closed := make(chan struct{})
-	if !a.queueForPromptTurn(sessionID, turn, notifWork{sync: closed, afterBarrier: func() {
-		a.cancelActiveToolCalls(sessionID)
-	}}) {
-		return
-	}
-	select {
-	case <-closed:
-	case <-ctx.Done():
-	case <-a.lifetimeCtx.Done():
-	case <-time.After(updateQueueDrainTimeout):
-	}
-}
-
-// closeOMPCardsAfterFailure closes the cards that a failed prompt left open. It
-// runs on the update worker.
-func (a *Adapter) closeOMPCardsAfterFailure(sessionID string, turn *promptTurnState) {
-	if !a.tracksOMPJobs() {
-		return
-	}
-	a.promptTurnMu.Lock()
-	a.mu.RLock()
-	replaced := a.promptTurnReplacedLocked(sessionID, turn)
-	a.mu.RUnlock()
-	a.promptTurnMu.Unlock()
-	if !replaced {
-		a.cancelPromptEndToolCalls(sessionID)
-	}
-}
-
-// promptTurnReplacedLocked reports whether a later prompt or session is open. Its
-// cards must stay open, and its own end closes any that are left from the turn.
-// A prompt can also lose its turn to a resume of the same session, which leaves
-// its cards open without a prompt. Callers hold promptTurnMu and mu.
-func (a *Adapter) promptTurnReplacedLocked(sessionID string, turn *promptTurnState) bool {
-	return (a.promptTurn != nil && a.promptTurn != turn) || a.sessionID != sessionID
-}
-
-// queueForPromptTurn queues work in the same step that checks that no later
-// prompt or session is open, so no update of a later one can be ahead of it. It
-// skips the work otherwise, or if the queue is full. The end of the open prompt
-// closes the remaining cards in either case.
-func (a *Adapter) queueForPromptTurn(sessionID string, turn *promptTurnState, work notifWork) bool {
-	a.promptTurnMu.Lock()
-	defer a.promptTurnMu.Unlock()
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	if a.promptTurnReplacedLocked(sessionID, turn) {
-		return false
-	}
-	select {
-	case a.notifQueue <- work:
-		return true
-	default:
-		a.logger.Warn("update queue is full; open OMP cards close when the prompt ends",
-			zap.String("session_id", sessionID))
-		return false
-	}
-}
-
 // tracksOMPJobs reports whether the tracker is active for this agent.
 func (a *Adapter) tracksOMPJobs() bool {
 	return a.agentID == ompAgentID && a.backgroundWorkEnabled
@@ -659,7 +587,7 @@ func readOMPJobReport(rawOutput any) (ompJobReport, bool) {
 	results, _ := details["results"].([]any)
 	report.inlineResults = len(results) > 0
 	report.callFailed = output["isError"] == true
-	report.elapsed, _ = details["totalDurationMs"].(float64)
+	report.elapsed, report.timed = details["totalDurationMs"].(float64)
 	if state.IsTerminal() && report.kind != ompJobTask {
 		report.output, report.truncated = ompJobOutput(output, details)
 		if report.kind == ompJobBash {

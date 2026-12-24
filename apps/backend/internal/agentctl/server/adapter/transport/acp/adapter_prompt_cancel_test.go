@@ -7,8 +7,6 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
-
-	"github.com/stretchr/testify/require"
 )
 
 func TestWaitForPromptRPCAfterCancel_Acknowledged(t *testing.T) {
@@ -380,30 +378,4 @@ func TestOpenCodeAutomaticCancel(t *testing.T) {
 	if err := a.Cancel(ctx); err == nil {
 		t.Fatal("unconfirmed interrupt accepted")
 	}
-}
-
-// Another prompt can take over the turn while the cleanup of a cancel is queued.
-// Ending the earlier request then makes the SDK cancel the session a second time,
-// which can reach a prompt that the user did not cancel.
-func TestCancelAfterAHandoffDoesNotEndTheEarlierRequest(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		a := claudeTerminalAdapter(t)
-		a.cancelJoinTimeout = 40 * time.Millisecond
-		peer := newClaudeCancelTestConnection(t, a, "session-claude")
-		release := make(chan struct{})
-		a.notifQueue <- notifWork{sync: make(chan struct{}), afterBarrier: func() { <-release }}
-
-		firstCtx, first := newPromptTurnState(t.Context(), 1, true)
-		require.NoError(t, a.acquirePromptTurn(t.Context(), first, true))
-		cancelled := make(chan error, 1)
-		go func() { cancelled <- a.Cancel(context.Background()) }()
-		<-peer.cancelRequests
-		require.True(t, a.beginSteerHandoff())
-		_, second := newPromptTurnState(t.Context(), 2, true)
-		require.NoError(t, a.acquirePromptTurn(t.Context(), second, true))
-		a.finishPromptTurn(second)
-		close(release)
-		require.NoError(t, <-cancelled)
-		require.NoError(t, firstCtx.Err())
-	})
 }

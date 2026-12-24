@@ -19,7 +19,7 @@ import (
 
 const maxNativeAttachmentBytes int64 = 8 << 20
 
-const updateQueueDrainTimeout = 250 * time.Millisecond
+const claudeCancelQueueDrainTimeout = 250 * time.Millisecond
 
 // Prompt sends a prompt to the agent.
 // If pending context is set (from SetPendingContext), it will be prepended to the message.
@@ -282,7 +282,7 @@ func (a *Adapter) sendPrompt(
 		// settles reached enqueueACPUpdate, but our worker processes them
 		// asynchronously. Drain it before returning the error so a diagnostic
 		// agent_message_chunk cannot be overtaken by the terminal failure event.
-		notificationsDrained := a.syncNotifQueueThen(func() { a.closeOMPCardsAfterFailure(sessionID, turn) })
+		notificationsDrained := a.syncNotifQueue()
 		a.flushPromptQuotaNotice(turn, false)
 		var failureUsage *streams.PromptUsage
 		if !errors.Is(err, errPromptAbandonedAfterCancel) {
@@ -775,15 +775,13 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 
 	a.logger.Info("cancelling session", zap.String("session_id", sessionID))
 
-	turn := a.currentPromptTurn()
-	if turn != nil {
+	if turn := a.currentPromptTurn(); turn != nil {
 		turn.quotaNoticeCancelled.Store(true)
 	}
 	a.prepareSessionCancel(sessionID)
 	name, version := a.connectedAgentIdentity()
 	orderedClaudeCleanup := verifiedClaudeTerminalBridge(a.agentID, name, version)
-	tracksOMPJobs := a.tracksOMPJobs()
-	if !orderedClaudeCleanup && !tracksOMPJobs {
+	if !orderedClaudeCleanup {
 		a.cancelActiveToolCalls(sessionID)
 	}
 
@@ -793,26 +791,17 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 	if orderedClaudeCleanup {
 		a.waitForClaudeCancelCleanup(ctx, sessionID)
 	}
-	if tracksOMPJobs {
-		a.closeOMPCardsAfterCancel(ctx, sessionID, turn)
-		// The captured prompt can have lost its turn by now. Giving up on it would
-		// make the SDK cancel the session again, and with it the next prompt.
-		if a.currentPromptTurn() != turn {
-			turn = nil
-		}
-		turn.signalAbort()
-	} else {
-		turn = a.signalPromptTurnAbort()
-	}
 	if cancelErr != nil {
 		span.RecordError(cancelErr)
-		// The in-flight prompt waiter was woken above, so sendPrompt can exit
-		// within promptCancelJoinTimeout rather than blocking the gate forever.
-		// The timeout branch in waitForPromptRPCAfterUserCancel will cancel
+		// Still wake the in-flight prompt waiter so sendPrompt can exit within
+		// promptCancelJoinTimeout rather than blocking the gate forever. The
+		// timeout branch in waitForPromptRPCAfterUserCancel will cancel
 		// promptCtx if the agent never acknowledges.
+		a.signalPromptTurnAbort()
 		return cancelErr
 	}
 
+	turn := a.signalPromptTurnAbort()
 	if err := a.waitForPromptRPCAfterCancel(turn); err != nil {
 		span.RecordError(err)
 		a.logger.Warn("session/cancel sent but in-flight prompt did not end",
@@ -827,7 +816,7 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 }
 
 func (a *Adapter) waitForClaudeCancelCleanup(ctx context.Context, sessionID string) {
-	drained := a.syncNotifQueueThenBounded(ctx, updateQueueDrainTimeout, func() {
+	drained := a.syncNotifQueueThenBounded(ctx, claudeCancelQueueDrainTimeout, func() {
 		a.cancelActiveToolCalls(sessionID)
 	})
 	if !drained {
@@ -857,10 +846,6 @@ func (a *Adapter) prepareSessionCancel(sessionID string) {
 // terminated even though the SDK keeps streaming its real tool_call_update
 // when the subagent finishes seconds later. Leaving the entry in
 // activeToolCalls lets that authoritative terminal update land naturally.
-//
-// OMP is the exception: it sends no more results for the calls of a prompt that
-// has ended, its jobs are tracked apart from their cards, and the tracker keeps
-// a closed card for a failure that is still on its way.
 func (a *Adapter) cancelActiveToolCalls(sessionID string) {
 	a.cancelActiveToolCallsPreservingHandoff(sessionID, false)
 }
@@ -876,7 +861,6 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 	sessionID string,
 	preserveHandoff bool,
 ) {
-	preserveSubagents := !a.tracksOMPJobs()
 	a.mu.Lock()
 	if !preserveHandoff {
 		a.clearPromptHandoffToolTrackingLocked()
@@ -901,14 +885,13 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 			// A completed detached shell keeps its exact binding so the qualified
 			// bridge's later tool-scoped exit can settle the workload.
 			preserved[tcID] = payload
-		case preserveSubagents && payload != nil && payload.Kind() == streams.ToolKindSubagentTask:
+		case payload != nil && payload.Kind() == streams.ToolKindSubagentTask:
 			preserved[tcID] = payload
 		case a.toolCallHasActiveOpenCodeChildLocked(tcID):
 			preserved[tcID] = payload
 		default:
 			backgroundWork := a.endUnconfirmedClaudeBackgroundShellLocked(payload, tcID)
 			toCancel[tcID] = cancelledToolCall{payload: payload, backgroundWork: backgroundWork}
-			a.keepOMPCardLocked(tcID, payload)
 			a.retireToolCallLocked(sessionID, tcID)
 			a.forgetPromptHandoffToolLocked(tcID)
 		}

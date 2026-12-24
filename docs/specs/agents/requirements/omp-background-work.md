@@ -39,7 +39,8 @@ system owns OMP job identity and state. The
   their results once, and job updates shall not remove or repeat them. When the
   call itself fails, the launch card shall show the failure and its error text,
   even when the background part succeeded or finished first. The shared display
-  size limits apply to that text. The workload shall keep its own outcome.
+  size limits apply to that text, and [Known limits](#known-limits) lists the
+  exceptions after a cancel. The workload shall keep its own outcome.
 - **AC-AGENTS-BACKGROUND-WORK-012.3:** After the launch card finishes, updates for
   its job shall change only the workload. They shall not change the card or
   count as foreground activity. The call's own result is not a job update.
@@ -75,6 +76,10 @@ system owns OMP job identity and state. The
 - A subagent card does not show a successful inline result. A task call that OMP
   titles with its intent gets a generic card, whose raw output can include the
   result. This is existing behavior and does not depend on background work.
+- After a cancel or a failed prompt, a launch card can show the wrong state or miss
+  its error text, as for any other agent. Its workload is not affected. A task card
+  that stays open defers changes to the task's MCP packages until the session is
+  restarted.
 
 ## Out of scope
 

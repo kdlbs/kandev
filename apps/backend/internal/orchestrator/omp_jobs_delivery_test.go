@@ -4,10 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -34,17 +32,8 @@ const (
 // ompWireAgent runs one script for each prompt.
 type ompWireAgent struct {
 	acp.Agent
-	conn      *acp.AgentSideConnection
-	scripts   chan func(send func(acp.SessionUpdate)) acp.StopReason
-	cancelled chan struct{}
-	cancel    sync.Once
-}
-
-// Cancel can arrive twice, because the SDK sends one of its own when the client
-// gives up on a prompt.
-func (a *ompWireAgent) Cancel(context.Context, acp.CancelNotification) error {
-	a.cancel.Do(func() { close(a.cancelled) })
-	return nil
+	conn    *acp.AgentSideConnection
+	scripts chan func(send func(acp.SessionUpdate)) acp.StopReason
 }
 
 func (*ompWireAgent) Initialize(context.Context, acp.InitializeRequest) (acp.InitializeResponse, error) {
@@ -57,8 +46,6 @@ func (*ompWireAgent) NewSession(context.Context, acp.NewSessionRequest) (acp.New
 
 func (a *ompWireAgent) Prompt(ctx context.Context, _ acp.PromptRequest) (acp.PromptResponse, error) {
 	var sendErr error
-	// A cancel ends ctx, and a script can still report after it.
-	ctx = context.WithoutCancel(ctx)
 	reason := (<-a.scripts)(func(update acp.SessionUpdate) {
 		sendErr = errors.Join(sendErr, a.conn.SessionUpdate(ctx, acp.SessionNotification{
 			SessionId: "omp-native", Update: update,
@@ -100,8 +87,6 @@ type ompWire struct {
 	manager *mockAgentManager
 	adapter *acpadapter.Adapter
 	agent   *ompWireAgent
-	// closed lets a script wait until a cancel has closed the cards.
-	closed chan struct{}
 }
 
 func newOMPWire(t *testing.T) *ompWire {
@@ -134,16 +119,13 @@ func newOMPWire(t *testing.T) *ompWire {
 		}
 	})
 	require.NoError(t, adapter.Connect(fromClient, toClient))
-	agent := &ompWireAgent{
-		scripts:   make(chan func(func(acp.SessionUpdate)) acp.StopReason, 1),
-		cancelled: make(chan struct{}),
-	}
+	agent := &ompWireAgent{scripts: make(chan func(func(acp.SessionUpdate)) acp.StopReason, 1)}
 	agent.conn = acp.NewAgentSideConnection(agent, fromAgent, toAgent)
 	require.NoError(t, adapter.Initialize(ctx))
 	_, err := adapter.NewSession(ctx, nil)
 	require.NoError(t, err)
 	return &ompWire{
-		t: t, svc: svc, repo: repo, manager: manager, adapter: adapter, agent: agent, closed: make(chan struct{}),
+		t: t, svc: svc, repo: repo, manager: manager, adapter: adapter, agent: agent,
 	}
 }
 
@@ -334,58 +316,6 @@ func TestBackgroundJobUpdateDuringAnotherPromptsCancellation(t *testing.T) {
 			row := requireOMPRow(t, repo, streams.RunStateCompleted)
 			require.Equal(t, "turn-a", row.OriginTurnID)
 			require.Equal(t, string(kind), row.Kind)
-		})
-	}
-}
-
-// A failure can still be on its way when the user cancels.
-//
-// @covers AC-AGENTS-BACKGROUND-WORK-012.2
-func TestOMPTaskFailureAfterACancelReachesTheStoredCard(t *testing.T) {
-	const failure = "Task execution failed: isolation setup failed"
-	for _, test := range []struct {
-		title    string
-		reported bool
-	}{{"task", true}, {"Check the build", true}, {"task", false}, {"Check the build", false}} {
-		t.Run(fmt.Sprintf("%s, job reported %t", test.title, test.reported), func(t *testing.T) {
-			w := newOMPWire(t)
-			tool := "task"
-			done := w.prompt(1, func(send func(acp.SessionUpdate)) acp.StopReason {
-				send(acp.SessionUpdate{ToolCall: &acp.SessionUpdateToolCall{
-					ToolCallId: ompCallID, Name: &tool, Title: test.title, Status: acp.ToolCallStatusPending,
-					RawInput: map[string]any{"tasks": []any{
-						map[string]any{"agent": "detached", "task": "a"}, map[string]any{"agent": "blocking", "task": "b"},
-					}},
-				}})
-				returned := map[string]any{"details": map[string]any{}}
-				if test.reported {
-					send(ompWireUpdate(acp.ToolCallStatusInProgress, "Running inline", ompAsync("task", "running")))
-					returned = ompAsync("task", "running")
-				}
-				<-w.agent.cancelled
-				<-w.closed
-				returned["isError"] = true
-				send(ompWireUpdate(acp.ToolCallStatusFailed, failure, returned))
-				return acp.StopReasonCancelled
-			})
-			toolStatus := func(status string) func(acpadapter.AgentEvent) bool {
-				return func(event acpadapter.AgentEvent) bool {
-					return event.ToolCallID == ompCallID && event.ToolStatus == status
-				}
-			}
-			w.deliver(ompExecutionID, toolStatus("pending"))
-			if test.reported {
-				w.deliver(ompExecutionID, toolStatus("in_progress"))
-			}
-			go func() { _ = w.adapter.Cancel(context.Background()) }()
-			w.deliver(ompExecutionID, toolStatus("cancelled"))
-			close(w.closed)
-			<-done
-			w.deliver(ompExecutionID, toolStatus("error"))
-
-			status, payload := w.card()
-			require.Equal(t, "error", status)
-			require.Contains(t, payload, failure)
 		})
 	}
 }

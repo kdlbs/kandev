@@ -133,6 +133,7 @@ Limits:
 - A crash or lost connection can leave a job **Unknown** or **Ended**, even if it finished.
 - Changes to the task's MCP packages wait while a job is running or **Unknown**, because applying them restarts Oh My Pi. To apply them without waiting, use [**Restart session**](sessions-and-review.md#manage-session-state), which also ends the job.
 - The `task` message in chat may not show successful results, even from agents that the call waited for.
+- After you cancel a turn, or if it fails, a tool message in chat can show the wrong state or lack its error. The job in Background Work is not affected. If a `task` message still shows as running, changes to the task's MCP packages wait until you use **Restart session**.
 - Commands that a shell starts with `&`, and Oh My Pi named services, do not appear.
 
 #### Pause OpenCode wakeups

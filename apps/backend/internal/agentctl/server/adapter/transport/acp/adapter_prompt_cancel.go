@@ -254,19 +254,15 @@ func (a *Adapter) currentPromptTurn() *promptTurnState {
 // below, after the agent has had its chance to acknowledge.
 func (a *Adapter) signalPromptTurnAbort() *promptTurnState {
 	turn := a.currentPromptTurn()
-	turn.signalAbort()
-	return turn
-}
-
-func (t *promptTurnState) signalAbort() {
-	if t == nil {
-		return
+	if turn == nil {
+		return nil
 	}
 	select {
-	case <-t.abortCh:
+	case <-turn.abortCh:
 	default:
-		close(t.abortCh)
+		close(turn.abortCh)
 	}
+	return turn
 }
 
 func (a *Adapter) promptCancelTimeout() time.Duration {

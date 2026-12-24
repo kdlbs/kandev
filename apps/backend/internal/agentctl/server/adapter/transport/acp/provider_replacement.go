@@ -24,7 +24,7 @@ func (a *Adapter) ProviderMCPReplacementSupported() bool {
 
 func (a *Adapter) ProviderMCPReplacementReady(ctx context.Context) error {
 	// An update that starts an OMP job can still be queued after its prompt ended.
-	if a.tracksOMPJobs() && !a.syncNotifQueueThenBounded(ctx, updateQueueDrainTimeout, nil) {
+	if a.tracksOMPJobs() && !a.syncNotifQueueThenBounded(ctx, ompUpdateDrainTimeout, nil) {
 		return errors.New("provider updates are pending")
 	}
 	a.mu.RLock()

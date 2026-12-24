@@ -248,8 +248,14 @@ the update queue. Both have a test that failed on the earlier code.
 
 A seventh review found that this protection missed work without a row, and that a
 cancelled task on a reused call ID could block the change for good. The tracker now
-keeps the state of the work apart from the rows, and the end of a prompt closes
-leftover task cards. The tests failed on the earlier code.
+keeps the state of the work apart from the rows. The tests failed on the earlier
+code.
+
+Later reviews tried to keep the state and error text of a card right after a cancel
+or a failed prompt. Each version of that code brought a new fault when a cancel met
+a later prompt or a resumed session, and some of them stopped the wrong prompt. OMP
+therefore uses the shared cancel and error handling unchanged. The design lists the
+wrong card states that remain. The jobs never depended on that code.
 
 ```json
 [
