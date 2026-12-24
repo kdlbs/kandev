@@ -921,6 +921,58 @@ sequential
       "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
       "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-race.log": "86246e44691cfcfe4f9b7387b29da941e470d37dc466535ad955799691fd5aa5"
     }
+  },
+  {
+    "id": "commit-1",
+    "attempt": 20,
+    "revision": "3b04b4b9843a716261c0c3e08e03c5efb4eeb5cc plus text-only plan evidence",
+    "digest": "2a003dcbbd261df4c25e93c67b91c98c37fd910c8a55e615864c7fefa90c4e4c",
+    "command": "Focused workflow engine and provider checks on the rebased tree. See the attached logs.",
+    "observed": "SQLite and PostgreSQL covered commit and recovery, including intervening correction, lease expiry and candidate A-B-A.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-final-rebase/engine.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rebased onto main cabaad17fe37. Reused the prior evidence for unchanged behavior and ran affected backend checks.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log": "98fb9a0cc4b137b805d761a9c05ba47cb65800025ced8797b7b469d936c91eff",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log": "b667a4940cacb414088624b19394757fe22d29878ef8bd910d23d602d9feff26",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log": "b860546bc2e880ec396ed74eb562aaa9210f613e080a020d16e7bf7f4c86947a",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-race.log": "86246e44691cfcfe4f9b7387b29da941e470d37dc466535ad955799691fd5aa5",
+      "/root/.cache/kdev-control/runs/pr6088-final-rebase/engine.log": "dfeb9cb5c3e24fd56f6a96832b7bcdc102e555fc25ab8cfd1875e74e0b322038"
+    }
+  },
+  {
+    "id": "commit-2",
+    "attempt": 20,
+    "revision": "3b04b4b9843a716261c0c3e08e03c5efb4eeb5cc plus text-only plan evidence",
+    "digest": "2a003dcbbd261df4c25e93c67b91c98c37fd910c8a55e615864c7fefa90c4e4c",
+    "command": "Focused workflow engine and provider checks on the rebased tree. See the attached logs.",
+    "observed": "SQLite and PostgreSQL covered commit and recovery, including intervening correction, lease expiry and candidate A-B-A.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-final-rebase/engine.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rebased onto main cabaad17fe37. Reused the prior evidence for unchanged behavior and ran affected backend checks.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log": "98fb9a0cc4b137b805d761a9c05ba47cb65800025ced8797b7b469d936c91eff",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log": "b667a4940cacb414088624b19394757fe22d29878ef8bd910d23d602d9feff26",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log": "b860546bc2e880ec396ed74eb562aaa9210f613e080a020d16e7bf7f4c86947a",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-race.log": "86246e44691cfcfe4f9b7387b29da941e470d37dc466535ad955799691fd5aa5",
+      "/root/.cache/kdev-control/runs/pr6088-final-rebase/engine.log": "dfeb9cb5c3e24fd56f6a96832b7bcdc102e555fc25ab8cfd1875e74e0b322038"
+    }
   }
 ]
 ```

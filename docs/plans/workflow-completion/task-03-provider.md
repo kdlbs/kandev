@@ -686,6 +686,84 @@ sequential
       "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
       "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-conditions-provider.log": "e983460e647f42a86a81c6774a23cf10f521d7c18be4cbde5a3395c2bdfac45a"
     }
+  },
+  {
+    "id": "provider-1",
+    "attempt": 11,
+    "revision": "3b04b4b9843a716261c0c3e08e03c5efb4eeb5cc plus text-only plan evidence",
+    "digest": "77865713c6c29e0b40b8de9a2ae1aeb2efa537554fe942599bbab5f42e1a987e",
+    "command": "Focused workflow engine and provider checks on the rebased tree. See the attached logs.",
+    "observed": "Provider-1 passed under race, including unique candidate selection, review/thread pagination, current-head approval identity, draft/ready predicates and incomplete-history rejection; changed-Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-conditions-provider.log",
+      "/root/.cache/kdev-control/runs/pr6088-final-rebase/engine.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rebased onto main cabaad17fe37. Reused the prior evidence for unchanged behavior and ran affected backend checks.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log": "3030ad5f0363fc171efbd86c3dac869ad40031816b74268b32232a7088673de0",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-conditions-provider.log": "e983460e647f42a86a81c6774a23cf10f521d7c18be4cbde5a3395c2bdfac45a",
+      "/root/.cache/kdev-control/runs/pr6088-final-rebase/engine.log": "dfeb9cb5c3e24fd56f6a96832b7bcdc102e555fc25ab8cfd1875e74e0b322038"
+    }
+  },
+  {
+    "id": "provider-2",
+    "attempt": 12,
+    "revision": "3b04b4b9843a716261c0c3e08e03c5efb4eeb5cc plus text-only plan evidence",
+    "digest": "77865713c6c29e0b40b8de9a2ae1aeb2efa537554fe942599bbab5f42e1a987e",
+    "command": "Focused workflow engine and provider checks on the rebased tree. See the attached logs.",
+    "observed": "Provider-2 passed under race for current required success, optional failures, incomplete or unknown registration, older-head, pending and failed required checks; changed-Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-conditions-provider.log",
+      "/root/.cache/kdev-control/runs/pr6088-final-rebase/engine.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rebased onto main cabaad17fe37. Reused the prior evidence for unchanged behavior and ran affected backend checks.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log": "3030ad5f0363fc171efbd86c3dac869ad40031816b74268b32232a7088673de0",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-conditions-provider.log": "e983460e647f42a86a81c6774a23cf10f521d7c18be4cbde5a3395c2bdfac45a",
+      "/root/.cache/kdev-control/runs/pr6088-final-rebase/engine.log": "dfeb9cb5c3e24fd56f6a96832b7bcdc102e555fc25ab8cfd1875e74e0b322038"
+    }
+  },
+  {
+    "id": "provider-3",
+    "attempt": 10,
+    "revision": "3b04b4b9843a716261c0c3e08e03c5efb4eeb5cc plus text-only plan evidence",
+    "digest": "77865713c6c29e0b40b8de9a2ae1aeb2efa537554fe942599bbab5f42e1a987e",
+    "command": "Focused workflow engine and provider checks on the rebased tree. See the attached logs.",
+    "observed": "Provider-3 safe selection, incomplete history, unsupported capability, bounded read and candidate schema regressions passed in the backendapp and GitHub race selectors; changed-Go lint reported 0 issues.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-conditions-provider.log",
+      "/root/.cache/kdev-control/runs/pr6088-final-rebase/engine.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Rebased onto main cabaad17fe37. Reused the prior evidence for unchanged behavior and ran affected backend checks.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/remaining-backend-scenarios-race.log": "f9023d3170dec58877db98578007d8a1db0ce9b52fe163be31bc2b1ae04c12a8",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r9/go-lint-changed.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/route-green.log": "3030ad5f0363fc171efbd86c3dac869ad40031816b74268b32232a7088673de0",
+      "/root/.cache/kdev-control/runs/pr6088-fixup2/final-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-conditions-provider.log": "e983460e647f42a86a81c6774a23cf10f521d7c18be4cbde5a3395c2bdfac45a",
+      "/root/.cache/kdev-control/runs/pr6088-final-rebase/engine.log": "dfeb9cb5c3e24fd56f6a96832b7bcdc102e555fc25ab8cfd1875e74e0b322038"
+    }
   }
 ]
 ```

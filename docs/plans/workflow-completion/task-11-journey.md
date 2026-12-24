@@ -209,6 +209,7 @@ Wrap status above reachable actions. Announce each change once and preserve focu
     "apps/backend/internal/backendapp/sso_upgrade_control_test.go",
     "apps/backend/internal/backendapp/sso_upgrade_order03_test.go",
     "apps/backend/internal/backendapp/sso_upgrade_order04_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order05_test.go",
     "apps/backend/internal/backendapp/workflow_completion_public_surface_test.go",
     "apps/backend/internal/backendapp/workflow_conditions_test.go",
     "apps/backend/internal/backendapp/workflow_provider_test.go",
@@ -991,8 +992,20 @@ Pending.
   "attempt": 21,
   "revision": "b4cbc5f5ae43 + CI corrections",
   "digest": "d7059efcd308e531a9f16fe6538cd1dd051a14be3987dfe3f1884a56953e1bf7",
-  "command": "Pinned order 03 historical upgrade replay on SQLite and PostgreSQL, focused lifecycle race tests repeated eight times, and the starter-template comparator regression.",
-  "observed": "Verified exact starter definitions and strict custom-row preservation after upgrade. Correlated restart and reset passed with the race detector. Earlier browser and workflow integration evidence remains applicable.",
+  "observed": "Verified exact starter definitions and strict custom-row preservation af…",
+  "evidence": [
+   "git:016764899db4"
+  ],
+  "verdict": "pass",
+  "resolution": "See prior Git revision."
+ },
+ {
+  "id": "journey-1",
+  "attempt": 22,
+  "revision": "3b04b4b9843a716261c0c3e08e03c5efb4eeb5cc plus text-only plan evidence",
+  "digest": "cb490f5c1660360fc92b7975f89c7a596b41bab956614fb41085716149353d05",
+  "command": "Focused workflow engine and provider checks on the rebased tree. See the attached logs.",
+  "observed": "The rebased engine checks and pinned order 05 upgrade replay passed. Earlier browser and visual evidence was retained.",
   "evidence": [
    "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log",
    "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-types.log",
@@ -1035,10 +1048,14 @@ Pending.
    "/root/.cache/kdev-control/runs/pr6088-defaults/final-mobile.log",
    "/root/.cache/kdev-control/runs/pr6088-ci-fix/local03-r3.log",
    "/root/.cache/kdev-control/runs/pr6088-ci-fix/race2.log",
-   "/root/.cache/kdev-control/runs/pr6088-ci-fix/comparator.log"
+   "/root/.cache/kdev-control/runs/pr6088-ci-fix/comparator.log",
+   "/root/.cache/kdev-control/runs/pr6088-final-rebase/engine.log",
+   "/root/.cache/kdev-control/runs/pr6088-final-rebase/sso05.log",
+   "/root/.cache/kdev-control/runs/pr6088-final-rebase/sso-negative.log",
+   "/root/.cache/kdev-control/runs/pr6088-final-rebase/race.log"
   ],
   "verdict": "pass",
-  "resolution": "The historical comparison validates refreshed bundled rows. Activity events capture lifecycle state under the execution store and prompt locks. The catalog fixture waits for its delayed event.",
+  "resolution": "Rebased onto main cabaad17fe37. Reused the prior evidence for unchanged behavior and ran affected backend checks.",
   "review": {
    "desktop/review": {
     "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-review.png",
@@ -1659,7 +1676,11 @@ Pending.
    "/root/.cache/kdev-control/runs/pr6088-defaults/final-mobile.log": "75d1f32feb1c68967524747b49b9a7fecda8255ce8ca9bd39c08a40c584a1788",
    "/root/.cache/kdev-control/runs/pr6088-ci-fix/local03-r3.log": "f5e989c1db10f807e04ae3cf10e6549215f9c10eb407093dcf89ac5e196d2c15",
    "/root/.cache/kdev-control/runs/pr6088-ci-fix/race2.log": "5380385917e9e3b17443617383039ff23ea664ea0ea330e4cd72b1e8f55062db",
-   "/root/.cache/kdev-control/runs/pr6088-ci-fix/comparator.log": "fcf678792b4548fa78b5e9bf0fd7b3bd66b3d1416224c629ad71185701767075"
+   "/root/.cache/kdev-control/runs/pr6088-ci-fix/comparator.log": "fcf678792b4548fa78b5e9bf0fd7b3bd66b3d1416224c629ad71185701767075",
+   "/root/.cache/kdev-control/runs/pr6088-final-rebase/engine.log": "dfeb9cb5c3e24fd56f6a96832b7bcdc102e555fc25ab8cfd1875e74e0b322038",
+   "/root/.cache/kdev-control/runs/pr6088-final-rebase/sso05.log": "d74550dd5fc54e94f880c7f2b360862b247a06b34ad10e878c54feb98107f63b",
+   "/root/.cache/kdev-control/runs/pr6088-final-rebase/sso-negative.log": "a1c01472eac165428a67e768389c72437f1d1594ca4a84cdef4bd106159566c1",
+   "/root/.cache/kdev-control/runs/pr6088-final-rebase/race.log": "53b5300ec545ea64d1e04678dd3eb12b4c028f5309c4019fd6df0dfc8e870aac"
   }
  }
 ]
