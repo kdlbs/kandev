@@ -61,7 +61,7 @@ and proposal reapproval after cancellation or interruption.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/environmentsetup/checks.go","apps/backend/internal/environmentsetup/checks_lifecycle_context_test.go","apps/backend/internal/environmentsetup/proposals.go","apps/backend/internal/environmentsetup/readiness.go","apps/backend/internal/environmentsetup/readiness_executor_selection_test.go","apps/backend/internal/environmentsetup/service.go","apps/backend/internal/environmentsetup/start.go","apps/web/components/settings/environment-setup/environment-setup-overview.tsx","apps/web/components/settings/environment-setup/environment-setup-section-model.ts","apps/web/components/settings/environment-setup/environment-setup-section-parts.tsx","apps/web/components/settings/environment-setup/environment-setup-section-review.tsx","apps/web/components/settings/environment-setup/environment-setup-section.test.tsx","apps/web/components/settings/environment-setup/use-environment-setup.test.tsx","apps/web/components/task/environment-setup/setup-panel.test.tsx","apps/web/components/task/environment-setup/setup-panel.tsx","apps/web/components/task/file-browser-data.ts","apps/web/components/task/file-browser-load-state.test.tsx","apps/web/e2e/fixtures/test-base.ts","apps/web/e2e/helpers/pr-asset-capture.test.ts","apps/web/e2e/helpers/pr-asset-capture.ts","apps/web/e2e/tests/session/completed-workspace-restoration.spec.ts","apps/web/e2e/tests/session/mobile-completed-workspace-restoration.spec.ts","apps/web/e2e/tests/settings/environment-setup-agent-journey.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-journey.spec.ts","docs/plans/remote-environment-setup-review-fixes/plan.md","docs/plans/remote-environment-setup/task-01-saved-setup.md","docs/plans/remote-environment-setup/task-02-setup-task.md","docs/plans/remote-environment-setup/task-03-clean-check.md","docs/plans/remote-environment-setup/task-04-agent-checks.md","docs/plans/remote-environment-setup/task-05-task-readiness.md","docs/plans/remote-environment-setup/task-06-complete-journey.md","docs/specs/executors/requirements/environment-setup.md","docs/specs/executors/requirements/sprite-runtime.md","docs/specs/executors/system-design/environment-setup.md"],"scenarios":[{"id":"round-five-integrated-regression","ac":["AC-EXECUTORS-ENVIRONMENT-SETUP-002.8","AC-EXECUTORS-ENVIRONMENT-SETUP-002.10","AC-EXECUTORS-ENVIRONMENT-SETUP-003.5","AC-EXECUTORS-ENVIRONMENT-SETUP-004.4","AC-EXECUTORS-ENVIRONMENT-SETUP-006.5","AC-EXECUTORS-SPRITE-RUNTIME-001.6","AC-EXECUTORS-SPRITE-RUNTIME-001.7"],"owner":"10-round-five-integrated-regression","setup":"Use local fake-provider and SQLite regression tests plus shared desktop and phone UI components.","action":"Run the environment-setup race suite, changed Go lint, profile and task proposal tests, web fast type-check, lint and Prettier.","expected":"Owner identity is retained by detached check workers, shutdown cancels and joins them, an explicit executor controls readiness when no profile is supplied, and cancelled or interrupted proposals can be approved again.","check":"Run the exact changed backend and web commands in Verification.","surfaces":[]}]}
+{"version":1,"inputs":["apps/backend/internal/environmentsetup/checks.go","apps/backend/internal/environmentsetup/checks_lifecycle_context_test.go","apps/backend/internal/environmentsetup/proposals.go","apps/backend/internal/environmentsetup/readiness.go","apps/backend/internal/environmentsetup/readiness_executor_selection_test.go","apps/backend/internal/environmentsetup/service.go","apps/backend/internal/environmentsetup/start.go","apps/web/components/settings/environment-setup/environment-setup-overview.tsx","apps/web/components/settings/environment-setup/environment-setup-section-model.ts","apps/web/components/settings/environment-setup/environment-setup-section-parts.tsx","apps/web/components/settings/environment-setup/environment-setup-section-review.tsx","apps/web/components/settings/environment-setup/environment-setup-section.test.tsx","apps/web/components/settings/environment-setup/use-environment-setup.test.tsx","apps/web/components/task/environment-setup/clean-check-progress.test.tsx","apps/web/components/task/environment-setup/clean-check-progress.tsx","apps/web/components/task/environment-setup/setup-panel.test.tsx","apps/web/components/task/environment-setup/setup-panel.tsx","apps/web/components/task/file-browser-data.ts","apps/web/components/task/file-browser-load-state.test.tsx","apps/web/e2e/fixtures/test-base.ts","apps/web/e2e/helpers/pr-asset-capture.test.ts","apps/web/e2e/helpers/pr-asset-capture.ts","apps/web/e2e/tests/session/completed-workspace-restoration.spec.ts","apps/web/e2e/tests/session/mobile-completed-workspace-restoration.spec.ts","apps/web/e2e/tests/settings/environment-setup-agent-journey.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-journey.spec.ts","docs/plans/remote-environment-setup-review-fixes/plan.md","docs/plans/remote-environment-setup/task-01-saved-setup.md","docs/plans/remote-environment-setup/task-02-setup-task.md","docs/plans/remote-environment-setup/task-03-clean-check.md","docs/plans/remote-environment-setup/task-04-agent-checks.md","docs/plans/remote-environment-setup/task-05-task-readiness.md","docs/plans/remote-environment-setup/task-06-complete-journey.md","docs/specs/executors/requirements/environment-setup.md","docs/specs/executors/requirements/sprite-runtime.md","docs/specs/executors/system-design/environment-setup.md"],"scenarios":[{"id":"round-five-integrated-regression","ac":["AC-EXECUTORS-ENVIRONMENT-SETUP-002.8","AC-EXECUTORS-ENVIRONMENT-SETUP-002.10","AC-EXECUTORS-ENVIRONMENT-SETUP-003.5","AC-EXECUTORS-ENVIRONMENT-SETUP-004.4","AC-EXECUTORS-ENVIRONMENT-SETUP-006.5","AC-EXECUTORS-SPRITE-RUNTIME-001.6","AC-EXECUTORS-SPRITE-RUNTIME-001.7"],"owner":"10-round-five-integrated-regression","setup":"Use local fake-provider and SQLite regression tests plus shared desktop and phone UI components.","action":"Run the environment-setup race suite, changed Go lint, profile and task proposal tests, stopped-check component and setup-panel tests, web fast type-check, lint and Prettier, and the desktop and phone setup journeys.","expected":"Owner identity is retained by detached check workers, shutdown cancels and joins them, an explicit executor controls readiness when no profile is supplied, and cancelled or interrupted proposals show a working retry action on profile and task surfaces.","check":"Run the exact changed backend and web commands in Verification.","surfaces":[]}]}
 ```
 
 ## Verification
@@ -396,6 +396,72 @@ tested.
         "visual": "The phone capture keeps the setup status, controls and content readable at the tested viewport."
       }
     }
+  },
+  {
+    "id": "round-five-integrated-regression",
+    "attempt": 5,
+    "revision": "3ca3fd8c77a6a95feac3e32fa6744a3ad6daa558-dirty",
+    "digest": "dee60603ed5261022694234c5368b2823a7cebe2e8b51bfb71ae67a7d71582fd",
+    "observed": "The focused stopped-check and setup-panel tests passed 12 cases; the full desktop and phone integrated journeys passed 5 and 3 tests. Web fast type-check, lint and Prettier passed. Backend race, docs and specification checks passed; no live provider was tested.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docker-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-desktop-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-mobile-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-vitest-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-typecheck-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-lint-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-prettier-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/environmentsetup-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/go-changed-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log": "1b5fd2d0895ca8c6a000d87d88445ee8cc1eb03ca335e3f3669840cdb32d74f3",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docker-e2e.log": "7c6c08db6df5afa431454d62173b9532638abcbd911e971b5810150d2271eb00",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-desktop-final.log": "ddf0e867faeaac68891c1da21526e7fd5bbcf2a3cfa8fa6540bec17f39e89c1b",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-mobile-final.log": "29f62538d83c683d15e1a3b604ecca08b0fc76e157786ee80d7d742030fe8912",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-vitest-final.log": "a6da110ccf01d7fdf21c26f46f5e6b48c3dd707a147e2313104d19bcc4ab9244",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-typecheck-final.log": "28b118cb53414295fa330e2519c108600165b6d1be8b9cdd5681d8472d2267ce",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-lint-final.log": "ec378d0bff04d7bdf3bdf6df6d817c9c1a56c598beec13ede1331b159243ed9a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-prettier-final.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/environmentsetup-race.log": "aa599b9ff49afa9abc53f4d880efd707fd0c5f93bce322b7f6c3ac370906bb17",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/go-changed-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "resolution": "Revalidated the passing implementation evidence against the final package inputs; focused or integrated checks were rerun for changed UI behavior."
+  },
+  {
+    "id": "round-five-integrated-regression",
+    "attempt": 6,
+    "revision": "3ca3fd8c77a6a95feac3e32fa6744a3ad6daa558-dirty",
+    "digest": "c6f3260cad4852725f60eff4f51f9a11fcf98c38bef84158c9bd61f481bd902f",
+    "observed": "Revalidated after refreshing the original environment-setup package receipts. The focused stopped-check/setup-panel suite passed 12 tests; desktop and mobile integrated journeys passed 5 and 3. Web type-check, lint and Prettier passed.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docker-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-desktop-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-mobile-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-vitest-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-typecheck-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-lint-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-prettier-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/environmentsetup-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/go-changed-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log": "1b5fd2d0895ca8c6a000d87d88445ee8cc1eb03ca335e3f3669840cdb32d74f3",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docker-e2e.log": "7c6c08db6df5afa431454d62173b9532638abcbd911e971b5810150d2271eb00",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-desktop-final.log": "ddf0e867faeaac68891c1da21526e7fd5bbcf2a3cfa8fa6540bec17f39e89c1b",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-mobile-final.log": "29f62538d83c683d15e1a3b604ecca08b0fc76e157786ee80d7d742030fe8912",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-vitest-final.log": "a6da110ccf01d7fdf21c26f46f5e6b48c3dd707a147e2313104d19bcc4ab9244",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-typecheck-final.log": "28b118cb53414295fa330e2519c108600165b6d1be8b9cdd5681d8472d2267ce",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-lint-final.log": "ec378d0bff04d7bdf3bdf6df6d817c9c1a56c598beec13ede1331b159243ed9a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-prettier-final.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/environmentsetup-race.log": "aa599b9ff49afa9abc53f4d880efd707fd0c5f93bce322b7f6c3ac370906bb17",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/go-changed-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "resolution": "Refreshed the integrated receipt after predecessor work-order evidence was rebound to current package inputs; focused UI and browser checks were rerun."
   }
 ]
 ```

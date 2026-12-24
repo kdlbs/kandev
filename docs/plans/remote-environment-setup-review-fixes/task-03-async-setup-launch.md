@@ -353,6 +353,47 @@ Task 02.
         "visual": "The phone capture keeps the setup status, controls and content readable at the tested viewport."
       }
     }
+  },
+  {
+    "id": "setup-starting-run",
+    "attempt": 6,
+    "revision": "3ca3fd8c77a6a95feac3e32fa6744a3ad6daa558-dirty",
+    "digest": "1321888ebb0ebc8edeec71a019cf1fd277ab30bedb565db388d2d7ab1343c79b",
+    "observed": "Prior scenario-specific checks and captures remain valid for this behavior. The final environment-setup race suite and changed Go lint passed; current setup UI tests, fast type-check, lint and Prettier passed where relevant.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-desktop-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-mobile-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-vitest-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log": "1b5fd2d0895ca8c6a000d87d88445ee8cc1eb03ca335e3f3669840cdb32d74f3",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/mobile-e2e.log": "6f028d5527b430a00be9e40d059b5954acdc3aad90c79794a9448933521fc20c",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-desktop-final.log": "ddf0e867faeaac68891c1da21526e7fd5bbcf2a3cfa8fa6540bec17f39e89c1b",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-mobile-final.log": "29f62538d83c683d15e1a3b604ecca08b0fc76e157786ee80d7d742030fe8912",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-vitest-final.log": "a6da110ccf01d7fdf21c26f46f5e6b48c3dd707a147e2313104d19bcc4ab9244",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.tU3oAr86/assets/environment-setup-agent-journey-shows-the-persisted-starting-state-while-the-setup-launcher-is-pending--setup-run-starting.png": "316bd39c7a0519eb9b74b4db63e2207dfd076026396e06f9fa92c17b1dd0649a",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.tU3oAr86/assets/environment-setup-agent-journey-shows-the-persisted-starting-state-while-the-setup-launcher-is-pending--setup-run-starting-phone.png": "05e180de2047c474cff31a417534f5eb6514fc0b537617315e58550650861170"
+    },
+    "resolution": "Revalidated the passing implementation evidence against the final package inputs; focused or integrated checks were rerun for changed UI behavior.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.tU3oAr86/assets/environment-setup-agent-journey-shows-the-persisted-starting-state-while-the-setup-launcher-is-pending--setup-run-starting.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The desktop flow keeps the setup state and its primary action in the existing panel structure.",
+        "visual": "The desktop capture keeps the setup status, controls and content readable at the tested viewport."
+      },
+      "phone": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.tU3oAr86/assets/environment-setup-agent-journey-shows-the-persisted-starting-state-while-the-setup-launcher-is-pending--setup-run-starting-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The phone flow keeps the setup state and its primary action in the existing panel structure.",
+        "visual": "The phone capture keeps the setup status, controls and content readable at the tested viewport."
+      }
+    }
   }
 ]
 ```

@@ -55,6 +55,8 @@ resource-token precedence and the setup cleanup retry.
 - Setup-agent desktop journey completes a saved setup and reloads the task.
   Focused service and UI tests show the Starting state and keep an injected
   cleanup error visible until the same environment is released successfully.
+- Cancelled and interrupted candidate checks show a retry action on profile
+  and task surfaces; the phone action keeps a 44px touch target.
 - Public instructions state that Sprites reset prefers resource-recorded token
   metadata, use the profile token only as fallback, and expose setup cleanup
   failures for retry.
@@ -62,7 +64,7 @@ resource-token precedence and the setup cleanup retry.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/environmentsetup/handlers_test.go","apps/backend/internal/environmentsetup/proposal_starting_test.go","apps/backend/internal/environmentsetup/runs_cleanup_test.go","apps/web/components/settings/environment-setup/environment-setup-section.test.tsx","apps/web/components/task/environment-setup/setup-panel.test.tsx","apps/web/e2e/tests/session/completed-workspace-restoration.spec.ts","apps/web/e2e/tests/session/mobile-completed-workspace-restoration.spec.ts","apps/web/e2e/tests/settings/environment-setup-agent-journey.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-journey.spec.ts","docs/plans/remote-environment-setup-review-fixes/plan.md","docs/public/executors.md","docs/specs/executors/requirements/environment-setup.md","docs/specs/executors/requirements/sprite-runtime.md","docs/specs/tasks/requirements/session-stop-settlement.md","docs/specs/tasks/requirements/task-completion.md"],"scenarios":[{"id":"integrated-review-findings-journey","ac":["AC-TASKS-COMPLETION-003.1","AC-TASKS-COMPLETION-003.5","AC-EXECUTORS-ENVIRONMENT-SETUP-002.6","AC-EXECUTORS-ENVIRONMENT-SETUP-002.7","AC-EXECUTORS-ENVIRONMENT-SETUP-002.8"],"owner":"06-integrated-regression","setup":"Use managed E2E fixtures for completed retained workspaces and the setup agent journey; use focused handler and panel tests for a delayed launch and failed setup-task environment reset.","action":"Run the completed workspace and setup journeys on desktop and phone, reload each resulting surface, and perform the available cleanup retry.","expected":"Retained file trees and actions stay available; the first setup proposal is accepted while starting, setup status is persisted after reload; reset failure is visible until the same environment is successfully released; public docs and specification links validate.","check":"Run both browser projects and repository public-doc, spec, plan-format and diff validation.","surfaces":["desktop","phone"]}]}
+{"version":1,"inputs":["apps/backend/internal/environmentsetup/handlers_test.go","apps/backend/internal/environmentsetup/proposal_starting_test.go","apps/backend/internal/environmentsetup/runs_cleanup_test.go","apps/web/components/settings/environment-setup/environment-setup-section.test.tsx","apps/web/components/task/environment-setup/clean-check-progress.test.tsx","apps/web/components/task/environment-setup/clean-check-progress.tsx","apps/web/components/task/environment-setup/setup-panel.test.tsx","apps/web/e2e/tests/session/completed-workspace-restoration.spec.ts","apps/web/e2e/tests/session/mobile-completed-workspace-restoration.spec.ts","apps/web/e2e/tests/settings/environment-setup-agent-journey.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-journey.spec.ts","docs/plans/remote-environment-setup-review-fixes/plan.md","docs/public/executors.md","docs/specs/executors/requirements/environment-setup.md","docs/specs/executors/requirements/sprite-runtime.md","docs/specs/tasks/requirements/session-stop-settlement.md","docs/specs/tasks/requirements/task-completion.md"],"scenarios":[{"id":"integrated-review-findings-journey","ac":["AC-TASKS-COMPLETION-003.1","AC-TASKS-COMPLETION-003.5","AC-EXECUTORS-ENVIRONMENT-SETUP-002.6","AC-EXECUTORS-ENVIRONMENT-SETUP-002.7","AC-EXECUTORS-ENVIRONMENT-SETUP-002.8"],"owner":"06-integrated-regression","setup":"Use managed E2E fixtures for completed retained workspaces and the setup agent journey; use focused handler, setup-panel and clean-check progress tests for delayed launch, failed cleanup release, and cancelled or interrupted candidate checks.","action":"Run the completed workspace and setup journeys on desktop and phone, reload each resulting surface, perform the available cleanup retry, and check retry after cancellation or interruption.","expected":"Retained file trees and actions stay available; the first setup proposal is accepted while starting, setup status is persisted after reload; reset failure is visible until the same environment is successfully released; cancelled and interrupted candidate checks show a retry action on profile and task surfaces; public docs and specification links validate.","check":"Run both browser projects and repository public-doc, spec, plan-format and diff validation.","surfaces":["desktop","phone"]}]}
 ```
 
 ## Verification
@@ -72,6 +74,7 @@ resource-token precedence and the setup cleanup retry.
 ```bash
 (cd apps/web && pnpm e2e:run --project chromium tests/session/completed-workspace-restoration.spec.ts tests/settings/environment-setup-agent-journey.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-chrome tests/session/mobile-completed-workspace-restoration.spec.ts tests/settings/mobile-environment-setup-journey.spec.ts)
+(cd apps/web && pnpm exec vitest run components/task/environment-setup/clean-check-progress.test.tsx components/task/environment-setup/setup-panel.test.tsx)
 node --test scripts/validate-public-docs.test.mjs
 node scripts/validate-public-docs.mjs
 python3 scripts/list-docs.py validate
@@ -350,6 +353,61 @@ Tasks 01 through 05.
       },
       "phone": {
         "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/environment-setup-agent-journey-agent-proposes-clean-check-fails-with-output-agent-corrects-setup-saves-and-run-finishes--setup-files-ended-phone.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The phone flow keeps the setup state and its primary action in the existing panel structure.",
+        "visual": "The phone capture keeps the setup status, controls and content readable at the tested viewport."
+      }
+    }
+  },
+  {
+    "id": "integrated-review-findings-journey",
+    "attempt": 5,
+    "revision": "3ca3fd8c77a6a95feac3e32fa6744a3ad6daa558-dirty",
+    "digest": "67997fc4c367585f0cbf71a8869d6dae4c6d7947b8c4342b3a3caa6da0ee1ec6",
+    "observed": "The full desktop Chromium journey passed 5 tests and mobile-chrome passed 3 tests, including completed-workspace restoration and retry after a cancelled check. The focused stopped-check/setup-panel suite passed 12 tests; type-check, lint and Prettier passed. Public docs and specifications remain validated; provider checks are fake-server only.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docker-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-desktop-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-mobile-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-vitest-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-typecheck-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-lint-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-prettier-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/public-docs-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/docs-catalog-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/spec-lint-final.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-desktop.png",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-mobile.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/desktop-e2e.log": "1b5fd2d0895ca8c6a000d87d88445ee8cc1eb03ca335e3f3669840cdb32d74f3",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-postmerge-72af4671/docker-e2e.log": "7c6c08db6df5afa431454d62173b9532638abcbd911e971b5810150d2271eb00",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-desktop-final.log": "ddf0e867faeaac68891c1da21526e7fd5bbcf2a3cfa8fa6540bec17f39e89c1b",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/integrated-mobile-final.log": "29f62538d83c683d15e1a3b604ecca08b0fc76e157786ee80d7d742030fe8912",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-vitest-final.log": "a6da110ccf01d7fdf21c26f46f5e6b48c3dd707a147e2313104d19bcc4ab9244",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-typecheck-final.log": "28b118cb53414295fa330e2519c108600165b6d1be8b9cdd5681d8472d2267ce",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-lint-final.log": "ec378d0bff04d7bdf3bdf6df6d817c9c1a56c598beec13ede1331b159243ed9a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-prettier-final.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/public-docs-final.log": "ced9fe1bbd2692ad89ac17af81003d94a645fda32d01040f4e27df119ae9b968",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/docs-catalog-final.log": "2c3ab79c1e386c04b457e68bb493caa29b94336f1a1467ae47e21db6f398d942",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/spec-lint-final.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-desktop.png": "16c2e327baa1c3fdf63f9f7fb318f3e9c0ad0d74a2718e4294eed8998dee0b8b",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-mobile.png": "c100e87e467f031e9be9783fa5e861ac513f539d42d759e2fe7a2eb2dae8bea0"
+    },
+    "resolution": "Revalidated the passing implementation evidence against the final package inputs; focused or integrated checks were rerun for changed UI behavior.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-desktop.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The desktop flow keeps the setup state and its primary action in the existing panel structure.",
+        "visual": "The desktop capture keeps the setup status, controls and content readable at the tested viewport."
+      },
+      "phone": {
+        "capture": "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/stopped-check-mobile.png",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass",
         "simplicity": "The phone flow keeps the setup state and its primary action in the existing panel structure.",

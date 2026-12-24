@@ -336,10 +336,10 @@ function CheckActionsFooter({
 }) {
   const { t } = useTranslation();
   const running = check.status === "running";
-  const failed = check.status === "failed";
+  const retryable = check.status !== "running" && check.status !== "passed";
   const showCancel = running && Boolean(onCancel);
-  const showAgain = failed && Boolean(onCheckAgain);
-  const showRequestChanges = failed && Boolean(onRequestChanges);
+  const showAgain = retryable && Boolean(onCheckAgain);
+  const showRequestChanges = retryable && Boolean(onRequestChanges);
   if (!showCancel && !showAgain && !showRequestChanges) return null;
   return (
     <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border/70 bg-background/95 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur">

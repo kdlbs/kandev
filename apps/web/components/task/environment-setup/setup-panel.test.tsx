@@ -239,7 +239,8 @@ describe("SetupPanel", () => {
       fireEvent.click(screen.getByTestId("environment-setup-proposal-toggle"));
       const approve = screen.getByTestId("environment-setup-approve") as HTMLButtonElement;
       expect(approve.disabled).toBe(false);
-      fireEvent.click(approve);
+      expect(screen.getByTestId("environment-setup-check-again")).toBeTruthy();
+      fireEvent.click(screen.getByTestId("environment-setup-check-again"));
       await waitFor(() =>
         expect(mocks.actions.approve).toHaveBeenCalledWith("rev-1", "digest-1", []),
       );
