@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: integrations
 requirements:
   - REQ-INTEGRATIONS-GITHUB-AUTHENTICATION-001
@@ -12,6 +12,44 @@ owners:
 ## Purpose and boundaries
 
 This design preserves the technical source detail for `REQ-INTEGRATIONS-GITHUB-AUTHENTICATION-001` during migration.
+
+## Managed scratch sessions (REQ-INTEGRATIONS-GITHUB-AUTHENTICATION-001, criteria 24-26)
+
+Follow the [scratch CLI decision](../../../decisions/2026-12-23-scratch-github-cli.md).
+In `configureGitCredentialBrokerForRepositoriesWithProfileEnvAndBridge`,
+distinguish confirmed empty task inventory from lookup failure or a filtered
+list of non-GitHub attachments. Resolve policy on launch and resume, honoring
+explicit profile credentials and executor mode first. Preserve existing
+attached routing. Replace stale environment and snapshot on successful resume.
+
+Use a discriminated GitHub CLI-only scope in `internal/gitcredentials` with
+server-derived workspace, task, current session, executor, exact host and
+connection generation. Bind purpose into issuance, redemption and reissue;
+absence means existing repository semantics. Never accept this scope for
+Git helpers, plugins or clone. Reuse broker expiry, secure transport and
+revocation. Check active execution, authorized workspace credential use,
+policy, empty persisted inventory and generation around resolution. Invalidate
+on attachment, teardown or change. Retain the workspace generation in
+`github_workspace_connection_versions` after disconnect and allocate a strictly
+higher generation on reconnect. Serialize PAT secret and metadata changes
+against resolution; the resolver re-reads the connection under the shared
+workspace lock before resolving its token. Old leases and reissue capabilities
+must not bind to a replacement generation. Resolve only the selected named
+login or PAT via `internal/github`; never synthesize a repository or use ambient auth.
+When launch or resume resolves a different executor than the persisted
+session, persist the server-selected executor with the launch-state guard
+before issuing the scratch lease. Keep the existing persisted-session executor
+check at issuance and redemption; do not relax it to accept stale assignments.
+
+Activate the existing `gh` shim for this purpose without installing a Git
+helper. Preserve isolated CLI config and inject the resolved token only into
+the real CLI child, not Copilot. Honor same-host repository selectors without
+using them to grant authority. Reject conflicting hosts. For App, legacy,
+missing or unavailable credentials use a denying shim with safe attachment
+or reconnection guidance; keep non-GitHub work usable. If the executor cannot
+enforce routing, fail preparation rather than run unmanaged. Do not persist
+secrets or change host configuration. This governs managed PATH invocation,
+not explicit absolute binaries.
 
 ## Requirement mapping
 
@@ -278,6 +316,13 @@ One row per configured workspace automation identity. Existing fields remain, wi
 
 For an App connection, `installation_id`, verified account login/type, and
 `app_registration_id` must all be present. PAT/CLI/legacy rows must have no registration ID.
+
+### `github_workspace_connection_versions`
+
+One row per workspace retains the maximum workspace credential generation independently of the
+active connection row. Disconnect records the active generation before deleting that row; reconnect
+must use a strictly greater value. Workspace deletion cascades this metadata. The table stores no
+credential material.
 
 ### `github_workspace_settings`
 

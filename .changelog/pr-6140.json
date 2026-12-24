@@ -1,0 +1,1 @@
+{"schemaVersion":2,"category":"warning","summary":"Scratch `gh` commands use the workspace-selected CLI/PAT account, with its full provider permissions including writes; use only trusted executors. Chat also shows repository preparation progress before the agent starts. GitHub App access still requires a repository."}

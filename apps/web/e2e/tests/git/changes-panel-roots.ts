@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { GitHelper, makeGitEnv } from "../../helpers/git-helper";
 import { SessionPage } from "../../pages/session-page";
+import { watchWs } from "../../helpers/causal-waits";
 import {
   checkNarrowDockCommitGeometry,
   resizeChangesDockToWidth,
@@ -378,7 +379,8 @@ async function checkOverflow(
     });
   }
   await testPage.reload();
-  if (!mobile) await roots.session.waitForDockviewReady();
+  if (mobile) await roots.session.waitForLoad();
+  else await roots.session.waitForDockviewReady();
   const panel = await openPanel(context, roots.session, mobile);
   const first = panel.getByTestId(header).first();
   if ((await first.getAttribute("aria-expanded")) === "true") await first.click();
@@ -483,7 +485,13 @@ async function openPanel(context: Context, session: SessionPage, mobile: boolean
   return panel;
 }
 
-async function checkRecovery(context: Context, panel: Locator, git: GitHelper, mobile: boolean) {
+async function checkRecovery(
+  context: Context,
+  panel: Locator,
+  git: GitHelper,
+  mobile: boolean,
+  watcher: ReturnType<typeof watchWs>,
+) {
   const group = panel.getByTestId(groupId).filter({ has: context.testPage.getByTestId(staged) });
   const commits = group.getByTestId("commits-section-collapse-toggle");
   await expect(commits).toHaveAttribute("aria-expanded", "false");
@@ -508,13 +516,27 @@ async function checkRecovery(context: Context, panel: Locator, git: GitHelper, m
   } finally {
     fs.unlinkSync(lock);
   }
+  const stageResponse = watcher.waitForResponse("worktree.stage", {
+    requestWhere: (payload) => Array.isArray(payload.paths) && payload.paths.length === 0,
+  });
   await group.getByTestId(unstaged).getByTestId("repo-group-action").click();
+  await expect((await stageResponse).payload).toMatchObject({ success: true });
   await expect.poll(() => git.exec("git status --porcelain")).toContain("M  ");
   const stagedGroup = group.getByTestId(staged);
+  const unstageResponse = watcher.waitForResponse("worktree.unstage", {
+    requestWhere: (payload) =>
+      mobile
+        ? Array.isArray(payload.paths) && payload.paths.includes(sharedPath)
+        : Array.isArray(payload.paths) && payload.paths.length === 0,
+  });
   if (mobile) {
     await stagedGroup.getByRole("button", { name: "Show more actions", exact: true }).first().tap();
-    await context.testPage.getByRole("menuitem", { name: "Unstage file" }).tap();
+    const unstage = context.testPage.getByRole("menuitem", { name: "Unstage file" });
+    await expect(unstage).toBeVisible();
+    await expect(unstage).toBeEnabled();
+    await unstage.tap();
   } else await stagedGroup.getByTestId("repo-group-secondary-action").click();
+  await expect((await unstageResponse).payload).toMatchObject({ success: true });
   await expect.poll(() => git.exec("git status --porcelain")).toContain(" M ");
 }
 
@@ -610,13 +632,14 @@ export async function exerciseRepositoryChanges(context: Context, mobile: boolea
   const layout = (await apiClient.getUserSettings()).settings.changes_panel_layout;
   await apiClient.saveUserSettings({ changes_panel_layout: "tree" });
   const resources: Resources = {};
+  const watcher = watchWs(testPage);
   try {
     const roots = await setupRoots(context, resources);
     const [first, second] = roots.repos;
     const otherHead = second.getCurrentSha();
     const firstHead = first.getCurrentSha();
     const pending = await openPanel(context, roots.session, mobile);
-    await checkRecovery(context, pending, first, mobile);
+    await checkRecovery(context, pending, first, mobile, watcher);
     expect(second.getCurrentSha()).toBe(otherHead);
     expect(second.exec("git status --porcelain")).toBe("");
     second.modifyFile(sharedPath, "export const count = 21;\n");

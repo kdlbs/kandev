@@ -42,6 +42,10 @@ type appInstallationStore interface {
 	) error
 }
 
+type workspaceConnectionGenerationReader interface {
+	GetWorkspaceConnectionCredentialGeneration(context.Context, string) (int64, error)
+}
+
 type appInstallationActorStore interface {
 	InstallationActorContext(context.Context, string) (context.Context, error)
 	ReplaceWorkspaceConnectionForActor(context.Context, string, *WorkspaceConnection, WorkspaceConnectionExpectation) error
@@ -137,6 +141,12 @@ func (s *AppInstallationService) Start(
 		return AppInstallationStart{}, err
 	}
 	expected := workspaceConnectionExpectation(existing)
+	if generationReader, ok := s.store.(workspaceConnectionGenerationReader); ok {
+		expected.CredentialGeneration, err = generationReader.GetWorkspaceConnectionCredentialGeneration(ctx, workspaceID)
+		if err != nil {
+			return AppInstallationStart{}, fmt.Errorf("load workspace credential generation: %w", err)
+		}
+	}
 	flow, err := s.flows.Start(ctx, OAuthFlowRequest{
 		TeamManaged:       team,
 		WorkspaceID:       workspaceID,

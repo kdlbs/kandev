@@ -73,6 +73,7 @@ type restartMockAgentctlServer struct {
 	setModelResult                    *streams.ConfigurationResult
 	setModelCatalogLateEvent          *agentctl.AgentEvent
 	setModelCatalogLateEventSent      chan struct{}
+	setModelCatalogLateEventReady     <-chan struct{}
 	failConfigOptionID                string
 	stderrLines                       []string
 	stderrConfigured                  bool
@@ -520,7 +521,7 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 				}
 			}
 			if msg.Action == "agent.session.set_config_option" {
-				if err := m.sendSetModelCatalogLateEvent(conn); err != nil {
+				if err := m.sendSetModelCatalogLateEvent(r.Context(), conn); err != nil {
 					return
 				}
 			}
@@ -549,14 +550,22 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 	return m
 }
 
-func (m *restartMockAgentctlServer) sendSetModelCatalogLateEvent(conn *websocket.Conn) error {
+func (m *restartMockAgentctlServer) sendSetModelCatalogLateEvent(ctx context.Context, conn *websocket.Conn) error {
 	m.mu.Lock()
 	event := m.setModelCatalogLateEvent
 	m.setModelCatalogLateEvent = nil
 	sent := m.setModelCatalogLateEventSent
+	ready := m.setModelCatalogLateEventReady
 	m.mu.Unlock()
 	if event == nil {
 		return nil
+	}
+	if ready != nil {
+		select {
+		case <-ready:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
 	}
 	eventData, err := json.Marshal(event)
 	if err != nil {
