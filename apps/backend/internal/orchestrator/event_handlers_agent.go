@@ -3684,6 +3684,11 @@ func (s *Service) handleAgentFailedLocked(ctx context.Context, data watcher.Agen
 		zap.String("task_id", data.TaskID),
 		zap.String("session_id", data.SessionID),
 		zap.String("agent_execution_id", data.AgentExecutionID),
+		zap.Uint64("prompt_generation", data.PromptGeneration),
+		zap.Bool("dynamic_route_attempt", data.DynamicRouteAttempt),
+		zap.Bool("prompt_attempt_evidence_known", data.EvidenceKnown),
+		zap.Bool("prompt_attempt_output_observed", data.OutputObserved),
+		zap.Bool("prompt_attempt_effect_observed", data.EffectObserved),
 		zap.String("error_message", data.ErrorMessage))
 
 	s.markExecutionFailed(data.SessionID, data.AgentExecutionID)

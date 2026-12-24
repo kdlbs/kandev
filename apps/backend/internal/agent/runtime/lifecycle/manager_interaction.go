@@ -213,6 +213,19 @@ func (m *Manager) BindInitialPromptInput(
 	return execution.bindInitialPromptInput(uuid.NewString(), prompt, attachments)
 }
 
+// RegisterInitialPromptCompletionCallback installs a one-shot delivery
+// acceptance callback for the initial prompt sent during StartAgentProcess.
+// It fires on the first attributable work event, or after successful terminal
+// completion when the prompt produced no output or effects.
+func (m *Manager) RegisterInitialPromptCompletionCallback(executionID string, onCompleted func()) error {
+	execution, exists := m.executionStore.Get(executionID)
+	if !exists {
+		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
+	}
+	execution.setInitialPromptCompletionCallback(onCompleted)
+	return nil
+}
+
 // PromptAgentWithDispatchCallback exposes agentctl acceptance to callers that
 // must keep admission serialized until the queued prompt is actually dispatched.
 func (m *Manager) PromptAgentWithDispatchCallback(ctx context.Context, executionID string, prompt string, attachments []v1.MessageAttachment, dispatchOnly bool, onDispatched func()) (*PromptResult, error) {

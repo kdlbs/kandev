@@ -165,6 +165,7 @@ func TestDynamicRelaunchCreatedSessionCarriesRecoveryAttemptIdentity(t *testing.
 	const (
 		taskID    = "task-dynamic-retry-attempt"
 		sessionID = "session-dynamic-retry-attempt"
+		messageID = "saved-dynamic-retry-attempt"
 	)
 	repo := setupTestRepo(t)
 	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateCreated)
@@ -196,6 +197,10 @@ func TestDynamicRelaunchCreatedSessionCarriesRecoveryAttemptIdentity(t *testing.
 		},
 	}
 	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, agentManager)
+	messageCreator := &mockMessageCreator{
+		idempotentUserMessages: map[string]struct{}{messageID: struct{}{}},
+	}
+	svc.messageCreator = messageCreator
 	svc.executor.SetOnCancelledResumeExecutionCleanup(svc.cleanupCancelledResumeExecution)
 	startFailed := svc.handleAgentProcessStartFailed
 	svc.executor.SetOnAgentProcessStartFailed(func(ctx context.Context, callbackTaskID, callbackSessionID, executionID string, err error) {
@@ -221,7 +226,7 @@ func TestDynamicRelaunchCreatedSessionCarriesRecoveryAttemptIdentity(t *testing.
 	prior.finish(svc.resumeAttemptStore())
 
 	execution, err := svc.startDynamicRelaunchCreatedSession(
-		ctx, taskID, session, capturedPrompt{text: "retry the accepted prompt"},
+		ctx, taskID, session, capturedPrompt{text: "retry the accepted prompt", deliveryMessageID: messageID},
 	)
 	if err != nil {
 		t.Fatalf("start dynamic successor: %v", err)
@@ -265,6 +270,12 @@ func TestDynamicRelaunchCreatedSessionCarriesRecoveryAttemptIdentity(t *testing.
 	}
 	svc.cleanupCancelledResumeAttempt(attempt)
 	initialPromptAccepted()
+	messageCreator.mu.Lock()
+	_, markedAfterCancellation := messageCreator.userMessageStatuses[messageID]
+	messageCreator.mu.Unlock()
+	if markedAfterCancellation {
+		t.Fatal("cancelled initial prompt acceptance marked the saved instruction delivered")
+	}
 	if registry.accept(attempt, execution.AgentExecutionID) {
 		t.Fatal("late initial-prompt acceptance transferred ownership after cancellation")
 	}
