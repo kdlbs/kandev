@@ -24,6 +24,11 @@ Cover the stale cursor first, then correct the Unix reader and exercise the
 real archive worker. Leave manager authorization, path verification, script
 ordering, cancellation, Windows cleanup and retry scheduling unchanged.
 
+For delivery, stabilize the existing standalone recovery deadline test after
+the required backend suite exposed a race in its fixture setup. This is a
+test-only follow-up: it synchronizes on the loser DELETE and keeps that stop
+pending past the recovery deadline without changing lifecycle production code.
+
 ## Files likely touched
 
 Under `apps/backend/internal/system/storage/workspaces/`:
@@ -37,6 +42,11 @@ Under `apps/backend/internal/system/storage/workspaces/`:
   after successful duplication in `readUnixDependencyNames`. On failure close
   the duplicate and return the error. Keep the existing file wrapper and close
   path on success. Never close the caller's handle.
+
+The delivery-only CI fixture follow-up changes
+`apps/backend/internal/agent/runtime/lifecycle/executor_standalone_test.go`.
+It synchronizes the delayed loser stop with the test and does not change
+lifecycle production code.
 
 ## Acceptance
 
@@ -57,7 +67,8 @@ Under `apps/backend/internal/system/storage/workspaces/`:
     "apps/backend/internal/system/storage/workspaces/dependency_cleanup_security_unix_test.go",
     "apps/backend/internal/worktree/manager_cleanup.go",
     "apps/backend/internal/worktree/manager_cleanup_audit.go",
-    "apps/backend/internal/task/service/resource_cleanup_archive_reclaim_test.go"
+    "apps/backend/internal/task/service/resource_cleanup_archive_reclaim_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_standalone_test.go"
   ],
   "scenarios": [
     {
@@ -97,6 +108,7 @@ risk, deleting an unrelated directory through a substituted path.
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^TestReadUnixDependencyNamesRewindsPinnedDirectory$' ./internal/system/storage/workspaces)
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^(TestReadUnixDependencyNamesRewindsPinnedDirectory|TestDirectoryHandlePinsWorktreeAcrossPathReplacement|TestRemoveDependencyDirectoryDoesNotFollowWorkspaceReplacement)$' ./internal/system/storage/workspaces)
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^TestArchiveCleanupRemovesCheckoutDirtiedByCleanupScript$' ./internal/task/service)
+(cd apps/backend && go test -trimpath -tags fts5 -count=5 -v -run '^TestStandaloneExecutorRecoverInstancesDeadlineMarksGuardInFlightAndReleasesOnResolution$' ./internal/agent/runtime/lifecycle)
 gofmt -l apps/backend/internal/system/storage/workspaces/{dependency_cleanup_unix,directory_handle_unix_test}.go
 git diff --check
 ```
@@ -118,6 +130,13 @@ The focused rescan regression failed before the production edit: the second
 scan returned no entries after the first scan drained the shared descriptor
 cursor. After rewinding the duplicate, the rescan and both replacement-path
 tests passed, followed by the real archive cleanup integration test.
+
+Delivery CI follow-up: the standalone recovery deadline test now synchronizes
+with the loser DELETE, verifies it started before the recovery deadline, and
+waits on the deadline before checking the guard lifecycle. It passed five
+consecutive focused runs; no lifecycle production code changed. The private
+log is `/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-recovery-deadline-v2-green.log`
+with SHA-256 `646242a2fdfa9863bff79e1049a517ac2497a1c42dbd72755ade358f22762deb`.
 
 ```json
 [
@@ -171,6 +190,90 @@ tests passed, followed by the real archive cleanup integration test.
     "evidence": ["/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/archive-green.log"],
     "sha256": {
       "/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/archive-green.log": "52d44ccf4be766ea2817ab15ac141c09b8e3d10f17725333427bbcb308f6870d"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "rescan",
+    "attempt": 3,
+    "command": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^(TestReadUnixDependencyNamesRewindsPinnedDirectory|TestDirectoryHandlePinsWorktreeAcrossPathReplacement|TestRemoveDependencyDirectoryDoesNotFollowWorkspaceReplacement)$' ./internal/system/storage/workspaces)",
+    "revision": "842cf39e687fb15f76ded8424e2992c0719e7863 + dirty delivery CI fixture update",
+    "digest": "31df2bb0eb549fc7f56da3a75b382b0852e55f346a3fcf750fff0e354fdec694",
+    "observed": "The rescan returned both names exactly once, and the original descriptor remained usable.",
+    "resolution": "The archive regression, replacement protections and delivery-only lifecycle fixture are declared against this candidate; reran the rescan and replacement package checks.",
+    "evidence": ["/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-workspaces-green.log"],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-workspaces-green.log": "d9eb3bc6504884be30a3453905073d0a8c2823f177ff1f47933f6c4905689519"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "replacement",
+    "attempt": 2,
+    "command": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^(TestReadUnixDependencyNamesRewindsPinnedDirectory|TestDirectoryHandlePinsWorktreeAcrossPathReplacement|TestRemoveDependencyDirectoryDoesNotFollowWorkspaceReplacement)$' ./internal/system/storage/workspaces)",
+    "revision": "842cf39e687fb15f76ded8424e2992c0719e7863 + dirty delivery CI fixture update",
+    "digest": "31df2bb0eb549fc7f56da3a75b382b0852e55f346a3fcf750fff0e354fdec694",
+    "observed": "Both replacement-path tests passed; the external replacement contents survived and removal stayed on the pinned original directory.",
+    "resolution": "Reran both replacement-path protections on the candidate that includes the delivery-only lifecycle fixture update.",
+    "evidence": ["/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-workspaces-green.log"],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-workspaces-green.log": "d9eb3bc6504884be30a3453905073d0a8c2823f177ff1f47933f6c4905689519"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "archive",
+    "attempt": 2,
+    "command": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^TestArchiveCleanupRemovesCheckoutDirtiedByCleanupScript$' ./internal/task/service)",
+    "revision": "842cf39e687fb15f76ded8424e2992c0719e7863 + dirty delivery CI fixture update",
+    "digest": "31df2bb0eb549fc7f56da3a75b382b0852e55f346a3fcf750fff0e354fdec694",
+    "observed": "The archive cleanup job succeeded once, the script-dirtied checkout was absent, and the worktree was no longer active.",
+    "resolution": "Reran the archive cleanup integration test on the candidate that includes the delivery-only lifecycle fixture update.",
+    "evidence": ["/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-archive-green.log"],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-archive-green.log": "6e47bd968c52b4804fe99321f525fee21cfb716f9f8c999d7e1ad16f23673f60"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "rescan",
+    "attempt": 4,
+    "command": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^(TestReadUnixDependencyNamesRewindsPinnedDirectory|TestDirectoryHandlePinsWorktreeAcrossPathReplacement|TestRemoveDependencyDirectoryDoesNotFollowWorkspaceReplacement)$' ./internal/system/storage/workspaces)",
+    "revision": "842cf39e687fb15f76ded8424e2992c0719e7863 + dirty delivery CI fixture update",
+    "digest": "8fdc7c2c7553eb27259baf896b6fae8fbbe33a9590a6057d1505f60d9e34c622",
+    "observed": "The rescan returned both names exactly once, and the original descriptor remained usable.",
+    "resolution": "Reran the rescan and replacement package checks after tightening the lifecycle fixture's DELETE-start timestamp assertion.",
+    "evidence": ["/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-workspaces-v2-green.log"],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-workspaces-v2-green.log": "780800434b5f391a9a77bf3172e6ff4f6b50acbd7823097a92626f093bf9f9ee"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "replacement",
+    "attempt": 3,
+    "command": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^(TestReadUnixDependencyNamesRewindsPinnedDirectory|TestDirectoryHandlePinsWorktreeAcrossPathReplacement|TestRemoveDependencyDirectoryDoesNotFollowWorkspaceReplacement)$' ./internal/system/storage/workspaces)",
+    "revision": "842cf39e687fb15f76ded8424e2992c0719e7863 + dirty delivery CI fixture update",
+    "digest": "8fdc7c2c7553eb27259baf896b6fae8fbbe33a9590a6057d1505f60d9e34c622",
+    "observed": "Both replacement-path tests passed; the external replacement contents survived and removal stayed on the pinned original directory.",
+    "resolution": "Reran both replacement-path protections on the final delivery fixture candidate.",
+    "evidence": ["/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-workspaces-v2-green.log"],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-workspaces-v2-green.log": "780800434b5f391a9a77bf3172e6ff4f6b50acbd7823097a92626f093bf9f9ee"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "archive",
+    "attempt": 3,
+    "command": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^TestArchiveCleanupRemovesCheckoutDirtiedByCleanupScript$' ./internal/task/service)",
+    "revision": "842cf39e687fb15f76ded8424e2992c0719e7863 + dirty delivery CI fixture update",
+    "digest": "8fdc7c2c7553eb27259baf896b6fae8fbbe33a9590a6057d1505f60d9e34c622",
+    "observed": "The archive cleanup job succeeded once, the script-dirtied checkout was absent, and the worktree was no longer active.",
+    "resolution": "Reran the archive cleanup integration test on the final delivery fixture candidate.",
+    "evidence": ["/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-archive-v2-green.log"],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/archive-directory-rewind-V15LIk/delivery-archive-v2-green.log": "fbaf8cd8a60cdcf4b115ddf846af305138d56e01a68fb4b8e0e0c527b262e702"
     },
     "verdict": "pass"
   }

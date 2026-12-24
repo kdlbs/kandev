@@ -49,6 +49,7 @@ type standaloneControlServer struct {
 	// simulates a stop that never succeeds.
 	deleteFailures map[string]int
 	deleteAttempts map[string]int
+	deleteStarted  chan standaloneDeleteStarted
 	// deleteDelay, keyed by instance ID, makes that instance's DELETE
 	// response take at least this long -- used to prove a recovery deadline
 	// (AC-EXECUTORS-SURVIVAL-003.7) can elapse while a stop is genuinely
@@ -75,6 +76,11 @@ type standaloneControlServer struct {
 type ackedTurnOutcome struct {
 	instanceID string
 	turnID     int64
+}
+
+type standaloneDeleteStarted struct {
+	id string
+	at time.Time
 }
 
 func newStandaloneControlServer(t *testing.T, healthy bool) *standaloneControlServer {
@@ -113,6 +119,13 @@ func newStandaloneControlServer(t *testing.T, healthy bool) *standaloneControlSe
 		case strings.HasPrefix(r.URL.Path, "/api/v1/instances/") && r.Method == http.MethodDelete:
 			id := strings.TrimPrefix(r.URL.Path, "/api/v1/instances/")
 			s.deleteAttempts[id]++
+			if s.deleteStarted != nil {
+				started := standaloneDeleteStarted{id: id, at: time.Now()}
+				select {
+				case s.deleteStarted <- started:
+				default:
+				}
+			}
 			delay := s.deleteDelay[id]
 			fail := s.deleteFailures[id] > 0
 			if fail {
@@ -777,26 +790,68 @@ func TestStandaloneExecutorRecoverInstancesDeadlineMarksGuardInFlightAndReleases
 		{ID: "winner", Port: 5001, SessionID: "session-1"},
 		{ID: "loser", Port: 5002, SessionID: "session-1"},
 	}
-	// Long enough per-attempt timeout to tolerate the delay below, so the
-	// loser's stop eventually succeeds instead of failing on a client-side
-	// timeout -- this test is about the success/resolution path, not the
-	// joint-failure path TestStandaloneExecutorRecoverInstancesJointStopFailureRetainsSessionUnstoppable
-	// already covers.
-	control.deleteDelay["loser"] = 30 * time.Millisecond
+	control.deleteStarted = make(chan standaloneDeleteStarted, 1)
+	// Let the test wait for DELETE to begin before the recovery deadline; the
+	// delay then keeps that stop in flight through the deadline without making
+	// an HTTP attempt timeout, so the background success path is exercised.
+	control.deleteDelay["loser"] = 3 * time.Second
 	exec := control.executor(t)
-	exec.SetRecoveryRetryConfig(200*time.Millisecond, 0)
+	exec.SetRecoveryRetryConfig(5*time.Second, 0)
 	guard := NewRecoveryGuard()
 	guard.AcquireOrObserve("session-1")
 	exec.SetUnstoppableSessionRecorder(guard)
 
 	records := []*models.ExecutorRunning{{SessionID: "session-1", AgentExecutionID: "winner"}}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		t.Fatal("recovery context has no deadline")
+	}
 
-	recovered, err := exec.RecoverInstances(ctx, records)
-	if err != nil {
-		t.Fatalf("RecoverInstances: %v", err)
+	type recoveryResult struct {
+		recovered []*ExecutorInstance
+		err       error
+	}
+	done := make(chan recoveryResult, 1)
+	go func() {
+		recovered, err := exec.RecoverInstances(ctx, records)
+		done <- recoveryResult{recovered: recovered, err: err}
+	}()
+
+	select {
+	case started := <-control.deleteStarted:
+		if started.id != "loser" {
+			t.Fatalf("first recovery DELETE targeted %q, want loser", started.id)
+		}
+		if remaining := deadline.Sub(started.at); remaining < 100*time.Millisecond {
+			t.Fatalf("loser DELETE started with %s remaining before the recovery deadline; want at least 100ms", remaining)
+		}
+	case <-ctx.Done():
+		select {
+		case started := <-control.deleteStarted:
+			if started.id != "loser" {
+				t.Fatalf("first recovery DELETE targeted %q, want loser", started.id)
+			}
+			if !started.at.Before(deadline) {
+				t.Fatal("loser DELETE started after the recovery deadline")
+			}
+		default:
+			t.Fatal("recovery deadline elapsed before the loser DELETE started")
+		}
+	}
+	<-ctx.Done()
+
+	var recovered []*ExecutorInstance
+	select {
+	case result := <-done:
+		if result.err != nil {
+			t.Fatalf("RecoverInstances: %v", result.err)
+		}
+		recovered = result.recovered
+	case <-time.After(time.Second):
+		t.Fatal("RecoverInstances did not return after the recovery deadline")
 	}
 	if len(recovered) != 0 {
 		t.Fatalf("recovered = %+v, want none: the loser stop was still unresolved at the deadline", recovered)
