@@ -28,7 +28,7 @@ func validateGitHubCLITargets(args []string, getenv func(string) string, scope g
 		if err != nil {
 			return err
 		}
-		if !strings.EqualFold(repo.host, host.String()) || !strings.EqualFold(repo.owner, scope.Owner) || !strings.EqualFold(repo.repo, scope.Repo) {
+		if !strings.EqualFold(repo.host, host.String()) || (!scope.ScratchCLI && (!strings.EqualFold(repo.owner, scope.Owner) || !strings.EqualFold(repo.repo, scope.Repo))) {
 			return fmt.Errorf("GitHub CLI repository is outside the managed credential scope")
 		}
 	}
@@ -111,6 +111,9 @@ func validateGitHubCLITargetURL(raw string, scope githubBrokerResolveRequest, ho
 	api, _ := url.Parse(host.RESTURL())
 	if !strings.EqualFold(u.Host, host.String()) && !strings.EqualFold(u.Host, api.Host) {
 		return fmt.Errorf("GitHub CLI target URL is outside the managed credential host")
+	}
+	if scope.ScratchCLI {
+		return nil
 	}
 	return validateGitHubCLITargetPath(u, api, scope)
 }

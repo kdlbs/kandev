@@ -550,3 +550,55 @@ func (w *responseGateWriter) WriteHeader(status int) {
 	})
 	w.ResponseWriter.WriteHeader(status)
 }
+
+func TestCallbackQueryAcceptsStandardProviderDenialFields(t *testing.T) {
+	request := httptest.NewRequest(http.MethodGet,
+		"/api/v1/sso/binding-1/callback?state=state-1&error=access_denied"+
+			"&error_description=User+cancelled&error_uri=https%3A%2F%2Fidp.example%2Ferrors%2Faccess_denied", nil)
+	state, code, denial, ok := ssoCallbackQuery(request)
+	if !ok || state != "state-1" || code != "" || denial != "access_denied" {
+		t.Fatalf("standard denial query = state=%q code=%q denial=%q ok=%v", state, code, denial, ok)
+	}
+	invalid := map[string]string{
+		"duplicate state":             "state=one&state=two&error=access_denied",
+		"duplicate error":             "state=one&error=access_denied&error=access_denied",
+		"duplicate error_description": "state=one&error=access_denied&error_description=one&error_description=two",
+		"duplicate error_uri":         "state=one&error=access_denied&error_uri=https%3A%2F%2Fa&error_uri=https%3A%2F%2Fb",
+		"mixed code and error":        "state=one&code=code-1&error=access_denied",
+		"unknown denial field":        "state=one&error=access_denied&prompt=none",
+		"code with optional fields":   "state=one&code=code-1&error_description=ignored",
+	}
+	for name, rawQuery := range invalid {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/sso/binding-1/callback?"+rawQuery, nil)
+		if _, _, _, ok := ssoCallbackQuery(req); ok {
+			t.Fatalf("%s query was accepted: %s", name, rawQuery)
+		}
+	}
+}
+
+func TestSSOCallbackConsumesProviderDenialWithOptionalFields(t *testing.T) {
+	router, db, adapter := newSSOBrowserFixture(t, browserAssertions())
+	setupOn(t, &apiClient{t: t, router: router}, "kandev.example")
+	server := newSSOBrowserTLSServer(t, router, nil)
+	client := newSSOBrowserClient(server)
+	started := browserRequest(t, client, server.URL, http.MethodGet, ssoStartPath(), nil, sameOriginNavigationHeaders())
+	if started.Code != http.StatusFound {
+		t.Fatalf("start = %d, want 302", started.Code)
+	}
+	browser := cookieNamed(t, started, "kandev_sso_browser")
+	state := adapter.states[0]
+	query := url.Values{
+		"state":             {state},
+		"error":             {"access_denied"},
+		"error_description": {"User cancelled"},
+		"error_uri":         {"https://idp.example/errors/access_denied"},
+	}
+	denial := browserRequest(t, client, server.URL, http.MethodGet,
+		"https://kandev.example/api/v1/sso/binding-1/callback?"+query.Encode(),
+		[]*http.Cookie{browser}, map[string]string{"Accept": "text/html", "Sec-Fetch-Mode": "navigate"})
+	if denial.Code != http.StatusSeeOther || denial.Header().Get("Location") != "/login?sso=cancelled" {
+		t.Fatalf("provider denial callback = %d location=%q body=%s", denial.Code,
+			denial.Header().Get("Location"), denial.Body.String())
+	}
+	assertSSOAttemptStatus(t, db, state, "expired")
+}

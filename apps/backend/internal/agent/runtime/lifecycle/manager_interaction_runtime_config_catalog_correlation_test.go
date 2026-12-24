@@ -25,7 +25,9 @@ func TestManager_RestartAgentProcessUsesCorrelatedModelCatalogBeforeDelayedEvent
 		},
 		SessionSettingsGeneration: 1,
 	}
+	restartReturned := make(chan struct{})
 	mock.mu.Lock()
+	mock.setModelCatalogLateEventReady = restartReturned
 	mock.setModelResult = &streams.ConfigurationResult{
 		ConfigID: "model", Requested: "mock-smart", Effective: "mock-smart", Confirmed: true,
 		ModelState: &streams.SessionModelState{
@@ -52,7 +54,9 @@ func TestManager_RestartAgentProcessUsesCorrelatedModelCatalogBeforeDelayedEvent
 	exec.SetModeState(&CachedModeState{CurrentModeID: "acceptEdits"})
 	require.NoError(t, mgr.executionStore.Add(exec))
 
-	require.NoError(t, mgr.RestartAgentProcess(ctx, exec.ID))
+	err := mgr.RestartAgentProcess(ctx, exec.ID)
+	close(restartReturned)
+	require.NoError(t, err)
 	require.Equal(t, []string{
 		"agent.initialize",
 		"agent.session.new",
@@ -65,8 +69,8 @@ func TestManager_RestartAgentProcessUsesCorrelatedModelCatalogBeforeDelayedEvent
 	require.Equal(t, v1.AgentStatusReady, exec.Status)
 	select {
 	case <-mock.setModelCatalogLateEventSent:
-	default:
-		t.Fatal("expected the matching session_models event after the option write")
+	case <-ctx.Done():
+		t.Fatalf("waiting for the matching session_models event after the option write: %v", ctx.Err())
 	}
 }
 
@@ -136,8 +140,8 @@ func TestManager_ResetAgentContextUsesCorrelatedModelCatalogBeforeDelayedEvent(t
 	require.Equal(t, v1.AgentStatusReady, exec.Status)
 	select {
 	case <-mock.setModelCatalogLateEventSent:
-	default:
-		t.Fatal("expected the matching session_models event after the option write")
+	case <-ctx.Done():
+		t.Fatalf("waiting for the matching session_models event after the option write: %v", ctx.Err())
 	}
 }
 

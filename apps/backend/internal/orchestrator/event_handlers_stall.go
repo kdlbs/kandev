@@ -15,7 +15,7 @@ import (
 const (
 	stallCancelTurnButtonTestID = "stall-cancel-turn-button"
 	metaKeyActionVisibility     = "action_visibility"
-	actionVisibilityRunning     = "running"
+	statusRunning               = "running"
 )
 
 // handleAgentStalled preserves a silent turn and exposes controlled cancellation.
@@ -74,7 +74,7 @@ func (s *Service) handleAgentStalled(ctx context.Context, payload lifecycle.Agen
 		metaKeySessionID: payload.SessionID,
 		metaKeyTaskID:    payload.TaskID,
 	}
-	metadata[metaKeyActionVisibility] = actionVisibilityRunning
+	metadata[metaKeyActionVisibility] = statusRunning
 	metadata["actions"] = []map[string]interface{}{{
 		actionMetaKeyType:   "ws_request",
 		actionMetaKeyLabel:  "Cancel turn",

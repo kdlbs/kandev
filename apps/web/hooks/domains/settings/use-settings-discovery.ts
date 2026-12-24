@@ -31,6 +31,8 @@ export function useSettingsDiscovery() {
   // gate keeps the entry out of search on installs that never enabled it, and
   // the page turns a non-operator away.
   const showOrganizations = authEnabled && multiTenancyEnabled;
+  const ssoAdmin = useAppStore((state) => state.auth.sso?.admin === true);
+  const showSSO = authEnabled && ssoAdmin;
 
   return useMemo(
     () =>
@@ -40,6 +42,7 @@ export function useSettingsDiscovery() {
         showAccount,
         showUsers,
         showOrganizations,
+        showSSO,
         coordinatorEnabled,
         showSSHConnections,
         officeEnabled,
@@ -57,6 +60,7 @@ export function useSettingsDiscovery() {
       plugins,
       showAccount,
       showOrganizations,
+      showSSO,
       showSSHConnections,
       showUsers,
       t,

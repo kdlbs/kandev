@@ -38,10 +38,14 @@ func TestEnterpriseReconnectSettingsFailureRollsBackConnection(t *testing.T) {
 	_, err := store.db.Exec(`CREATE TRIGGER reject_host_update BEFORE UPDATE ON github_workspace_settings BEGIN SELECT RAISE(ABORT, 'fixture settings failure'); END`)
 	require.NoError(t, err)
 	connection.GitHubHost = "github.com"
+	connection.CredentialGeneration++
 	require.ErrorContains(t, store.ReplaceWorkspaceHostConnection(ctx, nil, connection), "fixture settings failure")
 	stored, err := store.GetWorkspaceConnection(ctx, "ws-1")
 	require.NoError(t, err)
 	require.Nil(t, stored)
+	generation, err := store.GetWorkspaceConnectionCredentialGeneration(ctx, "ws-1")
+	require.NoError(t, err)
+	require.Equal(t, connection.CredentialGeneration-1, generation)
 	settings, err := store.GetWorkspaceSettings(ctx, "ws-1")
 	require.NoError(t, err)
 	require.Equal(t, "git.example.com", settings.GitHubHost)

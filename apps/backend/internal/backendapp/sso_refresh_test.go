@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -54,6 +55,7 @@ type refreshFixture struct {
 	auth              *auth.Service
 	adapter           *refreshSSOAdapter
 	now               time.Time
+	clockMu           sync.Mutex
 	liveClock         bool
 	liveDigest        string
 	liveSlot          string
@@ -273,9 +275,29 @@ func (f *refreshFixture) exec(query string, args ...any) {
 }
 
 func (f *refreshFixture) clockNow() time.Time {
+	f.clockMu.Lock()
+	defer f.clockMu.Unlock()
 	if f.liveClock {
 		return time.Now().UTC()
 	}
+	return f.now
+}
+
+func (f *refreshFixture) setLiveClock() {
+	f.clockMu.Lock()
+	f.liveClock = true
+	f.now = time.Now().UTC()
+	f.clockMu.Unlock()
+}
+
+func (f *refreshFixture) advanceClock(delta time.Duration) time.Time {
+	f.clockMu.Lock()
+	defer f.clockMu.Unlock()
+	if f.liveClock {
+		f.liveClock = false
+		f.now = time.Now().UTC()
+	}
+	f.now = f.now.Add(delta)
 	return f.now
 }
 
@@ -365,8 +387,9 @@ func (f *refreshFixture) seedBinding(rules []authstore.SSORoleRule) authstore.SS
 		 'secret-ref', ?, ?, 'package-digest', 1, TRUE, ?, ?)`,
 		string(domainJSON), string(groupJSON), string(ruleJSON), orgID, scopeKind, f.now, f.now)
 	f.exec(`INSERT INTO auth_sso_binding_revisions
-		(binding_id, revision, config_sha256, approved_digest, slot_revision, created_at)
-		VALUES ('binding-refresh', 1, ?, 'approved-digest', ?, ?)`, f.liveDigest, f.liveSlot, f.now)
+		(binding_id, revision, config_sha256, approved_digest, slot_revision, coverage_sha256, created_at)
+		VALUES ('binding-refresh', 1, ?, 'approved-digest', ?, ?, ?)`, f.liveDigest, f.liveSlot,
+		authstore.SSOCoverageSHA256([]string{}, rules), f.now)
 	for _, rule := range rules {
 		if rule.Role == "viewer" || rule.Role == "collaborator" || rule.Role == "maintainer" {
 			f.exec(`INSERT INTO sso_unit_rule_targets

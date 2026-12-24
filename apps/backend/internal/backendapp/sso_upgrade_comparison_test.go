@@ -178,7 +178,11 @@ func compareSSOUpgradeSnapshots(
 				allowedColumns = ssoCandidateUsageColumns
 			}
 		}
-		if err := compareSSOComparisonTable(name, expectedTable, actual, allowedColumns); err != nil {
+		if name == "auth_sso_schema_version" && validateSSOOrder04Marker(current, "auth_sso_schema_version", 3) == nil {
+			if err := compareSSOTableWithAdditionsIgnoringSchemaMarkers(name, expectedTable, actual, allowedColumns); err != nil {
+				return err
+			}
+		} else if err := compareSSOComparisonTable(name, expectedTable, actual, allowedColumns); err != nil {
 			return err
 		}
 		if authV2 && name == "auth_sso_audit_events" {
@@ -197,6 +201,17 @@ func compareSSOUpgradeSnapshots(
 		if v2Columns := ssoOrder04AddedColumns[name]; len(v2Columns) > 0 && allowedColumns != nil {
 			filtered := map[string]ssoColumnExpectation{}
 			for column, expectation := range v2Columns {
+				if _, ok := allowedColumns[column]; ok {
+					filtered[column] = expectation
+				}
+			}
+			if err := checkOrder04AddedColumnValues(name, actual, filtered); err != nil {
+				return err
+			}
+		}
+		if coverageColumns := ssoOrder05CoverageColumn[name]; len(coverageColumns) > 0 && allowedColumns != nil {
+			filtered := map[string]ssoColumnExpectation{}
+			for column, expectation := range coverageColumns {
 				if _, ok := allowedColumns[column]; ok {
 					filtered[column] = expectation
 				}
@@ -715,6 +730,7 @@ func TestSSOUpgradeComparatorRejectsUnapprovedDifferences(t *testing.T) {
 	})
 	t.Run("order03", testSSOOrder03Comparator)
 	t.Run("order04", testSSOOrder04Comparator)
+	t.Run("order05", testSSOOrder05Comparator)
 }
 
 func ssoComparisonFixture() (*ssoSnapshot, *ssoSnapshot) {

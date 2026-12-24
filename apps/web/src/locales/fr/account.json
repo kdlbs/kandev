@@ -112,5 +112,21 @@
   "unavailableWorkspaceCount_one": "Espace de travail indisponible : {{count}}",
   "unavailableWorkspaceCount_other": "Espaces de travail indisponibles : {{count}}",
   "unavailableWorkspaceCount_many": "Espaces de travail indisponibles : {{count}}",
-  "workspaceUnavailable": "Espace de travail indisponible"
+  "workspaceUnavailable": "Espace de travail indisponible",
+  "ssoTitle": "Authentification unique",
+  "ssoEligible": "Associez ce compte au fournisseur d'identité de votre équipe.",
+  "ssoConnected": "Associé",
+  "ssoConnectedHelp": "Reconnectez-vous avec SSO pour actualiser l'accès géré. La connexion par mot de passe ne prolonge jamais l'accès géré.",
+  "ssoRefreshAccess": "Se connecter avec SSO",
+  "ssoConnect": "Associer",
+  "ssoConfirmPassword": "Confirmer le mot de passe local",
+  "ssoContinue": "Continuer vers le fournisseur",
+  "ssoConnectHelp": "Une association réussie conserve ce compte et cette session. Une nouvelle connexion SSO est nécessaire pour recevoir l'accès géré.",
+  "ssoCancelHandoff": "Annuler l'association en attente",
+  "ssoCancelHandoffFailed": "Impossible d'annuler l'association en attente. Réessayez.",
+  "ssoOutcomeConnected": "Associé. Reconnectez-vous avec SSO pour actualiser l'accès géré.",
+  "ssoOutcomeCancelled": "Association annulée. Aucune modification du compte n'a été effectuée.",
+  "ssoOutcomeDenied": "L'association n'a pas été approuvée. Vérifiez le mot de passe et le compte du fournisseur.",
+  "ssoOutcomeUnavailable": "Le fournisseur est indisponible. Votre connexion actuelle est inchangée. Réessayez ou utilisez votre mot de passe local.",
+  "ssoOutcomeInvalid": "La tentative d'association a expiré ou a déjà été utilisée. Recommencez."
 }

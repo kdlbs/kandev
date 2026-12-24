@@ -13,6 +13,9 @@ requirements:
 acceptance_criteria:
   - AC-AUTH-SSO-005.1
   - AC-AUTH-SSO-005.2
+  - AC-AUTH-SSO-005.3
+  - AC-AUTH-SSO-005.4
+  - AC-AUTH-SSO-005.5
   - AC-AUTH-SSO-006.5
 system_design:
   - ../../specs/auth/system-design/team-sso.md
@@ -22,122 +25,496 @@ system_design:
 
 ## Summary
 
-Wire boot, login, account connection, Access Control policy editor and unit directory into existing settings and auth state. Verify the result before the next delivery.
+Give the independent local operator a responsive place to stage a binding,
+review exact group coverage and inspect or revoke managed access. Give
+members a separate explicit connection flow and a usable password path
+through provider failure. Preserve unactivated behavior with populated
+upgrade evidence before handing the host contract to integrated order 06.
 
 ## In scope
 
-Wire boot, login, account connection, Access Control policy editor and unit directory into existing settings and auth state. Stage settings without activation. Show deadlines, immediate binding-wide revocation warning and link revocation control. Use isolated active fixtures for login and connection. Localize every supported locale and test focus, contrast and wrapping.
+1. **Stage and update policy.** Add Single sign-on under the existing Access
+   Control settings group at the proposed `/settings/sso` route. Use an
+   auth-owned capability to hide the entry and guard direct navigation.
+   Read from `GET /api/v1/sso/admin/bindings`; reuse its `PUT .../:binding/policy`
+   for revision-checked saves. Add the operator-only draft creation and
+   recovery check to these controls. Validate completed setup, real local
+   password cookie session, fresh password proof for sensitive actions,
+   canonical same-origin HTTPS, fixed scope, and compatible installed
+   adapter identity before effects. Refuse PAT, legacy/SSO session, mapped
+   administrator, unit manager, regular member and synthetic admin. With
+   Organizations off, require persisted manual local admin and instance
+   scope. With Organizations on, require local instance operator and an
+   eligible fixed tenant. Recheck under the shared writer. Route v2 draft
+   and approval through the independent operator predicate in legacy mode
+   as well. Cover plugin or vault writes that can replace the selected
+   adapter or settings with the existing fence before effects. Refuse
+   approval if another authority can still change those live inputs.
+   Legacy provider operations retain their existing contract.
+2. **Draft and coverage.** Use the existing binding and revision rows for a
+   disabled, unapproved draft. Allow staged policy with incomplete provider
+   readiness after shape and scope validation. Recheck active tenant,
+   deletion intent and standard unit targets at every save and approval.
+   Pending draft targets confer no reach or live deletion restrictions.
+   Show scoped eligible units and the canonical callback after draft creation.
+   Accept exact domain and group admission rules, independent narrower
+   org-admin rules in organization scope, and viewer, collaborator or
+   maintainer unit rules. In group-only admission, keep admission groups
+   disjoint from admin groups as required by the existing validator. Refuse
+   unsupported roles and root, personal, missing, foreign or
+   deleting targets. Preserve existing rule identity and validation rules.
+   Keep the editable policy above the responsive view branches. Preserve
+   nonsecret edits on 400, 409 and retryable failures. Offer a current revision
+   readback with explicit choice to keep/reapply edits after review or discard
+   them. Clear password or replacement secret after submission or dismissal.
+   Show distinct inactive, ready-for-cutover, active, suspended and disabled
+   states from server readback. Save and approval in legacy leave discovery,
+   sessions, setup and access intact.
+3. **Live revision safety.** Review the exact sorted group union, added and
+   removed IDs and the immediate binding-wide effects before apply. Keep
+   config input and policy acknowledgement separate. The proposed
+   `coverage_sha256` auth revision column is `TEXT NOT NULL DEFAULT ''`;
+   no approval backfill. Compute and compare the coverage value server-side
+   under the existing lock order. Bind the fresh approval to the emitted
+   exact set, displayed revision, current package, config and slot. The
+   adapter setting `group_coverage_confirmed` cannot approve the core policy.
+   A changed union saves a suspended revision atomically with invalidation
+   and audit. Duplicate use of an ID across policy sections and row order
+   leave the union unchanged. A genuine same-set policy edit revokes
+   authority and advances the revision while carrying valid coverage
+   forward. A no-op keeps the revision. Returning to an old set after
+   suspension still requires explicit reapproval. Block approval while a
+   config writer is pending or live readback disagrees. A fresh request
+   after reapproval can start sign-in; old sessions and snapshots cannot
+   regain managed authority through approval alone.
+4. **Inspect access.** Use the existing Unit members entry point and
+   `GET /api/v1/units/:id/members`. Add a scoped unit-manager projection
+   alongside the existing effective-member response so old consumers keep
+   their active rows and meaning. The manager view groups each account by
+   manual role and managed source, including retained expired/revoked
+   rows. Show effective role for this unit using the same eligibility
+   and rank as the host. Requery at the displayed deadline and on return
+   to the view. A workspace continues to evaluate its independent
+   direct and inherited rights through the existing resolver. Unit writes
+   address only the manual row. The provider and last refresh/deadline
+   labels use text and server UTC timestamps. Read back after writes and
+   reload. The operator uses the 04 link read and revoke
+   controls and can disable the selected binding. Confirm the scope
+   (one link or the whole binding) and the loss of current managed rights.
+   Link revocation retains the connected identity and independent access.
+   Access Control can direct an operator to existing scoped cleanup
+   for retained references or user disable for full offboarding.
+5. **Connect and recover.** Keep legacy boot provider buttons, local login
+   and setup behavior. In seeded active mode, use host-filtered boot
+   discovery and existing same-origin Start. Account Security reads only
+   the member's own eligible or connected status. Use a same-origin native
+   form for the browser Connect POST to reach the existing host redirect
+   without a cross-origin fetch. Keep JSON clients and error status
+   contracts compatible. Verify fresh password and provider ownership.
+   Cancel before submit with focus return. Consume a valid provider
+   cancellation once, or let the member cancel their current handoff on
+   return to Security through a same-origin post. Bind it to the owned
+   attempt and current session. A stale cancellation cannot consume a
+   newer attempt. Centralize coarse outcomes and fixed redirects to the
+   clean sign-in or Security URL. Use localized success/denial/retry status
+   with no provider-controlled message, callback parameters, account
+   details or credentials. Connected status is reread from the host.
+   Preserve the predecessor session on failure or cancellation. Explain
+   that a fresh SSO sign-in obtains managed rights and that password login
+   never extends them. During outage keep password sign-in visible and
+   direct a user who cannot sign in locally to their local operator.
+   Verify the independent operator can still sign in and check recovery.
+6. **Responsive and localized behavior.** Use existing settings primitives
+   and domain hooks, with `useResponsiveBreakpoint` for composition.
+   Follow the phone Settings entry and the direct-navigation example in
+   `kanban-with-preview.tsx` for the focused rule editor. Choose a full page
+   because editing several fields needs room and can outlast a transient
+   picker. Adapt the existing dialog for short confirmations. Use the same
+   policy state across layouts. Give phone editors one dynamic-height
+   scrolling region, in-flow actions, safe-area clearance and 44 CSS px
+   hit targets, including narrow fine-pointer layouts. Label controls,
+   associate field errors, focus the first invalid field, announce
+   save/failure status, support Escape/back and restore focus to the
+   trigger. Use text plus color, localized times and accessible full
+   values for long IDs. Localize all new copy in `en`, `pt-pt`, `zh-cn`,
+   `zh-tw`, `zh-hk`, `ja`, `ko`, `fr` and regenerate `pseudo`.
+   Treat group IDs, URLs and role keys as data. Use the shared clipboard
+   helper and keep the callback selectable if copying fails.
 
 ## Out of scope
 
-No browser token validation or client-only authorization.
+Production activation, cutover, migration enrollment and new recovery
+authority remain with order 07. Packaged OIDC and provider claims remain
+with order 06. Use seeded v2 and legacy test fixtures for order 05.
+Browser credentials and authority are decided by the host.
 
 ## Acceptance
 
-- Only valid operator save persists, drafts retained, managed row remains read-only with correct maximum.
-- Explicit connection confirmed, no account leak, localized retry and accessible local login remain.
+- An eligible operator can prepare and read back a valid policy and recover
+  from invalid or conflicting edits. On a seeded live binding, exact group
+  coverage suspends changed sets and requires explicit reapproval. Same-set
+  edits invalidate managed authority and stale attempts.
+- Operators and unit managers can inspect current and expired/revoked
+  access at both sizes. Only the operator's scoped managed controls affect
+  managed authority. A member can connect deliberately, cancel safely and
+  recover through password sign-in during provider failure.
+- All translated and accessible states pass targeted desktop and phone
+  checks. The `upgrade-05` populated databases and legacy login surface
+  preserve pre-05 behavior across both PostgreSQL majors and SQLite.
 
 ## ASCII UI preview
 
-UI-01 Desktop, Access Control > Single sign-on, AC-AUTH-SSO-005.1
+[Combined preview](plan.md#ascii-ui-preview). These are excerpts of the same
+views. Labels and spacing are illustrative.
+
+**UI-01** · Access Control, desktop draft or suspended coverage (AC-AUTH-SSO-005.1, AC-AUTH-SSO-005.3)
 
 ```text
-Access Control | Provider [Okta]  Issuer [https://id.example]
-  Sign-on      | Callback [Copy]  Secret [Replace]
-  Units        | Admission [team] Admin [platform-admin]
-               | Group    Unit      Role
-               | team     Shared    maintainer  [Edit]
-               | Recovery [Test local login]  [Save draft]
-               | Conflict - edits retained     [Reload]
-Units > Shared | A  Managed maintainer  Manual viewer [Edit]
-               | Effective viewer   Managed expired
+Access Control | Single sign-on                   Draft
+               | Team IdP        [Open provider settings]
+               | Callback        [Copy]       [Check access]
+               | Admission       team
+               | Administrators  platform-admin
+               | team / Shared / Maintainer  [Edit]
+               |                              [Save draft]
+
+Suspended: Review exact groups [ ]            [Review and approve]
 ```
 
-UI-02 Phone, same settings and full-page rule editor, AC-AUTH-SSO-005.1
+**UI-02** · Policy rule on a phone (AC-AUTH-SSO-005.1, AC-AUTH-SSO-005.3, AC-AUTH-SSO-005.5)
 
 ```text
-< Access Control         < Rules
-Sign-on                  Edit rule
-Provider and callback    Group [team]
-Admission and admin      Unit [Shared]
-Rules (0) [+ Add]        Role [maintainer]
-Recovery [Test]          [Apply]
-[Save draft]             [Cancel]
+< Single sign-on
+Edit rule
+Exact group ID [team]
+Unit           [Choose unit]
+Role           [Maintainer]
+Choose a shared unit.
+[Done]         [Cancel]
 ```
 
-UI-03 Login and Account > Security, both sizes, AC-AUTH-SSO-005.2
+**UI-03** · Sign-in and Security (AC-AUTH-SSO-005.2, AC-AUTH-SSO-006.5)
 
 ```text
-Sign in                   Security
-[Continue with Okta]      [Connect Okta]
-Unavailable [Retry]       Confirm password [Continue]
-[Use password]            Connected / Refresh on SSO login
+Sign in                        Account / Security
+[Sign in with password]        Team IdP               [Connect]
+Team IdP unavailable.          Confirm local password [       ]
+[Try again]                    [Continue]              [Cancel]
 ```
 
-Keep back navigation visible. Scroll the form, stack member details on phone and show one UI-03 column per route. Drafts never enable login. Show a separate operator action to revoke a live snapshot, expiry on both layouts and a warning before applying changes to an active binding. Require recovery proof before activation, disable duplicate submissions while loading and focus the first error. Labels and spacing are illustrative. Compare keyboard navigation and localized states in policy and connection checks at 1440x900 and 390x844.
+On phone, each view has a separate route with its own heading and a clear
+return path. Connection success shows the linked state and sign-in guidance
+in Security. Loading, error and cancellation remain in the affected view.
 
-[Full preview](plan.md#ascii-ui-preview)
+**UI-04** · Members and managed controls (AC-AUTH-SSO-005.4)
+
+```text
+Desktop: Alex | Effective Viewer | Manual Viewer [Edit] | Managed Maintainer (expired)
+
+Phone: < Shared / Members
+       Alex / Effective Viewer
+       Manual Viewer [Edit]
+       Team IdP Maintainer / Expired at 16:00
+```
+
+Only the operator's Linked accounts panel has `Revoke managed access`.
+Preview the action in a confirmation with the selected account and immediate
+effect. Focus returns to the revised status or the invoking control.
 
 ## Scenarios
+
 
 ```json
 {
   "version": 1,
   "inputs": [
-    "apps/web/app/auth/login-page.tsx",
-    "apps/web/components/settings/units/unit-members-dialog.tsx",
-    "apps/web/lib/state/slices/auth/types.ts",
-    "apps/web/e2e/tests/auth/auth-lifecycle.spec.ts",
-    "apps/backend/cmd/plugin-fixture/plugin.go",
+    ".github/scripts/sso-test-results.py",
+    ".github/scripts/sso_editor_clock_overlay.py",
+    ".github/scripts/sso_editor_clock_overlay_test.py",
+    ".github/scripts/sso_test_results_test.py",
+    ".github/workflows/e2e-tests.yml",
+    ".github/workflows/sso-account-lifecycle-validation.yml",
+    "Makefile",
+    "apps/backend/Makefile",
+    "apps/backend/cmd/plugin-fixture/auth_v2.go",
+    "apps/backend/cmd/plugin-fixture/fixture-package/manifest.yaml",
+    "apps/backend/go.mod",
+    "apps/backend/go.sum",
+    "apps/backend/internal/auth/httpapi/handlers.go",
+    "apps/backend/internal/auth/httpapi/sso.go",
+    "apps/backend/internal/auth/httpapi/sso_access.go",
+    "apps/backend/internal/auth/httpapi/sso_access_test.go",
+    "apps/backend/internal/auth/httpapi/sso_browser_test.go",
+    "apps/backend/internal/auth/httpapi/sso_control_test.go",
+    "apps/backend/internal/auth/httpapi/sso_controls.go",
+    "apps/backend/internal/auth/httpmw/sso_origin.go",
+    "apps/backend/internal/auth/offline_recovery.go",
+    "apps/backend/internal/auth/service_sso_access.go",
+    "apps/backend/internal/auth/service_sso_cleanup.go",
+    "apps/backend/internal/auth/service_sso_controls.go",
+    "apps/backend/internal/auth/service_sso_link_authority_test.go",
+    "apps/backend/internal/auth/service_sso_refresh.go",
+    "apps/backend/internal/auth/service_sso_v2.go",
+    "apps/backend/internal/auth/service_sso_v2_test.go",
+    "apps/backend/internal/auth/state.go",
+    "apps/backend/internal/auth/store/sso_attempts.go",
+    "apps/backend/internal/auth/store/sso_bindings.go",
+    "apps/backend/internal/auth/store/sso_links.go",
+    "apps/backend/internal/auth/store/sso_models.go",
+    "apps/backend/internal/auth/store/sso_refresh.go",
+    "apps/backend/internal/auth/store/sso_schema.go",
+    "apps/backend/internal/auth/store/sso_schema_test.go",
+    "apps/backend/internal/backendapp/auth.go",
     "apps/backend/internal/backendapp/auth_plugin_bridge_test.go",
-    "apps/backend/internal/auth/store/schema.go",
-    "apps/backend/internal/orgunit/store.go"
+    "apps/backend/internal/backendapp/boot_state.go",
+    "apps/backend/internal/backendapp/boot_state_sso_active_test.go",
+    "apps/backend/internal/backendapp/boot_state_sso_test.go",
+    "apps/backend/internal/backendapp/helpers.go",
+    "apps/backend/internal/backendapp/sso_access_ui_browser_fixture_test.go",
+    "apps/backend/internal/backendapp/sso_access_ui_connection_test.go",
+    "apps/backend/internal/backendapp/sso_access_ui_test.go",
+    "apps/backend/internal/backendapp/sso_account_lifecycle_test.go",
+    "apps/backend/internal/backendapp/sso_refresh_access_test.go",
+    "apps/backend/internal/backendapp/sso_refresh_binding_test.go",
+    "apps/backend/internal/backendapp/sso_refresh_test.go",
+    "apps/backend/internal/backendapp/sso_unit_grants_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_access_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_cells_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_control_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_harness_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_legacy_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order02_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order03_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order04_runner_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order04_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order05_runner_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order05_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_prior_runner_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_seed_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_snapshot_test.go",
+    "apps/backend/internal/backendapp/testdata/team-sso/upgrade-01/prior-postgres.sql",
+    "apps/backend/internal/backendapp/testdata/team-sso/upgrade-01/prior-sqlite.sql",
+    "apps/backend/internal/backendapp/testdata/team-sso/upgrade-05/manifest.json",
+    "apps/backend/internal/editors/store/sqlite.go",
+    "apps/backend/internal/orgunit/controller.go",
+    "apps/backend/internal/orgunit/controller_test.go",
+    "apps/backend/internal/orgunit/models.go",
+    "apps/backend/internal/orgunit/sso_grants.go",
+    "apps/backend/internal/orgunit/sso_grants_test.go",
+    "apps/backend/internal/orgunit/sso_rule_targets.go",
+    "apps/backend/internal/orgunit/store.go",
+    "apps/backend/internal/orgunit/unit_member_access.go",
+    "apps/backend/internal/plugins/service_config.go",
+    "apps/backend/internal/plugins/sso.go",
+    "apps/backend/internal/plugins/sso_fence.go",
+    "apps/package.json",
+    "apps/pnpm-lock.yaml",
+    "apps/web/app/auth/login-page.tsx",
+    "apps/web/app/globals.css",
+    "apps/web/components/app-sidebar/sections/settings/settings-menu-sections.ts",
+    "apps/web/components/app-sidebar/sections/settings/settings-tree.tsx",
+    "apps/web/components/settings/account/security-settings.tsx",
+    "apps/web/components/settings/account/sso-account-card.tsx",
+    "apps/web/components/settings/plugins/plugin-config-form.tsx",
+    "apps/web/components/settings/settings-breadcrumb-labels.ts",
+    "apps/web/components/settings/settings-native-select.tsx",
+    "apps/web/components/settings/sso/sso-binding-status.tsx",
+    "apps/web/components/settings/sso/sso-coverage-panel.tsx",
+    "apps/web/components/settings/sso/sso-create-draft-form.tsx",
+    "apps/web/components/settings/sso/sso-links-panel.tsx",
+    "apps/web/components/settings/sso/sso-policy-editor.test.tsx",
+    "apps/web/components/settings/sso/sso-policy-editor.tsx",
+    "apps/web/components/settings/sso/sso-policy-panels.tsx",
+    "apps/web/components/settings/sso/sso-policy-utils.test.ts",
+    "apps/web/components/settings/sso/sso-policy-utils.ts",
+    "apps/web/components/settings/sso/sso-recovery-panel.tsx",
+    "apps/web/components/settings/sso/sso-rule-editor.tsx",
+    "apps/web/components/settings/sso/sso-settings.tsx",
+    "apps/web/components/settings/units/unit-members-dialog.tsx",
+    "apps/web/e2e/fixtures/backend.ts",
+    "apps/web/e2e/fixtures/team-sso.ts",
+    "apps/web/e2e/global-setup.test.ts",
+    "apps/web/e2e/global-setup.ts",
+    "apps/web/e2e/helpers/auth.ts",
+    "apps/web/e2e/playwright.config.ts",
+    "apps/web/e2e/scripts/fixture-selection.cjs",
+    "apps/web/e2e/scripts/run-e2e.test.ts",
+    "apps/web/e2e/tests/auth/mobile-team-sso.spec.ts",
+    "apps/web/e2e/tests/auth/team-sso.spec.ts",
+    "apps/web/e2e/tests/auth/workspace-maintainer-helpers.ts",
+    "apps/web/hooks/domains/auth/use-sso-account.ts",
+    "apps/web/hooks/domains/auth/use-sso-policy-editor.ts",
+    "apps/web/hooks/domains/auth/use-sso-settings.ts",
+    "apps/web/hooks/domains/settings/use-settings-discovery.ts",
+    "apps/web/hooks/use-responsive-breakpoint.ts",
+    "apps/web/lib/api/domains/auth-api.ts",
+    "apps/web/lib/api/domains/org-units-api.ts",
+    "apps/web/lib/i18n/index.ts",
+    "apps/web/lib/settings-discovery/catalog/standalone.ts",
+    "apps/web/lib/settings-discovery/catalog/system.ts",
+    "apps/web/lib/settings-discovery/resolve.ts",
+    "apps/web/lib/settings-discovery/types.ts",
+    "apps/web/lib/state/slices/auth/types.ts",
+    "apps/web/package.json",
+    "apps/web/src/locales/en/account.json",
+    "apps/web/src/locales/en/auth.json",
+    "apps/web/src/locales/en/settings.json",
+    "apps/web/src/locales/fr/account.json",
+    "apps/web/src/locales/fr/auth.json",
+    "apps/web/src/locales/fr/settings.json",
+    "apps/web/src/locales/ja/account.json",
+    "apps/web/src/locales/ja/auth.json",
+    "apps/web/src/locales/ja/settings.json",
+    "apps/web/src/locales/ko/account.json",
+    "apps/web/src/locales/ko/auth.json",
+    "apps/web/src/locales/ko/settings.json",
+    "apps/web/src/locales/pseudo/account.json",
+    "apps/web/src/locales/pseudo/auth.json",
+    "apps/web/src/locales/pseudo/settings.json",
+    "apps/web/src/locales/pt-pt/account.json",
+    "apps/web/src/locales/pt-pt/auth.json",
+    "apps/web/src/locales/pt-pt/settings.json",
+    "apps/web/src/locales/zh-cn/account.json",
+    "apps/web/src/locales/zh-cn/auth.json",
+    "apps/web/src/locales/zh-cn/settings.json",
+    "apps/web/src/locales/zh-hk/account.json",
+    "apps/web/src/locales/zh-hk/auth.json",
+    "apps/web/src/locales/zh-hk/settings.json",
+    "apps/web/src/locales/zh-tw/account.json",
+    "apps/web/src/locales/zh-tw/auth.json",
+    "apps/web/src/locales/zh-tw/settings.json",
+    "apps/web/src/settings-routes.tsx",
+    "pluginsdk/proto/kandev/plugin/v1/plugin.proto"
   ],
   "scenarios": [
     {
       "id": "policy",
       "ac": [
-        "AC-AUTH-SSO-005.1"
+        "AC-AUTH-SSO-005.1",
+        "AC-AUTH-SSO-005.3"
+      ],
+      "setup": "Independent operators for both tenancy settings, member, unit manager, mapped admin, unactivated and seeded active bindings, standard and ineligible units",
+      "action": "Save a draft and reload, compare boot and old cookies, submit invalid and stale edits, check recovery, preview and save a changed group set, then review and approve the current set",
+      "expected": "Only local operator policy writes persist. Invalid and conflicting edits remain visible. Legacy sign-in stays usable. Live changes show binding-wide revocation and changed-set suspension before status readback and separate approval.",
+      "check": "TestSSOAccessUI/{sqlite,postgres}/policy and @sso05-policy in both Playwright projects",
+      "prerequisites": [
+        "GitHub Actions exact candidate and Playwright projects auth and mobile-chrome",
+        "Disposable seeded v2 HTTPS browser fixture"
+      ],
+      "surfaces": [
+        "desktop/draft",
+        "desktop/conflict",
+        "desktop/suspended",
+        "phone/rule-editor",
+        "phone/coverage-review"
       ],
       "owner": "05-access-ui",
-      "setup": "operator, unit manager, ordinary member, fixture and shared unit",
-      "action": "save draft, verify login remains unchanged, apply edit to active fixture, inspect warning, reload, revoke managed link snapshot, reload as unit manager, advance to expiry, try stale, personal and unauthorized saves",
-      "expected": "draft cannot activate, binding invalidation explained, only operator saves persist, failed edits retained, revoked and expired managed row read-only with manual maximum after reload",
-      "check": "apps/web/e2e/tests/auth/team-sso.spec.ts#policy and connection",
+      "verification_kind": "hosted"
+    },
+    {
+      "id": "binding-coverage-05",
+      "ac": [
+        "AC-AUTH-SSO-005.3"
+      ],
+      "setup": "Seeded active binding with complete groups, two linked members, an independent manual role, a pinned revision, and controlled RPC barriers",
+      "action": "Pause Start and Finish across a changed-set save, check restart readback and stale approval, confirm current coverage with fresh proof, replay old callbacks, then edit a mapping with the same exact group union",
+      "expected": "Changed set suspends discovery and revokes existing managed rights. No stale attempt commits credentials, grants or success audit. Reapproval only permits fresh sign-in. Same-set edit keeps coverage and revokes old managed authority.",
+      "check": "TestSSOAccessUI/{sqlite,postgres}/binding-coverage-05 with pinned children in the access-ui JSONL profile",
+      "cadence": "early",
+      "risk": "high",
+      "prerequisites": [
+        "GitHub Actions PostgreSQL 16/18 validation jobs",
+        "Seeded v2 host and isolated SQLite/PostgreSQL test databases"
+      ],
+      "surfaces": [],
+      "owner": "05-access-ui",
+      "verification_kind": "hosted"
+    },
+    {
+      "id": "managed-05",
+      "ac": [
+        "AC-AUTH-SSO-005.4"
+      ],
+      "setup": "Unit manager and local operator, synthetic user with a manual Viewer role and managed Maintainer role, another unaffected link and controlled UTC clock",
+      "action": "Open member details, edit only manual membership, check the exact expiry boundary, refresh and revoke one link with confirmation, inspect scoped readback and reload",
+      "expected": "Managed is read-only and the effective role falls back to the remaining source. Managed controls are operator-only. Other links, manual rights and persisted membership stay intact.",
+      "check": "TestSSOAccessUI/{sqlite,postgres}/managed-05 and @sso05-managed in both Playwright projects",
+      "prerequisites": [
+        "GitHub Actions exact candidate and Playwright projects auth and mobile-chrome",
+        "Disposable seeded v2 HTTPS browser fixture"
+      ],
       "surfaces": [
-        "desktop",
-        "phone"
-      ]
+        "desktop/mixed-sources",
+        "desktop/revoked",
+        "phone/expired",
+        "phone/revoke-confirmation"
+      ],
+      "owner": "05-access-ui",
+      "verification_kind": "hosted"
     },
     {
       "id": "connection",
       "ac": [
         "AC-AUTH-SSO-005.2"
       ],
-      "owner": "05-access-ui",
-      "setup": "existing member and fixture outage",
-      "action": "connect from Security, cancel then retry, sign out, fail provider and use password",
-      "expected": "explicit connection confirmed, no account leak, localized retry and accessible local login remain",
-      "check": "apps/web/e2e/tests/auth/team-sso.spec.ts#policy and connection",
+      "setup": "Seeded active v2 adapter, anonymous browser, unlinked password member, recovery operator and account-collision controls",
+      "action": "Cancel before submit and after provider handoff, retry and connect after fresh password proof, sign out and refresh with SSO, then simulate outage and use the local path",
+      "expected": "Only the intended user's link changes on success. Connection retains its session and does not grant managed access. Later verified login grants eligible access. Cancellation, stale return and outage leave existing local login and access usable.",
+      "check": "TestSSOAccessUI/{sqlite,postgres}/connection and @sso05-connection in both Playwright projects",
+      "prerequisites": [
+        "GitHub Actions exact candidate and Playwright projects auth and mobile-chrome",
+        "Disposable seeded v2 HTTPS browser fixture"
+      ],
       "surfaces": [
-        "desktop",
-        "phone"
-      ]
+        "desktop/connected",
+        "desktop/provider-outage",
+        "phone/connect-cancelled",
+        "phone/password-recovery"
+      ],
+      "owner": "05-access-ui",
+      "verification_kind": "hosted"
+    },
+    {
+      "id": "accessible-05",
+      "ac": [
+        "AC-AUTH-SSO-005.5"
+      ],
+      "setup": "Built locale catalogs, long synthetic values, overflowing unit picker and confirmations, Desktop Chrome and Pixel 5 Chromium",
+      "action": "Switch locale, navigate from Settings, complete a long rule and confirm through keyboard and touch, submit an invalid field, dismiss and reopen, narrow the available viewport",
+      "expected": "Names, live status, field errors and focus are usable. Translated copy wraps, the last picker item is reachable, no page overflow occurs and phone targets meet the required size.",
+      "check": "pnpm run i18n:check and @sso05-accessible in both Playwright projects, with independent review of captures and focus/geometry assertions",
+      "prerequisites": [
+        "GitHub Actions exact candidate and Playwright projects auth and mobile-chrome",
+        "Disposable seeded v2 HTTPS browser fixture"
+      ],
+      "surfaces": [
+        "desktop/keyboard-error",
+        "phone/long-copy",
+        "phone/short-landscape"
+      ],
+      "owner": "05-access-ui",
+      "verification_kind": "hosted"
     },
     {
       "id": "upgrade-05",
       "ac": [
         "AC-AUTH-SSO-006.5"
       ],
-      "owner": "05-access-ui",
-      "setup": "isolated populated SQLite and PostgreSQL copies with auth off, local auth and legacy SSO across supported tenancy modes",
-      "action": "upgrade the settings UI, reload saved settings and verify the legacy login surface on desktop and phone, compare all compatibility gate checkpoints and restore backups",
-      "expected": "startup, setup, settings, data, identity links, roles, manual grants, workspace access, credentials, sessions and legacy login match baseline without mandatory SSO",
-      "check": "apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility and apps/web/e2e/tests/auth/team-sso.spec.ts#unactivated upgrade",
+      "setup": "Pinned #6084 historical and separate unmodified control builds, populated SQLite and PostgreSQL 16/18 disposable copies with all five auth/tenancy modes",
+      "action": "Upgrade, restart twice, exercise interruption and replay on new copies, try unsupported opt-in, restore matched backups and compare the unactivated browser surface",
+      "expected": "Ten cells per hosted job pass exact schema and data comparisons. Existing settings, identities, roles, data, boot and local/legacy credential outcomes are preserved. No additional login or provider appears after upgrade.",
+      "check": "TestSSOUpgradeCompatibility with verify upgrade --order 05, the exact comparator and manifest cases with verify upgrade-negative-05 and its zero-match control, and @sso05-upgrade in both Playwright projects",
+      "prerequisites": [
+        "GitHub Actions 05 / PostgreSQL 16 and 05 / PostgreSQL 18 with historical and control executables",
+        "GitHub Actions browser job with disposable legacy fixture"
+      ],
       "surfaces": [
-        "desktop",
-        "phone"
-      ]
+        "desktop/unactivated-login",
+        "phone/unactivated-login"
+      ],
+      "owner": "05-access-ui",
+      "verification_kind": "hosted"
     }
   ]
 }
@@ -145,63 +522,340 @@ Keep back navigation visible. Scroll the form, stack member details on phone and
 
 ## Verification
 
-Run the complete [compatibility release gate](plan.md#compatibility-release-gate) for upgrade-05 before shipping. Keep redacted per-mode data and access comparisons, interruption and restore logs in Results. Any unavoidable incompatibility requires explicit maintainer review before proceeding.
+### Before coding
 
-Host check from the Kandev root, using only an isolated test DSN. Confirm TestSSOUpgradeCompatibility ran for both engines and every applicable mode without skips.
+Parent clearance and the [bounded prerequisite refresh](plan.md#prerequisite-for-order-05)
+are start gates. Retain the original merged attempt history. Freeze the
+reviewed planning package, verify targeted selectors on the approved hosted
+ref and require fresh 01–04 receipts before the order starts. During
+Analysis run the cheap documentation and diff checks only, serially from
+the repository root.
 
 ```bash
-set -e
-test -n "$KANDEV_TEST_POSTGRES_DSN" || exit 1
-export KANDEV_TEST_POSTGRES_DSN
-make -C apps/backend test
-(cd apps/backend && go test -v -trimpath -tags fts5 -count=1 -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp)
 python3 scripts/list-docs.py validate
+python3 scripts/lint-spec-files.test.py
 python3 scripts/lint-spec-files.py --all
-git diff --check
+git diff --check -- docs/specs/auth docs/plans/team-sso
+python3 scripts/plan.py handoff docs/plans/team-sso --phase plan --json
+python3 scripts/plan.py next docs/plans/team-sso --json
 ```
 
-- AC-AUTH-SSO-006.5 (upgrade-05) — Given isolated populated SQLite and PostgreSQL copies with auth off, local auth and legacy SSO across supported tenancy modes, upgrade the settings UI, reload saved settings and verify the legacy login surface on desktop and phone, compare all compatibility gate checkpoints and restore backups. Verify startup, setup, settings, data, identity links, roles, manual grants, workspace access, credentials, sessions and legacy login match baseline without mandatory SSO. Check apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility and apps/web/e2e/tests/auth/team-sso.spec.ts#unactivated upgrade.
-- AC-AUTH-SSO-005.1 (policy) — Given operator, unit manager, ordinary member, fixture and shared unit, save draft, verify login remains unchanged, apply edit to active fixture, inspect warning, reload, revoke managed link snapshot, reload as unit manager, advance to expiry, try stale, personal and unauthorized saves. Verify draft cannot activate, binding invalidation explained, only operator saves persist, failed edits retained, revoked and expired managed row read-only with manual maximum after reload.
-- AC-AUTH-SSO-005.2 (connection) — Given existing member and fixture outage, connect from Security, cancel then retry, sign out, fail provider and use password. Verify explicit connection confirmed, no account leak, localized retry and accessible local login remain.
+A stale prerequisite diagnosis belongs in the handoff. The planning gate
+must return `ready` and the order must be eligible before implementation.
+Recheck `next docs/plans/team-sso --only 05-access-ui --json` on the approved
+ref. All runtime builds, Go/race suites, database matrices, browser suites
+and broad front-end checks below are for GitHub Actions after clearance.
 
-Use apps/web/e2e/tests/auth/team-sso.spec.ts#policy and connection. Capture reload, invalid, unavailable and recovered states and denied API response. Use the auth project with explicit desktop and phone sizes in the spec. Record usability and visual findings separately.
+### Seeded v2 host checks
 
-From repository root after implementation. Add all new and changed inputs before collecting evidence.
+Reuse the order 04 fixture, its controllable UTC clock and RPC barriers
+and the order 02 browser ownership tests. Add focused cases only where they
+can distinguish the new behavior from existing backend-only coverage.
+The highest risk is a policy write that advances revision but leaves a
+changed group set usable, or a stale callback that grants rights after the
+edit. Capture the initial failing focused case after clearance. During
+verification compare independent readback of policy and approval,
+discovery and callback results, link/grant state, session and audit writes,
+and effective descendant access before and after the edit.
+
+Plan `TestSSOAccessUI/{sqlite,postgres}/<scenario>` in
+`apps/backend/internal/backendapp/sso_access_ui_test.go`. Pin these children
+for both engines in the hosted access-ui checker.
+
+| Scenario | Named children and outcome |
+|---|---|
+| `policy` | `draft-readback` saves and reloads a draft with preexisting discovery, cookie, roles and mode intact. `authority` covers both tenancy modes, password proof and read/write refusal for ineligible identities. `targets-and-conflict` exercises invalid scope, role, group-only admin overlap, deletion fence, wrong origin, stale revision, failed save and no writes on refusal. |
+| `binding-coverage-05` | `exact-union` covers all three input sections, duplicates across sections, order, exact byte distinctions and an explicit empty array. `changed-set` verifies suspension, removal of public Start and managed rights immediately and after restart, old cookie/PAT scope limits and no lost manual access. `reapproval` refuses stale or missing confirmation, wrong authority/proof, drifted config and pending writes, then admits only a new Start and fresh verified sign-in. `stale-start`, `stale-finish` hold RPCs on both sides of suspension and verify old attempts have no durable authority even after reapproval. `same-set-policy-edit` changes the role/target with the same union, keeps coverage and revokes old managed grants, with a no-op control. |
+| `managed-05` | `independent-sources` asserts redacted manual/managed detail and server-chosen effective role alongside the compatible existing projection. `expiry` compares just before and exactly at the deadline. `scoped-revoke` proves one link's loss, manual and unrelated access, and readback after a restart. |
+| `connection` | `explicit-connect` proves same account/session and grants only on later fresh SSO. `cancelled-or-obsolete` covers provider denial and explicit cancel, stale callback/cancel after newer start, and unchanged session/links. `provider-unavailable` checks generic failure, same public response for collisions or ineligible connection where applicable, and local password and operator recovery. |
+
+Use the read-only `SSO Account Lifecycle Validation` workflow on the exact
+reviewed candidate. Add `05 / PostgreSQL 16` and `05 / PostgreSQL 18` profiles
+and `05 / Browser` job. Check that the selected event and path filters cover
+changed source, fixtures, UI and proof tooling and that the job uses exact
+checkout. Existing profiles, comparator checks and runner permissions are
+prerequisites. Scope candidate documentation and persistence guards to their
+existing workflows. `Frontend Tests` owns lint, typecheck and catalog
+checks on the candidate. Confirm actual check names and results before
+crediting them. A normal E2E shard or unit job cannot substitute for the
+seeded test-only host or historical upgrade.
+
+Hosted commands from repository root after workflow setup supplies the
+temporary DSN, historical build inputs and private evidence directory.
+The `access-ui` and `upgrade-negative-05` checker profiles, 05 matrix
+and its selectors are planned implementation deliverables.
+
+Use the existing `verify_package_results` rules for `upgrade-negative-05`.
+Pin the exact package `github.com/kandev/kandev/internal/backendapp` and
+the following test names before reading JSONL. Append each listed child
+to `TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order05`.
+
+| Required test names | Comparison |
+|---|---|
+| `TestSSOUpgradeComparatorRejectsUnapprovedDifferences`, `TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order05` | Comparator root and order 05 parent. |
+| `valid`, `missing-coverage-column`, `wrong-type`, `wrong-nullability`, `wrong-default`, `wrong-backfill` | Accept the exact additive column and reject omissions, definition drift and unintended values. |
+| `auth-marker-value`, `orgunit-marker-value`, `mode-changed`, `wrong-outer-version` | Require the auth marker delta and preserve the intended orgunit marker, legacy mode and candidate schema identity. |
+| `existing-row-changed`, `unexpected-table`, `unexpected-column`, `index-change`, `constraint-change`, `file-change`, `control-difference` | Reject unexplained row, schema and file differences, including between the historical source and its independent control. |
+| `TestSSOUpgradeManifestPinsHistoricalRevision`, `TestSSOUpgradeManifestPinsHistoricalRevision/05` | Manifest root and exact 05 pin case. |
+
+Both matrix jobs require one `run` followed by one `pass` for every
+listed test and one terminal package `pass`. Reject unexpected packages
+or names, malformed events, skips, failures, duplicate runs or terminal
+events, and missing or incomplete results. The zero-match control runs
+the same package with `-run '^$'`. Require Go to exit zero and the same
+checker to exit one with missing required tests. Retain both JSONL
+streams, checker diagnostics and exit codes. In checker unit tests, cover
+missing, duplicate, skipped and failed events and missing package success.
 
 ```bash
-set -e
-(cd apps && pnpm install --frozen-lockfile)
-(cd apps/web && pnpm run typecheck)
-(cd apps/web && pnpm e2e:run --host --shards 1 --project auth tests/auth/team-sso.spec.ts)
+set -euo pipefail
+test -n "$KANDEV_TEST_POSTGRES_DSN"
+test -d "$SSO_EVIDENCE_DIR"
+(cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -race -count=1 -json \
+  -run '^TestSSOAccessUI$' ./internal/backendapp) > "$SSO_EVIDENCE_DIR/access-ui-05.jsonl"
+python3 .github/scripts/sso-test-results.py verify access-ui --jsonl "$SSO_EVIDENCE_DIR/access-ui-05.jsonl"
+(cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -count=1 -json \
+  -run '^(TestSSOUpgradeComparatorRejectsUnapprovedDifferences|TestSSOUpgradeManifestPinsHistoricalRevision)$/^(order05|05)$' \
+  ./internal/backendapp) > "$SSO_EVIDENCE_DIR/upgrade-negative-05.jsonl"
+python3 .github/scripts/sso-test-results.py verify upgrade-negative-05 \
+  --jsonl "$SSO_EVIDENCE_DIR/upgrade-negative-05.jsonl"
+(cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -count=1 -json \
+  -run '^$' ./internal/backendapp) > "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match.jsonl"
+sso05_no_match_status=0
+python3 .github/scripts/sso-test-results.py verify upgrade-negative-05 \
+  --jsonl "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match.jsonl" \
+  > "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match-checker.log" 2>&1 || sso05_no_match_status=$?
+printf '%s\n' "$sso05_no_match_status" > "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match-checker-exit.txt"
+test "$sso05_no_match_status" -eq 1
+grep -Fq 'upgrade-negative-05: missing required tests:' "$SSO_EVIDENCE_DIR/upgrade-negative-05-no-match-checker.log"
+python3 .github/scripts/sso_test_results_test.py -v
+python3 .github/scripts/sso_editor_clock_overlay_test.py
 ```
+
+Require exact package, root and named child run and terminal pass, no
+unexpected skip, failure or duplicate, and failing controls for absent,
+partial or substituted proof. Retain unmodified Go JSONL and command exit
+codes. Run the existing SQL guard and store conformance for the additive
+auth schema on the hosted PG16 job.
+
+```bash
+set -euo pipefail
+test -n "$KANDEV_TEST_POSTGRES_DSN"
+(cd apps/backend && go run -trimpath ./cmd/sqlguard ./internal)
+(cd apps/backend && go test -p=1 -parallel=1 -trimpath -race -count=1 ./internal/persistence/storeconformance)
+```
+
+### Browser journeys and selectors
+
+Use a test-only loopback HTTPS subprocess compiled from the backendapp
+test package, using the existing seeded refresh fixtures, auth middleware,
+real routes, boot state, unit service and production Vite client. The
+disposable fixture alone seeds active mode. Exercise a separate synthetic
+IdP origin with deterministic success, cancel and outage. Pass paths and
+seed identities only through the E2E fixture, clean them up per test, and
+leave production startup and routes without a test opt-in. Preserve
+HTTPS and real cookie/origin rules. Wire the proposed
+`build-e2e-sso-fixture` target into exact-spec fixture selection, global
+setup and the normal E2E artifact bundle. Both projects must run on the
+standard entry points. The browser upgrade probe renders the candidate
+in a populated unactivated copy with the synthetic v1 adapter. The
+historical executable, matched prior/control and old-cookie/PAT
+comparisons run in the hosted database matrix. Use separate browser
+sessions and database copies per case. Record binary and SPA asset digests.
+
+Use role/name queries for controls and accessibility assertions. Keep
+locators for data-driven rows or localized state stable. Proposed IDs
+below identify real interactive nodes or status regions.
+
+| Playwright tag (one test per tag per project) | Route and stable selectors | Observable evidence |
+|---|---|---|
+| `@sso05-policy` | `sso-policy-status`, `sso-callback-copy`, `sso-rule-editor`, `sso-policy-save`, `sso-policy-error`, `sso-coverage-review`, `sso-coverage-approve` | Operator signs in, saves, reloads and reads back the inactive draft. Compare fresh anonymous boot and existing legacy/password sign-in. A second operator change yields a visible 409 with the first form retained. Test one invalid target, recovery check, an active edit warning, changed-set suspension and explicit reapproval. Check member/manager direct route and policy API refusal. |
+| `@sso05-managed` | Existing `unit-members-dialog` and `unit-member-row`, scoped `unit-member-manual`, `unit-member-managed`, `unit-member-effective`, `sso-link-revoke` | Compare manual and managed roles for the same account, change only the manual role, see deadline and expiry after fixture clock change and reload. Revoke a fresh snapshot through the operator confirmation and verify only that link loses managed descendants/admin. |
+| `@sso05-connection` | `account-sso-connect`, `account-sso-status`, `sso-connect-cancel`, existing `login-sso-<provider-id>`, `login-email`, `login-password`, `login-submit` | Cancel without a link, return from provider cancellation, then connect and check the same account and session. Fresh SSO updates effective rights. Force outage and check localized retry plus valid local password login. Inspect the final clean URL and who-am-I readback. |
+| `@sso05-accessible` | Reuse editor, error and status regions, labelled inputs and accessible confirmation roles | Verify keyboard Tab/Shift+Tab, Enter/Space and Escape/back, first-error focus, announcements, return focus and disabled-while-pending states. Measure containment and hit targets on Pixel 5 and a narrow fine-pointer window. In short landscape scroll to and select the last unit by touch. Check long pseudo/localized copy and dynamic viewport resizing. |
+| `@sso05-upgrade` | `login-sso-<legacy-id>`, `login-submit`, `sso-policy-status` for eligible local operator | In the populated candidate confirm the legacy login entry, successful callback and password login, and stored settings after reload. Auth off retains its existing entry. Unsupported draft keeps current mode. Pair the capture with the database matrix's prior/control readback. |
+
+Desktop runs at 1440×900. Use the configured Pixel 5 profile for primary phone
+coverage and the 390×844 review viewport for wrapping. Check a narrow
+fine-pointer viewport and just below/above the responsive boundary. For
+short landscape use 568×320 with enough rows to overflow. Verify one scroll
+owner, zero horizontal page overflow and a measured hit target of at least
+44 CSS px for required touch controls inside their containers. Keep actions
+reachable when height shrinks for input. Label simulated keyboard and
+viewport coverage accurately. Review contrast, focus visibility, semantic
+names, wrapping, error usefulness and action clarity. Inspect actual
+captures for the surface keys under Scenarios. Record separate simplicity
+and visual judgments for each. Check source locale keys across all supported
+catalogs and walk English, pseudo and a non-Latin locale in the built client.
+No English-only failures, raw i18n keys or secret fields in screenshots.
+
+Run serially in the planned hosted browser job. The fixture target and the
+two specs below are proposed implementation paths. Require five collected
+and five passed tagged cases per project. The job
+must fail on any missing project, skip, failed attempt or absent capture.
+
+```bash
+set -euo pipefail
+test -d "$SSO_EVIDENCE_DIR"
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm run i18n:check)
+(cd apps/web && pnpm exec playwright install --with-deps chromium)
+make -C apps/backend build-dev e2e-plugin-package build-e2e-sso-fixture
+make build-web-e2e
+sso05_filter='@sso05-(policy|managed|connection|accessible|upgrade)\b'
+(cd apps/web && PLAYWRIGHT_JSON_OUTPUT_FILE="$SSO_EVIDENCE_DIR/browser-desktop.json" \
+  pnpm e2e:raw --project=auth e2e/tests/auth/team-sso.spec.ts \
+  --grep "$sso05_filter" --retries=0 --reporter=json --output "$SSO_EVIDENCE_DIR/desktop")
+(cd apps/web && PLAYWRIGHT_JSON_OUTPUT_FILE="$SSO_EVIDENCE_DIR/browser-phone.json" \
+  pnpm e2e:raw --project=mobile-chrome e2e/tests/auth/mobile-team-sso.spec.ts \
+  --grep "$sso05_filter" --retries=0 --reporter=json --output "$SSO_EVIDENCE_DIR/phone")
+python3 .github/scripts/sso-test-results.py verify access-ui-browser \
+  --desktop "$SSO_EVIDENCE_DIR/browser-desktop.json" --phone "$SSO_EVIDENCE_DIR/browser-phone.json"
+```
+
+### Populated upgrade and recovery
+
+Proposed prior and control sources for 05 are both the unmodified #6084
+`5292bb9219da4b7b86107cfe478bbc5736319ca3`. Build the historical
+executable and control in separate source/output dirs, keep identities
+distinct in reports and run them on separately restored copies with
+matched startup counts. Pin the manifest, original fixture file hashes
+and candidate workflow/ref/SHA. Reuse the deterministic editor timestamp
+test overlay only after source guard passes. Reuse the harness from
+`auth_plugin_bridge_test.go` with `upgrade-05-prior-1` and a dedicated
+strict 05 comparison. Require ten populated cells per job (five SQLite,
+five PostgreSQL). Use auth off/tenancy off, local auth off/on tenancy,
+and legacy SSO off/on tenancy. Both majors need actual database service
+and non-skipped PostgreSQL outcomes.
+
+Run the [compatibility release gate](plan.md#compatibility-release-gate)
+with the exact pre-05 table columns, indexes, constraints, content,
+config, plugin bytes and credential/access probes. The proposed sole
+schema delta is auth version 2→3 and the empty defaulted coverage field
+on `auth_sso_binding_revisions`. Existing rows, mode, browser generation
+and orgunit version 2 retain their expected values. Check column type,
+default and nullability and forbid unexpected schema/table, row value,
+auth mode, session and seed differences. In the deliberate draft probe
+classify the exact persisted binding, revision and redacted audit rows only.
+Assert new writes do not reach credential, grant or current rule target
+tables. Compare before probes that write, or account for those writes
+explicitly. Require baseline, matched independent control, upgrade,
+two restarts, unsupported opt-in, interrupted startup, auth expansion
+rollback and post-commit/pre-acknowledgment restart and replay, and matched
+prior restore. Recheck identity, old cookies, PATs, legacy SSO and workspace
+read/write matrix after each applicable checkpoint. Confirm startup and
+setup in both layouts with the synthetic legacy adapter. The report
+checker verifies roles/build identities, actual engine majors, cell names,
+required checkpoint outcomes and content/probe digests. Reject undefined
+deltas, malformed reports and missing/skipped cases. Escalate an unavoidable
+compatibility failure to the parent for review before progressing.
+
+```bash
+set -euo pipefail
+test "$KANDEV_SSO_UPGRADE_ORDER" = "05"
+test "$KANDEV_SSO_UPGRADE_PRIOR_REVISION" = "5292bb9219da4b7b86107cfe478bbc5736319ca3"
+test -n "$KANDEV_TEST_POSTGRES_DSN"
+test -d "$KANDEV_SSO_UPGRADE_PRIOR_SOURCE"
+test -f "$KANDEV_SSO_EDITOR_OVERLAY_FILE"
+test -n "$KANDEV_SSO_UPGRADE_REPORT"
+(cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 \
+  -overlay="$KANDEV_SSO_EDITOR_OVERLAY_FILE" -timeout 120m -count=1 -json \
+  -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp) > "$SSO_EVIDENCE_DIR/upgrade-05.jsonl"
+python3 .github/scripts/sso-test-results.py verify upgrade --order 05 \
+  --prior "$KANDEV_SSO_UPGRADE_PRIOR_REVISION" --candidate "$(git rev-parse HEAD)" \
+  --jsonl "$SSO_EVIDENCE_DIR/upgrade-05.jsonl" --report "$KANDEV_SSO_UPGRADE_REPORT"
+```
+
+### Evidence handoff
+
+For each scenario record exact input digest, checkout and workflow SHA,
+run/attempt/job/artifact IDs, engine and viewport, file hashes, the first
+failure and subsequent result. Record `proof_kind: hosted` from the exact
+producer. Keep private raw logs, fixture secrets, cookies, callback
+queries and traces out of the committed package. Store sanitized report
+and captures, with SHA-256 per evidence path and distinct simplicity
+and visual-quality judgments for every required surface. The UI previews
+in this order are design inputs.
+
+When 05 verifies, run `python3 scripts/plan.py next docs/plans/team-sso --only 05-access-ui --json`
+with current Results and eligible prerequisites, and report order-scoped
+readiness. Use the full `handoff --phase implement` separately. It also
+checks future 06 and 07, so an order-05 pass cannot stand in for package
+completion or a workflow transition. Reconcile inherited receipts after
+any change to shared inputs.
 
 ## Files likely touched
 
-- Host compatibility evidence — apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility
-
-- apps/web/app/auth/login-page.tsx
-- apps/web/components/settings/units/unit-members-dialog.tsx
-- apps/web/lib/state/slices/auth/types.ts
-- apps/web/e2e/tests/auth/auth-lifecycle.spec.ts
-- apps/backend/cmd/plugin-fixture/plugin.go
-- Test target — apps/web/e2e/tests/auth/team-sso.spec.ts#policy and connection
+- Auth and boot: `internal/auth/{httpapi,store}/sso*.go`, auth service
+  controls/cleanup/refresh/v2 and `internal/backendapp/boot_state.go`.
+- Projection and fences: `internal/orgunit/{controller,store,sso_grants}.go`,
+  the plugin config fence and the backendapp wiring. Keep auth as the
+  source of authority. Use the persisted policy, unit and session stores.
+- Web: `src/settings-routes.tsx`, settings menu/catalog, `components/settings/sso/`,
+  account Security, unit membership and login, domain API/hooks and auth
+  boot state. Reuse `PluginConfigForm` for UI-OIDC-01. Update only affected
+  `auth`, `account` and `settings` catalog keys.
+- Evidence: seeded v2 backendapp test helpers, E2E fixture build/selection
+  and artifact packaging, the focused Go and E2E files named above, 05
+  fixture manifest and comparison, plus the SSO Actions workflow and
+  result checker. Future paths in Scenarios
+  resolve during implementation. Reconcile the list with the actual diff
+  before hashing Results.
 
 ## Dependencies
 
-04-refresh.
+`04-refresh` is the direct start dependency. It supplies live config
+suspension, ordered refresh and revocation, strict historic checks and the
+seeded host fixture. Earlier 01–03 verify the typed contract, account
+ownership, recovery and unit sources. The parent owns clearance of the
+refresh batch. `06-official-oidc` consumes verified 05, the pinned
+validation archive, settings expectations (UI-OIDC-01), and
+`binding-coverage-05`. The external OIDC task can continue standalone work
+under its existing authority. Integrated 06 follows 05 and precedes 07.
 
 ## Risks
 
-Hidden write controls leave an unguarded endpoint. Submit the same edit as a member. Capture reload, invalid, unavailable and recovered states and denied API response.
+- The combined effective row can give a manual edit the managed role's
+  value. Assert independent manual readback and effective source reduction.
+- A coverage checkbox or revision race can incorrectly re-open a binding
+  after policy change. Assert durability, concurrent callbacks and
+  credentials before and after suspension/reapproval.
+- A raw callback redirect or conflict reload can disclose data or lose
+  work. Exercise browser failure and stale edits with independent readback.
+- Existing historical profiles do not have a 05 schema allowance. Review
+  narrowly enumerated additions and preserve prior comparisons and pins.
 
 ## Parallelism
 
-sequential
+Sequential. Order 05 owns core changes. Authorization for the independent
+adapter task comes from the existing sequence.
 
 ## Inputs
 
-[Requirements](../../specs/auth/requirements/team-sso.md), [design](../../specs/auth/system-design/team-sso.md) and the source and test patterns above.
+[Requirements](../../specs/auth/requirements/team-sso.md),
+[design](../../specs/auth/system-design/team-sso.md),
+[order 04](task-04-refresh.md) and [order 06](task-06-official-oidc.md).
 
 ## Results
 
 Pending.
+
+## Resume
+
+PR #6132 carries the order 05 corrections. Collect the new PR run's
+focused prerequisite selectors, all PostgreSQL 16 and 18 upgrade jobs,
+and the order 05 browser job. Pin every receipt to the tested inputs and
+retain the earlier attempts. The original run `51357668081` reached the
+historical builds but failed to compile the control helpers and could
+not start the browser job. Run `51382501669` passed the browser job and
+the first post-commit replay in every order 05 cell. Its second replay
+compared a database altered by the first replay's login probes with an
+unprobed control. Each post-commit replay now boots a separate populated
+copy with the matching startup count. Order 03 keeps its exact Go result
+set by leaving order 05 cases to their own checker. Local browser and
+SQLite checks cannot satisfy the hosted gates.
+
+Run `51400546985` passed the order 05 browser job and PostgreSQL 16
+upgrade matrix, access selectors and comparator tests. Its PostgreSQL 16
+runner lacked `rg` for the zero-match diagnostic check. The workflow now
+uses `grep -Fq` for that same diagnostic before the persistence checks.

@@ -3652,6 +3652,9 @@ func composeConfiguredAgentEnvironmentWithManagedGitTools(current []string, over
 		return nil, err
 	}
 	activateManagedGitToolsForCurrentAuthorization(merged, tools)
+	if merged[githubauth.CredentialCLIShimDirEnv] == "" && (merged[githubauth.CredentialScratchDeniedEnv] == "1" || githubauth.HasScratchCLIScope(merged)) {
+		return nil, fmt.Errorf("managed workspace GitHub CLI is unavailable: restart agentctl")
+	}
 	keys := make([]string, 0, len(merged))
 	for key := range merged {
 		keys = append(keys, key)
@@ -3665,7 +3668,7 @@ func composeConfiguredAgentEnvironmentWithManagedGitTools(current []string, over
 }
 
 func activateManagedGitToolsForCurrentAuthorization(env map[string]string, tools installedManagedGitTools) {
-	if env[githubauth.CredentialBrokerURLEnv] == "" || env[githubauth.CredentialLeaseEnv] == "" {
+	if env[githubauth.CredentialScratchDeniedEnv] != "1" && (env[githubauth.CredentialBrokerURLEnv] == "" || env[githubauth.CredentialLeaseEnv] == "") {
 		return
 	}
 	if env[githubauth.CredentialHelperPathEnv] == "" {

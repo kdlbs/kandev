@@ -11,9 +11,89 @@ import (
 	"github.com/kandev/kandev/internal/agent/executor"
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/repoclone"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
+
+func TestRepositoryPreparationRecorderRemainsLiveAfterLifecycleHandoff(t *testing.T) {
+	for _, priorClone := range []bool{false, true} {
+		name := "without prior transfer"
+		if priorClone {
+			name = "after prior transfer"
+		}
+		t.Run(name, func(t *testing.T) {
+			mgr, _ := newPrepareEventsTestManager(t, "profile-repository-handoff")
+			ctx, finish := mgr.BeginRepositoryPreparation(
+				context.Background(), "task-repository-handoff", "session-repository-handoff",
+			)
+			p, ok := ctx.Value(repositoryPreparationKey{}).(*repositoryPreparation)
+			require.True(t, ok)
+			if priorClone {
+				p.report(repoclone.Progress{Kind: "repository_clone"})
+			}
+
+			recorder := mgr.launchPreparationRecorder(ctx, &LaunchRequest{
+				TaskID: "task-repository-handoff", SessionID: "session-repository-handoff",
+			})
+			require.Same(t, p.recorder, recorder)
+			p.report(repoclone.Progress{Kind: "repository_fetch"})
+
+			steps := recorder.Steps()
+			wantTotalSteps := 1
+			if priorClone {
+				wantTotalSteps++
+				require.Equal(t, "repository_clone", steps[0].Kind)
+			}
+			require.Len(t, steps, wantTotalSteps)
+			require.Equal(t, "repository_fetch", steps[len(steps)-1].Kind)
+
+			finish(nil)
+			p.report(repoclone.Progress{Kind: "repository_clone"})
+			require.Len(t, recorder.Steps(), wantTotalSteps)
+		})
+	}
+}
+
+func TestRepositoryPreparationPreservesUnsupportedFilterFailureCode(t *testing.T) {
+	mgr, _ := newPrepareEventsTestManager(t, "profile-unsupported-filter")
+	ctx, finish := mgr.BeginRepositoryPreparation(context.Background(), "task-filter", "session-filter")
+	p, ok := ctx.Value(repositoryPreparationKey{}).(*repositoryPreparation)
+	require.True(t, ok)
+	p.report(repoclone.Progress{Kind: "repository_clone"})
+	recorder := mgr.launchPreparationRecorder(ctx, &LaunchRequest{TaskID: "task-filter", SessionID: "session-filter"})
+	p.report(repoclone.Progress{
+		Kind: "repository_clone", Done: true, Failed: true,
+		FailureCode: repoclone.FailureCodeUnsupportedFilter,
+	})
+
+	steps := recorder.Steps()
+	require.Len(t, steps, 1)
+	require.Equal(t, repoclone.FailureCodeUnsupportedFilter, steps[0].FailureCode)
+	require.Equal(t, PrepareStepFailed, steps[0].Status)
+	finish(nil)
+}
+
+func TestRepositoryPreparationKeepsFetchAuthenticationFailureDuringFinalization(t *testing.T) {
+	mgr, eventBus := newPrepareEventsTestManager(t, "profile-fetch-auth-failure")
+	ctx, finish := mgr.BeginRepositoryPreparation(context.Background(), "task-fetch-auth", "session-fetch-auth")
+	p, ok := ctx.Value(repositoryPreparationKey{}).(*repositoryPreparation)
+	require.True(t, ok)
+	p.report(repoclone.Progress{Kind: "repository_fetch"})
+	p.report(repoclone.Progress{
+		Kind: "repository_fetch", Done: true, Failed: true,
+		AuthFailed: true, FailureCode: repoclone.FailureCodeAuthentication,
+	})
+
+	finish(errors.New("remote ref inspection failed"))
+
+	completed := prepareCompletedPayloads(eventBus)
+	require.Len(t, completed, 1)
+	require.Len(t, completed[0].Steps, 1)
+	require.Equal(t, PrepareStepFailed, completed[0].Steps[0].Status)
+	require.Equal(t, repoclone.FailureCodeAuthentication, completed[0].Steps[0].FailureCode)
+	require.NotEqual(t, "Repository transfer failed", completed[0].Steps[0].Error)
+}
 
 func TestPrepareProgressCarriesNativeMCPDiagnostic(t *testing.T) {
 	mgr, eventBus := newPrepareEventsTestManager(t, "profile-mcp-diagnostic-progress")
@@ -136,6 +216,42 @@ func TestLaunch_WorktreeResumePublishesPrepareCompleted(t *testing.T) {
 	require.Len(t, completed, 1)
 	require.True(t, completed[0].Success)
 	requirePrepareStep(t, completed[0].Steps, "Validate Docker")
+}
+
+func TestLaunchManagedWorkspaceSourceFailureSettlesHandedOffPreparation(t *testing.T) {
+	mgr, eventBus := newPrepareEventsTestManager(t, "profile-managed-source-failure")
+	workspacePath := t.TempDir()
+	existingFolder := t.TempDir()
+	missingFolder := filepath.Join(t.TempDir(), "missing")
+	ctx, finish := mgr.BeginRepositoryPreparation(
+		context.Background(), "task-managed-source-failure", "session-managed-source-failure",
+	)
+	p, ok := ctx.Value(repositoryPreparationKey{}).(*repositoryPreparation)
+	require.True(t, ok)
+	p.report(repoclone.Progress{Kind: "repository_fetch"})
+
+	_, err := mgr.Launch(ctx, &LaunchRequest{
+		TaskID:          "task-managed-source-failure",
+		SessionID:       "session-managed-source-failure",
+		WorkspaceID:     "workspace-managed-source-failure",
+		ACPSessionID:    "resume-managed-source-failure",
+		AgentProfileID:  "profile-managed-source-failure",
+		ExecutorType:    string(models.ExecutorTypeLocal),
+		WorkspacePath:   workspacePath,
+		WorkspaceLayout: workspaceLayoutTaskRoot,
+		WorkspaceFolders: []WorkspaceFolderSpec{
+			{Name: "assets", LocalPath: existingFolder},
+			{Name: "missing", LocalPath: missingFolder},
+		},
+	})
+	require.ErrorContains(t, err, "workspace folder")
+	require.True(t, p.handedOff, "lifecycle launch must own the preparation recorder")
+	finish(err)
+
+	completed := prepareCompletedPayloads(eventBus)
+	require.Len(t, completed, 1)
+	require.False(t, completed[0].Success)
+	require.Contains(t, completed[0].ErrorMessage, "workspace folder")
 }
 
 func TestLaunch_PromotionPublishesPrepareCompletedAfterCursorMCPPreparation(t *testing.T) {

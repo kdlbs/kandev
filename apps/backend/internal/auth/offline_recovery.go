@@ -187,7 +187,7 @@ func validateOfflineRecoveryBindingAuthorities(ctx context.Context, tx *sqlx.Tx,
 	if err := tx.GetContext(ctx, &mode, `SELECT mode FROM auth_sso_mode WHERE id = 1`); err != nil {
 		return err
 	}
-	if mode != "legacy" && mode != "active" {
+	if mode != "legacy" && mode != ssoModeActiveValue {
 		return ErrOfflineRecoveryDenied
 	}
 	bindings := make([]offlineRecoveryBinding, 0, 1)
@@ -197,7 +197,7 @@ func validateOfflineRecoveryBindingAuthorities(ctx context.Context, tx *sqlx.Tx,
 	if err := tx.SelectContext(ctx, &bindings, query); err != nil {
 		return err
 	}
-	if mode == "active" && len(bindings) != 1 {
+	if mode == ssoModeActiveValue && len(bindings) != 1 {
 		return ErrOfflineRecoveryDenied
 	}
 	for _, binding := range bindings {

@@ -369,6 +369,10 @@ func (a *lifecycleAdapter) WorktreePreparationRoot(taskDirName string) (string, 
 	return manager.PreparationRoot(taskDirName)
 }
 
+func (a *lifecycleAdapter) BeginRepositoryPreparation(ctx context.Context, taskID, sessionID string) (context.Context, func(error)) {
+	return a.mgr.BeginRepositoryPreparation(ctx, taskID, sessionID)
+}
+
 func (a *lifecycleAdapter) LaunchAgent(ctx context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
 	// WorkspacePath wins when set (repo-less task with picked folder); otherwise
 	// fall back to RepositoryURL (legacy: this carries a local filesystem path

@@ -1384,7 +1384,7 @@ func (s *Service) persistToolUpdateMessageWithOwnership(
 }
 
 const (
-	toolUpdateStatusRunning    = actionVisibilityRunning
+	toolUpdateStatusRunning    = statusRunning
 	toolUpdateStatusSuccess    = ciAutomationCheckSuccess
 	toolUpdateStatusPending    = "pending"
 	toolUpdateStatusInProgress = "in_progress"

@@ -135,6 +135,10 @@ type InteractiveRunner struct {
 	// User shell processes - key: "sessionId:terminalId"
 	userShellsMu sync.RWMutex
 	userShells   map[string]*userShellEntry
+
+	killGroupFn                      func(int) error
+	waitGroupExitFn                  func(context.Context, int) bool
+	processGroupExitProbeSupportedFn func() bool
 }
 
 // NewInteractiveRunner creates a new interactive process runner.

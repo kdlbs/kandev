@@ -29,6 +29,11 @@ export type SessionHostnameEntry = {
   hostname: string;
   resolvedAt: string | null;
 };
+export type SsoCapabilities = {
+  admin: boolean;
+  mode?: string;
+};
+
 export type AuthSliceState = {
   auth: {
     mode: AuthMode;
@@ -37,6 +42,8 @@ export type AuthSliceState = {
     // External-login options for the login screen. Optional: GET
     // /api/auth/me omits it, only the anonymous boot payload carries it.
     ssoProviders?: SsoProvider[];
+    /** Auth-owned Single sign-on capability for the current caller. */
+    sso?: SsoCapabilities;
   };
   sessionHostnames: Record<string, SessionHostnameEntry>;
   sessionHostnamesEpoch: number;

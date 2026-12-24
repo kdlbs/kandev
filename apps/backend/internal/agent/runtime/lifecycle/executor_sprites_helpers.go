@@ -220,6 +220,9 @@ func newSpritesStepReporter(onProgress PrepareProgressCallback, plan *spritesPro
 		if idx < 0 {
 			return
 		}
+		if step.Kind == "" {
+			step.Kind = string(key)
+		}
 		onProgress(step, idx, plan.total())
 	}
 }
