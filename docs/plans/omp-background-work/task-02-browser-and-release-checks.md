@@ -156,7 +156,7 @@ The live run uses a separate recording script that is not part of this package.
 The browser tests passed on desktop and phone after the rebase onto `472190ae32`,
 with retries off. The other Background Work specs passed too: 23 on desktop and
 12 on phone. No browser test covers a cancelled prompt, a crash, a disconnect, or
-a failed mixed task. The live run is open.
+a failed mixed task.
 
 After the pull request opened, the browser tests were made stricter. They now
 compare the exact command text and check that the queued message reaches the agent
@@ -176,6 +176,35 @@ failed on the old chip text, so they now read its accessible name, and the phone
 test closes the list. Attempt 5 passed with these changes, and the captures of the
 job panel did not change. The other Background Work specs passed on the merge: 23
 on desktop and 12 on phone.
+
+The live run used the real OMP 19.8.11 with `anthropic/claude-sonnet-5-5`, through
+a disposable Kandev built from `871fd6fdee`. Each case ran once, with exact
+instructions.
+
+| Case | Shown in Background Work |
+| --- | --- |
+| Bash, success | Running, then Completed with output and the full command |
+| Bash, exit code 3 | Running, then Failed with exit code 3, on desktop and phone |
+| Eval | Running, then Completed with output |
+| Task with one inline and one background child | One Subagent row, Running, then Completed, without output |
+| Bash with a cancelled prompt | Running, Unknown, Running in the next prompt, then Completed |
+
+All five final states stayed the same after a page reload. A queued message waited
+for the turn to end. None of OMP's job summaries appeared as a user message.
+
+99 of 100 checks passed. The failed check expected the cancelled job to be Running
+just after the cancel. The script looked too late, so the live run has no evidence
+for that moment. Rehearsals with a scripted model on the same commit show it.
+The test browser stalled twice and was reloaded. The lists were already correct in
+the screenshots taken before each reload. The cause of the stalls is not proven.
+
+The live run does not cover:
+
+- A result that arrives during a cancellation or a context reset
+- A failed task call or a launch without a name
+- Idle release, session recovery, or a backend restart
+- The running list of the chat chip
+- Other models or OMP versions
 
 ```json
 [
@@ -496,6 +525,36 @@ on desktop and 12 on phone.
         "visual": "Titles, kinds, and states align and do not overlap"
       }
     }
+  },
+  {
+    "id": "real-omp",
+    "attempt": 1,
+    "revision": "871fd6fdeeea271227bcceeb1096fb428bbb9b31",
+    "digest": "f43efc54827a9cb04d5353ec09b8d1095740a03fa34bc7a59c3f6eb9e36fc6b5",
+    "observed": "With a real model, the first bash job completed in its own prompt. The job of the cancelled prompt became unknown, returned to running in the next prompt, and completed there. 99 of 100 checks passed. The failed check looked for the running state just after the cancel, but the script looked too late, so this moment has no live evidence.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/live-871fd6f/report.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/live-871fd6f/timeline.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/live-871fd6f/raw.jsonl",
+      "~/.cache/kdev-control/runs/omp-background-work/live-871fd6f/screenshots/cancel-unknown-list.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/live-871fd6f/report.txt": "566d35bcc731e735f68579397e098de66b90d88b57739806773f53a7c1b6395a",
+      "~/.cache/kdev-control/runs/omp-background-work/live-871fd6f/timeline.txt": "3b8ec0f3013b5be842dd748d9d332edf0d0ca0b3289be6dd96529cce12891a57",
+      "~/.cache/kdev-control/runs/omp-background-work/live-871fd6f/raw.jsonl": "572f8c2c1f4fb0c435e06fe9559a92302a9c1a3b6bebf0bdb126c60b5c831c9b",
+      "~/.cache/kdev-control/runs/omp-background-work/live-871fd6f/screenshots/cancel-unknown-list.png": "d0734dbfd3232de4d0828b0abf77e700f86cd726b7351e709c6a3a6ab7edd77d",
+      "~/.cache/kdev-control/runs/omp-background-work/live-871fd6f/screenshots/cancel-settled-list.png": "c719714b9a904abd60c9405b0d17aeb60c94da485dc2904637a6d815150565bd"
+    },
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/live-871fd6f/screenshots/cancel-settled-list.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Each of the five calls has one row in the existing History list",
+        "visual_verdict": "pass",
+        "visual": "Titles, kinds, and states align, and long commands are shortened without overlap"
+      }
+    }
   }
 ]
 ```
@@ -504,10 +563,10 @@ on desktop and 12 on phone.
 
 ```json
 {
-  "progress": "The fixture, the browser tests, the public documentation, and a recording with a scripted model are done. The viewer and task-batch scenarios passed on the combined branch.",
+  "progress": "The fixture, the browser tests, the public documentation, and recordings with a scripted and a real model are done. All three scenarios have passed. Later document edits made the recorded digests stale.",
   "files": "The mock agent fixture and identity, the OMP browser specs, and docs/public/agents-and-profiles.md",
-  "evidence": "Attempts viewer 5 and task-batch 5 in Results",
-  "remaining": "The real-omp scenario. It needs a provider key from the user, so it has not run.",
-  "next": "Run OMP 19.8.11 with a real model in the prepared disposable instance, compare the frames with protocol-evidence.md, and record the attempt"
+  "evidence": "Attempts viewer 5, task-batch 5, and real-omp 1 in Results",
+  "remaining": "The independent review rounds, and one repeat of the checks on the final version.",
+  "next": "Finish the review rounds, repeat the checks of both work orders on the final version, and record the attempts"
 }
 ```

@@ -48,9 +48,10 @@ and phone. [Protocol evidence](protocol-evidence.md) lists the frame shapes.
 
 ## Risks
 
-- OMP 19.8.11 frames are recorded only with a scripted model. A shape that
-  differs from its source keeps the ordinary tool path and shows no job.
-- The browser tests use synthetic frames. The live run in task 02 is open.
+- OMP 19.8.11 frames are recorded with a scripted model and with one real model.
+  A shape that differs keeps the ordinary tool path and shows no job.
+- The browser tests use synthetic frames. The live run in task 02 covers five
+  cases once each.
 
 ## Decisions
 

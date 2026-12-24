@@ -6,7 +6,8 @@ This page lists only the behavior that the job tracker relies on.
 | --- | --- |
 | OMP 19.0.0, `omp acp`, 2026-11-28 | Observed with a stdio JSON-RPC recorder. Bash jobs only. The recordings were not kept. |
 | OMP 19.0.0 and 19.8.11 | Read from the tagged source. |
-| OMP 19.8.11 through Kandev, 2026-12-23 | Recorded from the real OMP binary. A script replaced the model, so this does not show how a real model behaves. A run with a real model is pending. |
+| OMP 19.8.11 through Kandev, 2026-12-23 | Recorded from the real OMP binary. A script replaced the model. |
+| OMP 19.8.11 through Kandev, 2026-12-24 | Recorded from the real OMP binary with `anthropic/claude-sonnet-5-5`. Each case ran once, with exact instructions. |
 
 Tests use synthetic frames with these shapes.
 
@@ -52,6 +53,25 @@ one inline and one background child, and a bash job whose prompt was cancelled.
 No recorded case has a task call that fails after its background part finishes,
 or a job that finishes before its launch result. Those shapes come from the
 source.
+
+## Recorded with OMP 19.8.11 and a real model
+
+The run used Kandev at `871fd6fdee` and the same five cases. The order of tool
+updates and job summaries, and the shape of each job report, were the same as with
+the scripted model.
+
+- Bash and eval jobs reported `running` after about 60 seconds in the foreground,
+  again with `timeout: 300`.
+- The mixed task returned `completed` with `async.state: running` and the inline
+  result. Its final report came about five seconds later.
+- After the cancel, the job reported `running` and then `completed` in the next
+  prompt, on its original call.
+- OMP sent one `user_message_chunk` summary for each of the five jobs. Kandev
+  showed none of them as a message.
+
+The run does not cover a result that arrives during a cancellation or a context
+reset, a failed task call, a launch without a name, other models, or other OMP
+versions.
 
 ## Read from source
 
