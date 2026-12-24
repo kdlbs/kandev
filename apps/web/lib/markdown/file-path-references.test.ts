@@ -34,6 +34,9 @@ describe("splitPathTokens", () => {
     ["a relative docs/adr/README.md path", "docs/adr/README.md"],
     ["see ./src/app.ts:12.", "./src/app.ts:12"],
     ["(data/playlist-themes/HANDOFF.md)", "data/playlist-themes/HANDOFF.md"],
+    ["Read README.md first", "README.md"],
+    ["see package.json, then stop", "package.json"],
+    ["fixed in README.md:12.", "README.md:12"],
   ])("detects the path in %s", (text, expected) => {
     expect(candidates(text)).toEqual([expected]);
   });
@@ -47,6 +50,9 @@ describe("splitPathTokens", () => {
     "the root / only",
     "/single",
     "the /var/lib/docs/ directory",
+    "tools, e.g. a linter, i.e. eslint",
+    "version 1.2.3 took 3.14s",
+    "app.main://callback",
   ])("ignores %s", (text) => {
     expect(candidates(text)).toEqual([]);
   });

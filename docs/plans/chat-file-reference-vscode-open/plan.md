@@ -13,8 +13,8 @@ legacy_specs: []
 ## Outcome
 
 File paths named in task chat (plain-text absolute and relative paths, whole
-inline code paths, Markdown file links) get a small VS Code icon when the session has
-embedded VS Code. Clicking it opens the file in the embedded VS Code panel
+inline code paths, Markdown file links) get a right-click menu when the session
+has embedded VS Code. Its "Open in VS Code" action opens the file in the embedded VS Code panel
 through the existing open-editor flow. Frontend only.
 
 ## Work orders
@@ -22,32 +22,33 @@ through the existing open-editor flow. Frontend only.
 | Wave | Work order | Depends on | Result |
 | --- | --- | --- | --- |
 | 1 | [01 Detect chat file references](task-01-detect-file-references.md) | none | Pure detection module and remark plugin, unit tested |
-| 2 | [02 VS Code affordance and opener](task-02-vscode-affordance.md) | 01 | Icon, context opener, i18n, component/hook tests, E2E |
+| 2 | [02 VS Code affordance and opener](task-02-vscode-affordance.md) | 01 | Context menu, opener, i18n, component/hook tests, E2E |
 
 Wave 2 depends on 01's node type and helpers; they are not parallel-safe.
 
 ## ASCII UI preview
 
 `UI-01: Agent message with file references` (task chat, desktop, embedded VS
-Code available). `[</>]` is the VS Code icon button; structure is required,
+Code available), after a right-click on the first path. Structure is required,
 spacing illustrative.
 
 ```text
 +--------------------------------------------------------------------+
 | Agent                                                              |
 |                                                                    |
-| ADR draft: /var/lib/kandev/tasks/.../catalog/docs/adr/0067-...md   |
-| [</>], status Proposed, plus a row in the ADR README.              |
-|                                                                    |
-| Updated `src/search/suggest.ts:42` [</>] and the                   |
-| [ADR README](docs/adr/README.md) [</>].                            |
+| ADR draft: /var/lib/kandev/tasks/.../catalog/docs/adr/0067-...md,  |
+| status Proposed, plus a row    +----------------------------------+|
+| in the ADR README.             | [</>] Open 0067-...md in VS Code ||
+|                                +----------------------------------+|
+| Updated `src/search/suggest.ts:42` and the                         |
+| [ADR README](docs/adr/README.md).                                  |
 +--------------------------------------------------------------------+
 ```
 
-- The icon follows the path text inline and wraps with it; the trailing comma
-  stays outside the path.
-- No icon when VS Code is unavailable, or for paths outside the workspace.
-- Phone layout: identical text, no icon (desktop-only for now; a phone VS Code view is deferred).
+- The chat text itself gains no icon; the trailing comma stays outside the path.
+- The browser's own menu stays when VS Code is unavailable, and for paths outside
+  the workspace or missing files.
+- Phone and tablet layouts: identical text, no menu (desktop workbench only; a phone VS Code view is deferred).
 
 Maps to AC 001.1, 001.3, 001.4, 001.6; checked by the Task 02 component test
 and Playwright run.
@@ -61,7 +62,7 @@ the focused Vitest and Playwright specs.
 ## Risks
 
 - Over-detection in plain text: relative candidates need a file extension and
-  the icon waits until the workspace confirms the file, so prose like `and/or`
+  the action waits until the workspace confirms the file, so prose like `and/or`
   never gets one.
 - Shared `remarkPlugins` are used by other Markdown surfaces: without an opener
   the new node renders only its text, so output is unchanged there.

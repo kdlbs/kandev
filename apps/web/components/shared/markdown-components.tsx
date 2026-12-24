@@ -37,7 +37,7 @@ import {
 } from "@/lib/markdown/file-link-target";
 import { FILE_PATH_ELEMENT, remarkFilePathReferences } from "@/lib/markdown/file-path-references";
 import type { VscodeFileOpener } from "@/hooks/use-chat-vscode-file-opener";
-import { ChatFileVscodeButton } from "./chat-file-vscode-button";
+import { ChatFileContextMenu } from "./chat-file-context-menu";
 
 /** Shared remark plugins used by all markdown renderers */
 type MarkdownPluginList = NonNullable<MarkdownOptions["remarkPlugins"]>;
@@ -341,11 +341,21 @@ function MarkdownFallbackLink(
   );
 }
 
-function ContextVscodeButton({ reference }: { reference: string | undefined }) {
+/** True below a Markdown link, whose own menu covers its whole label. */
+const InsideLinkContext = createContext(false);
+
+function FileReference({
+  reference,
+  children,
+}: {
+  reference: string | undefined;
+  children: ReactNode;
+}) {
   const context = useContext(MarkdownFileLinkContext);
-  if (!context.vscodeFileOpener) return null;
+  const insideLink = useContext(InsideLinkContext);
+  if (!context.vscodeFileOpener || insideLink) return <>{children}</>;
   return (
-    <ChatFileVscodeButton
+    <ChatFileContextMenu
       reference={reference}
       opener={context.vscodeFileOpener}
       resolveOptions={{
@@ -354,7 +364,9 @@ function ContextVscodeButton({ reference }: { reference: string | undefined }) {
         sourcePrefixes: context.sourcePrefixes,
         fileRootAliases: context.fileRootAliases,
       }}
-    />
+    >
+      {children}
+    </ChatFileContextMenu>
   );
 }
 
@@ -369,10 +381,11 @@ function isBlankMarkdownHref(href?: string): boolean {
 
 function MarkdownLink(props: MarkdownLinkProps) {
   return (
-    <>
-      <MarkdownContextLink {...props} />
-      <ContextVscodeButton reference={props.href} />
-    </>
+    <FileReference reference={props.href}>
+      <InsideLinkContext.Provider value={true}>
+        <MarkdownContextLink {...props} />
+      </InsideLinkContext.Provider>
+    </FileReference>
   );
 }
 
@@ -432,15 +445,8 @@ function MarkdownCode({ className, children }: MarkdownCodeProps) {
   if (isBlock) {
     return <CodeBlock className={className}>{content}</CodeBlock>;
   }
-  if (!/\s/.test(content) && content.includes("/")) {
-    return (
-      <>
-        <InlineCode>{content}</InlineCode>
-        <ContextVscodeButton reference={content} />
-      </>
-    );
-  }
-  return <InlineCode>{content}</InlineCode>;
+  const code = <InlineCode>{content}</InlineCode>;
+  return /\s/.test(content) ? code : <FileReference reference={content}>{code}</FileReference>;
 }
 
 function renderFollowingMarkdown(source: string, referenceDefinitions?: string): ReactNode {
@@ -480,12 +486,7 @@ function MarkdownPre({ className, children }: { className?: string; children?: R
 }
 
 function MarkdownFilePath({ children }: { children?: ReactNode }) {
-  return (
-    <>
-      {children}
-      <ContextVscodeButton reference={getTextContent(children)} />
-    </>
-  );
+  return <FileReference reference={getTextContent(children)}>{children}</FileReference>;
 }
 
 /**

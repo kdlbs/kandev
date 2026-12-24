@@ -5,7 +5,7 @@ import type { EditorOption } from "@/lib/types/http";
 const fixtures = vi.hoisted(() => ({
   editors: [] as EditorOption[],
   supported: true as boolean | undefined,
-  isMobile: false,
+  usesDesktopWorkbench: true,
   open: vi.fn(),
   client: { request: vi.fn() } as { request: ReturnType<typeof vi.fn> } | null,
 }));
@@ -21,7 +21,7 @@ vi.mock("@/hooks/use-open-session-in-editor", () => ({
 }));
 
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
-  useResponsiveBreakpoint: () => ({ isMobile: fixtures.isMobile }),
+  useResponsiveBreakpoint: () => ({ usesDesktopWorkbench: fixtures.usesDesktopWorkbench }),
 }));
 
 vi.mock("@/components/state-provider", () => ({
@@ -29,7 +29,6 @@ vi.mock("@/components/state-provider", () => ({
     selector({ embeddedVscodeSupport: { bySessionId: { "session-1": fixtures.supported } } }),
 }));
 
-import { clearWorkspaceFileExistenceCache } from "@/lib/ws/workspace-file-existence";
 import { useChatVscodeFileOpener } from "./use-chat-vscode-file-opener";
 
 const ADR_PATH = "catalog/docs/adr/0067.md";
@@ -60,7 +59,7 @@ function renderOpener(
 beforeEach(() => {
   fixtures.editors = [EMBEDDED];
   fixtures.supported = true;
-  fixtures.isMobile = false;
+  fixtures.usesDesktopWorkbench = true;
   fixtures.open.mockReset();
 });
 
@@ -93,9 +92,9 @@ describe("useChatVscodeFileOpener availability", () => {
       },
     ],
     [
-      "phone layout",
+      "a layout without the desktop workbench",
       () => {
-        fixtures.isMobile = true;
+        fixtures.usesDesktopWorkbench = false;
         return renderOpener();
       },
     ],
@@ -115,6 +114,7 @@ describe("useChatVscodeFileOpener target mapping", () => {
       editorId: "embedded",
       filePath: "docs/adr/0067.md",
       worktreeId: "wt-catalog",
+      worktreeDir: "catalog",
       line: 12,
       column: 3,
     });
@@ -129,6 +129,7 @@ describe("useChatVscodeFileOpener target mapping", () => {
       editorId: "embedded",
       filePath: "src/app.ts",
       worktreeId: "wt-web",
+      worktreeDir: undefined,
       line: undefined,
       column: undefined,
     });
@@ -144,8 +145,6 @@ describe("useChatVscodeFileOpener target mapping", () => {
 });
 
 describe("useChatVscodeFileOpener existence", () => {
-  beforeEach(() => clearWorkspaceFileExistenceCache());
-
   it("checks the session's workspace listing for the file", async () => {
     fixtures.client = {
       request: vi.fn(async () => ({
@@ -161,7 +160,6 @@ describe("useChatVscodeFileOpener existence", () => {
 
     await expect(opener.exists(ADR_PATH)).resolves.toBe(true);
     await expect(opener.exists("catalog/docs/adr/0068.md")).resolves.toBe(false);
-    expect(fixtures.client.request).toHaveBeenCalledTimes(1);
     expect(fixtures.client.request.mock.calls[0][1]).toMatchObject({
       session_id: "session-1",
       path: "catalog/docs/adr",

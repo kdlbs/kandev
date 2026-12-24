@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 import type { SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
 import { waitForAgentMessage } from "./session";
@@ -8,18 +8,50 @@ import { SessionPage } from "../pages/session-page";
 
 export const CHAT_FILE_MARKER = "VS Code reference marker";
 
-/** Seeds a local-executor task whose agent message names a workspace file. */
-export async function seedChatFileReference(
+type ChatFileReference = { session: SessionPage; message: Locator; notePath: string };
+
+/** Writes files into the shared repository and returns a function that undoes it. */
+function writeTemporaryFiles(files: Record<string, string>): () => void {
+  const undo: Array<() => void> = [];
+  for (const [file, content] of Object.entries(files)) {
+    const previous = fs.existsSync(file) ? fs.readFileSync(file) : null;
+    const createdDir = fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (createdDir) undo.unshift(() => fs.rmSync(createdDir, { recursive: true, force: true }));
+    undo.unshift(() =>
+      previous ? fs.writeFileSync(file, previous) : fs.rmSync(file, { force: true }),
+    );
+    fs.writeFileSync(file, content);
+  }
+  return () => undo.forEach((step) => step());
+}
+
+/** Runs `check` on a task whose agent message names workspace files, then removes the files. */
+export async function withChatFileReference(
   page: Page,
   api: ApiClient,
   seed: SeedData,
   backendTmpDir: string,
+  check: (reference: ChatFileReference) => Promise<void>,
 ) {
-  const repoDir = path.join(backendTmpDir, "repos", "e2e-repo");
-  const notePath = path.join(repoDir, "docs", "vscode-note.md");
-  fs.mkdirSync(path.dirname(notePath), { recursive: true });
-  fs.writeFileSync(notePath, "# Note\n");
-  fs.writeFileSync(path.join(repoDir, "docs", "relative-note.md"), "# Relative note\n");
+  const docsDir = path.join(backendTmpDir, "repos", "e2e-repo", "docs");
+  const notePath = path.join(docsDir, "vscode-note.md");
+  const restore = writeTemporaryFiles({
+    [notePath]: "# Note\n",
+    [path.join(docsDir, "relative-note.md")]: "# Relative note\n",
+  });
+  try {
+    await check(await seedChatFileReference(page, api, seed, notePath));
+  } finally {
+    restore();
+  }
+}
+
+async function seedChatFileReference(
+  page: Page,
+  api: ApiClient,
+  seed: SeedData,
+  notePath: string,
+): Promise<ChatFileReference> {
   const { executors } = await api.listExecutors();
   const localExecutor = executors.find((executor) => executor.type === "local");
   if (!localExecutor) throw new Error("The embedded editor fixture requires a local executor");

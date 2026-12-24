@@ -39,7 +39,7 @@ export function useChatVscodeFileOpener({
   const supported = useAppStore((state) =>
     sessionId ? state.embeddedVscodeSupport.bySessionId[sessionId] === true : false,
   );
-  const { isMobile } = useResponsiveBreakpoint();
+  const { usesDesktopWorkbench } = useResponsiveBreakpoint();
   const { open } = useOpenSessionInEditor(sessionId);
   const openRef = useRef(open);
   useEffect(() => {
@@ -52,7 +52,7 @@ export function useChatVscodeFileOpener({
   const treeRootName = workspacePath ? basename(workspacePath) : undefined;
 
   return useMemo(() => {
-    if (!sessionId || !editorId || !supported || isMobile) return undefined;
+    if (!sessionId || !editorId || !supported || !usesDesktopWorkbench) return undefined;
     const resolve = (path: string) =>
       resolveFileTreeEditorTarget(path, [...worktrees], treeRootName);
     return {
@@ -68,10 +68,11 @@ export function useChatVscodeFileOpener({
           editorId,
           filePath: target.filePath,
           worktreeId: target.worktreeId,
+          worktreeDir: target.worktreeDir,
           line: line > 0 ? line : undefined,
           column: column > 0 ? column : undefined,
         });
       },
     };
-  }, [sessionId, editorId, supported, isMobile, worktrees, treeRootName]);
+  }, [sessionId, editorId, supported, usesDesktopWorkbench, worktrees, treeRootName]);
 }

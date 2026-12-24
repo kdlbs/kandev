@@ -4,15 +4,18 @@ export const FILE_PATH_ELEMENT = "kandev-file-path";
 export type PathTextPart = { kind: "text" | "path"; value: string };
 
 // A candidate starts at a boundary and has no empty segment, so URLs (`https://a/b`) never match.
-const PATH_PATTERN = /(^|[\s(["'])(\/?[^\s`/(["'][^\s`/]*(?:\/[^\s`/]+)+)/g;
+const PATH_PATTERN = /(^|[\s(["'])(\/?[^\s`/(["'][^\s`/]*(?:\/[^\s`/]+)*)/g;
 // Relative candidates need a file extension, which keeps prose like `and/or` out.
 const FILE_EXTENSION = /\.[A-Za-z0-9]{1,8}$/;
+// A bare filename needs a longer stem, which keeps `e.g` and `1.2` out.
+const BARE_FILENAME = /^.{2,}\.[A-Za-z][A-Za-z0-9]{0,7}$/;
 const TRAILING_PUNCTUATION = /[,.;:!?)\]'"]+$/;
 const LOCATION_SUFFIX = /^(.+?):(\d+)(?::(\d+))?$/;
 
 function isPathCandidate(path: string): boolean {
   if (path.startsWith("/")) return path.includes("/", 1);
-  return FILE_EXTENSION.test(parseLocationSuffix(path).path);
+  const name = parseLocationSuffix(path).path;
+  return (name.includes("/") ? FILE_EXTENSION : BARE_FILENAME).test(name);
 }
 
 /** Splits text into plain text and file-path candidates. */
@@ -23,8 +26,8 @@ export function splitPathTokens(text: string): PathTextPart[] {
     const path = match[2].replace(TRAILING_PUNCTUATION, "");
     if (!isPathCandidate(path)) continue;
     const start = (match.index ?? 0) + match[1].length;
-    // A trailing slash marks a directory.
-    if (text[start + path.length] === "/") continue;
+    // A slash after the match marks a directory or a URL scheme.
+    if (text[(match.index ?? 0) + match[0].length] === "/") continue;
     if (start > cursor) parts.push({ kind: "text", value: text.slice(cursor, start) });
     parts.push({ kind: "path", value: path });
     cursor = start + path.length;

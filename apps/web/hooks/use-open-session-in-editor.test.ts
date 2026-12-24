@@ -81,6 +81,23 @@ describe("useOpenSessionInEditor", () => {
     expect(mockOpenFileInVscode).toHaveBeenCalledWith("session-1", "apps/web/app.ts", 0, 0);
   });
 
+  it("prefixes the returned file with the worktree directory for a task-root workspace", async () => {
+    mockOpenSessionInEditor.mockResolvedValueOnce({
+      url: "internal://vscode?goto=docs%2Fa.md&line=3",
+    });
+    const { result } = renderHook(() => useOpenSessionInEditor("session-1"));
+
+    await result.current.open({
+      editorId: "editor-1",
+      filePath: "docs/link.md",
+      worktreeId: "wt-2",
+      worktreeDir: "web",
+    });
+
+    expect(mockOpenSessionInEditor.mock.calls[0][1]).toMatchObject({ file_path: "docs/link.md" });
+    expect(mockOpenFileInVscode).toHaveBeenCalledWith("session-1", "web/docs/a.md", 3, 0);
+  });
+
   it("skips the embedded-editor goto for a folder, which has nothing to open", async () => {
     mockOpenSessionInEditor.mockResolvedValueOnce({ url: "internal://vscode?goto=apps%2Fweb" });
     const { result } = renderHook(() => useOpenSessionInEditor("session-1"));

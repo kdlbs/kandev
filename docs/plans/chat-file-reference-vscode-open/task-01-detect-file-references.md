@@ -58,3 +58,9 @@ pnpm --filter @kandev/web exec vitest run lib/markdown/file-path-references.test
 
 `lib/markdown/file-path-references.ts`, `components/shared/markdown-components.tsx`.
 Risk: the `markdownComponents` type needs a cast for the custom element key.
+
+## Results
+
+Review follow-up: bare filenames such as `README.md` are detected, while `e.g.`,
+`1.2.3` and dotted URL schemes are not. The new detector cases failed before the
+change and pass after it (counts in [Task 02](task-02-vscode-affordance.md#results)).
