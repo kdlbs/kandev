@@ -101,49 +101,28 @@ badge through reload.
 
 The race-enabled backend selection passed across orchestrator, backendapp,
 task service, handlers, lifecycle, executor and mock-agent packages, including
-the transient retry message-ID regression. Changed-file Go lint reported zero
-issues. Desktop Chromium and mobile-chrome each passed accepted, rejected and
-held-after-first-output cases. E2E sleep lint, TypeScript formatting, repository format,
-documentation validation, specification lint and `git diff --check` passed.
+the initial-prompt work and exact message-ID regressions. Changed-file Go lint
+reported zero issues. Managed Chromium and mobile-chrome each passed three
+accepted, rejected and held-successor journeys. The helper confirms candidate
+A is active before send and attaches persisted route state if successor
+dispatch times out. Held runs verify the same row delivered live and after
+reload while the successor turn remains open, with no finish notification
+until release. Rejected B stays blocked after reload and emits no finish
+notification. UI source did not change; the existing desktop and phone captures
+were reused for visual review.
+
 The implementation handoff command
 `python3 scripts/plan.py handoff docs/plans/dynamic-fallback-delivery --phase implement --base origin/main --check-format --summary`
 returned `action=complete` at base
-`4852921e10c86d637aa5f5b95e2ffef219358d24` with identity
-`0b2e03a754e52ee9ad03a14792636203e09a0eba9f000860c91552090c008bdb`.
+`92c6d383c65006b48d896eab35484d1221fb79a3` with identity
+`841bc7badbc9d35dd5cb0b2dd4fefe3421095ed57b5d2c85d3c0d21c84392fa4`.
 Detailed evidence is retained privately under
-`~/.cache/kdev-control/runs/review6156-5cc6b233-repair3/final/`.
+`~/.cache/kdev-control/runs/6156r8/`.
 
-The follow-up review reproduced a false-positive rejected E2E: the accepted
-scenario opened the shared first-candidate circuit, so the rejected scenario
-started at B. Each scenario now creates an isolated candidate A and verifies A
-before sending. The rejected path observes B's prompt trace and distinct failed
-successor turn, retains the same blocked row after reload, and emits no
-finished notification. Accepted notification waits are armed before B is
-released; rejection uses a bounded negative window. The row becomes delivered
-on the first attributable output or effect from the exact initial prompt while
-the successor is working; successful silent terminal completion is the
-fallback. Dispatch followed by pre-output cancellation or ACP rejection stays
-blocked. Desktop and phone runs cover accepted, held and rejected cases per
-project. Held runs verify the same persisted row live and after reload while
-the successor turn remains open and no finish notification has fired.
-
-For the active-acceptance repair, the race-enabled seven-package Go regression
-selection passed, as did the exact lifecycle boundary overlay. Changed-file Go
-lint, web lint, Prettier, spec lint, documentation validation and diff checks
-passed. Managed Chromium and mobile-chrome each passed all three accepted,
-held and rejected journeys. The mobile run used `E2E_PORT_OFFSET=0` after the
-default offset collided with a separate local listener.
-
-Review repairs on PR #6156 preserve direct instructions in created-session
-successors, carry the exact delivery message ID through resumed fallback
-lookup and transient retry, and bound no-deadline delivery-status admission
-and work. The mock-agent advertises the exact command its handler recognizes.
-The pre-push PR head `5cc6b233c2d85cdf89f5d572a3252a3b1e924643` has a failed
-`02 / PostgreSQL 16` SSO validation job and a failed `Backend Tests (4/4)` job.
-The PostgreSQL log reports target database activity. The backend workflow has
-a separate queued rerun and GitHub has not exposed the failed job's logs, so
-the cause is unknown. The required local PostgreSQL test environment is
-unavailable; both hosted checks need current-head evidence after push.
+At the last captured remote PR head `34ad09ef4437838014fd572f4372a7b4213c59be`,
+the Backend Tests and E2E aggregate checks failed in workflow change-detection
+and report planning before validating this rebased candidate. Their current-
+head status will be refreshed after the authorized push.
 
 ## Risks
 

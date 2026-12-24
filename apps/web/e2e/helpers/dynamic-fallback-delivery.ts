@@ -107,6 +107,81 @@ async function waitForCandidatePrompt(tracePath: string) {
   return trace;
 }
 
+async function waitForSuccessorRouteSignal<T>(options: {
+  apiClient: ApiClient;
+  taskId: string;
+  sessionId: string;
+  testInfo: TestInfo;
+  wait: () => Promise<T>;
+}) {
+  try {
+    return await options.wait();
+  } catch (error) {
+    try {
+      const [taskSessions, sessionTurns, sessionMessages] = await Promise.all([
+        options.apiClient.listTaskSessions(options.taskId),
+        options.apiClient.listSessionTurns(options.sessionId),
+        options.apiClient.listSessionMessages(options.sessionId),
+      ]);
+      const session = taskSessions.sessions.find((candidate) => candidate.id === options.sessionId);
+      const diagnosticPath = options.testInfo.outputPath("fallback-route-state.json");
+      await fs.writeFile(
+        diagnosticPath,
+        JSON.stringify(
+          {
+            session: session
+              ? {
+                  state: session.state,
+                  route_state: session.route_state,
+                  route_generation: session.route_generation,
+                  agent_profile_id: session.agent_profile_id,
+                  execution_profile_id: session.execution_profile_id,
+                  error_message: session.error_message,
+                }
+              : null,
+            turn_count: sessionTurns.turns.length,
+            open_turn_count: sessionTurns.turns.filter((turn) => turn.completed_at == null).length,
+            saved_user_messages: sessionMessages.messages
+              .filter((message) => message.author_type === "user")
+              .map((message) => ({
+                id: message.id,
+                content: message.content,
+                delivery_status: message.metadata?.delivery_status,
+              })),
+          },
+          null,
+          2,
+        ),
+      );
+      await options.testInfo.attach("fallback-route-state.json", {
+        path: diagnosticPath,
+        contentType: "application/json",
+      });
+    } catch {
+      // The original route-signal timeout is the primary test failure.
+    }
+    throw error;
+  }
+}
+
+async function expectActiveFirstCandidate(
+  apiClient: ApiClient,
+  taskId: string,
+  sessionId: string,
+  profile: FallbackProfile,
+) {
+  const session = await expectCurrentCandidate(
+    apiClient,
+    taskId,
+    sessionId,
+    profile.dynamicProfile.id,
+    profile.firstCandidate.id,
+  );
+  expect(session?.route_generation).toBeGreaterThan(0);
+  expect(session?.route_state).toBe("active");
+  return session;
+}
+
 async function startReadyFallbackSession(options: {
   page: Page;
   apiClient: ApiClient;
@@ -229,13 +304,7 @@ export async function runAcceptedFallback(
     onTaskCreated,
   });
   expect(profile.firstCandidate.id).not.toBe(seedData.agentProfileId);
-  await expectCurrentCandidate(
-    apiClient,
-    started.taskId,
-    started.sessionId,
-    profile.dynamicProfile.id,
-    profile.firstCandidate.id,
-  );
+  await expectActiveFirstCandidate(apiClient, started.taskId, started.sessionId, profile);
   const baseline = await apiClient.listSessionTurns(started.sessionId);
   const baselineTurnIDs = new Set(baseline.turns.map((turn) => turn.id));
   const turnFinishedBaseline = turnFinishedNotifications.length;
@@ -258,7 +327,13 @@ export async function runAcceptedFallback(
     .activeChat()
     .screenshot({ path: testInfo.outputPath(`${device}-blocked.png`) });
 
-  await waitForCandidateInitialize(traceFile);
+  await waitForSuccessorRouteSignal({
+    apiClient,
+    taskId: started.taskId,
+    sessionId: started.sessionId,
+    testInfo,
+    wait: () => waitForCandidateInitialize(traceFile),
+  });
   await expectCurrentCandidate(
     apiClient,
     started.taskId,
@@ -413,6 +488,7 @@ async function startHeldFallback(
     apiClient,
     seedData,
     profile,
+    testInfo,
     releaseFile,
     traceFile,
     device,
@@ -428,13 +504,7 @@ async function startHeldFallback(
     onTaskCreated,
   });
   expect(profile.firstCandidate.id).not.toBe(seedData.agentProfileId);
-  await expectCurrentCandidate(
-    apiClient,
-    started.taskId,
-    started.sessionId,
-    profile.dynamicProfile.id,
-    profile.firstCandidate.id,
-  );
+  await expectActiveFirstCandidate(apiClient, started.taskId, started.sessionId, profile);
   const baseline = await apiClient.listSessionTurns(started.sessionId);
   const baselineTurnIDs = new Set(baseline.turns.map((turn) => turn.id));
   const turnFinishedBaseline = turnFinishedNotifications.length;
@@ -452,7 +522,13 @@ async function startHeldFallback(
   const blockedBadge = chat.getByTestId("user-message-delivery-blocked");
   await expect(blockedBadge).toHaveCount(1);
 
-  await waitForCandidateInitialize(traceFile);
+  await waitForSuccessorRouteSignal({
+    apiClient,
+    taskId: started.taskId,
+    sessionId: started.sessionId,
+    testInfo,
+    wait: () => waitForCandidateInitialize(traceFile),
+  });
   await expectCurrentCandidate(
     apiClient,
     started.taskId,
@@ -673,13 +749,7 @@ export async function runRejectedFallback(options: FallbackScenarioContext) {
     onTaskCreated,
   });
   expect(profile.firstCandidate.id).not.toBe(seedData.agentProfileId);
-  await expectCurrentCandidate(
-    apiClient,
-    started.taskId,
-    started.sessionId,
-    profile.dynamicProfile.id,
-    profile.firstCandidate.id,
-  );
+  await expectActiveFirstCandidate(apiClient, started.taskId, started.sessionId, profile);
   const baseline = await apiClient.listSessionTurns(started.sessionId);
   const baselineTurnIDs = new Set(baseline.turns.map((turn) => turn.id));
   const turnFinishedBaseline = turnFinishedNotifications.length;
@@ -695,7 +765,13 @@ export async function runRejectedFallback(options: FallbackScenarioContext) {
   const blockedBadge = started.session.activeChat().getByTestId("user-message-delivery-blocked");
   await expect(blockedBadge).toHaveCount(1);
 
-  const successorTrace = await waitForCandidatePrompt(traceFile);
+  const successorTrace = await waitForSuccessorRouteSignal({
+    apiClient,
+    taskId: started.taskId,
+    sessionId: started.sessionId,
+    testInfo,
+    wait: () => waitForCandidatePrompt(traceFile),
+  });
   expect(successorTrace.filter((event) => event.event === "initialize")).toHaveLength(1);
   expect(successorTrace.filter((event) => event.event === "session_new")).toHaveLength(1);
   expect(successorTrace.filter((event) => event.event === "prompt")).toMatchObject([
