@@ -22,18 +22,39 @@ export async function createDynamicFallbackProfile(
   options: {
     name: string;
     enabled: boolean;
+    isolateFirstCandidate?: boolean;
     threshold?: number;
     successorModel?: string;
     successorEnvVars?: Array<{ key: string; value?: string }>;
     transientOnExhausted?: "skip" | "stop";
   },
 ) {
-  const firstCandidate = await apiClient.getAgentProfile(seedData.agentProfileId);
+  const seededCandidate = await apiClient.getAgentProfile(seedData.agentProfileId);
+  const firstCandidate = options.isolateFirstCandidate
+    ? await apiClient.createAgentProfile(
+        seededCandidate.agentId,
+        `${options.name} first candidate`,
+        {
+          model: seededCandidate.model || "mock-fast",
+          fallback_model: seededCandidate.fallbackModel,
+          auto_fallback: seededCandidate.autoFallback,
+          require_exact_model: seededCandidate.requireExactModel,
+          auto_approve: seededCandidate.autoApprove,
+          mode: seededCandidate.mode,
+          config_options: seededCandidate.configOptions,
+          cli_passthrough: seededCandidate.cliPassthrough,
+          cli_flags: seededCandidate.cliFlags,
+          command_prefix: seededCandidate.commandPrefix,
+          env_vars: seededCandidate.envVars,
+          copilot_selected_plugins: seededCandidate.copilotSelectedPlugins,
+        },
+      )
+    : seededCandidate;
   const secondCandidate = await apiClient.createAgentProfile(
     firstCandidate.agentId,
     `${options.name} successor`,
     {
-      model: options.successorModel ?? firstCandidate.model ?? "mock-fast",
+      model: options.successorModel ?? firstCandidate.model,
       env_vars: options.successorEnvVars,
     },
   );

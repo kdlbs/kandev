@@ -66,3 +66,12 @@ func TestHandleDynamicFallbackDeliveryUsesCandidateModel(t *testing.T) {
 		t.Fatalf("mock-smart rejection error = %#v, want E2E fallback prompt rejection", err)
 	}
 }
+
+func TestMockAvailableCommandsAdvertisesDynamicFallbackDelivery(t *testing.T) {
+	for _, command := range mockAvailableCommands() {
+		if command.Name == "e2e:dynamic-fallback-delivery" {
+			return
+		}
+	}
+	t.Fatal("mockAvailableCommands does not advertise e2e:dynamic-fallback-delivery")
+}

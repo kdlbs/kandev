@@ -901,7 +901,11 @@ type LaunchOptions struct {
 	// OnInitialPromptAccepted transfers startup ownership after lifecycle reports
 	// that the initial prompt was accepted by the provider. OnInitialPromptFailed
 	// closes that ownership when delivery fails before acceptance.
-	OnInitialPromptAccepted     func(executionID string)
+	OnInitialPromptAccepted func(executionID string)
+	// OnInitialPromptCompleted runs after the accepted initial prompt finishes
+	// successfully. Delivery receipts use this boundary so provider errors stay
+	// visible as blocked messages.
+	OnInitialPromptCompleted    func(executionID string)
 	OnInitialPromptFailed       func()
 	BeforeInitialPromptDispatch func(context.Context, string, string, []v1.MessageAttachment) error
 	Prompt                      string

@@ -4,7 +4,7 @@ import type { BackendContext } from "../../fixtures/backend";
 import { test } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
-import { runDynamicFallbackDeliveryScenario } from "../../helpers/dynamic-fallback-delivery";
+import { runDynamicFallbackDeliveryScenario } from "../../helpers/dynamic-fallback-delivery-scenario";
 
 test.use({ trace: "retain-on-failure" });
 

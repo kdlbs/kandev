@@ -40,9 +40,10 @@ IDs. On cache miss keep the ID of the same eligible transcript row selected
 by `dynamicRelaunchPrompt` under the queue exclusions below. Never infer
 ownership from equal text or a continuation package.
 
-In `startDynamicRelaunchCreatedSession`, record delivery only when the
-current attempt passes its initial prompt acceptance check. A process
-start, deferred launch, rejected or cancelled attempt cannot confirm it.
+In `startDynamicRelaunchCreatedSession`, record delivery only after the
+initial prompt completes successfully. A process start, dispatch
+acknowledgment, deferred launch, rejected or cancelled attempt cannot confirm
+it.
 Use the task service's `SetUserMessageDeliveryStatus` for both this write
 and the handler's blocked write. Serialize the read, transition and update
 publication for each message within the service. Validate session and user

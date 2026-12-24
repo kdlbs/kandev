@@ -896,6 +896,7 @@ type startCreatedSessionOptions struct {
 	onExecutionAdmitted            func(executionID string)
 	acceptInitialPrompt            func(executionID string) bool
 	onInitialPromptAccepted        func(executionID string)
+	onInitialPromptCompleted       func(executionID string)
 	onInitialPromptFailed          func()
 	onInitialPromptAdmissionFailed func(error)
 	skipTaskDescriptionFallback    bool
@@ -1285,17 +1286,18 @@ func (s *Service) startCreatedSession(
 		}()
 	}
 	launchOptions := executor.LaunchOptions{
-		AgentProfileID:        effectiveProfileID,
-		ExecutorID:            executorID,
-		RequiredSessionState:  options.requiredSessionState,
-		Prompt:                effectivePrompt,
-		StartAgent:            true,
-		RefuseIfAgentRunning:  options.refuseIfAgentRunning,
-		McpMode:               mcpMode,
-		Attachments:           attachments,
-		TurnID:                initialTurnID,
-		OnExecutionAdmitted:   options.onExecutionAdmitted,
-		OnStartAttemptClaimed: options.onQuickChatStartAttemptClaimed,
+		AgentProfileID:           effectiveProfileID,
+		ExecutorID:               executorID,
+		RequiredSessionState:     options.requiredSessionState,
+		Prompt:                   effectivePrompt,
+		StartAgent:               true,
+		RefuseIfAgentRunning:     options.refuseIfAgentRunning,
+		McpMode:                  mcpMode,
+		Attachments:              attachments,
+		TurnID:                   initialTurnID,
+		OnExecutionAdmitted:      options.onExecutionAdmitted,
+		OnStartAttemptClaimed:    options.onQuickChatStartAttemptClaimed,
+		OnInitialPromptCompleted: options.onInitialPromptCompleted,
 	}
 	if err := s.configureInitialPromptDispatch(
 		ctx, taskID, session, initialTurnID, initialTurnCreated, effectivePrompt, attachments, options, &launchOptions,

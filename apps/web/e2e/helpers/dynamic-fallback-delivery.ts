@@ -1,16 +1,13 @@
 import fs from "node:fs/promises";
 import { expect, type Page, type TestInfo } from "@playwright/test";
-import type { BackendContext } from "../fixtures/backend";
 import type { SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
 import {
-  cleanupDynamicFallbackProfiles,
   createDynamicFallbackProfile,
   expectCurrentCandidate,
   startDynamicFallbackSession,
 } from "./dynamic-unclassified-fallback";
 import {
-  attachTurnFinishedNotificationCapture,
   clearCapturedNotifications,
   getCapturedNotifications,
   type CapturedTurnFinishedNotification,
@@ -22,13 +19,21 @@ export const DYNAMIC_FALLBACK_DELIVERY_RESPONSE = "Dynamic fallback successor re
 
 type SessionMessage = Awaited<ReturnType<ApiClient["listSessionMessages"]>>["messages"][number];
 type DeliveryStatus = "blocked" | "delivered";
-type FallbackProfile = Awaited<ReturnType<typeof createDynamicFallbackProfile>>;
-type FallbackScenarioContext = {
+export type FallbackProfile = Awaited<ReturnType<typeof createDynamicFallbackProfile>>;
+type CandidateTraceEvent = {
+  event: string;
+  session_id?: string;
+  process_id?: string;
+  connection_id?: string;
+  prompt?: string;
+};
+export type FallbackScenarioContext = {
   page: Page;
   apiClient: ApiClient;
   seedData: SeedData;
   testInfo: TestInfo;
   profile: FallbackProfile;
+  traceFile: string;
   device: string;
   turnFinishedNotifications: CapturedTurnFinishedNotification[];
   onTaskCreated: (taskId: string) => void;
@@ -78,6 +83,30 @@ async function waitForCandidateInitialize(tracePath: string) {
     .toBe(true);
 }
 
+async function waitForCandidatePrompt(tracePath: string) {
+  let trace: CandidateTraceEvent[] = [];
+  await expect
+    .poll(
+      async () => {
+        try {
+          trace = (await fs.readFile(tracePath, "utf8"))
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => JSON.parse(line) as CandidateTraceEvent);
+        } catch {
+          trace = [];
+        }
+        return trace.filter((event) => event.event === "prompt").length;
+      },
+      {
+        timeout: 60_000,
+        message: "Waiting for fallback candidate B to receive the saved instruction",
+      },
+    )
+    .toBe(1);
+  return trace;
+}
+
 async function startReadyFallbackSession(options: {
   page: Page;
   apiClient: ApiClient;
@@ -117,27 +146,66 @@ async function preventFocusedTaskNotificationSuppression(page: Page) {
   await clearCapturedNotifications(page);
 }
 
-async function expectTurnFinishedNotifications(page: Page, count: number) {
+async function getTurnFinishedNotifications(page: Page, baselineCount: number) {
   const notifications = await getCapturedNotifications(page);
-  const finished = notifications.filter(
-    (notification) => notification.title === "Agent turn finished",
-  );
-  expect(finished).toHaveLength(count);
-  return finished;
+  return notifications
+    .slice(baselineCount)
+    .filter((notification) => notification.title === "Agent turn finished");
+}
+
+async function expectTurnFinishedNotifications(page: Page, baselineCount: number, count: number) {
+  await expect
+    .poll(async () => (await getTurnFinishedNotifications(page, baselineCount)).length)
+    .toBe(count);
+  return getTurnFinishedNotifications(page, baselineCount);
 }
 
 function getNewTurnFinishedNotifications(
   notifications: CapturedTurnFinishedNotification[],
+  baselineCount: number,
   sessionId: string,
   baselineTurnIDs: Set<string>,
 ) {
-  return notifications.filter(
-    (notification) =>
-      notification.sessionId === sessionId && !baselineTurnIDs.has(notification.occurrenceId ?? ""),
-  );
+  return notifications
+    .slice(baselineCount)
+    .filter(
+      (notification) =>
+        notification.sessionId === sessionId &&
+        notification.occurrenceId !== undefined &&
+        !baselineTurnIDs.has(notification.occurrenceId),
+    );
 }
 
-async function runAcceptedFallback(
+async function expectNoNewTurnFinishedNotificationDuringWindow(
+  notifications: CapturedTurnFinishedNotification[],
+  baselineCount: number,
+  sessionId: string,
+  baselineTurnIDs: Set<string>,
+  windowMs: number,
+) {
+  const startedAt = Date.now();
+  await expect
+    .poll(
+      () => {
+        const newNotifications = getNewTurnFinishedNotifications(
+          notifications,
+          baselineCount,
+          sessionId,
+          baselineTurnIDs,
+        );
+        if (newNotifications.length > 0) return newNotifications.length;
+        return Date.now() - startedAt >= windowMs ? 0 : -1;
+      },
+      {
+        interval: 100,
+        timeout: windowMs + 1_000,
+        message: `Waiting ${windowMs}ms for unexpected turn-finished notifications`,
+      },
+    )
+    .toBe(0);
+}
+
+export async function runAcceptedFallback(
   options: FallbackScenarioContext & { releaseFile: string; traceFile: string },
 ) {
   const {
@@ -160,10 +228,19 @@ async function runAcceptedFallback(
     title: `${device} accepted fallback`,
     onTaskCreated,
   });
+  expect(profile.firstCandidate.id).not.toBe(seedData.agentProfileId);
+  await expectCurrentCandidate(
+    apiClient,
+    started.taskId,
+    started.sessionId,
+    profile.dynamicProfile.id,
+    profile.firstCandidate.id,
+  );
   const baseline = await apiClient.listSessionTurns(started.sessionId);
   const baselineTurnIDs = new Set(baseline.turns.map((turn) => turn.id));
-  turnFinishedNotifications.length = 0;
+  const turnFinishedBaseline = turnFinishedNotifications.length;
   await preventFocusedTaskNotificationSuppression(page);
+  const browserNotificationBaseline = (await getCapturedNotifications(page)).length;
   await started.session.sendMessageViaButton(DYNAMIC_FALLBACK_DELIVERY_PROMPT);
 
   const blockedMessage = await waitForSavedMessageStatus(
@@ -172,9 +249,8 @@ async function runAcceptedFallback(
     DYNAMIC_FALLBACK_DELIVERY_PROMPT,
     "blocked",
   );
-  await expect(
-    started.session.activeChat().getByTestId("user-message-delivery-blocked"),
-  ).toHaveCount(1);
+  const blockedBadge = started.session.activeChat().getByTestId("user-message-delivery-blocked");
+  await expect(blockedBadge).toHaveCount(1);
   await expect(
     started.session.activeChat().getByText(DYNAMIC_FALLBACK_DELIVERY_PROMPT, { exact: true }),
   ).toBeVisible();
@@ -198,11 +274,29 @@ async function runAcceptedFallback(
     })
     .toBe("blocked");
   expect(
-    getNewTurnFinishedNotifications(turnFinishedNotifications, started.sessionId, baselineTurnIDs),
+    getNewTurnFinishedNotifications(
+      turnFinishedNotifications,
+      turnFinishedBaseline,
+      started.sessionId,
+      baselineTurnIDs,
+    ),
   ).toEqual([]);
-  await expectTurnFinishedNotifications(page, 0);
+  expect(await getTurnFinishedNotifications(page, browserNotificationBaseline)).toEqual([]);
 
+  const successorNotification = expect
+    .poll(
+      () =>
+        getNewTurnFinishedNotifications(
+          turnFinishedNotifications,
+          turnFinishedBaseline,
+          started.sessionId,
+          baselineTurnIDs,
+        ).find((notification) => notification.occurrenceId !== undefined) ?? null,
+      { timeout: 60_000, message: "Waiting for the accepted successor notification" },
+    )
+    .not.toBeNull();
   await fs.writeFile(releaseFile, "release fallback prompt acceptance");
+  await successorNotification;
   const deliveredMessage = await waitForSavedMessageStatus(
     apiClient,
     started.sessionId,
@@ -249,7 +343,12 @@ async function runAcceptedFallback(
   expect(successfulTurn?.completed_at).toBeTruthy();
   expect(successfulTurn?.metadata?.error_terminated).not.toBe(true);
   expect(
-    getNewTurnFinishedNotifications(turnFinishedNotifications, started.sessionId, baselineTurnIDs),
+    getNewTurnFinishedNotifications(
+      turnFinishedNotifications,
+      turnFinishedBaseline,
+      started.sessionId,
+      baselineTurnIDs,
+    ),
   ).toEqual([
     {
       taskId: started.taskId,
@@ -258,7 +357,7 @@ async function runAcceptedFallback(
     },
   ]);
 
-  const finished = await expectTurnFinishedNotifications(page, 1);
+  const finished = await expectTurnFinishedNotifications(page, browserNotificationBaseline, 1);
   await testInfo.attach(`${device}-accepted-turn-evidence.json`, {
     body: JSON.stringify({
       message_id: blockedMessage.id,
@@ -290,13 +389,32 @@ async function runAcceptedFallback(
   expect(afterReload.id).toBe(blockedMessage.id);
 }
 
-async function runRejectedFallback(options: FallbackScenarioContext) {
+function assertRejectedFallbackTurnPair(
+  turns: Awaited<ReturnType<ApiClient["listSessionTurns"]>>["turns"],
+  baselineTurnIDs: Set<string>,
+  failedTurnID: SessionMessage["turn_id"],
+) {
+  const newTurns = turns.filter((turn) => !baselineTurnIDs.has(turn.id));
+  expect(newTurns).toHaveLength(2);
+  const failedTurn = turns.find((turn) => turn.id === failedTurnID);
+  expect(failedTurn?.completed_at).toBeTruthy();
+  expect(failedTurn?.metadata?.error_terminated).toBe(true);
+  const rejectedSuccessorTurn = newTurns.find((turn) => turn.id !== failedTurnID);
+  expect(rejectedSuccessorTurn?.id).toBeTruthy();
+  expect(rejectedSuccessorTurn?.id).not.toBe(failedTurn?.id);
+  expect(rejectedSuccessorTurn?.completed_at).toBeTruthy();
+  expect(rejectedSuccessorTurn?.metadata?.error_terminated).toBe(true);
+  return { failedTurn, rejectedSuccessorTurn };
+}
+
+export async function runRejectedFallback(options: FallbackScenarioContext) {
   const {
     page,
     apiClient,
     seedData,
     testInfo,
     profile,
+    traceFile,
     device,
     turnFinishedNotifications,
     onTaskCreated,
@@ -309,10 +427,19 @@ async function runRejectedFallback(options: FallbackScenarioContext) {
     title: `${device} rejected fallback`,
     onTaskCreated,
   });
+  expect(profile.firstCandidate.id).not.toBe(seedData.agentProfileId);
+  await expectCurrentCandidate(
+    apiClient,
+    started.taskId,
+    started.sessionId,
+    profile.dynamicProfile.id,
+    profile.firstCandidate.id,
+  );
   const baseline = await apiClient.listSessionTurns(started.sessionId);
   const baselineTurnIDs = new Set(baseline.turns.map((turn) => turn.id));
-  turnFinishedNotifications.length = 0;
+  const turnFinishedBaseline = turnFinishedNotifications.length;
   await preventFocusedTaskNotificationSuppression(page);
+  const browserNotificationBaseline = (await getCapturedNotifications(page)).length;
   await started.session.sendMessageViaButton(DYNAMIC_FALLBACK_DELIVERY_PROMPT);
   const blockedMessage = await waitForSavedMessageStatus(
     apiClient,
@@ -320,9 +447,15 @@ async function runRejectedFallback(options: FallbackScenarioContext) {
     DYNAMIC_FALLBACK_DELIVERY_PROMPT,
     "blocked",
   );
-  await expect(
-    started.session.activeChat().getByTestId("user-message-delivery-blocked"),
-  ).toHaveCount(1);
+  const blockedBadge = started.session.activeChat().getByTestId("user-message-delivery-blocked");
+  await expect(blockedBadge).toHaveCount(1);
+
+  const successorTrace = await waitForCandidatePrompt(traceFile);
+  expect(successorTrace.filter((event) => event.event === "initialize")).toHaveLength(1);
+  expect(successorTrace.filter((event) => event.event === "session_new")).toHaveLength(1);
+  expect(successorTrace.filter((event) => event.event === "prompt")).toMatchObject([
+    { prompt: expect.stringContaining(DYNAMIC_FALLBACK_DELIVERY_PROMPT) },
+  ]);
 
   await expect
     .poll(
@@ -333,35 +466,55 @@ async function runRejectedFallback(options: FallbackScenarioContext) {
       { timeout: 90_000, message: "Waiting for rejected fallback candidate recovery state" },
     )
     .toBe("action_required");
-  await expect(
-    started.session.activeChat().getByTestId("user-message-delivery-blocked"),
-  ).toHaveCount(1);
+  await expectCurrentCandidate(
+    apiClient,
+    started.taskId,
+    started.sessionId,
+    profile.dynamicProfile.id,
+    profile.secondCandidate.id,
+  );
+  const blockedAfterRejection = await waitForSavedMessageStatus(
+    apiClient,
+    started.sessionId,
+    DYNAMIC_FALLBACK_DELIVERY_PROMPT,
+    "blocked",
+  );
+  expect(blockedAfterRejection.id).toBe(blockedMessage.id);
+  await blockedBadge.scrollIntoViewIfNeeded();
   await started.session
     .activeChat()
     .screenshot({ path: testInfo.outputPath(`${device}-rejected.png`) });
-  const finished = await expectTurnFinishedNotifications(page, 0);
-  expect(
-    getNewTurnFinishedNotifications(turnFinishedNotifications, started.sessionId, baselineTurnIDs),
-  ).toEqual([]);
   const { turns } = await apiClient.listSessionTurns(started.sessionId);
-  const failedTurn = turns.find((turn) => turn.id === blockedMessage.turn_id);
-  expect(failedTurn?.completed_at).toBeTruthy();
-  expect(failedTurn?.metadata?.error_terminated).toBe(true);
-  await testInfo.attach(`${device}-rejected-turn-evidence.json`, {
-    body: JSON.stringify({
-      message_id: blockedMessage.id,
-      failed_turn_id: failedTurn?.id,
-      failed_turn_error_terminated: failedTurn?.metadata?.error_terminated,
-      turn_finished_notification_count: finished.length,
-    }),
-    contentType: "application/json",
-  });
+  const { failedTurn, rejectedSuccessorTurn } = assertRejectedFallbackTurnPair(
+    turns,
+    baselineTurnIDs,
+    blockedMessage.turn_id,
+  );
+
+  await expectNoNewTurnFinishedNotificationDuringWindow(
+    turnFinishedNotifications,
+    turnFinishedBaseline,
+    started.sessionId,
+    baselineTurnIDs,
+    1_000,
+  );
+  const finished = await expectTurnFinishedNotifications(page, browserNotificationBaseline, 0);
+  expect(
+    getNewTurnFinishedNotifications(
+      turnFinishedNotifications,
+      turnFinishedBaseline,
+      started.sessionId,
+      baselineTurnIDs,
+    ),
+  ).toEqual([]);
 
   await page.reload();
   await started.session.waitForLoad();
-  await expect(
-    started.session.activeChat().getByTestId("user-message-delivery-blocked"),
-  ).toHaveCount(1);
+  const blockedBadgeAfterReload = started.session
+    .activeChat()
+    .getByTestId("user-message-delivery-blocked");
+  await expect(blockedBadgeAfterReload).toHaveCount(1);
+  await blockedBadgeAfterReload.scrollIntoViewIfNeeded();
   await started.session
     .activeChat()
     .screenshot({ path: testInfo.outputPath(`${device}-rejected-reloaded.png`) });
@@ -372,144 +525,36 @@ async function runRejectedFallback(options: FallbackScenarioContext) {
     "blocked",
   );
   expect(stored.id).toBe(blockedMessage.id);
-}
-
-async function createFallbackScenarioSetup(options: {
-  apiClient: ApiClient;
-  seedData: SeedData;
-  testInfo: TestInfo;
-  outcome: "accepted" | "rejected";
-  device: string;
-  notificationProviderIDs: string[];
-  dynamicProfileIDs: string[];
-  candidateProfileIDs: string[];
-}) {
-  const {
-    apiClient,
-    seedData,
-    testInfo,
-    outcome,
-    device,
-    notificationProviderIDs,
-    dynamicProfileIDs,
-    candidateProfileIDs,
-  } = options;
-  const notificationProviderResponse = await apiClient.rawRequest(
-    "POST",
-    "/api/v1/notification-providers",
-    {
-      name: `${device} dynamic fallback delivery ${Date.now()}`,
-      type: "local",
-      events: ["session.turn_finished"],
-    },
+  const { messages } = await apiClient.listSessionMessages(started.sessionId);
+  const savedInstructions = messages.filter(
+    (candidate) =>
+      candidate.author_type === "user" && candidate.content === DYNAMIC_FALLBACK_DELIVERY_PROMPT,
   );
-  expect(notificationProviderResponse.ok).toBe(true);
-  const notificationProvider = (await notificationProviderResponse.json()) as { id: string };
-  notificationProviderIDs.push(notificationProvider.id);
-  const releaseFile =
-    outcome === "accepted" ? testInfo.outputPath("fallback-successor.release") : "";
-  const traceFile =
-    outcome === "accepted" ? testInfo.outputPath("fallback-successor-acp.jsonl") : "";
-  if (releaseFile) await fs.rm(releaseFile, { force: true });
-  if (traceFile) await fs.rm(traceFile, { force: true });
-  const profile = await createDynamicFallbackProfile(apiClient, seedData, {
-    name: `${device} dynamic fallback delivery ${outcome} ${Date.now()}`,
-    enabled: false,
-    transientOnExhausted: "skip",
-    successorModel: "mock-smart",
-    successorEnvVars:
-      outcome === "accepted"
-        ? [
-            { key: "E2E_MOCK_AGENT_INITIALIZE_RELEASE_FILE", value: releaseFile },
-            { key: "E2E_MOCK_AGENT_ACP_TRACE_FILE", value: traceFile },
-          ]
-        : [{ key: "E2E_MOCK_AGENT_REJECT_DYNAMIC_FALLBACK", value: "true" }],
+  expect(savedInstructions).toHaveLength(1);
+  const rejectedTurnEvidence = {
+    message_id: blockedMessage.id,
+    stored_after_reload_id: stored.id,
+    saved_instruction_count: savedInstructions.length,
+    seeded_profile_id: seedData.agentProfileId,
+    initial_candidate_profile_id: profile.firstCandidate.id,
+    initial_candidate_isolated: profile.firstCandidate.id !== seedData.agentProfileId,
+    failed_turn_id: failedTurn?.id,
+    failed_turn_error_terminated: failedTurn?.metadata?.error_terminated,
+    successor_profile_id: profile.secondCandidate.id,
+    rejected_successor_turn_id: rejectedSuccessorTurn?.id,
+    successor_turn_error_terminated: rejectedSuccessorTurn?.metadata?.error_terminated,
+    successor_trace: successorTrace.map(({ event, session_id, process_id, prompt }) => ({
+      event,
+      session_id,
+      process_id,
+      ...(prompt === undefined ? {} : { prompt }),
+    })),
+    turn_finished_notification_count: finished.length,
+  };
+  const rejectedTurnEvidencePath = testInfo.outputPath(`${device}-rejected-turn-evidence.json`);
+  await fs.writeFile(rejectedTurnEvidencePath, JSON.stringify(rejectedTurnEvidence, null, 2));
+  await testInfo.attach(`${device}-rejected-turn-evidence.json`, {
+    path: rejectedTurnEvidencePath,
+    contentType: "application/json",
   });
-  dynamicProfileIDs.push(profile.dynamicProfile.id);
-  candidateProfileIDs.push(profile.secondCandidate.id);
-  return { profile, releaseFile, traceFile };
-}
-
-export async function runDynamicFallbackDeliveryScenario(options: {
-  page: Page;
-  apiClient: ApiClient;
-  backend: BackendContext;
-  seedData: SeedData;
-  testInfo: TestInfo;
-  outcome: "accepted" | "rejected";
-}) {
-  const { page, apiClient, backend, seedData, testInfo, outcome } = options;
-  const device = testInfo.project.name.startsWith("mobile") ? "phone" : "desktop";
-  const turnFinishedNotifications = attachTurnFinishedNotificationCapture(page);
-  const releaseFeature = await backend.useEnv({
-    KANDEV_FEATURES_DYNAMIC_AGENT_ROUTING: "true",
-  });
-  const dynamicProfileIDs: string[] = [];
-  const candidateProfileIDs: string[] = [];
-  const taskIDs: string[] = [];
-  const notificationProviderIDs: string[] = [];
-
-  try {
-    const setup = await createFallbackScenarioSetup({
-      apiClient,
-      seedData,
-      testInfo,
-      outcome,
-      device,
-      notificationProviderIDs,
-      dynamicProfileIDs,
-      candidateProfileIDs,
-    });
-    const { profile, releaseFile, traceFile } = setup;
-    const onTaskCreated = (taskID: string) => taskIDs.push(taskID);
-    const scenarioContext = {
-      page,
-      apiClient,
-      seedData,
-      testInfo,
-      profile,
-      device,
-      turnFinishedNotifications,
-      onTaskCreated,
-    };
-    if (outcome === "accepted") {
-      await runAcceptedFallback({ ...scenarioContext, releaseFile, traceFile });
-    } else {
-      await runRejectedFallback(scenarioContext);
-    }
-  } finally {
-    const failures: unknown[] = [];
-    for (const taskID of taskIDs) {
-      try {
-        await apiClient.deleteTask(taskID);
-      } catch (error) {
-        failures.push(error);
-      }
-    }
-    try {
-      await cleanupDynamicFallbackProfiles(apiClient, dynamicProfileIDs, candidateProfileIDs);
-    } catch (error) {
-      failures.push(error);
-    }
-    for (const providerID of notificationProviderIDs) {
-      try {
-        const response = await apiClient.rawRequest(
-          "DELETE",
-          `/api/v1/notification-providers/${providerID}`,
-        );
-        if (!response.ok)
-          throw new Error(`Notification provider cleanup failed: ${response.status}`);
-      } catch (error) {
-        failures.push(error);
-      }
-    }
-    try {
-      await releaseFeature();
-    } catch (error) {
-      failures.push(error);
-    }
-    if (failures.length > 0) {
-      throw new AggregateError(failures, "Dynamic fallback delivery cleanup failed");
-    }
-  }
 }

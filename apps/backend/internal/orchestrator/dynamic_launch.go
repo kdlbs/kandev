@@ -2131,7 +2131,7 @@ func (s *Service) startDynamicRelaunchCreatedSession(
 				registry.finishAfterInitialPromptAcceptance(attempt)
 				return true
 			},
-			onInitialPromptAccepted: func(string) {
+			onInitialPromptCompleted: func(string) {
 				s.markDynamicRelaunchMessageDelivered(ctx, session.ID, prompt.deliveryMessageID)
 			},
 			onInitialPromptFailed: func() {

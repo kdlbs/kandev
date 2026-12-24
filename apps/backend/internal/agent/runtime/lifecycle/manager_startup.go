@@ -159,6 +159,7 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 	defer func() {
 		if retErr != nil {
 			_, _, onInitialPromptFailure, matched := execution.takeInitialPromptDispatchCallbacksForInput(startupInput)
+			execution.takeInitialPromptCompletionCallback()
 			if matched && onInitialPromptFailure != nil {
 				onInitialPromptFailure()
 			}

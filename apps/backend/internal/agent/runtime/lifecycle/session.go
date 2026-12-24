@@ -1596,6 +1596,7 @@ func (sm *SessionManager) dispatchInitialTaskPrompt(
 	}
 	acpAttachments := convertAttachments(attachments)
 	beforeAdmission, onDispatched, onInitialPromptFailure := execution.takeInitialPromptDispatchCallbacks()
+	onInitialPromptCompleted := execution.takeInitialPromptCompletionCallback()
 	onDispatched = wrapStartupNoticeDispatch(onDispatched, closeAdmission)
 	onDispatched = wrapOfficeWakeDispatch(execution, taskDescription, onDispatched)
 	initialSubmissionID := initialPromptDeliverySubmissionID(execution)
@@ -1639,6 +1640,10 @@ func (sm *SessionManager) dispatchInitialTaskPrompt(
 					zap.String("execution_id", execution.ID),
 					zap.Error(err))
 			}
+			return
+		}
+		if onInitialPromptCompleted != nil {
+			onInitialPromptCompleted()
 		}
 	}()
 }

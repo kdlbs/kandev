@@ -965,6 +965,10 @@ func (a *lifecycleAdapter) RegisterInitialPromptAdmissionCallbacksForAttempt(
 	)
 }
 
+func (a *lifecycleAdapter) RegisterInitialPromptCompletionCallback(executionID string, onCompleted func()) error {
+	return a.mgr.RegisterInitialPromptCompletionCallback(executionID, onCompleted)
+}
+
 func (a *lifecycleAdapter) PromptAgentWithAdmissionCallback(
 	ctx context.Context,
 	agentInstanceID string,
@@ -1031,6 +1035,7 @@ var _ interface {
 var _ interface {
 	RegisterInitialPromptAdmissionCallbacks(string, func(context.Context, string, []v1.MessageAttachment) error, func(), func()) error
 	RegisterInitialPromptAdmissionCallbacksForAttempt(string, string, func(context.Context, string, []v1.MessageAttachment) error, func(), func()) error
+	RegisterInitialPromptCompletionCallback(string, func()) error
 	RegisterInitialPromptDispatchCallbacks(string, func(), func()) error
 } = (*lifecycleAdapter)(nil)
 

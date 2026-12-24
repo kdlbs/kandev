@@ -134,7 +134,7 @@ func TestDynamicRelaunchDoesNotSettleAStaleTurn(t *testing.T) {
 	require.Equal(t, activeTurn.ID, stillActive.ID)
 }
 
-func TestDynamicRelaunchMarksSavedMessageDeliveredAtAcceptedPromptBoundary(t *testing.T) {
+func TestDynamicRelaunchMarksSavedMessageDeliveredAfterPromptCompletion(t *testing.T) {
 	ctx := context.Background()
 	const (
 		taskID    = "task-dynamic-delivered-message"
@@ -157,6 +157,7 @@ func TestDynamicRelaunchMarksSavedMessageDeliveredAtAcceptedPromptBoundary(t *te
 	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, manager)
 	messageCreator := &mockMessageCreator{
 		idempotentUserMessages: map[string]struct{}{messageID: struct{}{}},
+		userMessageStatuses:    map[string]string{messageID: models.MessageDeliveryStatusBlocked},
 	}
 	svc.messageCreator = messageCreator
 
@@ -165,21 +166,30 @@ func TestDynamicRelaunchMarksSavedMessageDeliveredAtAcceptedPromptBoundary(t *te
 	require.NoError(t, err)
 	require.NotNil(t, execution)
 	messageCreator.mu.Lock()
-	_, markedBeforeAcceptance := messageCreator.userMessageStatuses[messageID]
+	status := messageCreator.userMessageStatuses[messageID]
 	messageCreator.mu.Unlock()
-	require.False(t, markedBeforeAcceptance, "launch alone does not confirm delivery")
+	require.Equal(t, models.MessageDeliveryStatusBlocked, status, "launch alone does not confirm delivery")
 
 	manager.mu.Lock()
 	accepted := manager.initialPromptDispatchCallback
+	completed := manager.initialPromptCompletedCallback
 	manager.mu.Unlock()
 	require.NotNil(t, accepted, "initial prompt acceptance callback is required")
+	require.NotNil(t, completed, "initial prompt completion callback is required")
 	accepted()
 	messageCreator.mu.Lock()
-	status := messageCreator.userMessageStatuses[messageID]
+	status = messageCreator.userMessageStatuses[messageID]
+	messageCreator.mu.Unlock()
+	require.Equal(t, models.MessageDeliveryStatusBlocked, status,
+		"dispatch acceptance must not clear the warning before the prompt completes")
+
+	completed()
+	messageCreator.mu.Lock()
+	status = messageCreator.userMessageStatuses[messageID]
 	messageCreator.mu.Unlock()
 	require.Equal(t, models.MessageDeliveryStatusDelivered, status)
 
-	accepted()
+	completed()
 	messageCreator.mu.Lock()
 	status = messageCreator.userMessageStatuses[messageID]
 	messageCreator.mu.Unlock()

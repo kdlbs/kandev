@@ -318,6 +318,7 @@ type mockAgentManager struct {
 	promptAgentFunc                 func(context.Context, string, string, []v1.MessageAttachment, bool) (*executor.PromptResult, error)
 	launchAgentFunc                 func(context.Context, *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error)
 	initialPromptDispatchCallback   func()
+	initialPromptCompletedCallback  func()
 	initialPromptFailureCallback    func()
 	initialPromptAdmissionCallback  func(context.Context, string, []v1.MessageAttachment) error
 	promptAdmissionEntered          chan struct{}
@@ -541,6 +542,13 @@ func (m *mockAgentManager) RegisterInitialPromptAdmissionCallbacksForAttempt(
 	onDispatched, onFailure func(),
 ) error {
 	return m.RegisterInitialPromptAdmissionCallbacks(executionID, beforeAdmission, onDispatched, onFailure)
+}
+
+func (m *mockAgentManager) RegisterInitialPromptCompletionCallback(_ string, onCompleted func()) error {
+	m.mu.Lock()
+	m.initialPromptCompletedCallback = onCompleted
+	m.mu.Unlock()
+	return nil
 }
 
 func (m *mockAgentManager) IsAgentCommandConfigured(_ string) bool { return true }

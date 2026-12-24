@@ -993,7 +993,7 @@ func mockAvailableCommands() []acp.AvailableCommand {
 		{Name: "async-followup", Description: "Agent-started follow-up with a status-less tool update"},
 		{Name: toolKeyError, Description: "Simulate an error"},
 		{Name: "overloaded", Description: "Simulate a transient 529 Overloaded error (fails once, then recovers)"},
-		{Name: "dynamic-fallback-delivery", Description: "E2E: fail mock-fast and succeed mock-smart for fallback delivery"},
+		{Name: "e2e:dynamic-fallback-delivery", Description: "E2E: fail mock-fast and succeed mock-smart for fallback delivery"},
 		{Name: "transport-lost", Description: "Simulate an ACP transport disconnect (fails once, then recovers)"},
 		{Name: "prompt-error", Description: "Simulate a generic prompt error on a usable connection (fails once, then recovers)"},
 		{Name: "thinking", Description: "Emit thinking/reasoning blocks"},

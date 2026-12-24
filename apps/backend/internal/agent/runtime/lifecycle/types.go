@@ -515,6 +515,7 @@ type AgentExecution struct {
 	// prompt is accepted or fails before acceptance.
 	initialPromptAdmissionCallback     func(context.Context, string, []v1.MessageAttachment) error
 	initialPromptDispatchCallback      func()
+	initialPromptCompletedCallback     func()
 	initialPromptFailureCallback       func()
 	initialPromptDispatchCallbackInput *initialPromptInput
 	initialPromptDispatchCallbackMu    sync.Mutex
@@ -772,6 +773,12 @@ func (e *AgentExecution) setInitialPromptDispatchCallbacksForInput(
 	e.initialPromptDispatchCallbackMu.Unlock()
 }
 
+func (e *AgentExecution) setInitialPromptCompletionCallback(onCompleted func()) {
+	e.initialPromptDispatchCallbackMu.Lock()
+	e.initialPromptCompletedCallback = onCompleted
+	e.initialPromptDispatchCallbackMu.Unlock()
+}
+
 func (e *AgentExecution) takeInitialPromptDispatchCallbacks() (func(context.Context, string, []v1.MessageAttachment) error, func(), func()) {
 	e.initialPromptDispatchCallbackMu.Lock()
 	beforeAdmission := e.initialPromptAdmissionCallback
@@ -808,6 +815,14 @@ func (e *AgentExecution) takeInitialPromptDispatchCallbacksForInput(
 	e.initialPromptDispatchCallback = nil
 	e.initialPromptFailureCallback = nil
 	return beforeAdmission, onDispatched, onFailure, true
+}
+
+func (e *AgentExecution) takeInitialPromptCompletionCallback() func() {
+	e.initialPromptDispatchCallbackMu.Lock()
+	defer e.initialPromptDispatchCallbackMu.Unlock()
+	onCompleted := e.initialPromptCompletedCallback
+	e.initialPromptCompletedCallback = nil
+	return onCompleted
 }
 
 type activeTopLevelTool struct {
