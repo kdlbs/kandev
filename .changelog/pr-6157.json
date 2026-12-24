@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "In Settings > Executors, you can save and verify setup scripts for remote environments, have an agent propose a setup, and check agent readiness before tasks start. Enable `features.environmentSetup`; it is off by default."
+}
