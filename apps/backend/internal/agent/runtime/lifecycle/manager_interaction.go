@@ -955,20 +955,38 @@ func (m *Manager) reapplySessionModelAfterResetWithClientAndStateResult(
 	modelState *CachedModelState,
 	newSessionID, modelID string,
 ) (string, error) {
+	effectiveModel, _, err := m.reapplySessionModelAfterResetWithClientAndStateSelectionResult(
+		ctx, execution, client, modelState, newSessionID, modelID,
+	)
+	return effectiveModel, err
+}
+
+func (m *Manager) reapplySessionModelAfterResetWithClientAndStateSelectionResult(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctlclient.Client,
+	modelState *CachedModelState,
+	newSessionID, modelID string,
+) (string, startupModelSelection, error) {
+	selection := startupModelSelection{}
 	if client == nil || modelID == "" {
-		return "", nil
+		return "", selection, nil
 	}
 	policy := m.resolveStartModelPolicy(ctx, execution.AgentProfileID)
 	policy.Model = modelID
+	applier := &startupModelApplier{client: client}
+	selection.captureModelBeforeSelection(client, newSessionID)
 	decision, err := applyStartModelPolicy(
-		ctx, m.logger, client, modelState, policy,
+		ctx, m.logger, applier, modelState, policy,
 	)
+	selection.decision = decision
+	selection.configuration = applier.result
 	if err != nil {
 		m.logger.Warn("failed to re-apply session model after context reset",
 			zap.String("execution_id", execution.ID),
 			zap.String("model", modelID),
 			zap.Error(err))
-		return "", err
+		return "", selection, err
 	}
 	if decision.Warning && m.sessionManager != nil {
 		m.sessionManager.publishModelSelectionWarningEvent(execution, newSessionID, decision)
@@ -983,7 +1001,7 @@ func (m *Manager) reapplySessionModelAfterResetWithClientAndStateResult(
 			zap.String("model", decision.EffectiveModel),
 			zap.Bool("using_fallback", decision.Outcome == ModelSelectionOutcomeExplicitFallback))
 	}
-	return decision.EffectiveModel, nil
+	return decision.EffectiveModel, selection, nil
 }
 
 func cacheFreshSessionModelState(execution *AgentExecution) bool {
@@ -1251,7 +1269,7 @@ func (m *Manager) restoreSessionRuntimeConfigWithClient(ctx context.Context, exe
 	if client == nil {
 		return fmt.Errorf("cannot restore session runtime configuration without an agentctl client")
 	}
-	effectiveModel, err := m.reapplySessionModelAfterResetWithClientAndStateResult(
+	effectiveModel, selection, err := m.reapplySessionModelAfterResetWithClientAndStateSelectionResult(
 		ctx, execution, client, execution.GetModelState(), sessionID, config.Model,
 	)
 	if err != nil {
@@ -1263,7 +1281,9 @@ func (m *Manager) restoreSessionRuntimeConfigWithClient(ctx context.Context, exe
 	if err := m.applySessionModeAfterResetWithClient(ctx, execution, client, sessionID, config.Mode); err != nil {
 		return fmt.Errorf("restore session runtime mode: %w", err)
 	}
-	catalog := restoreSessionRuntimeConfigCatalog(execution, client, sessionID, effectiveModel)
+	catalog := restoreSessionRuntimeConfigCatalogAfterModelSelection(
+		ctx, execution, client, sessionID, effectiveModel, selection,
+	)
 	options := sanitizeRuntimeConfigOptionsForReset(config.ConfigOptions, catalog.filter)
 	optionIDs := make([]string, 0, len(options))
 	for id := range options {

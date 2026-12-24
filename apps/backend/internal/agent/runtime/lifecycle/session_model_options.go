@@ -220,6 +220,39 @@ func restoreSessionRuntimeConfigCatalog(
 	return restoreSessionRuntimeConfigCatalogFromEvidence(state, latest, verified, sessionID, expectedModel)
 }
 
+func restoreSessionRuntimeConfigCatalogAfterModelSelection(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctl.Client,
+	sessionID, effectiveModel string,
+	selection startupModelSelection,
+) runtimeConfigRestoreCatalog {
+	catalog := restoreSessionRuntimeConfigCatalog(execution, client, sessionID, effectiveModel)
+	if client == nil || !selection.decision.SetModelCalled {
+		return catalog
+	}
+	if selection.configuration.Confirmed && selection.configuration.Effective != "" &&
+		selection.configuration.Effective != effectiveModel {
+		return runtimeConfigRestoreCatalog{}
+	}
+	switched := selection.switchedModel(effectiveModel)
+	if !switched && (!selection.configuration.Confirmed || selection.configuration.ModelState == nil) {
+		return catalog
+	}
+	modelCatalog := waitForStartupModelCatalog(ctx, sessionID, selection, client.GetSessionModelEvidence)
+	if modelCatalog != nil {
+		if catalog.filter == nil {
+			catalog.filter = modelCatalog
+		}
+		catalog.typeEvidence = modelCatalog
+		return catalog
+	}
+	if switched {
+		catalog.typeEvidence = nil
+	}
+	return catalog
+}
+
 func restoreSessionRuntimeConfigCatalogFromEvidence(
 	state *CachedModelState,
 	latest, verified *streams.SessionModelState,
