@@ -4938,6 +4938,14 @@ func (s *Service) ensureSessionRunningWithAttemptAndBinding(
 	releaseLifecycleLock := s.acquireSessionLifecycleLock(sessionID)
 	defer releaseLifecycleLock()
 
+	if resumer, ok := s.agentManager.(interface {
+		EnsureCopilotAsyncInterruptResumed(context.Context, string) error
+	}); ok {
+		if err := resumer.EnsureCopilotAsyncInterruptResumed(ctx, sessionID); err != nil {
+			return nil, err
+		}
+	}
+
 	isOfficeTask, err := s.lookupOfficeTask(ctx, session.TaskID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to determine office task status: %w", err)
@@ -7950,6 +7958,14 @@ func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prom
 	// After a lazy backend restart the session may be WAITING_FOR_INPUT with no agent process yet.
 	_, hadExecutionBeforeEnsure := s.executor.GetExecutionBySession(sessionID)
 	resumedForPrompt := options.resumeAttempt != nil || !hadExecutionBeforeEnsure
+	if resumer, ok := s.agentManager.(interface {
+		EnsureCopilotAsyncInterruptResumed(context.Context, string) error
+	}); ok {
+		if err := resumer.EnsureCopilotAsyncInterruptResumed(ctx, sessionID); err != nil {
+			s.releaseForegroundClaimOnFailure(ctx, taskID, sessionID, foregroundClaim)
+			return nil, err
+		}
+	}
 	var resumeAttempt *resumeAttempt
 	var finishResumeAttempt func()
 	resumePromptCtx := ctx
@@ -8113,7 +8129,7 @@ func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prom
 	}
 
 	switchResult, switchHandled, modelSwitchGuard, switchErr := s.resolveModelSwitchAttempt(
-		resumePromptCtx, taskID, sessionID, model, effectivePrompt, session, foregroundDispatch, runBeforeDispatch,
+		resumePromptCtx, taskID, sessionID, model, effectivePrompt, attachments, session, foregroundDispatch, runBeforeDispatch,
 		runModelSwitchAfterDispatchAdmission, modelSwitchAdmission, acceptModelSwitchAdmission, releaseModelSwitchAdmission,
 		resumeAttempt, modelSwitchGuard, releaseModelSwitchAttemptGuard,
 	)
@@ -8395,7 +8411,7 @@ func runBeforeDispatchOnce(beforeDispatch func() error) func() error {
 // capture the reassigned variable, not a snapshot of it.
 func (s *Service) resolveModelSwitchAttempt(
 	ctx context.Context,
-	taskID, sessionID, model, effectivePrompt string,
+	taskID, sessionID, model, effectivePrompt string, attachments []v1.MessageAttachment,
 	session *models.TaskSession,
 	foregroundDispatch *foregroundDispatch,
 	runBeforeDispatch func() error,
@@ -8408,7 +8424,7 @@ func (s *Service) resolveModelSwitchAttempt(
 	releaseModelSwitchAttemptGuard func(),
 ) (switchResult *PromptResult, handled bool, remainingGuard *lockedCancelInFlightGuard, switchErr error) {
 	result, handledSwitch, attemptErr := s.attemptModelSwitchForPromptWithAdmission(
-		ctx, taskID, sessionID, model, effectivePrompt, session, foregroundDispatch, runBeforeDispatch,
+		ctx, taskID, sessionID, model, effectivePrompt, attachments, session, foregroundDispatch, runBeforeDispatch,
 		runAfterDispatchAdmission, modelSwitchBeforeAdmission, acceptModelSwitchAdmission,
 		releaseModelSwitchAdmission, resumeAttempt, releaseModelSwitchAttemptGuard,
 	)
@@ -9335,13 +9351,13 @@ func (s *Service) attemptModelSwitchForPrompt(
 		resumeAttempt = resumeAttempts[0]
 	}
 	return s.attemptModelSwitchForPromptWithAdmission(
-		ctx, taskID, sessionID, model, effectivePrompt, session, foregroundDispatch,
+		ctx, taskID, sessionID, model, effectivePrompt, nil, session, foregroundDispatch,
 		runBeforeDispatch, runAfterDispatchAdmission, nil, nil, nil, resumeAttempt, nil,
 	)
 }
 
 func (s *Service) attemptModelSwitchForPromptWithAdmission(
-	ctx context.Context, taskID, sessionID, model, effectivePrompt string, session *models.TaskSession,
+	ctx context.Context, taskID, sessionID, model, effectivePrompt string, attachments []v1.MessageAttachment, session *models.TaskSession,
 	foregroundDispatch *foregroundDispatch,
 	runBeforeDispatch func() error,
 	runAfterDispatchAdmission func() error,
@@ -9370,7 +9386,7 @@ func (s *Service) attemptModelSwitchForPromptWithAdmission(
 		}
 	}
 	result, handled, switchErr := s.trySwitchModelForPromptWithAdmission(
-		ctx, taskID, sessionID, model, effectivePrompt, session, foregroundDispatch,
+		ctx, taskID, sessionID, model, effectivePrompt, attachments, session, foregroundDispatch,
 		beforeAdmission, acceptAdmission, releaseAdmission, resumeAttempt, releaseModelSwitchAttemptGuard,
 	)
 	if handled && switchErr != nil {
@@ -9389,13 +9405,13 @@ func (s *Service) trySwitchModelForPrompt(
 	resumeAttempt *resumeAttempt,
 ) (*PromptResult, bool, error) {
 	return s.trySwitchModelForPromptWithAdmission(
-		ctx, taskID, sessionID, model, prompt, session, dispatch, nil, nil, nil, resumeAttempt, nil,
+		ctx, taskID, sessionID, model, prompt, nil, session, dispatch, nil, nil, nil, resumeAttempt, nil,
 	)
 }
 
 func (s *Service) trySwitchModelForPromptWithAdmission(
 	ctx context.Context,
-	taskID, sessionID, model, prompt string,
+	taskID, sessionID, model, prompt string, attachments []v1.MessageAttachment,
 	session *models.TaskSession,
 	dispatch *foregroundDispatch,
 	beforeAdmission func(executionID string) error,
@@ -9413,7 +9429,7 @@ func (s *Service) trySwitchModelForPromptWithAdmission(
 		onDispatched, onFailure, acceptAdmission, releaseAdmission,
 	)
 	result, switched, err := s.trySwitchModelWithAdmissionCallbacks(
-		ctx, taskID, sessionID, model, prompt, session, beforeAdmission, onDispatched, onFailure,
+		ctx, taskID, sessionID, model, prompt, attachments, session, beforeAdmission, onDispatched, onFailure,
 		releaseModelSwitchAttemptGuard,
 	)
 	return s.finishModelSwitchPrompt(
@@ -11017,13 +11033,13 @@ func (s *Service) trySwitchModelWithDispatchCallbacks(
 	onFailure func(),
 ) (*PromptResult, bool, error) {
 	return s.trySwitchModelWithAdmissionCallbacks(
-		ctx, taskID, sessionID, model, effectivePrompt, session, nil, onDispatched, onFailure, nil,
+		ctx, taskID, sessionID, model, effectivePrompt, nil, session, nil, onDispatched, onFailure, nil,
 	)
 }
 
 func (s *Service) trySwitchModelWithAdmissionCallbacks(
 	ctx context.Context,
-	taskID, sessionID, model, effectivePrompt string,
+	taskID, sessionID, model, effectivePrompt string, attachments []v1.MessageAttachment,
 	session *models.TaskSession,
 	beforeAdmission func(executionID string) error,
 	onDispatched func(executionID string),
@@ -11046,7 +11062,7 @@ func (s *Service) trySwitchModelWithAdmissionCallbacks(
 		zap.String("to", model))
 	switchCtx := context.WithoutCancel(ctx)
 	switchResult, err := s.executor.SwitchModelWithAdmissionCallbacks(
-		switchCtx, taskID, sessionID, model, effectivePrompt, beforeAdmission, onDispatched, onFailure,
+		switchCtx, taskID, sessionID, model, effectivePrompt, attachments, beforeAdmission, onDispatched, onFailure,
 		releaseModelSwitchAttemptGuard,
 	)
 	if err != nil {

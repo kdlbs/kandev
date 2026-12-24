@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: system-page
 created: 2026-12-17
 owners:
@@ -37,6 +37,7 @@ Cleanup removes eligible detail. Shrink rebuilds the database file. Reusable pag
 
 - **AC-SYSTEM-PAGE-DATABASE-CLEANUP-002.1:** Analysis shall leave source data untouched, count each eligible item once and distinguish allocated size, reusable pages, logical removal, external storage and unknown disk savings. Only eligible category totals may contribute to the selected estimate. When the user selects finished or archived work, the same scope shall govern tools and historical diffs, including tasks without tool messages. Wider inactive scope requires explicit selection.
 - **AC-SYSTEM-PAGE-DATABASE-CLEANUP-002.2:** The service shall bound work, report partial coverage separately from zero, reject unauthorized access and forbid applying incomplete or unsupported results.
+- **AC-SYSTEM-PAGE-DATABASE-CLEANUP-002.3:** A transient slow read during analysis shall allow automatic recovery within the same selection. The recovered estimate shall match an uninterrupted scan of the same data, including counts, skipped reasons and bytes. Previously checked work shall remain visible. Cancellation or persistent inability to advance shall end recovery within bounded work, leave review unavailable and preserve all source data.
 
 ### REQ-SYSTEM-PAGE-DATABASE-CLEANUP-003: One-time cleanup and disk reclamation
 

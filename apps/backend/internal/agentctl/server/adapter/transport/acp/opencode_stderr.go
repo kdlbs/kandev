@@ -35,6 +35,8 @@ type openCodeStderrDiagnostic struct {
 type providerPromptError struct {
 	ProviderError streams.ProviderError
 	cause         error
+	usage         *streams.PromptUsage
+	rpcSettled    bool
 }
 
 func (e *providerPromptError) Error() string {
@@ -49,6 +51,13 @@ func (e *providerPromptError) Unwrap() error {
 		return nil
 	}
 	return e.cause
+}
+
+func (e *providerPromptError) PromptUsage() *streams.PromptUsage {
+	if e == nil {
+		return nil
+	}
+	return e.usage
 }
 
 func (*providerPromptError) DeterministicPromptFailure() bool { return true }

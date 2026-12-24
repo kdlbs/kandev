@@ -66,6 +66,7 @@ var errTaskCleanupActive = ErrTaskCleanupActive
 var (
 	ErrManagedToolPolicyInvalid     = errors.New("managed tool policy is invalid")
 	ErrManagedToolPolicyUnsupported = errors.New("agent does not support managed tool policy")
+	ErrInitialPromptInputSuperseded = errors.New("initial prompt input is owned by another launch")
 )
 
 // resolveAgentProfile resolves the agent profile and returns the agent type name and profile info.
@@ -757,6 +758,19 @@ func (m *Manager) resolveProfileLaunchTokens(profileInfo *AgentProfileInfo, agen
 		return nil, nil, nil
 	}
 	profileFlags := profileInfo.CLIFlags
+	if profileInfo.AgentName == agents.CopilotACPAgentID || (len(agentIDs) > 0 && agentIDs[0] == agents.CopilotACPAgentID) {
+		if err := cliflags.ValidateFusion(profileFlags, profileInfo.Model, profileInfo.ConfigOptions, profileInfo.CLIPassthrough); err != nil {
+			return nil, nil, err
+		}
+	}
+	return m.profileCommandTokens(profileInfo, agentIDs...)
+}
+
+func (m *Manager) profileCommandTokens(profileInfo *AgentProfileInfo, agentIDs ...string) (cliFlagTokens, commandPrefixTokens []string, err error) {
+	if profileInfo == nil {
+		return nil, nil, nil
+	}
+	profileFlags := profileInfo.CLIFlags
 	if len(agentIDs) > 0 && agentIDs[0] == agents.AntigravityACPAgentID {
 		profileFlags = cliflags.NormalizeExactFlag(profileFlags, cliflags.AntigravitySkipPermissionsFlag)
 	}
@@ -790,7 +804,7 @@ func (m *Manager) profileLaunchWrapper(
 	profileInfo *AgentProfileInfo,
 	agentID string,
 ) launchwrapper.Spec {
-	_, tokens, err := m.resolveProfileLaunchTokens(profileInfo, agentID)
+	_, tokens, err := m.profileCommandTokens(profileInfo, agentID)
 	if err != nil {
 		return launchwrapper.Spec{}
 	}
@@ -861,6 +875,11 @@ func (m *Manager) buildAgentCommandWithRuntimeOptions(
 	// Allow model override from request (for dynamic model switching)
 	if req.ModelOverride != "" {
 		model = req.ModelOverride
+	}
+	if agentConfig.ID() == agents.CopilotACPAgentID && profileInfo != nil && (req.ModelOverride != "" || req.RouteOverride != nil) {
+		if err := cliflags.ValidateFusion(profileInfo.CLIFlags, model, profileInfo.ConfigOptions, profileInfo.CLIPassthrough, appendRouteOverrideFlags(nil, req)...); err != nil {
+			return agentCommands{}, err
+		}
 	}
 	cliFlagTokens = appendRouteOverrideFlags(cliFlagTokens, req)
 	// Only pass SessionID (for --resume flag) if the agent supports recovery.
@@ -1338,11 +1357,16 @@ func (m *Manager) launchPrepareRequest(ctx context.Context, req *LaunchRequest, 
 	if !req.EnvironmentFinalized {
 		captureResourceCircuitIdentity(reqWithWorktree.Metadata, executionID, profileInfo)
 	}
-	if req.TaskDescription != "" {
-		reqWithWorktree.Metadata["task_description"] = req.TaskDescription
-	}
-	if len(req.Attachments) > 0 {
-		reqWithWorktree.Metadata["attachments"] = req.Attachments
+	if req.ModelSwitchInput {
+		delete(reqWithWorktree.Metadata, "task_description")
+		delete(reqWithWorktree.Metadata, "attachments")
+	} else {
+		if req.TaskDescription != "" {
+			reqWithWorktree.Metadata["task_description"] = req.TaskDescription
+		}
+		if len(req.Attachments) > 0 {
+			reqWithWorktree.Metadata["attachments"] = req.Attachments
+		}
 	}
 	if req.SessionID != "" {
 		reqWithWorktree.Metadata["session_id"] = req.SessionID
@@ -2266,6 +2290,9 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 	if req == nil {
 		return nil, errors.New("launch request is required")
 	}
+	if req.ModelSwitchInput && req.ModelSwitchAttemptID == "" {
+		req.ModelSwitchAttemptID = uuid.NewString()
+	}
 	ctx = m.launchSecretContext(ctx, req)
 	if err := m.CheckExecutionPolicy(launchPolicyType(req)); err != nil {
 		return nil, err
@@ -2370,6 +2397,9 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 			}
 		}
 	}
+	if err := validateLaunchInitialPromptInput(execution, req); err != nil {
+		return nil, err
+	}
 	if req.StartAgent {
 		activityLease, err := m.acquireActivity(ctx, activity.KindExecutionPreparing)
 		if err != nil {
@@ -2421,6 +2451,9 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		current, exists := m.executionStore.GetBySessionID(req.SessionID)
 		if !exists || current != execution {
 			return nil, models.ErrExecutionRotated
+		}
+		if err := validateLaunchInitialPromptInput(execution, req); err != nil {
+			return nil, err
 		}
 		activityLease, acquireErr := m.acquireActivity(sharedCtx, activity.KindExecutionPreparing)
 		if acquireErr != nil {
@@ -2541,9 +2574,14 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		execution.InterruptedHarnessGeneration = req.InterruptedHarnessGeneration
 		// The workspace-only execution was created before a prompt was admitted.
 		// Transfer this launch's prompt payload before StartAgentProcess reads it.
-		execution.setMetadataValue("task_description", req.TaskDescription)
+		if err := execution.bindLaunchPromptInput(req); err != nil {
+			return nil, err
+		}
+		if !req.ModelSwitchInput {
+			execution.setMetadataValue("task_description", req.TaskDescription)
+			execution.setMetadataValue("attachments", append([]MessageAttachment(nil), req.Attachments...))
+		}
 		execution.setMetadataValue(initialDeliverySubmissionIDMetadataKey, req.InitialDeliverySubmissionID)
-		execution.setMetadataValue("attachments", append([]MessageAttachment(nil), req.Attachments...))
 		execution.setMetadataValue("session_id", req.SessionID)
 		execution.setMetadataValue("prompt_turn_id", req.TurnID)
 		execution.promptLifecycleMu.Lock()
@@ -3361,6 +3399,9 @@ func (m *Manager) buildExecutionFromInstance(
 	execution.InterruptedSubmissionID = req.InterruptedSubmissionID
 	execution.InterruptedStreamID = req.InterruptedStreamID
 	execution.InterruptedHarnessGeneration = req.InterruptedHarnessGeneration
+	if err := execution.bindLaunchPromptInput(req); err != nil {
+		return nil, err
+	}
 	execution.ResumeAttemptID = ResumeAttemptIDFromContext(ctx)
 	execution.RuntimeName = rt.Name()
 	execution.McpProfile = nil
@@ -4111,7 +4152,78 @@ func (req *LaunchRequest) resumedOfficeWakePrompt() *string {
 	return &prompt
 }
 
+func validateLaunchInitialPromptInput(execution *AgentExecution, req *LaunchRequest) error {
+	if execution == nil || req == nil || !req.ModelSwitchInput {
+		return nil
+	}
+	input := execution.initialPromptInput.Load()
+	if input == nil {
+		if execution.AgentCommand == "" {
+			return nil
+		}
+		return ErrInitialPromptInputSuperseded
+	}
+	if input.attemptID != req.ModelSwitchAttemptID {
+		return ErrInitialPromptInputSuperseded
+	}
+	return nil
+}
+
+func (e *AgentExecution) bindLaunchPromptInput(req *LaunchRequest) error {
+	if req == nil {
+		return nil
+	}
+	if req.ModelSwitchInput {
+		e.deleteMetadataValues("task_description", "attachments")
+		return e.bindInitialPromptInput(req.ModelSwitchAttemptID, req.TaskDescription, req.Attachments)
+	}
+	if req.StartAgent && req.resumesSession() && req.CausingRunID == "" {
+		if req.InitialDeliverySubmissionID != "" || req.ForceContextContinuation && req.TaskDescription != "" {
+			return e.bindInitialPromptInput(uuid.NewString(), req.TaskDescription, req.Attachments)
+		}
+		if len(req.Attachments) > 0 {
+			return e.bindInitialPromptInput(uuid.NewString(), "", req.Attachments)
+		}
+	}
+	e.initialPromptInputMu.Lock()
+	e.initialPromptInput.Store(nil)
+	e.initialPromptInputMu.Unlock()
+	return nil
+}
+
+func (e *AgentExecution) bindInitialPromptInput(attemptID, taskDescription string, attachments []MessageAttachment) error {
+	if attemptID == "" {
+		return errors.New("initial prompt input requires an attempt identity")
+	}
+	input := &initialPromptInput{
+		attemptID:       attemptID,
+		taskDescription: taskDescription,
+		attachments:     append([]MessageAttachment(nil), attachments...),
+	}
+	e.initialPromptInputMu.Lock()
+	defer e.initialPromptInputMu.Unlock()
+	if current := e.initialPromptInput.Load(); current != nil && current.attemptID != attemptID {
+		return ErrInitialPromptInputSuperseded
+	}
+	e.deleteMetadataValues("task_description", "attachments")
+	e.initialPromptInput.Store(input)
+	return nil
+}
+
+func (e *AgentExecution) acpStartupInput() (string, []MessageAttachment, *initialPromptInput) {
+	if input := e.initialPromptInput.Load(); input != nil {
+		return input.taskDescription, append([]MessageAttachment(nil), input.attachments...), input
+	}
+	if e.isResumedSession && e.officeWakePrompt.Load() == nil {
+		return e.acpStartupPrompt(), nil, nil
+	}
+	return e.acpStartupPrompt(), getAttachmentsFromMetadata(e), nil
+}
+
 func (e *AgentExecution) acpStartupPrompt() string {
+	if input := e.initialPromptInput.Load(); input != nil {
+		return input.taskDescription
+	}
 	if prompt := e.officeWakePrompt.Load(); prompt != nil {
 		return *prompt
 	}
@@ -4419,7 +4531,13 @@ func runtimeEnvFromMetadata(metadata map[string]interface{}) map[string]string {
 
 // initializeAgentSession handles post-startup initialization: boot message, ACP session,
 // MCP servers. It finalizes the boot message on success or failure.
-func (m *Manager) initializeAgentSession(ctx context.Context, execution *AgentExecution, bootCommand, agentDisplayName, taskDescription string, operations ...*preparedMCPOperation) error {
+func (m *Manager) initializeAgentSession(
+	ctx context.Context,
+	execution *AgentExecution,
+	bootCommand, agentDisplayName, taskDescription string,
+	attachments []MessageAttachment,
+	operations ...*preparedMCPOperation,
+) error {
 	bootMsg, bootStopCh := m.createBootMessage(ctx, execution, bootCommand, agentDisplayName)
 
 	// Give the agent process a moment to initialize
@@ -4447,7 +4565,6 @@ func (m *Manager) initializeAgentSession(ctx context.Context, execution *AgentEx
 	ctx = operation.context(ctx)
 	mcpServers := operation.servers
 
-	attachments := getAttachmentsFromMetadata(execution)
 	if err := m.initializeACPSession(ctx, execution, agentConfig, taskDescription, attachments, mcpServers); err != nil {
 		attempted, retryErr := m.retryManagedRuntimeStartupWithProgress(
 			ctx,

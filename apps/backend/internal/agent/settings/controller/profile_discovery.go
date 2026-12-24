@@ -88,6 +88,9 @@ func (c *Controller) FetchProfileDynamicModels(
 	}
 	resp.CurrentModelID = caps.CurrentModelID
 	resp.CurrentModeID = caps.CurrentModeID
+	if agentName == agents.CopilotACPAgentID && caps.Status == hostutility.StatusOK {
+		resp.CopilotFusionTiers = result.CopilotFusionTiers
+	}
 	for _, model := range caps.Models {
 		resp.Models = append(resp.Models, dto.ModelEntryDTO{
 			ID: model.ID, Name: model.Name, Description: model.Description,
@@ -316,6 +319,11 @@ func (c *Controller) resolveProfileProbeLaunchSettings(
 		return profileProbeLaunchSettings{}, ErrInvalidProfileDiscovery
 	}
 	profileFlags := normalizeAntigravityCLIFlags(registered.ID(), cliFlagsFromDTO(cliFlags))
+	if registered.ID() == agents.CopilotACPAgentID {
+		if err := cliflags.ValidateFusion(profileFlags, "auto", nil, cliPassthrough); err != nil {
+			return profileProbeLaunchSettings{}, ErrInvalidProfileDiscovery
+		}
+	}
 	cliTokens, err := cliflags.Resolve(profileFlags)
 	if err != nil {
 		return profileProbeLaunchSettings{}, ErrInvalidProfileDiscovery

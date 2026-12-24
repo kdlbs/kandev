@@ -43,8 +43,21 @@ type Runner interface {
 // environment so the command sees the same home and PATH as the eventual
 // agent child.
 type ExecRunner struct {
-	StdoutLimit int
-	StderrLimit int
+	StdoutLimit   int
+	StderrLimit   int
+	toolchainOnly bool
+}
+
+func toolchainEnvironment(base []string) []string {
+	var env []string
+	for _, entry := range base {
+		key, _, _ := strings.Cut(entry, "=")
+		switch strings.ToUpper(key) {
+		case "PATH", "PATHEXT", "HOME", "USERPROFILE", "SYSTEMROOT", "APPDATA", "LOCALAPPDATA", "TMPDIR", "TEMP", "TMP":
+			env = append(env, entry)
+		}
+	}
+	return env
 }
 
 // Run implements Runner.
@@ -56,14 +69,25 @@ func (r ExecRunner) Run(ctx context.Context, argv []string, env map[string]strin
 	if err != nil {
 		return CommandResult{ExitCode: -1}, err
 	}
-	cmd := exec.CommandContext(ctx, resolved, argv[1:]...)
+	args := argv[1:]
+	childEnv := os.Environ()
+	if r.toolchainOnly {
+		childEnv = toolchainEnvironment(childEnv)
+		env = nil
+		resolved, args, err = syntaxHelpExecutable(resolved, args)
+		if err != nil {
+			return CommandResult{ExitCode: -1}, err
+		}
+	}
+	cmd := exec.CommandContext(ctx, resolved, args...)
 	cmd.Dir = workDir
-	cmd.Env = mergeProcessEnvironment(os.Environ(), env)
+	cmd.Env = mergeProcessEnvironment(childEnv, env)
 	cmd.WaitDelay = runnerWaitDelay
 	stdoutLimit := r.StdoutLimit
 	if stdoutLimit <= 0 || stdoutLimit > inventoryStdoutLimit {
 		stdoutLimit = inventoryStdoutLimit
 	}
+
 	stderrLimit := r.StderrLimit
 	if stderrLimit <= 0 || stderrLimit > inventoryStderrLimit {
 		stderrLimit = inventoryStderrLimit
@@ -73,6 +97,36 @@ func (r ExecRunner) Run(ctx context.Context, argv []string, env map[string]strin
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
 	return runCommand(ctx, cmd, stdout, stderr)
+}
+
+func syntaxHelpExecutable(path string, args []string) (string, []string, error) {
+	if runtime.GOOS != windowsOS {
+		return path, args, nil
+	}
+	return windowsSyntaxHelpExecutable(path, args)
+}
+
+func windowsSyntaxHelpExecutable(path string, args []string) (string, []string, error) {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".exe", ".com":
+		return path, args, nil
+	case "", ".cmd", ".bat":
+		dir := filepath.Dir(path)
+		if name := strings.TrimSuffix(filepath.Base(path), filepath.Ext(path)); !strings.EqualFold(name, "npx") {
+			return "", nil, ErrExecutableUnavailable
+		}
+		node := filepath.Join(dir, "node.exe")
+		npx := filepath.Join(dir, "node_modules", "npm", "bin", "npx-cli.js")
+		for _, file := range []string{node, npx} {
+			info, err := os.Stat(file)
+			if err != nil || !info.Mode().IsRegular() {
+				return "", nil, ErrExecutableUnavailable
+			}
+		}
+		return node, append([]string{npx}, args...), nil
+	default:
+		return "", nil, ErrExecutableUnavailable
+	}
 }
 
 func runCommand(ctx context.Context, cmd *exec.Cmd, stdout, stderr *limitedBuffer) (CommandResult, error) {

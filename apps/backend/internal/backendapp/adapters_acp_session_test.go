@@ -54,6 +54,16 @@ type identityAwarePromptStreamRecoverer interface {
 	) lifecycle.DeliveryReconciliationResult
 }
 
+func TestLifecycleAdapter_CopilotAsyncResume(t *testing.T) {
+	mgr := lifecycle.NewManager(nil, nil, nil, nil, nil, nil, lifecycle.ExecutorFallbackDeny, t.TempDir(), newTestLogger())
+	var client orchestratorexecutor.AgentManagerClient = newLifecycleAdapter(mgr, nil, newTestLogger())
+	resumer, ok := client.(interface {
+		EnsureCopilotAsyncInterruptResumed(context.Context, string) error
+	})
+	require.True(t, ok, "prompt admission must reach the retained execution before cold resume")
+	require.NoError(t, resumer.EnsureCopilotAsyncInterruptResumed(t.Context(), "missing-session"))
+}
+
 func TestLifecycleAdapter_SatisfiesIdentityAwareDeliveryRecoverySeam(t *testing.T) {
 	mgr := lifecycle.NewManager(nil, nil, nil, nil, nil, nil, lifecycle.ExecutorFallbackDeny, t.TempDir(), newTestLogger())
 	var client orchestratorexecutor.AgentManagerClient = newLifecycleAdapter(mgr, nil, newTestLogger())

@@ -105,6 +105,11 @@ func newGitHubHTTPClient(timeout time.Duration) *http.Client {
 
 type githubNetworkTransport struct{ direct, proxied *http.Transport }
 
+func (t *githubNetworkTransport) CloseIdleConnections() {
+	t.direct.CloseIdleConnections()
+	t.proxied.CloseIdleConnections()
+}
+
 func (t *githubNetworkTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if t.proxied.Proxy != nil {
 		proxy, err := t.proxied.Proxy(req)

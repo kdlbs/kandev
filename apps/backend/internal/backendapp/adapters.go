@@ -308,6 +308,7 @@ type lifecycleAdapter struct {
 // engaged (WO-38 review), and handleAgentStalled's ActivityEpoch check
 // always bailed out whenever a payload carried a nonzero epoch.
 var _ interface {
+	EnsureCopilotAsyncInterruptResumed(context.Context, string) error
 	OwnsPromptGeneration(sessionID, executionID string, generation uint64) bool
 	GetPromptGenerationForSession(ctx context.Context, sessionID string) (uint64, error)
 	AcknowledgeRetainedPromptFailure(executionID string, generation uint64) bool
@@ -498,6 +499,8 @@ func buildLifecycleLaunchRequest(
 		WorkspaceLayout:               req.WorkspaceLayout,
 		TaskDescription:               req.TaskDescription,
 		Attachments:                   convertToLifecycleAttachments(req.Attachments),
+		ModelSwitchInput:              req.ModelSwitchInput,
+		ModelSwitchAttemptID:          req.ModelSwitchAttemptID,
 		Env:                           req.Env,
 		StateLayout:                   req.StateLayout,
 		StateLayoutKnown:              req.StateLayoutKnown,
@@ -684,6 +687,14 @@ func convertToLifecycleAttachments(attachments []v1.MessageAttachment) []lifecyc
 // SetExecutionDescription updates the task description in an existing execution's metadata.
 func (a *lifecycleAdapter) SetExecutionDescription(ctx context.Context, agentExecutionID string, description string) error {
 	return a.mgr.SetExecutionDescription(ctx, agentExecutionID, description)
+}
+
+func (a *lifecycleAdapter) BindInitialPromptInput(
+	ctx context.Context,
+	agentExecutionID, prompt string,
+	attachments []v1.MessageAttachment,
+) error {
+	return a.mgr.BindInitialPromptInput(ctx, agentExecutionID, prompt, convertToLifecycleAttachments(attachments))
 }
 
 func (a *lifecycleAdapter) BindOfficeWake(ctx context.Context, executionID, runID, turnID, prompt string) error {
@@ -945,6 +956,16 @@ func (a *lifecycleAdapter) RegisterInitialPromptAdmissionCallbacks(
 	)
 }
 
+func (a *lifecycleAdapter) RegisterInitialPromptAdmissionCallbacksForAttempt(
+	executionID, attemptID string,
+	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
+	onDispatched, onFailure func(),
+) error {
+	return a.mgr.RegisterInitialPromptAdmissionCallbacksForAttempt(
+		executionID, attemptID, beforeAdmission, onDispatched, onFailure,
+	)
+}
+
 func (a *lifecycleAdapter) PromptAgentWithAdmissionCallback(
 	ctx context.Context,
 	agentInstanceID string,
@@ -1010,6 +1031,7 @@ var _ interface {
 
 var _ interface {
 	RegisterInitialPromptAdmissionCallbacks(string, func(context.Context, string, []v1.MessageAttachment) error, func(), func()) error
+	RegisterInitialPromptAdmissionCallbacksForAttempt(string, string, func(context.Context, string, []v1.MessageAttachment) error, func(), func()) error
 	RegisterInitialPromptDispatchCallbacks(string, func(), func()) error
 } = (*lifecycleAdapter)(nil)
 
@@ -1032,6 +1054,10 @@ func (a *lifecycleAdapter) SteerAgentWithDispatchCallback(ctx context.Context, a
 // CancelAgent interrupts the current agent turn without terminating the process.
 func (a *lifecycleAdapter) CancelAgent(ctx context.Context, sessionID string) error {
 	return a.mgr.CancelAgentBySessionID(ctx, sessionID)
+}
+
+func (a *lifecycleAdapter) EnsureCopilotAsyncInterruptResumed(ctx context.Context, sessionID string) error {
+	return a.mgr.EnsureCopilotAsyncInterruptResumed(ctx, sessionID)
 }
 
 // RestartAgentProcess stops the agent subprocess and starts a fresh one with a new ACP session.

@@ -14,18 +14,27 @@ function boxesOverlap(first: Box, second: Box) {
   );
 }
 
-async function expectCommitMetadataClear(row: Locator, metadata: Locator, actions: Locator) {
+async function expectCommitMetadataClear(row: Locator, metadata: Locator | null, actions: Locator) {
   const toggle = row.getByTestId("commit-toggle");
   const [shaBox, subjectBox, metadataBox, actionsBox] = await Promise.all([
     toggle.locator("code").boundingBox(),
     toggle.locator("span.truncate").boundingBox(),
-    metadata.boundingBox(),
+    metadata?.boundingBox(),
     actions.boundingBox(),
   ]);
-  if (!shaBox || !subjectBox || !metadataBox || !actionsBox) {
+  if (!shaBox || !subjectBox || !actionsBox) {
     throw new Error("Expected commit identity and metadata bounds");
   }
-  expect(subjectBox.width).toBeGreaterThan(64);
+  expect(subjectBox.width).toBeGreaterThan(32);
+  expect(subjectBox.x + subjectBox.width).toBeLessThanOrEqual(actionsBox.x);
+  expect(
+    Math.abs(subjectBox.y + subjectBox.height / 2 - actionsBox.y - actionsBox.height / 2),
+  ).toBeLessThan(1);
+  if (!metadata) return;
+  if (!metadataBox) throw new Error("Expected visible commit metadata");
+  expect(
+    Math.abs(subjectBox.y + subjectBox.height / 2 - metadataBox.y - metadataBox.height / 2),
+  ).toBeLessThan(1);
   expect(boxesOverlap(shaBox, metadataBox)).toBe(false);
   expect(boxesOverlap(subjectBox, metadataBox)).toBe(false);
   expect(boxesOverlap(metadataBox, actionsBox)).toBe(false);
@@ -53,12 +62,16 @@ export async function resizeChangesDockToWidth(page: Page, panel: Locator, targe
 }
 
 async function readNarrowGeometry(row: Locator, nextRow: Locator, scrollOwner: Locator) {
-  const [rowHeight, nextRowTop, scrollTop] = await Promise.all([
-    row.evaluate((element) => element.getBoundingClientRect().height),
+  const [bounds, nextTop, scrollTop] = await Promise.all([
+    row.evaluate((element) => {
+      const { height, top } = element.getBoundingClientRect();
+      return { height, top };
+    }),
     nextRow.evaluate((element) => element.getBoundingClientRect().top),
     scrollOwner.evaluate((element) => element.scrollTop),
   ]);
-  return { rowHeight, nextRowTop, scrollTop };
+  // Other sections above the commit list can finish loading during a capture.
+  return { rowHeight: bounds.height, nextRowTop: nextTop - bounds.top, scrollTop };
 }
 
 export async function checkNarrowDockCommitGeometry(
@@ -109,7 +122,8 @@ export async function checkNarrowDockCommitGeometry(
   }
   await expect(actions).toHaveCSS("opacity", "1");
   await expect(actions).toHaveCSS("pointer-events", "auto");
-  await expectCommitMetadataClear(row, stats, actionArea);
+  await expect(stats).toBeHidden();
+  await expectCommitMetadataClear(row, null, actionArea);
   for (const control of controls) {
     await expect(control).toBeVisible();
     await expectControlOwnsHitPoint(control);
@@ -129,8 +143,8 @@ export async function checkNarrowDockCommitGeometry(
   await expect(actions).toHaveCSS("opacity", "1");
   await expect(actions).toHaveCSS("pointer-events", "auto");
   await expect(stats).toBeHidden();
-  await expect(time).toBeVisible();
-  await expectCommitMetadataClear(row, time, actionArea);
+  await expect(time).toBeHidden();
+  await expectCommitMetadataClear(row, null, actionArea);
   for (const control of controls) {
     await expect(control).toBeVisible();
     await expectControlOwnsHitPoint(control);
@@ -140,7 +154,7 @@ export async function checkNarrowDockCommitGeometry(
   expect(Math.abs(hovered.nextRowTop - rest.nextRowTop)).toBeLessThanOrEqual(1);
   expect(Math.abs(hovered.scrollTop - rest.scrollTop)).toBeLessThanOrEqual(0.5);
   await prCapture.screenshot("narrow-commit-hover", {
-    caption: "Narrow Changes dock keeps relative time and actions clear of commit identity.",
+    caption: "Narrow Changes dock replaces metadata with actions on hover.",
   });
 
   await page.mouse.move(0, 0);

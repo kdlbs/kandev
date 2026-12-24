@@ -40,7 +40,11 @@ test("marks a draft merge request ready from the mobile Review panel", async ({
   }
 
   await ready.tap();
-  await expect(testPage.getByText("Merge request marked as ready", { exact: true })).toBeVisible();
+  await expect(
+    testPage
+      .getByTestId("toast-message")
+      .getByText("Merge request marked as ready", { exact: true }),
+  ).toBeVisible();
   await expect(panel.getByTestId("mr-merge-draft-hint")).toHaveCount(0);
   await expect(panel.getByTestId("mr-mark-ready-button")).toHaveCount(0);
   await expect(panel.getByRole("button", { name: "Merge", exact: true })).toBeEnabled();

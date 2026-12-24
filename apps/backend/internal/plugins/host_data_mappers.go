@@ -23,9 +23,10 @@ import (
 // fallback.
 func (h *pluginHost) sessionToDTO(ctx context.Context, s *taskmodels.TaskSession) pluginsdk.Session {
 	return pluginsdk.Session{
-		ID:             s.ID,
-		TaskID:         s.TaskID,
-		AgentProfileID: s.AgentProfileID,
+		ID:              s.ID,
+		TaskID:          s.TaskID,
+		AgentProfileID:  s.AgentProfileID,
+		AgentRegistryID: sessionSnapshotString(s.AgentProfileSnapshot, "agent_name"),
 		AgentDisplayName: cmp.Or(
 			sessionSnapshotString(s.AgentProfileSnapshot, "agent_display_name"),
 			sessionSnapshotString(s.AgentProfileSnapshot, "agent_name"),

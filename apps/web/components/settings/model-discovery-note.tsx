@@ -2,6 +2,7 @@
 
 import { useTranslation } from "react-i18next";
 import { presentModelDiscovery } from "@/lib/agent-host-cli";
+import { cn } from "@/lib/utils";
 import type { ModelDiscovery } from "@/lib/types/http";
 
 /**
@@ -9,7 +10,13 @@ import type { ModelDiscovery } from "@/lib/types/http";
  * discovery failure. Renders nothing for an agent type without a host CLI
  * and while the first discovery attempt is still pending.
  */
-export function ModelDiscoveryNote({ discovery }: { discovery?: ModelDiscovery }) {
+export function ModelDiscoveryNote({
+  discovery,
+  className,
+}: {
+  discovery?: ModelDiscovery;
+  className?: string;
+}) {
   const { t } = useTranslation();
   const presentation = presentModelDiscovery(discovery);
   if (!presentation) return null;
@@ -42,7 +49,10 @@ export function ModelDiscoveryNote({ discovery }: { discovery?: ModelDiscovery }
   }
 
   return (
-    <p className="text-xs text-muted-foreground" data-testid="model-discovery-note">
+    <p
+      className={cn("text-xs text-muted-foreground", className)}
+      data-testid="model-discovery-note"
+    >
       {text}
     </p>
   );

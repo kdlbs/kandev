@@ -243,6 +243,9 @@ func (m *Manager) probeProfileCapabilitiesFlight(
 		caps.Error = profileProbeError(resp)
 	}
 	result := ProfileCapabilityResult{Capabilities: caps, ContextRevision: revision}
+	if inst.agentType == agents.CopilotACPAgentID && resp.Success && !cfg.OperatorDefined {
+		result.CopilotFusionTiers = m.profileFusionTiers(ctx, req.Context, inst.workDir, command.Args(), caps.Models)
+	}
 	if !m.setProfileCapabilityIfCurrent(inst.agentType, req.Context.Scope, baseRevision, runtimeGeneration, contextGeneration, key, result) {
 		return ProfileCapabilityResult{}, errProfileContextChanged
 	}

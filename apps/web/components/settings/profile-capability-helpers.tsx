@@ -74,7 +74,7 @@ export function CommandsButton({ commands }: { commands: CommandEntry[] }) {
           type="button"
           variant="outline"
           size="sm"
-          className="cursor-pointer"
+          className="h-7 max-w-full cursor-pointer whitespace-normal max-md:min-h-[44px] [@media(pointer:coarse)]:min-h-[44px]"
           data-testid="profile-commands-button"
         >
           <IconTerminal2 className="mr-2 h-4 w-4" />

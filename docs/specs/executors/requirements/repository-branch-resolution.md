@@ -64,11 +64,21 @@ Script-based preparation retains its existing [setup and launch budgets](../../p
 - **AC-EXECUTORS-REPOSITORY-BRANCH-003.4:** Recovery failures shall return a stable reason and an actionable response. Detached, unavailable, unready, changed and unverified checkouts shall remain distinguishable to callers.
 - **AC-EXECUTORS-REPOSITORY-BRANCH-003.5:** Title-rename persistence shall not overwrite a branch or repository snapshot changed after it was read. A successful runtime rename shall still attempt to persist the environment snapshot when the runtime also reports a post-operation error.
 
+### REQ-EXECUTORS-REPOSITORY-BRANCH-004: Plain Git push in Sprites
+
+**Intent:** An agent can publish the current task branch with plain `git push` in a trusted Sprite checkout when the selected account has write access.
+
+#### Acceptance criteria
+
+- **AC-EXECUTORS-REPOSITORY-BRANCH-004.1:** For a new generated task branch with default Git settings, the first plain push shall publish the same branch name to origin and establish a usable upstream. Subsequent pushes and fetches shall use that branch. Preparation alone shall never publish.
+- **AC-EXECUTORS-REPOSITORY-BRANCH-004.2:** On a new agent launch in a retained Sprite, including a checkout created by a saved single-branch clone script, the same push shall work without recloning. Repeated preparation shall preserve commits, staged and unstaged files, the current branch, base tracking and explicit user choices. Detached, switched, review and contribution checkouts shall retain existing routing.
+- **AC-EXECUTORS-REPOSITORY-BRANCH-004.3:** For a trusted github.com HTTPS origin with an authorized [host login](sprites-github-cli.md), Git in a fresh or resumed agent shall authenticate noninteractively with the current credential. Disabling access shall leave no reusable host credential in the checkout. Push rejection shall remain visible without force, fallback credentials or redirection.
+
 ## Exclusions
 
 - Discovery or selection of remotes other than the existing clone source, `origin`.
 - Changes to branch pickers, task recovery controls, or stored branch selections.
-- Automatic retries, deployments, and changes to existing remote workspaces.
+- Automatic retries, deployments, and changes to existing remote workspaces beyond the Sprite Git configuration above.
 
 ## System design
 

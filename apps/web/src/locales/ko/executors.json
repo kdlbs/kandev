@@ -652,5 +652,11 @@
   "llmProxyEditorConflictDescription": "이 편집기를 여는 동안 {{agent}}의 저장된 프록시 바인딩이 변경되었습니다. 이 초안을 적용하면 교체됩니다.",
   "llmProxyError_reference_unknown": "시크릿 및 핸들 메타데이터를 기다리는 중입니다. 프로필을 만들기 전에 다시 시도하세요.",
   "llmProxyLoadingSecrets": "저장된 시크릿을 불러오는 중...",
-  "llmProxySecretsUnavailable": "저장된 시크릿을 불러오지 못했습니다. 편집기를 다시 열어 재시도하세요."
+  "llmProxySecretsUnavailable": "저장된 시크릿을 불러오지 못했습니다. 편집기를 다시 열어 재시도하세요.",
+  "spriteLogin": "호스트 GitHub CLI 계정",
+  "spriteLoginConflict": "호스트 계정을 선택하기 전에 GitHub 토큰 시크릿을 제거하세요.",
+  "spriteLoginMissing": "계정을 사용할 수 없습니다. Kandev 호스트에서 gh로 로그인하세요.",
+  "spriteLoginRetired": "기존 로그인 방식이 종료되었습니다. 액세스를 사용하려면 계정을 선택하세요.",
+  "spriteLoginRetry": "다시 시도",
+  "spriteLoginWarning": "이 Sprite의 코드는 계정 토큰의 모든 권한을 사용할 수 있습니다. 신뢰하는 코드만 실행하세요."
 }

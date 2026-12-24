@@ -44,6 +44,8 @@ docs/plans/<initiative>/task-<NN>-<short-slug>.md
 ```
 
 `plan.md` is the work-package manifest. Each `task-*.md` file is one work order.
+Follow [plan artifact limits](../../../docs/specs/guide/plans-and-work-orders.md#plan-artifacts):
+plan text summaries and links, not committed screenshots or dumps.
 
 ## Solution simplicity (KISS)
 

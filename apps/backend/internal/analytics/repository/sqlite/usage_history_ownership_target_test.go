@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,61 @@ import (
 	"github.com/kdlbs/kandev/pluginsdk"
 	"github.com/stretchr/testify/require"
 )
+
+func TestUsageOwnershipAgentMetadataPreservesBinding(t *testing.T) {
+	runUsageOwnershipAgentMetadataPreservesBinding(t, false)
+}
+
+func TestUsageOwnershipPostgresAgentMetadataPreservesBinding(t *testing.T) {
+	runUsageOwnershipAgentMetadataPreservesBinding(t, true)
+}
+
+func runUsageOwnershipAgentMetadataPreservesBinding(t *testing.T, postgres bool) {
+	repo, tasks := currentTargetDatabaseFixture(t, postgres)
+	const transcriptID = "11111111-1111-4111-8111-111111111111"
+	const collector = "ownership-reader"
+	require.NoError(t, tasks.UpdateSessionMetadata(t.Context(), "session-1", map[string]any{"acp": map[string]any{"session_id": transcriptID}}))
+	ctx := usagehistory.WithWorkspaceAccess(t.Context(), []string{"ws-1"})
+	page := ownershipTargetSnapshotForTest(t, repo, ctx, collector)
+	require.Len(t, page.Targets, 1)
+	target := page.Targets[0]
+	source, err := collectorSource(collector)
+	require.NoError(t, err)
+	seedUsageOwnershipPriorSource(t, repo, ctx, usageScopeID("ws-1", "org-a"), source, page, target, 0, "prior", "prior-reader", 1)
+
+	query := pluginsdk.UsageCollectionTargetQueryV1{WorkspaceID: "ws-1", CurrentTarget: &pluginsdk.UsageCollectionCurrentTargetQueryV1{TaskID: "task-1", SessionID: "session-1"}}
+	byBinding := query
+	selector := *query.CurrentTarget
+	selector.SubjectBinding = target.SubjectBinding
+	byBinding.CurrentTarget = &selector
+	for _, tc := range []struct{ snapshot, wantAgent string }{
+		{`{"agent_name":"copilot-acp"}`, "copilot-acp"},
+		{`{"agent_name":42}`, ""},
+	} {
+		_, err := repo.db.ExecContext(ctx, repo.db.Rebind(`UPDATE task_sessions SET agent_profile_snapshot = ? WHERE id = ?`), tc.snapshot, "session-1")
+		require.NoError(t, err)
+		current, err := repo.ListUsageCollectionTargets(ctx, collector, query)
+		require.NoError(t, err)
+		retained, err := repo.ListUsageCollectionTargets(ctx, collector, byBinding)
+		require.NoError(t, err)
+		fresh := ownershipTargetSnapshotForTest(t, repo, ctx, collector)
+		for _, result := range []pluginsdk.UsageCollectionTargetPageV1{current, retained, fresh} {
+			require.Len(t, result.Targets, 1)
+			got := result.Targets[0]
+			require.Equal(t, tc.wantAgent, got.AgentRegistryID)
+			require.Equal(t, target.SubjectBinding, got.SubjectBinding)
+			require.Equal(t, target.OwnershipSourceHandle, got.OwnershipSourceHandle)
+			require.NotNil(t, got.PriorOwnershipSource)
+		}
+	}
+	// The binding hash is based on this JSON and predates agent metadata.
+	createdAt := time.Now()
+	encoded, err := json.Marshal(retainedTarget{AgentProfileSnapshot: []byte(`{"agent_name":"copilot-acp"}`), SourceTaskCreatedAt: &createdAt})
+	require.NoError(t, err)
+	require.NotContains(t, string(encoded), `"AgentRegistryID"`)
+	require.NotContains(t, string(encoded), `"AgentProfileSnapshot"`)
+	require.NotContains(t, string(encoded), `"SourceTaskCreatedAt"`)
+}
 
 // @covers AC-COSTS-USAGE-HISTORY-004.7 AC-COSTS-USAGE-HISTORY-004.9
 func TestUsageOwnershipTargetReturnsOnlyOpaquePriorMetadataWhenSourceIDIsRedacted(t *testing.T) {
