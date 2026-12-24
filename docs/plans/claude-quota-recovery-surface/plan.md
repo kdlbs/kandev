@@ -71,6 +71,7 @@ the task turn-error preview uses the sanitized provider explanation.
   Codex pairing, generic fallback, and mid-turn failover tests pass.
 - Action-message tests (63), frontend lint, and web typecheck pass.
 - Spec lint, documentation validation, plan validation, and diff checks pass.
+- Release highlight `.changelog/pr-6175.json` records the user-visible fix.
 
 ## Risks
 

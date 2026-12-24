@@ -61,6 +61,7 @@ surface while preserving stable generic transcript content and routing.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6175.json",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/state_provider_error_test.go",
     "apps/backend/internal/orchestrator/event_handlers_agent.go",
     "apps/backend/internal/orchestrator/event_handlers_turn_failure.go",
@@ -128,6 +129,7 @@ git diff --check
 - `apps/backend/internal/orchestrator/event_handlers_turn_failure_test.go`
 - `apps/backend/internal/orchestrator/recovery_actions_test.go`
 - `apps/web/components/task/chat/messages/action-message.test.tsx`
+- `.changelog/pr-6175.json`
 - This plan, work order, and governing requirement/design documents.
 
 ## Dependencies
@@ -158,7 +160,7 @@ that metadata cannot be backfilled and retain their generic error text.
     "sha256": {
       "docs/plans/claude-quota-recovery-surface/evidence/backend-wire-tests.txt": "000eead402cfd61b81875870c78b8c55e41365d447a909398a89cbc53bbf7e27"
     },
-    "digest": "fd2102949eeddf4ce774de9dc12172bb361425d21ef26605cc5edd0f4204b403",
+    "digest": "8fbfe87b7de49b3c62209d62dac7e34a6bed2bd822e2676f24b7ada10fce7603",
     "verdict": "pass",
     "revision": "cabaad17f dirty worktree inputs"
   },
@@ -172,7 +174,7 @@ that metadata cannot be backfilled and retain their generic error text.
     "sha256": {
       "docs/plans/claude-quota-recovery-surface/evidence/backend-orchestrator-tests.txt": "0218a521b649c4be43c487581ac8de37e9e3ffccc145ba60f9d2437400923ba0"
     },
-    "digest": "fd2102949eeddf4ce774de9dc12172bb361425d21ef26605cc5edd0f4204b403",
+    "digest": "8fbfe87b7de49b3c62209d62dac7e34a6bed2bd822e2676f24b7ada10fce7603",
     "verdict": "pass",
     "revision": "cabaad17f dirty worktree inputs"
   },
@@ -186,7 +188,7 @@ that metadata cannot be backfilled and retain their generic error text.
     "sha256": {
       "docs/plans/claude-quota-recovery-surface/evidence/frontend-quota-tests.txt": "6425e7b5f1c7fe8dafe151ec630071fd7ef1db925cba98ed64d5a0bc52de518e"
     },
-    "digest": "fd2102949eeddf4ce774de9dc12172bb361425d21ef26605cc5edd0f4204b403",
+    "digest": "8fbfe87b7de49b3c62209d62dac7e34a6bed2bd822e2676f24b7ada10fce7603",
     "verdict": "pass",
     "revision": "cabaad17f dirty worktree inputs"
   }
