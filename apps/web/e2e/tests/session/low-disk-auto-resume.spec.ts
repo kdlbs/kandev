@@ -31,7 +31,7 @@ test.describe("low disk automatic continuation", () => {
       const profile = await apiClient.createAgentProfile(mockAgent.id, "Low disk resume fixture", {
         model: "mock-fast",
         cli_passthrough: false,
-        env_vars: [{ key: "KANDEV_E2E_DISK_CAPACITY_FILE", value: capacityPath }],
+        env_vars: [{ key: "E2E_MOCK_AGENT_DISK_CAPACITY_FILE", value: capacityPath }],
       });
 
       const task = await apiClient.createTaskWithAgent(

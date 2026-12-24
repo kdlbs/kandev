@@ -12,7 +12,7 @@ import (
 	systemmetrics "github.com/kandev/kandev/internal/system/metrics"
 )
 
-const e2eDiskCapacityFileEnv = "KANDEV_E2E_DISK_CAPACITY_FILE"
+const e2eDiskCapacityFileEnv = "E2E_MOCK_AGENT_DISK_CAPACITY_FILE"
 
 type e2eDiskCapacityFixture struct {
 	TotalBytes     uint64 `json:"total_bytes"`
