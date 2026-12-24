@@ -161,4 +161,17 @@ an event key. The editor renders it for `on_children_completed`,
 Steps without the new keys compile to empty action lists, so the handler stops
 at gate 2. The lifecycle-prompt automation and the `github_pr_merged`
 automation subscriber are separate consumers of the same bus event and are not
-modified. GitLab merge requests use a different event and are not handled.
+modified.
+
+## GitLab merge requests
+
+`Service.handleGitLabTaskMRUpdated` subscribes to `gitlab.task_mr.updated` and
+feeds the same evaluation as the GitHub handler. Both providers map their rows
+to one internal linked-change value (provider, task, repository path, number,
+URL, state, merge and close time). The linked set in gate 3 is the union of the
+task's GitHub PRs and GitLab MRs; a read error from either provider is retried
+rather than evaluated against a partial set. GitHub operation keys keep their
+format. GitLab keys carry the provider and host, so equal project paths and
+numbers cannot collide across providers or hosts. The GitLab lifecycle sync
+republishes unchanged rows for automation-subscribed MRs; the operation ledger
+and the step-arrival rule make those repeats no-ops.
