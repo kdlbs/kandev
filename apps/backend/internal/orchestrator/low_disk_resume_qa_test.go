@@ -174,6 +174,43 @@ func TestLowDiskCandidateMissingTurnIDSettlesUsingResolvedTurn(t *testing.T) {
 	require.Equal(t, "not_required", outcome.Outcome)
 }
 
+func seedLowDiskStopWithTerminal(
+	t *testing.T, repo *sqliterepo.Repository, session *models.TaskSession,
+) watcher.AgentEventData {
+	t.Helper()
+	ctx := context.Background()
+	const submissionID = "prompt:low-disk-drain"
+	const streamID = "stream-low-disk-drain"
+	turnID := "turn-" + submissionID
+	require.NoError(t, repo.CreateTurn(ctx, &models.Turn{
+		ID: turnID, TaskID: session.TaskID, TaskSessionID: session.ID, StartedAt: time.Now().UTC(),
+	}))
+	task, err := repo.GetTask(ctx, session.TaskID)
+	require.NoError(t, err)
+	task.WorkflowStepID = ""
+	require.NoError(t, repo.UpdateTask(ctx, task))
+	incarnationID := session.QueueIncarnationID
+	if incarnationID == "" {
+		incarnationID = session.ID
+	}
+	_, err = repo.PrepareAgentDeliverySubmission(ctx, &models.AgentDeliverySubmission{
+		ID: submissionID, SessionID: session.ID, IncarnationID: incarnationID,
+		HarnessGeneration: 1, OwnerGeneration: 1, DispatchAttemptID: "attempt-low-disk-drain",
+		PayloadHash: "hash-low-disk-drain", Payload: []byte("interrupted prompt"),
+		State: models.DeliverySubmissionDispatching,
+	})
+	require.NoError(t, err)
+	projectOrchestratorDeliveryEvent(t, repo, ctx,
+		persistedTerminalEvent(session.ID, incarnationID, 1, submissionID, streamID, "error"))
+	return watcher.AgentEventData{
+		TaskID: session.TaskID, SessionID: session.ID, AgentExecutionID: "execution-low-disk",
+		TurnID: turnID, DeliveryStreamID: streamID, DeliveryIncarnationID: incarnationID,
+		DeliveryHarnessGeneration: 1, DeliverySequence: 1, DeliverySubmissionID: submissionID,
+		DeliveryOutcome: string(models.DeliverySubmissionFailed),
+		Storage:         &models.AgentErrorStorage{Reason: models.AgentStorageReasonDiskSpaceLow},
+	}
+}
+
 func TestLowDiskFailureFromRotatedExecutionCannotAdoptSuccessorTurn(t *testing.T) {
 	service, manager := newLowDiskResumeFixture(t)
 	repo := service.repo.(*sqliterepo.Repository)

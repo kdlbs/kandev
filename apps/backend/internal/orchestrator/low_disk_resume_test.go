@@ -475,13 +475,14 @@ func TestLowDiskStorageStopDrainsQueuedUserMessage(t *testing.T) {
 	manager.isAgentRunning = true
 	seedExecutorRunning(t, repo, "session-low-disk", "task-low-disk", "execution-low-disk")
 	service.executor = withTestCapabilities(executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{}))
-	service.turnService = &repoTurnService{repo: repo}
+	installInterruptionTurnService(t, service)
 	service.messageCreator = &mockMessageCreator{}
 	ctx := context.Background()
 	session, err := repo.GetTaskSession(ctx, "session-low-disk")
 	require.NoError(t, err)
 	session.State = models.TaskSessionStateRunning
 	require.NoError(t, repo.UpdateTaskSession(ctx, session))
+	stop := seedLowDiskStopWithTerminal(t, repo, session)
 	_, err = service.messageQueue.QueueMessageWithMetadata(
 		ctx, session.ID, session.TaskID, "queued user follow-up", "", "user-42", false, nil, nil,
 	)
@@ -489,17 +490,12 @@ func TestLowDiskStorageStopDrainsQueuedUserMessage(t *testing.T) {
 	require.NoError(t, service.messageQueue.SetAutoRun(ctx, session.ID, true))
 	completed := make(chan struct{})
 	service.onQueuedMessageExecutionComplete = func() { close(completed) }
-	stop := watcher.AgentEventData{
-		TaskID: session.TaskID, SessionID: session.ID, AgentExecutionID: "execution-low-disk",
-		DeliveryStreamID: "stream-low-disk-drain", DeliveryIncarnationID: "incarnation-low-disk",
-		DeliveryHarnessGeneration: 1, DeliverySequence: 1, DeliverySubmissionID: "submission-low-disk-drain",
-		DeliveryOutcome: string(models.DeliverySubmissionCancelled),
-		Storage:         &models.AgentErrorStorage{Reason: models.AgentStorageReasonDiskSpaceLow},
-	}
-
 	handled, settleErr, _ := service.handleLowDiskStorageStop(ctx, stop, session)
 	require.True(t, handled)
 	require.NoError(t, settleErr)
+	submission, err := repo.GetAgentDeliverySubmission(ctx, stop.DeliverySubmissionID)
+	require.NoError(t, err)
+	require.NotNil(t, submission.FullySettledAt)
 	service.drainQueuedMessageForPromptableSession(ctx, session.ID)
 	select {
 	case <-manager.promptDone:
@@ -731,6 +727,7 @@ func TestLowDiskResumeClearsOnAcceptedUserQueueAdmission(t *testing.T) {
 
 func TestLowDiskResumePromptAdmissionClearWaitsForAcceptance(t *testing.T) {
 	service, _, repo := capacityTestService(t, 1)
+	installInterruptionTurnService(t, service)
 	ctx := context.Background()
 	const (
 		taskID      = "task-low-disk"
