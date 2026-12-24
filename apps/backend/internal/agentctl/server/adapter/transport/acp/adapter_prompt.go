@@ -19,7 +19,7 @@ import (
 
 const maxNativeAttachmentBytes int64 = 8 << 20
 
-const claudeCancelQueueDrainTimeout = 250 * time.Millisecond
+const updateQueueDrainTimeout = 250 * time.Millisecond
 
 // Prompt sends a prompt to the agent.
 // If pending context is set (from SetPendingContext), it will be prepended to the message.
@@ -246,7 +246,6 @@ func (a *Adapter) sendPrompt(
 			a.syncNotifQueue()
 			providerErr.usage = a.promptUsageForTerminal(sessionID, nil, true)
 		}
-		a.closeOMPCardsWithPrompt(turn, sessionID)
 		promptSpan.RecordError(waitErr)
 		promptSpan.End()
 		a.clearPromptTraceCtx(turn)
@@ -284,7 +283,9 @@ func (a *Adapter) sendPrompt(
 		// asynchronously. Drain it before returning the error so a diagnostic
 		// agent_message_chunk cannot be overtaken by the terminal failure event.
 		notificationsDrained := a.syncNotifQueue()
-		a.closeOMPCardsWithPrompt(turn, sessionID)
+		if a.tracksOMPJobs() {
+			a.cancelPromptEndToolCalls(sessionID)
+		}
 		a.flushPromptQuotaNotice(turn, false)
 		var failureUsage *streams.PromptUsage
 		if !errors.Is(err, errPromptAbandonedAfterCancel) {
@@ -782,16 +783,16 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 	}
 	a.prepareSessionCancel(sessionID)
 	name, version := a.connectedAgentIdentity()
-	orderedClaudeCleanup := verifiedClaudeTerminalBridge(a.agentID, name, version)
-	if !orderedClaudeCleanup {
+	orderedCleanup := verifiedClaudeTerminalBridge(a.agentID, name, version) || a.tracksOMPJobs()
+	if !orderedCleanup {
 		a.cancelActiveToolCalls(sessionID)
 	}
 
 	cancelErr := conn.Cancel(ctx, acp.CancelNotification{
 		SessionId: acp.SessionId(sessionID),
 	})
-	if orderedClaudeCleanup {
-		a.waitForClaudeCancelCleanup(ctx, sessionID)
+	if orderedCleanup {
+		a.waitForOrderedCancelCleanup(ctx, sessionID)
 	}
 	if cancelErr != nil {
 		span.RecordError(cancelErr)
@@ -817,12 +818,15 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 	return nil
 }
 
-func (a *Adapter) waitForClaudeCancelCleanup(ctx context.Context, sessionID string) {
-	drained := a.syncNotifQueueThenBounded(ctx, claudeCancelQueueDrainTimeout, func() {
+// waitForOrderedCancelCleanup closes the open cards behind the updates already
+// received, so that a result among them decides its card. If the wait ends first,
+// the cleanup still runs before any update of a later prompt.
+func (a *Adapter) waitForOrderedCancelCleanup(ctx context.Context, sessionID string) {
+	drained := a.syncNotifQueueThenBounded(ctx, updateQueueDrainTimeout, func() {
 		a.cancelActiveToolCalls(sessionID)
 	})
 	if !drained {
-		a.logger.Warn("Claude cancellation cleanup remains queued behind ACP notifications",
+		a.logger.Warn("cancellation cleanup remains queued behind ACP notifications",
 			zap.String("session_id", sessionID))
 	}
 }
@@ -849,8 +853,9 @@ func (a *Adapter) prepareSessionCancel(sessionID string) {
 // when the subagent finishes seconds later. Leaving the entry in
 // activeToolCalls lets that authoritative terminal update land naturally.
 //
-// OMP is the exception at the end of a prompt: it sends no more results for the
-// calls of that prompt, and its jobs are tracked apart from their cards.
+// OMP is the exception: it sends no more results for the calls of a prompt that
+// has ended, its jobs are tracked apart from their cards, and the tracker keeps
+// a closed card for a failure that is still on its way.
 func (a *Adapter) cancelActiveToolCalls(sessionID string) {
 	a.cancelActiveToolCallsPreservingHandoff(sessionID, false)
 }
@@ -866,7 +871,7 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 	sessionID string,
 	preserveHandoff bool,
 ) {
-	preserveSubagents := !preserveHandoff || !a.tracksOMPJobs()
+	preserveSubagents := !a.tracksOMPJobs()
 	a.mu.Lock()
 	if !preserveHandoff {
 		a.clearPromptHandoffToolTrackingLocked()
@@ -892,8 +897,6 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 			// bridge's later tool-scoped exit can settle the workload.
 			preserved[tcID] = payload
 		case preserveSubagents && payload != nil && payload.Kind() == streams.ToolKindSubagentTask:
-			preserved[tcID] = payload
-		case !preserveHandoff && a.isReturningOMPCardLocked(tcID):
 			preserved[tcID] = payload
 		case a.toolCallHasActiveOpenCodeChildLocked(tcID):
 			preserved[tcID] = payload

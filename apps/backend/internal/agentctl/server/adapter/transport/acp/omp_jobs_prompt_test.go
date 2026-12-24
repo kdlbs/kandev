@@ -342,30 +342,80 @@ func TestOMPAbandonedPromptIsReleasedWhileUpdatesAreStalled(t *testing.T) {
 	})
 }
 
-// A cancel can arrive while a card's final update is being converted.
+// A result received before a cancel decides the card, not the cancel.
 //
 // @covers AC-AGENTS-BACKGROUND-WORK-012.2
-func TestOMPCancelLeavesACardWhoseResultIsBeingConverted(t *testing.T) {
+func TestOMPCancelComesAfterAResultAlreadyReceived(t *testing.T) {
 	const failure = "isolation setup failed"
-	a, _ := newOMPPromptAdapter(t)
-	launch := ompNamedLaunch("task", ompTestCall, acp.ToolKindOther, map[string]any{"tasks": []any{}})
-	launch.ToolCall.Title = "Check the build"
-	feedOMPSession(a, a.GetSessionID(), 1, launch,
-		ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Detached", "running", "Running inline", nil),
-		ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "completed", "Done", nil))
-	late := ompJobFrame(ompTestCall, acp.ToolCallStatusFailed, "task", "Detached", "completed", failure, nil)
-	late.ToolCallUpdate.RawOutput.(map[string]any)["isError"] = true
+	for _, title := range []string{"task", "Check the build"} {
+		t.Run(title, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				a, agent := newOMPPromptAdapter(t)
+				agent.steps <- func(ctx context.Context) (acp.PromptResponse, error) {
+					<-ctx.Done()
+					return acp.PromptResponse{StopReason: acp.StopReasonCancelled}, nil
+				}
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					_ = a.Prompt(context.Background(), "go", nil, 1)
+				}()
+				synctest.Wait()
+				launch := ompNamedLaunch("task", ompTestCall, acp.ToolKindOther, map[string]any{"tasks": []any{}})
+				launch.ToolCall.Title = title
+				feedOMPSession(a, a.GetSessionID(), 1, launch,
+					ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Detached", "running", "Running inline", nil))
 
-	notification := makeNotification(a.GetSessionID(), late)
-	require.False(t, a.routeOMPJobUpdate(a.GetSessionID(), notification, 1, time.Now()))
-	a.cancelActiveToolCalls(a.GetSessionID())
-	require.Empty(t, collectOMP(a).card)
-	event := a.convertNotificationForGeneration(notification, 1)
-	require.Equal(t, toolStatusError, event.ToolStatus)
-	require.NotNil(t, event.NormalizedPayload)
-	output, err := json.Marshal(event.NormalizedPayload)
-	require.NoError(t, err)
-	require.Contains(t, string(output), failure)
+				stalled := make(chan struct{})
+				a.notifQueue <- notifWork{sync: make(chan struct{}), afterBarrier: func() { <-stalled }}
+				failed := ompJobFrame(ompTestCall, acp.ToolCallStatusFailed, "task", "Detached", "running", failure, nil)
+				failed.ToolCallUpdate.RawOutput.(map[string]any)["isError"] = true
+				a.enqueueACPUpdate(makeNotification(a.GetSessionID(), failed), 1)
+				go func() { _ = a.Cancel(context.Background()) }()
+				synctest.Wait()
+				close(stalled)
+				<-done
+				synctest.Wait()
+
+				card := collectOMP(a).card
+				require.Len(t, card, 1)
+				require.Equal(t, toolStatusError, card[0].ToolStatus)
+				output, err := json.Marshal(card[0].NormalizedPayload)
+				require.NoError(t, err)
+				require.Contains(t, string(output), failure)
+			})
+		})
+	}
+}
+
+// An abandoned prompt can end while an update that starts a job is still queued.
+//
+// @covers AC-AGENTS-MCP-APPLY-001.6
+func TestOMPQueuedLaunchDefersProviderReplacement(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, agent := newOMPPromptAdapter(t)
+		hang, stalled := make(chan struct{}), make(chan struct{})
+		defer close(hang)
+		agent.steps <- func(context.Context) (acp.PromptResponse, error) {
+			<-hang
+			return acp.PromptResponse{}, nil
+		}
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			_ = a.Prompt(context.Background(), "hang", nil, 1)
+		}()
+		synctest.Wait()
+		feedOMPSession(a, a.GetSessionID(), 1, ompBashLaunch(ompTestCall))
+		a.notifQueue <- notifWork{sync: make(chan struct{}), afterBarrier: func() { <-stalled }}
+		a.enqueueACPUpdate(makeNotification(a.GetSessionID(), ompBashRunning(ompTestCall, "bg_1")), 1)
+		require.Error(t, a.Cancel(t.Context()))
+		<-done
+		require.Error(t, a.ProviderMCPReplacementReady(t.Context()), "the launch is received but not processed")
+		close(stalled)
+		requireOMPStates(t, agedOMPJobs(a), streams.RunStateRunning)
+		require.Error(t, a.ProviderMCPReplacementReady(t.Context()))
+	})
 }
 
 // @covers AC-AGENTS-BACKGROUND-WORK-012.4

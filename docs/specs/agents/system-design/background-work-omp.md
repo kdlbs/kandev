@@ -91,19 +91,17 @@ it for a failure. On a subagent card, the error text becomes `ResultText`. A
 successful inline result stays in the event's `ToolCallContents`, which that card
 does not show.
 
-OMP sends no more results for a call after its prompt ends. A card that is still
-open then is closed as cancelled, also when the prompt failed or was abandoned
-because OMP did not answer the cancel. This happens when a job on a reused call ID
-finished first and the prompt was cancelled, because OMP then sends no failure.
-A failure can still be on its way. The tracker keeps the content of the closed
-card for it in the same way. A cancel leaves a card alone while the call's own
-result is being converted, because that result closes it.
+OMP sends no more results for a call after its prompt ends. Every card that is
+still open is closed as cancelled when the user cancels, and when a prompt ends or
+fails. A failure can still be on its way. The tracker keeps the content of the
+closed card for it in the same way.
 
-After a failed or abandoned prompt, this step is queued behind the updates
-already received. The prompt waits for it for at most 250 ms, so that a stalled
-queue does not hold up the next prompt. It can then finish later, but still
-before any update of that prompt. When a new session is bound, the open cards of
-the old session's calls are forgotten with their records.
+A cancel closes the cards on the update worker, behind the updates already
+received, as for Claude. A result among them therefore decides its card. The
+cancel waits for this step for at most 250 ms. The step can finish later, but
+still before any update of the next prompt. A prompt that OMP abandons needs no
+step of its own, because the cancel came first. When a new session is bound, the
+open cards of the old session's calls are forgotten with their records.
 
 On a reused call ID, a job report can belong to the earlier launch. Job names do
 not help, because they repeat and change. The new card therefore takes only the
@@ -156,8 +154,9 @@ same lock, it does nothing if a prompt is open or a newer period has started.
 Applying a task's MCP packages restarts the provider process, and OMP jobs can run
 inside it without a child process. The adapter therefore reports unresolved
 background work while such work may run, which defers the restart under
-[task MCP application](../requirements/task-mcp-application.md). Each call keeps
-this state apart from its workload, because work can run without one:
+[task MCP application](../requirements/task-mcp-application.md). Updates that are
+received but not yet processed defer it as well. Each call keeps this state apart
+from its workload, because work can run without one:
 
 - `async.state` covers all jobs of a launch, including later runs of a settled
   task. The newest report decides. OMP can deliver the call's return after newer
