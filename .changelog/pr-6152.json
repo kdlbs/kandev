@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Stopping Copilot agent-started work now confirms the agent has exited before Send Now dispatches a queued message, preventing stale work from continuing or competing with the replacement prompt."}

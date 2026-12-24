@@ -280,6 +280,10 @@ type AgentExecution struct {
 	// resulting disconnect is expected teardown and must not replace the
 	// reusable execution with a failed one.
 	cancelEscalatedPromptGeneration atomic.Uint64
+	// copilotAsyncInterruptRetired is set only after a Copilot agent-started
+	// turn has its old provider process and stream owner retired. The next
+	// prompt must resume the native conversation before dispatch.
+	copilotAsyncInterruptRetired atomic.Bool
 
 	// recoveryAppliedControlTurnID is the control-server-assigned turn
 	// identifier (streams.AgentEvent.ControlTurnID) of a retained turn

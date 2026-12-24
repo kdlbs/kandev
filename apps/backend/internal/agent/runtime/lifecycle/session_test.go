@@ -50,30 +50,34 @@ func newTestStopCh(t *testing.T) chan struct{} {
 // mockAgentServer creates a test WebSocket server simulating agentctl.
 // It responds to agent stream requests and tracks which actions were called and in what order.
 type mockAgentServer struct {
-	server                 *httptest.Server
-	mu                     sync.Mutex
-	actionLog              []string // ordered log of actions received
-	sessionDirectoryGrants []sessionDirectoryGrant
-	httpActionLog          []string
-	configuredAgents       []mockAgentConfigureRequest
-	rejectStreamAttempts   int
-	agentStatus            string
-	instanceID             string
-	taskSessionID          string
-	nativeSessionID        string
-	deliveryStatus         *agentctl.DeliveryStatus
-	processGeneration      uint64
-	upgrader               websocket.Upgrader
-	handler                func(msg ws.Message) *ws.Message
-	afterResponse          func(msg ws.Message)
-	eventsAfterResponse    func(msg ws.Message) []agentctl.AgentEvent
-	wsConnected            chan struct{} // closed when WS stream connects
-	materialized           []materializedUpload
-	failMaterialize        bool
-	materializedName       string
-	promptAttachments      [][]v1.MessageAttachment
-	builtinBinding         *p.Context
-	builtinRequests        []string
+	server                  *httptest.Server
+	mu                      sync.Mutex
+	actionLog               []string // ordered log of actions received
+	sessionDirectoryGrants  []sessionDirectoryGrant
+	httpActionLog           []string
+	configuredAgents        []mockAgentConfigureRequest
+	rejectStreamAttempts    int
+	agentStatus             string
+	stopAgentProcessFails   bool
+	stopAgentProcessRunning bool
+	statusCalls             int
+	statusGate              chan struct{}
+	instanceID              string
+	taskSessionID           string
+	nativeSessionID         string
+	deliveryStatus          *agentctl.DeliveryStatus
+	processGeneration       uint64
+	upgrader                websocket.Upgrader
+	handler                 func(msg ws.Message) *ws.Message
+	afterResponse           func(msg ws.Message)
+	eventsAfterResponse     func(msg ws.Message) []agentctl.AgentEvent
+	wsConnected             chan struct{} // closed when WS stream connects
+	materialized            []materializedUpload
+	failMaterialize         bool
+	materializedName        string
+	promptAttachments       [][]v1.MessageAttachment
+	builtinBinding          *p.Context
+	builtinRequests         []string
 }
 
 type mockAgentConfigureRequest struct {
@@ -112,8 +116,26 @@ func newMockAgentServer(t *testing.T) *mockAgentServer {
 	mux.HandleFunc("/api/v1/stop", func(w http.ResponseWriter, _ *http.Request) {
 		m.mu.Lock()
 		m.httpActionLog = append(m.httpActionLog, "stop")
+		m.agentStatus = "stopped"
 		m.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"success":true}`)
+	})
+	mux.HandleFunc("/api/v1/agent/stop", func(w http.ResponseWriter, _ *http.Request) {
+		m.mu.Lock()
+		m.httpActionLog = append(m.httpActionLog, "agent-stop")
+		fail := m.stopAgentProcessFails
+		neverExits := m.stopAgentProcessRunning
+		if !fail && !neverExits {
+			m.agentStatus = "stopped"
+		}
+		m.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if fail {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = fmt.Fprint(w, `{"success":false,"error":"agent stop denied"}`)
+			return
+		}
 		_, _ = fmt.Fprint(w, `{"success":true}`)
 	})
 	mux.HandleFunc("/api/v1/agent/configure", func(w http.ResponseWriter, r *http.Request) {
@@ -138,14 +160,24 @@ func newMockAgentServer(t *testing.T) *mockAgentServer {
 		m.mu.Lock()
 		m.httpActionLog = append(m.httpActionLog, "start")
 		generation := m.processGeneration
+		m.agentStatus = "running"
 		m.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = fmt.Fprintf(w, `{"success":true,"command":"cursor-agent acp","process_generation":%d}`, generation)
 	})
-	mux.HandleFunc("/api/v1/status", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/api/v1/status", func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
+		m.statusCalls++
 		status := m.agentStatus
+		gate := m.statusGate
 		m.mu.Unlock()
+		if gate != nil {
+			select {
+			case <-gate:
+			case <-r.Context().Done():
+				return
+			}
+		}
 		if status == "" {
 			status = "running"
 		}
