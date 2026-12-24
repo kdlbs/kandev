@@ -50,6 +50,14 @@ CI follow-up stabilizes the existing standalone recovery deadline test after
 the required backend suite exposed a race in its fixture setup. Renewed review
 found a late-start timing gap; the fixture now holds DELETE on an explicit
 release channel across the deadline and releases it after checking the guard.
+A second delivery-only CI follow-up removes a transient running-state assertion
+from a one-second reattachment prompt; stable completion and message-count
+assertions continue to prove the follow-up prompt was accepted.
+A third delivery-only E2E follow-up extends the async subagent fixture from 12
+to 30 seconds. The failed CI trace showed the detached work clearing 2.6 seconds
+after the foreground response, leaving a narrow window for the background-state
+assertion under shard load. The completion check now allows 40 seconds for the
+fixture's 30-second lifecycle to clear.
 
 ## Work orders
 
@@ -59,6 +67,9 @@ release channel across the deadline and releases it after checking the guard.
 
 The Unix dependency reader rewinds its duplicated directory descriptor before
 enumerating, so entries created after an earlier scan are visible. The rescan
-regression, both path-replacement protections, the archive cleanup job, and
-both standalone recovery deadline tests passed. Results and private log hashes
-are recorded in [Task 01](task-01-rewind.md).
+regression, both path-replacement protections, the archive cleanup job, both
+standalone recovery deadline tests, and the focused durable reattachment and
+async subagent E2E tests passed. The two failed hosted E2E cases were fixed from
+their CI artifacts; 11 unrelated tests passed after retry. Results and private
+log hashes are recorded in [Task 01](task-01-rewind.md). A release highlight
+records the archive reliability fix.
