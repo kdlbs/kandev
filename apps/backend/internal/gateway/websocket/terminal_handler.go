@@ -164,7 +164,7 @@ func (h *TerminalHandler) handleEnvironmentUserShellWS(c *gin.Context, environme
 			zap.String("task_environment_id", environmentID),
 			zap.String("terminal_id", terminalID),
 			zap.Error(err))
-		if errors.Is(err, lifecycle.ErrSessionWorkspaceNotReady) {
+		if isWorkspaceStartingError(err) {
 			closeNotReadyTerminal(c, err.Error())
 			return
 		}
@@ -205,7 +205,16 @@ func (h *TerminalHandler) closeMissingEnvironmentTerminal(c *gin.Context) {
 
 // workspaceNotReadyReason tells the web client to keep retrying a workspace
 // that is still starting.
-const workspaceNotReadyReason = "workspace_not_ready"
+const (
+	workspaceNotReadyReason     = "workspace_not_ready"
+	workspaceNotReadyHTTPPrefix = workspaceNotReadyReason + ": "
+)
+
+func isWorkspaceStartingError(err error) bool {
+	return errors.Is(err, lifecycle.ErrSessionWorkspaceNotReady) &&
+		!errors.Is(err, lifecycle.ErrTaskWorkspaceArchived) &&
+		!errors.Is(err, lifecycle.ErrWorkspaceAdmissionStorage)
+}
 
 func closeNotReadyTerminal(c *gin.Context, message string) {
 	closeUnavailableTerminal(c, http.StatusServiceUnavailable, message,
@@ -227,7 +236,8 @@ func closeUnavailableTerminal(c *gin.Context, status int, message string, closeC
 	_ = conn.WriteControl(gorillaws.CloseMessage,
 		gorillaws.FormatCloseMessage(closeCode, reason),
 		time.Now().Add(time.Second))
-	// Closing before the peer answers can drop the close frame.
+	// Bound frames drained while waiting for the peer's close handshake.
+	conn.SetReadLimit(4096)
 	_ = conn.SetReadDeadline(time.Now().Add(time.Second))
 	for err == nil {
 		_, _, err = conn.ReadMessage()
@@ -504,7 +514,7 @@ func (h *TerminalHandler) startUserShellProcess(
 		h.logger.Warn("handleUserShellWS: workspace path not ready",
 			zap.String("session_id", sessionID),
 			zap.Error(err))
-		return "", http.StatusServiceUnavailable, workspaceNotReadyReason
+		return "", http.StatusServiceUnavailable, workspaceNotReadyHTTPPrefix + err.Error()
 	}
 
 	shellEnv := execution.RuntimeEnvironment()
@@ -626,18 +636,12 @@ func (h *TerminalHandler) handleUserShellWS(
 	)
 	if errMsg != "" {
 		if httpStatus == http.StatusGone && errMsg == "terminal_command_completed" {
-			conn, err := terminalUpgrader.Upgrade(c.Writer, c.Request, nil)
-			if err != nil {
-				h.logger.Debug("failed to upgrade completed terminal websocket", zap.Error(err))
-				return
-			}
-			closeFrame := gorillaws.FormatCloseMessage(gorillaws.CloseNormalClosure, "initial_command_completed")
-			_ = conn.WriteControl(gorillaws.CloseMessage, closeFrame, time.Now().Add(time.Second))
-			_ = conn.Close()
+			closeUnavailableTerminal(c, http.StatusGone, errMsg,
+				gorillaws.CloseNormalClosure, "initial_command_completed")
 			return
 		}
-		if errMsg == workspaceNotReadyReason {
-			closeNotReadyTerminal(c, errMsg)
+		if detail, ok := strings.CutPrefix(errMsg, workspaceNotReadyHTTPPrefix); ok {
+			closeNotReadyTerminal(c, detail)
 			return
 		}
 		c.JSON(httpStatus, gin.H{"error": errMsg})

@@ -120,7 +120,7 @@ export function startReconnectLoop(options: ReconnectLoopOptions): ReconnectLoop
   };
 
   const wake = () => {
-    if (!isMounted || hasSocket || !isPageVisible()) return;
+    if (!isMounted || hasSocket || !hasAttempted || !isPageVisible()) return;
     retryAttempt = 0;
     connect();
   };

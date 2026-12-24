@@ -377,6 +377,15 @@ describe("startReconnectLoop scheduling", () => {
     expect(attemptTimes).toHaveLength(1);
   });
 
+  it("ignores wake before the initial mount delay elapses", () => {
+    const { attemptTimes, wake } = startLoop();
+    wake();
+    window.dispatchEvent(new Event("focus"));
+    expect(attemptTimes).toHaveLength(0);
+    vi.advanceTimersByTime(150);
+    expect(attemptTimes).toHaveLength(1);
+  });
+
   it("starts one immediate attempt when visibility and focus arrive together", () => {
     const { attemptTimes, closeSocket } = startLoop();
     vi.advanceTimersByTime(150);

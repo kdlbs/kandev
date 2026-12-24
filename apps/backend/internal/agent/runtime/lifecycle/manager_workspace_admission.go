@@ -2,10 +2,19 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/kandev/kandev/internal/task/models"
 )
+
+// ErrTaskWorkspaceArchived indicates that a workspace cannot be admitted
+// because its task or workspace owner is archived.
+var ErrTaskWorkspaceArchived = errors.New("task workspace is archived")
+
+// ErrWorkspaceAdmissionStorage indicates that reading session or environment
+// metadata failed during workspace admission.
+var ErrWorkspaceAdmissionStorage = errors.New("workspace admission storage failure")
 
 type workspaceAdmissionSnapshot struct {
 	session *models.TaskSession
@@ -27,7 +36,7 @@ func (m *Manager) ensureWorkspaceSessionAdmitted(ctx context.Context, taskID str
 		}
 	}
 	if info.TaskArchived || info.WorkspaceOwnerArchived {
-		return fmt.Errorf("%w: task workspace is archived", ErrSessionWorkspaceNotReady)
+		return fmt.Errorf("%w: %w", ErrSessionWorkspaceNotReady, ErrTaskWorkspaceArchived)
 	}
 	if m.executorProfileReader == nil || info.SessionID == "" {
 		return nil
@@ -63,7 +72,7 @@ func (m *Manager) ensureWorkspaceSessionAdmitted(ctx context.Context, taskID str
 func (m *Manager) readWorkspaceAdmission(ctx context.Context, info *WorkspaceInfo) (*workspaceAdmissionSnapshot, error) {
 	session, err := m.executorProfileReader.GetTaskSession(ctx, info.SessionID)
 	if err != nil {
-		return nil, fmt.Errorf("%w: verify workspace admission: %w", ErrSessionWorkspaceNotReady, err)
+		return nil, fmt.Errorf("%w: %w: verify workspace admission: %w", ErrSessionWorkspaceNotReady, ErrWorkspaceAdmissionStorage, err)
 	}
 	if session == nil {
 		return nil, fmt.Errorf("%w: verify workspace admission: session %q not found", ErrSessionWorkspaceNotReady, info.SessionID)
@@ -74,7 +83,7 @@ func (m *Manager) readWorkspaceAdmission(ctx context.Context, info *WorkspaceInf
 	}
 	env, err := m.executorProfileReader.GetTaskEnvironment(ctx, info.TaskEnvironmentID)
 	if err != nil {
-		return nil, fmt.Errorf("%w: verify workspace environment: %w", ErrSessionWorkspaceNotReady, err)
+		return nil, fmt.Errorf("%w: %w: verify workspace environment: %w", ErrSessionWorkspaceNotReady, ErrWorkspaceAdmissionStorage, err)
 	}
 	if env == nil {
 		return nil, fmt.Errorf("%w: task environment %q not found", ErrSessionWorkspaceNotReady, info.TaskEnvironmentID)

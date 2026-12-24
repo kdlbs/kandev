@@ -22,6 +22,7 @@ const { store, terminal, restoration } = vi.hoisted(() => {
   const subscribe = () => ({ dispose: () => {} });
   const terminal = {
     rows: 24,
+    textarea: { focus: vi.fn() },
     buffer: { active: { type: "normal", viewportY: 0, baseY: 0 }, onBufferChange: subscribe },
     onScroll: subscribe,
     onWriteParsed: subscribe,
@@ -155,6 +156,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  terminal.textarea.focus.mockClear();
   ControlledSocket.instances = [];
 });
 
@@ -204,4 +206,63 @@ it("attempts at once when its own environment becomes ready", () => {
   advance(5_000);
   expect(sockets()).toHaveLength(2);
   expect(latest().close).not.toHaveBeenCalled();
+});
+
+it("does not focus, clear loading, or call onWsReady on an unconfirmed first 1013 attempt", () => {
+  const onWsReady = vi.fn();
+  render(
+    <PassthroughTerminal
+      mode="shell"
+      environmentId="env-1"
+      terminalId="shell-1"
+      autoFocus
+      onWsReady={onWsReady}
+    />,
+  );
+  advance(150);
+  act(() => latest().open());
+  expect(label()).toBe(CONNECTING);
+  expect(terminal.textarea.focus).not.toHaveBeenCalled();
+  expect(onWsReady).not.toHaveBeenCalled();
+
+  act(() => latest().drop(NOT_READY));
+  expect(label()).toBe(STARTING);
+  expect(terminal.textarea.focus).not.toHaveBeenCalled();
+  expect(onWsReady).not.toHaveBeenCalled();
+
+  advance(300);
+  act(() => latest().open());
+  act(() => void latest().dispatchEvent(new Event("message")));
+  expect(label()).toBeNull();
+  expect(terminal.textarea.focus).toHaveBeenCalledTimes(1);
+  expect(onWsReady).toHaveBeenCalledTimes(1);
+  expect(onWsReady).toHaveBeenCalledWith(latest());
+});
+
+it("resets waiting state when switching targets and returning", () => {
+  const view = render(
+    <PassthroughTerminal mode="shell" environmentId="env-1" terminalId="shell-1" />,
+  );
+  advance(150);
+  act(() => {
+    latest().open();
+    latest().drop(NOT_READY);
+  });
+  expect(label()).toBe(STARTING);
+
+  view.rerender(<PassthroughTerminal mode="shell" environmentId="env-2" terminalId="shell-1" />);
+  expect(label()).toBe(CONNECTING);
+
+  view.rerender(<PassthroughTerminal mode="shell" environmentId="env-1" terminalId="shell-1" />);
+  expect(label()).toBe(CONNECTING);
+});
+
+it("keeps the initial mount delay when the environment is already ready in the store", () => {
+  markReady("session-1", "t0");
+  render(<PassthroughTerminal mode="shell" environmentId="env-1" terminalId="shell-1" />);
+  expect(sockets()).toHaveLength(0);
+  advance(149);
+  expect(sockets()).toHaveLength(0);
+  advance(1);
+  expect(sockets()).toHaveLength(1);
 });

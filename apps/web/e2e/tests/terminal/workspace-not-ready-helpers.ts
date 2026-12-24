@@ -79,7 +79,9 @@ export function registerWorkspaceNotReadyTerminalTest(mobile: boolean) {
     await expect(overlay).toHaveText(STARTING_LABEL);
     await recordStartingLabelGaps(testPage);
     const firstAttempts = attempts;
-    await expect.poll(() => attempts).toBeGreaterThanOrEqual(firstAttempts + 3);
+    await expect
+      .poll(() => attempts, { timeout: 10_000 })
+      .toBeGreaterThanOrEqual(firstAttempts + 3);
     expect(await readStartingLabelGaps(testPage)).toEqual([]);
     await prCapture.screenshot(
       mobile ? "mobile-workspace-starting" : "desktop-workspace-starting",

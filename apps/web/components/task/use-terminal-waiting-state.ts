@@ -12,6 +12,7 @@ import { isWorkspaceNotReady, STABLE_CONNECTION_MS } from "./ws-reconnect";
 export function useTerminalWaitingState(
   targetId: string | null,
   wsRef: React.RefObject<WebSocket | null>,
+  requireConfirm = false,
 ) {
   const [waitingTargetId, setWaitingTargetId] = useState<string | null>(null);
   const waitingTargetRef = useRef<string | null>(null);
@@ -27,14 +28,17 @@ export function useTerminalWaitingState(
     setWaitingTargetId(next);
   }, []);
 
-  useEffect(() => cancelConfirm, [targetId, cancelConfirm]);
+  useEffect(() => {
+    setWaiting(null);
+    return cancelConfirm;
+  }, [targetId, cancelConfirm, setWaiting]);
 
-  /** Calls `report` now, or once the socket of a waiting target proves usable. */
+  /** Calls `report` now, or once the socket proves usable. */
   const confirmConnected = useCallback(
     (report: () => void) => {
       cancelConfirm();
       const ws = wsRef.current;
-      if (!ws || targetId === null || waitingTargetRef.current !== targetId) {
+      if (!ws || targetId === null || (!requireConfirm && waitingTargetRef.current !== targetId)) {
         report();
         return;
       }
@@ -51,7 +55,7 @@ export function useTerminalWaitingState(
         ws.removeEventListener("message", confirm);
       };
     },
-    [cancelConfirm, setWaiting, targetId, wsRef],
+    [cancelConfirm, requireConfirm, setWaiting, targetId, wsRef],
   );
 
   const recordClose = useCallback(

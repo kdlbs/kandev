@@ -275,9 +275,11 @@ function useEnvironmentEnded(environmentId: string | null | undefined): boolean 
 }
 
 type PassthroughConnectionOptions = {
+  mode: "agent" | "shell";
   connectionID: string | null | undefined;
   autoFocus?: boolean;
   onXtermReady?: (xterm: Terminal) => void;
+  onWsReady?: (ws: WebSocket) => void;
   xtermRef: React.MutableRefObject<Terminal | null>;
   attachAddonRef: React.MutableRefObject<AttachAddon | null>;
   wsRef: React.MutableRefObject<WebSocket | null>;
@@ -295,15 +297,21 @@ type PassthroughConnectionState = {
 };
 
 function usePassthroughConnection({
+  mode,
   connectionID,
   autoFocus,
   onXtermReady,
+  onWsReady,
   xtermRef,
   attachAddonRef,
   wsRef,
 }: PassthroughConnectionOptions): PassthroughConnectionState {
   const [isTerminalReady, setIsTerminalReady] = useState(false);
   const [terminal, setTerminal] = useState<Terminal | null>(null);
+  const onWsReadyRef = useRef(onWsReady);
+  useEffect(() => {
+    onWsReadyRef.current = onWsReady;
+  }, [onWsReady]);
   const onTerminalReady = useCallback(() => {
     setIsTerminalReady(true);
     setTerminal(xtermRef.current);
@@ -319,6 +327,7 @@ function usePassthroughConnection({
   const { isWaiting, confirmConnected, recordClose } = useTerminalWaitingState(
     connectionID ?? null,
     wsRef,
+    mode === "shell",
   );
   const passthroughEscapeGuard = useCallback(
     (event: KeyboardEvent) =>
@@ -335,10 +344,12 @@ function usePassthroughConnection({
 
   const onConnected = useCallback(() => {
     confirmConnected(() => {
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) onWsReadyRef.current?.(ws);
       setConnectedTargetId(connectionID ?? null);
       if (autoFocus) xtermRef.current?.textarea?.focus({ preventScroll: true });
     });
-  }, [connectionID, autoFocus, confirmConnected, xtermRef]);
+  }, [connectionID, autoFocus, confirmConnected, wsRef, xtermRef]);
   const onDisconnected = useCallback(
     (event: CloseEvent) => {
       const disconnectedTargetId = connectionID ?? null;
@@ -393,7 +404,6 @@ function usePassthroughEffects({
     onCommandSent,
     disableWebgl,
     manualInputRouting,
-    onWsReady,
     enableTouchScroll,
   } = props;
   const { terminalRef, xtermRef, fitAddonRef, wsRef, attachAddonRef } = refs;
@@ -468,7 +478,6 @@ function usePassthroughEffects({
     onConnected,
     onDisconnected,
     manualInputRouting,
-    onWsReady,
   });
   useWakeOnWorkspaceReady(environmentId, wake);
   usePendingCommand(pendingCommand, isConnected, wsRef, onCommandSent);
@@ -502,9 +511,11 @@ export function PassthroughTerminal(props: PassthroughTerminalProps) {
     (mode !== "shell" || !workspaceRestoration.status || workspaceRestoration.status === "ready");
   const wsBaseUrl = useWsBaseUrl();
   const connection = usePassthroughConnection({
+    mode,
     connectionID,
     autoFocus,
     onXtermReady,
+    onWsReady: props.onWsReady,
     xtermRef,
     attachAddonRef,
     wsRef,

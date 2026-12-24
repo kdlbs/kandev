@@ -30,6 +30,10 @@ func TestNotReadyTerminalClosesWithReason(t *testing.T) {
 		}},
 		{name: "workspace lookup is not ready", wantClose: true,
 			workspaceErr: fmt.Errorf("lookup: %w", lifecycle.ErrSessionWorkspaceNotReady)},
+		{name: "archived workspace wrapped as not ready",
+			workspaceErr: fmt.Errorf("%w: %w", lifecycle.ErrSessionWorkspaceNotReady, lifecycle.ErrTaskWorkspaceArchived)},
+		{name: "admission storage failure wrapped as not ready",
+			workspaceErr: fmt.Errorf("%w: %w: %w", lifecycle.ErrSessionWorkspaceNotReady, lifecycle.ErrWorkspaceAdmissionStorage, errors.New("database unavailable"))},
 		{name: "storage failure", workspaceErr: errors.New("database unavailable")},
 	}
 	for _, tt := range tests {
