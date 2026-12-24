@@ -282,10 +282,7 @@ func (a *Adapter) sendPrompt(
 		// settles reached enqueueACPUpdate, but our worker processes them
 		// asynchronously. Drain it before returning the error so a diagnostic
 		// agent_message_chunk cannot be overtaken by the terminal failure event.
-		notificationsDrained := a.syncNotifQueue()
-		if a.tracksOMPJobs() {
-			a.cancelPromptEndToolCalls(sessionID)
-		}
+		notificationsDrained := a.syncNotifQueueThen(func() { a.closeOMPCardsAfterFailure(sessionID, turn) })
 		a.flushPromptQuotaNotice(turn, false)
 		var failureUsage *streams.PromptUsage
 		if !errors.Is(err, errPromptAbandonedAfterCancel) {
@@ -797,9 +794,12 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 		a.waitForClaudeCancelCleanup(ctx, sessionID)
 	}
 	if tracksOMPJobs {
-		// The next prompt can own the turn after this wait. OMP has no prompt
-		// handoff, so the cancel still belongs to the prompt captured above.
 		a.closeOMPCardsAfterCancel(ctx, sessionID, turn)
+		// The captured prompt can have lost its turn by now. Giving up on it would
+		// make the SDK cancel the session again, and with it the next prompt.
+		if a.currentPromptTurn() != turn {
+			turn = nil
+		}
 		turn.signalAbort()
 	} else {
 		turn = a.signalPromptTurnAbort()

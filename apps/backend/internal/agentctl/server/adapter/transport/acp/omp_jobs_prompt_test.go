@@ -544,7 +544,7 @@ func TestOMPCancelDuringAResumeClosesTheOpenCard(t *testing.T) {
 					feedOMPSession(a, a.GetSessionID(), 2, ompBashLaunch("call-new"))
 				}
 				close(ctx.release)
-				unanswered := <-cancelled
+				cancelErr := <-cancelled
 				var later []AgentEvent
 				if successor {
 					later = feedOMPSession(a, a.GetSessionID(), 2, ompBashRunning("call-new", "bg_1")).card
@@ -553,7 +553,7 @@ func TestOMPCancelDuringAResumeClosesTheOpenCard(t *testing.T) {
 				}
 				synctest.Wait()
 				require.NoError(t, loaded)
-				require.Error(t, unanswered)
+				require.NoError(t, cancelErr)
 				if successor {
 					require.Len(t, later, 1)
 					require.Equal(t, "call-new", later[0].ToolCallID)
@@ -566,6 +566,81 @@ func TestOMPCancelDuringAResumeClosesTheOpenCard(t *testing.T) {
 			})
 		})
 	}
+}
+
+// Giving up on a prompt that lost its turn makes the SDK cancel the session
+// again, which would stop the prompt that is open by then.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.3
+func TestOMPCancelDuringAResumeDoesNotStopTheNextPrompt(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, agent := newOMPPromptAdapter(t)
+		a.capabilities.SessionCapabilities.Resume = &acp.SessionResumeCapabilities{}
+		hang, answer := make(chan struct{}), make(chan struct{})
+		defer close(hang)
+		peers := make(chan context.Context, 2)
+		wait := func(until chan struct{}) func(context.Context) (acp.PromptResponse, error) {
+			return func(ctx context.Context) (acp.PromptResponse, error) {
+				peers <- ctx
+				<-until
+				return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
+			}
+		}
+		agent.steps <- wait(hang)
+		go func() { _ = a.Prompt(context.Background(), "hang", nil, 1) }()
+		peer := <-peers
+		ctx := &pausedContext{Context: context.Background(), reached: make(chan struct{}), release: make(chan struct{})}
+		cancelled := make(chan error, 1)
+		go func() { cancelled <- a.Cancel(ctx) }()
+		<-ctx.reached
+		loaded := a.LoadSession(t.Context(), a.GetSessionID(), nil)
+		close(ctx.release)
+		synctest.Wait()
+		firstCancelled := peer.Err()
+
+		agent.steps <- wait(answer)
+		second := make(chan error, 1)
+		go func() { second <- a.Prompt(context.Background(), "go", nil, 2) }()
+		peer = <-peers
+		time.Sleep(2 * promptCancelJoinTimeout)
+		secondCancelled := peer.Err()
+		close(answer)
+		require.NoError(t, <-second)
+		<-cancelled
+		require.NoError(t, loaded)
+		require.Error(t, firstCancelled)
+		require.NoError(t, secondCancelled)
+	})
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.3
+func TestOMPFailedPromptLeavesTheNextPromptsCardOpen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, agent := newOMPPromptAdapter(t)
+		stalled, answer := make(chan struct{}), make(chan struct{})
+		a.notifQueue <- notifWork{sync: make(chan struct{}), afterBarrier: func() { <-stalled }}
+		agent.steps <- func(context.Context) (acp.PromptResponse, error) {
+			return acp.PromptResponse{}, acp.NewInternalError(nil)
+		}
+		first, second := make(chan error, 1), make(chan error, 1)
+		go func() { first <- a.Prompt(context.Background(), "fail", nil, 1) }()
+		synctest.Wait()
+		a.invalidatePromptTurnOwnership(a.currentPromptTurn())
+		agent.steps <- func(context.Context) (acp.PromptResponse, error) {
+			<-answer
+			return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
+		}
+		go func() { second <- a.Prompt(context.Background(), "go", nil, 2) }()
+		synctest.Wait()
+		feedOMPSession(a, a.GetSessionID(), 2, ompBashLaunch(ompTestCall))
+		close(stalled)
+		require.Error(t, <-first)
+		card := feedOMPSession(a, a.GetSessionID(), 2, ompBashRunning(ompTestCall, "bg_1")).card
+		close(answer)
+		require.NoError(t, <-second)
+		require.Len(t, card, 1)
+		require.Equal(t, toolStatusComplete, card[0].ToolStatus)
+	})
 }
 
 // An abandoned prompt can end while an update that starts a job is still queued.

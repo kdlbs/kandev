@@ -104,9 +104,12 @@ cancel waits for this step for at most 250 ms. The step can finish later, but
 still before any update of the next prompt, because it enters the queue in the
 same locked step that checks that no later prompt or session is open. If one is,
 the step is skipped, and the end of that prompt closes the cards that are still
-open. The cancel then ends only the prompt that was open when it started. Other
-agents keep the shared lookup, because a Claude prompt can hand its turn to the
-next one. A prompt that Kandev abandons needs no step of its own, because the
+open. A prompt that fails closes its cards on the worker under the same check. The
+cancel then ends only the prompt that was open when it started, and only while
+that prompt still owns the turn. If a resume of the same session took the turn,
+giving up on the prompt would cancel the session again and stop the next prompt.
+Other agents keep the shared lookup, because a Claude prompt can hand its turn to
+the next one. A prompt that Kandev abandons needs no step of its own, because the
 cancel came first. When a new session is bound, the open cards of the old
 session's calls are forgotten with their records.
 

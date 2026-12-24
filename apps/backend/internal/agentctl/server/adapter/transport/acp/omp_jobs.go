@@ -503,17 +503,40 @@ func (a *Adapter) closeOMPCardsAfterCancel(ctx context.Context, sessionID string
 	}
 }
 
+// closeOMPCardsAfterFailure closes the cards that a failed prompt left open. It
+// runs on the update worker.
+func (a *Adapter) closeOMPCardsAfterFailure(sessionID string, turn *promptTurnState) {
+	if !a.tracksOMPJobs() {
+		return
+	}
+	a.promptTurnMu.Lock()
+	a.mu.RLock()
+	replaced := a.promptTurnReplacedLocked(sessionID, turn)
+	a.mu.RUnlock()
+	a.promptTurnMu.Unlock()
+	if !replaced {
+		a.cancelPromptEndToolCalls(sessionID)
+	}
+}
+
+// promptTurnReplacedLocked reports whether a later prompt or session is open. Its
+// cards must stay open, and its own end closes any that are left from the turn.
+// A prompt can also lose its turn to a resume of the same session, which leaves
+// its cards open without a prompt. Callers hold promptTurnMu and mu.
+func (a *Adapter) promptTurnReplacedLocked(sessionID string, turn *promptTurnState) bool {
+	return (a.promptTurn != nil && a.promptTurn != turn) || a.sessionID != sessionID
+}
+
 // queueForPromptTurn queues work in the same step that checks that no later
 // prompt or session is open, so no update of a later one can be ahead of it. It
 // skips the work otherwise, or if the queue is full. The end of the open prompt
-// closes the remaining cards in either case. A prompt can lose its turn to a
-// resume of the same session, which leaves its cards open without a prompt.
+// closes the remaining cards in either case.
 func (a *Adapter) queueForPromptTurn(sessionID string, turn *promptTurnState, work notifWork) bool {
 	a.promptTurnMu.Lock()
 	defer a.promptTurnMu.Unlock()
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if (a.promptTurn != nil && a.promptTurn != turn) || a.sessionID != sessionID {
+	if a.promptTurnReplacedLocked(sessionID, turn) {
 		return false
 	}
 	select {
