@@ -1,7 +1,7 @@
 ---
 status: draft
 system: agents
-updated: 2026-11-10
+updated: 2026-12-24
 requirements:
   - REQ-AGENTS-CLAUDE-SESSION-LIMIT-001
 ---
@@ -12,19 +12,25 @@ requirements:
 
 Agents owns this provider signature and the shared reset parser.
 Platform recovery and dynamic routing consume the existing classification contract.
-This design adds no recovery owner, event field, or orchestration branch.
+Provider classification remains unchanged; the orchestrator projects its typed
+result into the existing localized quota recovery surface.
 
 ## Requirement mapping
 
 | Requirement | Design sections |
 | --- | --- |
-| `REQ-AGENTS-CLAUDE-SESSION-LIMIT-001` | [Classification](#classification), [Reset clock](#reset-clock), [Consumer integration](#consumer-integration), [Compatibility](#compatibility) |
+| `REQ-AGENTS-CLAUDE-SESSION-LIMIT-001` | [Classification](#classification), [Reset clock](#reset-clock), [Consumer integration](#consumer-integration), [Quota recovery surface](#quota-recovery-surface), [Compatibility](#compatibility) |
 
 ## Components and responsibilities
 
 - `internal/agent/runtime/routingerr` owns provider rules, `Classify`, reset parsing, and error invariants.
 - `internal/agentctl/server/adapter/transport/acp` projects terminal ACP errors through `ProviderErrorFromError`.
 - `internal/orchestrator.classifyKanbanFailure` passes the agent identity, projected message, structured reset hint, and provider diagnostic observation time to the classifier.
+- `internal/orchestrator` promotes a validated high-confidence Claude quota
+  diagnostic to existing recovery-message metadata without changing its
+  classification or transcript content.
+- `apps/web` renders the existing `ProviderQuotaRecovery` card from that typed
+  metadata.
 - `internal/agent/runtime/dynamic.Engine` applies saved policies and shared credential circuits.
 
 ## Classification
@@ -104,8 +110,9 @@ At the deadline, the existing exclusive-probe path admits one candidate; the cir
 Invocation correlation and output/tool safety remain prerequisites for automatic recovery.
 
 `routingerr.Decide(ContextKanban, ...)` keeps fixed-profile quota failures in manual recovery.
-The specialized rendered quota metadata currently serves OpenCode diagnostics.
-This package does not expand that card or promise an automatic wake at Claude's reset time.
+The existing localized quota recovery surface consumes validated Claude ACP
+prompt diagnostics as described below. It promises no automatic wake at
+Claude's reset time.
 
 Legacy Office consumes the same result through `SchedulerService.HandlePostStartFailure` and `applyPostStartFallback`.
 These functions update provider health, finish the failed route attempt, and requeue the run before terminal agent-failure accounting.
@@ -114,6 +121,35 @@ These functions update provider health, finish the failed route attempt, and req
 Thus, configured quota fallback does not reach `IncrementAgentConsecutiveFailures` or automatic pause.
 Current dynamic profiles consume the same classification through their saved hard-error policies and credential circuits.
 Keep both consumers unchanged and prove their behavior with real classifier results.
+
+## Quota recovery surface
+
+The shared `applyProviderQuotaMetadata` promotion accepts only an approved
+agent/source pair and a validated `ProviderError` whose classification is
+`CodeQuotaLimited` with `ConfHigh`. Claude uses the `claude-acp` agent identity
+and `acp_prompt` diagnostic source. Unknown sources and lower-confidence
+classifications retain the generic retained-turn error card.
+
+Promotion writes `failure_kind: provider_quota_limited`, `provider_name:
+Claude`, and the sanitized model identifier when present. `reset_at` prefers
+the provider's structured reset hint and otherwise uses the classifier's
+`ResetHint`; therefore a valid zoned clock in the Claude notice can populate
+the reset time even when `ProviderError.ResetAt` is absent. The already
+sanitized diagnostic message is copied to `error_output` for the existing
+collapsed technical-details disclosure. No provider payload data, URLs, or
+identifiers cross this projection.
+
+`persistRetainedTurnFailureMessage` uses the classification it already
+computes before persisting the transcript row, so one classification feeds
+both `failure_code` and recovery metadata. `buildRecoveryStatusMessage` uses
+the same helper for recoverable failures. The stored transcript content stays
+the stable generic ACP foreground text in the retained path, preserving Codex
+policy-warning pairing and idempotent message identity. The task turn-error
+attention preview uses the sanitized provider explanation when available.
+
+The existing `ProviderQuotaRecovery` component renders the localized Claude
+usage-limit title, model and reset context, and collapsed technical details.
+The retained path does not promote actions or start another retry mechanism.
 
 ## Compatibility
 
@@ -124,6 +160,7 @@ Keep both consumers unchanged and prove their behavior with real classifier resu
 | Raw clock with a nested IANA name | Shared parser loads the complete zone name | No hint for an unknown name |
 | Codex dated notice | Existing date and explicit-offset parser | Existing no-hint behavior for an unzoned date |
 | Structured HTTP status or reset hint | Existing precedence, including hard quota over HTTP 429 | Other statuses and supplied reset hints retain authority |
+| Claude accepted/unsolicited terminal quota with valid source | Localized quota card with sanitized diagnostic and reset hint | Invalid or unapproved diagnostics keep the generic card and no reset metadata |
 | Other provider, same session prose | Existing provider classification | Unknown post-start error unless another existing rule matches |
 
 The existing path sanitizer removes part of `America/Argentina/Buenos_Aires` in projected messages.
@@ -135,7 +172,9 @@ Retain redaction guarantees and fail closed when only the sanitized text remains
 Existing lifecycle logs expose the semantic code, confidence, rule ID, and recovery flags.
 The new rule ID distinguishes this notice without adding metric labels or logging raw diagnostics.
 Classifier, fixed-clock parser, ACP projection, orchestrator, and dynamic-engine regressions cover the contract.
-No browser test is required because no rendered component changes.
+An existing action-message component regression verifies the typed Claude
+metadata renders through the localized quota card; no new browser flow is
+introduced.
 
 ## Related decisions and contracts
 

@@ -1,0 +1,3 @@
+[WARN] The "pnpm" field in package.json is no longer read by pnpm. The following keys were ignored: "pnpm.overrides", "pnpm.onlyBuiltDependencies". See https://pnpm.io/settings for the new home of each setting.
+Found 0 warnings and 0 errors.
+Finished in 1.1s on 1 file with 97 rules using 10 threads.

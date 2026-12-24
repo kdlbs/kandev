@@ -1,0 +1,18 @@
+[WARN] The "pnpm" field in package.json is no longer read by pnpm. The following keys were ignored: "pnpm.overrides", "pnpm.onlyBuiltDependencies". See https://pnpm.io/settings for the new home of each setting.
+.                                        |  WARN  Unsupported engine: wanted: {"node":"^24"} (current: {"node":"v26.5.0","pnpm":"9.15.9"})
+
+> @kandev/web@0.1.0 pretypecheck /Users/igor/Documents/deepseek-harness/default-workspace/kandev/apps/web
+> node scripts/generate-release-notes.mjs && node scripts/generate-changelog.mjs
+
+[release-notes] extracted notes for v0.110.0
+[changelog] parsed 132 version entries
+
+> @kandev/web@0.1.0 typecheck /Users/igor/Documents/deepseek-harness/default-workspace/kandev/apps/web
+> pnpm run rich-output:check && tsrs --noEmit --fast
+
+
+> @kandev/web@0.1.0 rich-output:check /Users/igor/Documents/deepseek-harness/default-workspace/kandev/apps/web
+> tsx scripts/generate-rich-output-catalog.ts --check
+
+(node:66961) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)

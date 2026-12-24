@@ -4959,7 +4959,7 @@ func (s *Service) buildRecoveryStatusMessage(ctx context.Context, data watcher.A
 	if remediationURL := providerRemediationURL(data); remediationURL != "" {
 		meta["remediation_url"] = remediationURL
 	}
-	applyProviderQuotaMetadata(meta, data)
+	applyProviderQuotaMetadata(meta, data, classified)
 	// Quota classification sets error_output from its own provider diagnostic;
 	// every other class (bootstrap, managed-runtime, and generic post-start
 	// recoverable failures) surfaces its sanitized failure detail in the same
@@ -5077,26 +5077,48 @@ func (s *Service) persistRecoveryStatusMessage(
 	return nil
 }
 
-// applyProviderQuotaMetadata promotes only a validated OpenCode terminal
-// diagnostic to the specialized recovery surface. Generic prose and provider
-// diagnostics from other agents retain the existing error card.
-func applyProviderQuotaMetadata(meta map[string]interface{}, data watcher.AgentEventData) bool {
-	if data.AgentID != "opencode-acp" || data.ProviderError == nil ||
-		data.ProviderError.Source != streams.ProviderErrorSourceOpenCodeStderr ||
-		!data.ProviderError.Valid() {
-		return false
+const failureKindProviderQuotaLimited = "provider_quota_limited"
+
+// providerQuotaRecoverySource returns the approved localized provider name and
+// the terminal diagnostic source that may promote quota failures onto the
+// specialized recovery surface.
+func providerQuotaRecoverySource(agentID string) (string, string, bool) {
+	switch agentID {
+	case "claude-acp":
+		return "Claude", streams.ProviderErrorSourceACPPrompt, true
+	case "opencode-acp":
+		return "OpenCode", streams.ProviderErrorSourceOpenCodeStderr, true
+	default:
+		return "", "", false
 	}
-	classified := routingerr.Classify(data.ProviderError.RoutingInput(routingerr.PhaseStreaming, data.AgentID, data.ProviderError.Message))
-	if classified.Code != routingerr.CodeQuotaLimited || classified.Confidence != routingerr.ConfHigh {
+}
+
+// applyProviderQuotaMetadata promotes a validated, high-confidence terminal
+// provider quota diagnostic to the specialized localized recovery surface.
+// Generic prose and unapproved or invalid diagnostics retain the existing
+// error card.
+func applyProviderQuotaMetadata(
+	meta map[string]interface{},
+	data watcher.AgentEventData,
+	classified *routingerr.Error,
+) bool {
+	providerName, diagnosticSource, supported := providerQuotaRecoverySource(data.AgentID)
+	if !supported || data.ProviderError == nil || data.ProviderError.Source != diagnosticSource ||
+		!data.ProviderError.Valid() || classified == nil ||
+		classified.Code != routingerr.CodeQuotaLimited || classified.Confidence != routingerr.ConfHigh {
 		return false
 	}
 
-	meta["failure_kind"] = "provider_quota_limited"
-	meta["provider_name"] = "OpenCode"
+	meta["failure_kind"] = failureKindProviderQuotaLimited
+	meta["provider_name"] = providerName
 	if modelID := routingerr.Sanitize(data.ProviderError.ModelID); modelID != "" {
 		meta["model_id"] = modelID
 	}
-	if resetAt := data.ProviderError.ResetAt; resetAt != nil && !resetAt.IsZero() {
+	resetAt := data.ProviderError.ResetAt
+	if (resetAt == nil || resetAt.IsZero()) && classified.ResetHint != nil {
+		resetAt = classified.ResetHint
+	}
+	if resetAt != nil && !resetAt.IsZero() {
 		meta["reset_at"] = resetAt.UTC().Format(time.RFC3339)
 	}
 	if details := routingerr.Sanitize(data.ProviderError.Message); details != "" {

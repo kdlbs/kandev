@@ -403,6 +403,7 @@ func (s *Service) persistRetainedTurnFailureMessage(
 	if data.ProviderError != nil && data.ProviderError.Valid() {
 		metadata["provider_error"] = data.ProviderError
 	}
+	applyProviderQuotaMetadata(metadata, data, classified)
 	messageID := uuid.NewSHA1(uuid.NameSpaceOID, []byte(fmt.Sprintf(
 		"session-turn-failure:%s:%s:%d", data.SessionID, data.AgentExecutionID, data.PromptGeneration,
 	))).String()
@@ -442,9 +443,24 @@ func (s *Service) recordTaskTurnErrorAttention(
 		TurnID:      turnID,
 		MessageID:   messageID,
 		OccurredAt:  occurredAt,
-		Message:     retainedTurnFailureMessage(data),
+		Message:     retainedTurnFailureAttentionMessage(data),
 	})
 	return err
+}
+
+// retainedTurnFailureAttentionMessage keeps the task-row preview informative
+// without changing the pairing-stable transcript content. A validated generic
+// ACP foreground diagnostic carries the sanitized provider explanation here.
+func retainedTurnFailureAttentionMessage(data watcher.AgentEventData) string {
+	message := retainedTurnFailureMessage(data)
+	if message != streams.ACPForegroundFailureMessage || data.ProviderError == nil ||
+		!data.ProviderError.Valid() {
+		return message
+	}
+	if details := streams.SanitizeProviderMessage(data.ProviderError.Message); details != "" {
+		return details
+	}
+	return message
 }
 
 func retainedTurnFailureMessage(data watcher.AgentEventData) string {
