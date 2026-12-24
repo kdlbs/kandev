@@ -1,6 +1,7 @@
 const DELIVERY_FIXTURE = "build-e2e-delivery-fixture";
 const SEND_NOW_FIXTURE = "build-e2e-send-now-fixture";
-const ALL_FIXTURES = [DELIVERY_FIXTURE, SEND_NOW_FIXTURE];
+const SSO_FIXTURE = "build-e2e-sso-fixture";
+const ALL_FIXTURES = [DELIVERY_FIXTURE, SEND_NOW_FIXTURE, SSO_FIXTURE];
 
 const AUDITED_SPEC_FIXTURES = new Map([
   ["tests/task/task-create-composition.spec.ts", []],
@@ -10,6 +11,8 @@ const AUDITED_SPEC_FIXTURES = new Map([
   ["tests/session/mobile-durable-record-recovery.spec.ts", [DELIVERY_FIXTURE]],
   ["tests/session/repeated-native-resume.spec.ts", [DELIVERY_FIXTURE]],
   ["tests/session/mobile-repeated-native-resume.spec.ts", [DELIVERY_FIXTURE]],
+  ["tests/auth/team-sso.spec.ts", [SSO_FIXTURE]],
+  ["tests/auth/mobile-team-sso.spec.ts", [SSO_FIXTURE]],
 ]);
 
 const VALUE_OPTIONS = new Set([

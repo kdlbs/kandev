@@ -361,7 +361,13 @@ func compareSSOOrder04Snapshots(
 		if err := validateSSOOrder04Marker(expected, marker, 1); err != nil {
 			return fmt.Errorf("expected %w", err)
 		}
-		if err := validateSSOOrder04Marker(current, marker, 2); err != nil {
+	}
+	authV3 := validateSSOOrder04Marker(current, "auth_sso_schema_version", 3) == nil
+	if err := validateSSOOrder04Marker(current, "sso_unit_grant_schema_version", 2); err != nil {
+		return err
+	}
+	if !authV3 {
+		if err := validateSSOOrder04Marker(current, "auth_sso_schema_version", 2); err != nil {
 			return err
 		}
 	}
@@ -371,6 +377,16 @@ func compareSSOOrder04Snapshots(
 			return fmt.Errorf("table %s was removed", name)
 		}
 		additions := ssoOrder04AddedColumns[name]
+		if authV3 && len(ssoOrder05CoverageColumn[name]) > 0 {
+			merged := make(map[string]ssoColumnExpectation, len(additions)+len(ssoOrder05CoverageColumn[name]))
+			for column, expectation := range additions {
+				merged[column] = expectation
+			}
+			for column, expectation := range ssoOrder05CoverageColumn[name] {
+				merged[column] = expectation
+			}
+			additions = merged
+		}
 		if err := compareSSOTableWithAdditionsIgnoringSchemaMarkers(name, expectedTable, actual, additions); err != nil {
 			return err
 		}
