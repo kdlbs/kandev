@@ -44,11 +44,12 @@ and proposal reapproval after cancellation or interruption.
 - Integrated backend and desktop/phone regressions.
 - Owner-scoped check workers, service shutdown, and selected-executor readiness.
 - Reapproval of a cancelled or interrupted candidate proposal on profile and task surfaces.
+- SSO historical upgrade compatibility after adding environment setup schema.
 - Specification, plan and diff validation.
 
 ## Out of scope
 
-- Live provider, PostgreSQL, hosted CI or publishing.
+- Live provider environments or publishing.
 
 ## Acceptance
 
@@ -56,12 +57,13 @@ and proposal reapproval after cancellation or interruption.
 - The completed-workspace and environment setup journeys pass on desktop and phone.
 - Check workers retain caller identity, stop before stores close, and use the explicitly selected executor when profile identity is omitted.
 - Cancelled and interrupted candidate checks return the proposal to an approvable review state on profile and task surfaces.
+- The historical SSO control build compiles with the environment setup comparator helpers included.
 - The review fix plan and specifications validate with actual fresh results recorded.
 
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/environmentsetup/checks.go","apps/backend/internal/environmentsetup/checks_lifecycle_context_test.go","apps/backend/internal/environmentsetup/proposals.go","apps/backend/internal/environmentsetup/readiness.go","apps/backend/internal/environmentsetup/readiness_executor_selection_test.go","apps/backend/internal/environmentsetup/service.go","apps/backend/internal/environmentsetup/start.go","apps/web/components/settings/environment-setup/environment-setup-overview.tsx","apps/web/components/settings/environment-setup/environment-setup-section-model.ts","apps/web/components/settings/environment-setup/environment-setup-section-parts.tsx","apps/web/components/settings/environment-setup/environment-setup-section-review.tsx","apps/web/components/settings/environment-setup/environment-setup-section.test.tsx","apps/web/components/settings/environment-setup/use-environment-setup.test.tsx","apps/web/components/task/environment-setup/clean-check-progress.test.tsx","apps/web/components/task/environment-setup/clean-check-progress.tsx","apps/web/components/task/environment-setup/setup-panel.test.tsx","apps/web/components/task/environment-setup/setup-panel.tsx","apps/web/components/task/file-browser-data.ts","apps/web/components/task/file-browser-load-state.test.tsx","apps/web/e2e/fixtures/test-base.ts","apps/web/e2e/helpers/pr-asset-capture.test.ts","apps/web/e2e/helpers/pr-asset-capture.ts","apps/web/e2e/tests/session/completed-workspace-restoration.spec.ts","apps/web/e2e/tests/session/mobile-completed-workspace-restoration.spec.ts","apps/web/e2e/tests/settings/environment-setup-agent-journey.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-journey.spec.ts","docs/plans/remote-environment-setup-review-fixes/plan.md","docs/plans/remote-environment-setup/task-01-saved-setup.md","docs/plans/remote-environment-setup/task-02-setup-task.md","docs/plans/remote-environment-setup/task-03-clean-check.md","docs/plans/remote-environment-setup/task-04-agent-checks.md","docs/plans/remote-environment-setup/task-05-task-readiness.md","docs/plans/remote-environment-setup/task-06-complete-journey.md","docs/specs/executors/requirements/environment-setup.md","docs/specs/executors/requirements/sprite-runtime.md","docs/specs/executors/system-design/environment-setup.md"],"scenarios":[{"id":"round-five-integrated-regression","ac":["AC-EXECUTORS-ENVIRONMENT-SETUP-002.8","AC-EXECUTORS-ENVIRONMENT-SETUP-002.10","AC-EXECUTORS-ENVIRONMENT-SETUP-003.5","AC-EXECUTORS-ENVIRONMENT-SETUP-004.4","AC-EXECUTORS-ENVIRONMENT-SETUP-006.5","AC-EXECUTORS-SPRITE-RUNTIME-001.6","AC-EXECUTORS-SPRITE-RUNTIME-001.7"],"owner":"10-round-five-integrated-regression","setup":"Use local fake-provider and SQLite regression tests plus shared desktop and phone UI components.","action":"Run the environment-setup race suite, changed Go lint, profile and task proposal tests, stopped-check component and setup-panel tests, web fast type-check, lint and Prettier, and the desktop and phone setup journeys.","expected":"Owner identity is retained by detached check workers, shutdown cancels and joins them, an explicit executor controls readiness when no profile is supplied, and cancelled or interrupted proposals show a working retry action on profile and task surfaces.","check":"Run the exact changed backend and web commands in Verification.","surfaces":[]}]}
+{"version":1,"inputs":[".changelog/pr-6157.json","apps/backend/internal/backendapp/sso_upgrade_comparison_test.go","apps/backend/internal/backendapp/sso_upgrade_control_test.go","apps/backend/internal/backendapp/sso_upgrade_environment_setup_test.go","apps/backend/internal/backendapp/sso_upgrade_order03_fullstartup_test.go","apps/backend/internal/backendapp/sso_upgrade_order04_test.go","apps/backend/internal/environmentsetup/checks.go","apps/backend/internal/environmentsetup/checks_lifecycle_context_test.go","apps/backend/internal/environmentsetup/proposals.go","apps/backend/internal/environmentsetup/readiness.go","apps/backend/internal/environmentsetup/readiness_executor_selection_test.go","apps/backend/internal/environmentsetup/service.go","apps/backend/internal/environmentsetup/start.go","apps/web/components/settings/environment-setup/environment-setup-overview.tsx","apps/web/components/settings/environment-setup/environment-setup-section-model.ts","apps/web/components/settings/environment-setup/environment-setup-section-parts.tsx","apps/web/components/settings/environment-setup/environment-setup-section-review.tsx","apps/web/components/settings/environment-setup/environment-setup-section.test.tsx","apps/web/components/settings/environment-setup/use-environment-setup.test.tsx","apps/web/components/task/environment-setup/clean-check-progress.test.tsx","apps/web/components/task/environment-setup/clean-check-progress.tsx","apps/web/components/task/environment-setup/setup-panel.test.tsx","apps/web/components/task/environment-setup/setup-panel.tsx","apps/web/components/task/file-browser-data.ts","apps/web/components/task/file-browser-load-state.test.tsx","apps/web/e2e/fixtures/test-base.ts","apps/web/e2e/helpers/pr-asset-capture.test.ts","apps/web/e2e/helpers/pr-asset-capture.ts","apps/web/e2e/tests/session/completed-workspace-restoration.spec.ts","apps/web/e2e/tests/session/mobile-completed-workspace-restoration.spec.ts","apps/web/e2e/tests/settings/environment-setup-agent-journey.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-journey.spec.ts","docs/plans/remote-environment-setup-review-fixes/plan.md","docs/plans/remote-environment-setup/task-01-saved-setup.md","docs/plans/remote-environment-setup/task-02-setup-task.md","docs/plans/remote-environment-setup/task-03-clean-check.md","docs/plans/remote-environment-setup/task-04-agent-checks.md","docs/plans/remote-environment-setup/task-05-task-readiness.md","docs/plans/remote-environment-setup/task-06-complete-journey.md","docs/specs/executors/requirements/environment-setup.md","docs/specs/executors/requirements/sprite-runtime.md","docs/specs/executors/system-design/environment-setup.md"],"scenarios":[{"id":"round-five-integrated-regression","ac":["AC-EXECUTORS-ENVIRONMENT-SETUP-002.8","AC-EXECUTORS-ENVIRONMENT-SETUP-002.10","AC-EXECUTORS-ENVIRONMENT-SETUP-003.5","AC-EXECUTORS-ENVIRONMENT-SETUP-004.4","AC-EXECUTORS-ENVIRONMENT-SETUP-006.5","AC-EXECUTORS-SPRITE-RUNTIME-001.6","AC-EXECUTORS-SPRITE-RUNTIME-001.7"],"owner":"10-round-five-integrated-regression","setup":"Use local fake-provider and SQLite regression tests, the historical SSO control build, and shared desktop and phone UI components.","action":"Run the environment-setup race suite, changed Go lint, profile and task proposal tests, SSO upgrade comparator tests and historical control-build probe, stopped-check component and setup-panel tests, web fast type-check, lint and Prettier, and the desktop and phone setup journeys.","expected":"Owner identity is retained by detached check workers, shutdown cancels and joins them, an explicit executor controls readiness when no profile is supplied, and cancelled or interrupted proposals show a working retry action on profile and task surfaces. The historical SSO control build compiles with the environment setup comparator helpers included.","check":"Run the exact changed backend and web commands in Verification.","surfaces":[]}]}
 ```
 
 ## Verification
@@ -71,6 +73,7 @@ and proposal reapproval after cancellation or interruption.
 (cd apps/web && pnpm exec prettier --check components/task/file-browser-data.ts components/task/environment-setup/setup-panel.tsx components/settings/environment-setup/environment-setup-section-model.ts components/settings/environment-setup/environment-setup-section-parts.tsx components/settings/environment-setup/environment-setup-overview.tsx components/settings/environment-setup/environment-setup-section.test.tsx)
 (cd apps/web && pnpm exec vitest run components/task/file-browser-load-state.test.tsx components/settings/environment-setup/environment-setup-section.test.tsx components/task/environment-setup/setup-panel.test.tsx)
 (cd apps/backend && go test -race -trimpath -count=1 ./internal/environmentsetup)
+(cd apps/backend && go test -p=1 -trimpath -tags fts5 ./internal/backendapp -run 'TestSSOEnvironmentSetupTableAdditions|TestSSOUpgradeComparisonAllowsSpritesCredentialReference|TestSSOOrder03ComparatorFullStartupAdditions|TestSSOOrder04ComparisonAllowsSpritesCredentialReference|TestSSOUpgradeManifestPinsHistoricalRevision' -count=1)
 (cd apps/web && pnpm exec vitest run components/settings/environment-setup/environment-setup-section.test.tsx components/task/environment-setup/setup-panel.test.tsx)
 (cd apps/web && pnpm exec prettier --check components/settings/environment-setup/environment-setup-section.test.tsx components/settings/environment-setup/environment-setup-overview.tsx components/settings/environment-setup/environment-setup-section-model.ts components/settings/environment-setup/environment-setup-section-review.tsx components/task/environment-setup/setup-panel.test.tsx components/task/environment-setup/setup-panel.tsx)
 (cd apps/web && pnpm exec tsrs --noEmit --fast && pnpm run lint)
@@ -116,7 +119,9 @@ Chromium passed 11 setup, task-readiness and completed-workspace tests;
 mobile-chrome passed 7; and the Docker clean-check journey passed 1 test.
 Public documentation and specification checks passed. Sprites tests use a fake
 provider; real Sprites, SSH, Kubernetes and PostgreSQL environments were not
-tested.
+tested. The historical SSO control-build probe and focused comparator tests also
+passed locally; the PR's PostgreSQL 16/18 SSO results are tracked with delivery
+checks.
 
 ```json
 [
@@ -462,6 +467,25 @@ tested.
       "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/current-review/go-changed-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     },
     "resolution": "Refreshed the integrated receipt after predecessor work-order evidence was rebound to current package inputs; focused UI and browser checks were rerun."
+  },
+  {
+    "id": "round-five-integrated-regression",
+    "attempt": 7,
+    "revision": "4c44c4af00b3262dd4e2bd1d1efb4dd9ba1eb90c-dirty",
+    "digest": "7ae34d66ab28d79ec68194eb2aa8cb4b7c20cf5356d6d529ae8466e382fc57a7",
+    "observed": "The focused SSO comparator and manifest tests passed. A temporary exact historical-control compile probe passed with sso_upgrade_environment_setup_test.go included in prepareControlBinary, and changed-file Go lint found 0 issues.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-comparator.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-control-overlay-compile.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-go-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-comparator.log": "260be4195dad3cf2780af4b97fda676d2487050fcfee53e198039ef568fb68e0",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-control-overlay-compile.log": "a6af96f19fc44d5c1720e4fbb940f5b5c1b5e5c7a1cd59791b2e41f9ccc6f3eb",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "resolution": "Added the environment setup helper file to the historical SSO control build overlay after CI exposed its omission."
   }
 ]
 ```
