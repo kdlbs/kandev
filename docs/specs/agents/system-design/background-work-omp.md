@@ -53,9 +53,12 @@ prompt generation.
 - A final state that arrives first is kept on its own call with its receive
   time. The later `running` state then publishes one settled workload. Calls do
   not share or evict this state.
-- A second `tool_call` with a recorded ID marks the record as reused, whatever
-  its tool. The record then creates and settles nothing. An open workload ages
-  to unknown.
+- OMP keeps call IDs unique within one prompt, but a provider can repeat an ID in
+  a later prompt. A second `tool_call` with a recorded ID marks the record as
+  reused, whatever its tool. The record then creates and settles nothing. An
+  open workload ages to unknown.
+- Launches and updates from a session that is not the bound one are dropped. The
+  current session can use the same call ID.
 - `session/load` replay returns before the tracker. A call seen only in replay
   has no record.
 
@@ -66,13 +69,18 @@ every update as before. After it closes, `handleACPUpdate` stops job updates
 before continuation tracking, tool conversion, and turn completion. This also
 covers updates that carry only `_meta` display output.
 
-A mixed task call can finish its background part before its inline children. The
-background result then closes the card first. The tracker still forwards the
-call's own result as a tool event, once. Two kinds of update qualify:
+The status of a job update always repeats its `async.state`. A `completed` or
+`failed` update that contradicts its state, has `isError`, or has no `async`
+value is the call's own result.
 
-- A `completed` update with `details.results`.
-- A `failed` update that is not a job report. It has `isError`, or an
-  `async.state` other than `failed` or `cancelled`, or no `async` value.
+A mixed task call can finish its background part before its inline children. The
+background result then closes the card first. The tracker still forwards two
+kinds of update as tool events, once each:
+
+- A `completed` update with `details.results`, if the card has not received these
+  results.
+- The call's own failure, even after its results. A job update can carry the
+  results just before the call fails.
 
 The conversion needs the card's content to store an error, and closing the card
 discards it. The tracker keeps that content until the call returns and restores
@@ -80,8 +88,10 @@ it for a failure. On a subagent card, the error text becomes `ResultText`. A
 successful inline result stays in the event's `ToolCallContents`, which the card
 does not show.
 
-On a reused call ID, a final state with a job ID from the earlier launch does
-not reach the new card.
+On a reused call ID, a job report can belong to the earlier launch. Job names do
+not help, because they repeat and change. The new card therefore takes only the
+call's own result, or `completed` results of inline children, and only from the
+tool that was launched last. It shows no job progress.
 
 Background Work events no longer cancel the clarification watchdog. A job can
 report while the agent still waits for an answer. This applies to every agent.
@@ -113,8 +123,8 @@ Events from a previous execution or resume attempt are still rejected.
 | --- | --- |
 | Prompt ends or is cancelled | Stays running for 10 seconds, then unknown |
 | Later prompt reports the job | Running or settled |
-| New session handle from a reset | Unknown |
-| Adapter closes | Unknown is reported before the update channel closes |
+| New session handle from a reset | Unknown, reported when the new session is bound. Until then, the old session can still settle its jobs |
+| Adapter closes | Unknown is reported if the update channel has room. Otherwise the shared settlement path ends the job with its process |
 | Stop, failed process, or idle reclaim | Ended by the shared settlement path, with one exception under [Limits](#limits) |
 | Backend restarts, agent process alive | Unchanged; agentctl keeps the tracker |
 | Backend restarts, agent process gone | Ended by the shared startup settlement |
@@ -149,6 +159,8 @@ Eval exit codes belong to cells, and a task has no single code.
 - A child of a settled task can wake later and report `running` on the same
   call. The settled workload does not change.
 - A task whose first report is already final has no workload.
+- When a task reuses the call ID of an earlier mixed task, a late final report of
+  the earlier job can carry its inline results and finish the new card early.
 - A task card does not show a successful inline result, in either finishing
   order. The card shows only `ResultText`, and the conversion does not copy the
   result there. This also happens without the tracker.

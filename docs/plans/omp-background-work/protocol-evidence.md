@@ -88,6 +88,10 @@ Both versions:
 - Each `tool_call` has the registered tool name in `name`. Only the `bash`,
   `eval`, and `task` tools write `details.async`.
 - A call that throws returns `failed` without an `async` value.
+- The status of a job update is derived from `async.state` alone: `in_progress`
+  for `running`, `completed` for `completed`, and `failed` otherwise.
+- Tool call IDs are made unique within one prompt. A provider can repeat an ID in
+  a later prompt.
 - Cell exit codes are under `details.cells[]` for eval.
 - Shortened output is described by `details.meta.truncation` and
   `details.meta.limits.columnTruncated`.

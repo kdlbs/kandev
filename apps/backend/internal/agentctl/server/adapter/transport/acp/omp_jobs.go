@@ -3,7 +3,6 @@ package acp
 import (
 	"encoding/json"
 	"math"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -38,7 +37,6 @@ var ompJobStates = map[string]streams.RunState{
 
 // ompJobReport is the job state one tool update carries in details.async.
 type ompJobReport struct {
-	jobID         string
 	kind          string
 	state         streams.RunState
 	exitCode      *int
@@ -56,22 +54,23 @@ type ompJobOutcome struct {
 // ompCall is one live tool call. A call has at most one job, whatever job IDs
 // its updates carry, because OMP reports a single state for the whole call.
 type ompCall struct {
+	tool             string
 	startedAt        time.Time
 	promptGeneration uint64
 	command          string
 	evalTitle        string
 	taskTitle        string
 
-	// reused marks a call ID that launched twice. Its updates can no longer be
-	// attributed, so it neither creates nor changes a job.
-	reused      bool
-	jobIDs      []string
-	priorJobIDs []string
+	// reused marks a call ID that launched twice. Its job reports can no longer
+	// be attributed, so it neither creates nor changes a job.
+	reused bool
 
-	// background is set once the current launch has reported a job.
+	// background is set once an update can come from a job of this call ID.
 	background bool
-	// returned is set once the call's own result has reached the tool card.
-	// closedCard keeps the card's content when the job closed it before that.
+	// inlineSent is set once the results of a task's inline children have reached
+	// the tool card. returned is set once an update that only the call itself can
+	// send has. closedCard keeps the card's content when the card closed first.
+	inlineSent   bool
 	returned     bool
 	closedCard   *streams.NormalizedPayload
 	earlyOutcome *ompJobOutcome
@@ -87,15 +86,17 @@ func (a *Adapter) routeOMPJobUpdate(
 	if a.agentID != ompAgentID || !a.backgroundWorkEnabled {
 		return false
 	}
-	if call := notification.Update.ToolCall; call != nil {
-		a.recordOMPLaunch(sessionID, call, promptGeneration)
+	launch, update := notification.Update.ToolCall, notification.Update.ToolCallUpdate
+	var event *AgentEvent
+	var jobOnly bool
+	switch {
+	case launch != nil:
+		jobOnly = !a.recordOMPLaunch(sessionID, launch, promptGeneration)
+	case update != nil:
+		event, jobOnly = a.observeOMPUpdate(sessionID, update)
+	default:
 		return false
 	}
-	update := notification.Update.ToolCallUpdate
-	if update == nil {
-		return false
-	}
-	event, jobOnly := a.observeOMPUpdate(sessionID, update)
 	if event != nil {
 		shared.LogNormalizedEvent(shared.ProtocolACP, a.agentID, sessionID, event)
 		a.sendUpdate(*event)
@@ -108,41 +109,47 @@ func (a *Adapter) routeOMPJobUpdate(
 	return jobOnly
 }
 
-func (a *Adapter) recordOMPLaunch(sessionID string, launch *acp.SessionUpdateToolCall, promptGeneration uint64) {
+// recordOMPLaunch reports whether the launch belongs to the bound session. A
+// replaced session must not reach the cards of the current one, because both can
+// use the same call ID.
+func (a *Adapter) recordOMPLaunch(
+	sessionID string, launch *acp.SessionUpdateToolCall, promptGeneration uint64,
+) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.closed || sessionID == "" || sessionID != a.sessionID || launch.ToolCallId == "" {
-		return
+	if a.closed || sessionID != a.sessionID {
+		return false
+	}
+	var tool string
+	if launch.Name != nil {
+		tool = *launch.Name
 	}
 	callID := string(launch.ToolCallId)
 	if call := a.ompCalls[callID]; call != nil {
-		call.reused = true
-		call.priorJobIDs = append(call.priorJobIDs, call.jobIDs...)
-		call.jobIDs, call.earlyOutcome = nil, nil
-		call.background, call.returned, call.closedCard = false, false, nil
-		return
+		call.tool, call.reused, call.background = tool, true, true
+		call.inlineSent, call.returned, call.closedCard = false, false, nil
+		return true
 	}
-	if !ompMayStartJob(launch.Name) {
-		return
+	if callID == "" || !ompMayStartJob(tool) {
+		return true
 	}
 	input, _ := launch.RawInput.(map[string]any)
 	a.ompCalls[callID] = &ompCall{
+		tool:             tool,
 		startedAt:        time.Now().UTC(),
 		promptGeneration: promptGeneration,
 		command:          ompText(input, "command"),
 		evalTitle:        ompEvalTitle(input),
 		taskTitle:        ompTaskTitle(input, launch.Title),
 	}
+	return true
 }
 
 // ompMayStartJob reports whether a launch can become a job. OMP names the tool
 // on every launch, and only these three start jobs. A launch without a name is
 // kept, so that its job is not missed.
-func ompMayStartJob(name *string) bool {
-	if name == nil {
-		return true
-	}
-	switch *name {
+func ompMayStartJob(tool string) bool {
+	switch tool {
 	case "", ompJobBash, ompJobEval, ompJobTask:
 		return true
 	default:
@@ -157,7 +164,7 @@ func (a *Adapter) observeOMPUpdate(sessionID string, update *acp.SessionToolCall
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.closed || sessionID != a.sessionID {
-		return nil, reported
+		return nil, true
 	}
 	call := a.ompCalls[callID]
 	if call == nil {
@@ -183,41 +190,58 @@ func (a *Adapter) observeOMPUpdate(sessionID string, update *acp.SessionToolCall
 func (a *Adapter) routeOMPCardLocked(
 	callID string, call *ompCall, update *acp.SessionToolCallUpdate, report ompJobReport, reported bool,
 ) bool {
-	card, cardOpen := a.activeToolCalls[callID]
 	returned, failed := ompCallResult(update.Status, report, reported)
-	if reported && !call.noteJob(report, cardOpen && !failed) {
-		return true
-	}
-	if cardOpen {
-		call.returned = call.returned || returned
-		if !call.returned && report.state.IsTerminal() {
-			call.closedCard = card
+	inline := report.inlineResults && update.Status != nil && *update.Status == acp.ToolCallStatusCompleted
+	if reported {
+		call.background = true
+		if call.reused && !call.ownsReport(report, returned || inline) {
+			return true
 		}
-		if failed {
-			setOMPFailureText(card, update.RawOutput)
-		}
-		return false
 	}
-	return a.routeClosedOMPCardLocked(callID, call, update, report, failed)
+	card, cardOpen := a.activeToolCalls[callID]
+	if !cardOpen {
+		return a.routeClosedOMPCardLocked(callID, call, update, failed, inline)
+	}
+	call.returned = call.returned || returned
+	call.inlineSent = call.inlineSent || inline
+	if !call.returned && report.state.IsTerminal() {
+		call.closedCard = card
+	}
+	if failed {
+		setOMPFailureText(card, update.RawOutput)
+	}
+	return false
 }
 
+// routeClosedOMPCardLocked lets through the inline results once and, whether or
+// not they were sent, one failure of the call.
 func (a *Adapter) routeClosedOMPCardLocked(
-	callID string, call *ompCall, update *acp.SessionToolCallUpdate, report ompJobReport, failed bool,
+	callID string, call *ompCall, update *acp.SessionToolCallUpdate, failed, inline bool,
 ) bool {
 	if !call.background {
 		return false
 	}
-	inline := report.inlineResults && update.Status != nil && *update.Status == acp.ToolCallStatusCompleted
-	if call.returned || (!failed && !inline) {
+	if call.returned || (!failed && (!inline || call.inlineSent)) {
 		return true
 	}
-	if failed && call.closedCard != nil {
+	if !failed {
+		call.inlineSent = true
+		return false
+	}
+	if call.closedCard != nil {
 		card := call.closedCard.Snapshot()
 		setOMPFailureText(card, update.RawOutput)
 		a.activeToolCalls[callID] = card
 	}
 	call.returned, call.closedCard = true, nil
 	return false
+}
+
+// ownsReport reports whether a job report on a reused call ID may reach the
+// current card. Only a result of the current tool can. Any other report may come
+// from the job of an earlier launch.
+func (c *ompCall) ownsReport(report ompJobReport, result bool) bool {
+	return result && (c.tool == "" || c.tool == report.kind)
 }
 
 // ompCallResult reports whether an update is certainly the call's own result,
@@ -237,19 +261,6 @@ func ompCallResult(status *acp.ToolCallStatus, report ompJobReport, reported boo
 	default:
 		return false, false
 	}
-}
-
-// noteJob links a job to the current launch. With rejectPrior it refuses the
-// final state of a job that an earlier launch with this call ID started.
-func (c *ompCall) noteJob(report ompJobReport, rejectPrior bool) bool {
-	if rejectPrior && report.state.IsTerminal() && slices.Contains(c.priorJobIDs, report.jobID) {
-		return false
-	}
-	c.background = true
-	if !slices.Contains(c.jobIDs, report.jobID) {
-		c.jobIDs = append(c.jobIDs, report.jobID)
-	}
-	return true
 }
 
 // setOMPFailureText puts a failed call's error on a subagent card, whose
@@ -441,13 +452,13 @@ func readOMPJobReport(rawOutput any) (ompJobReport, bool) {
 	details, _ := output["details"].(map[string]any)
 	async, _ := details["async"].(map[string]any)
 	state, known := ompJobStates[ompText(async, "state")]
-	report := ompJobReport{jobID: ompText(async, "jobId"), kind: ompText(async, "type"), state: state}
+	report := ompJobReport{kind: ompText(async, "type"), state: state}
 	switch report.kind {
 	case ompJobBash, ompJobEval, ompJobTask:
 	default:
 		return ompJobReport{}, false
 	}
-	if !known || report.jobID == "" {
+	if !known || ompText(async, "jobId") == "" {
 		return ompJobReport{}, false
 	}
 	results, _ := details["results"].([]any)

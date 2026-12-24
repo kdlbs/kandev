@@ -60,10 +60,11 @@ Background Work path. Every ending leaves each job settled, unknown, or ended.
   "inputs": [
     "apps/backend/internal/agentctl/server/adapter/transport/acp/omp_jobs.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/omp_jobs_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/omp_jobs_identity_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go",
-    "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_plugin_claims.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_copilot_native.go",
     "apps/backend/internal/agent/runtime/lifecycle/execution_context_reset.go",
     "apps/backend/internal/agent/runtime/lifecycle/execution_context_test.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
@@ -210,6 +211,18 @@ Upstream main `b35c3f156b` was then merged, without conflicts. All five checks
 passed again as attempt 6, and so did the full orchestrator packages. In the full
 lifecycle packages, the same eight tests failed on this branch and on
 `b35c3f156b`, and no others.
+
+A later review found five tracker defects. Their tests failed on the earlier code:
+
+- A final state was lost if it arrived just before a reset bound the new session.
+- Display output of a replaced session was added to a new command.
+- A woken child of an earlier call could fail the card of another tool.
+- A repeated job name kept a mixed task card open.
+- An update with both a final state and inline results was sent twice.
+
+The tracker no longer uses job names. On a reused call ID, only the call's own
+result reaches its card. The 308 recorded messages of the live run gave the same
+tool and job events before and after these changes.
 
 ```json
 [
