@@ -9,7 +9,117 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/testutil"
 )
+
+func TestTaskEnvironmentSpritesTokenSecretReferencePersists(t *testing.T) {
+	repo := newRepoForEntityTests(t)
+	ctx := context.Background()
+	seedWorkspace(t, repo, "workspace-sprites-secret")
+	if err := repo.CreateTask(ctx, &models.Task{ID: "task-sprites-secret", WorkspaceID: "workspace-sprites-secret", Title: "Task"}); err != nil {
+		t.Fatalf("CreateTask: %v", err)
+	}
+	env := &models.TaskEnvironment{
+		ID: "env-sprites-secret", TaskID: "task-sprites-secret",
+		ExecutorType: string(models.ExecutorTypeSprites), Status: models.TaskEnvironmentStatusCreating,
+		MaterializationSessionID: "session-sprites-secret", SpritesTokenSecretID: "launch-secret",
+	}
+	if err := repo.CreateTaskEnvironment(ctx, env); err != nil {
+		t.Fatalf("CreateTaskEnvironment: %v", err)
+	}
+	assertSpritesTokenSecretID := func(want string) {
+		t.Helper()
+		got, err := repo.GetTaskEnvironment(ctx, env.ID)
+		if err != nil {
+			t.Fatalf("GetTaskEnvironment: %v", err)
+		}
+		if got.SpritesTokenSecretID != want {
+			t.Fatalf("SpritesTokenSecretID = %q, want %q", got.SpritesTokenSecretID, want)
+		}
+	}
+	assertSpritesTokenSecretID("launch-secret")
+
+	env.SpritesTokenSecretID = "materialized-secret"
+	if err := repo.FinalizeTaskEnvironmentMaterialization(ctx, env, nil, env.MaterializationSessionID); err != nil {
+		t.Fatalf("FinalizeTaskEnvironmentMaterialization: %v", err)
+	}
+	assertSpritesTokenSecretID("materialized-secret")
+
+	env, err := repo.GetTaskEnvironment(ctx, env.ID)
+	if err != nil {
+		t.Fatalf("GetTaskEnvironment before update: %v", err)
+	}
+	env.SpritesTokenSecretID = "updated-secret"
+	if err := repo.UpdateTaskEnvironment(ctx, env); err != nil {
+		t.Fatalf("UpdateTaskEnvironment: %v", err)
+	}
+	assertSpritesTokenSecretID("updated-secret")
+}
+
+func TestTaskEnvironmentSpritesTokenSecretReferencePostgres(t *testing.T) {
+	db := testutil.OpenIsolatedPostgres(t, testutil.PostgresDSNFromEnv(t))
+	repo, err := NewWithDB(db, db, nil)
+	if err != nil {
+		t.Fatalf("init postgres schema: %v", err)
+	}
+	ctx := context.Background()
+	seedPostgresTask(t, repo, "task-sprites-secret-pg")
+	env := &models.TaskEnvironment{
+		ID: "env-sprites-secret-pg", TaskID: "task-sprites-secret-pg",
+		ExecutorType: string(models.ExecutorTypeSprites), Status: models.TaskEnvironmentStatusReady,
+		SpritesTokenSecretID: "launch-secret-pg",
+	}
+	if err := repo.CreateTaskEnvironment(ctx, env); err != nil {
+		t.Fatalf("CreateTaskEnvironment: %v", err)
+	}
+	got, err := repo.GetTaskEnvironment(ctx, env.ID)
+	if err != nil {
+		t.Fatalf("GetTaskEnvironment: %v", err)
+	}
+	if got.SpritesTokenSecretID != env.SpritesTokenSecretID {
+		t.Fatalf("SpritesTokenSecretID = %q, want %q", got.SpritesTokenSecretID, env.SpritesTokenSecretID)
+	}
+}
+
+func TestTaskEnvironmentsAgentExecutionIDMigrationPreservesSpritesTokenSecretID(t *testing.T) {
+	repo := newRepoForEntityTests(t)
+	ctx := context.Background()
+	seedWorkspace(t, repo, "workspace-sprites-secret-rebuild")
+	if err := repo.CreateTask(ctx, &models.Task{ID: "task-sprites-secret-rebuild", WorkspaceID: "workspace-sprites-secret-rebuild", Title: "Task"}); err != nil {
+		t.Fatalf("CreateTask: %v", err)
+	}
+	env := &models.TaskEnvironment{
+		ID: "env-sprites-secret-rebuild", TaskID: "task-sprites-secret-rebuild",
+		ExecutorType: string(models.ExecutorTypeSprites), Status: models.TaskEnvironmentStatusReady,
+		SpritesTokenSecretID: "rebuild-secret",
+	}
+	if err := repo.CreateTaskEnvironment(ctx, env); err != nil {
+		t.Fatalf("CreateTaskEnvironment: %v", err)
+	}
+	for _, column := range []string{
+		"repository_id TEXT DEFAULT ''",
+		"worktree_id TEXT DEFAULT ''",
+		"worktree_path TEXT DEFAULT ''",
+		"worktree_branch TEXT DEFAULT ''",
+	} {
+		if _, err := repo.db.Exec(`ALTER TABLE task_environments ADD COLUMN ` + column); err != nil {
+			t.Fatalf("restore legacy %s column: %v", column, err)
+		}
+	}
+	if _, err := repo.db.Exec(`ALTER TABLE task_environments ADD COLUMN agent_execution_id TEXT DEFAULT ''`); err != nil {
+		t.Fatalf("restore legacy agent_execution_id column: %v", err)
+	}
+	if err := repo.migrateTaskEnvironmentsRemoveAgentExecutionID(); err != nil {
+		t.Fatalf("migrateTaskEnvironmentsRemoveAgentExecutionID: %v", err)
+	}
+	got, err := repo.GetTaskEnvironment(ctx, env.ID)
+	if err != nil {
+		t.Fatalf("GetTaskEnvironment after migration: %v", err)
+	}
+	if got.SpritesTokenSecretID != env.SpritesTokenSecretID {
+		t.Fatalf("SpritesTokenSecretID after migration = %q, want %q", got.SpritesTokenSecretID, env.SpritesTokenSecretID)
+	}
+}
 
 func TestDeleteTaskEnvironmentMissingReturnsSentinel(t *testing.T) {
 	repo := newRepoForHealTests(t)

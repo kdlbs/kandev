@@ -78,14 +78,14 @@ func (r *Repository) CreateTaskEnvironment(ctx context.Context, env *models.Task
 			id, task_id, ownership_generation, executor_type, executor_id, executor_profile_id,
 			control_port, status, materialization_session_id,
 			workspace_path, workspace_layout,
-			container_id, container_bootstrap_nonce_secret_id, container_control_auth_token_secret_id, sandbox_id, task_dir_name,
+			container_id, container_bootstrap_nonce_secret_id, container_control_auth_token_secret_id, sprites_token_secret_id, sandbox_id, task_dir_name,
 			created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`),
 		env.ID, env.TaskID, env.OwnershipGeneration, env.ExecutorType, env.ExecutorID, env.ExecutorProfileID,
 		env.ControlPort, string(env.Status), env.MaterializationSessionID,
 		env.WorkspacePath, env.WorkspaceLayout,
-		env.ContainerID, env.ContainerBootstrapNonceSecretID, env.ContainerControlAuthTokenSecretID, env.SandboxID, env.TaskDirName,
+		env.ContainerID, env.ContainerBootstrapNonceSecretID, env.ContainerControlAuthTokenSecretID, env.SpritesTokenSecretID, env.SandboxID, env.TaskDirName,
 		env.CreatedAt, env.UpdatedAt,
 	); err != nil {
 		return err
@@ -115,14 +115,14 @@ func (r *Repository) GetTaskEnvironment(ctx context.Context, id string) (*models
 		SELECT id, task_id, ownership_generation, executor_type, executor_id, executor_profile_id,
 			control_port, status, materialization_session_id,
 			workspace_path, workspace_layout,
-			container_id, COALESCE(container_bootstrap_nonce_secret_id, ''), COALESCE(container_control_auth_token_secret_id, ''), sandbox_id, COALESCE(task_dir_name, ''),
+			container_id, COALESCE(container_bootstrap_nonce_secret_id, ''), COALESCE(container_control_auth_token_secret_id, ''), COALESCE(sprites_token_secret_id, ''), sandbox_id, COALESCE(task_dir_name, ''),
 			retired_at, created_at, updated_at, COALESCE(worktree_preparation_root, '')
 		FROM task_environments WHERE id = ?
 	`), id).Scan(
 		&env.ID, &env.TaskID, &env.OwnershipGeneration, &env.ExecutorType, &env.ExecutorID, &env.ExecutorProfileID,
 		&env.ControlPort, &status, &env.MaterializationSessionID,
 		&env.WorkspacePath, &env.WorkspaceLayout,
-		&env.ContainerID, &env.ContainerBootstrapNonceSecretID, &env.ContainerControlAuthTokenSecretID, &env.SandboxID, &env.TaskDirName,
+		&env.ContainerID, &env.ContainerBootstrapNonceSecretID, &env.ContainerControlAuthTokenSecretID, &env.SpritesTokenSecretID, &env.SandboxID, &env.TaskDirName,
 		&retiredAt, &env.CreatedAt, &env.UpdatedAt, &env.WorktreePreparationRoot,
 	)
 	if err == sql.ErrNoRows {
@@ -155,14 +155,14 @@ func (r *Repository) GetTaskEnvironmentByTaskID(ctx context.Context, taskID stri
 		SELECT id, task_id, ownership_generation, executor_type, executor_id, executor_profile_id,
 			control_port, status, materialization_session_id,
 			workspace_path, workspace_layout,
-			container_id, COALESCE(container_bootstrap_nonce_secret_id, ''), COALESCE(container_control_auth_token_secret_id, ''), sandbox_id, COALESCE(task_dir_name, ''),
+			container_id, COALESCE(container_bootstrap_nonce_secret_id, ''), COALESCE(container_control_auth_token_secret_id, ''), COALESCE(sprites_token_secret_id, ''), sandbox_id, COALESCE(task_dir_name, ''),
 			retired_at, created_at, updated_at, COALESCE(worktree_preparation_root, '')
 		FROM task_environments WHERE task_id = ? AND retired_at IS NULL ORDER BY created_at DESC LIMIT 1
 	`), taskID).Scan(
 		&env.ID, &env.TaskID, &env.OwnershipGeneration, &env.ExecutorType, &env.ExecutorID, &env.ExecutorProfileID,
 		&env.ControlPort, &status, &env.MaterializationSessionID,
 		&env.WorkspacePath, &env.WorkspaceLayout,
-		&env.ContainerID, &env.ContainerBootstrapNonceSecretID, &env.ContainerControlAuthTokenSecretID, &env.SandboxID, &env.TaskDirName,
+		&env.ContainerID, &env.ContainerBootstrapNonceSecretID, &env.ContainerControlAuthTokenSecretID, &env.SpritesTokenSecretID, &env.SandboxID, &env.TaskDirName,
 		&retiredAt, &env.CreatedAt, &env.UpdatedAt, &env.WorktreePreparationRoot,
 	)
 	if err == sql.ErrNoRows {
@@ -221,7 +221,7 @@ func (r *Repository) UpdateTaskEnvironment(ctx context.Context, env *models.Task
 			executor_type = ?, executor_id = ?, executor_profile_id = ?,
 			control_port = ?, status = ?, materialization_session_id = ?,
 			workspace_path = ?, workspace_layout = COALESCE(NULLIF(?, ''), workspace_layout),
-			container_id = ?, container_bootstrap_nonce_secret_id = ?, container_control_auth_token_secret_id = ?, sandbox_id = ?,
+			container_id = ?, container_bootstrap_nonce_secret_id = ?, container_control_auth_token_secret_id = ?, sprites_token_secret_id = ?, sandbox_id = ?,
 			task_dir_name = COALESCE(NULLIF(task_dir_name, ''), NULLIF(?, ''), task_dir_name),
 			updated_at = ?
 		WHERE id = ? AND retired_at IS NULL
@@ -229,7 +229,7 @@ func (r *Repository) UpdateTaskEnvironment(ctx context.Context, env *models.Task
 		env.ExecutorType, env.ExecutorID, env.ExecutorProfileID,
 		env.ControlPort, string(env.Status), env.MaterializationSessionID,
 		env.WorkspacePath, env.WorkspaceLayout,
-		env.ContainerID, env.ContainerBootstrapNonceSecretID, env.ContainerControlAuthTokenSecretID, env.SandboxID, env.TaskDirName,
+		env.ContainerID, env.ContainerBootstrapNonceSecretID, env.ContainerControlAuthTokenSecretID, env.SpritesTokenSecretID, env.SandboxID, env.TaskDirName,
 		env.UpdatedAt,
 		env.ID,
 	)
@@ -393,14 +393,14 @@ func (r *Repository) FinalizeTaskEnvironmentMaterialization(
 			executor_type = ?, executor_id = ?, executor_profile_id = ?,
 			control_port = ?, status = ?, materialization_session_id = '', worktree_preparation_root = NULL,
 			workspace_path = ?, workspace_layout = COALESCE(NULLIF(?, ''), workspace_layout), container_id = ?,
-			container_bootstrap_nonce_secret_id = ?, container_control_auth_token_secret_id = ?,
+			container_bootstrap_nonce_secret_id = ?, container_control_auth_token_secret_id = ?, sprites_token_secret_id = ?,
 			sandbox_id = ?, task_dir_name = COALESCE(NULLIF(task_dir_name, ''), NULLIF(?, ''), task_dir_name), updated_at = ?
 		WHERE id = ? AND status = ? AND materialization_session_id = ?
 	`),
 		env.ExecutorType, env.ExecutorID, env.ExecutorProfileID,
 		env.ControlPort, string(models.TaskEnvironmentStatusReady),
 		env.WorkspacePath, env.WorkspaceLayout, env.ContainerID,
-		env.ContainerBootstrapNonceSecretID, env.ContainerControlAuthTokenSecretID,
+		env.ContainerBootstrapNonceSecretID, env.ContainerControlAuthTokenSecretID, env.SpritesTokenSecretID,
 		env.SandboxID, env.TaskDirName, env.UpdatedAt,
 		env.ID, string(models.TaskEnvironmentStatusCreating), materializationSessionID,
 	)
@@ -426,7 +426,7 @@ const reelectTaskEnvironmentMaterializationSQL = `
 	UPDATE task_environments
 	SET status = ?, materialization_session_id = ?,
 		container_id = '', container_bootstrap_nonce_secret_id = '',
-		container_control_auth_token_secret_id = '', sandbox_id = '',
+		container_control_auth_token_secret_id = '', sprites_token_secret_id = '', sandbox_id = '',
 		updated_at = ?
 	WHERE id = ? AND retired_at IS NULL AND status = ? AND COALESCE(materialization_session_id, '') = ?
 	  AND COALESCE(workspace_path, '') = ''
@@ -692,7 +692,7 @@ func (r *Repository) updateTaskEnvironmentTransitionTx(
 			executor_type = ?, executor_id = ?, executor_profile_id = ?,
 			control_port = ?, status = ?, materialization_session_id = ?,
 			workspace_path = ?, workspace_layout = COALESCE(NULLIF(?, ''), workspace_layout),
-			container_id = ?, container_bootstrap_nonce_secret_id = ?, container_control_auth_token_secret_id = ?, sandbox_id = ?,
+			container_id = ?, container_bootstrap_nonce_secret_id = ?, container_control_auth_token_secret_id = ?, sprites_token_secret_id = ?, sandbox_id = ?,
 			task_dir_name = COALESCE(NULLIF(task_dir_name, ''), NULLIF(?, ''), task_dir_name),
 			updated_at = ?
 		WHERE id = ?
@@ -700,7 +700,7 @@ func (r *Repository) updateTaskEnvironmentTransitionTx(
 		env.ExecutorType, env.ExecutorID, env.ExecutorProfileID,
 		env.ControlPort, string(env.Status), env.MaterializationSessionID,
 		env.WorkspacePath, env.WorkspaceLayout,
-		env.ContainerID, env.ContainerBootstrapNonceSecretID, env.ContainerControlAuthTokenSecretID, env.SandboxID, env.TaskDirName,
+		env.ContainerID, env.ContainerBootstrapNonceSecretID, env.ContainerControlAuthTokenSecretID, env.SpritesTokenSecretID, env.SandboxID, env.TaskDirName,
 		env.UpdatedAt,
 		env.ID,
 	)

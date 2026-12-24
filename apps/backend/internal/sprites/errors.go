@@ -22,7 +22,7 @@ func WrapNotFound(err error) error {
 	if errors.Is(err, ErrSpriteNotFound) {
 		return err
 	}
-	if !looksLikeNotFound(err.Error()) {
+	if !hasExactSpriteNotFoundError(err) {
 		return err
 	}
 	return fmt.Errorf("%w: %w", ErrSpriteNotFound, err)
@@ -38,11 +38,27 @@ func IsNotFound(err error) bool {
 	if errors.Is(err, ErrSpriteNotFound) {
 		return true
 	}
-	return looksLikeNotFound(err.Error())
+	return hasExactSpriteNotFoundError(err)
 }
 
 func looksLikeNotFound(msg string) bool {
-	lower := strings.ToLower(msg)
-	return strings.Contains(lower, "sprite not found") ||
-		strings.Contains(lower, "not found")
+	message := strings.ToLower(strings.TrimSpace(msg))
+	if message == "sprite not found" {
+		return true
+	}
+	const providerPrefix = "sprite not found:"
+	if !strings.HasPrefix(message, providerPrefix) {
+		return false
+	}
+	resourceName := strings.TrimSpace(strings.TrimPrefix(message, providerPrefix))
+	return resourceName != "" && len(strings.Fields(resourceName)) == 1
+}
+
+func hasExactSpriteNotFoundError(err error) bool {
+	for current := err; current != nil; current = errors.Unwrap(current) {
+		if looksLikeNotFound(current.Error()) {
+			return true
+		}
+	}
+	return false
 }

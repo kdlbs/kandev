@@ -73,6 +73,11 @@ test.describe("Completed workspace restoration on mobile", () => {
     await retry.tap();
 
     const fileNode = await session.fileTree.waitForFileTreeNode(RETAINED_WORKSPACE_FILE, 60_000);
+    const createMenu = testPage.getByTestId("files-create-menu");
+    await expect(createMenu).toBeVisible();
+    await createMenu.tap();
+    await expect(testPage.getByRole("menuitem", { name: "New file" })).toBeEnabled();
+    await testPage.keyboard.press("Escape");
     await fileNode.tap();
     const viewer = testPage.getByTestId("mobile-file-viewer-panel");
     await expect(viewer).toBeVisible({ timeout: 15_000 });
@@ -85,6 +90,9 @@ test.describe("Completed workspace restoration on mobile", () => {
 
     await viewer.getByRole("button", { name: "Close" }).tap();
     await expect(viewer).toHaveCount(0);
+    await prCapture.screenshot("completed-workspace-restoration-mobile", {
+      caption: "Phone completed task with restored workspace files and actions",
+    });
 
     await switchMobileTaskView(testPage, /Changes$/);
     const changes = testPage.getByTestId("mobile-changes-panel");
@@ -123,10 +131,6 @@ test.describe("Completed workspace restoration on mobile", () => {
       primary_session_id: task.session_id,
     });
     await expect(session.recoveryError()).toHaveCount(0);
-
-    await prCapture.screenshot("completed-workspace-restoration-mobile", {
-      caption: "Mobile completed task with restored workspace controls",
-    });
 
     await testPage.reload();
     await switchMobileTaskView(testPage, "Chat");

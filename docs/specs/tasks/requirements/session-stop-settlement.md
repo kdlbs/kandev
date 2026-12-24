@@ -48,6 +48,9 @@ with an open turn or a failed resume.
   Settlement shall not clear work owned by a live or newly registered
   execution, and shall not change the session state or outcome. Cancelling the
   stop request after turn closure is confirmed shall not prevent settlement.
+- **AC-TASKS-SESSION-STOP-SETTLEMENT-001.4:** When a session state transition
+  fails, its returned error shall name the requested target state. A cancellation
+  error shall not describe the operation as completing the session.
 
 ## Compatibility and exclusions
 
@@ -60,3 +63,4 @@ are never cleared by age.
 - [System design](../system-design/session-stop-settlement.md)
 - [Delivery package](../../../plans/session-stop-settlement/plan.md)
 - [Orphaned activity fix package](../../../plans/execution-less-stop-activity/plan.md)
+- [Remote environment setup review fixes](../../../plans/remote-environment-setup-review-fixes/plan.md)
