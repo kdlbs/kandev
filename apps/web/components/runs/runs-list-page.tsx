@@ -2,13 +2,15 @@
 
 import { useTranslation } from "react-i18next";
 import { useCallback, useMemo } from "react";
-import { IconBolt, IconRefresh } from "@tabler/icons-react";
+import { IconBolt, IconPlus, IconRefresh } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import Link from "@/components/routing/app-link";
 import { PageTopbar } from "@/components/page-topbar";
 import { useAppStore } from "@/components/state-provider";
 import { useRouter } from "@/lib/routing/client-router";
 import { linkToTask } from "@/lib/links";
+import { workspaceSettingsHref } from "@/lib/settings/workspace-settings-tabs";
 import { cn } from "@/lib/utils";
 import type { WorkspaceAutomationRun } from "@/lib/types/automation";
 import { buildAgenda } from "./automation-rows";
@@ -22,7 +24,6 @@ import { useAutomationRunRecorded } from "./use-automation-run-recorded";
 import { useWorkspaceAutomations } from "./use-workspace-automations";
 import { useWorkspaceRuns } from "./use-workspace-runs";
 
-const NEW_AUTOMATION_HREF = "/settings/automations";
 const CENTERED_BLOCK = "flex flex-col items-center gap-3 py-16 text-center";
 const SECTION_LABEL =
   "px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground/70";
@@ -46,17 +47,50 @@ function SchedulerNote() {
   );
 }
 
-function NoAutomationsYet() {
+function NoAutomationsYet({ createHref }: { createHref: string | null }) {
   const { t } = useTranslation();
   return (
     <div className={CENTERED_BLOCK} data-testid="runs-empty-state">
       <IconBolt className="h-8 w-8 text-muted-foreground/40" />
       <p className="text-sm font-medium">{t("automations:emptyListTitle")}</p>
       <p className="max-w-md text-sm text-muted-foreground">{t("automations:emptyListBody")}</p>
-      <Button asChild size="sm" className="cursor-pointer">
-        <Link href={NEW_AUTOMATION_HREF}>{t("automations:createAnAutomation")}</Link>
-      </Button>
+      {createHref && (
+        <Button asChild size="sm" className="cursor-pointer">
+          <Link href={createHref}>{t("automations:createAnAutomation")}</Link>
+        </Button>
+      )}
     </div>
+  );
+}
+
+function NewAutomationLink({
+  href,
+  label,
+  shortLabel,
+}: {
+  href: string;
+  label: string;
+  shortLabel: string;
+}) {
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      data-testid="runs-new-automation"
+      className={controlSizingClassName(
+        "standard",
+        "group inline-flex min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-md outline-none",
+      )}
+    >
+      <span
+        data-testid="runs-new-automation-label"
+        className="inline-flex h-7 items-center justify-center gap-1 rounded-md bg-primary px-2 text-xs/relaxed font-medium text-primary-foreground transition-colors group-hover:bg-primary/80 group-focus-visible:ring-[2px] group-focus-visible:ring-ring/35"
+      >
+        <IconPlus className="size-3.5 shrink-0" aria-hidden="true" />
+        <span className="hidden md:inline">{label}</span>
+        <span className="md:hidden">{shortLabel}</span>
+      </span>
+    </Link>
   );
 }
 
@@ -183,6 +217,9 @@ export function RunsListPage({ workspaceId }: { workspaceId?: string }) {
   // ACTIVE workspace, so prefer the live store value.
   const activeWorkspaceId = useAppStore((state) => state.workspaces.activeId);
   const effectiveWorkspaceId = activeWorkspaceId ?? workspaceId;
+  const createHref = effectiveWorkspaceId
+    ? `${workspaceSettingsHref(effectiveWorkspaceId, "automations")}/new`
+    : null;
   const automationsState = useWorkspaceAutomations(effectiveWorkspaceId);
   const summariesState = useAutomationSummaries(effectiveWorkspaceId);
   const runsState = useWorkspaceRuns(effectiveWorkspaceId);
@@ -215,17 +252,27 @@ export function RunsListPage({ workspaceId }: { workspaceId?: string }) {
         title={t("automations:automations")}
         icon={<IconBolt className="h-4 w-4" />}
         actions={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="cursor-pointer"
-            onClick={refresh}
-            disabled={loading}
-            title={t("automations:refresh")}
-            data-testid="runs-refresh"
-          >
-            <IconRefresh className={loading ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
-          </Button>
+          <>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="cursor-pointer"
+              onClick={refresh}
+              disabled={loading}
+              title={t("automations:refresh")}
+              aria-label={t("automations:refresh")}
+              data-testid="runs-refresh"
+            >
+              <IconRefresh className={loading ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
+            </Button>
+            {createHref && (
+              <NewAutomationLink
+                href={createHref}
+                label={t("automations:newAutomation")}
+                shortLabel={t("automations:new")}
+              />
+            )}
+          </>
         }
       />
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -238,7 +285,7 @@ export function RunsListPage({ workspaceId }: { workspaceId?: string }) {
               </Button>
             </div>
           )}
-          {!error && empty && <NoAutomationsYet />}
+          {!error && empty && <NoAutomationsYet createHref={createHref} />}
           {!error && !empty && (
             <>
               <Agenda

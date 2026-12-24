@@ -48,6 +48,14 @@ func newTestAdapterForAgent(agentID string) *Adapter {
 func handshakeMeta(t *testing.T, agentID string) map[string]any {
 	t.Helper()
 
+	fake := &initCaptureAgent{}
+	a := connectTestAgent(t, agentID, fake)
+	initializeTestAgent(t, a)
+	return fake.captured().ClientCapabilities.Meta
+}
+
+func connectTestAgent(t *testing.T, agentID string, fake acp.Agent) *Adapter {
+	t.Helper()
 	a := newTestAdapterForAgent(agentID)
 	c2aR, c2aW := io.Pipe()
 	a2cR, a2cW := io.Pipe()
@@ -61,8 +69,12 @@ func handshakeMeta(t *testing.T, agentID string) map[string]any {
 	if err := a.Connect(c2aW, a2cR); err != nil {
 		t.Fatalf("Connect: %v", err)
 	}
-	fake := &initCaptureAgent{}
 	acp.NewAgentSideConnection(fake, a2cW, c2aR)
+	return a
+}
+
+func initializeTestAgent(t *testing.T, a *Adapter) {
+	t.Helper()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -70,8 +82,6 @@ func handshakeMeta(t *testing.T, agentID string) map[string]any {
 		t.Fatalf("Initialize: %v", err)
 	}
 	drainEvents(a)
-
-	return fake.captured().ClientCapabilities.Meta
 }
 
 // Cursor decides its model picker mode from this one key, and it decides once
@@ -200,5 +210,25 @@ func TestCopilotSkillBudgetCapabilitySubscription(t *testing.T) {
 	withoutNative := clientCapabilitiesForAgent(copilotAgentID, false, false, true)
 	if _, exists := withoutNative.Meta[copilotCapabilityMetaKey]; exists {
 		t.Fatalf("warning opt-in without native events advertised %q", copilotCapabilityMetaKey)
+	}
+}
+
+func TestInitialize_GoalNegotiation(t *testing.T) {
+	for _, id := range []string{codexAgentID, claudeAgentID, grokAgentID, "custom-acp"} {
+		t.Run(id, func(t *testing.T) {
+			meta := handshakeMeta(t, id)
+			if id != codexAgentID && id != claudeAgentID {
+				if _, ok := meta["jetbrains"]; ok {
+					t.Fatalf("unexpected Air negotiation for %s", id)
+				}
+				return
+			}
+			jb, _ := nestedMap(meta, "jetbrains")
+			air, _ := nestedMap(jb, "air")
+			caps, ok := air["capabilities"].([]any)
+			if !ok || len(caps) != 0 || air["version"] != float64(1) {
+				t.Fatalf("expected Air v1 with empty optional capabilities, got %v", meta)
+			}
+		})
 	}
 }

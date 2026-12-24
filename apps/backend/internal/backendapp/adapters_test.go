@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -22,6 +23,7 @@ import (
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	taskservice "github.com/kandev/kandev/internal/task/service"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
 func newTestLogger() *logger.Logger {
@@ -55,6 +57,32 @@ func TestBuildLifecycleLaunchRequestForwardsCausingRunID(t *testing.T) {
 	}, "/workspace", "office-profile")
 	if got.CausingRunID != "office-run-1" {
 		t.Fatalf("CausingRunID = %q, want office-run-1", got.CausingRunID)
+	}
+}
+
+func TestModelSwitchDeliveryAdapterCarriesStartupInput(t *testing.T) {
+	attachments := []v1.MessageAttachment{
+		{Type: "image", AttachmentID: "image-1", Name: "screen.png", MimeType: "image/png", SizeBytes: 12, DeliveryMode: "prompt"},
+		{Type: "resource", AttachmentID: "file-1", Name: "notes.txt", MimeType: "text/plain", SizeBytes: 6, DeliveryMode: "path"},
+	}
+	got := buildLifecycleLaunchRequest(&orchestratorexecutor.LaunchAgentRequest{
+		TaskDescription: "switch prompt", Attachments: attachments, ModelSwitchInput: true,
+		ModelSwitchAttemptID: "switch-attempt-1",
+	}, "/workspace", "profile-1")
+
+	if got.TaskDescription != "switch prompt" || !got.ModelSwitchInput || got.ModelSwitchAttemptID != "switch-attempt-1" {
+		t.Fatalf("startup text and marker were not forwarded: %#v", got)
+	}
+	if len(got.Attachments) != len(attachments) {
+		t.Fatalf("Attachments = %#v, want %d ordered descriptors", got.Attachments, len(attachments))
+	}
+	for i, want := range attachments {
+		if got.Attachments[i] != (lifecycle.MessageAttachment{
+			CommentID: want.CommentID, Type: want.Type, Data: want.Data, AttachmentID: want.AttachmentID,
+			MimeType: want.MimeType, Name: want.Name, SizeBytes: want.SizeBytes, DeliveryMode: want.DeliveryMode,
+		}) {
+			t.Fatalf("Attachments[%d] = %#v, want descriptor converted from %#v", i, got.Attachments[i], want)
+		}
 	}
 }
 
@@ -267,11 +295,17 @@ func TestBuildLifecycleLaunchRequestWiresMappedCollections(t *testing.T) {
 	}
 	override := &orchestratorexecutor.RouteOverride{}
 	filler.fillStruct(t, override)
+	projectWorkspace := &orchestratorexecutor.ProjectWorkspaceAccess{
+		ContextPath:             "/kandev/agent-projects/project/context",
+		Tier:                    "coordinator",
+		RepositoryWorktreePaths: []string{"/kandev/tasks/task/api", "/kandev/tasks/task/web"},
+	}
 
 	launchReq := buildLifecycleLaunchRequest(&orchestratorexecutor.LaunchAgentRequest{
 		WorkspaceFolders: folders,
 		RouteOverride:    override,
 		Repositories:     repos,
+		ProjectWorkspace: projectWorkspace,
 	}, "/workspace", "office-profile")
 
 	if len(launchReq.WorkspaceFolders) != len(folders) {
@@ -291,6 +325,14 @@ func TestBuildLifecycleLaunchRequestWiresMappedCollections(t *testing.T) {
 	}
 	for i := range repos {
 		assertSameNamedFieldsEqual(t, fmt.Sprintf("launch repo spec %d", i), repos[i], launchReq.Repositories[i])
+	}
+	if launchReq.ProjectWorkspace == nil || launchReq.ProjectWorkspace.ContextPath != projectWorkspace.ContextPath || launchReq.ProjectWorkspace.Tier != projectWorkspace.Tier ||
+		!slices.Equal(launchReq.ProjectWorkspace.RepositoryWorktreePaths, projectWorkspace.RepositoryWorktreePaths) {
+		t.Fatalf("ProjectWorkspace = %#v, want %#v", launchReq.ProjectWorkspace, projectWorkspace)
+	}
+	launchReq.ProjectWorkspace.RepositoryWorktreePaths[0] = "/changed"
+	if projectWorkspace.RepositoryWorktreePaths[0] == "/changed" {
+		t.Fatal("lifecycle launch request aliases the caller's project worktree paths")
 	}
 }
 

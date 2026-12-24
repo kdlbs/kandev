@@ -6,6 +6,7 @@ import (
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/common/acpcompat"
 )
 
 type startupModelSelection struct {
@@ -47,7 +48,9 @@ func startupModelCatalog(ctx context.Context, execution *AgentExecution, session
 	if client == nil {
 		return nil
 	}
-	return waitForStartupModelCatalog(ctx, sessionID, selection, client.GetSessionModelEvidence)
+	// Profile writes invalidate current values for the runtime layer only.
+	catalog := waitForStartupModelCatalog(ctx, sessionID, selection, client.GetSessionModelEvidence)
+	return cloneCachedModelState(catalog)
 }
 
 func waitForStartupModelCatalog(
@@ -144,4 +147,220 @@ func verifiedStartupOptions(options map[string]string, state *CachedModelState) 
 		return nil
 	}
 	return sanitizeRuntimeConfigOptionsWithCatalog(options, state)
+}
+
+// Only a unique advertised option can establish an equivalent saved value.
+func startupOptionValue(catalog *CachedModelState, agentID, id, value string) (requested string, matched bool) {
+	option, found := uniqueConfigOption(catalog, id)
+	if !found {
+		return value, false
+	}
+	codexSpeed := agentID == acpcompat.CodexAgentID && id == "fast-mode"
+	if option.Type == "boolean" {
+		if codexSpeed && value == codexFast {
+			value = boolStringTrue
+		}
+		return startupBooleanValue(value, option.CurrentValue)
+	}
+	if codexSpeed && isCodexSpeedSelect(option) {
+		switch value {
+		case "on", boolStringTrue, codexFast:
+			return codexFast, option.CurrentValue == codexFast
+		case boolStringFalse, boolStringOff:
+			return boolStringOff, option.CurrentValue == boolStringOff
+		}
+	}
+	return value, false
+}
+
+func uniqueConfigOption(catalog *CachedModelState, id string) (*streams.ConfigOption, bool) {
+	if catalog == nil {
+		return nil, false
+	}
+	var option *streams.ConfigOption
+	for i := range catalog.ConfigOptions {
+		if catalog.ConfigOptions[i].ID != id {
+			continue
+		}
+		if option != nil {
+			return nil, false
+		}
+		option = &catalog.ConfigOptions[i]
+	}
+	return option, option != nil
+}
+
+func restoreRuntimeConfigOptionValue(catalog *CachedModelState, id, value string) string {
+	option, found := uniqueConfigOption(catalog, id)
+	if !found || option.Type != "boolean" {
+		return value
+	}
+	requested, _ := startupBooleanValue(value, "")
+	return requested
+}
+
+type runtimeConfigRestoreCatalog struct {
+	filter       *CachedModelState
+	typeEvidence *CachedModelState
+}
+
+func restoreSessionRuntimeConfigCatalog(
+	execution *AgentExecution,
+	client *agentctl.Client,
+	sessionID, expectedModel string,
+) runtimeConfigRestoreCatalog {
+	var state *CachedModelState
+	if execution != nil {
+		state = execution.GetModelState()
+	}
+	var latest, verified *streams.SessionModelState
+	if client != nil {
+		latest, verified = client.GetSessionModelEvidence()
+	}
+	return restoreSessionRuntimeConfigCatalogFromEvidence(state, latest, verified, sessionID, expectedModel)
+}
+
+func restoreSessionRuntimeConfigCatalogAfterModelSelection(
+	ctx context.Context,
+	execution *AgentExecution,
+	client *agentctl.Client,
+	sessionID, effectiveModel string,
+	selection startupModelSelection,
+) runtimeConfigRestoreCatalog {
+	catalog := restoreSessionRuntimeConfigCatalog(execution, client, sessionID, effectiveModel)
+	if client == nil || !selection.decision.SetModelCalled {
+		return catalog
+	}
+	if selection.configuration.Confirmed && selection.configuration.Effective != "" &&
+		selection.configuration.Effective != effectiveModel {
+		return runtimeConfigRestoreCatalog{}
+	}
+	switched := selection.switchedModel(effectiveModel)
+	if !switched && (!selection.configuration.Confirmed || selection.configuration.ModelState == nil) {
+		return catalog
+	}
+	modelCatalog := waitForStartupModelCatalog(ctx, sessionID, selection, client.GetSessionModelEvidence)
+	if modelCatalog != nil {
+		if catalog.filter == nil {
+			catalog.filter = modelCatalog
+		}
+		catalog.typeEvidence = modelCatalog
+		return catalog
+	}
+	if switched {
+		catalog.typeEvidence = nil
+	}
+	return catalog
+}
+
+func restoreSessionRuntimeConfigCatalogFromEvidence(
+	state *CachedModelState,
+	latest, verified *streams.SessionModelState,
+	sessionID, expectedModel string,
+) runtimeConfigRestoreCatalog {
+	effectiveModel := expectedModel
+	if effectiveModel == "" {
+		effectiveModel = runtimeConfigRestoreModel(state, latest, sessionID)
+	}
+	if latest == nil || latest.SessionID != sessionID {
+		return cachedSessionRuntimeConfigRestoreCatalog(state, verified, latest, sessionID, effectiveModel)
+	}
+	if latest.CurrentModelID != effectiveModel {
+		return runtimeConfigRestoreCatalog{}
+	}
+	if latest.ConfigOptionsDisplayOnly {
+		catalog := runtimeConfigRestoreCatalog{filter: cachedModelStateFromStream(latest)}
+		catalog.typeEvidence = verifiedCurrentSessionRuntimeConfigCatalog(
+			verified, latest, sessionID, effectiveModel,
+		)
+		return catalog
+	}
+	if latest.HasConfigOptionEvidence() {
+		catalog := startupCatalogFromReport(latest)
+		return runtimeConfigRestoreCatalog{filter: catalog, typeEvidence: catalog}
+	}
+	if effectiveModel == "" || state == nil || state.CurrentModelID != effectiveModel ||
+		state.SessionSettingsGeneration < latest.SessionSettingsGeneration {
+		return runtimeConfigRestoreCatalog{}
+	}
+	return runtimeConfigRestoreCatalog{
+		filter:       state,
+		typeEvidence: cachedRuntimeConfigTypeEvidence(state, verified, latest, sessionID, effectiveModel),
+	}
+}
+
+func cachedSessionRuntimeConfigRestoreCatalog(
+	state *CachedModelState,
+	verified, latest *streams.SessionModelState,
+	sessionID, effectiveModel string,
+) runtimeConfigRestoreCatalog {
+	if effectiveModel == "" || state == nil || state.CurrentModelID != effectiveModel {
+		return runtimeConfigRestoreCatalog{}
+	}
+	return runtimeConfigRestoreCatalog{
+		filter:       state,
+		typeEvidence: cachedRuntimeConfigTypeEvidence(state, verified, latest, sessionID, effectiveModel),
+	}
+}
+
+func cachedRuntimeConfigTypeEvidence(
+	state *CachedModelState,
+	verified, latest *streams.SessionModelState,
+	sessionID, effectiveModel string,
+) *CachedModelState {
+	if state == nil || !state.ConfigOptionsDisplayOnly {
+		return state
+	}
+	return verifiedCurrentSessionRuntimeConfigCatalog(verified, latest, sessionID, effectiveModel)
+}
+
+func verifiedCurrentSessionRuntimeConfigCatalog(
+	verified, latest *streams.SessionModelState,
+	sessionID, effectiveModel string,
+) *CachedModelState {
+	if verified == nil || verified.SessionID != sessionID ||
+		verified.CurrentModelID != effectiveModel || !verified.HasConfigOptionEvidence() {
+		return nil
+	}
+	if latest != nil && latest.SessionID == sessionID &&
+		latest.CurrentModelID == effectiveModel &&
+		verified.SessionSettingsGeneration > latest.SessionSettingsGeneration {
+		return nil
+	}
+	return startupCatalogFromReport(verified)
+}
+
+func runtimeConfigRestoreModel(
+	state *CachedModelState,
+	latest *streams.SessionModelState,
+	sessionID string,
+) string {
+	if latest != nil && latest.SessionID == sessionID {
+		return latest.CurrentModelID
+	}
+	if state != nil {
+		return state.CurrentModelID
+	}
+	return ""
+}
+
+const codexFast = "fast"
+
+func isCodexSpeedSelect(option *streams.ConfigOption) bool {
+	if option.Type != "select" || option.Category != "speed" || len(option.Options) != 2 {
+		return false
+	}
+	first, second := option.Options[0].Value, option.Options[1].Value
+	return (first == boolStringOff && second == codexFast) || (first == codexFast && second == boolStringOff)
+}
+
+func startupBooleanValue(value, current string) (string, bool) {
+	switch value {
+	case "on", boolStringTrue:
+		return boolStringTrue, current == boolStringTrue
+	case boolStringOff, boolStringFalse:
+		return boolStringFalse, current == boolStringFalse
+	default:
+		return value, false
+	}
 }

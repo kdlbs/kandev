@@ -33,13 +33,17 @@ import {
   hasAnyPRMergeConflict,
   hasPRMergeConflict,
   getPRStatusColor,
+  getPRMultiStatusColor,
+  getPRStatusAccessibleLabels,
+  selectWinningTaskPR,
 } from "@/components/github/pr-task-icon";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { PRCIMixedMark, PRStatusGlyph } from "@/components/github/pr-status-glyph";
 import { PRComposerEntryChip, useTaskPREntryStatus } from "@/components/github/pr-entry-status";
 import {
-  aggregatePRCIState,
   getDisplayChecksState,
+  conflictHasFailure,
+  getPRCIState,
   getTaskPRCornerProgress,
 } from "@/components/github/pr-ci-state";
 import {
@@ -55,7 +59,7 @@ import {
   automationForPRs,
 } from "@/components/github/pr-status-automation-badges";
 import type { AutomationFlags } from "@/components/github/pr-status-automation-badges";
-import type { TaskPR } from "@/lib/types/github";
+import type { PRCIState, TaskPR } from "@/lib/types/github";
 import type { TFunction } from "i18next";
 import { getTaskPRWorkflowAttention } from "./pr-workflow-attention";
 
@@ -137,29 +141,9 @@ function chipStatus(pr: TaskPR): ChipStatus {
   return "neutral";
 }
 
-// Higher = more attention-worthy. Drives the aggregate glyph when a task has
-// multiple open PRs — one failing/conflicting PR colours the whole chip.
-const CHIP_STATUS_RANK: Record<ChipStatus, number> = {
-  failed: 6,
-  conflict: 5,
-  blocked: 4,
-  behind: 3,
-  queued: 2.5,
-  attention: 2.25,
-  draft: 0.5,
-  in_progress: 2,
-  waiting: 1.5,
-  passed: 1,
-  neutral: 0,
-};
-
 export function aggregateChipStatus(prs: TaskPR[]): ChipStatus {
-  let worst: ChipStatus = "neutral";
-  for (const pr of prs) {
-    const status = chipStatus(pr);
-    if (CHIP_STATUS_RANK[status] > CHIP_STATUS_RANK[worst]) worst = status;
-  }
-  return worst;
+  const winner = selectWinningTaskPR(prs);
+  return winner ? chipStatus(winner) : "neutral";
 }
 
 /**
@@ -253,7 +237,7 @@ export function PRStatusChip({ taskId }: { taskId: string | null }) {
   return (
     <PRStatusChipMultiInner
       prs={allPRs}
-      statusPrs={openPRs}
+      statusPrs={openPRs.length > 0 ? openPRs : allPRs}
       automation={automationForPRs(automationOptions, openPRs)}
       refreshTaskPR={refresh}
       onRemovePR={removePR}
@@ -272,18 +256,26 @@ type ChipButtonAttrs = {
 };
 
 function appendMixedCIStatus(label: string, prs: TaskPR[], t: TFunction): string {
-  const ciState = aggregatePRCIState(prs).state;
-  const progress = getTaskPRCornerProgress(prs);
-  const labels: string[] = [];
-  if (hasAnyPRMergeConflict(prs)) labels.push(t("github:conflicts"));
-  if (ciState === "failed_in_progress") {
-    labels.push(t("github:checksFailedWhileRunning"));
-  } else if (progress) {
-    if (ciState === "approval_required") labels.push(t("github:workflowAwaitingApproval"));
-    if (ciState === "attention") labels.push(t("github:workflowNeedsAttention"));
-    labels.push(t("github:checksRunning"));
+  if (prs.length === 1) {
+    const ciState = getPRCIState(prs[0]);
+    const labels: string[] = [];
+    if (hasAnyPRMergeConflict(prs)) labels.push(t("github:conflicts"));
+    if (ciState === "failed_in_progress") {
+      labels.push(t("github:checksFailedWhileRunning"));
+    } else if (getTaskPRCornerProgress(prs)) {
+      if (ciState === "approval_required") labels.push(t("github:workflowAwaitingApproval"));
+      if (ciState === "attention") labels.push(t("github:workflowNeedsAttention"));
+      labels.push(t("github:checksRunning"));
+    }
+    return labels.length > 0 ? `${label}, ${labels.join(", ")}` : label;
   }
-  return labels.length > 0 ? `${label}, ${labels.join(", ")}` : label;
+  const labels = new Set(
+    prs.flatMap((pr) =>
+      getPRStatusAccessibleLabels(pr, t).filter((value) => value !== t("common:open")),
+    ),
+  );
+  if (hasAnyPRMergeConflict(prs)) labels.add(t("github:conflicts"));
+  return labels.size > 0 ? `${label}, ${[...labels].join(", ")}` : label;
 }
 
 function chipButtonAttrs(
@@ -388,17 +380,20 @@ function multiChipButtonAttrs(
 
 function MultiChipGlyph({
   prs,
-  status,
+  statusPrs,
   automation,
 }: {
   prs: TaskPR[];
-  status: ChipStatus;
+  statusPrs: TaskPR[];
   automation: AutomationFlags;
 }) {
+  const winner = selectWinningTaskPR(statusPrs);
+  const winnerPRs = winner ? [winner] : [];
+  const status = aggregateChipStatus(statusPrs);
   return (
     <>
       <IconChecklist className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-      <ChipStatusGlyph status={status} prs={prs} />
+      <ChipStatusGlyph status={status} prs={winnerPRs} forcePRGlyph />
       <span className="text-[9px] font-semibold leading-none tabular-nums">{prs.length}</span>
       <AutomationFlagBadges automation={automation} />
     </>
@@ -414,7 +409,8 @@ function PRStatusChipMultiHoverCard({
   triggerRef,
 }: MultiChipProps) {
   const { t } = useTranslation();
-  const status = aggregateChipStatus(statusPrs ?? prs);
+  const resolvedStatusPRs = statusPrs ?? prs;
+  const status = aggregateChipStatus(resolvedStatusPRs);
   const { ref, onPointerDownOutside } = useChangeRequestStatusChipTriggerGuard(triggerRef);
   const { open, onOpenChange, onTriggerEnter, onTriggerLeave, onContentEnter, onContentLeave } =
     useChipPopoverInteractions();
@@ -423,7 +419,7 @@ function PRStatusChipMultiHoverCard({
       <ChangeRequestStatusChipHoverArea handlers={{ onTriggerEnter, onTriggerLeave }}>
         <PopoverAnchor asChild>
           <ChangeRequestStatusChip ref={ref} {...multiChipButtonAttrs(prs, status, automation, t)}>
-            <MultiChipGlyph prs={prs} status={status} automation={automation} />
+            <MultiChipGlyph prs={prs} statusPrs={resolvedStatusPRs} automation={automation} />
           </ChangeRequestStatusChip>
         </PopoverAnchor>
       </ChangeRequestStatusChipHoverArea>
@@ -461,7 +457,8 @@ function PRStatusChipMultiDrawer({
   triggerRef,
 }: MultiChipProps) {
   const { t } = useTranslation();
-  const status = aggregateChipStatus(statusPrs ?? prs);
+  const resolvedStatusPRs = statusPrs ?? prs;
+  const status = aggregateChipStatus(resolvedStatusPRs);
   const [open, setOpen] = useState(false);
   return (
     <Drawer open={open} onOpenChange={setOpen}>
@@ -472,7 +469,7 @@ function PRStatusChipMultiDrawer({
           aria-expanded={open}
           {...multiChipButtonAttrs(prs, status, automation, t)}
         >
-          <MultiChipGlyph prs={prs} status={status} automation={automation} />
+          <MultiChipGlyph prs={prs} statusPrs={resolvedStatusPRs} automation={automation} />
         </ChangeRequestStatusChip>
       </DrawerTrigger>
       <ChangeRequestStatusDrawerContent
@@ -534,7 +531,7 @@ function CombinedChipGlyph({
 }: {
   status: ChipStatus;
   prs: TaskPR[];
-  ciState: ReturnType<typeof aggregatePRCIState>["state"];
+  ciState: PRCIState;
   cornerHasProgress: boolean;
 }) {
   if (status === "draft") {
@@ -543,7 +540,7 @@ function CombinedChipGlyph({
         colorClassName="text-muted-foreground"
         ciState={ciState}
         cornerHasProgress={cornerHasProgress}
-        className={cornerHasProgress ? "mr-[11px]" : undefined}
+        cornerHasFailure={conflictHasFailure(prs)}
         hasMergeConflicts={hasAnyPRMergeConflict(prs)}
       />
     );
@@ -557,7 +554,6 @@ function CombinedChipGlyph({
         colorClassName={colorPR ? getPRStatusColor(colorPR) : undefined}
         ciState={ciState}
         cornerHasProgress
-        className="mr-[11px]"
       />
     );
   }
@@ -568,14 +564,27 @@ function CombinedChipGlyph({
       colorClassName={colorPR ? getPRStatusColor(colorPR) : "text-muted-foreground"}
       ciState={ciState}
       cornerHasProgress={cornerHasProgress}
-      className={cornerHasProgress ? "mr-[11px]" : undefined}
+      cornerHasFailure={conflictHasFailure(prs)}
       hasMergeConflicts
     />
   );
 }
 
-function ChipStatusGlyph({ status, prs }: { status: ChipStatus; prs: TaskPR[] }) {
-  const ciState = aggregatePRCIState(prs).state;
+function ChipStatusGlyph({
+  status,
+  prs,
+  forcePRGlyph = false,
+}: {
+  status: ChipStatus;
+  prs: TaskPR[];
+  forcePRGlyph?: boolean;
+}) {
+  if (forcePRGlyph) return prs[0] ? <WinningPRChipGlyph pr={prs[0]} /> : null;
+  return <SinglePRChipGlyph status={status} prs={prs} />;
+}
+
+function SinglePRChipGlyph({ status, prs }: { status: ChipStatus; prs: TaskPR[] }) {
+  const ciState = prs.length > 0 ? getPRCIState(prs[0]) : "none";
   const combined = CombinedChipGlyph({
     status,
     prs,
@@ -587,7 +596,7 @@ function ChipStatusGlyph({ status, prs }: { status: ChipStatus; prs: TaskPR[] })
     case "passed":
       return <IconCircleCheckFilled className="h-3.5 w-3.5 text-green-500" aria-hidden="true" />;
     case "failed":
-      if (ciState === "failed_in_progress") return <PRCIMixedMark composer />;
+      if (ciState === "failed_in_progress") return <PRCIMixedMark />;
       return <IconCircleXFilled className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />;
     case "conflict":
       return <IconAlertTriangleFilled className="h-3.5 w-3.5 text-red-500" aria-hidden="true" />;
@@ -631,4 +640,17 @@ function ChipStatusGlyph({ status, prs }: { status: ChipStatus; prs: TaskPR[] })
     default:
       return <IconPointFilled className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />;
   }
+}
+
+function WinningPRChipGlyph({ pr }: { pr: TaskPR }) {
+  const prs = [pr];
+  return (
+    <PRStatusGlyph
+      colorClassName={getPRMultiStatusColor(pr)}
+      hasMergeConflicts={hasPRMergeConflict(pr)}
+      ciState={getPRCIState(pr)}
+      cornerHasProgress={getTaskPRCornerProgress(prs)}
+      cornerHasFailure={conflictHasFailure(prs)}
+    />
+  );
 }

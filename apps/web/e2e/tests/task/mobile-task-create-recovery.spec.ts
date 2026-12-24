@@ -1,4 +1,5 @@
 import { expect, test } from "../../fixtures/test-base";
+import type { Locator, Page } from "@playwright/test";
 import { waitForHttp } from "../../helpers/causal-waits";
 import { useRegularMode } from "../../helpers/regular-mode";
 import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
@@ -25,6 +26,153 @@ import {
 
 useRegularMode();
 
+type SimulatedViewportWindow = Window & {
+  __originalVisualViewportProperties?: {
+    height?: PropertyDescriptor;
+    offsetTop?: PropertyDescriptor;
+  };
+};
+
+async function setSimulatedVisualViewport(page: Page, top: number, height: number) {
+  await page.evaluate(
+    ({ viewportTop, viewportHeight }) => {
+      const viewport = window.visualViewport;
+      if (!viewport) throw new Error("visualViewport is unavailable");
+      const testWindow = window as SimulatedViewportWindow;
+      testWindow.__originalVisualViewportProperties ??= {
+        height: Object.getOwnPropertyDescriptor(viewport, "height"),
+        offsetTop: Object.getOwnPropertyDescriptor(viewport, "offsetTop"),
+      };
+      Object.defineProperties(viewport, {
+        height: { configurable: true, value: viewportHeight },
+        offsetTop: { configurable: true, value: viewportTop },
+      });
+      viewport.dispatchEvent(new Event("resize"));
+      viewport.dispatchEvent(new Event("scroll"));
+      window.dispatchEvent(new Event("resize"));
+    },
+    { viewportTop: top, viewportHeight: height },
+  );
+}
+
+async function restoreSimulatedVisualViewport(page: Page) {
+  await page.evaluate(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const testWindow = window as SimulatedViewportWindow;
+    const original = testWindow.__originalVisualViewportProperties;
+    for (const property of ["height", "offsetTop"] as const) {
+      const descriptor = original?.[property];
+      if (descriptor) Object.defineProperty(viewport, property, descriptor);
+      else Reflect.deleteProperty(viewport, property);
+    }
+    delete testWindow.__originalVisualViewportProperties;
+    viewport.dispatchEvent(new Event("resize"));
+    viewport.dispatchEvent(new Event("scroll"));
+    window.dispatchEvent(new Event("resize"));
+  });
+}
+
+async function waitForStableRecoveryLayout(dialog: Locator, actions: Locator[]) {
+  const actionTestIds = await Promise.all(
+    actions.map((action) => action.getAttribute("data-testid")),
+  );
+  await dialog.evaluate(
+    (element, ids) =>
+      new Promise<void>((resolve, reject) => {
+        const form = element.querySelector("form");
+        const targets = ids.map((id) => element.querySelector(`[data-testid="${id}"]`));
+        if (!form || targets.some((target) => !target)) {
+          reject(new Error("Recovery layout targets were not mounted"));
+          return;
+        }
+        let previous: number[] | null = null;
+        let stableFrames = 0;
+        let frame = 0;
+        const sample = () => {
+          const rectangles = [element, form, ...targets].map((target) => {
+            const bounds = target!.getBoundingClientRect();
+            return [
+              bounds.top,
+              bounds.right,
+              bounds.bottom,
+              bounds.left,
+              bounds.width,
+              bounds.height,
+            ];
+          });
+          const current = [
+            window.visualViewport?.height ?? window.innerHeight,
+            window.visualViewport?.offsetTop ?? 0,
+            window.scrollY,
+            form.scrollTop,
+            ...rectangles.flat(),
+          ];
+          const stable = previous?.every(
+            (value, index) => Math.abs(value - current[index]!) <= 0.25,
+          );
+          stableFrames = stable ? stableFrames + 1 : 0;
+          if (stableFrames >= 2) {
+            resolve();
+            return;
+          }
+          if (frame++ >= 60) {
+            reject(new Error(`Recovery layout did not settle: ${JSON.stringify(current)}`));
+            return;
+          }
+          previous = current;
+          requestAnimationFrame(sample);
+        };
+        sample();
+      }),
+    actionTestIds,
+  );
+}
+
+async function assertRecoveryActionsReachable(page: Page, actions: Locator[]) {
+  const form = page.getByTestId("create-task-dialog").locator("form");
+  await expect(form).toHaveCSS("overflow-y", "auto");
+  let requiredInternalScroll = false;
+  for (const action of actions) {
+    const readGeometry = () =>
+      action.evaluate((element) => {
+        const bounds = element.getBoundingClientRect();
+        const viewport = window.visualViewport;
+        const visibleTop = viewport?.offsetTop ?? 0;
+        const visibleBottom = visibleTop + (viewport?.height ?? window.innerHeight);
+        const hit = document.elementFromPoint(
+          bounds.left + bounds.width / 2,
+          bounds.top + bounds.height / 2,
+        );
+        return {
+          top: bounds.top,
+          bottom: bounds.bottom,
+          visibleTop,
+          visibleBottom,
+          pageTop: window.scrollY,
+          hitTarget: Boolean(hit && (hit === element || element.contains(hit))),
+        };
+      });
+    let geometry = await readGeometry();
+    if (geometry.top < geometry.visibleTop || geometry.bottom > geometry.visibleBottom) {
+      requiredInternalScroll = true;
+      await action.scrollIntoViewIfNeeded();
+      geometry = await readGeometry();
+    }
+    expect(geometry.top).toBeGreaterThanOrEqual(geometry.visibleTop);
+    expect(geometry.bottom).toBeLessThanOrEqual(geometry.visibleBottom);
+    expect(geometry.hitTarget).toBe(true);
+    expect(geometry.pageTop).toBe(0);
+  }
+  const scrollState = await form.evaluate((element) => ({
+    scrollTop: element.scrollTop,
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+  }));
+  expect(scrollState.scrollHeight).toBeGreaterThan(scrollState.clientHeight);
+  if (requiredInternalScroll) expect(scrollState.scrollTop).toBeGreaterThan(0);
+}
+
 test("phone keeps one native task through a lost response with reachable recovery actions", async ({
   testPage,
   apiClient,
@@ -39,10 +187,11 @@ test("phone keeps one native task through a lost response with reachable recover
   await installLostResponseRoute(testPage, captured);
   await installLookupMisses(testPage);
 
+  await testPage.setViewportSize({ width: 360, height: 740 });
   const dialog = await openMobileCreateDialog(testPage);
   await selectRecoveryWorkflow(dialog, workflowId);
   await fillRecoveryDraft(dialog, title, prompt);
-  await expectCreateReady(dialog);
+  await expectCreateReady(dialog, testPage);
   await dialog.getByTestId("submit-start-agent").click();
   await expect(dialog.getByTestId(RECOVERY_STATUS)).toBeVisible();
 
@@ -76,6 +225,20 @@ test("phone keeps one native task through a lost response with reachable recover
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
   expect(overflow).toBeLessThanOrEqual(1);
+
+  await setSimulatedVisualViewport(testPage, 0, 260);
+  try {
+    await expect.poll(() => testPage.evaluate(() => window.visualViewport?.height)).toBe(260);
+    await assertRecoveryActionsReachable(testPage, [
+      dialog.getByTestId(RECOVERY_STATUS),
+      check,
+      retry,
+      discard,
+      close,
+    ]);
+  } finally {
+    await restoreSimulatedVisualViewport(testPage);
+  }
 
   await prCapture.screenshot("task-create-recovery-phone", {
     caption: "Phone recovery actions stay above the safe area with 44px targets.",
@@ -128,7 +291,7 @@ test("phone discards an unresolved submission and keeps the edited draft", async
   const dialog = await openMobileCreateDialog(testPage);
   await selectRecoveryWorkflow(dialog, workflowId);
   await fillRecoveryDraft(dialog, title, prompt);
-  await expectCreateReady(dialog);
+  await expectCreateReady(dialog, testPage);
   await dialog.getByTestId("submit-start-agent").click();
   await expect(dialog.getByTestId(RECOVERY_STATUS)).toBeVisible();
   expect(captured).toHaveLength(1);
@@ -167,6 +330,16 @@ test("phone discards an unresolved submission and keeps the edited draft", async
     () => document.documentElement.scrollWidth - window.innerWidth,
   );
   expect(overflow).toBeLessThanOrEqual(1);
+
+  await setSimulatedVisualViewport(testPage, 0, 260);
+  try {
+    await expect.poll(() => testPage.evaluate(() => window.visualViewport?.height)).toBe(260);
+    const actions = [dialog.getByTestId(RECOVERY_STATUS), confirm, cancel];
+    await waitForStableRecoveryLayout(dialog, actions);
+    await assertRecoveryActionsReachable(testPage, actions);
+  } finally {
+    await restoreSimulatedVisualViewport(testPage);
+  }
 
   await cancel.click();
   await expect(dialog.getByTestId(RECOVERY_STATUS)).toContainText("Task creation is unconfirmed.");

@@ -1,6 +1,9 @@
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import {
+  checkConnectorDisclosure,
+  noticeTextContrast,
+  copilotConnectorWarning,
   expectCopilotSkillBudgetWarningBeforeSetupReply,
   expectNoCopilotSkillBudgetEchoes,
   markCopilotSkillBudgetSessionRead,
@@ -19,6 +22,7 @@ test.describe("Copilot skill budget warning on mobile", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
     const releaseEnvironment = await backend.useEnv({ KANDEV_E2E_MOCK_COPILOT: "true" });
     let fixture: Awaited<ReturnType<typeof seedCopilotSkillBudgetTask>> | undefined;
@@ -33,6 +37,7 @@ test.describe("Copilot skill budget warning on mobile", () => {
       await expect(warning).toBeVisible();
       await expect(warning).toContainText("100-character");
       await expectCopilotSkillBudgetWarningBeforeSetupReply(session.activeChat());
+      await expectNoCopilotSkillBudgetEchoes(apiClient, fixture.sessionId);
       await markCopilotSkillBudgetSessionRead(apiClient, fixture.sessionId);
 
       signalCopilotSkillBudgetIdle(fixture);
@@ -54,6 +59,21 @@ test.describe("Copilot skill budget warning on mobile", () => {
       );
       expect(overflow).toBeLessThanOrEqual(1);
 
+      const connector = copilotConnectorWarning(session.activeChat());
+      await checkConnectorDisclosure(session.activeChat(), true, prCapture);
+      await connector.getByRole("button").tap();
+      const connectorBox = await connector.boundingBox();
+      expect(connectorBox).toBeTruthy();
+      expect(connectorBox!.x).toBeGreaterThanOrEqual(chatBox!.x - 1);
+      expect(connectorBox!.x + connectorBox!.width).toBeLessThanOrEqual(
+        chatBox!.x + chatBox!.width + 1,
+      );
+      const connectorOverflow = await connector
+        .locator("p")
+        .last()
+        .evaluate((element) => element.scrollWidth - element.clientWidth);
+      expect(connectorOverflow).toBeLessThanOrEqual(1);
+
       const root = testPage.locator("html");
       const originalClasses = await root.getAttribute("class");
       try {
@@ -68,6 +88,12 @@ test.describe("Copilot skill budget warning on mobile", () => {
             )
             .toBe(true);
           expect(await skillBudgetWarningContrast(testPage)).toBeGreaterThanOrEqual(4.5);
+          expect(await noticeTextContrast(connector.getByRole("button"))).toBeGreaterThanOrEqual(
+            4.5,
+          );
+          expect(await noticeTextContrast(connector.locator("p").last())).toBeGreaterThanOrEqual(
+            4.5,
+          );
         }
       } finally {
         await root.evaluate((element, className) => {

@@ -85,6 +85,15 @@ func buildRunningFromExecution(execution *AgentExecution, prior *models.Executor
 	if metadata == nil {
 		metadata = make(map[string]interface{})
 	}
+	if execution.DeliveryStreamID != "" {
+		metadata[MetadataKeyDeliveryStreamID] = execution.DeliveryStreamID
+	}
+	if execution.DeliveryIncarnationID != "" {
+		metadata[MetadataKeyDeliveryIncarnationID] = execution.DeliveryIncarnationID
+	}
+	if execution.DeliveryHarnessGeneration != 0 {
+		metadata[MetadataKeyDeliveryHarnessGeneration] = execution.DeliveryHarnessGeneration
+	}
 	delete(metadata, idleActivityMetadataKey)
 	if !activityAt.IsZero() {
 		metadata[idleActivityMetadataKey] = map[string]interface{}{
@@ -161,7 +170,7 @@ func buildRunningFromExecution(execution *AgentExecution, prior *models.Executor
 			running.Metadata = make(map[string]interface{})
 		}
 		for k, v := range prior.Metadata {
-			if k == metadataKeyPassthroughMCPClaims || k == idleActivityMetadataKey || k == mcpprofile.BuiltinBindingMetadataKey ||
+			if mcpprofile.IsProviderMCPMetadataKey(k) || k == metadataKeyPassthroughMCPClaims || k == idleActivityMetadataKey || k == mcpprofile.BuiltinBindingMetadataKey ||
 				k == MetadataKeySSHLaunchReceipt || IsRuntimeSecretMetadataKey(k) {
 				// Current execution metadata owns claim state. Copying an absent
 				// claim or clock from a prior row would undo its removal. The SSH
@@ -578,6 +587,8 @@ func (m *Manager) ListLivePluginExecutorsRunning(ctx context.Context) ([]*models
 // ListLiveRemoteExecutorsRunning returns supported remote runtime rows from a
 // single persisted inventory snapshot. Plugin rows keep their separate
 // lister because it intentionally includes terminal rows for plugin cleanup.
+// A stopped row is included only when an active pending delivery recovery and
+// intact owner bindings identify it as a previously misclassified live owner.
 func (m *Manager) ListLiveRemoteExecutorsRunning(ctx context.Context) ([]*models.ExecutorRunning, error) {
 	lister, ok := m.runningWriter.(executorRunningInventoryLister)
 	if !ok {
@@ -590,8 +601,13 @@ func (m *Manager) ListLiveRemoteExecutorsRunning(ctx context.Context) ([]*models
 	remote := make([]*models.ExecutorRunning, 0, len(rows))
 	for _, row := range rows {
 		if row == nil || remoteRecoveryOwnerUnsupported(row) || !isRemoteRecoveryRuntime(row.Runtime) || row.Runtime == agentruntime.RuntimePluginRemote ||
-			row.SessionID == "" || row.AgentExecutionID == "" || isTerminalExecutorRunningStatus(row.Status) {
+			row.SessionID == "" || row.AgentExecutionID == "" {
 			continue
+		}
+		if isTerminalExecutorRunningStatus(row.Status) {
+			if row.Status != models.ExecutorRunningStatusStopped || !m.stoppedRemoteOwnerInspectable(ctx, row) {
+				continue
+			}
 		}
 		remote = append(remote, cloneRemoteRecoveryRecord(row))
 	}

@@ -506,9 +506,9 @@ their separate endpoint.
 - **A hosted web marketplace browse *site*.** GitHub Pages serves the `index.json`
   document; a rich public browsing website is a later phase (the in-app catalog is the
   v1 surface).
-- **Signature *requirement*.** Package signing/provenance stays optional exactly as in
-  the [plugins spec](../requirements/plugins.md); the marketplace adds an *advisory* `package_sha256` but
-  does not make signing mandatory.
+- **Package signing.** Cryptographic package signing is deferred (see
+  [package-integrity.md](package-integrity.md)); the marketplace adds an *advisory*
+  `package_sha256` alongside mandatory `checksums.txt` integrity checks.
 - **Runtime hardening / sandboxing of plugin JS.** Unchanged from the plugins spec;
   the marketplace does not alter the trust boundary of an installed plugin.
 

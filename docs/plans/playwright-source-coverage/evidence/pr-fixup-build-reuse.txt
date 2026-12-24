@@ -1,0 +1,12 @@
+The managed runner initialized its build receipts with an untimed --list invocation.
+The lookup verified against final assets and dist contained no raw maps.
+valid=true
+digest=42decd747fa5f1b7d2b8c45cab9bb998764735465f17eebd4402110306dadc82
+bytes=527492
+All recorded test durations exclude the priming invocation.
+0 4 passed (19.7s)
+1 4 passed (41.0s)
+mobile 3 passed (22.9s)
+All samples used the same lookup digest. Off wrote no coverage output.
+Untrusted local readback compacted all four desktop and three mobile records.
+85 focused Vitest cases, 30 workflow contract checks and actionlint passed again.

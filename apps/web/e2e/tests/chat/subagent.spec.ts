@@ -1,6 +1,10 @@
+import { expandLastActivity } from "../../helpers/chat-activity";
+import fs from "node:fs";
+import path from "node:path";
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import {
+  expectLateSubagentReadyAfterChild,
   expectNoBackgroundJobsChip,
   expectSingleCompletedSubagentWorkload,
   expectSubagentWorkloadPreserved,
@@ -149,7 +153,7 @@ test.describe("Subagent card", () => {
     await session.waitForLoad();
     await session.waitForChatIdle({ timeout: 30_000 });
 
-    await session.chat.getByRole("button", { name: /2 tool calls/ }).click();
+    await expandLastActivity(session.activeChat(), false);
     await expect(session.chat.getByText("Messaged subagent", { exact: true })).toBeVisible();
     await expect(session.chat.getByText("wait", { exact: true })).toBeVisible();
     await expect(session.chat.getByText("SendMessage", { exact: true })).toHaveCount(0);
@@ -223,5 +227,23 @@ test.describe("Subagent card", () => {
     await expect(card.getByLabel("Completed")).toHaveCount(1);
     await expectSubagentWorkloadPreserved(apiClient, sessionId, workload);
     await expectNoBackgroundJobsChip(testPage);
+  });
+
+  test("stays ready after late subagent child activity", async ({
+    testPage,
+    apiClient,
+    seedData,
+    backend,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const signalFile = path.join(
+      backend.tmpDir,
+      `late-subagent-${Date.now()}-${testInfo.workerIndex}.signal`,
+    );
+    try {
+      await expectLateSubagentReadyAfterChild(testPage, apiClient, seedData, signalFile, testInfo);
+    } finally {
+      fs.rmSync(signalFile, { force: true });
+    }
   });
 });

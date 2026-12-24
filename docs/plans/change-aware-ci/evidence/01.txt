@@ -1,0 +1,15 @@
+set -e
+python3 .github/scripts/ci-impact_test.py
+python3 .github/scripts/ci-test-only-changes_test.py
+
+Exit 0
+...
+----------------------------------------------------------------------
+Ran 3 tests in 1.004s
+
+OK
+........
+----------------------------------------------------------------------
+Ran 8 tests in 0.203s
+
+OK

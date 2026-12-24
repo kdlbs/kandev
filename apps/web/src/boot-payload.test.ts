@@ -352,10 +352,17 @@ it("preserves validated file viewer declarations during boot", () => {
           id: "viewer",
           name: "Viewer",
           bundleUrl: "/bundle",
-          fileViewers: [declaration, { id: "bad", title: "Bad", extensions: [null, "*"] }, null],
+          fileViewers: [
+            { ...declaration, readMode: "range" },
+            { ...declaration, readMode: "bad" },
+            { id: "bad", title: "Bad", extensions: [null, "*"] },
+            null,
+          ],
         },
       ],
     },
   } as unknown as Window;
-  expect(readBootPayload(win).plugins?.[0].fileViewers).toEqual([declaration]);
+  expect(readBootPayload(win).plugins?.[0].fileViewers).toEqual([
+    { ...declaration, read_mode: "range" },
+  ]);
 });

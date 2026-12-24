@@ -11,6 +11,7 @@ import {
   resolveWorkflowCurrentStepId,
   useTaskActionsMenuBoardRow,
 } from "@/components/task/task-page-content-helpers";
+import { hasTaskCloudDisclosure } from "./task-cloud-availability";
 import type {
   useMergedAgentState,
   useSessionPanelState,
@@ -56,6 +57,14 @@ function resolveCurrentStepId(
   return resolveWorkflowCurrentStepId(sessionStepId, taskStepId, workflowStepIds);
 }
 
+function resolveRemoteExecutorType(
+  remote: ReturnType<typeof resolveRemoteExecutor>,
+  primaryExecutorType: string | null,
+): string | null {
+  if (remote.remoteExecutorType) return remote.remoteExecutorType;
+  return hasTaskCloudDisclosure(primaryExecutorType) ? primaryExecutorType : null;
+}
+
 export function buildTaskTopBarProps(params: {
   task: Task | null;
   taskProps: ReturnType<typeof resolveTaskProps>;
@@ -87,13 +96,17 @@ export function buildTaskTopBarProps(params: {
     ),
     workflowId: taskProps.workflowId,
     taskState: params.task?.state ?? null,
+    isAgentProjectTask: Boolean(params.task?.agent_project_id),
+    isAgentProjectWorker: Boolean(
+      params.task?.agent_project_id && params.task.agent_project_tier !== "coordinator",
+    ),
     workspaceId: taskProps.workspaceId,
     projectId: taskProps.projectId,
     issueUrl: taskProps.issueUrl,
     issueNumber: taskProps.issueNumber,
     isArchived: taskProps.isArchived,
     embeddedVscodeSupported: params.embeddedVscodeSupported,
-    remoteExecutorType: params.remote.remoteExecutorType,
+    remoteExecutorType: resolveRemoteExecutorType(params.remote, taskProps.primaryExecutorType),
     officeTaskHref: params.officeTaskHref,
     onTaskUnarchived: params.onTaskUnarchived,
     actionsMenuBoardRow: params.actionsMenuBoardRow,
@@ -121,6 +134,12 @@ export function buildTaskLayoutProps(params: {
   taskCanvasesStatus?: TaskCanvasesLoadStatus;
 }) {
   const { taskProps, repository, effectiveSessionId, initialScripts, initialTerminals } = params;
+  const remoteExecutorType = resolveRemoteExecutorType(
+    params.remote,
+    taskProps.primaryExecutorType,
+  );
+  const isRemoteExecutor =
+    params.remote.isRemoteExecutor || hasTaskCloudDisclosure(remoteExecutorType);
   return {
     taskId: taskProps.taskId,
     workspaceId: taskProps.workspaceId,
@@ -138,8 +157,8 @@ export function buildTaskLayoutProps(params: {
     topbarRepository: taskProps.topbarRepository,
     baseBranch: taskProps.baseBranch,
     worktreeBranch: params.merged.worktreeBranch,
-    isRemoteExecutor: params.remote.isRemoteExecutor,
-    remoteExecutorType: params.remote.remoteExecutorType,
+    isRemoteExecutor,
+    remoteExecutorType,
     remoteExecutorName: params.remote.remoteExecutorName,
     remoteState: params.remote.remoteState,
     remoteCreatedAt: params.remote.remoteCreatedAt,

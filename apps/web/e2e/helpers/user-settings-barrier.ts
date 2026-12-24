@@ -47,7 +47,7 @@ export async function holdSidebarSettingsWrite(
     dispose: async () => {
       released.resolve();
       if (held) await finished.promise;
-      await page.unroute("**/api/v1/user/settings", handler);
+      if (!page.isClosed()) await page.unroute("**/api/v1/user/settings", handler);
     },
   };
 }

@@ -22,13 +22,19 @@ manager sends. The coordinator's Kandev tool surface can only read and propose.
 Phase 2 (Control) keeps both rules and gives managers the controls: per-action
 settings, Watches, standing orders, a goal, a log of what the coordinator did
 with Undo, and the copilot on every workspace page.
-Phase 3 (autonomy, behind `features.coordinatorPhase3`) lets a manager turn on
-unattended turns for one coordinator: it is woken by episodes on its own tasks,
-within a containment check and a cost ceiling.
-Phase 3.1 (Record and measure, behind `features.coordinatorPhase31`, recording
-ships ahead of it) records every turn, grades outcomes and manager overrides,
-adds a replay harness and a shadow dream report that changes nothing, a Pause
-control, and Watches by project.
+Phase 3 (autonomy) lets a manager turn on unattended turns for one coordinator:
+it is woken by episodes on its own tasks, within a containment check and a cost
+ceiling. Phase 3.1 (Record and measure; recording ships ahead of the read
+surface) records every turn, grades outcomes and manager overrides, adds a
+replay harness and a shadow dream report that changes nothing, a Pause control,
+and Watches by project.
+
+Operators choose one installation-wide **Coordinator level**: Disabled,
+Proposals, Control, Autonomy, or Measured autonomy. The level is the highest
+capability allowed; a coordinator still needs its own settings and permissions.
+The four `features.coordinator*` flags remain a persisted compatibility encoding
+of the cumulative prefix and are hidden behind the selector in Feature Toggles.
+See [Runtime control convergence](../platform/requirements/flag-convergence.md).
 
 ## Terms
 
@@ -90,7 +96,7 @@ This system owns:
 - coordinator policy, Watches, standing orders, goals and the activity log;
 - the workspace-wide copilot launcher and its page context chip;
 - wakes, unattended turn records, class reviews and pending changes;
-- the `features.coordinator`, `features.coordinatorPhase2` and `features.coordinatorPhase3` release toggles.
+- the installation coordinator level, encoded by `features.coordinator`, `features.coordinatorPhase2` and `features.coordinatorPhase3` (Autonomy also requires the compatibility bits; the UI exposes one selector).
 
 ## Exclusions
 

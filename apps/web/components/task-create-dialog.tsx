@@ -10,17 +10,20 @@ import {
   useRef,
   useState,
 } from "react";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Dialog, DialogContent, DialogHeader, DialogFooter } from "@kandev/ui/dialog";
+import { Dialog, DialogContent, DialogHeader } from "@kandev/ui/dialog";
 import { Button } from "@kandev/ui/button";
 import { IconAlertTriangle, IconLoader2 } from "@tabler/icons-react";
 import type { TaskCreateLastUsedState } from "@/lib/state/slices/settings/types";
+import { isNativeSubmitDisabled } from "@/components/task-create-dialog-footer";
+import { TaskCreateDialogFooterSlot } from "@/components/task-create-dialog-footer-slot";
 import {
-  isNativeSubmitDisabled,
-  TaskCreateDialogFooter,
-} from "@/components/task-create-dialog-footer";
-import { DiscardLocalChangesDialog } from "@/components/discard-local-changes-dialog";
+  TaskCreateDialogShortViewportContent,
+  TaskCreateDialogSubmitErrorInForm,
+} from "@/components/task-create-dialog-short-viewport-content";
 import { DialogHeaderContent } from "@/components/task-create-dialog-header";
+import { TaskCreateDialogPendingDiscardModal } from "@/components/task-create-dialog-pending-discard-modal";
 import {
   SessionSelectors,
   WorkflowSection,
@@ -46,7 +49,6 @@ import {
   buildDialogFormBodyProps,
 } from "@/components/task-create-dialog-prop-builders";
 import { resetTaskCreateLastUsedSync } from "@/components/task-create-dialog-handlers";
-import { ForkReviewStartWarning } from "@/components/task/fork-review-start-warning";
 import { findTaskInSnapshots } from "@/lib/kanban/find-task";
 import { useAppStore } from "@/components/state-provider";
 import { TaskCreateDialogPopoverContainerProvider } from "@/hooks/use-task-create-dialog-popover-container";
@@ -57,14 +59,18 @@ import {
 } from "./task-create-dialog-task-created";
 import { shouldShowTaskTitleField } from "@/components/task-create-dialog-helpers";
 import { useTaskCreateDialogSetup } from "@/components/task-create-dialog-setup";
-import {
-  TaskCreateDialogRecoveryFooter,
-  TaskCreateDialogRecoveryPanel,
-} from "@/components/task-create-dialog-recovery-panel";
+import { useVisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
+import { useKeepFocusedTaskPromptCaretVisible } from "@/hooks/use-keep-focused-task-prompt-caret-visible";
+import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { isRecoverySubmitBlocked } from "@/components/task-create-dialog-recovery";
+import {
+  shouldUseCompactPhoneViewport,
+  taskCreateDialogViewportStyle,
+} from "@/components/task-create-dialog-viewport";
 
 export type { TaskCreateDialogProps } from "@/components/task-create-dialog-types";
 
+// eslint-disable-next-line max-lines-per-function -- create mode keeps source, prompt, and selector order together.
 function CreateModeBody(props: DialogFormBodyProps) {
   const {
     isCreateMode,
@@ -80,6 +86,8 @@ function CreateModeBody(props: DialogFormBodyProps) {
     onRowRepositoryChange,
     onRowBranchChange,
     onRowPolicyChange,
+    repositoryLocked,
+    branchLocked,
     onToggleRemote,
     onToggleFreshBranch,
     repositories,
@@ -87,11 +95,19 @@ function CreateModeBody(props: DialogFormBodyProps) {
     repositoriesRefreshing,
     freshBranchAvailable,
     isLocalExecutor,
+    executorSourcePolicy,
+    folderDisabledReason,
+    remoteOriginStates,
+    refreshRemoteOrigins,
+    onFolderSelectionAdded,
+    onRepositorySelectionAdded,
+    onAllWorkspaceSourcesRemoved,
+    onRepositorySelectionRemoved,
     localRepositoryCreation,
   } = props;
   const showTaskName =
     shouldShowTaskTitleField(isCreateMode, isEditMode, isTaskStarted) && !autoTitle;
-  const taskNameAutoFocus = !autoTitle && !isEditMode && !fs.useRemote;
+  const taskNameAutoFocus = !autoTitle && !isEditMode;
   return (
     <>
       <RepoChipsRow
@@ -99,6 +115,8 @@ function CreateModeBody(props: DialogFormBodyProps) {
         repositories={repositories}
         isTaskStarted={isTaskStarted}
         workspaceId={workspaceId}
+        repositoryLocked={repositoryLocked}
+        branchLocked={branchLocked}
         onRowRepositoryChange={onRowRepositoryChange}
         onRowBranchChange={onRowBranchChange}
         onRowPolicyChange={onRowPolicyChange}
@@ -110,6 +128,10 @@ function CreateModeBody(props: DialogFormBodyProps) {
         freshBranchEnabled={fs.freshBranchEnabled}
         onToggleFreshBranch={onToggleFreshBranch}
         isLocalExecutor={isLocalExecutor}
+        executorSourcePolicy={executorSourcePolicy}
+        folderDisabledReason={folderDisabledReason}
+        remoteOriginStates={remoteOriginStates}
+        onRefreshRemoteOrigins={refreshRemoteOrigins}
         lastUsedBranch={props.lastUsedBranch}
         userSettingsLoaded={props.userSettingsLoaded}
         onToggleNoRepository={props.onToggleNoRepository}
@@ -118,6 +140,10 @@ function CreateModeBody(props: DialogFormBodyProps) {
         onRefreshRepositories={onRefreshRepositories}
         repositoriesRefreshing={repositoriesRefreshing}
         repositorySets={props.repositorySets}
+        onFolderSelectionAdded={onFolderSelectionAdded}
+        onRepositorySelectionAdded={onRepositorySelectionAdded}
+        onAllWorkspaceSourcesRemoved={onAllWorkspaceSourcesRemoved}
+        onRepositorySelectionRemoved={onRepositorySelectionRemoved}
       />
       {showTaskName && (
         <InlineTaskName
@@ -146,33 +172,9 @@ function CreateModeBody(props: DialogFormBodyProps) {
         autoFocusDescription={!isTaskStarted && !(showTaskName && taskNameAutoFocus)}
         onComposerSubmit={props.onComposerSubmit}
       />
-      <CreateModeAgentSelectors {...props} />
+      <CreateModeSelectors {...props} />
       {props.bottomSlot}
     </>
-  );
-}
-
-function CreateModeAgentSelectors(props: DialogFormBodyProps) {
-  return (
-    <CreateModeSelectors
-      isTaskStarted={props.isTaskStarted}
-      agentProfileOptions={props.agentProfileOptions}
-      executorProfileOptions={props.executorProfileOptions}
-      agentProfiles={props.agentProfiles}
-      agentProfilesLoading={props.agentProfilesLoading}
-      executorsLoading={props.executorsLoading}
-      isCreatingSession={props.isCreatingSession}
-      fs={props.fs}
-      onAgentProfileChange={props.onAgentProfileChange}
-      onExecutorProfileChange={props.onExecutorProfileChange}
-      workflowAgentLocked={props.workflowAgentLocked}
-      agentCompatState={props.agentCompatState}
-      selectedAgentProfileName={props.selectedAgentProfileName}
-      effectiveWorkflowName={props.effectiveWorkflowName}
-      executorProfileName={props.executorProfileName}
-      runnerEditable={props.runnerEditable}
-      runnerIneligibleReason={props.runnerIneligibleReason}
-    />
   );
 }
 
@@ -220,10 +222,26 @@ function SessionModeBody(props: DialogFormBodyProps) {
   );
 }
 
-function DialogFormBody(props: DialogFormBodyProps) {
+function DialogFormBody({
+  shortViewportContent,
+  showShortViewportContent,
+  formBodyRef,
+  ...props
+}: DialogFormBodyProps & {
+  formBodyRef: { current: HTMLDivElement | null };
+  shortViewportContent?: ReactNode;
+  showShortViewportContent: boolean;
+}) {
   const { isSessionMode, isCreateMode, isTaskStarted, workflows, snapshots } = props;
   return (
-    <div className="flex-1 space-y-4 overflow-y-auto pr-1" data-testid="task-create-form-body">
+    <div
+      ref={formBodyRef}
+      className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain pr-1"
+      data-testid="task-create-form-body"
+    >
+      {showShortViewportContent && shortViewportContent ? (
+        <div className="space-y-2">{shortViewportContent}</div>
+      ) : null}
       {isSessionMode ? <SessionModeBody {...props} /> : <CreateModeBody {...props} />}
       <WorkflowSection
         isCreateMode={isCreateMode}
@@ -417,37 +435,6 @@ function TaskEditHydrationNotice({
   );
 }
 
-function TaskCreateFooterSlot({
-  setup,
-  props,
-  recoveryActive,
-  pendingAttachmentReason,
-}: {
-  setup: ReturnType<typeof useTaskCreateDialogSetup>;
-  props: TaskCreateDialogProps;
-  recoveryActive: boolean;
-  pendingAttachmentReason: string | null;
-}) {
-  return (
-    <>
-      {recoveryActive ? <TaskCreateDialogRecoveryPanel recovery={setup.recovery} /> : null}
-      {props.editingTask?.manualStartRequired && <ForkReviewStartWarning />}
-      <DialogFooter
-        className="border-t border-border pt-3 flex-col gap-3 sm:flex-row sm:gap-2"
-        data-testid="task-create-dialog-footer"
-      >
-        {recoveryActive ? (
-          <TaskCreateDialogRecoveryFooter recovery={setup.recovery} />
-        ) : (
-          <TaskCreateDialogFooter
-            {...buildDialogFooterProps(setup, props, pendingAttachmentReason)}
-          />
-        )}
-      </DialogFooter>
-    </>
-  );
-}
-
 function resolveForkReviewRunner(
   editingTask: NonNullable<TaskCreateDialogProps["editingTask"]>,
   boardTask: ReturnType<typeof findTaskInSnapshots>,
@@ -491,6 +478,11 @@ function useEditPropsWithManualStart(props: TaskCreateDialogProps): TaskCreateDi
 
 // eslint-disable-next-line max-lines-per-function -- the dialog content composes its header, form, footer, and recovery surfaces.
 function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
+  const viewport = useVisualViewportOffset();
+  const { isMobile } = useResponsiveBreakpoint();
+  const formBodyRef = useRef<HTMLDivElement>(null);
+  useKeepFocusedTaskPromptCaretVisible(isMobile, viewport, formBodyRef);
+  const compactPhone = shouldUseCompactPhoneViewport(isMobile, viewport.viewportHeight);
   const props = useEditPropsWithManualStart(inputProps);
   const { t } = useTranslation("chat");
   const syncedTaskCreateLastUsed = useAppStore((state) => state.userSettings.taskCreateLastUsed);
@@ -533,9 +525,8 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
   const pendingAttachmentReason = setup.fs.hasPendingAttachmentUploads
     ? t("chat:attachmentUploadPendingSubmit")
     : null;
-  const nativeSubmitDisabled = isNativeSubmitDisabled(
-    buildDialogFooterProps(setup, props, pendingAttachmentReason),
-  );
+  const footerProps = buildDialogFooterProps(setup, props, pendingAttachmentReason);
+  const nativeSubmitDisabled = isNativeSubmitDisabled(footerProps);
   const handleComposerSubmit = useCallback(() => {
     if (nativeSubmitDisabled || recoveryActive) return false;
     guardedHandleSubmit(PROGRAMMATIC_SUBMIT_EVENT);
@@ -553,13 +544,14 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
         data-webkit-safe-motion="true"
         showCloseButton={false}
         overlayClassName="create-task-dialog-overlay"
-        className="w-full h-full min-w-0 max-w-full max-h-full overflow-visible rounded-none pt-0 sm:w-[900px] sm:h-auto sm:max-w-none sm:max-h-[85vh] sm:rounded-lg flex flex-col"
+        className="flex h-[100dvh] w-full min-w-0 max-w-full max-h-full flex-col overflow-hidden rounded-none pt-0 sm:max-w-full md:h-auto md:w-[min(900px,calc(100vw-2rem))] md:max-w-none md:max-h-[85dvh] md:overflow-visible md:rounded-lg"
+        style={taskCreateDialogViewportStyle(viewport)}
       >
         <TaskCreateDialogPopoverContainerProvider container={popoverContainer}>
           <TaskCreateDialogTaskCreatedContext.Provider
             value={props.open && setup.isCreateMode ? taskCreatedHandlers.register : null}
           >
-            <DialogHeader>
+            <DialogHeader className="shrink-0">
               <DialogHeaderContent
                 isCreateMode={setup.isCreateMode}
                 isEditMode={setup.isEditMode}
@@ -575,52 +567,37 @@ function TaskCreateDialogContent(inputProps: TaskCreateDialogProps) {
             )}
             <form
               onSubmit={guardedHandleSubmit}
-              className="flex min-w-0 flex-col gap-4 overflow-hidden"
+              className={`flex min-h-0 min-w-0 flex-1 flex-col ${recoveryActive && compactPhone ? "overflow-x-hidden overflow-y-auto overscroll-contain" : "overflow-hidden"} ${compactPhone ? "gap-2" : "gap-4"}`}
             >
               <DialogFormBody
+                formBodyRef={formBodyRef}
                 {...buildDialogFormBodyProps(setup, props)}
+                showShortViewportContent={compactPhone}
+                shortViewportContent={
+                  <TaskCreateDialogShortViewportContent
+                    footerProps={footerProps}
+                    submitError={setup.submitError}
+                  />
+                }
                 onComposerSubmit={handleComposerSubmit}
               />
-              {setup.submitError && (
-                <p
-                  role="alert"
-                  data-testid="task-submit-error"
-                  className="shrink-0 text-sm text-destructive"
-                >
-                  <strong>{setup.submitError.title}</strong> {setup.submitError.description}
-                </p>
-              )}
-              <TaskCreateFooterSlot
+              <TaskCreateDialogSubmitErrorInForm
+                error={setup.submitError}
+                compactPhone={compactPhone}
+              />
+              <TaskCreateDialogFooterSlot
                 setup={setup}
                 props={props}
                 recoveryActive={recoveryActive}
                 pendingAttachmentReason={pendingAttachmentReason}
+                compactPhone={compactPhone}
+                isMobileViewport={isMobile}
               />
             </form>
-            <PendingDiscardModal pending={setup.submitHandlers.pendingDiscard} />
+            <TaskCreateDialogPendingDiscardModal pending={setup.submitHandlers.pendingDiscard} />
           </TaskCreateDialogTaskCreatedContext.Provider>
         </TaskCreateDialogPopoverContainerProvider>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function PendingDiscardModal({
-  pending,
-}: {
-  pending: ReturnType<typeof useTaskCreateDialogSetup>["submitHandlers"]["pendingDiscard"];
-}) {
-  if (!pending) return null;
-  return (
-    <DiscardLocalChangesDialog
-      open
-      onOpenChange={(next) => {
-        if (!next) pending.resolve(false);
-      }}
-      dirtyFiles={pending.dirtyFiles}
-      repoPath={pending.repoPath}
-      onConfirm={() => pending.resolve(true)}
-      onCancel={() => pending.resolve(false)}
-    />
   );
 }

@@ -55,6 +55,12 @@ type AgentEventData struct {
 	DeliverySubmissionID      string                                `json:"delivery_submission_id,omitempty"`
 	DeliveryOutcome           string                                `json:"delivery_outcome,omitempty"`
 	NativeAsyncCompletion     bool                                  `json:"native_async_completion,omitempty"`
+	MaintenanceOnlyCompletion bool                                  `json:"maintenance_only_completion,omitempty"`
+	ScheduledTurnCompletion   bool                                  `json:"scheduled_turn_completion,omitempty"`
+	ScheduledTurnID           string                                `json:"scheduled_turn_id,omitempty"`
+	ScheduledTurnError        string                                `json:"scheduled_turn_error,omitempty"`
+	ScheduledTurnReason       string                                `json:"scheduled_turn_reason,omitempty"`
+	ScheduledTurnUncertain    bool                                  `json:"scheduled_turn_uncertain,omitempty"`
 	DetachedAtCommit          bool                                  `json:"detached_at_commit,omitempty"`
 	CommittedAt               *time.Time                            `json:"committed_at,omitempty"`
 	CancelCause               string                                `json:"cancel_cause,omitempty"`
@@ -77,6 +83,7 @@ type AgentEventData struct {
 	SessionAuthMethods        []streams.AuthMethodInfo         `json:"-"`
 	ProviderError             *streams.ProviderError           `json:"provider_error,omitempty"`
 	PromptFailureDisposition  streams.PromptFailureDisposition `json:"prompt_failure_disposition,omitempty"`
+	ReplyDisposition          streams.ReplyDisposition         `json:"reply_disposition,omitempty"`
 	SessionSettingsPolicy     streams.SessionSettingsPolicy    `json:"session_settings_policy,omitempty"`
 	PromptGeneration          uint64                           `json:"prompt_generation,omitempty"`
 	RecoveredAvailabilityOnly bool                             `json:"recovered_availability_only,omitempty"`
@@ -128,12 +135,14 @@ type PermissionRequestData struct {
 	AgentID       string `json:"agent_id"`
 	// OwnerKind is "run" for a run-owned Office execution, which Office
 	// answers; the task permission path ignores it.
-	OwnerKind  string                   `json:"owner_kind,omitempty"`
-	RequestID  string                   `json:"request_id"`
-	PendingID  string                   `json:"pending_id"`
-	ToolCallID string                   `json:"tool_call_id"`
-	Title      string                   `json:"title"`
-	Options    []map[string]interface{} `json:"options"`
+	OwnerKind        string                   `json:"owner_kind,omitempty"`
+	DeliveryStreamID string                   `json:"delivery_stream_id,omitempty"`
+	DeliverySequence uint64                   `json:"delivery_sequence,omitempty"`
+	RequestID        string                   `json:"request_id"`
+	PendingID        string                   `json:"pending_id"`
+	ToolCallID       string                   `json:"tool_call_id"`
+	Title            string                   `json:"title"`
+	Options          []map[string]interface{} `json:"options"`
 	// HumanInput marks a provider-native question only a person can answer.
 	// Automatic consumers must leave it pending.
 	HumanInput    bool                   `json:"human_input,omitempty"`
@@ -178,6 +187,7 @@ type ContextWindowData struct {
 	ContextEfficiency           float64 `json:"context_efficiency"`
 	CompactionInferenceDisabled bool    `json:"compaction_inference_disabled,omitempty"`
 	CopilotNativeSessionEvents  bool    `json:"copilot_native_session_events,omitempty"`
+	PluginObservation           bool    `json:"plugin_observation,omitempty"`
 	Timestamp                   string  `json:"timestamp"`
 }
 

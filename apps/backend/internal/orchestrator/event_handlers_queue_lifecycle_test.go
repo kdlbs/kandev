@@ -18,7 +18,7 @@ import (
 )
 
 type bootReadyRequeueBarrierRepo struct {
-	*sqliterepo.Repository
+	Repository    *sqliterepo.Repository
 	lookupStarted chan struct{}
 	allowLookup   chan struct{}
 	lookupOnce    sync.Once
@@ -46,7 +46,7 @@ func TestAgentBootReadyDrainsAfterInFlightRuntimeUnavailableRequeue(t *testing.T
 	}
 	agentMgr := &mockAgentManager{repoForExecutionLookup: baseRepo}
 	svc := createTestServiceWithAgent(baseRepo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
-	svc.repo = repo
+	svc.repo = newRepoDouble(repo)
 	svc.executor = withTestCapabilities(executor.NewExecutor(agentMgr, baseRepo, testLogger(), executor.ExecutorConfig{}))
 
 	if _, err := svc.messageQueue.QueueMessage(ctx, "s1", "t1", "queued prompt", "", messagequeue.QueuedByUser, false, nil); err != nil {

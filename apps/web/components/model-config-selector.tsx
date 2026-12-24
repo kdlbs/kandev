@@ -54,13 +54,6 @@ export type SelectConfigOption = DynamicConfigOption & {
   options: { value: string; name: string; description?: string }[];
 };
 
-type TriggerLabelOptions = {
-  summary: "changed";
-  configBaseline?: Record<string, string>;
-  /** Appended to the trigger's model label (e.g. "(fallback)"). */
-  currentModelSuffix?: string;
-};
-
 type TriggerDetail = {
   id: string;
   name: string;
@@ -133,46 +126,52 @@ export function displayModelName(
   return modelOptions.find((m) => m.id === currentModel)?.name ?? currentModel;
 }
 
+function chatModelName(name: string, id: string, agentName?: string | null) {
+  if (agentName !== "opencode" || name === id) return name;
+  const separator = name.indexOf(" / ");
+  if (separator < 1 || !name.slice(0, separator).trim()) return name;
+  return name.slice(separator + 3).trim() || name;
+}
+
+function chatEffort(options: SelectConfigOption[]) {
+  const thinking = options.filter((option) => option.category === "thought_level");
+  const option = thinking.length === 1 ? thinking[0] : undefined;
+  if (!option?.currentValue.trim()) return "";
+  return currentOptionName(option).trim() || option.currentValue;
+}
+
 export function triggerLabel(
   modelOptions: ModelSelectorOption[],
   currentModel: string,
   configOptions: DynamicConfigOption[],
-  options?: TriggerLabelOptions,
-): string {
+  chat?: { agentName?: string | null; currentModelSuffix?: string },
+): ReactNode {
+  if (!currentModel) return "";
   const modelConfig = configOptions.find(isModelConfigOption);
-  const pairing = composedPairingLabel(
-    modelConfig?.catalog,
-    currentModel || modelConfig?.currentValue || "",
+  const pairing = composedPairingLabel(modelConfig?.catalog, currentModel);
+  const name = modelConfig
+    ? currentOptionName(modelConfig)
+    : displayModelName(modelOptions, currentModel);
+  const suffix = pairing ? ` (${pairing})` : "";
+  const extras = configOptions.filter((option) => !isModelConfigOption(option));
+  if (!chat) return [name + suffix, ...extras.map(currentOptionName).filter(Boolean)].join(" / ");
+  const model = chatModelName(name, modelConfig?.currentValue ?? currentModel, chat.agentName);
+  const effort = chatEffort(usableConfigOptions(extras));
+  return (
+    <span className="flex min-w-0 items-center gap-1.5">
+      <span className="truncate">
+        {model}
+        {suffix}
+        {chat.currentModelSuffix}
+      </span>
+      {effort && (
+        <>
+          {" "}
+          <span className="max-w-[45%] shrink-0 truncate text-muted-foreground">{effort}</span>
+        </>
+      )}
+    </span>
   );
-  const modelValue =
-    (modelConfig ? currentOptionName(modelConfig) : displayModelName(modelOptions, currentModel)) +
-    (pairing ? ` (${pairing})` : "") +
-    (options?.currentModelSuffix ?? "");
-  const baseline = options?.configBaseline;
-  const extras = configOptions
-    .filter((option) => !isModelConfigOption(option))
-    .filter(
-      (option) =>
-        !options ||
-        baseline === undefined ||
-        !Object.hasOwn(baseline, option.id) ||
-        baseline[option.id] !== option.currentValue,
-    )
-    .map(currentOptionName)
-    .filter(Boolean);
-  return [modelValue, ...extras].join(" / ");
-}
-
-export function resolveTriggerLabel(
-  modelOptions: ModelSelectorOption[],
-  currentModel: string | null,
-  modelConfig: DynamicConfigOption | undefined,
-  configOptions: DynamicConfigOption[],
-  options?: TriggerLabelOptions,
-): string {
-  const modelValue = currentModel || modelConfig?.currentValue;
-  if (!modelValue) return "";
-  return triggerLabel(modelOptions, modelValue, configOptions, options);
 }
 
 function triggerDetails(
@@ -207,6 +206,7 @@ function triggerDetails(
 }
 
 export type ModelConfigSelectorProps = {
+  renderPhoneOptions?: (close: () => void) => ReactNode;
   modelOptions: ModelSelectorOption[];
   currentModel: string | null;
   configOptions?: DynamicConfigOption[];
@@ -234,10 +234,16 @@ export type ModelConfigSelectorProps = {
   popoverSide?: "top" | "bottom";
   triggerClassName?: string;
   providerIcon?: ReactNode;
-  triggerSummary?: "all" | "changed";
-  configBaseline?: Record<string, string>;
+  triggerSummary?: "all" | "chat";
+  agentName?: string | null;
   /** Optional suffix appended to the trigger's model label (e.g. "(fallback)"). */
   currentModelSuffix?: string;
+
+  /** Optional controls owned by the caller, outside the searchable model list. */
+  modelFooter?: ReactNode;
+  onPickerClose?: () => void;
+  /** Read-only field presentation while a caller verifies its catalog. */
+  fieldPreview?: { busy: boolean; content: ReactNode };
 
   /** Keeps the picker open while a caller resolves model-dependent options. */
   configOptionsLoading?: boolean;
@@ -260,8 +266,9 @@ type ModelConfigSelectorTriggerProps = Pick<
   | "triggerTitle"
   | "variant"
   | "providerIcon"
+  | "fieldPreview"
 > & {
-  label: string;
+  label: ReactNode;
   details?: TriggerDetail[];
   expanded?: boolean;
   isLoading?: boolean;
@@ -308,34 +315,20 @@ function triggerButtonAppearance(compact: boolean) {
   return { variant: "outline" as const, size: "default" as const };
 }
 
-function triggerLoadingClassName(isLoading: boolean): string | undefined {
-  if (!isLoading) return undefined;
-  return "border-primary/50 bg-muted/25 dark:bg-primary/10 transition-colors duration-150";
-}
-
-function triggerLoadingAttributes(isLoading: boolean) {
-  if (!isLoading) return {};
-  return { "aria-busy": true, "data-loading": "true" };
-}
-
-function ModelConfigSelectorTrailing({
-  compact,
-  isLoading,
-}: {
-  compact: boolean;
-  isLoading: boolean;
-}) {
-  if (!isLoading) return <IconChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />;
+function triggerIndicator(compact: boolean, loading: boolean) {
+  const chevron = <IconChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />;
+  if (!loading) return chevron;
   if (compact) return <ModelConfigTriggerLoading compact />;
   return (
     <>
       <ModelConfigTriggerLoading compact={false} />
-      <IconChevronDown className="h-3.5 w-3.5 shrink-0 opacity-70" />
+      {chevron}
     </>
   );
 }
 
 function ModelConfigSelectorTrigger({
+  fieldPreview,
   ariaLabel,
   details,
   disabled,
@@ -351,6 +344,7 @@ function ModelConfigSelectorTrigger({
   triggerRef,
 }: ModelConfigSelectorTriggerProps) {
   const compact = variant === "compact";
+  const busy = (fieldPreview?.busy ?? isLoading) || undefined;
   const appearance = triggerButtonAppearance(compact);
   const button = (
     <Button
@@ -360,11 +354,13 @@ function ModelConfigSelectorTrigger({
       size={appearance.size}
       className={cn(
         triggerBaseClassName(compact),
-        triggerLoadingClassName(isLoading),
+        busy && "border-primary/50 bg-muted/25 dark:bg-primary/10 transition-colors duration-150",
+        fieldPreview && "disabled:opacity-100",
         triggerClassName,
       )}
       aria-label={ariaLabel}
-      {...triggerLoadingAttributes(isLoading)}
+      data-loading={busy}
+      aria-busy={busy}
       data-testid="model-config-trigger"
       aria-expanded={expanded}
       aria-haspopup={onOpen ? "dialog" : undefined}
@@ -372,9 +368,19 @@ function ModelConfigSelectorTrigger({
       title={triggerTitle}
       onClick={onOpen}
     >
-      {providerIcon}
-      <span className="truncate">{label || placeholder}</span>
-      <ModelConfigSelectorTrailing compact={compact} isLoading={isLoading} />
+      {fieldPreview ? (
+        fieldPreview.content
+      ) : (
+        <>
+          {providerIcon}
+          {typeof label === "string" ? (
+            <span className="truncate">{label || placeholder}</span>
+          ) : (
+            label
+          )}
+          {triggerIndicator(compact, isLoading)}
+        </>
+      )}
     </Button>
   );
   const trigger = onOpen ? button : <PopoverTrigger asChild>{button}</PopoverTrigger>;
@@ -396,16 +402,8 @@ function ModelConfigSelectorTrigger({
   );
 }
 
-function triggerLabelOptions(
-  triggerSummary: "all" | "changed",
-  configBaseline: Record<string, string> | undefined,
-  currentModelSuffix?: string,
-): TriggerLabelOptions | undefined {
-  if (triggerSummary !== "changed") return undefined;
-  return { summary: "changed", configBaseline, currentModelSuffix };
-}
-
 type SelectorPresentationProps = {
+  hasFooter: boolean;
   isMobile: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -418,6 +416,7 @@ type SelectorPresentationProps = {
 };
 
 function SelectorPresentation({
+  hasFooter,
   isMobile,
   open,
   onOpenChange,
@@ -453,7 +452,11 @@ function SelectorPresentation({
       <PopoverContent
         align={align}
         side={side}
-        className="w-[min(24rem,calc(100vw-1rem))] max-h-[min(32rem,calc(100vh-1rem))] gap-2 overflow-hidden p-2"
+        className={cn(
+          "w-[min(24rem,calc(100vw-1rem))] max-h-[min(32rem,calc(100vh-1rem))] gap-2 overflow-hidden p-2",
+          hasFooter &&
+            "max-h-[min(32rem,var(--radix-popover-content-available-height))] overflow-y-auto [&>[data-slot=command]]:min-h-28",
+        )}
       >
         {content}
       </PopoverContent>
@@ -462,13 +465,14 @@ function SelectorPresentation({
 }
 
 function useModelConfigSelectorController({
+  onPickerClose,
   modelOptions,
   currentModel,
   configOptions = [],
   onModelChange,
   onConfigurationApply,
   triggerSummary = "all",
-  configBaseline,
+  agentName,
   currentModelSuffix,
   configOptionsLoading = false,
   keepOpenOnModelChange = false,
@@ -500,15 +504,14 @@ function useModelConfigSelectorController({
     onApplied: closeAfterApply,
     resolveConfigurationOptions,
   });
-  const label = resolveTriggerLabel(
+  const label = triggerLabel(
     modelOptions,
-    currentModel,
-    modelConfig,
+    currentModelValue,
     configOptions,
-    triggerLabelOptions(triggerSummary, configBaseline, currentModelSuffix),
+    triggerSummary === "chat" ? { agentName, currentModelSuffix } : undefined,
   );
   const details =
-    triggerSummary === "changed"
+    triggerSummary === "chat"
       ? triggerDetails(modelOptions, currentModel, modelConfig, extraConfigOptions, t)
       : undefined;
   // The fallback marker is live-only, so explain when it is active.
@@ -526,6 +529,7 @@ function useModelConfigSelectorController({
     setOpen(nextOpen);
     if (!nextOpen) {
       setActiveConfigId(null);
+      onPickerClose?.();
     }
   };
 
@@ -585,26 +589,30 @@ export const ModelConfigSelector = memo(function ModelConfigSelector(
   } = useModelConfigSelectorController(props);
 
   const content = (
-    <ModelConfigSelectorContent
-      providerIcon={providerIcon}
-      activeConfig={activeConfig}
-      modelOptions={modelOptions}
-      currentModelValue={currentModelValue}
-      extraConfigOptions={extraConfigOptions}
-      onModelSelect={onModelSelect}
-      onConfigSelect={setActiveConfigId}
-      onConfigBack={() => setActiveConfigId(null)}
-      onConfigChange={props.onConfigChange}
-      configOptionsLoading={configOptionsLoading}
-      allowCustomModel={Boolean(allowCustomModel)}
-      catalog={catalog}
-      catalogNavigation={navigation}
-      embedded={isMobile}
-    />
+    <>
+      <ModelConfigSelectorContent
+        providerIcon={providerIcon}
+        activeConfig={activeConfig}
+        modelOptions={modelOptions}
+        currentModelValue={currentModelValue}
+        extraConfigOptions={extraConfigOptions}
+        onModelSelect={onModelSelect}
+        onConfigSelect={setActiveConfigId}
+        onConfigBack={() => setActiveConfigId(null)}
+        onConfigChange={props.onConfigChange}
+        configOptionsLoading={configOptionsLoading}
+        allowCustomModel={Boolean(allowCustomModel)}
+        catalog={catalog}
+        catalogNavigation={navigation}
+        embedded={isMobile}
+      />
+      {!activeConfig && props.modelFooter}
+    </>
   );
 
   const trigger = (
     <ModelConfigSelectorTrigger
+      fieldPreview={props.fieldPreview}
       ariaLabel={ariaLabel ?? t("agents:modelSettings")}
       details={details}
       disabled={disabled}
@@ -623,11 +631,21 @@ export const ModelConfigSelector = memo(function ModelConfigSelector(
 
   return (
     <SelectorPresentation
+      hasFooter={Boolean(props.modelFooter)}
       isMobile={isMobile}
       open={open}
       onOpenChange={onOpenChange}
       trigger={trigger}
-      content={content}
+      content={
+        isMobile && props.renderPhoneOptions ? (
+          <>
+            {props.renderPhoneOptions(() => onOpenChange(false))}
+            {content}
+          </>
+        ) : (
+          content
+        )
+      }
       triggerRef={triggerRef}
       align={popoverAlign}
       side={popoverSide}

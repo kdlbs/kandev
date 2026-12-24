@@ -132,6 +132,8 @@ type CommentPostedData struct {
 	CommentID                string `json:"comment_id"`
 	AuthorID                 string `json:"author_id"`
 	AuthorType               string `json:"author_type"`
+	TargetAgentProfileID     string `json:"target_agent_profile_id"`
+	TargetSessionID          string `json:"target_session_id"`
 	AssigneeAgentProfileID   string `json:"assignee_agent_profile_id"`
 	EngineDispatched         string `json:"engine_dispatched"`
 	EngineRetrySuppressed    string `json:"engine_retry_suppressed"`
@@ -308,17 +310,29 @@ type PromptUsageData struct {
 // predate this field, so the subscriber can apply the old inference rule to
 // those events without overriding an explicit false from a new event.
 type UsageTokens struct {
-	InputTokens                  int64 `json:"input_tokens"`
-	OutputTokens                 int64 `json:"output_tokens"`
-	OutputTokensPresent          *bool `json:"output_tokens_present,omitempty"`
-	CachedReadTokens             int64 `json:"cached_read_tokens"`
-	CachedWriteTokens            int64 `json:"cached_write_tokens"`
-	ThoughtTokens                int64 `json:"thought_tokens,omitempty"`
-	TotalTokens                  int64 `json:"total_tokens,omitempty"`
-	ProviderReportedCostSubcents int64 `json:"provider_reported_cost_subcents,omitempty"`
-	ProviderReportedCostPresent  bool  `json:"provider_reported_cost_present,omitempty"`
-	Estimated                    bool  `json:"estimated,omitempty"`
-	PriceSuppressed              bool  `json:"price_suppressed,omitempty"`
+	InputTokens                            int64  `json:"input_tokens"`
+	OutputTokens                           int64  `json:"output_tokens"`
+	OutputTokensPresent                    *bool  `json:"output_tokens_present,omitempty"`
+	CachedReadTokens                       int64  `json:"cached_read_tokens"`
+	CachedWriteTokens                      int64  `json:"cached_write_tokens"`
+	ThoughtTokens                          int64  `json:"thought_tokens,omitempty"`
+	TotalTokens                            int64  `json:"total_tokens,omitempty"`
+	ProviderReportedCostSubcents           int64  `json:"provider_reported_cost_subcents,omitempty"`
+	ProviderReportedCostPresent            bool   `json:"provider_reported_cost_present,omitempty"`
+	Estimated                              bool   `json:"estimated,omitempty"`
+	PriceSuppressed                        bool   `json:"price_suppressed,omitempty"`
+	ProviderReportedCostCumulativeSubcents int64  `json:"provider_reported_cost_cumulative_subcents,omitempty"`
+	ProviderReportedCostCumulativePresent  bool   `json:"provider_reported_cost_cumulative_present,omitempty"`
+	CostCurrency                           string `json:"cost_currency,omitempty"`
+	CounterKey                             string `json:"counter_key,omitempty"`
+	CounterMode                            string `json:"counter_mode,omitempty"`
+	CounterEpoch                           string `json:"counter_epoch,omitempty"`
+	CounterStartMode                       string `json:"counter_start_mode,omitempty"`
+	CounterBaselinePresent                 bool   `json:"counter_baseline_present,omitempty"`
+	CounterBaselineSubcents                int64  `json:"counter_baseline_subcents,omitempty"`
+	UsageTransport                         string `json:"usage_transport,omitempty"`
+	UsageLifecycle                         string `json:"usage_lifecycle,omitempty"`
+	CorrelationID                          string `json:"correlation_id,omitempty"`
 }
 
 // RegisterEventSubscribers subscribes to system events and queues runs.
@@ -361,6 +375,7 @@ func (s *Service) RegisterEventSubscribers(eb bus.EventBus) error {
 		{events.AgentStopped, maybeAsync(s.handleAgentStopped)},
 		{events.AgentFailed, maybeAsync(s.handleAgentFailed)},
 		{events.BuildSessionPromptUsageWildcardSubject(), maybeAsync(s.handlePromptUsage)},
+		{events.BuildSessionUsageUpdatedWildcardSubject(), maybeAsync(s.handleSessionUsageUpdated)},
 		{events.BuildAgentStreamWildcardSubject(), maybeAsync(s.handleAgentStreamUsage)},
 		{events.AgentTurnMessageSaved, maybeAsync(s.handleAgentTurnMessageSaved)},
 		{events.TaskSessionStateChanged, maybeAsync(s.handleTaskSessionStateChanged)},
@@ -369,6 +384,13 @@ func (s *Service) RegisterEventSubscribers(eb bus.EventBus) error {
 	for _, sub := range subs {
 		if _, err := eb.Subscribe(sub.subject, sub.handler); err != nil {
 			return fmt.Errorf("subscribe %s: %w", sub.subject, err)
+		}
+	}
+	if s.repo != nil {
+		drainCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if _, err := s.DeliverPendingUsageObligations(drainCtx, ""); err != nil && s.logger != nil {
+			s.logger.Debug("no task usage obligations drained at startup", zap.Error(err))
 		}
 	}
 	return nil
@@ -1237,6 +1259,23 @@ func (s *Service) handlePromptUsage(ctx context.Context, event *bus.Event) error
 		s.recordCostEventDropped(costDropReasonDecodeError, "")
 		return nil
 	}
+	if data.TaskID != "" {
+		installed, probeErr := s.repo.UsageObligationStoreInstalled(ctx)
+		if probeErr != nil {
+			s.scheduleUsageObligationRetry()
+			return probeErr
+		}
+		if installed {
+			// Every task-backed frame is projected from its durable accepted
+			// obligation, never by independently repricing the raw prompt frame.
+			// The taskless path (TaskID == "") stays independent below.
+			if _, drainErr := s.DeliverPendingUsageObligations(ctx, ""); drainErr != nil {
+				s.logger.Warn("pending usage obligation delivery failed",
+					zap.String("stage", "office_delivery"), zap.Error(drainErr))
+			}
+			return nil
+		}
+	}
 	var fields *sqlite.TaskExecutionFields
 	switch {
 	case data.TaskID == "" && data.RunSessionID != "":
@@ -1613,8 +1652,10 @@ func (s *Service) queueCommentRun(ctx context.Context, data CommentPostedData) e
 	}
 	key := commentkeys.TaskComment(data.CommentID)
 	payload := engine.OnCommentPayload{
-		CommentID: data.CommentID,
-		AuthorID:  data.AuthorID,
+		CommentID:            data.CommentID,
+		AuthorID:             data.AuthorID,
+		TargetAgentProfileID: data.TargetAgentProfileID,
+		TargetSessionID:      data.TargetSessionID,
 	}
 	if data.WorkflowStepID != "" || data.WorkflowStepTransitionID != "" {
 		if data.WorkflowStepID == "" || data.WorkflowStepTransitionID == "" {

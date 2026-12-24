@@ -122,30 +122,125 @@ describe("ToolExecuteMessage command row", () => {
 
     expect(screen.getByTestId(COMMAND_TEST_ID).textContent).toBe("fallback message content");
   });
+});
 
-  it("renders loading and empty snapshot states only after opening", () => {
-    useShellOutputMock.mockReturnValue(hookResult({ isLoading: true }));
-    const outputSummary = retainedOutputSummary();
-    const view = render(<ToolExecuteMessage comment={executeMessage("running", outputSummary)} />);
+describe("ToolExecuteMessage paired execution output", () => {
+  it("keeps lazy output on the terminal while exposing differing paired execution output", () => {
+    const terminal = {
+      ...executeMessage("complete", retainedOutputSummary({ exit_code: 0 }), "pnpm test"),
+      id: "terminal-owner",
+    };
+    const execution = {
+      ...executeMessage("error", retainedOutputSummary({ exit_code: 4 }), "pnpm test"),
+      id: "paired-execution",
+    };
+    render(
+      <ToolExecuteMessage
+        comment={terminal}
+        activityOutcomeStatus="error"
+        pairedExecutionMessage={execution}
+      />,
+    );
 
-    expect(screen.queryByText("Loading command output...")).toBeNull();
-    openOutput();
-    expect(screen.getByText("Loading command output...")).toBeTruthy();
-
-    useShellOutputMock.mockReturnValue(
-      hookResult({
-        snapshot: {
-          message_id: runningMessageID,
-          status: "running",
-          updated_at: "2026-07-16T12:00:01Z",
-          output: {},
-        },
+    expect(screen.getByLabelText("Command failed")).toBeTruthy();
+    const outputDisclosures = screen.getAllByRole("button", { name: /show command output/i });
+    expect(outputDisclosures).toHaveLength(2);
+    fireEvent.click(outputDisclosures[0]);
+    expect(useShellOutputMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messageId: "terminal-owner",
+        messageStatus: "complete",
+        isOpen: true,
       }),
     );
-    view.rerender(<ToolExecuteMessage comment={executeMessage("running", outputSummary)} />);
-    expect(screen.getByText("No command output yet.")).toBeTruthy();
-    expect(screen.queryByText(/Exit code/)).toBeNull();
+
+    fireEvent.click(screen.getByText("Technical details"));
+    fireEvent.click(screen.getByRole("button", { name: /show command output/i }));
+    expect(useShellOutputMock).toHaveBeenCalledWith(
+      expect.objectContaining({ messageId: "paired-execution", isOpen: true }),
+    );
   });
+
+  it("keeps lazy outputs for paired executions with equal summaries", () => {
+    const terminal = {
+      ...executeMessage("complete", retainedOutputSummary({ exit_code: 0 }), "pnpm test"),
+      id: "terminal-owner",
+    };
+    const execution = {
+      ...executeMessage("complete", retainedOutputSummary({ exit_code: 0 }), "pnpm test"),
+      id: "paired-execution",
+    };
+    useShellOutputMock.mockImplementation(
+      ({ messageId, isOpen }: { messageId: string; isOpen: boolean }) =>
+        hookResult({
+          snapshot: isOpen
+            ? {
+                message_id: messageId,
+                status: "complete",
+                updated_at: outputUpdatedAt,
+                output: {
+                  stdout: messageId === terminal.id ? "A" : "B",
+                  exit_code: 0,
+                },
+              }
+            : null,
+        }),
+    );
+    render(
+      <ToolExecuteMessage
+        comment={terminal}
+        activityOutcomeStatus="complete"
+        pairedExecutionMessage={execution}
+      />,
+    );
+
+    expect(useShellOutputMock).not.toHaveBeenCalledWith(expect.objectContaining({ isOpen: true }));
+    fireEvent.click(screen.getByText("Technical details"));
+    const outputDisclosures = screen.getAllByRole("button", {
+      name: /show command output/i,
+    });
+    expect(outputDisclosures).toHaveLength(2);
+    expect(useShellOutputMock).not.toHaveBeenCalledWith(expect.objectContaining({ isOpen: true }));
+
+    fireEvent.click(outputDisclosures[0]);
+    expect(screen.getByText("A")).toBeTruthy();
+    expect(useShellOutputMock).toHaveBeenCalledWith(
+      expect.objectContaining({ messageId: terminal.id, isOpen: true }),
+    );
+    expect(useShellOutputMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ messageId: execution.id, isOpen: true }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /show command output/i }));
+    expect(screen.getByText("B")).toBeTruthy();
+    expect(useShellOutputMock).toHaveBeenCalledWith(
+      expect.objectContaining({ messageId: execution.id, isOpen: true }),
+    );
+  });
+});
+
+it("renders loading and empty snapshot states only after opening", () => {
+  useShellOutputMock.mockReturnValue(hookResult({ isLoading: true }));
+  const outputSummary = retainedOutputSummary();
+  const view = render(<ToolExecuteMessage comment={executeMessage("running", outputSummary)} />);
+
+  expect(screen.queryByText("Loading command output...")).toBeNull();
+  openOutput();
+  expect(screen.getByText("Loading command output...")).toBeTruthy();
+
+  useShellOutputMock.mockReturnValue(
+    hookResult({
+      snapshot: {
+        message_id: runningMessageID,
+        status: "running",
+        updated_at: "2026-07-16T12:00:01Z",
+        output: {},
+      },
+    }),
+  );
+  view.rerender(<ToolExecuteMessage comment={executeMessage("running", outputSummary)} />);
+  expect(screen.getByText("No command output yet.")).toBeTruthy();
+  expect(screen.queryByText(/Exit code/)).toBeNull();
 });
 
 describe("ToolExecuteMessage output states", () => {
@@ -175,7 +270,8 @@ describe("ToolExecuteMessage output states", () => {
     expect(screen.getByText("standard output")).toBeTruthy();
     expect(screen.getByText("standard error")).toBeTruthy();
     expect(screen.getByText("Output truncated")).toBeTruthy();
-    expect(screen.getByText("Exit code 7").className).toContain("text-red");
+    expect(screen.getByTestId("tool-execute-exit-code").className).toContain("text-red");
+    expect(screen.getAllByText("Exit code 7")).toHaveLength(1);
   });
 
   it("renders unknown terminal exit neutrally and never reads a transcript body from summary metadata", () => {
@@ -245,6 +341,29 @@ describe("ToolExecuteMessage output states", () => {
     expect(screen.getByText("Command output unavailable.")).toBeTruthy();
     expect(screen.queryByText("No command output yet.")).toBeNull();
   });
+});
+
+it("keeps a different terminal exit visible beside the command summary", () => {
+  useShellOutputMock.mockReturnValue(
+    hookResult({
+      snapshot: {
+        message_id: "message-complete",
+        status: "failed",
+        updated_at: outputUpdatedAt,
+        output: { exit_code: 8 },
+      },
+    }),
+  );
+  render(
+    <ToolExecuteMessage
+      comment={executeMessage("complete", retainedOutputSummary({ exit_code: 7 }))}
+    />,
+  );
+
+  openOutput();
+
+  expect(screen.getByText("Exit code 7")).toBeTruthy();
+  expect(screen.getByText("Exit code 8")).toBeTruthy();
 });
 
 describe("ToolExecuteMessage cancelled result", () => {

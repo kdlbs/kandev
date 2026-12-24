@@ -34,14 +34,10 @@ synthetic merge.
 
 Treat `mergeable:"CONFLICTING"` or `mergeStateStatus:"DIRTY"` as an actionable merge-conflict blocker. Treat `mergeable:"UNKNOWN"` as inconclusive: wait one short cadence and query again before deciding. States such as `BEHIND`, `BLOCKED`, `UNSTABLE`, or `HAS_HOOKS` may require an update or more CI/review work, but they are not by themselves proof of file-level conflicts.
 
-If a current-base merge exposes Go-lint violations in files outside the PR
-diff, run `bash scripts/lint-go-changed <changed-go-files>` from the repository
-root against the authoritative base, following `apps/backend/AGENTS.md`, and
-verify the violation paths before proceeding. `--new-from-rev` filters findings,
-so adding it to `./...` does not narrow analysis. Only when violations are confirmed
-outside the changed scope and the scoped check passes may a local merge hook be
-run with `SKIP=go-lint`; record that hook omission and never use it to bypass
-lint for changed files.
+Use normal merge hooks. Reuse valid proof for unchanged inputs. Check the
+merged head in CI. For a backend lint failure confirm the comparison base
+and affected files before [targeted diagnosis](../../../../VERIFICATION.md).
+Never bypass hooks or treat an unrelated baseline failure as a pass.
 
 Always use the freshly queried `baseRefName`. GitHub can retarget a stacked child PR after its parent merges, so neither the Git upstream nor a base branch remembered from an earlier fixup round is authoritative.
 
@@ -178,15 +174,17 @@ git merge-tree --write-tree <base-remote>/<baseRefName> HEAD >/dev/null
 
 Capture stdout explicitly when constructing the synthetic commit below. Then
 turn it into an unreachable merge commit and inspect it in a detached
-worktree:
+worktree. Follow [Git check isolation](../../../../TOOLING-GUIDANCE.md#isolating-git-checks)
+for workspace placement, task registration, child environments and caller
+checks. Set `MERGE_CHECK_PATH` to an unused absolute path in the task workspace.
 
 ```bash
 SYNTHETIC_TREE="$(git merge-tree --write-tree <authoritative-base> HEAD)"
 SYNTHETIC_COMMIT="$(printf 'review synthetic merge\n' | \
   git commit-tree "$SYNTHETIC_TREE" -p <authoritative-base> -p HEAD)"
-git worktree add --detach /tmp/pr-merge-review-<number> "$SYNTHETIC_COMMIT"
+git worktree add --detach "${MERGE_CHECK_PATH:?}" "$SYNTHETIC_COMMIT"
 # Run focused checks for affected paths and shared contracts in that worktree.
-git worktree remove --force /tmp/pr-merge-review-<number>
+git worktree remove "${MERGE_CHECK_PATH:?}"
 ```
 
 Do not push or create a branch for the synthetic commit. Frontend checks need

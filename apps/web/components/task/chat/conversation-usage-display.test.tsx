@@ -8,8 +8,10 @@ const mocks = vi.hoisted(() => ({
   isFinePointer: true,
   touchDrawer: false,
   loadTurnDetail: vi.fn(),
+  refreshUsage: vi.fn(),
   usage: null as unknown,
 }));
+const USAGE_TRIGGER_TEST_ID = "conversation-usage-trigger";
 
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => ({
@@ -21,8 +23,8 @@ vi.mock("@/hooks/use-compact-task-chrome", () => ({
   useTouchDrawer: () => mocks.touchDrawer,
 }));
 vi.mock("@/hooks/domains/session/use-conversation-usage", () => ({
-  useConversationUsage: () =>
-    mocks.usage ?? {
+  useConversationUsage: () => ({
+    ...(mocks.usage ?? {
       totals: {
         scope: "session",
         scope_id: "session-1",
@@ -90,9 +92,10 @@ vi.mock("@/hooks/domains/session/use-conversation-usage", () => ({
       detail: null,
       loading: false,
       error: false,
-      refresh: vi.fn(),
-      loadTurnDetail: mocks.loadTurnDetail,
-    },
+    }),
+    refresh: mocks.refreshUsage,
+    loadTurnDetail: mocks.loadTurnDetail,
+  }),
 }));
 vi.mock("@kandev/ui/drawer", () => ({
   DrawerClose: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -133,7 +136,7 @@ afterEach(() => {
   mocks.usage = null;
 });
 
-describe("ConversationUsageDisplay", () => {
+describe("ConversationUsageDisplay triggers", () => {
   it("shows an icon-only desktop trigger with its accessible Usage name", () => {
     render(
       <TooltipProvider>
@@ -154,13 +157,15 @@ describe("ConversationUsageDisplay", () => {
         <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
       </TooltipProvider>,
     );
-    const trigger = screen.getByTestId("conversation-usage-trigger");
+    const trigger = screen.getByTestId(USAGE_TRIGGER_TEST_ID);
 
     expect(trigger.className).toContain("h-11");
     fireEvent.click(trigger);
 
     expect(screen.getByRole("dialog", { name: "Conversation usage" })).toBeTruthy();
     expect(screen.getByTestId("usage-turn-summary").textContent).toContain("1,200");
+    expect(screen.getByRole("heading", { name: "Last recorded turn" })).toBeTruthy();
+    expect(mocks.refreshUsage).toHaveBeenCalledTimes(1);
     expect(mocks.loadTurnDetail).toHaveBeenCalledWith("turn-1");
     expect(screen.getByRole("button", { name: "View response details" }).className).toContain(
       "min-h-11",
@@ -202,6 +207,90 @@ describe("ConversationUsageDisplay", () => {
   });
 });
 
+describe("ConversationUsageDisplay coverage", () => {
+  it("shows the coverage note only when the backend marks the session incomplete", () => {
+    mocks.touchDrawer = true;
+    mocks.usage = {
+      totals: {
+        scope: "session",
+        scope_id: "session-1",
+        tokens_total: 1200,
+        cost_subcents_decimal: "150000",
+        event_count: 1,
+        unpriced_event_count: 0,
+        estimated_event_count: 0,
+        coverage_complete: false,
+      } as SessionUsageTotals,
+      latestTurn: null,
+    };
+    render(
+      <TooltipProvider>
+        <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByTestId(USAGE_TRIGGER_TEST_ID));
+    expect(screen.getByText("Some usage was not recorded. Actual use may be higher.")).toBeTruthy();
+
+    cleanup();
+    mocks.usage = {
+      totals: {
+        scope: "session",
+        scope_id: "session-1",
+        tokens_total: 1200,
+        cost_subcents_decimal: "150000",
+        event_count: 1,
+        unpriced_event_count: 0,
+        estimated_event_count: 0,
+      } as SessionUsageTotals,
+      latestTurn: null,
+    };
+    render(
+      <TooltipProvider>
+        <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByTestId(USAGE_TRIGGER_TEST_ID));
+    expect(screen.queryByText("Some usage was not recorded. Actual use may be higher.")).toBeNull();
+  });
+
+  it("keeps Usage available for a gap-only session with no ledger rows", () => {
+    mocks.touchDrawer = true;
+    mocks.usage = {
+      totals: {
+        scope: "session",
+        scope_id: "session-1",
+        tokens_in: 0,
+        tokens_cached_read: 0,
+        tokens_cached_write: 0,
+        tokens_out: 0,
+        tokens_thought: 0,
+        tokens_total: 0,
+        cost_subcents: 0,
+        cost_subcents_decimal: "0",
+        event_count: 0,
+        estimated_event_count: 0,
+        unpriced_event_count: 0,
+        output_tokens_complete: true,
+        coverage_complete: false,
+        first_event_at: null,
+        last_event_at: null,
+      } as SessionUsageTotals,
+      latestTurn: null,
+    };
+    render(
+      <TooltipProvider>
+        <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
+      </TooltipProvider>,
+    );
+
+    fireEvent.click(screen.getByTestId(USAGE_TRIGGER_TEST_ID));
+    expect(screen.getByText("Some usage was not recorded. Actual use may be higher.")).toBeTruthy();
+    expect(screen.getAllByText("Not available")).toHaveLength(2);
+    expect(screen.queryByText("$0.00")).toBeNull();
+    expect(screen.queryByText("Total tokens")).toBeNull();
+  });
+});
+
 describe("ConversationUsageDisplay subscription disclosure", () => {
   it("Antigravity subscription cost disclosure", () => {
     mocks.touchDrawer = true;
@@ -210,7 +299,7 @@ describe("ConversationUsageDisplay subscription disclosure", () => {
         <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
       </TooltipProvider>,
     );
-    fireEvent.click(screen.getByTestId("conversation-usage-trigger"));
+    fireEvent.click(screen.getByTestId(USAGE_TRIGGER_TEST_ID));
     expect(screen.queryByTestId("usage-subscription-cost-disclosure")).toBeNull();
 
     rerender(
@@ -223,6 +312,77 @@ describe("ConversationUsageDisplay subscription disclosure", () => {
     expect(disclosure.textContent).toContain("not an additional Google subscription bill");
     expect(disclosure.textContent).toContain("/usage");
     expect(disclosure.textContent).toContain("native account allowance report");
+  });
+});
+
+describe("ConversationUsageDisplay read failures", () => {
+  it("does not describe a failed read as pending", () => {
+    mocks.touchDrawer = true;
+    mocks.usage = { totals: null, error: true, refresh: vi.fn() };
+    render(
+      <TooltipProvider>
+        <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Usage" }));
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("dialog").textContent).not.toContain("Usage pending");
+  });
+  it("shows the recorded total alongside a refresh error", () => {
+    mocks.touchDrawer = true;
+    mocks.usage = {
+      totals: {
+        event_count: 1,
+        tokens_total: 1200,
+        cost_subcents_decimal: "150000",
+        unpriced_event_count: 0,
+        estimated_event_count: 0,
+      },
+      error: true,
+      refresh: vi.fn(),
+    };
+    render(
+      <TooltipProvider>
+        <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Usage" }));
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("dialog").textContent).toContain("1,200");
+  });
+});
+
+describe("ConversationUsageDisplay load failure", () => {
+  it("shows one error whose retry reloads the summary and the turn details", () => {
+    mocks.touchDrawer = true;
+    const breakdown = { input_tokens: 0, output_tokens: 0, total_tokens: 0 };
+    mocks.usage = {
+      totals: null,
+      latestTurn: {
+        turn_id: "turn-1",
+        completeness: "exact",
+        direct: breakdown,
+        child: breakdown,
+        total: breakdown,
+        cost_sources: [],
+      },
+      detail: { key: "", turnId: "turn-1", turn: null, loading: false, error: true },
+      loading: false,
+      error: true,
+    };
+    render(
+      <TooltipProvider>
+        <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
+      </TooltipProvider>,
+    );
+    fireEvent.click(screen.getByTestId(USAGE_TRIGGER_TEST_ID));
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+
+    mocks.refreshUsage.mockClear();
+    mocks.loadTurnDetail.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(mocks.refreshUsage).toHaveBeenCalledTimes(1);
+    expect(mocks.loadTurnDetail).toHaveBeenCalledWith("turn-1");
   });
 });
 
@@ -299,7 +459,7 @@ describe("ConversationUsageDisplay refreshed usage", () => {
         <ConversationUsageDisplay taskId="task-1" sessionId="session-1" />
       </TooltipProvider>,
     );
-    fireEvent.click(screen.getByTestId("conversation-usage-trigger"));
+    fireEvent.click(screen.getByTestId(USAGE_TRIGGER_TEST_ID));
 
     const summary = screen.getByTestId("usage-turn-summary").textContent;
     expect(summary).toContain("1,200");

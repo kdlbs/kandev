@@ -1,6 +1,10 @@
 package runtimeflags
 
-import "context"
+import (
+	"context"
+
+	"github.com/jmoiron/sqlx"
+)
 
 type RuntimeFlagKind string
 
@@ -88,4 +92,28 @@ type Store interface {
 	ListOverrides(ctx context.Context) (map[string]bool, error)
 	SetOverride(ctx context.Context, key string, value bool) error
 	DeleteOverride(ctx context.Context, key string) error
+	// SetOverrideValidated applies a set (non-nil value) or reset (nil value)
+	// only after validate accepts the complete proposed override set. The
+	// read, validation and write share one transaction so concurrent changes
+	// to related flags cannot combine into an invalid pair.
+	SetOverrideValidated(ctx context.Context, key string, value *bool, validate func(map[string]bool) error) error
+}
+
+// OverrideBatchStore applies several override writes atomically. The SQL
+// stores implement it in one transaction so a coordinator-level change can
+// never leave a mixed or partially updated compatibility encoding.
+type OverrideBatchStore interface {
+	ApplyOverrides(ctx context.Context, set map[string]bool, remove []string) error
+}
+
+// TransactionalValidatedStore exposes the writer transaction to validation
+// callbacks so auth-boundary flag mutations can recheck durable SSO control
+// authority inside the same transaction that commits the override.
+type TransactionalValidatedStore interface {
+	SetOverrideValidatedTx(
+		ctx context.Context,
+		key string,
+		value *bool,
+		validate func(tx *sqlx.Tx, overrides map[string]bool) error,
+	) error
 }

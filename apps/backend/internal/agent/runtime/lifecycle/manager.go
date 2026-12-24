@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/sync/singleflight"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/copilotplugins"
 	"github.com/kandev/kandev/internal/agent/docker"
 	"github.com/kandev/kandev/internal/agent/executor"
@@ -131,6 +132,7 @@ type Manager struct {
 	// managedRuntimeSingleUserOwner supplies the disabled-authentication
 	// single-user repair owner. Backend composition owns the live auth mode.
 	managedRuntimeSingleUserOwner func() (string, bool)
+	spriteGitHubLogin             func(context.Context, string) (string, error)
 
 	// preparerRegistry maps executor types to environment preparers.
 	preparerRegistry *PreparerRegistry
@@ -145,6 +147,11 @@ type Manager struct {
 	// permissions, so they get different checks.
 	sessionExecCheck  func(ctx context.Context, sessionID string) error
 	executorAdmission func(context.Context, string, string, string) (context.Context, error)
+
+	// mistralVibeLogin resolves the read-only Vibe login for the launch
+	// guard. Wired to the process-environment resolver in NewManager; tests
+	// replace it with a fake per login state.
+	mistralVibeLogin func(context.Context) agents.MistralVibeLogin
 
 	// recoveryGuard is the in-memory per-session acquire-or-observe map of
 	// AC-EXECUTORS-SURVIVAL-002.8, taken over the live standalone
@@ -261,6 +268,11 @@ type Manager struct {
 	remoteRecoveryMu         sync.Mutex
 	remoteRecoveryPending    map[string]*remoteRecoveryRetry
 	remoteRecoveryCursor     string
+	remoteRecoveryProgressMu sync.Mutex
+	remoteRecoveryProgress   map[string]RemoteRecoveryProgress
+	remoteRecoveryListener   func(string)
+	remoteWakeMu             sync.Mutex
+	remoteWakes              map[string]*remoteWakeOperation
 	stopContext              context.Context
 	cancelStop               context.CancelFunc
 	// Bounds the non-mutating contribution push check before agent launch.
@@ -319,12 +331,15 @@ type Manager struct {
 	// environment so user shell terminals can be given the same profile env
 	// vars the agent subprocess gets. See executor_profile_env.go. Nil → the
 	// terminal inherits only the backend process environment.
-	executorProfileReader         ExecutorProfileReader
-	sessionSettingsSnapshotWriter SessionSettingsSnapshotWriter
-	pluginExecutorProfileLoader   PluginExecutorProfileLoader
-	pluginRuntimeAPIURL           string
-	pluginExecutorCallbackMu      sync.Mutex
-	pluginExecutorCallbacks       map[string]*ExecutorCreateRequest
+	executorProfileReader            ExecutorProfileReader
+	launchEnvironmentStore           LaunchEnvironmentRecordStore
+	executionPrincipalVerifier       func(context.Context, string, string, string) error
+	legacyExecutionPrincipalVerifier func(context.Context, string, string) error
+	sessionSettingsSnapshotWriter    SessionSettingsSnapshotWriter
+	pluginExecutorProfileLoader      PluginExecutorProfileLoader
+	pluginRuntimeAPIURL              string
+	pluginExecutorCallbackMu         sync.Mutex
+	pluginExecutorCallbacks          map[string]*ExecutorCreateRequest
 
 	// agentProfileReader resolves the full agent_profiles row (including the
 	// office-enrichment fields added in ADR 0005 Wave A) for the launch-prep
@@ -589,12 +604,14 @@ func NewManager(
 		standaloneOwnSessions:          make(map[string]struct{}),
 		passthroughMCPActiveClaims:     make(map[string]map[string]passthroughMCPFileClaim),
 		passthroughMCPActiveExecutions: make(map[string]map[string]*AgentExecution),
+		mistralVibeLogin:               agents.DefaultMistralVibeLoginResolver().ResolveContext,
 	}
 	// Initialize stream manager with callbacks that delegate to manager methods
 	// mcpHandler will be set later via SetMCPHandler.
 	// stopCh is shared with the manager so workspace-stream backoff drains on Stop.
 	mgr.streamManager = NewStreamManager(log, StreamCallbacks{
 		OnAgentEvent:                     mgr.handleAgentEvent,
+		OnDurableTerminalUsage:           mgr.publishFailedTerminalUsage,
 		OnSessionNotice:                  mgr.publishSessionNotice,
 		OnStreamDisconnect:               mgr.handleStreamDisconnect,
 		OnAgentEventWithGeneration:       mgr.handleAgentEventWithStartupGeneration,
@@ -651,6 +668,13 @@ func (m *Manager) handleInitialPromptFailure(failure InitialPromptFailure) {
 			zap.Uint64("prompt_generation", failure.PromptGeneration))
 		return
 	}
+	if failure.SessionID != "" && execution.SessionID != failure.SessionID {
+		m.logger.Debug("ignoring initial prompt failure for a different session",
+			zap.String("execution_id", failure.ExecutionID),
+			zap.String("failure_session_id", failure.SessionID),
+			zap.String("execution_session_id", execution.SessionID))
+		return
+	}
 	storage, _ := agentctl.StorageDiagnosticFromError(failure.Err)
 	settled := m.handleErrorEventWithInitialPromptReservation(execution, agentctl.AgentEvent{
 		Type: toolStatusError,
@@ -660,7 +684,7 @@ func (m *Manager) handleInitialPromptFailure(failure InitialPromptFailure) {
 		// indistinguishable from a local delivery failure.
 		Error:            routingerr.Sanitize(failure.Err.Error()),
 		Storage:          storage,
-		SessionID:        failure.SessionID,
+		SessionID:        execution.ACPSessionID(),
 		PromptGeneration: failure.PromptGeneration,
 		TurnID:           failure.TurnID,
 	}, failure.InitialPromptReservation)
@@ -1130,4 +1154,9 @@ func (m *Manager) SetExecutionPolicy(p *policy.Policy) {
 			standalone.executionPolicy = p
 		}
 	}
+}
+
+// SetSpriteGitHubLoginResolver wires verified host login for workspace recovery.
+func (m *Manager) SetSpriteGitHubLoginResolver(resolve func(context.Context, string) (string, error)) {
+	m.spriteGitHubLogin = resolve
 }

@@ -7,6 +7,7 @@ requirements:
   - REQ-COSTS-USAGE-IMPORT-003
   - REQ-COSTS-USAGE-IMPORT-004
   - REQ-COSTS-USAGE-IMPORT-005
+  - REQ-COSTS-USAGE-IMPORT-006
 ---
 
 # Usage History Import System Design
@@ -25,6 +26,7 @@ The [source adoption decision](../../../decisions/2026-11-01-usage-source-adopti
 | REQ-COSTS-USAGE-IMPORT-003 | Status contract, Settings card |
 | REQ-COSTS-USAGE-IMPORT-004 | Worker lifecycle |
 | REQ-COSTS-USAGE-IMPORT-005 | Per-session isolation, Live cost with Usage History off |
+| REQ-COSTS-USAGE-IMPORT-006 | Incremental collection, Settings card |
 
 ## Core source adoption
 
@@ -47,39 +49,61 @@ Discovery and `currentUsageTargetTx` never set `trusted`. Actor fields continue 
 `prepareUsageCollectionTargetsTx` returns not ready until the `source-adoption` cursor is complete. Snapshot discovery therefore reports `Preparing=true` during adoption, and no import reads a half-adopted workspace.
 Current-target lookups do not wait. During the short adoption window an unadopted session is reported as `unknown`, and the plugin treats it as skipped.
 
+## Incremental collection
+
+For REQ-COSTS-USAGE-IMPORT-006 keep three independent records in versioned plugin state under the authorized workspace. Partition by existing subject binding where applicable and page large sets. Keep amounts in retained usage. Never save prompts, file paths or raw source identifiers in checkpoints or logs.
+
+- Collection activation periods and pending final reads survive restart. On initial enable enumerate active eligible sessions and track subsequent activity including sessions completed between ticks. Record a durable time boundary before discovery and overlap the next query for races. Close the period on disable. Preserve earlier periods, never infer coverage across gaps. On upgrade retain established bindings and pending work. Show unknown start when no evidence exists.
+- Record imported lifetime membership and disjoint source-day ranges as the Host accepts each batch. Preserve partial progress and explicit gaps. A last-success timestamp alone cannot authorize backfill. For legacy runs with insufficient evidence retain saved totals and require explicit import to establish missing coverage.
+- Store source fingerprints, parser and pricing versions, source timezone, acknowledged revision, pending ranges and separate due and success times for each reconciliation. Advance after Host acknowledgement, replay uncertain writes with the same digest and revision. Revalidate permission, scope, incarnation and binding before using any match. Erase affected state on revocation or erasure.
+
+### Source access
+
+Tokscale 4.23.0 filters model reports after message loading. Its CLI lacks joint session, model and day grouping. First prove an explicitly file-scoped, offline-capable aggregate reader using a supported Tokscale interface or an upstream extension. Require a reproducible packaged build on supported platforms and equivalence to the pinned source for model, provider, pricing, missing rates, token semantics, forks, time zones, undated and late records. A private cache decoder, a second billing parser and silently falling back to whole-home reads on each tick are excluded. If no such interface passes, leave dependent orders pending and record the missing capability. Keep explicit compatibility guidance for unsupported sources and custom commands without unscoped CLI scans or full history reads.
+
+Use metadata discovery to locate candidates and verify transcript identity before attribution. Group by verified session and model, retaining provider and source-local date. Bound memory by batching eligible sources and spilling only private temporary aggregates when necessary. Remove temporary data on cancellation, completion and crash recovery. Validate identity, size, high-resolution modification time and bounded samples before reuse. Re-read changed or replaced files, including truncated sources. Retry files that change during a read. Missing or ambiguous data cannot retract accepted usage. Metadata and samples can miss a silent interior edit. Explicit full rebuild bypasses fingerprints and still checks authorization and preserves prior data until replacements are accepted.
+
+### Scheduling and consistency
+
+At the configured interval (five minutes by default) check active and newly changed targets. Keep idle and waiting bindings cheap through metadata checks. Wake on activity and finalize on observed completion with one delayed retry at the next tick. For already open sessions publish available lifetime data but limit dated results to source days intersecting enabled periods, including the activation day. Respect the source calendar across daylight saving changes. Live-only requests continue without retained state when history is off.
+
+Every 24 hours reconcile today and six preceding source dates intersected with collected or imported coverage. Every seven days check older imported coverage only. Persist due times across restarts, coalesce missed ticks into one catch-up, skip absent scopes and merge overlapping checks. Reconcile now uses the same restricted union, including older collected periods on manual request. Only explicit import can add historical ranges. Track outstanding failures separately for retry even after the rolling window moves. Keep scheduling defaults internal.
+
+Serialize writes per binding. If a live write wins while import runs, reject the stale result and refresh the affected source before committing. Reuse matching in-flight work only across equal scope, command, source version, calendar and pricing context. Explicit refresh rechecks freshness. Yield between bounded batches for live work. Interrupt on disable, shutdown or access loss and preserve only authorized resumable state. Unchanged results do not advance accounting revisions.
+
 ## Import worker
 
 Replace the page-by-page loop in `server/import.go`. A run has three phases, all persisted in the checkpoint.
 
 **`scanning` and all-time step.** Walk every snapshot page through `readUsageTargetPage`, then build an in-memory index of eligible targets keyed by `SubjectBinding`. Source rows are matched to each target with `sessionMatches` on the target's `ExternalSessionID`, so two eligible sessions that share one transcript inside a scope keep separate ranges and writes.
-Run one `runReport`. For each target, select rows with the existing `sessionMatches` rule and call `persistTargetUsage` with empty `usageCoverage`.
+Build one combined lifetime and daily snapshot of eligible sources with the scoped reader. For each target, select rows with the existing `sessionMatches` rule and call `persistTargetUsage` with empty `usageCoverage`.
 Count found, imported, missing, and skipped by `SourceScopeStatus`. Merge each eligible target's import date range into a sorted, non-overlapping interval list.
 The import range is the trusted range when both bounds are known. When a start is known and the session has no end, the import range runs from that start to today, so an open eligible session still receives daily history. A target with no known start contributes only lifetime usage. The extension exists only in the import index; `trustedTargetDateRange` keeps its two-bounds rule for current-target callers.
 
-**`daily` step.** Walk the merged intervals one day at a time. Run `runDatedReport(day, day)` once, and match its rows against the index. For each matched target whose range includes the day, call `currentSourceTarget` with the target's binding and then `persistTargetUsage` with that day's coverage. A row with no match in the index is ignored. A matched target with no row for the day is not visited, so a day with no rows writes nothing.
+**`daily` step.** Walk the merged intervals one day at a time. Read the day from that same snapshot and match its rows against the index. Never invoke a report per date. For each matched target whose range includes the day, call `currentSourceTarget` with the target's binding and then `persistTargetUsage` with that day's coverage. A row with no match in the index is ignored. A matched target with no row for the day is not visited, so a day with no rows writes nothing.
 
 **`completed`.** Save counts and finish the run.
 
 The index is rebuilt after a restart, because the immutable snapshot makes the rebuild deterministic. It holds only target identifiers and date bounds.
 `validateUsageSnapshot` runs before each report. `currentSourceTarget` runs before each write. An `errUsageSourceUnavailable` or `errUsageScopeChanged` result reclassifies that target as skipped and removes it from the index. A denied snapshot still discards the checkpoint.
 
-`waitImportBudget` waits the previous report's duration, clamped to 5 to 60 seconds. Reports continue to serialize with composer refreshes and collection in `reportCoordinator`, whose `reportTimeout` remains 120 seconds.
+Use a distinct finite import deadline at both caller and subprocess, calibrated against the cold benchmark. Keep the 120-second interactive limit. Bound retries with backoff and cancel the subprocess when its last waiter leaves. Rebuild lost temporary aggregates after restart from revalidated sources and continue at the saved step.
 
 ### Checkpoint
 
-Replace `historicalImportState` with schema version 3, stored in the existing `workspace` state scope:
+Evolve the released version 3 of `historicalImportState` compatibly, stored in the existing `workspace` state scope:
 
 - `RunID`, `Status`, `Phase`, `SnapshotID`, `SnapshotUpperBound`, `ScanCursor`.
 - `Intervals`, `NextDay`, `DaysTotal`, `DaysDone`, `DayAttempts`, `DaySecondsTotal`.
 - `SessionsFound`, `SessionsImported`, `SessionsMissing`, `SessionsSkipped`.
 - `StartedAt`, `FinishedAt`, `LastSuccessfulAt`, `LastError`.
 
-Import was never released, so remove `LegacyDiagnostics`, `PageTargets`, `PageDates`, `PageFound`, and their handling. An unreadable or older checkpoint is treated as not started.
+Test migration from released checkpoints. Preserve valid queue position, completed counts and resume cursors. Surface invalid checkpoints for explicit recovery without resetting accepted data or starting a scan.
 The checkpoint holds no usage amounts and no transcript content. `usage_state_privacy.go` keeps enforcing that boundary.
 
 ## Worker lifecycle
 
-One worker per plugin process runs one import at a time, because tokscale reads the same host transcripts whichever workspace asks.
+One worker per plugin process runs one import at a time to bound source load across workspaces.
 Add a plugin-scope `import-queue` state value containing workspace IDs in start order.
 
 | Trigger | Result |
@@ -101,7 +125,7 @@ A failed config read is not a disabled collection setting. The worker waits and 
 
 ### Shared blocking work
 
-The plugin worker is the only caller that owns an import report. Its context is the active-run context. If a composer refresh shares the report in `reportCoordinator`, cancelling the import leaves the report running while another waiter exists, and the composer proceeds. If the import is the last waiter, the existing `wait` logic cancels the process.
+The plugin worker is the only caller that owns an import report. Its context is the active-run context. An interactive request never joins a long import subprocess. If matching bounded reads share work in `reportCoordinator`, cancellation leaves the read running while another authorized waiter exists. If the import is the last waiter, the existing `wait` logic cancels the process.
 Verify this boundary with a test that cancels the import while a composer waiter is blocked on the same scope, and asserts the composer still receives the result.
 
 ## Status contract
@@ -112,17 +136,27 @@ Verify this boundary with a test that cancels the import while a composer waiter
 
 `status` is one of `not_started`, `preparing`, `queued`, `running`, `completed`, `failed`, `cancelled`, `disabled`, `unsupported`.
 `unsupported` now means only that the Host lacks retained usage. It is never used for an ineligible session.
-`eta_seconds` is omitted until `DaysDone` in this run reaches 3. It is the average of report plus pause time multiplied by the remaining days.
+`eta_seconds` is omitted until `DaysDone` in this run reaches 3. It is the average elapsed time applying a day multiplied by the remaining days.
 `last_error` stays the existing fixed public message.
 A status read never runs target discovery or creates a snapshot. A checkpoint without a snapshot returns the current state; the verified action context already proves workspace access, and only the worker captures membership.
 
 ## Settings card
 
+Read collection start, imported ranges or gaps, last successful sync and reconciliation from authorized status without running a source command. Distinguish never imported, partial, running, disabled and failed. Keep Import history available before backfill. Show Reconcile now for existing coverage and label the explicit full reread separately as Rebuild history with scope confirmation. Rebuild rechecks existing coverage only. Disable duplicate actions while busy. Show localized recovery and last success after errors. Both layouts keep actions and coverage accessible.
+
 Keep `makeHistoricalImportSettings` and its 2-second poll in `ui/bundle.js`. Poll while the status is `preparing`, `queued`, or `running`.
 Use `host.ui.Progress` with `value` and `max` during the daily step, and no value during earlier phases.
-The action button is Import, Cancel while active or queued, Resume after `failed` or `disabled`, and Import again after `completed` or `cancelled`.
+The import action is Import history, Cancel while active or queued, Resume after `failed` or `disabled`, and Import again after `completed` or `cancelled`. Import again discovers missing history and changed sources. Reconcile now and Rebuild history stay within existing coverage.
 The layout is one column on every width. Actions keep the existing `min-h-11` touch target, and status text uses `aria-live="polite"`.
 New copy goes in `IMPORT_TRANSLATIONS`, which covers the plugin's `en` and `pt-pt` catalogs.
+
+### Repeated runs and recovery
+
+For AC-COSTS-USAGE-IMPORT-003.8 and AC-COSTS-USAGE-IMPORT-003.9 start a fresh snapshot after completion and preserve the cursor only on resume. In the Session Cost repository compare the first and repeat paths at `importIndex.add`, `currentSourceTarget`, `writeImportTarget` and `skipImportTarget`. Distinguish invalid source evidence, changed binding, missing local data, unchanged accepted membership and transport failure. Revalidate permission and scope before reusing prior work. Count a verified unchanged match once as successful with wording that includes current sessions. Keep unsafe targets excluded. Retain the last checkpoint on retryable failure. Never infer success from a previous run alone or publish binding details.
+
+The plugin settings action should return the effective collection state alongside authorized workspace status. A disabled action offers the exact setting to enable. Recheck on start to cover stale settings and handle conflicts without parsing HTTP text. Keep cancel available. Re-read status after save, restart and workspace changes, discarding late responses for another scope. Format stored timestamps for the active locale without modifying persisted values.
+
+The current Host context exposes workspace IDs. Reuse an authorized public label source if present. Otherwise add an optional read for display names restricted to the same visible workspaces, with rename, removal and lifecycle invalidation. Keep IDs as selection keys and disambiguate duplicate labels. On older Hosts use a localized current-workspace label and shortened identifier fallback. Never read private store state from plugin code or grant broader workspace access. Follow SDK release compatibility checks for public changes. No new history store or migration.
 
 ## Per-session isolation
 
@@ -162,7 +196,7 @@ When the field is absent, the composer uses its existing retained path. A Host t
 ## Observability
 
 Add these registered counters beside the other usage history metrics: `usage_source_adoption_total`, labelled by the closed set `adopted`, `no_transcript`, `forked`, `unsafe`, `transferred`. No task, session, or workspace identifier is a label.
-The plugin logs phase changes and counts, without session or transcript identifiers.
+The plugin logs phase changes, elapsed time, files checked, files parsed, unchanged skips and pending retries without session or transcript identifiers, paths or source contents.
 
 ## Related decisions
 

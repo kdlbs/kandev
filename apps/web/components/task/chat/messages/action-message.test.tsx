@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { StateProvider, useAppStore, useAppStoreApi } from "@/components/state-provider";
 import type { StoreApi } from "zustand";
 import { ActionMessage } from "./action-message";
+import { TooltipProvider } from "@kandev/ui/tooltip";
 
 const MANAGED_RUNTIME_RETRY_TEST_ID = "managed-runtime-npm-retry-button";
 const HISTORICAL_FAILURE_STAMP = "failure-old";
@@ -163,7 +164,10 @@ function renderAction(
   sessionState?: TaskSessionState,
   sessionError?: string,
   activeTurnId?: string,
-  sessionMetadata?: Record<string, unknown> | null,
+  options: {
+    sessionMetadata?: Record<string, unknown> | null;
+    sessionOverrides?: Partial<TaskSession>;
+  } = {},
 ) {
   const initialState: Partial<AppState> = sessionState
     ? {
@@ -172,7 +176,8 @@ function renderAction(
             [TEST_SESSION_ID]: {
               state: sessionState,
               error_message: sessionError,
-              metadata: sessionMetadata,
+              metadata: options.sessionMetadata,
+              ...options.sessionOverrides,
             } as TaskSession,
           },
         },
@@ -187,10 +192,45 @@ function renderAction(
     : {};
   return render(<ActionMessage comment={comment} />, {
     wrapper: ({ children }) => (
-      <StateProvider initialState={initialState}>{children}</StateProvider>
+      <StateProvider initialState={initialState}>
+        <TooltipProvider>{children}</TooltipProvider>
+      </StateProvider>
     ),
   });
 }
+
+describe("ActionMessage authentication environment guidance", () => {
+  it("names the recorded executor and profile from the hydrated session", () => {
+    const comment = retryMessage({
+      id: "auth-failure",
+      type: "error",
+      content: "Agent authentication is required.",
+      metadata: {
+        variant: "error",
+        is_auth_error: true,
+        auth_methods: [
+          {
+            id: "cursor_cli_login",
+            name: "Cursor command-line login",
+            terminal_auth: { command: "cursor-agent", args: ["login"] },
+          },
+        ],
+        actions: [],
+      },
+    } as Partial<Message>);
+
+    renderAction(comment, "FAILED", undefined, undefined, {
+      sessionOverrides: {
+        executor_name: "K8s",
+        executor_profile_name: "Dev",
+      },
+    });
+
+    expect(screen.getByTestId("session-recovery-action-message").textContent).toContain(
+      "Sign in to the provider on K8s · Dev, then retry.",
+    );
+  });
+});
 
 function legacyGitPushError(): Message {
   return retryMessage({
@@ -644,9 +684,11 @@ describe("ActionMessage recovery ownership", () => {
       error_stamp: CURRENT_FAILURE_STAMP,
     };
     const { rerender } = renderAction(historical, "WAITING_FOR_INPUT", "", undefined, {
-      last_agent_error: {
-        message: "The newer session failure.",
-        stamp: CURRENT_FAILURE_STAMP,
+      sessionMetadata: {
+        last_agent_error: {
+          message: "The newer session failure.",
+          stamp: CURRENT_FAILURE_STAMP,
+        },
       },
     });
 
@@ -666,10 +708,12 @@ describe("ActionMessage recovery ownership", () => {
     };
 
     renderAction(historical, "WAITING_FOR_INPUT", "", undefined, {
-      last_agent_error: {
-        message: "A newer failure.",
-        stamp: NEW_FAILURE_STAMP,
-        dismissed_at: RECOVERY_RESOLVED_AT,
+      sessionMetadata: {
+        last_agent_error: {
+          message: "A newer failure.",
+          stamp: NEW_FAILURE_STAMP,
+          dismissed_at: RECOVERY_RESOLVED_AT,
+        },
       },
     });
 
@@ -685,15 +729,19 @@ describe("ActionMessage recovery ownership", () => {
     };
 
     renderAction(legacy, "WAITING_FOR_INPUT", "", undefined, {
-      last_agent_error: {
-        message: "The agent could not start.",
-        occurred_at: legacy.created_at,
+      sessionMetadata: {
+        last_agent_error: {
+          message: "The agent could not start.",
+          occurred_at: legacy.created_at,
+        },
       },
     });
 
     expect(screen.getByTestId(RESUME_TEST_ID)).toBeTruthy();
   });
+});
 
+describe("ActionMessage recovery remount", () => {
   it("keeps the historical recovery entry after a successful resume settles back to waiting", async () => {
     const errorMsg = recoveryMessage(true);
 
@@ -756,7 +804,7 @@ describe("ActionMessage recovery settlement", () => {
 });
 
 describe("ActionMessage active legacy recovery ownership", () => {
-  it("keeps the error and details readable when the recovery owner has no mounted card", () => {
+  it("hides the duplicate transcript row while the composer recovery owner exists", () => {
     const legacyMessage = recoveryMessage();
     legacyMessage.id = "legacy-recovery-owner";
     legacyMessage.metadata = {
@@ -799,10 +847,8 @@ describe("ActionMessage active legacy recovery ownership", () => {
       </StateProvider>,
     );
 
-    expect(screen.getByTestId(RECOVERY_HISTORY_TEST_ID).textContent).toContain(RECOVERY_MESSAGE);
-    expect(screen.getByTestId("session-recovery-history-details").textContent).toContain(
-      "The provider request failed.",
-    );
+    expect(screen.queryByTestId(RECOVERY_HISTORY_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId("session-recovery-history-details")).toBeNull();
     expect(screen.queryByTestId("session-recovery-card")).toBeNull();
     expect(screen.queryByTestId("legacy-recovery-archive-button")).toBeNull();
   });

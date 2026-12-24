@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "./mobile-task-views";
 import { test, expect } from "../fixtures/test-base";
 import { waitForSessionDone } from "./session";
 import { SessionPage } from "../pages/session-page";
@@ -25,6 +26,7 @@ export function automaticRecoveryOwnerScenario() {
     if (!task.session_id) throw new Error("fixture session missing");
     const sessionId = task.session_id;
     await waitForSessionDone(apiClient, task.id, sessionId, "automatic recovery fixture settled");
+    await apiClient.stopSession({ session_id: sessionId, force: true });
     await apiClient.seedTaskSession(task.id, {
       sessionId,
       state: "FAILED",
@@ -83,11 +85,7 @@ export function automaticRecoveryOwnerScenario() {
 }
 
 async function revealRecoveryFromFiles(page: Page, mobile: boolean) {
-  if (mobile)
-    await page
-      .getByTestId("session-mobile-bottom-nav")
-      .getByRole("button", { name: "Files", exact: true })
-      .tap();
+  if (mobile) await switchMobileTaskView(page, "Files");
   else await new SessionPage(page).clickTab("Files");
   const link = page
     .getByTestId("files-panel")

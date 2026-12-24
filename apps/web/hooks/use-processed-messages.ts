@@ -4,11 +4,9 @@ import {
   sessionId as toSessionId,
   taskId as toTaskId,
   type Message,
-  type MessageType,
   type TaskPendingAction,
 } from "@/lib/types/http";
-import { isContextCompactionMessage, isRichOutputMessage } from "@/components/task/chat/types";
-import type { ToolCallMetadata } from "@/components/task/chat/types";
+import { groupActivityMessages } from "./chat-activity";
 import {
   findPendingClarification,
   findPendingClarificationGroup,
@@ -17,6 +15,7 @@ import {
 import { createDebugLogger, isDebug } from "@/lib/debug/log";
 import { lastAgentErrorStamp, type LastAgentError } from "@/lib/session-last-agent-error";
 import { legacyRecoveryMessageMatchesError } from "@/lib/session-recovery-presentation";
+import { pairCodexPolicyWarningMessages } from "@/lib/codex-policy-warning";
 import { insertionIndexAtTime, insertLocalMessages } from "./transcript-status-placement";
 import {
   buildChildrenByParentToolCallId,
@@ -27,6 +26,12 @@ import {
   isSetupScriptMessage,
   isFooterActionMessage,
 } from "./processed-message-filtering";
+import { useProjectedMessages, type TurnReplyOutcome } from "./processed-turn-reply-outcomes";
+import type { AvailableCommand } from "@/lib/state/slices/session-runtime/types";
+
+export { isSubagentMessage } from "@/components/task/chat/types";
+export type { TurnReplyOutcome } from "./processed-turn-reply-outcomes";
+export { projectTurnReplyOutcomes } from "./processed-turn-reply-outcomes";
 
 export {
   collapseTodoSnapshotsPerTurn,
@@ -108,15 +113,6 @@ function useDebugProcessedPipeline(args: ProcessedPipelineDebugArgs) {
   );
 }
 
-const ACTIVITY_MESSAGE_TYPES: Set<MessageType> = new Set([
-  "thinking",
-  "tool_call",
-  "tool_edit",
-  "tool_read",
-  "tool_execute",
-  "tool_search",
-]);
-
 export type TurnGroup = {
   type: "turn_group";
   id: string;
@@ -146,11 +142,15 @@ export type RenderItem =
   | AgentErrorNoticeItem;
 
 export type GroupedRenderOptions = {
+  compactActivity?: boolean;
   canAnchorPrepareProgress?: boolean;
 };
 
 export type ProcessedMessagesOptions = {
+  compactActivity?: boolean;
   initialPromptPreview?: unknown;
+  /** Whether the raw task description may supply the legacy synthetic row. */
+  taskDescriptionEligible?: boolean;
   historyInitialized?: boolean;
   hasOlderMessages?: boolean;
   isPassthrough?: boolean;
@@ -159,6 +159,11 @@ export type ProcessedMessagesOptions = {
   currentTurnId?: string | null;
   currentTurnCompleted?: boolean;
   pendingAction?: TaskPendingAction | null;
+  /** Committed turn outcomes used to restore status rows after reload. */
+  turnReplyOutcomes?: TurnReplyOutcome[];
+  availableCommands?: AvailableCommand[];
+  /** Quick-chat, config-chat and run surfaces never project durable notices. */
+  isEphemeralSurface?: boolean;
 };
 
 /** True when both maps hold the same keys pointing at the same Message refs. */
@@ -206,6 +211,11 @@ function useStableValue<T>(next: T, equal: (a: T, b: T) => boolean): T {
 
 function renderItemKey(item: RenderItem): string {
   return item.type === "message" ? `m:${item.message.id}` : item.id;
+}
+
+/** Whether the transcript currently includes the preparation status row. */
+export function hasPrepareProgressItem(items: readonly RenderItem[]): boolean {
+  return items.some((item) => item.type === "prepare_progress");
 }
 
 function agentErrorNoticeItemsEqual(a: AgentErrorNoticeItem, b: AgentErrorNoticeItem): boolean {
@@ -270,60 +280,6 @@ function useStableGroupedItems(next: RenderItem[]): RenderItem[] {
   return stable;
 }
 
-/** A subagent is another agent's turn, not a tool the agent used, so it never
- *  collapses into a turn group. Grouping one hid whole review waves behind a
- *  "4 tool calls, 2 subagents" row far up the transcript; hoisting it keeps the
- *  wave legible at rest while the surrounding tool calls still collapse. */
-export function isSubagentMessage(message: Message): boolean {
-  const metadata = message.metadata as ToolCallMetadata | undefined;
-  return metadata?.normalized?.kind === "subagent_task";
-}
-
-function groupActivityMessages(allMessages: Message[]): RenderItem[] {
-  const items: RenderItem[] = [];
-  let currentGroup: Message[] = [];
-  let currentTurnId: string | null = null;
-
-  const flushGroup = () => {
-    if (currentGroup.length >= 2) {
-      items.push({
-        type: "turn_group",
-        id: `turn-group-${currentGroup[0].id}`,
-        turnId: currentGroup[0].turn_id ?? null,
-        messages: currentGroup,
-      });
-    } else if (currentGroup.length === 1) {
-      items.push({ type: "message", message: currentGroup[0] });
-    }
-    currentGroup = [];
-    currentTurnId = null;
-  };
-
-  for (const message of allMessages) {
-    const isActivity =
-      message.type &&
-      ACTIVITY_MESSAGE_TYPES.has(message.type) &&
-      !isSubagentMessage(message) &&
-      !isContextCompactionMessage(message) &&
-      !isRichOutputMessage(message);
-    const messageTurnId = message.turn_id ?? null;
-    if (isActivity && messageTurnId) {
-      if (currentGroup.length > 0 && currentTurnId === messageTurnId) {
-        currentGroup.push(message);
-      } else {
-        flushGroup();
-        currentGroup = [message];
-        currentTurnId = messageTurnId;
-      }
-    } else {
-      flushGroup();
-      items.push({ type: "message", message });
-    }
-  }
-  flushGroup();
-  return items;
-}
-
 function injectPrepareProgressItem(
   items: RenderItem[],
   resolvedSessionId: string | null,
@@ -346,7 +302,7 @@ export function buildGroupedRenderItems(
   options: GroupedRenderOptions = {},
 ): RenderItem[] {
   return injectPrepareProgressItem(
-    groupActivityMessages(regularMessages),
+    groupActivityMessages(regularMessages, options.compactActivity),
     resolvedSessionId,
     options,
   );
@@ -358,6 +314,7 @@ function canAnchorPrepareProgress(messages: Message[], hasOlderMessages: boolean
 }
 
 function buildGroupedItemsForHook(args: {
+  compactActivity?: boolean;
   regularMessages: Message[];
   allSessionMessages: Message[];
   resolvedSessionId: string | null;
@@ -366,6 +323,7 @@ function buildGroupedItemsForHook(args: {
 }): RenderItem[] {
   return insertLastAgentErrorItem(
     buildGroupedRenderItems(args.regularMessages, args.resolvedSessionId, {
+      compactActivity: args.compactActivity,
       canAnchorPrepareProgress: canAnchorPrepareProgress(
         args.allSessionMessages,
         args.hasOlderMessages,
@@ -498,11 +456,16 @@ function useVisibleMessages(
 export function shouldShowTaskDescriptionFallback(
   taskDescription: string | null,
   visibleMessages: Message[],
-  options: Pick<ProcessedMessagesOptions, "historyInitialized" | "hasOlderMessages"> = {},
+  options: Pick<
+    ProcessedMessagesOptions,
+    "historyInitialized" | "hasOlderMessages" | "taskDescriptionEligible"
+  > = {},
   hasInitialPreview = false,
 ): boolean {
+  const rawDescriptionEligible =
+    Boolean(taskDescription) && options.taskDescriptionEligible !== false;
   return (
-    (Boolean(taskDescription) || hasInitialPreview) &&
+    (rawDescriptionEligible || hasInitialPreview) &&
     options.historyInitialized === true &&
     options.hasOlderMessages === false &&
     !visibleMessages.some((message) => message.author_type === "user")
@@ -536,6 +499,13 @@ function buildTaskDescriptionMessage(
   };
 }
 
+function pairLocalCodexPolicyWarnings(
+  regularMessages: Message[],
+  localStatusMessages: ProcessedMessagesOptions["localStatusMessages"],
+): Message[] {
+  return pairCodexPolicyWarningMessages(insertLocalMessages(regularMessages, localStatusMessages));
+}
+
 function partitionFooterActionMessages(messages: Message[]) {
   const regularMessages: Message[] = [];
   const footerActionMessages: Message[] = [];
@@ -556,13 +526,14 @@ export function useProcessedMessages(
   taskDescription: string | null,
   options: ProcessedMessagesOptions = {},
 ) {
-  const toolCallIds = useMemo(() => buildToolCallIds(messages), [messages]);
+  const projectedMessages = useProjectedMessages(messages, taskId, resolvedSessionId, options);
+  const toolCallIds = useMemo(() => buildToolCallIds(projectedMessages), [projectedMessages]);
   const permissionsByToolCallId = useStableValue(
-    useMemo(() => buildPermissionsByToolCallId(messages), [messages]),
+    useMemo(() => buildPermissionsByToolCallId(projectedMessages), [projectedMessages]),
     messageMapsEqualByIdentity,
   );
   const childrenByParentToolCallId = useStableValue(
-    useMemo(() => buildChildrenByParentToolCallId(messages), [messages]),
+    useMemo(() => buildChildrenByParentToolCallId(projectedMessages), [projectedMessages]),
     messageListMapsEqual,
   );
   const subagentChildIds = useMemo(
@@ -570,12 +541,12 @@ export function useProcessedMessages(
     [childrenByParentToolCallId],
   );
   const { scope, pendingClarification, pendingClarificationGroup } = usePendingClarificationState(
-    messages,
+    projectedMessages,
     options,
   );
 
   const visibleMessages = useVisibleMessages(
-    messages,
+    projectedMessages,
     toolCallIds,
     subagentChildIds,
     scope,
@@ -594,6 +565,7 @@ export function useProcessedMessages(
     taskId,
     resolvedSessionId,
     options.initialPromptPreview,
+    options.taskDescriptionEligible,
     taskDescription,
     visibleMessages,
     options.historyInitialized,
@@ -617,22 +589,7 @@ export function useProcessedMessages(
     [allMessages],
   );
 
-  const rawGroupedItems = useMemo<RenderItem[]>(() => {
-    return buildGroupedItemsForHook({
-      regularMessages: insertLocalMessages(regularMessages, options.localStatusMessages),
-      allSessionMessages: messages,
-      resolvedSessionId,
-      hasOlderMessages: options.hasOlderMessages ?? false,
-      lastAgentError: options.lastAgentError,
-    });
-  }, [
-    regularMessages,
-    resolvedSessionId,
-    messages,
-    options.hasOlderMessages,
-    options.lastAgentError,
-    options.localStatusMessages,
-  ]);
+  const rawGroupedItems = useGroupedRows(regularMessages, messages, resolvedSessionId, options);
   const groupedItems = useStableGroupedItems(rawGroupedItems);
 
   useDebugProcessedPipeline({
@@ -656,4 +613,30 @@ export function useProcessedMessages(
     pendingClarification,
     pendingClarificationGroup,
   };
+}
+
+function useGroupedRows(
+  regularMessages: Message[],
+  messages: Message[],
+  resolvedSessionId: string | null,
+  options: ProcessedMessagesOptions,
+) {
+  return useMemo<RenderItem[]>(() => {
+    return buildGroupedItemsForHook({
+      compactActivity: options.compactActivity,
+      regularMessages: pairLocalCodexPolicyWarnings(regularMessages, options.localStatusMessages),
+      allSessionMessages: messages,
+      resolvedSessionId,
+      hasOlderMessages: options.hasOlderMessages ?? false,
+      lastAgentError: options.lastAgentError,
+    });
+  }, [
+    regularMessages,
+    resolvedSessionId,
+    messages,
+    options.compactActivity,
+    options.hasOlderMessages,
+    options.lastAgentError,
+    options.localStatusMessages,
+  ]);
 }

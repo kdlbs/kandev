@@ -117,6 +117,10 @@
   "commandSwitchToListViewKeywords": "liste, tableau, vue",
   "commandSwitchToPipelineView": "Passer à la vue pipeline",
   "commandSwitchToPipelineViewKeywords": "pipeline, graphe, vue",
+  "commandChangeTheme": "Changer de thème",
+  "commandSelected": "Sélectionné",
+  "commandThemeFailed": "Impossible de changer de thème. Réessayez.",
+  "commandThemePreview": "Enregistrez ou annulez votre aperçu du thème dans Apparence.",
   "commandThemeKeywords": "thème, thème de couleurs, apparence",
   "commandWorkspaceSettingsKeywords": "espace de travail, espaces de travail",
   "commitsAndPushesToTheCurrent": "Valide et pousse les modifications vers la branche actuelle.",
@@ -598,5 +602,6 @@
   "conversationSearch_title": "Palette de commandes",
   "offlineTitle": "Vous êtes hors ligne",
   "offlineDescription": "Kandev a besoin d'une connexion à votre serveur. Vérifiez votre réseau, puis réessayez.",
-  "offlineRetry": "Réessayer"
+  "offlineRetry": "Réessayer",
+  "go": "Aller"
 }

@@ -190,6 +190,11 @@ type Repository struct {
 	// test that doesn't exercise it, and in production until
 	// SetStepEntryDispatcher is called during boot wiring.
 	stepEntryDispatcher StepEntryDispatcher
+	// managedWriteBeforeAdmissionHook and managedWriteBeforeCommitHook are
+	// test-only synchronization seams around the shared auth mutation guard
+	// acquired by authorized protected writes. Nil in production.
+	managedWriteBeforeAdmissionHook func()
+	managedWriteBeforeCommitHook    func()
 }
 
 func (r *Repository) nowUTC() time.Time {
@@ -358,4 +363,10 @@ func (r *Repository) Close() error {
 // DB returns the underlying sql.DB instance for shared access
 func (r *Repository) DB() *sql.DB {
 	return r.db.DB
+}
+
+// DBX returns the writer for repositories that share the task database and
+// need dialect-aware query rebinding.
+func (r *Repository) DBX() *sqlx.DB {
+	return r.db
 }

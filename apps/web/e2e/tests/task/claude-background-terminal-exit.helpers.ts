@@ -40,7 +40,7 @@ async function createClaudeACpProfile(apiClient: ApiClient): Promise<string> {
 
 async function openBackgroundWorkHistory(page: Page): Promise<void> {
   if ((page.viewportSize()?.width ?? 0) < 768) {
-    await page.getByTestId("mobile-session-nav-panels").click();
+    await page.getByTestId("mobile-task-views-trigger").click();
     await page.getByTestId("mobile-background-work-open").tap();
     await expect(page.getByTestId("background-work-mobile-panel")).toBeVisible();
   } else {
@@ -56,7 +56,7 @@ async function openBackgroundWorkHistory(page: Page): Promise<void> {
 
 async function openBackgroundWorkActive(page: Page): Promise<void> {
   if ((page.viewportSize()?.width ?? 0) < 768) {
-    await page.getByTestId("mobile-session-nav-panels").click();
+    await page.getByTestId("mobile-task-views-trigger").click();
     await page.getByTestId("mobile-background-work-open").tap();
     await expect(page.getByTestId("background-work-mobile-panel")).toBeVisible();
   } else {
@@ -149,15 +149,15 @@ export async function expectClaudeBackgroundTerminalExit(
   expect(launchOrigin).not.toBe("");
   const chip = testPage.getByTestId("background-work-chip");
   await expect(chip).toBeVisible();
-  await expect(chip).toContainText("2 Background Jobs");
+  await expect(chip).toHaveAccessibleName("2 Background Jobs");
 
   const editor: Locator = await session.fillMessage("draft survives Claude terminal exits");
   fs.writeFileSync(signalFile, "release-terminal-frames");
 
   await expectJobState(apiClient, sessionId, jobs.first, "ended");
   await expectRunningCount(apiClient, sessionId, 1);
-  await expect(chip).toContainText("1 Background Job");
-  await expect(chip).not.toContainText("2 Background Jobs");
+  await expect(chip).toHaveAccessibleName("1 Background Job");
+  await expect(chip).not.toHaveAccessibleName("2 Background Jobs");
 
   const { workloads: afterFirst } = await apiClient.listBackgroundWorkloads(sessionId);
   const first = afterFirst.find((workload) => workload.work_id === jobs.first);
@@ -180,7 +180,7 @@ export async function expectClaudeBackgroundTerminalExit(
   // be replayed, so this proves the durable projection rather than the socket.
   await testPage.reload();
   if ((testPage.viewportSize()?.width ?? 0) < 768) {
-    await expect(testPage.getByTestId("mobile-session-nav-panels")).toBeVisible({
+    await expect(testPage.getByTestId("mobile-task-views-trigger")).toBeVisible({
       timeout: 30_000,
     });
   } else {

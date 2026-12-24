@@ -58,6 +58,7 @@ function purgePerSessionRuntime(state: SessionRuntimeSliceState, sessionId: stri
   delete state.sessionModels.bySessionId[sessionId];
   delete state.configurationFeedback.bySessionId[sessionId];
   delete state.sessionMcpStatus.bySessionId[sessionId];
+  delete state.mcpApplicationWarnings[sessionId];
   delete state.promptUsage.bySessionId[sessionId];
   delete state.usageInvalidation.bySessionId[sessionId];
   delete state.sessionTodos.bySessionId[sessionId];
@@ -70,6 +71,7 @@ function purgePerSessionRuntime(state: SessionRuntimeSliceState, sessionId: stri
   delete state.backgroundWork.activeWorkIdBySessionId[sessionId];
   delete state.backgroundWork.loadingBySessionId[sessionId];
   delete state.backgroundWork.readGenerationBySessionId[sessionId];
+  delete state.backgroundWork.retiredWorkIdsBySessionId[sessionId];
 }
 
 /** Process status + output for every process owned by the session. */
@@ -145,6 +147,7 @@ export const defaultSessionRuntimeState: SessionRuntimeSliceState = {
   sessionModels: { bySessionId: {} },
   configurationFeedback: { bySessionId: {} },
   sessionMcpStatus: { bySessionId: {} },
+  mcpApplicationWarnings: {},
   promptUsage: { bySessionId: {} },
   usageInvalidation: { bySessionId: {} },
   sessionTodos: { bySessionId: {} },
@@ -173,6 +176,7 @@ export const defaultSessionRuntimeState: SessionRuntimeSliceState = {
     loadingBySessionId: {},
     readGenerationBySessionId: {},
     nextReadGeneration: 1,
+    retiredWorkIdsBySessionId: {},
   },
 };
 

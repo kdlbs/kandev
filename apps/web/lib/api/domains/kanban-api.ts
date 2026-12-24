@@ -3,6 +3,15 @@ import type { BuiltinMCPInitialPreferences } from "@/lib/types/builtin-mcp";
 import type { RepositoryCheckoutOptions } from "@/lib/types/repository-checkout-options";
 import { fetchJson, type ApiRequestOptions } from "../client";
 import { getBackendConfig } from "@/lib/config";
+import type { TaskDeletePreflightResponse } from "./task-delete-preflight-api";
+export type {
+  TaskDeletePreflightResponse,
+  TaskDeletePreflightScope,
+  TaskDeletePreflightTaskScope,
+  TaskDeleteScopeFolder,
+  TaskDeleteScopeLocation,
+  TaskDeleteScopeRepository,
+} from "./task-delete-preflight-api";
 import type {
   WorkflowSnapshot,
   ListWorkflowsResponse,
@@ -10,6 +19,7 @@ import type {
   CreateTaskResponse,
   AttachTaskWorkspaceSourcesRequest,
   AttachTaskWorkspaceSourcesResponse,
+  WorkspaceSourceRequest,
   WorkspaceRepositoryPlacementPreview,
   Task,
   SidebarTaskQuery,
@@ -98,10 +108,15 @@ export async function createTask(
       provider_repo_id?: string;
       provider_owner?: string;
       provider_name?: string;
+      checkout_source?: "remote_origin";
+      expected_origin?: string;
       fresh_branch?: boolean;
+      new_branch_name?: string;
       confirm_discard?: boolean;
       consented_dirty_files?: string[];
     }>;
+    /** Presence-aware ordered folders and repositories for task creation. */
+    workspace_sources?: WorkspaceSourceRequest[];
     state?: Task["state"];
     start_agent?: boolean;
     prepare_session?: boolean;
@@ -283,12 +298,6 @@ export type DeleteTaskParams = {
   cascade?: boolean;
   discardWorktreeChanges?: boolean;
   confirmationId?: string;
-};
-
-export type TaskDeletePreflightResponse = {
-  workspace_inspection?: "complete" | "unknown" | "not_requested";
-  requires_discard_consent: boolean;
-  confirmation_id: string;
 };
 
 export async function getTaskDeletePreflight(
@@ -596,11 +605,15 @@ export async function fetchTaskByExternalId(
 
 export async function archiveTask(
   taskId: string,
-  params?: { cascade?: boolean },
+  params?: { cascade?: boolean; expectedWorkflowId?: string; expectedUpdatedAt?: string },
   options?: ApiRequestOptions,
 ) {
-  const query = params?.cascade ? "?cascade=true" : "";
-  return fetchJson<void>(`/api/v1/tasks/${taskId}/archive${query}`, {
+  const query = new URLSearchParams();
+  if (params?.cascade) query.set("cascade", "true");
+  if (params?.expectedWorkflowId) query.set("expected_workflow_id", params.expectedWorkflowId);
+  if (params?.expectedUpdatedAt) query.set("expected_updated_at", params.expectedUpdatedAt);
+  const suffix = query.size > 0 ? `?${query.toString()}` : "";
+  return fetchJson<void>(`/api/v1/tasks/${taskId}/archive${suffix}`, {
     ...options,
     init: { method: "POST", ...(options?.init ?? {}) },
   });

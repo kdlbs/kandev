@@ -1,0 +1,107 @@
+.mobile-source-list {
+  container-type: inline-size;
+}
+
+.mobile-source-list [data-slot="source-row"],
+.mobile-source-list [data-slot="folder-row"] {
+  display: flex;
+  width: 100%;
+  min-height: 3rem;
+  border-radius: 0;
+  background: transparent;
+  padding-inline-end: 0.125rem;
+}
+
+.mobile-source-list [data-slot="source-row"] {
+  border: 0;
+}
+
+.mobile-source-list [data-slot="folder-row"] {
+  border-width: 0 0 1px;
+  padding-inline-start: 0.625rem;
+}
+
+.mobile-source-list [data-slot="folder-row"][aria-invalid="true"] {
+  background: color-mix(in oklab, var(--destructive) 10%, transparent);
+}
+
+.mobile-source-list [data-slot="folder-row"] > span {
+  flex: 1;
+  max-width: none;
+}
+
+.mobile-source-list :is([data-slot="source-row"], [data-slot="folder-row"]) > button {
+  min-height: max(44px, 2.75rem);
+  min-width: max(44px, 2.75rem);
+  max-width: 46%;
+}
+
+.mobile-source-list [data-slot="source-row"] > button:first-child {
+  flex: 1;
+  max-width: none;
+}
+
+.mobile-source-list
+  :is([data-slot="source-row"], [data-slot="folder-row"])
+  > button:last-child:has(> svg:only-child) {
+  flex-shrink: 0;
+}
+
+/* Give the branch its own line when larger text leaves too little room for both labels. */
+@container (width < 19rem) {
+  .mobile-source-list [data-slot="source-row"] {
+    flex-wrap: wrap;
+  }
+
+  .mobile-source-list [data-slot="source-row"] > button:first-child {
+    flex-basis: 100%;
+    max-width: 100%;
+  }
+
+  .mobile-source-list [data-slot="source-row"] > button:nth-child(2) {
+    flex: 1;
+    max-width: none;
+  }
+}
+
+.mobile-source-picker input::placeholder {
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+}
+
+.mobile-source-picker [data-slot="tabs-list"] {
+  margin-inline: 0.5rem;
+  width: auto;
+}
+
+@media (min-height: 540px) {
+  .mobile-source-picker [data-slot="tabs-list"] {
+    margin-bottom: 0.25rem;
+  }
+
+  .mobile-source-picker .repository-search {
+    flex-wrap: wrap;
+    row-gap: 0.25rem;
+  }
+
+  .mobile-source-picker .repository-search input {
+    flex-basis: 100%;
+  }
+
+  .mobile-source-picker .repository-source-filter {
+    margin-inline-end: auto;
+    max-width: 60%;
+  }
+}
+
+/* Short screens cannot fit the breadcrumb, folder list and footer at once. */
+@media (height < 540px) {
+  .mobile-folder-contents {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .mobile-folder-contents > * {
+    flex: none;
+  }
+}

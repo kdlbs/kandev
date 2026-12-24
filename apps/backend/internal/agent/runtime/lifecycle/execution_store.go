@@ -55,6 +55,7 @@ type ExecutionStore struct {
 
 type promptLifecycleSnapshot struct {
 	execution            *AgentExecution
+	status               v1.AgentStatus
 	generation           uint64
 	dispatchedGeneration uint64
 	completedGeneration  uint64
@@ -262,6 +263,7 @@ func (s *ExecutionStore) promptLifecycleSnapshot(executionID string) (promptLife
 	}
 	return promptLifecycleSnapshot{
 		execution:            execution,
+		status:               execution.Status,
 		generation:           execution.promptGeneration,
 		dispatchedGeneration: execution.dispatchedPromptGeneration,
 		completedGeneration:  execution.promptCompletionGeneration,
@@ -387,12 +389,7 @@ func beginExecutionPromptLocked(execution *AgentExecution) uint64 {
 	// a stale pre-restart completion (see recoveredPromptGenerationPending).
 	execution.recoveredPromptGenerationPending.Store(false)
 	execution.cancelEscalatedPromptGeneration.Store(0)
-	execution.TerminalCausingRunID = execution.CausingRunID
-	if execution.TerminalCausingRunID == "" {
-		execution.deleteMetadataValues(MetadataKeyTerminalCausingRunID)
-	} else {
-		execution.setMetadataValue(MetadataKeyTerminalCausingRunID, execution.TerminalCausingRunID)
-	}
+	execution.setOfficeRunIDsLocked(execution.CausingRunID, execution.CausingRunID)
 	execution.promptGeneration++
 	if execution.promptTurnID != "" {
 		if execution.promptTurnIDs == nil {

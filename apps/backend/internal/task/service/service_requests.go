@@ -1,14 +1,13 @@
 package service
 
 import (
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"time"
 
+	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
-	v1 "github.com/kandev/kandev/pkg/api/v1"
-
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/admission"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
 // Request types
@@ -36,6 +35,8 @@ type TaskRepositoryInput struct {
 	ProviderRepoID          string                            `json:"provider_repo_id,omitempty"`
 	ProviderOwner           string                            `json:"provider_owner,omitempty"`
 	ProviderName            string                            `json:"provider_name,omitempty"`
+	CheckoutSource          string                            `json:"checkout_source,omitempty"`
+	ExpectedOrigin          string                            `json:"expected_origin,omitempty"`
 
 	// PreserveBaseBranch keeps an effective branch produced after policy
 	// resolution (for example, the branch created by the local fresh-branch
@@ -64,14 +65,8 @@ type TaskRepositoryInput struct {
 	ResolveProviderDefaults bool `json:"-"`
 
 	// TrustedProviderDescriptor is an internal-only marker for a complete
-	// provider descriptor already authorized by the plugin host. It is never
-	// accepted from REST/MCP JSON; callers must still supply every identity and
-	// exact credential-free clone URL field above.
-	//
-	// A descriptor that arrives without this marker uses the normal built-in
-	// resolver. Plugin descriptors must come through the authenticated plugin
-	// Host Tasks.Create path, which sets this marker only after validating the
-	// active plugin's provider ownership and clone origin.
+	// provider descriptor verified by the server-side repository-selection
+	// resolver. It is never accepted from REST, WebSocket, or MCP JSON.
 	TrustedProviderDescriptor bool                           `json:"-"`
 	BranchPolicySnapshot      *models.RepositoryBranchPolicy `json:"-"`
 
@@ -84,16 +79,24 @@ type TaskRepositoryInput struct {
 
 // CreateTaskRequest contains the data for creating a new task
 type CreateTaskRequest struct {
-	ExecutionGrade string                `json:"execution_grade,omitempty"`
-	WorkspaceID    string                `json:"workspace_id"`
-	WorkflowID     string                `json:"workflow_id"`
-	WorkflowStepID string                `json:"workflow_step_id"`
-	Title          string                `json:"title"`
-	Description    string                `json:"description"`
-	AutoTitle      bool                  `json:"auto_title,omitempty"`
-	Priority       string                `json:"priority"`
-	State          *v1.TaskState         `json:"state,omitempty"`
-	Repositories   []TaskRepositoryInput `json:"repositories,omitempty"`
+	ExecutionGrade        string `json:"execution_grade,omitempty"`
+	WorkspaceID           string `json:"workspace_id"`
+	AgentProjectID        string `json:"-"`
+	AgentProjectTier      string `json:"-"`
+	AgentProjectProfileID string `json:"-"`
+	agentProjectTask      bool
+	WorkflowID            string                `json:"workflow_id"`
+	WorkflowStepID        string                `json:"workflow_step_id"`
+	Title                 string                `json:"title"`
+	Description           string                `json:"description"`
+	AutoTitle             bool                  `json:"auto_title,omitempty"`
+	Priority              string                `json:"priority"`
+	State                 *v1.TaskState         `json:"state,omitempty"`
+	Repositories          []TaskRepositoryInput `json:"repositories,omitempty"`
+	// WorkspaceSources is presence-aware. A nil pointer preserves legacy
+	// repository/workspace-path behavior; a non-nil pointer, including an empty
+	// slice, is the complete ordered workspace contents selected by the caller.
+	WorkspaceSources *[]WorkspaceSourceInput `json:"workspace_sources,omitempty"`
 	// projectRepositoryDefaults marks the source list read from a root task's
 	// Office project. Only these automatic selections deduplicate aliases after
 	// each source has passed normal repository resolution.
@@ -492,6 +495,8 @@ type CreateMessageRequest struct {
 	RequestsInput         bool                                 `json:"requests_input,omitempty"`
 	Type                  string                               `json:"type,omitempty"`
 	Metadata              map[string]interface{}               `json:"metadata,omitempty"`
+	TurnOriginStreamID    string                               `json:"-"`
+	TurnOriginSequence    uint64                               `json:"-"`
 	PlanCommentRefs       []models.TaskPlanCommentRef          `json:"plan_comment_refs,omitempty"`
 	PreviewFeedbackRefs   []models.TaskPreviewFeedbackRef      `json:"preview_feedback_refs,omitempty"`
 	RequirePrimarySession bool                                 `json:"require_primary_session,omitempty"`

@@ -22,6 +22,7 @@ type startupModelProof struct {
 type startupModelNoticeWindow struct {
 	token                 uint64
 	attemptKey            string
+	attachmentAttemptID   string
 	requestedModel        string
 	minProviderGeneration uint64
 	open                  bool
@@ -55,6 +56,7 @@ func (e *AgentExecution) beginStartupModelNoticeWindow(requestedModel string) ui
 	requestedModel = strings.TrimSpace(requestedModel)
 	e.startupNoticeMu.Lock()
 	defer e.startupNoticeMu.Unlock()
+	e.retireStartupNoticeOriginLocked(e.startupNotice)
 	e.startupNoticeTokenSeq++
 	e.startupNotice = &startupModelNoticeWindow{
 		token:          e.startupNoticeTokenSeq,
@@ -63,6 +65,27 @@ func (e *AgentExecution) beginStartupModelNoticeWindow(requestedModel string) ui
 		open:           requestedModel != "",
 	}
 	return e.startupNotice.token
+}
+
+// retireStartupNoticeOriginLocked remembers the accepted operation of a
+// replaced window. Its delayed notices may still be queued, but they cannot
+// borrow a successor window's decision even before that successor accepts its
+// own operation. Callers hold startupNoticeMu.
+func (e *AgentExecution) retireStartupNoticeOriginLocked(window *startupModelNoticeWindow) {
+	if window == nil {
+		return
+	}
+	e.retireStartupNoticeOriginIDLocked(window.attachmentAttemptID)
+}
+
+func (e *AgentExecution) retireStartupNoticeOriginIDLocked(origin string) {
+	if origin == "" {
+		return
+	}
+	if e.startupNoticeRetiredOrigins == nil {
+		e.startupNoticeRetiredOrigins = make(map[string]struct{})
+	}
+	e.startupNoticeRetiredOrigins[origin] = struct{}{}
 }
 
 // updateStartupModelRequest records the model this attempt actually requested
@@ -84,12 +107,33 @@ func (e *AgentExecution) updateStartupModelRequest(requestedModel string, minPro
 	window.minProviderGeneration = minProviderGeneration
 }
 
+// acceptStartupModelNoticeOrigin binds the host operation accepted by the
+// native start or restore to the matching notice window. It runs before
+// configuration settlement so a delayed live receipt can reuse the decision.
+func (e *AgentExecution) acceptStartupModelNoticeOrigin(token uint64, attachmentAttemptID string) {
+	if e == nil || attachmentAttemptID == "" {
+		return
+	}
+	e.startupNoticeMu.Lock()
+	defer e.startupNoticeMu.Unlock()
+	window := e.startupNotice
+	if window != nil && windowMatchesToken(window, token) {
+		window.attachmentAttemptID = attachmentAttemptID
+		return
+	}
+	// A replaced attempt can still finish after the successor window began.
+	// Its operation is retired so queued notices cannot borrow the successor's
+	// decision.
+	e.retireStartupNoticeOriginIDLocked(attachmentAttemptID)
+}
+
 // admitStartupModelNotice decides how one recognized warning is stored and
 // registers the pending projection before any I/O. It never blocks stream
 // processing on a future model event.
 func (e *AgentExecution) admitStartupModelNotice(
 	evidence *streams.SessionNoticeStartupModel,
 	attemptID string,
+	origin string,
 	recovered bool,
 ) models.SessionNoticeVisibilityDecision {
 	if e == nil || evidence == nil || !streams.ValidSessionNoticeStartupModel(*evidence) {
@@ -100,20 +144,27 @@ func (e *AgentExecution) admitStartupModelNotice(
 	}
 	e.startupNoticeMu.Lock()
 	defer e.startupNoticeMu.Unlock()
-	decision := startupNoticeAdmissionDecision(e.startupNotice, evidence, attemptID, recovered)
+	decision := e.startupNoticeAdmissionDecision(evidence, attemptID, origin, recovered)
 	if decision.Pending {
 		e.startupNotice.inFlight++
 	}
 	return decision
 }
 
-func startupNoticeAdmissionDecision(
-	window *startupModelNoticeWindow,
+func (e *AgentExecution) startupNoticeAdmissionDecision(
 	evidence *streams.SessionNoticeStartupModel,
 	attemptID string,
+	origin string,
 	recovered bool,
 ) models.SessionNoticeVisibilityDecision {
+	window := e.startupNotice
 	if window == nil || window.requestedModel == "" {
+		return models.SessionNoticeVisibilityDecision{}
+	}
+	if !e.startupNoticeOriginAllowedLocked(window, origin) {
+		// A nonempty origin names the native operation that observed the
+		// warning. A retired operation cannot borrow a successor's decision at
+		// any phase, including before the successor accepts its own operation.
 		return models.SessionNoticeVisibilityDecision{}
 	}
 	if recovered && attemptID != window.attemptKey {
@@ -121,9 +172,10 @@ func startupNoticeAdmissionDecision(
 		// warning or an unattributed receipt must keep normal delivery.
 		return models.SessionNoticeVisibilityDecision{}
 	}
-	if window.closed && !recovered {
+	if window.closed && !recovered && !startupNoticeOriginMatches(window, origin) {
 		// A live advisory received after prompt dispatch or ready-for-input is
-		// no longer startup evidence and keeps normal delivery.
+		// no longer startup evidence and keeps normal delivery unless the host
+		// operation that observed it here matches this window.
 		return models.SessionNoticeVisibilityDecision{}
 	}
 	if window.settled {
@@ -142,6 +194,32 @@ func startupNoticeAdmissionDecision(
 		Pending: true, Token: window.token, AttemptKey: window.attemptKey,
 		RecordedModel: evidence.RecordedModel,
 	}
+}
+
+// startupNoticeOriginAllowedLocked rejects a notice that provably belongs to a
+// retired startup operation. An origin is only comparable to the window's
+// accepted operation once it is bound; before then, a known retired origin is
+// still stale, while an untagged notice or an unknown current origin keeps the
+// normal startup path. Callers hold startupNoticeMu.
+func (e *AgentExecution) startupNoticeOriginAllowedLocked(window *startupModelNoticeWindow, origin string) bool {
+	if origin == "" {
+		return true
+	}
+	if window.attachmentAttemptID != "" {
+		return origin == window.attachmentAttemptID
+	}
+	_, retired := e.startupNoticeRetiredOrigins[origin]
+	return !retired
+}
+
+// startupNoticeOriginMatches requires positive host provenance. A missing
+// origin, a missing accepted operation or a different operation cannot reuse
+// a settled decision after admission closed.
+func startupNoticeOriginMatches(window *startupModelNoticeWindow, origin string) bool {
+	if window == nil || origin == "" || window.attachmentAttemptID == "" {
+		return false
+	}
+	return origin == window.attachmentAttemptID
 }
 
 // settleStartupModelNoticeWindow closes admission with provider evidence for

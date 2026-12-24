@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: agents
 requirements:
   - REQ-AGENTS-ACP-SESSION-EVENTS-001
@@ -108,6 +108,13 @@ Provider metadata cannot supply a Kandev row key.
   `session.warning` with a nonblank `warningType` and bounded message. The two
   recognized conditions below use stable keys. Other advisory categories use
   occurrence keys and the shared warning label.
+- For an eligible root `managed_connectors_unavailable` warning, keep the
+  original message as the notice title and retain its per-receipt identity.
+  Pass the same unmodified message to the [startup binding and echo
+  matcher](#startup-binding-and-echo-consumption) used for `skill_budget`.
+  Only these two exact categories can arm the matcher, after the active
+  session or pending binding buffer accepts the notice. All other categories
+  leave subsequent assistant text untouched.
 
 Use the ordered ACP worker and its binding barrier for notices received before
 the native session is bound. Stage bounded data and release it only for the
@@ -174,6 +181,11 @@ or other severity. Keep that text rule local to Codex. Never infer a mismatch
 from generic fallback text, assistant output or another dialect's wording.
 Preserve binding, load replay exclusion and raw diagnostics.
 
+Both ACP versions use the same Codex-specific title check. ACP v2 can
+receive a plain warning without structured model metadata. Preserve valid
+structured evidence and never use a text match to override conflicting or
+malformed model evidence. Other providers retain their existing handling.
+
 #### Decide once per occurrence
 
 Open a configuration window before native start or restore, including automatic
@@ -185,6 +197,31 @@ and recheck the decision after commit in case settlement raced the insert.
 A late receipt may use the completed decision only with proof of the same
 startup origin. Otherwise deliver immediately. Never block stream processing
 on a future model event.
+
+For notices staged during native start or resume, capture the operation ID and
+binding phase when the notification enters the adapter queue. A notice queued
+before a restore cannot acquire that restore's origin when the worker processes
+it later. Use the host attachment attempt from the operation context and match
+it to the accepted operation returned to the lifecycle window. Keep this ID
+separate from the lifecycle attempt key. Carry it with recognized model
+evidence through binding, normalization and the durable journal. Clear staging
+identity on success, failure and replacement. Never derive it from provider
+fields or assign it at processing or queue-drain time.
+
+After readiness, a delayed live occurrence with this matching origin can use
+the same settled decision as a timely occurrence. Preserve ordinary delivery
+for later live notices even with identical text and session ID. Missing or
+stale origin cannot authorize late suppression. A staged occurrence whose
+origin names a replaced operation cannot enter a successor window, even before
+that successor accepts its own operation. Keep the existing replay checks and
+committed visibility. Arrival time at SQL cannot establish when the adapter
+received the warning.
+
+In ACP v2, the pending session attachment owns its staged live updates.
+Associate its host attempt ID only with recognized root notices staged for
+that attachment and released on successful commit. On resume this excludes
+history before replay completion. Discard failed attachment state and never
+stamp ordinary updates after commit, even for the same native thread.
 
 Cover immediate `AgentExecution.SettleConfigOptions` in
 `publishSettledConfigOptions` and deferred `SetModelStateApplyingSettlement`
@@ -231,8 +268,27 @@ Keep its key outside message read cursors and unread-divider selection.
 Reuse the inline Copilot warnings and `StatusMessage` severity styles for one
 shared renderer. Kandev labels use the locale catalog. Provider text renders as
 plain text and wraps in the existing transcript scroller on desktop and phone.
-Use that scroller as the only scroll owner for the row. The notice has no action
-control, so the existing composer remains the task's action surface.
+Use that scroller as the only scroll owner for the row. Disclosing details
+does not send an action to the agent.
+
+For 003.14 and 003.15, `StatusMessage` passes the notice's `agent_type`
+through to `SessionNoticeMessage`. The existing projection retains the
+provider title but not the native warning type. Match only `copilot-acp`,
+severity `warning`, empty or absent condition and description, and this exact
+provider title (never translated or matched against assistant text):
+
+> Connected Connectors could not be loaded; existing local and self-hosted MCP servers remain available.
+
+Use the same predicate for live and hydrated notices. Fall back to ordinary
+rendering on any mismatch so new provider details stay visible. Do not change
+receipt identity, echo handling, storage, or severity.
+
+Keep the triangle visible in muted foreground beside the localized summary.
+Use a single full-row disclosure button with visible Show details / Hide
+details text, focus styling and expanded state. Keep expansion local to the
+notice row, initially closed. Indent the explanation below the button. On
+phones let text wrap and keep a minimum 44px touch target without adding a
+drawer or another scroll region.
 
 See the [session notice plan](../../../plans/provider-session-notices/plan.md)
 for the provider compatibility matrix and verification.

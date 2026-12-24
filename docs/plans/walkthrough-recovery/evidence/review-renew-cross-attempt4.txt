@@ -1,0 +1,44 @@
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+eligible 0 1 []
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: pull request closed
+closed 0 0 []
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: superseded by newer run 49658838768
+linked-newer 0 0 ['/repos/kdlbs/kandev/actions/runs/49658838768/attempts/1/jobs']
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: superseded by newer run 49658838768
+empty-newer 0 0 ['/repos/kdlbs/kandev/actions/runs/49658838768/attempts/1/jobs']
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: dispatched
+Reason: job rerun requested
+Job: 152951595587
+empty-skipped 0 1 ['/repos/kdlbs/kandev/actions/runs/49658838768/attempts/1/jobs']
+## PR walkthrough recovery
+
+Source run: 49658838758
+Attempt: 1
+Result: skipped
+Reason: ambiguous linked pull request
+refreshed-ambiguous 0 0 []

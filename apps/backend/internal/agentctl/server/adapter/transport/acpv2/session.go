@@ -14,11 +14,12 @@ import (
 )
 
 type sessionAttachment struct {
-	session  wire.SessionID
-	replay   chan struct{}
-	state    projection
-	live     []wire.UpdateSessionNotification
-	replayed bool
+	session     wire.SessionID
+	operationID string
+	replay      chan struct{}
+	state       projection
+	live        []wire.UpdateSessionNotification
+	replayed    bool
 }
 
 func (a *Adapter) GetSessionRestoreCapabilities() shared.SessionRestoreCapabilities {
@@ -56,7 +57,7 @@ func (a *Adapter) openSession(ctx context.Context, id wire.SessionID, servers []
 		return "", err
 	}
 	defer a.release()
-	attach, err := a.beginAttachment(id)
+	attach, err := a.beginAttachment(ctx, id)
 	if err != nil {
 		return "", err
 	}
@@ -84,7 +85,7 @@ func (a *Adapter) openSession(ctx context.Context, id wire.SessionID, servers []
 	return string(session), nil
 }
 
-func (a *Adapter) beginAttachment(id wire.SessionID) (*sessionAttachment, error) {
+func (a *Adapter) beginAttachment(ctx context.Context, id wire.SessionID) (*sessionAttachment, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.info == nil || a.blocked {
@@ -94,6 +95,9 @@ func (a *Adapter) beginAttachment(id wire.SessionID) (*sessionAttachment, error)
 		return nil, errors.New("ACP v2 foreground work is active")
 	}
 	attach := &sessionAttachment{session: id, replay: make(chan struct{})}
+	if info, ok := streams.MCPAttachmentContextFromContext(ctx); ok {
+		attach.operationID = info.Attempt.AttemptID
+	}
 	a.attach = attach
 	return attach, nil
 }
@@ -135,13 +139,22 @@ func (a *Adapter) commitAttachment(
 	options []wire.SessionConfigOption, commands []wire.AvailableCommand, resume bool,
 ) wire.SessionID {
 	var previous wire.SessionID
+	a.detachOpenCodePluginScheduledSession()
+	a.detachOpenCodePluginContextSession()
 	a.project(func(batch *eventBatch) {
+		a.retireInteractionScopeLocked("session_replaced")
 		previous = a.session
 		a.session = session
+		if previous != session {
+			a.sessionStarted = time.Now()
+		}
 		if resume && previous == session {
 			attach.state.mergeBackgroundWork(a.state.backgroundWork)
 		}
 		a.state = attach.state
+		a.state.unsolicitedRunning = false
+		a.state.unsolicitedActivity = false
+		a.state.unsolicitedOtherActivity = false
 		a.attach = nil
 		status := streams.SessionStatusNew
 		var policy streams.SessionSettingsPolicy
@@ -150,12 +163,32 @@ func (a *Adapter) commitAttachment(
 			policy = streams.SessionSettingsPolicyFromContext(ctx)
 		}
 		batch.add(streams.AgentEvent{Type: streams.EventTypeSessionStatus, SessionID: string(session), SessionStatus: status})
+		a.configGeneration++
 		a.projectSettings(options, policy, map[string]any{streams.ConfigOptionsSourceKey: streams.ConfigOptionsSourceSessionSetup}, batch)
 		a.projectCommands(commands, batch)
 		for _, update := range attach.live {
-			a.projectUpdate(update, batch)
+			firstEvent := len(batch.events)
+			// Frames staged after replay_complete are live post-marker updates,
+			// not replayed history. A fresh running-to-idle cycle may settle;
+			// stale idle frames still fail the fresh-cycle/activity guards.
+			a.projectUpdate(update, batch, true, true)
+			if attach.operationID != "" && update.SessionID == session {
+				for index := firstEvent; index < len(batch.events); index++ {
+					event := &batch.events[index]
+					if event.Type == streams.EventTypeSessionNotice && event.SessionNotice != nil &&
+						event.SessionNotice.StartupModel != nil {
+						event.OperationID = attach.operationID
+					}
+				}
+			}
+		}
+		if !a.state.unsolicitedRunning {
+			a.state.unsolicitedActivity = false
+			a.state.unsolicitedOtherActivity = false
 		}
 	})
+	a.bindOpenCodePluginScheduledSession(string(session))
+	a.bindOpenCodePluginContextSession(string(session))
 	return previous
 }
 

@@ -3,6 +3,7 @@ status: draft
 system: agents
 created: 2026-10-27
 requirements:
+  - REQ-AGENTS-OPENCODE-PLUGIN-005
   - REQ-AGENTS-BACKGROUND-WORK-007
   - REQ-AGENTS-BACKGROUND-WORK-008
   - REQ-AGENTS-BACKGROUND-WORK-009
@@ -100,6 +101,13 @@ attach its result to the most recent user turn.
 
 ## Producer prerequisite
 
+The upstream gate below covers full background continuity. For scheduled
+root executions only, the [plugin behavior](opencode-kandev-plugin.md#scheduled-turn-observations)
+can supply equivalent scoped evidence over either ACP version. Shell outcomes
+remain independent. Prefer a proven complete upstream source at session bind.
+Never enable both producers for the same cycle or infer support from ACP v2.
+
+
 The upstream work must preserve the ACP identity and use the existing stdio
 connection. It must subscribe for the lifetime of an attached session. A prompt
 response ends that prompt, not the session subscription. Close, reset, EOF, and
@@ -121,7 +129,7 @@ acceptance and the recorded wire tests in Task 02. A changed proposal requires
 this design and its consumer fixtures to change together.
 
 - Client initialize metadata requests opencode/background-continuity version 1
-  only when Kandev's shared background-work feature is enabled.
+  when the launch contract enables inspection.
 - Agent capability metadata acknowledges that version and identifies the
   supported lifecycle, output, and attach-snapshot surfaces.
 - Job changes use ordinary session/update tool notifications with the existing
@@ -229,6 +237,40 @@ turns, browser reloads, and quiet shells require no new polling path. The
 the work orders and incident replay.
 
 ## Automatic foreground turns
+
+For scheduled runs correlate native automation ID and run with the actual
+root execution. Registration, timer expiry and inbox enqueue alone cannot
+start a turn. Require an execution start and positive automation attribution.
+Ignore child sessions and ordinary client runs. An inbox item consumed by an
+existing execution cannot open a competing turn. Bind the source before
+content delivery and suppress mirrored events by native message, part and
+tool identity. Key durable replay by conversation, run and native event
+identity across connection changes. Validate the live generation separately.
+
+Use the same ordered turn and transcript projection on desktop and phone.
+Serialize admission with the existing user queue. Preserve an already accepted
+prompt and its terminal owner. Never send a synthetic prompt to OpenCode.
+Settle after the last ordered part on explicit success, failure or interruption.
+Do not infer success from idle or use completion as a workflow signal.
+On disconnect retain committed history, expose uncertainty and reconcile
+from authenticated replay or current provider state before releasing queued
+work. After restart, replaying a committed open run restores its scoped owner
+only with a verified live binding and durable open-run evidence; finished runs
+stay terminal and a successor prompt keeps admission. When binding after loss,
+reconcile committed open runs into a bounded ordering snapshot so matching
+suffixes and terminals remain admissible without accepting terminals for unknown
+runs. Retain bounded per-operation lifecycle and ordering evidence independently
+of acknowledged event history, scoped to the owning stream and moved with idle
+rollover; discarded successor streams remove their operation state. Record
+deterministic uncertainty immediately from durable open-run evidence even when
+no native event arrives, while leaving queued input parked. The plugin emits the
+same scoped uncertainty for recovered config without assigning unverified native
+executions to a run. If the open run's start cannot
+be replayed, record explicit uncertainty before settling any suffix instead of
+silently dropping or reopening it. If continuity cannot be proven, use existing
+recovery controls and preserve unsent input. Never replay a model request to
+reconstruct history.
+
 
 The existing adapter_async_complete.go detects unowned content and uses an idle
 timer for legacy asynchronous providers. Keep that behavior for existing peers.
@@ -395,22 +437,11 @@ background poller in React or a timer that sends diagnostic user prompts.
 
 ## Rollout and compatibility
 
-Reuse features.agentBackgroundWork and KANDEV_FEATURES_AGENT_BACKGROUND_WORK.
-The package's final rollout work order changes prod/dev/e2e defaults to true.
-Retain the existing restart requirement and operator off switch during rollout.
-Existing explicit false overrides remain effective. Keep the browser fallback
-false until the backend supplies feature state.
-
-Carry the effective typed value through the existing launch/configure DTO chain
-into an additive adapter option. Older agentctl peers omit the option and remain
-off. Do not read ambient public environment values as another configuration tier.
-
-When disabled, do not request producer continuity, instantiate its readers,
-publish new OpenCode background capabilities, or write inspection projections.
-Preserve ordinary ACP prompts, messages, output, and existing provider behavior.
-Do not enable the Claude background-handoff or native Codex feature flags.
-Default-on background inspection does not advertise unproven producer support
-or steering. Remove this shared flag only through a later retirement change.
+Managed launches enable inspection through the typed startup payload.
+Older peers sending false or omitting the field retain ordinary ACP behavior.
+Never read an ambient variable to override that contract. Producer continuity
+still requires negotiated support. Steering, Claude background handoff and
+native Codex settings remain independent.
 
 | Provider | Scope in this package | Negative case |
 | --- | --- | --- |
@@ -431,3 +462,81 @@ The existing ownership decisions cover full continuity. The separate
 compatibility module and its automatic launch integration. The upstream
 producer proposal remains a dependency for automatic responses and verified
 activity. Plugin conformance does not satisfy that producer gate.
+
+## User stop during automatic execution
+
+For REQ-AGENTS-BACKGROUND-WORK-008, distinguish the root automatic execution
+from the prompt that launched the shell and from the job itself. Use the
+[private integration](../../../decisions/2026-10-28-opencode-integration-plugin.md)
+and existing ACP adapter. Prefer equivalent native ACP capabilities. Before
+enabling the behavior, prove all of the following with the packaged runtime:
+
+- Bind native start and terminal evidence to the current root session, launch
+  generation and execution identity, including shell results without automation
+  IDs. Keep scheduled transcript attribution unchanged. A shell exit or an
+  inferred idle timer alone proves neither start nor interruption.
+- Interrupt the current execution independently of opt-in wake suppression.
+  Test the installed plugin against shell results and scheduled prompts.
+  An automatic execution may start internally. No automatic model or tool
+  request may escape once pause is acknowledged.
+
+### Stop and eligibility
+
+In runTurnCancellationOwned serialize with user admission. Capture turn,
+execution, launch generation and activity epoch. Revalidate around I/O and
+before finishSilentCancelledAgentTurn. Coalesce repeated clicks under the
+existing operation. A departing waiter detaches. Preserve ordinary ACP cancel.
+For automatic work without a prompt RPC, use the bound plugin session interrupt
+and matching terminal evidence within the existing deadline. A nil waiter,
+notification write or local escalation alone cannot prove termination. Preserve
+natural completion and successor ownership. Report uncertain cancellation and
+allow retry on timeout or lost binding.
+
+Only a confirmed manual user Stop sets the session offer for the stopped turn.
+Include foreground and automatic turns. Exclude queue interrupts, disconnects,
+natural idle and other sessions. Stop leaves wakeups enabled. Require a live
+control binding and at least one verified running job or positively identified
+pending wake. Reuse shell claims and terminal facts. For schedules require
+current root attribution and future delivery evidence. Unknown history,
+command text and registration alone are insufficient. Clear the offer on new
+input, superseding activity or verified exhaustion. Losing visibility cannot
+establish exhaustion or silently clear an applied pause.
+
+### Opt-in control and recovery
+
+Expose session-scoped eligibility, confirmed mode and revision alongside the
+background snapshot. Use a typed authenticated session action with the same
+workspace authorization and live updates. Set a desired mode with expected
+revision and stop identity, never toggle blindly. Check eligibility on the
+server. Serialize with prompt admission. Persist pending and applied revisions
+in session metadata via conditional updates. Use the existing private host
+configuration and a static versioned behavior. Require explicit evidence from
+the bound plugin that hooks cover this root before confirming pause. Never
+infer application from polling. Ignore stale lease, session or revision.
+
+Use session model.request and tool execute.before hooks in the Kandev plugin.
+Bind to the exact root before replay. While paused, hold outgoing user sends
+until explicit continuation is acknowledged. Reject automatic requests before
+transport or tool effects. Keep shell outcomes. Correlate each rejection with
+native execution evidence in the ordered journal. Suppress only identified
+guard failures and their synthetic activity before turn creation, including
+scheduled projections. Preserve unrelated errors and history. Verify native
+failures do not trigger retries, workflow transitions or poison later context.
+Do not enable on unproven versions or transports.
+
+Restore the guard before replay and queue drain on reconnect or replacement.
+If confirmation is lost, expose uncertainty and retry. Never promise coverage
+on a disconnected uncontrolled runtime. Resume or a new explicit send advances
+the revision. On verified exhaustion remove the guard before hiding it.
+Deliver queued messages once in order, never replay suppressed wakes. Failed
+resume retains the draft and pause. Log owner, revision and outcome only.
+
+### Composer
+
+Place a sibling after BackgroundWorkChip in ChatStatusBar. Keep count and
+inspection independent. Render the action even for a verified pending wake
+with no live count. Use localized compact pills with pause or play icon, amber
+for confirmed pause. Use Tooltip on hover and keyboard focus, Escape to close,
+and an accessible description. On touch use the AgentGoalChip drawer pattern
+with the same explanation and a labeled action. Preserve drafts, focus and
+44px touch targets. Disable while pending and announce failures with retry.

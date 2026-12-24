@@ -1,0 +1,17 @@
+Local checks on ad857d5b6cbdd8bc684a262ef34b11b34aa9a88a with the A1 correction
+
+Red: E2EWorkflowContractTest.test_coverage_gates failed in five subtests against
+the original workflow. The global default was absent, both cohorts set their
+own opt-in, and generation and upload lacked runtime guards.
+
+Green: python3 scripts/check-workflows.py .github/workflows/e2e-tests.yml
+passed with actionlint. The Python E2E workflow, downloader and CI gate suites
+passed 30, 8 and 7 checks. All 5 lookup verifier tests passed. All 72 tests
+in source-index, planned-processes, native-catalog, plan-shards and retry-summary
+passed, including a failed child exiting 7 with four reports and no coverage
+scratch or sidecar. Changed TypeScript passed Oxlint.
+
+Parsed YAML matched the base after removing only the new default, the two
+old job overrides and the two new candidate guards. Required steps, permissions,
+matrices, event filters, draft behavior and runner settings were unchanged.
+No hosted run of this candidate was requested. Hosted recovery is unmeasured.

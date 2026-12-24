@@ -161,8 +161,11 @@ func (r *archiveBeforeLifecycleQueueRepo) GetTask(ctx context.Context, taskID st
 
 func TestCIAutomationReadyToMerge(t *testing.T) {
 	required := 1
+	zero := 0
+	evidenceAt := time.Now().UTC()
 	ready := github.TaskPR{
 		State:                   "open",
+		HeadSHA:                 "head-sha",
 		ChecksState:             "success",
 		ReviewState:             "approved",
 		MergeableState:          "clean",
@@ -170,6 +173,12 @@ func TestCIAutomationReadyToMerge(t *testing.T) {
 		PendingReviewCount:      0,
 		RequiredReviews:         &required,
 		UnresolvedReviewThreads: 0,
+		InboxEvidence: &github.InboxEvidence{
+			IdentityObservedAt: evidenceAt,
+			Reviews: &github.InboxEvidenceGroup{
+				HeadSHA: "head-sha", ObservedAt: evidenceAt, RequestedReviewCount: &zero,
+			},
+		},
 	}
 	tests := []struct {
 		name   string
@@ -196,6 +205,19 @@ func TestCIAutomationReadyToMerge(t *testing.T) {
 		{name: "pending review", mutate: func(pr *github.TaskPR) { pr.PendingReviewCount = 1 }, want: false},
 		{name: "not enough approvals", mutate: func(pr *github.TaskPR) { pr.ReviewCount = 0 }, want: false},
 		{name: "unresolved threads", mutate: func(pr *github.TaskPR) { pr.UnresolvedReviewThreads = 1 }, want: false},
+		{name: "complete review removal with required approval", mutate: func(pr *github.TaskPR) {
+			pr.ReviewState = ""
+			pr.PendingReviewCount = 0
+		}, want: true},
+		{name: "missing current-head request evidence", mutate: func(pr *github.TaskPR) {
+			pr.InboxEvidence.Reviews = nil
+		}, want: false},
+		{name: "old-head request evidence", mutate: func(pr *github.TaskPR) {
+			pr.InboxEvidence.Reviews.HeadSHA = "old-head"
+		}, want: false},
+		{name: "request count without matching evidence", mutate: func(pr *github.TaskPR) {
+			pr.PendingReviewCount = 1
+		}, want: false},
 		{name: "workflow attention", mutate: func(pr *github.TaskPR) {
 			pr.WorkflowAttention = &github.WorkflowAttention{
 				State:   github.WorkflowAttentionApprovalRequired,
@@ -207,6 +229,12 @@ func TestCIAutomationReadyToMerge(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			pr := ready
+			pr.InboxEvidence = &github.InboxEvidence{
+				IdentityObservedAt: evidenceAt,
+				Reviews: &github.InboxEvidenceGroup{
+					HeadSHA: "head-sha", ObservedAt: evidenceAt, RequestedReviewCount: &zero,
+				},
+			}
 			if tt.mutate != nil {
 				tt.mutate(&pr)
 			}
@@ -302,8 +330,16 @@ func TestCIAutomationCancelledChecksDoNotConsumeRound(t *testing.T) {
 }
 
 func TestCIAutomationCancellationOnlyNotReadyToMerge(t *testing.T) {
+	zero := 0
+	evidenceAt := time.Now().UTC()
 	ready := github.TaskPR{
-		State: "open", ChecksState: "success", ReviewState: "approved", MergeableState: "clean",
+		State: "open", HeadSHA: "head-sha", ChecksState: "success", ReviewState: "approved", MergeableState: "clean",
+		InboxEvidence: &github.InboxEvidence{
+			IdentityObservedAt: evidenceAt,
+			Reviews: &github.InboxEvidenceGroup{
+				HeadSHA: "head-sha", ObservedAt: evidenceAt, RequestedReviewCount: &zero,
+			},
+		},
 	}
 	if !ciAutomationReadyToMerge(&ready) {
 		t.Fatal("positive control: clean successful PR should be ready")
@@ -674,6 +710,7 @@ func TestHandleTaskPRCIAutomationQueuesFixDedupesAndMerges(t *testing.T) {
 	pr.MergeableState = "clean"
 	now := time.Now().UTC()
 	pr.LastSyncedAt = &now
+	observeNoReviewRequests(pr, "head-a", now)
 	ghSvc.ciOptionsResp.AutoFixEnabled = false
 	ghSvc.ciOptionsResp.AutoMergeEnabled = true
 	ghSvc.triggerPRSyncAllPRs = []*github.TaskPR{pr}
@@ -1233,6 +1270,7 @@ func TestHandleTaskPRCIAutomationAutoMergeFailurePreservesErrorAfterLifecycleDel
 	stateErrors := captureLifecycleStateEventErrors(t, svc, store, "task-1", "repo-1", 42)
 	now := time.Now().UTC()
 	pr.LastSyncedAt = &now
+	observeNoReviewRequests(pr, "head-a", now)
 
 	if err := svc.handleTaskPRCIAutomationWithRefresh(ctx, pr, false); err != nil {
 		t.Fatalf("handle automation: %v", err)
@@ -1265,11 +1303,13 @@ func TestHandleTaskPRCIAutomationStaleMergePreservesCIErrorAfterLifecycleEvaluat
 	svc.SetGitHubService(ghSvc)
 	stateErrors := captureLifecycleStateEventErrors(t, svc, store, "task-1", "repo-1", 42)
 
-	if err := svc.handleTaskPRCIAutomationWithRefresh(ctx, &github.TaskPR{
+	pr := &github.TaskPR{
 		TaskID: "task-1", RepositoryID: "repo-1", Owner: "acme", Repo: "widget", PRNumber: 42,
 		PRURL: "https://github.com/acme/widget/pull/42", State: "open", ChecksState: "success",
 		ReviewState: "approved", MergeableState: "clean", ReviewCount: 1,
-	}, false); err != nil {
+	}
+	observeNoReviewRequests(pr, "head-a", time.Now().Add(-2*github.PRSyncFreshnessWindow))
+	if err := svc.handleTaskPRCIAutomationWithRefresh(ctx, pr, false); err != nil {
 		t.Fatalf("handle automation: %v", err)
 	}
 	state, err := store.GetTaskCIPRState(ctx, "task-1", "repo-1", 42)
@@ -1572,8 +1612,8 @@ func TestHandleTaskPRCIAutomationAutoMergeUsesFreshSync(t *testing.T) {
 	fresh.ChecksState = "success"
 	fresh.ReviewState = "approved"
 	fresh.MergeableState = "clean"
-	fresh.HeadSHA = "reviewed-head"
 	now := time.Now().UTC()
+	observeNoReviewRequests(&fresh, "reviewed-head", now)
 	fresh.LastSyncedAt = &now
 	ghSvc := &mockGitHubService{
 		ciOptionsResp: &github.TaskCIOptionsResponse{
@@ -1617,6 +1657,7 @@ func TestHandleTaskPRCIAutomationAutoMergeUsesPartialSyncMatch(t *testing.T) {
 		HeadSHA:        "head-a",
 		LastSyncedAt:   &now,
 	}
+	observeNoReviewRequests(pr, pr.HeadSHA, now)
 	stale := *pr
 	stale.LastSyncedAt = nil
 	ghSvc := &mockGitHubService{
@@ -1659,6 +1700,7 @@ func TestHandleTaskPRCIAutomationAutoMergeRequiresFreshSync(t *testing.T) {
 		ReviewState:    "approved",
 		MergeableState: "clean",
 	}
+	observeNoReviewRequests(staleReady, "head-a", time.Now().Add(-2*github.PRSyncFreshnessWindow))
 	ghSvc := &mockGitHubService{
 		ciOptionsResp: &github.TaskCIOptionsResponse{
 			TaskID:           "task-1",
@@ -1743,6 +1785,7 @@ func TestHandleTaskPRCIAutomationAutoFixBlocksSameCycleMerge(t *testing.T) {
 		MergeableState: "clean",
 		LastSyncedAt:   &now,
 	}
+	observeNoReviewRequests(pr, "head-a", now)
 	ghSvc := &mockGitHubService{
 		ciOptionsResp: &github.TaskCIOptionsResponse{
 			TaskID:                 "task-1",
@@ -1787,6 +1830,7 @@ func TestHandleTaskPRCIAutomationDuplicateFixAttemptBlocksMerge(t *testing.T) {
 		MergeableState: "clean",
 		LastSyncedAt:   &now,
 	}
+	observeNoReviewRequests(pr, "head-a", now)
 	feedback := &github.PRFeedback{
 		Comments: []github.PRComment{{ID: 100, Body: "please address before merge"}},
 	}
@@ -2253,6 +2297,7 @@ func TestHandleTaskPRCIAutomationAutoMergeRunsAfterAutoFixExhaustion(t *testing.
 		MergeableState: "clean",
 		LastSyncedAt:   &now,
 	}
+	observeNoReviewRequests(pr, "head-a", now)
 	ghSvc := &mockGitHubService{
 		ciOptionsResp: &github.TaskCIOptionsResponse{
 			TaskID:           "task-1",
@@ -2306,6 +2351,7 @@ func runEmptyDeltaInFlightFixTest(t *testing.T, lastFixEnqueuedAt time.Time) int
 		LastSyncedAt:   &now,
 	}
 	_, emptySignature := encodeCIAutomationCheckpoint(ciAutomationCheckpoint{})
+	observeNoReviewRequests(pr, "head-a", now)
 	ghSvc := &mockGitHubService{
 		ciOptionsResp: &github.TaskCIOptionsResponse{
 			TaskID:           "task-1",
@@ -2999,6 +3045,7 @@ func TestHandleTaskPRCIAutomationMergesWhenStateReadFails(t *testing.T) {
 		MergeableState: "clean",
 		LastSyncedAt:   &now,
 	}
+	observeNoReviewRequests(pr, "head-a", now)
 	ghSvc.triggerPRSyncAllPRs = []*github.TaskPR{pr}
 
 	err := svc.handleTaskPRCIAutomation(ctx, pr)
@@ -3037,6 +3084,7 @@ func TestHandleTaskPRCIAutomationDoesNotRetryUnchangedMergeAfterFailure(t *testi
 	}
 	now := time.Now().UTC()
 	pr.LastSyncedAt = &now
+	observeNoReviewRequests(pr, pr.HeadSHA, now)
 	ghSvc.triggerPRSyncAllPRs = []*github.TaskPR{pr}
 
 	if err := svc.handleTaskPRCIAutomation(ctx, pr); err != nil {
@@ -3057,7 +3105,7 @@ func TestHandleTaskPRCIAutomationDoesNotRetryUnchangedMergeAfterFailure(t *testi
 		t.Fatalf("expected unchanged failure to remain blocked, calls=%d attempts=%d", ghSvc.mergeCalls, len(ghSvc.mergeAttempts))
 	}
 
-	pr.HeadSHA = "head-b"
+	observeNoReviewRequests(pr, "head-b", now.Add(time.Second))
 	ghSvc.triggerPRSyncAllPRs = []*github.TaskPR{pr}
 	if err := svc.handleTaskPRCIAutomation(ctx, pr); err != nil {
 		t.Fatalf("merge changed head: %v", err)
@@ -3100,6 +3148,7 @@ func TestHandleTaskPRCIAutomationConsumesExplicitMergeRetryAuthorization(t *test
 		State: "open", ChecksState: "success", ReviewState: "approved", MergeableState: "clean",
 		HeadSHA: "head-a", LastSyncedAt: &now,
 	}
+	observeNoReviewRequests(pr, pr.HeadSHA, now)
 	ghSvc := &mockGitHubService{
 		ciOptionsResp:       &github.TaskCIOptionsResponse{TaskID: "task-1", AutoMergeEnabled: true},
 		triggerPRSyncAllPRs: []*github.TaskPR{pr},
@@ -3137,6 +3186,7 @@ func TestHandleTaskPRCIAutomationExpiresStaleInFlightMergeWithoutResubmission(t 
 		HeadSHA: "head-a", LastSyncedAt: &now,
 	}
 	staleAttempt := now.Add(-ciAutomationDetachedTimeout - time.Second)
+	observeNoReviewRequests(pr, pr.HeadSHA, now)
 	ghSvc := &mockGitHubService{
 		ciOptionsResp:       &github.TaskCIOptionsResponse{TaskID: "task-1", AutoMergeEnabled: true},
 		triggerPRSyncAllPRs: []*github.TaskPR{pr},
@@ -3171,6 +3221,7 @@ func TestHandleTaskPRCIAutomationReservationFailurePreventsProviderCall(t *testi
 		State: "open", ChecksState: "success", ReviewState: "approved", MergeableState: "clean",
 		HeadSHA: "head-a", LastSyncedAt: &now,
 	}
+	observeNoReviewRequests(pr, pr.HeadSHA, now)
 	ghSvc := &mockGitHubService{
 		ciOptionsResp:       &github.TaskCIOptionsResponse{TaskID: "task-1", AutoMergeEnabled: true},
 		triggerPRSyncAllPRs: []*github.TaskPR{pr},

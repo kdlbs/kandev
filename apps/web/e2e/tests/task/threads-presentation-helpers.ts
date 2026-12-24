@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page, type TestInfo } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
+import { watchWs } from "../../helpers/causal-waits";
 import { waitForLatestSessionDone } from "../../helpers/session";
 import type { ThreadViewApi, ThreadViewDraftApi } from "../../../lib/types/http-user-settings";
 
@@ -66,6 +67,32 @@ export async function startPresentationThread(
   );
   await waitForLatestSessionDone(apiClient, task.id, 1, `presentation turn for ${title}`);
   return task;
+}
+
+export async function openFullThreadView(page: Page, apiClient: ApiClient, seedData: SeedData) {
+  const bravo = await startPresentationThread(apiClient, seedData, "Bravo");
+  const charlie = await startPresentationThread(apiClient, seedData, "Charlie");
+  await seedThreadPresentation(apiClient, { layout: "columns", maxChats: 2 });
+  const gateway = watchWs(page);
+  await Promise.all([gateway.waitForResponse("user.subscribe"), page.goto("/threads")]);
+  const board = page.getByTestId("threads-board");
+  const column = (id: string) => board.getByTestId(`thread-column-${id}`);
+  const expectOrder = async (first: string, second: string) => {
+    await expect
+      .poll(async () => (await threadBoxes(board)).map((tile) => tile.id))
+      .toEqual([first, second]);
+  };
+  await expectOrder(bravo.id, charlie.id);
+  await expect(column(bravo.id).getByTestId("session-chat")).toBeVisible();
+  async function createThread(title: string) {
+    const [event, task] = await Promise.all([
+      gateway.waitForEvent("task.created", { where: (payload) => payload.title === title }),
+      startPresentationThread(apiClient, seedData, title),
+    ]);
+    expect(event.payload.task_id).toBe(task.id);
+    return task.id;
+  }
+  return { board, column, bravoId: bravo.id, expectOrder, createThread };
 }
 
 export async function threadBoxes(board: Locator) {

@@ -40,6 +40,7 @@ export type WorkloadRunObservation = {
   run_id?: string;
   kind: WorkloadKind;
   title: string;
+  command?: string;
   state: RunState;
   parent_work_id?: string;
   origin_turn_id?: string;
@@ -53,6 +54,7 @@ export type WorkloadRunObservation = {
   started_at?: string | null;
   finished_at?: string | null;
   revision: number;
+  replaced_work_ids?: string[];
 };
 
 export type BackgroundWorkSnapshot = {
@@ -63,16 +65,17 @@ export type BackgroundWorkSnapshot = {
 export type BackgroundWorkActionRequest = {
   work_id: string;
   run_id?: string;
-  action: WorkloadActionKind;
+  action: WorkloadActionKind | "wakeups";
   data?: string;
   operation_id?: string;
 };
 
 export type BackgroundWorkActionResponse = {
+  wakeups?: "none" | "available" | "paused";
   success: boolean;
   work_id: string;
   run_id?: string;
-  action: WorkloadActionKind;
+  action: WorkloadActionKind | "wakeups";
   error?: string;
   uncertain?: boolean;
 };

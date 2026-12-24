@@ -375,7 +375,7 @@ function FileBrowserTreeContent({
   multiSelect,
   dnd,
   activeFilePath,
-  workspaceBlocked,
+  workspaceReadOnly,
   onDeleteFile,
   onRenameFile,
   onDownloadFile,
@@ -389,11 +389,18 @@ function FileBrowserTreeContent({
   handlers: ReturnType<typeof useFileBrowserHandlers>;
   multiSelect: ReturnType<typeof useSelectionInteractions>["multiSelect"];
   dnd: ReturnType<typeof useSelectionInteractions>["dnd"];
-  workspaceBlocked: boolean;
+  workspaceReadOnly: boolean;
   showTouchActions: boolean;
 }) {
-  const { search, isSessionFailed, sessionError, treeState, fileStatuses, workspaceRestoration } =
-    data;
+  const {
+    search,
+    isSessionFailed,
+    sharedAgentctlReady,
+    sessionError,
+    treeState,
+    fileStatuses,
+    workspaceRestoration,
+  } = data;
   const scrollViewportRef = useRef<HTMLDivElement>(null);
   return (
     <ScrollArea
@@ -413,6 +420,7 @@ function FileBrowserTreeContent({
         searchResults={search.searchResults}
         repositoryDisplayLabels={data.repositoryDisplayLabels}
         isSessionFailed={isSessionFailed}
+        sharedAgentctlReady={sharedAgentctlReady}
         sessionError={sessionError}
         loadState={treeState.loadState}
         isLoadingTree={treeState.isLoadingTree}
@@ -427,10 +435,10 @@ function FileBrowserTreeContent({
         visibleLoadingPaths={treeState.visibleLoadingPaths}
         onOpenFile={handlers.openFileByPath}
         onToggleExpand={handlers.toggleExpand}
-        onDeleteFile={workspaceBlocked ? undefined : onDeleteFile}
-        onRenameFile={workspaceBlocked ? undefined : onRenameFile}
+        onDeleteFile={workspaceReadOnly ? undefined : onDeleteFile}
+        onRenameFile={workspaceReadOnly ? undefined : onRenameFile}
         onDownloadFile={onDownloadFile}
-        onUploadFilesHere={workspaceBlocked ? undefined : onUploadFilesHere}
+        onUploadFilesHere={workspaceReadOnly ? undefined : onUploadFilesHere}
         onAddToChatContext={(node) => {
           const labeledPath = labelFileBrowserPath(node.path, data.repositoryDisplayLabels);
           handlers.handleAddToChatContext(
@@ -439,7 +447,7 @@ function FileBrowserTreeContent({
           );
         }}
         showTouchActions={showTouchActions}
-        onCreateFileSubmit={workspaceBlocked ? () => undefined : handlers.handleCreateFileSubmit}
+        onCreateFileSubmit={workspaceReadOnly ? () => undefined : handlers.handleCreateFileSubmit}
         onCancelCreate={handlers.handleCancelCreate}
         onRetry={() => void treeState.loadTree({ resetRetry: true })}
         workspaceRestoration={workspaceRestoration.attempt}
@@ -450,11 +458,11 @@ function FileBrowserTreeContent({
         onSelect={multiSelect.handleClick}
         isDragging={dnd.isDragging}
         dragOverPath={dnd.dragOverPath}
-        onDragStart={workspaceBlocked ? undefined : dnd.handleDragStart}
-        onDragEnd={workspaceBlocked ? undefined : dnd.handleDragEnd}
-        onDragOver={workspaceBlocked ? undefined : dnd.handleDragOver}
-        onDragLeave={workspaceBlocked ? undefined : dnd.handleDragLeave}
-        onDrop={workspaceBlocked ? undefined : dnd.handleDrop}
+        onDragStart={workspaceReadOnly ? undefined : dnd.handleDragStart}
+        onDragEnd={workspaceReadOnly ? undefined : dnd.handleDragEnd}
+        onDragOver={workspaceReadOnly ? undefined : dnd.handleDragOver}
+        onDragLeave={workspaceReadOnly ? undefined : dnd.handleDragLeave}
+        onDrop={workspaceReadOnly ? undefined : dnd.handleDrop}
         selectedCount={multiSelect.selectedPaths.size}
         selectedPaths={multiSelect.selectedPaths}
         rootsByPath={repositoryRoots.byPath}
@@ -464,10 +472,10 @@ function FileBrowserTreeContent({
 }
 
 function canShowCreateMenu(
-  workspaceBlocked: boolean,
+  workspaceReadOnly: boolean,
   { onCreateFile, onAddSources }: Pick<FileBrowserProps, "onCreateFile" | "onAddSources">,
 ) {
-  return !workspaceBlocked && Boolean(onCreateFile || onAddSources);
+  return !workspaceReadOnly && Boolean(onCreateFile || onAddSources);
 }
 
 function isWorkspaceBlocked(status: string | null): boolean {
@@ -504,7 +512,8 @@ export function FileBrowser({
     });
   const { folderAction, copied, copyPath, search, treeState, fullPath, displayPath } = data;
   const workspaceBlocked = isWorkspaceBlocked(data.workspaceRestoration.status);
-  const canUseTree = !workspaceBlocked && !data.isSessionFailed;
+  const readOnly = workspaceBlocked || data.isSessionFailed;
+  const canUseTree = !workspaceBlocked && (!data.isSessionFailed || Boolean(treeState.tree));
   const { openPicker, uploads, elements } = useFileUploadEntryPoints(sessionId);
   const handleToolbarUpload = useCallback(
     (mode: "files" | "folder") => openPicker(mode, handlers.activeFolderPath ?? ""),
@@ -528,14 +537,14 @@ export function FileBrowser({
           copied={copied}
           expandedPathsSize={treeState.expandedPaths.size}
           onCopyPath={copyPath}
-          onStartCreate={!workspaceBlocked && onCreateFile ? handlers.handleStartCreate : undefined}
+          onStartCreate={!readOnly && onCreateFile ? handlers.handleStartCreate : undefined}
           onOpenFolder={folderAction.open}
           isOpeningFolder={folderAction.isLoading}
           isFolderDisabled={folderAction.disabled}
           onCollapseAll={treeState.collapseAll}
-          showCreateButton={canShowCreateMenu(workspaceBlocked, { onCreateFile, onAddSources })}
-          onUploadFiles={!workspaceBlocked && sessionId ? handleToolbarUpload : undefined}
-          onAddSources={workspaceBlocked ? undefined : onAddSources}
+          showCreateButton={canShowCreateMenu(readOnly, { onCreateFile, onAddSources })}
+          onUploadFiles={!readOnly && sessionId ? handleToolbarUpload : undefined}
+          onAddSources={readOnly ? undefined : onAddSources}
           addSourcesButtonRef={addSourcesButtonRef}
           addSourcesDisabledReason={addSourcesDisabledReason}
         />
@@ -547,7 +556,7 @@ export function FileBrowser({
           multiSelect={multiSelect}
           dnd={dnd}
           activeFilePath={activeFilePath}
-          workspaceBlocked={workspaceBlocked}
+          workspaceReadOnly={readOnly}
           onDeleteFile={onDeleteFile}
           onRenameFile={onRenameFile}
           onDownloadFile={onDownloadFile}

@@ -8,6 +8,16 @@ not add browser APIs or grants. See the
 [remote executor provider contract](GRPC-CONTRACT.md#remote-executor-providers)
 and [manifest declarations](../../public/plugins-manifest.md#remote-executor-providers).
 
+The optional additive `ExecutorJournalStorage` capability on
+`ExecutorResourceDescriptor` declares retained journal support. Version 1
+requires a private clean absolute `root` outside `/workspace`, a
+`resource_identity` equal to the retained `resource_handle`, and
+`lifetime: "resource"`. Omitted or unrecognized support leaves limited recovery
+without failing the launch. Unsafe roots and foreign identities reject the
+launch. Recovery requiring the recorded journal rejects a missing capability or
+changed binding. The host derives and records the owner-scoped journal path;
+providers must not expose the root or journal contents to browser surfaces.
+
 ## Loading model
 
 1. Backend boot payload gains `plugins: ActivePlugin[]` where
@@ -93,6 +103,9 @@ interface PluginHostApi {
     subscribeActiveWorkspace(listener): () => void;
     getWorkspaceIds(): readonly string[];
     subscribeWorkspaces(listener): () => void;
+    // Optional on older Hosts; labels are limited to available workspaces.
+    getWorkspaceLabels?(): readonly { id: string; label: string }[];
+    subscribeWorkspaceLabels?(listener): () => void;
     getTaskCreationContext(workspaceId: string): TaskCreationContext | null;
     subscribeTaskCreationContext(workspaceId: string, listener): () => void;
     resolveRepositoryId(identity: RepositoryIdentityInput): string | undefined;
@@ -576,6 +589,19 @@ Radix/portal/context-based would split React context across instances and
 break refs/`asChild`. Pure-React libs (e.g. `@tabler/icons-react`) bundle
 fine.
 
+### Repository provider readiness
+
+The native repository picker calls `getAvailability` before it calls
+`listRepositories`. The callback is scoped to one workspace and must not
+return credentials. Set `configured: true` only when the workspace has the
+provider settings it needs, `enabled: true` only when the workspace toggle
+permits browsing, and `tested: true` only after a current provider-side
+connection check succeeds. The host evaluates readiness separately for each
+workspace and refresh. It does not infer readiness from registration,
+declared action keys, or a successful or empty repository list. A registration
+without this callback remains valid for existing URL and task consumers but
+has no native browse tab.
+
 ### First-use repository inspection action
 
 A manifest-owned repository provider that supports native task creation from a
@@ -762,6 +788,12 @@ const unsubscribe = host.context.subscribeWorkspaces((workspaceIds) => {
   // Load or refresh the durable value for the changed workspace ids.
 });
 ```
+
+Plugins may use `getWorkspaceLabels()` and `subscribeWorkspaceLabels()` to show
+workspace names alongside stable workspace ids. These optional methods return
+labels only for workspaces currently available to the user and emit changes for
+renames and removals. Older Hosts may omit them; plugins should fall back to a
+localized current-workspace label and a shortened id.
 
 To make that publication control a navigation link, pass the same id as
 `integrationId` on `registerNavItem`. The link applies only to an item in the
@@ -1443,9 +1475,10 @@ interface PluginRegistry {
   // function scoped to the bindings declared in `ui.keybindings`. It returns
   // the href plus a reveal handler, or null for an undeclared id.
   //
-  // "plugin-settings" renders the legacy administrator-only contribution above
-  // the schema-driven settings form and forwards `{ pluginId: string, status:
-  // PluginStatus }` as `slotProps`.
+  // "plugin-settings" renders the administrator-only contribution alongside
+  // the schema-driven form and forwards `{ pluginId, status, savedRevision }`.
+  // savedRevision advances after successful saves for the mounted installation.
+  // Set x-kandev-settings.form_first to true to render the form first.
   //
   // Both slots are owner-scoped: the host renders only the component
   // registered by the plugin currently being viewed, so your card appears on
@@ -1544,10 +1577,22 @@ interface IntegrationSettingsActionProps {
 // /settings/workspaces/{workspaceId}/integrations/{id}. IDs are URL-safe, cannot
 // shadow first-party integrations, and have one active owner; unload revokes them.
 
+interface RepositoryProviderAvailability {
+  configured: boolean;
+  enabled: boolean;
+  tested: boolean;
+}
+
 interface RepositoryProviderRegistration {
   id: string;
   label: string;
   icon?: PluginIcon;
+  // Optional credential-free, workspace-scoped readiness check. All three
+  // values must be true before the host displays this provider for browsing.
+  getAvailability?(context: {
+    workspaceId: string;
+    signal: AbortSignal;
+  }): Promise<RepositoryProviderAvailability>;
   listRepositories(context: {
     workspaceId: string;
     /** Optional server-side search text. */
@@ -2244,6 +2289,13 @@ counter in its page via the plugin's own module state. No bundled React.
 
 `registry.registerFileViewer({ id, Component })` registers a native component
 against `ui.file_viewers[].id`. The manifest owns `title` and `extensions`.
+For `read_mode: range`, register with `readMode: "range"`. The component gets
+`RangeFileViewerProps` with the same metadata and only
+`readRange(offset: number, length: number, signal: AbortSignal): Promise<ArrayBuffer>`.
+Read one section at a time, up to 256 KiB within a 1 GiB source. Admission
+requires a compatible executor. Failure ends that generation. Omit both
+mode fields for the 64 MiB whole-file API.
+
 Undeclared or duplicate runtime registrations fail. Only ready generations can
 be selected. Unload revokes registrations and aborts mounted preview work.
 

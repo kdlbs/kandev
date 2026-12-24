@@ -129,6 +129,10 @@ func copySet(src Set) Set {
 	return out
 }
 
+// WorkspaceRoleRank exposes the canonical workspace-role ordering for
+// projections outside this package that must combine sources before collapsing.
+func WorkspaceRoleRank(role WorkspaceRole) int { return workspaceRoleRank(role) }
+
 // workspaceRoleRank orders the workspace roles so they can be combined by
 // maximum. The zero value is the weakest, so an unknown role never outranks a
 // real one.

@@ -62,6 +62,9 @@ type Profile struct {
 	HistoryProfileID string
 	Version          int64
 	Candidates       []Candidate
+	// LegacyFlat keeps the pre-tier traversal for profiles without active tier
+	// metadata. Ordered tiers are the default once dynamic routing is on.
+	LegacyFlat bool
 }
 
 func (p Profile) historyProfileID() string {
@@ -98,6 +101,9 @@ type PolicyState struct {
 	PendingOutcome   routingpolicy.Outcome     `json:"pending_outcome"`
 	Unclassified     *UnclassifiedStreak       `json:"unclassified_streak,omitempty"`
 	SelectionChain   *SelectionChain           `json:"selection_chain,omitempty"`
+	// FailedRouteRetry is the opt-in automatic retry chain; see
+	// failed_route_retry.go. It is carried to every new route generation.
+	FailedRouteRetry *FailedRouteRetryChain `json:"failed_route_retry,omitempty"`
 }
 
 // UnclassifiedStreak is the bounded durable identity for one sequence of

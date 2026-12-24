@@ -1,6 +1,6 @@
 ---
 name: verify
-description: Run a broad local verification audit only when the user explicitly requests it or PR/CI remediation requires it.
+description: Run broad local verification only on explicit request or when a PR/CI finding requires the broad audit.
 ---
 
 # Verify
@@ -13,7 +13,25 @@ last successfully verified SHA when available.
 
 ## What to do
 
-Run the selected commands once in the primary session. Avoid overlapping full
+[Independent feature review](../feature-workflow/references/review.md)
+uses targeted QA. An instruction to verify a scenario authorizes its
+focused checks. Apply the broad audit only under the entry rules above.
+
+**Read-only review overrides all remediation instructions below.** Run the
+audit, including `make fmt`, only in a disposable checkout matching all
+reviewed inputs. If that is impossible, report the audit blocked. Stop on
+failure or a formatter diff, preserve evidence and return it to the
+implementer. Never repair, stage, commit or push as the reviewer.
+
+Use [selection and rechecks](../qa/references/ui-review.md#select-and-recheck) to explain coverage, investigate failures and preserve the original evidence.
+Include the [rendered UI review](../qa/references/ui-review.md) in the audit.
+Report simplicity and visual quality separately alongside technical results.
+Carry any failed or blocked judgment into the overall verdict.
+Use [control-kandev](../control-kandev/SKILL.md) for missing runtime
+evidence. Reuse relevant current results. Preserve every failed attempt
+and report unexplained intermittent failures even after a passing rerun.
+
+Run the selected commands once in the assigned session. Avoid overlapping full
 suites in the same checkout; wait for a running command to finish before
 starting another. Capture targeted failure evidence instead of repeatedly
 rerunning a broad suite.

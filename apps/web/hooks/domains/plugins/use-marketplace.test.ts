@@ -68,3 +68,19 @@ describe("useMarketplace", () => {
     await waitFor(() => expect(result.current.error).toBe("boom"));
   });
 });
+
+it("keeps a catalog read pending until the post-action revision settles", async () => {
+  const after = Promise.withResolvers<typeof CATALOG & { themes: never[] }>();
+  getMarketplaceCatalog.mockResolvedValueOnce(CATALOG).mockReturnValueOnce(after.promise);
+  const { result, rerender } = renderHook(
+    (revision: number) => useMarketplace({ kind: "theme" }, revision),
+    { initialProps: 0 },
+  );
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  rerender(1);
+  expect(result.current.loading).toBe(true);
+  expect(getMarketplaceCatalog).toHaveBeenCalledTimes(2);
+  after.resolve({ ...CATALOG, themes: [] });
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(result.current.catalog.themes).toEqual([]);
+});

@@ -2,11 +2,13 @@ import { type Locator, type Page } from "@playwright/test";
 import { expect, test } from "../../fixtures/test-base";
 import { waitForFiniteAnimations } from "../../helpers/animations";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
+import { watchWs } from "../../helpers/causal-waits";
 import { routeSessionEntryRecovery } from "../../helpers/session-entry-recovery";
 import {
   startQuickChatFromSetup,
   sendQuickChatMessage,
   waitForQuickChatDirectInput,
+  waitForSessionSettled,
   waitForSessionSettledBaseline,
 } from "./quick-chat-helpers";
 
@@ -68,10 +70,17 @@ test.describe("mobile agent goal visibility", () => {
     await expect(dialog.getByTestId("agent-goal-chip")).toBeVisible();
   });
 
-  test("opens the active goal in a touch drawer and clears it", async ({ testPage, prCapture }) => {
+  test("opens the active goal in a touch drawer and clears it", async ({
+    testPage,
+    apiClient,
+    prCapture,
+  }) => {
+    const ws = watchWs(testPage);
     const dialog = await openMobileQuickChat(testPage);
-    await startQuickChatFromSetup(dialog, testPage);
-    await sendQuickChatMessage(dialog, testPage, "/e2e:goal-active");
+    const started = await startQuickChatFromSetup(dialog, testPage);
+    await waitForSessionSettledBaseline(apiClient, started.task_id, started.session_id);
+    const firstGoalSettled = waitForSessionSettled(ws, started.session_id);
+    await sendQuickChatMessage(dialog, testPage, "/e2e:goal-claude");
 
     const chip = dialog.getByTestId("agent-goal-chip");
     await expect(chip).toBeVisible({ timeout: 30_000 });
@@ -88,6 +97,7 @@ test.describe("mobile agent goal visibility", () => {
     expect(bounds.width).toBeGreaterThanOrEqual(44);
     expect(bounds.height).toBeGreaterThanOrEqual(44);
 
+    await prCapture.screenshot("phone-goal-active");
     await chip.tap();
     const drawer = testPage.getByTestId("agent-goal-drawer-content");
     await expect(drawer).toBeVisible();
@@ -106,6 +116,7 @@ test.describe("mobile agent goal visibility", () => {
     await close.tap();
     await expect(drawer).toBeHidden();
 
+    await firstGoalSettled;
     await waitForQuickChatDirectInput(dialog);
     await sendQuickChatMessage(dialog, testPage, "/e2e:goal-complete");
     await expect(dialog.getByText("The provider goal is complete.", { exact: false })).toBeVisible({
@@ -114,7 +125,7 @@ test.describe("mobile agent goal visibility", () => {
     await expect(dialog.getByTestId("agent-goal-chip")).toBeHidden({ timeout: 15_000 });
 
     await waitForQuickChatDirectInput(dialog);
-    await sendQuickChatMessage(dialog, testPage, "/e2e:goal-active");
+    await sendQuickChatMessage(dialog, testPage, "/e2e:goal-claude");
     const activeGoalChip = dialog.getByTestId("agent-goal-chip");
     await expect(activeGoalChip).toBeVisible({ timeout: 30_000 });
     await activeGoalChip.tap();
@@ -137,5 +148,6 @@ test.describe("mobile agent goal visibility", () => {
     });
     await waitForQuickChatDirectInput(dialog);
     await expect(dialog.getByTestId("agent-goal-chip")).toBeHidden({ timeout: 15_000 });
+    await prCapture.screenshot("phone-goal-cleared");
   });
 });

@@ -14,6 +14,7 @@ vi.mock("@/lib/ws/workspace-files", () => ({
 }));
 vi.mock("@/hooks/domains/session/use-session-agentctl", () => ({
   useSessionAgentctl: () => ({ isReady: true }),
+  useEnvironmentAgentctlReady: () => true,
 }));
 
 import { loadNodeChildren, useFileBrowserTree } from "./file-browser-hooks";

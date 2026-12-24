@@ -9,6 +9,7 @@ import {
 import { resolveAgentModelConfig } from "@/lib/api/domains/settings-api";
 import { t } from "@/lib/i18n";
 import { reconcileConfigOptionValues } from "@/components/settings/profile-model-config";
+import { fusionTier } from "@/components/settings/cli-flags-field-model";
 import type {
   AgentModelConfigResponse,
   CapabilityStatus,
@@ -80,7 +81,7 @@ export function useProfileModelOptions({
     resolution.matchingOptionState,
   );
   const needsReconciliation = shouldReconcileOptions(
-    profileReconciliationHandler(agentName, onChange),
+    profileReconciliationHandler(agentName, profile, onChange),
     hasUserSelectedModel,
     resolution.matchingOptionState,
     profile,
@@ -468,6 +469,15 @@ function shouldReconcileOptions(
   return JSON.stringify(nextValues) !== JSON.stringify(profile.config_options ?? {});
 }
 
-function profileReconciliationHandler(agentName: string, onChange: ModelOptionsInput["onChange"]) {
-  return agentName === "pi-acp" ? undefined : onChange;
+function profileReconciliationHandler(
+  agentName: string,
+  profile: ProfileModelSelection,
+  onChange: ModelOptionsInput["onChange"],
+) {
+  if (
+    agentName === "pi-acp" ||
+    (agentName === "copilot-acp" && profile.cli_flags?.some(fusionTier))
+  )
+    return undefined;
+  return onChange;
 }

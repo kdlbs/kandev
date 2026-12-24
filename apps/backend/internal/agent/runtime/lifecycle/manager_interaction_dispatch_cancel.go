@@ -9,6 +9,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/events"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -28,6 +29,9 @@ type cancelPromptSnapshot struct {
 	prompt            promptLifecycleSnapshot
 	dispatchOnly      bool
 	ownershipConflict bool
+	agentStarted      bool
+	startupGeneration uint64
+	startupAttemptID  string
 }
 
 func (m *Manager) captureCancelPromptSnapshot(execution *AgentExecution) cancelPromptSnapshot {
@@ -35,25 +39,40 @@ func (m *Manager) captureCancelPromptSnapshot(execution *AgentExecution) cancelP
 	finished := execution.promptFinished
 	prompt, exists := m.executionStore.promptLifecycleSnapshot(execution.ID)
 	execution.promptFinishedMu.Unlock()
-
+	startupGeneration := execution.startupAttemptSnapshot()
+	startupAttemptID := execution.currentStartupAttemptID()
 	if !exists {
 		return cancelPromptSnapshot{
 			finished:          finished,
-			ownershipConflict: execution.dispatchedPromptPending.Load(),
+			ownershipConflict: execution.AgentID == agents.CopilotACPAgentID || execution.dispatchedPromptPending.Load(),
 		}
 	}
 	if prompt.execution != execution {
-		return cancelPromptSnapshot{finished: finished, ownershipConflict: true}
+		return cancelPromptSnapshot{
+			finished:          finished,
+			ownershipConflict: true,
+			startupGeneration: startupGeneration,
+			startupAttemptID:  startupAttemptID,
+		}
 	}
 	pending := execution.dispatchedPromptPending.Load()
 	activePrompt := prompt.generation != 0
 	dispatchOnly := activePrompt &&
 		(pending || (!promptBarrierOpen(finished) && prompt.completedGeneration != prompt.generation))
+	completedAsyncPrompt := activePrompt &&
+		prompt.completedGeneration == prompt.generation &&
+		!pending &&
+		!dispatchOnly
 	return cancelPromptSnapshot{
 		finished:          finished,
 		prompt:            prompt,
 		dispatchOnly:      dispatchOnly,
 		ownershipConflict: pending && !activePrompt,
+		agentStarted: execution.AgentID == agents.CopilotACPAgentID &&
+			prompt.status == v1.AgentStatusRunning && !pending && !promptBarrierOpen(finished) &&
+			((prompt.generation == 0) || completedAsyncPrompt),
+		startupGeneration: startupGeneration,
+		startupAttemptID:  startupAttemptID,
 	}
 }
 

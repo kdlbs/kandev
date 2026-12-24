@@ -30,6 +30,7 @@ vi.mock("./file-context-menu", () => ({
 
 vi.mock("@/hooks/domains/session/use-session-agentctl", () => ({
   useSessionAgentctl: () => ({ isReady: false }),
+  useEnvironmentAgentctlReady: () => false,
 }));
 
 vi.mock("@/lib/ws/connection", () => ({

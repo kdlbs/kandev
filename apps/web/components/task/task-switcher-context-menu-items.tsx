@@ -25,6 +25,7 @@ import {
   TaskCreateSubtaskItem,
   TaskDeleteItem,
   TaskDetachItem,
+  TaskInterruptionDismissItem,
   TaskRenameItem,
   TaskShowInGraphItem,
   TaskTurnErrorDismissItem,
@@ -77,6 +78,7 @@ type SingleGroupProps = Pick<
   | "isMixedWorkflowSelection"
   | "moveTasks"
   | "nativeUnlinkEntries"
+  | "openedInterruptionStamp"
 > & {
   linkActions?: LinkActions;
   pluginLinkActions?: PluginLinkMenuAction[];
@@ -243,9 +245,16 @@ function SingleMarkGroup({
   actingOnSelection,
   onClearSelection,
   onTogglePin,
+  openedInterruptionStamp,
 }: Pick<
   SingleGroupProps,
-  "task" | "isPinned" | "isDeleting" | "actingOnSelection" | "onClearSelection" | "onTogglePin"
+  | "task"
+  | "isPinned"
+  | "isDeleting"
+  | "actingOnSelection"
+  | "onClearSelection"
+  | "onTogglePin"
+  | "openedInterruptionStamp"
 >) {
   const updateTaskPriority = useUpdateTaskPriority();
   return (
@@ -270,6 +279,11 @@ function SingleMarkGroup({
           onSelect={(priority) => void updateTaskPriority(task.id, priority)}
         />
       )}
+      <TaskInterruptionDismissItem
+        task={task}
+        stamp={openedInterruptionStamp}
+        disabled={isDeleting}
+      />
       <TaskTurnErrorDismissItem task={task} disabled={isDeleting} />
     </>
   );

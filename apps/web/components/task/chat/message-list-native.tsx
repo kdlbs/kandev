@@ -3,6 +3,7 @@
 /* eslint-disable max-lines -- native transcript composition owns scrolling. */
 
 import {
+  Component,
   useCallback,
   useEffect,
   useMemo,
@@ -10,9 +11,15 @@ import {
   memo,
   forwardRef,
   useImperativeHandle,
+  useState,
+  cloneElement,
 } from "react";
 import { cancelChatScrollMotion, listenForScrollIntent } from "./chat-scroll-motion";
 import { useChatMotion } from "@/hooks/use-chat-motion";
+import { separateActivityPermissions } from "./messages/activity-permissions";
+import { completedTurns, type CompletedSpan } from "./completed-turns";
+import { CompletedTurnDetails } from "./completed-turn-details";
+import { ActivityDisclosures, useInspectedActivity } from "./messages/activity-disclosure";
 import { ChatMotionProvider } from "./chat-motion";
 import { SessionPanelContent } from "@kandev/ui/pannel-session";
 import { CachedHistoryFeedback } from "./session-entry-feedback";
@@ -22,12 +29,23 @@ import { useAppStore } from "@/components/state-provider";
 import { useSessionTurnChanges } from "@/hooks/domains/session/use-turn-changes";
 import { TurnChangedFilesCard } from "./turn-changed-files-card";
 import { isTurnChangeCardVisible } from "@/lib/turn-changes/projection";
-import type { RenderItem } from "@/hooks/use-processed-messages";
+import { hasPrepareProgressItem, type RenderItem } from "@/hooks/use-processed-messages";
 import { OLDER_PAGE_LIMIT, useLazyLoadMessages } from "@/hooks/use-lazy-load-messages";
 import { useSessionTurn } from "@/hooks/domains/session/use-session-turn";
 import { MessageListFooter } from "./message-list-footer";
-import { findMessageRow, useNativeScrollManagement } from "./message-list-native-scroll";
-import { scheduleAfterPanelRestore, useActivationPending } from "./transcript-auto-scroll";
+import { ActivityDisplayContext } from "./messages/agent-status-mode";
+import {
+  captureVisibleReadingAnchor,
+  findMessageRow,
+  measureReadingAnchorCorrection,
+  useNativeScrollManagement,
+  type ReadingAnchorSnapshot,
+} from "./message-list-native-scroll";
+import {
+  isPrependUpdate,
+  scheduleAfterPanelRestore,
+  useActivationPending,
+} from "./transcript-auto-scroll";
 import { useTranscriptAutoScrollEnabled } from "./use-transcript-auto-scroll-enabled";
 import { useDockviewStore } from "@/lib/state/dockview-store";
 import {
@@ -35,6 +53,7 @@ import {
   type MessageListHandle,
   type LastPromptEdge,
   type PromptNeighbors,
+  type TranscriptVisibilityUpdateSource,
   MessageListStatus,
   getConversationLoadingState,
   MessageItem,
@@ -62,7 +81,9 @@ type PromptEdgeTrackingOptions = {
   firstMessageId: string | null | undefined;
   onFirstMessageHiddenChange: ((isHidden: boolean) => void) | undefined;
   hasContent: boolean;
-  onLatestVisibilityChange: ((isVisible: boolean) => void) | undefined;
+  onLatestVisibilityChange:
+    | ((isVisible: boolean, source: TranscriptVisibilityUpdateSource) => void)
+    | undefined;
   prompt?: Message | null;
   unloaded?: boolean;
   items: RenderItem[];
@@ -115,7 +136,7 @@ export function useTranscriptEdgeTracking(
     if (!container) {
       onLastPromptEdgeChange?.("visible");
       onFirstMessageHiddenChange?.(false);
-      onLatestVisibilityChange?.(false);
+      onLatestVisibilityChange?.(false, "initial");
       return;
     }
     const lastTarget = findMessageRow(container, lastPromptMessageId ?? null);
@@ -123,7 +144,7 @@ export function useTranscriptEdgeTracking(
     const neighbors = unloaded && prompt && !lastTarget ? findPromptNeighbors(items, prompt) : null;
     const olderRow = findMessageRow(container, neighbors?.olderKey ?? null);
     const newerRow = findMessageRow(container, neighbors?.newerKey ?? null);
-    const update = () => {
+    const update = (source: TranscriptVisibilityUpdateSource) => {
       onLastPromptEdgeChange?.(
         resolveTrackedPromptEdge(container, lastPromptMessageId, neighbors, olderRow, newerRow),
       );
@@ -137,17 +158,20 @@ export function useTranscriptEdgeTracking(
           scrollHeight: container.scrollHeight,
           clientHeight: container.clientHeight,
         }),
+        source,
       );
     };
-    update();
-    container.addEventListener("scroll", update, { passive: true });
-    const resizeObserver = new ResizeObserver(update);
+    const onScroll = () => update("scroll");
+    const onResize = () => update("resize");
+    update("initial");
+    container.addEventListener("scroll", onScroll, { passive: true });
+    const resizeObserver = new ResizeObserver(onResize);
     resizeObserver.observe(container);
     const content = container.querySelector<HTMLElement>("[data-chat-content]");
     if (content) resizeObserver.observe(content);
     observeTrackedRows(resizeObserver, lastTarget, olderRow, newerRow, firstTarget);
     return () => {
-      container.removeEventListener("scroll", update);
+      container.removeEventListener("scroll", onScroll);
       resizeObserver.disconnect();
     };
   }, [
@@ -169,6 +193,7 @@ type NativeMessageListScrollParams = {
   ref: React.ForwardedRef<MessageListHandle>;
   items: RenderItem[];
   messages: Message[];
+  pendingOpeningMessage?: MessageListProps["pendingOpeningMessage"];
   isWorking: boolean;
   sessionId: string | null;
   enabled: boolean;
@@ -187,7 +212,10 @@ type NativeMessageListScrollParams = {
   onLastPromptEdgeChange: ((edge: LastPromptEdge) => void) | undefined;
   firstMessageId: string | null | undefined;
   onFirstMessageHiddenChange: ((isHidden: boolean) => void) | undefined;
-  onLatestVisibilityChange: ((isVisible: boolean) => void) | undefined;
+  onLatestVisibilityChange:
+    | ((isVisible: boolean, source: TranscriptVisibilityUpdateSource) => void)
+    | undefined;
+  preserveLatestResponseOnResize: boolean;
   /** Changes when transcript status rows can add/remove space above messages. */
   scrollLayoutKey: string;
   isVisible: boolean;
@@ -304,6 +332,107 @@ function applyInitialDividerPosition(params: {
   activationPendingRef.current = false;
 }
 
+function useCanHoldReadingPosition(params: {
+  enabled: boolean;
+  isVisible: boolean;
+  initialPlacementPending: boolean;
+  sessionId: string | null;
+  isProgrammaticScrollLocked: () => boolean;
+  isReadingPaused: () => boolean;
+}) {
+  const {
+    enabled,
+    isVisible,
+    initialPlacementPending,
+    sessionId,
+    isProgrammaticScrollLocked,
+    isReadingPaused,
+  } = params;
+  return useCallback(() => {
+    if (!enabled || !isVisible || initialPlacementPending) return false;
+    if (isProgrammaticScrollLocked()) return false;
+    const dockviewState = useDockviewStore.getState();
+    if (
+      dockviewState.pendingChatScrollTop !== null ||
+      (sessionId !== null && dockviewState.scrollTarget?.sessionId === sessionId)
+    ) {
+      return false;
+    }
+    return isReadingPaused();
+  }, [
+    enabled,
+    initialPlacementPending,
+    isProgrammaticScrollLocked,
+    isReadingPaused,
+    isVisible,
+    sessionId,
+  ]);
+}
+
+function useAnchoredBarOffset(
+  scrollRef: React.RefObject<HTMLDivElement | null>,
+  anchoredBarHeight: number | undefined,
+): number {
+  const anchoredBarOffsetPx = anchoredBarScrollOffsetPx(anchoredBarHeight);
+  useEffect(() => {
+    scrollRef.current?.style.setProperty("--anchored-bar-h", `${anchoredBarOffsetPx}px`);
+  }, [anchoredBarOffsetPx, scrollRef]);
+  return anchoredBarOffsetPx;
+}
+
+function useTranscriptHandle(
+  ref: React.ForwardedRef<MessageListHandle>,
+  scrollToMessage: MessageListHandle["scrollToMessage"],
+  scrollToLatest: MessageListHandle["scrollToLatest"],
+  claimReaderPosition: () => void,
+) {
+  useImperativeHandle(ref, () => ({ scrollToMessage, scrollToLatest, claimReaderPosition }), [
+    claimReaderPosition,
+    scrollToMessage,
+    scrollToLatest,
+  ]);
+}
+
+function useNativeScrollTracking(
+  params: NativeMessageListScrollParams & {
+    markNotNearBottom: () => void;
+    claimReaderPosition: () => void;
+    isReaderPositionClaimed: () => boolean;
+    isProgrammaticScrollLocked: () => boolean;
+  },
+) {
+  const { scrollRef, items, pendingOpeningMessage, dividerBeforeItemKey } = params;
+  const anchoredBarOffsetPx = useAnchoredBarOffset(scrollRef, params.anchoredBarHeight);
+  useScrollToDividerOrBottom(
+    scrollRef,
+    items.length + (pendingOpeningMessage ? 1 : 0),
+    dividerBeforeItemKey,
+    anchoredBarOffsetPx,
+    {
+      onDividerScroll: params.markNotNearBottom,
+      onUserScrollIntent: params.claimReaderPosition,
+      isReaderPositionClaimed: params.isReaderPositionClaimed,
+      scrollLayoutKey: params.scrollLayoutKey,
+      enabled: params.enabled,
+      sessionId: params.sessionId,
+      isProgrammaticScrollLocked: params.isProgrammaticScrollLocked,
+      isVisible: params.isVisible,
+      historyRefreshPending: params.historyRefreshPending,
+    },
+  );
+  useTranscriptEdgeTracking(scrollRef, {
+    lastPromptMessageId: params.lastPromptMessageId,
+    onLastPromptEdgeChange: params.onLastPromptEdgeChange,
+    firstMessageId: params.firstMessageId,
+    onFirstMessageHiddenChange: params.onFirstMessageHiddenChange,
+    prompt: params.lastPromptMessage,
+    unloaded: params.lastPromptUnloaded,
+    items,
+    hasContent: items.length > 0,
+    onLatestVisibilityChange: params.onLatestVisibilityChange,
+  });
+}
+
 function useNativeMessageListScroll(params: NativeMessageListScrollParams) {
   const {
     scrollRef,
@@ -314,21 +443,12 @@ function useNativeMessageListScroll(params: NativeMessageListScrollParams) {
     sessionId,
     enabled,
     motionEnabled,
-    dividerBeforeItemKey,
-    anchoredBarHeight,
     messagesLoading,
+    dividerBeforeItemKey,
     historyRefreshPending,
     hasMore,
     isLoadingMore,
     loadMore,
-    lastPromptMessageId,
-    lastPromptMessage,
-    lastPromptUnloaded,
-    onLastPromptEdgeChange,
-    firstMessageId,
-    onFirstMessageHiddenChange,
-    onLatestVisibilityChange,
-    scrollLayoutKey,
     isVisible,
   } = params;
   const {
@@ -338,7 +458,11 @@ function useNativeMessageListScroll(params: NativeMessageListScrollParams) {
     scrollToLatest: handleScrollToLatest,
     sentinelRef,
     markNotNearBottom,
+    pauseForInspection,
     isProgrammaticScrollLocked,
+    isReadingPaused,
+    noteInternalTranscriptScroll,
+    initialPlacementPending,
     retryLoadMore,
     showRecovery,
   } = useNativeScrollManagement({
@@ -357,42 +481,129 @@ function useNativeMessageListScroll(params: NativeMessageListScrollParams) {
     loadMore,
     isVisible,
   });
-  const anchoredBarOffsetPx = anchoredBarScrollOffsetPx(anchoredBarHeight);
-  useEffect(() => {
-    scrollRef.current?.style.setProperty("--anchored-bar-h", `${anchoredBarOffsetPx}px`);
-  }, [anchoredBarOffsetPx]);
-  useScrollToDividerOrBottom(scrollRef, items.length, dividerBeforeItemKey, anchoredBarOffsetPx, {
-    onDividerScroll: markNotNearBottom,
-    onUserScrollIntent: claimReaderPosition,
+  useNativeScrollTracking({
+    ...params,
+    markNotNearBottom,
+    claimReaderPosition,
     isReaderPositionClaimed,
-    scrollLayoutKey,
+    isProgrammaticScrollLocked,
+  });
+  useTranscriptHandle(ref, handleScrollToMessage, handleScrollToLatest, claimReaderPosition);
+  const canHoldReadingPosition = useCanHoldReadingPosition({
     enabled,
+    isVisible,
+    initialPlacementPending,
     sessionId,
     isProgrammaticScrollLocked,
-    isVisible,
-    historyRefreshPending,
+    isReadingPaused,
   });
-  useImperativeHandle(
-    ref,
-    () => ({
-      scrollToMessage: handleScrollToMessage,
-      scrollToLatest: handleScrollToLatest,
-      claimReaderPosition,
-    }),
-    [claimReaderPosition, handleScrollToMessage, handleScrollToLatest],
-  );
-  useTranscriptEdgeTracking(scrollRef, {
-    lastPromptMessageId,
-    onLastPromptEdgeChange,
-    firstMessageId,
-    onFirstMessageHiddenChange,
-    prompt: lastPromptMessage,
-    unloaded: lastPromptUnloaded,
-    items,
-    hasContent: items.length > 0,
-    onLatestVisibilityChange,
+  return {
+    handleScrollToMessage,
+    sentinelRef,
+    retryLoadMore,
+    showRecovery,
+    canHoldReadingPosition,
+    pauseForInspection,
+    noteInternalTranscriptScroll,
+    initialPlacementPending,
+  };
+}
+
+function firstTranscriptItemKey(items: readonly RenderItem[]): string | null {
+  return items.length > 0 ? getItemKey(items[0]) : null;
+}
+
+function activityLayoutChanged(before: readonly RenderItem[], after: readonly RenderItem[]) {
+  if (before === after) return false;
+  if (hasPrepareProgressItem(before) !== hasPrepareProgressItem(after)) return true;
+  const isActivity = (item: RenderItem) =>
+    item.type === "turn_group" || (item.type === "message" && item.message.type === "tool_call");
+  return before.some((item, index) => {
+    const next = after[index];
+    return item !== next && (isActivity(item) || (next && isActivity(next)));
   });
-  return { handleScrollToMessage, sentinelRef, retryLoadMore, showRecovery };
+}
+
+type TranscriptReadingAnchorBoundaryProps = {
+  scrollRef: React.RefObject<HTMLDivElement | null>;
+  sessionId: string | null;
+  items: RenderItem[];
+  enabled: boolean;
+  isVisible: boolean;
+  initialPlacementPending: boolean;
+  isLoadingMore: boolean;
+  canHoldReadingPosition: () => boolean;
+  onBeforeCorrection: (scrollTop: number) => void;
+  children: React.ReactNode;
+};
+
+/** Captures a visible row before a structural activity change and restores
+ * its screen offset in the same commit, before paint. Ordinary commits do no
+ * layout reads. */
+export class TranscriptReadingAnchorBoundary extends Component<TranscriptReadingAnchorBoundaryProps> {
+  getSnapshotBeforeUpdate(prevProps: Readonly<TranscriptReadingAnchorBoundaryProps>) {
+    const nextProps = this.props;
+    if (prevProps.sessionId !== nextProps.sessionId) return null;
+    if (!activityLayoutChanged(prevProps.items, nextProps.items)) {
+      return null;
+    }
+    if (
+      !nextProps.enabled ||
+      !nextProps.isVisible ||
+      nextProps.initialPlacementPending ||
+      prevProps.initialPlacementPending ||
+      nextProps.isLoadingMore ||
+      prevProps.isLoadingMore
+    ) {
+      return null;
+    }
+    if (
+      isPrependUpdate({
+        prevItemCount: prevProps.items.length,
+        nextItemCount: nextProps.items.length,
+        prevFirstKey: firstTranscriptItemKey(prevProps.items),
+        nextFirstKey: firstTranscriptItemKey(nextProps.items),
+      })
+    ) {
+      return null;
+    }
+    if (!nextProps.canHoldReadingPosition()) return null;
+    const root = nextProps.scrollRef.current;
+    if (!root || prevProps.scrollRef.current !== root) return null;
+    if (!root.isConnected || root.clientHeight <= 0) return null;
+    return captureVisibleReadingAnchor(root, prevProps.items, nextProps.items);
+  }
+
+  componentDidUpdate(
+    prevProps: Readonly<TranscriptReadingAnchorBoundaryProps>,
+    _prevState: Readonly<object>,
+    snapshot?: ReadingAnchorSnapshot | null,
+  ) {
+    if (!snapshot) return;
+    const nextProps = this.props;
+    if (prevProps.sessionId !== nextProps.sessionId) return;
+    const root = nextProps.scrollRef.current;
+    if (!root || prevProps.scrollRef.current !== root) return;
+    if (
+      !root.isConnected ||
+      root.clientHeight <= 0 ||
+      !nextProps.enabled ||
+      !nextProps.isVisible ||
+      nextProps.initialPlacementPending ||
+      nextProps.isLoadingMore ||
+      !nextProps.canHoldReadingPosition()
+    ) {
+      return;
+    }
+    const nextScrollTop = measureReadingAnchorCorrection(root, snapshot);
+    if (nextScrollTop === null) return;
+    nextProps.onBeforeCorrection(nextScrollTop);
+    root.scrollTop = nextScrollTop;
+  }
+
+  render() {
+    return this.props.children;
+  }
 }
 
 type MessageRowProps = {
@@ -403,7 +614,7 @@ type MessageRowProps = {
   taskId?: string;
   worktreePath?: string;
   onOpenFile?: (path: string, repo?: string) => void;
-  isLastGroup: boolean;
+  isTranscriptTailGroup: boolean;
   activeTurnId: string | null;
   streamingMessageId: string | null;
   onScrollToMessage: (messageId: string, options?: { align?: "start" | "center" }) => void;
@@ -416,6 +627,17 @@ function getItemTurnId(item: RenderItem): string | undefined {
   return undefined;
 }
 
+function activityMembers(item: RenderItem, children: Map<string, Message[]>) {
+  if (item.type === "turn_group") return item.messages.map((m) => m.id).join(" ");
+  if (item.type !== "message" || item.message.type !== "tool_call") return;
+  const id = item.message.metadata?.tool_call_id;
+  if (typeof id === "string")
+    return children
+      .get(id)
+      ?.map((m) => m.id)
+      .join(" ");
+}
+
 /** One transcript row, keyed and DOM-id'd by `getItemKey` so the scroll
  * affordances (and `scrollToMessage`) can locate it directly. */
 function MessageRow({
@@ -426,17 +648,22 @@ function MessageRow({
   taskId,
   worktreePath,
   onOpenFile,
-  isLastGroup,
+  isTranscriptTailGroup,
   activeTurnId,
   streamingMessageId,
   onScrollToMessage,
   dividerBeforeItemKey,
 }: MessageRowProps) {
   const key = getItemKey(item);
+  const actions = useMemo(
+    () => separateActivityPermissions(item, permissionsByToolCallId, childrenByParentToolCallId),
+    [item, permissionsByToolCallId, childrenByParentToolCallId],
+  );
   return (
     <div
       id={`msg-${key}`}
       data-turn-id={getItemTurnId(item)}
+      data-activity-members={activityMembers(item, childrenByParentToolCallId)}
       tabIndex={-1}
       className="pb-2 scroll-mt-[calc(4rem+env(safe-area-inset-top))] md:scroll-mt-[var(--anchored-bar-h,0px)]"
       style={{ overflowAnchor: "none" }}
@@ -445,23 +672,26 @@ function MessageRow({
       <MessageItem
         item={item}
         sessionId={sessionId}
-        permissionsByToolCallId={permissionsByToolCallId}
-        childrenByParentToolCallId={childrenByParentToolCallId}
+        permissionsByToolCallId={actions?.remaining ?? permissionsByToolCallId}
+        childrenByParentToolCallId={actions?.children ?? childrenByParentToolCallId}
         taskId={taskId}
         worktreePath={worktreePath}
         onOpenFile={onOpenFile}
-        isLastGroup={isLastGroup}
+        isTranscriptTailGroup={isTranscriptTailGroup}
         activeTurnId={activeTurnId}
         streamingMessageId={streamingMessageId}
         onScrollToMessage={onScrollToMessage}
       />
+      {actions?.controls}
     </div>
   );
 }
 
 type NativeMessageListBodyProps = {
+  canHoldReadingPosition: () => boolean;
   items: RenderItem[];
   messages: Message[];
+  pendingOpeningMessage?: MessageListProps["pendingOpeningMessage"];
   footerActionMessages?: Message[];
   permissionsByToolCallId: Map<string, Message>;
   childrenByParentToolCallId: Map<string, Message[]>;
@@ -641,44 +871,77 @@ function useDividerUserScrolling(
   return isUserScrollingRef;
 }
 
-/** Sentinel, status/footer, and transcript rows — everything below the
- * (optional) anchored prompt bar inside the scroll container. */
-function NativeMessageListBody({
+function useCompletedSpans({
   items,
-  messages,
-  footerActionMessages,
+  sessionId,
+  activeTurnId,
+  turnChangeSummaries,
   permissionsByToolCallId,
   childrenByParentToolCallId,
-  taskId,
-  sessionId,
-  isWorking,
-  messagesLoading,
-  sessionState,
-  worktreePath,
-  onOpenFile,
-  onOpenHistoricalDiff,
-  turnChangeSummaries,
-  showTurnChangedFiles,
-  hasMore,
-  isLoadingMore,
-  isInitialLoading,
-  showLoadingState,
-  historyStatus,
-  historyError,
-  onRetryHistory,
-  retryLoadMore,
-  showRecovery,
-  sentinelRef,
-  lastTurnGroupId,
-  activeTurnId,
-  streamingMessageId,
-  onScrollToMessage,
-  autoScrollEnabled,
-  dividerBeforeItemKey,
-  launchErrorOwned,
-  launchErrorStamp,
-  launchErrorOccurredAt,
 }: NativeMessageListBodyProps) {
+  const turns = useAppStore((state) => (sessionId ? state.turns.bySession[sessionId] : undefined));
+  return useMemo(
+    () =>
+      completedTurns(
+        items,
+        turns ?? [],
+        activeTurnId,
+        turnChangeSummaries,
+        new Set([...permissionsByToolCallId.keys(), ...childrenByParentToolCallId.keys()]),
+      ),
+    [
+      items,
+      turns,
+      activeTurnId,
+      turnChangeSummaries,
+      permissionsByToolCallId,
+      childrenByParentToolCallId,
+    ],
+  );
+}
+
+function NativeMessageListBody(props: NativeMessageListBodyProps) {
+  const spans = useCompletedSpans(props);
+  const {
+    items,
+    messages,
+    pendingOpeningMessage,
+    footerActionMessages,
+    permissionsByToolCallId,
+    childrenByParentToolCallId,
+    taskId,
+    sessionId,
+    isWorking,
+    messagesLoading,
+    sessionState,
+    worktreePath,
+    onOpenFile,
+    onOpenHistoricalDiff,
+    turnChangeSummaries,
+    showTurnChangedFiles,
+    hasMore,
+    isLoadingMore,
+    isInitialLoading,
+    showLoadingState,
+    historyStatus,
+    historyError,
+    onRetryHistory,
+    retryLoadMore,
+    showRecovery,
+    sentinelRef,
+    lastTurnGroupId,
+    activeTurnId,
+    streamingMessageId,
+    onScrollToMessage,
+    autoScrollEnabled,
+    dividerBeforeItemKey,
+    launchErrorOwned,
+    launchErrorStamp,
+    launchErrorOccurredAt,
+    canHoldReadingPosition,
+  } = props;
+  const summarizedTail = hasTimedCompletedTail(spans.values(), items.length);
+
   return (
     <div className="p-4" data-chat-content>
       {/* Sentinel for lazy loading older messages */}
@@ -690,7 +953,7 @@ function NativeMessageListBody({
         showLoadingState={showLoadingState}
         messagesLoading={messagesLoading}
         isInitialLoading={isInitialLoading}
-        messagesCount={messages.length}
+        messagesCount={messages.length + (pendingOpeningMessage ? 1 : 0)}
         sessionId={sessionId}
         sessionState={sessionState}
         historyStatus={historyStatus}
@@ -701,6 +964,8 @@ function NativeMessageListBody({
       />
 
       <TranscriptMessageItems
+        spans={spans}
+        canHoldReadingPosition={canHoldReadingPosition}
         items={items}
         permissionsByToolCallId={permissionsByToolCallId}
         childrenByParentToolCallId={childrenByParentToolCallId}
@@ -719,7 +984,10 @@ function NativeMessageListBody({
         dividerBeforeItemKey={dividerBeforeItemKey}
       />
 
+      {pendingOpeningMessage}
+
       <NativeMessageListFooter
+        hideDuration={summarizedTail}
         sessionState={sessionState}
         sessionId={sessionId}
         messages={messages}
@@ -733,6 +1001,13 @@ function NativeMessageListBody({
       <TranscriptAutoScrollAnchor enabled={autoScrollEnabled} />
     </div>
   );
+}
+
+export function hasTimedCompletedTail(spans: Iterable<CompletedSpan>, itemCount: number): boolean {
+  for (const span of spans) {
+    if (span.end === itemCount - 1 && span.seconds !== null) return true;
+  }
+  return false;
 }
 
 // The anchor owns the transcript position only while auto-scroll is enabled.
@@ -758,9 +1033,29 @@ type TranscriptMessageItemsProps = Pick<
   | "streamingMessageId"
   | "onScrollToMessage"
   | "dividerBeforeItemKey"
+  | "canHoldReadingPosition"
+> & { spans: Map<number, CompletedSpan> };
+
+type CompletedTurnRowElement = React.ReactElement<
+  React.HTMLAttributes<HTMLDivElement> & { "data-completed-turn-row"?: string }
 >;
 
+function useCompletedTurnDisclosureState() {
+  const [openByKey, setOpenByKey] = useState<Map<string, boolean>>(() => new Map());
+  const onOpenChange = useCallback((key: string, open: boolean) => {
+    setOpenByKey((current) => {
+      if (current.get(key) === open) return current;
+      const next = new Map(current);
+      next.set(key, open);
+      return next;
+    });
+  }, []);
+  return { openByKey, onOpenChange };
+}
+
 function TranscriptMessageItems({
+  spans,
+  canHoldReadingPosition,
   items,
   permissionsByToolCallId,
   childrenByParentToolCallId,
@@ -778,6 +1073,7 @@ function TranscriptMessageItems({
   onScrollToMessage,
   dividerBeforeItemKey,
 }: TranscriptMessageItemsProps) {
+  const completedTurnDisclosure = useCompletedTurnDisclosureState();
   const fallbackByItem = new Map<number, NonNullable<MessageListProps["turnChangeSummaries"]>>();
   if (sessionId) {
     turnChangeSummaries.forEach((summary) => {
@@ -798,7 +1094,8 @@ function TranscriptMessageItems({
       fallbackByItem.set(index, bucket);
     });
   }
-  return items.map((item, itemIndex) => (
+  const inspected = useInspectedActivity();
+  const rows = items.map((item, itemIndex) => (
     <div key={getItemKey(item)}>
       <MessageRow
         item={item}
@@ -808,7 +1105,11 @@ function TranscriptMessageItems({
         taskId={taskId}
         worktreePath={worktreePath}
         onOpenFile={onOpenFile}
-        isLastGroup={item.type === "turn_group" && item.id === lastTurnGroupId}
+        isTranscriptTailGroup={
+          item.type === "turn_group" &&
+          item.id === lastTurnGroupId &&
+          itemIndex === items.length - 1
+        }
         activeTurnId={activeTurnId}
         streamingMessageId={streamingMessageId}
         onScrollToMessage={onScrollToMessage}
@@ -835,6 +1136,80 @@ function TranscriptMessageItems({
       ))}
     </div>
   ));
+  return wrapCompletedRows(rows, items, spans, {
+    sessionId,
+    dividerBeforeItemKey,
+    inspected,
+    canHoldReadingPosition,
+    openByKey: completedTurnDisclosure.openByKey,
+    onOpenChange: completedTurnDisclosure.onOpenChange,
+  });
+}
+
+export function wrapCompletedRows(
+  rows: CompletedTurnRowElement[],
+  items: RenderItem[],
+  spans: Map<number, CompletedSpan>,
+  {
+    sessionId,
+    dividerBeforeItemKey,
+    inspected,
+    canHoldReadingPosition,
+    openByKey,
+    onOpenChange,
+  }: Pick<
+    TranscriptMessageItemsProps,
+    "sessionId" | "dividerBeforeItemKey" | "canHoldReadingPosition"
+  > & {
+    inspected: (id: string) => boolean;
+    openByKey: Map<string, boolean>;
+    onOpenChange: (key: string, open: boolean) => void;
+  },
+) {
+  if (!spans.size) return rows;
+  const result: React.ReactElement[] = [];
+  for (let i = 0; i < items.length; i++) {
+    const span = spans.get(i);
+    if (!span) {
+      result.push(rows[i]);
+      continue;
+    }
+    const work = items.slice(i, span.end);
+    const keepOpen = work.some(
+      (item) =>
+        getItemKey(item) === dividerBeforeItemKey ||
+        (item.type === "turn_group"
+          ? item.messages.some((m) => inspected(m.id))
+          : inspected(getItemKey(item))),
+    );
+    const disclosureKey = `${sessionId ?? "session"}:${span.id}`;
+    const open = openByKey.get(disclosureKey) ?? (keepOpen || canHoldReadingPosition());
+    const turnRowIds = rows.slice(i, span.end).map((_, rowIndex) => {
+      const itemKey = getItemKey(items[i + rowIndex]);
+      return `completed-turn-${encodeURIComponent(disclosureKey)}-${encodeURIComponent(itemKey)}`;
+    });
+    result.push(
+      <CompletedTurnDetails
+        key={`completed-turn:${disclosureKey}`}
+        span={span}
+        disclosureKey={disclosureKey}
+        open={open}
+        rowIds={turnRowIds}
+        onOpenChange={onOpenChange}
+      />,
+    );
+    rows.slice(i, span.end).forEach((row, rowIndex) => {
+      result.push(
+        cloneElement(row, {
+          id: turnRowIds[rowIndex],
+          hidden: !open,
+          "data-completed-turn-row": disclosureKey,
+        }),
+      );
+    });
+    i = span.end - 1;
+  }
+  return result;
 }
 
 export function shouldRenderTurnChangeFallback(
@@ -890,6 +1265,7 @@ function messagesInRenderItem(item: RenderItem): Message[] {
 }
 
 function NativeMessageListFooter(props: {
+  hideDuration: boolean;
   sessionState?: TaskSessionState;
   sessionId: string | null;
   messages: Message[];
@@ -899,7 +1275,11 @@ function NativeMessageListFooter(props: {
   launchErrorStamp?: string;
   launchErrorOccurredAt?: string;
 }) {
-  return <MessageListFooter {...props} />;
+  return (
+    <ActivityDisplayContext.Provider value>
+      <MessageListFooter {...props} />
+    </ActivityDisplayContext.Provider>
+  );
 }
 
 type TurnChangedFilesTranscriptProps = {
@@ -983,6 +1363,25 @@ function getTranscriptHistoryPresentation(
   };
 }
 
+function transcriptScrollAnchorClass({
+  autoScrollEnabled,
+  motionEnabled,
+  messagesLoading,
+  historyRefreshPending,
+  isLoadingMore,
+}: {
+  autoScrollEnabled: boolean;
+  motionEnabled: boolean;
+  messagesLoading: boolean;
+  historyRefreshPending: boolean;
+  isLoadingMore: boolean;
+}) {
+  const canAnchorScroll =
+    autoScrollEnabled &&
+    (!motionEnabled || messagesLoading || historyRefreshPending || isLoadingMore);
+  return `relative chat-message-list p-0 ${canAnchorScroll ? "[overflow-anchor:auto]" : "[overflow-anchor:none]"}`;
+}
+
 /**
  * Renders the transcript as plain DOM nodes with `overflow-anchor` for
  * scroll pinning. Wires together lazy-loading of older messages, the
@@ -996,6 +1395,7 @@ export const NativeMessageList = memo(
     {
       items,
       messages,
+      pendingOpeningMessage,
       footerActionMessages,
       permissionsByToolCallId,
       childrenByParentToolCallId,
@@ -1020,6 +1420,7 @@ export const NativeMessageList = memo(
       firstMessageId,
       onFirstMessageHiddenChange,
       onLatestVisibilityChange,
+      preserveLatestResponseOnResize = false,
       stickyPromptBar,
       dividerBeforeItemKey,
       anchoredBarHeight,
@@ -1096,40 +1497,51 @@ export const NativeMessageList = memo(
     const lastTurnGroupId = useMemo(() => getLastTurnGroupId(visibleItems), [visibleItems]);
     const autoScrollEnabled = useTranscriptAutoScrollEnabled(sessionId);
     const motionEnabled = useChatMotion();
-    const { handleScrollToMessage, sentinelRef, retryLoadMore, showRecovery } =
-      useNativeMessageListScroll({
-        scrollRef,
-        ref,
-        items: visibleItems,
-        messages: visibleMessages,
-        isWorking,
-        sessionId,
-        enabled: autoScrollEnabled,
-        motionEnabled,
-        dividerBeforeItemKey,
-        anchoredBarHeight,
+    const {
+      handleScrollToMessage,
+      sentinelRef,
+      retryLoadMore,
+      showRecovery,
+      canHoldReadingPosition,
+      pauseForInspection,
+      noteInternalTranscriptScroll,
+      initialPlacementPending,
+    } = useNativeMessageListScroll({
+      scrollRef,
+      ref,
+      items: visibleItems,
+      messages: visibleMessages,
+      pendingOpeningMessage,
+      isWorking,
+      sessionId,
+      enabled: autoScrollEnabled,
+      motionEnabled,
+      dividerBeforeItemKey,
+      anchoredBarHeight,
+      messagesLoading,
+      historyRefreshPending,
+      hasMore,
+      isLoadingMore,
+      loadMore,
+      lastPromptMessageId,
+      lastPromptMessage,
+      lastPromptUnloaded,
+      onLastPromptEdgeChange,
+      firstMessageId,
+      onFirstMessageHiddenChange,
+      onLatestVisibilityChange,
+      preserveLatestResponseOnResize,
+      scrollLayoutKey: [
         messagesLoading,
-        historyRefreshPending,
-        hasMore,
+        isInitialLoading,
+        showLoadingState,
         isLoadingMore,
-        loadMore,
-        lastPromptMessageId,
-        lastPromptMessage,
-        lastPromptUnloaded,
-        onLastPromptEdgeChange,
-        firstMessageId,
-        onFirstMessageHiddenChange,
-        onLatestVisibilityChange,
-        scrollLayoutKey: [
-          messagesLoading,
-          isInitialLoading,
-          showLoadingState,
-          isLoadingMore,
-          hasMore,
-          isWorking,
-        ].join(":"),
-        isVisible,
-      });
+        hasMore,
+        isWorking,
+        Boolean(pendingOpeningMessage),
+      ].join(":"),
+      isVisible,
+    });
 
     return (
       <SessionPanelContent
@@ -1139,58 +1551,78 @@ export const NativeMessageList = memo(
         selectionDockHost
         wrapperClassName="relative"
         overlay={historyPresentation.overlay}
-        className={`relative chat-message-list p-0 ${
-          autoScrollEnabled &&
-          (!motionEnabled || messagesLoading || historyRefreshPending || isLoadingMore)
-            ? "[overflow-anchor:auto]"
-            : "[overflow-anchor:none]"
-        }`}
+        className={transcriptScrollAnchorClass({
+          autoScrollEnabled,
+          motionEnabled,
+          messagesLoading,
+          historyRefreshPending,
+          isLoadingMore,
+        })}
       >
         {stickyPromptBar}
         <ChatMotionProvider
+          pauseForInspection={pauseForInspection}
           sessionId={sessionId}
           messages={visibleMessages}
           live={isVisible && !messagesLoading && !historyRefreshPending && !isLoadingMore}
         >
-          <NativeMessageListBody
-            items={visibleItems}
-            messages={visibleMessages}
-            footerActionMessages={visibleFooterActionMessages}
-            permissionsByToolCallId={permissionsByToolCallId}
-            childrenByParentToolCallId={childrenByParentToolCallId}
-            taskId={taskId}
+          <ActivityDisclosures
             sessionId={sessionId}
-            isWorking={isWorking}
-            messagesLoading={messagesLoading}
-            sessionState={sessionState}
-            worktreePath={worktreePath}
-            onOpenFile={onOpenFile}
-            onOpenHistoricalDiff={onOpenHistoricalDiff}
-            turnChangeSummaries={turnChanges.summaries.filter((summary) =>
-              isTurnChangeCardVisible(summary),
-            )}
-            messageHistoryHasMore={hasMore}
-            showTurnChangedFiles={showTurnChangedFiles}
-            hasMore={hasMore}
-            isLoadingMore={isLoadingMore}
-            isInitialLoading={isInitialLoading}
-            showLoadingState={showLoadingState}
-            historyStatus={historyPresentation.historyStatus}
-            historyError={historyError}
-            onRetryHistory={onRetryHistory}
-            retryLoadMore={retryLoadMore}
-            showRecovery={showRecovery}
-            sentinelRef={sentinelRef}
-            lastTurnGroupId={lastTurnGroupId}
-            activeTurnId={effectiveActiveTurnId}
-            streamingMessageId={streamingMessageId}
-            onScrollToMessage={handleScrollToMessage}
-            autoScrollEnabled={autoScrollEnabled}
-            dividerBeforeItemKey={dividerBeforeItemKey}
-            launchErrorOwned={launchErrorOwned}
-            launchErrorStamp={launchErrorStamp}
-            launchErrorOccurredAt={launchErrorOccurredAt}
-          />
+            messages={visibleMessages}
+            nested={childrenByParentToolCallId}
+          >
+            <TranscriptReadingAnchorBoundary
+              scrollRef={scrollRef}
+              sessionId={sessionId}
+              items={visibleItems}
+              enabled={autoScrollEnabled}
+              isVisible={isVisible}
+              initialPlacementPending={initialPlacementPending}
+              isLoadingMore={isLoadingMore}
+              canHoldReadingPosition={canHoldReadingPosition}
+              onBeforeCorrection={noteInternalTranscriptScroll}
+            >
+              <NativeMessageListBody
+                canHoldReadingPosition={canHoldReadingPosition}
+                items={visibleItems}
+                messages={visibleMessages}
+                pendingOpeningMessage={pendingOpeningMessage}
+                footerActionMessages={visibleFooterActionMessages}
+                permissionsByToolCallId={permissionsByToolCallId}
+                childrenByParentToolCallId={childrenByParentToolCallId}
+                taskId={taskId}
+                sessionId={sessionId}
+                isWorking={isWorking}
+                messagesLoading={messagesLoading}
+                sessionState={sessionState}
+                worktreePath={worktreePath}
+                onOpenFile={onOpenFile}
+                onOpenHistoricalDiff={onOpenHistoricalDiff}
+                turnChangeSummaries={turnChanges.summaries}
+                messageHistoryHasMore={hasMore}
+                showTurnChangedFiles={showTurnChangedFiles}
+                hasMore={hasMore}
+                isLoadingMore={isLoadingMore}
+                isInitialLoading={isInitialLoading}
+                showLoadingState={showLoadingState}
+                historyStatus={historyPresentation.historyStatus}
+                historyError={historyError}
+                onRetryHistory={onRetryHistory}
+                retryLoadMore={retryLoadMore}
+                showRecovery={showRecovery}
+                sentinelRef={sentinelRef}
+                lastTurnGroupId={lastTurnGroupId}
+                activeTurnId={effectiveActiveTurnId}
+                streamingMessageId={streamingMessageId}
+                onScrollToMessage={handleScrollToMessage}
+                autoScrollEnabled={autoScrollEnabled}
+                dividerBeforeItemKey={dividerBeforeItemKey}
+                launchErrorOwned={launchErrorOwned}
+                launchErrorStamp={launchErrorStamp}
+                launchErrorOccurredAt={launchErrorOccurredAt}
+              />
+            </TranscriptReadingAnchorBoundary>
+          </ActivityDisclosures>
         </ChatMotionProvider>
       </SessionPanelContent>
     );

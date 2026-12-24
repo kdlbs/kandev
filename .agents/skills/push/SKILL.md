@@ -1,13 +1,18 @@
 ---
 name: push
-description: Push a committed branch whose task-defined checks passed. With --fixup, continue with CI and review handling in the primary conversation.
+description: Push verified commits. With --fixup, monitor CI and address PR feedback.
 ---
 
 # Push
 
 ## Planner Entry
 
-Push the verified commit directly in the primary conversation. With `--fixup`,
+Use the assigned delivery session or the primary conversation by default.
+For an explicitly authorized [pre-review PR](../feature-workflow/references/ci.md#pre-review-publication),
+verify the implementation handoff before pushing. Independent review follows
+PR creation. For final delivery, confirm the
+[delivery verdict](../feature-workflow/references/delivery.md)
+still covers the commit when independent review is required. With `--fixup`,
 continue with `/pr-fixup` in that same conversation; do not delegate polling or
 delivery.
 
@@ -35,9 +40,12 @@ Push the already committed branch to its remote.
 1. **Uncommitted changes:** If there are dirty or staged changes, stop: a new
    commit and the affected task checks are required first.
 
-2. **Task-check evidence:** Require the task-defined unit, integration, and E2E
-   checks affected by this commit to pass. If the checkout or commit changed
-   afterward, rerun only the affected task checks.
+2. **Task-check evidence** — Require affected checks for this phase to pass.
+   An authorized [pre-review PR](../feature-workflow/references/ci.md#pre-review-publication)
+   requires all implementation gates. Carry explicitly approved hosted checks
+   forward. They block final delivery until verified. For authorized contributor
+   pushes also apply [phase checks](../../../VERIFICATION.md). Record pending
+   PR-only checks and fork holds. Rerun only affected checks after changes.
 
 3. **Safety check:** Verify the current branch is NOT `main` or `master`. If it is, stop and ask the user — direct pushes to the default branch should go through a PR.
 

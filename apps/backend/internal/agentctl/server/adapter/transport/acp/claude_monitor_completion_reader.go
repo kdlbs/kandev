@@ -11,12 +11,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Masterminds/semver/v3"
+
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
 const (
-	claudeNativeVersion              = "2.1.323"
-	claudeNativeCurrentVersion       = "2.1.328"
+	claudeNativeVersion = "2.1.323"
+
 	claudeMonitorPollInterval        = 100 * time.Millisecond
 	claudeMonitorMaxRecordBytes      = 256 * 1024
 	claudeMonitorMaxReadBytes        = 1024 * 1024
@@ -27,6 +29,12 @@ const (
 )
 
 var (
+	claudeNativeFloor     = semver.MustParse(claudeNativeVersion)
+	claudeMonitorExpiryRE = regexp.MustCompile(
+		`^<task-notification>\s*<task-id>([A-Za-z0-9_-]+)</task-id>\s*` +
+			`<summary>Monitor event: "[^<\r\n]*"</summary>\s*` +
+			`<event>\[Monitor expired after [0-9]+[smh] with [0-9]+ events? delivered\. ` +
+			`Re-arm it if you still need the watch\.\]</event>\s*</task-notification>$`)
 	claudeMonitorSessionIDRE = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	claudeMonitorTaskIDRE    = regexp.MustCompile(`(?s)<task-id>\s*([^<\s]+)\s*</task-id>`)
 	claudeMonitorToolUseIDRE = regexp.MustCompile(`(?s)<tool-use-id>\s*([^<\s]+)\s*</tool-use-id>`)
@@ -99,6 +107,12 @@ func parseClaudeMonitorCompletionRecord(line, sessionID, nativeVersion string) (
 	if err != nil {
 		return claudeMonitorCompletion{}, false
 	}
+	body := strings.TrimSpace(strings.TrimPrefix(content, "[SYSTEM NOTIFICATION - NOT USER INPUT]"))
+	if match := claudeMonitorExpiryRE.FindStringSubmatch(body); match != nil {
+		return claudeMonitorCompletion{
+			SessionID: sessionID, TaskID: match[1], State: streams.RunStateEnded, FinishedAt: finishedAt.UTC(),
+		}, true
+	}
 	taskID, toolUseID, status, ok := parseClaudeMonitorTaskNotification(content)
 	if !ok {
 		return claudeMonitorCompletion{}, false
@@ -142,7 +156,12 @@ func isQualifiedClaudeMonitorRecord(
 }
 
 func isQualifiedClaudeNativeVersion(version string) bool {
-	return version == claudeNativeVersion || version == claudeNativeCurrentVersion
+	return stableClaudeMonitorVersion(version, claudeNativeFloor)
+}
+
+func stableClaudeMonitorVersion(version string, floor *semver.Version) bool {
+	parsed, err := semver.StrictNewVersion(version)
+	return err == nil && parsed.Prerelease() == "" && !parsed.LessThan(floor)
 }
 
 func claudeMonitorRunState(status string) (streams.RunState, bool) {

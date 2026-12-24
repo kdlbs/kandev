@@ -1,0 +1,20 @@
+Corrected full-baseline attempt (after quiet admission):
+$ python3 scripts/go-build-diagnostics.py --revision HEAD --samples 1 --disk-budget-gib 12 --min-free-gib 1 --output docs/plans/go-build-diagnostics/baseline.md --overwrite-output
+result: aborted stop_reason=contention before package orchestrator sample 1; no build launched; owned scratch removed; baseline not overwritten.
+private_run_id: 20261222T172359Z-dd6af8d1c244
+boundary reasons: shared Go lock contention: build, one; active peer build work detected (4 process(es)).
+historical_baseline_run_id: 20261222T153743Z-95dea2fae6c3 (preserved with correction notice; old warm rows cannot prove requested condition; no relabelled measurements).
+
+Focused review probes run in an isolated archive of HEAD (44141ea7b21):
+normal: exit 0, 9 fake package builds, baseline published to private owned output
+bad: exit 1, 1 build launched, failed trial stopped remaining work, no baseline
+peer introduced during first compile: exit 4, 1 build launched, boundary contention, partial evidence retained, scratch removed
+dirty default output: exit 0, pre-existing repository baseline preserved byte-for-byte, owned private output written
+no sentinel: sentinels_before=[], sentinels_unchanged=None, shared_cache_unchanged=None (unknown, not proven)
+fail_t2: exit 1, dev status failed, build exits [0,0,7], no stale binary comparison, no baseline
+absent_trace: exit 1, dev status failed, 6 binaries link status unknown with missing-trace reasons, no 0/6 link claim
+missing_binary: exit 1, dev status failed, missing agentctl output reported, no baseline
+timing: sleep 0.02 with slow free_fn returned elapsed 0.051s, accounting 0.157s, polling bound 0.05s
+child lifetime: exit 7, children_exited=True, no surviving owned child process
+warm output: states [False,False,True,True,True,True,False,False,True] (cold absent, warm removed/absent, unchanged and edits retained, control cold/warm/unchanged)
+dual target: native and linux/amd64 agentctl link matches separated by GOOS/GOARCH/CGO target identity; ambiguous duplicate identity returns unknown with reason.

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Dialog, DialogContent, DialogTrigger } from "@kandev/ui/dialog";
 import { Drawer, DrawerContent, DrawerTrigger } from "@kandev/ui/drawer";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
@@ -8,7 +8,9 @@ import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { MCPAttachmentServer } from "@/lib/state/slices/session-runtime/types";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
-import { ExplorerViews, type ExplorerViewsProps } from "./mcp-explorer-views";
+import { McpComposerProgress } from "./mcp-composer-progress";
+import { BuiltinSessionEvidenceProvider } from "./builtin-session-evidence";
+import { builtinEvidence, ExplorerViews, type ExplorerViewsProps } from "./mcp-explorer-views";
 import { McpExplorerHeader } from "./mcp-explorer-header";
 import { McpServerList } from "./mcp-server-list";
 import { McpStatusTooltip } from "./mcp-status-presentation";
@@ -22,6 +24,8 @@ import { mcpSelectionInitialView } from "./mcp-selection-presentation";
 import { useBuiltinMCPManagement } from "@/hooks/domains/workspace/use-builtin-mcp-management";
 import { useBuiltinMCPSession } from "@/hooks/domains/session/use-builtin-mcp-session";
 import type { BuiltinMCPPackage } from "@/lib/types/builtin-mcp";
+
+import { providerAwareServers } from "./builtin-provider-binding";
 
 type Navigation = ReturnType<typeof useMcpExplorerNavigation>;
 
@@ -84,25 +88,40 @@ function ExplorerBody({
   );
 }
 
-function DesktopExplorer({
-  trigger,
-  servers,
-  open,
-  setOpen,
-  navigation,
-  views,
-}: {
+type ExplorerFrameProps = {
   trigger: ReactNode;
   servers: MCPAttachmentServer[];
   open: boolean;
   setOpen: (open: boolean) => void;
   navigation: Navigation;
   views: ExplorerViewsProps;
+};
+type PhoneLauncherProps = {
+  phoneFocusRef?: React.RefObject<HTMLButtonElement | null>;
+  phoneLauncher?: (launch: () => void, open: boolean) => ReactNode;
+};
+
+function DesktopExplorer({
+  onTooltipOpenChange,
+  trigger,
+  servers,
+  open,
+  setOpen,
+  navigation,
+  views,
+}: ExplorerFrameProps & {
+  onTooltipOpenChange: (open: boolean) => void;
 }) {
+  const restoringFocus = useRef(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <Tooltip>
-        <TooltipTrigger asChild>
+      <Tooltip onOpenChange={onTooltipOpenChange}>
+        <TooltipTrigger
+          asChild
+          onFocus={(event) => {
+            if (restoringFocus.current) event.preventDefault();
+          }}
+        >
           <DialogTrigger asChild>{trigger}</DialogTrigger>
         </TooltipTrigger>
         <TooltipContent>
@@ -110,6 +129,13 @@ function DesktopExplorer({
         </TooltipContent>
       </Tooltip>
       <DialogContent
+        onCloseAutoFocus={() => {
+          // Radix returns focus to the trigger. Its tooltip would cover the composer.
+          restoringFocus.current = true;
+          queueMicrotask(() => {
+            restoringFocus.current = false;
+          });
+        }}
         data-testid="mcp-server-explorer"
         enterConfirms={false}
         showCloseButton={false}
@@ -127,10 +153,12 @@ function DesktopExplorer({
 }
 
 export function McpServerExplorer({
+  phoneFocusRef,
+  phoneLauncher,
   trigger,
-  servers,
+  servers: observedServers,
   selection,
-}: {
+}: PhoneLauncherProps & {
   trigger: ReactNode;
   servers: MCPAttachmentServer[];
   selection?: TaskSessionMCPSelection | null;
@@ -138,9 +166,18 @@ export function McpServerExplorer({
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
   const touch = isMobile || !isFinePointer;
   const [open, setOpen] = useState(false);
+  const [tooltipOpen, setTooltipOpen] = useState(false);
   const [view, setView] = useState<"connections" | "customize">("connections");
   const [query, setQuery] = useState("");
-  const { builtin, builtinSession, setBuiltinSelected } = useBuiltinExplorer(selection, open);
+  const { builtin, builtinSession, setBuiltinSelected } = useBuiltinExplorer(
+    selection,
+    open,
+    !touch && tooltipOpen,
+  );
+  const servers = useMemo(
+    () => providerAwareServers(observedServers, builtinSession.view),
+    [observedServers, builtinSession.view],
+  );
   const handled = isHandledApiError(selection?.error);
   useEffect(() => {
     setOpen(false);
@@ -166,60 +203,108 @@ export function McpServerExplorer({
     onQueryChange: setQuery,
   };
   const navigation = useMcpExplorerNavigation({ servers, open, touch });
-  if (!touch) {
-    return (
-      <DesktopExplorer
-        trigger={trigger}
-        servers={servers}
-        open={open}
-        setOpen={changeOpen}
-        navigation={navigation}
-        views={views}
-      />
-    );
-  }
+  const frame = { trigger, open, servers, navigation, views, setOpen: changeOpen };
+  const content = !touch ? (
+    <DesktopExplorer {...frame} onTooltipOpenChange={setTooltipOpen} />
+  ) : (
+    <TouchExplorer
+      {...frame}
+      isMobile={isMobile}
+      phoneLauncher={phoneLauncher}
+      phoneFocusRef={phoneFocusRef}
+    />
+  );
   return (
-    <Drawer open={open} onOpenChange={changeOpen}>
-      <DrawerTrigger asChild>{trigger}</DrawerTrigger>
-      <DrawerContent
-        data-testid="mcp-server-explorer"
-        className={cn(
-          "flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]",
-          isMobile ? "h-[100dvh] !max-h-[100dvh]" : "h-[80dvh] !max-h-[80dvh]",
-        )}
+    <BuiltinSessionEvidenceProvider value={builtinEvidence(builtin, builtinSession.view, setView)}>
+      <McpComposerProgress
+        owner={builtinSession.owner}
+        sessionId={selection?.sessionId}
+        view={builtinSession.view}
+        saving={!!builtin?.editor.dirty && builtin.editor.pending}
+        saveFailed={!!builtin?.editor.dirty && !!builtin.editor.error}
+        awaitingReceipt={builtinSession.awaitingReceipt}
+        onOpen={(customize) => {
+          if (handled) return;
+          setView(customize ? "customize" : "connections");
+          setOpen(true);
+        }}
       >
-        <McpExplorerHeader onClose={() => setOpen(false)} mobile />
-        <div className="min-h-0 flex-1 overflow-hidden px-4 pb-4 text-[13px] leading-5">
-          <ExplorerViews {...views} touch>
-            <ExplorerBody servers={servers} navigation={navigation} touch />
-          </ExplorerViews>
-        </div>
-      </DrawerContent>
-    </Drawer>
+        {content}
+      </McpComposerProgress>
+    </BuiltinSessionEvidenceProvider>
   );
 }
 
-function useBuiltinExplorer(selection: TaskSessionMCPSelection | null | undefined, open: boolean) {
-  const builtinEditor = useBuiltinMCPManagement(
-    "tasks",
-    selection?.taskId ?? null,
-    selection?.workspaceId ?? "",
-    open,
-  );
+function useBuiltinExplorer(
+  selection: TaskSessionMCPSelection | null | undefined,
+  open: boolean,
+  tooltipOpen: boolean,
+) {
+  const { taskId = null, sessionId = null, workspaceId } = selection ?? {};
+  const builtinEditor = useBuiltinMCPManagement("tasks", taskId, workspaceId ?? "", open);
+  const [receipt, setReceipt] = useState<{ owner: string }>();
+  const owner = JSON.stringify([builtinEditor.key, sessionId]);
+  const saved = receipt?.owner === owner ? receipt : undefined;
+  const follow = saved || builtinEditor.view?.preferences?.revision;
   const builtinSession = useBuiltinMCPSession(
-    selection?.taskId ?? null,
-    selection?.sessionId ?? null,
-    selection?.workspaceId ?? "",
-    open,
+    taskId,
+    sessionId,
+    workspaceId ?? "",
+    open || tooltipOpen || (follow ? "background" : false),
+    saved,
   );
   const [builtinSelected, setBuiltinSelected] = useState<BuiltinMCPPackage | null>(null);
-  const builtin = selection?.taskId
+  const builtin = taskId
     ? {
         editor: builtinEditor,
         selected: builtinSelected,
         select: setBuiltinSelected,
-        onSaved: () => void builtinSession.refresh(),
+        onSaved: () => setReceipt({ owner }),
+        refresh: () => void builtinSession.refresh(),
       }
     : undefined;
   return { builtin, builtinSession, setBuiltinSelected };
+}
+
+function TouchExplorer({
+  phoneLauncher,
+  phoneFocusRef,
+  trigger,
+  open,
+  isMobile,
+  views,
+  servers,
+  navigation,
+  setOpen,
+}: ExplorerFrameProps & PhoneLauncherProps & { isMobile: boolean }) {
+  return (
+    <>
+      {phoneLauncher?.(() => setOpen(true), open)}
+      <Drawer open={open} onOpenChange={setOpen}>
+        {trigger && <DrawerTrigger asChild>{trigger}</DrawerTrigger>}
+        <DrawerContent
+          onCloseAutoFocus={
+            phoneFocusRef
+              ? (event) => {
+                  event.preventDefault();
+                  phoneFocusRef.current?.focus({ preventScroll: true });
+                }
+              : undefined
+          }
+          data-testid="mcp-server-explorer"
+          className={cn(
+            "flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]",
+            isMobile ? "h-[100dvh] !max-h-[100dvh]" : "h-[80dvh] !max-h-[80dvh]",
+          )}
+        >
+          <McpExplorerHeader onClose={() => setOpen(false)} mobile />
+          <div className="min-h-0 flex-1 overflow-hidden px-4 pb-4 text-[13px] leading-5">
+            <ExplorerViews {...views} touch>
+              <ExplorerBody servers={servers} navigation={navigation} touch />
+            </ExplorerViews>
+          </div>
+        </DrawerContent>
+      </Drawer>
+    </>
+  );
 }

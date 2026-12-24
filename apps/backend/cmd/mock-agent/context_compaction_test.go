@@ -64,3 +64,26 @@ func TestScenarioContextCompactionRequiresCapability(t *testing.T) {
 		}
 	})
 }
+
+func TestScriptCompactionCanHoldAndSettle(t *testing.T) {
+	e, updater := newTestEmitter()
+	e.supportsCompaction = true
+
+	executeScript(e, "", "e2e:compaction_start(\"compaction-live\")\ne2e:compaction_complete(\"compaction-live\")")
+
+	updates := updater.getUpdates()
+	if len(updates) != 3 {
+		t.Fatalf("script emitted %d updates, want start, summary and completion", len(updates))
+	}
+	started := updates[0].notification.Update.CompactionUpdate
+	if started == nil || string(started.Status) != "in_progress" {
+		t.Fatalf("start update = %#v, want in_progress", started)
+	}
+	if updates[1].notification.Update.CompactionSummaryChunk == nil {
+		t.Fatal("completion script did not emit summary content")
+	}
+	completed := updates[2].notification.Update.CompactionUpdate
+	if completed == nil || string(completed.Status) != "completed" {
+		t.Fatalf("completion update = %#v, want completed", completed)
+	}
+}

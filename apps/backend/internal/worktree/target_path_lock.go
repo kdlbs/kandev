@@ -7,6 +7,9 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+
+	"golang.org/x/text/cases"
+	"golang.org/x/text/unicode/norm"
 )
 
 const windowsGOOS = "windows"
@@ -26,10 +29,14 @@ var worktreeTargetPathLocks = targetPathLockRegistry{
 }
 
 func acquireWorktreeTargetPath(ctx context.Context, path string) (func(), error) {
-	key, err := normalizedWorktreeTargetPath(path)
+	key, err := worktreeTargetLockKey(path)
 	if err != nil {
 		return nil, err
 	}
+	return acquireWorktreeTargetKey(ctx, key)
+}
+
+func acquireWorktreeTargetKey(ctx context.Context, key string) (func(), error) {
 	entry := worktreeTargetPathLocks.reference(key)
 	select {
 	case <-entry.token:
@@ -44,6 +51,15 @@ func acquireWorktreeTargetPath(ctx context.Context, path string) (func(), error)
 		worktreeTargetPathLocks.unreference(key, entry)
 		return nil, ctx.Err()
 	}
+}
+
+func worktreeTargetLockKey(path string) (string, error) {
+	absolute, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("resolve worktree target path: %w", err)
+	}
+	// Paths with equivalent case-folded Unicode forms use the same lock.
+	return norm.NFC.String(cases.Fold().String(absolute)), nil
 }
 
 func normalizedWorktreeTargetPath(path string) (string, error) {

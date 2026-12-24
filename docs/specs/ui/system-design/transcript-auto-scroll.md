@@ -4,7 +4,7 @@ system: ui
 requirements:
   - REQ-UI-TRANSCRIPT-AUTO-SCROLL-001
 created: 2026-08-27
-updated: 2026-11-08
+updated: 2026-12-18
 owners:
   - kandev
 ---
@@ -376,7 +376,6 @@ intersection. Message content and saved offsets are not logged.
 The new package extends ordinary entry and completion handling. Earlier completed
 packages remain historical delivery records, not evidence for the new criteria.
 
-
 ## Native input settlement
 
 Pending upward intent belongs to its session and observed scroll origin.
@@ -394,3 +393,77 @@ window, the follow owner can catch up to content that grew after the wheel.
 Partial wheels, zoom gestures, competing input, inactive owners, and disabled
 following do not authorize that catch-up. Current content-reflow safeguards
 continue to preserve following independently of reader input.
+
+## Nested scrolling and multiline sends
+
+For AC-UI-TRANSCRIPT-AUTO-SCROLL-001.19 through .22, classify the gesture
+before cancelling follow. In `chat-scroll-motion.ts`, inspect only ancestors
+between the event target and transcript. If a scrollable descendant can
+consume vertical input in that direction, leave its native behavior intact.
+Respect contained overscroll at boundaries. Passive wheel and touch listeners
+may observe the nested surface after the browser applied its final scroll step.
+At a chaining edge keep follow pending until the transcript itself moves
+upward; a child that only reaches its own edge must not pause follow, while a
+subsequent genuine upward gesture that scrolls the transcript pauses it.
+Re-evaluate each touch move as the inner surface reaches its limit. Share
+this decision with wheel bookkeeping in `message-list-native-scroll.ts` so
+inner movement cannot resume a paused reader either. Preserve zoom, editable
+keys and scrollbar handling. Keep the desktop anchored prompt and phone tool
+surfaces native.
+
+Follow the existing enabled bottom state through composer shrink, prompt
+commit, indicator layout and reply growth. Reuse the viewport and content
+resize paths and bounded motion. Never assume that sending grants permission
+to override a reader, saved preference, unread target or navigation lock.
+Verify prompt bounds separately from the remaining scroll distance.
+
+## Holding a visible row across preparation changes
+
+For AC-UI-TRANSCRIPT-AUTO-SCROLL-001.20 and .23, the native list must preserve
+the screen coordinate of a surviving message when the preparation row enters
+or leaves above it. Keep the eligibility rules in `use-processed-messages.ts`.
+At the list boundary compare preparation presence across updates. Only on a
+structural transition during paused reading, capture a visible stable message
+key and its offset from the scroll root before DOM mutation. A small React
+snapshot boundary can read the previous DOM in `getSnapshotBeforeUpdate`
+and apply the correction in `componentDidUpdate` before paint. Reuse the
+native row lookup and prepend offset calculation. Add the measured offset
+difference to the current scroll position, clamped to the available range.
+This handles expanded status heights and upstream anchoring without a fixed
+pixel constant. Avoid layout reads on ordinary streaming commits.
+
+Restrict correction to the same visible session and root. Skip missing
+anchors, hidden panels, initial placement, explicit navigation and an active
+prepend restore. Preserve disabled offset freezing and enabled bottom follow.
+Do not start a motion or classify the correction as reader input. A subsequent
+deliberate return to latest must still resume follow. Measure a visible row
+through completion in desktop and phone browsers, including the frame when
+the preparation row vanishes. A constant scroll offset alone cannot establish
+that the reader's text stayed still.
+
+## Reading expanded thinking
+
+For AC-UI-TRANSCRIPT-AUTO-SCROLL-001.24, treat an explicit Thinking toggle
+as a reading action before the row mutates. Expose a transcript-local callback
+to ThinkingMessage through React context with a safe fallback outside a list.
+Keep ExpandableRow and unrelated clicks unchanged. The native coordinator
+cancels pending motion and resize follow, clears stale wheel catch-up and
+uses its existing reader pause. Leave the saved preference untouched.
+
+Suppress native overflow anchoring on this scroll root before the toggle
+commits. A visible TranscriptAutoScrollAnchor can otherwise move the reader
+even with application follow paused. Keep suppression during inspection,
+respecting the existing disabled and motion policies on release. Reconcile
+against the resulting bottom gap after layout, including collapse without
+a scroll event. At the bottom clear the inspection pause and allow normal
+enabled following. Use existing bottom return and Jump to latest handling
+for later returns. Clear local state on root or session replacement and
+cleanup. Preserve navigation and restore priority. Avoid repeated offset
+writes or timers. Desktop and phone keep one native scroll owner.
+
+Use identical padding, wrapping and type metrics for plain code and the
+highlighted Shiki result so that loading syntax colors preserves line layout.
+
+Test the header's screen coordinate frame by frame through multiline expansion,
+delayed rendering and collapse. Verify reduced motion with browser anchoring
+available and verify fresh output after returning to latest.

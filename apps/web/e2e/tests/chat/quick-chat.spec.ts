@@ -1,3 +1,4 @@
+import { environmentScenarios } from "./quick-chat-environment-flow";
 import { type Locator, type Page } from "@playwright/test";
 import { assertDirtyQuickChatDeletion } from "./quick-chat-dirty-delete-helpers";
 import { execFileSync } from "node:child_process";
@@ -12,7 +13,9 @@ import {
   openQuickChatSetup,
   openQuickChatWithAgent,
   quickChatTabReferences,
+  expandBulkTurn,
   readQuickChatViewportLayout,
+  addQuickChatRepository,
   selectAgentIfNeeded,
   sendQuickChatMessage,
   startQuickChatFromSetup,
@@ -121,6 +124,7 @@ test.describe("Quick Chat", () => {
     await sendQuickChatMessage(dialog, testPage, "/e2e:bulk:20");
     await expect(dialog.getByText(/Done\. Emitted 20 messages/)).toBeVisible({ timeout: 30_000 });
 
+    await expandBulkTurn(dialog, false);
     const longChatLayout = await readQuickChatViewportLayout(dialog);
     expect(longChatLayout.messageScrollerScrollHeight).toBeGreaterThan(
       longChatLayout.messageScrollerClientHeight,
@@ -263,6 +267,7 @@ test.describe("Quick Chat", () => {
       });
 
       const dialog = await openQuickChatSetup(testPage);
+      await selectAgentIfNeeded(dialog, testPage, "Quick Chat Escape TUI");
       await dialog
         .getByTestId("task-description-input")
         .fill("Check the terminal after Quick Chat starts.");
@@ -684,7 +689,15 @@ test.describe("Quick Chat", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
+    const { workspaces } = await apiClient.listWorkspaces();
+    const workspace = workspaces.find((candidate) => candidate.id === seedData.workspaceId);
+    expect(workspace).toBeTruthy();
+    const { executors } = await apiClient.listExecutors();
+    const localExecutor = executors.find((executor) => executor.type === "local");
+    expect(localExecutor).toBeTruthy();
+    const originalExecutorId = workspace?.default_executor_id ?? "";
     const sourceRepo = path.join(backend.tmpDir, "repos", "e2e-repo");
     const contextBranch = "quick-chat-context-branch";
     execFileSync("git", ["branch", "-f", contextBranch], { cwd: sourceRepo });
@@ -693,19 +706,33 @@ test.describe("Quick Chat", () => {
     // fixture's offline origin so that refresh succeeds deterministically.
     execFileSync("git", ["push", "--force", "origin", contextBranch], { cwd: sourceRepo });
     try {
+      await apiClient.updateWorkspace(seedData.workspaceId, {
+        default_executor_id: localExecutor!.id,
+      });
       const dialog = await openQuickChatSetup(testPage);
       await expect(dialog.getByTestId("quick-chat-introduction")).toContainText(
         "Chat with an agent about an idea, question, or codebase.",
       );
       await expect(dialog.getByTestId("add-repository")).toBeVisible();
+      await expect(dialog.getByTestId("quick-chat-environment")).toHaveCount(0);
       await selectAgentIfNeeded(dialog, testPage);
 
-      await dialog.getByTestId("add-repository").click();
-      await expect(testPage.getByTestId("quick-chat-repository-context-help")).toContainText(
-        "Kandev host",
+      await addQuickChatRepository(dialog, testPage, seedData.repositoryId, false);
+      await expect(dialog.getByTestId("quick-chat-environment")).toHaveCount(0);
+      await expect(dialog.getByTestId("quick-chat-environment-notice")).toContainText(
+        "A repository was added, so this chat will use an isolated Worktree.",
       );
-      await testPage.locator(`[role="option"][data-value="${seedData.repositoryId}"]`).click();
+      await expect(dialog.getByTestId("quick-chat-environment-hint")).toContainText(
+        "A git worktree will be created from the base branch.",
+      );
+      await prCapture.screenshot("repository-help-desktop", {
+        caption: "Quick Chat repository isolation guidance",
+      });
+      await expect(dialog.getByTestId("branch-chip-trigger")).toContainText("main");
       await dialog.getByTestId("branch-chip-trigger").click();
+      await expect(
+        testPage.locator(`[role="option"][data-value="${contextBranch}"]`),
+      ).toBeVisible();
       await testPage.locator(`[role="option"][data-value="${contextBranch}"]`).click();
 
       const startRequest = testPage.waitForRequest(
@@ -714,11 +741,17 @@ test.describe("Quick Chat", () => {
       await dialog.getByTestId("task-description-input").fill("Review the selected branch.");
       await dialog.getByTestId("quick-chat-send").click();
       const payload = (await startRequest).postDataJSON() as {
-        repositories?: Array<{ repository_id: string; base_branch: string }>;
+        executor_profile_id?: string;
+        workspace_sources?: Array<{
+          kind: string;
+          repository_id?: string;
+          base_branch?: string;
+        }>;
       };
-      expect(payload.repositories).toEqual([
-        { repository_id: seedData.repositoryId, base_branch: contextBranch },
+      expect(payload.workspace_sources).toEqual([
+        { kind: "repository", repository_id: seedData.repositoryId, base_branch: contextBranch },
       ]);
+      expect(payload.executor_profile_id).toBe(seedData.worktreeExecutorProfileId);
       await expect(dialog.locator(".tiptap.ProseMirror")).toBeVisible({ timeout: 30_000 });
       expect(
         execFileSync("git", ["branch", "--show-current"], {
@@ -733,8 +766,16 @@ test.describe("Quick Chat", () => {
           apiClient.e2eReset(seedData.workspaceId, [seedData.workflowId]),
         ).resolves.toBeUndefined();
       } finally {
-        execFileSync("git", ["push", "origin", "--delete", contextBranch], { cwd: sourceRepo });
-        execFileSync("git", ["branch", "-D", contextBranch], { cwd: sourceRepo });
+        try {
+          execFileSync("git", ["push", "origin", "--delete", contextBranch], {
+            cwd: sourceRepo,
+          });
+          execFileSync("git", ["branch", "-D", contextBranch], { cwd: sourceRepo });
+        } finally {
+          await apiClient.updateWorkspace(seedData.workspaceId, {
+            default_executor_id: originalExecutorId,
+          });
+        }
       }
     }
   });
@@ -1232,3 +1273,4 @@ test.describe("Quick Chat", () => {
     await expect(restoredDialog.getByTestId("quick-terminal-tab")).toHaveCount(1);
   });
 });
+environmentScenarios(false);

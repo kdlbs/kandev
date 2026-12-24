@@ -3,21 +3,31 @@ import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
-import { SessionPage } from "../../pages/session-page";
 import { findCodeServerInstall, seedCodeServerInstall } from "../../helpers/code-server-install";
+import { SessionPage } from "../../pages/session-page";
 
 const codeServerDir = findCodeServerInstall();
 
 test.beforeEach(async ({ backend }) => {
   if (!codeServerDir) {
-    test.skip(true, "code-server not installed — skipping VS Code e2e tests");
+    test.skip(
+      true,
+      "matching complete code-server v2 install not installed — skipping VS Code e2e tests",
+    );
     return;
   }
 
-  seedCodeServerInstall(
-    codeServerDir,
-    path.join(backend.tmpDir, ".kandev", "tools", "code-server"),
-  );
+  if (
+    !seedCodeServerInstall(
+      codeServerDir,
+      path.join(backend.tmpDir, ".kandev", "tools", "code-server"),
+    )
+  ) {
+    test.skip(
+      true,
+      "complete code-server v2 install could not be seeded — skipping VS Code e2e tests",
+    );
+  }
 });
 
 /**

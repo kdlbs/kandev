@@ -43,12 +43,18 @@ func initialPromptDeliverySubmissionID(execution *AgentExecution) string {
 	if execution == nil || execution.SessionID == "" || execution.DeliveryMode != DurableDeliveryV1 {
 		return ""
 	}
-	if submissionID := models.StringFromAny(execution.MetadataSnapshot()[initialDeliverySubmissionIDMetadataKey]); submissionID != "" {
+	execution.promptLifecycleMu.Lock()
+	defer execution.promptLifecycleMu.Unlock()
+	if submissionID := execution.metadataString(initialDeliverySubmissionIDMetadataKey); submissionID != "" {
 		return submissionID
 	}
 	id := initialPromptSubmissionID(execution.SessionID, execution.DeliveryHarnessGeneration)
 	if execution.ID != "" {
 		id += ":" + execution.ID
+	}
+	// A retained execution can serve multiple Office wakes in one harness generation.
+	if execution.CausingRunID != "" {
+		id += ":" + execution.CausingRunID + ":" + execution.promptTurnID
 	}
 	return id
 }
@@ -166,11 +172,12 @@ func (m *Manager) restoreRecoveredDelivery(
 	}
 
 	applyRecoveredDeliveryIdentity(execution, status, generation, cursor)
-	if execution.ACPSessionID == "" {
-		execution.ACPSessionID = generation.NativeSessionID
+	execution.setACPSessionIDIfEmpty(generation.NativeSessionID)
+	if err := m.restoreRecoveredSubmission(ctx, execution, status, delivery, ri.Client); err != nil {
+		return err
 	}
-
-	return m.restoreRecoveredSubmission(ctx, execution, status, delivery, ri.Client)
+	m.restoreRecoveredScheduledTurn(execution, status)
+	return nil
 }
 
 func (m *Manager) restoreStoppedRemoteDelivery(
@@ -195,9 +202,7 @@ func (m *Manager) restoreStoppedRemoteDelivery(
 		return err
 	}
 	applyRecoveredDeliveryIdentity(execution, status, generation, cursor)
-	if execution.ACPSessionID == "" {
-		execution.ACPSessionID = generation.NativeSessionID
-	}
+	execution.setACPSessionIDIfEmpty(generation.NativeSessionID)
 	return bindStoppedRemoteDeliverySubmission(ctx, execution, snapshot, delivery)
 }
 
@@ -342,7 +347,8 @@ func validateRecoveredStream(status *agentctl.DeliveryStatus) error {
 
 func validateRecoveredCursor(cursor uint64, stream *journal.Stream) error {
 	if stream != nil && stream.FirstRetained > 0 && cursor != ^uint64(0) && cursor+1 < stream.FirstRetained {
-		return fmt.Errorf("%w: retained stream no longer covers the SQL projected cursor", ErrDurableAdoptionBlocked)
+		return fmt.Errorf("%w: %w: %s", ErrDurableAdoptionBlocked, ErrAgentDeliveryHistoryGap,
+			models.AgentDeliveryHistoryGapDetails(stream.StreamID, int64(cursor)+1, int64(stream.FirstRetained)-1))
 	}
 	return nil
 }
@@ -555,27 +561,48 @@ func retainedPeerTerminal(status *agentctl.DeliveryStatus, submission journal.Su
 	return status.Stream == nil || submission.TerminalSequence > status.Stream.Acknowledged
 }
 
+type agentDeliveryHistoricalResolutionFilter interface {
+	FilterResolvedHistoricalAgentDeliverySubmissions(
+		context.Context,
+		string,
+		[]*models.AgentDeliverySubmission,
+	) ([]*models.AgentDeliverySubmission, error)
+}
+
 func activeBackendSubmissions(
 	ctx context.Context,
 	delivery AgentDeliveryRepository,
 	sessionID string,
 ) ([]*models.AgentDeliverySubmission, error) {
+	var active []*models.AgentDeliverySubmission
 	if pager, ok := delivery.(agentDeliverySubmissionPager); ok {
-		return activeBackendSubmissionPages(ctx, pager, sessionID)
-	}
-	lister, ok := delivery.(agentDeliverySubmissionLister)
-	if !ok {
-		return nil, nil
-	}
-	submissions, err := lister.ListAgentDeliverySubmissions(ctx, sessionID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w: list SQL submissions: %v", ErrDurableAdoptionBlocked, ErrDurableAdoptionEvidenceUnavailable, err)
-	}
-	active := make([]*models.AgentDeliverySubmission, 0, len(submissions))
-	for _, submission := range submissions {
-		if submission != nil && deliverySubmissionNeedsRecovery(submission.State) {
-			active = append(active, submission)
+		var err error
+		active, err = activeBackendSubmissionPages(ctx, pager, sessionID)
+		if err != nil {
+			return nil, err
 		}
+	} else {
+		lister, ok := delivery.(agentDeliverySubmissionLister)
+		if !ok {
+			return nil, nil
+		}
+		submissions, err := lister.ListAgentDeliverySubmissions(ctx, sessionID)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w: list SQL submissions: %v", ErrDurableAdoptionBlocked, ErrDurableAdoptionEvidenceUnavailable, err)
+		}
+		active = make([]*models.AgentDeliverySubmission, 0, len(submissions))
+		for _, submission := range submissions {
+			if submission != nil && deliverySubmissionNeedsRecovery(submission.State) {
+				active = append(active, submission)
+			}
+		}
+	}
+	if filter, ok := delivery.(agentDeliveryHistoricalResolutionFilter); ok {
+		filtered, err := filter.FilterResolvedHistoricalAgentDeliverySubmissions(ctx, sessionID, active)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %w: filter resolved historical SQL submissions: %v", ErrDurableAdoptionBlocked, ErrDurableAdoptionEvidenceUnavailable, err)
+		}
+		active = filtered
 	}
 	return active, nil
 }
@@ -730,6 +757,7 @@ func cloneDeliveryStatus(status *agentctl.DeliveryStatus) *agentctl.DeliveryStat
 		copy.Stream = &stream
 	}
 	copy.Submissions = append([]journal.SubmissionSummary(nil), status.Submissions...)
+	copy.ScheduledOperations = append([]journal.ScheduledOperationSummary(nil), status.ScheduledOperations...)
 	return &copy
 }
 

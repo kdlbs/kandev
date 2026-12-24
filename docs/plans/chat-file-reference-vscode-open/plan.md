@@ -12,8 +12,8 @@ legacy_specs: []
 
 ## Outcome
 
-File paths named in task chat (plain-text absolute paths, whole inline code
-paths, Markdown file links) get a small VS Code icon when the session has
+File paths named in task chat (plain-text absolute and relative paths, whole
+inline code paths, Markdown file links) get a small VS Code icon when the session has
 embedded VS Code. Clicking it opens the file in the embedded VS Code panel
 through the existing open-editor flow. Frontend only.
 
@@ -60,8 +60,9 @@ the focused Vitest and Playwright specs.
 
 ## Risks
 
-- Over-detection in plain text: limited to absolute paths that resolve inside
-  the workspace, so prose like `and/or` is never a candidate.
+- Over-detection in plain text: relative candidates need a file extension and
+  the icon waits until the workspace confirms the file, so prose like `and/or`
+  never gets one.
 - Shared `remarkPlugins` are used by other Markdown surfaces: without an opener
   the new node renders only its text, so output is unchanged there.
 - Chat motion rehype plugin wraps text nodes; the wrapper keeps its text child,

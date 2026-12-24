@@ -1,6 +1,6 @@
 ---
 name: harness-improvement
-description: Improve Kandev's AI harness from session learnings or explicit requests. Use when the user asks to record learnings, update or create skills, agents, subagents, commands, AGENTS.md/CLAUDE.md guidance, or adapt harness files across Claude, Codex, Cursor, or OpenCode.
+description: Create or revise skills, agents, commands, AGENTS.md or CLAUDE.md from requests or session lessons.
 ---
 
 # Harness Improvement

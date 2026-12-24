@@ -29,12 +29,12 @@ function createGateway() {
     page,
     route,
     server,
-    request: (id: string, sessionId: string) =>
+    request: (id: string, sessionId: string, action = "session.ensure") =>
       fromClient(
         JSON.stringify({
           type: "request",
           id,
-          action: "session.ensure",
+          action,
           payload: { session_id: sessionId },
         }),
       ),
@@ -51,6 +51,29 @@ function createGateway() {
 }
 
 describe("session entry rejection lifetime", () => {
+  it("refuses one targeted Stop before forwarding it", async () => {
+    const gateway = createGateway();
+    const proxy = await routeSessionEntryRecovery(gateway.page);
+    proxy.rejectNextRequest("session.stop", "Stop was refused", { sessionId: "target" });
+
+    await gateway.request("sibling", "other", "session.stop");
+    await gateway.request("refused", "target", "session.stop");
+    await gateway.request("later", "target", "session.stop");
+
+    expect(gateway.server.send.mock.calls.map(([frame]) => JSON.parse(frame).id)).toEqual([
+      "sibling",
+      "later",
+    ]);
+    expect(gateway.route.send.mock.calls.map(([frame]) => JSON.parse(frame))).toEqual([
+      {
+        id: "refused",
+        action: "session.stop",
+        type: "error",
+        payload: { code: "INTERNAL_ERROR", message: "Stop was refused" },
+      },
+    ]);
+  });
+
   it("keeps in-flight requests rejected after release and allows later requests", async () => {
     const gateway = createGateway();
     const proxy = await routeSessionEntryRecovery(gateway.page);

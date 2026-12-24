@@ -733,6 +733,7 @@ func mapUserSettingsState(response userdto.UserSettingsResponse, workspaceID str
 		"sidebarTaskColorAutomation":        settings.SidebarTaskColorAutomation,
 		"sidebarTaskColors":                 settings.SidebarTaskColors,
 		"taskCreateLastUsed":                mapTaskCreateLastUsed(settings.TaskCreateLastUsed),
+		"quickChatLastUsedByWorkspace":      mapQuickChatLastUsedByWorkspace(settings.QuickChatLastUsedByWorkspace),
 		"defaultUtilityAgentId":             nullString(settings.DefaultUtilityAgentID),
 		"defaultUtilityAgentProfileId":      nullString(settings.DefaultUtilityAgentProfileID),
 		"keyboardShortcuts":                 mapStringAny(settings.KeyboardShortcuts),
@@ -757,6 +758,7 @@ func mapUserSettingsState(response userdto.UserSettingsResponse, workspaceID str
 		"quickChatTabOrderByWorkspace":      settings.QuickChatTabOrderByWorkspace,
 		"hiddenWorkflowStepIds":             stringSliceMap(settings.KanbanHiddenStepIDs),
 		"workflowIdsWithAutoHideEmptySteps": stringSlice(settings.WorkflowIDsWithAutoHideEmptySteps),
+		"repositoryPickerSort":              usermodels.NormalizeRepositoryPickerSort(settings.RepositoryPickerSort),
 		"kanbanSort":                        usermodels.NormalizeKanbanSort(settings.KanbanSort),
 		"kanbanPriorityFilterTokens":        stringSlice(settings.KanbanPriorityFilterTokens),
 		"loaded":                            true,
@@ -1008,15 +1010,37 @@ func mapTaskCreateLastUsed(value usermodels.TaskCreateLastUsed) map[string]any {
 	if workflowIDsByWorkspace == nil {
 		workflowIDsByWorkspace = map[string]string{}
 	}
-	return map[string]any{
-		"repositoryId":           nullString(value.RepositoryID),
-		branchFieldKey:           nullString(value.Branch),
-		"agentProfileId":         nullString(value.AgentProfileID),
-		"executorProfileId":      nullString(value.ExecutorProfileID),
-		"workflowIdsByWorkspace": workflowIDsByWorkspace,
-		"synced": value.RepositoryID != "" || value.Branch != "" || value.AgentProfileID != "" ||
-			value.ExecutorProfileID != "" || len(workflowIDsByWorkspace) > 0,
+	workspaceSourcesByWorkspace := value.WorkspaceSourcesByWorkspace
+	if workspaceSourcesByWorkspace == nil {
+		workspaceSourcesByWorkspace = map[string][]usermodels.TaskCreateLastUsedSource{}
 	}
+	return map[string]any{
+		"repositoryId":                nullString(value.RepositoryID),
+		branchFieldKey:                nullString(value.Branch),
+		"agentProfileId":              nullString(value.AgentProfileID),
+		"executorProfileId":           nullString(value.ExecutorProfileID),
+		"workflowIdsByWorkspace":      workflowIDsByWorkspace,
+		"workspaceSourcesByWorkspace": workspaceSourcesByWorkspace,
+		"synced": value.RepositoryID != "" || value.Branch != "" || value.AgentProfileID != "" ||
+			value.ExecutorProfileID != "" || len(workflowIDsByWorkspace) > 0 || len(workspaceSourcesByWorkspace) > 0,
+	}
+}
+
+func mapQuickChatLastUsedByWorkspace(values map[string]usermodels.QuickChatLastUsed) map[string]any {
+	mapped := make(map[string]any, len(values))
+	for workspaceID, value := range values {
+		sources := value.WorkspaceSources
+		if sources == nil {
+			sources = []usermodels.TaskCreateLastUsedSource{}
+		}
+		mapped[workspaceID] = map[string]any{
+			"agentProfileId":    nullString(value.AgentProfileID),
+			"executorId":        nullString(value.ExecutorID),
+			"executorProfileId": nullString(value.ExecutorProfileID),
+			"workspaceSources":  sources,
+		}
+	}
+	return mapped
 }
 
 // resolveActiveOfficeWorkspaceID returns the first candidate — general cookie,

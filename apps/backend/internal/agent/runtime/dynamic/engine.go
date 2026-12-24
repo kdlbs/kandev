@@ -78,12 +78,13 @@ type Engine struct {
 
 func NewEngine(options ...EngineOption) *Engine {
 	engine := &Engine{
-		now:         time.Now,
-		circuits:    NewCircuitRegistry(),
-		states:      make(map[string]RouteState),
-		probes:      make(map[string][]ProbeLease),
-		logger:      zap.NewNop(),
-		retryClaims: make(map[string]int64),
+		now:          time.Now,
+		circuits:     NewCircuitRegistry(),
+		states:       make(map[string]RouteState),
+		probes:       make(map[string][]ProbeLease),
+		logger:       zap.NewNop(),
+		retryClaims:  make(map[string]int64),
+		orderedTiers: true,
 	}
 	for _, option := range options {
 		option(engine)
@@ -215,14 +216,23 @@ func (e *Engine) selectContext(
 			state.ProfileVersion == profile.Version {
 			nextState.PolicyStateJSON = carryUnclassifiedStreak(state.PolicyStateJSON, profile.ID, candidate.ID, profile.Version, candidate.Policies.Unclassified)
 		}
-		nextState.PolicyStateJSON = e.orderedPolicyState(nextState.PolicyStateJSON, plan.chain.withCandidate(candidate.ID))
+		if plan.ordered {
+			nextState.PolicyStateJSON = e.orderedPolicyState(nextState.PolicyStateJSON, plan.chain.withCandidate(candidate.ID))
+		}
+		nextState.PolicyStateJSON = carryFailedRouteRetry(state.PolicyStateJSON, nextState.PolicyStateJSON)
 		if err := e.claimAndPersist(ctx, expectedGeneration, decision, nextState); err != nil {
 			delete(e.states, sessionID)
 			return RouteDecision{}, err
 		}
 		e.states[sessionID] = nextState
-		e.logTierSelection(profile, sessionID, generation, reason, candidate.ID, plan.observe, now)
+		if plan.ordered {
+			e.logTierSelection(profile, sessionID, generation, reason, candidate.ID, plan.observe, now)
+		}
 		return decision, nil
+	}
+	policyState := ""
+	if plan.ordered {
+		policyState = e.orderedPolicyState("", plan.chain)
 	}
 	nextState := RouteState{
 		SessionID:        sessionID,
@@ -230,10 +240,12 @@ func (e *Engine) selectContext(
 		Generation:       generation,
 		ProfileVersion:   profile.Version,
 		Status:           routeStatusWaiting,
-		PolicyStateJSON:  e.orderedPolicyState("", plan.chain),
+		PolicyStateJSON:  carryFailedRouteRetry(state.PolicyStateJSON, policyState),
 		UpdatedAt:        now,
 	}
-	e.logTierSelection(profile, sessionID, generation, reason, "", plan.observe, now)
+	if plan.ordered {
+		e.logTierSelection(profile, sessionID, generation, reason, "", plan.observe, now)
+	}
 	return e.persistNoEligibleDecision(ctx, expectedGeneration, nextState)
 }
 
@@ -638,10 +650,11 @@ func (e *Engine) routeToUnclassifiedSuccessor(
 	evidence UnclassifiedFailureEvidence,
 	policyState PolicyState,
 ) (RouteDecision, error) {
+	usesOrderedTiers := e.usesOrderedTiers(profile)
 	var plan orderedPlan
 	var successor Candidate
 	var found bool
-	if e.orderedTiers {
+	if usesOrderedTiers {
 		var err error
 		plan, err = e.prepareOrderedPlan(ctx, state, profile, expectedGeneration+1, currentCandidateID, "", "policy_skip")
 		if err != nil {
@@ -655,16 +668,17 @@ func (e *Engine) routeToUnclassifiedSuccessor(
 		successor, found = e.firstSelectableUnclassifiedSuccessor(profile, currentCandidateID, state.SessionID, expectedGeneration)
 	}
 	if !found {
-		if e.orderedTiers {
+		if usesOrderedTiers {
 			e.logTierSelection(profile, state.SessionID, expectedGeneration+1, "policy_skip", "", plan.observe, e.now())
 		}
 		return e.persistUnclassifiedManual(ctx, state, state.PolicyStateJSON, policyState, failure, "unclassified_candidates_exhausted")
 	}
 	now := e.now()
 	decision, nextState := unclassifiedSuccessorRoute(state, profile, successor, expectedGeneration, failure, now)
-	if e.orderedTiers {
+	if usesOrderedTiers {
 		nextState.PolicyStateJSON = e.orderedPolicyState(nextState.PolicyStateJSON, plan.chain.withCandidate(successor.ID))
 	}
+	nextState.PolicyStateJSON = carryFailedRouteRetry(state.PolicyStateJSON, nextState.PolicyStateJSON)
 	if persistedDecision, err := e.recordUnclassifiedSuccessor(
 		ctx, expectedGeneration, decision, nextState, evidence, &policyState, state, failure,
 	); err != nil {
@@ -672,7 +686,7 @@ func (e *Engine) routeToUnclassifiedSuccessor(
 	}
 	e.states[state.SessionID] = nextState
 	delete(e.retryClaims, state.SessionID)
-	if e.orderedTiers {
+	if usesOrderedTiers {
 		e.logTierSelection(profile, state.SessionID, decision.Generation, decision.Reason, successor.ID, plan.observe, now)
 	}
 	return decision, nil
@@ -1159,6 +1173,7 @@ func (e *Engine) CancelPending(
 	}
 	if state.Status != string(routingpolicy.DecisionRetry) &&
 		state.Status != string(routingpolicy.DecisionWaitForReset) &&
+		state.Status != routeStatusWaiting &&
 		state.Status != routeStatusActionRequired {
 		return RouteDecision{}, ErrRecoveryPending
 	}
@@ -1171,6 +1186,7 @@ func (e *Engine) CancelPending(
 	policyState.PendingOutcome = routingpolicy.OutcomeStop
 	expectedStatus := state.Status
 	policyState.Unclassified = nil
+	policyState.stopFailedRouteRetry()
 	state.PolicyStateJSON = string(mustJSON(policyState))
 	state.Status = routeStatusActionRequired
 	state.UpdatedAt = e.now()
@@ -1406,6 +1422,14 @@ func (e *Engine) resumePending(
 	if !force && policyState.Deadline != nil && now.Before(*policyState.Deadline) {
 		return RouteDecision{}, ErrRecoveryNotDue
 	}
+	if force && policyState.FailedRouteRetry != nil {
+		chain := *policyState.FailedRouteRetry
+		if chain.Pending != nil && chain.Pending.Generation == state.Generation {
+			chain.Pending = nil
+			policyState.FailedRouteRetry = &chain
+		}
+	}
+	state.PolicyStateJSON = string(mustJSON(policyState))
 	state.Status = routeStatusRetrying
 	state.UpdatedAt = now
 	if err := e.persistExpectedStatus(ctx, expectedGeneration, observedStatus, state); err != nil {

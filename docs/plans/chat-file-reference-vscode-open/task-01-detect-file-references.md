@@ -20,7 +20,7 @@ system_design:
 ## Summary
 
 Add the pure detection helpers and the remark plugin that wraps plain-text
-absolute path candidates in a `kandev-file-path` node, per the
+absolute and relative path candidates in a `kandev-file-path` node, per the
 [Detection](../../specs/ui/system-design/chat-file-reference-vscode-open.md#detection)
 section.
 
@@ -42,7 +42,8 @@ resolution rules.
 
 1. The ADR example sentence yields exactly one candidate ending in `.md`, with
    `, status Proposed` left as text.
-2. URLs, `and/or`, relative paths, text inside links and code are not wrapped.
+2. URLs, `and/or`, relative paths without a file extension, text inside links and
+   code are not wrapped.
 3. Existing Markdown rendering tests still pass unchanged.
 
 ## Verification

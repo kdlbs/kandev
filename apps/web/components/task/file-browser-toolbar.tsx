@@ -379,7 +379,8 @@ export function FileBrowserToolbar({
   const { t } = useTranslation();
   return (
     <PanelHeaderBarSplit
-      className="group/header"
+      className="group/header max-md:px-2"
+      data-testid="file-browser-toolbar"
       left={
         <>
           <CopyWorkspacePathButton fullPath={fullPath} copied={copied} onCopyPath={onCopyPath} />

@@ -42,8 +42,11 @@ export async function waitForSettingsSession(testPage: Page, apiClient: ApiClien
 }
 
 export async function expandSettingsToolCalls(page: SessionPage) {
-  const headers = page.chat.getByRole("button", { name: /\d+ tool calls?$/ });
-  for (let index = 0; index < (await headers.count()); index++) {
-    await headers.nth(index).click();
+  const chat = page.activeChat();
+  for (const id of ["completed-turn-toggle", "activity-toggle"]) {
+    const headers = chat.getByTestId(id);
+    for (const header of await headers.all()) {
+      if ((await header.getAttribute("aria-expanded")) === "false") await header.click();
+    }
   }
 }

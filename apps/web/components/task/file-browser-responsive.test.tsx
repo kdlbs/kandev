@@ -6,16 +6,25 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const NODE_ACTIONS_TEST_ID = "file-tree-node-actions";
 
-const { responsive, node } = vi.hoisted(() => ({
+const { responsive, node, capture } = vi.hoisted(() => ({
   responsive: { isMobile: false, isFinePointer: true },
   node: { name: "README.md", path: "README.md", is_dir: false, size: 0 },
+  capture: {
+    isFailed: false,
+    header: null as null | Record<string, unknown>,
+    content: null as null | Record<string, unknown>,
+  },
 }));
 
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => responsive,
 }));
 vi.mock("@/hooks/domains/session/use-session", () => ({
-  useSession: () => ({ session: null, isFailed: false, errorMessage: null }),
+  useSession: () => ({
+    session: null,
+    isFailed: capture.isFailed,
+    errorMessage: null,
+  }),
 }));
 vi.mock("@/hooks/domains/workspace/use-repository", () => ({ useRepository: () => null }));
 vi.mock("@/hooks/domains/session/use-session-git-status", () => ({
@@ -56,7 +65,12 @@ vi.mock("@/lib/state/context-files-store", () => ({
   useContextFilesStore: (selector: (state: { addFile: () => void }) => unknown) =>
     selector({ addFile: vi.fn() }),
 }));
-vi.mock("./file-browser-header", () => ({ FileBrowserHeader: () => null }));
+vi.mock("./file-browser-header", () => ({
+  FileBrowserHeader: (props: Record<string, unknown>) => {
+    capture.header = props;
+    return null;
+  },
+}));
 vi.mock("./file-browser-hooks", () => ({
   useFileBrowserSearch: () => ({}),
   useFileBrowserTree: () => ({
@@ -90,19 +104,19 @@ vi.mock("./file-browser-content-area", async () => {
   const actual = await vi.importActual<typeof FileBrowserParts>("./file-browser-parts");
   return {
     ...actual,
-    FileBrowserContentArea: ({
-      showTouchActions,
-      onAddToChatContext,
-    }: {
+    FileBrowserContentArea: (props: {
       showTouchActions: boolean;
       onAddToChatContext: (treeNode: FileTreeNode) => void;
-    }) => (
-      <actual.FileTreeNodeTouchActions
-        node={node}
-        showTouchActions={showTouchActions}
-        onAddToChatContext={onAddToChatContext}
-      />
-    ),
+    }) => {
+      capture.content = props as unknown as Record<string, unknown>;
+      return (
+        <actual.FileTreeNodeTouchActions
+          node={node}
+          showTouchActions={props.showTouchActions}
+          onAddToChatContext={props.onAddToChatContext}
+        />
+      );
+    },
   };
 });
 
@@ -116,6 +130,9 @@ afterEach(() => {
   cleanup();
   responsive.isMobile = false;
   responsive.isFinePointer = true;
+  capture.isFailed = false;
+  capture.header = null;
+  capture.content = null;
 });
 
 describe("FileBrowser responsive touch action wiring", () => {
@@ -147,5 +164,52 @@ describe("FileBrowser responsive touch action wiring", () => {
     renderFileBrowser();
 
     expect(screen.getByTestId(NODE_ACTIONS_TEST_ID)).toBeTruthy();
+  });
+
+  it("disables workspace writes when a failed tab shares a read-only tree", () => {
+    capture.isFailed = true;
+    render(
+      <FileBrowser
+        sessionId="session-1"
+        onOpenFile={vi.fn()}
+        onCreateFile={vi.fn()}
+        onDeleteFile={vi.fn()}
+        onRenameFile={vi.fn()}
+        onUploadFilesHere={vi.fn()}
+        onAddSources={vi.fn()}
+      />,
+    );
+
+    expect(capture.header?.showCreateButton).toBe(false);
+    expect(capture.header?.onStartCreate).toBeUndefined();
+    expect(capture.header?.onUploadFiles).toBeUndefined();
+    expect(capture.header?.onAddSources).toBeUndefined();
+    expect(capture.content?.onDeleteFile).toBeUndefined();
+    expect(capture.content?.onRenameFile).toBeUndefined();
+    expect(capture.content?.onUploadFilesHere).toBeUndefined();
+    expect(capture.content?.onDragStart).toBeUndefined();
+    expect(capture.content?.onDrop).toBeUndefined();
+  });
+
+  it("keeps workspace writes available for a live session", () => {
+    render(
+      <FileBrowser
+        sessionId="session-1"
+        onOpenFile={vi.fn()}
+        onCreateFile={vi.fn()}
+        onDeleteFile={vi.fn()}
+        onRenameFile={vi.fn()}
+        onUploadFilesHere={vi.fn()}
+        onAddSources={vi.fn()}
+      />,
+    );
+
+    expect(capture.header?.showCreateButton).toBe(true);
+    expect(capture.header?.onStartCreate).toBeTypeOf("function");
+    expect(capture.header?.onUploadFiles).toBeTypeOf("function");
+    expect(capture.header?.onAddSources).toBeTypeOf("function");
+    expect(capture.content?.onDeleteFile).toBeTypeOf("function");
+    expect(capture.content?.onRenameFile).toBeTypeOf("function");
+    expect(capture.content?.onDrop).toBeTypeOf("function");
   });
 });

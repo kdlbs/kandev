@@ -12,10 +12,13 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/auth/store"
@@ -56,7 +59,8 @@ const (
 	// a ported host so multiple instances on one host keep isolated sessions,
 	// plain on a default-port host. An explicit auth.cookieName config value
 	// replaces the base name entirely (verbatim, never suffixed).
-	baseSessionCookieName = "kandev_session"
+	baseSessionCookieName    = "kandev_session"
+	baseSSOBrowserCookieName = "kandev_sso_browser"
 )
 
 // Sentinel errors surfaced to HTTP handlers.
@@ -68,6 +72,11 @@ var (
 	ErrLastAdmin          = errors.New("cannot remove or disable the last active admin")
 	ErrEmailTaken         = errors.New("email is already in use")
 	ErrValidation         = errors.New("invalid input")
+	ErrUserNotFound       = errors.New("user not found")
+	ErrInviteNotFound     = errors.New("invite not found")
+	// ErrOrganizationScopeRequired refuses account administration when
+	// organizations are active but the caller carries no organization.
+	ErrOrganizationScopeRequired = errors.New("organization scope is required")
 )
 
 // BackfillFunc claims pre-auth unowned resources (workspaces, secrets) for the
@@ -99,6 +108,7 @@ type Service struct {
 	log       *logger.Logger
 	limiter   *loginLimiter
 	mode      atomic.Value // Mode
+	ssoMode   atomic.Value // store.SSOMode
 
 	// setupMu serializes the setup wizard so two concurrent first-visitors
 	// cannot both mutate the shared default-user profile before the identity
@@ -116,9 +126,19 @@ type Service struct {
 	// setup creates the identity that switches authentication into enabled mode.
 	adminCreated func(ctx context.Context, userID string) error
 
+	// ssoTenantGuard locks and validates the bound organization inside the
+	// account credential transaction when multi-tenancy is enabled.
+	ssoTenantGuard func(context.Context, *sqlx.Tx, string) (bool, error)
+	ssoAdapter     SSOV2Adapter
+
 	// externalWorkspaceAccess validates external agent token issuance and
 	// computes account-list status without coupling Auth to Tasks.
 	externalWorkspaceAccess *ExternalWorkspaceAccess
+
+	now                func() time.Time
+	ssoLiveConfig      func(context.Context, store.SSOProviderBinding) (configDigest, slotRevision, packageDigest string, err error)
+	ssoConfigFence     func(context.Context, string, func() error) error
+	revocationNotifier func(context.Context, string)
 }
 
 // ExternalWorkspaceAccess adapts the task service to the external token
@@ -150,8 +170,81 @@ func (s *Service) SetAdminCreatedHook(hook func(ctx context.Context, userID stri
 	s.adminCreated = hook
 }
 
+// SetSSOTenantGuard installs the same-transaction tenant check used by seeded
+// SSO account admission.
+func (s *Service) SetSSOTenantGuard(guard func(context.Context, *sqlx.Tx, string) (bool, error)) {
+	s.ssoTenantGuard = guard
+}
+
+func (s *Service) SetSSOV2Adapter(adapter SSOV2Adapter) { s.ssoAdapter = adapter }
+
+// SetNow installs the trusted UTC host clock used by SSO ordering, expiry and
+// audit decisions. Production defaults to time.Now.
+func (s *Service) SetNow(now func() time.Time) {
+	if now == nil {
+		now = time.Now
+	}
+	s.now = now
+}
+
+func (s *Service) nowTime() time.Time {
+	if s.now != nil {
+		return s.now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+// SetSSOBindingLiveConfig installs the host readback that computes the live
+// bound configuration digest, secret slot revision and loaded package digest
+// for approval checks.
+func (s *Service) SetSSOBindingLiveConfig(
+	live func(context.Context, store.SSOProviderBinding) (configDigest, slotRevision, packageDigest string, err error),
+) {
+	s.ssoLiveConfig = live
+}
+
+// SetSSOBindingConfigFence installs the host configuration/dispatch fence used
+// around reapproval and recovery so live readback and the auth revision commit
+// are serialized with plugin config, install and uninstall writes.
+func (s *Service) SetSSOBindingConfigFence(
+	fence func(ctx context.Context, pluginID string, apply func() error) error,
+) {
+	s.ssoConfigFence = fence
+}
+
+func (s *Service) withSSOBindingConfigFence(ctx context.Context, pluginID string, apply func() error) error {
+	if s.ssoConfigFence == nil {
+		return apply()
+	}
+	return s.ssoConfigFence(ctx, pluginID, apply)
+}
+
+// SetRevocationNotifier installs the post-commit notification hook for
+// revalidating or closing live sockets after authority changes.
+func (s *Service) SetRevocationNotifier(notify func(context.Context, string)) {
+	s.revocationNotifier = notify
+}
+
+func (s *Service) notifyRevocation(ctx context.Context, userIDs ...string) {
+	if s.revocationNotifier == nil {
+		return
+	}
+	seen := map[string]bool{}
+	for _, userID := range userIDs {
+		if userID == "" || seen[userID] {
+			continue
+		}
+		seen[userID] = true
+		s.revocationNotifier(ctx, userID)
+	}
+}
+
 // NewService constructs the service and computes the initial mode.
 func NewService(ctx context.Context, deps Deps) (*Service, error) {
+	ssoMode, err := deps.Store.GetSSOMode(ctx)
+	if err != nil {
+		return nil, err
+	}
 	dummy, err := HashPassword("kandev-timing-equalizer")
 	if err != nil {
 		return nil, err
@@ -165,10 +258,19 @@ func NewService(ctx context.Context, deps Deps) (*Service, error) {
 		limiter:   newLoginLimiter(loginRateWindow, loginRateAttempts),
 		dummyHash: dummy,
 	}
+	s.ssoMode.Store(ssoMode)
 	if err := s.refreshMode(ctx); err != nil {
 		return nil, err
 	}
 	return s, nil
+}
+
+// SSOMode returns the durable, startup-loaded SSO login selection.
+func (s *Service) SSOMode() store.SSOMode {
+	if mode, ok := s.ssoMode.Load().(store.SSOMode); ok {
+		return mode
+	}
+	return ""
 }
 
 // Mode returns the cached effective auth mode.
@@ -202,6 +304,33 @@ func (s *Service) CookieNameForRequest(r *http.Request) string {
 		return name
 	}
 	return httpcookie.ScopedName(r, baseSessionCookieName)
+}
+
+// SSOBrowserCookieNameForRequest scopes the SSO browser owner to the same
+// request port as the session cookie.
+func (s *Service) SSOBrowserCookieNameForRequest(r *http.Request) string {
+	return httpcookie.ScopedName(r, baseSSOBrowserCookieName)
+}
+
+// SessionCookieNameForBrowser selects a generation-specific cookie after SSO
+// mode is active. Older unbound sessions retain the established name.
+func (s *Service) SessionCookieNameForBrowser(ctx context.Context, r *http.Request, browserSecret string) (string, error) {
+	base := s.CookieNameForRequest(r)
+	if s.SSOMode() != store.SSOModeActive || browserSecret == "" {
+		return base, nil
+	}
+	if !validSSOBrowserSecret(browserSecret) {
+		return "", ErrValidation
+	}
+	generation, err := s.store.CurrentSSOBrowserGeneration(ctx, HashToken(browserSecret))
+	if err != nil {
+		return "", err
+	}
+	return s.SessionCookieNameForGeneration(r, generation), nil
+}
+
+func (s *Service) SessionCookieNameForGeneration(r *http.Request, generation int64) string {
+	return s.CookieNameForRequest(r) + "_g" + strconv.FormatInt(generation, 10)
 }
 
 // SessionTTL returns the sliding session lifetime.
@@ -286,6 +415,32 @@ func callerOrgID(ctx context.Context) string {
 		return ""
 	}
 	return identity.OrgID
+}
+
+// tenancyEnabled reports whether organizations are active in this process.
+// Assignment rows survive disabling the feature, so callers must gate scoping
+// on the flag rather than on a non-empty stored org ID.
+func (s *Service) tenancyEnabled() bool {
+	return s.cfg != nil && s.cfg.Features.MultiTenancy
+}
+
+// adminOrgScope returns the caller's organization when tenancy is active, or
+// "" with a nil error on the unscoped single-team path. A missing organization
+// is rejected before any lookup.
+func (s *Service) adminOrgScope(ctx context.Context) (string, error) {
+	if !s.tenancyEnabled() {
+		return "", nil
+	}
+	orgID := callerOrgID(ctx)
+	if orgID == "" {
+		return "", ErrOrganizationScopeRequired
+	}
+	return orgID, nil
+}
+
+func (s *Service) tenantAccounts() (userstore.TenantAccountRepository, bool) {
+	repo, ok := s.users.(userstore.TenantAccountRepository)
+	return repo, ok
 }
 
 func identityOf(user *usermodels.User, sessionID, tokenID string) authn.Identity {

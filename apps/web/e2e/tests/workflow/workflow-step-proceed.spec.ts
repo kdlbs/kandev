@@ -237,7 +237,7 @@ test.describe("Manual proceed to next workflow step", () => {
 
     const modelTrigger = testPage.getByRole("button", { name: "Session model settings" });
     const modeTrigger = testPage.getByTestId("session-mode-selector");
-    await expect(modelTrigger).toHaveText("Mock Fast", { timeout: 15_000 });
+    await expect(modelTrigger).toHaveText("Mock Fast Medium", { timeout: 15_000 });
     await expect(modeTrigger).toHaveText("Default", { timeout: 15_000 });
 
     // Change the live session after launch. These values intentionally differ
@@ -257,7 +257,7 @@ test.describe("Manual proceed to next workflow step", () => {
     });
     await testPage.getByRole("button", { name: "Max", exact: true }).click();
     await effortSaved;
-    await expect(modelTrigger).toHaveText("Mock Smart / Max", { timeout: 5_000 });
+    await expect(modelTrigger).toHaveText("Mock Smart Max", { timeout: 5_000 });
     await testPage.keyboard.press("Escape");
 
     await modeTrigger.click();
@@ -274,13 +274,13 @@ test.describe("Manual proceed to next workflow step", () => {
     });
     await session.expectChatResponseVisible("reset complete");
     await session.waitForChatIdle({ timeout: 30_000 });
-    await expect(modelTrigger).toHaveText("Mock Smart / Max", { timeout: 15_000 });
+    await expect(modelTrigger).toHaveText("Mock Smart Max", { timeout: 15_000 });
     await expect(modeTrigger).toHaveText("Plan Mock", { timeout: 15_000 });
 
     await testPage.reload();
     await session.waitForLoad();
     await session.waitForChatIdle({ timeout: 30_000 });
-    await expect(modelTrigger).toHaveText("Mock Smart / Max", { timeout: 15_000 });
+    await expect(modelTrigger).toHaveText("Mock Smart Max", { timeout: 15_000 });
     await expect(modeTrigger).toHaveText("Plan Mock", { timeout: 15_000 });
   });
 

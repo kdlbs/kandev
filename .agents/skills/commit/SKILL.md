@@ -1,17 +1,17 @@
 ---
 name: commit
-description: Stage and commit changes using Conventional Commits. Use when there are dirty/staged files to commit, the user says "commit", or before pushing a PR.
+description: Stage changes and write a Conventional Commit on request or before pushing a PR.
 ---
 
 # Commit
 
 ## Planner Entry
 
-Stage and commit changes in the primary conversation after the task-defined
-implementation checks pass. Do not add broad post-commit `/verify` before push
-by default. Preserve the hook receipt as normal commit evidence.
+Use the assigned delivery session or the primary conversation by default.
+Stage and commit after the task-defined checks pass. Preserve the hook receipt.
+Do not add broad post-commit `/verify` before push by default.
 
-Create a git commit following this project's Conventional Commits convention. These messages are used by git-cliff (`cliff.toml`) to auto-generate changelogs and release notes. PRs are squash-merged, so the PR title becomes the commit on `main` — CI validates it via `pr-title.yml`.
+Create a git commit following this project's Conventional Commits convention. The squash title drives the complete Stable PR index. Consider a separate [user-facing highlight](../pr/references/release-highlights.md) for significant changes. PRs are squash-merged, so the PR title becomes the commit on `main` — CI validates it via `pr-title.yml`.
 
 ## Available skills
 
@@ -26,7 +26,7 @@ type: lowercase description
 
 ## Allowed Types
 
-| Type | Use for | In changelog? |
+| Type | Use for | In git-cliff commit history? |
 |------|---------|---------------|
 | `feat` | New features | Yes (Features) |
 | `fix` | Bug fixes | Yes (Bug Fixes) |
@@ -118,7 +118,9 @@ qualifies as a successful hook receipt.
    Before reviewing or committing, inspect every `??` path from `git status
    --short`; `git diff` omits untracked files. Stage each relevant path or read
    it explicitly so new tests and helpers are not missed.
-   - **Splitting commits with new files:** When introducing a brand-new file alongside the file that uses it, stage them together. The Go lint pre-commit hook stashes *unstaged* changes before linting but keeps *untracked* files in the working tree — so a new helper committed alone, while its (still-unstaged) caller sits in the working tree, lints as `unused` and rejects the commit.
+   - Stage helpers and callers together. Normal commits run gofmt. Package lint
+     is manual and cannot be inferred from a passing commit. Follow
+     [focused verification](../../../VERIFICATION.md) for CI coverage.
 
 5. **Commit:** Write a commit message following the format above. If changes span multiple concerns, consider separate commits.
    When `MERGE_HEAD` exists or a merge commit is being completed, use
@@ -177,10 +179,8 @@ qualifies as a successful hook receipt.
    their result from the launcher's summary, and retain the log until both the
    pre-commit and commit-msg results are recorded.
 
-   If a hook fails only because another worktree is already running
-   golangci-lint (for example, `parallel golangci-lint is running`), wait for
-   that run to finish and retry the same commit. Do not bypass hooks or change
-   code for this transient lock; verify the retry has a normal hook receipt and
+   After a timeout, wait for the owned command to stop and address the
+   cause before retrying. Preserve normal hooks and verify the receipt and
    a clean worktree.
 
    If a hook fails with `ENOSPC`, load `/verify`'s Disk-constrained runners

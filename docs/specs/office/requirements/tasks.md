@@ -43,6 +43,13 @@ identity, inline editable properties, and the chat / activity views.
 - **AC-OFFICE-TASKS-001.11:** When a task's workflow status is in review and the Live badge is absent, those surfaces shall show **In review** as localized workflow status text. The label shall not imply an agent has finished, a reviewer is currently working, or the owner must take action.
 - **AC-OFFICE-TASKS-001.12:** A task already running when the list opens shall show Live after initial data loads. The badge shall update when work starts or stops without a page reload, and the same meaning shall apply on desktop and phone.
 
+- **AC-OFFICE-TASKS-001.13:** Sending a follow-up in Advanced mode to the current eligible assignee must produce one durable user contribution and one Office wake under the same pause, budget and permission rules as a task comment. Opening the workbench alone must not issue a prompt. A missing, changed or ambiguous recipient must never silently redirect a draft.
+- **AC-OFFICE-TASKS-001.14:** Both views must show the pending, blocked or failed delivery and resulting reply across reload. A failed submission retains the draft. Retrying an accepted message must not duplicate the turn. On resume the agent retains its conversation, receives the latest request and current scope, and has the assigned approved skills available.
+- **AC-OFFICE-TASKS-001.15:** At phone widths the title, navigation and mode control must not overlap. Chat, files, changes and terminal must each be usable at full available width. Switching panels preserves the draft, working session and desktop arrangement.
+
+- **AC-OFFICE-TASKS-001.16:** Each new scheduler wake for the same participant can deliver its own instruction once, even when the workspace stays available. A repeated delivery of the same instruction for that wake must not start another turn. A conflicting instruction for the same attempt must fail visibly without replacing the original.
+- **AC-OFFICE-TASKS-001.17:** If initial delivery fails permanently and the session fails, the corresponding Office run leaves the claimed state with a failure reason. A late failure cannot settle a newer run. A fresh Office retry preserves the task conversation.
+
 The current schema stores the agent identity in `task_sessions.agent_profile_id`.
 The schema does not yet enforce one live Office row per pair. A future migration
 must define an Office-only discriminator because Kanban rows also use this

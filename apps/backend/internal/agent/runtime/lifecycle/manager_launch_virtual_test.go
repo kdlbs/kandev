@@ -54,13 +54,13 @@ func TestRestartAgentProcess_VirtualAgentFailsClosed(t *testing.T) {
 		TaskID:         "task-1",
 		SessionID:      "session-1",
 		AgentProfileID: "profile-1",
-		ACPSessionID:   "old-acp-session",
 		AgentCommand:   "concrete --resume old-acp-session",
 		AgentArgs:      []string{"concrete", "--resume", "old-acp-session"},
 		Status:         v1.AgentStatusRunning,
 		agentctl:       client,
 		promptDoneCh:   make(chan PromptCompletionSignal, 1),
 	}
+	execution.setACPSessionID("old-acp-session")
 	require.NoError(t, mgr.executionStore.Add(execution))
 
 	err := mgr.RestartAgentProcess(context.Background(), execution.ID)

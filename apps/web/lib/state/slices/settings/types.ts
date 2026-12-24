@@ -36,16 +36,25 @@ import type {
   AgentProfileRecentUseRecord,
   AgentProfileRecentUseState,
 } from "@/lib/agent-profile-recent-use";
+import type {
+  RepositoryRecentUseRecord,
+  RepositoryRecentUseState,
+} from "@/lib/repository-recent-use";
 import type { AgentProfileRecentUseContext } from "@/lib/types/http-agent-profile-recent-use";
 import type { TaskColor } from "@/lib/task-colors";
 import type { SSHReachabilityRecord } from "@/lib/types/http-ssh";
 import type { AgentUpdateJob } from "@/lib/api";
 import type { RuntimeUpdateBatchState } from "@/lib/agents/runtime-update-batch";
+import type { TaskCreateLastUsedSourceApi } from "@/lib/types/http-user-settings";
 
 export type {
   AgentProfileRecentUseRecord,
   AgentProfileRecentUseState,
 } from "@/lib/agent-profile-recent-use";
+export type {
+  RepositoryRecentUseRecord,
+  RepositoryRecentUseState,
+} from "@/lib/repository-recent-use";
 
 export type ExecutorsState = {
   items: Executor[];
@@ -421,6 +430,8 @@ export type SleepInhibitionStoreState = {
   error: boolean;
 };
 
+export type RepositoryPickerSort = "recent" | "frequent" | "alphabetical";
+
 export type UserSettingsState = {
   revision: number | null;
   workspaceId: string | null;
@@ -477,6 +488,7 @@ export type UserSettingsState = {
   sidebarTaskColorAutomation: SidebarTaskColorAutomation;
   sidebarTaskColors: Record<string, TaskColor | null>;
   taskCreateLastUsed: TaskCreateLastUsedState;
+  quickChatLastUsedByWorkspace: Record<string, QuickChatLastUsedState>;
   jiraSavedViews: unknown;
   jiraTaskPresets: unknown;
   githubSavedPresets: unknown;
@@ -503,6 +515,7 @@ export type UserSettingsState = {
   hiddenWorkflowStepIds: Record<string, string[]>;
   workflowIdsWithAutoHideEmptySteps: string[];
   kanbanSort: KanbanSort;
+  repositoryPickerSort: RepositoryPickerSort;
   kanbanPriorityFilterTokens: TaskPriority[];
   loaded: boolean;
 };
@@ -518,7 +531,15 @@ export type TaskCreateLastUsedState = {
   agentProfileId: string | null;
   executorProfileId: string | null;
   workflowIdsByWorkspace: Record<string, string>;
+  workspaceSourcesByWorkspace?: Record<string, TaskCreateLastUsedSourceApi[]>;
   synced?: boolean;
+};
+
+export type QuickChatLastUsedState = {
+  agentProfileId: string | null;
+  executorId: string | null;
+  executorProfileId: string | null;
+  workspaceSources: TaskCreateLastUsedSourceApi[];
 };
 
 export type SettingsSliceState = {
@@ -544,6 +565,7 @@ export type SettingsSliceState = {
   sleepInhibition: SleepInhibitionStoreState;
   userSettings: UserSettingsState;
   agentProfileRecentUse: AgentProfileRecentUseState;
+  repositoryRecentUse: RepositoryRecentUseState;
   sshReachability: SSHReachabilityStoreState;
 };
 
@@ -609,6 +631,8 @@ export type SettingsSliceActions = {
     context: AgentProfileRecentUseContext,
     record: AgentProfileRecentUseRecord,
   ) => void;
+  setRepositoryRecentUse: (state: RepositoryRecentUseState) => void;
+  applyRepositoryRecentUse: (workspaceId: string, record: RepositoryRecentUseRecord) => void;
   bumpAgentProfilesVersion: () => void;
   /**
    * Applies a reachability record (a fetch response or a pushed

@@ -226,6 +226,9 @@ func (e *Executor) configureGitCredentialBrokerForRepositoriesWithProfileEnvAndB
 	if req.Env == nil {
 		req.Env = make(map[string]string)
 	}
+	if err := e.applySpriteHostLogin(ctx, req, infos, profileEnvVars, hostBridgeProfileResolved); err != nil {
+		return err
+	}
 	if err := removeHostGitHubCredentialHelpers(req); err != nil {
 		return err
 	}
@@ -433,6 +436,9 @@ func repositoryCanUseGitHubCredentials(repository *models.Repository) bool {
 }
 
 func executorProfileHasGitHubToken(execConfig executorConfig) bool {
+	if execConfig.ExecutorType == "sprites" && execConfig.ProfileResolved && execConfig.ProfileConfig["sprites_github_login"] != "" {
+		return true
+	}
 	if !executorNeedsResolvedCredentials(execConfig.ExecutorType) {
 		return false
 	}

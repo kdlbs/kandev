@@ -7,6 +7,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
+	"go.uber.org/zap"
 )
 
 func (m *Manager) settleRemoteRecoveryAbsence(
@@ -55,8 +56,44 @@ func (m *Manager) settleRemoteRecoveryAbsence(
 		return false, fmt.Errorf("confirm absent remote executor row: %w", err)
 	}
 
+	m.recordRemoteResourceAbsence(ctx, entry, outcome)
 	m.completeRemoteRecoveryAbsence(entry, ctx)
 	return true, nil
+}
+
+// recordRemoteResourceAbsence preserves the exact execution whose remote
+// resource absence recovery confirmed. Projection layers can then distinguish
+// confirmed loss from an offline status or a transport timeout.
+func (m *Manager) recordRemoteResourceAbsence(
+	ctx context.Context,
+	entry *remoteRecoveryRetry,
+	outcome RecoveryCandidateOutcome,
+) {
+	if m == nil || entry == nil || entry.record == nil || entry.record.SessionID == "" ||
+		entry.record.AgentExecutionID == "" || ctx == nil {
+		return
+	}
+	var writer SessionSettingsSnapshotWriter
+	if candidate, ok := m.runningWriter.(SessionSettingsSnapshotWriter); ok {
+		writer = candidate
+	} else if m.sessionSettingsSnapshotWriter != nil {
+		writer = m.sessionSettingsSnapshotWriter
+	}
+	if writer == nil {
+		return
+	}
+	marker := map[string]interface{}{
+		"execution_id": entry.record.AgentExecutionID,
+		"runtime":      string(entry.record.Runtime),
+		"outcome":      string(outcome),
+	}
+	if err := writer.SetSessionMetadataKey(ctx, entry.record.SessionID,
+		models.SessionMetaKeyRemoteResourceAbsent, marker); err != nil {
+		m.logger.Warn("failed to record confirmed remote resource absence",
+			zap.String("session_id", entry.record.SessionID),
+			zap.String("execution_id", entry.record.AgentExecutionID),
+			zap.Error(err))
+	}
 }
 
 func remoteRecoveryAbsenceNeedsStoppedAgentProof(snapshot *RemoteRecoverySnapshot, outcome RecoveryCandidateOutcome) bool {
@@ -169,12 +206,14 @@ func remoteRecoveryOwnerLockIDs(snapshot *RemoteRecoverySnapshot) models.RemoteR
 
 func (m *Manager) completeRemoteRecoveryAbsence(entry *remoteRecoveryRetry, ctx context.Context) {
 	m.remoteRecoveryMu.Lock()
-	defer m.remoteRecoveryMu.Unlock()
 	if !m.completeRemoteRecoveryDispositionLocked(entry, ctx) {
+		m.remoteRecoveryMu.Unlock()
 		return
 	}
 	delete(m.remoteRecoveryPending, entry.record.SessionID)
 	m.recoveryGuard.Release(entry.record.SessionID)
+	m.remoteRecoveryMu.Unlock()
+	m.clearRemoteRecoveryProgress(entry.record.SessionID, entry.record.AgentExecutionID)
 }
 
 func (m *Manager) completeStoppedRemoteRecovery(entry *remoteRecoveryRetry, ctx context.Context) bool {
@@ -182,12 +221,14 @@ func (m *Manager) completeStoppedRemoteRecovery(entry *remoteRecoveryRetry, ctx 
 		return false
 	}
 	m.remoteRecoveryMu.Lock()
-	defer m.remoteRecoveryMu.Unlock()
 	if !m.completeRemoteRecoveryDispositionLocked(entry, ctx) {
+		m.remoteRecoveryMu.Unlock()
 		return false
 	}
 	delete(m.remoteRecoveryPending, entry.record.SessionID)
 	m.recoveryGuard.Release(entry.record.SessionID)
+	m.remoteRecoveryMu.Unlock()
+	m.clearRemoteRecoveryProgress(entry.record.SessionID, entry.record.AgentExecutionID)
 	return true
 }
 

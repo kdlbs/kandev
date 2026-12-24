@@ -42,6 +42,8 @@ type codexAppServerAdapterWrapper struct {
 }
 
 var (
+	_ AgentAdapter           = (*acpV2AdapterWrapper)(nil)
+	_ BackgroundWorkProvider = (*acpV2AdapterWrapper)(nil)
 	_ AgentAdapter           = (*codexAppServerAdapterWrapper)(nil)
 	_ BackgroundWorkProvider = (*codexAppServerAdapterWrapper)(nil)
 )

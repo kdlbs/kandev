@@ -305,6 +305,15 @@ describe("task.updated interrupted marker (live propagation + safe fallback)", (
     return { kanban, multi };
   }
 
+  function interruptionIdentityFor(store: ReturnType<typeof makeStore>, id: string) {
+    const kanban = store.getState().kanban.tasks.find((t) => t.id === id);
+    const multi = store.getState().kanbanMulti.snapshots.wf1.tasks.find((t) => t.id === id);
+    return {
+      kanban: { interrupted: kanban?.interrupted, stamp: kanban?.interruptionStamp },
+      multi: { interrupted: multi?.interrupted, stamp: multi?.interruptionStamp },
+    };
+  }
+
   it("applies the marker from task.updated", () => {
     const store = storeWithTask({ id: "t1" });
     const handlers = registerTasksHandlers(store);
@@ -316,13 +325,36 @@ describe("task.updated interrupted marker (live propagation + safe fallback)", (
     expect(interruptedFor(store, "t1")).toEqual({ kanban: true, multi: true });
   });
 
-  it("clears the marker on an explicit false", () => {
-    const store = storeWithTask({ id: "t1", interrupted: true });
+  it("updates the warning identity even when the visible flag stays true", () => {
+    const store = storeWithTask({ id: "t1", interrupted: true, interruptionStamp: "stamp-1" });
     const handlers = registerTasksHandlers(store);
 
-    handlers["task.updated"]!(makeMessage({ ...makeTask("t1"), interrupted: false }));
+    handlers["task.updated"]!(
+      makeMessage({ ...makeTask("t1"), interrupted: true, interruption_stamp: "stamp-2" }),
+    );
+
+    expect(interruptionIdentityFor(store, "t1")).toEqual({
+      kanban: { interrupted: true, stamp: "stamp-2" },
+      multi: { interrupted: true, stamp: "stamp-2" },
+    });
+    expect(
+      store.getState().kanban.tasks.find((task) => task.id === "t1")?.interruptedGeneration,
+    ).toBe(1);
+  });
+
+  it("clears the marker on an explicit false", () => {
+    const store = storeWithTask({ id: "t1", interrupted: true, interruptionStamp: "stamp-1" });
+    const handlers = registerTasksHandlers(store);
+
+    handlers["task.updated"]!(
+      makeMessage({ ...makeTask("t1"), interrupted: false, interruption_stamp: "" }),
+    );
 
     expect(interruptedFor(store, "t1")).toEqual({ kanban: false, multi: false });
+    expect(interruptionIdentityFor(store, "t1")).toEqual({
+      kanban: { interrupted: false, stamp: "" },
+      multi: { interrupted: false, stamp: "" },
+    });
   });
 
   it("increments the marker generation for every explicit update", () => {
@@ -344,12 +376,16 @@ describe("task.updated interrupted marker (live propagation + safe fallback)", (
   it("preserves the marker when a partial update omits interrupted", () => {
     // Clobber guard: a lightweight task.updated (e.g. a rename) must not wipe
     // the interruption reading between real marker events.
-    const store = storeWithTask({ id: "t1", interrupted: true });
+    const store = storeWithTask({ id: "t1", interrupted: true, interruptionStamp: "stamp-1" });
     const handlers = registerTasksHandlers(store);
 
     handlers["task.updated"]!(makeMessage({ ...makeTask("t1"), title: "Renamed" }));
 
     expect(interruptedFor(store, "t1")).toEqual({ kanban: true, multi: true });
+    expect(interruptionIdentityFor(store, "t1")).toEqual({
+      kanban: { interrupted: true, stamp: "stamp-1" },
+      multi: { interrupted: true, stamp: "stamp-1" },
+    });
   });
 });
 

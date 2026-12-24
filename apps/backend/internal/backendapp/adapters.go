@@ -22,6 +22,7 @@ import (
 	"github.com/kandev/kandev/internal/clarification"
 	"github.com/kandev/kandev/internal/common/logger"
 	githubsvc "github.com/kandev/kandev/internal/github"
+	"github.com/kandev/kandev/internal/mcp/origin"
 	"github.com/kandev/kandev/internal/orchestrator"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	taskhandlers "github.com/kandev/kandev/internal/task/handlers"
@@ -307,6 +308,7 @@ type lifecycleAdapter struct {
 // engaged (WO-38 review), and handleAgentStalled's ActivityEpoch check
 // always bailed out whenever a payload carried a nonzero epoch.
 var _ interface {
+	EnsureCopilotAsyncInterruptResumed(context.Context, string) error
 	OwnsPromptGeneration(sessionID, executionID string, generation uint64) bool
 	GetPromptGenerationForSession(ctx context.Context, sessionID string) (uint64, error)
 	AcknowledgeRetainedPromptFailure(executionID string, generation uint64) bool
@@ -497,6 +499,8 @@ func buildLifecycleLaunchRequest(
 		WorkspaceLayout:               req.WorkspaceLayout,
 		TaskDescription:               req.TaskDescription,
 		Attachments:                   convertToLifecycleAttachments(req.Attachments),
+		ModelSwitchInput:              req.ModelSwitchInput,
+		ModelSwitchAttemptID:          req.ModelSwitchAttemptID,
 		Env:                           req.Env,
 		StateLayout:                   req.StateLayout,
 		StateLayoutKnown:              req.StateLayoutKnown,
@@ -562,9 +566,21 @@ func buildLifecycleLaunchRequest(
 		WorkspaceRelativePath:         req.WorkspaceRelativePath,
 	}
 	launchReq.WorkspaceFolders = lifecycleWorkspaceFolders(req.WorkspaceFolders)
+	launchReq.ProjectWorkspace = lifecycleProjectWorkspace(req.ProjectWorkspace)
 	launchReq.RouteOverride = lifecycleRouteOverride(req.RouteOverride)
 	launchReq.Repositories = lifecycleRepoLaunchSpecs(req.Repositories)
 	return launchReq
+}
+
+func lifecycleProjectWorkspace(projectWorkspace *executor.ProjectWorkspaceAccess) *lifecycle.ProjectWorkspaceAccess {
+	if projectWorkspace == nil {
+		return nil
+	}
+	return &lifecycle.ProjectWorkspaceAccess{
+		ContextPath:             projectWorkspace.ContextPath,
+		Tier:                    projectWorkspace.Tier,
+		RepositoryWorktreePaths: append([]string(nil), projectWorkspace.RepositoryWorktreePaths...),
+	}
 }
 
 func lifecycleSessionSettingsPolicy(policy executor.ResumeSettingsPolicy) lifecycle.SessionSettingsPolicy {
@@ -673,6 +689,18 @@ func (a *lifecycleAdapter) SetExecutionDescription(ctx context.Context, agentExe
 	return a.mgr.SetExecutionDescription(ctx, agentExecutionID, description)
 }
 
+func (a *lifecycleAdapter) BindInitialPromptInput(
+	ctx context.Context,
+	agentExecutionID, prompt string,
+	attachments []v1.MessageAttachment,
+) error {
+	return a.mgr.BindInitialPromptInput(ctx, agentExecutionID, prompt, convertToLifecycleAttachments(attachments))
+}
+
+func (a *lifecycleAdapter) BindOfficeWake(ctx context.Context, executionID, runID, turnID, prompt string) error {
+	return a.mgr.BindOfficeWake(ctx, executionID, runID, turnID, prompt)
+}
+
 func (a *lifecycleAdapter) SetPromptTurnID(ctx context.Context, agentExecutionID, turnID string) error {
 	return a.mgr.SetPromptTurnID(ctx, agentExecutionID, turnID)
 }
@@ -771,7 +799,7 @@ func normalizeRuntimeStopError(err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, lifecycle.ErrExecutionNotFound) {
+	if !errors.Is(err, lifecycle.ErrExecutionAbsenceUnconfirmed) && errors.Is(err, lifecycle.ErrExecutionNotFound) {
 		return errors.Join(runtimeapi.ErrNotFound, err)
 	}
 	return err
@@ -928,6 +956,20 @@ func (a *lifecycleAdapter) RegisterInitialPromptAdmissionCallbacks(
 	)
 }
 
+func (a *lifecycleAdapter) RegisterInitialPromptAdmissionCallbacksForAttempt(
+	executionID, attemptID string,
+	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
+	onDispatched, onFailure func(),
+) error {
+	return a.mgr.RegisterInitialPromptAdmissionCallbacksForAttempt(
+		executionID, attemptID, beforeAdmission, onDispatched, onFailure,
+	)
+}
+
+func (a *lifecycleAdapter) RegisterInitialPromptCompletionCallback(executionID string, onCompleted func()) error {
+	return a.mgr.RegisterInitialPromptCompletionCallback(executionID, onCompleted)
+}
+
 func (a *lifecycleAdapter) PromptAgentWithAdmissionCallback(
 	ctx context.Context,
 	agentInstanceID string,
@@ -993,6 +1035,8 @@ var _ interface {
 
 var _ interface {
 	RegisterInitialPromptAdmissionCallbacks(string, func(context.Context, string, []v1.MessageAttachment) error, func(), func()) error
+	RegisterInitialPromptAdmissionCallbacksForAttempt(string, string, func(context.Context, string, []v1.MessageAttachment) error, func(), func()) error
+	RegisterInitialPromptCompletionCallback(string, func()) error
 	RegisterInitialPromptDispatchCallbacks(string, func(), func()) error
 } = (*lifecycleAdapter)(nil)
 
@@ -1017,6 +1061,10 @@ func (a *lifecycleAdapter) CancelAgent(ctx context.Context, sessionID string) er
 	return a.mgr.CancelAgentBySessionID(ctx, sessionID)
 }
 
+func (a *lifecycleAdapter) EnsureCopilotAsyncInterruptResumed(ctx context.Context, sessionID string) error {
+	return a.mgr.EnsureCopilotAsyncInterruptResumed(ctx, sessionID)
+}
+
 // RestartAgentProcess stops the agent subprocess and starts a fresh one with a new ACP session.
 func (a *lifecycleAdapter) RestartAgentProcess(ctx context.Context, agentExecutionID string) error {
 	return a.mgr.RestartAgentProcess(ctx, agentExecutionID)
@@ -1032,12 +1080,24 @@ func (a *lifecycleAdapter) SetSessionModelBySessionID(ctx context.Context, sessi
 	return a.mgr.SetSessionModelBySessionID(ctx, sessionID, modelID)
 }
 
+// SetSessionModelBySessionIDWithResult returns the provider-confirmed model
+// response for workflow session configuration.
+func (a *lifecycleAdapter) SetSessionModelBySessionIDWithResult(ctx context.Context, sessionID, modelID string) (lifecycle.SessionConfigurationResult, error) {
+	return a.mgr.SetSessionModelBySessionIDWithResult(ctx, sessionID, modelID)
+}
+
 // SetSessionConfigOptionBySessionID applies an ACP dynamic session option.
 // Workflow conditional configuration uses this optional seam so older agent
 // manager test doubles and non-ACP providers can fail closed without widening
 // the executor launch contract.
 func (a *lifecycleAdapter) SetSessionConfigOptionBySessionID(ctx context.Context, sessionID, configID, value string) error {
 	return a.mgr.SetSessionConfigOptionBySessionID(ctx, sessionID, configID, value)
+}
+
+// SetSessionConfigOptionBySessionIDWithResult returns the provider-confirmed
+// option response for workflow session configuration.
+func (a *lifecycleAdapter) SetSessionConfigOptionBySessionIDWithResult(ctx context.Context, sessionID, configID, value string) (lifecycle.SessionConfigurationResult, error) {
+	return a.mgr.SetSessionConfigOptionBySessionIDWithResult(ctx, sessionID, configID, value)
 }
 
 // SetSessionModeBySessionID applies a session permission mode via ACP session/set_mode.
@@ -1189,6 +1249,16 @@ func (a *lifecycleAdapter) CleanupStaleExecutionBySessionIDIfCurrent(
 	)
 }
 
+func (a *lifecycleAdapter) CleanupStaleExecutionBySessionIDIfCurrentResult(
+	ctx context.Context,
+	sessionID, expectedExecutionID string,
+	expectedUpdatedAt time.Time,
+) (bool, error) {
+	return a.mgr.CleanupStaleExecutionBySessionIDIfCurrentResult(
+		ctx, sessionID, expectedExecutionID, expectedUpdatedAt,
+	)
+}
+
 func (a *lifecycleAdapter) CleanupLiveExecutionIfCurrent(ctx context.Context, sessionID, executionID string, updatedAt time.Time) (bool, error) {
 	return a.mgr.CleanupLiveExecutionIfCurrent(ctx, sessionID, executionID, updatedAt)
 }
@@ -1305,6 +1375,19 @@ func (a *lifecycleAdapter) HasLiveExecution(sessionID string) bool {
 // still has retryable lifecycle recovery pending.
 func (a *lifecycleAdapter) HasPendingRemoteRecovery(sessionID, executionID string) bool {
 	return a.mgr.HasPendingRemoteRecovery(sessionID, executionID)
+}
+
+func (a *lifecycleAdapter) RemoteRecoveryProgress(
+	sessionID, executionID string,
+) *runtimeapi.RemoteRecoveryProgress {
+	return a.mgr.RemoteRecoveryProgress(sessionID, executionID)
+}
+
+func (a *lifecycleAdapter) RequestForegroundRemoteRecovery(
+	ctx context.Context,
+	sessionID string,
+) (runtimeapi.RemoteRecoveryForegroundResult, error) {
+	return a.mgr.RequestForegroundRemoteRecovery(ctx, sessionID)
 }
 
 // GetGitLog retrieves the git log for a session from baseCommit to HEAD.
@@ -1831,19 +1914,29 @@ func (a *messageCreatorAdapter) InvalidateModelCache(sessionID string) {
 	a.sessionModelMu.Unlock()
 }
 
-// CreateAgentMessage creates a message with author_type="agent"
-func (a *messageCreatorAdapter) CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID string) error {
+func (a *messageCreatorAdapter) agentMessageMetadata(ctx context.Context, agentSessionID, parentToolCallID string) map[string]interface{} {
 	var metadata map[string]interface{}
 	if model := a.getSessionModel(ctx, agentSessionID); model != "" {
 		metadata = map[string]interface{}{"model": model}
 	}
+	if parentToolCallID != "" {
+		if metadata == nil {
+			metadata = map[string]interface{}{}
+		}
+		metadata["parent_tool_call_id"] = parentToolCallID
+	}
+	return metadata
+}
+
+// CreateAgentMessage creates a message with author_type="agent"
+func (a *messageCreatorAdapter) CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID, parentToolCallID string) error {
 	_, err := a.svc.CreateMessage(ctx, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
 		TurnID:        turnID,
 		Content:       content,
 		AuthorType:    "agent",
-		Metadata:      metadata,
+		Metadata:      a.agentMessageMetadata(ctx, agentSessionID, parentToolCallID),
 	})
 	return err
 }
@@ -2202,8 +2295,7 @@ func (a *messageCreatorAdapter) CreateClarificationRequestMessages(ctx context.C
 		// Only the last message marks the session as waiting for input so the
 		// chat scrolls to the end of the group when the bundle arrives.
 		requestsInput := i == total-1
-
-		msg, err := a.svc.CreateMessage(ctx, &taskservice.CreateMessageRequest{
+		request := &taskservice.CreateMessageRequest{
 			TaskSessionID: sessionID,
 			TaskID:        taskID,
 			Content:       question.Prompt,
@@ -2211,7 +2303,13 @@ func (a *messageCreatorAdapter) CreateClarificationRequestMessages(ctx context.C
 			Type:          "clarification_request",
 			Metadata:      metadata,
 			RequestsInput: requestsInput,
-		})
+		}
+		if deliveryOrigin, ok := origin.DeliveryOriginFromContext(ctx); ok {
+			request.TurnOriginStreamID = deliveryOrigin.StreamID
+			request.TurnOriginSequence = deliveryOrigin.Sequence
+		}
+
+		msg, err := a.svc.CreateMessage(ctx, request)
 		if err != nil {
 			a.rollbackPartialBundle(ctx, ids, pendingID)
 			return nil, err
@@ -2320,18 +2418,14 @@ func (a *messageCreatorAdapter) PublishClarificationBundleUpdates(
 
 // CreateAgentMessageStreaming creates a new agent message with a pre-generated ID.
 // This is used for real-time streaming where content arrives incrementally.
-func (a *messageCreatorAdapter) CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error {
-	var metadata map[string]interface{}
-	if model := a.getSessionModel(ctx, agentSessionID); model != "" {
-		metadata = map[string]interface{}{"model": model}
-	}
+func (a *messageCreatorAdapter) CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error {
 	_, err := a.svc.CreateMessageWithID(ctx, messageID, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,
 		TaskID:        taskID,
 		TurnID:        turnID,
 		Content:       content,
 		AuthorType:    "agent",
-		Metadata:      metadata,
+		Metadata:      a.agentMessageMetadata(ctx, agentSessionID, parentToolCallID),
 	})
 	return err
 }
@@ -2350,12 +2444,15 @@ func (a *messageCreatorAdapter) PublishMessageEvent(ctx context.Context, eventTy
 
 // CreateThinkingMessageStreaming creates a new thinking message with a pre-generated ID.
 // This is used for real-time streaming of agent thinking/reasoning content.
-func (a *messageCreatorAdapter) CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error {
+func (a *messageCreatorAdapter) CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error {
 	metadata := map[string]interface{}{
 		"thinking": content,
 	}
 	if model := a.getSessionModel(ctx, agentSessionID); model != "" {
 		metadata["model"] = model
+	}
+	if parentToolCallID != "" {
+		metadata["parent_tool_call_id"] = parentToolCallID
 	}
 	_, err := a.svc.CreateMessageWithID(ctx, messageID, &taskservice.CreateMessageRequest{
 		TaskSessionID: agentSessionID,

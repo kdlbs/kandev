@@ -1,0 +1,29 @@
+{
+  "scenario": "publish",
+  "fixture": {
+    "database": "disposable SQLite",
+    "sources": 324,
+    "claims": 104877,
+    "claim_data": "synthetic; keys are mostly unique with periodic keyless identities"
+  },
+  "first_failure": {
+    "case": "second-generation winner selection",
+    "query_plan": "LEFT JOIN searched by scope and collector only; computed previous identity had no index",
+    "single_page_elapsed": "over 180 seconds without returning"
+  },
+  "recheck": {
+    "benchmark": "BenchmarkUsageOwnershipWinnerMaterialization324Sources105kClaims",
+    "first_no_previous_winners_ms_per_op": 368.7,
+    "repeat_preserve_with_104877_previous_winners_ms_per_op": 714.9,
+    "query_plan": "SEARCH previous winner by indexed identity key; no prior full scan",
+    "winner_behavior": "keyed and keyless exact prior assignments survive tied ranks",
+    "cancellation": "rollback leaves no publication temp tables on the pooled connection"
+  },
+  "checks": {
+    "sqlite_ownership_suite": "pass",
+    "postgresql_18_6_ownership_suite": "pass",
+    "changed_go_lint": "pass; zero issues",
+    "installed_control": "pass; 8 of 8 sources imported, generation committed, HTTP 200, unavailable cost remained null/missing and visible, forced daily reconciliation completed HTTP 200"
+  },
+  "scope": "Winner materialization benchmark only; installed end-to-end control remains a separate scale gate."
+}

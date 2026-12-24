@@ -219,6 +219,60 @@ func TestRegisterUserNotifications_AgentProfileRecentUseReachesOnlyOwner(t *test
 	}
 }
 
+func TestRegisterUserNotifications_RepositoryRecentUseReachesOnlyOwner(t *testing.T) {
+	h := newTestHub(t)
+	owner := newTestClient("owner-conn")
+	other := newTestClient("other-conn")
+	registerTestClient(h, owner)
+	registerTestClient(h, other)
+	h.SubscribeToUser(owner, "user_1")
+	h.SubscribeToUser(other, "user_2")
+
+	eventBus := bus.NewMemoryEventBus(testLoggerForUserNotifications(t))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	RegisterUserNotifications(ctx, eventBus, h, testLoggerForUserNotifications(t))
+	if err := eventBus.Publish(ctx, events.UserRepositoryRecentUseUpdated, bus.NewEvent(
+		events.UserRepositoryRecentUseUpdated,
+		"test",
+		map[string]any{
+			"user_id":        "user_1",
+			"workspace_id":   "workspace-a",
+			"repository_ids": []string{"repo-a"},
+			"revision":       int64(1),
+			"updated_at":     "2026-12-17T10:00:00Z",
+		},
+	)); err != nil {
+		t.Fatalf("publish: %v", err)
+	}
+
+	select {
+	case raw := <-owner.send:
+		var message ws.Message
+		if err := json.Unmarshal(raw.data, &message); err != nil {
+			t.Fatalf("unmarshal envelope: %v", err)
+		}
+		if message.Action != ws.ActionUserRepositoryRecentUseUpdated {
+			t.Fatalf("action = %q, want %q", message.Action, ws.ActionUserRepositoryRecentUseUpdated)
+		}
+		var payload map[string]any
+		if err := json.Unmarshal(message.Payload, &payload); err != nil {
+			t.Fatalf("unmarshal payload: %v", err)
+		}
+		if payload["workspace_id"] != "workspace-a" {
+			t.Fatalf("payload = %+v, missing workspace id", payload)
+		}
+		if _, leaked := payload["user_id"]; leaked {
+			t.Fatalf("payload leaked user_id: %+v", payload)
+		}
+	default:
+		t.Fatal("expected owner notification")
+	}
+	if clientReceived(other) {
+		t.Fatal("expected other user's client to receive nothing")
+	}
+}
+
 func TestRegisterUserNotifications_SessionHostnameResolvedRoutesAndStripsUser(t *testing.T) {
 	hub := newTestHub(t)
 	owner := newTestClient("owner")

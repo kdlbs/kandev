@@ -54,6 +54,16 @@ type identityAwarePromptStreamRecoverer interface {
 	) lifecycle.DeliveryReconciliationResult
 }
 
+func TestLifecycleAdapter_CopilotAsyncResume(t *testing.T) {
+	mgr := lifecycle.NewManager(nil, nil, nil, nil, nil, nil, lifecycle.ExecutorFallbackDeny, t.TempDir(), newTestLogger())
+	var client orchestratorexecutor.AgentManagerClient = newLifecycleAdapter(mgr, nil, newTestLogger())
+	resumer, ok := client.(interface {
+		EnsureCopilotAsyncInterruptResumed(context.Context, string) error
+	})
+	require.True(t, ok, "prompt admission must reach the retained execution before cold resume")
+	require.NoError(t, resumer.EnsureCopilotAsyncInterruptResumed(t.Context(), "missing-session"))
+}
+
 func TestLifecycleAdapter_SatisfiesIdentityAwareDeliveryRecoverySeam(t *testing.T) {
 	mgr := lifecycle.NewManager(nil, nil, nil, nil, nil, nil, lifecycle.ExecutorFallbackDeny, t.TempDir(), newTestLogger())
 	var client orchestratorexecutor.AgentManagerClient = newLifecycleAdapter(mgr, nil, newTestLogger())
@@ -159,13 +169,14 @@ func TestLifecycleAdapter_GetACPSessionIDForSession_ForwardsLiveIdentity(t *test
 
 	const sessionID = "sess-live-acp"
 	const liveACPSessionID = "acp-session-currently-owned-by-the-execution"
-	if err := mgr.ExecutionStoreForTesting().Add(&lifecycle.AgentExecution{
+	execution := &lifecycle.AgentExecution{
 		ID:            "exec-live-acp",
 		TaskID:        "task-1",
 		SessionID:     sessionID,
-		ACPSessionID:  liveACPSessionID,
 		WorkspacePath: t.TempDir(),
-	}); err != nil {
+	}
+	execution.SetACPSessionIDForTesting(liveACPSessionID)
+	if err := mgr.ExecutionStoreForTesting().Add(execution); err != nil {
 		t.Fatalf("seed execution: %v", err)
 	}
 

@@ -1,0 +1,10 @@
+$ KANDEV_TEST_POSTGRES_DSN=<disposable local postgres:16> go test -trimpath -tags fts5 -race -count=1 -v ./internal/analytics/repository/sqlite -run "TestLiveUsageSourceSelection|TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats|TestPostgresLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats"
+=== RUN   TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats
+--- PASS: TestLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats (0.70s)
+=== RUN   TestPostgresLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats
+--- PASS: TestPostgresLiveUsageIntegratedWorkflowPreviewImportReconcileOfficeStats (9.71s)
+=== RUN   TestLiveUsageSourceSelection
+--- PASS: TestLiveUsageSourceSelection (0.60s)
+PASS
+ok  	github.com/kandev/kandev/internal/analytics/repository/sqlite	12.129s
+EXIT:0

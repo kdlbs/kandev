@@ -105,6 +105,7 @@ export type SessionGit = {
   commits: SessionCommit[];
   cumulativeDiff: CumulativeDiff | null;
   commitsLoading: boolean;
+  gitReadsPaused?: boolean;
 
   // Derived state — single source of truth for all git-dependent UI
   statusLoaded: boolean;
@@ -704,8 +705,8 @@ export function useSessionGit(sessionId: string | null | undefined): SessionGit 
   const { gitStatus, statusByRepo, displayGitStatus, displayStatusByRepo } = snapshots;
   const pendingScopeIdentity = useSessionGitPendingScope(sid);
   const pendingCheckoutGenerations = useSessionGitPendingCheckoutGenerations(sid);
-  const { commits, loading: commitsLoading } = useSessionCommits(sid);
-  const { diff: cumulativeDiff } = useCumulativeDiff(sid);
+  const { commits, loading: commitsLoading, paused: commitsPaused } = useSessionCommits(sid);
+  const { diff: cumulativeDiff, paused: diffPaused } = useCumulativeDiff(sid);
   const gitOps = useGitOperations(sid);
   const [pendingStageFiles, setPendingStageFiles] = useState<Set<string>>(new Set());
   const pendingFileOperations = useRef<Map<string, PendingFileOperationOwner>>(new Map());
@@ -776,6 +777,7 @@ export function useSessionGit(sessionId: string | null | undefined): SessionGit 
     commits,
     cumulativeDiff,
     commitsLoading: commitsLoading ?? false,
+    gitReadsPaused: commitsPaused || diffPaused,
 
     isLoading: gitOps.isLoading,
     loadingOperation: gitOps.loadingOperation,

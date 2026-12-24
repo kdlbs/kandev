@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: costs
 created: 2026-09-24
 owners:
@@ -52,7 +52,13 @@ The [native Codex integration](../../agents/requirements/codex-app-server.md) su
 - **AC-COSTS-CONVERSATION-USAGE-003.2:** A session usage control shall show recorded totals without installing a plugin or enabling Office.
 - **AC-COSTS-CONVERSATION-USAGE-003.3:** Desktop and phone users shall reach the same detail and provenance. Phone disclosure shall use a touch-accessible drawer with one scroll owner.
 - **AC-COSTS-CONVERSATION-USAGE-003.4:** Delayed accounting and fetch errors shall appear as pending or unavailable states. They shall not block the agent or erase known values.
-- **AC-COSTS-CONVERSATION-USAGE-003.5:** When the composer is shown, available, pending, or failed usage shall have one icon-only Usage control in the status row above the composer, alongside transcript navigation and sharing. An archived transcript shall retain the same control in its read-only banner. The control shall have a localized accessible name, and the transcript footer shall not show a second Usage control.
+- **AC-COSTS-CONVERSATION-USAGE-003.5:** Available, pending or failed usage shall have one Usage control.
+  In [standard phone task chat](../../ui/requirements/phone-composer-actions.md),
+  the header menu shall show a labelled entry. Other active layouts shall
+  keep the icon beside transcript navigation above the composer.
+  An archived transcript shall retain the control in its read-only banner.
+  Give the control a localized accessible name. The transcript footer
+  shall not show a second Usage control.
 
 ### REQ-COSTS-CONVERSATION-USAGE-004: Compatible durable accounting
 
@@ -62,10 +68,38 @@ The [native Codex integration](../../agents/requirements/codex-app-server.md) su
 - **AC-COSTS-CONVERSATION-USAGE-004.2:** Turn and response reads shall enforce task/session ownership. Unknown ownership shall never attach usage to another session.
 - **AC-COSTS-CONVERSATION-USAGE-004.3:** Accounting shall preserve recorded work through restart, including interrupted turns. Incomplete recovery shall remain visible rather than invent missing measurements.
 
+### REQ-COSTS-CONVERSATION-USAGE-005: Recoverable live usage
+
+#### Acceptance criteria
+
+- **AC-COSTS-CONVERSATION-USAGE-005.1:** For one verified provider counter, spend shall equal growth between truncated cumulative USD readings at 10,000 units per dollar, once across concurrent sessions, resume, replay and restart. An unchanged reading shall record measured zero. Missing readings, unsupported currency and context occupancy shall never imply measured spend or billed tokens. Incremental providers shall retain their existing interpretation.
+- **AC-COSTS-CONVERSATION-USAGE-005.2:** Only proved fresh counters may start at zero. Unknown prior balances, ambiguous boundaries and unverified decreases shall leave explicit coverage gaps without assigning inherited work or charging a rebound twice. A verified replacement shall account independently.
+- **AC-COSTS-CONVERSATION-USAGE-005.3:** Each native turn shall retain validated responses or one estimated delta with verified complete boundaries. Invalid observations shall not preclude recovery. Partial responses shall remain partial without padding. A late observation shall retain the original task, session, workflow step and run, turn, model and child attribution or leave a bounded, diagnosable gap.
+- **AC-COSTS-CONVERSATION-USAGE-005.4:** Failure and retry shall preserve one accepted contribution across session, task, workflow and applicable Office budget totals. Accounting gaps shall be diagnosable without private payloads. An interrupted or duplicated delivery shall neither lose committed spend nor repeat a budget effect.
+- **AC-COSTS-CONVERSATION-USAGE-005.5:** After reload on desktop and phone, live usage shall remain available independently of optional Session Cost and history. Enabling collection, importing and reconciling overlapping history shall preserve single-source Stats totals, partial pricing and existing retention choices.
+
+### REQ-COSTS-CONVERSATION-USAGE-006: Historical reconciliation
+
+#### Acceptance criteria
+
+- **AC-COSTS-CONVERSATION-USAGE-006.1:** An authorized operator shall be able to compare bounded scopes of provider evidence, recorded work, dependent totals and available history without writes. Reports shall separate proved discrepancies from ambiguous, inaccessible or incomplete coverage and support continuation without a startup scan.
+- **AC-COSTS-CONVERSATION-USAGE-006.2:** Only explicit application of reviewed, still verifiable corrections may change amounts or ownership. Repeating a repair shall have no additional effect. Recovery and reversal shall preserve original evidence, reconcile affected totals and respect erasure. Unprovable cases shall remain unchanged and reported.
+
+### REQ-COSTS-CONVERSATION-USAGE-007: Interrupted turn accounting
+
+**Intent:** A turn that fails, is interrupted or loses its final report keeps its measured usage or shows that usage is missing.
+
+#### Acceptance criteria
+
+- **AC-COSTS-CONVERSATION-USAGE-007.1:** When a turn ends without success and the provider reported usage before it ended, Kandev shall record that usage once for that turn. Duplicate and late reports shall not increase totals twice.
+- **AC-COSTS-CONVERSATION-USAGE-007.2:** When a restored provider balance exceeds the recorded balance and exactly one ended turn in between has no recorded usage, Kandev shall record the difference as partial, provider-reported cost for that turn. It shall not charge the difference to the resumed turn or infer tokens.
+- **AC-COSTS-CONVERSATION-USAGE-007.3:** When unrecorded spend cannot be assigned to one turn, Kandev shall leave amounts unassigned and record an explicit coverage gap.
+- **AC-COSTS-CONVERSATION-USAGE-007.4:** Session and task totals with a coverage gap shall state that usage is missing, after reload and on desktop and phone. A gap shall never appear as measured zero.
+
 ## Out of scope
 
 - Invoices, billing reconciliation, subscription purchase, and pricing claims for undocumented amounts.
-- Retroactive reconstruction of missing historical response measurements.
+- Inference of missing historical responses from aggregates or incomplete evidence.
 - Replacement of third-party cost plugins or their independent features.
 - Changes to permission approval actions or their desktop sizing.
 
@@ -73,3 +107,5 @@ The [native Codex integration](../../agents/requirements/codex-app-server.md) su
 
 - [Native Codex support](../../../plans/codex-app-server/plan.md)
 - [Chat Usage control placement](../../../plans/conversation-usage-toolbar/plan.md)
+- [Live usage recovery](../../../plans/live-usage-recovery/plan.md)
+- [Interrupted turn usage](../../../plans/interrupted-turn-usage/plan.md)

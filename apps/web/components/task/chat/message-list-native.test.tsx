@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- native scroll behavior and regression cases share one harness. */
-import { useLayoutEffect, useRef, type Ref } from "react";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@/lib/types/http";
 import type { RenderItem } from "@/hooks/use-processed-messages";
@@ -106,11 +106,18 @@ vi.mock("@/components/state-provider", () => ({
   }),
 }));
 
+vi.mock("react-i18next", () => ({
+  useTranslation: () => ({ t: (key: string) => key }),
+}));
+
 import {
   shouldRenderTurnChangeFallback,
   shouldShowTurnChangedFiles,
+  hasTimedCompletedTail,
+  TranscriptReadingAnchorBoundary,
   turnChangeFallbackIndex,
   useScrollToDividerOrBottom,
+  wrapCompletedRows,
 } from "./message-list-native";
 import { useTranscriptEdgeTracking } from "./message-list-native";
 import { getItemKey, type LastPromptEdge } from "./message-list-shared";
@@ -141,6 +148,100 @@ const LATEST_MESSAGE_ID = "latest-message";
 const TEST_MESSAGES = [{} as Message];
 /** Always returns false: the harness never locks programmatic scrolling. */
 const NEVER_LOCKED = () => false;
+
+function StatefulDisclosure() {
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <button
+      type="button"
+      data-testid="nested-output"
+      aria-expanded={expanded}
+      onClick={() => setExpanded(true)}
+    >
+      output
+    </button>
+  );
+}
+
+describe("completed turn row placement", () => {
+  it("keeps nested expanded output focused when a completed summary appears", () => {
+    const items = [
+      { type: "message", message: { id: "prompt" } as Message },
+      { type: "message", message: { id: "read" } as Message },
+      { type: "message", message: { id: "reply" } as Message },
+    ] as RenderItem[];
+    const rows = items.map((item, index) => (
+      <div key={getItemKey(item)}>{index === 1 ? <StatefulDisclosure /> : index}</div>
+    ));
+    let canHoldPosition = true;
+    const openByKey = new Map<string, boolean>();
+    const options = {
+      sessionId: "session-1",
+      dividerBeforeItemKey: null,
+      inspected: () => false,
+      canHoldReadingPosition: () => canHoldPosition,
+      openByKey,
+      onOpenChange: (key: string, open: boolean) => openByKey.set(key, open),
+    };
+    const view = render(<>{wrapCompletedRows(rows, items, new Map(), options)}</>);
+    const output = screen.getByTestId("nested-output");
+    fireEvent.click(output);
+    output.focus();
+
+    const spans = new Map([[1, { id: "turn-1", end: 2, seconds: null }]]);
+    view.rerender(<>{wrapCompletedRows(rows, items, spans, options)}</>);
+    canHoldPosition = false;
+    view.rerender(<>{wrapCompletedRows(rows, items, spans, options)}</>);
+
+    expect(view.container.querySelector('[data-testid="nested-output"]')).toBe(output);
+    expect(output.getAttribute("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(output);
+  });
+
+  it("keeps an initially closed turn closed when reading position changes", () => {
+    const items = [
+      { type: "message", message: { id: "prompt" } as Message },
+      { type: "message", message: { id: "read" } as Message },
+      { type: "message", message: { id: "reply" } as Message },
+    ] as RenderItem[];
+    const rows = items.map((item, index) => (
+      <div key={getItemKey(item)}>{index === 1 ? <StatefulDisclosure /> : index}</div>
+    ));
+    let canHoldPosition = false;
+    const openByKey = new Map<string, boolean>();
+    const options = {
+      sessionId: "session-1",
+      dividerBeforeItemKey: null,
+      inspected: () => false,
+      canHoldReadingPosition: () => canHoldPosition,
+      openByKey,
+      onOpenChange: (key: string, open: boolean) => openByKey.set(key, open),
+    };
+    const view = render(<>{wrapCompletedRows(rows, items, new Map(), options)}</>);
+    const output = screen.getByTestId("nested-output");
+    fireEvent.click(output);
+
+    const spans = new Map([[1, { id: "turn-1", end: 2, seconds: null }]]);
+    view.rerender(<>{wrapCompletedRows(rows, items, spans, options)}</>);
+    expect(output.parentElement?.hasAttribute("hidden")).toBe(true);
+    canHoldPosition = true;
+    view.rerender(<>{wrapCompletedRows(rows, items, spans, options)}</>);
+    expect(output.parentElement?.hasAttribute("hidden")).toBe(true);
+
+    fireEvent.click(screen.getByTestId("completed-turn-toggle"));
+    view.rerender(<>{wrapCompletedRows(rows, items, spans, options)}</>);
+    expect(output.parentElement?.hasAttribute("hidden")).toBe(false);
+    expect(output.getAttribute("aria-expanded")).toBe("true");
+  });
+});
+
+describe("completed turn footer duration", () => {
+  it("hides the footer duration only when a timed summary reaches the transcript tail", () => {
+    expect(hasTimedCompletedTail([{ id: "turn-1", end: 2, seconds: null }], 3)).toBe(false);
+    expect(hasTimedCompletedTail([{ id: "turn-1", end: 2, seconds: 0 }], 3)).toBe(true);
+    expect(hasTimedCompletedTail([{ id: "turn-1", end: 1, seconds: 12 }], 3)).toBe(false);
+  });
+});
 
 describe("turn change transcript fallback placement", () => {
   it("does not render a fallback before user settings load", () => {
@@ -524,6 +625,7 @@ function NativeScrollManagementHarness({
   dividerBeforeItemKey = null,
   motionEnabled = false,
   readerClaimRef,
+  internalScrollRef,
 }: {
   items: RenderItem[];
   messages?: Message[];
@@ -548,6 +650,7 @@ function NativeScrollManagementHarness({
   dividerBeforeItemKey?: string | null;
   motionEnabled?: boolean;
   readerClaimRef?: { current: (() => void) | null };
+  internalScrollRef?: { current: ((scrollTop: number) => void) | null };
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   useNativeScrollMetrics(scrollRef, metrics);
@@ -559,6 +662,7 @@ function NativeScrollManagementHarness({
     claimReaderPosition,
     isReaderPositionClaimed,
     isProgrammaticScrollLocked,
+    noteInternalTranscriptScroll,
   } = useNativeScrollManagement({
     scrollRef,
     items,
@@ -595,6 +699,7 @@ function NativeScrollManagementHarness({
   setOptionalRef(programmaticLockRef, isProgrammaticScrollLocked);
   setOptionalRef(recoveryRef, showRecovery);
   setOptionalRef(readerClaimRef, claimReaderPosition);
+  setOptionalRef(internalScrollRef, noteInternalTranscriptScroll);
   const contentProps = { scrollRef, sentinelRef, sessionId, dividerBeforeItemKey };
   return <NativeScrollHarnessContent {...contentProps} />;
 }
@@ -1784,6 +1889,36 @@ describe("useNativeScrollManagement transcript pagination", () => {
 
     expect(sharedSentinelRecheck).toHaveBeenCalledTimes(1);
     requestAnimationFrame.mockRestore();
+  });
+
+  it("waits for upward intent when folded activity fits at latest and resets on session change", () => {
+    const metrics = { scrollHeight: 400, scrollTop: 0, clientHeight: 400 };
+    const view = (sessionId: string | null) => (
+      <NativeScrollManagementHarness
+        sessionId={sessionId}
+        items={[transcriptActivity("tools")]}
+        clampScrollTop
+        includeDividerPlacement={false}
+        metrics={metrics}
+      />
+    );
+    const { rerender } = render(view(null));
+    const eligible = () =>
+      (
+        sharedSentinelCalls[sharedSentinelCalls.length - 1][5] as {
+          isCurrentGeometryEligible: () => boolean;
+        }
+      ).isCurrentGeometryEligible();
+    expect(eligible()).toBe(false);
+    act(() => {
+      screen
+        .getByTestId(NATIVE_SCROLL_MANAGEMENT_TEST_ID)
+        .dispatchEvent(new WheelEvent("wheel", { deltaY: -1 }));
+    });
+    expect(sharedSentinelRecheck).toHaveBeenCalledTimes(1);
+    expect(eligible()).toBe(true);
+    rerender(view("second"));
+    expect(eligible()).toBe(false);
   });
 
   it("rechecks pagination on upward input at the hard top without a scroll event", () => {
@@ -3310,10 +3445,12 @@ function ScrollToMessageHarness({
   rows,
   onHandle,
   motionEnabled = true,
+  children,
 }: {
   rows: string[];
   motionEnabled?: boolean;
   onHandle: (handle: ScrollToMessageHandle) => void;
+  children?: ReactNode;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const { scrollToMessage } = useScrollToMessage(
@@ -3326,11 +3463,42 @@ function ScrollToMessageHarness({
   }, [onHandle, scrollToMessage]);
   return (
     <div ref={scrollRef} data-testid={SCROLL_TO_MESSAGE_ROOT}>
-      {rows.map((id) => (
-        <div key={id} id={`msg-${id}`} />
-      ))}
+      {children ?? rows.map((id) => <div key={id} id={`msg-${id}`} />)}
     </div>
   );
+}
+
+function testOpensCompletedTurnBeforeNavigation(scrollReceivers: HTMLElement[]) {
+  let scroll!: ScrollToMessageHandle;
+  const handleToggle = vi.fn(() => {
+    const row = document.querySelector<HTMLElement>('[id="msg-completed-target"]');
+    if (row) row.hidden = false;
+  });
+  const view = render(
+    <ScrollToMessageHarness
+      rows={[]}
+      onHandle={(fn) => {
+        scroll = fn;
+      }}
+    >
+      <button
+        type="button"
+        data-testid="completed-turn-toggle"
+        aria-controls="msg-completed-target"
+        onClick={handleToggle}
+      />
+      <div id="msg-completed-target" data-completed-turn-row="session-1:turn-1" hidden />
+    </ScrollToMessageHarness>,
+  );
+  const row = view.container.querySelector<HTMLElement>('[id="msg-completed-target"]')!;
+
+  act(() => {
+    expect(scroll("completed-target")).toBe(true);
+  });
+
+  expect(handleToggle).toHaveBeenCalledOnce();
+  expect(row.hidden).toBe(false);
+  expect(scrollReceivers).toEqual([row]);
 }
 
 describe("useScrollToMessage — root-scoped row lookup", () => {
@@ -3365,6 +3533,24 @@ describe("useScrollToMessage — root-scoped row lookup", () => {
     if (!handle) throw new Error("scroll handle did not render");
     return handle;
   }
+
+  it("navigates to the owning disclosure for a folded tool hit", () => {
+    let scroll!: ScrollToMessageHandle;
+    const view = render(
+      <ScrollToMessageHarness
+        rows={["turn-group-a"]}
+        onHandle={(fn) => {
+          scroll = fn;
+        }}
+      />,
+    );
+    const row = view.container.querySelector<HTMLElement>("#msg-turn-group-a")!;
+    row.dataset.activityMembers = "a b";
+    act(() => {
+      expect(scroll("b")).toBe(true);
+    });
+    expect(scrollReceivers).toEqual([row]);
+  });
 
   it("returns false and does not scroll when the row is absent from the owning root", () => {
     const handle = renderHandle(["other"]);
@@ -3431,6 +3617,25 @@ describe("useScrollToMessage — root-scoped row lookup", () => {
     expect(roots[1].contains(scrollReceivers[0])).toBe(false);
     expect(rows).toHaveLength(2);
   });
+});
+
+describe("completed turn scroll navigation", () => {
+  let scrollIntoView: ReturnType<typeof vi.spyOn>;
+  let scrollReceivers: HTMLElement[];
+
+  beforeEach(() => {
+    scrollReceivers = [];
+    scrollIntoView = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      scrollReceivers.push(this);
+    });
+  });
+
+  afterEach(() => scrollIntoView.mockRestore());
+
+  it("opens a completed turn before navigating to one of its hidden rows", () =>
+    testOpensCompletedTurnBeforeNavigation(scrollReceivers));
 });
 
 // eslint-disable-next-line max-lines-per-function -- keeps both canceled-scroll regressions together.
@@ -4341,3 +4546,726 @@ it.each([
     }
   },
 );
+
+function stubTranscriptFrameStepper() {
+  let time = 0;
+  let serial = 0;
+  const frames = new Map<number, FrameRequestCallback>();
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frames.set(++serial, callback);
+    return serial;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
+  return () => {
+    for (let index = 0; index < 20; index += 1) {
+      const pending = [...frames.values()];
+      frames.clear();
+      if (pending.length === 0) return;
+      act(() => {
+        time += 16;
+        pending.forEach((callback) => callback(time));
+      });
+    }
+  };
+}
+
+function stubTranscriptResizeObservers() {
+  const contentResizes = new Set<() => void>();
+  const viewportResizes = new Set<() => void>();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(private callback: ResizeObserverCallback) {}
+      observe(element: Element) {
+        const run = () => this.callback([], this as unknown as ResizeObserver);
+        if (element.hasAttribute(CHAT_CONTENT_ATTRIBUTE)) contentResizes.add(run);
+        else viewportResizes.add(run);
+      }
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+  return { contentResizes, viewportResizes };
+}
+
+function attachNestedScrollable(
+  container: HTMLElement,
+  state: { scrollTop: number; scrollHeight: number; clientHeight: number },
+) {
+  const nested = document.createElement("div");
+  const content = document.createElement("span");
+  nested.append(content);
+  nested.style.overflowY = "auto";
+  Object.defineProperties(nested, {
+    scrollTop: {
+      configurable: true,
+      get: () => state.scrollTop,
+      set: (value: number) => {
+        state.scrollTop = Math.max(0, Math.min(value, state.scrollHeight - state.clientHeight));
+      },
+    },
+    scrollHeight: { configurable: true, get: () => state.scrollHeight },
+    clientHeight: { configurable: true, get: () => state.clientHeight },
+  });
+  container.append(nested);
+  return { nested, content };
+}
+
+const READING_ANCHOR_ROOT_TEST_ID = "reading-anchor-root";
+
+function readingAnchorItems(ids: string[], includePrepare: boolean): RenderItem[] {
+  const messages = ids.map(transcriptMessage);
+  if (!includePrepare) return messages;
+  const prepare: RenderItem = {
+    type: "prepare_progress",
+    id: "prepare-progress-reading-anchor",
+    sessionId: "anchor-session",
+  };
+  return messages.length === 0 ? [prepare] : [messages[0], prepare, ...messages.slice(1)];
+}
+
+function defineReadingAnchorRootLayout(element: HTMLElement, metrics: NativeScrollMetrics) {
+  Object.defineProperties(element, {
+    clientHeight: { configurable: true, get: () => metrics.clientHeight },
+    scrollHeight: { configurable: true, get: () => metrics.scrollHeight },
+    scrollTop: {
+      configurable: true,
+      get: () => metrics.scrollTop,
+      set: (value: number) => {
+        metrics.scrollTop = Math.max(
+          0,
+          Math.min(value, metrics.scrollHeight - metrics.clientHeight),
+        );
+      },
+    },
+  });
+  Object.defineProperty(element, "getBoundingClientRect", {
+    configurable: true,
+    value: () => createRect(0, metrics.clientHeight),
+  });
+}
+
+function defineReadingAnchorRowLayout(row: HTMLElement) {
+  Object.defineProperty(row, "getBoundingClientRect", {
+    configurable: true,
+    value: () => {
+      const root = row.closest<HTMLElement>(`[data-testid="${READING_ANCHOR_ROOT_TEST_ID}"]`);
+      if (!root) return createRect(0, 0);
+      let top = 0;
+      for (const candidate of root.querySelectorAll<HTMLElement>("[data-reading-anchor-row]")) {
+        const height = Number(candidate.getAttribute("data-row-height") ?? 0);
+        if (candidate === row) return createRect(top - root.scrollTop, height);
+        top += height;
+      }
+      return createRect(top - root.scrollTop, 0);
+    },
+  });
+}
+
+function ReadingAnchorHarness({
+  items,
+  metrics,
+  canHold = true,
+  enabled = true,
+  visible = true,
+  initialPlacementPending = false,
+  isLoadingMore = false,
+  sessionId = "anchor-session",
+  prepareHeight = 32,
+  onBeforeCorrection = vi.fn(),
+}: {
+  items: RenderItem[];
+  metrics: NativeScrollMetrics;
+  canHold?: boolean;
+  enabled?: boolean;
+  visible?: boolean;
+  initialPlacementPending?: boolean;
+  isLoadingMore?: boolean;
+  sessionId?: string | null;
+  prepareHeight?: number;
+  onBeforeCorrection?: (scrollTop: number) => void;
+}) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const setRootRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      scrollRef.current = element;
+      if (element) defineReadingAnchorRootLayout(element, metrics);
+    },
+    [metrics],
+  );
+  return (
+    <div data-testid={READING_ANCHOR_ROOT_TEST_ID} ref={setRootRef}>
+      <TranscriptReadingAnchorBoundary
+        scrollRef={scrollRef}
+        sessionId={sessionId}
+        items={items}
+        enabled={enabled}
+        isVisible={visible}
+        initialPlacementPending={initialPlacementPending}
+        isLoadingMore={isLoadingMore}
+        canHoldReadingPosition={() => canHold}
+        onBeforeCorrection={onBeforeCorrection}
+      >
+        <>
+          {items.map((item) => {
+            const key = getItemKey(item);
+            if (item.type === "prepare_progress") {
+              return <div key={key} data-reading-anchor-row data-row-height={prepareHeight} />;
+            }
+            return (
+              <div
+                key={key}
+                id={`msg-${key}`}
+                data-reading-anchor-row
+                data-row-height="80"
+                ref={(element) => {
+                  if (element) defineReadingAnchorRowLayout(element);
+                }}
+              />
+            );
+          })}
+        </>
+      </TranscriptReadingAnchorBoundary>
+    </div>
+  );
+}
+
+// @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.20, AC-UI-TRANSCRIPT-AUTO-SCROLL-001.23
+// eslint-disable-next-line max-lines-per-function -- reading anchor cases share one focused harness.
+describe("reading anchor boundary — hold-row and resume", () => {
+  it("holds the visible prose when activity is inserted between existing rows", () => {
+    const metrics = { scrollHeight: 1000, scrollTop: 90, clientHeight: 400 };
+    const prose = readingAnchorItems(["first", "second", "third"], false);
+    const transcript = (items: RenderItem[]) => (
+      <ReadingAnchorHarness
+        items={items}
+        metrics={metrics}
+        prepareHeight={0}
+        onBeforeCorrection={vi.fn()}
+      />
+    );
+    const view = render(transcript(prose));
+    view.rerender(transcript([prose[0], transcriptActivity("inserted"), ...prose.slice(1)]));
+    expect(metrics.scrollTop).toBe(170);
+  });
+
+  it.each([32, 120])(
+    "hold-row: preserves the visible row offset across preparation removal (height=%s)",
+    (prepareHeight) => {
+      const metrics = { scrollHeight: 1000, scrollTop: prepareHeight + 68, clientHeight: 400 };
+      const onBeforeCorrection = vi.fn();
+      const view = render(
+        <ReadingAnchorHarness
+          items={readingAnchorItems(["first", "step-27", "step-28"], true)}
+          metrics={metrics}
+          prepareHeight={prepareHeight}
+          onBeforeCorrection={onBeforeCorrection}
+        />,
+      );
+      const root = screen.getByTestId(READING_ANCHOR_ROOT_TEST_ID);
+      const row = root.querySelector<HTMLElement>("#msg-step-27")!;
+      const beforeOffset = row.getBoundingClientRect().top - root.getBoundingClientRect().top;
+      expect(beforeOffset).toBe(12);
+
+      act(() => {
+        view.rerender(
+          <ReadingAnchorHarness
+            items={readingAnchorItems(["first", "step-27", "step-28"], false)}
+            metrics={metrics}
+            prepareHeight={prepareHeight}
+            onBeforeCorrection={onBeforeCorrection}
+          />,
+        );
+      });
+
+      expect(metrics.scrollTop).toBe(68);
+      expect(row.getBoundingClientRect().top - root.getBoundingClientRect().top).toBe(beforeOffset);
+      expect(onBeforeCorrection).toHaveBeenCalledWith(68);
+    },
+  );
+
+  it("hold-row: preserves the visible row across preparation entry and clamps to the available range", () => {
+    const metrics = { scrollHeight: 1000, scrollTop: 100, clientHeight: 400 };
+    const onBeforeCorrection = vi.fn();
+    const view = render(
+      <ReadingAnchorHarness
+        items={readingAnchorItems(["first", "step-27", "step-28"], false)}
+        metrics={metrics}
+        onBeforeCorrection={onBeforeCorrection}
+      />,
+    );
+    const root = screen.getByTestId(READING_ANCHOR_ROOT_TEST_ID);
+    const row = root.querySelector<HTMLElement>("#msg-step-27")!;
+    const beforeOffset = row.getBoundingClientRect().top - root.getBoundingClientRect().top;
+    act(() => {
+      view.rerender(
+        <ReadingAnchorHarness
+          items={readingAnchorItems(["first", "step-27", "step-28"], true)}
+          metrics={metrics}
+          onBeforeCorrection={onBeforeCorrection}
+        />,
+      );
+    });
+    expect(metrics.scrollTop).toBe(132);
+    expect(row.getBoundingClientRect().top - root.getBoundingClientRect().top).toBe(beforeOffset);
+
+    const clampedMetrics = { scrollHeight: 100, scrollTop: 20, clientHeight: 80 };
+    const clampedCorrection = vi.fn();
+    const prepare: RenderItem = {
+      type: "prepare_progress",
+      id: "prepare-progress-reading-anchor",
+      sessionId: "anchor-session",
+    };
+    const clampedView = render(
+      <ReadingAnchorHarness
+        items={[prepare, transcriptMessage("first"), transcriptMessage("step-27")]}
+        metrics={clampedMetrics}
+        onBeforeCorrection={clampedCorrection}
+      />,
+    );
+    act(() => {
+      clampedView.rerender(
+        <ReadingAnchorHarness
+          items={[transcriptMessage("first"), transcriptMessage("step-27")]}
+          metrics={clampedMetrics}
+          onBeforeCorrection={clampedCorrection}
+        />,
+      );
+    });
+    expect(clampedMetrics.scrollTop).toBe(0);
+    expect(clampedCorrection).toHaveBeenCalledWith(0);
+  });
+
+  it("hold-row: skips missing anchors, hidden panels, initial placement, navigation locks, and disabled follow", () => {
+    const metrics = { scrollHeight: 1000, scrollTop: 150, clientHeight: 400 };
+    const onBeforeCorrection = vi.fn();
+    const view = render(
+      <ReadingAnchorHarness
+        items={readingAnchorItems(["first", "step-27", "step-28"], true)}
+        metrics={metrics}
+        onBeforeCorrection={onBeforeCorrection}
+      />,
+    );
+    act(() => {
+      view.rerender(
+        <ReadingAnchorHarness
+          items={[transcriptMessage("first"), transcriptMessage("new-row")]}
+          metrics={metrics}
+          onBeforeCorrection={onBeforeCorrection}
+        />,
+      );
+    });
+    expect(metrics.scrollTop).toBe(150);
+    expect(onBeforeCorrection).not.toHaveBeenCalled();
+
+    const skipCases = [
+      { label: "hidden", props: { visible: false } },
+      { label: "initial placement", props: { initialPlacementPending: true } },
+      { label: "disabled follow", props: { enabled: false } },
+      { label: "explicit navigation", props: { canHold: false } },
+      { label: "active prepend restore", props: { isLoadingMore: true } },
+    ] as const;
+    for (const skipCase of skipCases) {
+      cleanup();
+      metrics.scrollTop = 100;
+      const skipCorrection = vi.fn();
+      const skipped = render(
+        <ReadingAnchorHarness
+          items={readingAnchorItems(["first", "step-27"], true)}
+          metrics={metrics}
+          onBeforeCorrection={skipCorrection}
+          {...skipCase.props}
+        />,
+      );
+      act(() => {
+        skipped.rerender(
+          <ReadingAnchorHarness
+            items={readingAnchorItems(["first", "step-27"], false)}
+            metrics={metrics}
+            onBeforeCorrection={skipCorrection}
+            {...skipCase.props}
+          />,
+        );
+      });
+      expect(metrics.scrollTop, skipCase.label).toBe(100);
+      expect(skipCorrection, skipCase.label).not.toHaveBeenCalled();
+    }
+  });
+
+  it("resume: prepend, unread ownership, and session switches retain their placement", () => {
+    const metrics = { scrollHeight: 1000, scrollTop: 50, clientHeight: 400 };
+    const onBeforeCorrection = vi.fn();
+    const view = render(
+      <ReadingAnchorHarness
+        items={readingAnchorItems(["step-27", "step-28"], true)}
+        metrics={metrics}
+        onBeforeCorrection={onBeforeCorrection}
+      />,
+    );
+    act(() => {
+      view.rerender(
+        <ReadingAnchorHarness
+          items={[
+            transcriptMessage("older"),
+            transcriptMessage("step-27"),
+            transcriptMessage("step-28"),
+          ]}
+          metrics={metrics}
+          onBeforeCorrection={onBeforeCorrection}
+        />,
+      );
+    });
+    expect(metrics.scrollTop).toBe(50);
+    expect(onBeforeCorrection).not.toHaveBeenCalled();
+
+    metrics.scrollTop = 100;
+    view.rerender(
+      <ReadingAnchorHarness
+        items={readingAnchorItems(["step-27", "step-28"], true)}
+        metrics={metrics}
+        onBeforeCorrection={onBeforeCorrection}
+      />,
+    );
+    act(() => {
+      view.rerender(
+        <ReadingAnchorHarness
+          sessionId="other-session"
+          items={readingAnchorItems(["step-27", "step-28"], false)}
+          metrics={metrics}
+          onBeforeCorrection={onBeforeCorrection}
+        />,
+      );
+    });
+    expect(metrics.scrollTop).toBe(100);
+    expect(onBeforeCorrection).not.toHaveBeenCalled();
+  });
+
+  it("hold-row: avoids layout reads on ordinary streaming commits", () => {
+    const metrics = { scrollHeight: 1000, scrollTop: 100, clientHeight: 400 };
+    const view = render(
+      <ReadingAnchorHarness
+        items={readingAnchorItems(["first", "step-27"], true)}
+        metrics={metrics}
+      />,
+    );
+    const root = screen.getByTestId(READING_ANCHOR_ROOT_TEST_ID);
+    const row = root.querySelector<HTMLElement>("#msg-step-27")!;
+    const rootRect = vi.spyOn(root, "getBoundingClientRect");
+    const rowRect = vi.spyOn(row, "getBoundingClientRect");
+    act(() => {
+      view.rerender(
+        <ReadingAnchorHarness
+          items={readingAnchorItems(["first", "step-27", "step-28"], true)}
+          metrics={metrics}
+        />,
+      );
+    });
+    expect(rootRect).not.toHaveBeenCalled();
+    expect(rowRect).not.toHaveBeenCalled();
+    expect(metrics.scrollTop).toBe(100);
+  });
+
+  it("resume: quiet correction keeps paused reading and jump resumes follow only when enabled", () => {
+    const metrics = { scrollHeight: 1000, scrollTop: 600, clientHeight: 400 };
+    const latestRef: { current: (() => boolean) | null } = { current: null };
+    const internalScrollRef: { current: ((scrollTop: number) => void) | null } = {
+      current: null,
+    };
+    const props = {
+      metrics,
+      sessionId: "resume-reader",
+      enabled: true,
+      latestRef,
+      internalScrollRef,
+      clampScrollTop: true,
+    };
+    const view = render(
+      <NativeScrollManagementHarness {...props} items={[transcriptMessage("step-27")]} />,
+    );
+    const element = screen.getByTestId(NATIVE_SCROLL_MANAGEMENT_TEST_ID);
+    act(() => {
+      element.dispatchEvent(new WheelEvent("wheel", { deltaY: -30 }));
+      metrics.scrollTop = 570;
+      element.dispatchEvent(new Event("scroll"));
+    });
+    sharedSentinelUserGesture.mockClear();
+    act(() => {
+      internalScrollRef.current?.(550);
+      metrics.scrollTop = 550;
+      element.dispatchEvent(new Event("scroll"));
+    });
+    expect(sharedSentinelUserGesture).not.toHaveBeenCalled();
+    expect(metrics.scrollTop).toBe(550);
+
+    metrics.scrollHeight = 1300;
+    view.rerender(
+      <NativeScrollManagementHarness
+        {...props}
+        items={[transcriptMessage("step-27"), transcriptMessage("step-28")]}
+      />,
+    );
+    expect(metrics.scrollTop).toBe(550);
+
+    act(() => {
+      expect(latestRef.current?.()).toBe(true);
+    });
+    expect(metrics.scrollTop).toBe(900);
+
+    metrics.scrollHeight = 1400;
+    view.rerender(
+      <NativeScrollManagementHarness
+        {...props}
+        items={[
+          transcriptMessage("step-27"),
+          transcriptMessage("step-28"),
+          transcriptMessage("step-29"),
+        ]}
+      />,
+    );
+    expect(metrics.scrollTop).toBe(1000);
+  });
+});
+
+// @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.19, AC-UI-TRANSCRIPT-AUTO-SCROLL-001.21, AC-UI-TRANSCRIPT-AUTO-SCROLL-001.22
+// eslint-disable-next-line max-lines-per-function -- follow intent cases share one focused harness.
+describe("transcript follow intents — inner-input and send-lines", () => {
+  it("inner-input: keeps follow when a nested preview consumes an upward wheel", () => {
+    const metrics = { scrollHeight: 1000, scrollTop: 600, clientHeight: 400 };
+    const view = render(
+      <AutoScrollHarness
+        isWorking={false}
+        hasUnreadDivider={false}
+        metrics={metrics}
+        sessionId="reading-session"
+      />,
+    );
+    const element = screen.getByTestId(AUTO_SCROLL_CONTAINER_TEST_ID);
+    installClampedScrollTop(element, metrics);
+    metrics.scrollTop = 600;
+    const nestedState = { scrollTop: 80, scrollHeight: 500, clientHeight: 200 };
+    const { content } = attachNestedScrollable(element, nestedState);
+
+    act(() => {
+      content.dispatchEvent(
+        new WheelEvent("wheel", { deltaY: -80, bubbles: true, cancelable: true }),
+      );
+    });
+    expect(metrics.scrollTop).toBe(600);
+
+    metrics.scrollHeight = 1300;
+    view.rerender(
+      <AutoScrollHarness
+        isWorking={false}
+        hasUnreadDivider={false}
+        metrics={metrics}
+        sessionId="reading-session"
+        messages={[...TEST_MESSAGES, {} as Message]}
+      />,
+    );
+    expect(metrics.scrollTop).toBe(1300 - 400);
+  });
+
+  it("inner-input: ignores nested downward wheel bookkeeping while reading history", () => {
+    const metrics = { scrollHeight: 1000, scrollTop: 600, clientHeight: 400 };
+    render(
+      <AutoScrollHarness
+        isWorking={false}
+        hasUnreadDivider={false}
+        metrics={metrics}
+        sessionId="reading-session"
+      />,
+    );
+    const element = screen.getByTestId(AUTO_SCROLL_CONTAINER_TEST_ID);
+    installClampedScrollTop(element, metrics);
+    const nestedState = { scrollTop: 80, scrollHeight: 500, clientHeight: 200 };
+    const { content } = attachNestedScrollable(element, nestedState);
+    act(() => {
+      element.dispatchEvent(new WheelEvent("wheel", { deltaY: -30 }));
+      metrics.scrollTop = 570;
+      element.dispatchEvent(new Event("scroll"));
+      content.dispatchEvent(new WheelEvent("wheel", { deltaY: 100, bubbles: true }));
+      metrics.scrollHeight = 1021;
+      metrics.scrollTop = 600;
+      element.dispatchEvent(new Event("scroll"));
+    });
+    expect(metrics.scrollTop).toBe(600);
+  });
+
+  it.each([false, true])(
+    "send-lines: follows through composer shrink, prompt commit, indicator layout, and delayed reply growth (motion=%s)",
+    (motionEnabled) => {
+      const stepFrames = stubTranscriptFrameStepper();
+      const { contentResizes, viewportResizes } = stubTranscriptResizeObservers();
+      const metrics = { scrollHeight: 1000, scrollTop: 700, clientHeight: 300 };
+      const view = render(
+        <AutoScrollHarness
+          isWorking={false}
+          hasUnreadDivider={false}
+          metrics={metrics}
+          enabled={false}
+          motionEnabled={motionEnabled}
+          sessionId="send-lines"
+        />,
+      );
+      try {
+        const element = screen.getByTestId(AUTO_SCROLL_CONTAINER_TEST_ID);
+        installClampedScrollTop(element, metrics);
+        view.rerender(
+          <AutoScrollHarness
+            isWorking={false}
+            hasUnreadDivider={false}
+            metrics={metrics}
+            motionEnabled={motionEnabled}
+            sessionId="send-lines"
+          />,
+        );
+        stepFrames();
+
+        // Composer shrinks after submission: the transcript viewport grows and
+        // the browser clamps the old bottom offset.
+        metrics.clientHeight = 400;
+        metrics.scrollTop = 600;
+        act(() => viewportResizes.forEach((resize) => resize()));
+        stepFrames();
+        expect(metrics.scrollHeight - metrics.scrollTop - metrics.clientHeight).toBe(0);
+
+        // Prompt commit (4 lines), then running indicator layout, then delayed reply.
+        metrics.scrollHeight = 1120;
+        view.rerender(
+          <AutoScrollHarness
+            isWorking={false}
+            hasUnreadDivider={false}
+            metrics={metrics}
+            motionEnabled={motionEnabled}
+            sessionId="send-lines"
+            messages={[...TEST_MESSAGES, {} as Message]}
+          />,
+        );
+        stepFrames();
+        expect(Math.abs(metrics.scrollTop - 720)).toBeLessThanOrEqual(1);
+
+        metrics.scrollHeight = 1180;
+        view.rerender(
+          <AutoScrollHarness
+            isWorking
+            hasUnreadDivider={false}
+            metrics={metrics}
+            motionEnabled={motionEnabled}
+            sessionId="send-lines"
+            messages={[...TEST_MESSAGES, {} as Message]}
+          />,
+        );
+        act(() => contentResizes.forEach((resize) => resize()));
+        stepFrames();
+        expect(Math.abs(metrics.scrollTop - 780)).toBeLessThanOrEqual(1);
+
+        metrics.scrollHeight = 1400;
+        act(() => contentResizes.forEach((resize) => resize()));
+        stepFrames();
+        expect(Math.abs(metrics.scrollTop - 1000)).toBeLessThanOrEqual(1);
+      } finally {
+        view.unmount();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it.each([false, true])(
+    "send-lines: viewport height shrink follows to the new bottom (motion=%s)",
+    (motionEnabled) => {
+      const stepFrames = stubTranscriptFrameStepper();
+      const { viewportResizes } = stubTranscriptResizeObservers();
+      const metrics = { scrollHeight: 1000, scrollTop: 600, clientHeight: 400 };
+      const view = render(
+        <AutoScrollHarness
+          isWorking={false}
+          hasUnreadDivider={false}
+          metrics={metrics}
+          motionEnabled={motionEnabled}
+          sessionId="viewport-resize-follow"
+        />,
+      );
+      try {
+        const element = screen.getByTestId(AUTO_SCROLL_CONTAINER_TEST_ID);
+        installClampedScrollTop(element, metrics);
+        metrics.clientHeight = 300;
+        act(() => viewportResizes.forEach((resize) => resize()));
+        stepFrames();
+        expect(metrics.scrollHeight - metrics.scrollTop - metrics.clientHeight).toBeLessThanOrEqual(
+          1,
+        );
+      } finally {
+        view.unmount();
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it("send-lines: a disabled transcript retains its offset through send layout changes", () => {
+    const { contentResizes, viewportResizes } = stubTranscriptResizeObservers();
+    const metrics = { scrollHeight: 1000, scrollTop: 300, clientHeight: 400 };
+    const view = render(
+      <AutoScrollHarness
+        isWorking={false}
+        hasUnreadDivider={false}
+        metrics={metrics}
+        enabled={false}
+        sessionId="send-lines-disabled"
+      />,
+    );
+    try {
+      const element = screen.getByTestId(AUTO_SCROLL_CONTAINER_TEST_ID);
+      installClampedScrollTop(element, metrics);
+      metrics.scrollTop = 300;
+      metrics.clientHeight = 300;
+      act(() => viewportResizes.forEach((resize) => resize()));
+      metrics.scrollHeight = 1300;
+      view.rerender(
+        <AutoScrollHarness
+          isWorking
+          hasUnreadDivider={false}
+          metrics={metrics}
+          enabled={false}
+          sessionId="send-lines-disabled"
+          messages={[...TEST_MESSAGES, {} as Message]}
+        />,
+      );
+      act(() => contentResizes.forEach((resize) => resize()));
+      expect(metrics.scrollTop).toBe(300);
+    } finally {
+      view.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("send-lines: viewport resize does not resume a paused reader", () => {
+    const { viewportResizes } = stubTranscriptResizeObservers();
+    const metrics = { scrollHeight: 1000, scrollTop: 600, clientHeight: 400 };
+    const view = render(
+      <AutoScrollHarness
+        isWorking={false}
+        hasUnreadDivider={false}
+        metrics={metrics}
+        sessionId="paused-send"
+      />,
+    );
+    try {
+      const element = screen.getByTestId(AUTO_SCROLL_CONTAINER_TEST_ID);
+      installClampedScrollTop(element, metrics);
+      metrics.scrollTop = 600;
+      act(() => {
+        element.dispatchEvent(new WheelEvent("wheel", { deltaY: -30 }));
+        metrics.scrollTop = 570;
+        element.dispatchEvent(new Event("scroll"));
+      });
+      // Composer grows (viewport shrinks) while a reader who scrolled up is
+      // still reachable in history.
+      metrics.clientHeight = 300;
+      act(() => viewportResizes.forEach((resize) => resize()));
+      expect(metrics.scrollTop).toBe(570);
+    } finally {
+      view.unmount();
+      vi.unstubAllGlobals();
+    }
+  });
+});

@@ -173,6 +173,7 @@ export function buildSidebarItem(
     priority: task.priority,
     state: task.state as TaskState | undefined,
     interrupted: task.interrupted,
+    interruptionStamp: task.interruptionStamp,
     parkedOnBackgroundWork: task.parkedOnBackgroundWork,
     ...status,
     description: task.description,

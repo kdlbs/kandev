@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -154,11 +155,7 @@ export async function preserveCreationDraft(
     await expect(
       session.chat.getByText("diff-update-setup complete", { exact: false }),
     ).toBeVisible({ timeout: 45_000 });
-    if (mobile)
-      await page
-        .getByRole("navigation")
-        .getByRole("button", { name: /Changes$/ })
-        .tap();
+    if (mobile) await switchMobileTaskView(page, /Changes$/);
     else await session.clickTab("Changes");
     const changes = page.getByTestId(mobile ? "mobile-changes-panel" : "changes-panel");
     const entry = changes.getByTestId("commits-repo-create-pr");

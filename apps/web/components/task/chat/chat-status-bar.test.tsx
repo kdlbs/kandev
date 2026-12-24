@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { useSyncExternalStore, type ComponentProps } from "react";
 import { SelectionActionSlotProvider } from "@/components/shared/selection-action-slot";
+import { PhoneChatSession } from "../mobile/phone-chat-session";
 import { ChatStatusBar, shouldRenderChatStatusBar } from "./chat-status-bar";
 
 const USAGE_TRIGGER_TEST_ID = "conversation-usage-trigger";
@@ -12,7 +13,6 @@ const PROCEED_TEST_ID = "proceed-next-step";
 
 const statusStore = vi.hoisted(() => {
   const state = {
-    features: { agentBackgroundWork: false },
     connection: { status: "disconnected" as const },
     userSettings: { showTranscriptAutoScrollControl: false },
     taskSessions: {
@@ -95,6 +95,7 @@ vi.mock("@/components/task/workflow-move-proceed-button", () => ({
 vi.mock("@/components/github/pr-status-chip", () => ({ PRStatusChip: () => null }));
 vi.mock("@/components/gitlab/mr-status-chip", () => ({ MRStatusChip: () => null }));
 vi.mock("@/components/task/task-dependency-chip", () => ({ TaskDependencyChip: () => null }));
+vi.mock("./background-work/background-work-chip", () => ({ BackgroundWorkChip: () => null }));
 vi.mock("@/components/task-graph/task-graph-button", () => ({
   TaskGraphButton: ({ taskId }: { taskId: string | null }) =>
     graphAvailable.value && taskId ? (
@@ -390,4 +391,28 @@ describe("task graph composer action", () => {
       expect(screen.getByTestId(RIGHT_CONTROLS_TEST_ID).contains(graph)).toBe(true);
     }
   });
+});
+
+it("moves actions only for the session owned by the phone header", () => {
+  viewport.isMobile = true;
+  shareable.value = true;
+  const bar = (
+    <ChatStatusBar
+      todoItems={[]}
+      taskId="task-1"
+      sessionId="session-1"
+      sessionState="IDLE"
+      nextStepName={null}
+      onProceed={vi.fn()}
+      isAgentBusy={false}
+      hasPendingClarification={false}
+      isMoving={false}
+    />
+  );
+  const view = render(<PhoneChatSession value="session-1">{bar}</PhoneChatSession>);
+  expect(screen.queryByTestId(USAGE_TRIGGER_TEST_ID)).toBeNull();
+  expect(screen.queryByTestId(SHARE_BUTTON_TEST_ID)).toBeNull();
+  view.rerender(<PhoneChatSession value="other">{bar}</PhoneChatSession>);
+  expect(screen.getByTestId(USAGE_TRIGGER_TEST_ID)).toBeTruthy();
+  expect(screen.getByTestId(SHARE_BUTTON_TEST_ID)).toBeTruthy();
 });

@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from git_fixture import git_fixture_env
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / ".github" / "scripts" / "lint-harness-files.py"
@@ -26,7 +28,8 @@ class HarnessLinterTest(unittest.TestCase):
     def setUp(self) -> None:
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.workdir = Path(self.tmp.name)
+        self.workdir = Path(self.tmp.name).resolve()
+        self.env = git_fixture_env()
 
     def write(self, relative: str, content: str) -> Path:
         path = self.workdir / relative
@@ -35,13 +38,14 @@ class HarnessLinterTest(unittest.TestCase):
         return path
 
     def init_git(self) -> None:
-        subprocess.run(["git", "init"], cwd=self.workdir, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        subprocess.run(["git", "add", "."], cwd=self.workdir, check=True, stdout=subprocess.DEVNULL)
+        for args in (["init", "-q"], ["add", "."]):
+            subprocess.run(["git", *args], cwd=self.workdir, env=self.env, check=True)
 
     def run_cli(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, str(SCRIPT), *args],
             cwd=self.workdir,
+            env=self.env,
             text=True,
             capture_output=True,
             check=False,
@@ -146,6 +150,58 @@ class HarnessLinterTest(unittest.TestCase):
         self.assertEqual([violation.rule for violation in violations], ["config-line-limit"])
         self.assertIn("file is 301 lines (limit 300, over by 1)", violations[0].msg)
         self.assertIn("agent config files are read", violations[0].msg)
+
+    def test_skill_description_counts_characters_not_words_or_bytes(self) -> None:
+        linter = load_linter()
+        for size in (250, 251):
+            path = self.write(".agents/skills/demo/SKILL.md", f"---\ndescription: >-\n  {'é' * size}\n---\n")
+            rules = [v.rule for v in linter.lint_path(path)]
+            self.assertEqual(rules, [] if size == 250 else ["description-char-limit"])
+
+        folded = self.write(
+            ".agents/skills/folded/SKILL.md",
+            f"---\ndescription: >-\n  {'a' * 125}\n\n  {'b' * 125}\n---\n",
+        )
+        violations = linter.lint_path(folded)
+        self.assertEqual([v.rule for v in violations], ["description-char-limit"])
+        self.assertIn("description is 251 characters", violations[0].msg)
+
+        indented = self.write(
+            ".agents/skills/indented/SKILL.md",
+            f"---\ndescription: >-2\n    {'a' * 125}\n      {'b' * 125}\n---\n",
+        )
+        violations = linter.lint_path(indented)
+        self.assertEqual([v.rule for v in violations], ["description-char-limit"])
+        self.assertIn("description is 255 characters", violations[0].msg)
+
+    def test_skill_budget_counts_block_scalar_after_internal_blank_line(self) -> None:
+        for i in range(20):
+            self.write(
+                f".agents/skills/{i}/SKILL.md",
+                f"---\nname: demo{i:02}\ndescription: >-\n  {'a' * 97}\n\n  {'b' * 97}\n---\n",
+            )
+        self.init_git()
+
+        result = self.run_cli("--all")
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("skills-total-char-budget", result.stdout)
+        self.assertIn("4020 characters", result.stdout)
+
+    def test_skill_budget_includes_tracked_siblings_and_explicit_new_skill(self) -> None:
+        for i in range(20):
+            self.write(f".agents/skills/{i}/SKILL.md", f"---\nname: demo{i:02}\ndescription: {'x' * 194}\n---\n")
+        self.write("apps/backend/internal/office/configloader/skills/demo/SKILL.md", "---\nname: office\n---\n")
+        self.init_git()
+        new = self.write(".agents/skills/new/SKILL.md", "---\nname: 'new'\ndescription: >-\n  a\n  b\n---\n")
+        self.assertEqual(self.run_cli("--all").returncode, 0)
+        result = self.run_cli(str(new))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("skills-total-char-budget", result.stdout)
+        self.assertIn("4006 characters", result.stdout)
+        self.assertEqual(self.run_cli("--disable", "skills-total-char-budget", str(new)).returncode, 0)
+        self.init_git()
+        self.assertIn("skills-total-char-budget", self.run_cli("--all").stdout)
 
     def test_description_word_limit_supports_yaml_frontmatter(self) -> None:
         linter = load_linter()
@@ -376,7 +432,7 @@ class HarnessLinterTest(unittest.TestCase):
 
     def test_cli_reports_github_annotations(self) -> None:
         self.write("AGENTS.md", "line\n" * 301)
-        env = {**os.environ, "GITHUB_ACTIONS": "true"}
+        env = {**self.env, "GITHUB_ACTIONS": "true"}
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "AGENTS.md"],
             cwd=self.workdir,
@@ -388,6 +444,66 @@ class HarnessLinterTest(unittest.TestCase):
 
         self.assertEqual(result.returncode, 1)
         self.assertIn("::error file=AGENTS.md::", result.stdout)
+
+
+class GitIsolationTest(unittest.TestCase):
+    def test_lint_fixtures_leave_caller_untouched(self):
+        cases = [
+            [
+                "lint-harness-files.test.py",
+                "HarnessLinterTest.test_cli_all_uses_tracked_files_and_skips_untracked",
+            ],
+            [
+                "lint-spec-files.test.py",
+                "SpecLinterTest.test_loads_the_previous_ceiling_from_git_history_and_flags_a_raise",
+            ],
+            ["-m", "unittest", "architecture_lint_tests.test_cli.CliTest"],
+        ]
+        for case in cases:
+            for mode in ("checkout", "config"):
+                with self.subTest(case=case, mode=mode), tempfile.TemporaryDirectory() as tmp:
+                    self.check_caller(Path(tmp).resolve(), case, mode)
+
+    def check_caller(self, root, case, mode):
+        # Keep setup and readback independent of the helper under test.
+        clean = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+        clean.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+
+        def git(*args):
+            return subprocess.check_output(["git", *args], cwd=root, env=clean)
+
+        git("init", "-q")
+        tracked = root / "caller.txt"
+        tracked.write_text("base")
+        git("add", ".")
+        git("-c", "user.name=Caller", "-c", "user.email=caller@example.invalid", "commit", "-qm", "base")
+        tracked.write_text("staged")
+        git("add", ".")
+        tracked.write_text("unstaged")
+        metadata = root / ".git"
+
+        def snapshot():
+            return {
+                "config": (metadata / "config").read_bytes(),
+                "index": (metadata / "index").read_bytes(),
+                "refs": git("show-ref", "--head"),
+                "files": {p.name: p.read_bytes() for p in root.iterdir() if p != metadata},
+                "root": git("rev-parse", "--show-toplevel"),
+            }
+
+        before = snapshot()
+        with tempfile.TemporaryDirectory() as checkout:
+            env = dict(clean, PYTHONPATH=str(ROOT / "scripts/architecture_lint_tests"))
+            if mode == "checkout":
+                env.update(GIT_DIR=str(metadata), GIT_WORK_TREE=checkout, GIT_INDEX_FILE=str(metadata / "index"))
+            else:
+                env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="core.worktree", GIT_CONFIG_VALUE_0=checkout)
+            run = subprocess.run(
+                [sys.executable, *case], cwd=ROOT / "scripts", env=env, capture_output=True, text=True
+            )
+        after = snapshot()
+        self.assertEqual([key for key in before if before[key] != after[key]], [], run.stderr)
+        self.assertEqual(run.returncode, 0, run.stderr)
 
 
 if __name__ == "__main__":

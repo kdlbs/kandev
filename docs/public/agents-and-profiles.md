@@ -9,6 +9,8 @@ An **agent** is Kandev's integration with a coding-agent CLI. A **profile** is i
 
 The composer model picker shows the session's agent CLI logo beside the selected model and beside **Model** in the open popover. This identifies the CLI running the session, even when it supports models from several vendors.
 
+The chat button shows the model name and, when the agent reports a single thinking level, its current value in muted text. Open the picker for other settings. For OpenCode, the button drops the connector prefix from long display names. Open the picker to distinguish matching model names from different connectors.
+
 Agent authentication is separate from repository and integration credentials.
 
 ## Recover from provider authentication failures
@@ -52,7 +54,7 @@ Open **Settings > Agents** (`/settings/agents`). Kandev scans the host on which 
 
 ![Settings > Agents showing detected agent CLIs, profiles, configured status, unavailable status, update indicators, and New profile controls.](../screenshots/settings-agents.png)
 
-The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, MiniMax, and FreeHand. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
+The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, MiniMax, FreeHand, and ZCode. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
 
 Hermes launches with `hermes acp`. Install the required `hermes` executable from its **Settings > Agents** card, which runs the official Hermes installer. Hermes currently supports task and workspace sessions. Office-assigned skill injection is not yet supported.
 
@@ -62,24 +64,26 @@ For local and worktree executors, Kandev selects a compatible `agy` CLI when it 
 
 When a compatible CLI is unavailable, Kandev uses the standalone ACP server. The **Settings > Agents > Browse** install action provisions the pinned `agy_acp_server.par` (`agy_acp_server.exe` on Windows) and its `localharness_external` or `localharness` sibling (`localharness_external.exe` or `localharness.exe` on Windows). Both files must be executable and stay in the same directory. The standalone server has its own Google sign-in and credential store. Its consent flow opens a browser on the Kandev host. Remote and container executors use their own standalone runtime and sign-in.
 
-## ACP v2 preview
+## ACP version negotiation
 
-Enable **ACP v2 preview** in **Settings > System > Feature Toggles**, then
-restart Kandev. You can also set `KANDEV_FEATURES_ACP_V2=true` in the process
-environment. The preview starts off in all shipped profiles.
+Kandev negotiates ACP v2 automatically for every eligible structured ACP task
+chat launch on local and worktree executors with ordinary local credentials,
+including managed and user-installed binaries. No operator setting is required.
+Kandev offers v2 without changing the selected executable, arguments,
+installation policy, or optional provider features. A candidate that selects v1
+or returns a recognizable legacy initialization response restarts once on a
+fresh v1 connection before any session operation. An ambiguous handshake fails
+the launch instead of guessing the protocol.
 
-The preview covers structured task chat on local and worktree executors.
-Use a managed Claude ACP 0.109.0 or 0.109.1 bridge, or a managed Codex ACP
-2.8.0 or 2.9.0 bridge. Sign in locally or configure the provider's API key.
+Remote, container, gateway, utility, passthrough, and non-ACP launches keep
+their existing protocol behavior. The former `features.acpV2` toggle and
+`KANDEV_FEATURES_ACP_V2` environment variable have no effect. Remove the
+variable from deployment files; Kandev keeps saved overrides inert.
 
-To return to ACP v1, disable **ACP v2 preview** in Feature Toggles and restart
-Kandev. If the environment locks the toggle, set `KANDEV_FEATURES_ACP_V2` to
-`false` and restart Kandev. If you remove the variable, restart Kandev to unlock
-the toggle. Disable any saved opt-in and restart again.
-
-If an ACP v2 process survives the restart, you can read its history, answer
-pending requests, and stop it. Reconnect the session to send new prompts over v1.
-Kandev reports a restore error if the agent cannot reopen the saved conversation.
+If an ACP v1 or v2 process survives a restart, you can read its history, answer
+pending requests, stop it, and send new prompts under the ordinary admission
+rules without reconnecting. Kandev reports a restore error if the agent cannot
+reopen the saved conversation.
 
 ## Codex app-server (experimental)
 
@@ -95,17 +99,34 @@ After a completed turn, use **Fork conversation** to create another session thro
 
 ### Inspect agent background work
 
-Agents that report background shell commands, subagents, or monitors feed the shared background-work view. A composer chip appears only while at least one job is running; it counts and summarizes that running subset. The overview separates **Active** (running and waiting) from **History** (completed, failed, interrupted, ended, and unknown). Open it from **View all work**, the desktop **+** panel menu, or the phone **Panels** menu in a managed session, even when no chip is visible; passthrough terminal sessions do not expose the phone entry. Unknown activity keeps its status and never implies completion. The chip is enabled by default in the shipped profiles; the operator toggle is **Agent background work** in **Settings > System > Feature Toggles**. The same experience, counts, and detail views apply on desktop and phone, and the chip never changes how a prompt is admitted. See [Tasks and workflows](tasks-and-workflows.md#inspect-background-work).
+Select **Background** above the message box to see running commands, subagents, and monitors. Choose **View all** for waiting jobs and history. You can also open **Background Work** from the desktop **+** panel menu or from **Views** on a phone in a managed session, even when nothing is running. See [Tasks and workflows](tasks-and-workflows.md#inspect-background-work).
 
 Provider support differs, and Kandev shows only what the connected runtime verifies:
 
 - **Claude ACP and native Codex** report job lifecycle and, for native Codex, supported job actions. Explicit controls appear only for an advertised capability.
-- **Codex ACP 2.8.0 and 2.9.0 with ACP v2 preview** report detached terminals and child sessions from live background snapshots when **Agent background work** is also enabled. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
-- **OpenCode ACP** reports a detached shell launch with its native shell identity. A confirmed launch enters History as **Unknown** immediately because the runtime cannot verify that the shell is still active; it does not count as a running job. With the optional integration plugin enabled on an eligible OpenCode v2 runtime (2.2.0 or later), Kandev can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message.
+- **Codex ACP with negotiated ACP v2** reports detached terminals and child sessions from live background snapshots. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
+- **OpenCode ACP** reports a detached shell launch with its native shell identity. A confirmed launch enters History as **Unknown** immediately because the runtime cannot verify that the shell is still active; it does not count as a running job. On an eligible OpenCode v2 runtime (2.2.0 or later), Kandev supplies its integration plugin and can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message. OpenCode ACP also reports background child sessions when the connected runtime reports child-session updates. A confirmed child appears as an expandable card in chat and contributes one Active job while it runs. Expanding it shows its own and nested children's tool activity, including calls that arrive after the parent turn returns. When OpenCode reports its outcome, the card shows that result and the job moves to History as completed, failed, or interrupted without adding a parent reply. If the native session is replaced or the connection is lost before an outcome, active child cards and jobs retire as Unknown without claiming completion.
 - **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
 
 A bounded probe or reconnect can also leave a job unknown. Unknown activity is neither a successful completion nor a verified running job, and retained history stays reachable after the active count reaches zero.
+
+#### Pause OpenCode wakeups
+
+On OpenCode 2.4.2, 2.5.1 and 2.6.3, the Kandev plugin verifies that
+**Stop** interrupts the current response. Other versions use ordinary ACP
+cancellation, which may leave automatic interruption unconfirmed. A background
+command can still finish and wake the agent again. The supported plugin offers **Pause wakeups** after a manual stop when it detects a live shell or
+an upcoming scheduled prompt in that session.
+
+Hover over the chip or focus it for details. On a phone, tap it to review
+the explanation and confirm. Jobs keep running and their results remain
+available. While paused, the plugin blocks new model requests and tool calls
+in that session. OpenCode may record a blocked request as a failed execution.
+
+Select **Resume wakeups** or send a message to allow future wakeups. The chip
+also clears when the plugin confirms the last wake was blocked and finds no
+remaining work.
 
 #### OpenCode terminal outcomes
 
@@ -114,10 +135,11 @@ launches. The plugin observes native shell terminal events through a private
 loopback callback, so an owned job can move from unknown to completed, failed,
 or interrupted after the foreground prompt ends.
 
-This integration is opt-in. Enable **OpenCode integration plugin** in
-**Settings > System > Feature Toggles**, or set
-`KANDEV_FEATURES_OPENCODE_PLUGIN=true`, and restart Kandev. An environment value
-wins over a stored toggle. The integration is off in every shipped profile.
+Kandev supplies this integration automatically for eligible OpenCode v2 task
+launches over either ACP version. No operator setting is required. The former
+**OpenCode integration plugin** toggle, `features.opencodePlugin`, and
+`KANDEV_FEATURES_OPENCODE_PLUGIN` environment variable have no effect. Remove
+the variable from deployment files; Kandev keeps saved overrides inert.
 
 Requirements and behavior:
 
@@ -128,20 +150,85 @@ Requirements and behavior:
   only after the plugin starts its event subscription and confirms the behavior
   contract. A startup error, a missing behavior, or a version mismatch keeps
   ordinary ACP behavior for that launch.
+- On stable OpenCode 2.5.1 and later v2 runtimes, the plugin also reports
+  attributed native scheduled executions in the bound root session over either
+  the negotiated ACP v2 connection or the fresh v1 fallback. The existing
+  conversation shows one active turn with its tool and assistant output, then
+  retains that output after completion, failure, or interruption. If a restart
+  loses scheduled ownership, committed history is retained and uncertainty is
+  disclosed even when no further native event arrives; queued input stays
+  parked until explicit evidence settles the run. Automatic observations never
+  resubmit the automation prompt, answer permission requests, or advance
+  workflow placement. Shell outcomes remain available on 2.2.0 and later;
+  unsupported scheduled observations leave ordinary chat and shell behavior
+  unchanged.
+- On stable OpenCode 2.5.1 and later v2 runtimes, the plugin also measures
+  context usage from completed native steps and the model's configured limit.
+  The composer ring appears after the first valid step, shows the newest
+  changed reading at most once every 10 seconds while the turn runs, and keeps
+  the latest accepted reading after reload. Native ACP usage takes precedence
+  for the remainder of that turn. Context measurements do not enable shell
+  inspection, scheduled automation, or background work. Missing model limits
+  or invalid step evidence leave the ring unchanged, and plugin observations do
+  not change chat, billing, usage totals, inferred compaction counts, or turn
+  completion.
 - Kandev supplies the plugin automatically. Do not install an npm package or
   add a project plugin.
 - Existing `opencode.json`, inline configuration, user plugins, credentials,
   and MCP settings keep their meaning. A malformed or conflicting inline
   configuration disables only this integration for that launch.
-- The shared **Agent background work** feature must also be on. Turning it off
-  prevents shell claims and workload observations.
 - A terminal result can arrive after the foreground prompt. Intermediate
-  activity can still show unknown. Output streaming, process controls, and
-  automatic assistant follow-ups remain unavailable.
+  activity can still show unknown. Output streaming and process controls remain
+  unavailable. OpenCode decides when to send a follow-up.
 - A job with no terminal evidence stays unknown. The plugin does not replay
   events lost while OpenCode or the executor was stopped.
 
 Codex questions sent through Kandev's `ask_user_question_kandev` MCP tool or through the native app-server `item/tool/requestUserInput` method use the normal clarification UI. Native options and permitted free-text answers map back to Codex's answer format. Secret questions fail closed because Kandev's clarification flow stores answers in the conversation. If Codex resolves a pending request, Kandev closes the corresponding clarification.
+
+### ZCode
+
+Kandev runs the local [ZCode CLI](https://zcode.z.ai/en/docs/configuration)
+through the community [zcode-acp-server](https://github.com/william0wang/zcode-acp)
+bridge. Kandev manages the bridge version and downloads it through `npx` on
+first use. The bridge runs as the Kandev user and can access the workspace
+and local ZCode credentials.
+
+1. Install ZCode and Node.js 24 or later on the Kandev host. As the user
+   running Kandev, check that `zcode --version`, `node --version` and
+   `npx --version` work.
+2. Sign in with `zcode login zai` or `zcode login bigmodel` for your account.
+   Select your plan in ZCode Desktop or use the bridge's
+   [manual Coding Plan setup](https://github.com/william0wang/zcode-acp#manual-coding-plan-account-setup)
+   for an individual plan key. A CLI login alone may leave the bridge
+   without a provider. Enter keys only at the terminal prompt.
+3. In **Settings > Agents**, select **Rescan**. Open a **ZCode** profile
+   and refresh its capabilities.
+4. Choose any model the bridge advertises, including models from custom
+   providers. Check the provider when names repeat. **GLM-5.3** and
+   **GLM-5.3-Flash** are separate choices. Under **Fallback settings**,
+   enable **Require exact model** to
+   stop the task if ZCode cannot confirm your selection.
+5. Save the profile and select it when starting a task.
+
+If Kandev reports that ZCode needs authentication, check the plan setup
+above. Older bridges may show only **GLM-5.3** as a fallback even when
+no provider is ready.
+
+- Kandev follows a `zcode` symlink to `zcode.cjs` and recognizes simple
+  two-line shell launchers that run Node directly. For other wrappers,
+  set `ZCODE_BIN` to the absolute path of `zcode.cjs` in the environment
+  where ZCode runs. Use paths on the executor for remote tasks. Keep
+  `zcode` on `PATH` for discovery.
+- An explicit `ZCODE_PROVIDER` limits the catalog to one provider. Check the
+  backend environment if you expect more providers.
+
+Refresh capabilities after changing your setup. Reselect the model if its
+provider changed. A listing alone does not confirm that an account can run
+the model.
+
+Kandev requests `build` mode for new sessions. Check the active mode before
+starting work. An explicit `session.mode` in `~/.config/zcode-acp/config.json`
+overrides that default. Kandev can show only the approval requests ZCode sends.
 
 ### MiniMax Code
 
@@ -1029,6 +1116,15 @@ context; the failed request is not sent again. If the same candidate fails the
 same way again in that chain, or no candidate is left, the session waits for
 you as before.
 
+The same dynamic profile editor can also turn on **Retry a failed route
+automatically** and set its limit (1 to 3, default 1). When a rate limit,
+exhausted quota or unavailable provider leaves a task route waiting for a
+recovery action, Kandev presses **Retry** for you once the candidate's limit
+has passed, no sooner than one minute later. It stops after the limit until a
+turn succeeds, or when the same candidate fails the same way again. If mid-turn
+failover is also on, it acts first. A manual **Retry** on a route with no
+selected candidate picks again in candidate order, including after **Stop**.
+
 #### Release a provider account hold
 
 An account restriction has a different recovery path from a timed backoff.
@@ -1226,6 +1322,8 @@ The field is not a shell script. Pipes, redirects, variable expansion, and comma
 Claude CLI passthrough uses standard output by default. Add an enabled `--verbose` entry to the profile CLI flags when you need diagnostic output.
 
 For Copilot, enable **Long context** in **CLI Flags** to pass `--context long_context` at launch. This option is off by default. To use long context for a new session, select a profile with the flag enabled and a model that supports it. Copilot controls the effective window and billing. Larger windows can use more AI credits. See [GitHub's supported Copilot models](https://docs.github.com/en/copilot/reference/ai-models/supported-models#models-with-extended-capabilities).
+
+For a Copilot ACP profile, open **Start model**, choose **Copilot Fusion**, select a tier in the picker, and save. The choices come from the installed CLI. Your account or organization policy may restrict which tiers run. Kandev requests the tier for new sessions; Copilot may report **Auto** in chat. To stop requesting Fusion, select a different start model, including **Auto**, and save. If a saved tier cannot be verified, refresh the model list or choose **Remove Fusion**. See [GitHub's Fusion documentation](https://docs.github.com/en/copilot/concepts/models/copilot-fusion).
 
 For Antigravity, **Skip Antigravity CLI tool prompts** adds `--dangerously-skip-permissions` to a supported `agy acp` launch. It is off by default. When applied, Antigravity automatically approves all tool requests. Kandev applies it only when the selected CLI advertises the flag and the session policy allows blanket approval; standalone, coordinator, and managed-tool sessions keep their normal permission flow. This is separate from Kandev's **Auto-approve all permissions** setting.
 
@@ -1520,7 +1618,7 @@ certification.
 
 Open **Settings > Workspaces > _workspace_ > MCP servers**. The **Configured** view stores reusable MCP definitions for that workspace. The existing **External MCP** page is different: it exposes Kandev's own MCP endpoint to outside clients.
 
-The **Built-in** section manages Kandev's native tool packages separately from these definitions. See [Choose built-in MCP packages](builtin-mcp-packages.md) for task opt-in, workspace limits, defaults, and next-start timing.
+The **Built-in** section manages Kandev's native tool packages separately from these definitions. See [Choose built-in MCP packages](builtin-mcp-packages.md) for task opt-in, workspace limits, defaults, and safe application timing.
 
 Choose **Add MCP server** for one of these setup modes:
 
@@ -1528,7 +1626,7 @@ Choose **Add MCP server** for one of these setup modes:
 - **Managed npm package** pins an exact package name and version. Kandev materializes it in a task executor's managed cache when an agent first uses it.
 - **Existing executable** runs a command that must already exist in the task executor. Kandev does not install it.
 
-Add non-secret settings and bind required values to workspace secrets. Saving a definition validates and stores it, but does not download, connect to, or start the server. MCP headers and environment values can reach the agent process, so use short-lived, narrowly scoped credentials.
+Add non-secret settings and bind required values to workspace secrets. A header or environment value can embed a bound secret value as `${INPUT_NAME}` (for example `Authorization: Bearer ${ACCESS_TOKEN}`); use a binding input name that differs from the header or environment variable name referencing it. Referenced bindings are interpolated inline and are not injected as extra headers or environment variables. Unreferenced bindings remain delivered directly under their input name. Saving a definition validates and stores it, but does not download, connect to, or start the server. MCP headers and environment values can reach the agent process, so use short-lived, narrowly scoped credentials.
 
 The **Marketplace** view combines Kandev-curated templates with cached public Registry discovery. Registry metadata is publisher supplied and is not a Kandev security review. Review the publisher, transport, endpoint or exact package version, requested settings, and secret bindings before selecting **Add MCP server**. A marketplace action stores the reviewed workspace definition only; it does not install or start the server.
 

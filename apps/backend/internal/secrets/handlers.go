@@ -72,7 +72,7 @@ func (h *Handler) httpCreateSecret(c *gin.Context) {
 		return
 	}
 
-	item, err := h.service.Create(c.Request.Context(), &req)
+	item, err := h.createSecret(c.Request.Context(), &req)
 	if err != nil {
 		h.logger.Error("failed to create secret", zap.Error(err))
 		status := http.StatusBadRequest
@@ -276,7 +276,7 @@ func (h *Handler) wsCreate(ctx context.Context, msg *ws.Message) (*ws.Message, e
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "invalid payload: "+err.Error(), nil)
 	}
 
-	item, err := h.service.Create(ctx, &req)
+	item, err := h.createSecret(ctx, &req)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, err.Error(), nil)
 	}
@@ -348,19 +348,32 @@ func (h *Handler) getSecret(c *gin.Context, id string) (*Secret, error) {
 // updateSecret updates a secret, resolving workspace-scoped access from the
 // request's workspace_id query parameter.
 func (h *Handler) updateSecret(c *gin.Context, id string, req *UpdateSecretRequest) (*SecretListItem, error) {
-	if workspaceID := c.Query("workspace_id"); workspaceID != "" {
-		return h.service.UpdateWorkspaceSecret(c.Request.Context(), id, workspaceID, req)
+	return h.updateSecretForWorkspace(c.Request.Context(), id, c.Query("workspace_id"), req)
+}
+
+// createSecret creates a secret and publishes its change.
+func (h *Handler) createSecret(ctx context.Context, req *CreateSecretRequest) (*SecretListItem, error) {
+	item, err := h.service.Create(ctx, req)
+	if err == nil {
+		h.service.publishItemChange(ctx, item)
 	}
-	return h.service.Update(c.Request.Context(), id, req)
+	return item, err
 }
 
 // updateSecretForWorkspace updates a secret, targeting the workspace when
 // workspaceID is non-empty and falling back to the global scope otherwise.
 func (h *Handler) updateSecretForWorkspace(ctx context.Context, id, workspaceID string, req *UpdateSecretRequest) (*SecretListItem, error) {
+	var item *SecretListItem
+	var err error
 	if workspaceID != "" {
-		return h.service.UpdateWorkspaceSecret(ctx, id, workspaceID, req)
+		item, err = h.service.UpdateWorkspaceSecret(ctx, id, workspaceID, req)
+	} else {
+		item, err = h.service.Update(ctx, id, req)
 	}
-	return h.service.Update(ctx, id, req)
+	if err == nil {
+		h.service.publishItemChange(ctx, item)
+	}
+	return item, err
 }
 
 // deleteSecret deletes a secret, resolving workspace-scoped access from the
@@ -372,10 +385,40 @@ func (h *Handler) deleteSecret(c *gin.Context, id string) error {
 // deleteSecretForWorkspace deletes a secret, targeting the workspace when
 // workspaceID is non-empty and falling back to the global scope otherwise.
 func (h *Handler) deleteSecretForWorkspace(ctx context.Context, id, workspaceID string, force bool) error {
-	if workspaceID != "" {
-		return h.service.DeleteWorkspaceSecret(ctx, id, workspaceID, force)
+	if IsOrgSecretID(id) {
+		return h.deleteOrgSecretForWorkspace(ctx, id, workspaceID, force)
 	}
-	return h.service.Delete(ctx, id, force)
+	personal := h.service.isPersonalSecret(ctx, id, workspaceID)
+	var err error
+	if workspaceID != "" {
+		err = h.service.DeleteWorkspaceSecret(ctx, id, workspaceID, force)
+	} else {
+		err = h.service.Delete(ctx, id, force)
+	}
+	if err == nil {
+		h.service.publishChange(ctx, workspaceID, personal)
+	}
+	return err
+}
+
+func (h *Handler) deleteOrgSecretForWorkspace(ctx context.Context, id, workspaceID string, force bool) error {
+	if workspaceID != "" {
+		if err := h.service.DeleteWorkspaceSecret(ctx, id, workspaceID, force); err != nil {
+			return err
+		}
+		orgID := ""
+		if identity, err := h.service.orgManager(ctx); err == nil {
+			orgID = identity.OrgID
+		}
+		h.service.publishOrgChange(ctx, id, orgID)
+		return nil
+	}
+	orgID, err := h.service.deleteOrgSecret(ctx, id, force)
+	if err != nil {
+		return err
+	}
+	h.service.publishOrgChange(ctx, id, orgID)
+	return nil
 }
 
 // revealSecret returns a secret's value, resolving workspace-scoped access
@@ -430,10 +473,20 @@ func (h *Handler) httpTransferSecret(c *gin.Context, move bool) {
 // transferSecret dispatches copy/move using the existing source-scoping
 // convention: a non-empty workspace_id selects the workspace-scoped source.
 func (h *Handler) transferSecret(ctx context.Context, id, sourceWorkspaceID string, req *CopySecretRequest, move bool) (*SecretListItem, error) {
-	if move {
-		return h.service.Move(ctx, id, sourceWorkspaceID, req)
+	if !move {
+		item, err := h.service.Copy(ctx, id, sourceWorkspaceID, req)
+		if err == nil {
+			h.service.publishItemChange(ctx, item)
+		}
+		return item, err
 	}
-	return h.service.Copy(ctx, id, sourceWorkspaceID, req)
+	personal := h.service.isPersonalSecret(ctx, id, sourceWorkspaceID)
+	item, err := h.service.Move(ctx, id, sourceWorkspaceID, req)
+	if err == nil {
+		h.service.publishChange(ctx, sourceWorkspaceID, personal)
+		h.service.publishItemChange(ctx, item)
+	}
+	return item, err
 }
 
 // transferError classifies a transfer error into an HTTP status and a safe

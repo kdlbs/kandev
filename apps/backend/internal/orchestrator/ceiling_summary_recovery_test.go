@@ -16,8 +16,8 @@ import (
 )
 
 type ceilingSummaryReloadFailure struct {
-	*tasksqlite.Repository
-	fail bool
+	Repository *tasksqlite.Repository
+	fail       bool
 }
 
 func (r *ceilingSummaryReloadFailure) GetTask(ctx context.Context, id string) (*models.Task, error) {
@@ -100,7 +100,7 @@ func TestCeilingSummaryRecoveryLostEnqueueAndClear(t *testing.T) {
 				t.Fatal(err)
 			}
 			failing := &ceilingSummaryReloadFailure{Repository: repo, fail: true}
-			svc.repo = failing
+			svc.repo = newRepoDouble(failing)
 			svc.publishTaskUpdatedByID(ctx, task.ID) // original mutation publication is lost
 			refresh := func() {
 				tasks, listErr := repo.ListTasksWithCeilingDeferred(ctx)

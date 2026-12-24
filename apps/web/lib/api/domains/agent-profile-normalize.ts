@@ -18,6 +18,7 @@ import type {
   DynamicAgentProfile,
   DynamicUnclassifiedPolicy,
   MCPSelectionMode,
+  DynamicTiersActivation,
 } from "@/lib/types/agent-profile";
 import { agentProfileId, workspaceId as toWorkspaceId } from "@/lib/types/ids";
 
@@ -226,6 +227,13 @@ function normalizeDynamicPolicy(
   };
 }
 
+function normalizeTiersActivation(value: unknown): DynamicTiersActivation | undefined {
+  if (value === "active" || value === "dormant" || value === "unknown" || value === "legacy") {
+    return value;
+  }
+  return undefined;
+}
+
 function pickDynamic(raw: RawProfile): DynamicAgentProfile | undefined {
   const value = raw.dynamic;
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
@@ -233,9 +241,18 @@ function pickDynamic(raw: RawProfile): DynamicAgentProfile | undefined {
   const version = typeof document.version === "number" ? document.version : 0;
   const candidates = Array.isArray(document.candidates) ? document.candidates : [];
   const midTurnFailover = document.midTurnFailoverEnabled ?? document.midturn_failover_enabled;
+  const tiersActivation = normalizeTiersActivation(
+    document.tiersActivation ?? document.tiers_activation,
+  );
+  const autoRetry =
+    document.failedRouteAutoRetryEnabled ?? document.failed_route_auto_retry_enabled;
+  const autoRetryMax = document.failedRouteAutoRetryMax ?? document.failed_route_auto_retry_max;
   return {
     version,
     midTurnFailoverEnabled: midTurnFailover === true,
+    failedRouteAutoRetryEnabled: autoRetry === true,
+    failedRouteAutoRetryMax: typeof autoRetryMax === "number" ? autoRetryMax : 1,
+    ...(tiersActivation ? { tiersActivation } : {}),
     candidates: candidates.flatMap((candidate) => {
       if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return [];
       const item = candidate as Record<string, unknown>;
@@ -379,6 +396,22 @@ function setProviderPayloadFields(
   );
 }
 
+function dynamicRecoveryWireFields(dynamic: NonNullable<AgentProfile["dynamic"]>) {
+  return {
+    ...(dynamic.midTurnFailoverEnabled === undefined
+      ? {}
+      : { midturn_failover_enabled: dynamic.midTurnFailoverEnabled }),
+    ...(dynamic.failedRouteAutoRetryEnabled === undefined
+      ? {}
+      : { failed_route_auto_retry_enabled: dynamic.failedRouteAutoRetryEnabled }),
+    ...(dynamic.failedRouteAutoRetryMax === undefined
+      ? {}
+      : { failed_route_auto_retry_max: dynamic.failedRouteAutoRetryMax }),
+    ...(dynamic.tiersActivation === undefined ? {} : { tiers_activation: dynamic.tiersActivation }),
+    ...(dynamic.tiersActivation === "active" ? { activate_tiers: true } : {}),
+  };
+}
+
 /**
  * Inverse of `normalizeAgentProfile` — convert the canonical shape back to
  * a snake_case wire payload for `POST/PATCH` to the kanban endpoints.
@@ -429,9 +462,7 @@ export function toAgentProfilePayload(
   if (profile.dynamic) {
     payload.dynamic = {
       version: profile.dynamic.version,
-      ...(profile.dynamic.midTurnFailoverEnabled === undefined
-        ? {}
-        : { midturn_failover_enabled: profile.dynamic.midTurnFailoverEnabled }),
+      ...dynamicRecoveryWireFields(profile.dynamic),
       candidates: profile.dynamic.candidates.map((candidate) => {
         const policy = candidate.policies ?? legacyRulesToPolicy(candidate.rules ?? {});
         return {

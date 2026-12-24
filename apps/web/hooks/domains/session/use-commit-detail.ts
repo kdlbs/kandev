@@ -19,6 +19,7 @@ import {
   CommitDetailProtocolError,
   requestCommitDetail,
 } from "@/components/task/commit-detail-request";
+import { useEnvironmentAgentctlReady } from "./use-session-agentctl";
 
 export type UseCommitDetailResult = {
   files: Record<string, FileInfo> | null;
@@ -80,11 +81,7 @@ export function useCommitDetail(target: CommitDetailTarget): UseCommitDetailResu
   const sessionTaskId = useAppStore((state) =>
     activeSessionId ? state.taskSessions.items[activeSessionId]?.task_id : undefined,
   );
-  const agentctlReady = useAppStore((state) =>
-    activeSessionId
-      ? state.sessionAgentctl.itemsBySessionId[activeSessionId]?.status === "ready"
-      : false,
-  );
+  const agentctlReady = useEnvironmentAgentctlReady(activeSessionId);
   const { toast } = useToast();
   const { t } = useTranslation();
   const unexpectedError = t("unexpectedResponseFromTheServer", { ns: "github" });

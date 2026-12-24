@@ -2,10 +2,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StoreApi } from "zustand";
 import { StateProvider, useAppStoreApi } from "@/components/state-provider";
-import { defaultFeaturesState } from "@/lib/state/slices/features/features-slice";
 import type { AppState } from "@/lib/state/store";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
 import { BackgroundWorkPanel } from "./background-work-panel";
+import { BackgroundWorkMobileSurface } from "./background-work-mobile-surface";
 import { BackgroundWorkChip } from "./background-work-chip";
 
 const SESSION = "session-clear";
@@ -44,9 +44,7 @@ function CaptureStore() {
 
 async function mountDetail() {
   const result = render(
-    <StateProvider
-      initialState={{ features: { ...defaultFeaturesState.features, agentBackgroundWork: true } }}
-    >
+    <StateProvider>
       <CaptureStore />
       <BackgroundWorkPanel panelId="detail" params={{ sessionId: SESSION, workId: WORK }} />
     </StateProvider>,
@@ -151,9 +149,7 @@ describe("background workload clear with a rolling window", () => {
 describe("background workload view isolation and phone output", () => {
   it("keeps Clear view local to one detail view", async () => {
     render(
-      <StateProvider
-        initialState={{ features: { ...defaultFeaturesState.features, agentBackgroundWork: true } }}
-      >
+      <StateProvider>
         <CaptureStore />
         <BackgroundWorkPanel panelId="first" params={{ sessionId: SESSION, workId: WORK }} />
         <BackgroundWorkPanel panelId="second" params={{ sessionId: SESSION, workId: WORK }} />
@@ -184,9 +180,7 @@ describe("background workload view isolation and phone output", () => {
         ]),
     );
     result.rerender(
-      <StateProvider
-        initialState={{ features: { ...defaultFeaturesState.features, agentBackgroundWork: true } }}
-      >
+      <StateProvider>
         <CaptureStore />
         <BackgroundWorkPanel panelId="detail" params={{ sessionId: SESSION, workId: "second" }} />
       </StateProvider>,
@@ -201,9 +195,7 @@ describe("background workload view isolation and phone output", () => {
         ]),
     );
     result.rerender(
-      <StateProvider
-        initialState={{ features: { ...defaultFeaturesState.features, agentBackgroundWork: true } }}
-      >
+      <StateProvider>
         <CaptureStore />
         <BackgroundWorkPanel
           panelId="detail"
@@ -219,11 +211,7 @@ describe("background workload view isolation and phone output", () => {
     Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
     try {
       render(
-        <StateProvider
-          initialState={{
-            features: { ...defaultFeaturesState.features, agentBackgroundWork: true },
-          }}
-        >
+        <StateProvider>
           <CaptureStore />
           <BackgroundWorkChip sessionId={SESSION} />
         </StateProvider>,
@@ -231,7 +219,7 @@ describe("background workload view isolation and phone output", () => {
       await screen.findByTestId("background-work-chip");
       append("phone output marker");
       fireEvent.click(screen.getByTestId("background-work-chip"));
-      await screen.findByTestId("background-work-drawer-content");
+      await screen.findByTestId("background-work-summary-list");
       fireEvent.click(screen.getByTestId(`background-work-open-button-${WORK}`));
       expect(await screen.findByText("phone output marker")).toBeTruthy();
       expect(screen.getByTestId("background-work-drawer-back")).toBeTruthy();
@@ -241,4 +229,25 @@ describe("background workload view isolation and phone output", () => {
       Object.defineProperty(window, "innerWidth", { configurable: true, value: previousWidth });
     }
   });
+});
+
+it("keeps the phone overview open when a missing job returns", () => {
+  const surface = (workloads: WorkloadRunObservation[]) => (
+    <BackgroundWorkMobileSurface
+      sessionId={SESSION}
+      workloads={workloads}
+      isLoading={false}
+      initialWorkId={WORK}
+      onClose={vi.fn()}
+    />
+  );
+  const { rerender } = render(surface([workload]));
+  const detail = "background-work-drawer-detail";
+  expect(screen.getByTestId(detail)).toBeTruthy();
+  rerender(surface([]));
+  expect(screen.queryByTestId(detail)).toBeNull();
+  rerender(surface([workload]));
+  expect(screen.queryByTestId(detail)).toBeNull();
+  fireEvent.click(screen.getByTestId(`open-workload-${WORK}`));
+  expect(screen.getByTestId(detail)).toBeTruthy();
 });

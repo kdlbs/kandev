@@ -174,6 +174,8 @@ export type Task = {
   }>;
   reviewers: string[];
   approvers: string[];
+  /** Create-time snapshot: completion needs the singleton human's approval. */
+  requiresHumanApproval?: boolean;
   decisions: TaskDecision[];
   createdBy: string;
   startedAt?: string;

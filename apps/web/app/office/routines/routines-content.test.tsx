@@ -224,11 +224,11 @@ describe("RoutinesContent post-create refetch failure", () => {
     fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Worker" }));
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
     fireEvent.click(screen.getByRole("button", { name: /next/i }));
-    // Switch off the default "cron" trigger kind (which disables Create
-    // until a cron expression is entered) to exercise the plain
-    // no-trigger create path.
-    fireEvent.click(screen.getAllByRole("combobox")[0]);
-    fireEvent.click(within(screen.getByRole("listbox")).getByRole("option", { name: "Webhook" }));
+    // Webhook creation is disabled; enter a cron expression so Create is
+    // enabled and the post-create refetch failure is exercised.
+    fireEvent.change(screen.getByPlaceholderText("0 9 * * *"), {
+      target: { value: "0 9 * * *" },
+    });
     armFailure();
     fireEvent.click(screen.getByRole("button", { name: /create/i }));
 
@@ -236,7 +236,7 @@ describe("RoutinesContent post-create refetch failure", () => {
     expect(toast.error).toHaveBeenCalledWith("Failed to load");
     expect(createRoutineMock).toHaveBeenCalledWith(
       WORKSPACE_ID,
-      expect.not.objectContaining({ trigger: expect.anything() }),
+      expect.objectContaining({ trigger: expect.objectContaining({ kind: "cron" }) }),
     );
   });
 });

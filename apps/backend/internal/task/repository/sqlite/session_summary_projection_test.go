@@ -39,8 +39,8 @@ func TestSessionSummaryProjectionSelectsOnlySummaryFields(t *testing.T) {
 				t.Errorf("%s projection selected full payload column %q: %s", driver, fullColumn, query)
 			}
 		}
-		if !strings.Contains(query, "last_agent_error") || !strings.Contains(query, "executor_type") || !strings.Contains(query, "executor_name") {
-			t.Errorf("%s projection omitted a required error or label field: %s", driver, query)
+		if !strings.Contains(query, "last_agent_error") || !strings.Contains(query, "workflow_replacement") || !strings.Contains(query, "executor_type") || !strings.Contains(query, "executor_name") {
+			t.Errorf("%s projection omitted a required error, display hint, or label field: %s", driver, query)
 		}
 	}
 }
@@ -65,6 +65,11 @@ func assertSessionSummaryProjection(t *testing.T, repo *Repository) {
 	}); err != nil {
 		t.Fatalf("create executor: %v", err)
 	}
+	if err := repo.CreateExecutorProfile(ctx, &models.ExecutorProfile{
+		ID: "executor-profile-summary", ExecutorID: "executor-summary", Name: "Dev",
+	}); err != nil {
+		t.Fatalf("create executor profile: %v", err)
+	}
 	startedAt := time.Date(2026, time.October, 9, 12, 0, 0, 0, time.UTC)
 	lastError := models.LastAgentError{
 		Message: "The runner could not start.", OccurredAt: startedAt,
@@ -88,9 +93,10 @@ func assertSessionSummaryProjection(t *testing.T, repo *Repository) {
 				"models":           []interface{}{map[string]interface{}{"model_id": "model-current", "name": "Current model"}},
 				"config_options":   strings.Repeat("z", 1<<20),
 			},
-			"runtime_config_overrides":          map[string]interface{}{"model": "model-current"},
-			models.SessionMetaKeyLastAgentError: lastError,
-			"unrelated_blob":                    strings.Repeat("x", 1<<20),
+			"runtime_config_overrides":               map[string]interface{}{"model": "model-current"},
+			models.SessionMetaKeyLastAgentError:      lastError,
+			models.SessionMetaKeyWorkflowReplacement: true,
+			"unrelated_blob":                         strings.Repeat("x", 1<<20),
 		},
 		StartedAt: startedAt, UpdatedAt: startedAt.Add(time.Minute), IsPrimary: true,
 		IsPassthrough: true, ReviewStatus: models.ReviewStatusApproved,
@@ -116,9 +122,10 @@ func assertSessionSummaryProjection(t *testing.T, repo *Repository) {
 				"models":           []interface{}{map[string]interface{}{"model_id": "model-current", "name": "Current model"}},
 				"config_options":   strings.Repeat("z", 4<<10),
 			},
-			"runtime_config_overrides":          map[string]interface{}{"model": "model-current"},
-			models.SessionMetaKeyLastAgentError: lastError,
-			"unrelated_blob":                    strings.Repeat("y", 4<<10),
+			"runtime_config_overrides":               map[string]interface{}{"model": "model-current"},
+			models.SessionMetaKeyLastAgentError:      lastError,
+			models.SessionMetaKeyWorkflowReplacement: true,
+			"unrelated_blob":                         strings.Repeat("y", 4<<10),
 		},
 		StartedAt: startedAt, UpdatedAt: startedAt.Add(time.Minute), IsPassthrough: true,
 		TaskEnvironmentID: "task-environment-summary",
@@ -163,8 +170,14 @@ func assertSessionSummaryProjection(t *testing.T, repo *Repository) {
 	if got.AgentProfileName != "Agent label" || got.ExecutorType != "local" || got.ExecutorName != "Current local runner" || got.RepositoryPath != "/repo/summary" {
 		t.Fatalf("summary labels = %+v", got)
 	}
+	if got.ToTaskSession().ExecutorSnapshot["executor_profile_name"] != "Dev" {
+		t.Fatalf("summary executor profile label = %#v, want Dev", got.ToTaskSession().ExecutorSnapshot)
+	}
 	if raw, ok := got.Metadata[models.SessionMetaKeyLastAgentError]; !ok || raw == nil {
 		t.Fatalf("last-agent-error projection = %#v, want the typed visible error", got.Metadata)
+	}
+	if got.Metadata[models.SessionMetaKeyWorkflowReplacement] != true {
+		t.Fatalf("workflow replacement projection = %#v, want true", got.Metadata[models.SessionMetaKeyWorkflowReplacement])
 	}
 	modelState, ok := got.Metadata[models.SessionMetaKeyACPModelState].(map[string]interface{})
 	if !ok || modelState["current_model_id"] != "model-current" {
@@ -242,6 +255,9 @@ func assertSessionSummaryProjection(t *testing.T, repo *Repository) {
 	}
 	if len(full.Metadata["unrelated_blob"].(string)) != 1<<20 || len(full.AgentProfileSnapshot["irrelevant"].(string)) != 1<<20 {
 		t.Fatal("full selected-session read lost the complete metadata or configuration snapshots")
+	}
+	if full.ExecutorSnapshot["executor_profile_name"] != "Dev" {
+		t.Fatalf("full session executor profile label = %#v, want Dev", full.ExecutorSnapshot)
 	}
 }
 

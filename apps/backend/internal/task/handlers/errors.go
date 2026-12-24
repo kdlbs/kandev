@@ -166,6 +166,9 @@ func taskDeleteChildConflictHasCompensationErrors(err error) bool {
 }
 
 func taskErrorDetails(err error) map[string]interface{} {
+	if errors.Is(err, service.ErrWorkspaceFolderManagedTaskRoot) {
+		return map[string]interface{}{errorDetailKeyErrorCode: service.WorkspaceFolderManagedTaskRootErrorCode}
+	}
 	var selectionErr *service.RepositorySelectionError
 	if errors.As(err, &selectionErr) {
 		return map[string]interface{}{errorDetailKeyErrorCode: string(selectionErr.Code)}
@@ -454,6 +457,8 @@ func isTaskCreateValidationError(err error) bool {
 		return false
 	}
 	return isValidationError(err) ||
+		errors.Is(err, service.ErrInvalidWorkspaceSource) ||
+		errors.Is(err, service.ErrWorkspaceSourceConflict) ||
 		strings.Contains(strings.ToLower(err.Error()), "workflow not found")
 }
 

@@ -184,3 +184,35 @@ func TestRenameBranchForSessionReportsPrimarySnapshotFailure(t *testing.T) {
 		t.Fatalf("primary metadata branch = %q, want final branch", got)
 	}
 }
+
+// @covers AC-EXECUTORS-REPOSITORY-BRANCH-003.2
+func TestSSHCloneGeneration(t *testing.T) {
+	mgr := newTestManager(t)
+	preparer := NewSSHPreparer(newTestLogger())
+	for _, tc := range []struct {
+		id, checkout, existing string
+		reuse                  bool
+		want                   string
+	}{
+		{"fresh", "", "", false, "feature/start"},
+		{"explicit", "feature/start", "", false, ""},
+		{"existing", "", "feature/start", false, ""},
+		{"reused", "", "", true, ""},
+	} {
+		req := &EnvPrepareRequest{TaskID: "task", SessionID: tc.id, RepositoryID: "repo", TaskTitle: "Start", WorktreeBranchTemplate: "feature/{title}", CheckoutBranch: tc.checkout, WorktreeBranch: tc.existing, WorkspaceReuseRequired: tc.reuse}
+		result, err := preparer.Prepare(t.Context(), req, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		execution := &AgentExecution{ID: tc.id, SessionID: tc.id, TaskEnvironmentID: "env", generatedSSH: result.generatedSSH}
+		if err := mgr.executionStore.Add(execution); err != nil {
+			t.Fatal(err)
+		}
+		if got := mgr.GeneratedSSHBranch(tc.id, "env", "repo"); got != tc.want {
+			t.Fatalf("%s generated %q, want %q", tc.id, got, tc.want)
+		}
+		if mgr.GeneratedSSHBranch(tc.id, "env", "other") != "" || mgr.GeneratedSSHBranch(tc.id, "other", "repo") != "" {
+			t.Fatal("cross-slot ownership")
+		}
+	}
+}

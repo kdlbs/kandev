@@ -190,7 +190,7 @@ func TestEvaluateCeilingDropReasons_IdentityReadErrorIsRetried(t *testing.T) {
 		},
 	}
 	failing := &workflowStartPromptTransitionReadFailureRepository{Repository: repo, err: errors.New("transition ledger unavailable")}
-	svc.repo = failing
+	svc.repo = newRepoDouble(failing)
 
 	_, detail, drop := svc.evaluateCeilingDropReasons(ctx, task, deferral)
 	require.False(t, drop, "an entry identity read failure is uncertainty, so the record must be kept")

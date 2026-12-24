@@ -348,16 +348,16 @@ func (m *Manager) Start(ctx context.Context) error {
 				// back from the adopted instance, never pushed -- agentctl owns
 				// this allowlist and a rebind may have changed it since launch.
 				WorkspaceSourceRoots: ri.WorkspaceSourceRoots,
-				// AC-EXECUTORS-SURVIVAL-002.14: provider session identity comes
-				// from the adopted instance, which holds the live provider
-				// session -- never from a durable/database value, which could be
-				// stale relative to what the instance actually resumed.
-				ACPSessionID: ri.ProviderSessionID,
 				// Native collection state comes from the subscribed instance,
 				// not the current launch request. Peer support alone does not
 				// prove an older retained peer subscribed.
 				CopilotNativeSessionEvents: ri.CopilotNativeSessionEvents,
 			}
+			// AC-EXECUTORS-SURVIVAL-002.14: provider session identity comes
+			// from the adopted instance, which holds the live provider session
+			// -- never from a durable/database value, which could be stale
+			// relative to what the instance actually resumed.
+			execution.setACPSessionID(ri.ProviderSessionID)
 			execution.restoreIdleActivity(ri.Metadata)
 			// AC-EXECUTORS-SURVIVAL-002.14's declared source for task
 			// identity is the recovery-inventory record alone, never the
@@ -377,7 +377,7 @@ func (m *Manager) Start(ctx context.Context) error {
 				continue
 			}
 			// A recovered instance is resuming a live provider session (its
-			// ACPSessionID above comes straight from the adopted instance), so
+			// native conversation ID comes straight from the adopted instance), so
 			// ACP session setup is already complete -- unlike a fresh launch,
 			// there is no InitializeAndPrompt call on this path to mark it.
 			// Leaving this false blocks SetSessionMode/SetSessionModel/
@@ -1090,24 +1090,49 @@ func (m *Manager) CleanupStaleExecutionBySessionIDIfCurrent(
 	sessionID, expectedExecutionID string,
 	expectedUpdatedAt time.Time,
 ) error {
+	_, err := m.CleanupStaleExecutionBySessionIDIfCurrentResult(
+		ctx, sessionID, expectedExecutionID, expectedUpdatedAt,
+	)
+	return err
+}
+
+// CleanupStaleExecutionBySessionIDIfCurrentResult reports whether this exact
+// stale execution was actually cleaned up. An untracked or rotated execution,
+// a changed persisted row, or an active remote-recovery owner returns false
+// without releasing anything.
+func (m *Manager) CleanupStaleExecutionBySessionIDIfCurrentResult(
+	ctx context.Context,
+	sessionID, expectedExecutionID string,
+	expectedUpdatedAt time.Time,
+) (bool, error) {
 	if sessionID == "" || expectedExecutionID == "" {
-		return nil
+		return false, nil
 	}
-	_, err := m.doSerializedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
+	value, err := m.doSerializedExecution(ctx, sessionID, func(sharedCtx context.Context) (interface{}, error) {
+		if m.HasPendingRemoteRecovery(sessionID, expectedExecutionID) {
+			return false, nil
+		}
 		execution, exists := m.executionStore.GetBySessionID(sessionID)
 		if !exists || execution == nil || execution.ID != expectedExecutionID {
-			return nil, nil
+			return false, nil
 		}
 		if reader, ok := m.runningWriter.(executorRunningReader); ok && !expectedUpdatedAt.IsZero() {
 			current, readErr := reader.GetExecutorRunningBySessionID(sharedCtx, sessionID)
 			if readErr != nil || current == nil || current.AgentExecutionID != expectedExecutionID ||
 				!current.UpdatedAt.Equal(expectedUpdatedAt) {
-				return nil, nil
+				return false, nil
 			}
 		}
-		return nil, m.cleanupStaleExecution(sharedCtx, execution)
+		if err := m.cleanupStaleExecution(sharedCtx, execution); err != nil {
+			return false, err
+		}
+		return true, nil
 	})
-	return err
+	if err != nil {
+		return false, err
+	}
+	cleaned, _ := value.(bool)
+	return cleaned, nil
 }
 
 // CleanupLiveExecutionIfCurrent reports whether the exact tracked standalone
@@ -1479,6 +1504,7 @@ func (m *Manager) RemoveExecution(executionID string) {
 	}
 	m.releaseActivity(executionActivityKey(executionID))
 	if execution, ok := m.executionStore.Get(executionID); ok {
+		m.releaseExecutionScheduledTurn(execution, fmt.Errorf("execution %q stopped: %w", executionID, ErrExecutionNotFound))
 		m.retireRuntimeStorageObservation(execution, nil)
 		m.closeStreamCoalescer(execution)
 		m.cleanupPassthroughMCPConfig(execution)

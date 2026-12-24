@@ -1760,6 +1760,7 @@ func convertGHPR(raw *ghPR, owner, repo string) *PR {
 	pr := &PR{
 		ObservedAt:             time.Now().UTC(),
 		RequestedReviewCount:   observedRequestedReviewCount(requestedCount, raw.requestedReviewsObserved),
+		countComplete:          raw.requestedReviewsObserved,
 		AutoMergeObserved:      raw.autoMergeObserved,
 		ReviewDecision:         raw.ReviewDecision,
 		ReviewDecisionObserved: raw.reviewDecisionObserved,

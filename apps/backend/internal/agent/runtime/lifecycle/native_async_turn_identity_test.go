@@ -4,11 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"strconv"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/task/models"
@@ -476,4 +482,310 @@ func TestCanonicalAgentMessageIDPreservesNativeAndReasoningIdentity(t *testing.T
 	replayed.CanonicalMessageID = "agent-delivery-segment-already-resolved"
 	require.Equal(t, "stable-base", canonicalAgentMessageID(execution, replayed),
 		"retry and reconnect derive from the stable base instead of hashing a resolved ID")
+}
+
+func syntheticAsyncIdleEvent(sessionID, streamID string, sequence uint64) agentctl.AgentEvent {
+	return agentctl.AgentEvent{
+		Type:             streams.EventTypeComplete,
+		SessionID:        sessionID,
+		PromptGeneration: 0,
+		DeliveryStreamID: streamID,
+		DeliverySequence: sequence,
+		Data: map[string]any{
+			streams.AgentEventDataSynthetic:       true,
+			streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
+		},
+	}
+}
+
+func countAgentReadyEvents(bus *MockEventBusWithTracking) int {
+	bus.mu.Lock()
+	defer bus.mu.Unlock()
+	count := 0
+	for _, published := range bus.PublishedEvents {
+		if published.Event != nil && published.Event.Type == events.AgentReady {
+			count++
+		}
+	}
+	return count
+}
+
+func replayDeliveryFixtureServer(
+	t *testing.T,
+	events []journal.Event,
+	stream journal.Stream,
+) *agentctl.Client {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/agent/delivery/stream/ack" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if r.URL.Path != "/api/v1/agent/delivery/stream" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		after, err := strconv.ParseUint(r.URL.Query().Get("after"), 10, 64)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		limit, err := strconv.Atoi(r.URL.Query().Get("limit"))
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		start := int(after)
+		end := start + limit
+		if end > len(events) {
+			end = len(events)
+		}
+		if start > len(events) {
+			start = len(events)
+		}
+		_ = json.NewEncoder(w).Encode(struct {
+			Events []journal.Event `json:"events"`
+			Stream journal.Stream  `json:"stream"`
+		}{Events: events[start:end], Stream: stream})
+	}))
+	t.Cleanup(server.Close)
+	parsed, err := url.Parse(server.URL)
+	require.NoError(t, err)
+	port, err := strconv.Atoi(parsed.Port())
+	require.NoError(t, err)
+	return agentctl.NewClient(parsed.Hostname(), port, newTestLogger())
+}
+
+func durableReplayExecution(
+	t *testing.T,
+	streamID string,
+	client *agentctl.Client,
+	stream journal.Stream,
+) *AgentExecution {
+	t.Helper()
+	return &AgentExecution{
+		ID: "execution-" + streamID, TaskID: "task-" + streamID, SessionID: "session-" + streamID,
+		Status:           v1.AgentStatusRunning,
+		promptGeneration: 1, promptCompletionGeneration: 1,
+		DeliveryMode: DurableDeliveryV1, DeliveryStreamID: streamID,
+		DeliveryIncarnationID: "incarnation-" + streamID, DeliveryHarnessGeneration: 1,
+		DeliveryDescriptor: &agentctl.DeliveryStatus{Stream: &stream},
+		agentctl:           client,
+	}
+}
+
+// @covers AC-TASKS-SESSION-TURN-SETTLEMENT-002.8
+func TestNativeAsyncNotificationRecovery(t *testing.T) {
+	t.Run("owned generation-zero completion settles once and rejects stale sequence", func(t *testing.T) {
+		manager, bus := createTestManagerWithTracking()
+		execution := createTestExecution("execution", "task", "session")
+		execution.setACPSessionID("session")
+		execution.setPromptTurnID("completed-parent")
+		execution.promptGeneration = 10
+		execution.promptCompletionGeneration = 10
+		require.NoError(t, manager.executionStore.Add(execution))
+
+		manager.handleAgentEvent(execution, agentctl.AgentEvent{
+			Type: streams.EventTypeMessageChunk, SessionID: "session", Text: "follow-up reply",
+			PromptGeneration: 0, DeliveryStreamID: "stream", DeliverySequence: 2,
+		})
+		manager.handleAgentEvent(execution, syntheticAsyncIdleEvent("session", "stream", 1))
+		require.Zero(t, countAgentReadyEvents(bus), "a completion older than observed output must not settle the turn")
+		require.Equal(t, v1.AgentStatusRunning, execution.Status)
+
+		mismatched := syntheticAsyncIdleEvent("old-session", "stream", 3)
+		manager.handleAgentEvent(execution, mismatched)
+		require.Zero(t, countAgentReadyEvents(bus), "a replaced native session must not settle this turn")
+		require.Equal(t, v1.AgentStatusRunning, execution.Status)
+
+		manager.handleAgentEvent(execution, syntheticAsyncIdleEvent("session", "stream", 4))
+		require.Equal(t, 1, countAgentReadyEvents(bus))
+		require.Equal(t, v1.AgentStatusReady, execution.Status)
+		bus.mu.Lock()
+		var readyPayload AgentEventPayload
+		for _, published := range bus.PublishedEvents {
+			if published.Event != nil && published.Event.Type == events.AgentReady {
+				readyPayload = published.Event.Data.(AgentEventPayload)
+			}
+		}
+		bus.mu.Unlock()
+		require.True(t, readyPayload.NativeAsyncCompletion)
+		require.Equal(t, "stream", readyPayload.DeliveryStreamID)
+		require.EqualValues(t, 4, readyPayload.DeliverySequence)
+
+		manager.handleAgentEvent(execution, syntheticAsyncIdleEvent("session", "stream", 4))
+		manager.handleAgentEvent(execution, syntheticAsyncIdleEvent("session", "stream", 2))
+		require.Equal(t, 1, countAgentReadyEvents(bus), "a replay of the owned completion must settle once")
+	})
+
+	t.Run("pending numbered prompt is not closed by a recheck completion", func(t *testing.T) {
+		manager, bus := createTestManagerWithTracking()
+		execution := createTestExecution("execution-numbered", "task", "session")
+		execution.setPromptTurnID("successor-turn")
+		execution.promptGeneration = 11
+		execution.promptCompletionGeneration = 10
+		execution.dispatchedPromptPending.Store(true)
+		require.NoError(t, manager.executionStore.Add(execution))
+
+		manager.handleAgentEvent(execution, syntheticAsyncIdleEvent("session", "stream", 3))
+		require.Zero(t, countAgentReadyEvents(bus))
+		require.Equal(t, v1.AgentStatusRunning, execution.Status)
+		select {
+		case signal := <-execution.promptDoneCh:
+			t.Fatalf("stale generation-zero completion released pending prompt: %+v", signal)
+		default:
+		}
+	})
+
+	t.Run("durable replay settles an accepted terminal once and missing proof stays open", func(t *testing.T) {
+		streamID := "stream-replay"
+		payload, err := json.Marshal(syntheticAsyncIdleEvent("session-"+streamID, streamID, 1))
+		require.NoError(t, err)
+		events := []journal.Event{{
+			SessionID: "session-" + streamID, IncarnationID: "incarnation-" + streamID,
+			HarnessGeneration: 1, StreamID: streamID, Sequence: 1, Type: streams.EventTypeComplete,
+			Payload: payload, Terminal: true,
+		}}
+		stream := journal.Stream{
+			SessionID: "session-" + streamID, IncarnationID: "incarnation-" + streamID,
+			HarnessGeneration: 1, StreamID: streamID, HighWater: 1, FirstRetained: 1,
+		}
+		client := replayDeliveryFixtureServer(t, events, stream)
+		manager, bus := createTestManagerWithTracking()
+		execution := durableReplayExecution(t, streamID, client, stream)
+		require.NoError(t, manager.executionStore.Add(execution))
+		var callbacks atomic.Int64
+		streamManager := NewStreamManager(newTestLogger(), StreamCallbacks{
+			OnAgentEventWithGeneration: func(exec *AgentExecution, event agentctl.AgentEvent, _ uint64) {
+				callbacks.Add(1)
+				manager.handleAgentEvent(exec, event)
+			},
+		}, nil, nil)
+		t.Cleanup(streamManager.Wait)
+		repository := &recordingAgentDeliveryRepository{
+			cursor: &models.AgentDeliveryCursor{StreamID: streamID},
+		}
+		streamManager.setAgentDeliveryRepository(repository)
+
+		require.NoError(t, streamManager.ReplayRecoveredDelivery(context.Background(), execution))
+		require.Equal(t, int64(1), callbacks.Load())
+		require.Equal(t, 1, countAgentReadyEvents(bus))
+		require.Equal(t, v1.AgentStatusReady, execution.Status)
+
+		// Replaying the same accepted terminal after a projection restart is
+		// idempotent and does not manufacture a second completion.
+		execution.DeliveryReplayCursor = 0
+		require.NoError(t, streamManager.ReplayRecoveredDelivery(context.Background(), execution))
+		require.Equal(t, int64(1), callbacks.Load())
+		require.Equal(t, 1, countAgentReadyEvents(bus))
+
+		// A durable stream without terminal proof keeps the recovered turn open.
+		missingStreamID := "stream-missing-proof"
+		contentPayload, err := json.Marshal(agentctl.AgentEvent{
+			Type: streams.EventTypeMessageChunk, SessionID: "session-" + missingStreamID,
+			Text: "follow-up output", PromptGeneration: 0,
+		})
+		require.NoError(t, err)
+		missingEvents := []journal.Event{{
+			SessionID: "session-" + missingStreamID, IncarnationID: "incarnation-" + missingStreamID,
+			HarnessGeneration: 1, StreamID: missingStreamID, Sequence: 1,
+			Type: streams.EventTypeMessageChunk, Payload: contentPayload,
+		}}
+		missingStream := journal.Stream{
+			SessionID: "session-" + missingStreamID, IncarnationID: "incarnation-" + missingStreamID,
+			HarnessGeneration: 1, StreamID: missingStreamID, HighWater: 1, FirstRetained: 1,
+		}
+		missingClient := replayDeliveryFixtureServer(t, missingEvents, missingStream)
+		missingManager, missingBus := createTestManagerWithTracking()
+		missingExecution := durableReplayExecution(t, missingStreamID, missingClient, missingStream)
+		require.NoError(t, missingManager.executionStore.Add(missingExecution))
+		missingStreamManager := NewStreamManager(newTestLogger(), StreamCallbacks{
+			OnAgentEventWithGeneration: func(exec *AgentExecution, event agentctl.AgentEvent, _ uint64) {
+				missingManager.handleAgentEvent(exec, event)
+			},
+		}, nil, nil)
+		t.Cleanup(missingStreamManager.Wait)
+		missingStreamManager.setAgentDeliveryRepository(&recordingAgentDeliveryRepository{
+			cursor: &models.AgentDeliveryCursor{StreamID: missingStreamID},
+		})
+		require.NoError(t, missingStreamManager.ReplayRecoveredDelivery(context.Background(), missingExecution))
+		require.Zero(t, countAgentReadyEvents(missingBus))
+		require.Equal(t, v1.AgentStatusRunning, missingExecution.Status,
+			"missing terminal proof must keep the recovered turn open")
+	})
+}
+
+func TestNativeAsyncCompletionCarriesMaintenanceMarker(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		event agentctl.AgentEvent
+		want  bool
+	}{
+		{
+			name: "maintenance-only idle completion",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session",
+				DeliveryStreamID: "stream", DeliverySequence: 4,
+				Data: map[string]any{
+					streams.AgentEventDataSynthetic:       true,
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
+					streams.AgentEventDataMaintenanceOnly: true,
+				},
+			},
+			want: true,
+		},
+		{
+			name: "mixed activity idle completion",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session",
+				DeliveryStreamID: "stream", DeliverySequence: 4,
+				Data: map[string]any{
+					streams.AgentEventDataSynthetic:       true,
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
+				},
+			},
+		},
+		{
+			name: "recovered maintenance completion",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session", Recovered: true,
+				DeliveryStreamID: "stream", DeliverySequence: 4,
+				Data: map[string]any{
+					streams.AgentEventDataSynthetic:       true,
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
+					streams.AgentEventDataMaintenanceOnly: true,
+				},
+			},
+		},
+		{
+			name: "other synthetic completion with marker",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session",
+				DeliveryStreamID: "stream", DeliverySequence: 4,
+				Data: map[string]any{
+					streams.AgentEventDataSynthetic:       true,
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonScheduleWakeup,
+					streams.AgentEventDataMaintenanceOnly: true,
+				},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manager, bus := createTestManagerWithTracking()
+			execution := createTestExecution("execution", "task", "session")
+			execution.promptGeneration = 10
+			execution.promptCompletionGeneration = 10
+			require.NoError(t, manager.executionStore.Add(execution))
+			manager.handleAgentEvent(execution, tc.event)
+
+			var readyPayloads []AgentEventPayload
+			for _, recorded := range bus.PublishedEvents {
+				if recorded.Event != nil && recorded.Event.Type == events.AgentReady {
+					readyPayloads = append(readyPayloads, recorded.Event.Data.(AgentEventPayload))
+				}
+			}
+			require.Len(t, readyPayloads, 1)
+			require.Equal(t, tc.want, readyPayloads[0].MaintenanceOnlyCompletion)
+		})
+	}
 }

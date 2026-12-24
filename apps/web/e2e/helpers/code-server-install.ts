@@ -2,45 +2,74 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-/**
- * Resolve the code-server install directory. Checks the default kandev install
- * path at ~/.kandev/tools/code-server/ (real HOME, not e2e temp HOME).
- */
-export function findCodeServerInstall(): string | null {
-  const home = os.homedir();
-  const installDir = path.join(home, ".kandev", "tools", "code-server");
-  if (!fs.existsSync(installDir)) return null;
+const CODE_SERVER_VERSION = "4.96.4";
+const TARGETS: Record<string, string> = {
+  "darwin/arm64": "macos-arm64",
+  "darwin/x64": "macos-amd64",
+  "linux/x64": "linux-amd64",
+  "linux/arm64": "linux-arm64",
+};
 
-  const entries = fs.readdirSync(installDir);
-  for (const entry of entries) {
-    const binPath = path.join(installDir, entry, "bin", "code-server");
-    if (fs.existsSync(binPath)) return installDir;
-  }
-  return null;
+export interface CodeServerInstall {
+  installDir: string;
+  releaseDirectory: string;
 }
 
-/** Mirror an existing code-server install without writing into the host cache. */
-export function seedCodeServerInstall(sourceInstallDir: string, targetInstallDir: string): void {
-  if (fs.existsSync(targetInstallDir)) return;
+function releaseDirectory(platform: string, architecture: string): string | null {
+  const target = TARGETS[`${platform}/${architecture}`];
+  return target ? `code-server-${CODE_SERVER_VERSION}-${target}` : null;
+}
 
-  fs.mkdirSync(targetInstallDir, { recursive: true });
-  for (const entry of fs.readdirSync(sourceInstallDir)) {
-    const sourceRoot = path.join(sourceInstallDir, entry);
-    const sourceBinDir = path.join(sourceRoot, "bin");
-    const sourceBinary = path.join(sourceBinDir, "code-server");
-    if (!fs.existsSync(sourceBinary)) continue;
-
-    const targetRoot = path.join(targetInstallDir, entry);
-    const targetBinDir = path.join(targetRoot, "bin");
-    fs.mkdirSync(targetBinDir, { recursive: true });
-    for (const child of fs.readdirSync(sourceRoot)) {
-      if (child === "bin") continue;
-      fs.symlinkSync(path.join(sourceRoot, child), path.join(targetRoot, child));
-    }
-    for (const child of fs.readdirSync(sourceBinDir)) {
-      if (child.endsWith(".install-complete")) continue;
-      fs.symlinkSync(path.join(sourceBinDir, child), path.join(targetBinDir, child));
-    }
-    fs.writeFileSync(path.join(targetBinDir, "code-server.install-complete"), "");
+function hasCompleteInstall(installDir: string, release: string): boolean {
+  const binaryPath = path.join(installDir, release, "bin", "code-server");
+  const markerPath = `${binaryPath}.install-complete-v2`;
+  try {
+    return fs.existsSync(binaryPath) && fs.lstatSync(markerPath).isFile();
+  } catch {
+    return false;
   }
+}
+
+/** Find the current target's complete v2 install under the user's real home. */
+export function findCodeServerInstall(
+  home = os.homedir(),
+  platform = process.platform,
+  architecture = process.arch,
+): CodeServerInstall | null {
+  const release = releaseDirectory(platform, architecture);
+  if (!release) return null;
+
+  const installDir = path.join(home, ".kandev", "tools", "code-server");
+  if (!hasCompleteInstall(installDir, release)) return null;
+  return { installDir, releaseDirectory: release };
+}
+
+/** Mirror the selected install without linking its completion marker to the host. */
+export function seedCodeServerInstall(
+  source: CodeServerInstall,
+  targetInstallDir: string,
+): boolean {
+  if (fs.existsSync(targetInstallDir)) {
+    return hasCompleteInstall(targetInstallDir, source.releaseDirectory);
+  }
+
+  const sourceRoot = path.join(source.installDir, source.releaseDirectory);
+  const sourceBinDir = path.join(sourceRoot, "bin");
+  const sourceBinary = path.join(sourceBinDir, "code-server");
+  const sourceMarker = `${sourceBinary}.install-complete-v2`;
+  if (!hasCompleteInstall(source.installDir, source.releaseDirectory)) return false;
+
+  const targetRoot = path.join(targetInstallDir, source.releaseDirectory);
+  const targetBinDir = path.join(targetRoot, "bin");
+  fs.mkdirSync(targetBinDir, { recursive: true });
+  for (const child of fs.readdirSync(sourceRoot)) {
+    if (child === "bin") continue;
+    fs.symlinkSync(path.join(sourceRoot, child), path.join(targetRoot, child));
+  }
+  for (const child of fs.readdirSync(sourceBinDir)) {
+    if (child.endsWith(".install-complete") || child.endsWith(".install-complete-v2")) continue;
+    fs.symlinkSync(path.join(sourceBinDir, child), path.join(targetBinDir, child));
+  }
+  fs.copyFileSync(sourceMarker, `${path.join(targetBinDir, "code-server")}.install-complete-v2`);
+  return true;
 }

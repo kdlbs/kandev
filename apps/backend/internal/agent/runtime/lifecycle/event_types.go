@@ -48,8 +48,12 @@ type AgentEventPayload struct {
 	StartupFailureNPMCode      string                              `json:"startup_npm_code,omitempty"`
 	ProviderError              *streams.ProviderError              `json:"provider_error,omitempty"`
 	PromptFailureDisposition   streams.PromptFailureDisposition    `json:"prompt_failure_disposition,omitempty"`
-	CausingRunID               string                              `json:"causing_run_id,omitempty"`
-	TerminalCausingRunID       string                              `json:"terminal_causing_run_id,omitempty"`
+	// ReplyDisposition is transport-normalized terminal evidence for the
+	// completed prompt. It is set only on a successful ready event and is
+	// bound to the same prompt generation as the turn identity.
+	ReplyDisposition     streams.ReplyDisposition `json:"reply_disposition,omitempty"`
+	CausingRunID         string                   `json:"causing_run_id,omitempty"`
+	TerminalCausingRunID string                   `json:"terminal_causing_run_id,omitempty"`
 	// SessionSettingsPolicy is a host-owned snapshot of the policy used by this
 	// execution's startup. It lets delayed lifecycle callbacks retain their
 	// startup provenance after the orchestrator releases the admission attempt.
@@ -85,6 +89,16 @@ type AgentEventPayload struct {
 	// NativeAsyncCompletion marks a live native idle terminal that closed an
 	// asynchronous output turn rather than a dispatched prompt.
 	NativeAsyncCompletion bool `json:"native_async_completion,omitempty"`
+	// MaintenanceOnlyCompletion marks a native idle terminal whose turn
+	// contained only provider maintenance and must not evaluate workflow actions.
+	MaintenanceOnlyCompletion bool `json:"maintenance_only_completion,omitempty"`
+	// ScheduledTurnCompletion marks a native scheduled-run terminal that must
+	// settle the conversation without evaluating workflow placement.
+	ScheduledTurnCompletion bool   `json:"scheduled_turn_completion,omitempty"`
+	ScheduledTurnID         string `json:"scheduled_turn_id,omitempty"`
+	ScheduledTurnError      string `json:"scheduled_turn_error,omitempty"`
+	ScheduledTurnReason     string `json:"scheduled_turn_reason,omitempty"`
+	ScheduledTurnUncertain  bool   `json:"scheduled_turn_uncertain,omitempty"`
 }
 
 // PromptAttemptEvidence is the immutable lifecycle snapshot attached to a
@@ -253,6 +267,7 @@ type AgentStreamEventData struct {
 	ToolStatus                  string                           `json:"tool_status,omitempty"`
 	Error                       string                           `json:"error,omitempty"`
 	PromptFailureDisposition    streams.PromptFailureDisposition `json:"prompt_failure_disposition,omitempty"`
+	ReplyDisposition            streams.ReplyDisposition         `json:"reply_disposition,omitempty"`
 	ProviderError               *streams.ProviderError           `json:"provider_error,omitempty"`
 	SessionStatus               string                           `json:"session_status,omitempty"` // "resumed" or "new" for session_status events
 	SessionSettingsPolicy       streams.SessionSettingsPolicy    `json:"session_settings_policy,omitempty"`
@@ -271,6 +286,8 @@ type AgentStreamEventData struct {
 	Data                       interface{}                         `json:"data,omitempty"`
 	CanonicalProjection        bool                                `json:"canonical_projection,omitempty"`
 	ShellOutputHasContent      bool                                `json:"shell_output_has_content,omitempty"`
+	SettledToolUpdate          bool                                `json:"-"`
+	ToolOriginResolved         bool                                `json:"-"`
 
 	// ConversationReceipt covers only committed host source mutations.
 	ConversationReceipt *models.ConversationMutationReceipt `json:"conversation_receipt,omitempty"`
@@ -610,6 +627,8 @@ type PermissionRequestEventPayload struct {
 	RunSessionID     string             `json:"run_session_id,omitempty"`
 	RunAttempt       int                `json:"run_attempt,omitempty"`
 	AgentProfileID   string             `json:"agent_profile_id,omitempty"`
+	DeliveryStreamID string             `json:"delivery_stream_id,omitempty"`
+	DeliverySequence uint64             `json:"delivery_sequence,omitempty"`
 	RequestID        string             `json:"request_id"`
 	PendingID        string             `json:"pending_id"`
 	ToolCallID       string             `json:"tool_call_id"`
@@ -710,8 +729,11 @@ type ContextWindowEventPayload struct {
 	// CopilotNativeSessionEvents reports whether this launch negotiated the
 	// Copilot native event stream. False on Copilot means native counting is
 	// unavailable, not that zero compactions occurred.
-	CopilotNativeSessionEvents bool   `json:"copilot_native_session_events,omitempty"`
-	Timestamp                  string `json:"timestamp"`
+	CopilotNativeSessionEvents bool `json:"copilot_native_session_events,omitempty"`
+	// PluginObservation marks a measurement supplied by the OpenCode
+	// integration plugin. It cannot change inferred compaction counts.
+	PluginObservation bool   `json:"plugin_observation,omitempty"`
+	Timestamp         string `json:"timestamp"`
 }
 
 // GetSessionID returns the session ID for this event (used by event routing).

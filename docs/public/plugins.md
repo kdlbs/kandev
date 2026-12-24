@@ -39,6 +39,10 @@ canvas instances use task or workspace scope and the human review described in
 3. Let the installer verify package integrity before it extracts or spawns the plugin; review the install result before enabling it.
 4. Disable or uninstall a plugin when it is no longer trusted or needed.
 
+For color themes, open **Settings > Plugins > Themes**. Select **Install**
+or **Remove** on a card, then choose your colors in
+[Appearance](appearance.md#browse-and-manage-themes).
+
 ## How it works
 
 ![Plugin runtime lifecycle: Kandev installs, verifies, extracts, and supervises a plugin subprocess; bus events and external webhooks reach it, it calls the Host API, and the SPA can optionally load its native UI bundle.](../screenshots/plugin-architecture.svg)
@@ -58,9 +62,7 @@ sidebar entry or, when it declares itself part of the Integrations section,
 alongside kandev's first-party integration links in the main sidebar's
 **Integrations** section: expect new entries to appear there once such a
 plugin is installed and active. Bundles can also inject components into
-host-defined slots, including **icon buttons in the chat composer toolbar**
-(beside the model picker, mic, and send button), so an active plugin can add
-its own action right where you message an agent. A bundle can also declare
+host-defined slots, including **actions in the chat composer**. A bundle can also declare
 **keybindings** (user-overridable on the installed plugin's detail page at
 **Settings > Plugins > `<plugin>`**, with core shortcuts always winning on a
 conflict) and open host-owned **modal windows** from anywhere in its code: see
@@ -99,7 +101,11 @@ Full-bleed routes that opt out of host topbar chrome own their Status trigger.
 
 ## Use plugins on a phone
 
-Open the hamburger menu to find plugin controls together under **Plugins**.
+In task chat or an active Quick Chat, tap **More actions** next to the send
+button to use a plugin such as Voice. You can close the sheet and open it
+again to stop a recording.
+
+For other plugin controls, open the hamburger menu and select **Plugins**.
 On a task, a plugin's task toolbar takes the place of its workspace toolbar,
 so shared status controls appear once. Workspace-only controls, sidebar actions,
 and plugin pages remain available. Desktop keeps its separate toolbar locations.
@@ -139,15 +145,12 @@ Either path runs the same pipeline:
 
 1. Verify `checksums.txt` covers every other file in the tarball and every
    hash matches (always enforced).
-2. Check for `checksums.txt.sig`. Signature verification is not currently
-   wired up, so every package, signed or not, installs and is reported
-   as unsigned today (see "Signed vs. unsigned packages" below).
-3. Parse and validate `manifest.yaml` **before any code runs**: schema, `id`
+2. Parse and validate `manifest.yaml` **before any code runs**: schema, `id`
    pattern, the `categories` and UI-surface enums, and that
    `runtime.executables` contains an entry for the host's OS/arch.
-4. Extract to `~/.kandev/plugins/<id>/<version>/` and record the installation
+3. Extract to `~/.kandev/plugins/<id>/<version>/` and record the installation
    in `~/.kandev/plugins/<id>.yml`.
-5. Spawn the platform-matched binary and complete the go-plugin handshake.
+4. Spawn the platform-matched binary and complete the go-plugin handshake.
    Status is `registered` while this is pending, `active` once the
    handshake succeeds, or `error` if spawn/handshake fails (the operator can
    retry via **Enable**). The record keeps a bounded, single-line diagnostic
@@ -155,7 +158,7 @@ Either path runs the same pipeline:
    Before persistence, credential-like values such as PATs, bearer tokens,
    labeled secrets/API keys, and the host home path are redacted; plugin stdout
    is not stored verbatim.
-6. Once the new version is confirmed running, delete the plugin's older
+5. Once the new version is confirmed running, delete the plugin's older
    extracted versions, keeping the version now running plus the one it
    replaced as a rollback target (see "Version retention on disk"). This step
    is skipped entirely when the install or the spawn fails, and a deletion that
@@ -169,10 +172,9 @@ A successful install that failed to spawn returns HTTP 201 with a
 just not yet running.
 
 Once installed, the plugin appears in the list with its category, a status
-badge (`active`), a signing badge (`unsigned` today), and **Disable** and
-**Uninstall** actions. Selecting the row anywhere opens that plugin's own
-settings page; a `Setup required` badge marks a plugin whose manifest declares
-a required setting that has no value yet.
+badge (`active`), and **Disable** and **Uninstall** actions. Selecting the row
+anywhere opens that plugin's own settings page; a `Setup required` badge marks
+a plugin whose manifest declares a required setting that has no value yet.
 
 The Installed tab also gives you an overview of automatic updates, installed
 versions, available updates, and per-plugin controls. **Install plugin** sits
@@ -248,7 +250,7 @@ Saving config **restarts the running plugin** so it re-reads its config.
 `<id>.config.yml` on disk is written with mode `0600` and may hold vault
 references rather than cleartext for secret fields.
 
-![A plugin's settings page: a schema-driven form with a masked API-token field, a toggle, and a text field, above a Manifest card showing the plugin's id, version, signing status, and capabilities.](../screenshots/plugin-settings-page.png)
+![A plugin's settings page: a schema-driven form with a masked API-token field, a toggle, and a text field, above a Manifest card showing the plugin's id, version, declared author, and capabilities.](../screenshots/plugin-settings-page.png)
 
 A plugin can also render its own UI inline on this page. Personal preferences
 use the member-visible `plugin-personal-settings` slot, which appears before
@@ -282,23 +284,13 @@ unaffected, and saved repository metadata is not deleted.
 over HTTP. Use a TLS reverse proxy for production.
 
 <details>
-<summary>Package signing, storage, and security details</summary>
-
-## Signed vs. unsigned packages
-
-Every package's `checksums.txt` is verified at install time: this integrity
-gate is always enforced. Signing (`checksums.txt.sig`, an ed25519 signature
-over `checksums.txt`) is a separate, optional layer, and its verification
-hook is not currently wired up in the shipped product: no signature is
-cryptographically checked today, so every install, signed tarball or not,
-is currently treated and reported as unsigned. A signed package installs
-identically to an unsigned one; signing is not required in v1.
+<summary>Storage and security details</summary>
 
 ## On-disk layout
 
 ```
 ~/.kandev/plugins/
-├── <id>.yml                    # registration record (signed, status, install_path, last_error, last_error_at, ...)
+├── <id>.yml                    # registration record (status, install_path, last_error, last_error_at, ...)
 ├── <id>.config.yml             # operator-editable config (PATCH /api/plugins/{id})
 └── <id>/
     ├── <version>/              # extracted package (InstallPath)
@@ -311,9 +303,9 @@ identically to an unsigned one; signing is not required in v1.
 </details>
 
 Each `<id>.yml` registration record stores the installed package metadata and
-host-managed runtime fields, including `signed`, `last_error`, and
-`last_error_at`. The diagnostic fields are empty until a runtime failure is
-recorded and are cleared after successful recovery.
+host-managed runtime fields, including `last_error` and `last_error_at`. The
+diagnostic fields are empty until a runtime failure is recorded and are cleared
+after successful recovery.
 
 ### Version retention on disk
 
@@ -367,8 +359,8 @@ disk on its first restart after upgrading to this version.
   host DOM access. Kandev protocol routes still expose only the reviewed
   capabilities and exact HTTPS network origins declared for the canvas. There
   is no injected JavaScript API. See [Security and trust](security.md#isolated-web-applications).
-- **Package integrity is always checked; signing is optional.** See
-  "Signed vs. unsigned packages" above.
+- **Package integrity is always checked.** Kandev verifies the SHA-256
+  checksums in `checksums.txt` before installing a package.
 - **Curated marketplace, no auto-install.** The [Plugin
   marketplace](plugins-marketplace.md) adds one-click install from a catalog,
   but the official source is PR-curated (a plugin appears only after a
@@ -384,7 +376,8 @@ reference](plugins-manifest.md), and [Extending Kandev](extending-kandev.md).
 A compatible viewer automatically loads a workspace file when you open it in
 the file panel. If several viewers match, select one with
 **Open with**. Text files keep their editor, and switching to a viewer preserves
-unsaved text. **Open as text** retains the existing 10 MiB text limit.
+unsaved text. If the editor read fails, Kandev can open a matching installed
+viewer. This lets viewers open files above the 10 MiB limit for **Open as text**.
 
 Plugin settings include **External file previews** for the current user and
 workspace. **Ask** is the default. **Preview once** permits one selected file
@@ -396,7 +389,9 @@ Kandev server. Updating or replacing a plugin resets the setting to Ask.
 Download and Open as text remain explicit host actions. They use the existing
 file reader and its 10 MiB limit, independently of plugin preview permission.
 
-The host preview limit is 64 MiB. The STL viewer also limits geometry to one
+Whole-file viewers support up to 64 MiB. Viewers that load portions on demand
+support files up to 1 GiB. If the file changes or the reader expires after
+five idle minutes, select **Retry preview**. The STL viewer also limits geometry to one
 million triangles. Close or switch files to release preview resources. STL has
 no unit information: dimensions and grid spacing use model units. Native plugins remain trusted code; the preview setting
 does not isolate a plugin from the host.
@@ -406,3 +401,9 @@ Use a host release that includes the contract before installing a published view
 
 File viewers also render rich-output `FilePreview` cards in chat through the
 same registration and permission checks. See the [authoring guide](plugins-authoring.md#reuse-viewers-in-rich-file-previews) for the agent payload and lifecycle.
+
+## Data-only themes
+
+Theme packages use `distribution.kind: theme` and declare palette variants,
+without a runtime or executable contributions. See [Theme package reference](themes-authoring.md)
+and [Appearance and themes](appearance.md) for the format and import flow.

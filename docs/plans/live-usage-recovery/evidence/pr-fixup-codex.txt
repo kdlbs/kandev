@@ -1,0 +1,62 @@
+PR #6031 review fixes with main at e60a71abf05ac628b524662fc88a781509641b0d.
+The following output is from isolated synthetic fixtures.
+
+Disposable PostgreSQL 18.6 plus SQLite
+go test -trimpath -tags fts5 -p 2 -count=1 -v -run TestNativeUsage\|TestHostConfiguredRawResponseUsage\|TestUsageObservationUsesItsPromptGenerationTurnID\|TestDelayedUsageRetains\|TestDelayedChildUsageRetains\|TestFallbackUsage\|TestCodexDialect_\(MarksTypedUsageEstimated\|LeavesNilUsageAlone\)\|TestNormalizeRawResponseUsage\|TestRawResponsesRemainDistinct\|TestTokenUsageReplayBaseline\|TestCounterResetDoesNotCreateSpend ./internal/agentctl/server/adapter/transport/codexappserver ./internal/agent/runtime/lifecycle ./internal/agentctl/server/adapter/transport/acp ./internal/orchestrator
+--- PASS: TestHostConfiguredRawResponseUsageReachesWriterAndOffice (0.27s)
+--- PASS: TestNormalizeRawResponseUsagePreservesDisjointLedgerComponents (0.00s)
+--- PASS: TestNormalizeRawResponseUsageSuppressesUnknownCacheWritePricing (0.00s)
+--- PASS: TestNormalizeRawResponseUsageRejectsImpossibleSubsetAndNegativeCounts (0.00s)
+--- PASS: TestRawResponsesRemainDistinctAndFallbackDoesNotDoubleCount (0.00s)
+--- PASS: TestTokenUsageReplayBaselineDoesNotEmitHistoricalDelta (0.00s)
+--- PASS: TestDelayedUsageRetainsTurnModelAndGeneration (0.00s)
+--- PASS: TestFallbackUsageRetainsTurnModelAfterSwitch (0.00s)
+--- PASS: TestDelayedChildUsageRetainsItsParentTurnDuringUnrelatedTurn (0.00s)
+--- PASS: TestCounterResetDoesNotCreateSpend (0.00s)
+--- PASS: TestNativeUsageRecovery (0.61s)
+    --- PASS: TestNativeUsageRecovery/control_verified_final_yields_estimated_forty_once (0.10s)
+    --- PASS: TestNativeUsageRecovery/omitting_prior_snapshot_leaves_gap_not_fabricated_delta (0.10s)
+    --- PASS: TestNativeUsageRecovery/finalize_before_new_snapshot_waits_for_late_final (0.20s)
+    --- PASS: TestNativeUsageRecovery/stale_old_turn_notification_cannot_replace_new_high_water (0.00s)
+    --- PASS: TestNativeUsageRecovery/negative_raw_input_before_new_turn_does_not_suppress_fallback (0.00s)
+    --- PASS: TestNativeUsageRecovery/invalid_raw_response_never_latches_fallback_mode (0.00s)
+    --- PASS: TestNativeUsageRecovery/valid_response_is_exclusive_and_suppresses_fallback (0.10s)
+    --- PASS: TestNativeUsageRecovery/genuinely_measured_zero_emits_one_estimated_fallback (0.00s)
+    --- PASS: TestNativeUsageRecovery/late_response_after_selected_fallback_is_ignored (0.10s)
+    --- PASS: TestNativeUsageRecovery/large_native_counts_normalize_disjoint_components (0.00s)
+--- PASS: TestNativeUsageLatePredecessorSeedsSuccessorBoundary (0.00s)
+--- PASS: TestNativeUsageLatePredecessorThreeTurnsUsesImmediateBoundary (0.00s)
+--- PASS: TestNativeUsageRecoveryWithholdsUnverifiedSuccessor (0.20s)
+    --- PASS: TestNativeUsageRecoveryWithholdsUnverifiedSuccessor/predecessor_update_before_successor_completion=true (0.10s)
+    --- PASS: TestNativeUsageRecoveryWithholdsUnverifiedSuccessor/predecessor_update_before_successor_completion=false (0.10s)
+--- PASS: TestNativeUsageRecoveryDoesNotAdvancePromptState (0.00s)
+--- PASS: TestNativeUsageRecoveryWireKeepsIntegerPrecision (0.00s)
+--- PASS: TestNativeUsageRecoveryUnboundResponseKeepsOnlyNativeIdentity (0.00s)
+--- PASS: TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles (0.10s)
+    --- PASS: TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/reversed_update_keeps_monotonic_snapshot (0.00s)
+    --- PASS: TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/partial_raw_responses_never_select_fallback (0.00s)
+    --- PASS: TestNativeUsageReversedSnapshotRejectedAndDelayedFinalSettles/delayed_final_after_completion (0.10s)
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/codexappserver	1.207s
+--- PASS: TestUsageObservationUsesItsPromptGenerationTurnID (0.00s)
+ok  	github.com/kandev/kandev/internal/agent/runtime/lifecycle	0.223s
+--- PASS: TestCodexDialect_MarksTypedUsageEstimated (0.00s)
+--- PASS: TestCodexDialect_LeavesNilUsageAlone (0.00s)
+--- PASS: TestFallbackUsageForNilTypedUsage (0.00s)
+    --- PASS: TestFallbackUsageForNilTypedUsage/no_growth_and_no_cost_sample_yields_nil (0.00s)
+    --- PASS: TestFallbackUsageForNilTypedUsage/context_growth_alone_attaches_an_estimated_input-only_frame (0.00s)
+    --- PASS: TestFallbackUsageForNilTypedUsage/cost_sample_present_attaches_the_delta_as_an_estimated_frame (0.00s)
+    --- PASS: TestFallbackUsageForNilTypedUsage/cost_sample_present_with_zero_growth_still_attaches (0.00s)
+ok  	github.com/kandev/kandev/internal/agentctl/server/adapter/transport/acp	0.065s
+--- PASS: TestNativeUsagePendingWaitsForAdmission (0.18s)
+--- PASS: TestNativeUsageRecoveryOwnership (0.03s)
+--- PASS: TestNativeUsagePendingRestartAndExpiry (0.02s)
+ok  	github.com/kandev/kandev/internal/orchestrator	0.436s
+
+--- PASS: TestNativeUsagePendingWaitsForAdmission (0.24s)
+--- PASS: TestNativeUsageRecoveryOwnership (0.03s)
+--- PASS: TestNativeUsagePendingRestartAndExpiry (0.02s)
+ok  	github.com/kandev/kandev/internal/orchestrator	0.338s
+--- PASS: TestOfficeUsageRecovery (0.02s)
+--- PASS: TestOfficeUsageObligationBacklogAndBudgetSettlement (0.05s)
+--- PASS: TestOfficeUsageObligationBlockedPredecessorAndScheduledRetry (0.04s)
+ok  	github.com/kandev/kandev/internal/office/service	0.148s

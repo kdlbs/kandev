@@ -1,10 +1,89 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import type { Message } from "@/lib/types/http";
+import type { RenderItem } from "@/hooks/use-processed-messages";
 import {
+  captureVisibleReadingAnchor,
+  measureReadingAnchorCorrection,
+  resolveActivityInspectionScrollTop,
   resolveCompetingInitialScrollOwner,
   shouldPreserveFollowOnScroll,
 } from "./message-list-native-scroll";
 
 const noProgrammaticLock = () => false;
+
+describe("resolveActivityInspectionScrollTop", () => {
+  it("reveals only the clipped bottom of an older group", () => {
+    expect(
+      resolveActivityInspectionScrollTop({
+        scrollTop: 240,
+        maxScrollTop: 900,
+        anchorTopBefore: 380,
+        anchorTopAfter: 380,
+        revealOverflow: 52,
+      }),
+    ).toBe(292);
+  });
+
+  it("clamps the reveal to the available scroll range", () => {
+    expect(
+      resolveActivityInspectionScrollTop({
+        scrollTop: 140,
+        maxScrollTop: 160,
+        anchorTopBefore: 210,
+        anchorTopAfter: 210,
+        revealOverflow: 72,
+      }),
+    ).toBe(160);
+  });
+
+  it("keeps an anchored disclosure still when it already fits", () => {
+    expect(
+      resolveActivityInspectionScrollTop({
+        scrollTop: 140,
+        maxScrollTop: 600,
+        anchorTopBefore: 210,
+        anchorTopAfter: 210,
+        revealOverflow: 0,
+      }),
+    ).toBe(140);
+  });
+
+  it("holds the activated header at the nearest valid edge after a collapse", () => {
+    expect(
+      resolveActivityInspectionScrollTop({
+        scrollTop: 400,
+        maxScrollTop: 400,
+        anchorTopBefore: 180,
+        anchorTopAfter: 280,
+        revealOverflow: 0,
+      }),
+    ).toBe(400);
+  });
+
+  it("adds the header displacement needed to preserve its position", () => {
+    expect(
+      resolveActivityInspectionScrollTop({
+        scrollTop: 200,
+        maxScrollTop: 600,
+        anchorTopBefore: 180,
+        anchorTopAfter: 280,
+        revealOverflow: 0,
+      }),
+    ).toBe(300);
+  });
+
+  it("subtracts scroll when the header moves up after a disclosure change", () => {
+    expect(
+      resolveActivityInspectionScrollTop({
+        scrollTop: 350,
+        maxScrollTop: 600,
+        anchorTopBefore: 280,
+        anchorTopAfter: 180,
+        revealOverflow: 0,
+      }),
+    ).toBe(250);
+  });
+});
 
 describe("resolveCompetingInitialScrollOwner", () => {
   it("preserves layout and explicit message placement precedence", () => {
@@ -134,4 +213,65 @@ describe("shouldPreserveFollowOnScroll", () => {
       ),
     ).toBe(true);
   });
+});
+
+function fixtureRect(top: number, height: number): DOMRect {
+  return {
+    top,
+    bottom: top + height,
+    height,
+    left: 0,
+    right: 200,
+    width: 200,
+    x: 0,
+    y: top,
+    toJSON: () => ({}),
+  } as DOMRect;
+}
+
+describe("captureVisibleReadingAnchor", () => {
+  it("indexes rendered message rows once for long transcripts", () => {
+    const root = document.createElement("div");
+    vi.spyOn(root, "getBoundingClientRect").mockReturnValue(fixtureRect(0, 400));
+    const rowCount = 40;
+    for (let index = 0; index < rowCount; index += 1) {
+      const row = document.createElement("div");
+      row.id = `msg-step-${index}`;
+      vi.spyOn(row, "getBoundingClientRect").mockReturnValue(fixtureRect(-1200 + index * 40, 40));
+      root.append(row);
+    }
+    const items: RenderItem[] = Array.from({ length: rowCount }, (_, index) => ({
+      type: "message" as const,
+      message: { id: `step-${index}` } as Message,
+    }));
+    const querySpy = vi.spyOn(root, "querySelectorAll");
+    const snapshot = captureVisibleReadingAnchor(root, items, items);
+    expect(snapshot).toEqual({ key: "step-30", offset: 0 });
+    expect(querySpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+// @covers AC-UI-COMPACT-ACTIVITY-002.3
+it("holds the visible operation when an earlier child of a tall group grows", () => {
+  const root = document.createElement("div");
+  vi.spyOn(root, "getBoundingClientRect").mockReturnValue(fixtureRect(0, 400));
+  const parent = document.createElement("div");
+  parent.id = "msg-turn-group-first";
+  vi.spyOn(parent, "getBoundingClientRect").mockReturnValue(fixtureRect(-500, 1000));
+  const visible = document.createElement("div");
+  visible.dataset.activityEntry = "second";
+  vi.spyOn(visible, "getBoundingClientRect").mockReturnValue(fixtureRect(36, 30));
+  parent.append(visible);
+  root.append(parent);
+  const group: RenderItem = {
+    type: "turn_group",
+    id: "turn-group-first",
+    turnId: "turn",
+    messages: [{ id: "first" }, { id: "second" }] as Message[],
+  };
+  const snapshot = captureVisibleReadingAnchor(root, [group], [group]);
+  expect(snapshot?.offset).toBe(36);
+  vi.mocked(visible.getBoundingClientRect).mockReturnValue(fixtureRect(66, 30));
+  Object.defineProperties(root, { scrollHeight: { value: 1000 }, clientHeight: { value: 400 } });
+  expect(measureReadingAnchorCorrection(root, snapshot!)).toBe(30);
 });

@@ -357,8 +357,7 @@ If the native version hides failures and the required outcome check is unavailab
 Do not emit success completion or auto-advance the workflow from an unverified outcome.
 Classify this as an unknown provider/runtime compatibility failure, not fabricated quota or auth.
 Missing journal data never triggers a replay or model switch.
-CLI ACP uses its own wire evidence. The standalone journal and refusal heuristic apply to standalone only.
-Qualify CLI failure outcomes, including any error hidden behind `end_turn`, before claiming support.
+The refusal heuristic applies to standalone only. CLI ACP reads its own store as described in [CLI end_turn errors](antigravity-cli-end-turn-errors.md).
 
 ### Recovery ownership
 

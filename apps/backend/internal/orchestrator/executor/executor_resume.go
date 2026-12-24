@@ -1029,6 +1029,8 @@ type ResumeOptions struct {
 	// workspace idle policy. It protects focus recovery from reviving a manual
 	// stop, cancellation, archive, or workflow-owned session.
 	RequireIdleSuspensionProvenance bool
+	// FocusedSpriteExecutionID pins automatic recovery to the observed retained runtime.
+	FocusedSpriteExecutionID string
 	// RequireExecutorActor fails the resume closed when executor admission
 	// does not establish an identity to launch as. Internal callers that act
 	// for the session's durable actor set it so a missing actor never becomes
@@ -1443,6 +1445,9 @@ func (e *Executor) resumeSession(
 	if recoveryAdmission != nil {
 		launchCtx = worktree.WithRecoveryAdmission(ctx, recoveryAdmission)
 	}
+	if options.FocusedSpriteExecutionID != "" {
+		launchCtx = lifecycle.WithSpriteFocusExecution(launchCtx, options.FocusedSpriteExecutionID)
+	}
 	cleanupCtx := resumeOwnedCleanupContext(launchCtx)
 	defer func() { _ = releaseSelectedWorktreeRecovery(cleanupCtx, &recoveryAdmission) }()
 
@@ -1513,6 +1518,24 @@ func (e *Executor) resumeSession(
 			)
 		}
 		return nil, launchCtx.Err()
+	}
+	if errors.Is(err, lifecycle.ErrTaskCleanupActive) {
+		if startAgent && resumeStatePersisted {
+			if rollbackErr := e.rollbackResumeStateForInspectionContention(
+				launchCtx, task.ID, session.ID, resumeAttemptID, resumeInitialState,
+				resumeInitialErrorMessage,
+				resumeCredentialSnapshotBackupIfPersisted(credentialSnapshotPersisted, previousCredentialSnapshot),
+			); rollbackErr != nil {
+				return nil, fmt.Errorf("restore session after task cleanup admission conflict: %w", rollbackErr)
+			}
+		}
+		return nil, ErrTaskArchived
+	}
+	if errors.Is(err, lifecycle.ErrSessionTerminal) {
+		if currentTask, taskErr := e.repo.GetTask(launchCtx, task.ID); taskErr == nil &&
+			currentTask != nil && currentTask.ArchivedAt != nil {
+			return nil, ErrTaskArchived
+		}
 	}
 	if err != nil {
 		if startAgent {
@@ -2188,7 +2211,10 @@ func (e *Executor) buildResumeRequestAtCredentialBoundaryWithOptions(
 	}
 
 	existingRunning = e.applyRunningRecordToResumeRequest(req, task, session, startAgent, existingRunning)
-	if err := e.applyResumeWorkspaceFolders(ctx, task.ID, req); err != nil {
+	if err := e.applyResumeWorkspaceFolders(ctx, task, req); err != nil {
+		return nil, "", execConfig, existingEnv, existingRunning, err
+	}
+	if err := e.applyAgentProjectDelegationPolicy(ctx, task, session, req); err != nil {
 		return nil, "", execConfig, existingEnv, existingRunning, err
 	}
 	if executorNeedsResolvedCredentials(execConfig.ExecutorType) {
@@ -2393,7 +2419,7 @@ func (e *Executor) prepareResumeRepositorySettings(
 	if session.TaskEnvironmentID != "" {
 		req.TaskEnvironmentID = session.TaskEnvironmentID
 	}
-	req.WorkspaceReuseRequired = workspaceReuseAllowed(
+	req.WorkspaceReuseRequired = options.FocusedSpriteExecutionID != "" || workspaceReuseAllowed(
 		existingEnv,
 		req.ExecutorType,
 		existingEnv != nil && existingEnv.MaterializationSessionID != session.ID,
@@ -2528,10 +2554,13 @@ func (e *Executor) applyRecordedKubernetesExecutorConfigToResumeRequest(
 
 func (e *Executor) applyResumeWorkspaceFolders(
 	ctx context.Context,
-	taskID string,
+	task *v1.Task,
 	req *LaunchAgentRequest,
 ) error {
-	folders, err := e.repo.ListTaskWorkspaceFolders(ctx, taskID)
+	if task == nil || req == nil {
+		return fmt.Errorf("resume workspace request is incomplete")
+	}
+	folders, err := e.repo.ListTaskWorkspaceFolders(ctx, task.ID)
 	if err != nil {
 		return err
 	}
@@ -2543,6 +2572,16 @@ func (e *Executor) applyResumeWorkspaceFolders(
 				WorkspaceRelativePath: folder.WorkspaceRelativePath,
 			})
 		}
+	}
+	if err := validateWorkspaceFoldersForExecutor(req.ExecutorType, req.WorkspaceFolders); err != nil {
+		return err
+	}
+	if task.AgentProjectID != "" {
+		contextPath, err := e.resolveAgentProjectContextPath(ctx, task.AgentProjectID)
+		if err != nil {
+			return err
+		}
+		req.ProjectWorkspace = &ProjectWorkspaceAccess{ContextPath: contextPath, Tier: task.AgentProjectTier}
 	}
 	return nil
 }

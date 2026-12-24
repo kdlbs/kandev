@@ -57,15 +57,16 @@ type rawUser struct {
 }
 
 type rawProject struct {
-	HTTPURLToRepo     string `json:"http_url_to_repo"`
-	SSHURLToRepo      string `json:"ssh_url_to_repo"`
-	ID                int64  `json:"id"`
-	Path              string `json:"path"`
-	Name              string `json:"name"`
-	PathWithNamespace string `json:"path_with_namespace"`
-	Visibility        string `json:"visibility"`
-	WebURL            string `json:"web_url"`
-	DefaultBranch     string `json:"default_branch"`
+	HTTPURLToRepo     string     `json:"http_url_to_repo"`
+	SSHURLToRepo      string     `json:"ssh_url_to_repo"`
+	ID                int64      `json:"id"`
+	Path              string     `json:"path"`
+	Name              string     `json:"name"`
+	PathWithNamespace string     `json:"path_with_namespace"`
+	Visibility        string     `json:"visibility"`
+	WebURL            string     `json:"web_url"`
+	DefaultBranch     string     `json:"default_branch"`
+	LastActivityAt    *time.Time `json:"last_activity_at"`
 	Namespace         struct {
 		FullPath string `json:"full_path"`
 	} `json:"namespace"`
@@ -283,7 +284,9 @@ func convertRawProject(raw *rawProject) Project {
 		Name:              raw.Name,
 		Visibility:        raw.Visibility,
 		WebURL:            raw.WebURL,
+		HTTPURLToRepo:     raw.HTTPURLToRepo,
 		DefaultBranch:     raw.DefaultBranch,
+		LastActivityAt:    raw.LastActivityAt,
 	}
 }
 

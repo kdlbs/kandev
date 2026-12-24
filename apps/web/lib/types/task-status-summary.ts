@@ -94,6 +94,7 @@ export type TaskStatusSummaryCompletionGate = {
 export type TaskStatusSummary = {
   revision: number;
   updated_at: string;
+  pr_projection_version?: number;
   /** Semantic task activity, separate from summary projection freshness. */
   last_activity_at?: string;
   primary_session?: {
@@ -134,6 +135,7 @@ export type TaskStatusSummary = {
     auto_fix_enabled?: boolean;
     auto_merge_enabled?: boolean;
     has_merge_conflicts?: boolean;
+    has_any_merge_conflicts?: boolean;
     workflow_approval_required?: boolean;
     workflow_approval_stale?: boolean;
     workflow_approval_pr_number?: number;
@@ -146,6 +148,7 @@ export type TaskStatusSummary = {
     ci_repository?: string;
     ci_stale?: boolean;
     corner_has_progress?: boolean;
+    corner_has_failure?: boolean;
     aggregate_state?: string;
     state?: string;
     number?: number;

@@ -9,12 +9,17 @@ import {
   type ReactNode,
 } from "react";
 import { useShallow } from "zustand/react/shallow";
-import ReactMarkdown, { type Options as MarkdownOptions } from "react-markdown";
+import ReactMarkdown, { type ExtraProps, type Options as MarkdownOptions } from "react-markdown";
+import { readMarkdownSandboxCandidate } from "@/lib/rich-output/sandbox-uri";
+import { markdownUrlTransform } from "@/lib/markdown/url-transform";
+import {
+  AssistantMarkdownContext,
+  type AssistantSandboxTarget,
+} from "./assistant-markdown-context";
 import { MarkdownImage } from "./markdown-image";
 import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
 import remarkGemoji from "remark-gemoji";
-import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import { InlineCode } from "@/components/task/chat/messages/inline-code";
 import { CodeBlock } from "@/components/task/chat/messages/code-block";
@@ -83,7 +88,6 @@ export const remarkPlugins: MarkdownPluginList = [
   remarkGfm,
   remarkBreaks,
   remarkGemoji,
-  remarkMath,
   remarkMathCompat,
   preserveReferenceDefinitions,
   remarkFilePathReferences,
@@ -136,11 +140,78 @@ export type MarkdownFileLinkContextValue = {
   relativeBasePath?: string | null;
   /** Files-root-relative checkout directories that preserve explicit prefixes. */
   sourcePrefixes?: readonly string[];
-  onOpenFile?: (path: string) => void;
+  onOpenFile?: (path: string, repo?: string) => void;
   fileRootAliases?: readonly MarkdownFileRootAlias[];
   /** Present only when the session can open files in embedded VS Code. */
   vscodeFileOpener?: VscodeFileOpener;
 };
+
+export { markdownUrlTransform } from "@/lib/markdown/url-transform";
+
+function publishedTargetHref(target: AssistantSandboxTarget): string {
+  return target.repo ? `${target.repo}/${target.path}` : target.path;
+}
+
+function buildAnchorClickHandler({
+  publishedTarget,
+  target,
+  filePath,
+  openFile,
+}: {
+  publishedTarget?: AssistantSandboxTarget;
+  target: ReturnType<typeof resolveMarkdownFileTarget>;
+  filePath: string | null;
+  openFile: (path: string, repo?: string) => void;
+}): ((event: MouseEvent<HTMLAnchorElement>) => void) | undefined {
+  if (publishedTarget) {
+    return (event) => {
+      event.preventDefault();
+      if (publishedTarget.repo) openFile(publishedTarget.path, publishedTarget.repo);
+      else openFile(publishedTarget.path);
+    };
+  }
+  if (!target) return undefined;
+  return (event) => {
+    event.preventDefault();
+    if (filePath) openFile(filePath);
+  };
+}
+
+function resolveAnchorState({
+  href,
+  publishedTarget,
+  worktreePath,
+  relativeBasePath,
+  sourcePrefixes,
+  fileRootAliases,
+}: {
+  href?: string;
+  publishedTarget?: AssistantSandboxTarget;
+  worktreePath: string | null | undefined;
+  relativeBasePath?: string | null;
+  sourcePrefixes?: readonly string[];
+  fileRootAliases?: readonly MarkdownFileRootAlias[];
+}) {
+  if (publishedTarget) {
+    return {
+      target: null,
+      filePath: publishedTarget.path,
+      isBlocked: false,
+      isInternal: true,
+    };
+  }
+  const target = resolveMarkdownFileTarget(href, {
+    workspaceRoot: worktreePath,
+    relativeBasePath,
+    sourcePrefixes,
+    fileRootAliases,
+  });
+  const filePath = target?.kind === "file" ? target.path : null;
+  const isBlocked = target?.kind === "blocked";
+  const isInternal =
+    !!target || (href?.startsWith("/") && !href.startsWith("//")) || !!href?.startsWith("#");
+  return { target, filePath, isBlocked, isInternal };
+}
 
 export const MarkdownFileLinkContext = createContext<MarkdownFileLinkContextValue>({});
 export const MarkdownTaskContext = createContext<string | null>(null);
@@ -152,6 +223,7 @@ function isBlockCode(rawContent: string, hasLanguage: boolean): boolean {
 type MarkdownLinkProps = {
   href?: string;
   children?: ReactNode;
+  node?: ExtraProps["node"];
 };
 
 function MarkdownFileAnchor({
@@ -162,30 +234,30 @@ function MarkdownFileAnchor({
   sourcePrefixes,
   openFile,
   fileRootAliases,
+  publishedTarget,
 }: MarkdownLinkProps & {
   worktreePath: string | null | undefined;
   relativeBasePath?: string | null;
   sourcePrefixes?: readonly string[];
-  openFile: (path: string) => void;
+  openFile: (path: string, repo?: string) => void;
   fileRootAliases?: readonly MarkdownFileRootAlias[];
+  publishedTarget?: AssistantSandboxTarget;
 }) {
-  const target = resolveMarkdownFileTarget(href, {
-    workspaceRoot: worktreePath,
+  const { target, filePath, isBlocked, isInternal } = resolveAnchorState({
+    href,
+    publishedTarget,
+    worktreePath,
     relativeBasePath,
     sourcePrefixes,
     fileRootAliases,
   });
-  const filePath = target?.kind === "file" ? target.path : null;
-  const isBlocked = target?.kind === "blocked";
-  const isInternal =
-    !!target || (href?.startsWith("/") && !href.startsWith("//")) || href?.startsWith("#");
 
-  const handleClick = target
-    ? (event: MouseEvent<HTMLAnchorElement>) => {
-        event.preventDefault();
-        if (filePath) openFile(filePath);
-      }
-    : undefined;
+  const handleClick = buildAnchorClickHandler({
+    publishedTarget,
+    target,
+    filePath,
+    openFile,
+  });
 
   return (
     <a
@@ -206,6 +278,7 @@ function MarkdownFallbackLink(
     relativeBasePath?: string | null;
     sourcePrefixes?: readonly string[];
     fileRootAliases?: readonly MarkdownFileRootAlias[];
+    publishedTarget?: AssistantSandboxTarget;
   },
 ) {
   const { openFile } = usePanelActions();
@@ -285,6 +358,15 @@ function ContextVscodeButton({ reference }: { reference: string | undefined }) {
   );
 }
 
+function isBlankMarkdownHref(href?: string): boolean {
+  if (!href?.trim()) return true;
+  try {
+    return !decodeURIComponent(href).trim();
+  } catch {
+    return false;
+  }
+}
+
 function MarkdownLink(props: MarkdownLinkProps) {
   return (
     <>
@@ -296,10 +378,28 @@ function MarkdownLink(props: MarkdownLinkProps) {
 
 function MarkdownContextLink(props: MarkdownLinkProps) {
   const linkContext = useContext(MarkdownFileLinkContext);
+  const assistantContext = useContext(AssistantMarkdownContext);
+  const sandboxCandidate = readMarkdownSandboxCandidate(props.node);
+  const publishedTarget =
+    sandboxCandidate && assistantContext
+      ? assistantContext.resolveSandboxTarget(sandboxCandidate)
+      : null;
+  if (sandboxCandidate && !publishedTarget) {
+    return <>{props.children}</>;
+  }
+  if (isBlankMarkdownHref(props.href) && !publishedTarget) {
+    return <>{props.children}</>;
+  }
+  const resolvedHref = publishedTarget ? publishedTargetHref(publishedTarget) : props.href;
+  const linkProps = {
+    ...props,
+    href: resolvedHref,
+    publishedTarget: publishedTarget ?? undefined,
+  };
   if (linkContext.onOpenFile) {
     return (
       <MarkdownFileAnchor
-        {...props}
+        {...linkProps}
         worktreePath={linkContext.worktreePath}
         relativeBasePath={linkContext.relativeBasePath}
         sourcePrefixes={linkContext.sourcePrefixes}
@@ -310,7 +410,7 @@ function MarkdownContextLink(props: MarkdownLinkProps) {
   }
   return (
     <MarkdownFallbackLink
-      {...props}
+      {...linkProps}
       worktreePath={linkContext.worktreePath}
       relativeBasePath={linkContext.relativeBasePath}
       sourcePrefixes={linkContext.sourcePrefixes}
@@ -351,6 +451,7 @@ function renderFollowingMarkdown(source: string, referenceDefinitions?: string):
       remarkPlugins={remarkPlugins}
       rehypePlugins={rehypePlugins}
       components={markdownComponents}
+      urlTransform={markdownUrlTransform}
     >
       {recoveredSource}
     </ReactMarkdown>

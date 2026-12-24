@@ -1,0 +1,14 @@
+base: run 51160635383 (#6084 head merged into 9a08c8c6cb0, orchestrator identical to 8a3cf6295927)
+pr: run 51185457465 (head ad22510c55c5 merged into 954139563b74)
+base Counter({'pass': 6601, 'skip': 13})
+pr Counter({'pass': 6608, 'skip': 13})
+removed 0 []
+added 7 ['TestRepoDoubleForwardsOverrides', 'TestRepoDoubleGuardNamesEmbeddingTypes', 'TestRepoDoubleIsTheOnlyRepositoryEmbedding', 'TestRepoDoubleRejectsMethodsItWouldNotInject', 'TestRepoDoubleRejectsMethodsItWouldNotInject/misspelled', 'TestRepoDoubleRejectsMethodsItWouldNotInject/not_forwarded', 'TestRepoDoubleRejectsMethodsItWouldNotInject/wrong_signature']
+outcome changes []
+base coverage 37310/47139 = 79.15%
+pr coverage 37318/47139 = 79.17%
+blocks covered only in base 3 only in pr 10
+   event_handlers_background_work.go:498.21,500.21
+   event_handlers_workflow.go:1847.33,1849.3
+   event_handlers_workflow.go:6365.9,6367.3
+The three blocks covered only in base are uncovered in most of six other runs without this change.

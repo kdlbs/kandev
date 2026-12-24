@@ -3,11 +3,14 @@ status: draft
 system: agents
 created: 2026-10-28
 requirements:
+  - REQ-AGENTS-OPENCODE-PLUGIN-006
+  - REQ-AGENTS-OPENCODE-PLUGIN-005
   - REQ-AGENTS-OPENCODE-PLUGIN-001
   - REQ-AGENTS-OPENCODE-PLUGIN-002
   - REQ-AGENTS-OPENCODE-PLUGIN-003
   - REQ-AGENTS-OPENCODE-PLUGIN-004
   - REQ-AGENTS-BACKGROUND-WORK-007
+  - REQ-AGENTS-BACKGROUND-WORK-008
   - REQ-AGENTS-BACKGROUND-WORK-009
 ---
 
@@ -32,6 +35,7 @@ All new symbols and paths below are proposed unless explicitly called existing.
 
 | Requirement | Design sections |
 | --- | --- |
+| REQ-AGENTS-OPENCODE-PLUGIN-006 | Context measurements |
 | REQ-AGENTS-OPENCODE-PLUGIN-001 | Artifact and launch configuration; Runtime lifecycle |
 | REQ-AGENTS-OPENCODE-PLUGIN-002 | Plugin structure; Versioned protocol |
 | REQ-AGENTS-OPENCODE-PLUGIN-003 | Ownership; Shell correlation; Durable acceptance; Failure boundaries |
@@ -209,6 +213,45 @@ Protocol version 1 has four operations:
    behavior ID/version, producer ID, sequence, and stable event ID. The host
    accepts only behaviors negotiated for that lease.
 
+### Scheduled turn observations
+
+For REQ-AGENTS-BACKGROUND-WORK-008, register a separate versioned behavior
+using the existing subscription, configuration, outbox and lease. Bind the
+root session and generation after ACP setup over either negotiated ACP version,
+independently of shell claims. On ACP v2, the scoped binding owns foreground
+admission and suppresses duplicate unsolicited transcript frames for the bound
+root session. Buffer racing observations within existing limits. Discard
+foreign sessions and revoke the binding on replacement. Reject unknown payloads
+and mismatched lease, generation, execution or session before projection.
+
+Verify the installed runtime with an isolated, harmless one-shot automation
+after the originating ACP prompt returns. Compare native plugin events with
+ACP frames through completion. Establish the exact supported mapping for
+automation origin and run, root execution start, message and tool identifiers,
+ordered content and terminal result. Database metadata is a clue only. If the
+native API lacks this evidence, disable this behavior independently and report
+the missing producer contract. Never scrape SQLite or infer origin from text.
+
+After restart, binding configuration may carry bounded committed open-run
+snapshots from the durable journal. The Go receiver reconstructs ordering state
+for those runs only, accepts matching attributed suffixes and terminals, and
+rejects terminals for unknown runs. The plugin emits one stable uncertainty
+observation for each recovered run without waiting for a native event and never
+assigns unverified native executions to a recovered run. The process host
+persists the same deterministic uncertainty identity even when the plugin does
+not connect, preserving queued input until explicit evidence settles the run.
+
+Allow bounded typed lifecycle, visible assistant text and tool updates for
+owned runs only. Apply ordinary transcript limits and redaction, keep raw
+events, credentials, hidden reasoning and prompt text out of diagnostics,
+and grant no prompt, permission or control authority. Split large updates
+within bridge limits with stable part offsets. Reject gaps as uncertain.
+Acknowledge after ordered journal acceptance. Use the
+[automatic turn owner](background-work-opencode.md#automatic-foreground-turns)
+for admission, projection and recovery.
+
+### Shell outcomes
+
 The initial payload is `shell.terminal`: native session ID, shell ID, actual
 native terminal status, optional exit code, and an optional native completion
 time. Omit unavailable values. No command text, output, environment, PID,
@@ -360,21 +403,16 @@ only results already committed by agentctl or projected by the backend.
 
 ## Compatibility and rollout
 
-Introduce `features.opencodePlugin` /
-`KANDEV_FEATURES_OPENCODE_PLUGIN` with restart-required metadata. Its initial
-prod, dev, and e2e profile defaults are false. An explicit installation override
-enables automatic preparation on new eligible launches. Later promotion is a
-separate change.
+Retire `features.opencodePlugin` and `KANDEV_FEATURES_OPENCODE_PLUGIN`
+in the append-only registry. Remove live profile, typed setting, startup
+switch and admin surfaces. Preserve stored overrides as inert rows. Keep
+runtime evidence and peer compatibility in the executor launch contract.
+OpenCode runtime major version and negotiated ACP version are independent.
+A fresh fallback process owns a fresh lease. Retained processes keep theirs.
 
-Follow the typed registry, configuration, frontend contract, and profile
-completeness rules. Carry the effective Boolean and resolved runtime evidence
-through lifecycle, agentctl startup/instance configuration, and process setup.
-Do not read a parallel ambient feature environment inside the plugin.
-
-The plugin host is enabled by this toggle. `shell-outcomes` additionally
-requires `features.agentBackgroundWork`. With that shared feature off, no shell
-subscription, claim, or workload observation starts. The module list is a
-capability selection, not another feature registry.
+The `shell-outcomes` module requires
+background inspection in the launch contract. Managed launches supply it.
+Older peers that omit or disable it do not start a shell subscription or claim.
 
 The backend lifecycle and agentctl launch checks use one version predicate in
 `internal/common/opencodeplugin`. For an already resolved managed or native v2
@@ -425,6 +463,92 @@ version evidence. Log the resolved version only when it parses successfully.
 Use the existing host diagnostics for preparation, handshake rejection, and
 timeout. Settings refer to eligible OpenCode v2 launches. Public help gives the
 version minimum and describes the ACP fallback.
+
+## Context measurements
+
+Negotiate `context-window` version 1 as a separate behavior. Start with
+stable OpenCode 2.x from 2.5.1 after packaged conformance on that baseline.
+Retain the existing host floor and other modules' eligibility. A missing
+background inspection capability suppresses dependent modules only. Skip
+host preparation if no behavior qualifies. Never widen shell or automation
+access to obtain context. Validate behavior support before adding event
+types to the shared subscription.
+
+Publish a root binding from both ACP adapters at session sync under the
+existing lock. Include the native ID and generation plus a foreground turn
+identity to fence delayed reports. Revoke on detach, replacement or turn
+end. Keep any startup buffering bounded to the active binding. Observe
+`session.step.started` and `session.step.ended` through the plugin subscription.
+Match by native session and assistant message ID. Use the start's provider
+and model to resolve the effective positive `limit.context` via the supplied
+`ctx.model.list()`. Cache within a binding and invalidate on model change.
+Share one in-flight lookup for the active model. Avoid a catalog fetch per step.
+Pass a narrow lookup function into the behavior. Bound asynchronous work,
+discard late results and clear pending entries on failure or disposal.
+
+Use the SDK TokenUsage.total semantics for one completed inference, including
+tool-call finishes. Sum input, output, reasoning, cache read and cache write
+once. Never sum steps or substitute session spend. Require safe nonnegative
+integers with a positive total within the verified limit. Skip missing,
+invalid or ambiguous evidence. Keep only the latest valid step in native
+order. A compaction request itself cannot measure the resulting context.
+Accept a lower reading on the next ordinary step.
+
+### Publication budget
+
+Coalesce inside the behavior before core.emit assigns an ID or queues an
+observation. Each accepted update otherwise reaches synchronous session
+metadata persistence, a session read and a state broadcast in
+`orchestrator/event_handlers_git.go`. Browser-only throttling saves none
+of this work. Leave the native ACP path and shared outbox retry policy intact.
+
+- For the bound foreground turn, emit the first valid measurement immediately.
+  Use monotonic time. The next eligible instant is ten seconds after the last
+  new submission. This budget counts unique observations, excluding retries.
+- Keep one latest candidate and at most one one-shot timer. Compare provider,
+  model, limit and used tokens with the last accepted sample. A return to that
+  value clears obsolete pending work. Ignore step IDs for value equality.
+  At the deadline send the latest change even during silence. New arrivals
+  never postpone the deadline. No periodic polling or catch-up loop.
+- Allow one outstanding context observation per binding. While awaiting
+  acceptance, replace the candidate locally. On acceptance compare again
+  and drain when eligible. On a delivery gap release the slot and permit a
+  newer step to recover within the budget. Never requeue the failed sample
+  outside the outbox. Do not retain a step history or wait inside the event
+  subscription. Avoid sending a context sample that would evict shell or
+  scheduled observations under pressure.
+- A model switch invalidates old candidates and lookups without resetting
+  the deadline. Revalidate ownership on wake. On native takeover, revoke
+  sampling for the turn and ignore late callbacks. On terminal, cancellation,
+  detach or disposal discard pending work and cancel the timer. Never delay
+  completion to flush. Without final native evidence retain the last accepted
+  reading. No timer or callback may publish into the next turn.
+
+### Delivery and projection
+
+Extend the typed TS and Go observation registries. Send only correlation,
+ordering and measured counts through the authenticated outbox. Exclude native
+content, tool data and credentials. Validate lease, behavior, bound session,
+generation, turn and step identity before publication. Deduplicate retries by
+stable step identity and reject earlier steps even if lookup finishes late.
+Serialize acceptance with native context reports at the common agentctl
+event boundary. A valid ACP reading takes precedence for the remainder of
+that turn. Fence outstanding observations before terminal delivery. Reopen
+plugin sampling on the next turn. Keep a single ordered context projection
+across retries and adoption, including native precedence on recovery.
+
+Emit the usual `context_window` event with size, used and remaining.
+Verify that intermediate drops neither infer extra compactions nor suppress
+a real native count. Compare the same native sequence with and without plugin
+readings, including after reload. Preserve reporting availability and avoid synthetic
+usage, cost, transcript or completion event. Reuse session metadata hydration,
+`useSessionContextWindow` and `TokenUsageDisplay`. Desktop hover and phone
+tap expose the same counts. Without evidence keep the existing empty or
+pending presentation. A provider failure may skip a sample and must leave
+ordinary chat usable. Never query the provider database in production.
+
+[Context and default negotiation package](../../../plans/opencode-context-and-acp-defaults/plan.md)
+owns live parity, stale delivery, upgrade and browser checks.
 
 ## Delivery and validation
 

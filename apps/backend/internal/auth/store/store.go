@@ -22,6 +22,9 @@ type Store struct {
 	ro *sqlx.DB // reader
 }
 
+// Reader exposes the read pool for same-package authority queries.
+func (s *Store) Reader() *sqlx.DB { return s.ro }
+
 // New creates the auth store and initializes its schema.
 func New(writer, reader *sqlx.DB) (*Store, error) {
 	s := &Store{db: writer, ro: reader}
@@ -54,6 +57,15 @@ func (s *Store) GetLocalIdentity(ctx context.Context, userID string) (*LoginIden
 	err := s.ro.GetContext(ctx, &identity, s.ro.Rebind(`
 		SELECT * FROM auth_identities WHERE user_id = ? AND provider = ?
 	`), userID, ProviderLocal)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	return &identity, err
+}
+
+func GetLocalIdentityInTransaction(ctx context.Context, tx *sqlx.Tx, userID string) (*LoginIdentity, error) {
+	var identity LoginIdentity
+	err := tx.GetContext(ctx, &identity, tx.Rebind(`SELECT * FROM auth_identities WHERE user_id = ? AND provider = ?`), userID, ProviderLocal)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -94,6 +106,22 @@ func (s *Store) UpdatePasswordHash(ctx context.Context, userID, passwordHash str
 	return nil
 }
 
+func UpdatePasswordHashInTransaction(ctx context.Context, tx *sqlx.Tx, userID, passwordHash string) error {
+	result, err := tx.ExecContext(ctx, tx.Rebind(`UPDATE auth_identities SET password_hash = ?, updated_at = ?
+		WHERE user_id = ? AND provider = ?`), passwordHash, time.Now().UTC(), userID, ProviderLocal)
+	if err != nil {
+		return err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows != 1 {
+		return ErrNotFound
+	}
+	return nil
+}
+
 // DeleteIdentity removes one persisted login identity by its stable ID.
 func (s *Store) DeleteIdentity(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`DELETE FROM auth_identities WHERE id = ?`), id)
@@ -120,10 +148,14 @@ func (s *Store) CreateSession(ctx context.Context, session *Session) error {
 	if session.ID == "" {
 		session.ID = uuid.New().String()
 	}
+	if session.CredentialProvenance == "" {
+		session.CredentialProvenance = CredentialProvenanceLegacy
+	}
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
-		INSERT INTO auth_sessions (id, user_id, token_sha256, created_at, expires_at, last_seen_at, user_agent, ip)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-	`), session.ID, session.UserID, session.TokenHash, session.CreatedAt, session.ExpiresAt, session.LastSeenAt, session.UserAgent, session.IP)
+		INSERT INTO auth_sessions (id, user_id, token_sha256, sso_browser_sha256, sso_generation, credential_provenance, created_at, expires_at, last_seen_at, user_agent, ip)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	`), session.ID, session.UserID, session.TokenHash, session.SSOBrowserSHA256, session.SSOGeneration, session.CredentialProvenance,
+		session.CreatedAt, session.ExpiresAt, session.LastSeenAt, session.UserAgent, session.IP)
 	return err
 }
 
@@ -165,6 +197,15 @@ func (s *Store) DeleteSession(ctx context.Context, id, userID string) error {
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
 		DELETE FROM auth_sessions WHERE id = ? AND user_id = ?
 	`), id, userID)
+	return err
+}
+
+// DeleteUnboundSessionByTokenHash deletes a pre-active generation-0 session
+// matching tokenHash without affecting generation-bound sessions.
+func (s *Store) DeleteUnboundSessionByTokenHash(ctx context.Context, tokenHash string) error {
+	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+		DELETE FROM auth_sessions WHERE token_sha256 = ? AND sso_generation = 0
+	`), tokenHash)
 	return err
 }
 
@@ -408,6 +449,19 @@ func (s *Store) MarkInviteUsed(ctx context.Context, id, usedBy string, usedAt ti
 	return nil
 }
 
+// AssignInvitesWithoutOrg moves every invite minted before organizations
+// existed into the default organization. It is idempotent and lets an admin
+// list and revoke those links after enabling tenancy.
+func (s *Store) AssignInvitesWithoutOrg(ctx context.Context, orgID string) (int64, error) {
+	result, err := s.db.ExecContext(ctx, s.db.Rebind(`
+		UPDATE auth_invites SET org_id = ? WHERE org_id = '' OR org_id IS NULL
+	`), orgID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 // ListInvites returns all invites, newest first.
 func (s *Store) ListInvites(ctx context.Context) ([]*Invite, error) {
 	invites := []*Invite{}
@@ -415,8 +469,35 @@ func (s *Store) ListInvites(ctx context.Context) ([]*Invite, error) {
 	return invites, err
 }
 
+// ListInvitesByOrg returns only the invites minted inside one organization.
+func (s *Store) ListInvitesByOrg(ctx context.Context, orgID string) ([]*Invite, error) {
+	invites := []*Invite{}
+	err := s.ro.SelectContext(ctx, &invites, s.ro.Rebind(`
+		SELECT * FROM auth_invites WHERE org_id = ? ORDER BY created_at DESC
+	`), orgID)
+	return invites, err
+}
+
 // DeleteInvite removes an invite.
 func (s *Store) DeleteInvite(ctx context.Context, id string) error {
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(`DELETE FROM auth_invites WHERE id = ?`), id)
 	return err
+}
+
+// DeleteInviteByOrg removes an invite only when it belongs to the organization.
+// A foreign or missing invite reports ErrNotFound without deleting anything.
+func (s *Store) DeleteInviteByOrg(ctx context.Context, id, orgID string) error {
+	result, err := s.db.ExecContext(ctx,
+		s.db.Rebind(`DELETE FROM auth_invites WHERE id = ? AND org_id = ?`), id, orgID)
+	if err != nil {
+		return err
+	}
+	rows, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if rows == 0 {
+		return ErrNotFound
+	}
+	return nil
 }

@@ -15,13 +15,10 @@ requirements:
 
 ## Ownership and existing boundaries
 
-The agents system owns provider capability, workload identity, and normalized
-observations. Follow [the normalization decision](../../../decisions/2026-09-27-provider-neutral-background-work.md).
-The initial adapter is [native Codex](codex-app-server.md). Task persistence
-stores the inspection projection; platform runtime transports it; React only
-renders normalized state. New symbols below are proposed, not existing APIs.
-
-Reuse these existing boundaries rather than replacing them:
+Agents normalize observations and own identity and capabilities under the
+[normalization decision](../../../decisions/2026-09-27-provider-neutral-background-work.md).
+Tasks persist the projection, Platform transports it and React renders it.
+[native Codex](codex-app-server.md) is the initial adapter.
 
 - `agentctl/types/streams.BackgroundWorkPayload` is adapter-issued attestation,
   not a public UI model. Existing `shell`, `subagent`, and `monitor` kinds remain.
@@ -39,14 +36,8 @@ Reuse these existing boundaries rather than replacing them:
 - `agentctl/server/shell` owns user terminal shells. Codex background commands
   remain owned by the Codex process; no attachment through ShellManager or host PID.
 
-| Requirement | Design sections |
-| --- | --- |
-| REQ-AGENTS-BACKGROUND-WORK-001 | Capabilities and rollout; Adapter matrix |
-| REQ-AGENTS-BACKGROUND-WORK-002 | Identity and persistence; Lifecycle and reconciliation |
-| REQ-AGENTS-BACKGROUND-WORK-003 | Control routing; Identity and persistence |
-| REQ-AGENTS-BACKGROUND-WORK-004 | Content and accounting |
-| REQ-AGENTS-BACKGROUND-WORK-005 | Shared client and responsive UI |
-| REQ-AGENTS-BACKGROUND-WORK-006 | Adapter matrix; Validation boundaries |
+Sections cover capabilities (001), identity and reconciliation (002), controls
+(003), content (004), UI (005), compatibility (006) and Claude workloads (010).
 
 ## Capabilities and rollout
 
@@ -70,28 +61,12 @@ Capabilities distinguish observation and action:
   unknown row, never a command. Unknown action identifiers are rejected.
   Other jobs remain accessible in the shared list without pretending to be shells.
 
-The initial implementation introduced `features.agentBackgroundWork` /
-`KANDEV_FEATURES_AGENT_BACKGROUND_WORK` with all shipped defaults false.
-The [default-on promotion](../../../plans/opencode-background-continuity/task-07-default-on-rollout.md)
-changes prod, dev, and e2e defaults to true after its targeted checks pass.
-Retain the restart-required registry entry and backend/frontend gates as an
-operator off switch during rollout. Explicit environment and SQLite overrides
-retain their current precedence. Browser fallback defaults stay false until
-the backend supplies authoritative feature state.
-
-Use the existing typed registry and embedded-profile synchronization. A later
-flag retirement removes the gates and appends both identities to the retired
-registry. That retirement is outside the current package.
-`features.codexAppServer` still controls native Codex startup; both are needed
-for new native controls. The shared feature is independent of that gate for ACP.
-Do not change the Claude background prompt-handoff flag or its admission policy.
-
-Gate the new producer/projection subscription, reads, output subscriptions,
-control dispatch, and UI at the backend composition boundary. Disabled requests
-fail before provider RPC, new projection writes, or output capture; existing
-messages, attestation, usage, and process cleanup continue unchanged. Do not add
-an MCP or agent-tool control endpoint in this package. Migrations may install
-empty schema while disabled; enabling does not backfill historical liveness.
+[Platform](../../platform/system-design/background-work-graduation.md) retires
+the shared switch. Managed launches set `agentBackgroundWorkEnabled` to true.
+Omitted and false launch values retain legacy behavior. Inspection does not
+backfill liveness or enable native Codex, OpenCode plugins or Claude prompt
+handoff. Session permissions and current provider capabilities govern controls.
+A targeted stop with both work and run IDs must match the same terminal.
 
 ## Identity and persistence
 
@@ -124,11 +99,17 @@ unknown origins stay unknown. Nested parent links must belong to the same sessio
 and cannot form cycles. Buffer early unbound observations at the adapter (at most
 256 per connection); overflow marks reconciliation needed instead of guessing.
 
-Historical invocation rows remain unchanged and link via source call references.
-The workload projection stores lifecycle, not a replacement set of subagent
-metrics. Record this distinction in the subagent design. No migration derives
-running state from old tool messages. SQLite and PostgreSQL migrations must be
-idempotent and preserve existing messages/subagent rows; test real repositories.
+Link historical invocations by source call. Preserve messages and invocation
+metrics across idempotent SQLite and PostgreSQL migrations. Test both stores.
+Never infer liveness from old messages.
+
+For child output, resolve ParentToolCallID against the invocation in the same
+session and execution before selecting a turn. Use its original turn even
+after closure. Keep unmatched child output unresolved. Apply this rule to
+batched, replayed and live writes. Never merge different owners. Child frames
+and launch status reconciliation can update history and workload accounting
+but cannot start, wake or settle foreground work. Preserve autonomous root
+delivery under [prompt ownership](../../platform/requirements/prompt-completion-ownership.md).
 
 ## Lifecycle and reconciliation
 
@@ -271,7 +252,7 @@ references to that existing flow, never a second answer mechanism.
 ## Content and accounting
 
 For AC-AGENTS-BACKGROUND-WORK-004.5, the existing browser store appends
-`WorkloadOutputChunk.chunk` to the retained string and keeps its last 200 * 1024
+`WorkloadOutputChunk.chunk` to the retained string and keeps its last 200 \* 1024
 JavaScript UTF-16 code units. On each append it copies `chunk.offset` into
 `output_offset`; it does not derive a retained-window start from that value.
 The backend merge uses Go string byte lengths and its offset is not a JavaScript
@@ -308,8 +289,7 @@ historical string copy. Keep the existing cap, truncation indication, transport,
 and persisted history. Search filters the post-clear view and auto-scroll uses
 that view. The store subscription, anchor, and visible-output selection belong
 in `hooks/domains/session/use-cleared-background-output.ts`; the detail component
-uses that hook. The current phone chip drawer renders raw output without a clear
-control; this fix does not add one or change its composition.
+uses that hook. Phone inspection renders raw output without a clear control.
 
 Add normalized workload-output observations for command output where the adapter
 can prove ownership and delivery. Source identity includes work, run, stream, and
@@ -359,7 +339,7 @@ corroborate discovery/termination, but the pinned schema and reproducible fixtur
 are the implementation authority. `analysis.md` is research context, not evidence.
 
 | Adapter | Initial behavior | Evidence and fallback |
-| --- | --- | --- |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Codex app-server | Typed paginated background list; native targeted terminate; child run events/interrupt; normalized existing child content | Schema and fake RPC round trips required; separately record live observations. Experimental RPCs require initialize experimentalApi. Unknown/unsupported methods disable only their capability. |
 | Codex command output | Handle owned `item/commandExecution/outputDelta` where available; reconcile final `aggregatedOutput` | Test stream/final overlap. Missing stream falls back to labelled snapshot output. Discovery alone cannot provide history. |
 | Codex background stdin | Not advertised initially | `command/exec/write` targets standalone client-created commands, not proven thread-owned background commands. No SIGINT/SIGTERM/SIGKILL selection or restart fallback. |
@@ -379,109 +359,120 @@ If a capability remains unproven, keep it unavailable and record the limitation.
 
 ## Shared client and responsive UI
 
-REQ-AGENTS-BACKGROUND-WORK-005 and the
-[UX package](../../../plans/background-work-running-history/plan.md)
-replace the all-state summary and composer history chip.
+REQ-AGENTS-BACKGROUND-WORK-005 owns desktop and phone inspection. See the
+[running/history](../../../plans/background-work-running-history/plan.md) and
+[compact inspection](../../../plans/compact-background-jobs/plan.md) delivery
+records.
 
 ### Shared workload selection
 
-`useBackgroundWork(sessionId)` reads the accepted session workload list from
-Zustand. Keep the raw list intact. Add pure selectors under
-`lib/background-work/` for these three distinct views:
+`useBackgroundWork(sessionId)` reads the accepted Zustand list. Reuse shared
+selectors over the original observations.
 
-| View | Eligible states |
-| --- | --- |
-| Composer chip and summary | `running` only |
-| Overview Active tab | `running`, `waiting` |
-| Overview History tab | `completed`, `failed`, `interrupted`, `ended`, `unknown` |
+| View                      | Eligible states                                          |
+| ------------------------- | -------------------------------------------------------- |
+| Composer chip and summary | `running` only                                           |
+| Overview Active tab       | `running`, `waiting`                                     |
+| Overview History tab      | `completed`, `failed`, `interrupted`, `ended`, `unknown` |
 
-Share selectors across viewports. Audit `totalCount` and `hasActiveWork`
-consumers before changing their meaning. Chip counts never control accounting,
-parked activity, prompt admission, or action eligibility.
-
-History placement preserves the stored Unknown state and label. Fresh provider
-evidence can return an unknown run to Active.
+Chip counts are presentation data. Admission, activity, accounting, and
+control eligibility use their owning contracts. History preserves Unknown,
+and fresh evidence can return it to Active.
 
 ### Composer and independent entry
 
-`BackgroundWorkChip` renders only while the running list is nonempty. Its
-localized count, accessible name, summary rows, and header describe that same
-list. Remove waiting/unknown count badges and the history-chip variant.
-History never appears in this summary. View all opens the full overview.
+`ChatStatusBar` shares one `useBackgroundWork` subscription. Replace
+`BackgroundWorkChip` among its actions with a full-width nonmodal
+`RunningWorkSummary` below them. Keep the composer mounted. Scope expansion
+to the session. Focus Close on opening. Close or Escape inside restores
+the pill and focus. Typing preserves expansion.
 
-Add a feature-gated Background Work item to `dockview-add-panel-items.tsx`.
-Use `addBackgroundWorkPanel({sessionId, inCenter: true})` for the selected managed
-session, including empty lists. Preserve the session ID through card-to-detail
-navigation and reuse existing panel identity/activation.
+Use a transparent pill with muted count and localized plural accessible name.
+Put View all beside Close. Bound the scrolling list to available height.
+Each button combines GridSpinner, compact title and optional muted elapsed
+time. Retain accessible action, full title and kind plus visible Monitor.
+Share one visible clock, omit missing, invalid or future started_at and
+reset on run replacement. Avoid live timer announcements. Keep inspection
+mounted independently of the running count.
 
-Extend the built-in-tools branch of `PluginPanelPicker` and
-`SessionMobileBottomNav` with Background Work, available without plugins,
-canvases, or ports. Close the picker before opening inspection. Preserve
-feature-disabled and passthrough behavior.
+The desktop panel menu calls `addBackgroundWorkPanel({sessionId, inCenter: true})`
+for a managed session even when empty. The phone Views picker closes before
+opening the same overview. Both routes use the selected session throughout.
+Passthrough sessions use their existing entry rules.
 
 ### Overview tabs and details
 
-Share `BackgroundWorkOverview` and `@kandev/ui/tabs` across viewports. Show
-counts before job search. After the first fetch, select Active for running or
-waiting work and History otherwise. Preserve selection and search through
-tab changes, empty lists, and reactivation. Reset both for a new session.
+`BackgroundWorkOverview` shares tabs, counts, search, and list data across
+viewports. Counts precede search. The initial fetch selects Active for running
+or waiting work and History otherwise. Tab and search survive reactivation
+and live membership changes. A new session resets them.
+Keep existing fetch, retry, and empty-state behavior.
 
-Localize loading, empty, and no-match states. Keep existing fetch and error
-handling. Accepted observations update membership and counts together and
-preserve open details, actual status, capabilities, output search, local
-clear, and dispatch ownership.
-
-Reuse the desktop detail tab on repeat selection. Tab closure preserves the
-job and chat state.
-
-The desktop overview uses its dock tab title. The phone overview retains its
-heading and Close button. Each job row is a native button with a chevron and
-opens the existing detail surface. Back restores focus to that row on phones.
-When the observation has no retained output, show **No output** for a readable
-job and **Output unavailable** when the provider has no readable output
-capability. Rows with retained output need no notice. Details remain available
-for job metadata and supported controls.
+Keep the desktop overview title in its dock tab and the phone heading beside
+Close. A native row button opens details. Expose the full title, status,
+and applicable output notice in its accessible name. Use **No output** for
+readable jobs with empty retained output and **Output unavailable** for
+unreadable jobs. Either row can open details.
 
 ### Width containment
 
-Constrain every intermediate flex or grid text track with `min-w-0` and
-available-width bounds. Align the overview title, status, and chevron on the
-first line. Let job metadata wrap underneath. Keep the status and chevron in
-nonshrinking tracks. Compact titles truncate with an ellipsis. The row's
-accessible name includes the complete title, status, and any output notice.
+Give overview and summary text tracks `min-w-0` and ellipsis alongside fixed
+kind, status, and chevron tracks where shown. Apply the 180 CSS px cap at
+standard text size to the Dockview tab wrapper for job details, with close and
+overflow managed by the existing dock. The desktop default header recognizes
+background-work panels with a `workId`, including layouts saved before the
+compact header existed. The overview keeps its own title.
 
-Show the complete command in the detail surface using wrapped plain text with
-`overflow-wrap:anywhere` or an equivalent rule for unbroken tokens. Give that
-region the available width and let metadata/actions wrap or stack separately.
-Keep dock-tab titles compact. Lists and details have one vertical scroller
-without horizontal scrolling or clipped controls. Retain the original command.
+Derive the label in the existing workload presentation module for the summary
+and tab header. For a literal `timeout <duration> <executable> <subcommand>`
+prefix, show the program and subcommand with the limit, as in
+`sprite exec (35s limit)`. Recognize a numeric duration with an optional unit
+and default to seconds. Render unrecognized titles with ellipsis where needed
+and use the localized kind for a blank title. Treat all provider text as data
+and treat `WorkloadRunObservation.title` as provider-supplied display metadata.
+Shell observations carry executable text separately in optional `command`;
+never derive it from `title`. The dock caps saved tabs, then syncs the observed
+label through `api.setTitle`.
+Use the existing session/work IDs, tab context actions, and panel activation.
+
+### Command and output layout
+
+`WorkloadDetailView` keeps capability-gated actions and output state. Group
+status, exit code if present, search, auto-scroll, clear, and supported actions
+in one desktop toolbar when space permits. Wrap groups on narrow panels.
+Keep read-only status tied to available job actions and output controls tied
+to readable output. The write-input form uses its existing dispatch path.
+
+Show and Copy appear beside a one-line shell command preview when `command` is
+present. Bind each command to the `run_id` that established it. Preserve it
+through same-run partial updates and clear it when a replacement run omits
+command evidence. API reads include the current run ID so clients cannot
+restore an earlier command. Show reveals that exact value in the detail
+scroller; Copy uses it verbatim with localized feedback. Wrap unbroken tokens with
+`overflow-wrap:anywhere`. Older rows without `command` show their title but
+hide command actions. Preserve output search, tail following, the per-view
+clear anchor, and the panel-width bound.
 
 ### Phone composition and focus
 
-The running chip opens an inset Drawer with truncated rows, visible status,
-and Open actions. View all and Panels open the full-height overview. Share
-selectors, tabs, search, and cards. Phone navigation uses callbacks.
-
-Within the work surface, overview and detail are successive screens. Detail
-Back restores the originating list, tab, search, and scroll position. A detail
-opened from the summary returns to it if running work remains; otherwise Back
-opens the overview's History tab. This explicit navigation can select History
-without changing a tab during background updates. Do not stack drawers.
+Keep full-height phone inspection. A job opens detail
+in the same surface with Back. Back restores the source tab, search, scroll,
+and row focus. If a summary detail's job leaves the running list, Back opens
+the overview on Active for a waiting job or History for terminal or unknown
+work.
 
 Use `useResponsiveBreakpoint` and the `mobile-picker-sheet.tsx` precedent.
-The shipped background detail drawer supplies focused inspection. Content depth
-requires `100dvh`, fixed header/tabs/search, one `min-h-0` scroller, and safe-area
-clearance. Phone and coarse-pointer actions have at least 44px hit targets.
-Ordinary desktop controls are 28px tall.
-Include narrow fine-pointer phones in rendered verification.
+Keep the fixed header, `100dvh` inspection, one scroll region, safe-area and
+keyboard clearance, and 44px phone/coarse-pointer targets. A phone shell detail
+shows the full wrapped command and a touch-sized copy action by the command.
+The desktop toolbar uses ordinary 28px controls.
 
-If the last running job leaves an open summary, dismiss only that summary.
-Do not close an overview or detail already opened from it. Restore focus to the
-chip while it exists, otherwise to the stable composer control. Dismissal from
-the independent entry returns to its menu trigger. Background updates preserve
-the composer draft, send/queue/steering semantics, and saved desktop layout.
-All labels, plurals, empty states, and accessible names use every supported
-locale catalog. Generate Traditional Chinese with the existing conversion tool.
+If the final running job leaves an open summary, dismiss the summary and
+restore displaced focus to the stable composer control. A detail
+or overview remains inspectable. Dismissal from Views returns to its trigger.
+Updates preserve drafts without admission or layout
+change. Localize labels, plurals, focus names, and feedback in every supported
+catalog. Generate Traditional Chinese with the existing conversion tool.
 
 ## Observability and validation boundaries
 

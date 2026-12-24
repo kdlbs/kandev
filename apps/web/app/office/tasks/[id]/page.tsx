@@ -520,9 +520,15 @@ function useIssueDetailState(id: string) {
       if (detail.activity) setActivity(detail.activity);
       if (detail.sessions) setBaseSessions(detail.sessions);
       if (detail.rawSessions) {
+        const fetchedSessionIds = new Set(detail.rawSessions.map((session) => session.id));
         store
           .getState()
-          .setTaskSessionsForTask(id, detail.rawSessions, detail.hydrationEpochsAtRequestStart);
+          .setTaskSessionsForTask(
+            id,
+            detail.rawSessions,
+            detail.hydrationEpochsAtRequestStart,
+            fetchedSessionIds,
+          );
       }
       if (detail.comments) setComments(detail.comments);
     },
@@ -748,6 +754,7 @@ function IssueDetailBody({ id }: { id: string }) {
   const advancedSlot = hasSession ? (
     <TaskAdvancedMode
       task={task}
+      comments={comments}
       onToggleSimple={() => setMode("simple")}
       preferredSessionId={preferredSessionId}
     />

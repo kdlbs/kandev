@@ -1,6 +1,6 @@
 ---
 name: spec-driven-development
-description: "Single-session Kandev feature workflow: clarify intent, create durable requirements, system designs, plans, and work orders, then hand off before implementation and verification."
+description: For features or behavior-changing fixes, write specs, plan and work orders. Stop before coding.
 ---
 
 # Spec-Driven Development
@@ -8,6 +8,9 @@ description: "Single-session Kandev feature workflow: clarify intent, create dur
 Use this workflow for non-trivial features and behavior-changing fixes. The
 user-started primary conversation performs every phase by default. Subagents
 require explicit user authorization.
+
+Apply [focused verification](../../../VERIFICATION.md) across work orders.
+Group shared QA at integration and keep approved CI obligations visible.
 
 ## Core flow
 
@@ -132,15 +135,25 @@ The user controls model selection. Do not infer a model change from prose.
 
 ## Phase 5: Execute work orders
 
+Follow [authorized continuation](../planner-orchestration/SKILL.md#continue-an-authorized-package) after each order, including after interruptions. Keep review and publishing boundaries intact.
+
 For each work order, in dependency order:
 
-1. Read the work order, requirements, system design, plan, and scoped
-   `AGENTS.md`.
+Follow [execution and evidence](../../../docs/specs/guide/plans-and-work-orders.md#execution-and-evidence).
+Read Resume and inspect the current diff before continuing. Save a fresh
+checkpoint before interruption. Include the shared UI review for rendered
+changes. Require current results for every owned scenario before step 5.
+
+1. Read the relevant work order, requirements, design, plan and scoped
+   `AGENTS.md`. Reuse unchanged sections already in context. Load shared
+   journeys at their scheduled order. Run risky prerequisites early.
 2. Change only that work order to `in_progress`.
 3. Implement with `/tdd`. Use `/e2e` and `/mobile-parity` when applicable.
-4. Run the exact targeted verification commands.
-5. After implementation and targeted checks pass, change only the current work
-   order to `done`.
+4. For related expensive checks, [checkpoint the coding work](../../../docs/specs/guide/plans-and-work-orders.md#batch-checkpoint)
+   and continue independent items. Run the exact targeted checks for the group
+   on stable inputs before closing any order that needs them.
+5. Mark only a verified order with no open dependencies or evidence gaps
+   `done`. Keep approved later obligations in Resume and continue eligible work.
 6. After every linked work order passes, verify the implementation still matches
    each paired requirement and system design. If it does, promote each paired
    draft requirement to `active` and each paired draft system design to `current`,
@@ -159,22 +172,41 @@ If work needs a new architecture, public contract, persistence boundary, or
 high-impact security decision, stop and request a strong-model design pass. Use
 `/record` for a durable decision.
 
+For an assigned implementation phase, finish with the
+[evidence handoff](../feature-workflow/references/evidence-handoff.md).
+If independent review is configured, wait for the reviewer's verdict
+before delivery. A completed plan alone cannot pass Review.
+
+When a required check is blocked, keep its order in progress, record observed
+proof and a Resume checkpoint, recompute `plan.py next <package> --json` for
+the whole authorized scope, and continue every safe independent ready order
+without prompting. Do not select blocked work again. If diagnostics identify
+an unnecessary start dependency, ask the original planner through an
+authorized existing channel; do not rewrite the graph silently. On resume,
+reconcile the current instructions and diff with the package Decisions. Record
+authorized criterion changes and repeat checks there; a failing test alone
+does not authorize a new expectation. A failed
+`handoff --phase implement` cannot pass Implement or signal step completion.
+During Review, return corrections and fresh evidence to the assigned reviewer;
+the implementer cannot approve them. After approval, delivery requires the
+`handoff --phase delivery` check with the complete approved report.
+
 ## Phase 6: Open the PR
 
-After all work-order checks pass, request explicit user authorization before
-running `/commit`, `/push`, or `/pr`. Run only the operations the user authorizes.
-Do not add automatic local simplify, QA, broad review, security review, or
-`/verify` work.
+After all work-order checks pass, confirm explicit user authorization for
+`/commit`, `/push`, or `/pr`. Request only missing permissions.
+Do not repeat a completed Review or add generic local gates during delivery.
 
-The configured PR reviewers are the semantic-review gate. Use `/pr-fixup` only
-for a CI error or an actionable reviewer finding. Run the affected work-order
-checks after a correction.
+Follow [feature delivery](../feature-workflow/references/delivery.md) when
+assigned. Use `/pr-fixup` for authorized monitoring and remediation.
+Run the affected work-order checks after a correction.
 
 ## Stop conditions
 
-Stop and ask the user when specifications and code disagree, implementation
-needs a material new design, a model escalation is necessary, or the same check
-fails after three focused attempts.
+Stop the affected order and preserve its blocker after three focused failed
+attempts. Continue other safe authorized orders. Ask the user when specs and
+code disagree, implementation needs a material new design, or a model
+escalation is necessary.
 
 ## Final report
 

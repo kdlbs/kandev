@@ -319,6 +319,10 @@ func (a *Adapter) installNativeBindingBarrier(
 		}
 		a.sessionID = sessionID
 		a.bindingCopilotNative = false
+		a.bindingStartupNoticeOrigin = ""
+		if a.contextWindowOwnership != nil {
+			a.contextWindowOwnership.BindSession(sessionID)
+		}
 		if a.pendingCopilotWarningEcho != nil && a.pendingCopilotWarningEcho.SessionID != sessionID {
 			a.clearCopilotSkillBudgetWarningEchoLocked()
 		}
@@ -358,6 +362,10 @@ func (a *Adapter) installNativeBindingBarrier(
 	}
 	a.sessionID = sessionID
 	a.bindingCopilotNative = false
+	a.bindingStartupNoticeOrigin = ""
+	if a.contextWindowOwnership != nil {
+		a.contextWindowOwnership.BindSession(sessionID)
+	}
 	if clearLoading {
 		a.isLoadingSession = false
 		a.loadingSessionID = ""

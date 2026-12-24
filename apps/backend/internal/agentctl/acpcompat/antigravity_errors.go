@@ -7,12 +7,17 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"google.golang.org/protobuf/encoding/protowire"
 )
 
 const (
 	// AntigravityConfigRelDir is the vendor config root, home-relative. It
 	// contains the shared native conversation store.
 	AntigravityConfigRelDir = ".gemini/antigravity-acp"
+	// AntigravityCLIConfigRelDir is the agy CLI config root, home-relative. Its
+	// conversations directory uses the same per-session SQLite journal layout.
+	AntigravityCLIConfigRelDir = ".gemini/antigravity-cli"
 	// AntigravityConversationsDir holds one SQLite journal per native session.
 	AntigravityConversationsDir = "conversations"
 	// AntigravityErrorStepType is the private native trajectory step type for
@@ -49,7 +54,20 @@ var (
 	antigravityAPIErrorPattern = regexp.MustCompile(
 		`(?s)Error\s+(\d{3}),\s*Message:\s*(.+?),\s*Status:\s*([A-Z][A-Z0-9_]*)`,
 	)
-	antigravityReasonPattern         = regexp.MustCompile(`\breason:([A-Z][A-Z0-9_]*)\b`)
+	antigravityReasonPattern = regexp.MustCompile(`\breason:([A-Z][A-Z0-9_]*)\b`)
+	// The agy CLI stores its error step as a protobuf record. Its printable
+	// fields carry a gRPC status line and the Google API error JSON, so
+	// length bytes can sit directly before a token: the patterns below name
+	// the canonical status codes and JSON keys instead of relying on \b.
+	antigravityGRPCStatusPattern = regexp.MustCompile(
+		`(RESOURCE_EXHAUSTED|UNAVAILABLE|PERMISSION_DENIED|UNAUTHENTICATED|INTERNAL|` +
+			`DEADLINE_EXCEEDED|FAILED_PRECONDITION|INVALID_ARGUMENT|NOT_FOUND|ABORTED|UNKNOWN) ` +
+			`\(code (\d{3})\): ([^\x00-\x1f]+)`,
+	)
+	antigravityJSONReasonPattern     = regexp.MustCompile(`"reason"\s*:\s*"([A-Z][A-Z0-9_]*)"`)
+	antigravityJSONResetDelayPattern = regexp.MustCompile(
+		`"quotaResetDelay"\s*:\s*"((?:\d+(?:\.\d+)?(?:ns|us|µs|μs|ms|h|m|s))+)"`,
+	)
 	antigravityResetTimestampPattern = regexp.MustCompile(`\bquotaResetTimeStamp:([^\s\]]+)`)
 	antigravityResetDelayPattern     = regexp.MustCompile(
 		`\bquotaResetDelay:((?:\d+(?:\.\d+)?(?:ns|us|µs|μs|ms|h|m|s))+)`,
@@ -76,6 +94,9 @@ func ParseAntigravityNativeErrorPayload(payload []byte) (AntigravityErrorEnvelop
 	if len(payload) == 0 {
 		return AntigravityErrorEnvelope{}, false
 	}
+	if len(payload) > AntigravityMaxErrorPayloadBytes {
+		payload = payload[:AntigravityMaxErrorPayloadBytes]
+	}
 	text := boundAntigravityText(string(payload))
 	if strings.TrimSpace(text) == "" {
 		return AntigravityErrorEnvelope{}, false
@@ -84,7 +105,13 @@ func ParseAntigravityNativeErrorPayload(payload []byte) (AntigravityErrorEnvelop
 	if strings.HasPrefix(strings.TrimSpace(text), "{") {
 		mergeAntigravityData(&env, text, 0)
 	}
-	parseAntigravityErrorText(&env, text)
+	if antigravityAPIErrorPattern.MatchString(text) {
+		parseAntigravityErrorText(&env, text)
+	} else {
+		parseAntigravityGRPCStatus(&env, antigravityStatusField(payload))
+		parseAntigravityErrorText(&env, text)
+		parseAntigravityJSONDetails(&env, text)
+	}
 	env.Message = boundAntigravityMessage(env.Message)
 	normalizeAntigravityQuota(&env)
 	return env, true
@@ -134,11 +161,59 @@ func parseAntigravityAPIError(env *AntigravityErrorEnvelope, text string) {
 	}
 }
 
-func parseAntigravityReason(env *AntigravityErrorEnvelope, text string) {
-	if env.Reason == "" {
-		if match := antigravityReasonPattern.FindStringSubmatch(text); match != nil {
-			env.Reason = match[1]
+func parseAntigravityJSONDetails(env *AntigravityErrorEnvelope, text string) {
+	if match := antigravityJSONReasonPattern.FindStringSubmatch(text); env.Reason == "" && match != nil {
+		env.Reason = match[1]
+	}
+	if match := antigravityJSONResetDelayPattern.FindStringSubmatch(text); env.ResetDelay == 0 && match != nil {
+		if delay, err := time.ParseDuration(match[1]); err == nil {
+			env.ResetDelay = delay
 		}
+	}
+}
+
+func parseAntigravityGRPCStatus(env *AntigravityErrorEnvelope, text string) {
+	match := antigravityGRPCStatusPattern.FindStringSubmatch(text)
+	if match == nil {
+		return
+	}
+	if env.Status == "" {
+		env.Status = match[1]
+	}
+	if env.HTTPStatus == 0 {
+		env.HTTPStatus = antigravityInt(match[2])
+	}
+	if env.Message == "" {
+		env.Message = boundAntigravityMessage(match[3])
+	}
+}
+
+// A printable protobuf tag can immediately follow the provider message.
+// Use the field length rather than punctuation to separate the two.
+func antigravityStatusField(payload []byte) string {
+	for rest := payload; len(rest) > 0; {
+		_, typ, n := protowire.ConsumeField(rest)
+		if n < 0 {
+			break
+		}
+		if typ == protowire.BytesType {
+			_, _, tag := protowire.ConsumeTag(rest)
+			field, _ := protowire.ConsumeBytes(rest[tag:n])
+			if antigravityGRPCStatusPattern.Match(field) {
+				return string(field)
+			}
+		}
+		rest = rest[n:]
+	}
+	return boundAntigravityText(string(payload))
+}
+
+func parseAntigravityReason(env *AntigravityErrorEnvelope, text string) {
+	if env.Reason != "" {
+		return
+	}
+	if match := antigravityReasonPattern.FindStringSubmatch(text); match != nil {
+		env.Reason = match[1]
 	}
 }
 

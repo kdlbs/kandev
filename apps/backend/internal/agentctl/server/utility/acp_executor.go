@@ -90,7 +90,7 @@ func (e *ACPInferenceExecutor) Execute(ctx context.Context, req *PromptRequest) 
 		zap.String("agent_id", req.AgentID),
 		zap.String("model", model))
 
-	env := sanitizeEnvForAgent(cfg)
+	env := sanitizeACPEnvForAgent(req.AgentID, cfg)
 	env, envErr := prepareAntigravityUtilityEnv(ctx, req.AgentID, cfg, env)
 	if envErr != nil {
 		return &PromptResponse{Success: false, Error: envErr.Error()}, nil
@@ -261,6 +261,10 @@ func (e *ACPInferenceExecutor) executeACPSession(
 		return "", describeACPFailure(ctx, "session/new", err)
 	}
 
+	method := acpcompat.ZCodeCredentialCheckMethod(agentID, initResp.AuthMethods)
+	if err := acpclient.CheckZCodeCredentials(ctx, conn, method, sessionResp.ConfigOptions); err != nil {
+		return "", err
+	}
 	sessionID := sessionResp.SessionId
 	updates.setSessionID(sessionID)
 
@@ -583,7 +587,7 @@ func (e *ACPInferenceExecutor) Probe(ctx context.Context, req *ProbeRequest) (*P
 			}
 		}
 	}()
-	env := sanitizeEnvForAgent(cfg)
+	env := sanitizeACPEnvForAgent(req.AgentID, cfg)
 	env, envErr := prepareAntigravityUtilityEnv(ctx, req.AgentID, cfg, env)
 	if envErr != nil {
 		return &ProbeResponse{Success: false, Error: envErr.Error(), FailureCode: ProbeFailureUnsupportedContext}, nil
@@ -1251,14 +1255,7 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 		return nil, err
 	}
 	if err := applyAntigravityAuth(ctx, conn, agentID, authPolicy, initResp, consent); err != nil {
-		if isAuthRequiredError(err) {
-			out := buildInitProbeFields(initResp)
-			out.Success = false
-			out.FailureCode = ProbeFailureAuthenticationRequired
-			out.Error = err.Error()
-			return out, &probeAuthRequiredError{response: out}
-		}
-		return nil, err
+		return probeAuthFailure(initResp, err)
 	}
 
 	sessionResp, err := conn.NewSession(ctx, acp.NewSessionRequest{
@@ -1267,6 +1264,10 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	})
 	if err != nil {
 		return nil, describeACPFailure(ctx, "session/new", err)
+	}
+	method := acpcompat.ZCodeCredentialCheckMethod(agentID, initResp.AuthMethods)
+	if err := acpclient.CheckZCodeCredentials(ctx, conn, method, sessionResp.ConfigOptions); err != nil {
+		return probeAuthFailure(initResp, err)
 	}
 	updates.setSessionID(sessionResp.SessionId)
 
@@ -1664,6 +1665,7 @@ var allowedProbeCommands = map[string]string{
 	openCodeCommand:      openCodeCommand,
 	"qodercli":           "qodercli",
 	"traecli":            "traecli",
+	"vibe-acp":           "vibe-acp",
 }
 
 // resolveProbeCommand validates and returns a hard-coded executable name for
@@ -1972,6 +1974,22 @@ func inferenceClientInfo(agentID, fallbackName string, policy *acpcompat.AuthPol
 	return &acp.Implementation{Name: fallbackName, Version: "1.0.0"}
 }
 
+func probeAuthFailure(initResp acp.InitializeResponse, err error) (*ProbeResponse, error) {
+	message := err.Error()
+	if !isAuthRequiredError(err) {
+		var rpc *acp.RequestError
+		if !errors.As(err, &rpc) || rpc.Code != -32000 {
+			return nil, err
+		}
+		message = rpc.Message
+	}
+	out := buildInitProbeFields(initResp)
+	out.Success = false
+	out.FailureCode = ProbeFailureAuthenticationRequired
+	out.Error = message
+	return out, &probeAuthRequiredError{response: out}
+}
+
 // applyInferenceGatewayAuth authenticates an ephemeral probe/inference session
 // against a Kandev-configured OpenAI-compatible provider right after initialize.
 // It is a no-op unless a gateway is configured; a failure aborts rather than
@@ -2033,12 +2051,17 @@ func scrubTmpPaths(s string) string {
 // probe/inference subprocesses; the persistent session path strips in
 // process.Manager.buildAdapterConfig instead.
 func sanitizeEnvForAgent(cfg *InferenceConfigDTO) []string {
+	return sanitizeACPEnvForAgent("", cfg)
+}
+
+func sanitizeACPEnvForAgent(agentID string, cfg *InferenceConfigDTO) []string {
 	env := os.Environ()
 	if cfg != nil {
 		for key, value := range cfg.Env {
 			env = RemoveEnvEntry(env, key)
 			env = append(env, key+"="+value)
 		}
+		env = acpcompat.PrepareZCodeEnv(agentID, env)
 		for _, key := range cfg.StripEnv {
 			env = RemoveEnvEntry(env, key)
 		}

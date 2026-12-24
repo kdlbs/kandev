@@ -360,14 +360,6 @@ func setBuildInfo(build BuildInfo) {
 
 // run initializes all services and runs the server. Returns false on fatal startup error.
 func run(cfg *config.Config, log *logger.Logger, cleanups *[]func() error, runCleanups func()) bool {
-	// Organizations without authentication is the one configuration that
-	// cannot work: a tenant boundary needs identities to belong to it. Refuse
-	// at startup rather than booting an instance whose boundary is decorative.
-	if err := org.ValidateStartup(cfg.Features.MultiTenancy, cfg.Features.Auth); err != nil {
-		log.Error("Invalid feature configuration", zap.Error(err))
-		return false
-	}
-
 	addCleanup := func(fn func() error) { *cleanups = append(*cleanups, fn) }
 
 	// 3. Create context with cancellation
@@ -403,17 +395,44 @@ func startTaskBackgroundWorkers(ctx context.Context, taskSvc *taskservice.Servic
 // applies them to the config, returning false if resolution fails. It is a
 // no-op when no runtime-flag repository is configured.
 func applyStartupRuntimeFlags(ctx context.Context, cfg *config.Config, repos *Repositories, log *logger.Logger) bool {
-	if repos.RuntimeFlags == nil {
+	if repos.RuntimeFlags != nil {
+		svc := runtimeflags.NewService(repos.RuntimeFlags, runtimeflags.OptionsFromConfig(cfg))
+		states, err := svc.ListStates(ctx)
+		if err != nil {
+			if log != nil {
+				log.Error("Failed to resolve runtime flag overrides", zap.Error(err))
+			}
+			return false
+		}
+		runtimeflags.ApplyStatesToConfig(cfg, states)
+	}
+	// Resolve the four coordinator compatibility bits into one cumulative
+	// level before any service, route, tool, job, or feature boot data reads
+	// them. Mixed persisted bits never grant a higher level than their prefix.
+	runtimeflags.NormalizeCoordinatorFeatures(&cfg.Features)
+	return true
+}
+
+const featurePairRecovery = "Block remote access before restarting. Temporarily set KANDEV_FEATURES_MULTI_TENANCY=false " +
+	"and unset KANDEV_FEATURES_AUTH. Enable Authentication & users in Settings > System > Feature Toggles, " +
+	"restart and verify sign-in. Restore the Organizations setting, restart and verify sign-in before reopening access."
+
+// validateResolvedFeaturePair refuses organizations without authentication
+// after every source has been resolved. Booting would create a tenant boundary
+// with no identity behind it, so the process stops before serving or migrating.
+func validateResolvedFeaturePair(cfg *config.Config, log *logger.Logger) bool {
+	err := org.ValidateStartup(cfg.Features.MultiTenancy, cfg.Features.Auth)
+	if err == nil {
 		return true
 	}
-	svc := runtimeflags.NewService(repos.RuntimeFlags, runtimeflags.OptionsFromConfig(cfg))
-	states, err := svc.ListStates(ctx)
-	if err != nil {
-		log.Error("Failed to resolve runtime flag overrides", zap.Error(err))
-		return false
+	if log != nil {
+		log.Error("Invalid feature configuration: Organizations require Authentication & users",
+			zap.Bool("features.multiTenancy", cfg.Features.MultiTenancy),
+			zap.Bool("features.auth", cfg.Features.Auth),
+			zap.String("recovery", featurePairRecovery),
+			zap.Error(err))
 	}
-	runtimeflags.ApplyStatesToConfig(cfg, states)
-	return true
+	return false
 }
 
 // startServices initializes task-level services and all downstream infrastructure.
@@ -431,6 +450,10 @@ func startServices( //nolint:cyclop
 	// ============================================
 	log.Info("Initializing Task Service...")
 
+	// Capture the configured defaults before repository construction resolves
+	// persisted overrides onto cfg; the running flag service compares against
+	// these defaults to report restart-required changes.
+	runtimeFlagDefaults := runtimeflags.OptionsFromConfig(cfg).DefaultValues
 	dbPool, repos, repoCleanups, err := provideRepositories(ctx, cfg, log, Version)
 	if err != nil {
 		log.Error("Failed to initialize repositories", zap.Error(err), zap.String("phase", string(startup.FromContext(ctx).Snapshot().Phase)))
@@ -443,10 +466,6 @@ func startServices( //nolint:cyclop
 	executionPolicy, err := policy.Load(ctx, repos.SystemSettings, cfg.Executors.DisabledTypes)
 	if err != nil {
 		log.Error("Failed to load executor policy", zap.Error(err))
-		return false
-	}
-	runtimeFlagDefaults := runtimeflags.OptionsFromConfig(cfg).DefaultValues
-	if !applyStartupRuntimeFlags(ctx, cfg, repos, log) {
 		return false
 	}
 
@@ -800,6 +819,7 @@ func startAgentInfrastructure(
 	// Automation credential checks use the same profile and repository readers
 	// as lifecycle environment construction.
 	lifecycleMgr.SetExecutorProfileReader(repos.Task)
+	lifecycleMgr.SetLaunchEnvironmentRecordStore(repos.Task)
 	services.LLMProxyBroker = wireLLMProxyBroker(
 		lifecycleMgr.SetLLMProxyBroker, lifecycleMgr.VerifyLLMProxyGeneration,
 		repos.Task, userSecretStore, cfg.LLMProxy, log,
@@ -830,6 +850,9 @@ func startAgentInfrastructure(
 		}
 		services.Automation.Service.SetCredentialValidator(credentialValidator)
 		services.Automation.Service.SetPersonalCredentialBindingValidator(credentialValidator)
+		lifecycleMgr.SetExecutionPrincipalRunVerifier(func(ctx context.Context, taskID, runID, userID string) error {
+			return services.Automation.Service.VerifyExecutionPrincipal(ctx, taskID, runID, userID)
+		})
 		lifecycleMgr.SetAutomationCredentialBindingReader(lifecycleAutomationCredentialBindingReader{service: services.Automation.Service})
 		credentialSecretStore, _ := userSecretStore.(automation.CredentialSecretStore)
 		services.Automation.Service.SetWorkspaceCredentialGrantDependencies(
@@ -905,6 +928,7 @@ func startAgentInfrastructure(
 			newRepositoryCloneCredentialProvider(services.GitHub, services.Plugins),
 		)
 	}
+	services.Task.SetRemoteOriginBranchLister(repoCloner)
 	if services.Plugins != nil {
 		repoCloner.SetPluginInsecureHTTPPolicy(services.Plugins.AllowsInsecureHTTPForProvider)
 		services.Task.SetPluginInsecureHTTPPolicy(services.Plugins.AllowsInsecureHTTPForProvider)
@@ -936,12 +960,14 @@ func startAgentInfrastructure(
 	services.Task.SetWorkflowMovePreflight(orchestratorSvc)
 	orchestratorSvc.SetAgentctlBinaryPath(agentctlBinaryPath)
 	if services.Plugins != nil {
+		services.Plugins.SetSSHCloneRecovery(orchestratorSvc.RecoverSSHCloneForAction)
 		orchestratorSvc.SetPluginInsecureHTTPPolicy(services.Plugins.AllowsInsecureHTTPForProvider)
 	}
 	// These queries distinguish successfully re-tracked executions from remote
 	// owners whose guarded retry is still pending during startup reconciliation.
 	orchestratorSvc.SetRetrackedSessionChecker(lifecycleMgr.WasSessionRetracked)
 	orchestratorSvc.SetPendingRemoteRecoveryChecker(lifecycleMgr.HasPendingRemoteRecovery)
+	lifecycleMgr.SetRemoteRecoveryProgressListener(orchestratorSvc.RefreshRecoverySummary)
 	orchestratorSvc.SetRouteActionHandler(dynamicRouteActionHandler(
 		repos.Task,
 		repos.AgentSettings,
@@ -1308,6 +1334,7 @@ func startGatewayAndServe(
 	addCleanup(func() error { notificationSvc.CloseFormatterCaptures(); return nil })
 
 	gateways.RegisterSessionStreamNotifications(ctx, eventBus, gateway.Hub, log)
+	gateways.RegisterSecretNotifications(ctx, eventBus, gateway.Hub, log)
 	if cfg.Features.Canvases {
 		gateways.RegisterCanvasNotifications(ctx, eventBus, gateway.Hub, log)
 	}
@@ -1322,6 +1349,11 @@ func startGatewayAndServe(
 	// broadcast routing. Must be installed before SetupRoutes runs in
 	// buildHTTPServer.
 	gateway.SetAuthPolicy(gatewayAuthPolicy(services.Auth, services.Task, repos.Task, repos.Office))
+	if services.Auth != nil {
+		services.Auth.SetRevocationNotifier(func(_ context.Context, userID string) {
+			gateway.Hub.RevalidateUser(userID)
+		})
+	}
 
 	waitForAgentctlControlHealthy(ctx, cfg, log)
 
@@ -1416,8 +1448,15 @@ func startGatewayAndServe(
 		SessionCapacityEnvironment: sessionCapacityEnvironment,
 		TaskSessions:               repos.Task,
 		HistoryCompaction:          historyCompactorAdapter{service: services.TurnHistory},
-		HistoryBackup:              services.TurnHistory,
-		AgentRuntimeRecovery:       agentRuntimeRecovery,
+		CleanupHistory: func(ctx context.Context) error {
+			if services.TurnHistory == nil {
+				return nil
+			}
+			return services.TurnHistory.CleanupExpired(ctx)
+		},
+		HistoryBackup:        services.TurnHistory,
+		CleanupCandidates:    cleanupCandidatesAdapter{repo: repos.Task},
+		AgentRuntimeRecovery: agentRuntimeRecovery,
 		ToolPayloadChanged: func(eventCtx context.Context, ids []string) {
 			for _, id := range ids {
 				message, err := services.Task.GetMessage(eventCtx, id)
@@ -1560,7 +1599,7 @@ func startGatewayAndServe(
 	var tierUsage *tierUsageSnapshot
 	// Bind the pace-tier usage lookup before orchestrator or scheduling workers
 	// start reading DynamicProfileResolver concurrently.
-	if cfg.Features.DynamicProfileTiers && services.DynamicProfileResolver != nil {
+	if cfg.Features.DynamicAgentRouting && services.DynamicProfileResolver != nil {
 		usageAdapter = newUsageProviderAdapter(repos.AgentSettings, agentRegistry)
 		tierUsage = newTierUsageSnapshot(usageAdapter)
 		services.DynamicProfileResolver.SetCandidateUsageLookup(tierUsage.Lookup)
@@ -1639,11 +1678,16 @@ func startGatewayAndServe(
 		closeBoundListeners(server, listeners, log)
 		return false
 	}
-	scheduling := startSchedulingRuntime(
+	scheduling, err := startSchedulingRuntime(
 		ctx, repos, services, eventBus, orchestratorSvc, runProcessorSvc, log,
 		runsscheduler.TickIntervalFromConfig(cfg.Office.SchedulerTickMs),
 		launchSafetyLimitsFromConfig(cfg),
 	)
+	if err != nil {
+		log.Error("Failed to start scheduling runtime", zap.Error(err))
+		closeBoundListeners(server, listeners, log)
+		return false
+	}
 	addCleanup(scheduling.Stop)
 	var restoreQuiesceOnce sync.Once
 	var restoreQuiesceErr error
@@ -1752,17 +1796,21 @@ func startGatewayAndServe(
 		systemSvc.Metrics.SetBroadcaster(gateway.Hub.BroadcastToSystemMetrics)
 		gateway.Hub.SetSystemMetricsInterestTracker(systemSvc.Metrics)
 		systemSvc.Metrics.SetExecutionProvider(lifecycleMetricProvider{manager: lifecycleMgr})
+		services.Task.SetRemoteExecutionMetricsReader(systemSvc.Metrics)
 	}
 	if systemSvc.Updates != nil {
 		systemSvc.Updates.SetNotifier(notificationSvc)
-		gateway.Hub.AddUserSubscriptionListener(func(userID string) {
-			if userID != userstore.DefaultUserID {
-				return
-			}
-			if err := systemSvc.Updates.ReplayCachedUpdate(ctx); err != nil {
-				log.Warn("failed to replay cached update notification", zap.Error(err))
-			}
-		})
+		// E2E mode must not replay cached release alerts into unrelated tests.
+		if os.Getenv("KANDEV_E2E_MOCK") != "true" {
+			gateway.Hub.AddUserSubscriptionListener(func(userID string) {
+				if userID != userstore.DefaultUserID {
+					return
+				}
+				if err := systemSvc.Updates.ReplayCachedUpdate(ctx); err != nil {
+					log.Warn("failed to replay cached update notification", zap.Error(err))
+				}
+			})
+		}
 	}
 	agentSettingsController.SetRuntimeUpdateNotifier(notificationSvc)
 	var runtimeUpdateReadiness <-chan struct{} = hostUtilityReady
@@ -1928,6 +1976,9 @@ func constructOfficeServices(
 		return nil, false
 	}
 	services.UsageWriter = usageWriter
+	if orchestratorSvc != nil {
+		orchestratorSvc.SetUsageAdmission(usageWriter.AdmitUsage)
+	}
 	services.Pricing = pricingLookup
 
 	if !cfg.Features.Office {
@@ -1936,10 +1987,13 @@ func constructOfficeServices(
 	}
 
 	services.Office = runProcessorSvc
+	addCleanup(func() error {
+		services.Office.StopUsageObligationRetry()
+		return nil
+	})
 	log.Info("Office service constructed with all dependencies")
 
 	services.Office.SetPricingLookup(pricingLookup)
-	services.Office.SetAgentErrorSessionVerdict(cfg.Features.OfficeAgentErrorSessionVerdict)
 	orchestratorSvc.SetModelInfoLookup(pricingLookup)
 
 	// ADR 0005 Wave E: plug the runtime-tier skill deployer into the
@@ -1956,7 +2010,7 @@ func constructOfficeServices(
 	// Build feature-package services and wire all inter-service dependencies.
 	services.OfficeSvcs = buildOfficeFeatureServices(
 		repos.Office, repos.Task, repos.AgentSettings, cfgLoader, cfgWriter, configBasePath,
-		agentRegistry, log, services, lifecycleMgr, cfg.Office.JWTSigningKey,
+		agentRegistry, log, services, lifecycleMgr, eventBus, cfg.Office.JWTSigningKey,
 	)
 	wireOfficeSvcsDependencies(services, repos, eventBus, orchestratorSvc, agentRegistry)
 
@@ -2052,7 +2106,7 @@ func newRunProcessorService(
 		CfgWriter:          cfgWriter,
 		WorkspaceCreator:   &taskWorkspaceCreatorAdapter{taskSvc: services.Task},
 		TaskWorkspace:      services.Task,
-		TaskCreator:        &taskCreatorAdapter{taskSvc: services.Task},
+		TaskCreator:        &taskCreatorAdapter{taskSvc: services.Task, policy: repos.Office},
 		TaskPRs:            &taskPRListerAdapter{gh: services.GitHub},
 		APIBaseURL:         fmt.Sprintf("http://localhost:%d/api/v1", apiPort),
 		TaskStarter:        newOfficeTaskStarter(orchestratorSvc),
@@ -2346,7 +2400,8 @@ func launchSafetyLimitsFromConfig(cfg *config.Config) launchSafetyLimits {
 
 // startSchedulingRuntime wires the backend-wide runs service, workflow engine
 // dispatcher, runs scheduler, and shared cron loop. Office recovery is attached
-// only when Office feature services were initialized.
+// only when Office feature services were initialized and runs after dispatcher
+// wiring but before scheduling workers start.
 func startSchedulingRuntime(
 	ctx context.Context,
 	repos *Repositories,
@@ -2357,7 +2412,7 @@ func startSchedulingRuntime(
 	log *logger.Logger,
 	tickInterval time.Duration,
 	safetyLimits launchSafetyLimits,
-) *schedulingRuntime {
+) (*schedulingRuntime, error) {
 	log.Info("Global run processor wired to orchestrator StartTask")
 	orchScheduler := officeservice.NewSchedulerIntegration(
 		runProcessorSvc, tickInterval,
@@ -2424,6 +2479,14 @@ func startSchedulingRuntime(
 			services.OfficeSvcs.Onboarding.SetWorkflowStepGetter(services.Workflow)
 		}
 	}
+	if services.Office != nil {
+		// Settle deferred agent failures only after the workflow engine
+		// dispatcher is wired, so a restored permanent failure can dispatch its
+		// configured on_agent_error workflow before scheduling workers start.
+		if err := services.Office.ReconcileAgentErrorSessionVerdicts(ctx); err != nil {
+			return nil, fmt.Errorf("reconcile Office agent-error session verdicts: %w", err)
+		}
+	}
 	// Start the runs scheduler (tick + signal listener). It drives
 	// orchScheduler.Tick on both periodic ticks and event-driven signals.
 	runScheduler := runsscheduler.New(
@@ -2449,7 +2512,7 @@ func startSchedulingRuntime(
 	cronLoop := startCronScheduler(
 		ctx, repos, engineDispatcher, officeRoutines, officeRecovery, parentWakeReconciler, log,
 	)
-	return &schedulingRuntime{runs: runScheduler, cron: cronLoop}
+	return &schedulingRuntime{runs: runScheduler, cron: cronLoop}, nil
 }
 
 // wireWorkflowEngineForOffice composes the Phase 2 (ADR-0004)
@@ -2488,7 +2551,7 @@ func wireWorkflowEngineForOffice(
 	ceo := officeengineadapters.NewCEOAgentAdapter(repos.Office)
 	// Phase 8 delegation adapters: task creator + workflow switcher.
 	taskCreator := officeengineadapters.NewTaskCreatorAdapter(
-		repos.Task, &childTaskCreatorAdapter{taskSvc: taskSvc})
+		repos.Task, &childTaskCreatorAdapter{taskSvc: taskSvc, policy: repos.Office})
 	// AC-OFFICE-RUN-CAUSATION-001.24: a child task created by a workflow
 	// step's create_child_task action must carry its parent's causation
 	// lineage forward instead of silently rooting at depth 0.
@@ -2917,6 +2980,7 @@ func orchestratorLaunchContext(launch officeservice.LaunchContext) orchexecutor.
 		Attachments:          launch.Attachments,
 		Env:                  launch.Env,
 		AdditionalSkillSlugs: append([]string(nil), launch.AdditionalSkillSlugs...),
+		TargetSessionID:      launch.TargetSessionID,
 	}
 }
 
@@ -3047,6 +3111,7 @@ func buildOfficeFeatureServices(
 	log *logger.Logger,
 	services *Services,
 	lifecycleMgr *lifecycle.Manager,
+	eventBus bus.EventBus,
 	jwtSigningKey string,
 ) *office.Services {
 	activity := officeshared.NewActivityLogger(repo, log)
@@ -3057,6 +3122,7 @@ func buildOfficeFeatureServices(
 	}
 
 	agentSvc := officeagents.NewAgentService(repo, log, activity)
+	agentSvc.SetEventBus(eventBus)
 	agentSvc.SetProfileStore(settingsRepo)
 	agentSvc.SetAuth(newAgentAuth(jwtSigningKey, log))
 	if services.Office != nil {
@@ -3092,7 +3158,7 @@ func buildOfficeFeatureServices(
 		dispatcher: routineWakeupDispatcher,
 	})
 	routineSvc.SetWorkflowEnsurer(&workflowEnsurerAdapter{repo: taskRepo})
-	routineSvc.SetTaskCreator(&taskCreatorAdapter{taskSvc: services.Task})
+	routineSvc.SetTaskCreator(&taskCreatorAdapter{taskSvc: services.Task, policy: repo})
 	// office-routine-runs: closes out a heavy routine run when its
 	// linked task reaches a terminal step, so the routine's next fire
 	// isn't gated by a task that already finished.
@@ -3101,7 +3167,11 @@ func buildOfficeFeatureServices(
 		services.Office.SetRoutineRunTaskStateReader(taskRepo)
 	}
 	approvalSvc := officeapprovals.NewApprovalService(repo, log, activity, services.Office)
+	approvalSvc.SetEventBus(eventBus)
 	approvalSvc.SetAgentWriter(agentSvc)
+	skillSvc.SetGovernanceSettings(repo)
+	skillSvc.SetApprovalCreator(approvalSvc)
+	approvalSvc.SetSkillApprovalApplier(skillSvc)
 	channelSvc := officechannels.NewChannelService(repo, log, activity, agentSvc)
 	configSvc := officeconfig.NewConfigService(repo, cfgLoader, cfgWriter, log, activity)
 	dashboardSvc := buildOfficeDashboardService(
@@ -3116,7 +3186,7 @@ func buildOfficeFeatureServices(
 		agentSvc, settingsRepo, agentSvc,
 		&taskWorkspaceCreatorAdapter{taskSvc: services.Task},
 		&workflowEnsurerAdapter{repo: taskRepo},
-		&taskCreatorAdapter{taskSvc: services.Task},
+		&taskCreatorAdapter{taskSvc: services.Task, policy: repo},
 		services.Office,
 		&configSyncerAdapter{svc: configSvc},
 	)
@@ -3304,6 +3374,7 @@ func buildHTTPServer(
 	// value is stripped with a warning, so the resolver falls back to Host).
 	trusted := configureTrustedProxies(router, log, cfg.Server.TrustedProxies)
 	router.Use(authhttpmw.StripUntrustedForwardedHost(trusted, log))
+	router.Use(authhttpmw.BindTrustedProxies(trusted))
 	router.Use(httpmw.RequestLogger(log, kandevName))
 	router.Use(httpmw.OtelTracing(kandevName))
 	router.Use(gin.Recovery())
@@ -3350,6 +3421,7 @@ func buildHTTPServer(
 	secretsSvc.SetAuthEnabled(func() bool { return cfg.Features.Auth })
 	secretsSvc.SetOrganizationsEnabled(func() bool { return cfg.Features.MultiTenancy })
 	secretsSvc.SetOrgIdentityResolver(services.Auth.IdentityForUser)
+	secretsSvc.SetChangePublisher(secretChangePublisher(eventBus, log))
 	services.Task.SetOrgSecretAuthority(secretsSvc)
 	services.Task.SetWorkspaceProfileSecretAuthority(secretsSvc)
 	agentSettingsController.SetOrgSecretAuthority(secretsSvc)
@@ -3394,11 +3466,13 @@ func buildHTTPServer(
 		automationSecretReferences = services.Automation.Service.Store()
 	}
 	mcpSecretReferences, _ := repos.AgentSettings.(secretMCPCatalogReferenceReader)
-	secretsSvc.SetReferenceChecker(secretReferenceChecker{
+	referenceChecker := secretReferenceChecker{
 		agents: repos.AgentSettings, tasks: repos.Task, automations: automationSecretReferences,
 		mcpCatalog:         mcpSecretReferences,
 		authorizeWorkspace: services.Task.AuthorizeWorkspaceAccess,
-	}.list)
+	}
+	secretsSvc.SetReferenceChecker(referenceChecker.list)
+	secretsSvc.SetWorkspaceProfileSlotRouter(referenceChecker.workspacesReferencingProfileSlot)
 	// Workspace classification happens here, at the wiring boundary, where both
 	// packages are importable: the task service's not-found sentinel becomes
 	// the secrets sentinel (404), while raw lookup/storage errors pass through
@@ -3442,6 +3516,10 @@ func buildHTTPServer(
 			}
 			return errors.Join(hostErr, lifecycleMgr.DrainExecutionPolicy(drainCtx))
 		})
+	var secretRevisionReader secrets.ValueRevisionReader
+	if reader, ok := repos.Secrets.(secrets.ValueRevisionReader); ok {
+		secretRevisionReader = reader
+	}
 	registerRoutes(routeParams{
 		ctx:                           ctx,
 		router:                        router,
@@ -3479,6 +3557,7 @@ func buildHTTPServer(
 		msgCreator:                    msgCreator,
 		secretsSvc:                    secretsSvc,
 		secretStore:                   userSecretStore,
+		secretRevisionReader:          secretRevisionReader,
 		mcpConfigSvc:                  mcpconfig.NewService(repos.AgentSettings),
 		authSvc:                       services.Auth,
 		agentRuntimeAvailability:      agentRuntimeAvailability,

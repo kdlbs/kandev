@@ -37,8 +37,9 @@ sentence, and Kandev already receives it as the normalized shell output:
   moved to the background (ID: <id>). Output is being written to: <path>`.
 
 Official `@agentclientprotocol/claude-agent-acp` 0.109.0 streams this file only
-to ACP v2 clients (`background-output.js`) or AIR `asyncTasks` clients. Kandev
-is an ACP v1, non-AIR client, so the bridge never forwards it. The rejected
+to ACP v2 clients (`background-output.js`) or AIR `asyncTasks` clients. The
+[goal extension](goal-visibility.md#current-bridge-negotiation) leaves
+`asyncTasks` disabled on v1, so that path still needs the file reader. The rejected
 [async-task decision](../../../decisions/2026-11-01-claude-async-task-lifecycle-capability.md)
 still applies. The bridge's own `asyncTaskOutputFilePath` extracts the path from
 the same Bash result text, so this design uses no less stable evidence than the
@@ -59,7 +60,7 @@ Kandev tails a file only when every condition holds:
    or end of text. Clean the path before checking it.
 3. The path is absolute, ends in `<grandparent>/tasks/<name>.output`, and
    `<grandparent>` equals the adapter's current native session ID.
-4. `os.Stat` reports a regular file. A missing file is retried on the next
+4. `os.Lstat` reports a regular file. A missing file is retried on the next
    poll, because Claude creates it lazily.
 
 This file lies outside the task workspace. The session-ID and shape checks are
@@ -74,6 +75,12 @@ The file path validation and follower live in
 launch and terminal observations, and `dialect_claude_terminal.go` clears jobs
 when the native session changes.
 
+- **Launch source.** Prefer the completed Bash result in `rawOutput`.
+  When it lacks a launch path, consume the validated path retained from `terminal_output`
+  for that same launch and session. The path stays local to the shell payload. Require a
+  detached launch and matching terminal identity. Apply the same path checks
+  to both sources. Reject invalid or conflicting paths. Do not scan later
+  command output or change terminal settlement.
 - **One poller per adapter.** The adapter keeps a map of followed jobs
   (`path`, `offset`, `lastGrowth`) and runs at most one poller goroutine, under
   `a.lifetimeCtx`, only while the map is non-empty. Jobs never get their own
@@ -85,8 +92,15 @@ when the native session changes.
   still track file growth and expire after 30 minutes without growth. When 20
   jobs are already followed, the new job is not added and keeps
   `Output: "none"`.
-- **Poll.** Every 2 s, `os.Stat` each followed file. Only a file whose size
-  grew is read. Read at most the last 200 KiB of unread data, skipping older
+- **Poll.** Check jobs every 2 s. After 30 minutes without growth, keep
+  activated jobs and their cursors. Silence cannot distinguish a running
+  command from a missed exit. On an unchanged or never-created file, schedule
+  the next check one minute later. Under the job lock, skip file access until
+  that deadline. Growth clears the deadline and restores the normal cadence.
+  Other jobs keep their own schedules. A verified exit bypasses the deadline
+  and runs the same file validation and bounded read immediately.
+- **Read.** Read only when bytes remain beyond the file cursor. Read at most
+  the last 200 KiB of unread data, skipping older
   bytes and marking the chunk `Truncated` when needed. Align a skipped start
   and the emitted end to complete UTF-8 runes, then replace malformed input
   with U+FFFD before sending one `background_work_output` event. Keep the file
@@ -98,10 +112,11 @@ when the native session changes.
 - **Stop following a job** when any of these happens:
   - its verified terminal exit arrives: read the final bounded unread window,
     send it before the terminal observation, then remove it;
-  - its file has not grown for 30 minutes, so a job whose exit Kandev missed
-    cannot be polled forever. Output already sent stays;
-  - its file disappears after it existed, shrinks, or stops being a regular
-    file;
+  - it never activated and has seen no growth for 30 minutes, including
+    when its file never appeared;
+  - its file disappears after it existed, shrinks, is replaced, or stops
+    being a regular file. Both polling and the final read compare the opened
+    file with the previously observed file identity.
   - the native session is replaced or the adapter closes, which drops the
     whole map.
 - **Ordering.** Queue the launch update before activating its output follower.
@@ -112,9 +127,11 @@ when the native session changes.
   state lock before calling `a.sendUpdate`, because its activation hook reads
   the same job state.
 
-The worst case is bounded: one goroutine and 20 `stat` calls every 2 s per
-adapter, at most 200 KiB per file read, and every followed job leaves the map
-within 30 minutes of its last output.
+One poller checks at most 20 jobs per adapter and reads at most 200 KiB
+per job per pass. A missed exit can keep a quiet job in the map until file
+invalidation, session replacement or shutdown. Limit its file checks to one
+per minute during silence. It counts toward the same cap. Never infer an exit
+from silence or evict another tracked stream to admit a new launch.
 
 ## Existing desktop and phone behavior
 
@@ -152,8 +169,10 @@ the phone detail. No web or locale change is required.
   JSON replaces malformed UTF-8.
 - Concurrency: block output delivery while activating the same job and verify
   activation completes before delivery resumes.
-- Unit, with an injected clock: an unchanged file is not read; activated and
-  unactivated jobs idle for 30 minutes leave the map; a 21st job keeps
+- Unit, with an injected clock: quiet activated jobs resume output after
+  30 minutes, including lazy file creation. Exit between checks flushes the
+  remaining bytes once. Unactivated jobs still expire after 30 minutes.
+  A 21st job keeps
   `Output: "none"`; the poller goroutine exits when the map empties.
 - E2E: after the live detail opens, the mock-agent appends output and the
   viewer displays it before terminal frames are released; it also retains

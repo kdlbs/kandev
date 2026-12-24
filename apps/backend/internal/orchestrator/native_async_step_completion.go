@@ -134,8 +134,10 @@ func (s *Service) nativeAsyncOrdinaryTurnOwnsTerminal(
 	startSequence, err := strconv.ParseUint(
 		models.StringFromAny(turn.Metadata[models.TurnMetaKeyDeliverySequenceAtStart]), 10, 64,
 	)
-	return err == nil && startSequence > 0 && startStreamID == data.DeliveryStreamID &&
-		data.DeliverySequence > startSequence
+	if startStreamID == "" || err != nil || startSequence == 0 {
+		return false
+	}
+	return startStreamID == data.DeliveryStreamID && data.DeliverySequence > startSequence
 }
 
 // nativeAsyncStepCompletionContext attaches the exact accepted-signal and

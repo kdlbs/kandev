@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"io"
 	"net/http"
 	"strconv"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/common/constants"
 	"github.com/kandev/kandev/internal/common/logger"
@@ -25,6 +25,7 @@ import (
 	"github.com/kandev/kandev/internal/task/dto"
 	"github.com/kandev/kandev/internal/task/models"
 	taskrepository "github.com/kandev/kandev/internal/task/repository"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	taskrepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/kandev/kandev/internal/task/service"
 	"github.com/kandev/kandev/internal/task/statussummary"
@@ -47,20 +48,29 @@ const taskDeleteConfirmationHeader = "X-Kandev-Task-Delete-Confirmation"
 const archiveResponseWriteGrace = 5 * time.Second
 
 type workspaceSourceJSON struct {
-	Kind           string `json:"kind"`
-	RepositoryID   string `json:"repository_id"`
-	LocalPath      string `json:"local_path"`
-	GitHubURL      string `json:"github_url"`
-	RemoteURL      string `json:"remote_url"`
-	Provider       string `json:"provider"`
-	ProviderHost   string `json:"provider_host"`
-	ProviderScope  string `json:"provider_scope"`
-	ProviderRepoID string `json:"provider_repo_id"`
-	ProviderOwner  string `json:"provider_owner"`
-	ProviderName   string `json:"provider_name"`
-	BaseBranch     string `json:"base_branch"`
-	CheckoutBranch string `json:"checkout_branch"`
-	DisplayName    string `json:"display_name"`
+	Kind                string                            `json:"kind"`
+	CheckoutOptions     *models.RepositoryCheckoutOptions `json:"checkout_options,omitempty"`
+	RepositoryID        string                            `json:"repository_id"`
+	LocalPath           string                            `json:"local_path"`
+	GitHubURL           string                            `json:"github_url"`
+	RemoteURL           string                            `json:"remote_url"`
+	Provider            string                            `json:"provider"`
+	ProviderHost        string                            `json:"provider_host"`
+	ProviderScope       string                            `json:"provider_scope"`
+	ProviderRepoID      string                            `json:"provider_repo_id"`
+	ProviderOwner       string                            `json:"provider_owner"`
+	ProviderName        string                            `json:"provider_name"`
+	CheckoutSource      string                            `json:"checkout_source,omitempty"`
+	ExpectedOrigin      string                            `json:"expected_origin,omitempty"`
+	BaseBranch          string                            `json:"base_branch"`
+	CheckoutBranch      string                            `json:"checkout_branch"`
+	BranchPolicyID      string                            `json:"branch_policy_id"`
+	PRNumber            int                               `json:"pr_number,omitempty"`
+	DisplayName         string                            `json:"display_name"`
+	FreshBranch         bool                              `json:"fresh_branch,omitempty"`
+	NewBranchName       string                            `json:"new_branch_name,omitempty"`
+	ConfirmDiscard      bool                              `json:"confirm_discard,omitempty"`
+	ConsentedDirtyFiles []string                          `json:"consented_dirty_files,omitempty"`
 }
 
 func (h *TaskHandlers) httpAttachWorkspaceSources(c *gin.Context) {
@@ -89,6 +99,9 @@ func (h *TaskHandlers) httpAttachWorkspaceSources(c *gin.Context) {
 	if err != nil {
 		h.writeWorkspaceSourceError(c, err)
 		return
+	}
+	if result.Changed {
+		h.recordTaskRepositoryRecentUseAsync(c.Request.Context(), result.Task.WorkspaceID, result.AddedRepositoryIDs)
 	}
 	response := gin.H{"task_id": result.Task.ID, "repositories": result.Task.Repositories, "workspace_folders": result.Task.WorkspaceFolders, "workspace_path": result.WorkspacePath, "session_ids": result.SessionIDs}
 	c.JSON(http.StatusOK, response)
@@ -120,6 +133,14 @@ func (h *TaskHandlers) httpPreviewWorkspaceSources(c *gin.Context) {
 }
 
 func parseHTTPWorkspaceSources(raw []json.RawMessage) ([]service.WorkspaceSourceInput, error) {
+	return parseHTTPWorkspaceSourcesWithFreshBranch(raw, false)
+}
+
+func parseHTTPTaskWorkspaceSources(raw []json.RawMessage) ([]service.WorkspaceSourceInput, error) {
+	return parseHTTPWorkspaceSourcesWithFreshBranch(raw, true)
+}
+
+func parseHTTPWorkspaceSourcesWithFreshBranch(raw []json.RawMessage, allowFreshBranch bool) ([]service.WorkspaceSourceInput, error) {
 	sources := make([]service.WorkspaceSourceInput, 0, len(raw))
 	for _, item := range raw {
 		var fields map[string]json.RawMessage
@@ -133,8 +154,13 @@ func parseHTTPWorkspaceSources(raw []json.RawMessage) ([]service.WorkspaceSource
 		allowed := map[string]bool{"kind": true, "local_path": true}
 		switch kind {
 		case string(service.WorkspaceSourceRepository):
-			for _, key := range []string{"repository_id", "remote_url", "github_url", "provider", "provider_host", "provider_scope", "provider_repo_id", "provider_owner", "provider_name", "base_branch", "checkout_branch"} {
+			for _, key := range []string{"repository_id", "remote_url", "github_url", "provider", "provider_host", "provider_scope", "provider_repo_id", "provider_owner", "provider_name", "checkout_options", "checkout_source", "expected_origin", "base_branch", "checkout_branch", "branch_policy_id", "pr_number"} {
 				allowed[key] = true
+			}
+			if allowFreshBranch {
+				for _, key := range []string{"fresh_branch", "new_branch_name", "confirm_discard", "consented_dirty_files"} {
+					allowed[key] = true
+				}
 			}
 		case string(service.WorkspaceSourceFolder):
 			allowed["display_name"] = true
@@ -150,7 +176,31 @@ func parseHTTPWorkspaceSources(raw []json.RawMessage) ([]service.WorkspaceSource
 		if err := json.Unmarshal(item, &source); err != nil {
 			return nil, err
 		}
-		sources = append(sources, service.WorkspaceSourceInput{Kind: service.WorkspaceSourceKind(source.Kind), RepositoryID: source.RepositoryID, LocalPath: source.LocalPath, GitHubURL: source.GitHubURL, RemoteURL: source.RemoteURL, Provider: source.Provider, ProviderHost: source.ProviderHost, ProviderScope: source.ProviderScope, ProviderRepoID: source.ProviderRepoID, ProviderOwner: source.ProviderOwner, ProviderName: source.ProviderName, BaseBranch: source.BaseBranch, CheckoutBranch: source.CheckoutBranch, DisplayName: source.DisplayName})
+		sources = append(sources, service.WorkspaceSourceInput{
+			Kind:                service.WorkspaceSourceKind(source.Kind),
+			CheckoutOptions:     source.CheckoutOptions,
+			RepositoryID:        source.RepositoryID,
+			LocalPath:           source.LocalPath,
+			GitHubURL:           source.GitHubURL,
+			RemoteURL:           source.RemoteURL,
+			Provider:            source.Provider,
+			ProviderHost:        source.ProviderHost,
+			ProviderScope:       source.ProviderScope,
+			ProviderRepoID:      source.ProviderRepoID,
+			ProviderOwner:       source.ProviderOwner,
+			ProviderName:        source.ProviderName,
+			CheckoutSource:      source.CheckoutSource,
+			ExpectedOrigin:      source.ExpectedOrigin,
+			BaseBranch:          source.BaseBranch,
+			CheckoutBranch:      source.CheckoutBranch,
+			BranchPolicyID:      source.BranchPolicyID,
+			PRNumber:            source.PRNumber,
+			DisplayName:         source.DisplayName,
+			FreshBranch:         source.FreshBranch,
+			NewBranchName:       source.NewBranchName,
+			ConfirmDiscard:      source.ConfirmDiscard,
+			ConsentedDirtyFiles: source.ConsentedDirtyFiles,
+		})
 	}
 	return sources, nil
 }
@@ -183,7 +233,7 @@ func (h *TaskHandlers) writeWorkspaceSourceError(c *gin.Context, err error) {
 		c.JSON(status, gin.H{"error": requestFailedMessage})
 		return
 	}
-	c.JSON(status, gin.H{"error": err.Error()})
+	c.JSON(status, taskErrorBody(err))
 }
 
 func (h *TaskHandlers) httpListTasks(c *gin.Context) {
@@ -640,6 +690,7 @@ func (h *TaskHandlers) taskSessionDTOWithPendingActions(
 	}
 	dto.EnrichCancellationPending(&result, h.cancellationPending)
 	dto.EnrichRuntimeStorageHealth(&result, h.runtimeStorageHealth)
+	dto.EnrichRecoverySummary(ctx, &result, h.recoverySummary)
 	dto.EnrichParkedProjection(&result, h.parkedProjection)
 	if session != nil && session.TaskEnvironmentID != "" {
 		operation, runnerLive, recoveryErr := h.service.WorkspaceRecoveryProjection(ctx, session.TaskEnvironmentID)
@@ -840,14 +891,41 @@ func (h *TaskHandlers) httpDismissLastAgentError(c *gin.Context) {
 	})
 }
 
-type dismissTaskTurnErrorRequest struct {
+type dismissTaskAttentionRequest struct {
 	Stamp string `json:"stamp"`
 }
 
 // httpDismissTaskTurnError acknowledges exactly the observed task turn-error
 // attention. Inline Chat and task-menu dismissal share this operation.
 func (h *TaskHandlers) httpDismissTaskTurnError(c *gin.Context) {
-	var req dismissTaskTurnErrorRequest
+	h.httpDismissTaskAttention(
+		c,
+		h.service.DismissTaskTurnError,
+		service.ErrTurnErrorStale,
+		service.ErrTurnErrorNotFound,
+		service.ErrTurnErrorStampRequired,
+		"turn error",
+	)
+}
+
+func (h *TaskHandlers) httpDismissTaskInterruption(c *gin.Context) {
+	h.httpDismissTaskAttention(
+		c,
+		h.service.DismissTaskInterruption,
+		service.ErrTaskInterruptionStale,
+		service.ErrTaskInterruptionNotFound,
+		service.ErrTaskInterruptionStampRequired,
+		"task interruption",
+	)
+}
+
+func (h *TaskHandlers) httpDismissTaskAttention(
+	c *gin.Context,
+	dismiss func(context.Context, string, string) error,
+	staleErr, notFoundErr, stampRequiredErr error,
+	attentionName string,
+) {
+	var req dismissTaskAttentionRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid JSON: " + err.Error()})
 		return
@@ -856,15 +934,15 @@ func (h *TaskHandlers) httpDismissTaskTurnError(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "stamp is required"})
 		return
 	}
-	err := h.service.DismissTaskTurnError(c.Request.Context(), c.Param("id"), req.Stamp)
+	err := dismiss(c.Request.Context(), c.Param("id"), req.Stamp)
 	switch {
 	case err == nil:
 		c.JSON(http.StatusOK, gin.H{"dismissed": true})
-	case errors.Is(err, service.ErrTurnErrorStale):
-		c.JSON(http.StatusConflict, gin.H{"error": "turn error stamp is stale"})
-	case errors.Is(err, service.ErrTurnErrorNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": "turn error not found"})
-	case errors.Is(err, service.ErrTurnErrorStampRequired):
+	case errors.Is(err, staleErr):
+		c.JSON(http.StatusConflict, gin.H{"error": attentionName + " stamp is stale"})
+	case errors.Is(err, notFoundErr):
+		c.JSON(http.StatusNotFound, gin.H{"error": attentionName + " not found"})
+	case errors.Is(err, stampRequiredErr):
 		c.JSON(http.StatusBadRequest, gin.H{"error": "stamp is required"})
 	default:
 		handleNotFound(c, h.logger, err, "task not found")
@@ -1071,6 +1149,8 @@ type httpTaskRepositoryInput struct {
 	ProviderRepoID  string                            `json:"provider_repo_id"`
 	ProviderOwner   string                            `json:"provider_owner"`
 	ProviderName    string                            `json:"provider_name"`
+	CheckoutSource  string                            `json:"checkout_source,omitempty"`
+	ExpectedOrigin  string                            `json:"expected_origin,omitempty"`
 
 	// Fresh-branch flow (local executor only): when FreshBranch is true the
 	// handler discards uncommitted changes in the local clone and creates
@@ -1100,6 +1180,7 @@ type httpCreateTaskRequest struct {
 	ExecutionGrade         string                                `json:"execution_grade,omitempty"`
 	State                  *v1.TaskState                         `json:"state,omitempty"`
 	Repositories           []httpTaskRepositoryInput             `json:"repositories,omitempty"`
+	WorkspaceSources       *[]json.RawMessage                    `json:"workspace_sources,omitempty"`
 	RepositoryIDs          []string                              `json:"repository_ids,omitempty"`
 	Position               int                                   `json:"position,omitempty"`
 	Metadata               map[string]interface{}                `json:"metadata,omitempty"`
@@ -1365,6 +1446,20 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 		return createTaskResponse{}, false
 	}
 
+	var workspaceSources *[]service.WorkspaceSourceInput
+	if body.WorkspaceSources != nil {
+		if body.Repositories != nil || strings.TrimSpace(body.WorkspacePath) != "" {
+			writeCreateRejection(c, http.StatusBadRequest, "workspace_sources cannot be combined with repositories or workspace_path")
+			return createTaskResponse{}, false
+		}
+		parsed, parseErr := parseHTTPTaskWorkspaceSources(*body.WorkspaceSources)
+		if parseErr != nil {
+			writeCreateRejection(c, http.StatusBadRequest, parseErr.Error())
+			return createTaskResponse{}, false
+		}
+		workspaceSources = &parsed
+	}
+
 	// Office task-handoffs phase 5: resolve workspace policy from the
 	// request + parent task, merge into Metadata, and remember it so the
 	// post-create attach can record group membership / blocker chain.
@@ -1373,7 +1468,19 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 		writeCreateRejection(c, http.StatusBadRequest, policyErr.Error())
 		return createTaskResponse{}, false
 	}
+	// Browser metadata is untrusted: the workspace approval snapshot cannot be
+	// overridden from the request body. Authorized internal create paths set
+	// the key on their own request metadata.
+	if body.Metadata != nil {
+		delete(body.Metadata, OfficeTaskApprovalMetadataKey)
+	}
 	metadata := wsPolicy.MergeMetadataBlock(body.Metadata)
+	metadata, approvalErr := h.applyOfficeTaskApprovalDefault(c.Request.Context(), body.WorkspaceID, metadata)
+	if approvalErr != nil {
+		h.logger.Error("failed to read task completion approval policy", zap.Error(approvalErr))
+		writeCreateRejection(c, http.StatusInternalServerError, "could not read task completion approval policy")
+		return createTaskResponse{}, false
+	}
 	var deferredLaunch map[string]interface{}
 	if body.StartAgent || body.PrepareSession {
 		intent := "prepare"
@@ -1388,7 +1495,9 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 		}
 	}
 
-	result, err := h.service.CreateTask(c.Request.Context(), h.buildServiceCreateRequest(body, labels, metadata, wsPolicy, repos, deferredLaunch))
+	req := h.buildServiceCreateRequest(body, labels, metadata, wsPolicy, repos, deferredLaunch)
+	req.WorkspaceSources = workspaceSources
+	result, err := h.service.CreateTask(c.Request.Context(), req)
 	if err != nil {
 		h.writeTaskCreateError(c, err)
 		return createTaskResponse{}, false
@@ -1407,7 +1516,11 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 	}
 	task := result.Task
 
-	if !h.commitFreshBranch(c, task.ID, task.Title, body.WorkspaceID, body.Repositories, repos) {
+	freshInputs, freshRepos := body.Repositories, repos
+	if workspaceSources != nil {
+		freshInputs, freshRepos = workspaceSourceRepositoryInputs(*workspaceSources)
+	}
+	if !h.commitFreshBranch(c, task.ID, task.Title, body.WorkspaceID, freshInputs, freshRepos) {
 		return createTaskResponse{}, false
 	}
 
@@ -1462,13 +1575,44 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 		}, true
 	}
 
+	h.recordTaskRepositoryRecentUseAsync(c.Request.Context(), taskDTO.WorkspaceID, taskRepositoryIDs(taskDTO.Repositories))
 	h.dispatchTaskSession(c.Request.Context(), taskDTO.ID, taskDTO.Description, body, dispatch)
-	h.recordTaskCreateLastUsed(c.Request.Context(), body, repos)
+	h.recordTaskCreateLastUsed(c.Request.Context(), body, repos, workspaceSources)
 
 	// Associate PR with task if any repository input contains a PR URL
-	h.associatePRFromRepoInputs(taskDTO.ID, response.TaskSessionID, body.Repositories)
+	h.associatePRFromRepoInputs(taskDTO.ID, response.TaskSessionID, freshInputs)
 
 	return response, true
+}
+
+// OfficeTaskApprovalMetadataKey snapshots the workspace task-completion
+// approval policy on the task so later policy changes do not retrofit it.
+const OfficeTaskApprovalMetadataKey = "office.require_human_approval"
+
+// applyOfficeTaskApprovalDefault records the workspace default unless the
+// caller supplied an explicit override. A policy read failure leaves the
+// request without a snapshot, so the task keeps the pre-policy behavior.
+func (h *TaskHandlers) applyOfficeTaskApprovalDefault(
+	ctx context.Context, workspaceID string, metadata map[string]interface{},
+) (map[string]interface{}, error) {
+	if h.officeTaskPolicy == nil || workspaceID == "" {
+		return metadata, nil
+	}
+	if _, overridden := metadata[OfficeTaskApprovalMetadataKey]; overridden {
+		return metadata, nil
+	}
+	required, err := h.officeTaskPolicy.GetRequireApprovalForTaskCompletion(ctx, workspaceID)
+	if err != nil {
+		return nil, fmt.Errorf("read task completion approval policy: %w", err)
+	}
+	if !required {
+		return metadata, nil
+	}
+	if metadata == nil {
+		metadata = map[string]interface{}{}
+	}
+	metadata[OfficeTaskApprovalMetadataKey] = true
+	return metadata, nil
 }
 
 func (h *TaskHandlers) buildServiceCreateRequest(
@@ -1598,23 +1742,37 @@ func (h *TaskHandlers) httpReleaseTaskExternalID(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 
-func (h *TaskHandlers) recordTaskCreateLastUsed(ctx context.Context, body httpCreateTaskRequest, repos []dto.TaskRepositoryInput) {
+func (h *TaskHandlers) recordTaskCreateLastUsed(
+	ctx context.Context,
+	body httpCreateTaskRequest,
+	repos []dto.TaskRepositoryInput,
+	workspaceSources ...*[]service.WorkspaceSourceInput,
+) {
 	if h.taskCreateLastUsedRecorder == nil {
 		return
 	}
-	patch := buildTaskCreateLastUsedPatch(body, repos)
+	patch := buildTaskCreateLastUsedPatch(body, repos, workspaceSources...)
 	if err := h.taskCreateLastUsedRecorder.RecordTaskCreateLastUsed(ctx, patch); err != nil {
 		h.logger.Warn("failed to record task-create last-used settings", zap.Error(err))
 	}
 }
 
-func buildTaskCreateLastUsedPatch(body httpCreateTaskRequest, repos []dto.TaskRepositoryInput) usermodels.TaskCreateLastUsed {
+func buildTaskCreateLastUsedPatch(
+	body httpCreateTaskRequest,
+	repos []dto.TaskRepositoryInput,
+	workspaceSources ...*[]service.WorkspaceSourceInput,
+) usermodels.TaskCreateLastUsed {
 	patch := usermodels.TaskCreateLastUsed{
 		AgentProfileID:    body.AgentProfileID,
 		ExecutorProfileID: body.ExecutorProfileID,
 	}
 	if body.WorkspaceID != "" && body.WorkflowID != "" {
 		patch.WorkflowIDsByWorkspace = map[string]string{body.WorkspaceID: body.WorkflowID}
+	}
+	if body.WorkspaceID != "" && len(workspaceSources) > 0 && workspaceSources[0] != nil {
+		patch.WorkspaceSourcesByWorkspace = map[string][]usermodels.TaskCreateLastUsedSource{
+			body.WorkspaceID: mapTaskCreateLastUsedSources(*workspaceSources[0]),
+		}
 	}
 	for i, repo := range repos {
 		if repo.RepositoryID == "" {
@@ -1626,6 +1784,35 @@ func buildTaskCreateLastUsedPatch(body httpCreateTaskRequest, repos []dto.TaskRe
 		break
 	}
 	return patch
+}
+
+func mapTaskCreateLastUsedSources(
+	sources []service.WorkspaceSourceInput,
+) []usermodels.TaskCreateLastUsedSource {
+	mapped := make([]usermodels.TaskCreateLastUsedSource, 0, len(sources))
+	for _, source := range sources {
+		mapped = append(mapped, usermodels.TaskCreateLastUsedSource{
+			Kind:           string(source.Kind),
+			RepositoryID:   source.RepositoryID,
+			LocalPath:      source.LocalPath,
+			GitHubURL:      source.GitHubURL,
+			RemoteURL:      source.RemoteURL,
+			Provider:       source.Provider,
+			ProviderHost:   source.ProviderHost,
+			ProviderScope:  source.ProviderScope,
+			ProviderRepoID: source.ProviderRepoID,
+			ProviderOwner:  source.ProviderOwner,
+			ProviderName:   source.ProviderName,
+			CheckoutSource: source.CheckoutSource,
+			ExpectedOrigin: source.ExpectedOrigin,
+			BaseBranch:     source.BaseBranch,
+			CheckoutBranch: source.CheckoutBranch,
+			BranchPolicyID: source.BranchPolicyID,
+			PRNumber:       source.PRNumber,
+			DisplayName:    source.DisplayName,
+		})
+	}
+	return mapped
 }
 
 func taskCreateLastUsedBranch(
@@ -1830,27 +2017,69 @@ func convertCreateTaskRepositories(c *gin.Context, inputs []httpTaskRepositoryIn
 			writeCreateRejection(c, http.StatusBadRequest, "repository_id, local_path, or remote_url is required")
 			return nil, false
 		}
-		repos = append(repos, dto.TaskRepositoryInput{
-			CheckoutOptions: r.CheckoutOptions,
-			RepositoryID:    r.RepositoryID,
-			BaseBranch:      r.BaseBranch,
-			CheckoutBranch:  r.CheckoutBranch,
-			BranchPolicyID:  r.BranchPolicyID,
-			PRNumber:        r.PRNumber,
-			LocalPath:       r.LocalPath,
-			Name:            r.Name,
-			DefaultBranch:   r.DefaultBranch,
-			GitHubURL:       r.GitHubURL,
-			RemoteURL:       r.RemoteURL,
-			Provider:        r.Provider,
-			ProviderHost:    r.ProviderHost,
-			ProviderScope:   r.ProviderScope,
-			ProviderRepoID:  r.ProviderRepoID,
-			ProviderOwner:   r.ProviderOwner,
-			ProviderName:    r.ProviderName,
-		})
+		repos = append(repos, dtoTaskRepositoryInput(r))
 	}
 	return repos, true
+}
+
+func dtoTaskRepositoryInput(r httpTaskRepositoryInput) dto.TaskRepositoryInput {
+	return dto.TaskRepositoryInput{
+		CheckoutOptions: r.CheckoutOptions,
+		RepositoryID:    r.RepositoryID,
+		BaseBranch:      r.BaseBranch,
+		CheckoutBranch:  r.CheckoutBranch,
+		BranchPolicyID:  r.BranchPolicyID,
+		PRNumber:        r.PRNumber,
+		LocalPath:       r.LocalPath,
+		Name:            r.Name,
+		DefaultBranch:   r.DefaultBranch,
+		GitHubURL:       r.GitHubURL,
+		RemoteURL:       r.RemoteURL,
+		Provider:        r.Provider,
+		ProviderHost:    r.ProviderHost,
+		ProviderScope:   r.ProviderScope,
+		ProviderRepoID:  r.ProviderRepoID,
+		ProviderOwner:   r.ProviderOwner,
+		ProviderName:    r.ProviderName,
+		CheckoutSource:  r.CheckoutSource,
+		ExpectedOrigin:  r.ExpectedOrigin,
+	}
+}
+
+func workspaceSourceRepositoryInputs(sources []service.WorkspaceSourceInput) ([]httpTaskRepositoryInput, []dto.TaskRepositoryInput) {
+	inputs := make([]httpTaskRepositoryInput, 0, len(sources))
+	repos := make([]dto.TaskRepositoryInput, 0, len(sources))
+	for _, source := range sources {
+		if source.Kind != service.WorkspaceSourceRepository {
+			continue
+		}
+		input := httpTaskRepositoryInput{
+			CheckoutOptions:     source.CheckoutOptions,
+			RepositoryID:        source.RepositoryID,
+			LocalPath:           source.LocalPath,
+			GitHubURL:           source.GitHubURL,
+			RemoteURL:           source.RemoteURL,
+			Provider:            source.Provider,
+			ProviderHost:        source.ProviderHost,
+			ProviderScope:       source.ProviderScope,
+			ProviderRepoID:      source.ProviderRepoID,
+			ProviderOwner:       source.ProviderOwner,
+			ProviderName:        source.ProviderName,
+			CheckoutSource:      source.CheckoutSource,
+			ExpectedOrigin:      source.ExpectedOrigin,
+			BaseBranch:          source.BaseBranch,
+			CheckoutBranch:      source.CheckoutBranch,
+			BranchPolicyID:      source.BranchPolicyID,
+			PRNumber:            source.PRNumber,
+			FreshBranch:         source.FreshBranch,
+			NewBranchName:       source.NewBranchName,
+			ConfirmDiscard:      source.ConfirmDiscard,
+			ConsentedDirtyFiles: source.ConsentedDirtyFiles,
+		}
+		inputs = append(inputs, input)
+		repos = append(repos, dtoTaskRepositoryInput(input))
+	}
+	return inputs, repos
 }
 
 // associatePRFromRepoInputs checks if any repository input contains a GitHub PR URL
@@ -2143,6 +2372,8 @@ func (h *TaskHandlers) httpUpdateTask(c *gin.Context) {
 				ProviderRepoID:  r.ProviderRepoID,
 				ProviderOwner:   r.ProviderOwner,
 				ProviderName:    r.ProviderName,
+				CheckoutSource:  r.CheckoutSource,
+				ExpectedOrigin:  r.ExpectedOrigin,
 			})
 		}
 	}
@@ -2436,9 +2667,47 @@ func (h *TaskHandlers) httpDeleteTask(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.SuccessResponse{Success: true})
 }
 
+func parseArchiveGuard(c *gin.Context) (*service.ArchiveTaskCurrentGuard, error) {
+	workflow, hasWorkflow := c.GetQuery("expected_workflow_id")
+	stamp, hasStamp := c.GetQuery("expected_updated_at")
+	if !hasWorkflow && !hasStamp {
+		return nil, nil
+	}
+	workflow = strings.TrimSpace(workflow)
+	stamp = strings.TrimSpace(stamp)
+	if workflow == "" || stamp == "" {
+		return nil, errors.New("expected_workflow_id and expected_updated_at are required together")
+	}
+	updatedAt, err := time.Parse(time.RFC3339Nano, stamp)
+	if err != nil || updatedAt.IsZero() {
+		return nil, errors.New("invalid expected_updated_at")
+	}
+	return &service.ArchiveTaskCurrentGuard{TaskID: c.Param("id"), WorkflowID: workflow, UpdatedAt: updatedAt}, nil
+}
+
+func (h *TaskHandlers) archiveRequestedTree(ctx context.Context, taskID string, cascade bool, guard *service.ArchiveTaskCurrentGuard) (*service.CascadeOutcome, error) {
+	if guard == nil {
+		return h.handoffSvc.ArchiveTaskTree(ctx, taskID, cascade)
+	}
+	task, err := h.service.GetTask(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	guard.WorkspaceID = task.WorkspaceID
+	return h.handoffSvc.ArchiveTaskTreeIfCurrent(ctx, taskID, cascade, *guard)
+}
+
 func (h *TaskHandlers) httpArchiveTask(c *gin.Context) {
 	taskID := c.Param("id")
-	cascade := cascadeQueryParam(c)
+	guard, err := parseArchiveGuard(c)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+	if guard != nil && h.handoffSvc == nil {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "guarded archive unavailable"})
+		return
+	}
 	// WithoutCancel, not Background: archiving cancels sessions and starts
 	// cleanup, so it must survive the client navigating away — but
 	// context.Background() also drops the request identity used by auth checks.
@@ -2449,14 +2718,13 @@ func (h *TaskHandlers) httpArchiveTask(c *gin.Context) {
 	if err := http.NewResponseController(c.Writer).SetWriteDeadline(deadline.Add(archiveResponseWriteGrace)); err != nil && !errors.Is(err, http.ErrNotSupported) {
 		h.logger.Warn("failed to set archive response write deadline", zap.Error(err))
 	}
-	// Office task-handoffs phase 6: when a HandoffService is wired,
-	// archive the whole subtree under a single cascade ID so
-	// descendants get tagged for scoped unarchive AND workspace-group
-	// memberships are released. When HandoffService is unconfigured
-	// (legacy / tests) fall back to the single-task path.
 	if h.handoffSvc != nil {
-		out, err := h.handoffSvc.ArchiveTaskTree(archiveCtx, taskID, cascade)
+		out, err := h.archiveRequestedTree(archiveCtx, taskID, cascadeQueryParam(c), guard)
 		if err != nil {
+			if errors.Is(err, repoerrors.ErrTaskVersionConflict) {
+				c.JSON(http.StatusConflict, gin.H{"error": "task changed", "code": "task_version_conflict"})
+				return
+			}
 			if !isCascadePostCommitError(err) {
 				handleNotFound(c, h.logger, err, "task not archived")
 				return
@@ -2613,10 +2881,12 @@ func (h *TaskHandlers) httpUnarchiveTask(c *gin.Context) {
 
 // httpStartQuickChatRequest is the request body for starting a quick chat session.
 type httpStartQuickChatRequest struct {
+	ExecutorProfileID string                         `json:"executor_profile_id,omitempty"`
 	CreationID        string                         `json:"creation_id,omitempty"`
 	Title             string                         `json:"title,omitempty"`
 	RepositoryID      string                         `json:"repository_id,omitempty"`
 	Repositories      []httpQuickChatRepositoryInput `json:"repositories,omitempty"`
+	WorkspaceSources  *[]json.RawMessage             `json:"workspace_sources,omitempty"`
 	AgentProfileID    string                         `json:"agent_profile_id,omitempty"`
 	ExecutorID        string                         `json:"executor_id,omitempty"`
 	Prompt            string                         `json:"prompt,omitempty"`
@@ -2637,6 +2907,9 @@ type httpQuickChatRepositoryInput struct {
 func (body *httpStartQuickChatRequest) validateRepositories() error {
 	hasLegacyRepository := body.RepositoryID != "" || body.LocalPath != "" ||
 		body.RepositoryName != "" || body.DefaultBranch != "" || body.BaseBranch != ""
+	if body.WorkspaceSources != nil && (len(body.Repositories) > 0 || hasLegacyRepository) {
+		return errors.New("workspace_sources cannot be combined with legacy repository fields")
+	}
 	if len(body.Repositories) > 0 && hasLegacyRepository {
 		return errors.New("repositories cannot be combined with legacy repository fields")
 	}
@@ -2684,6 +2957,7 @@ type quickChatParams struct {
 	executorProfileID string
 	title             string
 	repos             []service.TaskRepositoryInput
+	sources           []service.WorkspaceSourceInput
 	metadata          map[string]interface{}
 }
 
@@ -2711,6 +2985,65 @@ func (body *httpStartQuickChatRequest) buildRepositories() []service.TaskReposit
 	}}
 }
 
+func (body *httpStartQuickChatRequest) buildWorkspaceSources() ([]service.WorkspaceSourceInput, error) {
+	if body.WorkspaceSources != nil {
+		return parseHTTPWorkspaceSources(*body.WorkspaceSources)
+	}
+	repositories := body.buildRepositories()
+	sources := make([]service.WorkspaceSourceInput, 0, len(repositories))
+	for _, repository := range repositories {
+		sources = append(sources, service.WorkspaceSourceInput{
+			Kind:           service.WorkspaceSourceRepository,
+			RepositoryID:   repository.RepositoryID,
+			LocalPath:      repository.LocalPath,
+			GitHubURL:      repository.GitHubURL,
+			RemoteURL:      repository.RemoteURL,
+			Provider:       repository.Provider,
+			ProviderHost:   repository.ProviderHost,
+			ProviderScope:  repository.ProviderScope,
+			ProviderRepoID: repository.ProviderRepoID,
+			ProviderOwner:  repository.ProviderOwner,
+			ProviderName:   repository.ProviderName,
+			BaseBranch:     repository.BaseBranch,
+			CheckoutBranch: repository.CheckoutBranch,
+			BranchPolicyID: repository.BranchPolicyID,
+			PRNumber:       repository.PRNumber,
+			DisplayName:    repository.Name,
+		})
+	}
+	return sources, nil
+}
+
+func quickChatRepositoryInputs(sources []service.WorkspaceSourceInput) []service.TaskRepositoryInput {
+	repositories := make([]service.TaskRepositoryInput, 0, len(sources))
+	for _, source := range sources {
+		if source.Kind != service.WorkspaceSourceRepository {
+			continue
+		}
+		repositories = append(repositories, service.TaskRepositoryInput{
+			CheckoutOptions: source.CheckoutOptions,
+			RepositoryID:    source.RepositoryID,
+			BaseBranch:      source.BaseBranch,
+			CheckoutBranch:  source.CheckoutBranch,
+			BranchPolicyID:  source.BranchPolicyID,
+			PRNumber:        source.PRNumber,
+			LocalPath:       source.LocalPath,
+			GitHubURL:       source.GitHubURL,
+			RemoteURL:       source.RemoteURL,
+			Provider:        source.Provider,
+			ProviderHost:    source.ProviderHost,
+			ProviderScope:   source.ProviderScope,
+			ProviderRepoID:  source.ProviderRepoID,
+			ProviderOwner:   source.ProviderOwner,
+			ProviderName:    source.ProviderName,
+			CheckoutSource:  source.CheckoutSource,
+			ExpectedOrigin:  source.ExpectedOrigin,
+			Name:            source.DisplayName,
+		})
+	}
+	return repositories
+}
+
 // resolveParams resolves agent/executor IDs and builds metadata for quick chat.
 func (body *httpStartQuickChatRequest) resolveParams(workspace *models.Workspace) quickChatParams {
 	agentProfileID := body.AgentProfileID
@@ -2719,9 +3052,7 @@ func (body *httpStartQuickChatRequest) resolveParams(workspace *models.Workspace
 	}
 	repos := body.buildRepositories()
 	executorID := body.ExecutorID
-	if len(repos) > 0 {
-		executorID = models.ExecutorIDWorktree
-	} else if executorID == "" && workspace.DefaultExecutorID != nil {
+	if executorID == "" && workspace.DefaultExecutorID != nil {
 		executorID = *workspace.DefaultExecutorID
 	}
 
@@ -2752,7 +3083,7 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 	workspaceID := c.Param("id")
 	var body httpStartQuickChatRequest
 	if err := c.ShouldBindJSON(&body); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
+		h.writeQuickChatCreationRejected(c, errors.New("invalid payload"))
 		return
 	}
 	externalID, task, releaseCreationLock, handled := h.existingQuickChatCreation(c, workspaceID, body)
@@ -2762,9 +3093,16 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 	if handled {
 		return
 	}
+	var requestSources []service.WorkspaceSourceInput
 	if task == nil {
 		if err := body.validateRepositories(); err != nil {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			h.writeQuickChatCreationRejected(c, err)
+			return
+		}
+		var err error
+		requestSources, err = body.buildWorkspaceSources()
+		if err != nil {
+			h.writeQuickChatCreationRejected(c, err)
 			return
 		}
 	} else {
@@ -2801,13 +3139,15 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 			return
 		}
 		params = body.resolveParams(workspace)
+		params.sources = requestSources
+		params.repos = quickChatRepositoryInputs(requestSources)
 		if params.agentProfileID == "" {
 			h.logger.Error("no agent profile configured for quick chat", zap.String("workspace_id", workspaceID))
 			c.JSON(http.StatusBadRequest, gin.H{"error": "workspace has no default agent profile configured"})
 			return
 		}
-		if err := h.applyQuickChatExecutorProfile(ctx, &params); err != nil {
-			h.respondQuickChatExecutorProfileError(c, err)
+		if err := h.resolveNewQuickChatExecutor(ctx, &params, &body); err != nil {
+			h.respondQuickChatExecutorSelectionError(c, err)
 			return
 		}
 	} else {
@@ -2820,12 +3160,20 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 
 	existingTask := task != nil
 	if task == nil {
+		var workspaceSources *[]service.WorkspaceSourceInput
+		var repositories []service.TaskRepositoryInput
+		if body.WorkspaceSources != nil {
+			workspaceSources = &params.sources
+		} else {
+			repositories = params.repos
+		}
 		result, createErr := h.service.CreateTask(ctx, &service.CreateTaskRequest{
 			WorkspaceID:             workspaceID,
 			Title:                   params.title,
 			Description:             body.Prompt,
 			AutoTitle:               body.AutoTitle,
-			Repositories:            params.repos,
+			Repositories:            repositories,
+			WorkspaceSources:        workspaceSources,
 			IsEphemeral:             true,
 			Metadata:                params.metadata,
 			ExternalID:              externalID,
@@ -2943,6 +3291,9 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 	if !h.settleQuickChatCreation(c, task.ID, externalID, body.CreationID) {
 		return
 	}
+	if !existingTask && isQuickChatCreationTask(task) {
+		h.recordQuickChatLastUsed(ctx, workspaceID, params)
+	}
 	h.logger.Info("quick chat session created",
 		zap.String("task_id", task.ID),
 		zap.String("session_id", prepareResp.SessionID),
@@ -2969,6 +3320,13 @@ func (h *TaskHandlers) httpStartQuickChat(c *gin.Context) {
 			quickChatInitialStart: true,
 		})
 	}
+}
+
+func (h *TaskHandlers) writeQuickChatCreationRejected(c *gin.Context, err error) {
+	c.JSON(http.StatusBadRequest, gin.H{
+		"error":      err.Error(),
+		"error_code": quickChatCreationRejectedCode,
+	})
 }
 
 func (h *TaskHandlers) respondQuickChatLaunchFailure(
@@ -3092,6 +3450,7 @@ func (h *TaskHandlers) httpListQuickChatSessions(c *gin.Context) {
 		}
 		dto.EnrichCancellationPending(&sessionDTO, h.cancellationPending)
 		dto.EnrichRuntimeStorageHealth(&sessionDTO, h.runtimeStorageHealth)
+		dto.EnrichRecoverySummary(c.Request.Context(), &sessionDTO, h.recoverySummary)
 		dto.EnrichParkedProjection(&sessionDTO, h.parkedProjection)
 		if item.Session != nil && item.Session.TaskEnvironmentID != "" {
 			operation, runnerLive, recoveryErr := h.service.WorkspaceRecoveryProjection(c.Request.Context(), item.Session.TaskEnvironmentID)

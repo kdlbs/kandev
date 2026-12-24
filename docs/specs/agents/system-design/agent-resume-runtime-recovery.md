@@ -14,17 +14,13 @@ requirements:
 
 ## Purpose and boundaries
 
-This design preserves a provider conversation when session launch fails. It
-also defines visible recovery errors and explicit continuation after confirmed
-Git branch loss.
+This design preserves provider conversations after launch failure, defines
+recovery errors, and allows explicit continuation after confirmed branch loss.
 
-The orchestrator owns recovery authorization, session identity, and warning
-persistence. The agent lifecycle manager owns balanced preparation progress and
-completion publication. The worktree manager owns branch verification and fresh
-branch creation. The web client owns error presentation and recovery choices.
-
-The task environment remains the owner of worktrees. A task session refers to
-that environment and does not acquire its own worktree lifecycle.
+Ownership is split: the orchestrator owns recovery, identity, and warnings; the
+lifecycle manager owns preparation events; the worktree manager owns branch
+verification and replacement; and the web client owns presentation and choices.
+Worktrees remain owned by the task environment; sessions only refer to it.
 
 [MCP profile continuity](mcp-profile-continuity.md) defines complete tool-profile preparation before a replacement process starts in an existing workspace.
 
@@ -32,8 +28,8 @@ that environment and does not acquire its own worktree lifecycle.
 
 | Requirement | Design section |
 | --- | --- |
-| `REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001` | [Session identity](#session-identity), [Resume preparation lifecycle](#resume-preparation-lifecycle) |
-| `REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002` | [Visible recovery errors](#visible-recovery-errors) |
+| `REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001` | [Session identity](#session-identity), [Resume preparation lifecycle](#resume-preparation-lifecycle), [Resume-attempt status](#resume-attempt-status) |
+| `REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-002` | [Visible recovery errors](#visible-recovery-errors), [Resume-attempt status](#resume-attempt-status) |
 | `REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-003` | [Explicit branch replacement](#explicit-branch-replacement), [Warning persistence](#warning-persistence) |
 | `REQ-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-004` | [Archive transition eligibility](#archive-transition-eligibility) |
 
@@ -182,6 +178,18 @@ Session snapshots remain recovery evidence, not a substitute for balancing the
 live stream. They can hydrate a missing preparation projection, while a live
 in-flight projection remains authoritative until its matching terminal event.
 
+## Resume-attempt status
+
+For AC 001.12, owned startup without live execution reports
+`launch_in_progress` with resumability metadata; after settlement, status follows
+execution or eligibility. Passive failure skips read-only restore only on fresh
+transition to `RUNNING`; stale `RUNNING` falls back.
+
+ACs 001.13/.14 make `recoverAlreadyRunningResume` verify liveness and fresh state
+on every reuse/relaunch, accepting no-continuation `RUNNING` only after both pass.
+Idle waits recheck queued work. Launch and post-`WAITING_FOR_INPUT` prompt
+readiness have independent deadlines; the latter covers probes and reads.
+
 ## Recovery protocol
 
 `session.recover` accepts these actions:
@@ -227,6 +235,24 @@ Rollback is rejected after any concurrent state transition, including a new
 `RUNNING` owner. If the prior state was `RUNNING` or `STARTING`, failure records
 `FAILED` because no live agent was recovered. Only **Start fresh** can
 intentionally remove the stored provider identity before launch.
+
+### Live conversation identity
+
+For `AC-AGENTS-AGENT-RESUME-RUNTIME-RECOVERY-001.11`, each
+`lifecycle.AgentExecution` guards its private native session ID with a
+dedicated read/write mutex. The execution store protects registration and
+grouped transitions. Callers also hold execution pointers outside the store,
+so every live read and write uses the execution's accessors, including the
+runtime snapshot and `Manager.GetACPSessionIDForSession`. Launch and durable
+adoption can fill a missing ID only while it is still empty under the same
+write lock.
+
+Copy the ID once for related fields of one restore request. Recheck it at
+existing ownership checks after asynchronous work. Release the ID lock before
+taking another lock, invoking callbacks or making provider calls. Restart can
+clear the live ID before publishing its replacement. During that gap the
+manager returns `("", false)`. The orchestrator retains its existing rules for
+persisting the resume token and rejecting stale events.
 
 ## Explicit branch replacement
 

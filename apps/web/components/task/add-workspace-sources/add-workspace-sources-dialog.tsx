@@ -1,5 +1,6 @@
 "use client";
 
+import { TaskRepositoryOrderProvider } from "@/components/task-repository-order-context";
 import { useCallback, useState, type RefObject, type ReactNode } from "react";
 import { Button } from "@kandev/ui/button";
 import {
@@ -130,18 +131,20 @@ export function AddWorkspaceSourcesDialog({
         <WorkspaceChangeConsequences restartsWorkspace={placementState.restartsWorkspace} />
       }
       form={
-        <WorkspaceSourceForm
-          sourceRows={sourceRows}
-          workspaceId={workspaceId}
-          repositories={selectableRepositories(repositories, capabilities)}
-          repositoriesRefreshing={repositoriesRefreshing}
-          onRefreshRepositories={refreshRepositoryOptions}
-          capabilities={capabilities}
-          discoveredRepositories={discoveredRepositories}
-          placement={placementState}
-          isMobile={isMobile}
-          onClearError={() => setSubmitError(null)}
-        />
+        <TaskRepositoryOrderProvider workspaceId={workspaceId} repositories={repositories}>
+          <WorkspaceSourceForm
+            sourceRows={sourceRows}
+            workspaceId={workspaceId}
+            repositories={selectableRepositories(repositories, capabilities)}
+            repositoriesRefreshing={repositoriesRefreshing}
+            onRefreshRepositories={refreshRepositoryOptions}
+            capabilities={capabilities}
+            discoveredRepositories={discoveredRepositories}
+            placement={placementState}
+            isMobile={isMobile}
+            onClearError={() => setSubmitError(null)}
+          />
+        </TaskRepositoryOrderProvider>
       }
       submitting={submitting}
       canSubmit={canSubmitWorkspaceSources(sourceRows.rows.length, placementState)}
@@ -187,15 +190,13 @@ function WorkspaceSourceForm({
       workspaceId={workspaceId}
       errors={sourceRows.visibleErrors}
       repositories={repositories}
-      discoveredRepositories={
-        capabilities.requiresCloneableLocalRepository ? [] : discoveredRepositories
-      }
+      discoveredRepositories={discoveredRepositories}
       repositoriesRefreshing={repositoriesRefreshing}
       onRefreshRepositories={onRefreshRepositories}
       capabilities={capabilities}
-      onAdd={(kind) => {
+      onAdd={(kind, patch) => {
         onClearError();
-        sourceRows.add(kind);
+        sourceRows.add(kind, patch);
       }}
       onRemove={(key) => {
         onClearError();
@@ -335,7 +336,7 @@ function AddWorkspaceSourcesSurface({
       <DialogContent
         ref={setPopoverContainer}
         data-testid="add-workspace-sources-dialog"
-        className="flex max-h-[calc(100dvh-2rem)] max-w-[960px] sm:max-w-[960px] flex-col overflow-hidden"
+        className="flex max-h-[calc(100dvh-2rem)] max-w-[960px] sm:max-w-[960px] flex-col overflow-visible"
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <DialogHeader className="shrink-0">

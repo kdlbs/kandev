@@ -8,21 +8,37 @@ import {
   useLayoutEffect,
   useMemo,
   useState,
+  useRef,
   type ReactNode,
 } from "react";
 
-type Theme = "light" | "dark" | "system";
+import type {
+  ThemeSelection as Theme,
+  EffectiveTheme,
+  ThemeInventory,
+} from "@/lib/theme/theme-types";
+import { isThemeSelection, resolveEffectiveTheme } from "@/lib/theme/theme-resolver";
+import { applyThemeColors } from "@/lib/theme/theme-dom";
+import { useThemeInventory } from "@/hooks/domains/plugins/use-theme-inventory";
+import { t } from "@/lib/i18n";
+
 export type ResolvedTheme = "light" | "dark";
 
 type ThemeContextValue = {
   theme: Theme;
   savedTheme: Theme;
   setTheme: (theme: string) => void;
+  selectTheme: (theme: Theme) => Promise<void>;
+  captureThemeSaveGuard: () => () => boolean;
   previewTheme: (theme: string) => void;
   commitTheme: (theme: string) => void;
   restoreTheme: () => void;
   resolvedTheme: ResolvedTheme;
   systemTheme: ResolvedTheme;
+  effectiveTheme: EffectiveTheme;
+  themeInventory: ThemeInventory | null;
+  themeError: string | null;
+  refreshThemes: () => void;
 };
 
 type AppThemeProviderProps = {
@@ -38,8 +54,12 @@ const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function readStoredTheme(storageKey: string, fallback: Theme): Theme {
   if (typeof window === "undefined") return fallback;
-  const stored = window.localStorage.getItem(storageKey);
-  return stored === "light" || stored === "dark" || stored === "system" ? stored : fallback;
+  try {
+    const stored = window.localStorage.getItem(storageKey);
+    return isThemeSelection(stored) ? stored : fallback;
+  } catch {
+    return fallback;
+  }
 }
 
 function getSystemTheme(): ResolvedTheme {
@@ -66,9 +86,84 @@ function applyTheme(attribute: AppThemeProviderProps["attribute"], resolvedTheme
   root.setAttribute(attribute ?? "data-theme", resolvedTheme);
 }
 
-function resolveTheme(theme: Theme, enableSystem: boolean, systemTheme: ResolvedTheme) {
-  if (theme === "system" && enableSystem) return systemTheme;
-  return theme === "dark" ? "dark" : "light";
+function useThemePreference(storageKey: string, defaultTheme: Theme, systemTheme: ResolvedTheme) {
+  const [savedTheme, setSavedTheme] = useState<Theme>(() =>
+    readStoredTheme(storageKey, defaultTheme),
+  );
+  const [theme, setThemeState] = useState(savedTheme);
+  const { inventory, definitions, error, refresh, selectInstalled, cancelSelection } =
+    useThemeInventory(theme);
+  const selectionRevision = useRef(0);
+  // Appearance saves and definition fetches can both outlive a newer selection.
+  const captureThemeSaveGuard = useCallback(() => {
+    const revision = selectionRevision.current;
+    const stored = window.localStorage.getItem(storageKey);
+    return () =>
+      revision === selectionRevision.current && stored === window.localStorage.getItem(storageKey);
+  }, [storageKey]);
+  const persist = useCallback(
+    (nextTheme: Theme) => {
+      cancelSelection();
+      window.localStorage.setItem(storageKey, nextTheme);
+      selectionRevision.current++;
+      setSavedTheme(nextTheme);
+      setThemeState(nextTheme);
+    },
+    [cancelSelection, storageKey],
+  );
+
+  const selectTheme = useCallback(
+    async (nextTheme: Theme) => {
+      if (!isThemeSelection(nextTheme)) return;
+      if (!nextTheme.startsWith("theme:")) return persist(nextTheme);
+      selectionRevision.current++;
+      const current = captureThemeSaveGuard();
+      return selectInstalled(nextTheme, (choice) => {
+        if (current()) persist(choice);
+      });
+    },
+    [captureThemeSaveGuard, selectInstalled, persist],
+  );
+
+  const commitTheme = useCallback(
+    (nextTheme: string) => {
+      if (!isThemeSelection(nextTheme)) return;
+      if (nextTheme.startsWith("theme:")) {
+        const candidate = resolveEffectiveTheme(nextTheme, systemTheme, inventory, definitions);
+        if (candidate.status !== "ready") throw new Error(t("plugins:failedToLoadPlugins"));
+      }
+      persist(nextTheme);
+    },
+    [persist, systemTheme, inventory, definitions],
+  );
+
+  const previewTheme = useCallback(
+    (nextTheme: string) => {
+      if (!isThemeSelection(nextTheme)) return;
+      cancelSelection();
+      setThemeState(nextTheme);
+    },
+    [cancelSelection],
+  );
+
+  const restoreTheme = useCallback(() => {
+    cancelSelection();
+    setThemeState(savedTheme);
+  }, [cancelSelection, savedTheme]);
+
+  return {
+    theme,
+    savedTheme,
+    selectTheme,
+    captureThemeSaveGuard,
+    commitTheme,
+    restoreTheme,
+    previewTheme,
+    inventory,
+    definitions,
+    error,
+    refresh,
+  };
 }
 
 export function AppThemeProvider({
@@ -79,12 +174,36 @@ export function AppThemeProvider({
   disableTransitionOnChange = false,
   storageKey = "theme",
 }: AppThemeProviderProps) {
-  const [theme, setThemeState] = useState<Theme>(() => readStoredTheme(storageKey, defaultTheme));
-  const [savedTheme, setSavedTheme] = useState<Theme>(() =>
-    readStoredTheme(storageKey, defaultTheme),
-  );
   const [systemTheme, setSystemTheme] = useState<ResolvedTheme>(() => getSystemTheme());
-  const resolvedTheme = resolveTheme(theme, enableSystem, systemTheme);
+  const {
+    theme,
+    savedTheme,
+    selectTheme,
+    captureThemeSaveGuard,
+    commitTheme,
+    restoreTheme,
+    previewTheme,
+    inventory,
+    definitions,
+    error,
+    refresh,
+  } = useThemePreference(storageKey, defaultTheme, systemTheme);
+  const bases = useRef(new Map<string, ResolvedTheme>());
+  const effectiveTheme = useMemo(
+    () =>
+      resolveEffectiveTheme(
+        theme,
+        enableSystem ? systemTheme : "light",
+        inventory,
+        definitions,
+        bases.current.get(theme),
+      ),
+    [theme, enableSystem, systemTheme, inventory, definitions],
+  );
+  const resolvedTheme = effectiveTheme.base;
+  useEffect(() => {
+    if (effectiveTheme.definition) bases.current.set(theme, effectiveTheme.base);
+  }, [theme, effectiveTheme]);
 
   useEffect(() => {
     const media = window.matchMedia?.("(prefers-color-scheme: dark)");
@@ -95,45 +214,49 @@ export function AppThemeProvider({
   }, []);
 
   useLayoutEffect(() => {
-    const update = () => applyTheme(attribute, resolvedTheme);
+    const update = () => {
+      applyTheme(attribute, resolvedTheme);
+      applyThemeColors(document.documentElement, effectiveTheme);
+    };
     if (disableTransitionOnChange) {
       withDisabledTransitions(update);
       return;
     }
     update();
-  }, [attribute, disableTransitionOnChange, resolvedTheme]);
-
-  const commitTheme = useCallback(
-    (nextTheme: string) => {
-      if (nextTheme !== "light" && nextTheme !== "dark" && nextTheme !== "system") return;
-      window.localStorage.setItem(storageKey, nextTheme);
-      setSavedTheme(nextTheme);
-      setThemeState(nextTheme);
-    },
-    [storageKey],
-  );
-
-  const previewTheme = useCallback((nextTheme: string) => {
-    if (nextTheme !== "light" && nextTheme !== "dark" && nextTheme !== "system") return;
-    setThemeState(nextTheme);
-  }, []);
-
-  const restoreTheme = useCallback(() => {
-    setThemeState(savedTheme);
-  }, [savedTheme]);
+  }, [attribute, disableTransitionOnChange, resolvedTheme, effectiveTheme]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({
       theme,
       savedTheme,
       setTheme: commitTheme,
+      selectTheme,
+      captureThemeSaveGuard,
       previewTheme,
       commitTheme,
       restoreTheme,
       resolvedTheme,
       systemTheme,
+      effectiveTheme,
+      themeInventory: inventory,
+      themeError: error,
+      refreshThemes: refresh,
     }),
-    [commitTheme, previewTheme, resolvedTheme, restoreTheme, savedTheme, systemTheme, theme],
+    [
+      selectTheme,
+      captureThemeSaveGuard,
+      commitTheme,
+      previewTheme,
+      resolvedTheme,
+      restoreTheme,
+      savedTheme,
+      systemTheme,
+      theme,
+      effectiveTheme,
+      inventory,
+      error,
+      refresh,
+    ],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
@@ -146,10 +269,21 @@ export function useTheme(): ThemeContextValue {
     theme: "system",
     savedTheme: "system",
     setTheme: () => {},
+    selectTheme: async () => {},
+    captureThemeSaveGuard: () => () => true,
     previewTheme: () => {},
     commitTheme: () => {},
     restoreTheme: () => {},
     resolvedTheme: getSystemTheme(),
     systemTheme: getSystemTheme(),
+    effectiveTheme: {
+      reference: "system",
+      base: getSystemTheme(),
+      digest: getSystemTheme(),
+      status: "ready",
+    },
+    themeInventory: null,
+    themeError: null,
+    refreshThemes: () => {},
   };
 }

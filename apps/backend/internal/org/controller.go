@@ -116,6 +116,10 @@ func (c *Controller) patch(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
 		return
 	}
+	if isOwnOrganization(ctx, ctx.Param("id")) && body.Status != "" && body.Status != string(StatusActive) {
+		c.rejectSelfAction(ctx, "suspend")
+		return
+	}
 	var (
 		org *Org
 		err error
@@ -175,11 +179,34 @@ func (c *Controller) delete(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{"error": "invalid payload"})
 		return
 	}
+	if isOwnOrganization(ctx, ctx.Param("id")) {
+		c.rejectSelfAction(ctx, "delete")
+		return
+	}
 	if err := c.service.Delete(ctx.Request.Context(), ctx.Param("id"), body.Slug); err != nil {
 		c.respond(ctx, err, "failed to delete the organization")
 		return
 	}
 	ctx.JSON(http.StatusOK, gin.H{"success": true})
+}
+
+// isOwnOrganization compares the target with the authenticated account's
+// organization. The default badge is never used as identity: an operator can
+// belong to any organization, and only their real membership decides.
+func isOwnOrganization(ctx *gin.Context, targetID string) bool {
+	identity, ok := authn.FromGin(ctx)
+	return ok && identity.OrgID != "" && targetID == identity.OrgID
+}
+
+// rejectSelfAction records only the refused action type: no credentials,
+// account identifiers or organization names enter the log.
+func (c *Controller) rejectSelfAction(ctx *gin.Context, action string) {
+	c.log.Warn("organization self-action rejected", zap.String("action", action))
+	ctx.JSON(http.StatusConflict, gin.H{
+		"error":      ErrSelfActionForbidden.Error(),
+		"error_code": "organization_self_action_forbidden",
+		"action":     action,
+	})
 }
 
 // respond maps organization errors to status codes, keeping each refusal's
@@ -188,6 +215,13 @@ func (c *Controller) respond(ctx *gin.Context, err error, message string) {
 	switch {
 	case errors.Is(err, ErrOrgNotFound):
 		ctx.JSON(http.StatusNotFound, gin.H{"error": "organization not found"})
+	case errors.Is(err, ErrSelfActionForbidden):
+		ctx.JSON(http.StatusConflict, gin.H{
+			"error":      err.Error(),
+			"error_code": "organization_self_action_forbidden",
+		})
+	case errors.Is(err, ErrManagedReferences):
+		ctx.JSON(http.StatusConflict, gin.H{"error": err.Error(), "error_code": "managed_references_present"})
 	case errors.Is(err, ErrSlugMismatch), errors.Is(err, ErrSlugTaken),
 		errors.Is(err, ErrNameRequired), errors.Is(err, ErrCannotDeleteLast),
 		errors.Is(err, ErrCannotDeleteActive):

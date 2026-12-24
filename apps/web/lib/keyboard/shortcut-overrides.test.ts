@@ -28,7 +28,8 @@ describe("CONFIGURABLE_SHORTCUTS", () => {
     expect(ids).toContain("REVERSE_SEARCH");
     expect(ids).toContain("OPEN_TASK_PR");
     expect(ids).toContain("WORKSPACE_PICKER");
-    expect(ids).toHaveLength(16);
+    expect(ids).toContain("PALETTE_TASK_ACTIONS");
+    expect(ids).toHaveLength(17);
   });
 
   it("each entry has a catalog key and default matching SHORTCUTS", () => {
@@ -106,4 +107,18 @@ describe("resolveAllShortcuts", () => {
     expect(result.SEARCH).toBe(SHORTCUTS.SEARCH);
     expect(result.TASK_SWITCHER).toBe(SHORTCUTS.TASK_SWITCHER);
   });
+});
+
+// @covers AC-TASKS-PALETTE-ACTIONS-002.2
+it("accepts independent modified action keys and rejects unsafe restored values", () => {
+  const resolve = (key: string, modifiers?: Record<string, boolean>) =>
+    getShortcut("PALETTE_TASK_ACTIONS", { PALETTE_TASK_ACTIONS: { key, modifiers } });
+  expect(getShortcut("PALETTE_TASK_ACTIONS", { SEARCH: { key: "r" } })).toBe(SHORTCUTS.SEARCH);
+  expect(resolve("f", { alt: true })).toEqual({ key: "f", modifiers: { alt: true } });
+  expect(isUnboundShortcut(resolve(""))).toBe(true);
+  expect(isUnboundShortcut(resolve(JSON.parse("42"), { ctrl: true }))).toBe(true);
+  for (const key of ["a", "Enter", "Escape", "Tab", "ArrowDown", "Backspace"]) {
+    expect(isUnboundShortcut(resolve(key, { shift: true }))).toBe(true);
+  }
+  expect(isUnboundShortcut(resolve("Enter", { ctrlOrCmd: true }))).toBe(true);
 });

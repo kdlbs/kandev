@@ -41,6 +41,9 @@ to apply supported settings.
 - **AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.7:** Frontend: `requiredConfigKeys` / `hasCompleteDynamicConfig` do not require a persisted key that the current agent's advertised config options (`sessionModelsData.configOptions`) do not include. The selector renders from the agent's live advertised options.
 - **AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.8:** **GIVEN** a session whose persisted `runtime_config.config_options` contains `effort` and `thinking` (written by a prior agent) plus `model`, `reasoning`, and `fast`, **WHEN** the session is resumed under an agent that advertises only `mode, model, context, reasoning, fast`, **THEN** the backend applies `reasoning` and `fast`, does not call `SetConfigOption` for `effort` or `thinking`, and emits no "could not be applied at startup" warning for them.
 - **AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.9:** When any provider supplies a complete option catalog for its confirmed active model, Kandev SHALL remove absent IDs from the saved effective runtime options. For supported IDs, Kandev SHALL save provider-reported values and retain saved values where the provider supplies no value. A missing or partial catalog SHALL preserve saved options that it omits. Profile settings, explicit session selections, and original settings remain separate sources.
+- **AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.10:** During startup and resume, when an agent advertises a boolean setting, Kandev shall treat saved `on` and `off` as `true` and `false`. A confirmed match shall require no repeat write or warning. If values differ or the current value is unknown, Kandev shall request the saved boolean. A rejected runtime change shall still warn. Select options retain their literal choices except for the Codex compatibility rule below.
+- **AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.11:** When Codex switches between a boolean Fast mode setting and a Speed selector with Standard and Fast choices, startup and resume shall preserve the saved speed in both directions, including legacy `on` and `off` preferences. A verified match shall produce no write or warning. For a different or unknown speed, Kandev shall request the equivalent advertised value, honor runtime overrides over profile settings and report runtime rejections. Other selectors and ambiguous choices shall keep their existing validation.
+- **AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.12:** When context reset or its process restart fallback restores a captured option that the replacement session uniquely advertises as boolean, Kandev shall restore `off` as `false` and `on` as `true` before the next prompt. Canonical booleans and literal select choices shall retain their meaning. When the replacement session has no model selector, explicit config-option evidence tagged to that session shall still establish option types. A cached or current display-only catalog shall not authorize conversion; only matching verified evidence for the replacement session and effective model may supply types. Missing or ambiguous type information shall never trigger conversion, and option types from a prior session or model shall never authorize it. On reset, a partial or display-only catalog may filter captured options whose advertised category is `model` or `mode`, but its omissions shall not remove captured IDs. Only a complete non-display catalog, including a settled empty snapshot, may establish that an omitted ID is absent. This omission behavior is specific to reset capture/replay; startup and resume shall continue to drop IDs not verified by their active catalogs. A genuine restoration rejection shall still fail the reset and block automatic prompting.
 
 ## Migrated source detail
 
@@ -63,7 +66,7 @@ for the resumed session.
   warning. The startup config warning is reserved for options the agent *does*
   advertise but fails to apply.
 - Persisted options that the current agent still advertises SHALL continue to be
-  applied unchanged, including provider-defined options such as reasoning
+  applied with their saved meaning, including provider-defined options such as reasoning
   effort, context, and fast.
 - The chat model/mode selector SHALL render for a resumed session whenever the
   current agent has reported its model list and config options, even if the
@@ -118,7 +121,7 @@ saved effective options.
 
 No new HTTP/WS contract. The existing `session.models_updated` WS event and the
 existing startup config-warning message are reused. The warning message content
-changes only in that it no longer lists keys the current agent never advertised.
+excludes unadvertised keys and settings confirmed to match.
 
 ## Failure modes
 
@@ -154,7 +157,7 @@ changes only in that it no longer lists keys the current agent never advertised.
   `configHydrated` is `true` and the model/mode selector renders.
 - **GIVEN** a resumed session whose persisted options are all advertised by the
   current agent, **WHEN** the session resumes, **THEN** all persisted options are
-  applied exactly as today and the selector renders (no behavior change).
+  restored and the selector renders.
 - **GIVEN** a resumed session where the agent advertises `reasoning` but rejects
   the persisted `reasoning` value, **WHEN** replay runs, **THEN** `reasoning`
   still appears in the startup warning (real failure preserved).
@@ -191,3 +194,6 @@ changes only in that it no longer lists keys the current agent never advertised.
   a true settlement marker. The acceptance criteria remain unchanged.
 - [Cursor model option reconciliation](../../../plans/cursor-model-option-reconciliation/plan.md).
   This package covers model-dependent replay and effective runtime persistence.
+- [Boolean option replay](../../../plans/boolean-option-replay/plan.md).
+- [Codex speed replay](../../../plans/codex-speed-replay/plan.md).
+- [Boolean replay after context reset](../../../plans/reset-boolean-replay/plan.md).

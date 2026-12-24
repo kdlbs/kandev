@@ -1,6 +1,6 @@
 ---
 name: docs-maintainer
-description: Keep public Kandev docs current when code or behavior changes affect CLI commands, config keys, install/deploy flows, workflows, executors, APIs, screenshots, or user-facing terminology. Use this before finishing any change with public documentation impact, and when reviewing whether a change needs docs.
+description: Assess and update public docs for CLI, config, setup, workflow, API, screenshot or terminology changes.
 ---
 
 # Docs Maintainer

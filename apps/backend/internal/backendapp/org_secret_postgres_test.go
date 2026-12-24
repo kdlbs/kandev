@@ -72,6 +72,8 @@ func newOrgSecretPostgresFixture(t *testing.T) *orgSecretPostgresFixture {
 	require.NoError(t, err)
 	tenant, err := orgStore.Create(ctx, "Tenant", "tenant-single", false)
 	require.NoError(t, err)
+	authStore, err := authstore.New(database, database)
+	require.NoError(t, err)
 	unitStore, err := orgunit.NewStore(pool)
 	require.NoError(t, err)
 	unitService := orgunit.NewService(unitStore, logger.Default())
@@ -102,8 +104,6 @@ func newOrgSecretPostgresFixture(t *testing.T) *orgSecretPostgresFixture {
 
 	taskSvc := taskservice.NewService(taskservice.Repos{Workspaces: tasks}, nil, logger.Default(), taskservice.RepositoryDiscoveryConfig{})
 	taskSvc.SetUnitReach(unitService)
-	authStore, err := authstore.New(database, database)
-	require.NoError(t, err)
 	cfg := &config.Config{}
 	cfg.Features.Auth = true
 	cfg.Auth.SessionTTLHours = 720
@@ -490,6 +490,14 @@ func TestOrgSecretPostgresSingleConnectionCancellationReleasesTransaction(t *tes
 	waitForOrgSecretLockWait(t, ctx, tx, f.database, secret.ID)
 	callCancel()
 	require.ErrorIs(t, awaitOrgSecretCall(t, done, callCancel), context.Canceled)
+	// database/sql can finish cancellation rollback asynchronously. The lock
+	// holder still pins one connection, so acquiring the other proves the
+	// canceled transaction released its slot before we measure fresh reads.
+	releaseCtx, stop := context.WithTimeout(ctx, orgSecretPostgresOpTimeout)
+	defer stop()
+	conn, err := f.database.Conn(releaseCtx)
+	require.NoError(t, err, "canceled transaction did not release its pool slot")
+	require.NoError(t, conn.Close())
 	require.NoError(t, tx.Rollback())
 
 	f.assertNoPoolWait(t, "post-cancel read", f.admin2Context(), func(opCtx context.Context) error {

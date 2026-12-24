@@ -251,15 +251,17 @@ func TestStartTask_CurrentStepPromptRetainsDirectPromptWhenStoredStepLookupFails
 	messages := &mockMessageCreator{}
 	service.messageCreator = messages
 	lookupErr := errors.New("temporary workflow step lookup failure")
+	// The project admission and Office checks must succeed before the omitted-step lookup.
+	const currentStepRead = 5
 	failingRepo := &currentStepPromptLookupFailureRepository{
-		Repository: repo, failOnRead: 4, err: lookupErr,
+		Repository: repo, failOnRead: currentStepRead, err: lookupErr,
 	}
-	service.repo = failingRepo
+	service.repo = newRepoDouble(failingRepo)
 
 	_, err := service.startTask(ctx, "task1", "caller-profile", "", "", "", currentTaskPromptTestInput, "", false, false, nil, startTaskOptions{})
 
 	require.NoError(t, err, "the existing start behavior tolerates a failed omitted-step lookup")
-	require.Equal(t, 4, failingRepo.failedAtRead, "the current-step lookup fails after prior task reads succeed")
+	require.Equal(t, currentStepRead, failingRepo.failedAtRead, "the current-step lookup fails after prior task reads succeed")
 	require.True(t, failingRepo.failedRead)
 	require.Equal(t, 1, launchCalls, "the failed lookup retains existing direct-prompt launch behavior")
 	require.Len(t, messages.userMessages, 1)
@@ -400,7 +402,7 @@ func currentStepPromptTestStep(id, prompt, profileID string, configure bool, pla
 }
 
 type currentStepPromptLookupFailureRepository struct {
-	*sqliterepo.Repository
+	Repository   *sqliterepo.Repository
 	taskReads    int
 	failOnRead   int
 	failedAtRead int

@@ -318,6 +318,7 @@ type mockAgentManager struct {
 	promptAgentFunc                 func(context.Context, string, string, []v1.MessageAttachment, bool) (*executor.PromptResult, error)
 	launchAgentFunc                 func(context.Context, *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error)
 	initialPromptDispatchCallback   func()
+	initialPromptCompletedCallback  func()
 	initialPromptFailureCallback    func()
 	initialPromptAdmissionCallback  func(context.Context, string, []v1.MessageAttachment) error
 	promptAdmissionEntered          chan struct{}
@@ -344,6 +345,7 @@ type mockAgentManager struct {
 	capturedPrompts              []string
 	capturedPromptCalls          []promptCall
 	setExecutionDescriptionCalls []promptCall
+	boundInitialPromptInputs     []initialPromptInputCall
 	// Steer tracking. capturedSteerCalls records every SteerAgentWithDispatchCallback
 	// invocation; steerErr, when set, is returned instead of dispatching. Having
 	// this method also makes the mock satisfy the executor's optional
@@ -473,6 +475,12 @@ type promptCall struct {
 	DispatchOnly bool
 }
 
+type initialPromptInputCall struct {
+	ExecutionID string
+	Prompt      string
+	Attachments []v1.MessageAttachment
+}
+
 type passthroughStdinCall struct {
 	SessionID string
 	Data      string
@@ -524,6 +532,21 @@ func (m *mockAgentManager) RegisterInitialPromptAdmissionCallbacks(
 	m.initialPromptAdmissionCallback = beforeAdmission
 	m.initialPromptDispatchCallback = onDispatched
 	m.initialPromptFailureCallback = onFailure
+	m.mu.Unlock()
+	return nil
+}
+
+func (m *mockAgentManager) RegisterInitialPromptAdmissionCallbacksForAttempt(
+	executionID, _ string,
+	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
+	onDispatched, onFailure func(),
+) error {
+	return m.RegisterInitialPromptAdmissionCallbacks(executionID, beforeAdmission, onDispatched, onFailure)
+}
+
+func (m *mockAgentManager) RegisterInitialPromptCompletionCallback(_ string, onCompleted func()) error {
+	m.mu.Lock()
+	m.initialPromptCompletedCallback = onCompleted
 	m.mu.Unlock()
 	return nil
 }
@@ -815,6 +838,18 @@ func (m *mockAgentManager) SetExecutionDescription(_ context.Context, executionI
 	m.mu.Unlock()
 	return nil
 }
+func (m *mockAgentManager) BindInitialPromptInput(
+	_ context.Context, executionID, prompt string, attachments []v1.MessageAttachment,
+) error {
+	m.mu.Lock()
+	m.boundInitialPromptInputs = append(m.boundInitialPromptInputs, initialPromptInputCall{
+		ExecutionID: executionID,
+		Prompt:      prompt,
+		Attachments: append([]v1.MessageAttachment(nil), attachments...),
+	})
+	m.mu.Unlock()
+	return nil
+}
 func (m *mockAgentManager) SetExecutionEnv(_ context.Context, _ string, _ map[string]string) error {
 	return nil
 }
@@ -927,7 +962,7 @@ func (m *mockAgentManager) GetExecutionIDForSession(ctx context.Context, session
 			return running.AgentExecutionID, nil
 		}
 	}
-	return "", fmt.Errorf("no execution found")
+	return "", fmt.Errorf("%w: %s", lifecycle.ErrNoExecutionForSession, sessionID)
 }
 
 func (m *mockAgentManager) ListExecutionsForTask(taskID string) []lifecycle.ExecutionReference {
@@ -3172,39 +3207,6 @@ func TestClassifyManagedRuntimeNpmStartFailureUsesStructuredError(t *testing.T) 
 
 func TestHandleAgentStartFailed(t *testing.T) {
 	ctx := context.Background()
-
-	t.Run("non-auth resume failure sets suppressToast and returns false", func(t *testing.T) {
-		repo := setupTestRepo(t)
-		seedSession(t, repo, "t1", "s1", "step1")
-		svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
-
-		handled := svc.handleAgentStartFailed(ctx, "t1", "s1", "exec-1",
-			fmt.Errorf("ACP initialize handshake failed"), true)
-
-		if handled {
-			t.Error("expected handled=false so default FAILED transition runs")
-		}
-		v, ok := svc.suppressToast.Load("s1")
-		if !ok || v.(bool) != true {
-			t.Errorf("expected suppressToast[s1]=true, got ok=%v val=%v", ok, v)
-		}
-	})
-
-	t.Run("non-auth fresh-start failure does not set suppressToast", func(t *testing.T) {
-		repo := setupTestRepo(t)
-		seedSession(t, repo, "t1", "s1", "step1")
-		svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
-
-		handled := svc.handleAgentStartFailed(ctx, "t1", "s1", "exec-1",
-			fmt.Errorf("ACP initialize handshake failed"), false)
-
-		if handled {
-			t.Error("expected handled=false")
-		}
-		if _, ok := svc.suppressToast.Load("s1"); ok {
-			t.Error("expected suppressToast NOT set for fresh-start failure")
-		}
-	})
 
 	t.Run("auth error returns true regardless of fromResume", func(t *testing.T) {
 		repo := setupTestRepo(t)

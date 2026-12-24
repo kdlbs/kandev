@@ -286,6 +286,7 @@ type RepoWorktreeResult struct {
 
 // EnvPrepareResult contains the result of environment preparation.
 type EnvPrepareResult struct {
+	generatedSSH         generatedSSHBranch
 	Success              bool          `json:"success"`
 	Steps                []PrepareStep `json:"steps"`
 	PreparationID        string        `json:"preparation_id,omitempty"`

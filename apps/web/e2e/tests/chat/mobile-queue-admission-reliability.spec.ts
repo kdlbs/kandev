@@ -93,9 +93,9 @@ test.describe("mobile queue admission reliability", () => {
       await waitForSessionSettledBaseline(apiClient, started.task_id, started.session_id);
       await waitForQuickChatDirectInput(dialog);
       await sendQuickChatMessage(dialog, testPage, "/sleep 30");
-      await expect(
-        testPage.getByRole("status", { name: /Agent is (starting|running)/ }),
-      ).toBeVisible({ timeout: 15_000 });
+      await expect(new SessionPage(testPage).agentStatus(dialog)).toBeVisible({
+        timeout: 15_000,
+      });
       await waitForComposerQueueMode(dialog);
 
       const prompt = "recover the mobile Quick Chat admission";

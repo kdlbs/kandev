@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { routeCommitSpacingSource } from "./commit-spacing-source";
 import { test, expect } from "../../fixtures/test-base";
 import {
@@ -11,6 +12,7 @@ import {
   expectBoundedTimeline,
   expectNoPageHorizontalOverflow,
   LARGE_CHANGES_FILE_COUNT,
+  largeChangesFilePath,
   largeChangesFileTestId,
   scrollChangesToEnd,
   seedLargeWorkingTree,
@@ -59,8 +61,7 @@ test.describe("Mobile large Changes virtualization", () => {
     const session = new SessionPage(testPage);
     await session.waitForLoad();
     await session.waitForChatIdle();
-    const changes = testPage.getByRole("navigation").getByRole("button", { name: /Changes$/ });
-    await changes.tap();
+    await switchMobileTaskView(testPage, /Changes$/);
     await expect(testPage.getByTestId("mobile-changes-panel")).toBeVisible();
     await seedCommitSpacingHistory(testPage, history);
     await refreshSpacingAndExpectAnchor(testPage);
@@ -79,8 +80,8 @@ test.describe("Mobile large Changes virtualization", () => {
       await expectNoPageHorizontalOverflow(testPage);
       await expect(testPage.getByTestId("changes-panel-scroll-owner")).toHaveCount(1);
     }
-    await testPage.getByRole("navigation").getByRole("button", { name: /Chat$/ }).tap();
-    await changes.tap();
+    await switchMobileTaskView(testPage, /Chat$/);
+    await switchMobileTaskView(testPage, /Changes$/);
     await refreshSpacingAndExpectAnchor(testPage);
   });
 
@@ -88,6 +89,7 @@ test.describe("Mobile large Changes virtualization", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     await testPage.setViewportSize({ width: 393, height: 851 });
     await apiClient.saveUserSettings({ changes_panel_layout: "flat" });
@@ -102,10 +104,7 @@ test.describe("Mobile large Changes virtualization", () => {
 
     const session = await openTaskSession(testPage, title);
     await session.waitForChatIdle({ timeout: 30_000 });
-    await testPage
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .tap();
+    await switchMobileTaskView(testPage, /Changes$/);
     await expect(testPage.getByTestId("mobile-changes-panel")).toBeVisible({ timeout: 15_000 });
     await seedLargeWorkingTree(testPage, "flat");
 
@@ -123,6 +122,12 @@ test.describe("Mobile large Changes virtualization", () => {
       await expectNoPageHorizontalOverflow(testPage);
 
       const finalRow = testPage.getByTestId(lastFileTestId);
+      const progress = testPage.getByTestId("changes-review-progress");
+      await expect(progress).toBeVisible();
+      const finalRowBox = (await finalRow.boundingBox())!;
+      expect(finalRowBox.y + finalRowBox.height).toBeLessThanOrEqual(
+        (await progress.boundingBox())!.y,
+      );
       const longName = finalRow.getByText(
         "large-change-49999-with-a-long-mobile-friendly-filename.ts",
         { exact: true },
@@ -130,6 +135,11 @@ test.describe("Mobile large Changes virtualization", () => {
       await expect(longName).toHaveCSS("white-space", "normal");
       const actionMenuTrigger = finalRow.getByRole("button", { name: "Show more actions" });
       await expectTouchControl(actionMenuTrigger);
+      if (width === 393) {
+        await prCapture.screenshot("mobile-changes-last-row", {
+          caption: "The final changed file clears the fixed review progress bar on phone.",
+        });
+      }
 
       const owner = testPage.getByTestId("changes-panel-scroll-owner");
       await owner.evaluate((element) => {
@@ -140,6 +150,45 @@ test.describe("Mobile large Changes virtualization", () => {
       await expectBoundedTimeline(testPage);
       await scrollChangesToEnd(testPage, lastFileTestId);
     }
+
+    const lastPath = largeChangesFilePath(LARGE_CHANGES_FILE_COUNT - 1);
+    const lastRow = testPage.getByTestId(lastFileTestId);
+    const unstagedSection = testPage.getByTestId("unstaged-files-section");
+    const stagedSection = testPage.getByTestId("staged-files-section");
+    await expect(unstagedSection.getByTestId(lastFileTestId)).toBeVisible();
+    await expect(stagedSection.getByTestId(lastFileTestId)).toHaveCount(0);
+    const trigger = lastRow.getByRole("button", { name: "Show more actions" });
+    await trigger.tap();
+    const menu = testPage.getByRole("menu");
+    await expect(menu).toBeVisible();
+    await expect(menu).toContainText(lastPath);
+    await expect(menu.getByRole("menuitem", { name: "Stage file", exact: true })).toBeVisible();
+    await testPage.keyboard.press("Escape");
+    await expect(menu).not.toBeVisible();
+    await expect(unstagedSection.getByTestId(lastFileTestId)).toBeVisible();
+    await expect(stagedSection.getByTestId(lastFileTestId)).toHaveCount(0);
+
+    for (const width of [393, 767, 393]) {
+      await testPage.setViewportSize({ width, height: 851 });
+      await expect(testPage.getByTestId("mobile-changes-panel")).toBeVisible();
+      await scrollChangesToEnd(testPage, lastFileTestId);
+      await expect(unstagedSection.getByTestId(lastFileTestId)).toBeVisible();
+      await expect(stagedSection.getByTestId(lastFileTestId)).toHaveCount(0);
+      await expectNoPageHorizontalOverflow(testPage);
+    }
+
+    await lastRow.tap();
+    const diffSheet = testPage.getByTestId("mobile-diff-sheet");
+    await expect(diffSheet).toBeVisible();
+    await expect(diffSheet.getByTestId("review-file-header")).toHaveAttribute(
+      "data-file-path",
+      lastPath,
+    );
+    await prCapture.screenshot("mobile-changes-last-row-diff", {
+      caption:
+        "Phone Changes opens the final file diff path correctly after menu dismissal and resize.",
+    });
+    await diffSheet.getByTestId("mobile-diff-sheet-close").tap();
   });
 
   test("keeps tree directory controls touch sized at phone and breakpoint widths", async ({
@@ -160,10 +209,7 @@ test.describe("Mobile large Changes virtualization", () => {
 
     const session = await openTaskSession(testPage, title);
     await session.waitForChatIdle({ timeout: 30_000 });
-    await testPage
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .tap();
+    await switchMobileTaskView(testPage, /Changes$/);
     await expect(testPage.getByTestId("mobile-changes-panel")).toBeVisible({ timeout: 15_000 });
     await seedLargeWorkingTree(testPage, "tree", 12);
 

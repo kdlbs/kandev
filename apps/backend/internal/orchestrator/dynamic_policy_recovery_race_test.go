@@ -204,11 +204,11 @@ func warmDynamicPolicyRecoveryState(t *testing.T, resolver *dynamicPolicyRaceRes
 // buggy claim can let both callers proceed to a downstream recovery path
 // (e.g. markDynamicRouteActionRequired) that reaches this same method again,
 // and those later calls pass straight through rather than waiting for a
-// third party that will never arrive. It forwards every other
-// Persistence/StateLoader method straight to the embedded repository.
+// third party that will never arrive. repoDouble sends every other
+// Persistence/StateLoader method straight to the repository.
 type claimRendezvousBarrier struct {
-	*sqliterepo.Repository
-	t *testing.T
+	Repository *sqliterepo.Repository
+	t          *testing.T
 
 	mu      sync.Mutex
 	seen    int
@@ -285,8 +285,8 @@ func TestConcurrentDynamicPolicyRecoveryClaimContendsOnSQLCAS(t *testing.T) {
 
 	repo := setupTestRepo(t)
 	barrier := newClaimRendezvousBarrier(t, repo)
-	resolverA := newDynamicPolicyRaceResolverWithPersistence(t, repo, dynamicProfileID, concreteProfileID, barrier)
-	resolverB := newDynamicPolicyRaceResolverWithPersistence(t, repo, dynamicProfileID, concreteProfileID, barrier)
+	resolverA := newDynamicPolicyRaceResolverWithPersistence(t, repo, dynamicProfileID, concreteProfileID, newRepoDouble(barrier))
+	resolverB := newDynamicPolicyRaceResolverWithPersistence(t, repo, dynamicProfileID, concreteProfileID, newRepoDouble(barrier))
 	seedDynamicPolicyRecoveryState(t, repo, taskID, sessionID, executionID, dynamicProfileID, concreteProfileID)
 	warmDynamicPolicyRecoveryState(t, resolverA, sessionID, "warm engine A cache")
 	warmDynamicPolicyRecoveryState(t, resolverB, sessionID, "warm engine B cache")
@@ -335,10 +335,10 @@ func TestConcurrentDynamicPolicyRecoveryClaimContendsOnSQLCAS(t *testing.T) {
 }
 
 type dynamicPolicySessionWriteBarrier struct {
-	*sqliterepo.Repository
-	prepared chan struct{}
-	release  <-chan struct{}
-	once     sync.Once
+	Repository *sqliterepo.Repository
+	prepared   chan struct{}
+	release    <-chan struct{}
+	once       sync.Once
 }
 
 func (r *dynamicPolicySessionWriteBarrier) UpdateTaskSession(ctx context.Context, session *models.TaskSession) error {
@@ -406,7 +406,7 @@ func TestExplicitRecoveryWaitsForPolicyRouteOperation(t *testing.T) {
 	var releaseOnce sync.Once
 	releasePolicyAndWait := func() { releaseOnce.Do(func() { close(releasePolicy) }) }
 	prepared := make(chan struct{})
-	svc.repo = &dynamicPolicySessionWriteBarrier{Repository: repo, prepared: prepared, release: releasePolicy}
+	svc.repo = newRepoDouble(&dynamicPolicySessionWriteBarrier{Repository: repo, prepared: prepared, release: releasePolicy})
 	policyDone := make(chan struct{})
 	go func() {
 		defer close(policyDone)

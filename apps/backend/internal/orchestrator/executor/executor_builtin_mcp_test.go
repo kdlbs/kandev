@@ -87,7 +87,7 @@ func TestBuiltinFreshResumeAndModelSwitchResolveCurrentPolicy(t *testing.T) {
 	require.Contains(t, req.TaskDescription, "kandev-configuration")
 	require.Contains(t, req.TaskDescription, "supersedes earlier optional-tool guidance")
 	reader.snapshot.Preferences.Packages[p.PackageConfiguration] = "off"
-	switched, err := exec.buildSwitchModelRequest(context.Background(), task, session, session.ID, "model", "request", "", executorConfig{Metadata: map[string]any{}}, nil)
+	switched, err := exec.buildSwitchModelRequest(context.Background(), task, session, session.ID, "model", "request", nil, "", executorConfig{Metadata: map[string]any{}}, nil)
 	require.NoError(t, err)
 	require.NotNil(t, switched.McpProfile.BuiltinPackages)
 	require.NotContains(t, switched.McpProfile.BuiltinPackages.Packages, p.PackageConfiguration)

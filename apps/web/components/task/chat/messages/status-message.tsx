@@ -21,6 +21,7 @@ import {
 } from "./configuration-feedback-status";
 import { CopilotInterruptionMessage } from "./copilot-interruption-message";
 import { SessionNoticeMessage } from "./session-notice-message";
+import { SimpleStatusMessage } from "./simple-status-message";
 
 const UNKNOWN_TASK_KEY = "task:unknown";
 
@@ -62,8 +63,8 @@ function getStatusStyle(isError: boolean, isWarning: boolean) {
   if (isWarning) {
     return {
       Icon: IconAlertTriangle,
-      iconClass: "text-amber-500",
-      textClass: "text-amber-600 dark:text-amber-400",
+      iconClass: "text-amber-700 dark:text-amber-500",
+      textClass: "text-amber-700 dark:text-amber-400",
     };
   }
   return {
@@ -372,16 +373,6 @@ function computeExpandableContent(isError: boolean, metadata: ErrorMetadata | un
   return { hasExpandableContent: errorDetails.length > 0, errorDetails };
 }
 
-function SimpleStatusMessage({ message }: { message: string }) {
-  return (
-    <div className="flex items-center gap-3 w-full py-2" data-testid="agent-turn-complete">
-      <div className="flex-1 h-px bg-border" />
-      <span className="text-xs text-muted-foreground/60 whitespace-nowrap">{message}</span>
-      <div className="flex-1 h-px bg-border" />
-    </div>
-  );
-}
-
 function ProviderRestoredResumeStatus({ message }: { message: string }) {
   const { t } = useTranslation();
   return (
@@ -578,7 +569,9 @@ function StatusMessageBody({
   const { t } = useTranslation();
   return (
     <div className="flex-1 min-w-0 pt-0.5">
-      <div className={cn("text-xs font-mono", textClass)}>
+      <div
+        className={cn("min-w-0 break-words text-xs font-mono [overflow-wrap:anywhere]", textClass)}
+      >
         {message || t("task:anErrorOccurred")}
       </div>
       {isExpanded && hasExpandableContent && <ExpandableErrorDetails errorDetails={errorDetails} />}

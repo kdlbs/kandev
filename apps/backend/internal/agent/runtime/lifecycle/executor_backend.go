@@ -243,7 +243,9 @@ const (
 	MetadataKeyDockerLogMaxSize         = "docker_log_max_size"
 	MetadataKeyDockerLogMaxFiles        = "docker_log_max_files"
 	MetadataKeyContainerID              = "container_id"
+	MetadataKeySpriteHostLoginUsed      = "sprite_host_login_used"
 	MetadataKeySpriteName               = "sprite_name"
+	MetadataKeySpriteBackend            = "sprite_backend"
 	MetadataKeySpriteState              = "sprite_state"
 	MetadataKeySpriteCreatedAt          = "sprite_created_at"
 	MetadataKeyLocalPort                = "local_port"
@@ -397,6 +399,13 @@ var persistentMetadataKeys = map[string]bool{
 	idleActivityMetadataKey:                 true,
 	metadataKeySSHPassthroughState:          true,
 	deliveryPromptTurnBindingMetadataKey:    true,
+	MetadataKeyDurableJournalPath:           true,
+	MetadataKeyDurableJournalOwnerID:        true,
+	MetadataKeyDeliveryStreamID:             true,
+	MetadataKeyDeliveryIncarnationID:        true,
+	MetadataKeyDeliveryHarnessGeneration:    true,
+	MetadataKeyDeliveryRetention:            true,
+	MetadataKeyDockerJournalVolume:          true,
 	MetadataKeySSHConnectionID:              true,
 	MetadataKeySSHRouteStamp:                true,
 	MetadataKeySSHIdentityGeneration:        true,
@@ -405,10 +414,12 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyLLMProxyIntent:               true,
 	"kandev.builtin_mcp_binding":            true,
 	// Sprites runtime
-	MetadataKeySpriteName:      true,
-	MetadataKeySpriteState:     true,
-	MetadataKeySpriteCreatedAt: true,
-	MetadataKeyLocalPort:       true,
+	MetadataKeySpriteHostLoginUsed: true,
+	MetadataKeySpriteName:          true,
+	MetadataKeySpriteBackend:       true,
+	MetadataKeySpriteState:         true,
+	MetadataKeySpriteCreatedAt:     true,
+	MetadataKeyLocalPort:           true,
 
 	// SSH runtime
 	MetadataKeySSHHost:                 true,
@@ -547,12 +558,20 @@ var persistentMetadataPrefixes = []string{
 // the second session would try to attach to the first session's agentctl
 // process and end up sharing its ACP session and instance port.
 var sessionScopedMetadataKeys = map[string]bool{
+	MetadataKeySpriteHostLoginUsed:       true,
 	MetadataKeyResourceCircuitIdentity:   true,
 	MetadataKeyLLMProxyIntent:            true,
 	"kandev.builtin_mcp_binding":         true,
 	idleActivityMetadataKey:              true,
 	metadataKeySSHPassthroughState:       true,
 	deliveryPromptTurnBindingMetadataKey: true,
+	MetadataKeyDurableJournalPath:        true,
+	MetadataKeyDurableJournalOwnerID:     true,
+	MetadataKeyDeliveryStreamID:          true,
+	MetadataKeyDeliveryIncarnationID:     true,
+	MetadataKeyDeliveryHarnessGeneration: true,
+	MetadataKeyDeliveryRetention:         true,
+	MetadataKeyDockerJournalVolume:       true,
 	// Project MCP ownership belongs to the execution that materialized the
 	// workspace file. It survives same-session recovery but must not be copied
 	// into a sibling session's launch request.
@@ -776,7 +795,8 @@ type ExecutorCreateRequest struct {
 	RepositoryIDs           []string
 	// WorkspaceReuseRequired means this runtime must attach to the supplied
 	// environment handle and must never fall back to provisioning a replacement.
-	WorkspaceReuseRequired bool
+	WorkspaceReuseRequired      bool
+	generatedSSHBranchCandidate bool
 	// ForceContextContinuation records that the explicit recovery path started
 	// a new native conversation from a bounded Kandev context snapshot.
 	ForceContextContinuation bool
@@ -790,8 +810,9 @@ type ExecutorCreateRequest struct {
 	OriginalWorkspacePath      string
 	// DurableJournalHostRoot is the retained storage root owned by the
 	// executor. Providers map it to their own stable environment path.
-	DurableJournalHostRoot string
-	DurableJournalOwnerID  string
+	DurableJournalHostRoot   string
+	DurableJournalOwnerID    string
+	DurableJournalInitialize *bool
 	// DeliveryStreamID is stable across agentctl replacement within one
 	// harness generation. The incarnation and generation fence stale events.
 	DeliveryStreamID          string
@@ -803,6 +824,7 @@ type ExecutorCreateRequest struct {
 	CopilotNativeSessionEvents bool
 	SessionNotices             bool
 	WorkspaceSourceRoots       []string
+	ProjectWritableRoots       []string
 	WorkspaceExcludedRoots     []string
 	TaskWorkspaceRoot          string
 	Protocol                   string
@@ -929,7 +951,8 @@ type ExecutorInstance struct {
 	// ReusedWorkspace reports that this instance attached to compute that
 	// already existed instead of allocating it. It is process-local launch
 	// provenance and is never inferred from a container ID alone.
-	ReusedWorkspace bool
+	ReusedWorkspace           bool
+	generatedSSHBranchCreated bool
 
 	// Agentctl client for communicating with this instance
 	Client                    *agentctl.Client
@@ -986,6 +1009,10 @@ type ExecutorInstance struct {
 	// implement the status route. It is distinct from an undiscovered or failed
 	// status request, both of which block durable recovery.
 	DeliveryLegacyEvidence bool
+	// DeliveryHistoryUnverified is set when legacy acceptance cannot prove that
+	// the retained journal covered every event. A terminal signal alone never
+	// clears this classification.
+	DeliveryHistoryUnverified bool
 	// DeliveryRecoveryError carries an adoption evidence failure back to the
 	// lifecycle manager. The instance remains attached so the manager can use
 	// its existing bounded stop and recovery-guard path.
@@ -1038,10 +1065,16 @@ type ExecutorInstance struct {
 func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentExecution {
 	metadata := make(map[string]interface{}, len(req.Metadata)+len(ri.Metadata)+1)
 	for k, v := range req.Metadata {
+		if mcpprofile.IsProviderMCPMetadataKey(k) {
+			continue
+		}
 		metadata[k] = v
 	}
 	// Merge runtime metadata
 	for k, v := range ri.Metadata {
+		if mcpprofile.IsProviderMCPMetadataKey(k) && !instanceReusesExistingProcess(ri) {
+			continue
+		}
 		metadata[k] = v
 	}
 	adoptedPeer := ri.RuntimeName == agentruntime.RuntimeStandalone && instanceReusesExistingProcess(ri)
@@ -1163,6 +1196,7 @@ func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentE
 		WorkspacePath:                    workspacePath,
 		OriginalWorkspacePath:            originalWorkspacePath,
 		WorkspaceSourceRoots:             append([]string(nil), workspaceSourceRoots...),
+		ProjectWritableRoots:             append([]string(nil), req.ProjectWritableRoots...),
 		DeliveryStreamID:                 req.DeliveryStreamID,
 		DeliveryIncarnationID:            req.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:        req.DeliveryHarnessGeneration,

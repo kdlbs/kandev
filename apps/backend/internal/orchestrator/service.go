@@ -25,6 +25,7 @@ import (
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	runtimekind "github.com/kandev/kandev/internal/agentruntime"
@@ -126,7 +127,7 @@ type SessionMessageTimestampReader interface {
 }
 
 type MessageCreator interface {
-	CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID string) error
+	CreateAgentMessage(ctx context.Context, taskID, content, agentSessionID, turnID, parentToolCallID string) error
 	CreateUserMessage(ctx context.Context, taskID, content, agentSessionID, turnID string, metadata map[string]interface{}) error
 	CreateUserMessageIdempotent(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string, metadata map[string]interface{}) error
 	// SetUserMessageDeliveryStatus sets the delivery status on an exact
@@ -159,11 +160,11 @@ type MessageCreator interface {
 	FinalizePermissionResolution(ctx context.Context, request models.PermissionResolutionFinalizeRequest) (*models.PermissionResolutionFinalizeResult, error)
 	GetPermissionResolutionAudit(ctx context.Context, taskID, sessionID, requestID, pendingID string) (*models.PermissionResolutionAudit, error)
 	// CreateAgentMessageStreaming creates a new agent message with a pre-generated ID for streaming updates
-	CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error
+	CreateAgentMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error
 	// AppendAgentMessage appends additional content to an existing streaming message
 	AppendAgentMessage(ctx context.Context, messageID, additionalContent string) error
 	// CreateThinkingMessageStreaming creates a new thinking message with a pre-generated ID for streaming updates
-	CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID string) error
+	CreateThinkingMessageStreaming(ctx context.Context, messageID, taskID, content, agentSessionID, turnID, parentToolCallID string) error
 	// AppendThinkingMessage appends additional content to an existing streaming thinking message
 	AppendThinkingMessage(ctx context.Context, messageID, additionalContent string) error
 	// InvalidateModelCache clears any cached model for a session, forcing the next
@@ -766,6 +767,14 @@ type passthroughDispatchToken struct {
 	cancel context.CancelFunc
 }
 
+// dynamicRecoveryTimer is the single per-session dynamic recovery timer and
+// the route generation it was armed for. A timer armed for a stale generation
+// never replaces a newer one.
+type dynamicRecoveryTimer struct {
+	timer      *time.Timer
+	generation int64
+}
+
 // Service is the main orchestrator service
 type Service struct {
 	autonomousExecutorContext func(context.Context, string, string) (context.Context, error)
@@ -781,6 +790,8 @@ type Service struct {
 	deliverySessionStateTestHook func()
 	// ACP mode and model reports mutate one selector snapshot per session.
 	sessionSettingsSnapshotLocks [64]sync.Mutex
+	// remoteContinuity owns the revisioned recovery projection per session.
+	remoteContinuity remoteContinuityProjectionState
 
 	// Components
 	queue     *queue.TaskQueue
@@ -849,7 +860,10 @@ type Service struct {
 	// subagentContexts optionally persists a relational record of subagent
 	// (Task tool) invocations recognized on the tool-call frame paths. Nil is
 	// safe: both call sites guard on it. See SetSubagentContextRecorder.
-	subagentContexts SubagentContextRecorder
+	subagentContexts           SubagentContextRecorder
+	projectTaskAdmissions      sync.Map
+	agentProjectsEnabled       bool
+	agentProjectLaunchResolver func(context.Context, *models.Task, *models.TaskSession, string, string, string) (string, string, string, error)
 
 	// agentProfileRecentUseRecorder optionally persists the task_create profile
 	// selected by a deferred launch after its agent starts successfully.
@@ -857,6 +871,14 @@ type Service struct {
 
 	// Turn service for managing session turns
 	turnService TurnService
+
+	// Native usage binding recovery: unresolved observations are bounded in
+	// memory and persisted through the task repository when available.
+	nativeUsagePendingMu sync.Mutex
+	nativeUsageDrainMu   sync.Mutex
+	nativeUsagePending   map[string]*pendingNativeUsageObservation
+	nativeUsageRetryWG   sync.WaitGroup
+	usageAdmission       func(context.Context, *bus.Event) error
 
 	// Task event publisher for emitting task.updated events.
 	// Task service owns the rich payload; orchestrator delegates.
@@ -997,7 +1019,11 @@ type Service struct {
 	dynamicRecoveryMu     sync.Mutex
 	dynamicRecoveryCtx    context.Context
 	dynamicRecoveryCancel context.CancelFunc
-	dynamicRecoveryTimers map[string]*time.Timer
+	dynamicRecoveryTimers map[string]*dynamicRecoveryTimer
+	// failedRouteRetryDeferrals records the generation whose automatic retry
+	// deferral was already logged at Info, so a turn that keeps the retry
+	// waiting does not repeat that line every minute.
+	failedRouteRetryDeferrals map[string]int64
 
 	// titleBranchRuntime performs the lifecycle-owned Git branch rename after
 	// an agent resolves a prompt-first task title. It is optional for tests and
@@ -1101,6 +1127,7 @@ type Service struct {
 	// reservation. It lets tests wait for the full worker lifecycle instead of
 	// observing only the prompt call.
 	onQueuedMessageExecutionComplete func()
+	projectQueueConsumedRecorder     func(context.Context, string, string)
 	// queuedMoveLifecycleLocks serializes source-exit work per task. The
 	// completion marker remains durable so a restart can safely resume work.
 	queuedMoveLifecycleLocks sync.Map
@@ -1371,6 +1398,10 @@ type Service struct {
 
 	// Active turns map: sessionID -> turnID
 	activeTurns sync.Map
+	// scheduledTurnOrder serializes scheduled completion against late start
+	// frames across independent stream and agent-ready subscriptions.
+	scheduledTurnOrderMu sync.Mutex
+	scheduledTurnOrder   map[string]*scheduledTurnOrderState
 	// reservedPromptTurns keeps durably created turns private until agentctl
 	// accepts their prompt. Each reservation broadcasts its accepted-or-rolled-
 	// back result so a concurrent ready event can wait, then revalidate prompt
@@ -1523,6 +1554,11 @@ type Service struct {
 	// reset retries only that verified commit before replacing the provider
 	// conversation again.
 	pendingResetReconciliations sync.Map
+
+	builtinApplicationAuthorize mcpconfig.BuiltinPolicyAuthorizer
+	builtinApplicationWake      chan struct{}
+	builtinApplicationWorkers   sync.WaitGroup
+
 	// sessionLifecycleLocks serializes context resets with every path that can
 	// resume a session from executors_running. The lock is intentionally shared
 	// by resetAgentContext and ensureSessionRunning so a lazy resume cannot read
@@ -1565,11 +1601,6 @@ type Service struct {
 	// session a generation boundary that reset_agent_context can invalidate.
 	contextWindowGuards sync.Map
 
-	// suppressToast: sessionID -> true. Set by failure handlers that create
-	// guidance messages with actions. Cleared by updateTaskSessionState which
-	// adds suppress_toast to the WS event so the frontend skips the error toast.
-	suppressToast sync.Map
-
 	// clarificationWatchdogs tracks active clarification primary-path resume watchdogs.
 	// key: "<session_id>::<pending_id>", value: *clarificationWatchdogEntry
 	clarificationWatchdogs sync.Map
@@ -1583,6 +1614,8 @@ type Service struct {
 	// for that bookkeeping, never across a caller's actual per-session
 	// critical section (which is guarded by the entry's own mutex, handed
 	// to callers by acquireCancelInFlightGuard).
+	sessionAdmissions sessionAdmissionRegistry
+
 	cancelInFlightMu sync.Mutex
 	// cancelInFlight holds one *cancelInFlightGuard per session with an
 	// active reference — an in-progress or waiting claim from CancelAgent
@@ -1827,7 +1860,11 @@ func (s *Service) ApplyRouteAction(ctx context.Context, request RouteActionReque
 	if err := s.prepareFailedDynamicRouteRetry(ctx, request); err != nil {
 		return nil, err
 	}
-	return s.routeActionHandler(ctx, request)
+	result, err := s.routeActionHandler(ctx, request)
+	if err == nil && (request.Action == RouteActionStop || request.Action == RouteActionCancelWait) {
+		s.cancelDynamicRecoveryTimer(request.SessionID, request.ExpectedGeneration)
+	}
+	return result, err
 }
 
 // rejectRouteActionDuringActiveTurn holds the cancel-in-flight guard only for
@@ -1962,7 +1999,7 @@ func NewService(
 		taskLaunchRecoveryRepo:       taskLaunchRecoveryRepo,
 		clarificationWatchdogTimeout: 15 * time.Second,
 		gitSnapshotCache:             newGitSnapshotCache(),
-		dynamicRecoveryTimers:        make(map[string]*time.Timer),
+		dynamicRecoveryTimers:        make(map[string]*dynamicRecoveryTimer),
 		reservedPromptCallbacks:      newReservedPromptCallbackOwner(),
 		sendNowCtx:                   sendNowCtx,
 		sendNowCancel:                sendNowCancel,
@@ -2081,7 +2118,7 @@ func NewService(
 		s.settleBackgroundWorkLocked(ctx, sessionID, "")
 	})
 	exec.SetOnCancelledResumeExecutionCleanup(s.cleanupCancelledResumeExecution)
-	exec.SetOnExecutionStopOwnerRegistration(s.RegisterExecutionStopOwner)
+	exec.SetOnExecutionStopOwnerRegistration(s.registerExecutionStopOwnerWithRollback)
 	exec.SetOnExecutionReplacementStopOwnerRegistration(s.RegisterExecutionReplacementStopOwner)
 	exec.SetOnTaskReviewStateReconcile(func(ctx context.Context, taskID, completedSessionID string) {
 		s.writeTaskReviewState(ctx, taskID, completedSessionID)
@@ -2245,6 +2282,32 @@ func (s *Service) SetWorkspaceCollaborationEnabled(enabled bool) {
 func (s *Service) SetCoordinatorLookup(lookup executor.CoordinatorLookup) {
 	if s.executor != nil {
 		s.executor.SetCoordinatorLookup(lookup)
+	}
+}
+
+// SetAgentProjectsEnabled gates every task launch carrying project identity.
+func (s *Service) SetAgentProjectsEnabled(enabled bool) {
+	s.agentProjectsEnabled = enabled
+}
+
+// SetAgentProjectLaunchResolver supplies the stored project profile and
+// executor after validating the task's project membership and caller choices.
+// existingSession is non-nil only when admission loaded a persisted session.
+func (s *Service) SetAgentProjectLaunchResolver(resolver func(context.Context, *models.Task, *models.TaskSession, string, string, string) (string, string, string, error)) {
+	s.agentProjectLaunchResolver = resolver
+}
+
+func (s *Service) SetAgentProjectContextPathResolver(resolver executor.AgentProjectContextPathResolver) {
+	if s.executor != nil {
+		s.executor.SetAgentProjectContextPathResolver(resolver)
+	}
+}
+
+// SetAgentProjectDelegationPolicyResolver supplies the enforced delegation
+// policy check for project coordinator launches and resumes.
+func (s *Service) SetAgentProjectDelegationPolicyResolver(resolver executor.AgentProjectDelegationPolicyResolver) {
+	if s.executor != nil {
+		s.executor.SetAgentProjectDelegationPolicyResolver(resolver)
 	}
 }
 
@@ -3140,16 +3203,9 @@ func (s *Service) completeExpectedTurn(ctx context.Context, sessionID, expectedT
 	if turn.ID != expectedTurnID {
 		return fmt.Errorf("captured cancelled turn %s was superseded by active turn %s", expectedTurnID, turn.ID)
 	}
-	var completeErr error
-	if result := configurationCommandResultFromContext(ctx); result != nil {
-		completer, ok := s.turnService.(configurationCommandTurnCompleter)
-		if !ok {
-			return fmt.Errorf("turn service cannot publish configuration command result")
-		}
-		completeErr = completer.CompleteTurnWithConfigurationResult(ctx, expectedTurnID, result)
-	} else {
-		completeErr = s.turnService.CompleteTurn(ctx, expectedTurnID)
-	}
+	result := configurationCommandResultFromContext(ctx)
+	disposition := replyDispositionFromContext(ctx)
+	completeErr := s.completeExpectedTurnOutcome(ctx, expectedTurnID, result, disposition)
 	if err := completeErr; err != nil {
 		return fmt.Errorf("complete captured turn %s: %w", expectedTurnID, err)
 	}
@@ -3170,6 +3226,36 @@ func (s *Service) completeExpectedTurn(ctx context.Context, sessionID, expectedT
 		return fmt.Errorf("captured cancelled turn %s was superseded by active turn %s", expectedTurnID, active.ID)
 	}
 	return fmt.Errorf("captured cancelled turn %s remains open", expectedTurnID)
+}
+
+func (s *Service) completeExpectedTurnOutcome(
+	ctx context.Context,
+	turnID string,
+	result *streams.ConfigurationCommandResult,
+	disposition streams.ReplyDisposition,
+) error {
+	switch {
+	case disposition != "":
+		if completer, ok := s.turnService.(turnOutcomeCompleter); ok {
+			return completer.CompleteTurnWithOutcome(ctx, turnID, result, disposition)
+		}
+		if result == nil {
+			return s.turnService.CompleteTurn(ctx, turnID)
+		}
+		completer, ok := s.turnService.(configurationCommandTurnCompleter)
+		if !ok {
+			return fmt.Errorf("turn service cannot publish configuration command result")
+		}
+		return completer.CompleteTurnWithConfigurationResult(ctx, turnID, result)
+	case result != nil:
+		completer, ok := s.turnService.(configurationCommandTurnCompleter)
+		if !ok {
+			return fmt.Errorf("turn service cannot publish configuration command result")
+		}
+		return completer.CompleteTurnWithConfigurationResult(ctx, turnID, result)
+	default:
+		return s.turnService.CompleteTurn(ctx, turnID)
+	}
 }
 
 func (s *Service) completeTurnsExcept(ctx context.Context, sessionID, keepTurnID string) error {
@@ -3269,8 +3355,38 @@ func (s *Service) completeTurnIfCurrent(ctx context.Context, sessionID, turnID s
 	if turn == nil || turn.ID != turnID {
 		return
 	}
-	if err := s.turnService.CompleteTurn(ctx, turnID); err != nil {
+	if err := s.completeExpectedTurnOutcome(ctx, turnID, nil, streams.ReplyDispositionExcluded); err != nil {
 		s.logger.Warn("failed to complete lifecycle turn after message persistence failure",
+			zap.String("session_id", sessionID), zap.String("turn_id", turnID), zap.Error(err))
+		return
+	}
+	s.activeTurns.CompareAndDelete(sessionID, turnID)
+}
+
+func (s *Service) completeFailedLaunchTurnIfCurrent(ctx context.Context, sessionID, turnID string) {
+	if s.turnService == nil || turnID == "" {
+		return
+	}
+	turn, err := s.turnService.GetActiveTurn(ctx, sessionID)
+	if err != nil {
+		s.logger.Warn("failed to look up active turn after launch failure",
+			zap.String("session_id", sessionID), zap.Error(err))
+		return
+	}
+	if turn == nil || turn.ID != turnID {
+		return
+	}
+	if err := s.turnService.PatchTurnMetadata(ctx, sessionID, turnID, map[string]interface{}{
+		models.TurnMetaKeyErrorTerminated: true,
+	}); err != nil {
+		s.logger.Warn("failed to mark launch-failed turn error-terminated",
+			zap.String("session_id", sessionID), zap.String("turn_id", turnID), zap.Error(err))
+		return
+	}
+	if err := s.completeExpectedTurnOutcome(
+		ctx, turnID, nil, streams.ReplyDispositionExcluded,
+	); err != nil {
+		s.logger.Warn("failed to complete launch-failed turn",
 			zap.String("session_id", sessionID), zap.String("turn_id", turnID), zap.Error(err))
 		return
 	}
@@ -3281,22 +3397,66 @@ func (s *Service) completeTurnIfCurrent(ctx context.Context, sessionID, turnID s
 // If no active turn exists and the session ID is provided, it will start a new turn.
 // This ensures messages always have a valid turn ID even in edge cases like resumed sessions.
 func (s *Service) getActiveTurnID(sessionID string) string {
+	turnID, _ := s.getActiveTurnIDForOrigin(context.Background(), sessionID, "", 0)
+	return turnID
+}
+
+// getActiveTurnIDForOrigin lazily starts a turn and records the delivery stream
+// position that caused its creation. Request-only turns need that origin so a
+// later synthetic idle terminal can settle the exact turn it created. A newly
+// created turn whose origin cannot be persisted is closed before the error is
+// returned; adopted turns keep their existing provenance.
+func (s *Service) getActiveTurnIDForOrigin(ctx context.Context, sessionID, streamID string, sequence uint64) (string, error) {
 	if sessionID == "" {
-		return ""
+		return "", nil
 	}
 	turnIDVal, ok := s.activeTurns.Load(sessionID)
 	if ok {
 		turnID, _ := turnIDVal.(string)
 		if turnID != "" {
-			return turnID
+			return turnID, nil
 		}
 	}
 	if turnID := s.reservedPromptTurnID(sessionID); turnID != "" {
-		return turnID
+		return turnID, nil
 	}
 	// No active turn exists - start one lazily
 	// This handles edge cases like resumed sessions or race conditions
-	return s.startTurnForSession(context.Background(), sessionID)
+	turnID, created, _, err := s.startTurnForSessionWithOwnershipChecked(ctx, sessionID, false, nil)
+	if err != nil {
+		s.logger.Warn("failed to start turn",
+			zap.String("session_id", sessionID),
+			zap.Error(err))
+		return "", fmt.Errorf("start turn: %w", err)
+	}
+	if created {
+		var stampErr error
+		for attempt := 1; attempt <= 2; attempt++ {
+			stampErr = s.stampTurnDeliveryOriginValues(ctx, sessionID, streamID, sequence, turnID)
+			if stampErr == nil {
+				return turnID, nil
+			}
+			if ctx.Err() != nil {
+				break
+			}
+		}
+		s.compensateUnstampedRequestTurn(ctx, sessionID, turnID)
+		return "", fmt.Errorf("stamp turn delivery origin: %w", stampErr)
+	}
+	return turnID, nil
+}
+
+// compensateUnstampedRequestTurn closes a newly created turn whose delivery
+// origin could not be persisted so a later request cannot adopt it as though
+// its idle settlement were provable.
+func (s *Service) compensateUnstampedRequestTurn(ctx context.Context, sessionID, turnID string) {
+	if s.turnService == nil || turnID == "" {
+		return
+	}
+	cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), automaticPermissionCleanupTimeout)
+	defer cancel()
+	s.completeTurnIfCurrent(cleanupCtx, sessionID, turnID)
+	s.activeTurns.CompareAndDelete(sessionID, turnID)
 }
 
 // peekActiveTurnID returns sessionID's currently active turn ID, or "" if
@@ -3638,6 +3798,7 @@ func (s *Service) startWatcherAndScheduler(ctx context.Context) error {
 		// docs/specs/startup-listener-before-recovery/spec.md. Service.Stop
 		// joins this goroutine (bounded) via stopLifecycleSweepAsync.
 		s.startLifecycleSweepAsync(ctx)
+		s.startBuiltinMCPApplications(s.recoveryLifecycleContext())
 		return nil
 	})
 }
@@ -3680,6 +3841,11 @@ func (s *Service) subscribeStartupEvents() {
 }
 
 func (s *Service) startBackgroundRecovery(ctx context.Context) {
+	s.recoverPendingNativeUsageObservations(ctx)
+	if lifecycleCtx := s.recoveryLifecycleContext(); lifecycleCtx != nil && s.usageAdmission != nil {
+		s.nativeUsageRetryWG.Add(1)
+		go s.runNativeUsageRecovery(lifecycleCtx)
+	}
 	// Restore durable dynamic policy waits after the route and lifecycle
 	// services are ready. Only un-dispatched pending states are scheduled.
 	s.startDynamicPolicyRecovery(ctx)
@@ -3751,7 +3917,9 @@ func (s *Service) Stop() error {
 		recoveryLifecycleCancel()
 	}
 
+	s.builtinApplicationWorkers.Wait()
 	s.logger.Info("stopping orchestrator service")
+	s.nativeUsageRetryWG.Wait()
 	s.awaitTransientLaunchRetries(cancelLaunchRetries, launchRetryWorkers)
 	// Stop owns every in-flight resume attempt. Its detached request context
 	// must not let startup callbacks outlive the service generation.
@@ -4516,6 +4684,12 @@ func (s *Service) GetStatus() *Status {
 }
 
 // GetMessageQueue returns the message queue service
+// SetProjectQueueConsumedRecorder records persisted consumption of queued
+// project reports and questions for durable delivery reconciliation.
+func (s *Service) SetProjectQueueConsumedRecorder(recorder func(context.Context, string, string)) {
+	s.projectQueueConsumedRecorder = recorder
+}
+
 func (s *Service) GetMessageQueue() *messagequeue.Service {
 	return s.messageQueue
 }

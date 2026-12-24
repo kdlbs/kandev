@@ -75,11 +75,7 @@ func (r *CircuitRegistry) selectionAvailability(candidate Candidate, now time.Ti
 	if r.circuits[accountBlockKey(candidate.ID)].held() {
 		return "account_blocked"
 	}
-	keys := append([]string{candidate.BindingKey}, keywordCircuitKeys(candidate)...)
-	if candidate.KeywordContextEnabled && candidate.KeywordAccountID != "" {
-		keys = append(keys, keywordAccountCircuitKey(candidate.KeywordAccountID))
-	}
-	for _, key := range keys {
+	for _, key := range candidateCircuitKeys(candidate) {
 		if key == "" {
 			continue
 		}

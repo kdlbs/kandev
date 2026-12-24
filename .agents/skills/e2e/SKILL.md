@@ -1,6 +1,6 @@
 ---
 name: e2e
-description: Write and run web E2E tests (Playwright) using TDD — locations, patterns, commands, and debugging.
+description: Write, run or debug web end-to-end tests with Playwright and TDD.
 ---
 
 # E2E Tests
@@ -11,7 +11,7 @@ Write and run E2E coverage directly in the primary conversation. For a
 cost-controlled feature workflow, the user switches that conversation to the
 lower-cost implementation/test model before this phase.
 
-Write E2E tests using TDD (Red-Green-Refactor). Always run the tests you create and watch them fail before implementing.
+Use [focused verification](../../../VERIFICATION.md). Start red at the lowest meaningful layer. If only the browser exposes the bug, run that case early. Otherwise batch affected journeys at integration.
 
 ## Related skills
 
@@ -106,8 +106,9 @@ Read [resource-safety.md](references/resource-safety.md) for full-run limits and
 
 The runner solves the sharp edges hand-rolling would hit: in docker it builds the CGO backend on the **host** and runs it in the runtime image (forward-compatible when the host glibc ≤ the image's — the usual case; it smoke-tests this and only falls back to the build image if the host is newer), builds the Vite web assets on the host, runs them through the Go-served SPA, and keeps Playwright output container-local. See `apps/web/e2e/README.md` → "the managed runner".
 
-`--no-build` reuses Vite, backend, and packaged fixtures; prefer normal managed builds
-after source/base changes. If intentional, rebuild both with `make -C apps/backend build`
+Prefer `--host --reuse-build` for repeated compatible local checks.
+`--no-build` skips build validation. Prefer normal managed builds
+after source/base changes. If intentional, rebuild host artifacts with `make -C apps/backend build-dev` (containers use `build`)
 and `make -C apps/backend e2e-plugin-package`; global setup requires the plugin tarball.
 
 For raw Docker/SSH/container runs, `make build-backend` does not build the Linux

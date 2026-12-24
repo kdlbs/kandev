@@ -41,6 +41,38 @@ import (
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
+var (
+	ErrAgentProjectsDisabled         = errors.New("agent projects are disabled")
+	ErrAgentProjectLaunchUnavailable = errors.New("agent project launch policy is unavailable")
+)
+
+func (s *Service) resolveAgentProjectLaunch(
+	ctx context.Context,
+	task *models.Task,
+	existingSession *models.TaskSession,
+	profileID, executorID, executorProfileID string,
+) (string, string, string, error) {
+	if task == nil || task.AgentProjectID == "" {
+		return profileID, executorID, executorProfileID, nil
+	}
+	if !s.agentProjectsEnabled {
+		return "", "", "", ErrAgentProjectsDisabled
+	}
+	if s.agentProjectLaunchResolver == nil {
+		return "", "", "", ErrAgentProjectLaunchUnavailable
+	}
+	return s.agentProjectLaunchResolver(ctx, task, existingSession, profileID, executorID, executorProfileID)
+}
+
+// TryAdmitProjectTask serializes new session creation with inventory and
+// lifecycle changes. Never wait here while holding a session lock.
+func (s *Service) TryAdmitProjectTask(taskID string) (func(), bool) {
+	if _, busy := s.projectTaskAdmissions.LoadOrStore(taskID, struct{}{}); busy {
+		return nil, false
+	}
+	return func() { s.projectTaskAdmissions.Delete(taskID) }, true
+}
+
 // PromptResult contains the result of a prompt operation
 type PromptResult struct {
 	StopReason   string // The reason the agent stopped (e.g., "end_turn")
@@ -98,6 +130,10 @@ const resumeReasonInterruptedSessionResumable = "interrupted_session_resumable"
 // failure so archived history never enters recovery UI.
 const resumeReasonTaskArchived = "task_archived"
 
+// resumeReasonLaunchInProgress tells passive callers that an authorized
+// resume attempt already owns startup for the session.
+const resumeReasonLaunchInProgress = "launch_in_progress"
+
 var ErrAgentPromptInProgress = errors.New("agent is currently processing a prompt")
 var ErrAgentNotReadyForPrompt = errors.New("agent not ready for prompt")
 var ErrSessionResetInProgress = errors.New("session reset in progress")
@@ -113,6 +149,11 @@ var ErrInitialTaskBriefDispatchPending = errors.New("initial task brief dispatch
 // error, an office-scheduler refusal, an exhausted resume retry) keeps
 // surfacing as a plain, visible error instead.
 var ErrSessionRuntimeUnavailable = errors.New("session runtime unavailable")
+
+// ErrTargetSessionConflict means a caller pinned a wake to a session that no
+// longer matches the task or recipient. The launch must not fall back to a
+// different conversation.
+var ErrTargetSessionConflict = errors.New("target session no longer matches the wake recipient")
 
 // errSessionAwaitingRuntimeLaunch marks attemptColdResume's "prepared but
 // not launched yet" outcome: the session has no executors_running row
@@ -253,6 +294,13 @@ func isTransientPromptError(err error) bool {
 		strings.Contains(msg, "use of closed network connection")
 }
 
+// isPromptAdmissionDeferredError reports a prompt that agentctl refused before
+// provider dispatch because another interaction still owns admission. The
+// queued follow-up must stay pending until that scope settles.
+func isPromptAdmissionDeferredError(err error) bool {
+	return err != nil && errors.Is(err, streams.ErrPromptAdmissionDeferred)
+}
+
 // isManualRecoveryPromptError identifies a provider error that should retain
 // the queued prompt until the user explicitly resumes the session. It is
 // intentionally separate from isTransientPromptError: exhausted usage does
@@ -383,6 +431,25 @@ func (s *Service) PrepareTaskSession(ctx context.Context, taskID string, agentPr
 		s.logger.Error("failed to fetch task for session preparation",
 			zap.String("task_id", taskID),
 			zap.Error(err))
+		return "", err
+	}
+	var projectLaunchTask *models.Task
+	if task.AgentProjectID != "" {
+		if s.repo == nil {
+			return "", ErrAgentProjectLaunchUnavailable
+		}
+		projectLaunchTask, err = s.repo.GetTask(ctx, taskID)
+		if err != nil || projectLaunchTask == nil {
+			if err == nil {
+				err = errors.New("agent project task is unavailable")
+			}
+			return "", fmt.Errorf("load agent project task identity: %w", err)
+		}
+	}
+	agentProfileID, executorID, executorProfileID, err = s.resolveAgentProjectLaunch(
+		ctx, projectLaunchTask, nil, agentProfileID, executorID, executorProfileID,
+	)
+	if err != nil {
 		return "", err
 	}
 	// Resolve agent/executor profile from task metadata if not explicitly provided
@@ -765,6 +832,7 @@ func (s *Service) StartCreatedSessionWithDeliverySubmission(
 			promptReferencesPrepared: start.PromptReferencesPrepared,
 			preserveDirectPrompt:     start.PreserveDirectPrompt,
 			deliverySubmissionID:     start.DeliverySubmissionID,
+			deliveryMessageID:        start.DeliverySubmissionID,
 		},
 	)
 }
@@ -828,6 +896,7 @@ type startCreatedSessionOptions struct {
 	onExecutionAdmitted            func(executionID string)
 	acceptInitialPrompt            func(executionID string) bool
 	onInitialPromptAccepted        func(executionID string)
+	onInitialPromptCompleted       func(executionID string)
 	onInitialPromptFailed          func()
 	onInitialPromptAdmissionFailed func(error)
 	skipTaskDescriptionFallback    bool
@@ -844,6 +913,7 @@ type startCreatedSessionOptions struct {
 	promptReferencesPrepared bool
 	preserveDirectPrompt     bool
 	deliverySubmissionID     string
+	deliveryMessageID        string
 	deliveryProtocol         string
 	deliveryPayloadHash      string
 	deliveryClaimUpdater     deliveryClaimUpdater
@@ -877,6 +947,12 @@ func (s *Service) startCreatedSession(
 		manualTaskID = taskID
 	}
 	ctx = models.WithExplicitManualCreation(ctx, manualTaskID)
+	if admittedCtx, releaseAdmission, admitErr := s.acquireSessionLaunchAdmission(ctx, sessionID); admitErr != nil {
+		return nil, admitErr
+	} else {
+		defer releaseAdmission()
+		ctx = admittedCtx
+	}
 	if options.requiredSessionState == nil {
 		if required, ok := workflowRequiredSessionStateFromContext(ctx); ok {
 			options.requiredSessionState = &required
@@ -928,6 +1004,21 @@ func (s *Service) startCreatedSession(
 	if err := s.validateClaimedCeilingBinding(ctx, taskID, options.ceilingEntryBinding); err != nil {
 		return nil, err
 	}
+	launchTask, err := s.repo.GetTask(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	profileID := agentProfileID
+	if profileID == "" {
+		profileID = session.AgentProfileID
+	}
+	profileID, _, _, err = s.resolveAgentProjectLaunch(
+		ctx, launchTask, session, profileID, session.ExecutorID, session.ExecutorProfileID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	agentProfileID = profileID
 
 	// Office-owned sessions must be started by the scheduler. Reject before
 	// resolving profiles or persisting any caller-derived session metadata.
@@ -1161,7 +1252,9 @@ func (s *Service) startCreatedSession(
 	if options.promptAlreadyComposed {
 		retryPrompt = options.retryPrompt
 	}
-	s.rememberTurnPrompt(sessionID, retryPrompt, "", planMode, attachments)
+	s.rememberTurnPromptWithAccepted(
+		sessionID, retryPrompt, "", planMode, attachments, options.deliveryMessageID, nil,
+	)
 
 	mcpMode := ""
 	if isOfficeTask {
@@ -1193,17 +1286,18 @@ func (s *Service) startCreatedSession(
 		}()
 	}
 	launchOptions := executor.LaunchOptions{
-		AgentProfileID:        effectiveProfileID,
-		ExecutorID:            executorID,
-		RequiredSessionState:  options.requiredSessionState,
-		Prompt:                effectivePrompt,
-		StartAgent:            true,
-		RefuseIfAgentRunning:  options.refuseIfAgentRunning,
-		McpMode:               mcpMode,
-		Attachments:           attachments,
-		TurnID:                initialTurnID,
-		OnExecutionAdmitted:   options.onExecutionAdmitted,
-		OnStartAttemptClaimed: options.onQuickChatStartAttemptClaimed,
+		AgentProfileID:           effectiveProfileID,
+		ExecutorID:               executorID,
+		RequiredSessionState:     options.requiredSessionState,
+		Prompt:                   effectivePrompt,
+		StartAgent:               true,
+		RefuseIfAgentRunning:     options.refuseIfAgentRunning,
+		McpMode:                  mcpMode,
+		Attachments:              attachments,
+		TurnID:                   initialTurnID,
+		OnExecutionAdmitted:      options.onExecutionAdmitted,
+		OnStartAttemptClaimed:    options.onQuickChatStartAttemptClaimed,
+		OnInitialPromptCompleted: options.onInitialPromptCompleted,
 	}
 	if err := s.configureInitialPromptDispatch(
 		ctx, taskID, session, initialTurnID, initialTurnCreated, effectivePrompt, attachments, options, &launchOptions,
@@ -1238,7 +1332,7 @@ func (s *Service) startCreatedSession(
 		// The executor persists LaunchAgent failures. Cover earlier prepared-session
 		// failures here; the session-level claim makes either completion order safe.
 		if initialTurnCreated {
-			s.completeTurnIfCurrent(ctx, sessionID, initialTurnID)
+			s.completeFailedLaunchTurnIfCurrent(ctx, sessionID, initialTurnID)
 		}
 		return nil, s.handleSessionLaunchFailure(ctx, taskID, sessionID, err)
 	}
@@ -1399,16 +1493,17 @@ func (s *Service) wrapCreatedSessionPrompt(
 		return s.wrapCoordinatorStandingInstructions(ctx, prompt, dbTask)
 	default:
 		return sysprompt.InjectKandevContextWithOptions(taskID, sessionID, prompt, sysprompt.KandevContextOptions{
-			BuiltinPackages:                preparedBuiltinPackages(ctx, taskID, sessionID),
-			RequiresCompletionSignal:       s.WorkflowStepRequiresCompletionSignal(ctx, dbTask.WorkflowStepID),
-			IncludeCoordinatorTaskControls: !configMode,
-			IncludeTaskTitleTool:           !configMode && titleOwner,
-			IncludeCanvasGuidance:          includeCanvasGuidance,
-			IncludeWorktreeAdoption:        s.worktreeAdoptionGuidance(ctx, taskID, sessionID),
-			Autopilot:                      dbTask.Autopilot,
-			IncludeUserQuestionTool:        !dbTask.Autopilot && !session.IsPassthrough,
-			IncludeParentQuestionTool:      dbTask.Autopilot && dbTask.ParentID != "",
-			IncludePostMessageTool:         s.postMessageGuidance(ctx, taskID, sessionID),
+			BuiltinPackages:                  preparedBuiltinPackages(ctx, taskID, sessionID),
+			RequiresCompletionSignal:         s.WorkflowStepRequiresCompletionSignal(ctx, dbTask.WorkflowStepID),
+			IncludeCoordinatorTaskControls:   !configMode,
+			IncludeTaskTitleTool:             !configMode && titleOwner,
+			IncludeCanvasGuidance:            includeCanvasGuidance,
+			IncludeTaskChangeRequestGuidance: !configMode,
+			IncludeWorktreeAdoption:          s.worktreeAdoptionGuidance(ctx, taskID, sessionID),
+			Autopilot:                        dbTask.Autopilot,
+			IncludeUserQuestionTool:          !dbTask.Autopilot && !session.IsPassthrough,
+			IncludeParentQuestionTool:        dbTask.Autopilot && dbTask.ParentID != "",
+			IncludePostMessageTool:           s.postMessageGuidance(ctx, taskID, sessionID),
 		}, referenceContext, promptReferenceContext, pullRequestTargetContext)
 	}
 }
@@ -1494,8 +1589,19 @@ func (s *Service) recordSessionLaunchFailure(ctx context.Context, taskID, sessio
 		ctx, taskID, sessionID, models.TaskSessionStateFailed, launchErr.Error(), false,
 		nil, preloadedSession...,
 	)
+	retired := s.retireStartingConfigCapture(ctx, sessionID, false)
 	if !changed {
 		return false, false, nil
+	}
+	if retired {
+		refreshed, err := s.repo.GetTaskSession(ctx, sessionID)
+		if err != nil || refreshed == nil {
+			return false, false, nil
+		}
+		if _, preserved := transientLaunchIdentityAfterRetirement(failedSession, refreshed, false); !preserved {
+			return false, false, nil
+		}
+		failedSession = refreshed
 	}
 	updated, err := s.updateTaskStateForEarlyLaunchFailure(ctx, taskID, sessionID)
 	if err != nil {
@@ -1777,6 +1883,10 @@ type startTaskOptions struct {
 	// MCPServerIDs replaces the selections for the task session. Nil means the
 	// caller did not request a session-scoped change.
 	MCPServerIDs []string
+	// TargetSessionID pins the launch to an exact existing session instead of
+	// selecting the task/agent primary. The comment admission layer uses it so
+	// a reply cannot be redirected to another conversation.
+	TargetSessionID string
 }
 
 // StartTaskWithRoute launches a stable Office identity through a complete
@@ -1806,6 +1916,7 @@ func (s *Service) startOfficeTaskWithLaunchContext(
 		AdditionalSkillSlugs: append([]string(nil), launch.AdditionalSkillSlugs...),
 		CausingRunID:         launch.CausingRunID,
 		SessionPrepared:      launch.SessionPrepared,
+		TargetSessionID:      launch.TargetSessionID,
 		Route:                route,
 		// Office selected this execution. Keep it automatic for admission
 		// policy even though the outer start path uses autoStart=false.
@@ -1894,6 +2005,32 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 		ctx = withInitialPromptSubmission(ctx, submission)
 	}
 
+	if s.repo != nil {
+		task, err := s.repo.GetTask(ctx, taskID)
+		if err != nil {
+			return nil, err
+		}
+		if task != nil && task.AgentProjectID != "" {
+			release, admitted := s.TryAdmitProjectTask(taskID)
+			if !admitted {
+				return nil, ErrAgentProjectLaunchUnavailable
+			}
+			defer release()
+			task, err = s.repo.GetTask(ctx, taskID)
+			if err != nil {
+				return nil, err
+			}
+			if task == nil || task.ArchivedAt != nil || task.AgentProjectID == "" {
+				return nil, ErrAgentProjectLaunchUnavailable
+			}
+		}
+		agentProfileID, executorID, executorProfileID, err = s.resolveAgentProjectLaunch(
+			ctx, task, nil, agentProfileID, executorID, executorProfileID,
+		)
+		if err != nil {
+			return nil, err
+		}
+	}
 	ctx = executor.WithTaskRunnerProfileExplicit(ctx, strings.TrimSpace(executorProfileID) != "")
 	if opts.ceilingEntryBinding != nil {
 		ctx = withCeilingEntryBinding(ctx, opts.ceilingEntryBinding)
@@ -2145,6 +2282,30 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 		s.releaseStartEnvironmentClaim(ctx, task.ID, sessionID, sessionCreated, err)
 		return s.handleQuickChatStartFailure(ctx, task, sessionID, sessionCreated, err)
 	}
+	if opts.TargetSessionID != "" {
+		target, targetErr := s.repo.GetTaskSession(ctx, opts.TargetSessionID)
+		if targetErr != nil {
+			return nil, fmt.Errorf("load target session: %w", targetErr)
+		}
+		if target == nil || target.TaskID != task.ID {
+			return nil, fmt.Errorf("%w: session %s is not on task %s", ErrTargetSessionConflict, opts.TargetSessionID, task.ID)
+		}
+		expectedProfileID := officeAgentProfileID
+		if expectedProfileID == "" {
+			expectedProfileID = callerProfileID
+		}
+		if expectedProfileID != "" && target.AgentProfileID != "" && target.AgentProfileID != expectedProfileID {
+			return nil, fmt.Errorf("%w: session %s belongs to agent %s", ErrTargetSessionConflict, target.ID, target.AgentProfileID)
+		}
+		if targetSessionStateTerminal(target.State) {
+			return nil, fmt.Errorf("%w: session %s is %s", ErrTargetSessionConflict, target.ID, target.State)
+		}
+		if selectedExplicitSession != nil && selectedExplicitSession.ID != target.ID {
+			return nil, fmt.Errorf("%w: workflow route selected session %s", ErrTargetSessionConflict, selectedExplicitSession.ID)
+		}
+		sessionID = target.ID
+		selectedExplicitSession = nil
+	}
 	if selectedExplicitSession != nil {
 		var promoted bool
 		var promoteErr error
@@ -2379,7 +2540,7 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	remintedEnv, remintErr := s.remintLaunchCredentials(ctx, taskID, sessionID, env)
 	if remintErr != nil {
 		if initialTurnCreated {
-			s.completeTurnIfCurrent(ctx, sessionID, initialTurnID)
+			s.completeFailedLaunchTurnIfCurrent(ctx, sessionID, initialTurnID)
 		}
 		return nil, s.handleSessionLaunchFailure(ctx, taskID, sessionID, failPreparedLaunch(remintErr))
 	}
@@ -2405,11 +2566,11 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	}
 	execution, err := s.launchPreparedSessionWithDynamicFallback(ctx, task, sessionID, launchOptions)
 	if err != nil {
-		if initialTurnCreated {
-			s.completeTurnIfCurrent(ctx, sessionID, initialTurnID)
-		}
 		if errors.Is(err, executor.ErrExecutionAlreadyRunning) {
 			return nil, err
+		}
+		if initialTurnCreated {
+			s.completeFailedLaunchTurnIfCurrent(ctx, sessionID, initialTurnID)
 		}
 		// The failed launch did not resolve this start. Let the scheduling
 		// claim restore the task's prior state when another session owns the
@@ -2513,16 +2674,17 @@ func (s *Service) applyLaunchPromptContext(ctx context.Context, p launchPromptCo
 		)
 	}
 	return sysprompt.InjectKandevContextWithOptions(p.taskID, p.sessionID, prompt, sysprompt.KandevContextOptions{
-		BuiltinPackages:                preparedBuiltinPackages(ctx, p.taskID, p.sessionID),
-		RequiresCompletionSignal:       s.StepRequiresCompletionSignal(ctx, p.taskID),
-		IncludeCoordinatorTaskControls: !p.configMode,
-		IncludeTaskTitleTool:           p.includeTaskTitleTool,
-		IncludeCanvasGuidance:          p.includeCanvasGuidance,
-		IncludeWorktreeAdoption:        p.includeWorktreeAdoption,
-		Autopilot:                      p.autopilot,
-		IncludeUserQuestionTool:        !p.autopilot && !p.isPassthrough,
-		IncludeParentQuestionTool:      p.autopilot && p.includeParentQuestionTool,
-		IncludePostMessageTool:         s.postMessageGuidance(ctx, p.taskID, p.sessionID),
+		BuiltinPackages:                  preparedBuiltinPackages(ctx, p.taskID, p.sessionID),
+		RequiresCompletionSignal:         s.StepRequiresCompletionSignal(ctx, p.taskID),
+		IncludeCoordinatorTaskControls:   !p.configMode,
+		IncludeTaskTitleTool:             p.includeTaskTitleTool,
+		IncludeCanvasGuidance:            p.includeCanvasGuidance,
+		IncludeTaskChangeRequestGuidance: !p.configMode,
+		IncludeWorktreeAdoption:          p.includeWorktreeAdoption,
+		Autopilot:                        p.autopilot,
+		IncludeUserQuestionTool:          !p.autopilot && !p.isPassthrough,
+		IncludeParentQuestionTool:        p.autopilot && p.includeParentQuestionTool,
+		IncludePostMessageTool:           s.postMessageGuidance(ctx, p.taskID, p.sessionID),
 	}, p.referenceContext, spawnContext, pullRequestTargetContext)
 }
 
@@ -3020,6 +3182,12 @@ func (s *Service) officeSessionOwnerID(task *models.Task, agentProfileID, office
 }
 
 // moveTaskToWorkflowStep moves a task to the target workflow step if provided and different from current.
+func targetSessionStateTerminal(state models.TaskSessionState) bool {
+	return state == models.TaskSessionStateCompleted ||
+		state == models.TaskSessionStateFailed ||
+		state == models.TaskSessionStateCancelled
+}
+
 func (s *Service) moveTaskToWorkflowStep(ctx context.Context, taskID, workflowStepID string) {
 	if workflowStepID == "" {
 		return
@@ -3789,6 +3957,7 @@ func (s *Service) ResumeTaskSessionAndPromptWithPromptContext(
 	}
 	return s.resumeTaskSessionAndPrompt(ctx, taskID, sessionID, prompt, model, planMode, attachments, promptTaskOptions{
 		deliverySubmissionID:          submissionID,
+		deliveryMessageID:             submissionID,
 		promptAlreadyComposed:         true,
 		fallbackUsesEffectivePrompt:   true,
 		promptReferenceContext:        promptReferenceContext,
@@ -3859,6 +4028,12 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 
 	if err := validateSessionRecoverySettingsPolicyAction(recoveryActionResume, options.SettingsPolicy); err != nil {
 		return nil, err
+	}
+	if admittedCtx, releaseAdmission, admitErr := s.acquireSessionLaunchAdmission(ctx, sessionID); admitErr != nil {
+		return nil, admitErr
+	} else {
+		defer releaseAdmission()
+		ctx = admittedCtx
 	}
 	entryBinding := ceilingEntryBindingFromContext(ctx)
 	s.logger.Debug("resuming task session",
@@ -3962,11 +4137,15 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 		s.cleanupCancelledResumeAttempt(attempt)
 		return nil, attemptErr
 	}
+	waitForResume := s.waitForResumedSessionStarted
+	if continuation != nil {
+		waitForResume = s.waitForResumedSessionReady
+	}
 	var readySession *models.TaskSession
 	if err != nil {
 		// If the execution is already running (duplicate resume request), return it as success.
 		if errors.Is(err, executor.ErrExecutionAlreadyRunning) && options.RequiredNativeConversationID == "" {
-			execution, readySession, err = s.recoverAlreadyRunningResume(resumeCtx, taskID, sessionID, options)
+			execution, readySession, err = s.recoverAlreadyRunningResume(resumeCtx, taskID, sessionID, options, waitForResume)
 			if execution != nil {
 				attempt.setExecutionID(execution.AgentExecutionID)
 			}
@@ -4019,7 +4198,7 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 		}
 	}
 	if readySession == nil {
-		readySession, err = s.waitForResumedSessionReady(resumeCtx, sessionID)
+		readySession, err = waitForResume(resumeCtx, sessionID)
 		if err != nil {
 			if attemptErr := s.validateResumeAttempt(attempt); attemptErr != nil {
 				s.cleanupCancelledResumeAttempt(attempt)
@@ -4065,7 +4244,7 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 		}
 	}
 
-	s.logger.Debug("task session resumed and ready for input",
+	s.logger.Debug("task session resumed",
 		zap.String("task_id", taskID),
 		zap.String("session_id", sessionID))
 
@@ -4229,17 +4408,12 @@ func (s *Service) prepareResumeSessionAdmission(
 	if err != nil {
 		return nil, err
 	}
-	if candidate.options.RequireIdleSuspensionProvenance {
-		shortcut, provenanceErr := s.idleSuspensionResumeShortcut(
-			ctx, taskID, sessionID, candidate.session, candidate.running,
-		)
-		if provenanceErr != nil {
-			return nil, provenanceErr
-		}
-		if shortcut != nil {
-			return &resumeSessionAdmission{existingExecution: shortcut}, nil
-		}
-		candidate.options.AllowCompletedSessionResume = candidate.session.State == models.TaskSessionStateCompleted
+	shortcut, err := s.resumeSessionProvenanceShortcut(ctx, taskID, sessionID, candidate)
+	if err != nil {
+		return nil, err
+	}
+	if shortcut != nil {
+		return &resumeSessionAdmission{existingExecution: shortcut}, nil
 	}
 	attempt, owner, err := s.beginResumeAttempt(ctx, taskID, sessionID)
 	if err != nil {
@@ -4248,7 +4422,35 @@ func (s *Service) prepareResumeSessionAdmission(
 	if !owner {
 		return s.joinResumeSessionAdmission(ctx, sessionID, candidate.options, hasContinuation, attempt)
 	}
+	if s.retireStartingConfigCaptureBeforeResume(ctx, candidate.session) {
+		if latest, reloadErr := s.repo.GetTaskSession(ctx, sessionID); reloadErr == nil && latest != nil {
+			candidate.session = latest
+		}
+	}
 	return &resumeSessionAdmission{session: candidate.session, options: candidate.options, attempt: attempt}, nil
+}
+
+func (s *Service) resumeSessionProvenanceShortcut(
+	ctx context.Context,
+	taskID, sessionID string,
+	candidate *resumeSessionCandidate,
+) (*executor.TaskExecution, error) {
+	if candidate.options.FocusedSpriteExecutionID != "" {
+		if err := s.validateSpriteFocus(ctx, candidate); err != nil {
+			return nil, err
+		}
+		existing, _ := s.executor.GetExecutionBySession(sessionID)
+		return existing, nil
+	}
+	if !candidate.options.RequireIdleSuspensionProvenance {
+		return nil, nil
+	}
+	shortcut, err := s.idleSuspensionResumeShortcut(ctx, taskID, sessionID, candidate.session, candidate.running)
+	if err != nil || shortcut != nil {
+		return shortcut, err
+	}
+	candidate.options.AllowCompletedSessionResume = candidate.session.State == models.TaskSessionStateCompleted
+	return nil, nil
 }
 
 func (s *Service) loadResumeSessionCandidate(
@@ -4407,6 +4609,7 @@ func (s *Service) recoverAlreadyRunningResume(
 	taskID string,
 	sessionID string,
 	options executor.ResumeOptions,
+	waitForResume func(context.Context, string) (*models.TaskSession, error),
 ) (*executor.TaskExecution, *models.TaskSession, error) {
 	existing, ok := s.executor.GetExecutionBySession(sessionID)
 	if !ok || existing == nil {
@@ -4416,7 +4619,7 @@ func (s *Service) recoverAlreadyRunningResume(
 		return nil, nil, err
 	}
 
-	readySession, waitErr := s.waitForResumedSessionReady(resumeCtx, sessionID)
+	readySession, waitErr := waitForResume(resumeCtx, sessionID)
 	if waitErr == nil {
 		existing.SessionState = v1.TaskSessionState(readySession.State)
 		return existing, readySession, nil
@@ -4448,7 +4651,7 @@ func (s *Service) recoverAlreadyRunningResume(
 	if err != nil {
 		return nil, nil, err
 	}
-	readySession, err = s.waitForResumedSessionReady(resumeCtx, sessionID)
+	readySession, err = waitForResume(resumeCtx, sessionID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -4728,8 +4931,22 @@ func (s *Service) ensureSessionRunningWithAttemptAndBinding(
 			return nil, err
 		}
 	}
+	if admittedCtx, releaseAdmission, admitErr := s.acquireSessionLaunchAdmission(ctx, sessionID); admitErr != nil {
+		return nil, admitErr
+	} else {
+		defer releaseAdmission()
+		ctx = admittedCtx
+	}
 	releaseLifecycleLock := s.acquireSessionLifecycleLock(sessionID)
 	defer releaseLifecycleLock()
+
+	if resumer, ok := s.agentManager.(interface {
+		EnsureCopilotAsyncInterruptResumed(context.Context, string) error
+	}); ok {
+		if err := resumer.EnsureCopilotAsyncInterruptResumed(ctx, sessionID); err != nil {
+			return nil, err
+		}
+	}
 
 	isOfficeTask, err := s.lookupOfficeTask(ctx, session.TaskID)
 	if err != nil {
@@ -4962,6 +5179,17 @@ func (s *Service) attemptColdResume(
 	isOfficeTask bool,
 	resumeAttempt *resumeAttempt,
 ) (retryable bool, err error) {
+	if s.repo != nil {
+		task, taskErr := s.repo.GetTask(ctx, session.TaskID)
+		if taskErr != nil {
+			return false, taskErr
+		}
+		if _, _, _, launchErr := s.resolveAgentProjectLaunch(
+			ctx, task, session, session.AgentProfileID, session.ExecutorID, session.ExecutorProfileID,
+		); launchErr != nil {
+			return false, launchErr
+		}
+	}
 	// If the session is in CREATED state with an existing workspace (executors_running
 	// row exists), the workspace was prepared but the agent was never started. Use
 	// LaunchPreparedSession which routes to startAgentOnExistingWorkspace to reuse
@@ -5064,6 +5292,11 @@ func (s *Service) attemptColdResume(
 // caller may retry or queue once the other launch settles), while any other
 // readiness failure stays terminal.
 func (s *Service) awaitRacedResume(ctx context.Context, sessionID string) error {
+	// Startup reconciliation can restore an execution after the initial lookup.
+	// Bind its callbacks to the prompt owner before accepting readiness.
+	if err := s.bindExistingResumeAttempt(ctx, sessionID); err != nil {
+		return err
+	}
 	s.recoverAgentPromptStreamIfNeeded(ctx, sessionID)
 	readyErr := s.waitForAgentPromptReady(ctx, sessionID)
 	if readyErr == nil {
@@ -5280,7 +5513,6 @@ func (s *Service) startAgentOnPreparedWorkspace(
 
 // waitForSessionReady polls the session state until the agent is ready for prompts.
 func (s *Service) waitForSessionReady(ctx context.Context, sessionID string) (waitErr error) {
-	const pollInterval = 500 * time.Millisecond
 	maxWait := constants.AgentLaunchTimeout
 	// Derive a bounded context so the overall wait AND each GetTaskSession query
 	// inside the loop honor maxWait. Callers pass context.WithoutCancel(ctx) so
@@ -5295,7 +5527,7 @@ func (s *Service) waitForSessionReady(ctx context.Context, sessionID string) (wa
 	// allocates a fresh timer each iteration that lives until it fires, so a
 	// long wait would pile up ~maxWait/pollInterval live timers. Mirrors
 	// waitForAgentPromptReady.
-	ticker := time.NewTicker(pollInterval)
+	ticker := time.NewTicker(sessionReadyPollInterval)
 	defer ticker.Stop()
 	for {
 		select {
@@ -5307,23 +5539,28 @@ func (s *Service) waitForSessionReady(ctx context.Context, sessionID string) (wa
 		if err != nil {
 			return fmt.Errorf("failed to check session state: %w", err)
 		}
-		switch sess.State {
-		case models.TaskSessionStateWaitingForInput:
-			return nil
-		case models.TaskSessionStateStarting:
-			if ready, reconcileErr := s.reconcilePassthroughResumeReady(readyCtx, sessionID); reconcileErr != nil || ready {
-				return reconcileErr
-			}
-		case models.TaskSessionStateFailed:
-			errMsg := sess.ErrorMessage
-			if errMsg == "" {
-				errMsg = "session failed during startup"
-			}
-			return fmt.Errorf("session failed: %s", errMsg)
-		case models.TaskSessionStateCancelled, models.TaskSessionStateCompleted:
-			return fmt.Errorf("session in unexpected state: %s", sess.State)
+		if ready, err := s.sessionReadyState(readyCtx, sess); ready || err != nil {
+			return err
 		}
 	}
+}
+
+func (s *Service) sessionReadyState(ctx context.Context, sess *models.TaskSession) (bool, error) {
+	switch sess.State {
+	case models.TaskSessionStateWaitingForInput:
+		return true, nil
+	case models.TaskSessionStateStarting:
+		return s.reconcilePassthroughResumeReady(ctx, sess.ID)
+	case models.TaskSessionStateFailed:
+		errMsg := sess.ErrorMessage
+		if errMsg == "" {
+			errMsg = "session failed during startup"
+		}
+		return false, fmt.Errorf("session failed: %s", errMsg)
+	case models.TaskSessionStateCancelled, models.TaskSessionStateCompleted:
+		return false, fmt.Errorf("session in unexpected state: %s", sess.State)
+	}
+	return false, nil
 }
 
 // sessionNotFoundStatus is the status-response error used for both a missing
@@ -5343,6 +5580,11 @@ func (s *Service) ensureTaskNotArchived(ctx context.Context, taskID string) erro
 		return executor.ErrTaskArchived
 	}
 	return nil
+}
+
+func (s *Service) hasActiveResumeAttempt(sessionID string) bool {
+	attempt, active := s.resumeAttemptStore().current(sessionID)
+	return active && attempt != nil && attempt.context().Err() == nil
 }
 
 // GetTaskSessionStatus returns the status of a task session including whether it's resumable
@@ -5386,6 +5628,7 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 	resp.State = string(session.State)
 	resp.UpdatedAt = session.UpdatedAt.UTC().Format(time.RFC3339Nano)
 	resp.AgentProfileID = session.AgentProfileID
+	resp.ShutdownPending = s.sessionAdmissions.isShutdownPending(sessionID)
 	resp.AutoResumeAllowed, resp.AutoResumeBlockedReason = s.autoResumeEligibility(ctx, task, session)
 	if task.ArchivedAt != nil {
 		resp.AutoResumeAllowed = false
@@ -5394,6 +5637,7 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 		return resp, nil
 	}
 	running, runErr := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	resp.ShutdownConfirmed = s.sessionShutdownConfirmed(ctx, sessionID, running, runErr)
 	s.populateExecutorStatusInfo(ctx, session, running, &resp)
 	resumeToken := ""
 	if runErr == nil && running != nil {
@@ -5406,7 +5650,8 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 		s.applyRemoteRuntimeStatus(ctx, sessionID, &resp)
 	}
 
-	if shouldHealStuckStartingSession(session, running) {
+	activeResumeAttempt := s.hasActiveResumeAttempt(sessionID)
+	if !activeResumeAttempt && shouldHealStuckStartingSession(session, running) {
 		s.logger.Info("healing stale STARTING session state from ready runtime status",
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID),
@@ -5426,11 +5671,16 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 	populateWorktreeInfo(session, &resp)
 	s.populateEnvironmentWorkspaceInfo(ctx, session, &resp)
 
-	// 2. Check if this session's agent is running
-	if exec, ok := s.executor.GetExecutionBySession(sessionID); ok && exec != nil {
-		resp.IsAgentRunning = true
+	// Inspecting a sleeping Sprite through its private proxy can wake it.
+	skipAgentProbe := running != nil && running.Runtime == "sprites" &&
+		(resp.RemoteState != spriteProviderRunning || resp.RemoteStatusErr != "")
+	if !skipAgentProbe && s.reportLiveTaskSession(sessionID, &resp) {
+		return resp, nil
+	}
+	if activeResumeAttempt {
 		resp.IsIdleSuspended = false
 		resp.NeedsResume = false
+		resp.ResumeReason = resumeReasonLaunchInProgress
 		return resp, nil
 	}
 	if session.State == models.TaskSessionStateStarting && running != nil &&
@@ -5447,6 +5697,12 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 		resp.IsResumable = running.Resumable && strings.TrimSpace(running.ResumeToken) != ""
 		resp.NeedsResume = resp.IsResumable
 		resp.ResumeReason = "idle_suspension"
+		return resp, nil
+	}
+
+	if skipAgentProbe && eligibleFocusedSession(session, taskID) &&
+		(session.State == models.TaskSessionStateWaitingForInput || session.State == models.TaskSessionStateIdle) {
+		resp.NeedsResume = eligibleSpriteFocus(session, running)
 		return resp, nil
 	}
 
@@ -5713,6 +5969,17 @@ func publicRemoteStatusError(errorMessage string) string {
 }
 
 // populateWorktreeInfo copies worktree path and branch into the response if present.
+func (s *Service) reportLiveTaskSession(sessionID string, resp *dto.TaskSessionStatusResponse) bool {
+	exec, ok := s.executor.GetExecutionBySession(sessionID)
+	if !ok || exec == nil {
+		return false
+	}
+	resp.IsAgentRunning = true
+	resp.IsIdleSuspended = false
+	resp.NeedsResume = false
+	return true
+}
+
 func canRestoreWorkspace(resp *dto.TaskSessionStatusResponse) bool {
 	return resp != nil && resp.WorktreePath != nil && *resp.WorktreePath != ""
 }
@@ -5931,6 +6198,29 @@ func (s *Service) StopManagedInputExecution(ctx context.Context, taskID, session
 // StopTaskForCoordinator gracefully halts every currently-observed live
 // execution for taskID without accepting caller-controlled lifecycle options.
 // The operation is idempotent: no accepted cancellation is not_running.
+// ClearTaskSessionResumeTokens removes persisted provider resume tokens for
+// every session of a task. Project delegation mode changes call it after
+// stopping the coordinator so the next input starts a fresh provider session.
+func (s *Service) ClearTaskSessionResumeTokens(ctx context.Context, taskID string) error {
+	if s.repo == nil {
+		return errors.New("task repository is unavailable")
+	}
+	sessions, err := s.repo.ListTaskSessions(ctx, taskID)
+	if err != nil {
+		return fmt.Errorf("list sessions for resume token clear: %w", err)
+	}
+	for _, session := range sessions {
+		if session == nil || session.ID == "" {
+			continue
+		}
+		if err := s.repo.DeleteExecutorRunningBySessionID(ctx, session.ID); err != nil &&
+			!errors.Is(err, models.ErrExecutorRunningNotFound) {
+			return fmt.Errorf("clear resume token for session %s: %w", session.ID, err)
+		}
+	}
+	return nil
+}
+
 func (s *Service) StopTaskForCoordinator(ctx context.Context, taskID string) (CoordinatorTaskStopResult, error) {
 	if s.executor == nil {
 		return CoordinatorTaskStopResult{}, errors.New("coordinator stop: executor is not configured")
@@ -6205,7 +6495,7 @@ func (s *Service) deleteSessionAndPublishRemoval(ctx context.Context, taskID, se
 	}
 	if previousTask != nil {
 		updatedTask, taskErr := s.repo.GetTask(ctx, taskID)
-		if taskErr == nil && updatedTask != nil && models.StringFromAny(previousTask.Metadata[models.MetaKeyInterruptedAt]) != models.StringFromAny(updatedTask.Metadata[models.MetaKeyInterruptedAt]) {
+		if taskErr == nil && updatedTask != nil && models.TaskInterruptionStamp(taskID, previousTask.Metadata) != models.TaskInterruptionStamp(taskID, updatedTask.Metadata) {
 			s.publishTaskUpdated(ctx, updatedTask)
 		}
 	}
@@ -6227,9 +6517,25 @@ func (s *Service) deleteSessionAndPublishRemoval(ctx context.Context, taskID, se
 
 // DeleteSession deletes a session that is not currently running.
 func (s *Service) DeleteSession(ctx context.Context, sessionID string) error {
+	return s.DeleteSessionWithIdentity(ctx, sessionID, nil)
+}
+
+// DeleteSessionWithIdentity rejects a stale delete request whose captured
+// queue incarnation or execution identity no longer matches the session after
+// the deletion admission claim is held.
+func (s *Service) DeleteSessionWithIdentity(
+	ctx context.Context,
+	sessionID string,
+	expected *SessionShutdownIdentity,
+) error {
 	if err := s.authorizeSession(ctx, sessionID); err != nil {
 		return err
 	}
+	releaseDeletion, deletionToken, err := s.sessionAdmissions.claimDeletion(sessionID)
+	if err != nil {
+		return err
+	}
+	defer releaseDeletion()
 	lock, release := s.acquireCancelInFlightGuard(sessionID)
 	defer release()
 	lock.Lock()
@@ -6237,35 +6543,31 @@ func (s *Service) DeleteSession(ctx context.Context, sessionID string) error {
 	if s.isSessionResetInProgress(sessionID) {
 		return ErrSessionResetInProgress
 	}
-
-	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	session, err := s.loadDeletableSessionForIdentity(ctx, sessionID, expected)
 	if err != nil {
-		return fmt.Errorf("session not found: %w", err)
+		return err
 	}
-
-	// Prevent deleting active sessions
-	switch session.State {
-	case models.TaskSessionStateRunning, models.TaskSessionStateStarting:
-		return fmt.Errorf("cannot delete session in %s state — stop it first", session.State)
+	running, err := s.loadDeletionRuntimeInventory(ctx, sessionID)
+	if err != nil {
+		return err
 	}
-
 	taskID := session.TaskID
 	wasPrimary := session.IsPrimary
-	running, runningErr := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
-	if runningErr != nil && !errors.Is(runningErr, models.ErrExecutorRunningNotFound) {
-		return fmt.Errorf("load runtime inventory for session deletion: %w", runningErr)
-	}
-
 	// A settled DB state can still own a workspace execution or detached
 	// background work. Quiesce that runtime boundary before removing the row.
-	if err := s.quiesceSessionExecutionBeforeDeletion(ctx, taskID, sessionID); err != nil {
+	if err := s.quiesceSessionExecutionBeforeDeletion(
+		ctx, taskID, session, running, deletionToken, expected,
+	); err != nil {
+		s.logSessionShutdownFailure("session.delete", sessionID, "", time.Now(), "quiesce_failed", err)
 		return err
 	}
 	// Deletion ends the session incarnation even when no execution remains.
 	// Retire the retry loop before removing the row so a buffered provider
 	// failure cannot recreate notice state for a deleted session ID.
 	s.resetTransientRetryWithContext(ctx, sessionID, true)
-
+	if err := s.verifySessionDeletionOwnership(ctx, session, deletionToken); err != nil {
+		return err
+	}
 	s.logger.Info("deleting session",
 		zap.String("session_id", sessionID),
 		zap.String("task_id", taskID),
@@ -6275,6 +6577,57 @@ func (s *Service) DeleteSession(ctx context.Context, sessionID string) error {
 		return fmt.Errorf("failed to delete session: %w", err)
 	}
 	s.removeDeletedSessionDurableState(ctx, session, running)
+	if err := s.cleanupDeletedSessionState(ctx, taskID, sessionID, session); err != nil {
+		return err
+	}
+	if wasPrimary {
+		s.promoteNextPrimaryAfterRemoval(ctx, taskID, sessionID)
+	}
+	return nil
+}
+
+func (s *Service) loadDeletableSessionForIdentity(
+	ctx context.Context,
+	sessionID string,
+	expected *SessionShutdownIdentity,
+) (*models.TaskSession, error) {
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("session not found: %w", err)
+	}
+	if err := executor.ValidateSessionShutdownIdentity(session, expected); err != nil {
+		return nil, fmt.Errorf("%w: %s", ErrSessionTargetChanged, sessionID)
+	}
+	// Prevent deleting active sessions
+	switch session.State {
+	case models.TaskSessionStateRunning, models.TaskSessionStateStarting:
+		return nil, fmt.Errorf("%w: cannot delete session in %s state — stop it first",
+			ErrSessionDeleteIneligible, session.State)
+	}
+	return session, nil
+}
+
+func (s *Service) loadDeletionRuntimeInventory(
+	ctx context.Context,
+	sessionID string,
+) (*models.ExecutorRunning, error) {
+	running, runningErr := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	if runningErr != nil && !errors.Is(runningErr, models.ErrExecutorRunningNotFound) {
+		return nil, fmt.Errorf("%w: load runtime inventory for session deletion: %w",
+			ErrSessionShutdownUnconfirmed, runningErr)
+	}
+	if errors.Is(runningErr, models.ErrExecutorRunningNotFound) {
+		return nil, nil
+	}
+	return running, nil
+}
+
+func (s *Service) cleanupDeletedSessionState(
+	ctx context.Context,
+	taskID string,
+	sessionID string,
+	session *models.TaskSession,
+) error {
 	// Remove ephemeral state only when it is still bound to the deleted
 	// incarnation. This purge includes reserved rows and cannot erase a
 	// replacement session that reuses the textual session ID.
@@ -6314,12 +6667,6 @@ func (s *Service) DeleteSession(ctx context.Context, sessionID string) error {
 	if !s.sessionQueuePurgeNotifierRegistered {
 		s.publishTaskQueueStatusEvent(ctx, taskID, "")
 	}
-
-	// Auto-promote another session if we deleted the primary
-	if wasPrimary {
-		s.promoteNextPrimaryAfterRemoval(ctx, taskID, sessionID)
-	}
-
 	return nil
 }
 
@@ -6567,42 +6914,6 @@ func (s *Service) cancelDeletedSessionQueue(ctx context.Context, taskID, session
 	if !s.sessionQueuePurgeNotifierRegistered {
 		s.publishTaskQueueStatusEvent(cleanupCtx, taskID, sessionID)
 	}
-}
-
-// quiesceSessionExecutionBeforeDeletion stops the in-memory lifecycle
-// execution, if one exists, before a session row is removed. A runtime that
-// explicitly reports the exact execution as absent is already quiesced; other
-// stop failures preserve the row because detaching a possibly-live execution
-// would let trailing frames recreate activity after deletion.
-func (s *Service) quiesceSessionExecutionBeforeDeletion(
-	ctx context.Context,
-	taskID, sessionID string,
-) error {
-	if s.lspLeases != nil {
-		s.lspLeases.StopLSPLeasesForSession(sessionID)
-	}
-	if s.agentManager == nil {
-		return nil
-	}
-	executionID, executionErr := s.agentManager.GetExecutionIDForSession(ctx, sessionID)
-	if executionErr != nil || executionID == "" {
-		return nil
-	}
-	stopErr := s.executor.StopExecution(ctx, executionID, lifecycle.StopReasonSessionRemoved, true)
-	if stopErr != nil && !errors.Is(stopErr, agentruntime.ErrNotFound) {
-		return fmt.Errorf("failed to stop session execution before deletion: %w", stopErr)
-	}
-	if stopErr != nil {
-		s.logger.Debug("session execution already absent during deletion",
-			zap.String("session_id", sessionID),
-			zap.String("agent_execution_id", executionID),
-			zap.Error(stopErr))
-	}
-	s.markExecutionFailed(sessionID, executionID)
-	s.retireExecutionActivityAndPublish(
-		context.WithoutCancel(ctx), taskID, sessionID, executionID,
-	)
-	return nil
 }
 
 // promoteNextPrimaryAfterRemoval picks the best remaining session as primary
@@ -7450,6 +7761,7 @@ type promptTaskOptions struct {
 	// a restart can reconcile the same immutable submission.
 	deliveryProtocol     string
 	deliverySubmissionID string
+	deliveryMessageID    string
 	deliveryPayloadHash  string
 	deliveryClaimUpdater deliveryClaimUpdater
 }
@@ -7567,6 +7879,9 @@ func (promptTaskOptions) failureContext(ctx context.Context) (context.Context, c
 // (clearQueuedDispatchInFlightIfCurrent), which is safe since none of them
 // block on an agent turn.
 func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prompt string, model string, planMode bool, attachments []v1.MessageAttachment, dispatchOnly bool, origin launchOrigin, options promptTaskOptions) (*PromptResult, error) {
+	if err := s.checkSessionNotDeleting(sessionID); err != nil {
+		return nil, err
+	}
 	if retryLaunchInContext(ctx) == nil && s.automationOwnsRetrySession(ctx, taskID, sessionID) {
 		return nil, automation.ErrRetryLaunchUncertain
 	}
@@ -7646,6 +7961,14 @@ func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prom
 	// After a lazy backend restart the session may be WAITING_FOR_INPUT with no agent process yet.
 	_, hadExecutionBeforeEnsure := s.executor.GetExecutionBySession(sessionID)
 	resumedForPrompt := options.resumeAttempt != nil || !hadExecutionBeforeEnsure
+	if resumer, ok := s.agentManager.(interface {
+		EnsureCopilotAsyncInterruptResumed(context.Context, string) error
+	}); ok {
+		if err := resumer.EnsureCopilotAsyncInterruptResumed(ctx, sessionID); err != nil {
+			s.releaseForegroundClaimOnFailure(ctx, taskID, sessionID, foregroundClaim)
+			return nil, err
+		}
+	}
 	var resumeAttempt *resumeAttempt
 	var finishResumeAttempt func()
 	resumePromptCtx := ctx
@@ -7809,7 +8132,7 @@ func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prom
 	}
 
 	switchResult, switchHandled, modelSwitchGuard, switchErr := s.resolveModelSwitchAttempt(
-		resumePromptCtx, taskID, sessionID, model, effectivePrompt, session, foregroundDispatch, runBeforeDispatch,
+		resumePromptCtx, taskID, sessionID, model, effectivePrompt, attachments, session, foregroundDispatch, runBeforeDispatch,
 		runModelSwitchAfterDispatchAdmission, modelSwitchAdmission, acceptModelSwitchAdmission, releaseModelSwitchAdmission,
 		resumeAttempt, modelSwitchGuard, releaseModelSwitchAttemptGuard,
 	)
@@ -8091,7 +8414,7 @@ func runBeforeDispatchOnce(beforeDispatch func() error) func() error {
 // capture the reassigned variable, not a snapshot of it.
 func (s *Service) resolveModelSwitchAttempt(
 	ctx context.Context,
-	taskID, sessionID, model, effectivePrompt string,
+	taskID, sessionID, model, effectivePrompt string, attachments []v1.MessageAttachment,
 	session *models.TaskSession,
 	foregroundDispatch *foregroundDispatch,
 	runBeforeDispatch func() error,
@@ -8104,7 +8427,7 @@ func (s *Service) resolveModelSwitchAttempt(
 	releaseModelSwitchAttemptGuard func(),
 ) (switchResult *PromptResult, handled bool, remainingGuard *lockedCancelInFlightGuard, switchErr error) {
 	result, handledSwitch, attemptErr := s.attemptModelSwitchForPromptWithAdmission(
-		ctx, taskID, sessionID, model, effectivePrompt, session, foregroundDispatch, runBeforeDispatch,
+		ctx, taskID, sessionID, model, effectivePrompt, attachments, session, foregroundDispatch, runBeforeDispatch,
 		runAfterDispatchAdmission, modelSwitchBeforeAdmission, acceptModelSwitchAdmission,
 		releaseModelSwitchAdmission, resumeAttempt, releaseModelSwitchAttemptGuard,
 	)
@@ -8169,7 +8492,10 @@ func (s *Service) prepareModelSwitchGuard(
 		if options.retryPrompt != nil {
 			retryPrompt = *options.retryPrompt
 		}
-		s.rememberTurnPromptWithAccepted(sessionID, retryPrompt, model, planMode, attachments, options.onAccepted)
+		s.rememberTurnPromptWithAccepted(
+			sessionID, retryPrompt, model, planMode, attachments,
+			options.deliveryMessageID, options.onAccepted,
+		)
 	}
 	requiresModelSwitch := modelSwitchRequired(session, model)
 	return s.acquireModelSwitchGuard(ctx, taskID, sessionID, foregroundDispatch, requiresModelSwitch, resumeAttempt)
@@ -9031,13 +9357,13 @@ func (s *Service) attemptModelSwitchForPrompt(
 		resumeAttempt = resumeAttempts[0]
 	}
 	return s.attemptModelSwitchForPromptWithAdmission(
-		ctx, taskID, sessionID, model, effectivePrompt, session, foregroundDispatch,
+		ctx, taskID, sessionID, model, effectivePrompt, nil, session, foregroundDispatch,
 		runBeforeDispatch, runAfterDispatchAdmission, nil, nil, nil, resumeAttempt, nil,
 	)
 }
 
 func (s *Service) attemptModelSwitchForPromptWithAdmission(
-	ctx context.Context, taskID, sessionID, model, effectivePrompt string, session *models.TaskSession,
+	ctx context.Context, taskID, sessionID, model, effectivePrompt string, attachments []v1.MessageAttachment, session *models.TaskSession,
 	foregroundDispatch *foregroundDispatch,
 	runBeforeDispatch func() error,
 	runAfterDispatchAdmission func() error,
@@ -9066,7 +9392,7 @@ func (s *Service) attemptModelSwitchForPromptWithAdmission(
 		}
 	}
 	result, handled, switchErr := s.trySwitchModelForPromptWithAdmission(
-		ctx, taskID, sessionID, model, effectivePrompt, session, foregroundDispatch,
+		ctx, taskID, sessionID, model, effectivePrompt, attachments, session, foregroundDispatch,
 		beforeAdmission, acceptAdmission, releaseAdmission, resumeAttempt, releaseModelSwitchAttemptGuard,
 	)
 	if handled && switchErr != nil {
@@ -9085,13 +9411,13 @@ func (s *Service) trySwitchModelForPrompt(
 	resumeAttempt *resumeAttempt,
 ) (*PromptResult, bool, error) {
 	return s.trySwitchModelForPromptWithAdmission(
-		ctx, taskID, sessionID, model, prompt, session, dispatch, nil, nil, nil, resumeAttempt, nil,
+		ctx, taskID, sessionID, model, prompt, nil, session, dispatch, nil, nil, nil, resumeAttempt, nil,
 	)
 }
 
 func (s *Service) trySwitchModelForPromptWithAdmission(
 	ctx context.Context,
-	taskID, sessionID, model, prompt string,
+	taskID, sessionID, model, prompt string, attachments []v1.MessageAttachment,
 	session *models.TaskSession,
 	dispatch *foregroundDispatch,
 	beforeAdmission func(executionID string) error,
@@ -9109,7 +9435,7 @@ func (s *Service) trySwitchModelForPromptWithAdmission(
 		onDispatched, onFailure, acceptAdmission, releaseAdmission,
 	)
 	result, switched, err := s.trySwitchModelWithAdmissionCallbacks(
-		ctx, taskID, sessionID, model, prompt, session, beforeAdmission, onDispatched, onFailure,
+		ctx, taskID, sessionID, model, prompt, attachments, session, beforeAdmission, onDispatched, onFailure,
 		releaseModelSwitchAttemptGuard,
 	)
 	return s.finishModelSwitchPrompt(
@@ -9824,7 +10150,16 @@ func (s *Service) handlePromptDispatchFailure(
 	references []v1.EntityReference,
 	lifecycleLockHeld bool,
 ) (*PromptResult, error) {
-	if errors.Is(promptErr, errPromptAdmissionRejected) {
+	if errors.Is(promptErr, errPromptAdmissionRejected) ||
+		(!dispatchAccepted && errors.Is(promptErr, agentruntime.ErrProviderMCPApplicationPending) && !isSessionRecoveryRequiredError(promptErr)) {
+		s.rollbackPromptClaim(ctx, taskID, sessionID, rollback)
+		return nil, promptErr
+	}
+	if isPromptAdmissionDeferredError(promptErr) {
+		s.logger.Info("prompt admission deferred; restoring prompt claim for later retry",
+			zap.String("task_id", taskID),
+			zap.String("session_id", sessionID),
+			zap.Error(promptErr))
 		s.rollbackPromptClaim(ctx, taskID, sessionID, rollback)
 		return nil, promptErr
 	}
@@ -10634,6 +10969,11 @@ func (s *Service) handlePromptError(ctx context.Context, taskID, sessionID strin
 			zap.String("session_id", sessionID),
 			zap.Error(err))
 		err = ErrSessionResetInProgress
+	} else if isPromptAdmissionDeferredError(err) {
+		s.logger.Info("prompt admission deferred while an interaction is pending",
+			zap.String("task_id", taskID),
+			zap.String("session_id", sessionID),
+			zap.Error(err))
 	} else {
 		s.logger.Error("prompt failed",
 			zap.String("task_id", taskID),
@@ -10659,7 +10999,8 @@ func (s *Service) handlePromptError(ctx context.Context, taskID, sessionID strin
 	// A short transient provider error is owned by the async
 	// retry-with-backoff path (handleTransientFailure), which keeps the task
 	// in progress while it retries — so don't flap it to REVIEW here.
-	if !errors.Is(err, lifecycle.ErrUncertainPromptDelivery) &&
+	if !isPromptAdmissionDeferredError(err) &&
+		!errors.Is(err, lifecycle.ErrUncertainPromptDelivery) &&
 		!isSessionRecoveryRequiredError(err) &&
 		!isTransientPromptError(err) && !errors.Is(err, lifecycle.ErrCancelEscalated) &&
 		!routingerr.IsTransientProviderError(err.Error()) {
@@ -10698,13 +11039,13 @@ func (s *Service) trySwitchModelWithDispatchCallbacks(
 	onFailure func(),
 ) (*PromptResult, bool, error) {
 	return s.trySwitchModelWithAdmissionCallbacks(
-		ctx, taskID, sessionID, model, effectivePrompt, session, nil, onDispatched, onFailure, nil,
+		ctx, taskID, sessionID, model, effectivePrompt, nil, session, nil, onDispatched, onFailure, nil,
 	)
 }
 
 func (s *Service) trySwitchModelWithAdmissionCallbacks(
 	ctx context.Context,
-	taskID, sessionID, model, effectivePrompt string,
+	taskID, sessionID, model, effectivePrompt string, attachments []v1.MessageAttachment,
 	session *models.TaskSession,
 	beforeAdmission func(executionID string) error,
 	onDispatched func(executionID string),
@@ -10727,7 +11068,7 @@ func (s *Service) trySwitchModelWithAdmissionCallbacks(
 		zap.String("to", model))
 	switchCtx := context.WithoutCancel(ctx)
 	switchResult, err := s.executor.SwitchModelWithAdmissionCallbacks(
-		switchCtx, taskID, sessionID, model, effectivePrompt, beforeAdmission, onDispatched, onFailure,
+		switchCtx, taskID, sessionID, model, effectivePrompt, attachments, beforeAdmission, onDispatched, onFailure,
 		releaseModelSwitchAttemptGuard,
 	)
 	if err != nil {
@@ -10821,7 +11162,8 @@ func (s *Service) DrainQueuedMessage(ctx context.Context, sessionID string) (boo
 	if err := s.checkSessionPromptable(session.TaskID, sessionID, session.State); err != nil {
 		return false, err
 	}
-	if s.sessionHasPendingClarification(ctx, sessionID) {
+	if s.sessionHasPendingClarification(ctx, sessionID) ||
+		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return false, ErrSessionNotPromptable
 	}
 	if s.messageQueue == nil {
@@ -10860,7 +11202,8 @@ func (s *Service) drainQueuedMessageIfAutoRunLockedWithRequiredExecution(
 	if s.isCancelInFlight(sessionID) || s.isQueuedDispatchInFlight(sessionID) || s.isSteerInFlight(sessionID) {
 		return false, nil
 	}
-	if s.sessionHasPendingClarification(ctx, sessionID) {
+	if s.sessionHasPendingClarification(ctx, sessionID) ||
+		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return false, nil
 	}
 	if s.messageQueue == nil {
@@ -10912,7 +11255,8 @@ func (s *Service) DrainQueuedMessageForSession(ctx context.Context, identity mes
 	if err := s.checkSessionPromptable(identity.TaskID, identity.SessionID, session.State); err != nil {
 		return false, err
 	}
-	if s.sessionHasPendingClarification(ctx, identity.SessionID) {
+	if s.sessionHasPendingClarification(ctx, identity.SessionID) ||
+		s.sessionHasLivePendingPermission(ctx, identity.SessionID) {
 		return false, ErrSessionNotPromptable
 	}
 	if s.messageQueue == nil {
@@ -10949,7 +11293,8 @@ func (s *Service) SetQueueAutoRun(ctx context.Context, sessionID string, enabled
 	if !enabled || s.isCancelInFlight(sessionID) || s.isQueuedDispatchInFlight(sessionID) || s.isSteerInFlight(sessionID) {
 		return s.messageQueue.GetStatus(ctx, sessionID).AutoRun, false, nil
 	}
-	if s.sessionHasPendingClarification(ctx, sessionID) {
+	if s.sessionHasPendingClarification(ctx, sessionID) ||
+		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return s.messageQueue.GetStatus(ctx, sessionID).AutoRun, false, nil
 	}
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
@@ -10994,7 +11339,8 @@ func (s *Service) SetQueueAutoRunForSession(ctx context.Context, identity messag
 	if !enabled || s.queueAutoRunDrainBlocked(identity.SessionID) {
 		return enabled, false, nil
 	}
-	if s.sessionHasPendingClarification(ctx, identity.SessionID) {
+	if s.sessionHasPendingClarification(ctx, identity.SessionID) ||
+		s.sessionHasLivePendingPermission(ctx, identity.SessionID) {
 		return enabled, false, nil
 	}
 	session, err := s.repo.GetTaskSession(ctx, identity.SessionID)
@@ -11061,14 +11407,21 @@ func (s *Service) drainQueuedMessageForPromptableSessionForIdentity(
 		}
 		return false, err
 	}
-	if s.sessionHasPendingClarification(ctx, identity.SessionID) {
+	if s.sessionHasPendingClarification(ctx, identity.SessionID) ||
+		s.sessionHasLivePendingPermission(ctx, identity.SessionID) {
 		return false, nil
 	}
 	return s.drainQueuedMessageForPromptableSessionLockedForIdentity(ctx, identity)
 }
 
 func (s *Service) drainQueuedMessageForPromptableSessionLockedForIdentity(ctx context.Context, identity messagequeue.QueueSessionIdentity) (bool, error) {
+	if s.builtinApplicationBlocksQueue(ctx, identity.SessionID) {
+		return false, nil
+	}
 	if s.isCancelInFlight(identity.SessionID) || s.isQueuedDispatchInFlight(identity.SessionID) || s.isSteerInFlight(identity.SessionID) {
+		return false, nil
+	}
+	if s.sessionHasLivePendingPermission(ctx, identity.SessionID) {
 		return false, nil
 	}
 	if err := s.checkSessionRecoveryBlock(ctx, identity.SessionID); err != nil {
@@ -12220,7 +12573,8 @@ func (s *Service) sessionHasCancellableWorkBeyondTurn(ctx context.Context, sessi
 	if _, ok := s.resumeAttemptStore().current(sessionID); ok {
 		return true
 	}
-	if s.sessionHasLiveClarification(ctx, sessionID) {
+	if s.sessionHasLiveClarification(ctx, sessionID) ||
+		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return true
 	}
 	if _, inFlight := s.steerInFlight.Load(sessionID); inFlight {

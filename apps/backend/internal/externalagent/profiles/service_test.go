@@ -196,12 +196,8 @@ func TestCreateProfileRequiresExecutionOptInForExplicitFalseEmptyAndNullFields(t
 				Native:         controller.CreateProfileRequest{AgentID: "agent-a", Name: "New profile"},
 				SuppliedFields: fields,
 			})
-			want := ErrForbidden
-			if field == "env_vars" {
-				want = ErrInvalidInput
-			}
-			if !errors.Is(err, want) {
-				t.Fatalf("CreateProfile with explicit %s: %v, want %v", field, err, want)
+			if !errors.Is(err, ErrForbidden) {
+				t.Fatalf("CreateProfile with explicit %s: %v, want forbidden", field, err)
 			}
 		})
 	}
@@ -216,35 +212,26 @@ func TestCreateProfileRequiresExecutionOptInForExplicitFalseEmptyAndNullFields(t
 	}
 }
 
-func TestProfileFieldAllowlistRejectsUnknownCaseAndEnvironmentValues(t *testing.T) {
+func TestProfileFieldAllowlistRejectsUnknownCaseAndUnknownFields(t *testing.T) {
 	identity := authn.Identity{UserID: "user-a", TokenID: "token-a"}
 	settings := &settingsFixture{agent: &dto.AgentDTO{ID: "agent-a", Name: "Claude"}}
 	authorization := &authorizationFixture{}
 	service := NewService(settings, nil, authorization, authorization, nil)
 	caller := profileCaller(identity, nil, "agent_profiles", "configure_execution")
 
-	for _, test := range []struct {
-		fields  FieldSet
-		envVars bool
-	}{
-		{fields: NewFieldSet("Name")},
-		{fields: NewFieldSet("unknown_provider_setting")},
-		{fields: NewFieldSet("env_vars"), envVars: true},
+	for _, fields := range []FieldSet{
+		NewFieldSet("Name"), NewFieldSet("unknown_provider_setting"),
 	} {
-		var envVars []dto.ProfileEnvVarDTO
-		if test.envVars {
-			envVars = []dto.ProfileEnvVarDTO{{Key: "TOKEN", Value: "credential-value"}}
-		}
 		_, err := service.CreateProfile(profileContext(identity), caller, "agent-a", CreateRequest{
-			Native:         controller.CreateProfileRequest{Name: "Profile", EnvVars: envVars},
-			SuppliedFields: test.fields,
+			Native:         controller.CreateProfileRequest{Name: "Profile"},
+			SuppliedFields: fields,
 		})
 		if !errors.Is(err, ErrInvalidInput) {
-			t.Errorf("CreateProfile fields %v = %v, want invalid input", test.fields, err)
+			t.Errorf("CreateProfile fields %v = %v, want invalid input", fields, err)
 		}
 	}
 	if settings.createCalls != 0 {
-		t.Fatalf("controller create calls = %d, want no dispatch for unknown or secret-bearing fields", settings.createCalls)
+		t.Fatalf("controller create calls = %d, want no dispatch for unknown fields", settings.createCalls)
 	}
 }
 

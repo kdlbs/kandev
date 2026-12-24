@@ -1,0 +1,199 @@
+Affected Vitest refreshed offline replay summary — second review fixes
+Command: node .github/scripts/affected-vitest.mjs --input "$A4_INPUT" --controls --output "$A4_INPUT/comparison.json"
+Private structured evidence: A4_INPUT/comparison.json
+
+Recognition: only immutable imported path helpers and conservative target proofs; missing/mismatched job provenance blocked.
+
+Reference push run 51066229181 (1ee69808a0) used only for synthetic controls:
+  evidence complete=true verdict=complete-no-misses modules=3862 cases=36042 skipped=4
+  jobs runnerSeconds=1701 testStepSeconds=1545 meanFixedSetup=78
+
+Real PR samples:
+  pr-6079-51045927085: url=https://github.com/kdlbs/kandev/actions/runs/51045927085 source=a75af3afc2a2ae31f25f2bcb08e106c67dce21bf base=ad857d5b6cbdd8bc684a262ef34b11b34aa9a88a head=7737ff1e6d7b62c3831d212193bc71e3db3ef951
+    evidence complete=true verdict=complete-no-misses missed=0 recoveries=0 unknown=0
+    shards=1:1930/18244 2:1932/17798 native=125 independent=125 conservative=125
+    proposal mode=full reasons=discovery-mismatch,host-importer-unbounded,unsupported-path host=concurrent
+    projection jobs=2 jobReduction=0 runnerReduction=-150.38868345299989 meaningful=false
+    statement=No meaningful reduction: full fallback retains two jobs (-150.4 s net runner time after analysis).
+    elapsedMs=150389 peakMemoryBytes=9112780800
+  pr-6063-51007929180: url=https://github.com/kdlbs/kandev/actions/runs/51007929180 source=ce158d849d56d99408a1a81f24cd3676b0f06bce base=9cc105459b63c0ecf3288429de47ed8bd81bd8fc head=bc7b940cad3823a9945c2a72fca5c3e5c33b9911
+    evidence complete=true verdict=complete-no-misses missed=0 recoveries=0 unknown=0
+    shards=1:1931/17447 2:1931/18594 native=2456 independent=2460 conservative=2460
+    proposal mode=full reasons=discovery-mismatch,generated-file,generated-input,host-importer-unbounded,unsupported-path,widely-shared-dependency host=concurrent
+    projection jobs=2 jobReduction=0 runnerReduction=-103.43404553899995 meaningful=false
+    statement=No meaningful reduction: full fallback retains two jobs (-103.4 s net runner time after analysis).
+    elapsedMs=103434 peakMemoryBytes=9777786880
+  pr-6085-51069845267: url=https://github.com/kdlbs/kandev/actions/runs/51069845267 source=3dd0ec70372b3581556d24d483e0622cf9768553 base=1ee69808a05c3072e8647aee4b598b28f2c19d71 head=18e6e17f6c5247fbf72f0f5cad4e7c855616968a
+    evidence complete=true verdict=complete-no-misses missed=0 recoveries=0 unknown=0
+    shards=1:1931/18399 2:1931/17647 native=2456 independent=2460 conservative=2460
+    proposal mode=full reasons=discovery-mismatch,generated-file,generated-input,host-importer-unbounded,unsupported-change,unsupported-path,widely-shared-dependency host=concurrent
+    projection jobs=2 jobReduction=0 runnerReduction=-118.90834739799993 meaningful=false
+    statement=No meaningful reduction: full fallback retains two jobs (-118.9 s net runner time after analysis).
+    elapsedMs=118908 peakMemoryBytes=10627526656
+
+Synthetic controls (five single-file edits, host.ts hash unchanged for all):
+  control:branch-scorer: mode=full host=sole reasons=host-importer-unbounded nativeMatches=267 hostUnchanged=true
+    projection jobs=2 jobReduction=0 runnerReduction=-110.56009685799995 meaningful=false
+  control:ansi-utility: mode=full host=sole reasons=host-importer-unbounded nativeMatches=101 hostUnchanged=true
+    projection jobs=2 jobReduction=0 runnerReduction=-115.37389100699988 meaningful=false
+  control:branch-filter-test: mode=full host=sole reasons=host-importer-unbounded nativeMatches=1 hostUnchanged=true
+    projection jobs=2 jobReduction=0 runnerReduction=-109.68209825099984 meaningful=false
+  control:shared-setup: mode=full host=concurrent reasons=shared-setup,host-importer-unbounded,empty-selection nativeMatches=0 hostUnchanged=true
+    projection jobs=2 jobReduction=0 runnerReduction=-125.38612494599988 meaningful=false
+  control:config: mode=full host=concurrent reasons=project-configuration,host-importer-unbounded,empty-selection nativeMatches=0 hostUnchanged=true
+    projection jobs=2 jobReduction=0 runnerReduction=-106.24679104200004 meaningful=false
+
+Group summaries:
+{
+  "controls": {
+    "denominator": 5,
+    "modes": {
+      "full": 5,
+      "narrowed": 0,
+      "unknown": 0,
+      "ratios": {
+        "full": 1,
+        "narrowed": 0,
+        "unknown": 0
+      }
+    },
+    "inconclusive": {
+      "count": 0,
+      "denominator": 5,
+      "ratio": 0
+    },
+    "evidence": {
+      "complete": 0,
+      "incomplete": 0,
+      "unknown": 0,
+      "notEvaluated": 5,
+      "denominator": 5
+    },
+    "reasonCounts": {
+      "host-importer-unbounded": 5,
+      "shared-setup": 1,
+      "empty-selection": 2,
+      "project-configuration": 1
+    },
+    "reasonOccurrences": {
+      "empty-selection": 2,
+      "host-importer-unbounded": 5,
+      "project-configuration": 1,
+      "shared-setup": 1
+    },
+    "reasonFrequencies": {
+      "empty-selection": 0.4,
+      "host-importer-unbounded": 1,
+      "project-configuration": 0.2,
+      "shared-setup": 0.2
+    },
+    "hostImporter": {
+      "sole": 3,
+      "concurrent": 2,
+      "proven-disjoint": 0,
+      "unassessed": 0,
+      "denominator": 5,
+      "ratios": {
+        "sole": 0.6,
+        "concurrent": 0.4,
+        "proven-disjoint": 0,
+        "unassessed": 0
+      }
+    },
+    "host": {
+      "sole": 3,
+      "concurrent": 2,
+      "proven-disjoint": 0,
+      "unassessed": 0,
+      "denominator": 5
+    },
+    "meaningfulReduction": {
+      "true": 0,
+      "false": 5,
+      "unknown": 0,
+      "denominator": 5
+    },
+    "missingAssessments": [],
+    "statement": "No meaningful reduction was found: every attempted candidate retained full coverage."
+  },
+  "realPrs": {
+    "denominator": 3,
+    "modes": {
+      "full": 3,
+      "narrowed": 0,
+      "unknown": 0,
+      "ratios": {
+        "full": 1,
+        "narrowed": 0,
+        "unknown": 0
+      }
+    },
+    "inconclusive": {
+      "count": 0,
+      "denominator": 3,
+      "ratio": 0
+    },
+    "evidence": {
+      "complete": 3,
+      "incomplete": 0,
+      "unknown": 0,
+      "notEvaluated": 0,
+      "denominator": 3
+    },
+    "reasonCounts": {
+      "unsupported-path": 3,
+      "discovery-mismatch": 3,
+      "host-importer-unbounded": 3,
+      "generated-input": 2,
+      "generated-file": 2,
+      "widely-shared-dependency": 2,
+      "unsupported-change": 1
+    },
+    "reasonOccurrences": {
+      "discovery-mismatch": 9,
+      "generated-file": 2,
+      "generated-input": 18,
+      "host-importer-unbounded": 3,
+      "unsupported-change": 12,
+      "unsupported-path": 53,
+      "widely-shared-dependency": 2
+    },
+    "reasonFrequencies": {
+      "discovery-mismatch": 1,
+      "generated-file": 0.6666666666666666,
+      "generated-input": 0.6666666666666666,
+      "host-importer-unbounded": 1,
+      "unsupported-change": 0.3333333333333333,
+      "unsupported-path": 1,
+      "widely-shared-dependency": 0.6666666666666666
+    },
+    "hostImporter": {
+      "sole": 0,
+      "concurrent": 3,
+      "proven-disjoint": 0,
+      "unassessed": 0,
+      "denominator": 3,
+      "ratios": {
+        "sole": 0,
+        "concurrent": 1,
+        "proven-disjoint": 0,
+        "unassessed": 0
+      }
+    },
+    "host": {
+      "sole": 0,
+      "concurrent": 3,
+      "proven-disjoint": 0,
+      "unassessed": 0,
+      "denominator": 3
+    },
+    "meaningfulReduction": {
+      "true": 0,
+      "false": 3,
+      "unknown": 0,
+      "denominator": 3
+    },
+    "missingAssessments": [],
+    "statement": "No meaningful reduction was found: every attempted candidate retained full coverage."
+  }
+}

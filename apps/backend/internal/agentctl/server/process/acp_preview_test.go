@@ -10,30 +10,33 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
+	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
+	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
 	"github.com/kandev/kandev/internal/common/opencode"
 	"github.com/kandev/kandev/pkg/agent"
 	"github.com/stretchr/testify/require"
 )
 
-func TestACPPreviewLaunchNegotiation(t *testing.T) {
+func TestLegacyRestart(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		enabled  bool
+		preferV2 bool
 		selected uint16
 		launches string
 	}{
-		{name: "disabled", selected: 1, launches: "1 "},
-		{name: "v2", enabled: true, selected: 2, launches: "2 "},
-		{name: "v1 selection", enabled: true, selected: 1, launches: "2 exit 1 "},
-		{name: "legacy envelope", enabled: true, selected: 1, launches: "2 exit 1 "},
-		{name: "explicit version error", enabled: true, selected: 1, launches: "2 exit 1 "},
-		{name: "ambiguous response", enabled: true, launches: "2 "},
+		{name: "preference absent", selected: 1, launches: "1 "},
+		{name: "v2", preferV2: true, selected: 2, launches: "2 "},
+		{name: "v1 selection", preferV2: true, selected: 1, launches: "2 exit 1 "},
+		{name: "legacy envelope", preferV2: true, selected: 1, launches: "2 exit 1 "},
+		{name: "explicit version error", preferV2: true, selected: 1, launches: "2 exit 1 "},
+		{name: "ambiguous response", preferV2: true, launches: "2 "},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			runACPPreviewNegotiation(t, tc.name, tc.enabled, tc.selected, tc.launches)
+			runACPPreviewNegotiation(t, tc.name, tc.preferV2, tc.selected, tc.launches)
 		})
 	}
 }
@@ -142,4 +145,59 @@ func previewInitializeReply(response map[string]any, scenario string, version in
 			"data": map[string]any{"supported": []int{1}, "requested": 2}}
 	}
 	return response
+}
+
+func TestLegacyRestartReplacesLaunchScopedPluginLease(t *testing.T) {
+	workspace := t.TempDir()
+	path := filepath.Join(workspace, "launches.txt")
+	executable, err := os.Executable()
+	require.NoError(t, err)
+	manager := NewManager(&config.InstanceConfig{
+		WorkDir: workspace, HomeDir: filepath.Join(workspace, "home"),
+		Protocol: agent.ProtocolACP, AgentType: agents.OpenCodeACPAgentID,
+		TaskID: "task-1", SessionID: "session-1",
+		AgentBackgroundWorkEnabled: true,
+		OpenCodePluginRuntime: &agentctltypes.OpenCodePluginRuntime{
+			Family: "v2", Source: "managed", Version: "2.5.1",
+		},
+		AgentEnv: append(os.Environ(), "KANDEV_ACP_PREVIEW_PEER=legacy envelope",
+			"KANDEV_ACP_PREVIEW_TRANSITIONS="+path),
+	}, newTestLogger(t))
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		require.NoError(t, manager.StopForTeardown(ctx))
+	})
+	args := []string{executable, "-test.run=^TestACPPreviewProcessPeer$"}
+	require.NoError(t, manager.ConfigureRuntime("", args, true, nil, "", nil, false, false, true,
+		nil, nil, opencode.Runtime{}, launchwrapper.Spec{}))
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	defer cancel()
+	generation, err := manager.StartWithGeneration(ctx)
+	require.NoError(t, err)
+	oldHost := manager.openCodePlugin()
+	require.NotNil(t, oldHost)
+	oldBootstrapPath := oldHost.BootstrapPath()
+	oldRaw, err := os.ReadFile(oldBootstrapPath)
+	require.NoError(t, err)
+	var oldBootstrap opencodeplugin.Bootstrap
+	require.NoError(t, json.Unmarshal(oldRaw, &oldBootstrap))
+
+	adapter, replacementGeneration, err := manager.InitializeAdapter(ctx, manager.GetAdapter(), generation)
+	require.NoError(t, err)
+	require.Greater(t, replacementGeneration, generation)
+	require.NotNil(t, adapter)
+	newHost := manager.openCodePlugin()
+	require.NotNil(t, newHost)
+	require.NotSame(t, oldHost, newHost)
+	require.NoFileExists(t, oldBootstrapPath, "the superseded launch lease must be retired")
+	newBootstrapPath := newHost.BootstrapPath()
+	require.FileExists(t, newBootstrapPath)
+	newRaw, err := os.ReadFile(newBootstrapPath)
+	require.NoError(t, err)
+	var newBootstrap opencodeplugin.Bootstrap
+	require.NoError(t, json.Unmarshal(newRaw, &newBootstrap))
+	require.NotEqual(t, oldBootstrap.LeaseID, newBootstrap.LeaseID)
+	require.NotEqual(t, oldBootstrap.Credential, newBootstrap.Credential)
+	require.NotEqual(t, oldBootstrap.Endpoint, newBootstrap.Endpoint)
 }

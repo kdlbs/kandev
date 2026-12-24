@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
@@ -40,8 +41,11 @@ func (h *RepositoryHandlers) registerHTTP(router *gin.Engine) {
 	api := router.Group("/api/v1")
 	api.POST("/workspaces/:id/repository-checkout-capabilities", h.httpRepositoryCheckoutCapabilities)
 	api.GET("/workspaces/:id/repositories", h.httpListRepositories)
+	api.GET("/workspaces/:id/repositories/usage", h.httpRepositoryUsage)
 	api.POST("/workspaces/:id/repositories", h.httpCreateRepository)
 	api.POST("/workspaces/:id/repositories/remote", h.httpRegisterRemoteRepository)
+	api.POST("/workspaces/:id/repositories/remote-selection/inspect", h.httpInspectRemoteRepositorySelection)
+	api.POST("/workspaces/:id/repositories/remote-selection", h.httpRegisterRemoteRepositorySelection)
 	api.POST("/workspaces/:id/repositories/initialize-local", h.httpInitializeLocalRepository)
 	api.GET("/workspaces/:id/repositories/discover", h.httpDiscoverRepositories)
 	api.GET("/workspaces/:id/repositories/discovery", h.httpGetDiscoverySnapshot)
@@ -59,6 +63,7 @@ func (h *RepositoryHandlers) registerHTTP(router *gin.Engine) {
 	// Local-status (branch + dirty files) backs the fresh-branch consent
 	// flow on the local executor. Path-only — fresh-branch is local-only.
 	api.GET("/workspaces/:id/repositories/local-status", h.httpLocalRepositoryStatus)
+	api.POST("/workspaces/:id/repository-clone-source", h.httpRepositoryCloneSource)
 	api.GET("/workspaces/:id/repositories/validate", h.httpValidateRepositoryPath)
 	api.GET("/fs/list-dir", h.httpListDirectory)
 	api.POST("/fs/create-dir", h.httpCreateDirectory)
@@ -75,6 +80,97 @@ func (h *RepositoryHandlers) registerHTTP(router *gin.Engine) {
 	api.DELETE("/scripts/:id", h.httpDeleteRepositoryScript)
 }
 
+type remoteRepositorySelectionRequest struct {
+	RemoteURL      string `json:"remote_url"`
+	Provider       string `json:"provider"`
+	ProviderHost   string `json:"provider_host,omitempty"`
+	ProviderScope  string `json:"provider_scope,omitempty"`
+	ProviderRepoID string `json:"provider_repo_id,omitempty"`
+	ProviderOwner  string `json:"provider_owner,omitempty"`
+	ProviderName   string `json:"provider_name,omitempty"`
+	DefaultBranch  string `json:"default_branch,omitempty"`
+}
+
+type remoteRepositorySelectionResponse struct {
+	RemoteURL      string `json:"remote_url"`
+	Provider       string `json:"provider"`
+	ProviderHost   string `json:"provider_host"`
+	ProviderScope  string `json:"provider_scope"`
+	ProviderRepoID string `json:"provider_repo_id"`
+	ProviderOwner  string `json:"provider_owner"`
+	ProviderName   string `json:"provider_name"`
+	DefaultBranch  string `json:"default_branch"`
+}
+
+func (r remoteRepositorySelectionRequest) serviceInput() service.TaskRepositoryInput {
+	return service.TaskRepositoryInput{
+		RemoteURL: r.RemoteURL, Provider: r.Provider, ProviderHost: r.ProviderHost,
+		ProviderScope: r.ProviderScope, ProviderRepoID: r.ProviderRepoID,
+		ProviderOwner: r.ProviderOwner, ProviderName: r.ProviderName,
+		DefaultBranch: r.DefaultBranch,
+	}
+}
+
+func remoteRepositorySelectionFromInput(input service.TaskRepositoryInput) remoteRepositorySelectionResponse {
+	return remoteRepositorySelectionResponse{
+		RemoteURL: input.RemoteURL, Provider: input.Provider, ProviderHost: input.ProviderHost,
+		ProviderScope: input.ProviderScope, ProviderRepoID: input.ProviderRepoID,
+		ProviderOwner: input.ProviderOwner, ProviderName: input.ProviderName,
+		DefaultBranch: input.DefaultBranch,
+	}
+}
+
+func (h *RepositoryHandlers) httpInspectRemoteRepositorySelection(c *gin.Context) {
+	var body remoteRepositorySelectionRequest
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": invalidRequestBody})
+		return
+	}
+	selection, err := h.service.InspectRemoteRepositorySelection(c.Request.Context(), c.Param("id"), body.serviceInput())
+	if err != nil {
+		h.writeRemoteRepositorySelectionError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, remoteRepositorySelectionFromInput(selection))
+}
+
+func (h *RepositoryHandlers) httpRegisterRemoteRepositorySelection(c *gin.Context) {
+	var body remoteRepositorySelectionRequest
+	if err := c.ShouldBindJSON(&body); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": invalidRequestBody})
+		return
+	}
+	workspaceID := c.Param("id")
+	if h.rejectReadOnlyWorkspaceHTTP(c, workspaceID) {
+		return
+	}
+	repository, err := h.service.RegisterRemoteRepositorySelection(
+		c.Request.Context(), workspaceID, body.serviceInput(),
+	)
+	if err != nil {
+		h.writeRemoteRepositorySelectionError(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, dto.FromRepository(repository))
+}
+
+func (h *RepositoryHandlers) writeRemoteRepositorySelectionError(c *gin.Context, err error) {
+	if status, ok := repositorySelectionHTTPStatus(err); ok {
+		c.JSON(status, taskErrorBody(err))
+		return
+	}
+	if service.IsForbidden(err) {
+		c.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+		return
+	}
+	if errors.Is(err, repoerrors.ErrWorkspaceNotFound) {
+		c.JSON(http.StatusNotFound, gin.H{"error": "workspace not found"})
+		return
+	}
+	h.logger.Error("failed to verify remote repository selection", zap.Error(err))
+	c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to verify repository selection"})
+}
+
 func (h *RepositoryHandlers) registerWS(dispatcher *ws.Dispatcher) {
 	dispatcher.RegisterFunc(ws.ActionRepositoryList, h.wsListRepositories)
 	dispatcher.RegisterFunc(ws.ActionRepositoryCreate, h.wsCreateRepository)
@@ -82,6 +178,7 @@ func (h *RepositoryHandlers) registerWS(dispatcher *ws.Dispatcher) {
 	dispatcher.RegisterFunc(ws.ActionRepositoryUpdate, h.wsUpdateRepository)
 	dispatcher.RegisterFunc(ws.ActionRepositoryValidateRemoteURL, h.wsValidateRepositoryRemoteURL)
 	dispatcher.RegisterFunc(ws.ActionRepositoryDelete, h.wsDeleteRepository)
+	dispatcher.RegisterFunc(ws.ActionRepositoryCloneSourceInspect, h.wsRepositoryCloneSource)
 	dispatcher.RegisterFunc(ws.ActionRepositoryScriptList, h.wsListRepositoryScripts)
 	dispatcher.RegisterFunc(ws.ActionRepositoryScriptCreate, h.wsCreateRepositoryScript)
 	dispatcher.RegisterFunc(ws.ActionRepositoryScriptGet, h.wsGetRepositoryScript)
@@ -457,6 +554,43 @@ func (h *RepositoryHandlers) httpLocalRepositoryStatus(c *gin.Context) {
 	})
 }
 
+type repositoryCloneSourceRequest struct {
+	RepositoryID string `json:"repository_id"`
+	LocalPath    string `json:"local_path"`
+}
+
+func (h *RepositoryHandlers) httpRepositoryCloneSource(c *gin.Context) {
+	var body repositoryCloneSourceRequest
+	decoder := json.NewDecoder(c.Request.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&body); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": invalidRequestBody})
+		return
+	}
+	result, err := h.service.InspectLocalRepositoryCloneSource(
+		c.Request.Context(), c.Param("id"), body.RepositoryID, body.LocalPath,
+	)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidRepositoryPath):
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		case errors.Is(err, repoerrors.ErrWorkspaceNotFound), errors.Is(err, repoerrors.ErrRepositoryNotFound):
+			c.JSON(http.StatusNotFound, gin.H{"error": "repository or workspace not found"})
+		default:
+			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		}
+		return
+	}
+	branches := make([]dto.BranchDTO, 0, len(result.Branches))
+	for _, branch := range result.Branches {
+		branches = append(branches, dto.FromBranch(branch))
+	}
+	c.JSON(http.StatusOK, dto.LocalRepositoryCloneSourceResponse{
+		Ready: result.Ready, Origin: result.Origin, Reason: result.Reason,
+		CurrentBranch: result.CurrentBranch, DefaultBranch: result.DefaultBranch, Branches: branches,
+	})
+}
+
 type httpCreateRepositoryRequest struct {
 	Name                   string                                 `json:"name"`
 	SourceType             string                                 `json:"source_type"`
@@ -709,6 +843,9 @@ type httpUpdateRepositoryRequest struct {
 	DevScript              *string                                 `json:"dev_script"`
 	CopyFiles              *string                                 `json:"copy_files"`
 	SecretBindings         *[]service.RepositorySecretBindingInput `json:"secret_bindings,omitempty"`
+	// ExpectedUpdatedAt rejects the update with 409 when the repository
+	// changed after the caller read it.
+	ExpectedUpdatedAt *time.Time `json:"expected_updated_at,omitempty"`
 }
 
 func (h *RepositoryHandlers) httpUpdateRepository(c *gin.Context) {
@@ -740,6 +877,7 @@ func (h *RepositoryHandlers) httpUpdateRepository(c *gin.Context) {
 		DevScript:              body.DevScript,
 		CopyFiles:              body.CopyFiles,
 		SecretBindings:         body.SecretBindings,
+		ExpectedUpdatedAt:      body.ExpectedUpdatedAt,
 	})
 	if err != nil {
 		h.writeRepositoryMutationError(c, err)
@@ -798,6 +936,41 @@ func (h *RepositoryHandlers) wsListRepositories(ctx context.Context, msg *ws.Mes
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to list repositories", nil)
 	}
 	return ws.NewResponse(msg.ID, msg.Action, reposToListResponse(repositories))
+}
+
+type wsRepositoryCloneSourceRequest struct {
+	WorkspaceID  string `json:"workspace_id"`
+	RepositoryID string `json:"repository_id"`
+	LocalPath    string `json:"local_path"`
+}
+
+func (h *RepositoryHandlers) wsRepositoryCloneSource(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	var req wsRepositoryCloneSourceRequest
+	if err := msg.ParsePayload(&req); err != nil {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeBadRequest, "Invalid payload: "+err.Error(), nil)
+	}
+	if req.WorkspaceID == "" {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "workspace_id is required", nil)
+	}
+	result, err := h.service.InspectLocalRepositoryCloneSource(ctx, req.WorkspaceID, req.RepositoryID, req.LocalPath)
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrInvalidRepositoryPath):
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, err.Error(), nil)
+		case errors.Is(err, repoerrors.ErrWorkspaceNotFound), errors.Is(err, repoerrors.ErrRepositoryNotFound):
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "Repository or workspace not found", nil)
+		default:
+			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, err.Error(), nil)
+		}
+	}
+	branches := make([]dto.BranchDTO, 0, len(result.Branches))
+	for _, branch := range result.Branches {
+		branches = append(branches, dto.FromBranch(branch))
+	}
+	return ws.NewResponse(msg.ID, msg.Action, dto.LocalRepositoryCloneSourceResponse{
+		Ready: result.Ready, Origin: result.Origin, Reason: result.Reason,
+		CurrentBranch: result.CurrentBranch, DefaultBranch: result.DefaultBranch, Branches: branches,
+	})
 }
 
 type wsCreateRepositoryRequest struct {

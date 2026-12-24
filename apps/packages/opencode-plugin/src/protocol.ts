@@ -8,6 +8,23 @@ export const PROTOCOL_VERSION = 1;
 
 export const SHELL_OUTCOMES_BEHAVIOR = "shell-outcomes";
 export const SHELL_OUTCOMES_VERSION = 1;
+export const SCHEDULED_TURNS_BEHAVIOR = "scheduled-turns";
+export const SCHEDULED_TURNS_VERSION = 1;
+export const CONTEXT_WINDOW_BEHAVIOR = "context-window";
+export const CONTEXT_WINDOW_VERSION = 1;
+export const CONTEXT_WINDOW_BUDGET_MS = 10_000;
+export const MAX_CONTEXT_BUFFER_EVENTS = 128;
+export const MAX_CONTEXT_STEP_STARTS = 64;
+export const SCHEDULED_LOST_OWNERSHIP_REASON = "scheduled turn ownership was lost before replay";
+
+export const MAX_SCHEDULED_RECOVERED_RUNS = 8;
+export const MAX_SCHEDULED_BUFFER_EVENTS = 256;
+export const MAX_SCHEDULED_EVENT_IDS = 2048;
+export const MAX_SCHEDULED_TEXT_CHUNK_BYTES = 16 * 1024;
+export const MAX_SCHEDULED_TOOL_TEXT_BYTES = 16 * 1024;
+export const MAX_SCHEDULED_TOOL_INPUT_BYTES = 16 * 1024;
+export const MAX_SCHEDULED_ERROR_BYTES = 4 * 1024;
+export const MAX_SCHEDULED_VALUE_BYTES = 1024;
 
 export const MAX_EVENT_REQUEST_BYTES = 64 * 1024;
 export const MAX_EVENTS_PER_REQUEST = 64;
@@ -98,6 +115,101 @@ export interface ShellTerminalPayload {
   readonly startedAt?: number;
   readonly completedAt?: number;
 }
+
+export interface ScheduledRecoveredRun {
+  readonly automationId: string;
+  readonly run: number;
+}
+
+export interface ScheduledTurnBinding {
+  readonly nativeSessionId: string;
+  readonly nativeGeneration: number;
+  readonly recoveredRuns?: readonly ScheduledRecoveredRun[];
+}
+
+export interface ContextWindowBinding {
+  readonly nativeSessionId: string;
+  readonly nativeGeneration: number;
+  readonly turnId: string;
+}
+
+export interface ContextWindowPayload {
+  readonly kind: "context.window";
+  readonly turnId: string;
+  readonly stepId: string;
+  readonly stepOrdinal: number;
+  readonly providerId: string;
+  readonly modelId: string;
+  readonly size: number;
+  readonly used: number;
+}
+
+export interface ScheduledTurnStartedPayload {
+  readonly kind: "scheduled.turn.started";
+  readonly automationId: string;
+  readonly run: number;
+  readonly inboxId?: string;
+}
+
+export interface ScheduledTurnUncertainPayload {
+  readonly kind: "scheduled.turn.uncertain";
+  readonly automationId: string;
+  readonly run: number;
+  readonly reason: string;
+}
+
+export interface ScheduledTurnTerminalPayload {
+  readonly kind:
+    | "scheduled.turn.completed"
+    | "scheduled.turn.failed"
+    | "scheduled.turn.interrupted";
+  readonly automationId: string;
+  readonly run: number;
+  readonly stopReason?: string;
+  readonly error?: string;
+  readonly reason?: string;
+}
+
+export interface ScheduledTextDeltaPayload {
+  readonly kind: "scheduled.text.delta";
+  readonly automationId: string;
+  readonly run: number;
+  readonly assistantMessageId: string;
+  readonly ordinal: number;
+  readonly offset: number;
+  readonly delta: string;
+}
+
+export interface ScheduledToolStartedPayload {
+  readonly kind: "scheduled.tool.started";
+  readonly automationId: string;
+  readonly run: number;
+  readonly toolCallId: string;
+  readonly name: string;
+  readonly title: string;
+  readonly input?: unknown;
+  readonly assistantMessageId?: string;
+}
+
+export interface ScheduledToolTerminalPayload {
+  readonly kind: "scheduled.tool.completed" | "scheduled.tool.failed";
+  readonly automationId: string;
+  readonly run: number;
+  readonly toolCallId: string;
+  readonly status: "completed" | "failed";
+  readonly output?: string;
+  readonly error?: string;
+  readonly truncated?: boolean;
+  readonly assistantMessageId?: string;
+}
+
+export type ScheduledTurnPayload =
+  | ScheduledTurnStartedPayload
+  | ScheduledTurnUncertainPayload
+  | ScheduledTurnTerminalPayload
+  | ScheduledTextDeltaPayload
+  | ScheduledToolStartedPayload
+  | ScheduledToolTerminalPayload;
 
 export type ObservationPayload = unknown;
 
@@ -251,6 +363,73 @@ function decodeClaim(value: unknown, path: string): ShellClaim {
     throw new ProtocolError("config_invalid", `${path}.nativeGeneration must be positive`);
   }
   return claim;
+}
+
+export function decodeContextWindowBinding(data: unknown): ContextWindowBinding | undefined {
+  if (data === undefined || data === null) return undefined;
+  const record = asRecord(data, "context binding");
+  const sessionValue = record.nativeSessionId;
+  const generationValue = record.nativeGeneration;
+  const turnValue = record.turnId;
+  if (sessionValue === undefined && generationValue === undefined && turnValue === undefined) {
+    return undefined;
+  }
+  const nativeSessionId = asString(sessionValue, "context binding.nativeSessionId");
+  const nativeGeneration = asInteger(generationValue, "context binding.nativeGeneration");
+  if (nativeGeneration <= 0) {
+    throw new ProtocolError("config_invalid", "context binding.nativeGeneration must be positive");
+  }
+  const turnId = asString(turnValue, "context binding.turnId");
+  return { nativeSessionId, nativeGeneration, turnId };
+}
+
+export function decodeScheduledBinding(data: unknown): ScheduledTurnBinding | undefined {
+  if (data === undefined || data === null) return undefined;
+  const record = asRecord(data, "scheduled binding");
+  const sessionValue = record.nativeSessionId;
+  const generationValue = record.nativeGeneration;
+  if (sessionValue === undefined && generationValue === undefined) return undefined;
+  const nativeSessionId = asString(sessionValue, "scheduled binding.nativeSessionId");
+  const nativeGeneration = asInteger(generationValue, "scheduled binding.nativeGeneration");
+  if (nativeGeneration <= 0) {
+    throw new ProtocolError(
+      "config_invalid",
+      "scheduled binding.nativeGeneration must be positive",
+    );
+  }
+  let recoveredRuns: ScheduledRecoveredRun[] | undefined;
+  if (record.recoveredRuns !== undefined) {
+    if (!Array.isArray(record.recoveredRuns)) {
+      throw new ProtocolError("config_invalid", "scheduled binding.recoveredRuns must be an array");
+    }
+    if (record.recoveredRuns.length > MAX_SCHEDULED_RECOVERED_RUNS) {
+      throw new ProtocolError("config_invalid", "scheduled binding.recoveredRuns is too large");
+    }
+    const seen = new Set<string>();
+    recoveredRuns = record.recoveredRuns.map((value, index) => {
+      const recovered = asRecord(value, `scheduled binding.recoveredRuns[${index}]`);
+      const automationId = asString(
+        recovered.automationId,
+        `scheduled binding.recoveredRuns[${index}].automationId`,
+      );
+      const run = asInteger(recovered.run, `scheduled binding.recoveredRuns[${index}].run`);
+      if (run <= 0) {
+        throw new ProtocolError(
+          "config_invalid",
+          `scheduled binding.recoveredRuns[${index}].run must be positive`,
+        );
+      }
+      const key = `${automationId}:${run}`;
+      if (seen.has(key)) {
+        throw new ProtocolError("config_invalid", "scheduled binding.recoveredRuns is duplicated");
+      }
+      seen.add(key);
+      return { automationId, run };
+    });
+  }
+  return recoveredRuns && recoveredRuns.length > 0
+    ? { nativeSessionId, nativeGeneration, recoveredRuns }
+    : { nativeSessionId, nativeGeneration };
 }
 
 function decodeBehaviorRefs(value: unknown, path: string): BehaviorRef[] {

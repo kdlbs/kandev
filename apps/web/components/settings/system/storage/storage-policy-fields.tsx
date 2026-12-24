@@ -7,9 +7,14 @@ import {
   SettingsFieldDescription,
   SettingsFieldLabel,
 } from "@/components/settings/settings-typography";
-import { settingsControlClassName } from "@/components/settings/settings-control";
+import {
+  settingsControlClassName,
+  SETTINGS_SWITCH_CLASS_NAME,
+} from "@/components/settings/settings-control";
 import { StorageSettingHelp } from "./storage-setting-help";
 import { storageSettingsTarget } from "@/lib/settings-discovery/catalog/system";
+
+export const SWITCH_TOUCH_TARGET_CLASS = SETTINGS_SWITCH_CLASS_NAME;
 
 export function PolicySection({
   sectionId,
@@ -41,11 +46,13 @@ export function SettingRow({
   title,
   description,
   help,
+  helpTestId,
   control,
 }: {
   title: string;
   description: string;
   help: string;
+  helpTestId?: string;
   control: ReactNode;
 }) {
   return (
@@ -53,9 +60,13 @@ export function SettingRow({
       <div className="min-w-0">
         <div className="flex items-center gap-1">
           <SettingsFieldLabel className="text-sm">{title}</SettingsFieldLabel>
-          <StorageSettingHelp label={title}>{help}</StorageSettingHelp>
+          <StorageSettingHelp label={title} testId={helpTestId}>
+            {help}
+          </StorageSettingHelp>
         </div>
-        <SettingsFieldDescription>{description}</SettingsFieldDescription>
+        <SettingsFieldDescription className="break-words [overflow-wrap:anywhere]">
+          {description}
+        </SettingsFieldDescription>
       </div>
       <div className="shrink-0">{control}</div>
     </div>
@@ -72,6 +83,8 @@ export function NumberField({
   onChange,
   testId,
   isDirty = false,
+  error,
+  compact = false,
 }: {
   label: string;
   help: string;
@@ -82,12 +95,25 @@ export function NumberField({
   onChange: (value: number) => void;
   testId: string;
   isDirty?: boolean;
+  error?: string;
+  compact?: boolean;
 }) {
+  const errorId = `${testId}-error`;
   return (
-    <div className="min-w-0 space-y-1">
-      <div className="flex items-center gap-1">
+    <div
+      className={
+        compact
+          ? "flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1"
+          : "min-w-0 space-y-1"
+      }
+    >
+      <div
+        className={compact ? "flex min-w-0 flex-1 items-center gap-1" : "flex items-center gap-1"}
+      >
         <SettingsFieldLabel htmlFor={testId}>{label}</SettingsFieldLabel>
-        <StorageSettingHelp label={label}>{help}</StorageSettingHelp>
+        <StorageSettingHelp label={label} testId={`${testId}-help`}>
+          {help}
+        </StorageSettingHelp>
       </div>
       <Input
         id={testId}
@@ -97,10 +123,21 @@ export function NumberField({
         disabled={disabled}
         value={value}
         onChange={(event) => onChange(Number(event.target.value))}
-        className={settingsControlClassName()}
+        className={settingsControlClassName(compact ? "ml-auto w-24 max-w-full" : undefined)}
         data-testid={testId}
         data-settings-dirty={isDirty}
+        aria-invalid={Boolean(error)}
+        aria-describedby={error ? errorId : undefined}
       />
+      {error && (
+        <p
+          id={errorId}
+          role="alert"
+          className={`break-words text-xs text-destructive ${compact ? "basis-full" : ""}`}
+        >
+          {error}
+        </p>
+      )}
     </div>
   );
 }

@@ -2,7 +2,11 @@
 
 `/threads` renders stable conversation tiles in Columns or a two-row Grid.
 
-`selectActiveThreads` (`lib/threads/active-threads.ts`) ranks tasks by attention, recency, and ID using board snapshots. `useStableThreadOrder` pins existing columns and appends new ones. Do not re-rank columns during a session; a reply must not move the column being edited.
+`queryThreadView` sorts eligible matches from board snapshots.
+`useStableThreadOrder` reapplies that sort before the chat limit when a new
+task first matches. At snapshot readiness, all workspace tasks count as known.
+Later matches count as known after commit, including those beyond the limit.
+Replies and returning tasks preserve the relative order of surviving columns.
 
 The stable order lives in memory, so a reload ranks the deck again. The only
 order that survives a reload is the `selection` sort: it ranks a

@@ -19,11 +19,14 @@ export async function seedChatFileReference(
   const notePath = path.join(repoDir, "docs", "vscode-note.md");
   fs.mkdirSync(path.dirname(notePath), { recursive: true });
   fs.writeFileSync(notePath, "# Note\n");
+  fs.writeFileSync(path.join(repoDir, "docs", "relative-note.md"), "# Relative note\n");
   const { executors } = await api.listExecutors();
   const localExecutor = executors.find((executor) => executor.type === "local");
   if (!localExecutor) throw new Error("The embedded editor fixture requires a local executor");
 
-  const content = `${CHAT_FILE_MARKER}: ${notePath}:3, status Proposed.`;
+  const content =
+    `${CHAT_FILE_MARKER}: ${notePath}:3, status Proposed. ` +
+    "See docs/relative-note.md, not docs/missing-note.md.";
   const task = await api.createTaskWithAgent(
     seed.workspaceId,
     "Chat file VS Code",

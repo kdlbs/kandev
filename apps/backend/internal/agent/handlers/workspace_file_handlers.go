@@ -55,22 +55,25 @@ func (h *WorkspaceFileHandlers) refreshRecoveryArtifactExclusions(
 	if h.recoveryArtifacts == nil {
 		return nil
 	}
-	paths := []string{}
 	session, err := h.recoveryArtifacts.GetTaskSession(ctx, sessionID)
-	if err == nil && session != nil && session.TaskEnvironmentID != "" {
-		registered, listErr := h.recoveryArtifacts.ListTaskEnvironmentRecoveryArtifacts(ctx, session.TaskEnvironmentID)
-		if listErr == nil {
-			paths = recoveryartifact.VerifiedLegacyArtifactPaths(registered)
-		} else {
-			h.logger.Warn("recovery artifact registry could not be read", zap.Error(listErr), zap.String("session_id", sessionID))
-		}
-	} else if err != nil {
+	if err != nil {
 		h.logger.Warn("session recovery artifact scope could not be read", zap.Error(err), zap.String("session_id", sessionID))
+		return nil
 	}
-	if err := client.SetWorkspaceRecoveryExclusions(ctx, paths); err != nil {
-		return err
+	if session == nil || session.TaskEnvironmentID == "" {
+		return nil
 	}
-	return nil
+	registered, err := h.recoveryArtifacts.ListTaskEnvironmentRecoveryArtifacts(ctx, session.TaskEnvironmentID)
+	if err != nil {
+		// Keep the last verified exclusions on a live borrowed execution when
+		// registry availability is unknown.
+		h.logger.Warn("recovery artifact registry could not be read", zap.Error(err), zap.String("session_id", sessionID))
+		return nil
+	}
+	return client.SetWorkspaceRecoveryExclusions(
+		ctx,
+		recoveryartifact.VerifiedLegacyArtifactPaths(registered),
+	)
 }
 
 // RegisterHandlers registers workspace file handlers with the dispatcher
@@ -97,7 +100,7 @@ func (h *WorkspaceFileHandlers) wsListWorkspaceRootFiles(ctx context.Context, ms
 	if req.SessionID == "" {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "session_id is required", nil)
 	}
-	execution, err := h.lifecycle.GetOrEnsureExecution(ctx, req.SessionID)
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycle, req.SessionID)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "No agent found for session: "+err.Error(), nil)
 	}
@@ -136,7 +139,7 @@ func (h *WorkspaceFileHandlers) wsGetFileTree(ctx context.Context, msg *ws.Messa
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, err.Error(), nil)
 	}
 	// Get agent execution for this session
-	execution, err := h.lifecycle.GetOrEnsureExecution(ctx, req.SessionID)
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycle, req.SessionID)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "No agent found for session: "+err.Error(), nil)
 	}
@@ -181,7 +184,7 @@ func (h *WorkspaceFileHandlers) wsGetFileContent(ctx context.Context, msg *ws.Me
 	}
 
 	// Get agent execution for this session
-	execution, err := h.lifecycle.GetOrEnsureExecution(ctx, req.SessionID)
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycle, req.SessionID)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "No agent found for session: "+err.Error(), nil)
 	}
@@ -238,7 +241,7 @@ func (h *WorkspaceFileHandlers) wsGetFileContentAtRef(ctx context.Context, msg *
 	}
 
 	// Get agent execution for this session
-	execution, err := h.lifecycle.GetOrEnsureExecution(ctx, req.SessionID)
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycle, req.SessionID)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "No agent found for session: "+err.Error(), nil)
 	}
@@ -403,7 +406,7 @@ func (h *WorkspaceFileHandlers) wsSearchFiles(ctx context.Context, msg *ws.Messa
 	}
 
 	// Get agent execution for this session
-	execution, err := h.lifecycle.GetOrEnsureExecution(ctx, req.SessionID)
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycle, req.SessionID)
 	if err != nil {
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeNotFound, "No agent found for session: "+err.Error(), nil)
 	}
@@ -459,7 +462,7 @@ func (h *WorkspaceFileHandlers) wsSearchContent(
 		)
 	}
 
-	execution, err := h.lifecycle.GetOrEnsureExecution(ctx, req.SessionID)
+	execution, err := resolveReadOnlyWorkspaceExecution(ctx, h.lifecycle, req.SessionID)
 	if err != nil {
 		return ws.NewError(
 			msg.ID, msg.Action, ws.ErrorCodeNotFound,

@@ -8,13 +8,37 @@ import (
 )
 
 func newMockACPDialect() acpDialect {
-	return acpDialect{subagentControl: claudeSubagentControl,
+	return acpDialect{
+		goalBridge:                  mockAgentID,
+		subagentControl:             claudeSubagentControl,
 		responseAttemptReset:        mockResponseAttemptResetMeta,
 		continuationSupport:         streams.ContinuationNativeSavedHistoryV2,
 		continuationSupportForError: mockContinuationSupportForError,
 		capacityContinuationSupport: streams.CapacityContinuationMockLiveSessionV2,
 		continuationError:           mockContinuationError,
-		noticeStartupModel:          mockStartupModelNoticeEvidence}
+		noticeStartupModel:          mockStartupModelNoticeEvidence,
+		replyDisposition:            mockReplyDispositionEvidence}
+}
+
+// mockReplyDispositionEvidence is test-only support: the mock agent supplies an
+// explicit structured content-filter marker so the presentation path can be
+// exercised without a provider-specific wire field.
+func mockReplyDispositionEvidence(
+	stopReason string,
+	meta map[string]any,
+) streams.ReplyDisposition {
+	if stopReason != string(sdk.StopReasonEndTurn) {
+		return ""
+	}
+	mock, ok := nestedMap(meta, "kandevMock")
+	if !ok {
+		return ""
+	}
+	filtered, ok := mock["content_filtered"].(bool)
+	if !ok || !filtered {
+		return ""
+	}
+	return streams.ReplyDispositionContentFiltered
 }
 
 // mockStartupModelNoticeEvidence is test-only support: the mock agent supplies

@@ -15,7 +15,11 @@ import type { KubernetesSession } from "@/lib/types/http-kubernetes";
 import { formatDateTime } from "@/lib/i18n/formats";
 import { copyToClipboard } from "@/lib/utils/copy-to-clipboard";
 import { getExecutorIcon } from "@/lib/executor-icons";
-import { resolveExecutorEnvironmentStatus, type StatusTone } from "./executor-environment-status";
+import {
+  resolveExecutorEnvironmentStatus,
+  type StatusTone,
+  type ExecutorEnvironmentStatus,
+} from "./executor-environment-status";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
 import { sessionStateLabel } from "@/components/settings/kubernetes-session-utils";
@@ -32,6 +36,7 @@ const KubernetesPodIcon = getExecutorIcon("k8s");
 const KUBERNETES_POD_KEY = "executors:kubernetesPod";
 
 export function EnvironmentInfo({
+  spriteStatus,
   env,
   container,
   ssh,
@@ -42,6 +47,7 @@ export function EnvironmentInfo({
   kubernetesActions,
   pluginExecutor,
 }: {
+  spriteStatus?: ExecutorEnvironmentStatus | null;
   env: TaskEnvironment | null;
   container: ContainerLiveStatus | null;
   ssh?: SSHLiveStatus | null;
@@ -88,6 +94,7 @@ export function EnvironmentInfo({
       <div className="flex items-center justify-between gap-2">
         <span className="font-medium text-foreground">{formatExecutorType(env.executor_type)}</span>
         <StatusBadge
+          spriteStatus={spriteStatus}
           env={env}
           container={container}
           kubernetes={kubernetes ?? null}
@@ -109,6 +116,7 @@ export function EnvironmentInfo({
 }
 
 function StatusBadge({
+  spriteStatus,
   env,
   container,
   kubernetes,
@@ -116,6 +124,7 @@ function StatusBadge({
   kubernetesError,
   pluginExecutor,
 }: {
+  spriteStatus?: ExecutorEnvironmentStatus | null;
   env: TaskEnvironment;
   container: ContainerLiveStatus | null;
   kubernetes: KubernetesSession | null;
@@ -125,14 +134,16 @@ function StatusBadge({
 }) {
   // For container-backed envs the live state is the source of truth; for the
   // others fall back to the recorded TaskEnvironment.status.
-  const { label, tone } = resolveExecutorEnvironmentStatus(
-    env,
-    container,
-    env.executor_type === "k8s"
-      ? { session: kubernetes, loaded: kubernetesLoaded, error: kubernetesError }
-      : undefined,
-    pluginExecutor,
-  );
+  const { label, tone } =
+    spriteStatus ??
+    resolveExecutorEnvironmentStatus(
+      env,
+      container,
+      env.executor_type === "k8s"
+        ? { session: kubernetes, loaded: kubernetesLoaded, error: kubernetesError }
+        : undefined,
+      pluginExecutor,
+    );
   const className = TONE_CLASSES[tone];
   return (
     <Badge variant="outline" className={`h-6 rounded-full px-2.5 text-[11px] ${className}`}>
@@ -327,6 +338,7 @@ function EnvironmentFields({
     [container, env, kubernetes, ssh],
   );
   if (fields.length === 0) {
+    if (env.executor_type === "sprites") return null;
     if (env.executor_type === "k8s") {
       let message = t("task:loadingStatus");
       if (kubernetesError) message = kubernetesError;

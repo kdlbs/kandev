@@ -32,6 +32,11 @@ import { storageCauseFromError } from "@/lib/session-delivery-storage";
 import { storageFailureCopy, storageRecoveryDetailFields } from "./session-storage-recovery";
 import { resolveAuthenticationRecovery } from "@/lib/session-authentication-recovery";
 import { createRecoveryChoice } from "./session-recovery-choice";
+import { hasRemoteRecovery } from "@/lib/session-recovery-summary";
+import {
+  isFreshPreAttachmentBootstrapFailure,
+  recoveryChoiceKinds,
+} from "./session-recovery-choice-kinds";
 
 type RecoveryCopy = { title: string; summary: string; showSummary: boolean };
 
@@ -166,6 +171,10 @@ export function useRecoveryChoices({
     model.metadata,
   ).required;
   const nativeIdentity = useCurrentNativeIdentity(model.sessionId);
+  const remoteSession = useOptionalAppStore(
+    (state) => hasRemoteRecovery(state.taskSessions.items[model.sessionId]),
+    false,
+  );
   const supplied = model.metadata?.actions
     ?.map(sessionRecoveryAction)
     .filter((kind) => kind !== null);
@@ -173,19 +182,22 @@ export function useRecoveryChoices({
     model.kind === "managed_clone_relocation_required" ||
     Boolean(actions.managedCloneRecoveryStamp) ||
     actions.workspaceRecovery?.kind === "managed_clone_relocation";
-  const kinds = recoveryChoiceKinds(
+  const kinds = recoveryChoiceKinds({
     model,
     supplied,
     managedCloneRelocation,
     authenticationRequired,
     nativeIdentity,
-  );
+    allowFreshStart: !remoteSession,
+  });
+  const canResume = actions.resumeAvailable !== false || nativeIdentity === true;
+  const availableKinds = canResume ? kinds : kinds.filter((kind) => kind !== "resume");
   const inspectionBusy =
     model.kind === "recovery_inspection_busy" || actions.recoveryNoticeKind === "inspection_busy";
   if (inspectionBusy) {
-    const kind = authenticationRequired
-      ? kinds.find((candidate) => candidate === "resume")
-      : "resume";
+    let kind: (typeof availableKinds)[number] | undefined;
+    if (authenticationRequired) kind = availableKinds.find((candidate) => candidate === "resume");
+    else if (canResume) kind = "resume";
     if (!kind) return [];
     return [
       createRecoveryChoice({
@@ -202,7 +214,7 @@ export function useRecoveryChoices({
       }),
     ];
   }
-  const choices: RecoveryChoice[] = kinds.map((kind) =>
+  const choices: RecoveryChoice[] = availableKinds.map((kind) =>
     createRecoveryChoice({
       kind,
       model,
@@ -218,19 +230,6 @@ export function useRecoveryChoices({
   );
   appendAdditionalRecoveryChoices(choices, model, actions, managedCloneRelocation, t);
   return actions.guardDetails ? choices.filter((choice) => choice.kind !== "restore") : choices;
-}
-
-function recoveryChoiceKinds(
-  model: ActiveSessionRecovery,
-  supplied: NonNullable<ReturnType<typeof sessionRecoveryAction>>[] | undefined,
-  managedCloneRelocation: boolean,
-  authenticationRequired: boolean,
-  nativeIdentity: boolean | undefined,
-) {
-  if (managedCloneRelocation) return ["relocate_and_resume"] as const;
-  if (authenticationRequired)
-    return authenticationRecoveryActionKinds(model, supplied, nativeIdentity);
-  return recoveryActionKinds(model, supplied, managedCloneRelocation);
 }
 
 function appendAdditionalRecoveryChoices(
@@ -279,47 +278,6 @@ function appendReadOnlyRestoreChoice(
   });
 }
 
-function authenticationRecoveryActionKinds(
-  model: ActiveSessionRecovery,
-  supplied: NonNullable<ReturnType<typeof sessionRecoveryAction>>[] | undefined,
-  nativeIdentity: boolean | undefined,
-) {
-  const resumeEligibility = authenticationResumeEligibility(model, nativeIdentity);
-  const eligible = supplied?.filter((kind) => {
-    if (kind === "resume") return resumeEligibility !== false;
-    if (kind === "fresh_start") return resumeEligibility === false;
-    return true;
-  });
-  if (eligible?.length) return eligible;
-  if (resumeEligibility === true) return ["resume"] as const;
-  if (resumeEligibility === false) return ["fresh_start"] as const;
-  return [] as const;
-}
-
-function authenticationResumeEligibility(
-  model: ActiveSessionRecovery,
-  nativeIdentity: boolean | undefined,
-) {
-  const tokenEvidence = model.metadata?.has_resume_token;
-  if (nativeIdentity === true || tokenEvidence === true) return true;
-  if (
-    tokenEvidence === false ||
-    (nativeIdentity === false && isInitialAuthenticationStart(model))
-  ) {
-    return false;
-  }
-  return undefined;
-}
-
-function isInitialAuthenticationStart(model: ActiveSessionRecovery) {
-  return (
-    model.error?.phase === "bootstrap" &&
-    model.error.causes?.some(
-      (cause) => cause.code === "authentication_required" && cause.operation === "start",
-    ) === true
-  );
-}
-
 function useCurrentNativeIdentity(sessionId: string) {
   return useOptionalAppStore((state) => {
     const session = state.taskSessions.items[sessionId];
@@ -346,18 +304,6 @@ function historyContinuationAvailable(
   return !managedCloneRelocation && Boolean(actions.continuationDetails);
 }
 
-function recoveryActionKinds(
-  model: ActiveSessionRecovery,
-  supplied: NonNullable<ReturnType<typeof sessionRecoveryAction>>[] | undefined,
-  managedCloneRelocation: boolean,
-) {
-  if (managedCloneRelocation) return ["relocate_and_resume"] as const;
-  if (model.kind === "provider_quota_limited" && !supplied) return ["resume"] as const;
-  if (isManagedRuntimeFailure(model.kind)) return ["runtime_retry"] as const;
-  if (model.kind === "missing_pr_branch" && !supplied) return [] as const;
-  return supplied ?? (["resume", "fresh_start"] as const);
-}
-
 export function useRecoveryPresentation(
   model: ActiveSessionRecovery,
   actions: SessionRecoveryActions,
@@ -381,7 +327,7 @@ export function useRecoveryPresentation(
   });
   const copy = recoveryPresentationCopy(model, bootstrap, managedCloneRelocation, t);
   const workspaceCopy =
-    model.metadata?.workspace_restorable === false
+    model.metadata?.workspace_restorable === false && !copy.prerequisite
       ? { ...copy, prerequisite: t("task:workspaceRestoreUnavailable") }
       : copy;
   const { busy, busyAction } = recoveryPresentationBusy(model, automatic, actions);
@@ -524,6 +470,8 @@ function buildBootstrapRecoveryModel(
     recoveryNoticeKind: actions.recoveryNoticeKind,
     translate: t,
     agentDisplayName,
+    workspaceRestorable: model.metadata?.workspace_restorable,
+    freshPreAttachmentBootstrap: isFreshPreAttachmentBootstrapFailure(model),
   });
 }
 

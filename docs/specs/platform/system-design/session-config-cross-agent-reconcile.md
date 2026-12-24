@@ -27,7 +27,7 @@ All criterion suffixes below refer to
 
 | Requirement | Criteria | Design sections |
 | --- | --- | --- |
-| `REQ-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001` | .1, .2, .3, .6, .8, .9 | Backend replay and persistence |
+| `REQ-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001` | .1, .2, .3, .6, .8, .9, .10, .11, .12 | Backend replay and persistence |
 | `REQ-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001` | .4, .7 | Selector availability |
 | `REQ-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001` | .5 | Hydration and live updates |
 
@@ -105,10 +105,76 @@ supplies the options. A synchronous snapshot of copied display options can
 supply only independently verified entries.
 
 Filter both saved option layers by the verified IDs. Defer unverified options
-when evidence is missing. Keep the order and values of supported writes, the
+when evidence is missing. Keep the order and meaning of supported writes, the
 dedicated model and mode setters, and the provider-restored recovery policy.
 Record errors from attempted runtime setters in the startup failure list.
 After startup, a late catalog can reconcile saved options for future use.
+
+### Boolean replay
+
+After `verifiedStartupOptions` filters each layer, use the unique advertised
+option ID and type for the effective model. For `boolean` only, map exact
+`on` and `off` to the canonical strings `true` and `false`. Preserve other inputs except for Codex speed replay below. The adapter retains strict validation.
+
+Skip a boolean setter only when the canonical value matches verified current state.
+Use the same comparison for profile and runtime settings. An intervening
+write to that option invalidates its initial value for later comparisons.
+Without fresh confirmation send the canonical value. Preserve profile baseline
+bookkeeping for matches and keep the last actual setter ID for settlement.
+Do not mutate shared snapshots or saved selections. Runtime failures flow
+through the existing startup warning. See the [replay plan](../../../plans/boolean-option-replay/plan.md).
+
+### Codex speed replay (AC-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001.11)
+
+Pass the active execution's agent ID into `startupOptionValue` from both
+startup layers. For `acpcompat.CodexAgentID` and a single verified
+`fast-mode` option, use the following conversions after catalog filtering.
+
+- For a `speed` select with exactly one `off` and one `fast` choice and
+  no others, convert saved `false` to `off` and saved `true` or `on` to `fast`.
+  Compare the resulting valid token with the current choice, including
+  when the saved choice was already literal.
+- For a boolean, accept `fast` as `true` alongside the existing aliases.
+  Preserve normal boolean handling for all agents.
+- Leave unknown tokens, duplicate IDs and other selects on the existing
+  validation path. Never match an unknown current value.
+
+Use the same profile bookkeeping, invalidation and runtime failure path as
+boolean replay. Keep the ACP validator strict. The [speed replay plan](../../../plans/codex-speed-replay/plan.md)
+covers the provider transition in both directions.
+
+### Context reset replay (.12)
+
+Follow the [context reset decision](../../../decisions/2026-08-18-context-reset-preserves-runtime-configuration.md).
+In `restoreSessionRuntimeConfigWithClient`, filter captured options and resolve
+their types after restoring model and mode. Keep filtering evidence separate
+from type evidence: a partial or display-only catalog may still filter known
+`model` and `mode` categories, but an omitted ID is removable only when a
+complete non-display catalog, including a settled empty snapshot, proves it
+absent. Scope this omission policy to reset capture and replay; startup and
+resume retain strict filtering of IDs unverified by the active catalog. A
+cached display-only state can supply categories for filtering, but it cannot
+supply types without matching verified evidence for the replacement session.
+Use the active model's report,
+including newer matching agentctl evidence if execution events are still
+buffered. Never infer type from an old session, a previous model, the option
+name or a provider default.
+
+When a provider has no model selector, accept explicit config-option evidence
+tagged to the replacement session even when its model ID is empty. That
+session-scoped report takes precedence over cached option state from a prior
+model. A display-only catalog can provide filtering categories but cannot
+authorize type conversion; require matching verified config-option evidence
+for types. Without explicit current-session option evidence, keep conversion
+disabled.
+
+Share the unique ID lookup and boolean conversion with startup. Convert only
+outgoing values for unambiguous booleans. Keep ordinary validation for other
+tokens and existing filtering for missing evidence. Always issue the ordered
+reset writes, even on a reported match. Startup match suppression and Codex
+speed mappings stay local to startup and resume. Preserve captured data and
+the strict ACP validator. Propagate setter failures before readiness and
+automatic prompts. Process restart uses the same restoration path.
 
 ### Persistence
 

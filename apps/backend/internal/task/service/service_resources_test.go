@@ -42,6 +42,15 @@ type failingWorkspaceSecretDeleter struct {
 	err error
 }
 
+type recordingWorkspaceRepositoryRecentUseDeleter struct {
+	workspaceIDs []string
+}
+
+func (d *recordingWorkspaceRepositoryRecentUseDeleter) DeleteRepositoryRecentUseByWorkspace(_ context.Context, workspaceID string) error {
+	d.workspaceIDs = append(d.workspaceIDs, workspaceID)
+	return nil
+}
+
 func (f failingWorkspaceSecretDeleter) DeleteWorkspaceSecrets(context.Context, string) error {
 	return f.err
 }
@@ -148,6 +157,67 @@ func TestService_CreateRepositoryCanonicalizesExplicitLocalPath(t *testing.T) {
 	}
 	if stored.LocalPath != canonicalPath {
 		t.Fatalf("stored LocalPath = %q, want %q", stored.LocalPath, canonicalPath)
+	}
+}
+
+func TestServiceListRepositoriesStampsPickerFlagsForSymlinkedRoots(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	ctx := context.Background()
+	if err := repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-picker-symlink-flags", Name: "Workspace"}); err != nil {
+		t.Fatalf("CreateWorkspace: %v", err)
+	}
+	root := t.TempDir()
+	cloneRoot := filepath.Join(root, "managed-clones")
+	taskRoot := filepath.Join(root, "task-worktrees")
+	cloneAlias := filepath.Join(root, "managed-clones-link")
+	taskAlias := filepath.Join(root, "task-worktrees-link")
+	managedPath := filepath.Join(cloneRoot, "workspaces", "remote")
+	taskWorktreePath := filepath.Join(taskRoot, "task-repository")
+	for _, path := range []string{managedPath, taskWorktreePath} {
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			t.Fatalf("create repository path %s: %v", path, err)
+		}
+	}
+	if err := os.Symlink(cloneRoot, cloneAlias); err != nil {
+		t.Skipf("directory symlinks unavailable: %v", err)
+	}
+	if err := os.Symlink(taskRoot, taskAlias); err != nil {
+		t.Skipf("directory symlinks unavailable: %v", err)
+	}
+	svc.SetRepoCloneLocation(stubCloneLocation{path: cloneAlias})
+	svc.discoveryConfig.TaskWorktreeRoots = []string{taskAlias}
+
+	for _, item := range []struct {
+		id   string
+		path string
+	}{
+		{id: "repo-managed-symlink", path: managedPath},
+		{id: "repo-task-worktree-symlink", path: taskWorktreePath},
+	} {
+		canonicalPath, err := filepath.EvalSymlinks(item.path)
+		if err != nil {
+			t.Fatalf("resolve canonical path for %s: %v", item.id, err)
+		}
+		if err := repo.CreateRepository(ctx, &models.Repository{
+			ID: item.id, WorkspaceID: "ws-picker-symlink-flags", Name: item.id, SourceType: sourceTypeLocal, LocalPath: canonicalPath,
+		}); err != nil {
+			t.Fatalf("CreateRepository(%s): %v", item.id, err)
+		}
+	}
+
+	repositories, err := svc.ListRepositories(ctx, "ws-picker-symlink-flags")
+	if err != nil {
+		t.Fatalf("ListRepositories: %v", err)
+	}
+	byID := make(map[string]*models.Repository, len(repositories))
+	for _, repository := range repositories {
+		byID[repository.ID] = repository
+	}
+	if repository := byID["repo-managed-symlink"]; repository == nil || !repository.ManagedClone || repository.TaskWorktree {
+		t.Fatalf("managed clone flags = %+v, want managed only", repository)
+	}
+	if repository := byID["repo-task-worktree-symlink"]; repository == nil || repository.ManagedClone || !repository.TaskWorktree {
+		t.Fatalf("task worktree flags = %+v, want task-worktree only", repository)
 	}
 }
 
@@ -976,6 +1046,8 @@ func TestService_GetOfficeWorkflowIDs_DBError(t *testing.T) {
 func TestService_DeleteWorkspaceDeletesWorkspaceOwnedTasksAndWorkflows(t *testing.T) {
 	svc, _, repo := createTestService(t)
 	ctx := context.Background()
+	recentUseDeleter := &recordingWorkspaceRepositoryRecentUseDeleter{}
+	svc.SetWorkspaceRepositoryRecentUseDeleter(recentUseDeleter)
 
 	_ = repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-delete", Name: "Delete Me"})
 	_ = repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-keep", Name: "Keep Me"})
@@ -993,6 +1065,9 @@ func TestService_DeleteWorkspaceDeletesWorkspaceOwnedTasksAndWorkflows(t *testin
 
 	if err := svc.DeleteWorkspace(ctx, "ws-delete"); err != nil {
 		t.Fatalf("DeleteWorkspace: %v", err)
+	}
+	if len(recentUseDeleter.workspaceIDs) != 1 || recentUseDeleter.workspaceIDs[0] != "ws-delete" {
+		t.Fatalf("repository recent-use cleanup workspaces = %v, want [ws-delete]", recentUseDeleter.workspaceIDs)
 	}
 
 	if _, err := repo.GetWorkspace(ctx, "ws-delete"); err == nil {

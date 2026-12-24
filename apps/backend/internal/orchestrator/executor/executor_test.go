@@ -323,6 +323,61 @@ func TestPrepareSessionForExistingEnvironmentRejectsIncompleteWorkspaceInventory
 	}
 }
 
+func TestPrepareSessionWorkflowReplacement(t *testing.T) {
+	ctx := context.Background()
+	repo := newMockRepository()
+	repo.taskEnvironments["environment-ready"] = &models.TaskEnvironment{
+		ID: "environment-ready", Status: models.TaskEnvironmentStatusReady,
+	}
+	exec := newTestExecutor(t, &mockAgentManager{}, repo)
+	task := &v1.Task{
+		ID:          "task-workflow",
+		WorkspaceID: "workspace-workflow",
+		Metadata:    map[string]interface{}{"workflow_replacement": true},
+	}
+
+	ordinaryID, err := exec.PrepareSession(ctx, task, "profile-a", "executor-123", "", "step-source")
+	require.NoError(t, err)
+	ordinary, err := repo.GetTaskSession(ctx, ordinaryID)
+	require.NoError(t, err)
+	require.NotContains(t, ordinary.Metadata, "workflow_replacement")
+	require.NotContains(t, ordinary.ToAPI()["metadata"].(map[string]interface{}), "workflow_replacement")
+
+	replacementID, err := exec.PrepareSessionForExistingEnvironment(
+		ctx, task, "profile-b", "executor-123", "", "step-destination", "environment-ready",
+	)
+	require.NoError(t, err)
+	replacement, err := repo.GetTaskSession(ctx, replacementID)
+	require.NoError(t, err)
+	require.Equal(t, true, replacement.Metadata["workflow_replacement"])
+	replacementAPI, ok := replacement.ToAPI()["metadata"].(map[string]interface{})
+	require.True(t, ok)
+	require.Equal(t, true, replacementAPI["workflow_replacement"])
+
+	route := &models.WorkflowSessionRoute{
+		OperationID:       "operation-1",
+		DestinationStepID: "step-destination",
+		EntryIdentity:     "entry:1",
+		SourceSessionID:   ordinaryID,
+		TargetKind:        "profile",
+		AgentProfileID:    "profile-b",
+	}
+	routeID, err := exec.PrepareSessionForExistingEnvironmentWithWorkflowRoute(
+		ctx, task, "profile-b", "executor-123", "", "step-destination", "environment-ready", route,
+	)
+	require.NoError(t, err)
+	routed, err := repo.GetTaskSession(ctx, routeID)
+	require.NoError(t, err)
+	require.Equal(t, true, routed.Metadata["workflow_replacement"])
+	routedAPI, ok := routed.ToAPI()["metadata"].(map[string]interface{})
+	require.True(t, ok)
+	require.Equal(t, true, routedAPI["workflow_replacement"])
+
+	reused, err := repo.GetTaskSession(ctx, ordinaryID)
+	require.NoError(t, err)
+	require.NotContains(t, reused.Metadata, "workflow_replacement")
+}
+
 func TestPrepareSessionSnapshotsProfileRuntimeConfig(t *testing.T) {
 	repo := newMockRepository()
 	agentManager := &mockAgentManager{
@@ -661,7 +716,7 @@ func TestLaunchPreparedSession_Success(t *testing.T) {
 	}
 
 	execution, err := executor.LaunchPreparedSession(context.Background(), task, "session-123", LaunchOptions{
-		AgentProfileID: "profile-123", Prompt: "test prompt", StartAgent: true, CausingRunID: "office-run-1",
+		AgentProfileID: "profile-123", Prompt: "test prompt", StartAgent: true, CausingRunID: "office-run-1", TurnID: "office-turn-1",
 	})
 	if err != nil {
 		t.Fatalf("LaunchPreparedSession failed: %v", err)
@@ -2798,6 +2853,7 @@ type runAgentProcessAsyncFailureFixture struct {
 	sessionFailedSeen bool
 	startFailedCalls  int
 	lastFromResume    bool
+	suppressToast     bool
 	stopCh            chan struct{}
 }
 
@@ -2836,6 +2892,10 @@ func newRunAgentProcessAsyncFailureFixture(t *testing.T) *runAgentProcessAsyncFa
 		_ string,
 		errorValue models.LastAgentError,
 	) (bool, models.TaskSessionState, error) {
+		f.suppressToast = SuppressesBootstrapFailureToast(ctx, errorValue.Stamp())
+		if SuppressesBootstrapFailureToast(ctx, "another-failure") {
+			t.Error("bootstrap context suppressed an unrelated failure")
+		}
 		changed, _, err := repo.CommitBootstrapFailureIfCurrentExecution(
 			ctx,
 			taskID,
@@ -2887,6 +2947,9 @@ func TestRunAgentProcessAsync_ResumeDoesNotEscalateTaskState(t *testing.T) {
 	}
 	if f.startFailedCalls != 1 {
 		t.Errorf("expected onAgentStartFailed called once, got %d", f.startFailedCalls)
+	}
+	if !f.suppressToast {
+		t.Error("expected the asynchronous resume failure to suppress its toast")
 	}
 	if !f.lastFromResume {
 		t.Error("expected fromResume=true to be propagated to onAgentStartFailed")
@@ -3375,6 +3438,9 @@ func TestRunAgentProcessAsync_FreshStartEscalatesTaskState(t *testing.T) {
 	}
 	if len(f.taskStateUpdates) != 1 || f.taskStateUpdates[0] != string(v1.TaskStateFailed) {
 		t.Errorf("expected fresh-start failure to set task state FAILED, got %v", f.taskStateUpdates)
+	}
+	if f.suppressToast {
+		t.Error("fresh-start failure suppressed its genuine failure toast")
 	}
 	if f.lastFromResume {
 		t.Error("expected fromResume=false on fresh-start path")

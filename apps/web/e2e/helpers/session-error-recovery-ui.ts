@@ -149,7 +149,7 @@ export function runtimeCleanupFailureScenario() {
     await testPage.reload();
     await expect(card.getByRole("heading", { name: "Resume could not finish" })).toBeVisible();
     await expect(card).toHaveCount(1);
-    await expect(testPage.getByTestId("session-recovery-history")).toHaveCount(1);
+    await expect(testPage.getByTestId("session-recovery-history")).toHaveCount(0);
     await assertNoDocumentHorizontalOverflow(testPage, "reloaded cleanup failure");
     const resolvedAt = new Date().toISOString();
     await apiClient.seedTaskSession(task.id, {

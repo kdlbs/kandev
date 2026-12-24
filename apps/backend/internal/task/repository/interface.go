@@ -521,6 +521,27 @@ type ConversationTurnStampWriter interface {
 	CreateTurnWithStepStampConversationReceipt(context.Context, *models.Turn) (bool, *models.ConversationMutationReceipt, error)
 }
 
+// ConversationTurnOutcomeWriter atomically completes a turn with its
+// normalized reply outcome in the same transaction as the conversation
+// receipt. It is optional so existing fakes keep their message-only path.
+type ConversationTurnOutcomeWriter interface {
+	CompleteTurnWithConversationReceiptAndOutcome(
+		context.Context,
+		string,
+		models.TurnCompletionRequest,
+	) (*models.ConversationMutationReceipt, error)
+}
+
+// TurnOutcomeWriter applies the same completion semantics without a
+// conversation receipt.
+type TurnOutcomeWriter interface {
+	CompleteTurnWithOutcome(
+		context.Context,
+		string,
+		models.TurnCompletionRequest,
+	) (models.TurnCompletionResult, error)
+}
+
 // TaskCreationAttachmentRepository reads a task's explicit ordered creation
 // attachment set. It is a narrow optional capability so unrelated repository
 // fakes do not need to implement it.
@@ -877,6 +898,7 @@ type TaskResourceCleanupRepository interface {
 	ListDueTaskResourceCleanupJobs(ctx context.Context, now time.Time, limit int) ([]*models.TaskResourceCleanupJob, error)
 	StartPreparedTaskResourceCleanupJob(ctx context.Context, id string) (bool, error)
 	MarkTaskResourceCleanupJobRunning(ctx context.Context, id string) (bool, error)
+	MarkTaskResourceCleanupJobRunningAt(ctx context.Context, id string, now time.Time) (bool, error)
 	CompleteClaimedTaskResourceCleanupJob(ctx context.Context, id string, attempt int, state models.TaskResourceCleanupState, lastError string, nextAttemptAt *time.Time) (bool, error)
 	CompleteTaskResourceCleanupJob(ctx context.Context, id string, state models.TaskResourceCleanupState, lastError string, nextAttemptAt *time.Time) error
 	// RestoreCancelledTaskResourceCleanupJobIfUnchanged re-prepares the exact
@@ -913,6 +935,7 @@ type RepositoryCheckoutIntent = models.RepositoryCheckoutIntent
 // Named RepositoryEntityRepository to avoid conflation with the Repository interface itself;
 // mirrors the sqlite/repository_entity.go implementation file.
 type RepositoryEntityRepository interface {
+	ListRepositoryUsage(ctx context.Context, workspaceID, actorID string) ([]models.RepositoryUsage, error)
 	CreateRepository(ctx context.Context, repository *models.Repository) error
 	GetRepository(ctx context.Context, id string) (*models.Repository, error)
 	UpdateRepository(ctx context.Context, repository *models.Repository) error

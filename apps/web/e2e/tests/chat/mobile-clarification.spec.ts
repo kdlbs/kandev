@@ -10,6 +10,7 @@ import {
   seedSupersededClarification,
   type SupersededClarificationStatus,
 } from "../../helpers/clarification";
+import { setComposerKeyboardOverlay } from "../../helpers/composer-visual-viewport";
 import { dwell, waitForHttp, watchWs } from "../../helpers/causal-waits";
 import { waitForSessionState } from "../../helpers/session";
 import { SessionPage } from "../../pages/session-page";
@@ -122,16 +123,13 @@ test.describe("Mobile clarification multiline answer", () => {
     await expect(updateToast).toContainText("Kandev update available");
     await expect(updateToast).toContainText("Kandev v9.9.9-e2e is available.");
     const submit = testPage.getByTestId("submit-message-button");
-    const nav = testPage.getByTestId("session-mobile-bottom-nav");
-    const [submitBox, navBox, toastBox] = await Promise.all([
+    const [submitBox, toastBox] = await Promise.all([
       submit.boundingBox(),
-      nav.boundingBox(),
       updateToast.boundingBox(),
     ]);
-    if (!submitBox || !navBox || !toastBox) {
+    if (!submitBox || !toastBox) {
       throw new Error("expected mobile send controls and update toast to be measurable");
     }
-    expect(submitBox.y + submitBox.height).toBeLessThanOrEqual(navBox.y);
     const toastOverlapsSubmit =
       toastBox.x < submitBox.x + submitBox.width &&
       toastBox.x + toastBox.width > submitBox.x &&
@@ -166,7 +164,9 @@ test.describe("Mobile clarification multiline answer", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
+    await testPage.setViewportSize({ width: 432, height: 848 });
     const session = await seedClarificationSession(
       testPage,
       apiClient,
@@ -184,6 +184,43 @@ test.describe("Mobile clarification multiline answer", () => {
     // is the mobile touch target and should transfer focus into the textarea.
     await session.clarificationCustomInput().tap({ position: { x: 4, y: 4 } });
     await expect(input).toBeFocused();
+    const dock = testPage.locator('[data-keyboard-docked-task-chat="true"]');
+    const shell = dock.getByTestId("chat-input-editor-shell");
+    for (const height of [470, 550]) {
+      await setComposerKeyboardOverlay(testPage, 848 - height);
+      await expect(shell).toHaveCSS("height", "110px");
+      await expect(input).toBeFocused();
+      await expect
+        .poll(async () => {
+          const area = await dock.boundingBox();
+          return area && Math.round(area.y + area.height);
+        })
+        .toBe(height - 8);
+      await expect(session.clarificationCustomInput()).toBeInViewport({ ratio: 0.99 });
+      await expect
+        .poll(async () => {
+          const answer = await session.clarificationCustomInput().boundingBox();
+          const area = await dock.boundingBox();
+          return !!answer && !!area && answer.y + answer.height <= area.y + 1;
+        })
+        .toBe(true);
+      await prCapture.screenshot(`mobile-question-compact-dock-${height}`, {
+        caption: "The custom answer stays above the compact queue input with the keyboard open.",
+      });
+    }
+    const answerRow = session.clarificationCustomInput();
+    await input.blur();
+    await answerRow.evaluate((row) => {
+      const region = row.closest<HTMLElement>('[data-testid="clarification-scroll-region"]')!;
+      region.scrollTop -= Math.ceil(
+        region.getBoundingClientRect().bottom - row.getBoundingClientRect().top - 16,
+      );
+    });
+    await expect(answerRow).not.toBeInViewport({ ratio: 0.99 });
+    const answerBounds = (await answerRow.boundingBox())!;
+    await testPage.touchscreen.tap(answerBounds.x + 4, answerBounds.y + 4);
+    await expect(input).toBeFocused();
+    await expect(answerRow).toBeInViewport({ ratio: 0.99 });
     await input.pressSequentially("first line");
     // On touch, Enter inserts a newline rather than submitting.
     await input.press("Enter");
@@ -200,6 +237,59 @@ test.describe("Mobile clarification multiline answer", () => {
     await expect(session.chat).toContainText("first line");
     await expect(session.chat).toContainText("second line");
     await expect(session.chat).not.toContainText("linesecond line");
+  });
+
+  // @covers AC-UI-MOBILE-TASK-LAYOUT-001.5
+  test("keeps a wrapped answer tappable above the keyboard in a full phone chat", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    await testPage.setViewportSize({ width: 320, height: 640 });
+    const session = await seedClarificationSession(
+      testPage,
+      apiClient,
+      seedData,
+      "Phone question",
+      {
+        scenario: "clarification",
+      },
+    );
+    const sessionId = await activeSessionId(testPage);
+    if (!sessionId) throw new Error("Missing clarification session");
+    await apiClient.seedAgentMessages(sessionId, 60, "Conversation history");
+    await testPage.reload();
+    await session.waitForLoad();
+    const answer = session.clarificationCustomInput();
+    const input = session.clarificationInput();
+    const submit = session.clarificationCustomSubmit();
+    await answer.tap({ position: { x: 4, y: 4 } });
+    const draft = "Use PostgreSQL\nKeep the existing schema";
+    await input.fill(draft);
+    for (const occlusion of [310, 0, 310]) {
+      await setComposerKeyboardOverlay(testPage, occlusion);
+      await expect(
+        session.activeChat().locator('[data-keyboard-docked-task-chat="true"]'),
+      ).toHaveCount(occlusion ? 1 : 0);
+      await expect(input).toHaveValue(draft);
+      await expect(input).toBeFocused();
+      await expect(answer).toBeInViewport({ ratio: 0.98 });
+      await expect(submit).toBeInViewport({ ratio: 0.98 });
+      if (occlusion) {
+        await expect
+          .poll(() =>
+            input.evaluate((field) => field.scrollHeight - field.clientHeight - field.scrollTop),
+          )
+          .toBeLessThanOrEqual(1);
+      }
+    }
+    await prCapture.screenshot("mobile-short-keyboard-answer", {
+      caption: "The answer and Send button fit above the queue input with 330px visible.",
+    });
+    await submit.tap();
+    await expect(session.idleInput()).toBeVisible({ timeout: 30_000 });
+    await expect(session.chat).toContainText("Keep the existing schema");
   });
 
   test("shows the header submitting status for a single-question answer", async ({

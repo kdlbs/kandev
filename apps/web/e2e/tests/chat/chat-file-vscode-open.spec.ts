@@ -4,14 +4,16 @@ import { watchWs } from "../../helpers/causal-waits";
 import { findCodeServerInstall, seedCodeServerInstall } from "../../helpers/code-server-install";
 import { seedChatFileReference } from "../../helpers/chat-file-vscode-open";
 
-const codeServerDir = findCodeServerInstall();
+const codeServerInstall = findCodeServerInstall();
 
 test.beforeEach(async ({ backend }) => {
-  test.skip(!codeServerDir, "code-server not installed");
-  seedCodeServerInstall(
-    codeServerDir!,
-    path.join(backend.tmpDir, ".kandev", "tools", "code-server"),
-  );
+  const seeded =
+    codeServerInstall !== null &&
+    seedCodeServerInstall(
+      codeServerInstall,
+      path.join(backend.tmpDir, ".kandev", "tools", "code-server"),
+    );
+  test.skip(!seeded, "complete code-server v2 install not available");
 });
 
 test("opens a chat file reference in embedded VS Code at its line", async ({
@@ -31,6 +33,12 @@ test("opens a chat file reference in embedded VS Code at its line", async ({
   await expect(message).toContainText(`${notePath}:3, status Proposed.`);
   const button = message.getByRole("button", { name: "Open vscode-note.md in VS Code" });
   await expect(button).toHaveCount(1);
+  await expect(
+    message.getByRole("button", { name: "Open relative-note.md in VS Code" }),
+  ).toBeVisible();
+  await expect(
+    message.getByRole("button", { name: "Open missing-note.md in VS Code" }),
+  ).toHaveCount(0);
   const openFile = gateway.waitForResponse("vscode.openFile", {
     requestWhere: (payload) => payload.path === "docs/vscode-note.md" && payload.line === 3,
   });

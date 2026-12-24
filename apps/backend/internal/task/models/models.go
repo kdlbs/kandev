@@ -14,6 +14,12 @@ import (
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
+const (
+	AgentProjectTierCoordinator = "coordinator"
+	AgentProjectTierEconomy     = "economy"
+	AgentProjectTierFrontier    = "frontier"
+)
+
 // ErrExecutorRunningNotFound is returned when no executor running record exists for a session.
 var ErrExecutorRunningNotFound = errors.New("executor running not found")
 
@@ -75,6 +81,14 @@ const (
 	ExecutorRunningStatusComplete = "completed"
 	ExecutorRunningStatusPrepared = "prepared"
 	createdAtField                = "created_at"
+)
+
+const (
+	SSHCloneRecoveryCodeDetached    = "ssh_checkout_detached"
+	SSHCloneRecoveryCodeUnavailable = "ssh_checkout_unavailable"
+	SSHCloneRecoveryCodeUnready     = "ssh_checkout_unready"
+	SSHCloneRecoveryCodeChanged     = "ssh_checkout_changed"
+	SSHCloneRecoveryCodeUnverified  = "ssh_checkout_unverified"
 )
 
 const (
@@ -168,10 +182,13 @@ const (
 	MetaKeyManagedConversationPaused   = "kandev.desired_paused"
 	MetaKeyManagedConversationDetached = "kandev.detached"
 	MetaKeyManagedApprovalRevision     = "kandev.approval_revision"
-	MetaKeyManagedManifestDigest       = "kandev.manifest_digest"
-	MetaKeyManagedAgentToolNames       = "kandev.agent_tool_names"
-	MetaKeyManagedPolicyInvalidated    = "kandev.managed_policy_invalidated"
-	MetaKeyManagedRetentionMode        = "kandev.retention_mode"
+	// MetaKeyOfficeRequireHumanApproval snapshots the workspace task-completion
+	// approval policy at create time. Later policy changes do not retrofit it.
+	MetaKeyOfficeRequireHumanApproval = "office.require_human_approval"
+	MetaKeyManagedManifestDigest      = "kandev.manifest_digest"
+	MetaKeyManagedAgentToolNames      = "kandev.agent_tool_names"
+	MetaKeyManagedPolicyInvalidated   = "kandev.managed_policy_invalidated"
+	MetaKeyManagedRetentionMode       = "kandev.retention_mode"
 	// Automation target metadata is written to continuation tasks so a
 	// change from hidden to visible ownership or from repository-backed to
 	// repository-free execution cannot silently reuse the old task.
@@ -442,6 +459,7 @@ type InterruptedSessionMarker struct {
 	IncarnationID string `json:"incarnation_id"`
 	InterruptedAt string `json:"interrupted_at"`
 	Token         string `json:"token"`
+	Dismissed     bool   `json:"dismissed,omitempty"`
 }
 
 // LoadInterruptedSessionMarkers decodes the private scoped markers in task
@@ -666,8 +684,12 @@ const (
 	SessionMetaKeyWorkflowProfileSwitchStopIntent = "workflow_profile_switch_stop_intent"
 	// SessionMetaKeyOrigin identifies immutable task-session provenance. Unlike
 	// IsPrimary, it never changes when the user selects another conversation tab.
-	SessionMetaKeyOrigin                 = "origin"
-	SessionOriginTaskInitial             = "task_initial"
+	SessionMetaKeyOrigin     = "origin"
+	SessionOriginTaskInitial = "task_initial"
+	// SessionMetaKeyWorkflowReplacement marks a session created as a fresh
+	// workflow destination. It is a display-only hint and is never inherited
+	// from task metadata.
+	SessionMetaKeyWorkflowReplacement    = "workflow_replacement"
 	SessionMetaKeyContextWindow          = "context_window"
 	SessionMetaKeyContextCompactionCount = "context_compaction_count"
 	// SessionMetaKeyContextCompactionReporting holds provider-derived collection
@@ -865,6 +887,23 @@ const SessionMetaKeyRuntimeConfig = "runtime_config"
 // intent. Overrides are applied after SessionMetaKeyRuntimeConfig.
 const SessionMetaKeyRuntimeConfigOverrides = "runtime_config_overrides"
 
+// SessionMetaKeyUserSessionSettings records the latest manual model and
+// selectable option choices for one conversation. Workflow writes never
+// update it.
+const SessionMetaKeyUserSessionSettings = "user_session_settings"
+
+// SessionMetaKeyStartingConfigCapturePending marks a newly created ACP
+// session whose starting configuration has not yet been captured.
+const SessionMetaKeyStartingConfigCapturePending = "starting_config_capture_pending"
+
+// SessionMetaKeyStartingConfigCaptureStepID records the step entry that owns
+// the pending first-launch capture.
+const SessionMetaKeyStartingConfigCaptureStepID = "starting_config_capture_step_id"
+
+// SessionMetaKeyStartingConfigSeed stores the first session's new-task seed
+// for pre-rule capture without retaining the launch-only task metadata key.
+const SessionMetaKeyStartingConfigSeed = "starting_config_seed"
+
 // SessionMetaKeyOriginalEffectiveConfig stores the write-once effective model
 // and selectable ACP option values after profile settings settle. It is the
 // restore source for workflow rules and is intentionally separate from the
@@ -977,6 +1016,11 @@ const TurnMetaKeyTurnChangeSyntheticActor = "turn_change_synthetic_actor"
 // turn.
 const TurnMetaKeyErrorTerminated = "error_terminated"
 
+// TurnMetaKeyReplyOutcome records a completed turn's durable reply
+// classification: empty, content_filtered, or none. Historical turns without
+// it must not gain an inferred notice.
+const TurnMetaKeyReplyOutcome = "reply_outcome"
+
 // TurnMetaKeyPromptDispatchPending marks a successor created before agentctl
 // acknowledges its prompt. Empty marked turns are not current-turn authority
 // unless dispatch ambiguity was recorded; publication clears the marker, while
@@ -995,6 +1039,9 @@ const (
 	// TurnMetaKeyCodexNativeTurnID binds a Kandev turn to the native provider
 	// turn required for safe conversation forks. It is backend-only metadata.
 	TurnMetaKeyCodexNativeTurnID = "codex_native_turn_id"
+	// TurnMetaKeyScheduledTurnID binds a lazily created turn to the attributed
+	// OpenCode scheduled run that owns its terminal settlement.
+	TurnMetaKeyScheduledTurnID = "scheduled_turn_id"
 
 	// SessionMetaKeyCodexForkRequestPrefix names per-request, at-most-once fork
 	// records on the source session. Ambiguous provider responses remain
@@ -1028,6 +1075,7 @@ var publicTurnMetadataKeys = [...]string{
 	TurnMetaKeyRuntimeConfigSnapshot,
 	TurnMetaKeyWorkflowStepIDAtStart,
 	TurnMetaKeyLifecycleOnly,
+	TurnMetaKeyReplyOutcome,
 	"prompt_usage",
 	"model",
 	"agent_id",
@@ -1288,6 +1336,7 @@ type LastAgentError struct {
 	Scope                string            `json:"scope,omitempty"`
 	AgentExecutionID     string            `json:"agent_execution_id,omitempty"`
 	ExecutionID          string            `json:"execution_id,omitempty"`
+	TurnID               string            `json:"turn_id,omitempty"`
 	Phase                string            `json:"phase,omitempty"`
 	AttemptID            string            `json:"attempt_id,omitempty"`
 	Causes               []AgentErrorCause `json:"causes,omitempty"`
@@ -1333,7 +1382,7 @@ func mapToLastAgentError(raw interface{}, out *LastAgentError) error {
 	// malformed optional field must not hide a valid legacy session error.
 	optional := map[string]json.RawMessage{}
 	for _, key := range []string{
-		"execution_id", "phase", "attempt_id", "causes", "startup_reason", "startup_attempts", "startup_npm_code",
+		"execution_id", "turn_id", "phase", "attempt_id", "causes", "startup_reason", "startup_attempts", "startup_npm_code",
 	} {
 		if value, ok := fields[key]; ok {
 			optional[key] = value
@@ -1351,6 +1400,12 @@ func mapToLastAgentError(raw interface{}, out *LastAgentError) error {
 		var executionID string
 		if json.Unmarshal(value, &executionID) == nil {
 			out.ExecutionID = executionID
+		}
+	}
+	if value, ok := optional["turn_id"]; ok {
+		var turnID string
+		if json.Unmarshal(value, &turnID) == nil {
+			out.TurnID = turnID
 		}
 	}
 	if value, ok := optional["phase"]; ok {
@@ -1520,6 +1575,30 @@ func LoadSessionRuntimeConfigOverrides(metadata map[string]interface{}) (Session
 	return loadSessionRuntimeConfig(metadata, SessionMetaKeyRuntimeConfigOverrides)
 }
 
+// SessionStartingConfigCapturePending reports whether a newly created ACP
+// session still needs its first trustworthy settled configuration captured.
+func SessionStartingConfigCapturePending(metadata map[string]interface{}) bool {
+	if metadata == nil {
+		return false
+	}
+	pending, _ := metadata[SessionMetaKeyStartingConfigCapturePending].(bool)
+	return pending
+}
+
+// LoadUserSessionSettings decodes the latest manual model and selectable
+// option choices recorded for one conversation.
+func LoadUserSessionSettings(metadata map[string]interface{}) (SessionRuntimeConfig, bool) {
+	settings, ok := loadSessionRuntimeConfig(metadata, SessionMetaKeyUserSessionSettings)
+	settings.Mode = ""
+	return settings, ok && !settings.IsZero()
+}
+
+// LoadStartingConfigSeed decodes the settled new-task seed stored on the
+// first session for pre-rule capture.
+func LoadStartingConfigSeed(metadata map[string]interface{}) (SessionRuntimeConfig, bool) {
+	return loadSessionRuntimeConfig(metadata, SessionMetaKeyStartingConfigSeed)
+}
+
 func loadSessionRuntimeConfig(metadata map[string]interface{}, key string) (SessionRuntimeConfig, bool) {
 	if metadata == nil {
 		return SessionRuntimeConfig{}, false
@@ -1680,6 +1759,7 @@ const (
 	// on popover open and archived/deleted alongside the coordinator.
 	TaskOriginCoordinator     = "coordinator"
 	TaskOriginOfficeAgentChat = "office_agent_chat"
+	TaskOriginAgentProject    = "agent_project"
 )
 
 // IsAutomationTaskOrigin reports whether origin identifies work whose turn
@@ -1757,11 +1837,14 @@ type Task struct {
 	// assignee above: a task can carry both, and setting one never clears the
 	// other. It is advisory and gates nothing; taking a task over is a
 	// reassignment plus a prompt, not a lock.
-	AssigneeUserID string `json:"assignee_user_id,omitempty"`
-	Origin         string `json:"origin,omitempty"`     // manual, agent_created, routine
-	ProjectID      string `json:"project_id,omitempty"` // FK to office project
-	Labels         string `json:"labels,omitempty"`     // JSON array string, default "[]"
-	Identifier     string `json:"identifier,omitempty"` // e.g. "KAN-42"
+	AssigneeUserID        string `json:"assignee_user_id,omitempty"`
+	Origin                string `json:"origin,omitempty"`     // manual, agent_created, routine
+	ProjectID             string `json:"project_id,omitempty"` // FK to office project
+	AgentProjectID        string `json:"agent_project_id,omitempty"`
+	AgentProjectTier      string `json:"agent_project_tier,omitempty"`
+	AgentProjectProfileID string `json:"agent_project_profile_id,omitempty"`
+	Labels                string `json:"labels,omitempty"`     // JSON array string, default "[]"
+	Identifier            string `json:"identifier,omitempty"` // e.g. "KAN-42"
 
 	// ExternalID is a caller-supplied identity used for create-idempotency
 	// (docs/specs/tasks/requirements/external-id-idempotency.md). Empty when the task
@@ -2172,6 +2255,9 @@ type MessageAuthorType string
 const (
 	MessageMetaKeyDeliveryStatus = "delivery_status"
 	MessageDeliveryStatusBlocked = "blocked"
+	// MessageDeliveryStatusDelivered marks the original user message accepted by
+	// an automatic fallback successor.
+	MessageDeliveryStatusDelivered = "delivered"
 	// MessageDeliveryStatusNotDelivered marks a user message whose Send Now
 	// claim could neither deliver nor restore it. The message stays in the
 	// history so the user can send it again.
@@ -2565,6 +2651,8 @@ const (
 
 // String returns the underlying string value for the review status.
 func (r ReviewStatus) String() string { return string(r) }
+
+const OpenCodeWakeupMetadataKey = "opencode_wakeups"
 
 // TaskSessionState represents the state of an agent session
 type TaskSessionState string
@@ -3039,6 +3127,12 @@ type Repository struct {
 	// LocalPath is the path to a local checkout; for provider-backed repos, this is
 	// populated after the repo is cloned/synced on the agent host.
 	LocalPath string `json:"local_path"`
+	// LastUsedAt is the newest task repository link timestamp in the workspace.
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	// ManagedClone marks paths owned by the configured provider clone root.
+	ManagedClone bool `json:"managed_clone"`
+	// TaskWorktree marks paths owned by Kandev's task worktree roots.
+	TaskWorktree bool `json:"task_worktree"`
 	// Provider fields describe the upstream source (e.g. github/gitlab) for future syncing.
 	Provider               string                    `json:"provider"`
 	ProviderRepoID         string                    `json:"provider_repo_id"`
@@ -3059,6 +3153,35 @@ type Repository struct {
 	CreatedAt              time.Time                 `json:"created_at"`
 	UpdatedAt              time.Time                 `json:"updated_at"`
 	DeletedAt              *time.Time                `json:"deleted_at,omitempty"`
+}
+
+type RepositoryUsage struct {
+	RepositoryID string    `json:"repository_id"`
+	TaskCount    int       `json:"task_count"`
+	LastUsedAt   time.Time `json:"last_used_at"`
+}
+
+// IdentityKey returns a stable dedup key for repo: local_path when
+// set (a local checkout is identified by where it lives on disk), otherwise
+// the provider identity tuple when host/owner/name are all present (a
+// provider-backed repo is identified by where it lives upstream), otherwise
+// the row's own ID. A missing provider_host (legacy rows, or self-managed
+// providers we've never normalized a host for) means we cannot tell two
+// same-namespace repos on different unknown hosts apart, so those rows fail
+// closed to their own ID instead of risking a false-positive collapse.
+// Placeholder rows with neither local_path nor provider also fall back to ID
+// so they never collide with one another.
+func (repo *Repository) IdentityKey() string {
+	if repo.LocalPath != "" {
+		return "local\x00" + repo.LocalPath
+	}
+	if repo.Provider != "" && repo.ProviderScope != "" && repo.ProviderRepoID != "" {
+		return "provider-scope\x00" + repo.Provider + "\x00" + repo.ProviderScope + "\x00" + repo.ProviderRepoID
+	}
+	if repo.Provider != "" && repo.ProviderHost != "" && repo.ProviderOwner != "" && repo.ProviderName != "" {
+		return "provider\x00" + repo.Provider + "\x00" + repo.ProviderHost + "\x00" + repo.ProviderOwner + "\x00" + repo.ProviderName
+	}
+	return "id\x00" + repo.ID
 }
 
 // DesktopDiscoveryRootState describes whether an install-wide discovery root
@@ -4115,6 +4238,8 @@ func (t *Task) ToAPI() *v1.Task {
 		IsEphemeral:            t.IsEphemeral,
 		ParentID:               t.ParentID,
 		Autopilot:              t.Autopilot,
+		AgentProjectID:         t.AgentProjectID,
+		AgentProjectTier:       t.AgentProjectTier,
 	}
 	if t.Identifier != "" {
 		result.Identifier = t.Identifier

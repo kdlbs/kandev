@@ -1,0 +1,32 @@
+PR #6031 review fixes with main at e60a71abf05ac628b524662fc88a781509641b0d.
+The following output is from isolated synthetic fixtures.
+
+Disposable PostgreSQL 18.6 plus SQLite
+go test -trimpath -tags fts5 -p 2 -count=1 -v -run TestUsageAudit\|TestUsageRepair\|TestReviewRound3\|TestPostgresUsageRepair ./internal/costs/reconcile ./cmd/usage-reconcile
+--- PASS: TestPostgresUsageRepairTransactionFailureAndUndo (3.18s)
+--- PASS: TestUsageRepairRejectsUnprovedAmountAndMovesAttribution (0.54s)
+    --- PASS: TestUsageRepairRejectsUnprovedAmountAndMovesAttribution/unproved_replacement_amount_is_rejected (0.27s)
+    --- PASS: TestUsageRepairRejectsUnprovedAmountAndMovesAttribution/proved_move_updates_reads_and_reverses_cleanly (0.27s)
+--- PASS: TestUsageAuditContinuationOpaqueAndApplyAtSameLimits (0.28s)
+--- PASS: TestUsageAuditDetectsShiftedOfficePeriod (0.25s)
+--- PASS: TestUsageAuditDetectsShiftedWorkflowStepProjection (0.25s)
+--- PASS: TestReviewRound3LegacyHistoricalBoundaryRecovery (0.66s)
+    --- PASS: TestReviewRound3LegacyHistoricalBoundaryRecovery/authorized_legacy_ACP_row_recovers_without_inventing_native_bindings (0.24s)
+    --- PASS: TestReviewRound3LegacyHistoricalBoundaryRecovery/missing_legacy_turn_binding_stays_blocked (0.19s)
+    --- PASS: TestReviewRound3LegacyHistoricalBoundaryRecovery/historical_boundary_cannot_invent_native_response_identity (0.23s)
+--- PASS: TestReviewRound3MoveUpdatesOfficeObligationPayloadRetryAndUndo (0.56s)
+    --- PASS: TestReviewRound3MoveUpdatesOfficeObligationPayloadRetryAndUndo/pending_move_undo_restores_payload_before_delivery (0.28s)
+    --- PASS: TestReviewRound3MoveUpdatesOfficeObligationPayloadRetryAndUndo/delivery_retry_after_move_projects_to_destination_and_undo_reverses (0.28s)
+--- PASS: TestUsageAuditReadOnly (0.21s)
+--- PASS: TestUsageRepairRecovery (0.54s)
+    --- PASS: TestUsageRepairRecovery/atomic_failure_rolls_back_every_dependent_write (0.25s)
+    --- PASS: TestUsageRepairRecovery/apply_repeat_undo_and_stale_replay (0.29s)
+--- PASS: TestUsageAuditRejectsCrossOwnerAndConflictingEvidence (0.25s)
+    --- PASS: TestUsageAuditRejectsCrossOwnerAndConflictingEvidence/session_ownership_is_checked_on_audit_and_apply (0.01s)
+    --- PASS: TestUsageAuditRejectsCrossOwnerAndConflictingEvidence/conflicting_evidence_group_blocks_repair (0.01s)
+    --- PASS: TestUsageAuditRejectsCrossOwnerAndConflictingEvidence/backup_must_be_independent_valid_database (0.01s)
+--- PASS: TestUsageAuditCursorBindingAndWorkflowOverlay (0.25s)
+ok  	github.com/kandev/kandev/internal/costs/reconcile	7.005s
+?   	github.com/kandev/kandev/cmd/usage-reconcile	[no test files]
+
+SQL guard and the operator CLI build passed.

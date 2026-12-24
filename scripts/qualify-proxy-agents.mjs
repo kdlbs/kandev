@@ -384,30 +384,16 @@ function prepareVendor(caseSpec, scratchRoot, catalogue, caseRoot) {
 }
 
 const LOOPBACK_SETUP =
-  "if command -v ip >/dev/null 2>&1; then ip link set lo up; elif command -v ifconfig >/dev/null 2>&1; then ifconfig lo up; else exit 1; fi";
+  "if command -v ip >/dev/null 2>&1; then ip link set lo up; elif command -v ifconfig >/dev/null 2>&1; then ifconfig lo up; else echo 'missing ip or ifconfig for loopback setup' >&2; exit 1; fi";
 
-function isolationAvailable() {
-  const probe = run(
-    "unshare",
-    [
-      "-Urnm",
-      "--map-root-user",
-      "sh",
-      "-c",
-      `set -e; src=$(mktemp -d -p /run); mount --bind "$src" /tmp; mount --bind "$src" /var/tmp; [ ! -d /dev/shm ] || mount --bind "$src" /dev/shm; ${LOOPBACK_SETUP}; echo isolated`,
-    ],
-    { timeout: 60_000 },
-  );
-  return probe.status === 0 && String(probe.stdout ?? "").includes("isolated");
+function verifyIsolation(scratchRoot) {
+  const probeRoot = path.join(scratchRoot, "isolation-probe");
+  fs.mkdirSync(probeRoot);
+  const { command, args } = isolatedRunner(probeRoot, "true", []);
+  requireSuccess(run(command, args, { timeout: 60_000 }), "loopback-only isolation setup");
 }
 
-function isolatedRunner(binary, args, env, useIsolation) {
-  if (!useIsolation) {
-    return { command: binary, args, env };
-  }
-  const caseRoot = env.KANDEV_QUALIFY_ROOT;
-  const writeRoot = path.join(caseRoot, "tmp");
-  fs.mkdirSync(writeRoot, { recursive: true });
+function isolatedRunner(writeRoot, binary, args) {
   return {
     command: "unshare",
     args: [
@@ -421,8 +407,17 @@ function isolatedRunner(binary, args, env, useIsolation) {
       binary,
       ...args,
     ],
-    env,
   };
+}
+
+function validateIsolationScratch(scratchBase) {
+  for (const mount of ["/tmp", "/var/tmp", "/dev/shm"]) {
+    if (!fs.existsSync(mount)) continue;
+    const target = fs.realpathSync(mount);
+    if (scratchBase === target || scratchBase.startsWith(`${target}${path.sep}`)) {
+      throw new Error(`mounting ${mount} would hide the qualification scratch directory: ${scratchBase}`);
+    }
+  }
 }
 
 function compileQualificationBinary(scratchRoot) {
@@ -489,12 +484,14 @@ function main(argv = process.argv.slice(2)) {
       throw new Error(`case ${caseId} requires loopback isolation; --no-isolate is limited to fixture controls`);
     }
   }
-  const scratchBase =
+  const requestedScratchBase =
     process.env.KANDEV_QUALIFY_SCRATCH || os.homedir();
+  fs.mkdirSync(requestedScratchBase, { recursive: true });
+  const scratchBase = fs.realpathSync(requestedScratchBase);
   if (/\s/.test(scratchBase)) {
     throw new Error("KANDEV_QUALIFY_SCRATCH must not contain whitespace; the Go side splits the staged command with strings.Fields");
   }
-  fs.mkdirSync(scratchBase, { recursive: true });
+  if (options.isolate) validateIsolationScratch(scratchBase);
   const scratchRoot = fs.mkdtempSync(path.join(scratchBase, "kandev-proxy-qualify-"));
   const runId = `${Date.now()}-${crypto.randomBytes(6).toString("hex")}`;
   const evidenceDir = path.join(scratchRoot, "evidence");
@@ -511,10 +508,8 @@ function main(argv = process.argv.slice(2)) {
   };
   let failed = false;
   try {
-    const isolate = options.isolate ? isolationAvailable() : false;
-    if (options.isolate && !isolate) {
-      throw new Error("loopback-only isolation is unavailable; qualify on a host with unshare user/network namespaces");
-    }
+    const isolate = options.isolate;
+    if (isolate) verifyIsolation(scratchRoot);
     summary.isolation = isolate ? "unshare-loopback" : "disabled";
     const binary = compileQualificationBinary(scratchRoot);
     for (const caseId of options.cases) {
@@ -535,7 +530,8 @@ function main(argv = process.argv.slice(2)) {
       try {
         const goTemp = path.join(scratchRoot, "go-tmp", caseId);
         fs.mkdirSync(goTemp, { recursive: true });
-        fs.mkdirSync(path.join(caseRoot, "tmp"), { recursive: true });
+        const caseTemp = path.join(caseRoot, "tmp");
+        fs.mkdirSync(caseTemp, { recursive: true });
         const env = {
           ...vendorEnvironment(caseRoot),
           TMPDIR: goTemp,
@@ -553,10 +549,11 @@ function main(argv = process.argv.slice(2)) {
         if (caseSpec.commandEnv && prepared.command) {
           env[caseSpec.commandEnv] = prepared.command;
         }
-        const invocation = isolatedRunner(binary, caseArgs(caseSpec), env, isolate);
+        const args = caseArgs(caseSpec);
+        const invocation = isolate ? isolatedRunner(caseTemp, binary, args) : { command: binary, args };
         const result = run(invocation.command, invocation.args, {
           cwd: repoRoot,
-          env: invocation.env,
+          env,
           timeout: 13 * 60 * 1000,
         });
         const evidence = readCaseEvidence(caseEvidenceDir, caseId, runId);

@@ -20,13 +20,10 @@ anchors. Workspaces own checkout identity; runtime owns executor access.
 
 ## Exclusions
 
-- Agent identity, permissions, and runtime profiles belong to the
-  [agent system](../agents).
-- Repository and worktree ownership belongs to the
-  [workspace system](../workspaces).
-- Office-specific autonomous agent identities and dashboards belong to the
-  [Office system](../office).
-- Presentation-only behavior belongs to the [UI specifications](../ui).
+- [Agents](../agents) owns agent identity, permissions, and runtime profiles.
+- [Workspaces](../workspaces) owns repositories and worktrees.
+- [Office](../office) owns autonomous agent identities and dashboards.
+- [UI](../ui) owns presentation.
 
 ## Specification map
 
@@ -43,6 +40,7 @@ anchors. Workspaces own checkout identity; runtime owns executor access.
 - [Task Archive Confirmation](requirements/archive-confirmation.md)
 - [Task removal navigation](requirements/removal-navigation.md)
 - [Attach Workspace Sources](requirements/attach-workspace-sources.md)
+- [Mixed repository selection](requirements/mixed-repository-selection.md)
 - [Task Autopilot Mode](requirements/autopilot-mode.md)
 - [Blocked Task Escalation](requirements/blocked-task-escalation.md)
 - [Board priority sort and filter](requirements/board-priority-sort-filter.md)
@@ -165,6 +163,7 @@ anchors. Workspaces own checkout identity; runtime owns executor access.
 - [Environment-Owned Git Status](system-design/environment-owned-git-status.md)
 - [Workspace root files](system-design/workspace-root-files.md)
 - [Attach Workspace Sources](system-design/attach-workspace-sources.md)
+- [Mixed repository selection](system-design/mixed-repository-selection.md)
 - [Command-panel archived task results](system-design/command-panel-archived-task-results.md)
 - [Detached Workspace Continuity](system-design/detached-workspace-continuity.md)
 - [Quick Chat Agent Titles](system-design/quick-chat-agent-titles.md)
@@ -233,8 +232,7 @@ anchors. Workspaces own checkout identity; runtime owns executor access.
 
 ## Migration record
 
-Migration remains in progress. Files that retain migration wrappers still need
-extraction before this system can return to a complete migration state.
+Files with migration wrappers still need extraction.
 
 ## Related systems
 

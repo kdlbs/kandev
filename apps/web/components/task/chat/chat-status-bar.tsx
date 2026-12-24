@@ -11,7 +11,8 @@
  */
 
 import type { WorkflowMovePreviewTarget } from "../workflow-move-preview-footer";
-import { useMemo, type ReactNode } from "react";
+import { PhoneChatSession } from "../mobile/phone-chat-session";
+import { useContext, useMemo, type ReactNode } from "react";
 import { useAppStore } from "@/components/state-provider";
 import { WorkflowMoveProceedButton } from "@/components/task/workflow-move-proceed-button";
 import type { WorkflowMoveEntryOptions } from "@/lib/api/domains/kanban-api";
@@ -34,6 +35,7 @@ import { PRMergedBanner, PRClosedBanner } from "./pr-archive-banners";
 import { AutopilotChatChip, useTaskAutopilot } from "./task-autopilot-chat-chip";
 import { AgentGoalChip } from "./agent-goal-chip";
 import { BackgroundWorkChip } from "./background-work/background-work-chip";
+import { ManualStopWakeups } from "./background-work/wakeup-chip";
 import { shouldShowProceed } from "./types";
 import { getAgentGoal } from "@/lib/agent-goal";
 import { useComposerDisclosureContext } from "./composer-disclosure";
@@ -147,6 +149,7 @@ export type ChatStatusBarProps = {
   onScrollToStart?: () => void;
   /** Stable composer focus target when a dismissed chip no longer exists. */
   onFocusComposer?: () => void;
+  compactKeyboardDocked?: boolean;
 };
 
 export function ComposerCIStatus({
@@ -220,7 +223,8 @@ function ChatStatusBarRightControls({
   showScrollToStart,
   onScrollToStart,
 }: ChatStatusBarRightControlsProps) {
-  const subscriptionUsage = useSessionSubscriptionUsage(sessionId);
+  const headerOwnsActions = useContext(PhoneChatSession) === sessionId && !!sessionId;
+  const subscriptionUsage = useSessionSubscriptionUsage(headerOwnsActions ? null : sessionId);
   return (
     <div
       data-testid="chat-status-bar-right-controls"
@@ -229,7 +233,7 @@ function ChatStatusBarRightControls({
       {showThreadsLink && <OpenInThreadsButton taskId={taskId} sessionId={sessionId} />}
       {showAutoScrollControl && sessionId && <AutoScrollToggleButton sessionId={sessionId} />}
       <TranscriptNavGroup
-        canShare={canShare}
+        canShare={canShare && !headerOwnsActions}
         taskId={taskId}
         sessionId={sessionId}
         showJumpToLatest={showJumpToLatest}
@@ -240,7 +244,7 @@ function ChatStatusBarRightControls({
         showScrollToStart={showScrollToStart}
         onScrollToStart={onScrollToStart}
         usageControl={
-          showConversationUsage && taskId && sessionId ? (
+          !headerOwnsActions && showConversationUsage && taskId && sessionId ? (
             <ConversationUsageDisplay
               taskId={taskId}
               sessionId={sessionId}
@@ -282,7 +286,7 @@ function ChatStatusBarActions({
   const status = (
     <div
       key="status"
-      className="mr-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5 [&:not(:has(>_:not(:empty)))]:hidden"
+      className="mr-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5 has-[[data-background-summary]]:contents [&:not(:has(>_:not(:empty)))]:hidden"
     >
       {children}
     </div>
@@ -324,6 +328,15 @@ function useActiveAgentGoal(sessionId: string | null) {
   }, [metadata]);
 }
 
+function chatStatusBarClassName(compactKeyboardDocked: boolean) {
+  return cn(
+    "flex min-w-0 shrink-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground",
+    // On short screens scroll the actions and jobs together so the editor stays reachable.
+    "[@media(max-height:30rem)]:has-[[data-background-summary]]:py-0 [@media(max-height:30rem)]:has-[[data-background-summary]]:max-h-[25dvh] [@media(max-height:30rem)]:has-[[data-background-summary]]:overflow-y-auto",
+    compactKeyboardDocked ? "py-0" : "py-1",
+  );
+}
+
 export function ChatStatusBar({
   todoItems,
   taskId,
@@ -345,6 +358,7 @@ export function ChatStatusBar({
   showScrollToStart,
   onScrollToStart,
   onFocusComposer,
+  compactKeyboardDocked = false,
 }: ChatStatusBarProps) {
   const separateCI = useComposerDisclosureContext()?.enabled;
   const showTodos = todoItems.length > 0;
@@ -396,10 +410,7 @@ export function ChatStatusBar({
   }
   // PRMergedBanner returns null internally when not applicable
   return (
-    <div
-      data-testid="chat-status-bar"
-      className="flex min-w-0 flex-wrap items-center gap-1.5 py-1 text-xs text-muted-foreground"
-    >
+    <div data-testid="chat-status-bar" className={chatStatusBarClassName(compactKeyboardDocked)}>
       <ChatStatusBarActions
         taskId={taskId}
         rightControlProps={rightControlProps}
@@ -420,6 +431,9 @@ export function ChatStatusBar({
           detailActive={detailActive}
           onRequestComposerFocus={onFocusComposer}
         />
+        {sessionId && detailActive && !isAgentBusy && sessionState === "WAITING_FOR_INPUT" && (
+          <ManualStopWakeups sessionId={sessionId} />
+        )}
         {queueChip}
       </ChatStatusBarActions>
     </div>

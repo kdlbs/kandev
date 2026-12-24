@@ -1,0 +1,21 @@
+Review correction: preserve prompt focus after outside pointer dismissal
+2026-12-20
+Reviewed head before correction: 5dfac252c73c83a21500fc79bc4884a33b964c50
+Correction: working tree on the reviewed head; shared popover focus-return helper.
+
+Reproduction before the fix:
+- Command: `scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --no-build --project chromium tests/chat/quick-chat-opening-composer.spec.ts tests/chat/quick-chat.spec.ts tests/task/create-task-mixed-repositories.spec.ts -- --grep 'starts the opening prompt from the centered desktop composer$|removing the last row leaves an explicit empty draft$|chooses executor profiles in Quick Chat$' --retries=0`
+- Observed: all three cases failed after the popover's `focusScope.autoFocusOnUnmount` completed. The prompt was inactive because the closing picker focused its trigger.
+  - Quick Chat source picker: prompt lost focus to the plus after clicking inside the prompt.
+  - Quick Chat Environment picker: prompt lost focus to the code monitor after clicking inside the prompt.
+  - New Task source picker: prompt lost focus to the inline source action after clicking inside the prompt.
+
+Fix:
+- Added `apps/web/lib/popover-focus-return.ts` to restore trigger focus on Escape and selection while leaving focus on the element the user interacted with outside the popover.
+- Wired `DesktopWorkspaceSourceMenu` and desktop `QuickChatEnvironmentAction` to the shared handlers; phone `MobilePickerSheet` focus return is unchanged.
+- Added the shared `expectPromptKeepsFocusAfterOutsideDismissal` E2E helper, which waits for the Radix focus-scope unmount callback before checking flow and typing Space then Z into the prompt.
+
+After-fix verification:
+- Quick Chat source picker, Quick Chat Environment picker, and shared New Task source picker now keep the prompt focused after outside pointer dismissal; Space then Z is accepted and the picker stays closed.
+- Escape and selection still restore focus to the trigger in Quick Chat source picker, Environment picker, and phone sheets.
+- Focused desktop Chromium suite: 14 passed (1.3m). Mobile Chrome suite: 10 passed (1.8m). Focused Vitest suite: 43 files, 315 tests passed.

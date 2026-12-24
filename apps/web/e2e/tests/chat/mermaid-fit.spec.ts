@@ -1,6 +1,8 @@
 import { expect, type Locator } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
 import {
+  CHAINED_LABEL_MERMAID_MESSAGE,
+  expectChainedMermaidDiagram,
   expectMermaidMessageUnchanged,
   expectMermaidRecovery,
   expectMermaidDiagramFitsViewport,
@@ -105,6 +107,64 @@ test.describe("Mermaid diagram fit", () => {
     await expectManualResize(planRegion);
     expect((await apiClient.getTaskPlan(taskId))?.content).toBe(content);
     expect(await revisions()).toEqual(before);
+  });
+
+  // @covers AC-UI-MERMAID-RENDERING-005.2
+  test("keeps completed Gantt labels readable in dark mode", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    await testPage.emulateMedia({ colorScheme: "dark" });
+    const message = [
+      "```mermaid",
+      "gantt",
+      "    dateFormat YYYY-MM-DD",
+      "    Complete :done, complete, 2026-01-01, 20d",
+      "    Follow up :next, after complete, 2d",
+      "```",
+    ].join("\n");
+    const { session } = await seedTaskWithWideMermaidMessage(
+      testPage,
+      apiClient,
+      seedData,
+      "Mermaid Gantt Contrast",
+      message,
+    );
+    const diagram = session.activeChat().locator(".mermaid-block");
+    const label = diagram.locator("text.taskText.doneText0", { hasText: "Complete" });
+    await expect(label).toBeVisible();
+    await expect(label).toHaveCSS("fill", "rgb(225, 246, 252)");
+    await expect(diagram.locator("rect.done0")).toHaveCSS("fill", "rgb(39, 54, 70)");
+  });
+
+  // @covers AC-UI-MERMAID-RENDERING-001.2, AC-UI-MERMAID-RENDERING-001.5
+  test("preserves chained edge labels in chat and task plans", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(90_000);
+
+    const { session, sessionId, taskId } = await seedTaskWithWideMermaidMessage(
+      testPage,
+      apiClient,
+      seedData,
+      "Mermaid Chained Labels Desktop",
+      CHAINED_LABEL_MERMAID_MESSAGE,
+    );
+
+    await expectChainedMermaidDiagram(session.activeChat().locator(".mermaid-block"));
+    await expectMermaidMessageUnchanged(apiClient, sessionId, CHAINED_LABEL_MERMAID_MESSAGE);
+
+    await apiClient.wsRequest("task.plan.create", {
+      task_id: taskId,
+      title: "Chained labels plan",
+      content: CHAINED_LABEL_MERMAID_MESSAGE,
+    });
+    if (!(await session.planPanel.isVisible())) await session.togglePlanMode();
+    await expectChainedMermaidDiagram(session.planPanel.locator(".mermaid-container"));
+    expect((await apiClient.getTaskPlan(taskId))?.content).toBe(CHAINED_LABEL_MERMAID_MESSAGE);
   });
 
   // @covers AC-UI-MERMAID-RENDERING-002.4, AC-UI-MERMAID-RENDERING-002.5

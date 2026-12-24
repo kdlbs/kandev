@@ -14,6 +14,7 @@ import (
 const (
 	StopReasonRecoverableAgentFailure = lifecycle.StopReasonRecoverableAgentFailure
 	StopReasonAgentBootstrapFailed    = lifecycle.StopReasonAgentBootstrapFailed
+	StopReasonSessionRemoved          = lifecycle.StopReasonSessionRemoved
 )
 
 // New returns a Runtime backed by the supplied Backend (typically a
@@ -25,6 +26,9 @@ func New(backend Backend) Runtime {
 // IsNotFound reports whether err identifies runtime execution state that no
 // longer exists, including the lifecycle sentinel behind the runtime facade.
 func IsNotFound(err error) bool {
+	if errors.Is(err, lifecycle.ErrExecutionAbsenceUnconfirmed) {
+		return false
+	}
 	return errors.Is(err, ErrNotFound) || errors.Is(err, lifecycle.ErrExecutionNotFound)
 }
 
@@ -155,7 +159,7 @@ func (f *facade) Stop(ctx context.Context, executionID string, reason string) er
 		return fmt.Errorf("runtime: executionID is required")
 	}
 	err := f.backend.StopAgentWithReason(ctx, executionID, reason, false)
-	if errors.Is(err, lifecycle.ErrExecutionNotFound) {
+	if !errors.Is(err, lifecycle.ErrExecutionAbsenceUnconfirmed) && errors.Is(err, lifecycle.ErrExecutionNotFound) {
 		return errors.Join(ErrNotFound, err)
 	}
 	return err
@@ -339,7 +343,7 @@ func executionFromAgentExecution(exec *lifecycle.AgentExecution) *Execution {
 		FinishedAt:     exec.FinishedAt,
 		ExitCode:       exec.ExitCode,
 		ErrorMessage:   exec.ErrorMessage,
-		ACPSessionID:   exec.ACPSessionID,
+		ACPSessionID:   exec.ACPSessionID(),
 		Owner:          exec.OwnerSnapshot(),
 		Metadata:       exec.MetadataSnapshot(),
 	}

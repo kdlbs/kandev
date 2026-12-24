@@ -10,9 +10,12 @@ type StoreStep = {
 };
 type MockState = {
   kanban: { workflowId: string | null; steps: StoreStep[] };
-  kanbanMulti: { snapshots: Record<string, { steps: StoreStep[]; isPlaceholder?: boolean }> };
+  kanbanMulti: {
+    snapshots: Record<string, { workflowId: string; steps: StoreStep[]; isPlaceholder?: boolean }>;
+  };
 };
 
+const OTHER_WORKFLOW_ID = "workflow-other";
 const ACTIVE_WORKFLOW_ID = "workflow-active";
 
 let mockState: MockState = {
@@ -59,13 +62,14 @@ describe("useWorkflowStepsById", () => {
       kanban: { workflowId: ACTIVE_WORKFLOW_ID, steps: [] },
       kanbanMulti: {
         snapshots: {
-          "workflow-other": {
+          [OTHER_WORKFLOW_ID]: {
+            workflowId: OTHER_WORKFLOW_ID,
             steps: [{ id: "x", title: "Triage", color: "#333", position: 0 }],
           },
         },
       },
     };
-    const { result } = renderHook(() => useWorkflowStepsById("workflow-other"));
+    const { result } = renderHook(() => useWorkflowStepsById(OTHER_WORKFLOW_ID));
     expect(result.current).toHaveLength(1);
     expect(result.current[0]).toMatchObject({ id: "x", name: "Triage" });
   });
@@ -76,11 +80,13 @@ describe("useWorkflowStepsById", () => {
         workflowId: ACTIVE_WORKFLOW_ID,
         steps: [{ id: "source", title: "Review", color: "#111", position: 0 }],
       },
-      kanbanMulti: { snapshots: { "workflow-other": { steps: [] } } },
+      kanbanMulti: {
+        snapshots: { [OTHER_WORKFLOW_ID]: { workflowId: OTHER_WORKFLOW_ID, steps: [] } },
+      },
     };
     const { result, rerender } = renderHook(
       ({ workflowId }: { workflowId: string }) => useWorkflowStepsById(workflowId),
-      { initialProps: { workflowId: "workflow-other" } },
+      { initialProps: { workflowId: OTHER_WORKFLOW_ID } },
     );
     expect(result.current).toEqual([]);
 
@@ -91,7 +97,8 @@ describe("useWorkflowStepsById", () => {
       },
       kanbanMulti: {
         snapshots: {
-          "workflow-other": {
+          [OTHER_WORKFLOW_ID]: {
+            workflowId: OTHER_WORKFLOW_ID,
             steps: [
               { id: "later", title: "Implement", color: "#222", position: 1 },
               { id: "current", title: "Analysis", color: "#333", position: 0 },
@@ -100,7 +107,7 @@ describe("useWorkflowStepsById", () => {
         },
       },
     };
-    rerender({ workflowId: "workflow-other" });
+    rerender({ workflowId: OTHER_WORKFLOW_ID });
 
     expect(result.current.map((step) => step.id)).toEqual(["current", "later"]);
     expect(result.current.map((step) => step.name)).toEqual(["Analysis", "Implement"]);

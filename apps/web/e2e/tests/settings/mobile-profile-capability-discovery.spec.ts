@@ -3,6 +3,7 @@ import type { BrowserContext, Page } from "@playwright/test";
 import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import {
   approveRuntimeUpdateInOtherTab,
+  checkInlineProfileDiscovery,
   createProfileWithCatalog,
   expectWrapperRetry,
   installProfileRuntimeObservationFixture,
@@ -98,12 +99,30 @@ async function expectNarrowFinePointerRefresh(page: Page, agentName: string, pro
     await expect(action).toBeVisible();
     const bounds = await action.boundingBox();
     expect(bounds?.height).toBeGreaterThanOrEqual(44);
+    const model = finePage.getByRole("button", { name: "Profile start model settings" });
+    const mode = finePage.getByTestId("profile-mode-field").getByRole("combobox");
+    await expect(model).toHaveCSS("height", "44px");
+    await expect(mode).toHaveCSS("height", "44px");
+    expect((await mode.boundingBox())!.y).toBeGreaterThan((await model.boundingBox())!.y);
+    await finePage.setViewportSize({ width: 769, height: 852 });
+    await expect(action).toHaveCSS("height", "28px");
+    await expect(model).toHaveCSS("height", "28px");
+    await expect(mode).toHaveCSS("height", "28px");
+    expect((await mode.boundingBox())!.y).toBeCloseTo((await model.boundingBox())!.y, 0);
   } finally {
     await fineContext.close();
   }
 }
 
 test.describe("Mobile profile capability discovery", () => {
+  test("checks saved fields inline and recovers on retry", async ({
+    testPage,
+    apiClient,
+    prCapture,
+  }) => {
+    await checkInlineProfileDiscovery(testPage, apiClient, prCapture, true);
+  });
+
   test("keeps native runtime details out of profile model settings", async ({
     testPage,
     apiClient,

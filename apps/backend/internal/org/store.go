@@ -53,6 +53,11 @@ func (s *Store) initSchema() error {
 			updated_at %s NOT NULL
 		)`, timestamp, timestamp),
 		`CREATE INDEX IF NOT EXISTS idx_orgs_status ON orgs(status)`,
+		fmt.Sprintf(`CREATE TABLE IF NOT EXISTS org_deletions (
+			org_id TEXT NOT NULL PRIMARY KEY,
+			started_at %s NOT NULL,
+			updated_at %s NOT NULL
+		)`, timestamp, timestamp),
 	}
 	for _, stmt := range statements {
 		if _, err := s.db.Exec(stmt); err != nil {
@@ -117,6 +122,44 @@ func (s *Store) Get(ctx context.Context, id string) (*Org, error) {
 		return nil, ErrOrgNotFound
 	}
 	return o, err
+}
+
+// ActiveInAuthTransaction locks and reads the selected tenant in the same
+// transaction that issues SSO credentials, so suspension cannot race admission.
+func ActiveInAuthTransaction(ctx context.Context, tx *sqlx.Tx, id string) (bool, error) {
+	if strings.TrimSpace(id) == "" {
+		return false, nil
+	}
+	query := `SELECT status FROM orgs WHERE id = ?`
+	if dialect.IsPostgres(tx.DriverName()) {
+		query += ` FOR UPDATE`
+	}
+	var status string
+	if err := tx.GetContext(ctx, &status, tx.Rebind(query), id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	if NormalizeStatus(status) != StatusActive {
+		return false, nil
+	}
+	hasMarkerTable, err := db.TableExistsContext(ctx, tx, "org_deletions")
+	if err != nil {
+		return false, err
+	}
+	if hasMarkerTable {
+		var deleting bool
+		if err := tx.GetContext(ctx, &deleting, tx.Rebind(`SELECT EXISTS (
+			SELECT 1 FROM org_deletions WHERE org_id = ?
+		)`), id); err != nil {
+			return false, err
+		}
+		if deleting {
+			return false, nil
+		}
+	}
+	return true, nil
 }
 
 // List returns every organization, default first then by name.

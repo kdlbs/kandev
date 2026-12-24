@@ -37,8 +37,6 @@ type runtimeFlagIdentity struct {
 }
 
 const (
-	keyACPV2                                      = "features.acpV2"
-	envACPV2                                      = "KANDEV_FEATURES_ACP_V2"
 	keyCodexAppServer                             = "features.codexAppServer"
 	envCodexAppServer                             = "KANDEV_FEATURES_CODEX_APP_SERVER"
 	retiredAppStatusBarKey                        = "features.appStatusBar"
@@ -61,6 +59,11 @@ var retiredRuntimeFlagIdentities = []runtimeFlagIdentity{
 	{key: retiredProviderInterruptionContinuationKey, envVar: retiredProviderInterruptionContinuationEnvVar},
 	{key: "features.dynamicCircuitBackoffEscalation", envVar: "KANDEV_FEATURES_DYNAMIC_CIRCUIT_BACKOFF_ESCALATION"},
 	{key: "features.lspBrowserContinuity", envVar: "KANDEV_FEATURES_LSP_BROWSER_CONTINUITY"},
+	{key: "features.dynamicProfileTiers", envVar: "KANDEV_FEATURES_DYNAMIC_PROFILE_TIERS"},
+	{key: "features.officeAgentErrorSessionVerdict", envVar: "KANDEV_FEATURES_OFFICE_AGENT_ERROR_SESSION_VERDICT"},
+	{key: "features.agentBackgroundWork", envVar: "KANDEV_FEATURES_AGENT_BACKGROUND_WORK"},
+	{key: "features.acpV2", envVar: "KANDEV_FEATURES_ACP_V2"},
+	{key: "features.opencodePlugin", envVar: "KANDEV_FEATURES_OPENCODE_PLUGIN"},
 }
 
 var registrations = []runtimeFlagRegistration{
@@ -114,18 +117,6 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
-			Key: "features.dynamicProfileTiers", EnvVar: "KANDEV_FEATURES_DYNAMIC_PROFILE_TIERS",
-			Kind: KindFeature, Label: "Dynamic profile tiers",
-			Description: "Enables adjacent order, round-robin, and usage-paced candidate tiers with durable no-revisit fallback chains.",
-			Stability:   StabilityExperimental, RiskLevel: RiskMedium,
-			RiskDescription: "Requires Dynamic agent routing. Changes candidate traversal when enabled. Round-robin uses committed task, native utility, and taskless Office selections for the same dynamic profile. Usage-paced tiers rank candidates using only the last observed provider usage snapshot and never fetch on the selection path.",
-			RestartRequired: true, Mutable: true,
-		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.DynamicProfileTiers },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.DynamicProfileTiers = value },
-	},
-	{
-		definition: RuntimeFlagDefinition{
 			Key: "features.sshConnectionManager", EnvVar: "KANDEV_FEATURES_SSH_CONNECTION_MANAGER",
 			Kind: KindFeature, Label: "SSH connection manager",
 			Description: "Enables SSH executors, connection management, and host enrollment. Disabling this blocks SSH executor launches and remote recovery.",
@@ -152,6 +143,22 @@ var registrations = []runtimeFlagRegistration{
 		},
 		read:  func(cfg *config.Config) bool { return cfg.Features.Office },
 		apply: func(cfg *config.Config, value bool) { cfg.Features.Office = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
+			Key:             "features.agentProjects",
+			EnvVar:          "KANDEV_FEATURES_AGENT_PROJECTS",
+			Kind:            KindFeature,
+			Label:           "Agent Projects",
+			Description:     "Enables project coordinators, worker tasks, and shared project context.",
+			Stability:       StabilityExperimental,
+			RiskLevel:       RiskHigh,
+			RiskDescription: "Agent Projects create persistent workflow-free tasks and share writable filesystem context across project sessions.",
+			RestartRequired: true,
+			Mutable:         true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.AgentProjects },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.AgentProjects = value },
 	},
 	{
 		definition: RuntimeFlagDefinition{
@@ -245,22 +252,6 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
-			Key:             keyACPV2,
-			EnvVar:          envACPV2,
-			Kind:            KindFeature,
-			Label:           "ACP v2 preview",
-			Description:     "Use ACP v2 for supported local agents.",
-			Stability:       StabilityExperimental,
-			RiskLevel:       RiskMedium,
-			RiskDescription: "After disabling the preview, reconnect running ACP v2 sessions to send new prompts.",
-			RestartRequired: true,
-			Mutable:         true,
-		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.ACPV2 },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.ACPV2 = value },
-	},
-	{
-		definition: RuntimeFlagDefinition{
 			Key:             keyCodexAppServer,
 			EnvVar:          envCodexAppServer,
 			Kind:            KindFeature,
@@ -290,55 +281,6 @@ var registrations = []runtimeFlagRegistration{
 		},
 		read:  func(cfg *config.Config) bool { return cfg.Features.UsageHistory },
 		apply: func(cfg *config.Config, value bool) { cfg.Features.UsageHistory = value },
-	},
-	{
-		definition: RuntimeFlagDefinition{
-			Key:             "features.agentBackgroundWork",
-			EnvVar:          "KANDEV_FEATURES_AGENT_BACKGROUND_WORK",
-			Kind:            KindFeature,
-			Label:           "Agent background work",
-			Description:     "Enables normalized background work tracking, interactive controls, and subagent observation.",
-			Stability:       StabilityExperimental,
-			RiskLevel:       RiskMedium,
-			RiskDescription: "Background work lifecycle management and UI inspection are experimental.",
-			RestartRequired: true,
-			Mutable:         true,
-		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.AgentBackgroundWork },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.AgentBackgroundWork = value },
-	},
-	{
-		definition: RuntimeFlagDefinition{
-			Key:             "features.opencodePlugin",
-			EnvVar:          "KANDEV_FEATURES_OPENCODE_PLUGIN",
-			Kind:            KindFeature,
-			Label:           "OpenCode integration plugin",
-			Description:     "Supplies the Kandev integration plugin to eligible OpenCode v2 task launches so native background shell outcomes can settle existing jobs.",
-			Stability:       StabilityExperimental,
-			RiskLevel:       RiskMedium,
-			RiskDescription: "The plugin observes native shell terminal facts through a private loopback callback. Ineligible versions and failed startups keep ordinary ACP behavior.",
-			RestartRequired: true,
-			Mutable:         true,
-		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.OpenCodePlugin },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.OpenCodePlugin = value },
-	},
-	{
-		definition: RuntimeFlagDefinition{
-			Key:         "features.officeAgentErrorSessionVerdict",
-			EnvVar:      "KANDEV_FEATURES_OFFICE_AGENT_ERROR_SESSION_VERDICT",
-			Kind:        KindFeature,
-			Label:       "Office agent-error session verdict",
-			Description: "Waits for the failed session's verdict before failing an Office task run and queueing its on_agent_error replacement, so a successor launched in the same session keeps the work.",
-			Stability:   StabilityExperimental,
-			RiskLevel:   RiskMedium,
-			RiskDescription: "A deferred failure is applied only when the session records a failure, or after a bounded re-check. " +
-				"A failure parked when the backend restarts stays claimed until stale-claim recovery requeues it.",
-			RestartRequired: true,
-			Mutable:         true,
-		},
-		read:  func(cfg *config.Config) bool { return cfg.Features.OfficeAgentErrorSessionVerdict },
-		apply: func(cfg *config.Config, value bool) { cfg.Features.OfficeAgentErrorSessionVerdict = value },
 	},
 	{
 		definition: RuntimeFlagDefinition{

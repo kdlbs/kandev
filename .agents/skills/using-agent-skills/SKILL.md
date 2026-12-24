@@ -1,6 +1,6 @@
 ---
 name: using-agent-skills
-description: Discover and choose the right Kandev agent skill for a task. Use when starting a session, when the user asks which skill applies, when work spans multiple phases, or when existing skill references need to be mapped to this repo's actual skills.
+description: Select skills at session start, on request or when mapping work across phases.
 ---
 
 # Using Agent Skills
@@ -12,6 +12,7 @@ Use this as the routing map for Kandev's local skills. Prefer the repo's existin
 ```text
 Task arrives
 |
+|-- Assigned a feature workflow phase? -----> /feature-workflow, then its phase skills
 |-- Standalone interview or stress test? --> /interview-me
 |-- Feature/fix planning assumptions? -----> /interview-me (question only material unknowns)
 |-- Large initiative with dependent unknowns? -> /interview-me decision-mapping reference
@@ -32,7 +33,7 @@ Task arrives
 |-- Add Jira/Linear-style integration? -----> /add-integration
 |-- Add/roll out/promote/graduate/remove a runtime feature flag or release toggle? -> /runtime-feature-flags
 |-- Validate implementation? ----------------> /tdd plus exact task-defined tests/E2E
-|-- Need local QA/review/simplification? ----> only on explicit user request or PR finding
+|-- Standalone QA/review/simplification? ---> only on explicit user request or PR finding
 |-- End-of-session retrospective? ---------> /retro (explicit request only)
 |-- Improve skills/agents/commands? --------> /harness-improvement
 |-- Record decisions/specification changes? -> /record
@@ -47,18 +48,18 @@ Use the smallest covering set and state the order.
 
 ## Operating Rules
 
-1. Work in the user-started primary conversation; do not create a worker session.
+1. Stay in the assigned conversation. Do not create a worker session.
 2. Check for an applicable local skill before starting non-trivial work.
 3. If multiple skills apply, use the smallest set that covers the task and state the order.
 4. Skills are workflows, not suggestions. Follow required verification and stop conditions.
 5. Surface assumptions before building on them. If requirements, specs, and code disagree, stop and name the conflict.
 6. Keep scope tight. Do not refactor adjacent systems or add "useful" features that are not in the request/spec.
-7. Verify with evidence: targeted task-defined tests and browser/E2E proof for
-   user-facing flows. The two PR AI reviewers provide semantic review after PR
+7. Verify at the affected boundary using the work-order checks. Include
+   browser proof for rendered flows. PR reviewers provide semantic review after PR
    creation; do not add broad local gates by default.
-8. Keep all repository work in the primary conversation. Use durable
-   requirements, system designs, plans, and work orders as the user-controlled
-   handoff when switching models.
+8. Use the existing session assigned to the current step. Keep work in the
+   primary conversation by default. Use durable specs, plans and work orders
+   across user-configured handoffs. Never create a worker for a handoff.
 9. Product media always invokes `/product-demo-seeding` before `/product-video-capture`, even when a prior seed or capture exists. Re-prove current `origin/main`, disposable runtime/data, and teardown; never capture a developer instance or database.
 10. In Kandev repos, local `/commit`, `/push`, and `/pr` workflows, the repository
     PR template, and `.github/AGENTS.md` are authoritative for publication.
@@ -89,7 +90,6 @@ When adapting external skill references, map them to Kandev skills:
 - `api-and-interface-design` -> scoped backend/frontend `AGENTS.md` plus `/spec` for public contracts
 - `source-driven-development` -> use official docs or primary sources, then follow the relevant implementation skill
 - `doubt-driven-development` -> direct design challenge inside
-  `/spec-driven-development`; use `/code-review` or `/qa` only on explicit
-  user request or PR/CI remediation
+  `/spec-driven-development`. Follow the triggers in `/code-review` and `/qa`.
 
 Do not reference upstream skills that are not installed unless you are explicitly importing or adapting them.

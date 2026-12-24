@@ -4,6 +4,9 @@ import type { ContextFile } from "@/lib/state/context-files-store";
 
 const mockGetState = vi.fn();
 const mockMoveTask = vi.hoisted(() => vi.fn());
+const request = vi.hoisted(() => vi.fn().mockResolvedValue({}));
+const metadata = vi.hoisted(() => vi.fn());
+vi.mock("./use-workflow-step-metadata", () => ({ useWorkflowStepMetadata: metadata }));
 const mockToast = vi.hoisted(() => vi.fn());
 const mockAppState = vi.hoisted(() => ({
   value: {
@@ -46,7 +49,7 @@ vi.mock("@/components/toast-provider", () => ({
 }));
 
 vi.mock("@/lib/ws/connection", () => ({
-  getWebSocketClient: () => ({ request: vi.fn() }),
+  getWebSocketClient: () => ({ request }),
 }));
 
 vi.mock("@/lib/local-storage", () => ({
@@ -166,9 +169,11 @@ describe("collectImplementPlanInput", () => {
 /** Plan step followed by an auto-start work step, with task-1 sitting on Plan. */
 function setUpPlanActionsState() {
   vi.clearAllMocks();
+  metadata.mockReturnValue([]);
   mockMoveTask.mockResolvedValue(undefined);
   mockAppState.value = {
     ...mockAppState.value,
+    kanbanMulti: { snapshots: {} },
     taskOverview: { byId: {} },
     kanban: {
       workflowId: WORKFLOW_ID,
@@ -447,98 +452,119 @@ describe("useNextWorkflowStep snapshot readiness", () => {
 describe("useNextWorkflowStep gated move destinations", () => {
   beforeEach(setUpPlanActionsState);
 
-  it("suppresses the next step for a gated move to a previous step", () => {
-    mockAppState.value = {
-      ...mockAppState.value,
-      kanban: {
-        workflowId: WORKFLOW_ID,
-        steps: [
-          {
-            id: "plan-step",
-            title: "Plan",
-            position: 1,
-            auto_advance_requires_signal: true,
-            events: { on_turn_complete: [{ type: "move_to_previous" }] },
-          },
-          {
-            id: "work-step",
-            title: "Work",
-            position: 2,
-            events: { on_enter: [{ type: "auto_start_agent" }] },
-          },
-        ],
-        tasks: [{ id: TASK_ID, workflowId: WORKFLOW_ID, workflowStepId: "plan-step" }],
+  it.each([
+    { type: "move_to_previous", gated: true },
+    { type: "move_to_step", gated: true },
+    { type: "move_to_next", gated: undefined },
+  ])("suppresses $type with signal gate $gated", ({ type, gated }) => {
+    const board = mockAppState.value.kanban as { steps: Record<string, unknown>[] };
+    const [plan, work] = board.steps;
+    const action = type === "move_to_step" ? { type, config: { step_id: "other-step" } } : { type };
+    board.steps = [
+      {
+        ...plan,
+        auto_advance_requires_signal: gated,
+        events: { on_turn_complete: [action] },
       },
-    };
-
+      work,
+    ];
     const { result } = renderHook(() => useNextWorkflowStep(TASK_ID));
-
-    expect(result.current.proceedStepName).toBeNull();
-  });
-
-  it("suppresses the next step for a gated move to a configured step", () => {
-    mockAppState.value = {
-      ...mockAppState.value,
-      kanban: {
-        workflowId: WORKFLOW_ID,
-        steps: [
-          {
-            id: "plan-step",
-            title: "Plan",
-            position: 1,
-            auto_advance_requires_signal: true,
-            events: {
-              on_turn_complete: [{ type: "move_to_step", config: { step_id: "other-step" } }],
-            },
-          },
-          {
-            id: "work-step",
-            title: "Work",
-            position: 2,
-            events: { on_enter: [{ type: "auto_start_agent" }] },
-          },
-        ],
-        tasks: [{ id: TASK_ID, workflowId: WORKFLOW_ID, workflowStepId: "plan-step" }],
-      },
-    };
-
-    const { result } = renderHook(() => useNextWorkflowStep(TASK_ID));
-
-    expect(result.current.proceedStepName).toBeNull();
-  });
-
-  it("treats an absent signal-gated flag as ungated", () => {
-    mockAppState.value = {
-      ...mockAppState.value,
-      kanban: {
-        workflowId: WORKFLOW_ID,
-        steps: [
-          {
-            id: "plan-step",
-            title: "Plan",
-            position: 1,
-            events: { on_turn_complete: [{ type: "move_to_next" }] },
-          },
-          {
-            id: "work-step",
-            title: "Work",
-            position: 2,
-            events: { on_enter: [{ type: "auto_start_agent" }] },
-          },
-        ],
-        tasks: [{ id: TASK_ID, workflowId: WORKFLOW_ID, workflowStepId: "plan-step" }],
-      },
-    };
-
-    const { result } = renderHook(() => useNextWorkflowStep(TASK_ID));
-
     expect(result.current.proceedStepName).toBeNull();
   });
 });
 
+function renderPlanActions() {
+  return usePlanActions({
+    resolvedSessionId: SESSION_ID,
+    taskId: TASK_ID,
+    planModeEnabled: true,
+    handlePlanModeChange: vi.fn(),
+    chatInputRef: { current: null },
+  });
+}
+
 describe("usePlanActions", () => {
   beforeEach(setUpPlanActionsState);
 
+  // @covers AC-TASKS-PLAN-IMPLEMENTATION-001.1 AC-TASKS-PLAN-IMPLEMENTATION-001.2
+  it("routes primary Implement using only task workflow metadata", async () => {
+    const { steps } = mockAppState.value.kanban as { steps: unknown[] };
+    const task = { id: TASK_ID, workflowId: FEATURE_WORKFLOW_ID, workflowStepId: "plan-step" };
+    mockAppState.value.taskOverview = { byId: { [TASK_ID]: task } };
+    const { result, rerender } = renderHook(renderPlanActions);
+    await act(async () => {
+      await result.current.implementPlanHandler?.(false);
+    });
+    expect(request).not.toHaveBeenCalled();
+    expect(mockMoveTask).not.toHaveBeenCalled();
+    expect(mockToast).toHaveBeenCalled();
+    // A step-created event can populate a placeholder before the board loads.
+    mockAppState.value.kanbanMulti = {
+      snapshots: {
+        [FEATURE_WORKFLOW_ID]: {
+          workflowId: FEATURE_WORKFLOW_ID,
+          isPlaceholder: true,
+          steps: [{ id: "new-step", position: 3 }],
+          tasks: [task],
+        },
+      },
+    };
+    metadata.mockImplementation((id) => (id === FEATURE_WORKFLOW_ID ? steps : []));
+    rerender();
+    await act(async () => {
+      await result.current.implementPlanHandler?.(false);
+    });
+    expect(mockMoveTask).toHaveBeenCalledExactlyOnceWith(TASK_ID, {
+      workflow_id: FEATURE_WORKFLOW_ID,
+      workflow_step_id: "work-step",
+      position: 0,
+    });
+    expect(request).not.toHaveBeenCalled();
+  });
+
+  // @covers AC-TASKS-PLAN-IMPLEMENTATION-001.4
+  it.each(["manual", "planning", "final", "workflow-free"])(
+    "uses direct delivery for %s",
+    async (kind) => {
+      const board = mockAppState.value.kanban as { steps: unknown[] };
+      const steps = board.steps.slice(0, 1);
+      if (kind === "manual" || kind === "planning")
+        steps.push({
+          id: "other",
+          position: 2,
+          events: {
+            on_enter:
+              kind === "manual" ? [] : [{ type: "auto_start_agent" }, { type: "enable_plan_mode" }],
+          },
+        });
+      const free = kind === "workflow-free";
+      mockAppState.value.kanban = {
+        ...board,
+        steps,
+        tasks: [
+          {
+            id: TASK_ID,
+            workflowId: free ? null : WORKFLOW_ID,
+            workflowStepId: free ? null : "plan-step",
+          },
+        ],
+      };
+      const { result } = renderHook(renderPlanActions);
+      await act(async () => {
+        await result.current.implementPlanHandler?.(false);
+      });
+      expect(request).toHaveBeenCalledWith(
+        "message.add",
+        expect.objectContaining({ task_id: TASK_ID }),
+        10000,
+      );
+      expect(mockMoveTask).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("usePlanActions availability and movement", () => {
+  beforeEach(setUpPlanActionsState);
   it("keeps the implement handler available in plan mode before an auto-start work step", () => {
     const chatInputRef = {
       current: {
@@ -562,15 +588,7 @@ describe("usePlanActions", () => {
   });
 
   it("routes implement through the next auto-start work step", async () => {
-    const { result } = renderHook(() =>
-      usePlanActions({
-        resolvedSessionId: SESSION_ID,
-        taskId: TASK_ID,
-        planModeEnabled: true,
-        handlePlanModeChange: vi.fn(),
-        chatInputRef: { current: null },
-      }),
-    );
+    const { result } = renderHook(renderPlanActions);
 
     await act(async () => {
       await result.current.implementPlanHandler?.(false);
@@ -614,15 +632,7 @@ describe("usePlanActions", () => {
   it("keeps plan mode enabled when moving to the work step fails", async () => {
     mockMoveTask.mockRejectedValueOnce(new Error("move failed"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { result } = renderHook(() =>
-      usePlanActions({
-        resolvedSessionId: SESSION_ID,
-        taskId: TASK_ID,
-        planModeEnabled: true,
-        handlePlanModeChange: vi.fn(),
-        chatInputRef: { current: null },
-      }),
-    );
+    const { result } = renderHook(renderPlanActions);
 
     await act(async () => {
       await result.current.implementPlanHandler?.(false);
@@ -655,15 +665,7 @@ describe("usePlanActions proceed failures", () => {
     // user is told the step failed and nothing about why.
     mockMoveTask.mockRejectedValueOnce(new Error("task has an active session (RUNNING)"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { result } = renderHook(() =>
-      usePlanActions({
-        resolvedSessionId: SESSION_ID,
-        taskId: TASK_ID,
-        planModeEnabled: true,
-        handlePlanModeChange: vi.fn(),
-        chatInputRef: { current: null },
-      }),
-    );
+    const { result } = renderHook(renderPlanActions);
 
     await act(async () => {
       await result.current.proceed();

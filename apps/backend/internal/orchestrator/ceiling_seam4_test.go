@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -113,6 +114,14 @@ func TestAdmitOrDeferSeam4DefersAutomaticOverCeiling(t *testing.T) {
 
 	if _, deferred, err := svc.admitOrDeferSeam4(ctx, "seam4-first", "seam4-first-session", launchOriginAutomatic, map[string]interface{}{"session_id": "seam4-first-session"}); err != nil || deferred {
 		t.Fatalf("first resume was not admitted: deferred=%v err=%v", deferred, err)
+	}
+
+	if _, deferred, err := svc.admitOrDeferSeam4(ctx, "seam4-second", "seam4-second-session", launchOriginAutomatic,
+		seam4ResumePayload("seam4-second-session", executor.ResumeOptions{FocusedSpriteExecutionID: "previous"})); deferred || !errors.Is(err, ErrIdleSuspensionProvenanceRequired) {
+		t.Fatalf("Sprite focus over the ceiling must stay request-scoped: deferred=%v err=%v", deferred, err)
+	}
+	if record := deferredLaunchOf(t, svc, "seam4-second"); record != nil {
+		t.Fatalf("Sprite focus wrote a deferred launch: %+v", record)
 	}
 
 	reservation, deferred, err := svc.admitOrDeferSeam4(ctx, "seam4-second", "seam4-second-session", launchOriginAutomatic, seam4ResumePayload("seam4-second-session", executor.ResumeOptions{AllowBranchReplacement: true}))

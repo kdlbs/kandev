@@ -34,11 +34,16 @@ func (s *Service) recordResumeCleanupFailure(ctx context.Context, attempt *resum
 		return true
 	}
 	now := time.Now().UTC()
+	turnID, turnErr := s.peekActiveTurnID(ctx, observed.ID)
+	if turnErr != nil {
+		s.logger.Warn("failed to identify resume cleanup failure turn", zap.String("session_id", observed.ID), zap.Error(turnErr))
+		return true
+	}
 	errorValue := models.LastAgentError{
 		Message: failure.SafeDetail(), Details: failure.SafeDetail(),
 		Scope: models.ErrorScopeSession, Phase: models.LaunchErrorPhaseBootstrap,
 		Code:       models.LaunchErrorCategoryGenericLaunchFailure,
-		OccurredAt: now, AttemptID: attempt.identity(), Causes: []models.AgentErrorCause{cause},
+		OccurredAt: now, AttemptID: attempt.identity(), TurnID: turnID, Causes: []models.AgentErrorCause{cause},
 		RecoveryActions: []string{models.RecoveryActionRetryLaunch},
 		StampValue:      models.StableLaunchErrorStamp(observed.TaskID, observed.ID, attempt.identity(), now.Format(time.RFC3339Nano)),
 	}

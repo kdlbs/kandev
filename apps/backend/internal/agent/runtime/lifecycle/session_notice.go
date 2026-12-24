@@ -56,10 +56,11 @@ func (sm *StreamManager) processSessionNotice(
 	prepared preparedAgentEvent,
 ) error {
 	decision := models.SessionNoticeVisibilityDecision{}
-	if prepared.event.SessionNotice != nil {
+	if prepared.event.SessionNotice != nil && prepared.event.ParentToolCallID == "" {
 		decision = execution.admitStartupModelNotice(
 			prepared.event.SessionNotice.StartupModel,
 			durableSessionNoticeAttemptID(prepared.durableEvent),
+			prepared.event.OperationID,
 			prepared.event.Recovered,
 		)
 	}

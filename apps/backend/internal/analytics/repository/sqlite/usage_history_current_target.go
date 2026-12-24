@@ -38,6 +38,9 @@ func (r *Repository) listCurrentUsageTargetTx(ctx context.Context, tx *sqlx.Tx, 
 		return page, err
 	}
 	if target != nil {
+		if err := r.attachUsageOwnershipSourceHandleTx(ctx, tx, source, target); err != nil {
+			return page, err
+		}
 		page.Targets = []pluginsdk.UsageCollectionTargetV1{target.dto()}
 	}
 	return page, nil
@@ -61,8 +64,8 @@ func (r *Repository) currentUsageTargetTx(ctx context.Context, tx *sqlx.Tx, sour
 		return nil, err
 	}
 	var target retainedTarget
-	if err := tx.GetContext(ctx, &target, r.db.Rebind(`SELECT * FROM usage_collection_bindings
-		WHERE scope_id = ? AND subject_id = ? ORDER BY sequence DESC LIMIT 1`), scope, item.SubjectID); err != nil {
+	if err := tx.GetContext(ctx, &target, r.db.Rebind(`SELECT `+usageTargetAgentColumns+` FROM usage_collection_bindings b`+usageTargetAgentJoin+`
+		WHERE b.scope_id = ? AND b.subject_id = ? ORDER BY b.sequence DESC LIMIT 1`), scope, item.SubjectID); err != nil {
 		return nil, err
 	}
 	if !query.matches(target) {
@@ -157,8 +160,8 @@ func (r *Repository) usageTargetIncarnationIsLiveTx(ctx context.Context, tx *sql
 
 func (r *Repository) currentRetainedUsageTargetTx(ctx context.Context, tx *sqlx.Tx, source, scope, workspace string, query currentUsageTargetSelector) (*retainedTarget, error) {
 	var target retainedTarget
-	err := tx.GetContext(ctx, &target, r.db.Rebind(`SELECT b.* FROM usage_collection_bindings b
-		JOIN usage_collection_grants g ON g.binding_id=b.binding_id WHERE b.binding_id = ? AND g.source = ?
+	err := tx.GetContext(ctx, &target, r.db.Rebind(`SELECT `+usageTargetAgentColumns+` FROM usage_collection_bindings b
+		JOIN usage_collection_grants g ON g.binding_id=b.binding_id`+usageTargetAgentJoin+` WHERE b.binding_id = ? AND g.source = ?
 		AND b.scope_id = ? AND b.workspace_id = ?`), query.SubjectBinding, source, scope, workspace)
 	if err != nil {
 		return nil, ErrUsageNotVisible

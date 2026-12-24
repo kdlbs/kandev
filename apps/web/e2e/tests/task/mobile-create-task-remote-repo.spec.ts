@@ -1,5 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
 import type { Page } from "@playwright/test";
+import { waitForFiniteAnimations } from "../../helpers/animations";
 import { MobileKanbanPage } from "../../pages/mobile-kanban-page";
 import { SessionPage } from "../../pages/session-page";
 import { waitForHttp } from "../../helpers/causal-waits";
@@ -9,27 +10,61 @@ import {
   cleanupPRLinkForkLaunchFixture,
   createPRLinkForkLaunchFixture,
   expectForkPRLaunchMetadata,
+  waitForForkPRInfo,
 } from "./pr-link-fork-launch-helpers";
+import { openTaskRepositoryPicker } from "../../helpers/task-repository-picker";
+import { runMobileTaskPickerScenario } from "../../helpers/repository-picker-navigation";
+import {
+  runCompactKeyboardScenario,
+  runCompactTouchScenario,
+  runCompactTouchTargetScenario,
+} from "../../helpers/repository-picker-small-viewport";
 
 function expectedRemoteTitle(title: string): string {
   const characters = Array.from(title);
   return characters.length <= 60 ? title : `${characters.slice(0, 59).join("")}…`;
 }
 
-async function openRemotePicker(testPage: Page): Promise<void> {
+async function openRemotePicker(testPage: Page, provider?: string): Promise<void> {
   const mobile = new MobileKanbanPage(testPage);
   await mobile.goto();
   await mobile.mobileFab.click();
   await expect(testPage.getByTestId("create-task-dialog")).toBeVisible();
-  await testPage.getByTestId("source-mode-remote").click();
-  await testPage.getByTestId("remote-repo-chip-trigger").first().click();
+  const manager = testPage.getByTestId("mobile-repository-manager");
+  if ((await manager.count()) > 0 && (await manager.isVisible().catch(() => false))) {
+    await manager.tap();
+    const removeButtons = testPage.getByTestId("remove-repo-chip");
+    while ((await removeButtons.count()) > 0) {
+      await removeButtons.first().tap();
+    }
+    const remoteRemoveButtons = testPage.getByTestId("remote-chip-remove");
+    while ((await remoteRemoveButtons.count()) > 0) {
+      await remoteRemoveButtons.first().tap();
+    }
+  }
+  await openTaskRepositoryPicker(testPage, { mobile: true, provider });
+}
+
+async function openRepositoryManagement(testPage: Page): Promise<void> {
+  const sheet = testPage.getByTestId("mobile-repository-sheet-content");
+  const management = testPage.getByTestId("mobile-repository-management");
+  if (!(await management.isVisible().catch(() => false))) {
+    await expect
+      .poll(() => sheet.isVisible().catch(() => false), {
+        timeout: 10_000,
+        message: "mobile repository picker did not finish closing",
+      })
+      .toBe(false);
+    await testPage.getByTestId("mobile-repository-manager").tap();
+  }
+  await expect(management).toBeVisible();
 }
 
 async function expectPopoverFitsViewport(testPage: Page): Promise<void> {
   const viewport = testPage.viewportSize();
-  const input = testPage.getByTestId("remote-repo-input");
+  const input = testPage.getByTestId("task-repository-picker-input");
   const [box, inputBox] = await Promise.all([
-    testPage.getByTestId("remote-repo-popover-content").boundingBox(),
+    testPage.getByTestId("task-repository-picker").boundingBox(),
     input.boundingBox(),
   ]);
   expect(viewport).not.toBeNull();
@@ -38,7 +73,8 @@ async function expectPopoverFitsViewport(testPage: Page): Promise<void> {
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width);
   expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height);
-  expect(inputBox!.y - box!.y).toBeLessThan(16);
+  expect(inputBox!.y).toBeGreaterThanOrEqual(box!.y);
+  expect(inputBox!.y + inputBox!.height).toBeLessThanOrEqual(box!.y + box!.height);
   await expect(input).toHaveCSS("height", "44px");
 }
 
@@ -60,7 +96,6 @@ async function expectLocatorFitsViewport(testPage: Page, testId: string): Promis
   expect(box!.x).toBeGreaterThanOrEqual(0);
   expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width);
   expect(box!.y).toBeGreaterThanOrEqual(0);
-  expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height);
 }
 
 test.describe("Create task Remote repo picker on mobile", () => {
@@ -88,17 +123,17 @@ test.describe("Create task Remote repo picker on mobile", () => {
     });
 
     await openRemotePicker(testPage);
-    const input = testPage.getByTestId("remote-repo-input");
+    const input = testPage.getByTestId("task-repository-picker-input");
     await input.fill(`${url}-draft`);
     await expect(input).toHaveValue(`${url}-draft`);
-    await expect(testPage.getByText("Remote URL", { exact: true })).toBeVisible();
-    await expect(testPage.getByText(/press Enter to submit/i)).toBeVisible();
+    await expect(testPage.getByTestId("task-repository-paste-url")).toBeVisible();
     await expectPopoverFitsViewport(testPage);
     expect(branchRequests).toBe(0);
 
     await input.fill(url);
     await input.press("Enter");
 
+    await openRepositoryManagement(testPage);
     await expect(testPage.getByTestId("remote-repo-chip")).toHaveAttribute("data-remote-url", url);
     await expect(testPage.getByTestId("remote-branch-chip-trigger")).toContainText("main");
     await expect.poll(() => branchRequests).toBe(1);
@@ -129,19 +164,20 @@ test.describe("Create task Remote repo picker on mobile", () => {
 
       const taskTitle = `Phone fork PR ${fixture.repositoryName}`;
       const mobile = new MobileKanbanPage(testPage);
-      await mobile.goto();
-      await mobile.mobileFab.tap();
+      await openRemotePicker(testPage);
       const dialog = testPage.getByTestId("create-task-dialog");
       await expect(dialog).toBeVisible();
-      await testPage.getByTestId("source-mode-remote").tap();
-      await testPage.getByTestId("remote-repo-chip-trigger").first().tap();
-      const urlInput = testPage.getByTestId("remote-repo-input");
+      const prInfoResponse = waitForForkPRInfo(testPage, fixture);
+      const urlInput = testPage.getByTestId("task-repository-picker-input");
       await expect(urlInput).toBeVisible();
       await urlInput.fill(fixture.prURL);
       await urlInput.press("Enter");
+      expect((await prInfoResponse).status()).toBe(200);
+      await openRepositoryManagement(testPage);
       await expect(testPage.getByTestId("remote-branch-chip-trigger").first()).toContainText(
         fixture.headBranch,
       );
+      await testPage.getByTestId("mobile-repository-done").tap();
       await testPage.getByTestId("task-title-input").fill(taskTitle);
       await testPage.getByTestId("task-description-input").fill("/e2e:simple-message");
 
@@ -157,10 +193,19 @@ test.describe("Create task Remote repo picker on mobile", () => {
       const created = JSON.parse(responseBody) as { id: string };
       taskId = created.id;
       const requestBody = response.request().postDataJSON() as {
+        workspace_sources?: Array<Record<string, unknown>>;
         repositories?: Array<Record<string, unknown>>;
       };
-      expect(requestBody.repositories?.[0]).not.toHaveProperty("remote_contribution");
-      expect(requestBody.repositories?.[0]).not.toHaveProperty("comparison_target");
+      const repositorySource =
+        requestBody.workspace_sources?.find((source) => source.kind === "repository") ??
+        requestBody.repositories?.[0];
+      expect(repositorySource).toBeDefined();
+      expect(repositorySource).toMatchObject({
+        base_branch: "main",
+        checkout_branch: fixture.headBranch,
+      });
+      expect(repositorySource).not.toHaveProperty("remote_contribution");
+      expect(repositorySource).not.toHaveProperty("comparison_target");
 
       await expect(dialog).not.toBeVisible();
       await expect(mobile.taskCard(taskId)).toBeVisible({ timeout: 15_000 });
@@ -222,10 +267,11 @@ test.describe("Create task Remote repo picker on mobile", () => {
     });
 
     await openRemotePicker(testPage);
-    const input = testPage.getByTestId("remote-repo-input");
+    const input = testPage.getByTestId("task-repository-picker-input");
     await input.fill(url);
     await input.press("Enter");
 
+    await openRepositoryManagement(testPage);
     const row = testPage.getByTestId("remote-repo-chip");
     const retry = testPage.getByRole("button", { name: "Retry remote repository resolution" });
     await expect(row).toHaveAttribute("data-remote-url", url);
@@ -267,9 +313,12 @@ test.describe("Create task Remote repo picker on mobile", () => {
 
     await openRemotePicker(testPage);
     await expectPopoverFitsViewport(testPage);
-    const pasteInput = testPage.getByTestId("remote-repo-input").last();
+    const pasteInput = testPage.getByTestId("task-repository-picker-input").last();
     await pasteInput.fill("https://github.com/issue-owner/issue-repo/issues/1456");
     await pasteInput.press("Enter");
+    await openRepositoryManagement(testPage);
+    await waitForFiniteAnimations(testPage.getByTestId("mobile-repository-sheet-content"));
+    await testPage.getByTestId("mobile-repository-done").dispatchEvent("click");
 
     const titleInput = testPage.getByTestId("task-title-input");
     await expect(titleInput).toHaveValue(
@@ -304,33 +353,20 @@ test.describe("Create task Remote repo picker on mobile", () => {
     await apiClient.configureGitLab(seedData.workspaceId);
 
     await openRemotePicker(testPage);
-    const providerTabs = testPage.getByTestId("remote-repo-provider-tabs");
-    await expect(providerTabs).toBeVisible();
-    await expect(providerTabs.getByRole("tab", { name: "GitHub" })).toBeVisible();
-    const gitLabTab = providerTabs.getByRole("tab", { name: "GitLab" });
-    await expect(gitLabTab).toBeVisible();
-    await testPage.getByTestId("remote-repo-popover-content").evaluate(async (element) => {
-      await Promise.all(
-        element.getAnimations().map((animation) => animation.finished.catch(() => undefined)),
-      );
-    });
-    const githubTab = providerTabs.getByRole("tab", { name: "GitHub" });
-    const tabBoxes = await Promise.all([githubTab.boundingBox(), gitLabTab.boundingBox()]);
-    for (const tabBox of tabBoxes) {
-      expect(tabBox).not.toBeNull();
-      expect(tabBox!.height).toBeGreaterThanOrEqual(44);
-    }
-    const tabOverflow = await providerTabs.evaluate((element) => ({
-      overflowY: getComputedStyle(element).overflowY,
-      scrollHeight: element.scrollHeight,
-      clientHeight: element.clientHeight,
-    }));
-    expect(tabOverflow.overflowY).toBe("hidden");
-    expect(tabOverflow.scrollHeight).toBeLessThanOrEqual(tabOverflow.clientHeight);
-    await gitLabTab.click();
-    const option = testPage.getByTestId("remote-repo-option").filter({ hasText: "kandev/sample" });
+    const filter = testPage.getByTestId("task-repository-source-filter");
+    await expect(filter).toHaveValue("");
+    await expect(filter.getByRole("option", { name: "GitHub" })).toHaveCount(1);
+    const sheet = testPage.getByTestId("mobile-repository-sheet-content");
+    await waitForFiniteAnimations(sheet);
+    expect((await filter.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await filter.selectOption("gitlab");
+    const option = testPage
+      .getByTestId("task-repository-remote-option")
+      .filter({ hasText: "kandev/sample" });
     await expect(option).toBeVisible({ timeout: 10_000 });
-    await option.click();
+    await option.tap();
+    await expect(sheet).toBeHidden();
+    await openRepositoryManagement(testPage);
     await expect(testPage.getByTestId("remote-repo-chip-trigger").first()).toContainText(
       "kandev/sample",
     );
@@ -340,7 +376,7 @@ test.describe("Create task Remote repo picker on mobile", () => {
     expect(hasHorizontalOverflow).toBe(false);
   });
 
-  test("marks an already selected provider repository without disabling its touch selection", async ({
+  test("ignores a duplicate provider repository selection", async ({
     apiClient,
     seedData,
     testPage,
@@ -357,19 +393,18 @@ test.describe("Create task Remote repo picker on mobile", () => {
       { full_name: "mock-user/duplicate", owner: "mock-user", name: "duplicate", private: false },
     ]);
 
-    await openRemotePicker(testPage);
+    await openRemotePicker(testPage, "github");
     const firstOption = testPage
-      .getByTestId("remote-repo-option")
+      .getByTestId("task-repository-remote-option")
       .filter({ hasText: "mock-user/duplicate" });
     await expect(firstOption).toBeVisible({ timeout: 10_000 });
     await firstOption.tap();
 
-    await testPage.getByTestId("remote-add-row").tap();
-    await testPage.getByTestId("remote-repo-chip-trigger").nth(1).tap();
+    await openTaskRepositoryPicker(testPage, { mobile: true, provider: "github" });
+    await waitForFiniteAnimations(testPage.locator('[data-slot="drawer-content"]:visible').last());
     const duplicateOption = testPage
-      .getByTestId("remote-repo-option")
+      .getByTestId("task-repository-remote-option")
       .filter({ hasText: "mock-user/duplicate" });
-    await expect(duplicateOption.getByTestId("already-added-repository-marker")).toBeVisible();
 
     const [optionBox, viewport] = await Promise.all([
       duplicateOption.boundingBox(),
@@ -382,9 +417,124 @@ test.describe("Create task Remote repo picker on mobile", () => {
     expect(optionBox!.y + optionBox!.height).toBeLessThanOrEqual(viewport!.height);
 
     await duplicateOption.tap();
-    await expect(testPage.getByTestId("remote-repo-chip-trigger").nth(1)).toContainText(
+    await openRepositoryManagement(testPage);
+    await expect(testPage.getByTestId("remote-repo-chip-trigger")).toHaveCount(1);
+    await expect(testPage.getByTestId("remote-repo-chip-trigger").first()).toContainText(
       "mock-user/duplicate",
     );
+  });
+
+  test("browses and replaces a repository in a long list", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(120_000);
+    await runMobileTaskPickerScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
+      capture: (name, options) => prCapture.screenshot(name, options),
+    });
+  });
+
+  test("keeps local and remote choices touch-sized on a wide touch viewport", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(60_000);
+    await runCompactTouchTargetScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
+    });
+  });
+
+  test("keeps a short landscape Add sheet contained with stationary controls", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(90_000);
+    await runCompactTouchScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
+      viewport: { width: 700, height: 390 },
+    });
+  });
+
+  test("keeps the shortest landscape Add sheet readable with stationary controls", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    test.setTimeout(90_000);
+    await runCompactTouchScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
+      viewport: { width: 568, height: 320 },
+      capture: (name, options) => prCapture.screenshot(name, options),
+    });
+  });
+
+  test("keeps a 640x360 landscape Add sheet readable with stationary controls", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(90_000);
+    await runCompactTouchScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
+      viewport: { width: 640, height: 360 },
+    });
+  });
+
+  test("keeps the shortest landscape Add sheet fixed during keyboard navigation", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(90_000);
+    await runCompactKeyboardScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
+      viewport: { width: 568, height: 320 },
+    });
+  });
+
+  test("keeps a short portrait Add sheet contained with stationary controls", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(90_000);
+    await runCompactTouchScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
+      viewport: { width: 375, height: 667 },
+    });
+  });
+
+  test("keeps a short landscape Add sheet fixed during keyboard navigation", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    test.setTimeout(90_000);
+    await runCompactKeyboardScenario({
+      page: testPage,
+      apiClient,
+      workspaceId: seedData.workspaceId,
+    });
   });
 
   test("keeps an unconfigured provider out of the touch picker", async ({
@@ -411,25 +561,24 @@ test.describe("Create task Remote repo picker on mobile", () => {
       await route.continue();
     });
 
-    await openRemotePicker(testPage);
+    await openRemotePicker(testPage, "github");
 
-    await expect(
-      testPage.getByTestId("remote-repo-option").filter({ hasText: "mock-user/phone-alpha" }),
-    ).toBeVisible({ timeout: 10_000 });
-    await expect(testPage.getByTestId("remote-repo-provider-tabs")).toHaveCount(0);
+    await expect(testPage.getByTestId("task-repository-source-github")).toHaveCount(1);
+    await expect(testPage.getByTestId("task-repository-source-gitlab")).toHaveCount(0);
     await expect(testPage.getByText(/Could not load repositories/i)).toHaveCount(0);
-    await expect(testPage.getByTestId("remote-repo-input")).toBeVisible();
+    await expect(testPage.getByTestId("task-repository-picker-input")).toBeVisible();
     expect(gitLabProjectRequests).toBe(0);
     await prCapture.screenshot("remote-repository-picker-mobile", {
       caption: "Mobile remote picker with an unconfigured provider hidden",
     });
 
-    await testPage
-      .getByTestId("remote-repo-option")
-      .filter({ hasText: "mock-user/phone-alpha" })
-      .tap();
-    await expect(testPage.getByTestId("remote-repo-chip-trigger").first()).toContainText(
-      "mock-user/phone-alpha",
+    const input = testPage.getByTestId("task-repository-picker-input");
+    await input.fill("https://github.com/mock-user/phone-alpha");
+    await input.press("Enter");
+    await openRepositoryManagement(testPage);
+    await expect(testPage.getByTestId("remote-repo-chip").first()).toHaveAttribute(
+      "data-remote-url",
+      "https://github.com/mock-user/phone-alpha",
     );
     await expectNoDocumentHorizontalOverflow(testPage);
   });

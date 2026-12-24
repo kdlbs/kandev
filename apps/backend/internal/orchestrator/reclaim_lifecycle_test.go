@@ -465,6 +465,137 @@ func TestReclaimIdleSessionMissingRowIsNoOp(t *testing.T) {
 
 // TestReclaimIdleSessionEmptySessionID is the trivial early return: an
 // empty session ID never touches the database or the runtime.
+type pendingRemoteReclaimManager struct {
+	*mockAgentManager
+	cleanupCalls int
+	cleanup      func(sessionID, executionID string) (bool, error)
+}
+
+func (m *pendingRemoteReclaimManager) CleanupStaleExecutionBySessionIDIfCurrent(
+	ctx context.Context,
+	sessionID, expectedExecutionID string,
+	updatedAt time.Time,
+) error {
+	_, err := m.CleanupStaleExecutionBySessionIDIfCurrentResult(ctx, sessionID, expectedExecutionID, updatedAt)
+	return err
+}
+
+func (m *pendingRemoteReclaimManager) CleanupStaleExecutionBySessionIDIfCurrentResult(
+	_ context.Context,
+	sessionID, expectedExecutionID string,
+	_ time.Time,
+) (bool, error) {
+	m.cleanupCalls++
+	if m.cleanup != nil {
+		return m.cleanup(sessionID, expectedExecutionID)
+	}
+	return true, nil
+}
+
+func TestRemotePendingReclaim(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		checker    func(call int) bool
+		wantProbe  int
+		wantClean  int
+		wantStatus string
+	}{
+		{
+			name: "pending exact owner skips probe and cleanup",
+			checker: func(int) bool {
+				return true
+			},
+			wantStatus: models.ExecutorRunningStatusRunning,
+		},
+		{
+			name: "pending appears before conditional cleanup write",
+			checker: func(call int) bool {
+				return call >= 2
+			},
+			wantProbe:  1,
+			wantStatus: models.ExecutorRunningStatusRunning,
+		},
+		{
+			name: "pending appears after cleanup prevents row repair and settlement",
+			checker: func(call int) bool {
+				return call >= 3
+			},
+			wantProbe:  1,
+			wantClean:  1,
+			wantStatus: models.ExecutorRunningStatusRunning,
+		},
+		{
+			name: "cleared owner reclaims normally",
+			checker: func(int) bool {
+				return false
+			},
+			wantProbe:  1,
+			wantClean:  1,
+			wantStatus: models.ExecutorRunningStatusStopped,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := setupTestRepo(t)
+			ctx := context.Background()
+			now := time.Now().UTC()
+			seedTaskAndSession(t, repo, "task-remote-reclaim", "session-remote-reclaim", models.TaskSessionStateWaitingForInput)
+			if err := repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{
+				ID: "session-remote-reclaim", SessionID: "session-remote-reclaim", TaskID: "task-remote-reclaim",
+				AgentExecutionID: "exec-remote-reclaim", ResumeToken: "keep-remote-token",
+				WorktreePath: "/worktrees/remote-keep", Runtime: agentruntime.RuntimeSSH,
+				Status: models.ExecutorRunningStatusRunning, CreatedAt: now, UpdatedAt: now,
+			}); err != nil {
+				t.Fatalf("upsert remote row: %v", err)
+			}
+			probes := 0
+			manager := &pendingRemoteReclaimManager{
+				mockAgentManager: &mockAgentManager{
+					isAgentRunningFn: func(context.Context, string) bool {
+						probes++
+						return false
+					},
+					rowLivenessFn: func(*models.ExecutorRunning) models.ProcessLiveness {
+						return models.ProcessLivenessDead
+					},
+				},
+			}
+			svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
+			svc.turnService = &inactiveTurnService{}
+			checks := 0
+			svc.SetPendingRemoteRecoveryChecker(func(sessionID, executionID string) bool {
+				checks++
+				if sessionID != "session-remote-reclaim" || executionID != "exec-remote-reclaim" {
+					t.Errorf("pending owner check = %q/%q, want exact owner", sessionID, executionID)
+				}
+				return tc.checker(checks)
+			})
+
+			if err := svc.reclaimIdleSession(ctx, "session-remote-reclaim"); err != nil {
+				t.Fatalf("reclaimIdleSession: %v", err)
+			}
+			if probes != tc.wantProbe {
+				t.Fatalf("liveness probes = %d, want %d", probes, tc.wantProbe)
+			}
+			if manager.cleanupCalls != tc.wantClean {
+				t.Fatalf("cleanup calls = %d, want %d", manager.cleanupCalls, tc.wantClean)
+			}
+			row, err := repo.GetExecutorRunningBySessionID(ctx, "session-remote-reclaim")
+			if err != nil {
+				t.Fatalf("load row after reclaim: %v", err)
+			}
+			if row.Status != tc.wantStatus {
+				t.Fatalf("row status = %q, want %q", row.Status, tc.wantStatus)
+			}
+			if row.ResumeToken != "keep-remote-token" || row.WorktreePath != "/worktrees/remote-keep" {
+				t.Fatalf("row lost retained identity: token=%q worktree=%q", row.ResumeToken, row.WorktreePath)
+			}
+			if row.AgentExecutionID != "exec-remote-reclaim" {
+				t.Fatalf("row execution identity changed to %q", row.AgentExecutionID)
+			}
+		})
+	}
+}
+
 func TestReclaimIdleSessionEmptySessionID(t *testing.T) {
 	repo := setupTestRepo(t)
 	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), &mockAgentManager{})

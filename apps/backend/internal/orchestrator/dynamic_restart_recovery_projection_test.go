@@ -15,7 +15,7 @@ import (
 )
 
 type failingRouteProjectionRepo struct {
-	*sqliterepo.Repository
+	Repository     *sqliterepo.Repository
 	failProjection bool
 }
 
@@ -45,7 +45,7 @@ func TestResumeAdmissionWaitsForPersistedActiveRouteProjection(t *testing.T) {
 	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
 	svc.SetProfileExecutionResolver(agentruntime.NewProfileExecutionResolver(nil, engine, true))
 	projection := &failingRouteProjectionRepo{Repository: repo, failProjection: true}
-	svc.repo = projection
+	svc.repo = newRepoDouble(projection)
 
 	candidate, err := svc.loadResumeSessionCandidate(ctx, "task1", "session1", executor.ResumeOptions{}, nil)
 	var blocked *sessionOpenRecoveryBlockedError

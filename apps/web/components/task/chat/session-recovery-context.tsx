@@ -11,15 +11,23 @@ import {
 import { useTaskLaunchErrorContext } from "../task-launch-error-context";
 import { usePendingSessionRecovery } from "@/hooks/domains/session/session-recovery-pending";
 import { useSessionRecoveryGuidance } from "@/hooks/domains/session/use-session-recovery-guidance";
-import { matchingAutomaticRecovery } from "@/lib/session-recovery-presentation";
+import {
+  matchingAutomaticRecovery,
+  selectSessionRecoveryError,
+} from "@/lib/session-recovery-presentation";
 import { readAgentDeliveryRecovery } from "@/lib/session-agent-delivery-recovery";
 import { invalidateSessionRecoveryGuidance } from "@/lib/session/session-recovery-guidance";
 import { lastAgentErrorStamp, readLastAgentError } from "@/lib/session-last-agent-error";
+import {
+  isFreshSpriteControllerStartupFailure,
+  isSpriteControllerStartupErrorForSession,
+} from "@/lib/sprite-controller-recovery";
 
 type RecoveryContext = {
   sessionId: string;
   onDeliveryReconciled?: () => void;
   model: ActiveSessionRecovery | null;
+  bootstrapSetupError: TaskStatusSummaryActiveError | null;
   pending: import("@/hooks/domains/session/use-session-recovery-actions").SessionRecoveryBusyAction;
 };
 const Context = createContext<RecoveryContext | null>(null);
@@ -29,6 +37,7 @@ const restorationRequestBaselines = new Map<string, string | null>();
 
 export function SessionRecoveryProvider({
   session,
+  sessionId,
   messages,
   taskId,
   enabled,
@@ -37,6 +46,7 @@ export function SessionRecoveryProvider({
   children,
 }: {
   session: TaskSession | null | undefined;
+  sessionId?: string | null;
   messages: Message[];
   taskId: string | null;
   enabled: boolean;
@@ -44,11 +54,18 @@ export function SessionRecoveryProvider({
   onDeliveryReconciled?: () => void;
   children: ReactNode;
 }) {
-  const recoveryKey = `${taskId ?? ""}\u0000${session?.id ?? ""}`;
+  const resolvedSessionId = session?.id ?? sessionId ?? "";
+  const recoveryKey = `${taskId ?? ""}\u0000${resolvedSessionId}`;
   const pending = usePendingSessionRecovery(recoveryKey);
   const lastPending = useLastPendingRecovery(pending, recoveryKey);
   const previous = useRef<ActiveSessionRecovery | null>(null);
-  const selected = useCurrentRecovery(session, messages, enabled);
+  const activeError = useTaskLaunchErrorContext()?.statusSummary?.active_error;
+  const selected = useCurrentRecovery(session, messages, enabled, activeError);
+  const bootstrapSetupError = currentFreshSpriteControllerSetupError(
+    session,
+    resolvedSessionId,
+    activeError,
+  );
   const { automaticRecovery, guidanceModel, guidanceSubmissionId } = useRequestLocalGuidance(
     taskId,
     session,
@@ -60,17 +77,19 @@ export function SessionRecoveryProvider({
     committedRestoration,
     automaticRecovery,
   );
-  const model = selectRecoveryModel({
-    selected,
-    restoration: committedRestoration,
-    isNewRequest: newRecoveryRequest,
-    guidanceModel,
-    guidanceSubmissionId,
-    sessionId: session?.id,
-    automaticRecovery,
-    retainPending,
-    previousModel: previous.current,
-  });
+  const model = bootstrapSetupError
+    ? null
+    : selectRecoveryModel({
+        selected,
+        restoration: committedRestoration,
+        isNewRequest: newRecoveryRequest,
+        guidanceModel,
+        guidanceSubmissionId,
+        sessionId: session?.id,
+        automaticRecovery,
+        retainPending,
+        previousModel: previous.current,
+      });
   previous.current = model;
   const presentedModel = model ? { ...model, loading: messagesLoading } : null;
   return (
@@ -78,7 +97,9 @@ export function SessionRecoveryProvider({
       value={recoveryContextValue({
         enabled,
         session,
+        sessionId: resolvedSessionId || null,
         model: presentedModel,
+        bootstrapSetupError,
         pending,
         lastPending,
         onDeliveryReconciled,
@@ -276,26 +297,44 @@ function chooseRecoveryModel(
 function recoveryContextValue({
   enabled,
   session,
+  sessionId,
   model,
+  bootstrapSetupError,
   pending,
   lastPending,
   onDeliveryReconciled,
 }: {
   enabled: boolean;
   session: TaskSession | null | undefined;
+  sessionId: string | null;
   model: ActiveSessionRecovery | null;
+  bootstrapSetupError: TaskStatusSummaryActiveError | null;
   pending: RecoveryContext["pending"];
   lastPending: RecoveryContext["pending"];
   onDeliveryReconciled?: () => void;
 }): RecoveryContext | null {
-  if (!enabled || !session) return null;
-  const startingPending = session.state === "STARTING" && model ? (lastPending ?? "resume") : null;
+  if (!enabled || !sessionId) return null;
+  const startingPending = session?.state === "STARTING" && model ? lastPending : null;
   return {
-    sessionId: session.id,
+    sessionId,
     onDeliveryReconciled,
     model,
+    bootstrapSetupError,
     pending: pending ?? startingPending,
   };
+}
+
+function currentFreshSpriteControllerSetupError(
+  session: TaskSession | null | undefined,
+  sessionId: string | null | undefined,
+  activeError: TaskStatusSummaryActiveError | null | undefined,
+) {
+  const targetSessionId = session?.id ?? sessionId;
+  if (!targetSessionId) return null;
+  const error = selectSessionRecoveryError(activeError, targetSessionId, session?.metadata);
+  if (!error) return null;
+  if (session) return isFreshSpriteControllerStartupFailure(session, error.causes) ? error : null;
+  return isSpriteControllerStartupErrorForSession(error, targetSessionId) ? error : null;
 }
 
 function requestLocalRecoveryModel(
@@ -333,7 +372,7 @@ function useCurrentRecovery(
   session: TaskSession | null | undefined,
   messages: Message[],
   enabled: boolean,
+  taskError?: TaskStatusSummaryActiveError | null,
 ) {
-  const taskError = useTaskLaunchErrorContext()?.statusSummary?.active_error;
   return enabled ? selectActiveSessionRecovery(session, messages, taskError) : null;
 }

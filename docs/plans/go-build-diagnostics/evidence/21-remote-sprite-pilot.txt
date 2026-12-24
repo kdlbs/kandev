@@ -1,0 +1,47 @@
+Remote 16 GB Sprite trial for PR #6095 (constrained remote baseline attempt; not a direct comparison with prior local timings).
+
+Dedicated isolated Sprite: kandev-go-diag-6095 (org carlos-florencio), created for this trial only and destroyed after evidence pull. No unrelated active preview workspace was used, and no credentials or unrelated local data were copied to the VM.
+
+Host limits verified before the run:
+- CPU: 8 logical CPUs (AMD EPYC), cgroup cpu.max=max 100000, cpuset.cpus.effective=0-7.
+- Memory: MemTotal 16,379,752 KiB (~15.6 GiB); cgroup memory.max=max; initial cgroup memory.current ~1.45 GiB, memory.peak ~2.03 GiB; initial MemAvailable ~7.1-7.4 GiB.
+- Swap: SwapTotal 0 KiB, SwapFree 0 KiB; no swap configured.
+- Disk: overlay scratch mount /home/sprite/.cache on / has 99 GiB total and ~97 GiB available; /tmp is a separate 20 GiB ext4 volume and is not the default scratch mount.
+- Initial peer load: loadavg 0.17/0.05/0.01; no peer processes.
+- Toolchain: Go 1.26.0 linux/amd64 (official tarball SHA-256 aac1b08a0fb0c4e0a7c1555beb7b59180b05dfc5a3d62e40e9de90cd42f88235 verified), CGO_ENABLED=1, gcc 15.2.0, GNU Make 4.4.1, Python 3.13.17, git 2.53.0.
+- Checkout: clean Git checkout at head 372e921f74ec8586e2b2acf72a00fc0069d186bc (status entries 0), generated inputs present, module cache prepared before timing (11 entries, ~632 MiB).
+- No host wrapper was installed on the dedicated remote Sprite; host_wrapper_present=false. Required flags were preserved by the driver.
+
+Settings passed to the driver and verified in an actual Go subprocess environment:
+- Effective GOFLAGS in metadata: -p=1 -trimpath -mod=readonly.
+- Captured instrumented go test -c subprocess environment: GOFLAGS="-p=1 -trimpath -mod=readonly -toolexec=/home/sprite/.cache/kandev/go-build-diagnostics/run-20261222T200304Z-8bf2826e9bd5/scratch/observer/observer", GOMAXPROCS=2, GOMEMLIMIT=10GiB, CGO_ENABLED=1, GOOS=linux, GOARCH=amd64, GOMODCACHE=/home/sprite/gomodcache, GOCACHE=<private run cache>, GOTMPDIR=<private run gotmp>, GOPROXY=off, GOWORK=off, GOENV=off, GOTOOLCHAIN=local.
+- Driver environment snapshot: go_version=go1.26.0, goos=linux, goarch=amd64, cgo_enabled=1, parallelism=1, tags=fts5, race=false, host_wrapper_present=false.
+
+Pilot command (from /home/sprite/kandev):
+python3 scripts/go-build-diagnostics.py --revision HEAD --samples 1 --disk-budget-gib 12 --package orchestrator --no-fixtures --no-dev --no-inventory --no-ci
+
+Pilot result (run 20261222T200304Z-8bf2826e9bd5):
+- Driver started 2026-12-22T20:03:04Z and aborted 2026-12-22T20:12:14Z with status=aborted, stop_reason=cancelled, exit code 143 after the memory monitor sent SIGTERM at unsafe pressure.
+- Orchestrator cold build stage was in progress for 509.790249 seconds; build exit code 143, returncode -15, children_exited=true, group cleanup confirmed; driver cleanup removed owned scratch (removed=true, retained_for_manual_inspection=false).
+- Peak individual process RSS reported by the driver: 6,839,052 KiB (~6.52 GiB; maximum individual process, not tree sum; sampled bound). Max scratch bytes 2,970,277,191 (~2.77 GiB); min free bytes 100,775,989,248 (~93.9 GiB); polling uncertainty bound 0.05s.
+- Memory monitor sampled 113 times at 5s intervals. Monitor stop reason: MemAvailable 402 MiB below 512 MiB threshold at elapsed ~545.3s. Max cgroup memory.current 7,337,934,848 bytes (~6.83 GiB); max cgroup memory.peak 7,346,712,576 bytes (~6.84 GiB); max sampled total process RSS 7,002,600 KiB (~6.68 GiB); max sampled single process RSS 6,834,520 KiB (~6.52 GiB, compile); max memory pressure some/full avg10 3.60.
+- cgroup OOM events before/after: oom=0, oom_kill=0, oom_group_kill=0. Swap events before/after: 0; swap current remained 0. No OOM occurred and no swap activity occurred; the pilot was stopped at unsafe low MemAvailable before completion.
+- Checkout remained clean at head 372e921f74ec8586e2b2acf72a00fc0069d186bc after abort; no owned processes remained; owned scratch was removed.
+- Full matrix (fixtures, development timestamp, consumer inventory, saved CI evidence) was NOT started because the pilot did not complete with adequate memory headroom. No corrected baseline rows were produced. Historical baseline rows remain preserved with their documented timing limitations and are not relabelled.
+- Cost/elapsed: driver wall time 560.323s; cold build attempt 509.79s; max scratch ~2.77 GiB; memory peak ~6.84 GiB cgroup / ~6.52 GiB max process. No monetary billing data is exposed by the sprite CLI; the dedicated Sprite was destroyed after evidence pull (verified absent from sprite list).
+
+Sanitized private evidence retained outside Git under /root/.cache/kandev/go-build-diagnostics/remote-sprite-6095/ (remote Sprite destroyed):
+- monitor/pilot-monitor-summary.json sha256 9a481346124c8da947dfe0f271d3925423c019e1418dca969005f3ebdcb2d2c0
+- monitor/pilot-monitor.jsonl sha256 10bd6e9af236739cf759ec55898951722d611bc0019ce8133cd6eb2a06c3c24a
+- monitor/pilot-driver.stdout sha256 6c574e3a73f694eba8fa3e62f678aa3f32bb41edac0c15d83a9e858daddd9359
+- monitor/pilot-driver.stderr sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+- monitor/pilot-monitor-stop.txt sha256 f6991fb35ad663e4a7da373866dd86c6df7cf70867f627b9af54515a3af5117b
+- run-20261222T200304Z-8bf2826e9bd5/evidence/metadata.json sha256 0a827078f23dad13470c930e3b86045127b491b6bd422457f5c53ccb6aff4791
+- run-20261222T200304Z-8bf2826e9bd5/evidence/partial-pkg-orchestrator-s1-46102bb9.json sha256 5d26f1f8bfd93f5dcb0563e1678fd68ec486ef0f7d45e754a4d239fda8e16917
+- run-20261222T200304Z-8bf2826e9bd5/evidence/partial-run.json sha256 a76884bb8a4d1a881289fc19fa0968a55d988d4ff7052a4c87639be26f6f63ad
+- run-20261222T200304Z-8bf2826e9bd5/evidence/trial-pkg-orchestrator-s1-46102bb9.json sha256 79e27c9178985dc04604344eef32c8c7fd010aaf0b4faa43f14bf7d9cc871da0
+- run-20261222T200304Z-8bf2826e9bd5/evidence/logs/pkg-orchestrator-s1-46102bb9-cold-build.stderr.log sha256 e5c5f62d724ad1a0f1a18ab9e844467f071aaec78717b47b6cb7f4410850de94
+- run-20261222T200304Z-8bf2826e9bd5/evidence/logs/pkg-orchestrator-s1-46102bb9-cold-build.stdout.log sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+- run-20261222T200304Z-8bf2826e9bd5/evidence/traces/pkg-orchestrator-s1-46102bb9-cold.jsonl sha256 d3031b09918156792a29663d6a07f099ea5609def9b7ec1e18c36ff300007b6d
+
+Blocker: the 16 GB Sprite pilot reached unsafe memory pressure during the orchestrator cold build before completion (MemAvailable 402 MiB, threshold 512 MiB), so the corrected full matrix was not started and remains unresolved. Do not retry blindly or bypass safeguards; a memory-safe configuration or different authorized resource is required.

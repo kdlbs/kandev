@@ -110,6 +110,11 @@ func (a *Adapter) sendPrompt(
 		return err
 	}
 	defer a.finishPromptTurn(turn)
+	if b, ok := a.OpenCodePluginScheduledBinding(); ok && humanPrompt {
+		if err := a.BeforeUserPrompt(ctx, b); err != nil {
+			return err
+		}
+	}
 
 	a.mu.Lock()
 	conn := a.acpConn
@@ -157,6 +162,10 @@ func (a *Adapter) sendPrompt(
 		turn.evidenceMu.Lock()
 		turn.configurationCommand = tracker
 		turn.evidenceMu.Unlock()
+	}
+	contextTurnToken := a.beginContextWindowTurn(sessionID, promptGeneration)
+	if contextTurnToken != 0 {
+		defer a.endContextWindowTurn(contextTurnToken)
 	}
 	a.beginPromptTurn(sessionID)
 	// Every prompt-ending path must close the honest inspection window for a
@@ -232,6 +241,11 @@ func (a *Adapter) sendPrompt(
 			a.markQuotaNoticeSessionAmbiguous(sessionID)
 			turn.endTurn(waitErr)
 		}
+		var providerErr *providerPromptError
+		if errors.As(waitErr, &providerErr) && providerErr.rpcSettled && a.claimPromptTurnCompletion(turn) {
+			a.syncNotifQueue()
+			providerErr.usage = a.promptUsageForTerminal(sessionID, nil, true)
+		}
 		promptSpan.RecordError(waitErr)
 		promptSpan.End()
 		a.clearPromptTraceCtx(turn)
@@ -270,6 +284,10 @@ func (a *Adapter) sendPrompt(
 		// agent_message_chunk cannot be overtaken by the terminal failure event.
 		notificationsDrained := a.syncNotifQueue()
 		a.flushPromptQuotaNotice(turn, false)
+		var failureUsage *streams.PromptUsage
+		if !errors.Is(err, errPromptAbandonedAfterCancel) {
+			failureUsage = a.promptUsageForTerminal(sessionID, nil, true)
+		}
 		if a.dialect.continuationError != nil && a.dialect.continuationError(err) {
 			if a.dialect.continuationSupportForError != nil {
 				if support := a.dialect.continuationSupportForError(err); support != "" {
@@ -283,7 +301,7 @@ func (a *Adapter) sendPrompt(
 			a.cancelAsyncTurnComplete(sessionID)
 			failure := AgentEvent{Type: streams.EventTypeError, SessionID: sessionID,
 				PromptGeneration: promptGeneration, Error: "peer disconnected before response", ContinuationSafety: snapshot,
-				Data: promptTerminalEventData(syntheticReason, nil),
+				Data: promptTerminalEventData(syntheticReason, nil), Usage: failureUsage,
 			}
 			if snapshot != nil {
 				failure.PromptFailureDisposition = a.promptFailureDisposition(
@@ -298,13 +316,13 @@ func (a *Adapter) sendPrompt(
 			conn, sessionID, turn, promptGeneration, notificationsDrained,
 		)
 		if a.sendCursorPromptStreamClosedFailure(
-			sessionID, promptGeneration, turn, disposition, normalizedErr, syntheticReason,
+			sessionID, promptGeneration, turn, disposition, normalizedErr, syntheticReason, failureUsage,
 		) {
 			return nil
 		}
 		if providerError, ok := a.antigravityPromptProviderError(normalizedErr); ok && disposition != "" {
 			a.sendRetainedPromptError(
-				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason,
+				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason, failureUsage,
 			)
 			return nil
 		}
@@ -321,17 +339,21 @@ func (a *Adapter) sendPrompt(
 					mergeAllowlistedProviderErrorMetadata(providerError, err, a.agentID, "")
 					a.sendRetainedPromptError(
 						sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason,
+						failureUsage,
 					)
 					return nil
 				}
-				return &providerPromptError{ProviderError: *providerError, cause: normalizedErr}
+				return &providerPromptError{ProviderError: *providerError, cause: normalizedErr, usage: failureUsage}
 			}
 		}
 		if providerError, ok := a.retainedACPApplicationError(normalizedErr); ok && disposition != "" {
 			a.sendRetainedPromptError(
-				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason,
+				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason, failureUsage,
 			)
 			return nil
+		}
+		if failureUsage != nil {
+			return &promptUsageError{cause: normalizedErr, usage: failureUsage}
 		}
 		return normalizedErr
 	}
@@ -372,6 +394,9 @@ func (a *Adapter) sendPrompt(
 			failure = a.antigravityOutcomeUnverifiedFailure(unverified)
 		}
 		if failure != nil {
+			if notificationsDrained && context.Cause(traceCtx) == nil {
+				a.confirmAntigravityWarning(turn, failure)
+			}
 			a.logger.Info("antigravity prompt ended with a current-turn failure",
 				zap.String("session_id", sessionID),
 				zap.Uint64("prompt_generation", promptGeneration),
@@ -388,6 +413,7 @@ func (a *Adapter) sendPrompt(
 					conn, sessionID, turn, promptGeneration, notificationsDrained,
 				),
 				ProviderError: failure.providerError,
+				Usage:         a.promptUsageForTerminal(sessionID, &resp, true),
 			})
 			return nil
 		}
@@ -400,7 +426,7 @@ func (a *Adapter) sendPrompt(
 		disposition := a.promptFailureDisposition(conn, sessionID, turn, promptGeneration, notificationsDrained)
 		a.sendCursorTransportFailure(
 			sessionID, promptGeneration, continuationSafety, disposition, safeMessage, occurredAt, identityComplete,
-			syntheticReason,
+			syntheticReason, a.promptUsageForTerminal(sessionID, &resp, true),
 		)
 		return nil
 	}
@@ -427,13 +453,14 @@ func (a *Adapter) sendPrompt(
 				Message:    safeMessage,
 				OccurredAt: time.Now().UTC(),
 			},
+			Usage: a.promptUsageForTerminal(sessionID, &resp, true),
 		})
 		return nil
 	}
 
 	acceptQuotaNotice := notificationsDrained && stopReason == string(acp.StopReasonEndTurn) && context.Cause(traceCtx) == nil
 	if diagnostic := a.flushPromptQuotaNotice(turn, acceptQuotaNotice); diagnostic != nil {
-		return a.reportQuotaNotice(traceCtx, sessionID, promptGeneration, diagnostic)
+		return a.reportQuotaNotice(traceCtx, sessionID, promptGeneration, diagnostic, &resp)
 	}
 
 	// Emit complete event via the stream, including the StopReason from the agent.
@@ -441,27 +468,7 @@ func (a *Adapter) sendPrompt(
 		zap.String("session_id", sessionID),
 		zap.String("stop_reason", stopReason))
 	a.cancelAsyncTurnComplete(sessionID)
-	usage := a.dialect.promptUsage(extractUsage(&resp), resp.Meta)
-	// Typed per-turn usage frames aren't universal — an adapter with no
-	// result.usage and no recognized _meta shape leaves usage nil here.
-	// usageBySession tracks cumulative context-window occupancy
-	// (usage_update frames) as a fallback signal for that case; see
-	// fallbackUsageForNilTypedUsage's doc comment. usage_update cost is
-	// cumulative session cost; consumeUsageDelta converts it to the
-	// current turn's nonnegative delta.
-	delta, costSubcents, costPresent := a.consumeUsageDeltaWithPresence(sessionID)
-	if usage == nil {
-		usage = fallbackUsageForNilTypedUsage(delta, costSubcents, costPresent)
-	} else if costPresent {
-		// claude-acp: usage_update.cost.amount carries authoritative cumulative
-		// USD cost — attach the derived turn delta so Layer A wins
-		// downstream and the office cost subscriber stores the row
-		// verbatim instead of falling back to models.dev. claude-acp's
-		// model id is a logical alias (sonnet / haiku) that won't match
-		// any pricing entry, so this is the only accurate cost path.
-		usage.ProviderReportedCostSubcents = costSubcents
-		usage.ProviderReportedCostPresent = true
-	}
+	usage := a.promptUsageForTerminal(sessionID, &resp, false)
 	var configurationResult *streams.ConfigurationCommandResult
 	if stopReason == string(acp.StopReasonEndTurn) {
 		configurationResult = a.configurationCommandResult(turn, sessionID)
@@ -472,10 +479,21 @@ func (a *Adapter) sendPrompt(
 		PromptGeneration:           promptGeneration,
 		Data:                       promptTerminalEventData(syntheticReason, map[string]any{"stop_reason": stopReason}),
 		ConfigurationCommandResult: configurationResult,
+		ReplyDisposition:           a.dialect.replyDispositionFor(stopReason, resp.Meta),
 		Usage:                      usage,
 	})
 
 	return nil
+}
+
+func (a *Adapter) usageLifecycleEvidence() string {
+	a.mu.RLock()
+	loading := a.isLoadingSession
+	a.mu.RUnlock()
+	if loading {
+		return "restore"
+	}
+	return "live"
 }
 
 // fallbackUsageForNilTypedUsage synthesizes a usage frame from
@@ -733,6 +751,15 @@ func (a *Adapter) handleWakeupEvent(sessionID, toolCallID string, meta any, rawI
 // Cancel cancels the current operation.
 // Per ACP spec, the client must immediately mark non-finished tool calls as cancelled.
 func (a *Adapter) Cancel(ctx context.Context) error {
+	if b, ok := a.OpenCodePluginScheduledBinding(); ok && a.currentPromptTurn() == nil {
+		if a.OpenCodePluginScheduledTurnActive() {
+			if handled, err := a.InterruptAutomatic(ctx, b); handled {
+				return err
+			}
+		} else if handled, err := a.cancelUnpromptedOpenCode(ctx, b); handled {
+			return err
+		}
+	}
 	a.mu.RLock()
 	conn := a.acpConn
 	sessionID := a.sessionID
@@ -860,13 +887,23 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 			preserved[tcID] = payload
 		case payload != nil && payload.Kind() == streams.ToolKindSubagentTask:
 			preserved[tcID] = payload
+		case a.toolCallHasActiveOpenCodeChildLocked(tcID):
+			preserved[tcID] = payload
 		default:
 			backgroundWork := a.endUnconfirmedClaudeBackgroundShellLocked(payload, tcID)
 			toCancel[tcID] = cancelledToolCall{payload: payload, backgroundWork: backgroundWork}
+			a.retireToolCallLocked(sessionID, tcID)
 			a.forgetPromptHandoffToolLocked(tcID)
 		}
 	}
 	a.activeToolCalls = preserved
+	var idleReader *claudeMonitorCompletionReader
+	if state := a.claudeMonitorReaders[sessionID]; state != nil && len(toCancel) > 0 {
+		for toolCallID := range toCancel {
+			delete(state.launches, toolCallID)
+		}
+		idleReader = a.releaseIdleClaudeMonitorReaderLocked(sessionID, state)
+	}
 	for key := range a.antigravityPermissionToolNames {
 		if key.sessionID != sessionID {
 			continue
@@ -876,6 +913,9 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 		}
 	}
 	a.mu.Unlock()
+	if idleReader != nil {
+		_ = idleReader.Close()
+	}
 
 	for toolCallID, cancelled := range toCancel {
 		a.logger.Debug("cancelling active tool call",
@@ -935,6 +975,31 @@ func (a *Adapter) trackToolCallLineage(toolCallID, parentToolCallID string) {
 	if _, protected := a.handoffProtectedToolCalls[parentToolCallID]; protected {
 		a.handoffProtectedToolCalls[toolCallID] = struct{}{}
 	}
+}
+
+func (a *Adapter) toolCallHasActiveOpenCodeChildLocked(toolCallID string) bool {
+	if a.openCodeChildren == nil {
+		return false
+	}
+	seen := make(map[string]struct{}, 4)
+	current := toolCallID
+	for current != "" {
+		if _, cycle := seen[current]; cycle {
+			return false
+		}
+		seen[current] = struct{}{}
+		parent := a.toolCallParents[current]
+		if parent == "" {
+			return false
+		}
+		for _, child := range a.openCodeChildren.children {
+			if child.cardID == parent && child.active && !child.terminal {
+				return true
+			}
+		}
+		current = parent
+	}
+	return false
 }
 
 func (a *Adapter) isPromptHandoffToolProtectedLocked(toolCallID string) bool {

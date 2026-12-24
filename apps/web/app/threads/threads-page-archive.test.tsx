@@ -181,7 +181,7 @@ describe("Threads pending archive lifecycle", () => {
         "b",
         "c",
       ]);
-      expect(transport.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "loading" }));
+      expect(transport.toast).not.toHaveBeenCalled();
     } finally {
       await act(async () => {
         pending.resolve();
@@ -189,7 +189,7 @@ describe("Threads pending archive lifecycle", () => {
       });
     }
     expect(visibleIds()).toEqual(["b", "c"]);
-    expect(transport.toast).toHaveBeenCalledWith(expect.objectContaining({ variant: "success" }));
+    expect(transport.toast).not.toHaveBeenCalled();
   });
 
   // @covers AC-TASKS-THREADS-ACTIONS-003.4, AC-TASKS-THREADS-ACTIONS-004.6

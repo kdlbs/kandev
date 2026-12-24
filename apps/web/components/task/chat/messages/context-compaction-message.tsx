@@ -73,7 +73,10 @@ function statusLabel(status: ContextCompactionStatus, active: boolean, t: (key: 
 function statusIcon(status: ContextCompactionStatus, active: boolean) {
   if (active) {
     return (
-      <span data-testid="context-compaction-active-indicator">
+      <span
+        data-testid="context-compaction-active-indicator"
+        className="flex h-4 shrink-0 items-center justify-center"
+      >
         <GridSpinner className="text-muted-foreground" />
       </span>
     );
@@ -155,13 +158,13 @@ function CompactionHeaderContent({
       <div className="flex min-w-0 items-center gap-2">
         {hasExpandableContent && <CompactionChevron expanded={expanded} />}
         <span
-          className="min-w-0 flex-1 text-xs font-mono text-muted-foreground"
+          className="flex h-4 min-w-0 flex-1 items-center truncate font-mono text-xs leading-none text-muted-foreground"
           data-testid="context-compaction-status"
           aria-live="polite"
         >
           {label}
         </span>
-        <span className="shrink-0">{icon}</span>
+        {icon}
       </div>
       <CompactionMetadata tokenCounts={tokenCounts} trigger={trigger} duration={duration} />
     </div>
@@ -171,7 +174,7 @@ function CompactionHeaderContent({
 function CompactionHeader(props: CompactionHeaderProps) {
   const { t } = useTranslation();
   const content = <CompactionHeaderContent {...props} />;
-  const className = "flex min-h-11 w-full items-center rounded px-2 py-1 text-left";
+  const className = "flex min-h-11 w-full items-center rounded py-1 text-left";
   if (!props.hasExpandableContent) {
     return <div className={cn(className, "cursor-default")}>{content}</div>;
   }

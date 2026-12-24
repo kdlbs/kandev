@@ -115,6 +115,16 @@ If model discovery requires authentication, the tour's **Settings** link opens t
 saved agent profile without saving the tour draft or marking it complete. Use the
 profile's authentication controls, then return to the tour.
 
+## See which boards need attention
+
+Open the workspace picker and choose **Kanban overview**. The entry appears when you can access at least two Kanban workspaces in the active organization or local installation. Office workspaces do not count toward the threshold or appear in the overview. On a phone, open the navigation menu first. The broader **Integrated control** dashboard keeps its own feature flag.
+
+**Needs your attention** lists tasks across eligible boards with each task's board and recorded reason. Select a task to open it. Boards with more matches link to the full task list. When no tasks need attention across all boards, one quiet-state message names the board count. If part of the overview cannot load, the available results stay visible; select **Retry** to refresh.
+
+**Running** shows the distinct running-task count and the number of boards with running work. Expand it to see the matching tasks and open them. Idle boards stay collapsed until you expand them.
+
+With **Office** enabled, **Recent activity (24 hours)** follows these sections for eligible boards. Choose a board to see its latest changes. Select **Show more** for older events from the same day-long window.
+
 ## Browse coordinator conversations across workspaces
 
 Enable **Integrated control** and **Workspace coordinators** in
@@ -279,7 +289,7 @@ Scripts execute in agent workspaces and therefore belong to the trust boundary. 
 
 Repositories saved by an older Kandev version may still contain a path spelling with symbolic-link components. If branch operations report that such a saved path resolves to a different location after upgrading, edit and save the repository path again to record its current canonical location. Kandev does not silently accept the new resolution because that would also accept a saved path whose symbolic-link target was changed after registration.
 
-**Add repository > Remote repository** registers a provider-hosted repository without creating a task. The picker is the same one the **Remote** tab in **New Task** uses: search configured GitHub and GitLab repositories, repositories from a connected plugin provider, or paste a supported provider URL, then choose the default base branch. Kandev validates built-in provider URLs and resolves plugin repositories through the connected provider before saving. A self-managed GitLab picker selection or pasted project URL must match the scheme, host, and port configured for that workspace's GitLab connection; a URL without a scheme is treated as HTTPS. Optional branch-list lookups do not block a picked repository; pasted plugin URLs must finish provider inspection before registration. A repository the workspace already has is reused rather than duplicated. Issue and PR URLs are still added from **New Task**. See [Integrations](integrations.md) and [Tasks and workflows](tasks-and-workflows.md).
+**Add repository > Remote repository** registers a provider-hosted repository without creating a task. Search configured GitHub and GitLab repositories or a connected plugin provider. You can also paste a supported provider URL. Choose a default base branch before saving. Kandev validates built-in provider URLs and resolves plugin repositories through the connected provider before saving. A self-managed GitLab picker selection or pasted project URL must match the scheme, host, and port configured for that workspace's GitLab connection; a URL without a scheme is treated as HTTPS. Optional branch-list lookups do not block a picked repository; pasted plugin URLs must finish provider inspection before registration. A repository the workspace already has is reused rather than duplicated. Issue and PR URLs are still added from **New Task**. See [Integrations](integrations.md) and [Tasks and workflows](tasks-and-workflows.md).
 
 ## Configure an agent profile
 
@@ -307,7 +317,11 @@ Use the example below with a test repository that has no `kandev-first-task.txt`
    Edit only this file. Leave the change uncommitted.
    ```
 
-3. Under **Repo**, select the workspace repository and base branch. To start a new project, open the repository selector, choose **Create new repository**, enter one folder name, and select its parent folder. Kandev creates an empty `main` repository with one empty initial commit and no project files. Select **None** only for work that genuinely needs a plain workspace directory.
+3. Open **Repositories**, select the test repository, and choose its base branch.
+   The picker also supports multiple local and remote repositories with separate branch settings.
+   To start a new project, choose **Create new repository** in the picker.
+   Enter a folder name and select its parent folder. Kandev initializes `main` with one empty commit.
+   Leave the picker empty for a task that needs only a scratch workspace.
 4. If the workflow picker appears, choose **Development**. When the picker is hidden, Kandev selects the only available workflow automatically. Choose an agent profile. For an existing repository, choose the Worktree executor profile. For a newly initialized repository, keep the Local profile that Kandev selects automatically. Kandev remembers compatible recent choices, so re-check them after changing repository, agent, or trust boundary.
 5. Select **Start task**. Its menu also offers **Start task in plan mode** and **Create without starting agent**. On an empty description, the primary action is **Start Plan Mode**.
 
@@ -354,6 +368,16 @@ for supported files and reload behavior.
 Large user messages keep their complete source for storage, agent input, copying, editing, and delivery. Kandev shortens the rendered transcript, raw text, workflow instructions, pinned prompt, and queued-message previews when they exceed the display limit. Select **Download full text** below a shortened preview to save the complete message.
 
 See [Sessions and review](sessions-and-review.md) for the workbench and [Tasks and workflows](tasks-and-workflows.md) for transitions, plans, workflow automation, and the current document and label limitations.
+
+## Ask a question with repository context
+
+Open **Quick Chat** for questions, exploration, and small requests outside the tracked task workflow. Choose an agent, then use the **+** button to select repositories, folders, or repository sets. Adding any repository, including from a set or a pasted remote URL, selects an isolated **Worktree** by default, which keeps changes separate from the source checkout. Workspace defaults and remembered choices for other executor types yield to Worktree. When the **Environment** chooser is available, choose **Local** explicitly in the current setup only when direct changes in the selected checkout are intentional; with a host-only catalog and no chooser, repository drafts stay on Worktree. A compatible explicit choice stays selected. Folders are live sources in the selected environment.
+
+The code-monitor **Environment** button appears only when your executor catalog contains a configured remote runtime profile visible to you, including a configured Local Docker profile. Select it to review the executor profiles available to **New Task** for the selected agent and sources; unavailable choices remain visible with a reason. On a phone, the chooser opens as a bottom sheet. Hover or focus the button on desktop to read the effective environment. Quick Chat uses Local for repository-free drafts when that button is absent. If the required host environment has no eligible, unambiguous profile, the draft stays editable and explains how to recover.
+
+Quick Chat restores the last successfully started agent, environment, and ordered sources for the current user and workspace. If there is no saved setup, it uses workspace defaults and then the existing fallback for repository-free drafts. Configuration chats do not use or change this saved setup.
+
+Retry and resume keep the conversation's recorded executor and profile when defaults or profile lists change. Restore access to an unavailable recorded executor or profile before recovering the conversation; changing the workspace default does not migrate existing chats. For executor setup and trust boundaries, see [Executors](executors.md#quick-chat-executor-selection).
 
 ## Credentials and security boundaries
 

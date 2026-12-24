@@ -243,6 +243,14 @@ One page body owns vertical scrolling. Fixed chrome and overlays respect dynamic
 Controls use 44px touch targets. Fine-pointer desktop controls retain the standard 28px size.
 The UI shares filters and data selectors across viewports, without changing stored desktop preferences.
 
+### Trend reconciliation and display
+
+For AC-COSTS-TOKEN-USAGE-004.13 and AC-COSTS-TOKEN-USAGE-004.14 the trend consumes every page of the dated query. Keep the existing period, calendar and currency keys. In both aggregation loops in `token-usage-utils.ts`, replace the complete amount representation on each merge, including clearing inherited `amounts_decimal` when the sum fits the numeric field. Otherwise `usageAmount` prefers stale exact strings over the sum. Preserve BigInt addition, per-metric null propagation, mixed-currency protection and explicit zero. Never sum the lifetime and daily observations together.
+
+Compare the summary and dated projection per scoped subject, model, source and coverage interval before attributing a discrepancy to the chart. The API owns coverage evidence. Trace `undated_coverage` back through selection. If overlap is proven, exclude the duplicate from the uncovered set. With incomplete evidence preserve the warning and explain what the graph excludes. Equal rounded totals alone cannot establish completeness. The UI shall never clear the warning based on a successful import event.
+
+Use the shared rate formatter for summary, rows and details. Localize the positive lower bound below 0.0001 and preserve exact export data. Allow the date controls to wrap in the phone header. Keep both chart switches accessible. No changes to stored amounts, attribution or authorization.
+
 ## Usage tables and effective rates
 
 The screenshot references establish dense numeric comparisons and explicit time tables as the intended outcome.

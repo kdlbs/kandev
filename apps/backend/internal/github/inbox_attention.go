@@ -34,7 +34,7 @@ func classifyCurrentInboxPR(pr *TaskPR, autoMerge bool, fingerprint string, now 
 		at := g.ObservedAt
 		out.reasons = append(out.reasons, InboxAttentionReason{Kind: kind, Stale: g.Stale || now.Sub(at) > PRSyncFreshnessWindow, ObservedAt: &at})
 	}
-	groups := []*InboxEvidenceGroup{e.Reviews, e.ReviewPolicy, e.Threads, e.Checks, e.Mergeability, e.Queue, e.AutoMerge, e.Workflow}
+	groups := []*InboxEvidenceGroup{e.Reviews, e.ReviewHistory, e.ReviewPolicy, e.Threads, e.Checks, e.Mergeability, e.Queue, e.AutoMerge, e.Workflow}
 	for _, group := range groups {
 		if !known(group) {
 			out.complete = false

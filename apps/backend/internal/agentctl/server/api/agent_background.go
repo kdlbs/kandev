@@ -18,6 +18,10 @@ func (s *Server) handleBackgroundWorkAction(c *gin.Context) {
 		})
 		return
 	}
+	if req.Action == streams.SessionActionWakeups {
+		c.JSON(http.StatusOK, s.procMgr.ControlWakeups(c.Request.Context(), req))
+		return
+	}
 	adpt := s.procMgr.GetAdapter()
 	if adpt == nil {
 		c.JSON(http.StatusOK, streams.BackgroundWorkActionResponse{

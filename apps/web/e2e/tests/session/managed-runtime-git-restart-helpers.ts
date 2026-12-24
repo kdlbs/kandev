@@ -1,3 +1,4 @@
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import { expect, type Page, type TestInfo } from "@playwright/test";
 import fs from "node:fs";
 import path from "node:path";
@@ -131,7 +132,7 @@ async function currentExecutionId(apiClient: ApiClient, taskId: string, sessionI
 
 async function openChat(page: Page, session: SessionPage, mobile: boolean): Promise<void> {
   if (mobile) {
-    await page.getByRole("button", { name: "Chat", exact: true }).tap();
+    await switchMobileTaskView(page, "Chat");
     return;
   }
   await session.clickSessionChatTab();
@@ -139,10 +140,7 @@ async function openChat(page: Page, session: SessionPage, mobile: boolean): Prom
 
 async function openChanges(page: Page, session: SessionPage, mobile: boolean): Promise<void> {
   if (mobile) {
-    await page
-      .getByRole("navigation")
-      .getByRole("button", { name: /Changes$/ })
-      .tap();
+    await switchMobileTaskView(page, /Changes$/);
     await expect(page.getByTestId("mobile-changes-panel")).toBeVisible();
     return;
   }

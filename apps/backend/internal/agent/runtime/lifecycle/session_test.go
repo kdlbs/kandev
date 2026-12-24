@@ -50,35 +50,45 @@ func newTestStopCh(t *testing.T) chan struct{} {
 // mockAgentServer creates a test WebSocket server simulating agentctl.
 // It responds to agent stream requests and tracks which actions were called and in what order.
 type mockAgentServer struct {
-	server               *httptest.Server
-	mu                   sync.Mutex
-	actionLog            []string // ordered log of actions received
-	httpActionLog        []string
-	configuredAgents     []mockAgentConfigureRequest
-	rejectStreamAttempts int
-	agentStatus          string
-	instanceID           string
-	taskSessionID        string
-	nativeSessionID      string
-	deliveryStatus       *agentctl.DeliveryStatus
-	processGeneration    uint64
-	upgrader             websocket.Upgrader
-	handler              func(msg ws.Message) *ws.Message
-	afterResponse        func(msg ws.Message)
-	eventsAfterResponse  func(msg ws.Message) []agentctl.AgentEvent
-	wsConnected          chan struct{} // closed when WS stream connects
-	materialized         []materializedUpload
-	failMaterialize      bool
-	materializedName     string
-	promptAttachments    [][]v1.MessageAttachment
-	builtinBinding       *p.Context
-	builtinRequests      []string
+	server                  *httptest.Server
+	mu                      sync.Mutex
+	actionLog               []string // ordered log of actions received
+	sessionDirectoryGrants  []sessionDirectoryGrant
+	httpActionLog           []string
+	configuredAgents        []mockAgentConfigureRequest
+	rejectStreamAttempts    int
+	agentStatus             string
+	stopAgentProcessFails   bool
+	stopAgentProcessRunning bool
+	statusCalls             int
+	statusGate              chan struct{}
+	instanceID              string
+	taskSessionID           string
+	nativeSessionID         string
+	deliveryStatus          *agentctl.DeliveryStatus
+	processGeneration       uint64
+	upgrader                websocket.Upgrader
+	handler                 func(msg ws.Message) *ws.Message
+	afterResponse           func(msg ws.Message)
+	eventsAfterResponse     func(msg ws.Message) []agentctl.AgentEvent
+	wsConnected             chan struct{} // closed when WS stream connects
+	materialized            []materializedUpload
+	failMaterialize         bool
+	materializedName        string
+	promptAttachments       [][]v1.MessageAttachment
+	builtinBinding          *p.Context
+	builtinRequests         []string
 }
 
 type mockAgentConfigureRequest struct {
 	Command   string            `json:"command"`
 	AgentArgs []string          `json:"agent_args"`
 	Env       map[string]string `json:"env"`
+}
+
+type sessionDirectoryGrant struct {
+	action      string
+	directories []string
 }
 
 // materializedUpload records one /api/v1/attachments/materialize request so a
@@ -106,8 +116,26 @@ func newMockAgentServer(t *testing.T) *mockAgentServer {
 	mux.HandleFunc("/api/v1/stop", func(w http.ResponseWriter, _ *http.Request) {
 		m.mu.Lock()
 		m.httpActionLog = append(m.httpActionLog, "stop")
+		m.agentStatus = "stopped"
 		m.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprint(w, `{"success":true}`)
+	})
+	mux.HandleFunc("/api/v1/agent/stop", func(w http.ResponseWriter, _ *http.Request) {
+		m.mu.Lock()
+		m.httpActionLog = append(m.httpActionLog, "agent-stop")
+		fail := m.stopAgentProcessFails
+		neverExits := m.stopAgentProcessRunning
+		if !fail && !neverExits {
+			m.agentStatus = "stopped"
+		}
+		m.mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		if fail {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = fmt.Fprint(w, `{"success":false,"error":"agent stop denied"}`)
+			return
+		}
 		_, _ = fmt.Fprint(w, `{"success":true}`)
 	})
 	mux.HandleFunc("/api/v1/agent/configure", func(w http.ResponseWriter, r *http.Request) {
@@ -132,14 +160,24 @@ func newMockAgentServer(t *testing.T) *mockAgentServer {
 		m.mu.Lock()
 		m.httpActionLog = append(m.httpActionLog, "start")
 		generation := m.processGeneration
+		m.agentStatus = "running"
 		m.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = fmt.Fprintf(w, `{"success":true,"command":"cursor-agent acp","process_generation":%d}`, generation)
 	})
-	mux.HandleFunc("/api/v1/status", func(w http.ResponseWriter, _ *http.Request) {
+	mux.HandleFunc("/api/v1/status", func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
+		m.statusCalls++
 		status := m.agentStatus
+		gate := m.statusGate
 		m.mu.Unlock()
+		if gate != nil {
+			select {
+			case <-gate:
+			case <-r.Context().Done():
+				return
+			}
+		}
 		if status == "" {
 			status = "running"
 		}
@@ -233,6 +271,16 @@ func newMockAgentServer(t *testing.T) *mockAgentServer {
 
 			m.mu.Lock()
 			m.actionLog = append(m.actionLog, msg.Action)
+			if msg.Action == "agent.session.new" || msg.Action == "agent.session.load" {
+				var payload struct {
+					AdditionalDirectories []string `json:"additional_directories"`
+				}
+				if err := json.Unmarshal(msg.Payload, &payload); err == nil {
+					m.sessionDirectoryGrants = append(m.sessionDirectoryGrants, sessionDirectoryGrant{
+						action: msg.Action, directories: append([]string(nil), payload.AdditionalDirectories...),
+					})
+				}
+			}
 			m.mu.Unlock()
 
 			resp := m.buildResponse(msg)
@@ -420,6 +468,18 @@ func (m *mockAgentServer) getActionLog() []string {
 	result := make([]string, len(m.actionLog))
 	copy(result, m.actionLog)
 	return result
+}
+
+func (m *mockAgentServer) getSessionDirectoryGrants() []sessionDirectoryGrant {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	grants := make([]sessionDirectoryGrant, len(m.sessionDirectoryGrants))
+	for i, grant := range m.sessionDirectoryGrants {
+		grants[i] = sessionDirectoryGrant{
+			action: grant.action, directories: append([]string(nil), grant.directories...),
+		}
+	}
+	return grants
 }
 
 func (m *mockAgentServer) getHTTPActionLog() []string {
@@ -769,9 +829,10 @@ func TestInitializeAndPromptWithLayers_ReappliesModeAfterResumeBeforePrompt(t *t
 	})
 	execution := &AgentExecution{
 		ID: "exec-mode-resume", TaskID: "task-mode-resume", SessionID: "session-mode-resume",
-		ACPSessionID: "existing-session", WorkspacePath: "/workspace", agentctl: client,
+		WorkspacePath: "/workspace", agentctl: client,
 		promptDoneCh: make(chan PromptCompletionSignal, 1),
 	}
+	execution.setACPSessionID("existing-session")
 	promptDispatched := make(chan struct{}, 1)
 	execution.setInitialPromptDispatchCallbacks(nil, func() {
 		promptDispatched <- struct{}{}
@@ -890,12 +951,13 @@ func TestInitializeAndPromptWithLayers_ProviderRestoredOmitsSavedStartupSettings
 	})
 	execution := &AgentExecution{
 		ID: "exec-provider-restored", TaskID: "task-provider-restored", SessionID: "session-provider-restored",
-		ACPSessionID: "saved-native-token", TaskScope: TaskLaunchScopeTask,
+		TaskScope:                       TaskLaunchScopeTask,
 		SessionSettingsPolicy:           SessionSettingsPolicyProviderRestored,
 		SessionSettingsProjectionPolicy: SessionSettingsPolicyProviderRestored,
 		WorkspacePath:                   "/workspace", agentctl: client,
 		promptDoneCh: make(chan PromptCompletionSignal, 1),
 	}
+	execution.setACPSessionID("saved-native-token")
 	agentConfig := &testAgent{id: "test-agent", enabled: true, runtimeConfig: &agents.RuntimeConfig{
 		Cmd: agents.NewCommand("test-agent"), Protocol: agent.ProtocolACP,
 		SessionConfig:  agents.SessionConfig{NativeSessionResume: true},
@@ -1139,13 +1201,13 @@ func TestAuggieTaskStartRequiresSelectedModel(t *testing.T) {
 				ID:            "exec-1",
 				TaskID:        "task-1",
 				SessionID:     "session-1",
-				ACPSessionID:  "stored-provider-session",
 				TaskScope:     tc.taskScope,
 				IsPassthrough: tc.passthrough,
 				WorkspacePath: "/workspace",
 				agentctl:      client,
 				promptDoneCh:  make(chan PromptCompletionSignal, 1),
 			}
+			execution.setACPSessionID("stored-provider-session")
 			execution.SetModelState(modelState("gpt-5"))
 			agentConfig := &testAgent{
 				id:      tc.agentID,
@@ -1182,8 +1244,8 @@ func TestAuggieTaskStartRequiresSelectedModel(t *testing.T) {
 						t.Fatal("failed strict startup dispatched a nonempty initial prompt")
 					}
 				}
-				if tc.nativeResume && (loadedSessionID != "stored-provider-session" || execution.ACPSessionID != "stored-provider-session") {
-					t.Fatalf("native resume used/stored session %q/%q, want stored provider conversation", loadedSessionID, execution.ACPSessionID)
+				if tc.nativeResume && (loadedSessionID != "stored-provider-session" || execution.ACPSessionID() != "stored-provider-session") {
+					t.Fatalf("native resume used/stored session %q/%q, want stored provider conversation", loadedSessionID, execution.ACPSessionID())
 				}
 				return
 			}
@@ -1423,8 +1485,8 @@ func TestInitializeAndPrompt_StreamBeforeInitialize(t *testing.T) {
 	}
 
 	// The session ID should be set
-	if execution.ACPSessionID != "test-session-123" {
-		t.Errorf("expected ACPSessionID 'test-session-123', got %q", execution.ACPSessionID)
+	if execution.ACPSessionID() != "test-session-123" {
+		t.Errorf("expected ACPSessionID 'test-session-123', got %q", execution.ACPSessionID())
 	}
 }
 
@@ -2144,7 +2206,8 @@ func TestInitializeSession_CreatesNewSession(t *testing.T) {
 	}
 
 	execution := &AgentExecution{DeliveryStreamID: "legacy-stream"}
-	result, err := sm.InitializeSession(ctx, execution, client, agentConfig, "", "/workspace", nil)
+	projectRoots := []string{"/projects/project-1/context", "/repos/api", "/repos/web"}
+	result, err := sm.InitializeSessionWithDirectories(ctx, execution, client, agentConfig, "", "/repos/api", nil, projectRoots)
 	if err != nil {
 		t.Fatalf("InitializeSession failed: %v", err)
 	}
@@ -2157,6 +2220,10 @@ func TestInitializeSession_CreatesNewSession(t *testing.T) {
 	}
 	if result.SessionID != "test-session-123" {
 		t.Errorf("expected session ID 'test-session-123', got %q", result.SessionID)
+	}
+	grants := mock.getSessionDirectoryGrants()
+	if len(grants) != 1 || grants[0].action != "agent.session.new" || !reflect.DeepEqual(grants[0].directories, projectRoots) {
+		t.Fatalf("new-session writable roots = %#v, want session/new with %v", grants, projectRoots)
 	}
 }
 
@@ -2301,7 +2368,8 @@ func TestInitializeSession_LoadsExistingSession(t *testing.T) {
 		},
 	}
 
-	result, err := sm.InitializeSession(ctx, nil, client, agentConfig, "existing-session", "/workspace", nil)
+	projectRoots := []string{"/projects/project-1/context", "/repos/api", "/repos/web"}
+	result, err := sm.InitializeSessionWithDirectories(ctx, nil, client, agentConfig, "existing-session", "/repos/api", nil, projectRoots)
 	if err != nil {
 		t.Fatalf("InitializeSession failed: %v", err)
 	}
@@ -2324,6 +2392,10 @@ func TestInitializeSession_LoadsExistingSession(t *testing.T) {
 	}
 	if !hasLoad {
 		t.Error("expected agent.session.load to be called")
+	}
+	grants := mock.getSessionDirectoryGrants()
+	if len(grants) != 1 || grants[0].action != "agent.session.load" || !reflect.DeepEqual(grants[0].directories, projectRoots) {
+		t.Fatalf("resumed-session writable roots = %#v, want session/load with %v", grants, projectRoots)
 	}
 	if hasNew {
 		t.Error("did not expect agent.session.new to be called when loading existing session")

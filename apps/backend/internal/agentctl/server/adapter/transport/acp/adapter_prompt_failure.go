@@ -94,6 +94,7 @@ func (a *Adapter) sendRetainedPromptError(
 	disposition streams.PromptFailureDisposition,
 	providerError *streams.ProviderError,
 	syntheticReason string,
+	usage *streams.PromptUsage,
 ) {
 	var capacityContinuation *streams.CapacityContinuationSnapshot
 	if classified := routingerr.Classify(providerError.RoutingInput(routingerr.PhasePromptSend, a.agentID, providerError.Message)); classified.Code == routingerr.CodeModelCapacity {
@@ -109,6 +110,7 @@ func (a *Adapter) sendRetainedPromptError(
 		ProviderError:            providerError,
 		CapacityContinuation:     capacityContinuation,
 		PromptFailureDisposition: disposition,
+		Usage:                    usage,
 	})
 }
 

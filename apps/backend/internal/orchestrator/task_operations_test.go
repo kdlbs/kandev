@@ -120,10 +120,10 @@ func TestStartSessionForWorkflowStepRejectsProfileMismatchBeforePrompt(t *testin
 // Executor reaches AgentManager.LaunchAgent. This models workspace-preparation
 // failures, which do not trigger the executor's launch-failure callback.
 type taskEnvironmentFailureRepo struct {
-	*sqliterepo.Repository
-	err    error
-	called chan struct{}
-	once   sync.Once
+	Repository *sqliterepo.Repository
+	err        error
+	called     chan struct{}
+	once       sync.Once
 }
 
 func (r *taskEnvironmentFailureRepo) GetTaskEnvironmentByTaskID(_ context.Context, _ string) (*models.TaskEnvironment, error) {
@@ -433,7 +433,7 @@ func newCoordinatorStopTestService(
 	}
 	exec.SetOnSessionStateTransition(svc.transitionTaskSessionState)
 	exec.SetOnExecutionCleanupClaim(svc.claimForcedExecutionCleanup)
-	exec.SetOnExecutionStopOwnerRegistration(svc.RegisterExecutionStopOwner)
+	exec.SetOnExecutionStopOwnerRegistration(svc.registerExecutionStopOwnerWithRollback)
 	return svc
 }
 
@@ -3791,9 +3791,6 @@ func TestStartCreatedSession_MissingRemoteRefPersistsTypedRecoveryError(t *testi
 	if got := sessionMessageCount(messages); got != 0 {
 		t.Fatalf("typed launch failure created legacy guidance messages: %d", got)
 	}
-	if _, suppressed := svc.suppressToast.Load("session1"); suppressed {
-		t.Fatal("typed launch failure must not suppress the pointer toast")
-	}
 	requirePersistedSessionLaunchError(t, repo, "session1")
 }
 
@@ -3834,9 +3831,6 @@ func TestStartCreatedSession_MissingRemoteRefDoesNotDuplicateTypedRecoveryError(
 	if got := sessionMessageCount(messages); got != 0 {
 		t.Fatalf("typed launch failure created legacy guidance messages: %d", got)
 	}
-	if _, suppressed := svc.suppressToast.Load("session1"); suppressed {
-		t.Fatal("typed launch failure must not suppress the pointer toast")
-	}
 	requirePersistedSessionLaunchError(t, repo, "session1")
 	failedSession, err := repo.GetTaskSession(ctx, "session1")
 	require.NoError(t, err)
@@ -3870,10 +3864,10 @@ func TestPrepareTaskSession_WorkspaceLaunchFailureRecovery(t *testing.T) {
 		taskRepo := newMockTaskRepo()
 		taskRepo.tasks[taskID] = newTask()
 		agentMgr := &mockAgentManager{}
-		exec := withTestCapabilities(executor.NewExecutor(agentMgr, failureRepo, testLogger(), executor.ExecutorConfig{}))
+		exec := withTestCapabilities(executor.NewExecutor(agentMgr, newRepoDouble(failureRepo), testLogger(), executor.ExecutorConfig{}))
 		svc := &Service{
 			logger:             testLogger(),
-			repo:               failureRepo,
+			repo:               newRepoDouble(failureRepo),
 			workflowStepGetter: newMockStepGetter(),
 			taskRepo:           taskRepo,
 			agentManager:       agentMgr,
@@ -3899,9 +3893,6 @@ func TestPrepareTaskSession_WorkspaceLaunchFailureRecovery(t *testing.T) {
 			defer taskRepo.mu.Unlock()
 			return taskRepo.updatedStates[taskID] == v1.TaskStateFailed
 		}, time.Second, 10*time.Millisecond, "expected early launch failure to mark the task FAILED")
-		if _, suppressed := svc.suppressToast.Load(sessionID); suppressed {
-			t.Fatal("typed launch failure must not suppress the pointer toast")
-		}
 		if got := sessionMessageCount(messages); got != 0 {
 			t.Fatalf("typed launch failure created legacy guidance messages: %d", got)
 		}
@@ -3918,10 +3909,10 @@ func TestPrepareTaskSession_WorkspaceLaunchFailureRecovery(t *testing.T) {
 		taskRepo := newMockTaskRepo()
 		taskRepo.tasks[taskID] = newTask()
 		agentMgr := &mockAgentManager{}
-		exec := withTestCapabilities(executor.NewExecutor(agentMgr, failureRepo, testLogger(), executor.ExecutorConfig{}))
+		exec := withTestCapabilities(executor.NewExecutor(agentMgr, newRepoDouble(failureRepo), testLogger(), executor.ExecutorConfig{}))
 		svc := &Service{
 			logger:             testLogger(),
-			repo:               failureRepo,
+			repo:               newRepoDouble(failureRepo),
 			workflowStepGetter: newMockStepGetter(),
 			taskRepo:           taskRepo,
 			agentManager:       agentMgr,
@@ -4007,10 +3998,10 @@ func TestPrepareTaskSession_TransientWorkspaceFailureDoesNotRetryAgent(t *testin
 	taskRepo := newMockTaskRepo()
 	taskRepo.tasks[taskID] = &v1.Task{ID: taskID, WorkspaceID: "ws1", WorkflowID: "wf1", State: v1.TaskStateInProgress}
 	agentMgr := &mockAgentManager{}
-	exec := withTestCapabilities(executor.NewExecutor(agentMgr, failureRepo, testLogger(), executor.ExecutorConfig{}))
+	exec := withTestCapabilities(executor.NewExecutor(agentMgr, newRepoDouble(failureRepo), testLogger(), executor.ExecutorConfig{}))
 	svc := &Service{
 		logger:             testLogger(),
-		repo:               failureRepo,
+		repo:               newRepoDouble(failureRepo),
 		workflowStepGetter: newMockStepGetter(),
 		taskRepo:           taskRepo,
 		agentManager:       agentMgr,
@@ -4302,10 +4293,10 @@ func TestStartCreatedSession_PersistsEarlyCredentialFailure(t *testing.T) {
 		Title: "Test Task", Description: "start", State: v1.TaskStateScheduling,
 	}
 	agentMgr := &mockAgentManager{}
-	exec := withTestCapabilities(executor.NewExecutor(agentMgr, failureRepo, testLogger(), executor.ExecutorConfig{}))
+	exec := withTestCapabilities(executor.NewExecutor(agentMgr, newRepoDouble(failureRepo), testLogger(), executor.ExecutorConfig{}))
 	svc := &Service{
 		logger:             testLogger(),
-		repo:               failureRepo,
+		repo:               newRepoDouble(failureRepo),
 		workflowStepGetter: newMockStepGetter(),
 		taskRepo:           taskRepo,
 		agentManager:       agentMgr,
@@ -4994,7 +4985,7 @@ func (m *mockMessageCreator) CreateCompletedUserMessageIdempotent(
 	return nil
 }
 
-func (m *mockMessageCreator) CreateAgentMessage(_ context.Context, taskID, content, sessionID, turnID string) error {
+func (m *mockMessageCreator) CreateAgentMessage(_ context.Context, taskID, content, sessionID, turnID, _ string) error {
 	m.agentMessages = append(m.agentMessages, mockAgentMessage{taskID, content, sessionID, turnID})
 	m.agentMessageWrites++
 	return nil
@@ -5153,7 +5144,7 @@ func (m *mockMessageCreator) GetPermissionResolutionAudit(ctx context.Context, t
 	return nil, nil
 }
 
-func (m *mockMessageCreator) CreateAgentMessageStreaming(_ context.Context, _, _, content, _, _ string) error {
+func (m *mockMessageCreator) CreateAgentMessageStreaming(_ context.Context, _, _, content, _, _, _ string) error {
 	m.agentStreamWrites++
 	m.agentStreamTexts = append(m.agentStreamTexts, content)
 	return nil
@@ -5165,7 +5156,7 @@ func (m *mockMessageCreator) AppendAgentMessage(_ context.Context, _, content st
 	return nil
 }
 
-func (m *mockMessageCreator) CreateThinkingMessageStreaming(context.Context, string, string, string, string, string) error {
+func (m *mockMessageCreator) CreateThinkingMessageStreaming(context.Context, string, string, string, string, string, string) error {
 	m.thinkingWrites++
 	return nil
 }
@@ -5797,6 +5788,7 @@ func TestStartTaskWithLaunchContextPassesCausingRunID(t *testing.T) {
 		},
 	}
 	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, agentMgr)
+	svc.SetTurnService(newServiceBackedMessageCreator(repo).svc)
 	_, err = svc.StartTaskWithLaunchContext(ctx, task.ID, "profile-1", executor.LaunchContext{
 		CausingRunID: "office-run-1",
 		Prompt:       "Run the Office step",
@@ -5804,6 +5796,11 @@ func TestStartTaskWithLaunchContextPassesCausingRunID(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, launchReq)
 	require.Equal(t, "office-run-1", launchReq.CausingRunID)
+	require.NotEmpty(t, launchReq.TurnID)
+	turn, err := repo.GetTurn(ctx, launchReq.TurnID)
+	require.NoError(t, err)
+	require.NotNil(t, turn)
+	require.Equal(t, launchReq.SessionID, turn.TaskSessionID)
 }
 
 func TestStartTaskRecordsDirectWorkflowSourceBindingBeforeLaunch(t *testing.T) {

@@ -40,7 +40,16 @@ test("finds conversation text, opens its session, and removes edited text", asyn
     await waitForFiniteAnimations(palette);
     await prCapture.screenshot("desktop-conversation-search");
   }
-  await row.click();
+  await row.locator("mark").click({ button: "right" });
+  const actions = testPage.getByTestId("palette-task-actions");
+  await expect(actions.getByRole("combobox")).toBeFocused();
+  await expect(actions).toContainText("Conversation destination");
+  await expect(actions.getByText("Priority", { exact: true })).toBeVisible();
+  await testPage.screenshot({
+    path: test.info().outputPath("conversation.png"),
+    animations: "disabled",
+  });
+  await actions.getByText("Open task", { exact: true }).click();
   await expect(testPage).toHaveURL(new RegExp(`/t/${task.id}\\?sessionId=${session.session_id}`));
   await apiClient.updateSessionMessage(message.messageId, "The replacement conversation text.");
   await testPage.keyboard.press("Control+k");

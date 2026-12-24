@@ -2,6 +2,7 @@ import { fetchJson, fetchResponse } from "@/lib/api/client";
 
 export type PreviewPolicy = { mode: "ask" | "allow" | "deny"; revision: number };
 export type PreviewSelection = {
+  read_mode?: "range" | "";
   id: string;
   path: string;
   original_path: string;
@@ -61,20 +62,59 @@ export async function readPreview(
   selection: PreviewSelection,
   signal: AbortSignal,
 ) {
+  return fetchBytes(context, selection.id, { approved: true }, selection.size_bytes, signal);
+}
+export async function activatePreview(context: PreviewContext, id: string, signal: AbortSignal) {
+  await fetchJson(endpoint(context, `file-previews/${encodeURIComponent(id)}/approve`), {
+    init: {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ approved: true }),
+      signal,
+    },
+  });
+}
+export async function readPreviewRange(
+  context: PreviewContext,
+  selection: PreviewSelection,
+  offset: number,
+  length: number,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  if (
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    !Number.isSafeInteger(length) ||
+    length < 1 ||
+    length > 262144 ||
+    length > selection.size_bytes - offset
+  )
+    throw new Error(PREVIEW_ERROR);
+  return fetchBytes(context, selection.id, { offset, length }, length, signal);
+}
+async function fetchBytes(
+  context: PreviewContext,
+  id: string,
+  payload: { approved: true } | { offset: number; length: number },
+  length: number,
+  signal: AbortSignal,
+) {
+  const operation = "offset" in payload ? "range" : "read";
   const response = await fetchResponse(
-    endpoint(context, `file-previews/${encodeURIComponent(selection.id)}/read`),
+    endpoint(context, `file-previews/${encodeURIComponent(id)}/${operation}`),
     {
       cache: "no-store",
       init: {
         method: "POST",
         redirect: "error",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ approved: true }),
+        body: JSON.stringify(payload),
         signal,
       },
     },
   );
-  return consumePreviewResponse(response, selection.size_bytes, signal);
+  return consumePreviewResponse(response, length, signal);
 }
 
 export async function consumePreviewResponse(

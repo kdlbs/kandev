@@ -532,7 +532,7 @@ test.describe("inactive task PR summary hydration", () => {
     await expect(targetRow).toBeVisible({ timeout: 15_000 });
     const icon = targetRow.getByTestId(`pr-task-icon-${targetTask.task_id}`);
     await expect(icon).toBeVisible({ timeout: 15_000 });
-    await expect(icon).toHaveAttribute("data-pr-state", "Open");
+    await expect(icon).toHaveAttribute("data-pr-state", "open");
     await expect(icon).toHaveAttribute("data-pr-count", "1");
     await expect(icon).not.toHaveAttribute("data-pr-ready-to-merge");
     await expect(icon).toHaveClass(/text-yellow-500/);

@@ -1,0 +1,126 @@
+{
+  "fixture": "Isolated running Kandev with a synthetic Codex app-server and rollout",
+  "preview_version": "0.11.0-preview.1",
+  "preview_source_commit": "5a575f8f93813bee0ef61ef0f5d9102f23ccfc36",
+  "preview_archive_sha256": "98b30d5d0fe93e106435669c49450bc394f7f1755c4eb8c2531e5ff2c7177746",
+  "before_fix_stats_tokens": {
+    "session/UTC": "300",
+    "session/Europe/Lisbon": "300",
+    "task/UTC": "300",
+    "task/Europe/Lisbon": "300",
+    "model/UTC": "300",
+    "model/Europe/Lisbon": "300",
+    "day/UTC": "300",
+    "day/Europe/Lisbon": "300"
+  },
+  "after_fix": {
+    "chromium": {
+      "history_disabled_import_state": "not_started",
+      "collection_enabled_before_import": true,
+      "import_state": "completed",
+      "sessions_imported": 1,
+      "completed_reconciliation_passes": 2,
+      "native_usage_rows": 1,
+      "retained_source_rows": 2,
+      "stats": {
+        "session/UTC": {
+          "tokens": "150",
+          "selected_source": "plugin:kandev-session-cost",
+          "projection_pending": false
+        },
+        "session/Europe/Lisbon": {
+          "tokens": "150",
+          "selected_source": "plugin:kandev-session-cost",
+          "projection_pending": false
+        },
+        "task/UTC": {
+          "tokens": "150",
+          "selected_source": "plugin:kandev-session-cost",
+          "projection_pending": false
+        },
+        "task/Europe/Lisbon": {
+          "tokens": "150",
+          "selected_source": "plugin:kandev-session-cost",
+          "projection_pending": false
+        },
+        "model/UTC": {
+          "tokens": "150",
+          "selected_source": "plugin:kandev-session-cost",
+          "projection_pending": false
+        },
+        "model/Europe/Lisbon": {
+          "tokens": "150",
+          "selected_source": "plugin:kandev-session-cost",
+          "projection_pending": false
+        },
+        "day/UTC": {
+          "tokens": "150",
+          "selected_source": "plugin:kandev-session-cost",
+          "projection_pending": false
+        },
+        "day/Europe/Lisbon": {
+          "tokens": "150",
+          "selected_source": "plugin:kandev-session-cost",
+          "projection_pending": false
+        }
+      }
+    },
+    "mobile-chrome": {
+      "history_disabled_import_state": "not_started",
+      "collection_enabled_before_import": true,
+      "import_state": "completed",
+      "sessions_imported": 1,
+      "completed_reconciliation_passes": 2,
+      "native_usage_rows": 1,
+      "retained_source_rows": 2,
+      "stats": {
+        "session/UTC": {
+          "tokens": "150",
+          "selected_source": "plugin:kandev-session-cost",
+          "projection_pending": false
+        },
+        "session/Europe/Lisbon": {
+          "tokens": "150",
+          "selected_source": "plugin:kandev-session-cost",
+          "projection_pending": false
+        },
+        "task/UTC": {
+          "tokens": "150",
+          "selected_source": "plugin:kandev-session-cost",
+          "projection_pending": false
+        },
+        "task/Europe/Lisbon": {
+          "tokens": "150",
+          "selected_source": "plugin:kandev-session-cost",
+          "projection_pending": false
+        },
+        "model/UTC": {
+          "tokens": "150",
+          "selected_source": "plugin:kandev-session-cost",
+          "projection_pending": false
+        },
+        "model/Europe/Lisbon": {
+          "tokens": "150",
+          "selected_source": "plugin:kandev-session-cost",
+          "projection_pending": false
+        },
+        "day/UTC": {
+          "tokens": "150",
+          "selected_source": "plugin:kandev-session-cost",
+          "projection_pending": false
+        },
+        "day/Europe/Lisbon": {
+          "tokens": "150",
+          "selected_source": "plugin:kandev-session-cost",
+          "projection_pending": false
+        }
+      }
+    }
+  },
+  "desktop_keyboard": [
+    "Enter opens Usage",
+    "Escape closes Usage",
+    "Focus returns to the Usage button"
+  ],
+  "validated_base": "094fe7eb06a286b64d2766059f86cd2fa2dbb707"
+}

@@ -1,0 +1,14 @@
+Command: cp /root/.cache/kdev-control/runs/renew.4rccAO/reverse_shell_test.go apps/backend/internal/task/repository/sqlite/reverse_shell_test.go
+Command: cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run TestReviewRootShellAgainstChild/sqlite ./internal/task/repository/sqlite
+=== RUN   TestReviewRootShellAgainstChild
+=== RUN   TestReviewRootShellAgainstChild/sqlite
+=== RUN   TestReviewRootShellAgainstChild/sqlite/existing_child_shell_row_rejects_conflicting_start
+=== RUN   TestReviewRootShellAgainstChild/sqlite/unresolved_child_shell_output_does_not_mutate_card
+    reverse_shell_test.go:93: readback turn=turn-a parent=launch-a status=running normalized=map[kind:shell_exec shell_exec:map[command:echo original work_dir:/tmp]]
+--- PASS: TestReviewRootShellAgainstChild (0.31s)
+    --- PASS: TestReviewRootShellAgainstChild/sqlite (0.31s)
+        --- PASS: TestReviewRootShellAgainstChild/sqlite/existing_child_shell_row_rejects_conflicting_start (0.15s)
+        --- PASS: TestReviewRootShellAgainstChild/sqlite/unresolved_child_shell_output_does_not_mutate_card (0.16s)
+PASS
+ok  	github.com/kandev/kandev/internal/task/repository/sqlite	0.334s
+Result: exit=0

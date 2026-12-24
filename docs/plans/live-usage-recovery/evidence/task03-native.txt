@@ -1,0 +1,43 @@
+$ (cd apps/backend && go test -trimpath -tags fts5 -race -count=1 -v ./internal/agentctl/server/adapter/transport/codexappserver -run "TestNativeUsageRecovery|TestNativeUsageLatePredecessor|TestRawResponses|TestDelayed|TestFallback")
+=== RUN   TestRawResponsesRemainDistinctAndFallbackDoesNotDoubleCount
+--- PASS: TestRawResponsesRemainDistinctAndFallbackDoesNotDoubleCount (0.00s)
+=== RUN   TestDelayedUsageRetainsTurnModelAndGeneration
+--- PASS: TestDelayedUsageRetainsTurnModelAndGeneration (0.00s)
+=== RUN   TestFallbackUsageRetainsTurnModelAfterSwitch
+--- PASS: TestFallbackUsageRetainsTurnModelAfterSwitch (0.00s)
+=== RUN   TestDelayedChildUsageRetainsItsParentTurnDuringUnrelatedTurn
+--- PASS: TestDelayedChildUsageRetainsItsParentTurnDuringUnrelatedTurn (0.00s)
+=== RUN   TestNativeUsageRecovery
+=== RUN   TestNativeUsageRecovery/control_verified_final_yields_estimated_forty_once
+=== RUN   TestNativeUsageRecovery/omitting_prior_snapshot_leaves_gap_not_fabricated_delta
+=== RUN   TestNativeUsageRecovery/finalize_before_new_snapshot_waits_for_late_final
+=== RUN   TestNativeUsageRecovery/stale_old_turn_notification_cannot_replace_new_high_water
+=== RUN   TestNativeUsageRecovery/negative_raw_input_before_new_turn_does_not_suppress_fallback
+=== RUN   TestNativeUsageRecovery/invalid_raw_response_never_latches_fallback_mode
+=== RUN   TestNativeUsageRecovery/valid_response_is_exclusive_and_suppresses_fallback
+=== RUN   TestNativeUsageRecovery/genuinely_measured_zero_emits_one_estimated_fallback
+=== RUN   TestNativeUsageRecovery/late_response_after_selected_fallback_is_ignored
+=== RUN   TestNativeUsageRecovery/large_native_counts_normalize_disjoint_components
+--- PASS: TestNativeUsageRecovery (0.61s)
+    --- PASS: TestNativeUsageRecovery/control_verified_final_yields_estimated_forty_once (0.10s)
+    --- PASS: TestNativeUsageRecovery/omitting_prior_snapshot_leaves_gap_not_fabricated_delta (0.10s)
+    --- PASS: TestNativeUsageRecovery/finalize_before_new_snapshot_waits_for_late_final (0.20s)
+    --- PASS: TestNativeUsageRecovery/stale_old_turn_notification_cannot_replace_new_high_water (0.00s)
+    --- PASS: TestNativeUsageRecovery/negative_raw_input_before_new_turn_does_not_suppress_fallback (0.00s)
+    --- PASS: TestNativeUsageRecovery/invalid_raw_response_never_latches_fallback_mode (0.00s)
+    --- PASS: TestNativeUsageRecovery/valid_response_is_exclusive_and_suppresses_fallback (0.10s)
+    --- PASS: TestNativeUsageRecovery/genuinely_measured_zero_emits_one_estimated_fallback (0.00s)
+    --- PASS: TestNativeUsageRecovery/late_response_after_selected_fallback_is_ignored (0.10s)
+    --- PASS: TestNativeUsageRecovery/large_native_counts_normalize_disjoint_components (0.00s)
+=== RUN   TestNativeUsageLatePredecessorSeedsSuccessorBoundary
+--- PASS: TestNativeUsageLatePredecessorSeedsSuccessorBoundary (0.00s)
+PASS
+ok      github.com/kandev/kandev/internal/agentctl/server/adapter/transport/codexappserver    1.783s
+$ (cd apps/backend && go test -trimpath -tags fts5 -count=1 -v ./internal/orchestrator -run "TestNativeUsage")
+=== RUN   TestNativeUsageRecoveryOwnership
+--- PASS: TestNativeUsageRecoveryOwnership (0.24s)
+=== RUN   TestNativeUsagePendingRestartAndExpiry
+--- PASS: TestNativeUsagePendingRestartAndExpiry (0.02s)
+PASS
+ok      github.com/kandev/kandev/internal/orchestrator    0.292s
+EXIT:0

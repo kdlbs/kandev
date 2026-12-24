@@ -190,6 +190,69 @@ func TestResolveRouteActionReclaimsRetryingRouteAfterRestart(t *testing.T) {
 	}
 }
 
+func TestResolveRouteActionRetriesFlatWaitingRouteAfterAccountHoldRelease(t *testing.T) {
+	ctx := context.Background()
+	for _, testCase := range []struct {
+		name       string
+		activation string
+		rulesJSON  string
+	}{
+		{name: "legacy flat", activation: agentsettingsmodels.TiersActivationLegacy},
+		{
+			name:       "dormant tiers",
+			activation: agentsettingsmodels.TiersActivationDormant,
+			rulesJSON:  tierActivationPolicyPrefix + `{"tier":{"mode":"order","on_failure":"same_tier_next"}}}`,
+		},
+	} {
+		t.Run(testCase.name, func(t *testing.T) {
+			const sessionID = "session-flat-waiting"
+			profiles := &dynamicResolverTestProfiles{
+				logical:  &agentsettingsmodels.AgentProfile{ID: "dynamic-profile", AgentID: agents.DynamicAgentID, Enabled: true},
+				concrete: &agentsettingsmodels.AgentProfile{ID: "concrete-profile", AgentID: "concrete", Enabled: true},
+				dynamic: &agentsettingsmodels.DynamicAgentProfile{
+					ProfileID: "dynamic-profile", Version: 1, TiersActivation: testCase.activation,
+				},
+				routes: []agentsettingsmodels.DynamicAgentRoute{{
+					DynamicProfileID: "dynamic-profile", ExecutionProfileID: "concrete-profile",
+					Enabled: true, RulesJSON: testCase.rulesJSON,
+				}},
+			}
+			resolver := NewProfileExecutionResolver(profiles, dynamic.NewEngine(), true)
+			profileConfig, err := resolver.LoadDynamicProfileForSession(ctx, sessionID, "dynamic-profile")
+			if err != nil {
+				t.Fatalf("LoadDynamicProfileForSession: %v", err)
+			}
+			if !profileConfig.LegacyFlat {
+				t.Fatal("test profile did not keep flat traversal")
+			}
+			if err := resolver.engine.HoldAccountBlock("concrete-profile", routingerr.CodeAccountBlocked); err != nil {
+				t.Fatalf("HoldAccountBlock: %v", err)
+			}
+			if _, err := resolver.engine.Select(sessionID, profileConfig, 0, ""); err == nil {
+				t.Fatal("Select succeeded while the only candidate was account-blocked")
+			}
+			waiting, exists, err := resolver.engine.LoadState(ctx, sessionID)
+			if err != nil || !exists || waiting.Status != "waiting" || waiting.ExecutionProfileID != "" {
+				t.Fatalf("waiting state = %#v exists=%v err=%v", waiting, exists, err)
+			}
+			if released, err := resolver.engine.ReleaseAccountBlock("concrete-profile"); err != nil || !released {
+				t.Fatalf("ReleaseAccountBlock = %v, %v; want released", released, err)
+			}
+
+			result, err := resolver.ResolveRouteAction(
+				ctx, sessionID, "dynamic-profile", "", waiting.Generation, "retry",
+			)
+			if err != nil {
+				t.Fatalf("ResolveRouteAction retry after hold release: %v", err)
+			}
+			if result.ExecutionProfileID != "concrete-profile" ||
+				result.Generation != waiting.Generation+1 || result.Decision.Status != "starting" {
+				t.Fatalf("result = %+v, want concrete-profile generation %d starting", result, waiting.Generation+1)
+			}
+		})
+	}
+}
+
 // TestResolveExecutionFollowsOfficeBinding reproduces the Office defect where
 // a CEO row inherits agent_id=dynamic but has no dynamic profile of its own.
 // The binding names the dynamic profile that owns the route, while the Office
