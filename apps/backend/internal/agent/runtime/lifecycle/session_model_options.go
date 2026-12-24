@@ -262,43 +262,45 @@ func restoreSessionRuntimeConfigCatalogFromEvidence(
 	if effectiveModel == "" {
 		effectiveModel = runtimeConfigRestoreModel(state, latest, sessionID)
 	}
-	if latest != nil && latest.SessionID == sessionID {
-		if latest.CurrentModelID != effectiveModel {
-			return runtimeConfigRestoreCatalog{}
-		}
-		if latest.ConfigOptionsDisplayOnly {
-			catalog := runtimeConfigRestoreCatalog{filter: cachedModelStateFromStream(latest)}
-			catalog.typeEvidence = verifiedCurrentSessionRuntimeConfigCatalog(
-				verified, latest, sessionID, effectiveModel,
-			)
-			return catalog
-		}
-		if latest.HasConfigOptionEvidence() {
-			catalog := startupCatalogFromReport(latest)
-			return runtimeConfigRestoreCatalog{filter: catalog, typeEvidence: catalog}
-		}
-		if effectiveModel == "" {
-			return runtimeConfigRestoreCatalog{}
-		}
-		if state == nil || state.CurrentModelID != effectiveModel ||
-			state.SessionSettingsGeneration < latest.SessionSettingsGeneration {
-			return runtimeConfigRestoreCatalog{}
-		}
-		return runtimeConfigRestoreCatalog{
-			filter:       state,
-			typeEvidence: cachedRuntimeConfigTypeEvidence(state, verified, latest, sessionID, effectiveModel),
-		}
+	if latest == nil || latest.SessionID != sessionID {
+		return cachedSessionRuntimeConfigRestoreCatalog(state, verified, latest, sessionID, effectiveModel)
 	}
-	if effectiveModel == "" {
+	if latest.CurrentModelID != effectiveModel {
 		return runtimeConfigRestoreCatalog{}
 	}
-	if state != nil && state.CurrentModelID == effectiveModel {
-		return runtimeConfigRestoreCatalog{
-			filter:       state,
-			typeEvidence: cachedRuntimeConfigTypeEvidence(state, verified, latest, sessionID, effectiveModel),
-		}
+	if latest.ConfigOptionsDisplayOnly {
+		catalog := runtimeConfigRestoreCatalog{filter: cachedModelStateFromStream(latest)}
+		catalog.typeEvidence = verifiedCurrentSessionRuntimeConfigCatalog(
+			verified, latest, sessionID, effectiveModel,
+		)
+		return catalog
 	}
-	return runtimeConfigRestoreCatalog{}
+	if latest.HasConfigOptionEvidence() {
+		catalog := startupCatalogFromReport(latest)
+		return runtimeConfigRestoreCatalog{filter: catalog, typeEvidence: catalog}
+	}
+	if effectiveModel == "" || state == nil || state.CurrentModelID != effectiveModel ||
+		state.SessionSettingsGeneration < latest.SessionSettingsGeneration {
+		return runtimeConfigRestoreCatalog{}
+	}
+	return runtimeConfigRestoreCatalog{
+		filter:       state,
+		typeEvidence: cachedRuntimeConfigTypeEvidence(state, verified, latest, sessionID, effectiveModel),
+	}
+}
+
+func cachedSessionRuntimeConfigRestoreCatalog(
+	state *CachedModelState,
+	verified, latest *streams.SessionModelState,
+	sessionID, effectiveModel string,
+) runtimeConfigRestoreCatalog {
+	if effectiveModel == "" || state == nil || state.CurrentModelID != effectiveModel {
+		return runtimeConfigRestoreCatalog{}
+	}
+	return runtimeConfigRestoreCatalog{
+		filter:       state,
+		typeEvidence: cachedRuntimeConfigTypeEvidence(state, verified, latest, sessionID, effectiveModel),
+	}
 }
 
 func cachedRuntimeConfigTypeEvidence(
