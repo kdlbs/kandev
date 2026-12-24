@@ -13,6 +13,7 @@ func (s *Service) projectDetachedLocalTaskWorkspace(
 	session *models.TaskSession,
 	env *models.TaskEnvironment,
 	info *agentruntime.WorkspaceInfo,
+	liveExecution bool,
 ) error {
 	if !detachedLocalWorkspaceContextMatches(session, env, info) || s.tasks == nil || s.taskRepos == nil || s.repoEntities == nil {
 		return nil
@@ -37,6 +38,10 @@ func (s *Service) projectDetachedLocalTaskWorkspace(
 	}
 	if source == nil || source.ID != session.RepositoryID || source.SourceType != models.RepositorySourceTypeLocal ||
 		!models.HasOnlyDeletedLocalWorkspaceInventory(env, source.ID) {
+		return nil
+	}
+	if liveExecution {
+		info.DetachedLocalWorkspacePath = env.WorkspacePath
 		return nil
 	}
 	info.WorkspacePath = env.WorkspacePath

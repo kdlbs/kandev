@@ -44,9 +44,17 @@ durable task-environment record when the inventory record has none.
 ## Verification
 
 ```bash
-cd apps/backend && go test -race -count=1 ./internal/gateway/websocket
-cd apps/backend && go test -count=1 ./internal/agent/runtime/lifecycle
-bash scripts/lint-go-changed <changed-go-files>
+(cd apps/backend && go test -trimpath -race -count=1 ./internal/gateway/websocket)
+(cd apps/backend && go test -trimpath -count=1 ./internal/agent/runtime/lifecycle)
+(cd apps/backend && go test -trimpath -count=1 ./internal/task/service -run TestRetainedDetachedLocalColdProjectionPreservesOtherContexts)
+bash scripts/lint-go-changed \
+  apps/backend/internal/agent/runtime/lifecycle/manager_lifecycle.go \
+  apps/backend/internal/agent/runtime/lifecycle/manager_recovery_task_environment_test.go \
+  apps/backend/internal/agent/runtime/lifecycle/types.go \
+  apps/backend/internal/gateway/websocket/terminal_restart_recovery_test.go \
+  apps/backend/internal/task/service/service_turns.go \
+  apps/backend/internal/task/service/service_workspace_info_environment_test.go \
+  apps/backend/internal/task/service/workspace_info_detached_local.go
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 ```

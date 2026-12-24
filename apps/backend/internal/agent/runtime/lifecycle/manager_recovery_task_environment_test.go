@@ -145,6 +145,10 @@ func TestHydrateRecoveredTaskEnvironmentIDRestoresMissingWorkspacePath(t *testin
 			wantWorkspace: "/recorded", wantOriginal: "/recorded"},
 		{name: "single folder", info: WorkspaceInfo{ExecutorType: "local", WorkspaceFolders: []WorkspaceFolderSpec{{Name: "docs", LocalPath: "/folder"}}},
 			wantWorkspace: "/folder", wantOriginal: "/folder"},
+		{name: "detached local environment wins over snapshot path", info: WorkspaceInfo{WorkspacePath: "/removed/checkout", DetachedLocalWorkspacePath: "/env/root"},
+			wantWorkspace: "/env/root", wantOriginal: "/env/root"},
+		{name: "original path fallback when provider path is empty", original: "/env/original", info: WorkspaceInfo{},
+			wantWorkspace: "/env/original", wantOriginal: "/env/original"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mgr := newTestManager(t)

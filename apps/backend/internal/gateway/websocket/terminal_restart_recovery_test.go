@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -72,6 +73,12 @@ func (p readyWorkspace) GetWorkspaceInfoForEnvironment(context.Context, string) 
 	return &info, nil
 }
 
+type testShellPreference string
+
+func (s testShellPreference) PreferredShell(context.Context) (string, error) {
+	return string(s), nil
+}
+
 func TestUserShellOpensForReadyEnvironmentAfterRestart(t *testing.T) {
 	for _, tc := range []struct {
 		name        string
@@ -84,7 +91,8 @@ func TestUserShellOpensForReadyEnvironmentAfterRestart(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			log, err := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json"})
 			require.NoError(t, err)
-			workspace := t.TempDir()
+			workspace, err := filepath.EvalSymlinks(t.TempDir())
+			require.NoError(t, err)
 			agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte(`{"status":"ok"}`))
@@ -120,7 +128,7 @@ func TestUserShellOpensForReadyEnvironmentAfterRestart(t *testing.T) {
 			t.Cleanup(func() { _ = backend.runner.StopUserShell(context.Background(), "env-1", "shell-1") })
 
 			router := gin.New()
-			router.GET("/terminal/*target", NewTerminalHandler(manager, nil, nil, log).HandleTerminalWS)
+			router.GET("/terminal/*target", NewTerminalHandler(manager, testShellPreference("/bin/sh"), nil, log).HandleTerminalWS)
 			server := httptest.NewServer(router)
 			t.Cleanup(server.Close)
 			conn, response, err := gorillaws.DefaultDialer.Dial(

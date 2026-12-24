@@ -794,10 +794,18 @@ func (m *Manager) restoreMissingWorkspacePath(ctx context.Context, execution *Ag
 	if execution.WorkspacePath != "" {
 		return
 	}
-	m.resolveWorkspaceInfoPath(ctx, info)
-	execution.WorkspacePath = info.WorkspacePath
+	if info.DetachedLocalWorkspacePath != "" {
+		execution.WorkspacePath = info.DetachedLocalWorkspacePath
+	} else {
+		m.resolveWorkspaceInfoPath(ctx, info)
+		if info.WorkspacePath != "" {
+			execution.WorkspacePath = info.WorkspacePath
+		} else if execution.OriginalWorkspacePath != "" {
+			execution.WorkspacePath = execution.OriginalWorkspacePath
+		}
+	}
 	if execution.OriginalWorkspacePath == "" {
-		execution.OriginalWorkspacePath = info.WorkspacePath
+		execution.OriginalWorkspacePath = execution.WorkspacePath
 	}
 }
 
