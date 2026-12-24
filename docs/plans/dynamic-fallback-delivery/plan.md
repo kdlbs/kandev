@@ -62,6 +62,11 @@ You: Continue             You: Continue
 - AC-AGENTS-DYNAMIC-AGENT-ROUTING-001.34 uses the same relaunch fixture,
   `service_message_delivery_status_race_test.go` / `TestSetUserMessageDeliveryStatusFallbackRace`
   and `message_handlers_resume_readiness_test.go` / `TestForwardMessageAsPrompt_KeepsFallbackDelivery`.
+  The Review regressions also use `dynamic_relaunch_messages_test.go` /
+  `TestDynamicRelaunchCreatedSessionPreservesDirectPromptInWorkflowStep`,
+  `prompt_launch_fallback_test.go` / `TestPromptTask_InitialTaskBriefAfterRecovery`,
+  and `service_message_delivery_status_race_test.go` /
+  `TestSetUserMessageDeliveryStatusBoundsAdmissionAndReleasesOnCancellation`.
 
 ## E2E tests
 
@@ -89,6 +94,13 @@ returned `action=complete` at base
 Evidence and resolved E2E fixture failures are retained
 privately under `~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/`.
 Hosted CI and publication are deferred to Open PR.
+
+Review repairs on PR #6156 preserve the direct instruction in created-session
+successors, carry the exact delivery message ID through resumed fallback
+lookup, and bound no-deadline delivery-status admission and work. The final
+race-enabled backend regression selection passed across orchestrator,
+backendapp, task service, handlers and mock-agent; changed-file Go lint
+reported zero issues. Detailed receipts are in the work order.
 
 ## Risks
 

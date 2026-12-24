@@ -74,6 +74,7 @@ Accepted:  You: Continue
     "apps/backend/internal/orchestrator/task_operations.go",
     "apps/backend/internal/orchestrator/dynamic_launch_test.go",
     "apps/backend/internal/orchestrator/dynamic_relaunch_messages_test.go",
+    "apps/backend/internal/orchestrator/prompt_launch_fallback_test.go",
     "apps/backend/internal/backendapp/gateway.go",
     "apps/backend/internal/backendapp/gateway_git_association_test.go",
     "apps/backend/internal/backendapp/adapters.go",
@@ -140,6 +141,13 @@ correct. Record ordered updates and fresh readback. Check no delivery at
 launch, after cancellation or on a superseded callback. Clear the prompt
 cache to exercise restart reconstruction. Check a third candidate receives
 the same identity after two rejections.
+
+For dynamic created-session recovery, inspect the real successor prompt with
+and without `{{task_prompt}}`, and count the saved instruction exactly once.
+For resumed direct prompts, capture the exact message ID in the retry cache
+before the missing-runtime fallback. For status updates, assert no-deadline
+callers receive a bound context and cancellation during admission or message
+work returns without retaining the admission lease.
 
 Use the dynamic fallback helper with a candidate-specific mock failure
 and controlled acceptance. Keep B independent of A's provider session
@@ -490,6 +498,131 @@ Reuse the created-session attempt fixture and message service event assertions.
     },
     "verdict": "pass",
     "resolution": "The release entry and its declared plan input changed the order digest. Both managed browser projects were rerun with the current source builds; all four tests passed.",
+    "review": {
+      "desktop/blocked": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-blocked.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The original instruction and adjacent blocked warning make the pending state clear without another choice.",
+        "visual_verdict": "pass",
+        "visual": "The warning is readable above the single user row and does not clip or obstruct the composer."
+      },
+      "desktop/accepted": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-accepted.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same instruction remains and the successor reply confirms delivery; no user retry is needed.",
+        "visual_verdict": "pass",
+        "visual": "The cleared warning leaves a clean transcript with the reply and composer unobstructed."
+      },
+      "desktop/reloaded": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-reloaded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reload preserves the delivered instruction and reply without repeating the action.",
+        "visual_verdict": "pass",
+        "visual": "The delivered row remains readable with no warning or clipping after reload."
+      },
+      "phone/blocked": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-blocked.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The blocked warning sits immediately before the single saved instruction and clearly signals pending recovery.",
+        "visual_verdict": "pass",
+        "visual": "The warning and message wrap within the phone width; the composer remains reachable and unobstructed."
+      },
+      "phone/accepted": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-accepted.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The original instruction and successor response show completion without a second send.",
+        "visual_verdict": "pass",
+        "visual": "The response, delivered row and composer fit the phone layout without clipping."
+      },
+      "phone/reloaded": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-reloaded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The delivered status survives reload without extra user action.",
+        "visual_verdict": "pass",
+        "visual": "The same message and reply remain readable, with the composer still available."
+      }
+    }
+  },
+  {
+    "id": "delivery-order",
+    "attempt": 4,
+    "revision": "932da27b507022fc9a2a1595d29cde311dd29631 + review repairs",
+    "digest": "62f7bae14e082d87c35561602ba8ae483ebeaf656cb85d6ea6017054019a2869",
+    "observed": "Race-enabled review regressions passed. The real created-session successor prompt keeps the saved instruction exactly once with and without {{task_prompt}}. Resume recovery caches the persisted message ID and dynamic fallback selects the same ID. Delivery status admission and read work are bounded for no-deadline callers; cancellation while waiting or working returns and releases admission. The existing blocked/delivered race regression remains green.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/kandev-run.backend-test.EyosJYiH.log",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-24/review-fix-race.log",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-24/review-fix-lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/kandev-run.backend-test.EyosJYiH.log": "331a10ea845f3cd44b62532d8434e5a36ec6e2d849a79482f2fb772b31847e64",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-24/review-fix-race.log": "880ec466c9dce8fa73c572cc9bb2ca8f644e6b6bd47e9b6cfb83117af0227c56",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-24/review-fix-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Review findings 5040160866, 5040160872, and 5040198620 are covered by the new prompt, resume-cache, and bounded cancellation regressions. The grouped race-enabled backend selection passed and changed-file Go lint reported zero issues."
+  },
+  {
+    "id": "failed-turn",
+    "attempt": 4,
+    "revision": "932da27b507022fc9a2a1595d29cde311dd29631 + review repairs",
+    "digest": "62f7bae14e082d87c35561602ba8ae483ebeaf656cb85d6ea6017054019a2869",
+    "observed": "The updated candidate passes the existing automatic-relaunch, dynamic-relaunch, failed-turn and notification predicate regressions in the race-enabled backend selection. The review repair changes only successor prompt composition and preserves the existing predecessor settlement behavior.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/kandev-run.backend-test.EyosJYiH.log",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-24/review-fix-race.log",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-24/review-fix-lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/kandev-run.backend-test.EyosJYiH.log": "331a10ea845f3cd44b62532d8434e5a36ec6e2d849a79482f2fb772b31847e64",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-24/review-fix-race.log": "880ec466c9dce8fa73c572cc9bb2ca8f644e6b6bd47e9b6cfb83117af0227c56",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-24/review-fix-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Reused the current race-enabled selection for existing failed-turn and notification regressions; the review repair did not alter predecessor settlement."
+  },
+  {
+    "id": "fallback-chat",
+    "attempt": 4,
+    "revision": "932da27b507022fc9a2a1595d29cde311dd29631 + review repairs",
+    "digest": "62f7bae14e082d87c35561602ba8ae483ebeaf656cb85d6ea6017054019a2869",
+    "observed": "The backend successor-prompt regression passes against the review repair, including exact-once saved-instruction composition for both workflow template forms. The earlier managed Chromium and mobile-chrome E2E proof and inspected captures remain valid because chat rendering was unchanged.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/summary.json",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/kandev-run.e2e.NfqygeB8.log",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/kandev-run.e2e.jQhe7xXq.log",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-blocked.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-accepted.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-reloaded.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-blocked.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-accepted.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-reloaded.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-rejected.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-rejected-reloaded.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-rejected.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-rejected-reloaded.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-24/review-fix-race.log",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-24/review-fix-lint.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/summary.json": "1a4203b51bd15a7cda1772cbf78d9ff48a2a6d41ae724e592b837e32f2c50d86",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/kandev-run.e2e.NfqygeB8.log": "c2c8685416d7576cffbe915ae9fd8ddc93f010a621f62e7c2f0f3bc018277415",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/kandev-run.e2e.jQhe7xXq.log": "0894e0758697addb4768c02906e73af82e569c1220c39da247e47ead84aca5ce",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-blocked.png": "9ca7ee6d316429337eda77bc2d67a1d1348d32e0646291f0c5bc50017e91f72c",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-accepted.png": "6e52483f7aeead52099147b9a6c1f7b23c7f2ece6ff4a7cee5c84b7d6d8fcefe",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-reloaded.png": "f00c59cd0051465182a75553cb2a15347eb05cbb007c26f7790ca6503a4ac087",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-blocked.png": "a01336306623e633ab21289d91cdad44292a7d6649df1aed65ef0324a4613d9c",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-accepted.png": "f0182d84955ae735f2bf7da9e79cba603df4eb2cb2f74ad3a6157ee7a5b0249d",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-reloaded.png": "8c1e48546a8c033d0366b48843690debfc02cea7a4bbb6e3116f467f228187c8",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-rejected.png": "c94e7afca01e1e54d01b15caeb74ec7b5f38648b4da202411c4886e912c49c5e",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-rejected-reloaded.png": "83347e13193655794f8dcd47cbe5b4ae6fb1d3905c36b8804abc0c16c90a02ec",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-rejected.png": "43b6fd78e7911f49cefc0a05b69f682913c63ef6e98a0a0a0d2bbddbe9b135f6",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-rejected-reloaded.png": "1c3a5342cabfe684fffecbc25b6d89ca067eab97220001a0032cbefacee226a0",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-24/review-fix-race.log": "880ec466c9dce8fa73c572cc9bb2ca8f644e6b6bd47e9b6cfb83117af0227c56",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-24/review-fix-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "verdict": "pass",
+    "resolution": "Reused the existing desktop and phone E2E captures because no UI source changed. The new backend successor-prompt regression closes the created-session composition gap found in Review.",
     "review": {
       "desktop/blocked": {
         "capture": "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-blocked.png",

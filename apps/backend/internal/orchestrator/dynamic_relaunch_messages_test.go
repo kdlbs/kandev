@@ -2,6 +2,8 @@ package orchestrator
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -9,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
@@ -182,4 +185,67 @@ func TestDynamicRelaunchMarksSavedMessageDeliveredAtAcceptedPromptBoundary(t *te
 	messageCreator.mu.Unlock()
 	require.Equal(t, models.MessageDeliveryStatusDelivered, status,
 		"a duplicate callback must preserve the accepted original message identity")
+}
+
+func TestDynamicRelaunchCreatedSessionPreservesDirectPromptInWorkflowStep(t *testing.T) {
+	const directPrompt = "Saved instruction: keep the API response backward compatible."
+	tests := []struct {
+		name         string
+		stepPrompt   string
+		workflowText string
+	}{
+		{
+			name:         "workflow step includes task prompt placeholder",
+			stepPrompt:   "Follow the workflow rules, then handle the request:\n{{task_prompt}}",
+			workflowText: "Follow the workflow rules, then handle the request:",
+		},
+		{
+			name:         "workflow step replaces task prompt",
+			stepPrompt:   "Follow the workflow rules and finish the current review.",
+			workflowText: "Follow the workflow rules and finish the current review.",
+		},
+	}
+	for index, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := context.Background()
+			taskID := fmt.Sprintf("task-dynamic-direct-prompt-%d", index)
+			sessionID := fmt.Sprintf("session-dynamic-direct-prompt-%d", index)
+			stepID := fmt.Sprintf("step-dynamic-direct-prompt-%d", index)
+			repo := setupTestRepo(t)
+			seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateCreated)
+			task, err := repo.GetTask(ctx, taskID)
+			require.NoError(t, err)
+			task.WorkflowStepID = stepID
+			task.Description = "This unrelated task description must not replace the saved instruction."
+			require.NoError(t, repo.UpdateTask(ctx, task))
+			session, err := repo.GetTaskSession(ctx, sessionID)
+			require.NoError(t, err)
+			session.AgentProfileID = "dynamic-profile"
+			require.NoError(t, repo.UpdateTaskSession(ctx, session))
+
+			stepGetter := newMockStepGetter()
+			stepGetter.steps[stepID] = &wfmodels.WorkflowStep{
+				ID: stepID, WorkflowID: "wf1", Name: "Review", Prompt: tc.stepPrompt,
+			}
+			taskRepo := newMockTaskRepo()
+			seedMockTaskState(taskRepo, taskID, v1.TaskStateInProgress)
+			var launchPrompt string
+			manager := &mockAgentManager{
+				launchAgentFunc: func(_ context.Context, request *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+					launchPrompt = request.TaskDescription
+					return &executor.LaunchAgentResponse{AgentExecutionID: "dynamic-direct-prompt-successor"}, nil
+				},
+			}
+			svc := createTestServiceWithScheduler(repo, stepGetter, taskRepo, manager)
+
+			_, err = svc.startDynamicRelaunchCreatedSession(
+				ctx, taskID, session, capturedPrompt{text: directPrompt},
+			)
+			require.NoError(t, err)
+			require.Contains(t, launchPrompt, tc.workflowText,
+				"the real successor prompt must keep the workflow instruction")
+			require.Equal(t, 1, strings.Count(launchPrompt, directPrompt),
+				"the real successor prompt must preserve the saved instruction exactly once")
+		})
+	}
 }

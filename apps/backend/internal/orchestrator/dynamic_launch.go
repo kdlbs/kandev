@@ -1885,9 +1885,10 @@ func (s *Service) prepareDynamicRelaunchAfterFailure(
 		return nil, nil, capturedPrompt{}, launchMode, false
 	}
 	s.reconcileCIAutoFixTurnBeforeCompletion(ctx, data.TaskID, data.SessionID, turnID)
-	if s.turnService == nil {
+	switch {
+	case s.turnService == nil:
 		s.completeTurnForSession(ctx, data.SessionID)
-	} else if turnID != "" {
+	case turnID != "":
 		if !s.markTurnErrorTerminatedOwned(ctx, data.SessionID, turnID) {
 			return nil, nil, capturedPrompt{}, launchMode, false
 		}
@@ -1900,7 +1901,7 @@ func (s *Service) prepareDynamicRelaunchAfterFailure(
 				zap.Error(err))
 			return nil, nil, capturedPrompt{}, launchMode, false
 		}
-	} else if !s.dynamicRelaunchTurnStillOwned(ctx, data.SessionID, "") {
+	case !s.dynamicRelaunchTurnStillOwned(ctx, data.SessionID, ""):
 		return nil, nil, capturedPrompt{}, launchMode, false
 	}
 	s.retireExecutionActivityAndPublish(ctx, data.TaskID, data.SessionID, data.AgentExecutionID)
@@ -2109,7 +2110,8 @@ func (s *Service) startDynamicRelaunchCreatedSession(
 	execution, err := s.startCreatedSession(
 		launchCtx, taskID, session.ID, session.AgentProfileID,
 		prompt.text, true, prompt.planMode, true, prompt.attachments, nil, "", startCreatedSessionOptions{
-			deliveryMessageID: prompt.deliveryMessageID,
+			deliveryMessageID:    prompt.deliveryMessageID,
+			preserveDirectPrompt: true,
 			beforeInitialPromptDispatch: func() error {
 				if !registry.holdForInitialPrompt(attempt) {
 					return ErrResumeAttemptCancelled

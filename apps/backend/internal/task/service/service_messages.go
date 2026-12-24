@@ -25,9 +25,10 @@ import (
 )
 
 const (
-	messageCreateMaxRetries    = 5
-	messageCreateRetryDelay    = 50 * time.Millisecond
-	clarificationPendingStatus = "pending"
+	messageCreateMaxRetries      = 5
+	messageCreateRetryDelay      = 50 * time.Millisecond
+	messageDeliveryStatusTimeout = 5 * time.Second // Bounds no-deadline handlers holding message admission.
+	clarificationPendingStatus   = "pending"
 )
 
 var ErrMessageIDConflict = errors.New("client message id is already used")
@@ -1393,7 +1394,13 @@ func (s *Service) SetUserMessageDeliveryStatus(
 	if messageID == "" || sessionID == "" || status == "" {
 		return false, nil
 	}
-	messageCtx, releaseAdmission, err := s.AcquireMessageAdmission(ctx, messageID)
+	operationCtx := ctx
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		operationCtx, cancel = context.WithTimeout(ctx, messageDeliveryStatusTimeout)
+		defer cancel()
+	}
+	messageCtx, releaseAdmission, err := s.AcquireMessageAdmission(operationCtx, messageID)
 	if err != nil {
 		return false, err
 	}
