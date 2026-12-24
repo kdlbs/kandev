@@ -68,7 +68,7 @@ Use synthetic aliases and a virtual clock for Dec 19–20 UTC. Seed two sessions
 
 UI-01 | Step editor | AC-TASKS-STEP-AUTHORITY-005.1, 005.3, 005.4, 005.5
 
-[Implementation guide and 11 paired states](editor-guide.md) · [Desktop](references/overview-desktop.png) · [Phone](references/overview-phone.png)
+[Implementation guide and 11 paired states](editor-guide.md) · [Desktop](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/overview-desktop.png) · [Phone](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/overview-phone.png)
 
 ```text
 In Progress [pencil]  Start step                      [...]

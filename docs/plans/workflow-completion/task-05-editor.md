@@ -49,7 +49,7 @@ New routing semantics and workflow stages.
 
 UI-01 | Step editor | AC-TASKS-STEP-AUTHORITY-005.1, 005.3, 005.4, 005.5
 
-[Implementation guide and 11 paired states](editor-guide.md) · [Desktop](references/overview-desktop.png) · [Phone](references/overview-phone.png)
+[Implementation guide and 11 paired states](editor-guide.md) · [Desktop](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/overview-desktop.png) · [Phone](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/overview-phone.png)
 
 ```text
 In Progress [pencil]  Start step                      [...]
@@ -219,28 +219,6 @@ Wrap status above reachable actions. Announce each change once and preserve focu
     "apps/web/src/locales/zh-hk/workflows.json",
     "apps/web/src/locales/zh-tw/workflows.json",
     "docs/plans/workflow-completion/editor-guide.md",
-    "docs/plans/workflow-completion/references/advanced-desktop.png",
-    "docs/plans/workflow-completion/references/advanced-phone.png",
-    "docs/plans/workflow-completion/references/agent-desktop.png",
-    "docs/plans/workflow-completion/references/agent-phone.png",
-    "docs/plans/workflow-completion/references/archive-desktop.png",
-    "docs/plans/workflow-completion/references/archive-phone.png",
-    "docs/plans/workflow-completion/references/board-desktop.png",
-    "docs/plans/workflow-completion/references/board-phone.png",
-    "docs/plans/workflow-completion/references/completion-desktop.png",
-    "docs/plans/workflow-completion/references/completion-phone.png",
-    "docs/plans/workflow-completion/references/conflict-desktop.png",
-    "docs/plans/workflow-completion/references/conflict-phone.png",
-    "docs/plans/workflow-completion/references/custom-desktop.png",
-    "docs/plans/workflow-completion/references/custom-phone.png",
-    "docs/plans/workflow-completion/references/exit-desktop.png",
-    "docs/plans/workflow-completion/references/exit-phone.png",
-    "docs/plans/workflow-completion/references/overview-desktop.png",
-    "docs/plans/workflow-completion/references/overview-phone.png",
-    "docs/plans/workflow-completion/references/rules-desktop.png",
-    "docs/plans/workflow-completion/references/rules-phone.png",
-    "docs/plans/workflow-completion/references/session-desktop.png",
-    "docs/plans/workflow-completion/references/session-phone.png",
     "docs/public/automation-and-mcp.md",
     "docs/public/tasks-and-workflows.md",
     "docs/public/workflow-import-export.md",

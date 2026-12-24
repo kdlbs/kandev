@@ -4,21 +4,21 @@ This is the selected design for [05-editor](task-05-editor.md) and [11-journey](
 
 ## Reference gallery
 
-Open both overview images before editing. Compare each subsequent image with its corresponding state. Desktop is Chromium at 1250 × 910 CSS pixels. Phone is 390 × 844. Both use English, light theme, default text size, device scale factor 1 and the compact workflow list expanded to Development. Keep the existing settings shell. Match the panel relative to its container regardless of scroll position or workspace name.
+The gallery links to the original approved captures at an immutable revision of this branch. Open both overview images before editing. Compare each subsequent image with its corresponding state. Desktop is Chromium at 1250 × 910 CSS pixels. Phone is 390 × 844. Both use English, light theme, default text size, device scale factor 1 and the compact workflow list expanded to Development. Keep the existing settings shell. Match the panel relative to its container regardless of scroll position or workspace name.
 
 | ID | Open this state | Desktop | Phone |
 | --- | --- | --- | --- |
-| UI-01a | Select In Progress with settings collapsed | [Overview](references/overview-desktop.png) | [Overview](references/overview-phone.png) |
-| UI-01b | Select the agent phrase | [Agent](references/agent-desktop.png) | [Agent](references/agent-phone.png) |
-| UI-01c | Select the completion phrase | [Presets](references/completion-desktop.png) | [Presets](references/completion-phone.png) |
-| UI-01d | Choose Custom conditions and check thread resolution | [Custom](references/custom-desktop.png) | [Custom](references/custom-phone.png) |
-| UI-01e | Open Add rule on a step with three moves | [Rules](references/rules-desktop.png) | [Rules](references/rules-phone.png) |
-| UI-01f | Expand Agent & conversation | [Conversation](references/session-desktop.png) | [Conversation](references/session-phone.png) |
-| UI-01g | Expand Completion & cancellation | [Cancellation](references/exit-desktop.png) | [Cancellation](references/exit-phone.png) |
-| UI-01h | Expand Capacity & queue | [Capacity](references/advanced-desktop.png) | [Capacity](references/advanced-phone.png) |
-| UI-01i | Expand Board & access | [Board](references/board-desktop.png) | [Board](references/board-phone.png) |
-| UI-01j | Expand Hold & archive | [Archive](references/archive-desktop.png) | [Archive](references/archive-phone.png) |
-| UI-01k | Attempt an incompatible PR closed move | [Conflict](references/conflict-desktop.png) | [Conflict](references/conflict-phone.png) |
+| UI-01a | Select In Progress with settings collapsed | [Overview](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/overview-desktop.png) | [Overview](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/overview-phone.png) |
+| UI-01b | Select the agent phrase | [Agent](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/agent-desktop.png) | [Agent](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/agent-phone.png) |
+| UI-01c | Select the completion phrase | [Presets](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/completion-desktop.png) | [Presets](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/completion-phone.png) |
+| UI-01d | Choose Custom conditions and check thread resolution | [Custom](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/custom-desktop.png) | [Custom](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/custom-phone.png) |
+| UI-01e | Open Add rule on a step with three moves | [Rules](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/rules-desktop.png) | [Rules](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/rules-phone.png) |
+| UI-01f | Expand Agent & conversation | [Conversation](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/session-desktop.png) | [Conversation](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/session-phone.png) |
+| UI-01g | Expand Completion & cancellation | [Cancellation](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/exit-desktop.png) | [Cancellation](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/exit-phone.png) |
+| UI-01h | Expand Capacity & queue | [Capacity](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/advanced-desktop.png) | [Capacity](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/advanced-phone.png) |
+| UI-01i | Expand Board & access | [Board](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/board-desktop.png) | [Board](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/board-phone.png) |
+| UI-01j | Expand Hold & archive | [Archive](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/archive-desktop.png) | [Archive](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/archive-phone.png) |
+| UI-01k | Attempt an incompatible PR closed move | [Conflict](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/conflict-desktop.png) | [Conflict](https://github.com/kdlbs/kandev/blob/c36d238eebc3529376c69b25e9b1c3235098e701/docs/plans/workflow-completion/references/conflict-phone.png) |
 
 ### Reproducible states
 
