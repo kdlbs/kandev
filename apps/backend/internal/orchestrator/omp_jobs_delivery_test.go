@@ -31,8 +31,14 @@ const (
 // ompWireAgent runs one script for each prompt.
 type ompWireAgent struct {
 	acp.Agent
-	conn    *acp.AgentSideConnection
-	scripts chan func(send func(acp.SessionUpdate)) acp.StopReason
+	conn      *acp.AgentSideConnection
+	scripts   chan func(send func(acp.SessionUpdate)) acp.StopReason
+	cancelled chan struct{}
+}
+
+func (a *ompWireAgent) Cancel(context.Context, acp.CancelNotification) error {
+	close(a.cancelled)
+	return nil
 }
 
 func (*ompWireAgent) Initialize(context.Context, acp.InitializeRequest) (acp.InitializeResponse, error) {
@@ -45,6 +51,8 @@ func (*ompWireAgent) NewSession(context.Context, acp.NewSessionRequest) (acp.New
 
 func (a *ompWireAgent) Prompt(ctx context.Context, _ acp.PromptRequest) (acp.PromptResponse, error) {
 	var sendErr error
+	// A cancel ends ctx, and a script can still report after it.
+	ctx = context.WithoutCancel(ctx)
 	reason := (<-a.scripts)(func(update acp.SessionUpdate) {
 		sendErr = errors.Join(sendErr, a.conn.SessionUpdate(ctx, acp.SessionNotification{
 			SessionId: "omp-native", Update: update,
@@ -118,7 +126,10 @@ func newOMPWire(t *testing.T) *ompWire {
 		}
 	})
 	require.NoError(t, adapter.Connect(fromClient, toClient))
-	agent := &ompWireAgent{scripts: make(chan func(func(acp.SessionUpdate)) acp.StopReason, 1)}
+	agent := &ompWireAgent{
+		scripts:   make(chan func(func(acp.SessionUpdate)) acp.StopReason, 1),
+		cancelled: make(chan struct{}),
+	}
 	agent.conn = acp.NewAgentSideConnection(agent, fromAgent, toAgent)
 	require.NoError(t, adapter.Initialize(ctx))
 	_, err := adapter.NewSession(ctx, nil)
@@ -313,6 +324,43 @@ func TestBackgroundJobUpdateDuringAnotherPromptsCancellation(t *testing.T) {
 			row := requireOMPRow(t, repo, streams.RunStateCompleted)
 			require.Equal(t, "turn-a", row.OriginTurnID)
 			require.Equal(t, string(kind), row.Kind)
+		})
+	}
+}
+
+// A failure can still be on its way when the user cancels.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.2
+func TestOMPTaskFailureAfterACancelReachesTheStoredCard(t *testing.T) {
+	const failure = "Task execution failed: isolation setup failed"
+	for _, title := range []string{"task", "Check the build"} {
+		t.Run(title, func(t *testing.T) {
+			w := newOMPWire(t)
+			tool := "task"
+			done := w.prompt(1, func(send func(acp.SessionUpdate)) acp.StopReason {
+				send(acp.SessionUpdate{ToolCall: &acp.SessionUpdateToolCall{
+					ToolCallId: ompCallID, Name: &tool, Title: title, Status: acp.ToolCallStatusPending,
+					RawInput: map[string]any{"tasks": []any{
+						map[string]any{"agent": "detached", "task": "a"}, map[string]any{"agent": "blocking", "task": "b"},
+					}},
+				}})
+				send(ompWireUpdate(acp.ToolCallStatusInProgress, "Running inline", ompAsync("task", "running")))
+				<-w.agent.cancelled
+				returned := ompAsync("task", "running")
+				returned["isError"] = true
+				send(ompWireUpdate(acp.ToolCallStatusFailed, failure, returned))
+				return acp.StopReasonCancelled
+			})
+			w.deliver(ompExecutionID, jobIs(streams.RunStateRunning))
+			require.NoError(t, w.adapter.Cancel(t.Context()))
+			<-done
+			w.deliver(ompExecutionID, func(event acpadapter.AgentEvent) bool {
+				return event.Type == streams.EventTypeToolUpdate && event.ToolStatus == "error"
+			})
+
+			status, payload := w.card()
+			require.Equal(t, "error", status)
+			require.Contains(t, payload, failure)
 		})
 	}
 }

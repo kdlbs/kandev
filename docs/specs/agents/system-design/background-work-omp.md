@@ -88,6 +88,8 @@ it for a failure. On a subagent card, the error text becomes `ResultText`. A
 successful inline result stays in the event's `ToolCallContents`, which that card
 does not show.
 
+Cancelling a prompt leaves its task cards open, whatever their title, because a
+failure can already be on its way.
 OMP sends no more results for a call after its prompt ends. A task card that is
 still open then is closed as cancelled. This happens when a job on a reused call ID
 finished first and the prompt was cancelled, because OMP then sends no failure.
@@ -147,8 +149,10 @@ background work while such work may run, which defers the restart under
 this state apart from its workload, because work can run without one:
 
 - `async.state` covers all jobs of a launch, including later runs of a settled
-  task. The last report decides. The call's return can carry an older state, so
-  its `running` does not count after a final state.
+  task. The newest report decides. OMP can deliver the call's return after newer
+  reports, with an older state. Its `running` does not count after a final state.
+  A final state does not count if its `details.totalDurationMs`, the time since
+  the launch, is lower than that of a `running` report.
 - On a reused call ID, reports count as well. If work of an earlier launch was
   running, or its task can wake again, a final state does not show whose work
   ended. Work reported as running then counts until the session handle changes or

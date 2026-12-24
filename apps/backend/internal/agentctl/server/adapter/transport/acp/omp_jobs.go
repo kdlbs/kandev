@@ -44,6 +44,8 @@ type ompJobReport struct {
 	truncated     bool
 	inlineResults bool
 	callFailed    bool
+	// elapsed is when OMP made a task report, in milliseconds since the launch.
+	elapsed float64
 }
 
 type ompJobOutcome struct {
@@ -91,24 +93,28 @@ type ompWork struct {
 	// unclear is set when reports can come from more than one launch, so that a
 	// final state no longer shows that all work has stopped.
 	unclear bool
+	// runningAt is the elapsed time of the newest running report of the launch.
+	runningAt float64
 }
 
 // relaunch records that the call ID launched again.
 func (w *ompWork) relaunch() {
 	w.unclear = w.unclear || w.running || w.canWake
-	w.settled = false
+	w.settled, w.runningAt = false, 0
 }
 
 // note applies a job report. The state covers all jobs of a launch, including
-// later runs. The call's return can carry an older state than the last report.
+// later runs. OMP can deliver the call's return after newer reports, so an older
+// state, final or running, does not replace a newer one.
 func (w *ompWork) note(report ompJobReport, returned bool) {
 	w.canWake = w.canWake || report.kind == ompJobTask
 	switch {
 	case report.state.IsTerminal():
 		w.settled = true
-		w.running = w.running && w.unclear
+		w.running = w.running && (w.unclear || report.elapsed < w.runningAt)
 	case w.unclear || !w.settled || !returned:
 		w.running = true
+		w.runningAt = max(w.runningAt, report.elapsed)
 	}
 }
 
@@ -428,6 +434,13 @@ func (a *Adapter) hasUnsettledOMPWorkLocked() bool {
 	return false
 }
 
+// isOMPTaskCallLocked identifies a task call by its tool name. Its card can be
+// generic, because OMP can title the call with its intent.
+func (a *Adapter) isOMPTaskCallLocked(callID string) bool {
+	call := a.ompCalls[callID]
+	return call != nil && call.tool == ompJobTask
+}
+
 // tracksOMPJobs reports whether the tracker is active for this agent.
 func (a *Adapter) tracksOMPJobs() bool {
 	return a.agentID == ompAgentID && a.backgroundWorkEnabled
@@ -537,6 +550,7 @@ func readOMPJobReport(rawOutput any) (ompJobReport, bool) {
 	results, _ := details["results"].([]any)
 	report.inlineResults = len(results) > 0
 	report.callFailed = output["isError"] == true
+	report.elapsed, _ = details["totalDurationMs"].(float64)
 	if state.IsTerminal() && report.kind != ompJobTask {
 		report.output, report.truncated = ompJobOutput(output, details)
 		if report.kind == ompJobBash {

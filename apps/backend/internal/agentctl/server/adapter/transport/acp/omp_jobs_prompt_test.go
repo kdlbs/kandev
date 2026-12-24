@@ -194,13 +194,25 @@ func TestOMPWorkWithoutARowDefersProviderReplacement(t *testing.T) {
 	done := ompJobFrame(ompTestCall, completed, "task", "Scout", "completed", "Done", nil)
 	wake := ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Scout-2", "running", "Running", nil)
 	wakeDone := ompJobFrame(ompTestCall, completed, "task", "Scout-2", "completed", "Done", nil)
+	// OMP states in each task report how long after the launch it was made.
+	made := func(elapsed float64, status acp.ToolCallStatus, state string) acp.SessionUpdate {
+		return ompJobFrame(ompTestCall, status, "task", "Scout", state, "Scout", map[string]any{"totalDurationMs": elapsed})
+	}
+	wokenBeforeReturn := []acp.SessionUpdate{
+		task, made(10, acp.ToolCallStatusInProgress, "running"), made(9000, completed, "completed"),
+		made(10400, acp.ToolCallStatusInProgress, "running"), made(9800, completed, "completed"),
+	}
 	for name, test := range map[string]struct {
 		updates []acp.SessionUpdate
 		held    bool
 	}{
-		"woken child":                            {[]acp.SessionUpdate{task, returned, done, wake}, true},
-		"woken child finished":                   {[]acp.SessionUpdate{task, returned, done, wake, wakeDone}, false},
-		"call returns after its job ended":       {[]acp.SessionUpdate{task, done, returned}, false},
+		"woken child":                      {[]acp.SessionUpdate{task, returned, done, wake}, true},
+		"woken child finished":             {[]acp.SessionUpdate{task, returned, done, wake, wakeDone}, false},
+		"call returns after its job ended": {[]acp.SessionUpdate{task, done, returned}, false},
+		"older return during a later run":  {wokenBeforeReturn, true},
+		"older return, later run finished": {
+			append(wokenBeforeReturn[:5:5], made(12000, completed, "completed")), false,
+		},
 		"ID of a foreground call":                {[]acp.SessionUpdate{bash, foreground, task, returned}, true},
 		"ID of a foreground call, job finished":  {[]acp.SessionUpdate{bash, foreground, task, returned, done}, false},
 		"ID of a settled task":                   {[]acp.SessionUpdate{task, returned, done, task}, false},
