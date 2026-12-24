@@ -568,6 +568,7 @@
       "usage_projection_history"
     ],
     "auth": ["auth_external_agent_grants", "auth_sso_schema_version", "auth_sso_mode", "auth_mutation_guard", "auth_sso_bindings", "auth_sso_binding_revisions", "auth_sso_browser_generations", "auth_sso_attempts", "auth_sso_links", "auth_sso_audit_events"],
+    "workflow": ["prompt_source_instances", "prompt_source_templates"],
     "task": [
       "task_session_notices",
       "task_session_launch_environments",
