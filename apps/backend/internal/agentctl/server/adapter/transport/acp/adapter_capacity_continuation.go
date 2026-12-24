@@ -73,7 +73,7 @@ func (a *Adapter) sessionHasUnresolvedBackgroundWorkLocked(sessionID string) boo
 			return true
 		}
 	}
-	return len(a.activeMonitors[sessionID]) > 0
+	return len(a.activeMonitors[sessionID]) > 0 || a.hasUnsettledOMPJobLocked()
 }
 
 func isUnresolvedBackgroundPayload(payload *streams.NormalizedPayload) bool {

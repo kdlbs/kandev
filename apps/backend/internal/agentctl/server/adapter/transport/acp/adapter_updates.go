@@ -48,6 +48,7 @@ type notifWork struct {
 	afterBarrier     func()
 	promptGeneration uint64
 	noticeBinding    noticeBindingSnapshot
+	receivedAt       time.Time
 	weight           int64
 }
 
@@ -71,6 +72,7 @@ type noticeBindingSnapshot struct {
 // adapter budget so one oversized notification can still enter alone; the
 // worker releases the charge after handleACPUpdate.
 func (a *Adapter) enqueueACPUpdate(n acp.SessionNotification, encodedBytes int) {
+	receivedAt := time.Now()
 	noticeBinding := noticeBindingSnapshot{}
 	if a.notificationNeedsNoticeBinding(n) {
 		noticeBinding = a.captureNoticeBindingSnapshot()
@@ -87,6 +89,7 @@ func (a *Adapter) enqueueACPUpdate(n acp.SessionNotification, encodedBytes int) 
 		notif:            n,
 		promptGeneration: a.currentPromptGeneration(),
 		noticeBinding:    noticeBinding,
+		receivedAt:       receivedAt,
 		weight:           weight,
 	}:
 	}
@@ -312,7 +315,7 @@ func (a *Adapter) processNotifWork(item notifWork) {
 		a.handleCopilotNativeWork(*item.native)
 		return
 	}
-	a.handleACPUpdateWithNoticeBinding(item.notif, item.promptGeneration, item.noticeBinding)
+	a.handleQueuedACPUpdate(item.notif, item.promptGeneration, item.noticeBinding, item.receivedAt)
 }
 
 // handleACPUpdate converts ACP SessionNotification to protocol-agnostic AgentEvent.
@@ -323,17 +326,18 @@ func (a *Adapter) handleACPUpdate(
 	n acp.SessionNotification,
 	promptGeneration uint64,
 ) {
-	a.handleACPUpdateWithNoticeBinding(n, promptGeneration, a.captureNoticeBindingSnapshot())
+	a.handleQueuedACPUpdate(n, promptGeneration, a.captureNoticeBindingSnapshot(), time.Now())
 }
 
-// handleACPUpdateWithNoticeBinding uses the binding phase captured when the
-// notification entered the queue. Direct test callers capture it at call time.
+// handleQueuedACPUpdate uses the binding phase and the time captured when the
+// notification entered the queue. Direct test callers capture them at call time.
 //
 //nolint:cyclop,gocognit,funlen,maintidx // Existing notification conversion branches; prompt identity adds no new conversion path.
-func (a *Adapter) handleACPUpdateWithNoticeBinding(
+func (a *Adapter) handleQueuedACPUpdate(
 	n acp.SessionNotification,
 	promptGeneration uint64,
 	noticeBinding noticeBindingSnapshot,
+	receivedAt time.Time,
 ) {
 	sessionID := string(n.SessionId)
 	if a.consumeCopilotSkillBudgetWarningEcho(sessionID, n.Update) {
@@ -425,7 +429,7 @@ func (a *Adapter) handleACPUpdateWithNoticeBinding(
 		}
 	}
 
-	if !isLoading && a.routeOMPJobUpdate(sessionID, n, promptGeneration) {
+	if !isLoading && a.routeOMPJobUpdate(sessionID, n, promptGeneration, receivedAt.UTC()) {
 		return
 	}
 	if !isLoading && a.agentID == cursorAgentID {

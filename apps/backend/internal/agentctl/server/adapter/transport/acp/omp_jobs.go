@@ -48,7 +48,7 @@ type ompJobReport struct {
 
 type ompJobOutcome struct {
 	report     ompJobReport
-	observedAt time.Time
+	receivedAt time.Time
 }
 
 // ompCall is one live tool call. A call has at most one job, whatever job IDs
@@ -82,7 +82,7 @@ type ompCall struct {
 // reports whether the notification concerns only the job, in which case the tool
 // card and foreground activity must not see it.
 func (a *Adapter) routeOMPJobUpdate(
-	sessionID string, notification acp.SessionNotification, promptGeneration uint64,
+	sessionID string, notification acp.SessionNotification, promptGeneration uint64, receivedAt time.Time,
 ) bool {
 	if a.agentID != ompAgentID || !a.backgroundWorkEnabled {
 		return false
@@ -92,9 +92,9 @@ func (a *Adapter) routeOMPJobUpdate(
 	var jobOnly bool
 	switch {
 	case launch != nil:
-		jobOnly = !a.recordOMPLaunch(sessionID, launch, promptGeneration)
+		jobOnly = !a.recordOMPLaunch(sessionID, launch, promptGeneration, receivedAt)
 	case update != nil:
-		event, jobOnly = a.observeOMPUpdate(sessionID, update)
+		event, jobOnly = a.observeOMPUpdate(sessionID, update, receivedAt)
 	default:
 		return false
 	}
@@ -114,7 +114,7 @@ func (a *Adapter) routeOMPJobUpdate(
 // replaced session must not reach the cards of the current one, because both can
 // use the same call ID.
 func (a *Adapter) recordOMPLaunch(
-	sessionID string, launch *acp.SessionUpdateToolCall, promptGeneration uint64,
+	sessionID string, launch *acp.SessionUpdateToolCall, promptGeneration uint64, receivedAt time.Time,
 ) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -137,7 +137,7 @@ func (a *Adapter) recordOMPLaunch(
 	input, _ := launch.RawInput.(map[string]any)
 	a.ompCalls[callID] = &ompCall{
 		tool:             tool,
-		startedAt:        time.Now().UTC(),
+		startedAt:        receivedAt,
 		promptGeneration: promptGeneration,
 		command:          ompText(input, "command"),
 		evalTitle:        ompEvalTitle(input),
@@ -158,7 +158,9 @@ func ompMayStartJob(tool string) bool {
 	}
 }
 
-func (a *Adapter) observeOMPUpdate(sessionID string, update *acp.SessionToolCallUpdate) (*AgentEvent, bool) {
+func (a *Adapter) observeOMPUpdate(
+	sessionID string, update *acp.SessionToolCallUpdate, receivedAt time.Time,
+) (*AgentEvent, bool) {
 	report, reported := readOMPJobReport(update.RawOutput)
 	callID := string(update.ToolCallId)
 	running := false
@@ -182,7 +184,7 @@ func (a *Adapter) observeOMPUpdate(sessionID string, update *acp.SessionToolCall
 	if !reported || call.reused {
 		return nil, jobOnly
 	}
-	observation := call.observe(callID, sessionID, report, time.Now().UTC())
+	observation := call.observe(callID, sessionID, report, receivedAt)
 	running = call.job != nil && call.job.State == streams.RunStateRunning
 	if observation == nil {
 		return nil, jobOnly
@@ -287,10 +289,10 @@ func setOMPFailureText(card *streams.NormalizedPayload, rawOutput any) {
 // running report creates a job. The first final state wins, including one that
 // arrived before the running report.
 func (c *ompCall) observe(
-	callID, sessionID string, report ompJobReport, now time.Time,
+	callID, sessionID string, report ompJobReport, receivedAt time.Time,
 ) *streams.WorkloadRunObservation {
 	if report.state.IsTerminal() {
-		outcome := ompJobOutcome{report: report, observedAt: now}
+		outcome := ompJobOutcome{report: report, receivedAt: receivedAt}
 		if c.job != nil {
 			return c.settle(outcome)
 		}
@@ -351,7 +353,7 @@ func (c *ompCall) settle(outcome ompJobOutcome) *streams.WorkloadRunObservation 
 	settled := c.snapshot()
 	// A settled job is never reported again, so its command can be released.
 	c.command, c.job.Command = "", ""
-	settled.FinishedAt = &outcome.observedAt
+	settled.FinishedAt = &outcome.receivedAt
 	if c.job.Kind == streams.WorkloadKindShell {
 		settled.ExitCode = outcome.report.exitCode
 		settled.Output = outcome.report.output
@@ -372,6 +374,17 @@ func (c *ompCall) event(sessionID string, job *streams.WorkloadRunObservation) *
 		PromptGeneration: c.promptGeneration,
 		BackgroundWork:   job,
 	}
+}
+
+// hasUnsettledOMPJobLocked reports whether a job may still run inside the OMP
+// process. An unknown job counts, because nothing shows that it stopped.
+func (a *Adapter) hasUnsettledOMPJobLocked() bool {
+	for _, call := range a.ompCalls {
+		if call.job != nil && !call.job.State.IsTerminal() {
+			return true
+		}
+	}
+	return false
 }
 
 // armOMPGraceIfIdle starts a new grace period if jobs are running and no prompt

@@ -61,7 +61,9 @@ Background Work path. Every ending leaves each job settled, unknown, or ended.
     "apps/backend/internal/agentctl/server/adapter/transport/acp/omp_jobs.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/omp_jobs_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/omp_jobs_identity_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/omp_jobs_prompt_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_capacity_continuation.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt_cancel.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_copilot_native.go",
@@ -238,6 +240,10 @@ Two more reviews found gaps between a change of the prompt turn and the grace
 timer. The old timer could expire while a prompt opened or closed. A prompt whose
 session was replaced started the timer late or a second time. The turn and the
 timer now change in one locked step. The tests failed on the earlier code.
+
+A sixth review found that a change to the task's MCP packages could restart OMP
+while a job was running or unknown, and that a job's times included the wait in
+the update queue. Both have a test that failed on the earlier code.
 
 ```json
 [

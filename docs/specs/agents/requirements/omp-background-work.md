@@ -87,3 +87,4 @@ system owns OMP job identity and state. The
 - [OMP background work design](../system-design/background-work-omp.md)
 - [Shared Background Work lifecycle and viewer](background-work.md)
 - [Queue admission](../../tasks/requirements/queue-admission.md)
+- [Task MCP application](task-mcp-application.md)

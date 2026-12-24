@@ -136,6 +136,14 @@ prompt that no longer owns the turn does not start it again. Running evidence
 without an open prompt restarts it. Expiry runs behind queued updates. Under the
 same lock, it does nothing if a prompt is open or a newer period has started.
 
+Applying a task's MCP packages restarts the provider process, and OMP jobs can run
+inside it without a child process. The adapter therefore reports unresolved
+background work while a job is running or unknown, which defers the restart under
+[task MCP application](../requirements/task-mcp-application.md).
+
+Start and finish times are taken when the adapter receives an update, before it
+waits in the queue.
+
 Retirement events carry the replacement session ID, because the context-reset
 fence accepts only that session. The fence now accepts unknown shell workloads
 as well as monitors and subagents. An unknown job is reported again at
@@ -179,6 +187,8 @@ Eval exit codes belong to cells, and a task has no single code.
   arrives while it runs. The row then keeps its last state until the process ends.
 - An agent that exits with code 0 while idle sends no exit event. Its running
   jobs become unknown after the grace period.
+- A job that stays unknown defers changes to the task's MCP packages until OMP
+  reports its final state, the session handle changes, or the process ends.
 - Idle reclaim does not end the jobs of a session whose execution is no longer
   tracked and whose process is already dead. It repairs the runtime row without
   settling the workloads. This shared behavior applies to every agent.
