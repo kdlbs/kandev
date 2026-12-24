@@ -1,5 +1,5 @@
 [WARN] The "pnpm" field in package.json is no longer read by pnpm. The following keys were ignored: "pnpm.overrides", "pnpm.onlyBuiltDependencies". See https://pnpm.io/settings for the new home of each setting.
-(node:80055) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(node:81831) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 
  RUN  v4.1.11 /Users/igor/Documents/deepseek-harness/default-workspace/kandev/apps/web
@@ -11,5 +11,5 @@ Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitabl
 
  Test Files  1 passed (1)
       Tests  3 passed | 60 skipped (63)
-   Start at  19:30:37
-   Duration  4.11s (transform 2.40s, setup 212ms, import 3.60s, tests 61ms, environment 156ms)
+   Start at  19:34:32
+   Duration  3.78s (transform 2.11s, setup 196ms, import 3.29s, tests 61ms, environment 158ms)

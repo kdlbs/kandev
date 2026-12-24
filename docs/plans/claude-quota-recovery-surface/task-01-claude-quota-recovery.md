@@ -35,6 +35,9 @@ surface while preserving stable generic transcript content and routing.
 - Preserve the existing current-turn Dismiss and Dismiss-and-continue controls
   and retained recovery feedback inside the typed quota card; keep historical
   cards read-only.
+- Render quota-card actions through the existing settled action workflow so
+  session-aware resume, refusal, and follow-up choices retain their error-stamp
+  handling.
 - Add backend and frontend regression coverage and update the governing
   requirement and system design.
 
@@ -73,6 +76,7 @@ surface while preserving stable generic transcript content and routing.
     "apps/backend/internal/orchestrator/recovery_actions_test.go",
     "apps/web/components/task/chat/messages/action-message.tsx",
     "apps/web/components/task/chat/messages/action-message.test.tsx",
+    "apps/web/components/task/chat/messages/action-message-recovery.test.tsx",
     "apps/web/components/task/chat/messages/action-message-turn-error-continue.test.tsx"
   ],
   "scenarios": [
@@ -111,9 +115,9 @@ surface while preserving stable generic transcript content and routing.
       "ac": ["AC-AGENTS-CLAUDE-SESSION-LIMIT-001.12"],
       "owner": "01-claude-quota-recovery",
       "setup": "Render current and historical retained Claude quota errors with task turn-error attention metadata.",
-      "action": "Render ActionMessage for the current failed turn and a historical row, then inspect the controls inside the typed quota card.",
-      "expected": "The current card keeps Dismiss and continue before Dismiss turn error inside the card; the historical card remains read-only; existing continuation, dismissal, Codex warning, and other action-message tests remain green.",
-      "check": "(cd apps/web && pnpm exec vitest run components/task/chat/messages/action-message-turn-error-continue.test.tsx -t 'Claude quota card')",
+      "action": "Render ActionMessage for the current failed turn and a historical row, then trigger a session-aware quota-card resume refusal and inspect the controls inside the typed quota card.",
+      "expected": "The current card keeps Dismiss and continue before Dismiss turn error inside the card; the historical card remains read-only; a quota-card resume refusal keeps the follow-up choice and error-stamp workflow inside the card; existing continuation, dismissal, Codex warning, and other action-message tests remain green.",
+      "check": "(cd apps/web && pnpm exec vitest run components/task/chat/messages/action-message-turn-error-continue.test.tsx components/task/chat/messages/action-message-recovery.test.tsx -t 'quota card')",
       "surfaces": []
     }
   ]
@@ -129,9 +133,9 @@ existing React component test.
 (cd apps/backend && go test -trimpath ./internal/agentctl/server/adapter/transport/acpv2 -run '^(TestClaudeLimitInAcceptedTurnReachesRouting|TestObservedClaudeFiveHourLimitInAcceptedTurnReachesQuotaRecovery|TestWireProviderErrorIsolation)$' -count=1 -v)
 (cd apps/backend && go test -trimpath ./internal/orchestrator -run '^(TestAgentTurnFailedPersistsClaudeQuotaRecoveryMetadata|TestApplyProviderQuotaMetadataRequiresApprovedTypedClaudeQuota|TestRetainedACPForegroundFailureKeepsCodexWarningPairingText|TestAgentTurnFailedGenericPromptError|TestCreateRecoveryStatusMessage_OpenCodeQuotaCarriesSafeMetadata|TestCreateRecoveryStatusMessage_ClaudeQuotaCarriesSafeMetadata|TestMidTurnFailover_EnabledHandsOffOnceWithContinuation)$' -count=1 -v)
 (cd apps/web && pnpm exec vitest run components/task/chat/messages/action-message.test.tsx -t 'provider quota recovery')
-(cd apps/web && pnpm exec vitest run components/task/chat/messages/action-message-turn-error-continue.test.tsx -t 'Claude quota card')
-(cd apps/web && pnpm exec vitest run components/task/chat/messages/action-message.test.tsx components/task/chat/messages/action-message-turn-error-continue.test.tsx)
-(cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings components/task/chat/messages/action-message.tsx components/task/chat/messages/action-message.test.tsx components/task/chat/messages/action-message-turn-error-continue.test.tsx)
+(cd apps/web && pnpm exec vitest run components/task/chat/messages/action-message-turn-error-continue.test.tsx components/task/chat/messages/action-message-recovery.test.tsx -t 'quota card')
+(cd apps/web && pnpm exec vitest run components/task/chat/messages/action-message.test.tsx components/task/chat/messages/action-message-actions.test.tsx components/task/chat/messages/action-message-recovery.test.tsx components/task/chat/messages/action-message-turn-error-continue.test.tsx components/task/chat/messages/turn-error-actions.test.tsx)
+(cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings components/task/chat/messages/action-message.tsx components/task/chat/messages/action-message.test.tsx components/task/chat/messages/action-message-recovery.test.tsx components/task/chat/messages/action-message-turn-error-continue.test.tsx)
 (cd apps && pnpm --filter @kandev/web run typecheck)
 python3 scripts/lint-spec-files.py --all
 python3 scripts/list-docs.py validate
@@ -148,6 +152,7 @@ git diff --check
 - `apps/backend/internal/orchestrator/recovery_actions_test.go`
 - `apps/web/components/task/chat/messages/action-message.tsx`
 - `apps/web/components/task/chat/messages/action-message.test.tsx`
+- `apps/web/components/task/chat/messages/action-message-recovery.test.tsx`
 - `apps/web/components/task/chat/messages/action-message-turn-error-continue.test.tsx`
 - `.changelog/pr-6175.json`
 - This plan, work order, and governing requirement/design documents.
@@ -180,7 +185,7 @@ that metadata cannot be backfilled and retain their generic error text.
     "sha256": {
       "docs/plans/claude-quota-recovery-surface/evidence/backend-wire-tests.txt": "000eead402cfd61b81875870c78b8c55e41365d447a909398a89cbc53bbf7e27"
     },
-    "digest": "0b40c608a0f05f7f095cb5715c27ec67a4166a9583b8b99daa3ab23b0604b029",
+    "digest": "60464131771f729b3ec048ccfba1740dc5e315f9e1864e89f4f783969b94371b",
     "verdict": "pass",
     "revision": "cabaad17f dirty worktree inputs"
   },
@@ -194,7 +199,7 @@ that metadata cannot be backfilled and retain their generic error text.
     "sha256": {
       "docs/plans/claude-quota-recovery-surface/evidence/backend-orchestrator-tests.txt": "0218a521b649c4be43c487581ac8de37e9e3ffccc145ba60f9d2437400923ba0"
     },
-    "digest": "0b40c608a0f05f7f095cb5715c27ec67a4166a9583b8b99daa3ab23b0604b029",
+    "digest": "60464131771f729b3ec048ccfba1740dc5e315f9e1864e89f4f783969b94371b",
     "verdict": "pass",
     "revision": "cabaad17f dirty worktree inputs"
   },
@@ -206,23 +211,23 @@ that metadata cannot be backfilled and retain their generic error text.
       "docs/plans/claude-quota-recovery-surface/evidence/frontend-quota-tests.txt"
     ],
     "sha256": {
-      "docs/plans/claude-quota-recovery-surface/evidence/frontend-quota-tests.txt": "cd1e93cf0d5b065b071a9a28d2890373f3de06cad119532490e158193978a754"
+      "docs/plans/claude-quota-recovery-surface/evidence/frontend-quota-tests.txt": "a425db5549754aa415ae4bb53bcc34c2019f6276d3a62978cc706c37564c0cdc"
     },
-    "digest": "0b40c608a0f05f7f095cb5715c27ec67a4166a9583b8b99daa3ab23b0604b029",
+    "digest": "60464131771f729b3ec048ccfba1740dc5e315f9e1864e89f4f783969b94371b",
     "verdict": "pass",
     "revision": "cabaad17f dirty worktree inputs"
   },
   {
     "id": "quota-card-controls",
     "attempt": 1,
-    "observed": "Current and historical ActionMessage turn-error tests pass (2 passed, 9 skipped). The current Claude typed quota card contains the existing Dismiss and continue and Dismiss turn error controls; the historical card remains read-only and keeps no live controls.",
+    "observed": "Quota-card action tests pass (3 passed, 36 skipped). The current Claude typed quota card contains Dismiss and continue and Dismiss turn error; the historical card remains read-only; a session-aware quota-card resume refusal keeps its follow-up choice and workflow inside the card.",
     "evidence": [
       "docs/plans/claude-quota-recovery-surface/evidence/frontend-quota-controls-tests.txt"
     ],
     "sha256": {
-      "docs/plans/claude-quota-recovery-surface/evidence/frontend-quota-controls-tests.txt": "ea2efcbfe316a44c064dc7a25aa85f9630eff768f0bed7eafaa6793061645bde"
+      "docs/plans/claude-quota-recovery-surface/evidence/frontend-quota-controls-tests.txt": "aa3ac856f2c78c6b906493564dd80de78fcd1c57d883dfac667786891d98fae4"
     },
-    "digest": "0b40c608a0f05f7f095cb5715c27ec67a4166a9583b8b99daa3ab23b0604b029",
+    "digest": "60464131771f729b3ec048ccfba1740dc5e315f9e1864e89f4f783969b94371b",
     "verdict": "pass",
     "revision": "cabaad17f dirty worktree inputs"
   }

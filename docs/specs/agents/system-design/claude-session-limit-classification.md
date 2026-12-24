@@ -152,7 +152,10 @@ usage-limit title, model and reset context, and collapsed technical details.
 Retained quota cards keep the existing current-turn Dismiss and
 Dismiss-and-continue controls inside the card, while historical cards remain
 read-only. The retained path does not promote backend actions or start
-another retry mechanism.
+another retry mechanism. Non-retained quota cards render their actions through
+the same settled action controls as generic recovery cards, preserving the
+session-aware recovery workflow, displayed-error stamp, and workspace
+restoration choices.
 
 ## Compatibility
 

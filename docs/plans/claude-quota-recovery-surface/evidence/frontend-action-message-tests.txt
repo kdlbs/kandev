@@ -1,22 +1,22 @@
 [WARN] The "pnpm" field in package.json is no longer read by pnpm. The following keys were ignored: "pnpm.overrides", "pnpm.onlyBuiltDependencies". See https://pnpm.io/settings for the new home of each setting.
-(node:80194) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(node:81964) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
 (Use `node --trace-deprecation ...` to show where the warning was created)
 
  RUN  v4.1.11 /Users/igor/Documents/deepseek-harness/default-workspace/kandev/apps/web
 
- ✓ |browser| components/task/chat/messages/action-message-actions.test.tsx (2 tests) 95ms
+ ✓ |browser| components/task/chat/messages/action-message-actions.test.tsx (2 tests) 92ms
 stderr | components/task/chat/messages/action-message.test.tsx
 Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
 
 stderr | components/task/chat/messages/action-message-recovery.test.tsx
 Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
 
- ✓ |browser| components/task/chat/messages/action-message.test.tsx (63 tests) 375ms
- ✓ |browser-locales| components/task/chat/messages/action-message-recovery.test.tsx (27 tests) 425ms
+ ✓ |browser| components/task/chat/messages/action-message.test.tsx (63 tests) 356ms
+ ✓ |browser-locales| components/task/chat/messages/action-message-recovery.test.tsx (28 tests) 439ms
+ ✓ |browser-locales| components/task/chat/messages/turn-error-actions.test.tsx (6 tests) 60ms
 stderr | components/task/chat/messages/action-message-turn-error-continue.test.tsx
 Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
 
- ✓ |browser-locales| components/task/chat/messages/turn-error-actions.test.tsx (6 tests) 62ms
 stdout | components/task/chat/messages/action-message-turn-error-continue.test.tsx > ActionMessage Codex policy warning > renders one accessible warning, safe provider link, and manual controls
 [git-status:subscribe] skip reason=no-session-id connectionStatus=disconnected
 
@@ -26,9 +26,9 @@ stdout | components/task/chat/messages/action-message-turn-error-continue.test.t
 stdout | components/task/chat/messages/action-message-turn-error-continue.test.tsx > ActionMessage Codex policy warning > retains the explanation without live controls for acknowledged history
 [git-status:subscribe] skip reason=no-session-id connectionStatus=disconnected
 
- ✓ |browser-locales| components/task/chat/messages/action-message-turn-error-continue.test.tsx (11 tests) 144ms
+ ✓ |browser-locales| components/task/chat/messages/action-message-turn-error-continue.test.tsx (11 tests) 136ms
 
  Test Files  5 passed (5)
-      Tests  109 passed (109)
-   Start at  19:30:50
-   Duration  6.54s (transform 51.69s, setup 1.58s, import 8.77s, tests 1.10s, environment 766ms)
+      Tests  110 passed (110)
+   Start at  19:34:45
+   Duration  6.76s (transform 51.42s, setup 1.58s, import 8.57s, tests 1.08s, environment 763ms)

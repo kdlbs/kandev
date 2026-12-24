@@ -46,7 +46,9 @@ Retained transcript content remains the stable generic ACP foreground text;
 the task turn-error preview uses the sanitized provider explanation. Pass the
 existing settled-failure extra actions and retained recovery feedback into the
 quota card so current errors keep their controls and historical errors remain
-read-only.
+read-only. Reuse the existing settled action renderer for quota-card actions
+so session-aware resume, refusal, and follow-up choices keep their error-stamp
+workflow.
 
 ## Tests
 
@@ -66,6 +68,8 @@ read-only.
 - `ActionMessage Claude quota card recovery controls` tests prove current
   Claude quota cards retain Dismiss and Dismiss-and-continue inside the card,
   while historical cards remain read-only.
+- `ActionMessage history continuation` verifies a quota-card resume refusal
+  still enters the session-aware follow-up workflow inside the card.
 
 ## Work orders
 
@@ -76,8 +80,8 @@ read-only.
 - ACP v2 wire, exact observed payload, and provider-error isolation tests pass.
 - Retained and generic Claude quota metadata tests, OpenCode compatibility,
   Codex pairing, generic fallback, and mid-turn failover tests pass.
-- Action-message and turn-error continuation tests (74), frontend lint, and
-  web typecheck pass.
+- Related action-message, recovery, and turn-error tests (110), frontend lint,
+  and web typecheck pass.
 - Spec lint, documentation validation, plan validation, and diff checks pass.
 - Release highlight `.changelog/pr-6175.json` records the user-visible fix.
 

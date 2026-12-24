@@ -235,17 +235,6 @@ function SettledFailureMessage({
   const { dismissStamp: dismissTurnErrorStamp, isHistorical: isHistoricalTurnError } =
     resolveTurnErrorDisplay(metadata, comment, turnError);
   const extraActions = settledFailureExtraActions(dismissTurnErrorStamp, comment);
-
-  const specialRecovery = renderSpecialRecovery({
-    metadata: renderedMetadata,
-    message,
-    sessionError,
-    taskId,
-    extraActions,
-    onRecoveryRequested,
-  });
-  if (specialRecovery) return specialRecovery;
-
   const actionControls = renderSettledActionButtons({
     actions: renderedMetadata?.actions,
     taskId,
@@ -256,6 +245,17 @@ function SettledFailureMessage({
     metadata,
     onRecoveryRequested,
   });
+
+  const specialRecovery = renderSpecialRecovery({
+    metadata: renderedMetadata,
+    message,
+    sessionError,
+    taskId,
+    actionControls,
+    onRecoveryRequested,
+  });
+  if (specialRecovery) return specialRecovery;
+
   const details = (
     <ActionMessageDetails
       metadata={failureDetailsMetadata(renderedMetadata, needsDetails, message)}
@@ -420,14 +420,14 @@ function renderSpecialRecovery({
   message,
   sessionError,
   taskId,
-  extraActions,
+  actionControls,
   onRecoveryRequested,
 }: {
   metadata: ActionMeta | undefined;
   message: string;
   sessionError?: string;
   taskId?: string;
-  extraActions?: ReactElement;
+  actionControls?: ReactElement | null;
   onRecoveryRequested: () => void;
 }): ReactElement | null {
   if (metadata?.failure_kind === "missing_pr_branch") {
@@ -441,14 +441,7 @@ function renderSpecialRecovery({
     );
   }
   if (metadata?.failure_kind === "provider_quota_limited") {
-    return (
-      <ProviderQuotaRecovery
-        metadata={metadata}
-        taskId={taskId}
-        extraActions={extraActions}
-        onRecoveryRequested={onRecoveryRequested}
-      />
-    );
+    return <ProviderQuotaRecovery metadata={metadata} actionControls={actionControls} />;
   }
   if (
     metadata?.failure_kind === "managed_runtime_npm_resolution" ||
@@ -476,14 +469,10 @@ function renderSpecialRecovery({
 
 function ProviderQuotaRecovery({
   metadata,
-  taskId,
-  extraActions,
-  onRecoveryRequested,
+  actionControls,
 }: {
   metadata: ActionMeta;
-  taskId?: string;
-  extraActions?: ReactElement;
-  onRecoveryRequested: () => void;
+  actionControls?: ReactElement | null;
 }) {
   const { t } = useTranslation();
   const provider = metadata.provider_name?.trim() || t("chat:providerQuotaProviderFallback");
@@ -515,15 +504,8 @@ function ProviderQuotaRecovery({
             </p>
           </div>
           <RetainedTurnRecoveryFeedback metadata={metadata} />
-          {extraActions}
+          {actionControls}
           <ActionMessageDetails metadata={metadata} />
-          {metadata.actions && metadata.actions.length > 0 && (
-            <ActionButtons
-              actions={metadata.actions}
-              taskId={taskId}
-              onRecoveryRequested={onRecoveryRequested}
-            />
-          )}
         </div>
       </div>
     </section>
