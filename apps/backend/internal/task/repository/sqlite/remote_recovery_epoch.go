@@ -1,6 +1,9 @@
 package sqlite
 
-import "context"
+import (
+	"context"
+	"strconv"
+)
 
 // ReserveRemoteRecoveryGeneration advances the generation shared by all
 // controllers using this database, including after a backward clock adjustment.
@@ -14,6 +17,6 @@ func (r *Repository) ReserveRemoteRecoveryGeneration(ctx context.Context, floor 
 		END
 		RETURNING CAST(value AS BIGINT)`
 	var generation uint64
-	err := r.db.QueryRowContext(ctx, r.db.Rebind(query), floor).Scan(&generation)
+	err := r.db.QueryRowContext(ctx, r.db.Rebind(query), strconv.FormatUint(floor, 10)).Scan(&generation)
 	return generation, err
 }
