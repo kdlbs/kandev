@@ -10,6 +10,7 @@ import { useAppStore } from "@/components/state-provider";
 import { useTaskFolderAction } from "@/hooks/use-task-folder-action";
 import { useCopyToClipboard } from "@/hooks/use-copy-to-clipboard";
 import { useEnvironmentAgentctlReady } from "@/hooks/domains/session/use-session-agentctl";
+import { useTaskEnvironmentSetup } from "./environment-setup/use-environment-setup-task";
 import { useFileBrowserSearch, useFileBrowserTree } from "./file-browser-hooks";
 import { useFileTreeCacheBinding } from "./file-browser-tree-state";
 import { getFileBrowserSessionWorkspacePath, resolveFileBrowserPaths } from "./file-browser-path";
@@ -80,6 +81,21 @@ export function useIgnoredRefresh(
   }, [signal, showIgnored, isLoadingTree, hasTree, refreshChanges]);
 }
 
+/** Reports whether a saved setup task's environment is gone, so its files cannot load. */
+function useSetupEnvironmentRelease(
+  taskId: string | null,
+  restorationStatus: string | null,
+  { tree, isLoadingTree }: Pick<ReturnType<typeof useFileBrowserTree>, "tree" | "isLoadingTree">,
+) {
+  const { available, snapshot } = useTaskEnvironmentSetup(taskId);
+  const run = snapshot?.active_run ?? snapshot?.latest_run;
+  const released = available && run?.status === "finished" && !run.cleanup_error;
+  return {
+    environmentReleased: released && restorationStatus !== "ready",
+    environmentEnded: released && restorationStatus === null && tree === null && !isLoadingTree,
+  };
+}
+
 export function useFileBrowserData(sessionId: string, environmentId: string | null | undefined) {
   const { session, isFailed: isSessionFailed, errorMessage: sessionError } = useSession(sessionId);
   const workspaceRestoration = useWorkspaceRestoration(session?.task_id, sessionId, environmentId);
@@ -112,6 +128,11 @@ export function useFileBrowserData(sessionId: string, environmentId: string | nu
   });
   useIgnoredRefresh(sessionId, treeState, showIgnored);
   const isTreeLoaded = !treeState.isLoadingTree && treeState.tree !== null;
+  const { environmentReleased, environmentEnded } = useSetupEnvironmentRelease(
+    session?.task_id ?? null,
+    workspaceRestoration.status,
+    treeState,
+  );
   const fileStatuses = useMemo(
     () =>
       new Map(Object.entries(gitStatus?.files ?? {}).map(([path, info]) => [path, info.status])),
@@ -135,6 +156,8 @@ export function useFileBrowserData(sessionId: string, environmentId: string | nu
     showIgnored,
     treeState,
     workspaceRestoration,
+    environmentReleased,
+    environmentEnded,
     repositoryDisplayLabels,
     inventoryRevision,
     isTreeLoaded,

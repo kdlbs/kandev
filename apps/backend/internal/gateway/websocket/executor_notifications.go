@@ -15,6 +15,7 @@ func isExecutorConfigurationAction(action string) bool {
 	switch action {
 	case ws.ActionExecutorCreated, ws.ActionExecutorUpdated, ws.ActionExecutorDeleted,
 		ws.ActionExecutorProfileCreated, ws.ActionExecutorProfileUpdated, ws.ActionExecutorProfileDeleted,
+		ws.ActionExecutorEnvironmentSetupUpdated,
 		ws.ActionExecutorReachabilityChanged:
 		return true
 	}
@@ -24,10 +25,17 @@ func isExecutorConfigurationAction(action string) bool {
 func (h *Hub) broadcastExecutorConfiguration(ctx context.Context, data any, msg *ws.Message) error {
 	executorID := extractStringField(data, "id")
 	profileID := ""
-	if strings.HasPrefix(msg.Action, "executor.profile.") {
+	switch {
+	case msg.Action == ws.ActionExecutorEnvironmentSetupUpdated:
+		profileID = extractStringField(data, "executor_profile_id")
+		if profileID == "" {
+			profileID = extractStringField(data, "profile_id")
+		}
+		executorID = extractStringField(data, "executor_id")
+	case strings.HasPrefix(msg.Action, "executor.profile."):
 		profileID = executorID
 		executorID = extractStringField(data, "executor_id")
-	} else if msg.Action == ws.ActionExecutorReachabilityChanged {
+	case msg.Action == ws.ActionExecutorReachabilityChanged:
 		executorID = extractStringField(data, "executor_id")
 	}
 	h.sendExecutorConfiguration(ctx, executorID, profileID, msg)

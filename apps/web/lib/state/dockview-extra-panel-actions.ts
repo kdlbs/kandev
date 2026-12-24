@@ -154,6 +154,12 @@ function buildSidePanelActions(get: StoreGet) {
         opts,
       );
     },
+    addEnvironmentSetupPanel: (opts?: SidePanelOpts) => {
+      const { api, centerGroupId } = get();
+      if (!api) return;
+      const id = "environment-setup";
+      addSidePanel(api, centerGroupId, { id, component: id, title: panelTitle(id) }, opts);
+    },
     addTaskGraphPanel: (opts?: SidePanelOpts) => addCenteredPanel("task-graph", opts),
     addWorkflowUsagePanel: (opts?: SidePanelOpts) => addCenteredPanel("workflow-usage", opts),
     addBackgroundWorkPanel: buildBackgroundWorkPanelAction(get),

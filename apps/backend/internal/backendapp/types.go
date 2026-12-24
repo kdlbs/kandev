@@ -3,6 +3,7 @@ package backendapp
 import (
 	"errors"
 	replaywire "github.com/kandev/kandev/internal/coordinator/replay/wire"
+	environmentsetup "github.com/kandev/kandev/internal/environmentsetup"
 	"github.com/kandev/kandev/internal/sshconnections"
 	taskusage "github.com/kandev/kandev/internal/task/usage"
 
@@ -193,6 +194,10 @@ type Services struct {
 	// Pricing is the model price lookup the replay harness prices a dream's
 	// replays with. Nil until the lookup is constructed.
 	Pricing replaywire.PriceSource
+	// EnvironmentSetup owns remote profile setup scripts, checks and readiness.
+	// Constructed even while features.environmentSetup is off so routes and the
+	// reader are always wired; the service returns disabled errors.
+	EnvironmentSetup *environmentsetup.Service
 }
 
 type schedulerStopper interface {

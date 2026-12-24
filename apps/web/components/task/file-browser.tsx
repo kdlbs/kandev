@@ -56,6 +56,22 @@ type FileBrowserProps = {
   addSourcesDisabledReason?: string;
 };
 
+function canUseFileTree(
+  workspaceReadOnly: boolean,
+  sessionFailed: boolean,
+  tree: FileTreeNode | null,
+) {
+  return !workspaceReadOnly && (!sessionFailed || Boolean(tree));
+}
+
+function getFileBrowserContextLabel(
+  node: FileTreeNode,
+  repositoryDisplayLabels: Record<string, string>,
+) {
+  const labeledPath = labelFileBrowserPath(node.path, repositoryDisplayLabels);
+  return labeledPath === node.path ? node.name : labeledPath;
+}
+
 function useFileBrowserHandlers(
   sessionId: string,
   onOpenFile: (file: OpenFileTab) => void,
@@ -454,6 +470,7 @@ function FileBrowserTreeContent({
         isLoadingTree={treeState.isLoadingTree}
         tree={treeState.tree}
         loadError={treeState.loadError}
+        environmentEnded={data.environmentEnded}
         creatingInPath={handlers.creatingInPath}
         fileStatuses={fileStatuses}
         visibleRows={treeState.visibleRows}
@@ -467,13 +484,12 @@ function FileBrowserTreeContent({
         onRenameFile={workspaceReadOnly ? undefined : onRenameFile}
         onDownloadFile={onDownloadFile}
         onUploadFilesHere={workspaceReadOnly ? undefined : onUploadFilesHere}
-        onAddToChatContext={(node) => {
-          const labeledPath = labelFileBrowserPath(node.path, data.repositoryDisplayLabels);
+        onAddToChatContext={(node) =>
           handlers.handleAddToChatContext(
             node,
-            labeledPath === node.path ? node.name : labeledPath,
-          );
-        }}
+            getFileBrowserContextLabel(node, data.repositoryDisplayLabels),
+          )
+        }
         showTouchActions={showTouchActions}
         onCreateFileSubmit={workspaceReadOnly ? () => undefined : handlers.handleCreateFileSubmit}
         onCancelCreate={handlers.handleCancelCreate}
@@ -556,9 +572,10 @@ export function FileBrowser({
       containerRef,
     });
   const { folderAction, copied, copyPath, search, treeState, fullPath, displayPath } = data;
-  const workspaceBlocked = isWorkspaceBlocked(data.workspaceRestoration.status);
-  const readOnly = workspaceBlocked || data.isSessionFailed;
-  const canUseTree = !workspaceBlocked && (!data.isSessionFailed || Boolean(treeState.tree));
+  const workspaceReadOnly =
+    data.environmentReleased || isWorkspaceBlocked(data.workspaceRestoration.status);
+  const readOnly = workspaceReadOnly || data.isSessionFailed;
+  const canUseTree = canUseFileTree(workspaceReadOnly, data.isSessionFailed, treeState.tree);
   const { openPicker, uploads, elements } = useFileUploadEntryPoints(sessionId);
   const handleToolbarUpload = useCallback(
     (mode: "files" | "folder") => openPicker(mode, handlers.activeFolderPath ?? ""),

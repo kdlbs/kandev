@@ -215,6 +215,24 @@ var registrations = []runtimeFlagRegistration{
 	},
 	{
 		definition: RuntimeFlagDefinition{
+			Key:         "features.environmentSetup",
+			EnvVar:      "KANDEV_FEATURES_ENVIRONMENT_SETUP",
+			Kind:        KindFeature,
+			Label:       "Remote environment setup",
+			Description: "Enables saved setup scripts, agent-assisted setup proposals, clean checks, agent checks, and workflow readiness warnings for remote executor profiles.",
+			Stability:   StabilityExperimental,
+			RiskLevel:   RiskHigh,
+			RiskDescription: "Saved scripts run with the executor profile's credentials in every new environment. " +
+				"Agent-written proposals require user approval and a passing clean check, but a clean check " +
+				"creates and deletes provider environments and tests consume agent quota.",
+			RestartRequired: true,
+			Mutable:         true,
+		},
+		read:  func(cfg *config.Config) bool { return cfg.Features.EnvironmentSetup },
+		apply: func(cfg *config.Config, value bool) { cfg.Features.EnvironmentSetup = value },
+	},
+	{
+		definition: RuntimeFlagDefinition{
 			Key:         "features.multiTenancy",
 			EnvVar:      "KANDEV_FEATURES_MULTI_TENANCY",
 			Kind:        KindFeature,

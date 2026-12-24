@@ -409,6 +409,9 @@ type Handlers struct {
 	transferAuthorizer TaskTransferCoordinatorAuthorizer
 	agentProjectSvc    AgentProjectMCPService
 
+	// Optional environment setup proposal capability boundary, wired only when
+	// the feature is enabled. Nil while features.environmentSetup is off.
+	environmentSetup environmentSetupService
 	// Optional coordinator.propose_task dependency (coordinator MCP surface
 	// only, set via SetCoordinatorService). Without it the action is not
 	// registered and a coordinator principal's propose call 404s via the
@@ -614,6 +617,7 @@ func (h *Handlers) registerTaskModeHandlers(d *guardedMCPDispatcher) {
 	h.registerAgentProjectHandlers(d)
 	h.registerReviewHandlers(d)
 	h.registerCanvasHandlers(d)
+	h.registerEnvironmentSetupHandlers(d)
 }
 
 func (h *Handlers) registerTaskReadHandlers(d *guardedMCPDispatcher) {

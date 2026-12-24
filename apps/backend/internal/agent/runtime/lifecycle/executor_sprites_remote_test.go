@@ -819,8 +819,8 @@ func TestSpritesExecutorStopInstanceEarlyReturns(t *testing.T) {
 			StopReason: StopReasonTaskDeleted,
 			Metadata:   map[string]interface{}{MetadataKeySpriteName: "kandev-abc"},
 		}, false)
-		if err != nil {
-			t.Fatalf("StopInstance without a token must not error: %v", err)
+		if err == nil || !strings.Contains(err.Error(), "no API token") {
+			t.Fatalf("StopInstance without a token error = %v, want missing token error", err)
 		}
 	})
 }

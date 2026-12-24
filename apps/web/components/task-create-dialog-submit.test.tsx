@@ -36,6 +36,7 @@ vi.mock("@/components/toast-provider", () => ({
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (s: unknown) => unknown) =>
     selector({
+      features: { environmentSetup: false },
       userSettings: { autoFocusNewTasks },
       setActiveDocument: vi.fn(),
       setPlanMode: vi.fn(),

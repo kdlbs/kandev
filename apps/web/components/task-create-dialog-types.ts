@@ -61,6 +61,7 @@ import type { TaskCreateLastUsedSourceApi } from "@/lib/types/http-user-settings
 import type { ExecutorSourcePolicy } from "@/components/task-create-dialog-executor-source-policy";
 import type { RepositoryCloneSourceState } from "@/hooks/domains/repositories/use-repository-clone-source";
 import type { TaskCreateRecovery } from "@/components/task-create-dialog-recovery";
+import type { EnvironmentSetupReadinessResponse } from "@/lib/api/domains/environment-setup-api";
 
 export type TaskCreateSubmit = (
   payload: Parameters<typeof createTask>[0],
@@ -713,6 +714,17 @@ import type { useKeyboardShortcutHandler } from "@/hooks/use-keyboard-shortcut";
  * orchestrator over many sibling modules and this is the largest type
  * surface left in it.
  */
+export type TaskCreateEnvironmentSetupReadinessView = {
+  profileId: string;
+  profileName?: string | null;
+  startingAgentProfileId?: string;
+  loading: boolean;
+  error?: boolean;
+  response: EnvironmentSetupReadinessResponse | null;
+  onTestAgent: (agentProfileId: string) => void | Promise<void>;
+  onRetry?: () => void;
+};
+
 export type DialogFormBodyProps = {
   /** Enables the phone writing canvas and fixed options drawer entry point. */
   mobileWritingSpace?: boolean;
@@ -838,4 +850,6 @@ export type DialogFormBodyProps = {
   runnerIneligibleReason: string;
   /** Whether the parent workspace layout control is available for this form. */
   initialWorkspaceLayoutMode: InitialWorkspaceLayoutMode;
+  /** Workflow agent readiness rows evaluated for a remote profile. */
+  environmentSetupReadiness?: TaskCreateEnvironmentSetupReadinessView;
 };

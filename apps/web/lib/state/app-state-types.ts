@@ -47,6 +47,7 @@ import {
   defaultLinearState,
   defaultOfficeState,
   defaultFeaturesState,
+  defaultEnvironmentSetupState,
   defaultAuthState,
   defaultAutomationsState,
   defaultCoordinatorsState,
@@ -90,6 +91,7 @@ import type { TaskOverviewSlice } from "./slices/task-overview-types";
 import type { AppStateExtraActions } from "./app-state-extra-actions";
 import type { TurnChangeSetSummary } from "@/lib/types/turn-changes";
 import type { AgentProjectsSlice } from "./slices/agent-projects/types";
+import type { EnvironmentSetupSlice } from "./slices/environment-setup/types";
 import type { GitStatusRefreshState } from "./slices/session-runtime/types";
 import type {
   ConfigurationFeedbackActions,
@@ -221,6 +223,9 @@ export type AppState = KanbanSlice & {
 
   // Office slice
   office: (typeof defaultOfficeState)["office"];
+
+  // Environment setup slice
+  environmentSetup: (typeof defaultEnvironmentSetupState)["environmentSetup"];
 
   // Feature flags slice
   features: (typeof defaultFeaturesState)["features"];
@@ -815,7 +820,8 @@ export type AppState = KanbanSlice & {
   clearEnvironmentApplyPending: UIA["clearEnvironmentApplyPending"];
   clearTaskEnvironmentApplyPending: UIA["clearTaskEnvironmentApplyPending"];
   setEnvironmentFreshness: UIA["setEnvironmentFreshness"];
-} & AgentProjectsSlice &
+} & EnvironmentSetupSlice &
+  AgentProjectsSlice &
   TaskOverviewSlice &
   AppStateExtraActions &
   ConfigurationFeedbackState &
