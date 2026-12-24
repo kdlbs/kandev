@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Managed code-server installs now preserve native hard-linked module aliases, including the argon2 binding that embedded VS Code needs on Linux ARM64."}
