@@ -268,7 +268,7 @@ func (r *Repository) usageOwnershipCurrentTargetTx(ctx context.Context, tx *sqlx
 	if err != nil {
 		return target, false, err
 	}
-	derived, err := pluginsdk.ComputeUsageOwnershipSourceHandleV1(key, target.ExternalID)
+	derived, err := pluginsdk.ComputeUsageTranscriptHandle(key, target.ExternalID)
 	if err != nil || ownershipHexDigest(derived) != target.SourceHandle {
 		return target, false, nil
 	}
