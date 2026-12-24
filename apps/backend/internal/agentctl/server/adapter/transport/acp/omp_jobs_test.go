@@ -659,33 +659,48 @@ func TestOMPJobStaysRunningWhileAPromptIsOpen(t *testing.T) {
 }
 
 // @covers AC-AGENTS-BACKGROUND-WORK-012.5
-func TestOMPExpiryFromAnEarlierPromptIsIgnoredWhileTheNextOneCloses(t *testing.T) {
+func TestOMPNextPromptEndsTheGracePeriodAsSoonAsItOwnsTheTurn(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a, agent := newOMPPromptAdapter(t)
 		startOMPJob(t, a, ompTestCall, "bg_1")
 		agent.steps <- endOMPPrompt(acp.StopReasonCancelled)
 		require.NoError(t, a.Prompt(t.Context(), "first", nil, 1))
-		time.Sleep(ompJobGrace / 2)
+		time.Sleep(ompJobGrace - time.Second)
 
+		_, next := newPromptTurnState(t.Context(), 2, false)
+		require.NoError(t, a.acquirePromptTurn(t.Context(), next, true))
+		time.Sleep(ompJobGrace)
+		require.Empty(t, agedOMPJobs(a))
+
+		a.finishPromptTurn(next)
+		a.expireOMPGrace()
+		time.Sleep(ompJobGrace - time.Second)
+		require.Empty(t, agedOMPJobs(a), "the end of a prompt grants a full grace period")
+		time.Sleep(time.Second)
+		requireOMPStates(t, agedOMPJobs(a), streams.RunStateUnknown)
+	})
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-012.5
+func TestOMPGracePeriodStartsWhenAPromptLosesItsTurn(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a, agent := newOMPPromptAdapter(t)
+		startOMPJob(t, a, ompTestCall, "bg_1")
 		release := make(chan struct{})
 		agent.steps <- func(context.Context) (acp.PromptResponse, error) {
 			<-release
 			return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, nil
 		}
 		done := make(chan error, 1)
-		go func() { done <- a.Prompt(context.Background(), "second", nil, 2) }()
-		time.Sleep(ompJobGrace)
+		go func() { done <- a.Prompt(context.Background(), "replaced", nil, 1) }()
+		synctest.Wait()
 
-		// The second prompt has given up its turn but has not started its own grace
-		// period when the first prompt's expiry gets to run.
-		a.clearPromptTurn(a.currentPromptTurn())
-		a.expireOMPGrace()
-		require.Empty(t, agedOMPJobs(a), "the first prompt's grace period is over")
-
+		// Restoring the same session takes the turn from a prompt that is still open.
+		a.invalidatePromptTurnOwnership(a.currentPromptTurn())
+		time.Sleep(ompJobGrace - time.Second)
 		close(release)
 		require.NoError(t, <-done)
-		time.Sleep(ompJobGrace - time.Second)
-		require.Empty(t, agedOMPJobs(a), "the second prompt grants a full grace period")
+		require.Empty(t, agedOMPJobs(a))
 		time.Sleep(time.Second)
 		requireOMPStates(t, agedOMPJobs(a), streams.RunStateUnknown)
 	})

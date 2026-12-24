@@ -130,10 +130,11 @@ Events from a previous execution or resume attempt are still rejected.
 | Backend restarts, agent process gone | Ended by the shared startup settlement |
 | Session deleted | Row deleted with the session |
 
-One timer covers the grace period and runs only while no prompt is open. The end
-of a prompt starts it, running evidence restarts it, and a new prompt stops it.
-Expiry runs behind queued updates and does nothing if the timer was stopped or
-restarted in the meantime.
+One timer covers the grace period. It starts in the same locked step in which a
+prompt gives up its turn, because it ended or because its session was replaced. A
+prompt that no longer owns the turn does not start it again. Running evidence
+without an open prompt restarts it. Expiry runs behind queued updates. Under the
+same lock, it does nothing if a prompt is open or a newer period has started.
 
 Retirement events carry the replacement session ID, because the context-reset
 fence accepts only that session. The fence now accepts unknown shell workloads

@@ -164,7 +164,9 @@ func (a *Adapter) observeOMPUpdate(sessionID string, update *acp.SessionToolCall
 	running := false
 	defer func() {
 		if running {
-			a.armOMPGrace()
+			a.promptTurnMu.Lock()
+			defer a.promptTurnMu.Unlock()
+			a.armOMPGraceIfIdle()
 		}
 	}()
 	a.mu.Lock()
@@ -372,11 +374,10 @@ func (c *ompCall) event(sessionID string, job *streams.WorkloadRunObservation) *
 	}
 }
 
-// armOMPGrace starts a new grace period if jobs are running and no prompt is
-// open. It holds promptTurnMu, so a prompt that opens later always disarms it.
-func (a *Adapter) armOMPGrace() {
-	a.promptTurnMu.Lock()
-	defer a.promptTurnMu.Unlock()
+// armOMPGraceIfIdle starts a new grace period if jobs are running and no prompt
+// is open. Callers hold promptTurnMu, so that releasing the turn and starting
+// the period are one step for expireOMPGrace. mu is taken after promptTurnMu.
+func (a *Adapter) armOMPGraceIfIdle() {
 	if a.promptTurn != nil {
 		return
 	}
@@ -395,14 +396,6 @@ func (a *Adapter) armOMPGrace() {
 	}
 }
 
-// disarmOMPGrace ends the grace period when a prompt opens. That prompt's end
-// starts a new one.
-func (a *Adapter) disarmOMPGrace() {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.stopOMPGraceLocked()
-}
-
 func (a *Adapter) stopOMPGraceLocked() {
 	if a.ompGraceTimer != nil {
 		a.ompGraceTimer.Stop()
@@ -411,26 +404,34 @@ func (a *Adapter) stopOMPGraceLocked() {
 }
 
 // expireOMPGrace marks running jobs unknown. It runs behind updates already
-// received, so the grace period can have been disarmed or restarted since.
+// received, so a prompt can have opened or a new grace period started since.
 func (a *Adapter) expireOMPGrace() {
 	a.syncNotifQueueThen(func() {
-		a.mu.Lock()
-		if a.closed || a.ompGraceTimer == nil || time.Now().Before(a.ompGraceDeadline) {
-			a.mu.Unlock()
-			return
-		}
-		var events []AgentEvent
-		for _, call := range a.ompCalls {
-			if call.job != nil && call.job.State == streams.RunStateRunning {
-				call.job.State = streams.RunStateUnknown
-				events = append(events, *call.event(a.sessionID, call.snapshot()))
-			}
-		}
-		a.mu.Unlock()
-		for _, event := range events {
+		for _, event := range a.expireOMPJobs() {
 			a.sendUpdate(event)
 		}
 	})
+}
+
+func (a *Adapter) expireOMPJobs() []AgentEvent {
+	a.promptTurnMu.Lock()
+	defer a.promptTurnMu.Unlock()
+	if a.promptTurn != nil {
+		return nil
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.closed || time.Now().Before(a.ompGraceDeadline) {
+		return nil
+	}
+	var events []AgentEvent
+	for _, call := range a.ompCalls {
+		if call.job != nil && call.job.State == streams.RunStateRunning {
+			call.job.State = streams.RunStateUnknown
+			events = append(events, *call.event(a.sessionID, call.snapshot()))
+		}
+	}
+	return events
 }
 
 // retireOMPJobsLocked forgets every call and returns an unknown report for each

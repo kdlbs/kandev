@@ -62,7 +62,7 @@ Background Work path. Every ending leaves each job settled, unknown, or ended.
     "apps/backend/internal/agentctl/server/adapter/transport/acp/omp_jobs_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/omp_jobs_identity_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
-    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt_cancel.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_copilot_native.go",
     "apps/backend/internal/agent/runtime/lifecycle/execution_context_reset.go",
@@ -234,10 +234,10 @@ A third review found one more marker for shortened output, the optional Spotligh
 cut. All marker fields of OMP 19.8.11 for bash and eval were then compared with
 the tracker. The design lists the two cases that have no field.
 
-A fourth review found a gap at the end of a prompt. The grace timer of the
-previous prompt could still expire between the end of the prompt and its new
-grace period. A new prompt now stops the timer. The test failed on the earlier
-code.
+Two more reviews found gaps between a change of the prompt turn and the grace
+timer. The old timer could expire while a prompt opened or closed. A prompt whose
+session was replaced started the timer late or a second time. The turn and the
+timer now change in one locked step. The tests failed on the earlier code.
 
 ```json
 [
