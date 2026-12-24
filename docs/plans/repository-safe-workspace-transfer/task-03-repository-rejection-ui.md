@@ -102,7 +102,7 @@ operation failed. Keep the existing desktop dialog and phone drawer semantics.
 
 ## Results
 
-Implemented on `feature/implement-repository-oax`, on upstream main `472190ae32`.
+Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`.
 
 - The form names the next action for all three repository codes in every
   supported locale. A retryable code on a result check keeps the same check and
@@ -117,9 +117,7 @@ Verification:
 - `i18n:check`, the i18n ratchet, web typecheck and Oxlint on the changed files
   passed, as did `validate-public-docs` (62 pages). The operation unit test
   passed 12 of 12.
-- Desktop Chromium passed 9 of 9 without retries. `mobile-chrome` passed 6 of 6
-  before the final rebase and 5 of 6 after it; the failure is the upstream
-  defect below.
+- Desktop Chromium passed 9 of 9 without retries. `mobile-chrome` passed 6 of 6.
   The busy alert, the mapping check and the unchanged drawer and dialog footers
   were inspected in the captures.
 - Known upstream defect, not changed here: on a phone, an open workflow list

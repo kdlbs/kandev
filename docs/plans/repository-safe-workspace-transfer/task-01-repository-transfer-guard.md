@@ -85,7 +85,7 @@ reference classification must drive reservation, validation and remap.
 ## Results
 
 Implemented on `feature/implement-repository-oax`, rebased on upstream main
-`472190ae32`. The counts below predate the rebase; the last entry has the
+`e78f216d2c`. The counts below predate the rebase; the last entry has the
 result after it.
 
 - The store reads one reference catalog for preflight, reservation, and remap
