@@ -47,17 +47,38 @@ async function expectFallbackState(cubes: Locator, state: "paused" | "running") 
     .toBe(9);
 }
 
-async function verifyHiddenFallbackPreference(page: Page, grid: Locator, cubes: Locator) {
-  await grid.evaluate((element) => {
-    (element as HTMLElement).style.transform = "translateX(-200vw)";
-  });
-  await expectFallbackState(cubes, "paused");
-  await changeMotionPreference(page, "reduce");
-  await changeMotionPreference(page, "no-preference");
-  await expectFallbackState(cubes, "paused");
-  await grid.evaluate((element) => {
-    (element as HTMLElement).style.removeProperty("transform");
-  });
+async function verifyHiddenFallbackPreference(page: Page, gridLocator: Locator) {
+  await expect(gridLocator).toBeVisible({ timeout: 15_000 });
+  const grid = await gridLocator.elementHandle();
+  if (!grid) throw new Error("Expected a visible spinner grid");
+  const expectPaused = () =>
+    expect
+      .poll(() =>
+        grid.evaluate((element) => {
+          const cubes = Array.from(element.querySelectorAll(".spinner-grid-cube"));
+          return (
+            element.isConnected &&
+            cubes.length === 9 &&
+            cubes.every((cube) => getComputedStyle(cube).animationPlayState === "paused")
+          );
+        }),
+      )
+      .toBe(true);
+
+  try {
+    await grid.evaluate((element) => {
+      (element as HTMLElement).style.transform = "translateX(-200vw)";
+    });
+    await expectPaused();
+    await changeMotionPreference(page, "reduce");
+    await changeMotionPreference(page, "no-preference");
+    await expectPaused();
+    await grid.evaluate((element) => {
+      (element as HTMLElement).style.removeProperty("transform");
+    });
+  } finally {
+    await grid.dispose();
+  }
 }
 
 export async function verifyReducedMotionFallback(
@@ -121,7 +142,7 @@ async function verifyRunningFallback(page: Page, session: SessionPage, capture: 
   });
   await expectFallbackState(cubes, "running");
   await expectReducedStatusMotion(page);
-  await verifyHiddenFallbackPreference(page, grid, cubes);
+  await verifyHiddenFallbackPreference(page, grid);
   await expectFallbackState(cubes, "running");
   await page.emulateMedia({ reducedMotion: "reduce" });
   const redaction = capture.capturing

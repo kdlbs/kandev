@@ -130,6 +130,24 @@ func TestExternalUserFollowUp_AdmissionAndDispatch(t *testing.T) {
 	require.ErrorIs(t, err, messagequeue.ErrQueueIDConflict)
 }
 
+func TestExternalUserFollowUpClearsLowDiskResume(t *testing.T) {
+	f := newExternalFollowUpFixture(t)
+	ctx := context.Background()
+	require.NoError(t, f.repo.SetSessionMetadataKey(ctx, f.identity.SessionID, models.SessionMetaKeyLowDiskResume,
+		models.LowDiskResumeRecord{
+			SubmissionID: "submission-external-follow-up", ExecutionID: "external-execution", ResumeCount: 2,
+			StorageReason: models.AgentStorageReasonFilesystemFull,
+			DispatchState: models.LowDiskResumeWaiting,
+		}))
+
+	_, err := f.service.SendExternalUserFollowUp(ctx, f.request("user follow-up"))
+	require.NoError(t, err)
+	session, err := f.repo.GetTaskSession(ctx, f.identity.SessionID)
+	require.NoError(t, err)
+	_, hasResume := models.LoadLowDiskResumeRecord(session.Metadata)
+	require.False(t, hasResume, "accepted external user input resets the consecutive resume count")
+}
+
 func TestExternalUserFollowUp_ConcurrentReplay(t *testing.T) {
 	f := newExternalFollowUpFixture(t)
 	ctx := context.Background()
