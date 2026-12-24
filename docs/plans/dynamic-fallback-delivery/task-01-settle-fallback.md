@@ -94,7 +94,8 @@ Accepted:  You: Continue
     "apps/web/e2e/helpers/notifications-capture.ts",
     "apps/web/e2e/fixtures/test-base.ts",
     "apps/web/e2e/tests/session/dynamic-fallback-delivery.spec.ts",
-    "apps/web/e2e/tests/session/mobile-dynamic-fallback-delivery.spec.ts"
+    "apps/web/e2e/tests/session/mobile-dynamic-fallback-delivery.spec.ts",
+    ".changelog/pr-6156.json"
   ],
   "scenarios": [
     {
