@@ -1,6 +1,6 @@
 ---
 name: control-kandev
-description: Drive a disposable Kandev instance, diagnose readiness and reproduce mapped user journeys with Playwright.
+description: Start disposable Kandev instances, check readiness or replay user journeys with Playwright.
 ---
 
 # Control Kandev

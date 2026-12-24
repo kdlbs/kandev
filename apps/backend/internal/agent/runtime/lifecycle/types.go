@@ -37,12 +37,16 @@ const AgentCtlPort = ports.AgentCtl
 
 // AgentExecution represents a running agent execution
 type AgentExecution struct {
-	builtinMCPMu   sync.Mutex
+	// Immutable after registration. Recovered executions have no generation proof.
+	generatedSSH   generatedSSHBranch
 	copilotGrantMu sync.Mutex
 	// registrationSettled closes after this newly created execution is either
 	// persisted as the session's current runtime or rolled back.
 	registrationSettled     chan struct{}
 	registrationSettledOnce sync.Once
+	builtinMCPMu            sync.Mutex
+	providerEffectMu        sync.Mutex
+	providerEffects         int
 	// projectMCP carries execution-bound evidence that the host materialized
 	// the selected built-in packages into a project configuration file. It is
 	// produced only after a successful write and never persisted.
@@ -488,7 +492,9 @@ type AgentExecution struct {
 	// promptMu keeps exactly one SendPrompt completion waiter and one set of
 	// response buffers active for an execution. Agentctl accepts prompt requests
 	// asynchronously, so its transport-level gate alone cannot provide this.
-	promptMu                   sync.Mutex
+	promptMu sync.Mutex
+	// initialDispatchMu fences Office wake binding against initial prompt admission and send.
+	initialDispatchMu          sync.Mutex
 	dispatchedPromptPending    atomic.Bool
 	idleSuspensionMu           sync.Mutex
 	idleSuspensionInProgress   atomic.Bool
@@ -1324,9 +1330,23 @@ func (e *AgentExecution) promptTurnIDForEvent(event agentctl.AgentEvent) string 
 		}
 	}
 	if event.PromptGeneration != 0 || event.DeliverySubmissionID != "" || e.dispatchedPromptPending.Load() {
+		if toolOutputDoesNotInheritPromptTurn(event) {
+			return ""
+		}
 		return e.promptTurnID
 	}
 	return ""
+}
+
+// toolOutputDoesNotInheritPromptTurn keeps unnumbered tool output from
+// borrowing a pending prompt's turn. Current-prompt updates carry their prompt
+// generation; generation-zero output can be late cancelled-command history and
+// must keep its original canonical ownership.
+func toolOutputDoesNotInheritPromptTurn(event agentctl.AgentEvent) bool {
+	if event.PromptGeneration != 0 || event.DeliverySubmissionID != "" {
+		return false
+	}
+	return event.Type == streams.EventTypeToolUpdate || event.Type == streams.EventTypeShellOutputUpdate
 }
 
 func (e *AgentExecution) promptTurnIDForGeneration(generation uint64) string {
@@ -1890,7 +1910,8 @@ type LaunchRequest struct {
 	// sessions remain task-owned while a scheduler run initiates their launch.
 	CausingRunID string
 	// WorkspaceReuseRequired selects attach-only environment preparation.
-	WorkspaceReuseRequired bool
+	WorkspaceReuseRequired      bool
+	generatedSSHBranchCandidate bool
 	// AllowBranchReplacement is an explicit user-selected recovery permission.
 	// Normal resume leaves it false so a missing branch remains a visible error.
 	AllowBranchReplacement bool
@@ -2298,6 +2319,12 @@ type WorkspaceInfo struct {
 	RuntimeModel            string
 	RuntimeConfigOptions    map[string]string
 	RuntimeConfigOptionsSet bool
+	// StartingModel/StartingConfigOptions carry the settled new-task seed for
+	// the first launch of a session. They join the profile layer so original
+	// configuration capture includes them and excludes workflow overrides.
+	StartingModel            string
+	StartingConfigOptions    map[string]string
+	StartingConfigOptionsSet bool
 
 	// Executor-aware fields for correct runtime selection and remote reconnection
 	ExecutorType     string                 // Executor type (e.g., "local_pc", "sprites")

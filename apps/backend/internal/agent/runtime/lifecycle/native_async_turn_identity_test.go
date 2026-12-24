@@ -714,3 +714,78 @@ func TestNativeAsyncNotificationRecovery(t *testing.T) {
 			"missing terminal proof must keep the recovered turn open")
 	})
 }
+
+func TestNativeAsyncCompletionCarriesMaintenanceMarker(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		event agentctl.AgentEvent
+		want  bool
+	}{
+		{
+			name: "maintenance-only idle completion",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session",
+				DeliveryStreamID: "stream", DeliverySequence: 4,
+				Data: map[string]any{
+					streams.AgentEventDataSynthetic:       true,
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
+					streams.AgentEventDataMaintenanceOnly: true,
+				},
+			},
+			want: true,
+		},
+		{
+			name: "mixed activity idle completion",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session",
+				DeliveryStreamID: "stream", DeliverySequence: 4,
+				Data: map[string]any{
+					streams.AgentEventDataSynthetic:       true,
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
+				},
+			},
+		},
+		{
+			name: "recovered maintenance completion",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session", Recovered: true,
+				DeliveryStreamID: "stream", DeliverySequence: 4,
+				Data: map[string]any{
+					streams.AgentEventDataSynthetic:       true,
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
+					streams.AgentEventDataMaintenanceOnly: true,
+				},
+			},
+		},
+		{
+			name: "other synthetic completion with marker",
+			event: agentctl.AgentEvent{
+				Type: streams.EventTypeComplete, SessionID: "session",
+				DeliveryStreamID: "stream", DeliverySequence: 4,
+				Data: map[string]any{
+					streams.AgentEventDataSynthetic:       true,
+					streams.AgentEventDataSyntheticReason: streams.SyntheticReasonScheduleWakeup,
+					streams.AgentEventDataMaintenanceOnly: true,
+				},
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			manager, bus := createTestManagerWithTracking()
+			execution := createTestExecution("execution", "task", "session")
+			execution.promptGeneration = 10
+			execution.promptCompletionGeneration = 10
+			require.NoError(t, manager.executionStore.Add(execution))
+			manager.handleAgentEvent(execution, tc.event)
+
+			var readyPayloads []AgentEventPayload
+			for _, recorded := range bus.PublishedEvents {
+				if recorded.Event != nil && recorded.Event.Type == events.AgentReady {
+					readyPayloads = append(readyPayloads, recorded.Event.Data.(AgentEventPayload))
+				}
+			}
+			require.Len(t, readyPayloads, 1)
+			require.Equal(t, tc.want, readyPayloads[0].MaintenanceOnlyCompletion)
+		})
+	}
+}

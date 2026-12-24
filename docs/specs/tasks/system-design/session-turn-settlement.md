@@ -143,6 +143,45 @@ owns its own completion; reconnect clears pending activity and preserves settled
 history; and terminal or background shell updates alone never prove foreground
 completion.
 
+### Compaction-only turns (002.11)
+
+The Claude bridge compacts an idle session shortly before its prompt cache
+expires. It reports `running`, compaction updates and `idle` without a prompt.
+The first compaction update is projected as a `tool_call`, so `recordActivity`
+starts a turn. The v2 adapter must arm activity from the same evidence.
+
+In `acpv2/updates.go`, a live root compaction update arms activity when it
+projects a `tool_call` or reports an in-progress status. A terminal update for a
+known compaction does not arm it. Replayed and child compactions never arm it.
+Explicit idle then settles through `settleUnsolicitedNotification`.
+
+The adapter tracks whether the cycle had any other foreground work separately
+from the narrower predicate that arms settlement. New tool calls (including a
+tool first reported completed), projected active or status-less shell updates,
+root plan content, messages and dispatched permissions or forms count as other
+work; stale terminal updates, compaction updates and background-work updates do
+not. Other-work classification belongs to one live provider cycle: unarmed
+classification clears at each idle boundary even when nothing settles, and an
+update received while already idle cannot leak into the next idle-to-running
+cycle, while repeated live state frames keep the current cycle's classification.
+Armed activity survives frame reordering until an explicit idle settles it. If
+none occurred, it adds a `maintenance_only` marker to the synthetic completion
+data. The synthetic completion carries an excluded reply disposition,
+so maintenance-only settlement persists `reply_outcome=none` and shows no
+empty-turn notice live or after reload. A provisional dispatch turn closed by
+rollback or cleanup also records `reply_outcome=none`, so an undelivered retry
+cannot render an empty-reply notice. The lifecycle ready payload carries the
+marker. `handleAgentReady` closes the turn, drains the queue and makes the
+session ready through the existing completion follow-up branch, which skips
+`on_turn_complete`. Mixed cycles and a missing marker keep current behavior.
+The turn ownership checks are unchanged.
+
+An already open turn has no later idle event to settle it. Stop is its recovery:
+the adapter has no prompt or scope to interrupt, and the orchestrator closes the
+turn. Stop keeps its existing workflow rules. Startup reconciliation already
+closes the turn when the agent did not survive the restart. Do not add a timer or
+an automatic sweep, because elapsed time cannot prove that a turn ended.
+
 ### Backend turn start
 
 The lifecycle manager's `recordActivity` (`manager_events.go`) flips a Ready
@@ -155,6 +194,39 @@ The adapter can synthesize `in_progress` for a status-less update that carries
 a title, input, content, or locations. The stream carries `ToolStatusMissing`
 so both consumers can recognize these updates. A status-less update can
 refresh activity timestamps while the execution stays Ready.
+
+### Late command output (002.9, 002.10)
+
+A shell output patch describes an existing command. In the durable path,
+`committedShellProjectionEvent` resolves that command before converting
+`shell_output_update` to `tool_update`. Preserve the distinction through
+the lifecycle callback. Use the existing patch payload if it survives
+projection, otherwise retain its provenance locally at conversion. Keep the
+actual status and output for transcript consumers. A running snapshot of
+existing output alone cannot establish new foreground work.
+
+Apply that distinction before `recordActivity` can wake an idle execution
+or refresh a successor. Keep normal current-command activity and terminal
+cleanup scoped to their owner. Ordinary tool updates with explicit activity
+remain eligible unless positively attributed to settled work. Use the
+original canonical message and turn within the same session and delivery
+binding. Never infer ownership from a command string, ID suffix, elapsed
+time or the currently selected prompt. Preserve unresolved projection and
+replay rules. Keep the wire transport receipt identity and admitted payload
+stable across turn settlement, including turn attribution derived when the
+wire event omits it, while historical attribution and live submission
+ownership remain separate. Do not start a fallback turn for historical output.
+
+The adapter must not start a synthetic finalizer solely for old output.
+Check the incoming event before conversion when tracing that boundary.
+A real foreground call, message or new active tool retains ordinary
+eligibility. Preserve ADR 0035 generation checks throughout replacement.
+
+A healthy execution stays available to `IsAgentReadyForPrompt`.
+`prepareExistingSessionForResume` retains its existing recovery and
+readiness gates for disconnected or indeterminate delivery. A historical
+update is neither a readiness acknowledgement nor permission to retry a
+submission. Verify admission with dispatch and recovery call counts.
 
 ### MCP startup reports
 
@@ -182,3 +254,5 @@ completion drive queued prompt delivery. [Resume prompt queue design](resume-pro
 - [Send Now claim loss repair](../../../plans/send-now-claim-loss/plan.md).
 - [Codex ACP MCP startup warning repair](../../../plans/codex-acp-mcp-startup-warning/plan.md).
 - [Claude notification recovery](../../../plans/acp-policy-warning/plan.md).
+- [Late command updates after cancellation](../../../plans/cancelled-command-updates/plan.md).
+- [Compaction-only turn settlement](../../../plans/claude-background-job-identity/plan.md).

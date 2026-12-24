@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"github.com/stretchr/testify/require"
 	sprites "github.com/superfly/sprites-go"
 )
 
@@ -30,8 +31,9 @@ type spritesControlCommand struct {
 }
 
 // @covers AC-EXECUTORS-SPRITE-RUNTIME-001.1
+// @covers AC-EXECUTORS-SPRITE-RUNTIME-001.4
 func TestSpritesLargeUploadUsesSupportedTransport(t *testing.T) {
-	commands := make(chan spritesControlCommand, 1)
+	commands := make(chan spritesControlCommand, 2)
 	var requests atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if req.URL.Path != "/v1/sprites/fixture/exec" || req.Header.Get("Sprites-Api-Version") != "2026-12-01" {
@@ -39,7 +41,11 @@ func TestSpritesLargeUploadUsesSupportedTransport(t *testing.T) {
 			http.Error(w, "unsupported legacy Sprite route", http.StatusConflict)
 			return
 		}
-		requests.Add(1)
+		attempt := requests.Add(1)
+		if attempt == 1 {
+			http.Error(w, "temporary transport reset", http.StatusServiceUnavailable)
+			return
+		}
 		connection, err := (&websocket.Upgrader{}).Upgrade(w, req, nil)
 		if err != nil {
 			return
@@ -71,20 +77,28 @@ func TestSpritesLargeUploadUsesSupportedTransport(t *testing.T) {
 
 	client := sprites.New("fixture-token", sprites.WithBaseURL(server.URL), sprites.WithDisableControl())
 	sprite := client.Sprite("fixture")
-	data := bytes.Repeat([]byte("x"), 17*1024*1024)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	data := bytes.Repeat([]byte("x"), 54_390_946)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	executor := &SpritesExecutor{spriteAPIBaseURL: server.URL}
 	if err := executor.writeFileWithRetry(ctx, "fixture-token", sprite, spriteBackendV2,
 		"/usr/local/bin", "/usr/local/bin/agentctl", data, 0o755); err != nil {
 		t.Fatalf("17 MiB Sprite file transfer failed: %v", err)
 	}
+	gate := []byte(spriteTransferGate + "\n")
+	select {
+	case cleanup := <-commands:
+		if !bytes.Equal(cleanup.stdin, gate) || !strings.Contains(strings.Join(cleanup.args, " "), "rm -f") {
+			t.Fatalf("failed upload cleanup command was not verified: %#v", cleanup)
+		}
+	case <-ctx.Done():
+		t.Fatal("timed out waiting for cleanup after the transient reset")
+	}
 	select {
 	case command := <-commands:
 		if command.path != "/v1/sprites/fixture/exec" {
 			t.Fatalf("transfer used path %q", command.path)
 		}
-		gate := []byte(spriteTransferGate + "\n")
 		if !bytes.HasPrefix(command.stdin, gate) {
 			t.Fatalf("command input does not start with the private transfer gate")
 		}
@@ -101,8 +115,8 @@ func TestSpritesLargeUploadUsesSupportedTransport(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("timed out waiting for the streamed Sprite command")
 	}
-	if got := requests.Load(); got != 1 {
-		t.Fatalf("Sprite 2 exec requests = %d, want one supported transport", got)
+	if got := requests.Load(); got != 3 {
+		t.Fatalf("Sprite 2 exec requests = %d, want one reset, verified cleanup and one retry", got)
 	}
 }
 
@@ -568,4 +582,85 @@ func TestSpritesV1CommandErrorsHideProviderDetails(t *testing.T) {
 			t.Errorf("%s returned an unsanitized provider error: %v", name, err)
 		}
 	}
+}
+
+// @covers AC-EXECUTORS-SPRITE-RUNTIME-001.5
+func TestSpritesPromoteGuestOwnedController(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		exit int
+	}{
+		{"verified", 0}, {"symlink", 35}, {"digest", 37}, {"owner", 39},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			dest := filepath.Join(root, "agentctl")
+			temp := filepath.Join(root, ".kandev-upload-test")
+			require.NoError(t, os.WriteFile(dest, []byte("previous"), 0o755))
+			upload, err := os.OpenFile(temp, os.O_CREATE|os.O_RDWR, 0o600)
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, upload.Close()) })
+			_, err = upload.WriteString("new")
+			require.NoError(t, err)
+			if os.Geteuid() == 0 {
+				require.NoError(t, upload.Chown(1001, -1))
+			}
+			owner := os.Geteuid()
+			digest := fmt.Sprintf("%x", sha256.Sum256([]byte("new")))
+			switch tc.name {
+			case "owner":
+				owner++
+			case "digest":
+				digest = strings.Repeat("0", 64)
+			case "symlink":
+				require.NoError(t, os.Remove(temp))
+				require.NoError(t, os.Symlink(dest, temp))
+			}
+			args := []string{root, dest, temp, "3", digest, "755", strconv.Itoa(owner), "controller"}
+			err = runLocalTransferScript(spritePromoteScript(), args, nil)
+			want := "previous"
+			if tc.exit == 0 {
+				require.NoError(t, err)
+				want = "new"
+				before, err := upload.Stat()
+				require.NoError(t, err)
+				after, err := os.Stat(dest)
+				require.NoError(t, err)
+				require.False(t, os.SameFile(before, after))
+				require.Equal(t, os.FileMode(0o755), after.Mode().Perm())
+				uid, err := exec.Command("stat", "-c", "%u", dest).Output()
+				require.NoError(t, err)
+				require.Equal(t, strconv.Itoa(owner), strings.TrimSpace(string(uid)))
+			} else {
+				require.ErrorContains(t, err, fmt.Sprintf("exit status %d", tc.exit))
+			}
+			_, err = upload.WriteAt([]byte("bad"), 0)
+			require.NoError(t, err)
+			got, err := os.ReadFile(dest)
+			require.NoError(t, err)
+			require.Equal(t, want, string(got))
+			entries, err := os.ReadDir(root)
+			require.NoError(t, err)
+			require.Len(t, entries, 1)
+		})
+	}
+}
+
+func TestSpritesTransferCleanupInterruptedController(t *testing.T) {
+	root := t.TempDir()
+	temp := filepath.Join(root, ".kandev-upload-test")
+	stage := temp + ".stage"
+	require.NoError(t, os.Mkdir(stage, 0o700))
+	for _, name := range []string{temp, filepath.Join(stage, "agentctl"), temp + "-other"} {
+		require.NoError(t, os.WriteFile(name, []byte("data"), 0o600))
+	}
+	args := []string{root, temp, "controller"}
+	require.NoError(t, runLocalTransferScript(spriteCleanupScript(), args, nil))
+	require.NoDirExists(t, stage)
+	require.NoFileExists(t, temp)
+	require.FileExists(t, temp+"-other")
+	require.NoError(t, os.Symlink(root, stage))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "agentctl"), []byte("old"), 0o755))
+	require.Error(t, runLocalTransferScript(spriteCleanupScript(), args, nil))
+	require.FileExists(t, filepath.Join(root, "agentctl"))
 }

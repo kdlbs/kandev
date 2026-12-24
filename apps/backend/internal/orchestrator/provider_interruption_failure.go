@@ -16,6 +16,7 @@ func (s *Service) settleContinuationFailureLocked(
 	data watcher.AgentEventData,
 	entry *transientRetryEntry,
 ) (func(context.Context), bool) {
+	cancelled := data.RecoveryDisposition == stopReasonCancelled
 	s.resetTransientRetry(data.SessionID)
 	data.RecoveryMode = recoveryModeContinue
 	data.RecoveryDisposition = recoveryDispositionManual
@@ -50,8 +51,18 @@ func (s *Service) settleContinuationFailureLocked(
 	if updated == nil || updated.State != nextState {
 		settled = false
 	}
-	return func(workerCtx context.Context) {
+	cleanup := func(workerCtx context.Context) {
 		s.cleanupAgentExecutionWithReason(workerCtx, data.AgentExecutionID, data.TaskID, data.SessionID, agentruntime.StopReasonRecoverableAgentFailure)
+	}
+	if !settled || cancelled || nextState != models.TaskSessionStateWaitingForInput {
+		return cleanup, settled
+	}
+	notify := s.turnFailureNotification(data.TaskID, data.SessionID, data.TurnID)
+	return func(workerCtx context.Context) {
+		cleanup(workerCtx)
+		if s.turnFailureSessionNeedsInput(workerCtx, data.SessionID) {
+			notify(workerCtx)
+		}
 	}, settled
 }
 

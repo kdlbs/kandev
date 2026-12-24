@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- shared submit-handler mocks plus recovery admission cases. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -17,7 +18,7 @@ const mockState = {
   connection: { status: "connected" },
   environmentFreshnessBySession: {},
   environmentApplyPending: {},
-  taskSessions: { items: {} },
+  taskSessions: { items: {} as Record<string, unknown> },
   userSettings: { keyboardShortcuts: {}, chatSubmitKey: "enter" },
   quickChat: { sessions: [] },
   kanban: { workflowId: null, tasks: [], steps: [] },
@@ -527,6 +528,45 @@ describe("useSubmitHandler task feedback references", () => {
       message: "",
       previewFeedbackRefs: [{ id: "preview-1", version: 6 }],
     });
+  });
+});
+
+describe("useSubmitHandler recovery admission", () => {
+  it("blocks dispatch without clearing the draft while recovery is checking", async () => {
+    mockState.taskSessions.items = {
+      "session-1": {
+        id: "session-1",
+        task_id: "task-1",
+        state: "WAITING_FOR_INPUT",
+        started_at: "2026-12-23T10:00:00Z",
+        updated_at: "2026-12-23T10:00:00Z",
+        recovery_summary: {
+          task_id: "task-1",
+          session_id: "session-1",
+          generation: 1,
+          revision: 1,
+          workspace_lifetime: "resource",
+          output_recovery: "journaled",
+          offline_cancellation: "supported",
+          connection: "reconnecting",
+          history_integrity: "unverified",
+          turn_disposition: "unknown",
+          safe_action: "none",
+          stage: "checking",
+          recheck_allowed: true,
+        },
+      },
+    };
+    try {
+      const { result } = renderHook(() => useSubmitHandler(panelState()));
+      await act(async () => {
+        await expect(result.current.handleSubmit({ message: "keep draft" })).resolves.toBe(false);
+      });
+      expect(handleSendMessageMock).not.toHaveBeenCalled();
+      expect(toastMock).not.toHaveBeenCalled();
+    } finally {
+      mockState.taskSessions.items = {};
+    }
   });
 });
 

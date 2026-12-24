@@ -1,9 +1,20 @@
-import { fireEvent, render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
 import { ActivityDisclosures } from "./activity-disclosure";
 import { TurnGroupMessage, TurnGroupContent } from "./turn-group-message";
+
+const ACTIVITY_TOGGLE_TEST_ID = "activity-toggle";
+const ACTIVITY_COMMAND_TEST_ID = "activity-command";
+const EXECUTE_EXIT_CODE_TEST_ID = "tool-execute-exit-code";
+const ONE_TOOL_CALL_LABEL = "Ran 1 command";
+const EXIT_CODE_SEVEN = "7";
+const ARIA_EXPANDED_ATTRIBUTE = "aria-expanded";
+const PAIRED_COMMAND = "pnpm test";
+const NATIVE_SESSION_PREFIX = '"native-session":';
+
+afterEach(cleanup);
 
 function toolExecute(
   id: string,
@@ -85,7 +96,7 @@ function renderCodexSubagentGroup(isTurnActive: boolean): string {
       }}
       sessionId="s1"
       permissionsByToolCallId={new Map()}
-      isLastGroup
+      isTranscriptTailGroup
       isTurnActive={isTurnActive}
     />,
   );
@@ -153,6 +164,272 @@ describe("TurnGroupMessage repeated tool compaction", () => {
   });
 });
 
+it("renders a verified execution pair once and exposes its retained exit code", () => {
+  const execution = {
+    ...toolExecute("execution", {}, PAIRED_COMMAND),
+    metadata: {
+      tool_call_id: `${NATIVE_SESSION_PREFIX}exec-7`,
+      status: "complete",
+      normalized: { shell_exec: { command: PAIRED_COMMAND, output: { exit_code: 0 } } },
+    },
+  };
+  const terminal = {
+    ...toolExecute("terminal", { exit_code: 7 }, PAIRED_COMMAND),
+    metadata: {
+      tool_call_id: `${NATIVE_SESSION_PREFIX}terminal:exec-7`,
+      status: "complete",
+      normalized: { shell_exec: { command: PAIRED_COMMAND, output: { exit_code: 7 } } },
+    },
+  };
+  const view = render(
+    <ActivityDisclosures sessionId="s1" messages={[execution, terminal]}>
+      <TurnGroupMessage
+        group={{
+          type: "turn_group",
+          id: "turn-group-execution",
+          turnId: "turn-1",
+          messages: [execution, terminal],
+        }}
+        sessionId="s1"
+        permissionsByToolCallId={new Map()}
+      />
+    </ActivityDisclosures>,
+  );
+
+  expect(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID).textContent).toContain(ONE_TOOL_CALL_LABEL);
+  fireEvent.click(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID));
+
+  expect(view.container.querySelectorAll("[data-activity-entry]")).toHaveLength(1);
+  expect(view.getByTestId("tool-execute-command").textContent).toBe(PAIRED_COMMAND);
+  expect(view.getByTestId(EXECUTE_EXIT_CODE_TEST_ID).textContent).toContain(EXIT_CODE_SEVEN);
+});
+
+it("keeps paired execution failures visible beside terminal-owned output", () => {
+  const execution = {
+    ...toolExecute("execution-error", {}, PAIRED_COMMAND),
+    metadata: {
+      tool_call_id: `${NATIVE_SESSION_PREFIX}exec-8`,
+      status: "error",
+      result: "Execution setup failed",
+      normalized: { shell_exec: { command: PAIRED_COMMAND, output: { exit_code: 0 } } },
+    },
+  };
+  const terminal = {
+    ...toolExecute("terminal-success", {}, PAIRED_COMMAND),
+    metadata: {
+      tool_call_id: `${NATIVE_SESSION_PREFIX}terminal:exec-8`,
+      status: "complete",
+      normalized: { shell_exec: { command: PAIRED_COMMAND, output: { exit_code: 0 } } },
+    },
+  };
+  const messages = [execution, terminal];
+  const view = render(
+    <ActivityDisclosures sessionId="s1" messages={messages}>
+      <TurnGroupMessage
+        group={{
+          type: "turn_group",
+          id: "turn-group-execution-error",
+          turnId: "turn-1",
+          messages,
+        }}
+        sessionId="s1"
+        permissionsByToolCallId={new Map()}
+      />
+    </ActivityDisclosures>,
+  );
+
+  fireEvent.click(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID));
+
+  expect(view.getByLabelText("Command failed")).toBeTruthy();
+  expect(view.queryByLabelText("Command succeeded")).toBeNull();
+  expect(view.getByTestId(EXECUTE_EXIT_CODE_TEST_ID).textContent).toContain("0");
+  const details = view.getByTestId("tool-execute-paired-details") as HTMLDetailsElement;
+  expect(details.open).toBe(false);
+  fireEvent.click(details.querySelector("summary")!);
+  expect(details.textContent).toContain("Execution setup failed");
+});
+
+it("preserves a manually closed failed command when its group remounts", () => {
+  const messages = [
+    toolExecute("successful", {}, "pnpm lint"),
+    toolExecute("failed", { exit_code: 3 }, PAIRED_COMMAND),
+  ];
+  const view = render(
+    <ActivityDisclosures sessionId="s1" messages={messages}>
+      <TurnGroupMessage
+        group={{
+          type: "turn_group",
+          id: "turn-group-failed-command-choice",
+          turnId: "turn-1",
+          messages,
+        }}
+        sessionId="s1"
+        permissionsByToolCallId={new Map()}
+      />
+    </ActivityDisclosures>,
+  );
+
+  fireEvent.click(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID));
+  const failedCommand = view.getAllByTestId(ACTIVITY_COMMAND_TEST_ID)[1];
+  expect(failedCommand.getAttribute(ARIA_EXPANDED_ATTRIBUTE)).toBe("true");
+  fireEvent.click(failedCommand);
+  fireEvent.click(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID));
+  fireEvent.click(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID));
+  view.rerender(
+    <ActivityDisclosures sessionId="s1" messages={[...messages]}>
+      <TurnGroupMessage
+        group={{
+          type: "turn_group",
+          id: "turn-group-failed-command-choice",
+          turnId: "turn-1",
+          messages: [...messages],
+        }}
+        sessionId="s1"
+        permissionsByToolCallId={new Map()}
+      />
+    </ActivityDisclosures>,
+  );
+
+  expect(
+    view.getAllByTestId(ACTIVITY_COMMAND_TEST_ID)[1].getAttribute(ARIA_EXPANDED_ATTRIBUTE),
+  ).toBe("false");
+});
+
+it("opens failed command details on the first compact history expansion", () => {
+  const successful = toolExecute("successful", {}, "pnpm lint");
+  const failed = toolExecute("failed", { exit_code: 3 }, PAIRED_COMMAND);
+  const messages = [successful, failed];
+  const view = render(
+    <ActivityDisclosures sessionId="s1" messages={messages}>
+      <TurnGroupMessage
+        group={{
+          type: "turn_group",
+          id: "turn-group-failed",
+          turnId: "turn-1",
+          messages,
+        }}
+        sessionId="s1"
+        permissionsByToolCallId={new Map()}
+      />
+    </ActivityDisclosures>,
+  );
+
+  const header = view.getByTestId(ACTIVITY_TOGGLE_TEST_ID);
+  expect(header.textContent).not.toContain("1 failed");
+  expect(view.queryByTestId(EXECUTE_EXIT_CODE_TEST_ID)).toBeNull();
+  fireEvent.click(header);
+  expect(header.textContent).not.toContain("1 failed");
+
+  expect(view.getByTestId(EXECUTE_EXIT_CODE_TEST_ID).textContent).toContain("3");
+  const failedCommand = view.getAllByTestId(ACTIVITY_COMMAND_TEST_ID)[1];
+  expect(failedCommand.getAttribute(ARIA_EXPANDED_ATTRIBUTE)).toBe("true");
+  fireEvent.click(failedCommand);
+  expect(
+    view.getAllByTestId(ACTIVITY_COMMAND_TEST_ID)[1].getAttribute(ARIA_EXPANDED_ATTRIBUTE),
+  ).toBe("false");
+  expect(view.queryByTestId(EXECUTE_EXIT_CODE_TEST_ID)).toBeNull();
+});
+
+it("shows the newest thinking summary after completed calls without changing the count", () => {
+  const completed = toolExecute("completed", {}, PAIRED_COMMAND);
+  const thought: Message = {
+    ...completed,
+    id: "thought",
+    type: "thinking",
+    content: "The tests passed.\nI will inspect the generated report next.",
+  };
+  const view = render(
+    <TurnGroupMessage
+      group={{
+        type: "turn_group",
+        id: "turn-group-completed",
+        turnId: "turn-1",
+        messages: [completed, thought],
+      }}
+      sessionId="s1"
+      permissionsByToolCallId={new Map()}
+      isTranscriptTailGroup
+      isTurnActive
+    />,
+  );
+
+  expect(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID).textContent).toContain("The tests passed.");
+  expect(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID).textContent).toContain("1");
+  expect(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID).querySelector(".spinner-grid")).not.toBeNull();
+});
+
+it("summarizes completed calls without duplicating the Working status during a gap", () => {
+  const view = render(
+    <TurnGroupMessage
+      group={{
+        type: "turn_group",
+        id: "turn-group-gap",
+        turnId: "turn-1",
+        messages: [toolExecute("completed", {}, PAIRED_COMMAND)],
+      }}
+      sessionId="s1"
+      permissionsByToolCallId={new Map()}
+      isTranscriptTailGroup
+      isTurnActive
+    />,
+  );
+
+  const header = view.getByTestId(ACTIVITY_TOGGLE_TEST_ID);
+  expect(header.textContent).toContain(ONE_TOOL_CALL_LABEL);
+  expect(header.textContent).toContain(PAIRED_COMMAND);
+  expect(header.querySelector(".spinner-grid")).toBeNull();
+});
+
+it("uses the Thinking label when the latest summary has no meaningful text", () => {
+  const completed = toolExecute("completed", {}, PAIRED_COMMAND);
+  const thought: Message = { ...completed, id: "thought", type: "thinking", content: "**" };
+  const view = render(
+    <TurnGroupMessage
+      group={{
+        type: "turn_group",
+        id: "turn-group-empty-thinking",
+        turnId: "turn-1",
+        messages: [completed, thought],
+      }}
+      sessionId="s1"
+      permissionsByToolCallId={new Map()}
+      isTranscriptTailGroup
+      isTurnActive
+    />,
+  );
+
+  expect(view.getByTestId(ACTIVITY_TOGGLE_TEST_ID).textContent).toContain("Thinking");
+});
+
+it("settles a completed Thinking summary when a later transcript item exists", () => {
+  const completed = toolExecute("completed-before-prose", {}, PAIRED_COMMAND);
+  const thought: Message = {
+    ...completed,
+    id: "thought-before-prose",
+    type: "thinking",
+    content: "The tests passed.",
+  };
+  const view = render(
+    <TurnGroupMessage
+      group={{
+        type: "turn_group",
+        id: "turn-group-before-prose",
+        turnId: "turn-1",
+        messages: [completed, thought],
+      }}
+      sessionId="s1"
+      permissionsByToolCallId={new Map()}
+      isTranscriptTailGroup={false}
+      isTurnActive
+    />,
+  );
+
+  const header = view.getByTestId(ACTIVITY_TOGGLE_TEST_ID);
+  expect(header.textContent).toContain(ONE_TOOL_CALL_LABEL);
+  expect(header.textContent).not.toContain("The tests passed.");
+  expect(header.querySelector(".spinner-grid")).toBeNull();
+});
+
 describe("TurnGroupMessage Codex subagent activity", () => {
   it("runs the group only while the stale lifecycle belongs to an active turn", () => {
     const activeHtml = renderCodexSubagentGroup(true);
@@ -165,9 +442,6 @@ describe("TurnGroupMessage Codex subagent activity", () => {
   });
 });
 
-// The count badge renders `messages.length` next to this label, so the two must
-// agree. The old label built its noun from a subagent-excluding count and read
-// "3 tool call, 2 subagents" — wrong number, wrong plural.
 describe("TurnGroupMessage collapsed label", () => {
   function renderLabel(messageCount: number, isTurnActive = false): string {
     return renderToStaticMarkup(
@@ -182,17 +456,17 @@ describe("TurnGroupMessage collapsed label", () => {
         }}
         sessionId="s1"
         permissionsByToolCallId={new Map()}
-        isLastGroup
+        isTranscriptTailGroup
         isTurnActive={isTurnActive}
       />,
     );
   }
 
   it("pluralizes with the count it displays", () => {
-    expect(renderLabel(2)).toContain("2 tool calls");
+    expect(renderLabel(2)).toContain("Ran 2 commands");
     const single = renderLabel(1);
-    expect(single).toContain("1 tool call");
-    expect(single).not.toContain("tool calls");
+    expect(single).toContain(ONE_TOOL_CALL_LABEL);
+    expect(single).not.toContain("commands");
   });
 
   it("never mentions subagents, which are hoisted out of groups", () => {
@@ -200,8 +474,8 @@ describe("TurnGroupMessage collapsed label", () => {
   });
 
   it("keeps active tool history collapsed until inspected", () => {
-    expect(renderLabel(2)).toContain('aria-expanded="false"');
-    expect(renderLabel(2, true)).toContain('aria-expanded="false"');
+    expect(renderLabel(2)).toContain(`${ARIA_EXPANDED_ATTRIBUTE}="false"`);
+    expect(renderLabel(2, true)).toContain(`${ARIA_EXPANDED_ATTRIBUTE}="false"`);
   });
 });
 
@@ -221,11 +495,11 @@ it("keeps the active title and manual history choice across streamed updates", (
       sessionId="s1"
       permissionsByToolCallId={new Map()}
       isTurnActive={active}
-      isLastGroup
+      isTranscriptTailGroup
     />
   );
   const view = render(renderRun([call], true));
-  const header = view.getByTestId("activity-toggle");
+  const header = view.getByTestId(ACTIVITY_TOGGLE_TEST_ID);
   expect(header.textContent).toContain("Checking examples");
   expect(view.container.textContent).not.toContain("sensitive");
   fireEvent.click(header);
@@ -236,10 +510,10 @@ it("keeps the active title and manual history choice across streamed updates", (
   expect(document.activeElement === command).toBe(true);
   expect(view.getByTestId("tool-execute-command")).toBe(command);
   expect(header.textContent).toContain("Checking examples");
-  expect(view.getAllByTestId("activity-command")).toHaveLength(2);
+  expect(view.getAllByTestId(ACTIVITY_COMMAND_TEST_ID)).toHaveLength(2);
   view.rerender(renderRun([toolExecute("command"), done], false));
-  expect(header.getAttribute("aria-expanded")).toBe("true");
-  expect(header.textContent).toContain("2 tool calls");
+  expect(header.getAttribute(ARIA_EXPANDED_ATTRIBUTE)).toBe("true");
+  expect(header.textContent).toContain("Ran 2 commands");
 });
 
 // @covers AC-UI-COMPACT-ACTIVITY-001.3
@@ -271,7 +545,7 @@ it("restores an inspected read across parent toggles without carrying it to a ne
   );
   const view = render(transcript("first"));
   const toggle = () =>
-    fireEvent.click(view.container.querySelector('[data-testid="activity-toggle"]')!);
+    fireEvent.click(view.container.querySelector(`[data-testid="${ACTIVITY_TOGGLE_TEST_ID}"]`)!);
   toggle();
   fireEvent.click(view.container.querySelector("[data-activity-entry] button")!);
   expect(view.container.textContent).toContain(contents);
@@ -307,13 +581,17 @@ it("keeps the inspected entry open through a prepend and a split", () => {
   );
   const view = render(transcript([calls]));
   const headers = () =>
-    Array.from(view.container.querySelectorAll('[data-testid="activity-toggle"]'));
+    Array.from(view.container.querySelectorAll(`[data-testid="${ACTIVITY_TOGGLE_TEST_ID}"]`));
   fireEvent.click(headers()[0]);
   fireEvent.click(view.container.querySelector('[data-activity-entry="b"] button')!);
   view.rerender(transcript([[older, ...calls]]));
-  expect(headers()[0].getAttribute("aria-expanded")).toBe("true");
+  expect(headers()[0].getAttribute(ARIA_EXPANDED_ATTRIBUTE)).toBe("true");
   view.rerender(transcript([[older, calls[0]], [calls[1]], [calls[2]]]));
-  expect(headers().map((h) => h.getAttribute("aria-expanded"))).toEqual(["false", "true", "false"]);
+  expect(headers().map((h) => h.getAttribute(ARIA_EXPANDED_ATTRIBUTE))).toEqual([
+    "false",
+    "true",
+    "false",
+  ]);
 });
 
 it("omits a duration when a wire date would roll over to another month", () => {

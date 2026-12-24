@@ -792,7 +792,8 @@ type ExecutorCreateRequest struct {
 	RepositoryIDs           []string
 	// WorkspaceReuseRequired means this runtime must attach to the supplied
 	// environment handle and must never fall back to provisioning a replacement.
-	WorkspaceReuseRequired bool
+	WorkspaceReuseRequired      bool
+	generatedSSHBranchCandidate bool
 	// ForceContextContinuation records that the explicit recovery path started
 	// a new native conversation from a bounded Kandev context snapshot.
 	ForceContextContinuation bool
@@ -947,7 +948,8 @@ type ExecutorInstance struct {
 	// ReusedWorkspace reports that this instance attached to compute that
 	// already existed instead of allocating it. It is process-local launch
 	// provenance and is never inferred from a container ID alone.
-	ReusedWorkspace bool
+	ReusedWorkspace           bool
+	generatedSSHBranchCreated bool
 
 	// Agentctl client for communicating with this instance
 	Client                    *agentctl.Client
@@ -1060,10 +1062,16 @@ type ExecutorInstance struct {
 func (ri *ExecutorInstance) ToAgentExecution(req *ExecutorCreateRequest) *AgentExecution {
 	metadata := make(map[string]interface{}, len(req.Metadata)+len(ri.Metadata)+1)
 	for k, v := range req.Metadata {
+		if mcpprofile.IsProviderMCPMetadataKey(k) {
+			continue
+		}
 		metadata[k] = v
 	}
 	// Merge runtime metadata
 	for k, v := range ri.Metadata {
+		if mcpprofile.IsProviderMCPMetadataKey(k) && !instanceReusesExistingProcess(ri) {
+			continue
+		}
 		metadata[k] = v
 	}
 	adoptedPeer := ri.RuntimeName == agentruntime.RuntimeStandalone && instanceReusesExistingProcess(ri)

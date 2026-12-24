@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,9 +20,100 @@ const (
 	preparationAttemptID  = "attempt-preparation"
 )
 
-// @covers AC-PLATFORM-REMOTE-CONTINUITY-005.4
+// @covers AC-PLATFORM-REMOTE-CONTINUITY-005.4, AC-PLATFORM-REMOTE-CONTINUITY-005.7
 func TestRemoteContinuityProjectionStartupPreparation(t *testing.T) {
 	ctx := context.Background()
+	t.Run("created remote upload prepares with or without a start attempt id", func(t *testing.T) {
+		for _, tagged := range []bool{false, true} {
+			name := "untagged"
+			if tagged {
+				name = "tagged"
+			}
+			t.Run(name, func(t *testing.T) {
+				fixture := newRecoveryProjectionFixture(t, "created-prepare-"+name)
+				seedCreatedRemotePreparation(t, fixture, tagged, nil)
+
+				service := &Service{repo: fixture.repo, logger: testLogger()}
+				summary := service.RecoverySummary(ctx, fixture.sessionID)
+				require.NotNil(t, summary)
+				require.Equal(t, dto.RecoveryConnectionPreparing, summary.Connection)
+			})
+		}
+	})
+
+	t.Run("created remote upload excludes parked and completed markers", func(t *testing.T) {
+		t.Run("parked without active preparation", func(t *testing.T) {
+			fixture := newRecoveryProjectionFixture(t, "created-parked")
+			seedCreatedRemotePreparation(t, fixture, false, nil)
+			require.NoError(t, fixture.repo.SetSessionMetadataKey(ctx, fixture.sessionID, "prepare_attempt", nil))
+
+			summary := (&Service{repo: fixture.repo, logger: testLogger()}).RecoverySummary(ctx, fixture.sessionID)
+			require.NotNil(t, summary)
+			require.NotEqual(t, dto.RecoveryConnectionPreparing, summary.Connection)
+		})
+
+		t.Run("matching completion", func(t *testing.T) {
+			fixture := newRecoveryProjectionFixture(t, "created-prepare-complete")
+			marker := seedCreatedRemotePreparation(t, fixture, false, nil)
+			require.NoError(t, fixture.repo.SetSessionMetadataKey(ctx, fixture.sessionID, "prepare_result", marker))
+
+			summary := (&Service{repo: fixture.repo, logger: testLogger()}).RecoverySummary(ctx, fixture.sessionID)
+			require.NotNil(t, summary)
+			require.NotEqual(t, dto.RecoveryConnectionPreparing, summary.Connection)
+		})
+
+		t.Run("obsolete attempt marker", func(t *testing.T) {
+			fixture := newRecoveryProjectionFixture(t, "created-prepare-stale")
+			completedAt := time.Date(2026, 12, 20, 17, 0, 1, 0, time.UTC).Format(time.RFC3339Nano)
+			staleMarker := preparationAttemptMarker{
+				PreparationID:        "obsolete-preparation",
+				PreparationStartedAt: time.Date(2026, 12, 20, 17, 0, 0, 0, time.UTC).Format(time.RFC3339Nano),
+			}
+			seedCreatedRemotePreparation(t, fixture, false, &staleMarker)
+			require.NoError(t, fixture.repo.SetSessionMetadataKey(ctx, fixture.sessionID, "prepare_result", preparationAttemptMarker{
+				PreparationID:        "completed-preparation",
+				PreparationStartedAt: completedAt,
+			}))
+
+			summary := (&Service{repo: fixture.repo, logger: testLogger()}).RecoverySummary(ctx, fixture.sessionID)
+			require.NotNil(t, summary)
+			require.NotEqual(t, dto.RecoveryConnectionPreparing, summary.Connection)
+		})
+
+		t.Run("missing remote workspace", func(t *testing.T) {
+			fixture := newRecoveryProjectionFixture(t, "created-prepare-workspace-missing")
+			seedCreatedRemotePreparation(t, fixture, false, nil)
+			require.NoError(t, fixture.repo.SetSessionMetadataKey(ctx, fixture.sessionID,
+				models.SessionMetaKeyRemoteResourceAbsent, map[string]interface{}{
+					"execution_id": fixture.execution,
+					"runtime":      string(runtimekind.RuntimeSprites),
+				}))
+			session, err := fixture.repo.GetTaskSession(ctx, fixture.sessionID)
+			require.NoError(t, err)
+			// The absence marker is execution-specific. A CREATED session has no
+			// running row to project that identity, so exercise the guard with the
+			// matching current identity directly.
+			session.AgentExecutionID = fixture.execution
+
+			require.False(t, isFreshRemotePreparation(
+				session, nil, models.AgentDeliveryRecovery{}, nil, false, false,
+			))
+		})
+	})
+
+	t.Run("created remote upload fails closed on unknown running lookup", func(t *testing.T) {
+		fixture := newRecoveryProjectionFixture(t, "created-prepare-lookup-failure")
+		seedCreatedRemotePreparation(t, fixture, true, nil)
+		service := &Service{
+			repo:   newRepoDouble(recoveryRunningLookupFailure{Repository: fixture.repo}),
+			logger: testLogger(),
+		}
+
+		summary := service.RecoverySummary(ctx, fixture.sessionID)
+		require.NotNil(t, summary)
+		require.NotEqual(t, dto.RecoveryConnectionPreparing, summary.Connection)
+	})
+
 	t.Run("fresh start without a running row prepares", func(t *testing.T) {
 		fixture := newRecoveryProjectionFixture(t, "preparing-no-row")
 		prepareProjectionStart(t, fixture, true)
@@ -81,7 +173,7 @@ func TestRemoteContinuityProjectionStartupPreparation(t *testing.T) {
 		fixture := newRecoveryProjectionFixture(t, "preparing-lookup-failure")
 		prepareProjectionStart(t, fixture, true)
 		service := &Service{
-			repo:   recoveryRunningLookupFailure{Repository: fixture.repo},
+			repo:   newRepoDouble(recoveryRunningLookupFailure{Repository: fixture.repo}),
 			logger: testLogger(),
 		}
 
@@ -111,6 +203,193 @@ func TestRemoteContinuityProjectionStartupPreparation(t *testing.T) {
 		require.Nil(t, service.RecoverySummary(ctx, fixture.sessionID),
 			"remote profile selection must not override the observed local runtime")
 	})
+}
+
+// @covers AC-PLATFORM-REMOTE-CONTINUITY-005.7, AC-EXECUTORS-SPRITE-RUNTIME-001.4
+func TestRemoteContinuityFreshPreAttachmentFailureProjection(t *testing.T) {
+	ctx := context.Background()
+	startCause := []models.AgentErrorCause{{
+		Operation: models.AgentErrorCauseOperationStart,
+		Code:      models.AgentErrorCauseCodeUnknown,
+		Reason:    models.AgentErrorCauseReasonUnclassified,
+	}}
+	resumeCause := []models.AgentErrorCause{{
+		Operation: models.AgentErrorCauseOperationResume,
+		Code:      models.AgentErrorCauseCodeUnknown,
+		Reason:    models.AgentErrorCauseReasonUnclassified,
+	}}
+	for _, tc := range []struct {
+		name               string
+		agentExecutionID   string
+		keepRunning        bool
+		runningStatus      string
+		runningResumeToken string
+		sessionMetadata    map[string]interface{}
+		wantHistory        string
+		wantAction         string
+		wantConnection     string
+	}{
+		{
+			name:           "fresh pre-attachment failure does not claim unverified history or resume",
+			wantHistory:    dto.RecoveryHistoryUnknown,
+			wantAction:     dto.RecoveryActionNone,
+			wantConnection: dto.RecoveryConnectionStopped,
+		},
+		{
+			name:             "stopped post-execution initial start failure stays fresh",
+			agentExecutionID: "exec-initial-start",
+			keepRunning:      true,
+			runningStatus:    models.ExecutorRunningStatusStopped,
+			sessionMetadata: map[string]interface{}{
+				models.SessionMetaKeyLastAgentError: models.LastAgentError{
+					Message:    "The agent could not start.",
+					OccurredAt: time.Now().UTC(),
+					Phase:      models.LaunchErrorPhaseBootstrap,
+					Scope:      models.ErrorScopeSession,
+					Causes:     startCause,
+				},
+			},
+			wantHistory:    dto.RecoveryHistoryUnknown,
+			wantAction:     dto.RecoveryActionNone,
+			wantConnection: dto.RecoveryConnectionStopped,
+		},
+		{
+			name:             "post-execution resume failure keeps unverified history and resume",
+			agentExecutionID: "exec-resume-failure",
+			keepRunning:      true,
+			runningStatus:    models.ExecutorRunningStatusStopped,
+			sessionMetadata: map[string]interface{}{
+				models.SessionMetaKeyLastAgentError: models.LastAgentError{
+					Message:    "The agent could not resume.",
+					OccurredAt: time.Now().UTC(),
+					Phase:      models.LaunchErrorPhaseBootstrap,
+					Scope:      models.ErrorScopeSession,
+					Causes:     resumeCause,
+				},
+			},
+			wantHistory:    dto.RecoveryHistoryUnverified,
+			wantAction:     dto.RecoveryActionResume,
+			wantConnection: dto.RecoveryConnectionStopped,
+		},
+		{
+			name:               "conversation resume token keeps recovery even after stopped start failure",
+			agentExecutionID:   "exec-resume-token",
+			keepRunning:        true,
+			runningStatus:      models.ExecutorRunningStatusStopped,
+			runningResumeToken: "native-session-1",
+			sessionMetadata: map[string]interface{}{
+				models.SessionMetaKeyLastAgentError: models.LastAgentError{
+					Message:    "The agent could not start.",
+					OccurredAt: time.Now().UTC(),
+					Phase:      models.LaunchErrorPhaseBootstrap,
+					Scope:      models.ErrorScopeSession,
+					Causes:     startCause,
+				},
+			},
+			wantHistory:    dto.RecoveryHistoryUnverified,
+			wantAction:     dto.RecoveryActionResume,
+			wantConnection: dto.RecoveryConnectionStopped,
+		},
+		{
+			name:             "persisted provider session token keeps recovery",
+			agentExecutionID: "exec-provider-token",
+			keepRunning:      true,
+			runningStatus:    models.ExecutorRunningStatusStopped,
+			sessionMetadata: map[string]interface{}{
+				"acp": map[string]interface{}{"session_id": "native-session-2"},
+				models.SessionMetaKeyLastAgentError: models.LastAgentError{
+					Message:    "The agent could not start.",
+					OccurredAt: time.Now().UTC(),
+					Phase:      models.LaunchErrorPhaseBootstrap,
+					Scope:      models.ErrorScopeSession,
+					Causes:     startCause,
+				},
+			},
+			wantHistory:    dto.RecoveryHistoryUnverified,
+			wantAction:     dto.RecoveryActionResume,
+			wantConnection: dto.RecoveryConnectionStopped,
+		},
+		{
+			name:             "previously attached failure keeps unverified history and resume",
+			agentExecutionID: "exec-previously-attached",
+			keepRunning:      true,
+			runningStatus:    models.ExecutorRunningStatusStopped,
+			wantHistory:      dto.RecoveryHistoryUnverified,
+			wantAction:       dto.RecoveryActionResume,
+			wantConnection:   dto.RecoveryConnectionStopped,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newRecoveryProjectionFixture(t, "failed-projection-"+strings.ReplaceAll(tc.name, " ", "-"))
+			seedExecutorRow(t, fixture.repo, preparationExecutorID, models.ExecutorTypeSprites)
+			session, err := fixture.repo.GetTaskSession(ctx, fixture.sessionID)
+			require.NoError(t, err)
+			session.ExecutorID = preparationExecutorID
+			session.State = models.TaskSessionStateFailed
+			session.AgentExecutionID = tc.agentExecutionID
+			require.NoError(t, fixture.repo.UpdateTaskSession(ctx, session))
+			for key, value := range tc.sessionMetadata {
+				require.NoError(t, fixture.repo.SetSessionMetadataKey(ctx, fixture.sessionID, key, value))
+			}
+			if !tc.keepRunning {
+				require.NoError(t, fixture.repo.DeleteExecutorRunningBySessionID(ctx, fixture.sessionID))
+			} else {
+				status := tc.runningStatus
+				if status == "" {
+					status = models.ExecutorRunningStatusStopped
+				}
+				require.NoError(t, fixture.repo.UpdateExecutorRunningStatus(ctx, fixture.sessionID, status))
+				if tc.runningResumeToken != "" {
+					_, err := fixture.repo.DB().ExecContext(
+						ctx,
+						`UPDATE executors_running SET resume_token = ? WHERE session_id = ?`,
+						tc.runningResumeToken, fixture.sessionID,
+					)
+					require.NoError(t, err)
+				}
+			}
+
+			summary := (&Service{repo: fixture.repo, logger: testLogger()}).RecoverySummary(ctx, fixture.sessionID)
+			require.NotNil(t, summary)
+			require.Equal(t, tc.wantConnection, summary.Connection)
+			require.Equal(t, tc.wantHistory, summary.HistoryIntegrity)
+			require.Equal(t, tc.wantAction, summary.SafeAction)
+		})
+	}
+}
+
+func seedCreatedRemotePreparation(
+	t *testing.T,
+	fixture *recoveryProjectionFixture,
+	tagged bool,
+	markerOverride *preparationAttemptMarker,
+) preparationAttemptMarker {
+	t.Helper()
+	ctx := context.Background()
+	seedExecutorRow(t, fixture.repo, preparationExecutorID, models.ExecutorTypeSprites)
+	session, err := fixture.repo.GetTaskSession(ctx, fixture.sessionID)
+	require.NoError(t, err)
+	session.ExecutorID = preparationExecutorID
+	session.AgentExecutionID = fixture.execution
+	session.State = models.TaskSessionStateCreated
+	if session.Metadata == nil {
+		session.Metadata = make(map[string]interface{})
+	}
+	if tagged {
+		session.Metadata[models.SessionMetaKeyAgentStartAttemptID] = preparationAttemptID
+	}
+	require.NoError(t, fixture.repo.UpdateTaskSession(ctx, session))
+	require.NoError(t, fixture.repo.DeleteExecutorRunningBySessionID(ctx, fixture.sessionID))
+
+	marker := preparationAttemptMarker{
+		PreparationID:        "active-preparation-" + fixture.sessionID,
+		PreparationStartedAt: time.Now().UTC().Format(time.RFC3339Nano),
+	}
+	if markerOverride != nil {
+		marker = *markerOverride
+	}
+	require.NoError(t, fixture.repo.SetSessionMetadataKey(ctx, fixture.sessionID, "prepare_attempt", marker))
+	return marker
 }
 
 func prepareProjectionStart(t *testing.T, fixture *recoveryProjectionFixture, removeRunning bool) {
@@ -144,7 +423,7 @@ func prepareProjectionStart(t *testing.T, fixture *recoveryProjectionFixture, re
 }
 
 type recoveryRunningLookupFailure struct {
-	*tasksqlite.Repository
+	Repository *tasksqlite.Repository
 }
 
 func (recoveryRunningLookupFailure) GetExecutorRunningBySessionID(

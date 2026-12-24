@@ -18,8 +18,8 @@ import (
 )
 
 type failTurnStartWorkflowRouteRepo struct {
-	*sqliterepo.Repository
-	err error
+	Repository *sqliterepo.Repository
+	err        error
 }
 
 func (r failTurnStartWorkflowRouteRepo) SetTaskMetadataKey(
@@ -117,7 +117,7 @@ func newTurnStartProfileFailureFixture(
 		ID: "step-b", WorkflowID: "wf1", Name: "Review", Position: 1, AgentProfileID: "profile-a",
 	}
 	routeErr := errors.New("injected workflow route persistence failure")
-	fixture.svc.repo = failTurnStartWorkflowRouteRepo{Repository: fixture.repo, err: routeErr}
+	fixture.svc.repo = newRepoDouble(failTurnStartWorkflowRouteRepo{Repository: fixture.repo, err: routeErr})
 	if useEngine {
 		fixture.svc.SetWorkflowStepGetter(fixture.stepGetter)
 	} else {

@@ -14,6 +14,7 @@ const (
 	internalGitHubSecretPrefix            = "github:"
 	internalRuntimeSecretPrefix           = "kandev-runtime:"
 	internalAutomationWebhookSecretPrefix = "automation-webhook:"
+	internalPluginSecretPrefix            = "plugin:"
 )
 
 // IsWorkspaceIntegrationID identifies backend-generated workspace or instance
@@ -62,7 +63,8 @@ func IsInternalID(id string) bool {
 		strings.HasPrefix(normalized, internalSSHIdentitySecretPrefix) ||
 		strings.HasPrefix(normalized, internalGitHubSecretPrefix) ||
 		strings.HasPrefix(normalized, internalRuntimeSecretPrefix) ||
-		strings.HasPrefix(normalized, internalAutomationWebhookSecretPrefix)
+		strings.HasPrefix(normalized, internalAutomationWebhookSecretPrefix) ||
+		strings.HasPrefix(normalized, internalPluginSecretPrefix)
 }
 
 // UserVisibleStore restricts a SecretStore to user-managed credentials. The

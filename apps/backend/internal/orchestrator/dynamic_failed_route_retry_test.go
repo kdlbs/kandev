@@ -2,12 +2,14 @@ package orchestrator
 
 import (
 	"context"
+	"reflect"
 	"testing"
 	"time"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	dynamicruntime "github.com/kandev/kandev/internal/agent/runtime/dynamic"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	agentsettingsstore "github.com/kandev/kandev/internal/agent/settings/store"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -173,11 +175,48 @@ func TestFailedRouteAutoRetry_SupersededAndIneligibleFailuresDoNotSchedule(t *te
 	}
 
 	g := newFailedRouteFixture(t, "fr-auth", failedRouteSettings{autoRetry: true, max: 1})
-	g.svc.scheduleFailedRouteAutoRetryAfterFailure(g.ctx, g.session, failedRouteA, &routingerr.Error{
+	g.svc.scheduleFailedRouteAutoRetryAfterFailure(g.ctx, g.session, failedRouteA, "", &routingerr.Error{
 		Code: routingerr.CodeAuthRequired, Class: routingerr.ClassHard, FallbackAllowed: true,
 	})
 	if g.armed() {
 		t.Fatal("a credential failure scheduled an automatic retry")
+	}
+}
+
+func TestFailedRouteAutoRetryNotifiesWhenNoCandidateCanTakeOver(t *testing.T) {
+	f := newFailedRouteFixture(t, "fr-no-candidate", failedRouteSettings{autoRetry: true, max: 1})
+	generation := f.exhaustWithRateLimit()
+	pending, scheduled := f.pending()
+	if !scheduled || pending.Failure.TurnID != "turn-"+f.session {
+		t.Fatalf("pending retry = %#v scheduled=%v, want the failed turn identity", pending, scheduled)
+	}
+	profileRepo := f.profiles.(agentsettingsstore.DynamicProfileRepository)
+	profile, routes, err := profileRepo.GetDynamicAgentProfile(f.ctx, failedRouteProfile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &mockEventBus{}
+	f.svc.eventBus = b
+	f.svc.SetRouteActionHandler(func(ctx context.Context, request RouteActionRequest) (*RouteActionResult, error) {
+		for i := range routes {
+			routes[i].Enabled = false
+		}
+		if err := profileRepo.UpdateDynamicAgentProfile(ctx, profile, profile.Version, routes); err != nil {
+			return nil, err
+		}
+		return f.handleRouteAction(ctx, request)
+	})
+	f.advance(pending.Due)
+	f.fire(generation)
+	want := map[string]any{
+		"task_id": f.taskID, "session_id": f.session, "turn_id": "turn-" + f.session,
+	}
+	if got := publishedTurnFailures(b); len(got) != 1 || !reflect.DeepEqual(got[0], want) {
+		t.Fatalf("turn failures = %#v, want the failed turn after automatic retry declines", got)
+	}
+	f.svc.restoreFailedRouteAutoRetries(f.ctx)
+	if got := publishedTurnFailures(b); len(got) != 2 || !reflect.DeepEqual(got[1], got[0]) {
+		t.Fatalf("restored turn failures = %#v, want replay of the same durable turn identity", got)
 	}
 }
 

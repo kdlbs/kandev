@@ -30,7 +30,7 @@ import {
   isTaskListFacetOption,
   sortTasksForList,
 } from "@/lib/tasks/tasks-list-options";
-import { useAppStore, useAppStoreApi } from "@/components/state-provider";
+import { useAppStore, useAppStoreApi, useOptionalAppStore } from "@/components/state-provider";
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import type { BootRouteData } from "./boot-payload";
 import { fetchJson } from "@/lib/api/client";
@@ -479,6 +479,10 @@ function PluginRoute({ path }: { path: string }) {
   );
 }
 
+function routeUsesStatsWorkspace(kind: DataBackedSpaRoute["kind"], usageHistoryEnabled: boolean) {
+  return kind === "stats" || (kind === "tokenUsage" && usageHistoryEnabled);
+}
+
 function DataBackedRoute({
   route,
   routeData,
@@ -489,15 +493,28 @@ function DataBackedRoute({
   const tasksPage = route.kind === "tasks" ? routeData?.tasksPage : undefined;
   const routeContext = routeData?.routeContext;
   const searchParams = useSearchParams();
+  const usageHistoryEnabled = useOptionalAppStore((state) => state.features.usageHistory, false);
+  const statsWorkspace = routeUsesStatsWorkspace(route.kind, usageHistoryEnabled)
+    ? searchParams.get("workspace")
+    : null;
   const bootstrapped = useRouteData({
-    skipBootstrap: Boolean(tasksPage || (route.kind !== "tasks" && routeContext)),
-    requestedWorkspaceId: route.kind === "tasks" ? searchParams.get("workspace") : null,
+    skipBootstrap: Boolean(
+      tasksPage || (route.kind !== "tasks" && routeContext && !statsWorkspace),
+    ),
+    requestedWorkspaceId: route.kind === "tasks" ? searchParams.get("workspace") : statsWorkspace,
   });
   if (route.kind === "tasks") {
     return <TasksDataRoute bootstrapped={bootstrapped} tasksPage={tasksPage} />;
   }
 
-  const effectiveData = resolveEffectiveRouteData(routeContext, bootstrapped);
+  if (statsWorkspace && bootstrapped.workspaceStatus !== "ready") {
+    if (bootstrapped.workspaceStatus === "loading") return null;
+    return <TasksWorkspaceError missing={bootstrapped.workspaceStatus === "not_found"} />;
+  }
+  const effectiveData = resolveEffectiveRouteData(
+    statsWorkspace ? undefined : routeContext,
+    bootstrapped,
+  );
   return <ExternalDataRoute route={route} data={effectiveData} />;
 }
 

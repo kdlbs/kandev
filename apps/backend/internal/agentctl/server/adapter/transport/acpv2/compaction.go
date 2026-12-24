@@ -7,7 +7,9 @@ import (
 	"unicode/utf8"
 
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/common/acpcompat"
 )
 
 const (
@@ -116,10 +118,18 @@ func (a *Adapter) projectNotice(notice *wire.Notice, event *streams.AgentEvent) 
 	if notice == nil || event == nil || a.cfg == nil || !a.cfg.SessionNotices {
 		return false
 	}
+	startupModel, hasStructuredStartupModel := v2NoticeStartupModel(notice)
+	if !hasStructuredStartupModel && a.cfg.AgentID == acpcompat.CodexAgentID {
+		if evidence, ok := shared.CodexStartupModelNoticeEvidence(
+			notice.Severity, notice.Title, valueOrZero(notice.Description),
+		); ok {
+			startupModel = &evidence
+		}
+	}
 	normalized, ok := streams.NormalizeSessionNotice(streams.SessionNotice{
 		AgentType: a.cfg.AgentID, Severity: notice.Severity, Title: notice.Title,
 		Description:  valueOrZero(notice.Description),
-		StartupModel: v2NoticeStartupModel(notice),
+		StartupModel: startupModel,
 	})
 	if !ok {
 		return false
@@ -129,26 +139,36 @@ func (a *Adapter) projectNotice(notice *wire.Notice, event *streams.AgentEvent) 
 	return true
 }
 
-func v2NoticeStartupModel(notice *wire.Notice) *streams.SessionNoticeStartupModel {
-	if notice == nil || notice.Severity != streams.SessionNoticeWarning ||
-		(notice.Description != nil && *notice.Description != "") || len(notice.Meta) == 0 {
-		return nil
+func v2NoticeStartupModel(notice *wire.Notice) (*streams.SessionNoticeStartupModel, bool) {
+	if notice == nil || len(notice.Meta) == 0 {
+		return nil, false
 	}
-	var meta map[string]any
+	var meta map[string]json.RawMessage
 	if json.Unmarshal(notice.Meta, &meta) != nil {
-		return nil
+		return nil, true
 	}
-	evidence, ok := meta["startup_model"].(map[string]any)
-	if !ok {
-		return nil
+	if meta == nil {
+		return nil, true
 	}
-	recorded, recordedOK := evidence["recorded_model"].(string)
-	starting, startingOK := evidence["starting_model"].(string)
+	raw, present := meta["startup_model"]
+	if !present {
+		return nil, false
+	}
+	var evidence map[string]json.RawMessage
+	if json.Unmarshal(raw, &evidence) != nil || evidence == nil {
+		return nil, true
+	}
+	var recorded, starting string
+	if json.Unmarshal(evidence["recorded_model"], &recorded) != nil ||
+		json.Unmarshal(evidence["starting_model"], &starting) != nil {
+		return nil, true
+	}
 	model := streams.SessionNoticeStartupModel{RecordedModel: recorded, StartingModel: starting}
-	if !recordedOK || !startingOK || !streams.ValidSessionNoticeStartupModel(model) {
-		return nil
+	if !streams.ValidSessionNoticeStartupModel(model) || notice.Severity != streams.SessionNoticeWarning ||
+		(notice.Description != nil && *notice.Description != "") {
+		return nil, true
 	}
-	return &model
+	return &model, true
 }
 
 func normalizedV2CompactionStatus(status string) string {

@@ -264,7 +264,15 @@ func (a *Adapter) newSession(ctx context.Context, mcpServers []types.McpServer, 
 	}
 	a.emitAcceptedSessionServers(ctx, decisions, filteredServers)
 
-	return a.finishNewSession(span, resp, priorSessionID, priorPromptTurn)
+	sessionID, err := a.finishNewSession(span, resp, priorSessionID, priorPromptTurn)
+	if err != nil {
+		return "", err
+	}
+	a.replaceSessionBuiltinMCPServers(sessionID, filteredServers)
+	if priorSessionID != sessionID {
+		a.clearSessionBuiltinMCPServers(priorSessionID)
+	}
+	return sessionID, nil
 }
 
 // initialSessionModelState resolves the initial model state for a session.
@@ -623,6 +631,7 @@ func (a *Adapter) LoadSessionWithAdditionalDirectories(ctx context.Context, sess
 	delete(a.usageBySession, sessionID)
 	a.mu.Unlock()
 
+	previousBuiltinServers := a.replaceSessionBuiltinMCPServers(sessionID, filteredServers)
 	resp, replayed, err := a.restoreSessionState(ctx, conn, capabilities, acp.LoadSessionRequest{
 		SessionId:             acp.SessionId(sessionID),
 		Cwd:                   a.cfg.WorkDir,
@@ -632,13 +641,20 @@ func (a *Adapter) LoadSessionWithAdditionalDirectories(ctx context.Context, sess
 	})
 
 	if err != nil {
+		a.restoreSessionBuiltinMCPServers(sessionID, previousBuiltinServers)
 		a.handleFailedSessionLoad(ctx, decisions, filteredServers, err)
 		span.RecordError(err)
 		return &SessionRestoreError{Reason: sessionRestoreReason(err), Cause: err}
 	}
 	a.emitAcceptedSessionServers(ctx, decisions, filteredServers)
-
-	return a.finishSessionLoad(span, resp, priorSessionID, sessionID, priorPromptTurn, settingsPolicy, replayed)
+	if err := a.finishSessionLoad(span, resp, priorSessionID, sessionID, priorPromptTurn, settingsPolicy, replayed); err != nil {
+		a.restoreSessionBuiltinMCPServers(sessionID, previousBuiltinServers)
+		return err
+	}
+	if priorSessionID != sessionID {
+		a.clearSessionBuiltinMCPServers(priorSessionID)
+	}
+	return nil
 }
 
 // ResumeSession reconnects an existing ACP session without requesting history
@@ -679,6 +695,7 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 	a.pendingCopilotNativeDropped = false
 	a.clearCopilotSkillBudgetWarningEchoLocked()
 	a.mu.Unlock()
+	previousBuiltinServers := a.replaceSessionBuiltinMCPServers(sessionID, filteredServers)
 	_, err := conn.ResumeSession(ctx, acp.ResumeSessionRequest{
 		SessionId: acp.SessionId(sessionID), Cwd: a.cfg.WorkDir,
 		McpServers: toACPMcpServers(filteredServers),
@@ -704,17 +721,17 @@ func (a *Adapter) ResumeSession(ctx context.Context, sessionID string, mcpServer
 		if !a.syncNotifQueueThen(clearFailedResume) {
 			clearFailedResume()
 		}
+		a.restoreSessionBuiltinMCPServers(sessionID, previousBuiltinServers)
 		span.RecordError(err)
 		return fmt.Errorf("failed to resume session: %w", err)
 	}
 	a.emitAcceptedSessionServers(ctx, decisions, filteredServers)
-	a.mu.Lock()
-	clear(a.contextSamples)
-	clear(a.nativeGaugeMaxSize)
-	retiredWatches := a.advanceNativeGenerationLocked(sessionID)
-	a.rebindClaudeMonitorReaderGenerationLocked(sessionID, a.nativeGeneration)
-	a.configGeneration++
-	a.mu.Unlock()
+	retiredWatches := a.withNativeGenerationTransition(sessionID, func() {
+		clear(a.contextSamples)
+		clear(a.nativeGaugeMaxSize)
+		a.rebindClaudeMonitorReaderGenerationLocked(sessionID, a.nativeGeneration)
+		a.configGeneration++
+	})
 	a.invalidateScheduledTurnOwnership()
 	a.installNativeBindingBarrier(sessionID, false, a.copilotNativeSessionEvents)
 	for _, event := range retiredWatches {

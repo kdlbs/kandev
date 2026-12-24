@@ -55,6 +55,12 @@ test.describe("Repository sets in the mobile task-create picker", () => {
     await expect(option).toBeVisible();
     const picker = testPage.getByTestId("workspace-source-set-picker");
     await waitForFiniteAnimations(picker);
+    const search = picker.getByRole("searchbox");
+    await expect(search).toHaveCSS("font-size", "16px");
+    expect(
+      await search.evaluate((el) => parseFloat(getComputedStyle(el, "::placeholder").fontSize)),
+    ).toBeLessThan(16);
+    await prCapture.screenshot("picker-add-sets");
     await option.tap();
 
     await expect(repositoryChips).toHaveCount(2);

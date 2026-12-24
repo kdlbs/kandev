@@ -1017,14 +1017,15 @@ func (c *MockController) ensureMockPRForRequest(ctx context.Context, req *associ
 // resolves them via ListCheckRuns.
 func (c *MockController) seedPRFeedback(ctx *gin.Context) {
 	var req struct {
-		Owner        string        `json:"owner"`
-		Repo         string        `json:"repo"`
-		PRNumber     int           `json:"pr_number"`
-		Checks       []CheckRun    `json:"checks"`
-		Reviews      []PRReview    `json:"reviews"`
-		Comments     []PRComment   `json:"comments"`
-		WorkflowRuns []WorkflowRun `json:"workflow_runs"`
-		WorkflowJobs []struct {
+		Owner              string               `json:"owner"`
+		Repo               string               `json:"repo"`
+		PRNumber           int                  `json:"pr_number"`
+		Checks             []CheckRun           `json:"checks"`
+		Reviews            []PRReview           `json:"reviews"`
+		RequestedReviewers *[]RequestedReviewer `json:"requested_reviewers"`
+		Comments           []PRComment          `json:"comments"`
+		WorkflowRuns       []WorkflowRun        `json:"workflow_runs"`
+		WorkflowJobs       []struct {
 			RunID      int64         `json:"run_id"`
 			RunAttempt int           `json:"run_attempt"`
 			Jobs       []WorkflowJob `json:"jobs"`
@@ -1053,11 +1054,13 @@ func (c *MockController) seedPRFeedback(ctx *gin.Context) {
 			UpdatedAt: time.Now().UTC(),
 		})
 	}
-	// Replace prior seeded checks/reviews/comments so a follow-up call gives
-	// deterministic state; helpful for tests that drive a "then a check
-	// finishes" transition.
+	// Replace seeded feedback so follow-up calls give deterministic state.
+	// Requested reviewers change only when the fixture includes that field.
 	c.mock.ReplaceCheckRuns(req.Owner, req.Repo, headSHA, req.Checks)
 	c.mock.ReplaceReviews(req.Owner, req.Repo, req.PRNumber, req.Reviews)
+	if req.RequestedReviewers != nil {
+		c.mock.ReplaceRequestedReviewers(req.Owner, req.Repo, req.PRNumber, *req.RequestedReviewers)
+	}
 	c.mock.ReplaceComments(req.Owner, req.Repo, req.PRNumber, req.Comments)
 	for i := range req.WorkflowRuns {
 		if req.WorkflowRuns[i].HeadSHA == "" {
@@ -1078,11 +1081,15 @@ func (c *MockController) seedPRFeedback(ctx *gin.Context) {
 	if c.service != nil {
 		c.service.ClearPRCaches()
 	}
-	ctx.JSON(http.StatusOK, gin.H{
+	response := gin.H{
 		"checks":   len(req.Checks),
 		"reviews":  len(req.Reviews),
 		"comments": len(req.Comments),
-	})
+	}
+	if req.RequestedReviewers != nil {
+		response["requested_reviewers"] = len(*req.RequestedReviewers)
+	}
+	ctx.JSON(http.StatusOK, response)
 }
 
 func (c *MockController) addWorkflowRuns(ctx *gin.Context) {

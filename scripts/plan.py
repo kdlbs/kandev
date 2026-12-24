@@ -142,7 +142,35 @@ def input_digest(path, order, linked_specs, historical=False):
     return hashlib.sha256((yaml.safe_dump(metadata) + body.strip()).encode()).digest()
 
 
-def fingerprint(config, order, linked_specs, historical=False):
+def scoped_digests(config, scenarios, pieces):
+    """Only explicitly disjoint focused checks may omit each other's inputs."""
+    private = {}
+    claimed = set()
+    for key, scenario in scenarios.items():
+        if "private_inputs" not in scenario:
+            continue
+        names = strings(scenario, "private_inputs", True)
+        if (scenario.get("cadence", "focused") != "focused" or
+                scenario.get("blocking_gate", "implement") != "implement" or
+                scenario.get("phase", "implement") != "implement" or
+                scenario.get("verification_kind", "local") != "local" or "ci" in scenario or
+                claimed.intersection(names) or
+                any(Path(n).as_posix() != n or n not in config.get("inputs", []) for n in names)):
+            raise ValueError(f"invalid private_inputs for {key}")
+        private[key] = set(names)
+        claimed.update(names)
+
+    result = {}
+    for key, names in private.items():
+        digest = hashlib.sha256(f"focused\0{key}\0".encode())
+        for path, data in pieces:
+            if path not in claimed or path in names:
+                digest.update(data)
+        result[key] = digest.hexdigest()
+    return result
+
+
+def fingerprint(config, order, linked_specs, historical=False, *, pieces=None):
     digest = hashlib.sha256(json.dumps(config, sort_keys=True).encode())
     missing = []
     documents = {order.absolute(), order.with_name("plan.md").absolute()}
@@ -169,7 +197,10 @@ def fingerprint(config, order, linked_specs, historical=False):
             raise ValueError(f"unsafe deletion {name}")
         if path.exists() or path.is_symlink() or name in inputs:
             missing.append(f"expected deletion {name}")
-    inputs.update(path.relative_to(Path.cwd()).as_posix() for path in linked_specs)
+    shared = {path.relative_to(Path.cwd()).as_posix() for path in linked_specs}
+    inputs.update(shared)
+    if pieces is not None:
+        pieces.append((None, digest.digest()))
     for name in sorted(inputs):
         path = Path(name)
         if path.is_absolute() or ".." in path.parts or path.resolve() != Path.cwd() / path:
@@ -181,9 +212,11 @@ def fingerprint(config, order, linked_specs, historical=False):
             continue
         if not path.is_file():
             raise ValueError(f"invalid input {name}")
-        if path.stat().st_mode & 0o100:
-            digest.update(b"executable\0")
-        digest.update(input_digest(path, order, linked_specs, historical))
+        mode = b"executable\0" if path.stat().st_mode & 0o100 else b""
+        data = mode + input_digest(path, order, linked_specs, historical)
+        digest.update(data)
+        if pieces is not None:
+            pieces.append((None if name in shared else name, data))
     return digest.hexdigest(), missing
 
 
@@ -198,7 +231,8 @@ def evidence(task, content, order, linked_specs, archived=None):
     if (type(config["version"]) is not int or config["version"] != 1
             or set(config) - {"deleted"} != {"version", "inputs", "scenarios"}):
         raise ValueError("invalid scenario contract")
-    digest, gaps = fingerprint(config, order, linked_specs)
+    pieces = []
+    digest, gaps = fingerprint(config, order, linked_specs, pieces=pieces)
     scenarios, covered = {}, set()
     for scenario in config["scenarios"]:
         require_text(scenario, "id owner setup action expected check")
@@ -252,6 +286,7 @@ def evidence(task, content, order, linked_specs, archived=None):
             if gate != "implement" or kind != "local":
                 raise ValueError("attach supplementary ci checks to a local implement scenario")
         scenarios[scenario["id"]] = scenario
+    scoped = scoped_digests(config, scenarios, pieces)
     if covered != set(strings(task, "acceptance_criteria", True)):
         raise ValueError("scenario coverage mismatch")
     resume = section(content, "Resume")
@@ -264,7 +299,7 @@ def evidence(task, content, order, linked_specs, archived=None):
         for key, scenario in scenarios.items():
             missing[scenario.get("blocking_gate", "implement")].append(key)
         flat = [phase + ": " + key for phase in PHASES for key in missing[phase]]
-        return digest, gaps + flat, dict(config=config, scenarios=scenarios,
+        return digest, gaps + flat, dict(config=config, scenarios=scenarios, scoped=scoped,
                                                     attempts={key: [] for key in scenarios},
                                                     scenario_gaps=missing, input_gaps=list(gaps), current=set())
     attempts = {key: [] for key in scenarios}
@@ -287,7 +322,7 @@ def evidence(task, content, order, linked_specs, archived=None):
     if archived is not None and task["status"] == "done" and all(
         history and history[-1]["digest"] != digest for history in attempts.values()
     ) and not any(set(s) & {"phase", "blocking_gate", "approval", "cadence", "risk",
-                             "verification_kind", "prerequisites"} for s in scenarios.values()):
+                             "verification_kind", "prerequisites", "private_inputs"} for s in scenarios.values()):
         old, missing = fingerprint(config, order, linked_specs, historical=True)
         if not missing and all(h[-1]["digest"] == old for h in attempts.values()):
             archived.add(order)
@@ -301,7 +336,7 @@ def evidence(task, content, order, linked_specs, archived=None):
         if result and result["verdict"] in ("fail", "blocked"):
             scenario_gaps["implement"].append(key + ": unsuccessful")
             continue
-        if result and result["verdict"] == "pass" and result["digest"] != digest:
+        if result and result["verdict"] == "pass" and result["digest"] not in (digest, scoped.get(key, digest)):
             scenario_gaps["implement"].append(key + ": stale")
             continue
         if not result:
@@ -327,7 +362,7 @@ def evidence(task, content, order, linked_specs, archived=None):
             current.add(key)
     for phase in PHASES:
         gaps.extend(phase + ": " + item for item in scenario_gaps[phase])
-    return digest, gaps, dict(config=config, scenarios=scenarios, attempts=attempts,
+    return digest, gaps, dict(config=config, scenarios=scenarios, scoped=scoped, attempts=attempts,
                               scenario_gaps=scenario_gaps, current=current, input_gaps=list(gaps[:len(gaps) - sum(map(len, scenario_gaps.values()))]))
 
 
@@ -599,6 +634,14 @@ def inspect(folder, contracts=None, review_report=None, briefs=None, dependencie
             order["state"] = "done"
         else:
             order["state"] = status
+        # A scheduling hint only. Failed, stale and early checks stay urgent.
+        if order["state"] == "resumable" and details and not details["input_gaps"]:
+            checkpoint = records(record["content"], "Resume")
+            pending = details["scenario_gaps"]["implement"]
+            if (checkpoint.get("code_complete") is True and pending and
+                    all(key in details["scenarios"] and not details["attempts"][key]
+                        and details["scenarios"][key].get("cadence") != "early" for key in pending)):
+                order["verification_pending"] = True
         visible_gaps = order["evidence_gaps"]
         if review_report and details:
             visible_gaps = list(details["input_gaps"]) + [
@@ -974,12 +1017,22 @@ def handoff(folder, phase, base=None, report=None, dependencies=None, approved=N
     return result
 
 
+def next_work(orders):
+    eligible = [o for o in orders if o["state"] in ("ready", "active", "resumable")
+                and not o["start_blockers"]]
+    pending = [o["id"] for o in eligible if o.get("verification_pending")]
+    coding = [o["id"] for o in eligible if not o.get("verification_pending")]
+    resume = [o["id"] for o in eligible if o["state"] == "resumable" and not o.get("verification_pending")]
+    return coding + pending, pending, next(iter(resume or coding or pending), None)
+
+
 def compact_context(orders, briefs, readiness, phase, errors):
     # A navigation hint only. Handoff still checks the entire package and diff.
-    eligible = [o["id"] for o in orders if o["state"] in ("ready", "active", "resumable")]
-    resume = [o["id"] for o in orders if o["state"] == "resumable"]
-    selected = next(iter(resume or eligible), None) if phase == "implement" else None
+    eligible, pending, selected = next_work(orders)
+    if phase != "implement":
+        selected = None
     result = dict(phase=phase, errors=errors, next=selected, eligible=eligible, advisory=True,
+                  verification_pending=pending,
                   ready={k: v["ready"] and not errors for k, v in readiness.items()},
                   orders=[dict(id=o["id"], state=o["state"], path="docs/plans/" + o["path"],
                                gaps=o["evidence_gaps"], start=o["start_blockers"], finish=o["finish_blockers"])
@@ -991,7 +1044,8 @@ def compact_context(orders, briefs, readiness, phase, errors):
             dict(id=s["id"], cadence=s.get("cadence", "focused"), risk=s.get("risk", "standard"),
                  gate=s.get("blocking_gate", "implement"), owner=s["owner"],
                  evidence="current" if key in brief["current"] else
-                 "refresh" if brief["attempts"][key] else "missing")
+                 "refresh" if brief["attempts"][key] else "missing",
+                 **({"digest": brief["scoped"][key]} if key in brief["scoped"] else {}))
             for key, s in brief["scenarios"].items()])
     if phase in ("review", "delivery"):
         result["blockers"] = readiness[phase]["blockers"]
@@ -1090,11 +1144,9 @@ def main():
     elif args.command == "context":
         print(json.dumps(compact_context(orders, briefs, readiness, args.phase or "implement", errors)))
     elif args.json:
-        eligible = [o["id"] for o in orders if not o["start_blockers"] and
-                    o["state"] in ("ready", "resumable", "active")]
-        resume = [o["id"] for o in orders if o["state"] == "resumable"]
+        eligible, pending, selected = next_work(orders)
         if any(item["code"] == "historical_receipts" for item in diagnostics):
-            eligible, resume, partial_selection = [], [], False
+            eligible, pending, selected, partial_selection = [], [], None, False
         action = "invalid" if errors else "blocked"
         if eligible:
             action = "continue"
@@ -1103,7 +1155,7 @@ def main():
         ):
             action = "complete"
         print(json.dumps(dict(version=1, eligible=eligible, action=action,
-                              next=next(iter(resume or eligible), None), orders=orders, errors=errors,
+                              next=selected, verification_pending=pending, orders=orders, errors=errors,
                               diagnostics=diagnostics, readiness=readiness)))
     elif errors:
         print(*errors, sep="\n", file=sys.stderr)

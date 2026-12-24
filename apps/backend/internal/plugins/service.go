@@ -14,6 +14,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/google/uuid"
+	"github.com/kandev/kandev/internal/auth"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events/bus"
@@ -52,11 +53,12 @@ type userStateCleanupStore interface {
 //     (e.g. proxies checking a plugin's manifest/capabilities without
 //     going through Service's error-wrapping Get).
 type Service struct {
+	recoverSSHClone                       sshCloneRecovery
 	themes                                themeState
 	themeReviews                          themeReviewStore
 	filePreviewWorkspaceAuthorizer        func(context.Context, string) error
 	filePreviewPolicies                   *filePreviewPolicies
-	filePreviewBackend                    func(context.Context, string, string, string) (*FilePreviewSource, error)
+	filePreviewBackend                    func(context.Context, string, string, string, string) (*FilePreviewSource, error)
 	filePreviewGrants                     *filePreviewGrants
 	notificationProviders                 NotificationProviderAccess
 	hostCallContextEnabled                bool
@@ -170,6 +172,9 @@ type Service struct {
 	executorProviderAdmissionClosed map[string]bool
 	executorProviderDispatchID      uint64
 	secrets                         SecretVault
+	ssoWriteFenceSuspend            func(context.Context, string, string) ([]auth.SSOBindingWriteFence, error)
+	ssoWriteFenceComplete           func(context.Context, []auth.SSOBindingWriteFence) error
+	ssoSecretFenceSuspend           func(context.Context, string, string, string) ([]auth.SSOBindingWriteFence, error)
 
 	// revokeGitCredentialProvider invalidates leases for a repository provider
 	// when its owning plugin is no longer active. It is wired by backendapp to

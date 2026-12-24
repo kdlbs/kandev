@@ -21,6 +21,7 @@ import type {
   StepType,
   TaskCreateDialogInitialValues,
   DialogFormState,
+  TaskWorkspaceSelection,
 } from "@/components/task-create-dialog-types";
 import type { TaskRemoteProviderReadinessMap } from "@/components/task-create-dialog-remote-provider-readiness";
 import {
@@ -45,42 +46,158 @@ function useDraftPersistence(
   open: boolean,
   workspaceId: string | null,
   initialValues: TaskCreateDialogInitialValues | undefined,
-  taskName: string,
-  descriptionInputRef: React.RefObject<{ getValue: () => string } | null>,
+  form: ReturnType<typeof useFormStateValues>,
+  sources: {
+    enabled: boolean;
+    repos: ReturnType<typeof useRepositorySelectionState>;
+  },
 ) {
-  const wasOpenRef = useRef(false);
+  const { taskName, descriptionInputRef, setNoRepository } = form;
+  const { enabled, repos } = sources;
+  const { repositorySelections, repositorySelectionsTouched, applyRepositorySelections } = repos;
+  const draftSources = useRef<{ workspaceId: string; selections: TaskWorkspaceSelection[] } | null>(
+    null,
+  );
+  const restoredDraftWorkspaceId = useRef<string | null>(null);
+  const previousDialog = useRef({ open: false, sourceWorkspace: null as string | null });
   const skipDraftSaveRef = useRef(false);
 
-  // Save draft when dialog closes (only in create mode without initialValues)
+  // Keep edited sources in this dialog only. Reapply them after reset as user edits
+  // so late workspace defaults cannot replace the draft.
   useEffect(() => {
-    const wasOpen = wasOpenRef.current;
-    wasOpenRef.current = open;
-
-    if (!wasOpen || open || !workspaceId) return;
-    // Skip if clearDraft was called (successful submission)
-    if (skipDraftSaveRef.current) {
-      skipDraftSaveRef.current = false;
+    const sourceWorkspace = enabled ? workspaceId : null;
+    const previous = previousDialog.current;
+    previousDialog.current = { open, sourceWorkspace };
+    if (previous.open && open && previous.sourceWorkspace !== sourceWorkspace) {
+      restoredDraftWorkspaceId.current = null;
+    }
+    if (previous.open === open) return;
+    if (open) {
+      const saved = draftSources.current;
+      draftSources.current = null;
+      const restored = restoreDraftSources(
+        saved,
+        enabled,
+        workspaceId,
+        applyRepositorySelections,
+        setNoRepository,
+      );
+      restoredDraftWorkspaceId.current = restored ? workspaceId : null;
       return;
     }
-    const hasInitialValues = Boolean(
-      initialValues?.title?.trim() || initialValues?.description?.trim(),
-    );
-    // Only save draft in create mode
-    if (!hasInitialValues) {
-      const currentDescription = descriptionInputRef.current?.getValue() ?? "";
-      setTaskCreateDraft(workspaceId, { title: taskName, description: currentDescription });
-    }
-  }, [open, workspaceId, initialValues, taskName, descriptionInputRef]);
+    restoredDraftWorkspaceId.current = null;
+    saveDraftOnClose({
+      workspaceId,
+      previousWorkspaceId: previous.sourceWorkspace,
+      repositorySelections,
+      repositorySelectionsTouched,
+      initialValues,
+      taskName,
+      descriptionInputRef,
+      draftSources,
+      skipDraftSaveRef,
+    });
+  }, [
+    open,
+    workspaceId,
+    initialValues,
+    taskName,
+    descriptionInputRef,
+    enabled,
+    repositorySelectionsTouched,
+    repositorySelections,
+    applyRepositorySelections,
+    setNoRepository,
+  ]);
 
   // Clear draft (call on successful submission before closing dialog)
   const clearDraft = useCallback(() => {
+    draftSources.current = null;
+    restoredDraftWorkspaceId.current = null;
     if (workspaceId) {
       removeTaskCreateDraft(workspaceId);
       skipDraftSaveRef.current = true;
     }
   }, [workspaceId]);
 
-  return { clearDraft };
+  const preserveRepositoryDraft = useCallback(() => {
+    if (!enabled || !workspaceId || !repositorySelectionsTouched) return;
+    draftSources.current = {
+      workspaceId,
+      selections: repositorySelections.map(withoutBranchCache),
+    };
+  }, [enabled, repositorySelections, repositorySelectionsTouched, workspaceId]);
+
+  const isRepositoryDraftRestoredForWorkspace = useCallback(
+    (targetWorkspaceId: string | null) =>
+      enabled &&
+      targetWorkspaceId !== null &&
+      restoredDraftWorkspaceId.current === targetWorkspaceId,
+    [enabled],
+  );
+
+  return { clearDraft, preserveRepositoryDraft, isRepositoryDraftRestoredForWorkspace };
+}
+
+function restoreDraftSources(
+  saved: { workspaceId: string; selections: TaskWorkspaceSelection[] } | null,
+  enabled: boolean,
+  workspaceId: string | null,
+  applyRepositorySelections: (selections: TaskWorkspaceSelection[]) => void,
+  setNoRepository: (value: boolean) => void,
+): boolean {
+  if (!enabled || !saved || saved.workspaceId !== workspaceId) return false;
+  applyRepositorySelections(saved.selections);
+  setNoRepository(saved.selections.length === 0);
+  return true;
+}
+
+function saveDraftOnClose({
+  workspaceId,
+  previousWorkspaceId,
+  repositorySelections,
+  repositorySelectionsTouched,
+  initialValues,
+  taskName,
+  descriptionInputRef,
+  draftSources,
+  skipDraftSaveRef,
+}: {
+  workspaceId: string | null;
+  previousWorkspaceId: string | null;
+  repositorySelections: TaskWorkspaceSelection[];
+  repositorySelectionsTouched: boolean;
+  initialValues: TaskCreateDialogInitialValues | undefined;
+  taskName: string;
+  descriptionInputRef: ReturnType<typeof useFormStateValues>["descriptionInputRef"];
+  draftSources: {
+    current: { workspaceId: string; selections: TaskWorkspaceSelection[] } | null;
+  };
+  skipDraftSaveRef: { current: boolean };
+}): void {
+  if (skipDraftSaveRef.current) {
+    skipDraftSaveRef.current = false;
+    return;
+  }
+  if (!workspaceId) return;
+  if (previousWorkspaceId === workspaceId && repositorySelectionsTouched) {
+    draftSources.current = {
+      workspaceId,
+      selections: repositorySelections.map(withoutBranchCache),
+    };
+  }
+  const hasInitialValues = Boolean(
+    initialValues?.title?.trim() || initialValues?.description?.trim(),
+  );
+  if (hasInitialValues) return;
+  const currentDescription = descriptionInputRef.current?.getValue() ?? "";
+  setTaskCreateDraft(workspaceId, { title: taskName, description: currentDescription });
+}
+
+function withoutBranchCache(selection: TaskWorkspaceSelection): TaskWorkspaceSelection {
+  if (selection.kind !== "local") return selection;
+  const { remoteBranches: _branches, ...local } = selection;
+  return local;
 }
 
 function useWorkflowAgentProfileState() {
@@ -276,7 +393,10 @@ export function useDialogFormState(
   workspaceId: string | null,
   workflowId: string | null,
   initialValues?: TaskCreateDialogInitialValues,
-  lockedWorkflow = false,
+  {
+    lockedWorkflow = false,
+    resumeSources = true,
+  }: { lockedWorkflow?: boolean; resumeSources?: boolean } = {},
 ) {
   const form = useFormStateValues(workflowId);
   const discovery = useDiscoveryState();
@@ -324,13 +444,11 @@ export function useDialogFormState(
     setHasTitle: form.setHasTitle,
   });
 
-  const { clearDraft } = useDraftPersistence(
-    open,
-    workspaceId,
-    initialValues,
-    form.taskName,
-    form.descriptionInputRef,
-  );
+  const { clearDraft, preserveRepositoryDraft, isRepositoryDraftRestoredForWorkspace } =
+    useDraftPersistence(open, workspaceId, initialValues, form, {
+      enabled: resumeSources && !initialValues,
+      repos,
+    });
 
   const { seededExecutorProfileId, setExecutorProfileIdFromSeed } = useSeededExecutorProfileId(
     open,
@@ -349,6 +467,8 @@ export function useDialogFormState(
     branchesByUrl,
     prInfoByUrl,
     clearDraft,
+    preserveRepositoryDraft,
+    isRepositoryDraftRestoredForWorkspace,
     seededExecutorProfileId,
     setExecutorProfileIdFromSeed,
   };

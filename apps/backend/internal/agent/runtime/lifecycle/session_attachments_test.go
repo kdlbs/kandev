@@ -12,8 +12,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/require"
+
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
@@ -240,4 +244,77 @@ func TestMaterializeAttachmentsPreservesPromptDeliveryMode(t *testing.T) {
 	if len(attachments) != 1 || attachments[0].DeliveryMode != "prompt" {
 		t.Fatalf("materialized attachment = %+v, want prompt delivery", attachments)
 	}
+}
+
+func TestOfficeWakeRetainedExecutionDelivery(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	fixture := setupDispatchCompletionFixture(t, nil, nil)
+	e := fixture.execution
+	e.DeliveryMode = DurableDeliveryV1
+	e.DeliveryIncarnationID = "inc"
+	e.DeliveryHarnessGeneration = 1
+	e.isResumedSession = true
+	repo, _ := runOwnerTestRepository(t)
+	require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws", Name: "Office"}))
+	require.NoError(t, repo.CreateTask(ctx, &models.Task{ID: e.TaskID, WorkspaceID: "ws", Title: "Office"}))
+	require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{ID: e.SessionID, TaskID: e.TaskID, QueueIncarnationID: "inc", State: models.TaskSessionStateRunning}))
+	sm := NewSessionManager(logger.Default(), nil)
+	sm.streamManager = &StreamManager{delivery: repo}
+	var ids []string
+	for _, wake := range []string{"first", "second"} {
+		require.NoError(t, fixture.manager.BindOfficeWake(ctx, e.ID, wake, "turn-"+wake, wake))
+		require.Equal(t, wake, e.acpStartupPrompt())
+		id := initialPromptDeliverySubmissionID(e)
+		ids = append(ids, id)
+		callbacks := sendPromptCallbacks{deliverySubmissionID: id, onDispatched: func() {
+			require.True(t, fixture.manager.handleCompleteEvent(e, &agentctl.AgentEvent{
+				Type: "complete", SessionID: e.SessionID, PromptGeneration: e.promptGenerationSnapshot(), DeliverySubmissionID: id,
+			}))
+		}}
+		_, err := sm.sendPrompt(ctx, e, wake, false, nil, false, callbacks, false)
+		require.NoError(t, err)
+		require.NoError(t, fixture.manager.BindOfficeWake(ctx, e.ID, wake, "turn-"+wake, wake))
+		require.Equal(t, id, initialPromptDeliverySubmissionID(e))
+		_, err = sm.sendPrompt(ctx, e, wake, false, nil, false, callbacks, false)
+		require.ErrorContains(t, err, "admission identity changed")
+	}
+	require.NotEqual(t, ids[0], ids[1])
+	require.False(t, deliverySubmissionIdentityMismatch(e, ids[1]))
+	require.True(t, deliverySubmissionIdentityMismatch(e, ids[0]))
+	oldReservation := e.reserveInitialPrompt()
+	releaseDispatch, err := e.acquireInitialPromptDispatch(oldReservation)
+	require.NoError(t, err)
+	require.ErrorContains(t, fixture.manager.BindOfficeWake(ctx, e.ID, "third", "turn-third", "conflict"), "dispatch is in progress")
+	releaseDispatch()
+	require.NoError(t, fixture.manager.BindOfficeWake(ctx, e.ID, "third", "turn-third", "conflict"))
+	_, staleErr := sm.sendPrompt(ctx, e, "second", false, nil, true, sendPromptCallbacks{
+		deliverySubmissionID: ids[1], initialPromptReservation: oldReservation,
+	}, false)
+	require.ErrorContains(t, staleErr, "initial prompt was superseded")
+	e.releaseInitialPrompt(oldReservation)
+	conflictID := initialPromptDeliverySubmissionID(e)
+	_, err = sm.persistInitialDeliveryBeforeDispatch(ctx, e, "original", nil, conflictID)
+	require.NoError(t, err)
+	reservation := e.reserveInitialPrompt()
+	defer e.releaseInitialPrompt(reservation)
+	_, err = sm.sendPrompt(ctx, e, "conflict", false, nil, false, sendPromptCallbacks{
+		deliverySubmissionID: conflictID, initialPromptReservation: reservation, onFailure: fixture.manager.handleInitialPromptFailure,
+	}, false)
+	require.ErrorContains(t, err, "persist initial durable submission: agent delivery submission conflict")
+	require.Equal(t, 2, strings.Count(strings.Join(fixture.mock.getActionLog(), ","), "agent.prompt"))
+	for i, wake := range []string{"first", "second"} {
+		row, err := repo.GetAgentDeliverySubmission(ctx, ids[i])
+		require.NoError(t, err)
+		require.JSONEq(t, `{"text":"`+wake+`"}`, string(row.Payload))
+	}
+	for _, event := range fixture.manager.eventBus.(*MockEventBus).PublishedEvents {
+		if event.Type == events.AgentFailed {
+			payload := event.Data.(AgentEventPayload)
+			require.Equal(t, "third", payload.TerminalCausingRunID)
+			require.Equal(t, "turn-third", payload.TurnID)
+			return
+		}
+	}
+	t.Fatal("missing failure for the current wake")
 }

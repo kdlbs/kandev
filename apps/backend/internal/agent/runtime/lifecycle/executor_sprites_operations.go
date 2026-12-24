@@ -87,10 +87,16 @@ func (r *SpritesExecutor) uploadAgentctl(ctx, helperCtx context.Context, sprite 
 
 	// Verify the binary is present and executable.
 	if _, err := r.runSpriteCommandOutput(stepCtx, token, sprite, backend, "test", "-x", "/usr/local/bin/agentctl"); err != nil {
-		return fmt.Errorf("agentctl verification failed: %w", err)
+		return &spriteControllerProbeError{cause: err}
 	}
 	return nil
 }
+
+type spriteControllerProbeError struct{ cause error }
+
+func (e *spriteControllerProbeError) Error() string { return "agent controller verification failed" }
+
+func (e *spriteControllerProbeError) Unwrap() error { return e.cause }
 
 // uploadSkillFiles uploads office skill and instruction files to a sprite.
 // This is a no-op when the request metadata does not contain a skill manifest
@@ -285,7 +291,7 @@ func (r *SpritesExecutor) runPrepareScript(
 		outputMu.Lock()
 		outputBuf.Write(chunk)
 		if onOutput != nil {
-			onOutput(lastLines(outputBuf.String(), spriteOutputMaxLines))
+			onOutput(lastLines(stripPrepareANSI(outputBuf.String()), spriteOutputMaxLines))
 		}
 		outputMu.Unlock()
 	}
@@ -295,7 +301,7 @@ func (r *SpritesExecutor) runPrepareScript(
 		writer := spriteOutputWriter(emitOutput)
 		v2cmd.Stdout, v2cmd.Stderr = writer, writer
 		if err := v2cmd.RunStreaming(stepCtx); err != nil {
-			return fmt.Errorf("prepare script failed: %w\n%s", safeSpriteCommandError(err), lastLines(outputBuf.String(), spriteOutputMaxLines))
+			return prepareScriptFailureError(err)
 		}
 		return nil
 	}
@@ -342,7 +348,7 @@ func (r *SpritesExecutor) runPrepareScript(
 	wg.Wait() // ensure all output is collected
 
 	if waitErr != nil {
-		return fmt.Errorf("prepare script failed: %w\n%s", waitErr, lastLines(outputBuf.String(), spriteOutputMaxLines))
+		return prepareScriptFailureError(waitErr)
 	}
 	return nil
 }
@@ -547,6 +553,7 @@ func agentctlInstanceRequest(req *ExecutorCreateRequest, workspacePath string) a
 		WorkspacePath:         workspacePath,
 		SessionID:             req.SessionID,
 		TaskID:                req.TaskID,
+		WorkspaceID:           req.WorkspaceID,
 		Protocol:              req.Protocol,
 		CodexAppServerEnabled: req.CodexAppServerEnabled,
 		AgentType:             agentTypeFromReq(req),

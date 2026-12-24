@@ -20,7 +20,10 @@ import {
 import type { KubernetesSession } from "@/lib/types/http-kubernetes";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/i18n/formats";
-import { resolvePluginExecutorRetention } from "./executor-environment-status";
+import {
+  type ExecutorEnvironmentStatus,
+  resolvePluginExecutorRetention,
+} from "./executor-environment-status";
 import { EnvironmentInfo } from "./executor-environment-info";
 import { RemoteContinuityFacts } from "./remote-continuity-facts";
 import type { RecoverySummary } from "@/lib/types/http";
@@ -30,9 +33,11 @@ const EXECUTOR_SETTINGS_REFRESH_TEST_ID = "executor-settings-refresh";
 const EXECUTOR_SETTINGS_LINK_TEST_ID = "executor-settings-link";
 
 type ExecutorEnvironmentDisclosureProps = {
+  spriteStatus?: ExecutorEnvironmentStatus | null;
   taskId?: string | null;
   sessionId?: string | null;
   recoverySummary?: RecoverySummary | null;
+  sessionName?: string | null;
   env: TaskEnvironment | null;
   container: ContainerLiveStatus | null;
   ssh: SSHLiveStatus | null;
@@ -50,9 +55,11 @@ type ExecutorEnvironmentDisclosureProps = {
 };
 
 export function ExecutorEnvironmentDisclosure({
+  spriteStatus,
   taskId,
   sessionId,
   recoverySummary,
+  sessionName,
   env,
   container,
   ssh,
@@ -71,6 +78,7 @@ export function ExecutorEnvironmentDisclosure({
   return (
     <>
       <EnvironmentInfo
+        spriteStatus={spriteStatus}
         env={env}
         container={container}
         ssh={ssh}
@@ -90,7 +98,12 @@ export function ExecutorEnvironmentDisclosure({
         }
         pluginExecutor={pluginExecutor}
       />
-      <RemoteContinuityFacts taskId={taskId} sessionId={sessionId} summary={recoverySummary} />
+      <RemoteContinuityFacts
+        taskId={taskId}
+        sessionId={sessionId}
+        summary={recoverySummary}
+        sessionName={sessionName}
+      />
       {taskId && sessionId ? (
         <RemoteResourceMetrics
           taskId={taskId}

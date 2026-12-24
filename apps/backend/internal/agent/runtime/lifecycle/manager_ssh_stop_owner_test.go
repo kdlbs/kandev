@@ -176,6 +176,7 @@ func testArchiveFencedEntry(row *models.ExecutorRunning) *remoteRecoveryRetry {
 			EnvironmentOwnershipGen: 3, EnvironmentExecutorType: "ssh",
 			EnvironmentExecutorID: "executor-1",
 			RecoverySourcePresent: true, RecoverableDeliveryPending: true,
+			RecoveryPhase:       models.AgentDeliveryRecoveryReconnecting,
 			RecoveryExecutionID: row.AgentExecutionID, RecoverySubmissionID: "submission-1",
 			RecoveryStreamID: "stream-1", RecoveryIncarnationID: "incarnation-1",
 			RecoveryHarnessGeneration: 2, RecoveryRevision: 4,

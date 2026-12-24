@@ -78,30 +78,69 @@ no unsaved edits. An unsaved draft stays intact when the explorer reopens.
 
 ## Check when changes apply
 
-Choices apply at the next normal agent-process start, across all normal sessions
-of the task. Saving, reconnecting, or continuing a retained process does not
-replace its accepted packages. Legacy retained processes keep their combined
-Kandev server until their next normal start.
+A human task save creates an update request for each existing session. A supported
+idle agent restarts only its provider process. A running agent waits until its
+current turn, questions, tool calls, and provider background work have settled.
+The update preserves the conversation, task, workspace, and queued messages.
+Terminals, previews, and editor connections remain available during the update.
 
-Open **Connections** and select a native server to compare **Next process start**
-with **Current process accepted**. These are separate from connection status and
-observed tools. A selected package is not proof of a healthy connection, and
-acceptance is not proof that `tools/list` succeeded. Missing tool counts are
-unknown, not zero. One package's evidence does not describe another package.
+On Linux, macOS, and Windows, a compatible helper can update these providers automatically.
 
-Connections also lists pending package additions and removals under **Next process
-start**. Select a pending package to review its choice. An added package stays
-separate from the current process's connections until a new process accepts it.
-If the current agent's package set is unknown, the saved selections remain
-visible with an Unknown explanation. They are not reported as new connections.
+- Codex app-server 0.166.0, 0.169.0, 0.172.0 and 0.174.0.
+- ACP agents that support restoring the same conversation and accept all selected servers over HTTP.
+  This includes compatible Claude sessions.
+- Cursor and Pi sessions that can reload the same conversation and use Kandev’s project settings.
+  Kandev checks the existing entries before updating them. Conflicting entries can keep a change pending.
+  Cursor can require approval for a new server. Pi needs a trusted project and an MCP reader that supports environment variables.
+
+When an agent can list installed tools, Kandev checks the list before it reports success.
+For agents without this feature, Kandev confirms the restart and shows **Delivered, connection unverified** in Connections.
+This confirms that the agent resumed with the new settings in place. Check the available tools in the conversation.
+A failed check on an agent that can list tools still requires verification or recovery.
+
+If the provider or helper lacks this support, the change stays pending until
+the next normal start. Kandev does not cancel work or open a new conversation.
+A running Codex Code Mode host can keep a save pending across turns.
+You can keep chatting with the current tools while the host stays active.
+
+Workspace policy saves and automation edits still affect future process starts.
+They do not trigger this task update. If workspace policy changes while a task
+update is pending, save the task selection again to confirm the new effective set.
+
+After you save, you can close the MCP menu. The line above the message box
+shows when the agent is waiting, restarting, or checking tools. You can keep
+typing. During a restart, Kandev queues new messages. Select the line to
+open **Connections**. On a phone, you can also open **More** > **MCP servers**.
+The check mark disappears after three seconds. A failed update stays visible.
+
+Open the task MCP explorer to check the saved request:
+
+- **Saved and pending** means the selection is stored, but the current tools have not changed.
+- **Applying** means Kandev is replacing and checking the provider.
+- **Applied** requires a resumed conversation and a complete catalog for the saved selection.
+- **Failed** keeps the saved selection. The notice states whether tools remain available.
+  Select **Retry** to retry the current saved selection. Retry does not submit a chat turn.
+
+A failed update does not close workspace services or remove queued input.
+Kandev does not retry failed replacements in a loop. An uncertain final
+acceptance also requires explicit Retry after its verification deadline.
+Each session reports its own result, so one session can remain pending while
+another has applied the same task selection.
+
+In **Connections**, select a native server to compare the saved selection and
+current accepted packages. After application, Connections shows the verified
+current catalog. It removes tools from retired packages. While tools are
+unavailable, historical attachment evidence does not appear as active tools.
+A selected package alone does not prove a healthy connection. Missing tool
+counts remain unknown. One package's evidence does not describe another package.
 
 Walkthrough requests use the accepted packages while the agent process is live.
 After the process stops, requests use the saved choices for its next start. An
 unavailable runtime check leaves availability unknown.
 
 If a Walkthrough request is unavailable, inspect its task choice and current
-process acceptance. After changing the choice, start a new process. Refresh
-Connections to check again. Existing walkthroughs remain readable; queued
+process acceptance. After changing the choice, check the update status. Unsupported providers
+need a normal process start. Refresh Connections to check again. Existing walkthroughs remain readable; queued
 requests retain their Walkthrough requirement and do not bypass it on delivery.
 
 Kandev injects native packages separately from workspace MCP definitions. The

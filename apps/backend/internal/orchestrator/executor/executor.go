@@ -533,6 +533,11 @@ type PromptTurnIDSetter interface {
 	SetPromptTurnID(ctx context.Context, agentExecutionID, turnID string) error
 }
 
+// OfficeWakeBinder transfers the winning scheduler launch to a retained workspace.
+type OfficeWakeBinder interface {
+	BindOfficeWake(ctx context.Context, executionID, runID, turnID, prompt string) error
+}
+
 // InitialDeliverySubmissionIDSetter binds a persisted first message to a
 // prepared execution before the harness process can receive its initial prompt.
 type InitialDeliverySubmissionIDSetter interface {

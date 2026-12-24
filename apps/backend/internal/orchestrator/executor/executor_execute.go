@@ -1796,6 +1796,12 @@ func (e *Executor) prepareSessionAttempt(ctx context.Context, task *v1.Task, age
 	metadata := cloneMetadata(task.Metadata)
 	delete(metadata, models.SessionMetaKeyWorkflowReplacement)
 	metadata = seed.ApplyToMetadata(metadata)
+	if workflowStepID != "" {
+		if metadata == nil {
+			metadata = make(map[string]interface{})
+		}
+		metadata[models.SessionMetaKeyStartingConfigCaptureStepID] = workflowStepID
+	}
 	runnerResolvedFromTask, taskRunnerProfileID := taskRunnerResolution(
 		task, executorProfileID, taskRunnerProfileExplicit(ctx, strings.TrimSpace(executorProfileID) != ""),
 	)
@@ -1851,6 +1857,7 @@ func (e *Executor) prepareSessionAttempt(ctx context.Context, task *v1.Task, age
 		metadata[models.SessionMetaKeyOrigin] = models.SessionOriginTaskInitial
 		if hasInitialRuntimeConfig && initialRuntimeConfigProfileID == agentProfileID && !hasAtomicInitialRuntimeSeed {
 			metadata[models.SessionMetaKeyRuntimeConfigOverrides] = initialRuntimeConfig
+			metadata[models.SessionMetaKeyStartingConfigSeed] = initialRuntimeConfig
 			appliedInitialRuntimeConfig = true
 		}
 	}
@@ -2439,6 +2446,9 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		if err != nil {
 			return nil, err
 		}
+		if startAgent && opts.CausingRunID != "" && opts.TurnID == "" {
+			return nil, errors.New("office wake requires a bound turn")
+		}
 		req.CausingRunID = opts.CausingRunID
 		req.TaskScope, err = e.resolveTaskLaunchScope(ctx, task.ID)
 		if err != nil {
@@ -2674,11 +2684,15 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		// This allows us to filter git log to only show commits made during the session.
 		// We do this async to avoid delaying session launch while waiting for agentctl to be ready.
 		// Use a bounded timeout context to prevent blocking indefinitely if agentctl never becomes ready.
-		go func(sid string) {
+		var cloneEnvID string
+		if req.ExecutorType == string(models.ExecutorTypeSSH) && len(req.Repositories) <= 1 && resp.WorktreeID == "" && len(resp.Worktrees) == 0 {
+			cloneEnvID = session.TaskEnvironmentID
+		}
+		go func(sid, executionID, envID string) {
 			captureCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			e.captureBaseCommit(captureCtx, sid)
-		}(sessionID)
+			e.captureBaseCommit(captureCtx, sid, executionID, envID)
+		}(sessionID, resp.AgentExecutionID, cloneEnvID)
 
 		execution, finalizeErr := e.finalizeLaunch(launchCtx, task, session, agentProfileID, sessionID, primaryRepo, resp, startAgent, expectedStartState, execCfg, req.WorkspaceInventoryRecoveryReceipt)
 		if releaseErr := releaseSelectedWorktreeRecovery(ctx, &recoveryAdmission); releaseErr != nil {
@@ -2725,6 +2739,7 @@ func (e *Executor) refreshRetriedSessionOrder(
 	}
 	if len(sessions) > 0 {
 		delete(session.Metadata, models.SessionMetaKeyOrigin)
+		delete(session.Metadata, models.SessionMetaKeyStartingConfigSeed)
 		if appliedInitialRuntimeConfig {
 			delete(session.Metadata, models.SessionMetaKeyRuntimeConfigOverrides)
 		}
@@ -3801,28 +3816,11 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	if refuseIfAgentRunning && e.executorHasActiveAgent(ctx, session, running) {
 		return nil, ErrExecutionAlreadyRunning
 	}
-	// Update the task description in the existing execution so StartAgentProcess picks it up
-	if prompt != "" {
-		if err := e.agentManager.SetExecutionDescription(ctx, executionID, prompt); err != nil {
-			e.logger.Warn("failed to set execution description for existing workspace",
-				zap.String("session_id", session.ID),
-				zap.String("agent_execution_id", executionID),
-				zap.Error(err))
-			// Non-fatal: agent may start without description
+	if request.CausingRunID == "" {
+		if err := e.prepareWorkspacePrompt(ctx, session, executionID, prompt, request, turnIDs); err != nil {
+			return nil, err
 		}
 	}
-	if request.InitialDeliverySubmissionID != "" {
-		setter, ok := e.agentManager.(InitialDeliverySubmissionIDSetter)
-		if !ok {
-			return nil, errors.New("agent manager cannot bind the initial delivery submission")
-		}
-		if err := setter.SetInitialDeliverySubmissionID(
-			ctx, executionID, request.InitialDeliverySubmissionID,
-		); err != nil {
-			return nil, fmt.Errorf("bind initial delivery submission: %w", err)
-		}
-	}
-	e.bindPromptTurnID(ctx, session.ID, executionID, turnIDs)
 	// Workspace-only helpers need full launch promotion before profile
 	// credentials are resolved or staged on the existing execution.
 	if !e.agentManager.IsAgentCommandConfigured(executionID) {
@@ -3832,12 +3830,11 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 		return nil, err
 	}
 
-	if request.BeforeAgentStart != nil {
-		if err := request.BeforeAgentStart(ctx, executionID, prompt); err != nil {
-			return nil, fmt.Errorf("admit initial prompt delivery: %w", err)
+	if request.CausingRunID == "" {
+		if err := admitPreparedWorkspacePrompt(ctx, executionID, prompt, request); err != nil {
+			return nil, err
 		}
 	}
-
 	// Transition session to STARTING
 	expectedState := expectedStartState
 	now := time.Now().UTC()
@@ -3856,6 +3853,14 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	}
 	if onStartAttemptClaimed != nil {
 		onStartAttemptClaimed(startAttemptID)
+	}
+	if request.CausingRunID != "" {
+		if err := e.prepareWorkspacePrompt(ctx, session, executionID, prompt, request, turnIDs); err != nil {
+			return nil, err
+		}
+		if err := admitPreparedWorkspacePrompt(ctx, executionID, prompt, request); err != nil {
+			return nil, err
+		}
 	}
 	if prompt != "" || len(request.Attachments) > 0 {
 		if err := e.registerInitialPromptCallbacks(
@@ -3888,6 +3893,56 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 		zap.String("agent_execution_id", executionID))
 
 	return execution, nil
+}
+
+func (e *Executor) prepareWorkspacePrompt(ctx context.Context, session *models.TaskSession, executionID, prompt string, request *LaunchAgentRequest, turnIDs []string) error {
+	// Only the winning start can replace a retained execution's Office prompt.
+	if request.CausingRunID != "" {
+		binder, ok := e.agentManager.(OfficeWakeBinder)
+		if !ok {
+			return errors.New("agent manager cannot bind Office wake")
+		}
+		if err := binder.BindOfficeWake(ctx, executionID, request.CausingRunID, request.TurnID, prompt); err != nil {
+			return fmt.Errorf("bind Office wake: %w", err)
+		}
+	} else {
+		e.setWorkspacePromptDescription(ctx, session.ID, executionID, prompt)
+		e.bindPromptTurnID(ctx, session.ID, executionID, turnIDs)
+	}
+	if request.InitialDeliverySubmissionID != "" {
+		setter, ok := e.agentManager.(InitialDeliverySubmissionIDSetter)
+		if !ok {
+			return errors.New("agent manager cannot bind the initial delivery submission")
+		}
+		if err := setter.SetInitialDeliverySubmissionID(
+			ctx, executionID, request.InitialDeliverySubmissionID,
+		); err != nil {
+			return fmt.Errorf("bind initial delivery submission: %w", err)
+		}
+	}
+	return nil
+}
+
+func (e *Executor) setWorkspacePromptDescription(ctx context.Context, sessionID, executionID, prompt string) {
+	if prompt == "" {
+		return
+	}
+	if err := e.agentManager.SetExecutionDescription(ctx, executionID, prompt); err != nil {
+		e.logger.Warn("failed to set execution description for existing workspace",
+			zap.String("session_id", sessionID),
+			zap.String("agent_execution_id", executionID),
+			zap.Error(err))
+	}
+}
+
+func admitPreparedWorkspacePrompt(ctx context.Context, executionID, prompt string, request *LaunchAgentRequest) error {
+	if request.BeforeAgentStart != nil {
+		if err := request.BeforeAgentStart(ctx, executionID, prompt); err != nil {
+			return fmt.Errorf("admit initial prompt delivery: %w", err)
+		}
+	}
+
+	return nil
 }
 
 func executorRunningStatusMayOwnAgent(status string) bool {
@@ -4027,7 +4082,7 @@ func (e *Executor) bindPromptTurnID(ctx context.Context, sessionID, executionID 
 // captureBaseCommit retrieves the merge-base commit from agentctl and stores it
 // as the base commit for the session. This allows calculating cumulative diffs
 // that show all changes on the branch relative to the target branch (e.g., main).
-func (e *Executor) captureBaseCommit(ctx context.Context, sessionID string) {
+func (e *Executor) captureBaseCommit(ctx context.Context, sessionID, executionID, envID string) {
 	// Wait for agentctl to be ready before trying to get git status.
 	// LaunchAgent returns before agentctl is fully ready (waits in goroutine),
 	// so we need to explicitly wait here.
@@ -4038,6 +4093,7 @@ func (e *Executor) captureBaseCommit(ctx context.Context, sessionID string) {
 		return
 	}
 
+	clone := e.launchSSHClone(ctx, sessionID, executionID, envID)
 	status, err := getGitStatusWithDetails(ctx, e.agentManager, sessionID)
 	if err != nil {
 		e.logger.Warn("failed to get git status for base commit capture",
@@ -4051,6 +4107,7 @@ func (e *Executor) captureBaseCommit(ctx context.Context, sessionID string) {
 	if status == nil {
 		return
 	}
+	e.seedSSHCloneBranch(ctx, clone, status)
 	legacySuccessfulStatus := status.StatusState == "" && !status.FilesComplete && status.DetailState == ""
 	completeStatus := status.StatusState == "ready" && status.FilesComplete && status.DetailState == "ready"
 	if !status.Success || (!legacySuccessfulStatus && !completeStatus) {

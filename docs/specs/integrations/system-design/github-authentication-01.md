@@ -39,7 +39,8 @@ automation under different GitHub Apps without operating separate Kandev deploym
   Manifest flow. Import and creation guide the user through ownership, callback, webhook,
   permission, visibility, and installation requirements.
 - The deployment stores a catalog of GitHub App registrations because a user may intentionally
-  reuse one App across workspaces. Each workspace still selects and installs an App independently.
+  reuse one App across workspaces. Each workspace still explicitly selects and connects an App
+  installation independently.
   Selecting an existing registration never binds another workspace automatically.
 - Users who require independent root credentials, bot identity, revocation, or ownership create a
   separate registration for each trust boundary. Work and personal workspaces can therefore use
@@ -376,6 +377,8 @@ before exposing registration management.
   auth. App connections can only be committed by the verified installation callback.
 - `POST /api/v1/github/app/install/start` accepts `workspace_id` and `app_registration_id`, stores a
   single-use flow, and returns the registration-specific GitHub installation URL.
+  The optional existing-installation branch is defined by the
+  [existing-installation design](github-existing-installation.md); omitted selection keeps this flow.
 - `GET /api/v1/github/app/registrations/:registrationId/install/callback` verifies state, App,
   installation, authorizing user, and owner association before atomically replacing workspace
   automation. Failure leaves the previous automation connection unchanged.

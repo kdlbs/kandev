@@ -7,6 +7,7 @@ import { MessageRenderer } from "@/components/task/chat/message-renderer";
 import { filterLaunchErrorMessages } from "./message-list-shared";
 
 type MessageListFooterProps = {
+  hideDuration?: boolean;
   sessionState?: TaskSessionState;
   sessionId: string | null;
   messages: Message[];
@@ -48,6 +49,7 @@ function findCurrentActionableFailure(
  * missing-branch recovery owning the failure presentation when present.
  */
 export function MessageListFooter({
+  hideDuration,
   sessionState,
   sessionId,
   messages,
@@ -73,9 +75,11 @@ export function MessageListFooter({
   return (
     <>
       {!composerOwner?.model &&
+        !composerOwner?.bootstrapSetupError &&
         !recoveryOwnsFailure &&
         !(launchErrorOwned && sessionState === "FAILED") && (
           <AgentStatus
+            hideDuration={hideDuration}
             sessionState={sessionState}
             sessionId={sessionId}
             messages={messages}

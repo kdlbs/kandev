@@ -1,7 +1,9 @@
+import { DEFAULT_CHAT_INPUT_HEIGHT } from "@/hooks/use-resizable-input";
 import { cn } from "@/lib/utils";
 import type { CSSProperties } from "react";
 
 type ChatInputBodyClassArgs = {
+  compact: boolean;
   hasGlow: boolean;
   keyboardDocked: boolean;
   needsRecovery: boolean;
@@ -15,6 +17,7 @@ type ChatInputBodyClassArgs = {
 };
 
 function chatInputStatusClasses(args: ChatInputBodyClassArgs): string | undefined {
+  if (args.compact) return args.planModeEnabled ? "border-violet-400/50" : undefined;
   if (args.isStarting && !args.isAgentBusy) return "chat-input-starting";
   if (args.isAgentBusy && args.planModeEnabled) return "chat-input-running-plan";
   if (args.isAgentBusy) return "chat-input-running";
@@ -31,6 +34,7 @@ export function getChatInputBodyClasses(args: ChatInputBodyClassArgs) {
     ),
     surface: cn(
       "flex flex-col overflow-hidden border rounded",
+      args.compact && "rounded-[1rem] focus-within:ring-1 focus-within:ring-ring",
       args.keyboardDocked && "min-h-0 flex-1",
       "bg-background border-border",
       chatInputStatusClasses(args),
@@ -48,7 +52,7 @@ export function getChatInputEditorShellStyle(args: {
   compact: boolean;
   keyboardDocked: boolean;
 }): CSSProperties {
-  if (args.keyboardDocked) return { minHeight: 0, flex: "1 1 0%" };
+  if (args.keyboardDocked) return { minHeight: DEFAULT_CHAT_INPUT_HEIGHT };
   if (args.compact) return { minHeight: args.height };
   return { height: args.height };
 }

@@ -14,7 +14,9 @@ A session is one agent conversation on a task. Use it to direct work, inspect ch
 3. Inspect the diff, run required checks, and send focused feedback until the change is ready.
 
 In Task Chat and Quick Chat, select an activity row to see the tools the agent used.
-Select a command to inspect its details and show its output. Background commands
+While a group is closed, you can follow the latest tool or command in its header.
+After a successful turn, select **Worked for** or **View activity** above the
+answer to review the steps behind it. Select a command to inspect its output. Background commands
 and subagents have separate rows that you can expand independently. Permission
 requests stay visible even when the rows are closed.
 
@@ -207,6 +209,7 @@ When a turn, startup, or resume fails:
 - When an ACP agent returns a prompt error in an interactive task session with a concrete agent profile, Kandev records a failed turn and keeps the same process, connection, and native conversation available when it can confirm that runtime is still usable. This covers generic internal, database, authentication, quota, and invalid-model errors, not only classified capacity, overload, or rate-limit failures. Kandev does not replay the failed prompt. Automatic retries still apply only to existing supported classifications. For model capacity, confirmed tool results do not stop automatic continuation, but a pending permission, a pending or uncertain tool outcome, or a non-command tool failure does. A confirmed nonzero terminal command exit on a supported Codex conversation stays failed in history and does not stop continuation by itself. Other failures require your next message. You can send another message or choose a supported model in the same session, and retry feedback reports only attempts that started. Office and automation tasks, dynamic routes, utility sessions, and passthrough sessions keep their existing failure handling.
 - When startup or resume fails, or Kandev detects an unusable runtime, it adds one recovery entry to the selected session's chat. Select **Resume** to restore the saved conversation, or expand **Technical details** to inspect the failure.
 - After a backend restart, Kandev restores eligible interrupted sessions in the background when it can verify the saved workspace owner, native conversation, and delivery journal. The transcript gets one informational message and the normal composer returns. The interrupted prompt keeps its unknown outcome and is never sent again. If identity or delivery proof is missing, or another recovery block remains open, use the recovery controls shown for that session.
+- A task with unresolved work interrupted by a backend restart shows a warning triangle in the task list and Kanban card. Select **Dismiss warning** from the task menu on desktop or from the phone task action sheet to acknowledge the current warning. This does not resume a session, send a prompt, or mark work complete. A later interruption shows a new warning.
 - When the agent process exits before initialization completes, the recovery card reports the observed exit status. If mise refused the workspace configuration, the card says **Agent startup blocked by mise** and asks you to review the configuration on the execution host. Kandev never trusts a repository or runs `mise trust` for you. If you trust the configuration, run `mise trust` on that host before retrying. Other ordinary exits show the status without guessing a toolchain cause.
 - If the first task launch fails before the provider accepts the submitted prompt, select **Start fresh session** to retry that prompt in the same task session. Kandev restores the original text and available file-backed attachments after the provider is ready, and records one user message. The retry also receives the task's current workflow and step instructions. It does not replay an accepted prompt or earlier conversation. If an original attachment is unavailable, Kandev leaves the failed session and warning in place; reattach the file in Chat before you continue.
 - When **Start fresh session** replaces an existing conversation, it opens a new native conversation and delivery stream. Unresolved work from the previous conversation stays in history and is not sent to the provider again.
@@ -325,6 +328,16 @@ otherwise preserves the uncertain outcome. Delivery health is checked in the bac
 so the recovery card can appear promptly even when the agent is quiet or the
 browser is closed. A live agent process does not prove that output delivery
 still works.
+
+### Reconnect a remote session
+
+When one session on a shared workspace is reconnecting, only its tab or phone session picker entry shows a recovery indicator. Other sessions on the same workspace remain usable. The task cloud reports workspace readiness separately from the selected session facts.
+
+While Kandev checks saved messages, wakes a cold Sprite, reattaches, or restores output, the affected chat shows one progress notice. You can read history and edit your draft, including retained attachments, but submit, shortcuts, queue dispatch, and continuation controls remain blocked until attachment is verified. A successful check removes the notice without sending your draft. Draft text and staged attachment references persist across tab switches and reload under the normal draft rules.
+
+After 15 seconds without progress, the notice explains the wait. By 60 seconds, or immediately for a definitive blocker such as changed ownership, missing credentials, a missing submission, or a replay gap, Kandev shows the cause and next step instead of indefinite progress. Select **Details** for read-only facts about connection, last confirmed save, history integrity, turn outcome, and the current step. **Check again** appears only when the server reports a repeatable check is safe. **Resume** appears only for an eligible stopped session. **Stop** remains available in the normal session controls. While a session is unavailable, automatic commit and comparison refresh pauses for that session only; saved changes stay visible and refresh once after recovery.
+
+An unknown owner, storage failure, quota error, or incomplete history keeps its own cause and permitted action. Kandev never retries an uncertain prompt or claims files survived before verification.
 
 An older session can already have its conversation loaded while a delivery block
 still prevents new messages. For an empty historical delivery block, the card
@@ -741,7 +754,9 @@ upgrade and recovery limits.
 
 The ring in the chat-input toolbar shows the active session's context-window use
 when the agent reports a trustworthy window size. Open it to see used and total
-tokens; it focuses on the active session's context window. The hover also shows
+tokens. On narrow phones, the ring can surround the **More actions** button.
+Open **More actions** and tap the context percentage to see the details.
+On desktop, the hover also shows
 a session compaction count inferred from drops in used tokens. Copilot ACP
 sessions, which can mix parent and subagent usage, are excluded from that
 inference. On a supported Copilot runtime, new increments instead use successful
@@ -766,6 +781,10 @@ its own when the preference is off. When it is on, the plugin can also appear in
 the desktop/tablet bottom bar or phone Status drawer. Configure the plugin under **Settings > Plugins >
 Provider Usage**. Kandev hides the context ring rather than presenting
 impossible data when reported use exceeds the reported window.
+
+In phone task chat, open the menu in the task header and select **Usage**
+under **Task actions** to see recorded tokens and costs for the active session.
+The menu hides **Usage** when the session has no recorded usage.
 
 For workspace token and cost totals, open **Stats > Token Usage**.
 Its [retained accounting](usage-history.md) combines accepted native usage and external collector observations.
@@ -1081,7 +1100,11 @@ Lifecycle messages only report the observed event and canonical MR URL, and Kand
 
 ## Share a session
 
-For an eligible structured-chat session, right-click its tab and select **Share**. Sharing is disabled only while the session is `CREATED` or `STARTING`; `RUNNING`, `IDLE`, `WAITING_FOR_INPUT`, `COMPLETED`, `FAILED`, and `CANCELLED` sessions can be shared. A running snapshot can become stale immediately.
+On a phone, open the menu in the task header and select **Share** under
+**Task actions**. On desktop, right-click the session tab and select **Share**.
+Review the preview before you publish.
+
+Sharing is disabled only while the session is `CREATED` or `STARTING`; `RUNNING`, `IDLE`, `WAITING_FOR_INPUT`, `COMPLETED`, `FAILED`, and `CANCELLED` sessions can be shared. A running snapshot can become stale immediately.
 
 Kandev creates a preview, applies heuristic redaction, and publishes the snapshot as a secret GitHub Gist after you confirm. GitHub authentication with Gist permission is required. The maximum snapshot size is 10 MiB. The returned viewing URL uses `gist.githack.com` to render the Gist through a third-party, Cloudflare-backed CDN and shows an anti-phishing interstitial on first visit. Publishing therefore exposes the snapshot not only to anyone with the unlisted URL but also to that rendering service.
 

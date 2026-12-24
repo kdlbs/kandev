@@ -122,6 +122,8 @@ func RegisterRoutes(
 	api.GET("/:id", ctrl.get)
 	api.GET("/:id/config", ctrl.getConfig)
 	api.POST("/:id/file-previews", ctrl.prepareFilePreview)
+	api.POST("/:id/file-previews/:previewID/range", ctrl.readFilePreviewRange)
+	api.POST("/:id/file-previews/:previewID/approve", ctrl.approveFilePreview)
 	api.POST("/:id/file-previews/:previewID/read", ctrl.readFilePreview)
 	api.DELETE("/:id/file-previews/:previewID", ctrl.cancelFilePreview)
 	api.GET("/:id/file-preview-policy", ctrl.getFilePreviewPolicy)

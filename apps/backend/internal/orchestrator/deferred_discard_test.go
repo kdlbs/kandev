@@ -13,7 +13,7 @@ import (
 )
 
 type discardUnreadableSessionsRepository struct {
-	*sqliterepo.Repository
+	Repository *sqliterepo.Repository
 }
 
 func (r *discardUnreadableSessionsRepository) ListTaskSessions(context.Context, string) ([]*models.TaskSession, error) {
@@ -25,18 +25,18 @@ type discardRepositoryWithoutAtomicOwnershipClear struct {
 }
 
 type discardFailOnceAtomicClearRepository struct {
-	*sqliterepo.Repository
-	failNext bool
+	Repository *sqliterepo.Repository
+	failNext   bool
 }
 
 type discardSuccessorCASRepository struct {
-	*sqliterepo.Repository
-	replaced bool
+	Repository *sqliterepo.Repository
+	replaced   bool
 }
 
 type discardForeignClaimCASRepository struct {
-	*sqliterepo.Repository
-	claimed bool
+	Repository *sqliterepo.Repository
+	claimed    bool
 }
 
 type discardFailingSettlementService struct {
@@ -58,7 +58,7 @@ func (r *discardSuccessorCASRepository) SetTaskDeferredLaunchIfUnchanged(
 ) (bool, bool, error) {
 	if !r.replaced {
 		r.replaced = true
-		current, currentPrior, err := r.GetTaskDeferredLaunch(ctx, taskID)
+		current, currentPrior, err := r.Repository.GetTaskDeferredLaunch(ctx, taskID)
 		if err != nil {
 			return false, false, err
 		}
@@ -82,7 +82,7 @@ func (r *discardForeignClaimCASRepository) SetTaskDeferredLaunchIfUnchanged(
 ) (bool, bool, error) {
 	if !r.claimed {
 		r.claimed = true
-		current, currentPrior, err := r.GetTaskDeferredLaunch(ctx, taskID)
+		current, currentPrior, err := r.Repository.GetTaskDeferredLaunch(ctx, taskID)
 		if err != nil {
 			return false, false, err
 		}
@@ -107,7 +107,7 @@ func (s *discardFailingSettlementService) DispatchRun(
 func TestDiscardDeferredCeilingLaunchKeepsRunWhenOwnershipInventoryIsUnreadable(t *testing.T) {
 	ctx := context.Background()
 	f := deferAutomationStartAtCeiling(t, "discard-unreadable-inventory")
-	f.svc.repo = &discardUnreadableSessionsRepository{Repository: f.repo}
+	f.svc.repo = newRepoDouble(&discardUnreadableSessionsRepository{Repository: f.repo})
 
 	result, err := f.svc.DiscardDeferredCeilingLaunch(ctx, f.taskID)
 
@@ -137,7 +137,7 @@ func TestDiscardDeferredCeilingLaunchKeepsRunWhenAtomicClearIsUnavailable(t *tes
 func TestDiscardDeferredCeilingLaunchRetriesCleanupAfterFinalClearFailure(t *testing.T) {
 	ctx := context.Background()
 	f := deferAutomationStartAtCeiling(t, "discard-clear-retry")
-	f.svc.repo = &discardFailOnceAtomicClearRepository{Repository: f.repo, failNext: true}
+	f.svc.repo = newRepoDouble(&discardFailOnceAtomicClearRepository{Repository: f.repo, failNext: true})
 
 	first, err := f.svc.DiscardDeferredCeilingLaunch(ctx, f.taskID)
 
@@ -207,7 +207,7 @@ func TestDiscardDeferredCeilingLaunchDoesNotSettleAfterCASLosesToSuccessor(t *te
 	ctx := context.Background()
 	f := deferAutomationStartAtCeiling(t, "discard-cas-successor")
 	repo := &discardSuccessorCASRepository{Repository: f.repo}
-	f.svc.repo = repo
+	f.svc.repo = newRepoDouble(repo)
 
 	result, err := f.svc.DiscardDeferredCeilingLaunch(ctx, f.taskID)
 
@@ -228,7 +228,7 @@ func TestDiscardDeferredCeilingLaunchDoesNotSettleAfterCASLosesToClaim(t *testin
 	ctx := context.Background()
 	f := deferAutomationStartAtCeiling(t, "discard-cas-claim")
 	repo := &discardForeignClaimCASRepository{Repository: f.repo}
-	f.svc.repo = repo
+	f.svc.repo = newRepoDouble(repo)
 
 	result, err := f.svc.DiscardDeferredCeilingLaunch(ctx, f.taskID)
 

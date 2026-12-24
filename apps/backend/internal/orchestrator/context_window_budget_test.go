@@ -13,7 +13,7 @@ import (
 )
 
 type contextBudgetCountingRepo struct {
-	*sqliterepo.Repository
+	Repository    *sqliterepo.Repository
 	contextWrites int
 	sessionReads  int
 }
@@ -54,7 +54,7 @@ func TestOpenCodeContextBudget(t *testing.T) {
 	counting := &contextBudgetCountingRepo{Repository: repo}
 	bus := &recordingEventBus{}
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
-	svc.repo = counting
+	svc.repo = newRepoDouble(counting)
 	svc.eventBus = bus
 
 	svc.handleContextWindowUpdated(ctx, contextBudgetData("task-budget", "session-budget", 120_000, false))

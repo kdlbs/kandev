@@ -197,14 +197,15 @@ func newAgentEventPayloadWithTurnIDAndEvidence(
 ) AgentEventPayload {
 	startupFailure := execution.startupFailureMetadataSnapshot()
 	deliverySubmissionID := uncertainFailureSubmissionID(execution)
+	runID, terminalRunID := execution.officeRunIDs()
 	payload := AgentEventPayload{
 		AgentExecutionID:       execution.ID,
 		AttemptID:              execution.currentStartupAttemptID(),
 		OwnerKind:              executionOwnerKind(execution),
 		WorkspaceID:            execution.WorkspaceID,
 		RunID:                  execution.RunID,
-		CausingRunID:           execution.CausingRunID,
-		TerminalCausingRunID:   execution.TerminalCausingRunID,
+		CausingRunID:           runID,
+		TerminalCausingRunID:   terminalRunID,
 		RunSessionID:           execution.RunSessionID,
 		RunAttempt:             execution.RunAttempt,
 		TaskID:                 execution.TaskID,
@@ -510,6 +511,8 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 		Data:                             event.Data,
 		CanonicalProjection:              event.CanonicalProjection,
 		ShellOutputHasContent:            event.ShellOutputHasContent,
+		SettledToolUpdate:                event.SettledToolUpdate,
+		ToolOriginResolved:               event.ToolOriginResolved,
 		MessageID:                        event.CanonicalMessageID,
 		IsAppend:                         event.CanonicalMessageAppend,
 		MessageType:                      canonicalMessageType(event),
@@ -811,6 +814,8 @@ func (p *EventPublisher) PublishPermissionRequest(execution *AgentExecution, eve
 		RunSessionID:     execution.RunSessionID,
 		RunAttempt:       execution.RunAttempt,
 		AgentProfileID:   execution.officeProfileID(),
+		DeliveryStreamID: event.DeliveryStreamID,
+		DeliverySequence: event.DeliverySequence,
 
 		AutoApprovedOptionID:   event.AutoApprovedOptionID,
 		AutoApprovalPending:    event.AutoApprovalPending,

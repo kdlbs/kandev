@@ -155,7 +155,8 @@ func claudeShellAliasIDs(
 	if nativeSession == "" || !sameNativeSessionScope(nativeSession, workID, sourceID) {
 		return "", "", false
 	}
-	if strings.TrimSpace(obs.OriginTurnID) == "" {
+	if strings.TrimSpace(obs.OriginTurnID) == "" &&
+		!claudeShellTerminalMatchesCall(sourceID, workID) {
 		return "", "", false
 	}
 	return sourceID, workID, true
@@ -220,7 +221,34 @@ func claudeShellObservationOriginMatches(
 		return true
 	}
 	origin := strings.TrimSpace(obs.OriginTurnID)
-	return row.OriginTurnID == origin && origin != ""
+	if row.OriginTurnID == origin && origin != "" {
+		return true
+	}
+	return claudeShellExactObservationMatch(row, obs)
+}
+
+// claudeShellExactObservationMatch proves a verified terminal update names the
+// same launch call, native session and Kandev session as the stored launch row.
+func claudeShellExactObservationMatch(
+	row *models.BackgroundWorkload,
+	obs streams.WorkloadRunObservation,
+) bool {
+	if row == nil || row.SourceProvenance == models.BackgroundWorkProvenanceObserved ||
+		!obs.SourceVerified || obs.SourceAgentID != claudeShellProviderID ||
+		obs.Kind != streams.WorkloadKindShell {
+		return false
+	}
+	workID := strings.TrimSpace(obs.WorkID)
+	sourceID := strings.TrimSpace(obs.SourceCallID)
+	if row.ID == "" || row.ID != sourceID || workID == "" ||
+		(row.SessionID != "" && obs.SessionID != "" && row.SessionID != obs.SessionID) {
+		return false
+	}
+	if !claudeShellTerminalMatchesCall(sourceID, workID) {
+		return false
+	}
+	nativeSession := strings.TrimSpace(obs.SourceNativeSessionID)
+	return nativeSession != "" && sameNativeSessionScope(nativeSession, workID, sourceID)
 }
 
 func (s *Service) claudeShellAliasRowMatchesObservation(

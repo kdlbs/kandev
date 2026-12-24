@@ -42,6 +42,7 @@ func TestSpritesUploadAgentctlFilesystemPutAndExecutableCheck(t *testing.T) {
 		api.mu.Unlock()
 
 		executor := newTestSpritesExecutor(nil)
+		executor.spriteAPIBaseURL = api.server.URL
 		executor.agentctlResolver = writeAgentctlFixture(t)
 		client := sprites.New("test-token", sprites.WithBaseURL(api.server.URL), sprites.WithDisableControl())
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -69,6 +70,7 @@ func TestSpritesUploadAgentctlFilesystemPutAndExecutableCheck(t *testing.T) {
 		api.mu.Unlock()
 
 		executor := newTestSpritesExecutor(nil)
+		executor.spriteAPIBaseURL = api.server.URL
 		executor.agentctlResolver = writeAgentctlFixture(t)
 		client := sprites.New("test-token", sprites.WithBaseURL(api.server.URL), sprites.WithDisableControl())
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

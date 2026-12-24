@@ -5,7 +5,10 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	acp "github.com/coder/acp-go-sdk"
@@ -29,21 +32,65 @@ type promptTurn struct {
 	contextTurnToken     uint64
 	configurationCommand *configurationCommandTracker
 	configurationResult  *streams.ConfigurationCommandResult
+	providerError        *streams.ProviderError
 }
 
-func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.MessageAttachment, generation uint64) error {
-	releaseForeground, err := a.scheduledOwnership.BeginForeground(ctx)
-	if err != nil {
-		return err
+type admittedPrompt struct {
+	adapter           *Adapter
+	turn              *promptTurn
+	blocks            []wire.ContentBlock
+	releaseForeground func()
+	started           atomic.Bool
+	cleanupOnce       sync.Once
+}
+
+func (p *admittedPrompt) abort() {
+	if p == nil {
+		return
 	}
-	defer releaseForeground()
-	turn, blocks, err := a.beginPrompt(ctx, message, attachments, generation)
-	if err != nil {
-		return err
+	p.cleanup()
+}
+
+func (p *admittedPrompt) cleanup() {
+	if p == nil || p.adapter == nil || p.turn == nil {
+		return
 	}
-	defer turn.cancel()
-	if turn.contextTurnToken != 0 {
-		defer a.endContextWindowTurn(turn.contextTurnToken)
+	p.cleanupOnce.Do(func() {
+		p.turn.cancel()
+		a := p.adapter
+		a.mu.Lock()
+		if a.turn == p.turn {
+			a.turn = nil
+		}
+		a.mu.Unlock()
+		if !p.started.Load() {
+			select {
+			case <-p.turn.done:
+			default:
+				close(p.turn.done)
+			}
+		}
+		if p.releaseForeground != nil {
+			p.releaseForeground()
+		}
+	})
+}
+
+func (p *admittedPrompt) run(ctx context.Context) error {
+	if p == nil || p.adapter == nil || p.turn == nil {
+		return errors.New("ACP v2 prompt admission is unavailable")
+	}
+	if !p.started.CompareAndSwap(false, true) {
+		return errors.New("ACP v2 prompt admission was already started")
+	}
+	defer p.cleanup()
+	a := p.adapter
+	turn := p.turn
+	if token := a.beginContextWindowTurn(string(turn.session), turn.generation); token != 0 {
+		a.mu.Lock()
+		turn.contextTurnToken = token
+		a.mu.Unlock()
+		defer a.endContextWindowTurn(token)
 	}
 	key := turn.submissionID
 	if key == "" {
@@ -52,7 +99,7 @@ func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.M
 	ctx, span := shared.TraceProtocolRequest(ctx, shared.ProtocolACP, a.cfg.AgentID, "prompt")
 	defer span.End()
 	reply, err := a.client.Prompt(ctx, wire.PromptRequest{
-		SessionID: turn.session, Prompt: blocks, IdempotencyKey: &key,
+		SessionID: turn.session, Prompt: p.blocks, IdempotencyKey: &key,
 	})
 	if err != nil {
 		return a.rejectPrompt(turn, err)
@@ -74,6 +121,47 @@ func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.M
 	}
 }
 
+// AdmitPrompt implements adapter.PromptAdmitter so agentctl can return a
+// deferred admission before acknowledging the prompt request. The accepted
+// turn stays reserved until run or abort releases it.
+func (a *Adapter) AdmitPrompt(
+	ctx context.Context,
+	message string,
+	attachments []v1.MessageAttachment,
+	generation uint64,
+) (func(context.Context) error, func(), error) {
+	if a == nil {
+		return nil, nil, errors.New("ACP v2 adapter is unavailable")
+	}
+	releaseForeground, err := a.scheduledOwnership.BeginForeground(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	turn, blocks, err := a.beginPrompt(ctx, message, attachments, generation)
+	if err != nil {
+		releaseForeground()
+		return nil, nil, err
+	}
+	admitted := &admittedPrompt{
+		adapter: a, turn: turn, blocks: blocks, releaseForeground: releaseForeground,
+	}
+	if b, ok := a.OpenCodePluginScheduledBinding(); ok {
+		if err := a.BeforeUserPrompt(ctx, b); err != nil {
+			admitted.cleanup()
+			return nil, nil, fmt.Errorf("%w: OpenCode wakeup resume: %v", streams.ErrPromptAdmissionDeferred, err)
+		}
+	}
+	return admitted.run, admitted.abort, nil
+}
+
+func (a *Adapter) Prompt(ctx context.Context, message string, attachments []v1.MessageAttachment, generation uint64) error {
+	run, _, err := a.AdmitPrompt(ctx, message, attachments, generation)
+	if err != nil {
+		return err
+	}
+	return run(ctx)
+}
+
 func (a *Adapter) beginPrompt(
 	ctx context.Context, message string, attachments []v1.MessageAttachment, generation uint64,
 ) (*promptTurn, []wire.ContentBlock, error) {
@@ -86,6 +174,10 @@ func (a *Adapter) beginPrompt(
 	if session == "" || a.blocked || a.turn != nil {
 		a.mu.Unlock()
 		return nil, nil, errors.New("ACP v2 session cannot accept a prompt")
+	}
+	if a.scopeBlocksPromptLocked() {
+		a.mu.Unlock()
+		return nil, nil, fmt.Errorf("%w: ACP v2 interaction scope is active", streams.ErrPromptAdmissionDeferred)
 	}
 	turnCtx, cancel := context.WithCancel(a.ctx)
 	turn := &promptTurn{
@@ -101,12 +193,22 @@ func (a *Adapter) beginPrompt(
 		cancel()
 		return nil, nil, err
 	}
-	contextTurnToken := a.beginContextWindowTurn(string(session), generation)
 	a.mu.Lock()
+	if a.turn != nil || a.blocked || a.session != session || a.ctx.Err() != nil {
+		a.mu.Unlock()
+		cancel()
+		return nil, nil, errors.New("ACP v2 session cannot accept a prompt")
+	}
+	if a.scopeBlocksPromptLocked() {
+		a.mu.Unlock()
+		cancel()
+		return nil, nil, fmt.Errorf("%w: ACP v2 interaction scope became active during prompt preparation", streams.ErrPromptAdmissionDeferred)
+	}
+	a.retireInteractionScopeLocked("prompt_started")
 	a.turn = turn
-	turn.contextTurnToken = contextTurnToken
 	a.state.unsolicitedRunning = false
 	a.state.unsolicitedActivity = false
+	a.state.unsolicitedOtherActivity = false
 	a.mu.Unlock()
 	return turn, blocks, nil
 }
@@ -151,6 +253,10 @@ func (a *Adapter) rejectPrompt(turn *promptTurn, err error) error {
 func (a *Adapter) ProviderErrorContext() (string, string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	return a.providerErrorContextLocked()
+}
+
+func (a *Adapter) providerErrorContextLocked() (string, string) {
 	if a.cfg == nil {
 		return "", ""
 	}
@@ -173,7 +279,7 @@ func (a *Adapter) loseAcceptedTurn(turn *promptTurn, message string) error {
 	a.project(func(batch *eventBatch) {
 		if a.turn == turn {
 			a.blocked = true
-			finishTurn(turn, string(wire.StopReasonError), message, false, batch)
+			finishTurn(turn, string(wire.StopReasonError), message, nil, false, batch)
 		}
 	})
 	return turn.result
@@ -182,7 +288,7 @@ func (a *Adapter) loseAcceptedTurn(turn *promptTurn, message string) error {
 func (a *Adapter) settleTurn(turn *promptTurn, batch *eventBatch) {
 	if turn.userMessage != "" && turn.messageID != "" && turn.userMessage != turn.messageID {
 		a.blocked = true
-		finishTurn(turn, string(wire.StopReasonError), "ACP v2 acknowledged a different user message", false, batch)
+		finishTurn(turn, string(wire.StopReasonError), "ACP v2 acknowledged a different user message", nil, false, batch)
 		return
 	}
 	if !turn.settled() {
@@ -190,19 +296,19 @@ func (a *Adapter) settleTurn(turn *promptTurn, batch *eventBatch) {
 	}
 	switch wire.StopReason(turn.stopReason) {
 	case wire.StopReasonError:
-		finishTurn(turn, turn.stopReason, "ACP v2 agent reported a foreground error", true, batch)
+		finishTurn(turn, turn.stopReason, streams.ACPForegroundFailureMessage, turn.providerError, true, batch)
 	case wire.StopReasonEndTurn:
 		turn.configurationResult = a.configurationCommandResult(turn, turn.session)
-		finishTurn(turn, turn.stopReason, "", false, batch)
+		finishTurn(turn, turn.stopReason, "", nil, false, batch)
 	case wire.StopReasonCancelled, wire.StopReasonRefusal, wire.StopReasonMaxTokens, wire.StopReasonMaxTurnRequests:
-		finishTurn(turn, turn.stopReason, "", false, batch)
+		finishTurn(turn, turn.stopReason, "", nil, false, batch)
 	default:
-		finishTurn(turn, "unknown", "ACP v2 foreground stopped with an unknown outcome", true, batch)
+		finishTurn(turn, "unknown", "ACP v2 foreground stopped with an unknown outcome", nil, true, batch)
 	}
 }
 
 // finishTurn ends callbacks while keeping the turn reserved until its terminal event is enqueued.
-func finishTurn(turn *promptTurn, reason, message string, retain bool, batch *eventBatch) {
+func finishTurn(turn *promptTurn, reason, message string, providerError *streams.ProviderError, retain bool, batch *eventBatch) {
 	event := streams.AgentEvent{
 		Type: streams.EventTypeComplete, SessionID: string(turn.session), OperationID: turn.messageID,
 		PromptGeneration: turn.generation, DeliverySubmissionID: turn.submissionID,
@@ -211,7 +317,7 @@ func finishTurn(turn *promptTurn, reason, message string, retain bool, batch *ev
 		ReplyDisposition:           replyDispositionForStopReason(reason),
 	}
 	if message != "" {
-		event.Type, event.Error = streams.EventTypeError, message
+		event.Type, event.Error, event.ProviderError = streams.EventTypeError, message, providerError
 		if retain {
 			event.PromptFailureDisposition = streams.PromptFailureDispositionRetainRuntime
 		}
@@ -226,9 +332,34 @@ func finishTurn(turn *promptTurn, reason, message string, retain bool, batch *ev
 func (a *Adapter) Cancel(ctx context.Context) error {
 	a.mu.Lock()
 	turn := a.turn
+	scope := a.scope
 	a.mu.Unlock()
 	if turn == nil {
-		return nil
+		if b, ok := a.OpenCodePluginScheduledBinding(); ok {
+			if err := a.acquire(ctx); err != nil {
+				return err
+			}
+			a.mu.Lock()
+			same := a.turn == nil && a.scope == scope
+			a.mu.Unlock()
+			if !same {
+				a.release()
+				return errors.New("automatic turn changed before interrupt")
+			}
+			handled, err := a.InterruptAutomatic(ctx, b)
+			if handled && err == nil {
+				a.mu.Lock()
+				if a.scope == scope {
+					a.retireInteractionScopeLocked("explicit_cancel")
+				}
+				a.mu.Unlock()
+			}
+			a.release()
+			if handled {
+				return err
+			}
+		}
+		return a.cancelInteractionScope(ctx, scope)
 	}
 	select {
 	case <-turn.started:
@@ -252,6 +383,44 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 	cancelCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	return safeRPCError("cancel", a.client.Cancel(cancelCtx, wire.CancelSessionNotification{SessionID: turn.session}))
+}
+
+// cancelInteractionScope forwards one explicit interrupt for a live root
+// notification cycle without a foreground prompt, cancels its pending requests,
+// and blocks new callbacks from that cycle until its terminal idle state.
+func (a *Adapter) cancelInteractionScope(ctx context.Context, scope *interactionScope) error {
+	if scope == nil {
+		return nil
+	}
+	if err := a.acquire(ctx); err != nil {
+		return err
+	}
+	defer a.release()
+	a.mu.Lock()
+	current := scope != nil && a.scope == scope && !scope.blocked
+	var root wire.SessionID
+	var client *wire.ClientSideConnection
+	if current {
+		scope.blocked = true
+		root = scope.root
+		client = a.client
+	}
+	if current {
+		scope.cancel()
+		a.logInteractionCancelled("scope", "explicit_cancel")
+	}
+	a.mu.Unlock()
+	if !current || client == nil {
+		return nil
+	}
+	cancelCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	return safeRPCError("cancel", client.Cancel(cancelCtx, wire.CancelSessionNotification{SessionID: root}))
+}
+
+func (a *Adapter) scopeBlocksPromptLocked() bool {
+	scope := a.scope
+	return scope != nil && (scope.interaction || scope.blocked)
 }
 
 const (

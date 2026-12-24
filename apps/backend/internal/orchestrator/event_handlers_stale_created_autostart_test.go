@@ -228,9 +228,9 @@ func TestStaleCreatedAutoStart_LostRaceOnSameStepDeliversPromptOnce(t *testing.T
 }
 
 type advanceBeforeExecutorSessionReadRepository struct {
-	*sqliterepo.Repository
-	advance  func(context.Context)
-	advanced atomic.Bool
+	Repository *sqliterepo.Repository
+	advance    func(context.Context)
+	advanced   atomic.Bool
 }
 
 func (r *advanceBeforeExecutorSessionReadRepository) GetTaskSession(
@@ -251,13 +251,13 @@ func TestStaleCreatedAutoStart_RechecksCreatedAfterOrchestratorRead(t *testing.T
 	f := newStaleCreatedAutoStartFixture(t, nil)
 	var liveAgent atomic.Bool
 	f.agentMgr.isAgentRunningFn = func(context.Context, string) bool { return liveAgent.Load() }
-	f.svc.executor = executor.NewExecutor(f.agentMgr, &advanceBeforeExecutorSessionReadRepository{
+	f.svc.executor = executor.NewExecutor(f.agentMgr, newRepoDouble(&advanceBeforeExecutorSessionReadRepository{
 		Repository: f.repo,
 		advance: func(advanceCtx context.Context) {
 			f.setSessionWaiting(t, advanceCtx)
 			liveAgent.Store(true)
 		},
-	}, f.svc.logger, executor.ExecutorConfig{})
+	}), f.svc.logger, executor.ExecutorConfig{})
 
 	err := f.svc.autoStartStepPrompt(
 		ctx, staleCreatedTaskID, f.stale, f.step, staleCreatedPrompt, false, true, nil,
@@ -307,13 +307,13 @@ func TestStaleCreatedAutoStart_CancellationFenceSurvivesFreshLaunch(t *testing.T
 		cancelErr = f.svc.CancelAgent(context.Background(), req.SessionID)
 		return &executor.LaunchAgentResponse{AgentExecutionID: "cancel-fenced-launch"}, nil
 	}
-	f.svc.executor = executor.NewExecutor(f.agentMgr, &advanceBeforeExecutorSessionReadRepository{
+	f.svc.executor = executor.NewExecutor(f.agentMgr, newRepoDouble(&advanceBeforeExecutorSessionReadRepository{
 		Repository: f.repo,
 		advance: func(advanceCtx context.Context) {
 			f.setSessionWaiting(t, advanceCtx)
 			liveAgent.Store(true)
 		},
-	}, f.svc.logger, executor.ExecutorConfig{})
+	}), f.svc.logger, executor.ExecutorConfig{})
 
 	err = f.svc.autoStartStepPrompt(
 		workflowCtx, staleCreatedTaskID, f.stale, f.step, staleCreatedPrompt, false, true, nil,

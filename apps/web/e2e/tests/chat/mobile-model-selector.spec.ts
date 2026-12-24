@@ -228,7 +228,7 @@ test.describe("Mobile chat model selector", () => {
       .toBeLessThanOrEqual(1);
 
     const trigger = leftActions.getByTestId("model-config-trigger");
-    await expect(trigger).toHaveText("Mock Fast", { timeout: 15_000 });
+    await expect(trigger).toHaveText("Mock Fast Medium", { timeout: 15_000 });
 
     await expect(trigger.getByTestId("model-provider-icon")).toBeVisible();
     const originalViewport = testPage.viewportSize()!;
@@ -254,6 +254,7 @@ test.describe("Mobile chat model selector", () => {
         );
       });
       expect(geometry).toBe(true);
+      await prCapture.screenshot(`phone-${width}`);
     }
     await testPage.setViewportSize({ ...originalViewport, width: 768 });
     await expect(leftActions.getByTestId("phone-composer-more")).toHaveCount(0);
@@ -263,6 +264,7 @@ test.describe("Mobile chat model selector", () => {
     await expect(field).toHaveCSS("flex-basis", "0%");
     await expect(field).toHaveCSS("min-height", "0px");
     await expect(trigger).not.toHaveCSS("border-top-width", "4px");
+    await prCapture.screenshot("tablet");
     await testPage.setViewportSize({ width: 320, height: 760 });
     await expect(leftActions.getByTestId("phone-composer-more")).toBeVisible();
     const rootFont = await testPage.evaluate(() => document.documentElement.style.fontSize);
@@ -355,7 +357,7 @@ test.describe("Mobile chat model selector", () => {
       testPage.getByText("Faster responses with less reasoning", { exact: true }),
     ).toBeVisible();
     await testPage.getByRole("button", { name: "Low", exact: true }).tap();
-    await expect(trigger).toHaveText("Mock Fast / Low");
+    await expect(trigger).toHaveText("Mock Fast Low");
     await expect(trigger).not.toContainText("Medium");
 
     await expect(

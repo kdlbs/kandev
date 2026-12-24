@@ -170,6 +170,11 @@ func (m *Manager) reconcileCursorProjectMCPFiles(
 	projectMCPDir := filepath.Join(workspaceDir, ".cursor")
 	projectMCPPath := filepath.Join(projectMCPDir, "mcp.json")
 	ownershipPath := filepath.Join(projectMCPDir, ".kandev-mcp-imports.json")
+	lock, err := acquirePassthroughMCPFileLock(ctx, projectMCPPath)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = releasePassthroughMCPFileLock(lock) }()
 	cursorProjectMCPMutex.Lock()
 	defer cursorProjectMCPMutex.Unlock()
 	if err := ctx.Err(); err != nil {

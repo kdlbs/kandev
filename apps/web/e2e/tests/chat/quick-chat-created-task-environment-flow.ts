@@ -1,3 +1,4 @@
+import { expandLastActivity } from "../../helpers/chat-activity";
 import { expect, test } from "../../fixtures/test-base";
 import { assertNoDocumentHorizontalOverflow } from "../../helpers/layout-assertions";
 import { formatEnvironmentLabel } from "../../../lib/environment-label";
@@ -9,22 +10,6 @@ import {
   startQuickChatFromSetup,
   waitForSessionSettledBaseline,
 } from "./quick-chat-helpers";
-
-async function selectWorktreeEnvironment(
-  dialog: import("@playwright/test").Locator,
-  page: import("@playwright/test").Page,
-  profileId: string,
-  mobile: boolean,
-) {
-  const trigger = dialog.getByTestId("quick-chat-environment");
-  if (mobile) await trigger.tap();
-  else await trigger.click();
-  const option = page.locator(`[role="option"][data-value="${profileId}"]`);
-  await expect(option).toBeVisible();
-  if (mobile) await option.tap();
-  else await option.click();
-  await expect(trigger).toContainText("Worktree");
-}
 
 export function registerQuickChatCreatedTaskEnvironmentScenario(mobile: boolean) {
   test(`shows the inherited environment on a chat-created task${mobile ? " on phone" : ""}`, async ({
@@ -40,8 +25,11 @@ export function registerQuickChatCreatedTaskEnvironmentScenario(mobile: boolean)
 
     const dialog = await openQuickChatSetup(testPage);
     await selectAgentIfNeeded(dialog, testPage, "Mock");
+    await expect(dialog.getByTestId("quick-chat-environment")).toHaveCount(0);
     await addQuickChatRepository(dialog, testPage, seedData.repositoryId, mobile);
-    await selectWorktreeEnvironment(dialog, testPage, seedData.worktreeExecutorProfileId, mobile);
+    await expect(dialog.getByTestId("quick-chat-environment-notice")).toContainText(
+      "A repository was added, so this chat will use an isolated Worktree.",
+    );
 
     const parent = await startQuickChatFromSetup(
       dialog,
@@ -72,9 +60,7 @@ export function registerQuickChatCreatedTaskEnvironmentScenario(mobile: boolean)
     await expect(dialog.getByText("Created the child task.", { exact: true })).toBeVisible({
       timeout: 45_000,
     });
-    const activity = dialog.getByTestId("activity-toggle").last();
-    if (mobile) await activity.tap();
-    else await activity.click();
+    await expandLastActivity(dialog, mobile);
     await expect(dialog.getByText("Kandev: Create Task", { exact: true })).toBeVisible({
       timeout: 45_000,
     });

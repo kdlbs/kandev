@@ -61,6 +61,14 @@ func isTransientUploadError(err error) bool {
 	if err == nil {
 		return false
 	}
+	var cleanupErr *spriteTransferCleanupError
+	if errors.As(err, &cleanupErr) {
+		return false
+	}
+	var transportErr *spriteCommandTransportError
+	if errors.As(err, &transportErr) {
+		return true
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return true
 	}

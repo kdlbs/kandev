@@ -16,6 +16,11 @@ const MaxProviderMessageBytes = 2048
 // provider diagnostic identity. The sanitized display message may be larger.
 const MaxCompleteProviderDiagnosticBytes = 1024
 
+// ACPForegroundFailureMessage is the stable status text used to pair Codex ACP
+// policy notices with a retained foreground failure. ProviderError carries
+// the sanitized diagnostic used by routing alongside it.
+const ACPForegroundFailureMessage = "ACP v2 agent reported a foreground error"
+
 var (
 	providerMessageURLPattern         = regexp.MustCompile(`(?i)https?://[^\s]+`)
 	providerMessageIdentifierPattern  = regexp.MustCompile(`(?i)\b(?:wrk|ses|run)_[A-Za-z0-9_-]+\b`)

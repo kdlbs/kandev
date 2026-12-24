@@ -20,6 +20,7 @@ import { useTranslation } from "react-i18next";
 
 export type FolderPickerSurfaceProps = {
   autoOpen: boolean;
+  fillHeight?: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   value: string;
@@ -40,6 +41,7 @@ export function FolderPickerSurface(props: FolderPickerSurfaceProps) {
 }
 
 function FolderPickerInline({
+  fillHeight,
   pathInput,
   onPathInputChange,
   load,
@@ -50,30 +52,40 @@ function FolderPickerInline({
   onChange,
 }: FolderPickerSurfaceProps) {
   return (
-    <div className="flex min-w-0 flex-col" data-testid="folder-picker-inline">
+    <div
+      className={cn("flex min-w-0 flex-col", fillHeight && "min-h-0 flex-1")}
+      data-testid="folder-picker-inline"
+    >
       <FolderPathInput
         value={pathInput}
         onChange={onPathInputChange}
         onNavigate={() => void load(pathInput.trim())}
-        disabled={loading}
-      />
-      <DirectoryBrowserBody
-        listing={listing}
         loading={loading}
-        error={error}
-        onNavigate={(path) => {
-          onPathInputChange(path);
-          void load(path);
-        }}
       />
-      <Footer
-        choosable={listing?.choosable === true}
-        allowScratch={allowScratch}
-        onUseScratch={() => onChange("")}
-        onChoose={() => {
-          if (listing) onChange(listing.path);
-        }}
-      />
+      <div
+        className={fillHeight ? "mobile-folder-contents flex min-h-0 flex-1 flex-col" : "contents"}
+      >
+        <DirectoryBrowserBody
+          touchRows={fillHeight}
+          fillAvailableHeight={fillHeight}
+          listing={listing}
+          loading={loading}
+          error={error}
+          onNavigate={(path) => {
+            onPathInputChange(path);
+            void load(path);
+          }}
+        />
+        <Footer
+          touchRows={fillHeight}
+          choosable={listing?.choosable === true}
+          allowScratch={allowScratch}
+          onUseScratch={() => onChange("")}
+          onChoose={() => {
+            if (listing) onChange(listing.path);
+          }}
+        />
+      </div>
     </div>
   );
 }
@@ -115,7 +127,7 @@ function FolderPickerPopover({
           value={pathInput}
           onChange={onPathInputChange}
           onNavigate={() => void load(pathInput.trim())}
-          disabled={loading}
+          loading={loading}
         />
         <DirectoryBrowserBody
           listing={listing}
@@ -145,14 +157,17 @@ export function FolderPathInput({
   value,
   onChange,
   onNavigate,
-  disabled,
+  loading,
 }: {
   value: string;
   onChange: (value: string) => void;
   onNavigate: () => void;
-  disabled: boolean;
+  loading: boolean;
 }) {
   const { t } = useTranslation();
+  function navigate() {
+    if (!loading) onNavigate();
+  }
   return (
     <div className="flex items-center gap-2 border-b border-border px-2 py-2">
       <Input
@@ -161,7 +176,7 @@ export function FolderPathInput({
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();
-            onNavigate();
+            navigate();
           }
         }}
         placeholder={t("task:folderPathPlaceholder")}
@@ -172,10 +187,12 @@ export function FolderPathInput({
       <Button
         type="button"
         variant="outline"
-        onClick={onNavigate}
-        disabled={disabled || !value.trim()}
+        onClick={navigate}
+        disabled={!value.trim()}
+        // A disabled, focused button loses focus and can dismiss its parent popover.
+        aria-disabled={loading || undefined}
         data-testid="folder-picker-path-go"
-        className="max-md:min-w-[44px] [@media(any-pointer:coarse)]:min-w-[44px]"
+        className="aria-disabled:opacity-50 max-md:min-w-[44px] [@media(any-pointer:coarse)]:min-w-[44px]"
       >
         {t("common:go")}
       </Button>
@@ -513,11 +530,13 @@ function EmptyRow({ text, variant, testId }: { text: string; variant?: "error"; 
 }
 
 export function Footer({
+  touchRows,
   choosable,
   allowScratch,
   onUseScratch,
   onChoose,
 }: {
+  touchRows?: boolean;
   choosable: boolean;
   allowScratch: boolean;
   onUseScratch: () => void;
@@ -546,6 +565,7 @@ export function Footer({
         data-testid="folder-picker-choose"
         className={cn(
           "inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11px] font-medium transition-colors cursor-pointer",
+          touchRows && "min-h-11 text-xs",
           "bg-primary text-primary-foreground hover:bg-primary/90",
           "disabled:opacity-40 disabled:cursor-not-allowed",
         )}

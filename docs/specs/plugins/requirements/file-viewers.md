@@ -60,7 +60,7 @@ verification and remaining release gates.
 - **AC-PLUGINS-FILE-VIEWERS-002.1:** The preview path shall support files above
   10 MiB within explicit byte and geometry limits. The existing text-editor
   limit shall remain unchanged.
-- **AC-PLUGINS-FILE-VIEWERS-002.2:** The initial limits shall be 64 MiB of source
+- **AC-PLUGINS-FILE-VIEWERS-002.2:** For whole-file viewers the limits shall be 64 MiB of source
   bytes and 1,000,000 triangles. A separate allocation budget shall reject models
   that cannot be processed within available preview resources.
   Exceeding any limit shall stop the preview with a specific explanation.
@@ -74,6 +74,18 @@ verification and remaining release gates.
   file content.
 - **AC-PLUGINS-FILE-VIEWERS-002.5:** File changes during loading shall invalidate
   the result. Reload shall create a new preview generation, with no retry loop.
+- **AC-PLUGINS-FILE-VIEWERS-002.6:** A viewer that opts into range reads
+  shall receive metadata after admission and only the bytes it requests.
+  It shall support regular files up to 1 GiB and reads up to 256 KiB.
+  Existing whole-file viewers shall keep their single read and size limit.
+- **AC-PLUGINS-FILE-VIEWERS-002.7:** Each range shall belong to the same
+  approved selection and file revision. Preview once shall cover successive
+  reads in that generation only. Invalid ranges, expired access, cancellation,
+  loss of permission or file changes shall never deliver a usable partial result.
+  The user shall be able to retry with a new selection.
+- **AC-PLUGINS-FILE-VIEWERS-002.8:** When an executor cannot serve ranges,
+  Kandev shall report that preview is unavailable. It shall never substitute
+  a full download or a different execution environment for a range request.
 
 ### REQ-PLUGINS-FILE-VIEWERS-003: STL interaction and dimensions
 

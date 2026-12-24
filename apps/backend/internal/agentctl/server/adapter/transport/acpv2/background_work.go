@@ -1,12 +1,16 @@
 package acpv2
 
 import (
+	"encoding/json"
 	"reflect"
+	"strings"
 	"time"
 
 	wire "github.com/coder/acp-go-sdk/experimental/v2"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
+
+const claudeShellAgentID = "claude-acp"
 
 type backgroundWorkKey struct {
 	session wire.SessionID
@@ -114,10 +118,11 @@ func (a *Adapter) backgroundObservation(
 ) streams.WorkloadRunObservation {
 	observation := streams.WorkloadRunObservation{
 		SessionID: string(key.session), WorkID: entityID(key.session, string(key.kind)+":"+key.id),
-		Kind: key.kind, State: streams.RunStateUnknown, Capabilities: backgroundWorkCapabilities(key.kind),
+		Kind: key.kind, State: streams.RunStateUnknown, Capabilities: a.backgroundWorkCapabilities(key.kind),
 	}
 	if exists {
 		observation.RunID = previous.observation.RunID
+		observation.Title = previous.observation.Title
 		observation.Command = previous.observation.Command
 		observation.OriginTurnID = previous.observation.OriginTurnID
 		observation.SourceMessageID = previous.observation.SourceMessageID
@@ -155,20 +160,30 @@ func (a *Adapter) backgroundObservation(
 		finished := time.Now().UTC()
 		observation.FinishedAt = &finished
 	}
+	a.applyShellStopCapability(state, key, listed, &observation)
 	return observation
 }
 
 func projectTerminalObservation(state *projection, key backgroundWorkKey, observation *streams.WorkloadRunObservation) bool {
 	terminal, ok := state.terminals[entityID(key.session, "terminal:"+key.id)]
 	if !ok {
-		observation.Title = "Terminal"
-		observation.SourceCallID = entityID(key.session, "terminal:"+key.id)
+		if observation.Title == "" {
+			observation.Title = "Terminal"
+		}
+		if observation.SourceCallID == "" {
+			observation.SourceCallID = entityID(key.session, "terminal:"+key.id)
+		}
 		return false
 	}
 	if terminal.command != "" {
-		observation.Title = terminal.command
 		observation.Command = terminal.command
-	} else if observation.Title == "" {
+	}
+	switch description := terminalLaunchDescription(state, terminal.sourceCallID); {
+	case description != "":
+		observation.Title = description
+	case observation.Command != "":
+		observation.Title = observation.Command
+	case observation.Title == "":
 		observation.Title = "Terminal"
 	}
 	if terminal.sourceCallID != "" {
@@ -187,6 +202,29 @@ func projectTerminalObservation(state *projection, key backgroundWorkKey, observ
 		return true
 	}
 	return false
+}
+
+// terminalLaunchDescription reads the merged description from the bound
+// launch call. The command remains separate for details and copy.
+func terminalLaunchDescription(state *projection, sourceCallID string) string {
+	if state == nil || sourceCallID == "" {
+		return ""
+	}
+	tool, ok := state.tools[sourceCallID]
+	if !ok {
+		return ""
+	}
+	raw, ok := tool.RawInput.Get()
+	if !ok || len(raw) == 0 {
+		return ""
+	}
+	var input struct {
+		Description string `json:"description"`
+	}
+	if json.Unmarshal(raw, &input) != nil {
+		return ""
+	}
+	return strings.TrimSpace(input.Description)
 }
 
 func terminalRunState(exit wire.TerminalExitStatus) streams.RunState {
@@ -243,12 +281,50 @@ func subagentRunState(state wire.StateUpdate) streams.RunState {
 	}
 }
 
-func backgroundWorkCapabilities(kind streams.WorkloadKind) streams.WorkloadCapabilities {
+func (a *Adapter) backgroundWorkCapabilities(kind streams.WorkloadKind) streams.WorkloadCapabilities {
 	output := "none"
 	if kind == streams.WorkloadKindShell {
 		output = "snapshot"
 	}
-	return streams.WorkloadCapabilities{Discovery: "snapshot", Output: output, Transcript: true}
+	capabilities := streams.WorkloadCapabilities{Discovery: "snapshot", Output: output, Transcript: true}
+	if kind == streams.WorkloadKindShell && a != nil && a.cfg != nil &&
+		a.cfg.AgentID == claudeShellAgentID {
+		capabilities.Actions = map[streams.WorkloadActionKind]streams.ActionCapability{
+			streams.WorkloadActionStop: {
+				Supported: false, Available: false,
+				Reason: string(streams.ActionReasonUnsupported),
+			},
+		}
+	}
+	return capabilities
+}
+
+// applyShellStopCapability declares Stop only for a Claude shell whose
+// terminal advertised capabilities.cancel while listed and not exited.
+func (a *Adapter) applyShellStopCapability(
+	state *projection, key backgroundWorkKey, listed bool,
+	observation *streams.WorkloadRunObservation,
+) {
+	if observation == nil || key.kind != streams.WorkloadKindShell ||
+		a.cfg == nil || a.cfg.AgentID != claudeShellAgentID {
+		return
+	}
+	terminal, ok := state.terminals[entityID(key.session, "terminal:"+key.id)]
+	cancelable := ok && terminal.cancelCapable
+	ended := ok && terminal.exit.IsSet()
+	available := cancelable && listed && !ended &&
+		streams.WorkloadActionableState(observation.State)
+	capability := streams.ActionCapability{Supported: cancelable, Available: available}
+	switch {
+	case !capability.Supported:
+		capability.Reason = string(streams.ActionReasonUnsupported)
+	case !capability.Available:
+		capability.Reason = string(streams.ActionReasonNotRunning)
+	}
+	if observation.Capabilities.Actions == nil {
+		observation.Capabilities.Actions = make(map[streams.WorkloadActionKind]streams.ActionCapability)
+	}
+	observation.Capabilities.Actions[streams.WorkloadActionStop] = capability
 }
 
 func (a *Adapter) projectBackgroundEntityUpdate(

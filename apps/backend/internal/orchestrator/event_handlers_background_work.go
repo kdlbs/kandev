@@ -268,8 +268,23 @@ func monitorObservationOutputTitle(payload *streams.NormalizedPayload) string {
 }
 
 func (s *Service) recordBackgroundWorkObservationFromToolPayload(ctx context.Context, payload *runtime.AgentStreamEventPayload) {
-	if payload.SessionID == "" {
+	s.recordBackgroundWorkObservationFromToolPayloadWithOrigin(ctx, payload, "", false, toolOwnershipForeground)
+}
+
+func (s *Service) recordBackgroundWorkObservationFromToolPayloadWithOrigin(
+	ctx context.Context,
+	payload *runtime.AgentStreamEventPayload,
+	originTurnID string,
+	originResolved bool,
+	ownership toolOwnership,
+) {
+	if payload == nil || payload.Data == nil || payload.SessionID == "" {
 		return
+	}
+	origin := s.backgroundObservationOriginTurnID(ctx, payload.SessionID, originTurnID, originResolved, ownership)
+	if payload.Data.SettledToolUpdate {
+		// Historical workload evidence must never inherit the active successor turn.
+		origin = payload.Data.TurnID
 	}
 	var obs streams.WorkloadRunObservation
 	switch {
@@ -277,7 +292,7 @@ func (s *Service) recordBackgroundWorkObservationFromToolPayload(ctx context.Con
 		obs = *payload.Data.BackgroundWork
 		obs.SessionID = payload.SessionID
 		if obs.OriginTurnID == "" {
-			obs.OriginTurnID = s.nonCreatingActiveTurnID(ctx, payload.SessionID)
+			obs.OriginTurnID = origin
 		}
 	case payload.Data.Normalized != nil:
 		if isMonitorPresentationOnlyToolUpdate(payload) {
@@ -286,7 +301,7 @@ func (s *Service) recordBackgroundWorkObservationFromToolPayload(ctx context.Con
 		if isSubagentPresentationUpdate(payload) {
 			return
 		}
-		fromNorm := buildObservationFromNormalized(payload, s.nonCreatingActiveTurnID(ctx, payload.SessionID))
+		fromNorm := buildObservationFromNormalized(payload, origin)
 		if fromNorm == nil {
 			return
 		}
@@ -303,6 +318,18 @@ func (s *Service) recordBackgroundWorkObservationFromToolPayload(ctx context.Con
 			_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &published))
 		}
 	}
+}
+
+func (s *Service) backgroundObservationOriginTurnID(
+	ctx context.Context, sessionID, originTurnID string, originResolved bool, ownership toolOwnership,
+) string {
+	if originResolved && originTurnID != "" {
+		return originTurnID
+	}
+	if ownership == toolOwnershipChild {
+		return ""
+	}
+	return s.nonCreatingActiveTurnID(ctx, sessionID)
 }
 
 func isMonitorPresentationOnlyToolUpdate(payload *runtime.AgentStreamEventPayload) bool {

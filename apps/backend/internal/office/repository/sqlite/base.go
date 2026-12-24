@@ -343,6 +343,21 @@ func (r *Repository) createCostTables() error {
 		revision INTEGER NOT NULL DEFAULT 1
 	);
 
+	CREATE TABLE IF NOT EXISTS office_usage_delivery_receipts (
+		receipt_id TEXT PRIMARY KEY,
+		obligation_id TEXT NOT NULL,
+		workspace_id TEXT NOT NULL DEFAULT '',
+		task_id TEXT NOT NULL DEFAULT '',
+		cost_event_id TEXT NOT NULL DEFAULT '',
+		usage_event_id TEXT NOT NULL DEFAULT '',
+		occurred_at TIMESTAMP NOT NULL,
+		created_at TIMESTAMP NOT NULL
+	);
+	CREATE UNIQUE INDEX IF NOT EXISTS uniq_office_usage_delivery_obligation
+		ON office_usage_delivery_receipts(obligation_id);
+	CREATE INDEX IF NOT EXISTS idx_office_usage_delivery_workspace
+		ON office_usage_delivery_receipts(workspace_id, occurred_at, receipt_id);
+
 	-- Built-in default spend ceiling (REQ-OFFICE-BUDGET-003): a stable
 	-- per-workspace identifier distinct from any office_budget_policies row
 	-- (AC-OFFICE-BUDGET-003.7), never listed alongside operator policies.

@@ -1,6 +1,6 @@
 ---
 name: release
-description: Kandev release and version-channel conventions — unified Stable SemVer plus deterministic npm-only Nightlies. Use when cutting a release, changing channels, debugging artifacts, or answering version-channel questions.
+description: Cut releases, debug artifacts or explain and change Stable and Nightly versioning.
 ---
 
 # Release & Versioning

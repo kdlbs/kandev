@@ -12,11 +12,13 @@ import (
 	"github.com/kandev/kandev/internal/office/models"
 	"github.com/kandev/kandev/internal/office/service"
 	runmodels "github.com/kandev/kandev/internal/runs/models"
+	"github.com/stretchr/testify/require"
 )
 
 type verdictFixture struct {
-	svc *service.Service
-	eb  bus.EventBus
+	svc     *service.Service
+	eb      bus.EventBus
+	starter *mockTaskStarter
 }
 
 const (
@@ -28,7 +30,8 @@ const (
 
 func newVerdictFixture(t *testing.T, sessionState string) verdictFixture {
 	t.Helper()
-	svc := newTestService(t, service.ServiceOptions{TaskStarter: &mockTaskStarter{}})
+	starter := &mockTaskStarter{}
+	svc := newTestService(t, service.ServiceOptions{TaskStarter: starter})
 	svc.RepoForTest().ReaderDB().SetMaxOpenConns(1)
 	svc.SetSyncHandlers(true)
 	eb := bus.NewMemoryEventBus(logger.Default())
@@ -54,7 +57,7 @@ func newVerdictFixture(t *testing.T, sessionState string) verdictFixture {
 			context_snapshot, requested_at, claimed_at, session_id
 		) VALUES (?, ?, 'task_assigned', '{"task_id":"task-verdict"}', 'claimed', 1, '{}', ?, ?, ?)
 	`, verdictRunID, verdictAgentID, claimedAt, claimedAt, verdictSessionID)
-	return verdictFixture{svc: svc, eb: eb}
+	return verdictFixture{svc: svc, eb: eb, starter: starter}
 }
 
 func (f verdictFixture) publish(t *testing.T, subject string, data map[string]interface{}) {
@@ -543,6 +546,12 @@ func TestAgentErrorSessionVerdict_DeferredMarkerWriteFailureRetries(t *testing.T
 			if deferredCount != 1 {
 				t.Fatalf("deferred marker count after retry = %d, want 1: %+v", deferredCount, events)
 			}
+			// The re-check timer commits the terminal run status before it
+			// dispatches the replacement trigger in the same callback.
+			deadline := time.Now().Add(time.Second)
+			for len(disp.Calls()) != 1 && time.Now().Before(deadline) {
+				time.Sleep(10 * time.Millisecond)
+			}
 			if calls := disp.Calls(); len(calls) != 1 {
 				t.Fatalf("replacement dispatches = %d, want 1: %#v", len(calls), calls)
 			}
@@ -648,4 +657,59 @@ func newRestartedVerdictService(t *testing.T, f verdictFixture) restartedVerdict
 		t.Fatalf("register restarted subscribers: %v", err)
 	}
 	return restartedVerdictFixture{svc: restarted, eb: eb}
+}
+
+func TestOfficeWakeAdmissionFailureSettlement(t *testing.T) {
+	const reason = "persist initial durable submission: agent delivery submission conflict"
+	for _, state := range []string{"RUNNING", "FAILED"} {
+		t.Run(state, func(t *testing.T) {
+			ctx := t.Context()
+			f := newVerdictFixture(t, state)
+			ensureTaskSessionMessagesTable(t, f.svc)
+			setTestTaskAssignee(t, f.svc, verdictTaskID, verdictAgentID)
+			agent, err := f.svc.GetAgentInstance(ctx, verdictAgentID)
+			require.NoError(t, err)
+			agent.ExecutorPreference = `{"type":"worktree"}`
+			require.NoError(t, f.svc.UpdateAgentInstance(ctx, agent))
+			f.svc.ExecSQL(t, `INSERT INTO task_session_messages (id, task_session_id, type, author_type, content, created_at)
+                VALUES ('prior', ?, 'message', 'agent', 'prior reply', CURRENT_TIMESTAMP)`, verdictSessionID)
+			failure := map[string]any{"task_id": verdictTaskID, "session_id": verdictSessionID, "agent_profile_id": verdictAgentID,
+				"causing_run_id": verdictRunID, "terminal_causing_run_id": verdictRunID, "error_message": reason}
+			f.publish(t, events.AgentFailed, failure)
+			if state == "RUNNING" {
+				require.Equal(t, runmodels.RunStatusClaimed, f.runStatus(t))
+				f.svc.ExecSQL(t, `UPDATE task_sessions SET state='FAILED',error_message=? WHERE id=?`, reason, verdictSessionID)
+				f.sessionState(t, state, "FAILED", reason)
+			}
+			run, err := f.svc.GetRun(ctx, verdictRunID)
+			require.NoError(t, err)
+			require.Equal(t, runmodels.RunStatusFailed, run.Status)
+			require.Contains(t, run.ErrorMessage, reason)
+			require.NoError(t, f.svc.MarkAgentRunFailedFixed(ctx, "user-1", verdictRunID))
+			service.RunSchedulerTick(f.svc, ctx)
+			require.Equal(t, 1, f.starter.callCount())
+			call := f.starter.lastCall()
+			require.Equal(t, verdictTaskID, call.TaskID)
+			require.Contains(t, call.Prompt, service.RunReasonManualResumeAfterFailure)
+			require.Contains(t, call.Prompt, "Task scope: "+verdictTaskID)
+			runs, err := f.svc.ListRuns(ctx, "ws-1")
+			require.NoError(t, err)
+			require.Len(t, runs, 2)
+			retry := runs[0]
+			if retry.ID == verdictRunID {
+				retry = runs[1]
+			}
+			require.NotEqual(t, verdictRunID, retry.ID)
+			require.Contains(t, call.Prompt, "Run ID: "+retry.ID)
+			require.Equal(t, verdictTaskID, taskIDFromPayload(t, retry.Payload))
+			f.svc.ExecSQL(t, `UPDATE runs SET session_id=? WHERE id=?`, verdictSessionID, retry.ID)
+			f.publish(t, events.AgentFailed, failure)
+			current, err := f.svc.GetRun(ctx, retry.ID)
+			require.NoError(t, err)
+			require.Equal(t, runmodels.RunStatusClaimed, current.Status)
+			history, err := f.svc.RepoForTest().GetFinalAgentMessage(ctx, verdictSessionID, time.Time{})
+			require.NoError(t, err)
+			require.Equal(t, "prior reply", history)
+		})
+	}
 }

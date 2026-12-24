@@ -1,3 +1,4 @@
+import { assertCatalogCoverage } from "./native-catalog";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -153,13 +154,20 @@ describe("retry summary", () => {
       observation({ key: `chromium::tests/bulk.spec.ts::case ${index}`, title: `case ${index}` }),
     );
     observations.push(
-      observation({ key: "chromium::tests/skipped.spec.ts::off", status: "skipped" }),
+      observation({
+        key: "chromium::tests/skipped.spec.ts::off",
+        status: "skipped",
+        expectedStatus: "skipped",
+      }),
       observation({ key: "chromium::tests/flaky.spec.ts::flaky", status: "failed" }),
       observation({ key: "chromium::tests/flaky.spec.ts::flaky", retry: 1, status: "passed" }),
     );
 
     const summary = summarizeObservations(observations, "2026-08-10T10:02:00.000Z");
 
+    expect(summary.tests.find((test) => test.outcome === "skipped")?.expectedStatus).toBe(
+      "skipped",
+    );
     expect(summary.flake.executed).toBe(9);
     expect(summary.flake.ratePerThousand).toBe(111.11);
   });
@@ -292,4 +300,17 @@ describe("retry summary", () => {
       }),
     ]);
   });
+});
+
+it("selected inventory rejects missing, duplicate and foreign attempts", () => {
+  const catalog = [
+    { project: "chromium", file: "tests/a.spec.ts", testId: "a" },
+    { project: "mobile-chrome", file: "tests/mobile.spec.ts", testId: "m" },
+  ];
+  expect(() => assertCatalogCoverage(catalog, [catalog[0]!])).toThrow(/Missing/);
+  expect(() => assertCatalogCoverage(catalog, [...catalog, catalog[0]!])).toThrow(/Duplicate/);
+  expect(() => assertCatalogCoverage(catalog, [...catalog, { ...catalog[1]!, retry: 2 }])).toThrow(
+    /Missing/,
+  );
+  assertCatalogCoverage(catalog, [...catalog, { ...catalog[1]!, retry: 1 }]);
 });

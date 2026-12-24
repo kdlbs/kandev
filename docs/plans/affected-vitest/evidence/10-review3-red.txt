@@ -1,0 +1,30 @@
+✖ promotion eligibility requires a verified nonempty strict subset of full discovery (10.879429ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 81.68651
+
+✖ failing tests:
+
+test at .github/scripts/affected-vitest.test.mjs:1191:1
+✖ promotion eligibility requires a verified nonempty strict subset of full discovery (10.879429ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  true !== false
+
+      at TestContext.<anonymous> (file://./.github/scripts/affected-vitest.test.mjs:1219:10)
+      at Test.runInAsyncScope (node:async_hooks:227:14)
+      at Test.run (node:internal/test_runner/test:1382:25)
+      at Test.start (node:internal/test_runner/test:1242:17)
+      at startSubtestAfterBootstrap (node:internal/test_runner/harness:387:17) {
+    generatedMessage: true,
+    code: 'ERR_ASSERTION',
+    actual: true,
+    expected: false,
+    operator: 'strictEqual',
+    diff: 'simple'
+  }

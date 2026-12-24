@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,7 +18,9 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/managedruntime"
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 // @covers AC-EXECUTORS-OPENCODE-AUTH-001.7
@@ -103,6 +106,76 @@ func TestRecoveredOpenCodeRuntimeReachesKubernetesRefresh(t *testing.T) {
 
 const syntheticOpenCodeCredentials = `[{"id":"cred_test","integrationID":"openai","label":"test","active":true,"value":{"type":"key","key":"synthetic-secret"}}]`
 
+// @covers AC-EXECUTORS-OPENCODE-AUTH-001.3, AC-EXECUTORS-OPENCODE-AUTH-001.7, AC-EXECUTORS-OPENCODE-AUTH-001.9
+func TestOpenCodeCredentialProvisioningClassifiesSafeBootstrapFailure(t *testing.T) {
+	const secret = "synthetic-secret-credential-body"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/identity":
+			_, _ = io.WriteString(w, `{"capabilities":["opencode-credential-bootstrap.v1"]}`)
+		case "/api/v1/agent/opencode/credentials":
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = io.WriteString(w, `{"error":"store_path_unresolved","detail":"`+secret+`"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+	execution := &AgentExecution{
+		AgentID: openCodeCredentialAgentID, RuntimeName: agentruntime.RuntimeDocker,
+		OpenCodeRuntime: managedruntime.OpenCodeRuntime{
+			Family: managedruntime.OpenCodeFamilyV2, Source: managedruntime.OpenCodeSourceManaged, Version: "2.1.2",
+		},
+	}
+	client := newTestAgentctlClient(t, server.URL, newTestLogger())
+	err := newTestManager(t).provisionOpenCodeCredentials(context.Background(), execution, client)
+	if err == nil {
+		t.Fatal("credential inspection failure was hidden")
+	}
+	var failure *BootstrapFailure
+	if !errors.As(err, &failure) {
+		t.Fatalf("error = %T %v, want BootstrapFailure", err, err)
+	}
+	if failure.SafeClass() != BootstrapClassOpenCodeCredentialStoreUnresolved {
+		t.Fatalf("safe class = %q, want %q", failure.SafeClass(), BootstrapClassOpenCodeCredentialStoreUnresolved)
+	}
+	if strings.Contains(failure.SafeDetail(), secret) || strings.Contains(failure.SafeDetail(), "synthetic-secret") {
+		t.Fatal("bootstrap failure detail leaked remote response body")
+	}
+	cause, ok := failure.SafeAgentErrorCause(models.AgentErrorCauseOperationStart)
+	if !ok {
+		t.Fatal("safe bootstrap failure did not project an error cause")
+	}
+	if cause.Reason != models.AgentErrorCauseReasonOpenCodeCredentialStoreUnresolved {
+		t.Fatalf("cause reason = %q, want %q", cause.Reason, models.AgentErrorCauseReasonOpenCodeCredentialStoreUnresolved)
+	}
+	if strings.Contains(cause.Detail, secret) || cause.Detail == "" {
+		t.Fatalf("cause detail = %q, want safe non-empty guidance", cause.Detail)
+	}
+}
+
+func TestOpenCodeCapabilityFailureDistinguishesMissingFromProbeFailure(t *testing.T) {
+	execution := &AgentExecution{
+		AgentID: openCodeCredentialAgentID, RuntimeName: agentruntime.RuntimeDocker,
+		OpenCodeRuntime: managedruntime.OpenCodeRuntime{
+			Family: managedruntime.OpenCodeFamilyV2, Source: managedruntime.OpenCodeSourceManaged, Version: "2.1.2",
+		},
+	}
+	missing := openCodeCredentialBootstrapFailure(
+		execution, "capability", agentctl.ErrOpenCodeCredentialCapabilityMissing,
+	)
+	if !strings.Contains(missing.SafeDetail(), "Update agentctl") {
+		t.Fatalf("missing capability detail = %q", missing.SafeDetail())
+	}
+	probeFailed := openCodeCredentialBootstrapFailure(
+		execution, "capability", errors.New("could not reach agentctl for capability check"),
+	)
+	if strings.Contains(probeFailed.SafeDetail(), "Update agentctl") ||
+		!strings.Contains(probeFailed.SafeDetail(), "connectivity") {
+		t.Fatalf("probe failure detail = %q", probeFailed.SafeDetail())
+	}
+}
+
 func TestOpenCodeCredentialProvisioningLeavesV1Unchanged(t *testing.T) {
 	execution := &AgentExecution{
 		AgentID: "opencode-acp", RuntimeName: agentruntime.RuntimeKubernetes,
@@ -137,7 +210,19 @@ func runOpenCodeExportFixture() {
 	if len(os.Args) < 4 || !slices.Equal(os.Args[len(os.Args)-3:], []string{"auth", "export", "--standalone"}) {
 		os.Exit(2)
 	}
+	if os.Getenv("KANDEV_TEST_EXPORT_CHECK_NPM_ENV") == "1" &&
+		(os.Getenv("npm_config_loglevel") != "error" || os.Getenv("npm_config_update_notifier") != "false") {
+		os.Exit(4)
+	}
+	if os.Getenv("KANDEV_TEST_EXPORT_PREAMBLE") == "1" {
+		fmt.Println("npm notice New major version of npm available")
+		fmt.Println("npm warn deprecated legacy transport")
+	}
 	fmt.Print(syntheticOpenCodeCredentials)
+	if os.Getenv("KANDEV_TEST_EXPORT_PREAMBLE") == "1" {
+		fmt.Println()
+		fmt.Println("npm warn trailing notice")
+	}
 	os.Exit(0)
 }
 
@@ -181,6 +266,29 @@ func TestOpenCodeCredentialSourceEnvironment(t *testing.T) {
 	data, err := source.export(context.Background(), runtime)
 	if err != nil || string(data) != syntheticOpenCodeCredentials {
 		t.Fatalf("snapshot export failed: %v", err)
+	}
+}
+
+func TestOpenCodeCredentialSourceExportStripsPreambleAndSuppressesNPM(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("host CLI fixture uses an executable symlink")
+	}
+	bin := t.TempDir()
+	if err := os.Symlink(os.Args[0], filepath.Join(bin, "npx")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin)
+	t.Setenv("KANDEV_TEST_OPENCODE_EXPORT", "1")
+	t.Setenv("KANDEV_TEST_EXPORT_CHECK_NPM_ENV", "1")
+	t.Setenv("KANDEV_TEST_EXPORT_PREAMBLE", "1")
+	t.Setenv("npm_config_loglevel", "info")
+	t.Setenv("npm_config_update_notifier", "true")
+	source := captureOpenCodeCredentialSource()
+	data, err := source.export(context.Background(), managedruntime.OpenCodeRuntime{
+		Family: managedruntime.OpenCodeFamilyV2, Source: managedruntime.OpenCodeSourceManaged, Version: "2.1.2",
+	})
+	if err != nil || string(data) != syntheticOpenCodeCredentials {
+		t.Fatalf("snapshot export with npm preamble = %q, %v", data, err)
 	}
 }
 

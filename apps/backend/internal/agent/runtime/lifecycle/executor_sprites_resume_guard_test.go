@@ -20,6 +20,11 @@ func TestRemoteContinuitySpritesGuardedResume(t *testing.T) {
 	req := &LaunchRequest{RecoveryAction: spriteResumeAction, TaskID: "task", SessionID: "session", TaskEnvironmentID: "env", PreviousExecutionID: "old", ACPSessionID: "native", StartAgent: true}
 	require.True(t, idleSpriteResumeMatches(ctx, req, record, owner))
 	require.False(t, idleSpriteResumeMatches(context.Background(), req, record, owner))
+	focused := *req
+	focused.RecoveryAction = ""
+	require.True(t, idleSpriteResumeMatches(WithSpriteFocusExecution(ctx, "old"), &focused, record, owner))
+	require.False(t, idleSpriteResumeMatches(WithSpriteFocusExecution(ctx, "other"), &focused, record, owner))
+	require.False(t, idleSpriteResumeMatches(WithSpriteFocusExecution(context.Background(), "old"), &focused, record, owner))
 	for name, change := range map[string]func(*LaunchRequest){
 		"automatic":           func(r *LaunchRequest) { r.RecoveryAction = "" },
 		"another execution":   func(r *LaunchRequest) { r.PreviousExecutionID = "different" },

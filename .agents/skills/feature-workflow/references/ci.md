@@ -1,17 +1,17 @@
 # Verification on a shared host
 
-Use this policy for planning, implementation, review and delivery. Keep
+Start with [focused verification](../../../../VERIFICATION.md) in every phase. Keep
 the host's CPU, memory, process and Go lock limits in force. Do not edit
 wrappers, bypass hooks, kill another task's processes or start parallel
 copies to jump a queue.
 
 ## Choose where to verify
 
-1. Keep code inspection, formatting, changed-file lint, focused regression
+1. Keep code inspection, formatting, cheap file checks, focused regression
    checks and high-risk prerequisites local. Exercise affected UI flows and
    perform independent usability and visual review. Use isolation for
    candidate code, toolchains and executable configuration.
-2. Prefer PR CI for broad Go builds, package suites, race detection,
+2. Prefer PR CI for backend lint, broad Go builds, package suites, race detection,
    multi-database upgrades, cross-platform builds and broad browser suites
    when a verified job covers the required behavior. Preserve focused tests
    for the behavior at risk. Group related fixes before expensive runs.
@@ -38,26 +38,23 @@ a sibling message can interrupt a running tool. Preserve partial logs and
 confirm owned processes have exited before retrying. An unproven mandatory
 check stays blocked. Never automatically extend a timeout to hours.
 
-## Draft PR before final review
+## Pre-review publication
 
-Identify the authorized outcome from the user request and workflow instructions
-before publishing. Carry it through Draft, Review and Delivery in the existing
-handoff alongside the revision. Distinguish local work, a requested draft and
-a draft intended to become ready for review. A step title or writable branch
-alone grants no authority. An explicit workflow instruction authorizing
-commit, push and draft creation is sufficient for those actions. Proceed
-without asking again, even if the original request did not mention a PR.
-An implementation-only scope exclusion leaves publication to its assigned
-step. Honor actual user restrictions and repository policy. Resolve genuine
-conflicts or missing authority before acting.
+Use this route only when the user or assigned workflow authorizes publication
+before independent review. An explicit assignment authorizing commit, push
+and PR creation is sufficient. Never infer permission from a step title.
+Honor local-only restrictions, draft-only requests and required prior approvals.
 
-Use only with permission to publish a draft. Require the complete
-implementation handoff, the correct base, clean scope, normal [commit](../../commit/SKILL.md)
-hooks and [PR](../../pr/SKILL.md) template and contribution gates.
-Use the existing PR if present. Never convert a ready PR back to draft
-without authorization. Verify the pushed head, URL, base and open state.
-Do not start a second implementation session or wait for all CI before
-sending the reviewer the candidate, head, pending checks and limitations.
+1. Require complete implementation proof, including the affected build or
+   runnable target. Fix known breakage first. Verify scope, base, normal
+   [commit](../../commit/SKILL.md) hooks and [PR](../../pr/SKILL.md) gates.
+   Recheck changed inputs after hooks. Reuse the existing PR if present.
+2. Open ready for review unless a draft is required. Do not silently promote
+   an existing draft or downgrade a ready PR. Record the intended final state.
+3. Verify URL, open state, draft flag, remote head, base and check registration
+   or permission holds. Send the revision, QA instructions and remaining
+   obligations to Review without waiting for the full matrix. Publication
+   starts feedback. It confers no review approval or permission to merge.
 
 - Check **base** and **head** repository permissions separately. For an
   external contributor, use their writable fork as head and `kdlbs/kandev:main`
@@ -68,7 +65,7 @@ sending the reviewer the candidate, head, pending checks and limitations.
   A contributor cannot approve their own held run, apply maintainer exceptions
   or borrow secrets. Never run untrusted code under `pull_request_target`.
   Unavailable artifacts, missing checks or approvals block final delivery.
-- Keep the draft open during review. A corrected draft may be updated within
+- For an explicit draft workflow keep the draft open during review. A corrected draft may be updated within
   publication authority to trigger CI. Recheck affected behavior and renew
   approval for the new candidate. Only mark ready after approval and all
   required pre-ready checks. If a job requires a ready PR, explicitly plan

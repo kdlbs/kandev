@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/executor"
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/secrets"
 	spritesutil "github.com/kandev/kandev/internal/sprites"
@@ -96,17 +97,20 @@ const (
 	// spriteStepTimeout caps cheap one-shot API calls (create sprite, reconnect,
 	// network policy). These are pure JSON round-trips; if they exceed 2 minutes
 	// the API is unhealthy and retrying longer won't help.
-	spriteStepTimeout = 120 * time.Second
+	spriteStepTimeout       = 120 * time.Second
+	spriteAPIRequestTimeout = 30 * time.Second
 	// spriteUploadTimeout caps file uploads from the user's machine to the
 	// sprite (agentctl ~21 MB, credential files, skill files). Sized for slow
 	// home connections — a 21 MB push needs ~1.4 Mbit/s to fit in 2 min, which
 	// many residential uplinks can't sustain.
-	spriteUploadTimeout    = 10 * time.Minute
-	spriteHealthTimeout    = 15 * time.Second
-	spriteDestroyTimeout   = 30 * time.Second
-	spriteHealthRetryWait  = 500 * time.Millisecond
-	spriteOutputMaxLines   = 20
-	spriteUploadMaxRetries = 3
+	spriteUploadTimeout = 10 * time.Minute
+	// An attempt can use the full budget so progressing transfers are not cut short.
+	spriteUploadAttemptTimeout = spriteUploadTimeout
+	spriteHealthTimeout        = 15 * time.Second
+	spriteDestroyTimeout       = 30 * time.Second
+	spriteHealthRetryWait      = 500 * time.Millisecond
+	spriteOutputMaxLines       = 20
+	spriteUploadMaxRetries     = 3
 )
 
 // SpritesProxySession tracks an active port-forwarding session to a sprite.
@@ -128,6 +132,7 @@ type SpritesExecutor struct {
 	agentctlPort          int
 	spriteAPIBaseURL      string
 	recoveryClientFactory func(string) *sprites.Client
+	e2eContinuityProvider *e2eContinuitySpritesProvider
 	controllerLocks       spriteControllerLocks
 	mu                    sync.RWMutex
 	proxies               map[string]*SpritesProxySession
@@ -158,14 +163,47 @@ func (r *SpritesExecutor) Name() executor.Name {
 	return executor.NameSprites
 }
 
+// SetE2EContinuityProvider enables the hermetic Sprite provider used by the
+// managed Playwright restart journey. It is only available to E2E mock runs.
+func (r *SpritesExecutor) SetE2EContinuityProvider(dir string) error {
+	if os.Getenv(E2EMockEnvVar) != E2EMockEnabledValue {
+		return errors.New("E2E continuity provider requires KANDEV_E2E_MOCK=true")
+	}
+	provider, err := newE2EContinuitySpritesProvider(dir)
+	if err != nil {
+		return err
+	}
+	r.mu.Lock()
+	r.e2eContinuityProvider = provider
+	// Unexpected provider calls in a restart fixture must never reach the public API.
+	r.spriteAPIBaseURL = "http://127.0.0.1:0"
+	r.mu.Unlock()
+	return nil
+}
+
+func (r *SpritesExecutor) continuityProvider() *e2eContinuitySpritesProvider {
+	r.mu.RLock()
+	provider := r.e2eContinuityProvider
+	r.mu.RUnlock()
+	return provider
+}
+
 func (r *SpritesExecutor) newSpritesClient(token string) *sprites.Client {
+	return r.newSpritesClientWithHTTPTimeout(token, spriteAPIRequestTimeout)
+}
+
+func (r *SpritesExecutor) newSpritesUploadClient(token string) *sprites.Client {
+	return r.newSpritesClientWithHTTPTimeout(token, 0)
+}
+
+func (r *SpritesExecutor) newSpritesClientWithHTTPTimeout(token string, timeout time.Duration) *sprites.Client {
 	baseURL := strings.TrimSpace(r.spriteAPIBaseURL)
 	if baseURL == "" {
 		baseURL = defaultSpritesAPIBaseURL
 	}
 	// Use dedicated WebSockets. A pooled control connection can reset the
 	// agentctl probe even when the private Sprite proxy is reachable.
-	client := &http.Client{Transport: http.DefaultTransport, Timeout: 30 * time.Second}
+	client := &http.Client{Transport: http.DefaultTransport, Timeout: timeout}
 	return sprites.New(token, sprites.WithBaseURL(baseURL), sprites.WithHTTPClient(client), sprites.WithDisableControl())
 }
 
@@ -192,6 +230,13 @@ func (r *SpritesExecutor) ResumeRemoteInstance(_ context.Context, req *ExecutorC
 	return nil
 }
 
+func spriteRecoveryError(req *ExecutorCreateRequest, reconnect bool, err error) error {
+	if !spritesShouldRecoverController(req, reconnect) {
+		return err
+	}
+	return &agentruntime.SessionRecoveryGuardError{SessionID: req.SessionID, Cause: err, Retryable: true, Reason: agentruntime.RecoveryReasonRemoteRecoveryFailed}
+}
+
 func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreateRequest) (*ExecutorInstance, error) {
 	baseCtx := preparationContext(ctx)
 	if req.WorkspaceReuseRequired && !spritesShouldReconnect(req) {
@@ -209,6 +254,17 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	token := req.Env["SPRITES_API_TOKEN"]
 	if token == "" {
 		return nil, fmt.Errorf("SPRITES_API_TOKEN not set in execution environment (configure it in the executor profile)")
+	}
+
+	if spritesShouldReconnect(req) && agentruntime.IsPassiveSandboxAccess(ctx) && ResumeAttemptIDFromContext(ctx) == "" {
+		// File and Git inspection can attach to a running workspace but cannot wake it.
+		state, err := r.spriteStatus(ctx, token, getMetadataString(req.Metadata, MetadataKeySpriteName), req.Metadata)
+		if err != nil || state.State != spriteStateRunning {
+			return nil, ErrSandboxPaused
+		}
+		if req.PreviousExecutionID != "" && (req.DurableJournalInitialize == nil || !*req.DurableJournalInitialize) {
+			return nil, ErrSessionRecoveryRequired
+		}
 	}
 
 	r.mu.Lock()
@@ -307,7 +363,7 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	// Step 4: Wait for agentctl health
 	if err := r.stepWaitHealthy(launchCtx, sprite, backend, token, req, reconnect, report); err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
-		return nil, err
+		return nil, spriteRecoveryError(req, reconnect, err)
 	}
 
 	r.reconcileSpritesDurableState(launchCtx, sprite, backend, token, req)
@@ -316,6 +372,9 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	instanceResponse, reusingExisting, err := r.stepEnsureAgentInstance(launchCtx, sprite, backend, token, req, reconnect, report)
 	if err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
+		if errors.Is(err, errReconnectOwnerBlocked) {
+			return nil, spriteRecoveryError(req, reconnect, err)
+		}
 		return nil, err
 	}
 	instancePort := instanceResponse.Port
@@ -324,7 +383,7 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	localPort, err := r.setupPortForwarding(launchCtx, token, sprite, backend, spriteName, req.InstanceID, instancePort)
 	if err != nil {
 		r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
-		return nil, err
+		return nil, spriteRecoveryError(req, reconnect, err)
 	}
 
 	r.logger.Info("sprite instance ready",
@@ -500,9 +559,10 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 	}
 	helperProgress := func(step PrepareStep, _, _ int) { report(spriteStepResolveAgentctl, step) }
 	if err := r.uploadAgentctl(ctx, helperCtx, sprite, backend, token, helperProgress); err != nil {
-		completeStepError(&step, err.Error())
+		failure := spriteControllerBootstrapFailure(req, err)
+		completeStepError(&step, failure.SafeDetail())
 		report(spriteStepUploadAgentctl, step)
-		return err
+		return failure
 	}
 	completeStepSuccess(&step)
 	report(spriteStepUploadAgentctl, step)
@@ -546,6 +606,55 @@ func (r *SpritesExecutor) stepSetupEnvironment(
 	report(spriteStepRunPrepareScript, step)
 	return nil
 }
+
+func spriteControllerBootstrapFailure(req *ExecutorCreateRequest, err error) *BootstrapFailure {
+	reason := BootstrapClassSpriteControllerUnknown
+	detail := "The agent controller could not be uploaded to Sprites. Check the Sprite token's command access and retry."
+	var exitCode *int
+	var probeErr *spriteControllerProbeError
+	var cleanupErr *spriteTransferCleanupError
+	var transportErr *spriteCommandTransportError
+	var statusErr *spriteCommandHTTPStatusError
+	var commandErr *spriteCommandExitError
+	switch {
+	case errors.As(err, &cleanupErr):
+		reason = BootstrapClassSpriteControllerCleanupFailed
+		detail = "The agent controller upload failed and temporary files could not be removed. Check Sprite command access before retrying."
+	case errors.As(err, &probeErr):
+		reason = BootstrapClassSpriteControllerProbeFailed
+		detail = "The agent controller was uploaded, but Sprites could not confirm it is executable. Check the Sprite token's command access and retry."
+	case errors.As(err, &commandErr) && commandErr.status == 36:
+		reason = BootstrapClassSpriteControllerSizeMismatch
+		detail = "The agent controller upload did not match the expected size. Check the Sprite's available storage, then retry."
+		exitCode = intPointer(commandErr.status)
+	case errors.As(err, &commandErr) && commandErr.status == 37:
+		reason = BootstrapClassSpriteControllerDigestMismatch
+		detail = "The agent controller checksum did not match after upload. Retry the upload and check Sprite storage and network stability if it repeats."
+		exitCode = intPointer(commandErr.status)
+	case errors.As(err, &transportErr), errors.As(err, &statusErr):
+		reason = BootstrapClassSpriteControllerTransportFailed
+		detail = "Sprites could not complete the agent controller transfer. Check the Sprite token's command access and network connection, then retry."
+	case errors.As(err, &commandErr):
+		exitCode = intPointer(commandErr.status)
+	}
+	operation := models.AgentErrorCauseOperationStart
+	if req != nil && req.PreviousExecutionID != "" {
+		operation = models.AgentErrorCauseOperationResume
+	}
+	return &BootstrapFailure{
+		Operation: operation,
+		Code:      models.AgentErrorCauseCodeUnknown,
+		Class:     reason,
+		Detail:    detail,
+		ExitCode:  exitCode,
+		Cause: &prepareResultError{
+			message: detail,
+			cause:   err,
+		},
+	}
+}
+
+func intPointer(value int) *int { return &value }
 
 // stepWaitHealthy handles step 4: wait for agentctl health inside the sprite.
 func (r *SpritesExecutor) stepWaitHealthy(
@@ -601,7 +710,7 @@ func (r *SpritesExecutor) stepEnsureAgentInstance(
 		}
 		if infoErr == nil && info.Port > 0 {
 			switch {
-			case hasManagedGitHubBrokerEnv(req.Env):
+			case hasManagedGitHubBrokerEnv(req.Env) && !isFocusedSpriteExecution(ctx, req.PreviousExecutionID):
 				replacement, replaceErr := replaceSpriteReconnectInstance(ctx,
 					liveSpriteReconnectInstanceControl{executor: r, sprite: sprite, token: token, backend: backend}, req, instanceID)
 				if replaceErr != nil {

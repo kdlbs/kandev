@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, memo, useContext } from "react";
+import { useActivityDisclosure } from "./activity-disclosure";
+import { memo } from "react";
 import { IconBrain } from "@tabler/icons-react";
 import type { Message } from "@/lib/types/http";
 import type { RichMetadata } from "@/components/task/chat/types";
 import { ChatAnimatedText } from "@/components/shared/chat-markdown-motion";
-import { TranscriptInspectionContext, useChatTextMotion } from "../chat-motion";
+import { useChatTextMotion } from "../chat-motion";
 import { MemoizedMarkdown } from "@/components/shared/memoized-markdown";
 import { ExpandableRow } from "./expandable-row";
 import { useTranslation } from "react-i18next";
@@ -36,13 +37,31 @@ function stripMarkdown(text: string): string {
   );
 }
 
-function firstMeaningfulLine(text: string): string {
+export function firstMeaningfulLine(text: string): string {
   for (const line of text.split(/\r?\n/)) {
     const plainText = stripMarkdown(line);
     if (plainText) return plainText;
   }
 
   return "";
+}
+
+function thinkingSummary(comment: Message) {
+  const ms = comment.metadata?.duration_ms;
+  const duration =
+    typeof ms === "number" && Number.isFinite(ms) && ms >= 0 ? Math.floor(ms / 1000) : null;
+  const metadata = comment.metadata as RichMetadata | undefined;
+  const text = metadata?.thinking ?? comment.content;
+
+  if (!text?.trim()) return null;
+
+  // Check if the message is short enough to display inline
+  // Short = no newlines and less than 100 characters
+  const isShort = duration === null && !text.includes("\n") && text.length <= 100;
+  const displayText = isShort ? stripMarkdown(text) : text;
+  const preview = isShort || duration !== null ? "" : firstMeaningfulLine(text);
+
+  return { text, duration, isShort, displayText, preview };
 }
 
 export const ThinkingMessage = memo(function ThinkingMessage({
@@ -55,28 +74,21 @@ export const ThinkingMessage = memo(function ThinkingMessage({
   onOpenFile?: (path: string) => void;
 }) {
   const { t } = useTranslation();
-  const pauseForInspection = useContext(TranscriptInspectionContext);
   const animateText = useChatTextMotion();
-  const [isExpanded, setIsExpanded] = useState(false);
-  const metadata = comment.metadata as RichMetadata | undefined;
-  const text = metadata?.thinking ?? comment.content;
-
-  if (!text) return null;
-
-  // Check if the message is short enough to display inline
-  // Short = no newlines and less than 100 characters
-  const isShort = !text.includes("\n") && text.length <= 100;
-  const displayText = isShort ? stripMarkdown(text) : text;
-  const preview = isShort ? "" : firstMeaningfulLine(text);
-
+  const [isExpanded, toggle] = useActivityDisclosure("thinking", comment.id);
+  const summary = thinkingSummary(comment);
+  if (!summary) return null;
+  const { text, duration, isShort, displayText, preview } = summary;
   return (
     <ExpandableRow
       icon={<IconBrain className="h-4 w-4 text-muted-foreground" />}
       header={
         <div className="flex min-w-0 items-center gap-2 text-xs">
           <span className="inline-flex min-w-0 items-center gap-1.5">
-            <span className="shrink-0 font-mono text-xs text-muted-foreground">
-              {t("task:thinking")}
+            <span className="shrink-0 text-muted-foreground group-hover/activity:text-foreground group-focus-within/activity:text-foreground">
+              {duration === null
+                ? t("task:thinking")
+                : t("chat:thoughtFor", { duration: duration + t("task:durationUnitSeconds") })}
             </span>
             {isShort && (
               <span className="min-w-0 break-words whitespace-normal text-xs text-muted-foreground/80">
@@ -96,10 +108,7 @@ export const ThinkingMessage = memo(function ThinkingMessage({
       }
       hasExpandableContent={!isShort && !!text}
       isExpanded={isExpanded}
-      onToggle={() => {
-        pauseForInspection?.();
-        setIsExpanded(!isExpanded);
-      }}
+      onToggle={toggle}
     >
       {!isShort && (
         <div className="pl-4 border-l-2 border-border/30">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useLayoutEffect, useRef } from "react";
-import { TaskCreateDialogSupportingNotice } from "@/components/task-create-dialog-footer";
+import { TaskCreateDialogSupportingNotice } from "@/components/task-create-dialog-supporting-notice";
 import type { TaskCreateDialogFooterProps } from "@/components/task-create-dialog-footer";
 
 type SubmitError = { title: string; description: string } | null | undefined;

@@ -399,7 +399,9 @@ func applyStartupRuntimeFlags(ctx context.Context, cfg *config.Config, repos *Re
 		svc := runtimeflags.NewService(repos.RuntimeFlags, runtimeflags.OptionsFromConfig(cfg))
 		states, err := svc.ListStates(ctx)
 		if err != nil {
-			log.Error("Failed to resolve runtime flag overrides", zap.Error(err))
+			if log != nil {
+				log.Error("Failed to resolve runtime flag overrides", zap.Error(err))
+			}
 			return false
 		}
 		runtimeflags.ApplyStatesToConfig(cfg, states)
@@ -423,11 +425,13 @@ func validateResolvedFeaturePair(cfg *config.Config, log *logger.Logger) bool {
 	if err == nil {
 		return true
 	}
-	log.Error("Invalid feature configuration: Organizations require Authentication & users",
-		zap.Bool("features.multiTenancy", cfg.Features.MultiTenancy),
-		zap.Bool("features.auth", cfg.Features.Auth),
-		zap.String("recovery", featurePairRecovery),
-		zap.Error(err))
+	if log != nil {
+		log.Error("Invalid feature configuration: Organizations require Authentication & users",
+			zap.Bool("features.multiTenancy", cfg.Features.MultiTenancy),
+			zap.Bool("features.auth", cfg.Features.Auth),
+			zap.String("recovery", featurePairRecovery),
+			zap.Error(err))
+	}
 	return false
 }
 
@@ -446,6 +450,10 @@ func startServices( //nolint:cyclop
 	// ============================================
 	log.Info("Initializing Task Service...")
 
+	// Capture the configured defaults before repository construction resolves
+	// persisted overrides onto cfg; the running flag service compares against
+	// these defaults to report restart-required changes.
+	runtimeFlagDefaults := runtimeflags.OptionsFromConfig(cfg).DefaultValues
 	dbPool, repos, repoCleanups, err := provideRepositories(ctx, cfg, log, Version)
 	if err != nil {
 		log.Error("Failed to initialize repositories", zap.Error(err), zap.String("phase", string(startup.FromContext(ctx).Snapshot().Phase)))
@@ -458,16 +466,6 @@ func startServices( //nolint:cyclop
 	executionPolicy, err := policy.Load(ctx, repos.SystemSettings, cfg.Executors.DisabledTypes)
 	if err != nil {
 		log.Error("Failed to load executor policy", zap.Error(err))
-		return false
-	}
-	runtimeFlagDefaults := runtimeflags.OptionsFromConfig(cfg).DefaultValues
-	if !applyStartupRuntimeFlags(ctx, cfg, repos, log) {
-		return false
-	}
-	// Validate the resolved pair after persisted overrides are applied: an
-	// explicit Organizations environment value can be satisfied by an
-	// authentication override stored in the database.
-	if !validateResolvedFeaturePair(cfg, log) {
 		return false
 	}
 
@@ -962,12 +960,14 @@ func startAgentInfrastructure(
 	services.Task.SetWorkflowMovePreflight(orchestratorSvc)
 	orchestratorSvc.SetAgentctlBinaryPath(agentctlBinaryPath)
 	if services.Plugins != nil {
+		services.Plugins.SetSSHCloneRecovery(orchestratorSvc.RecoverSSHCloneForAction)
 		orchestratorSvc.SetPluginInsecureHTTPPolicy(services.Plugins.AllowsInsecureHTTPForProvider)
 	}
 	// These queries distinguish successfully re-tracked executions from remote
 	// owners whose guarded retry is still pending during startup reconciliation.
 	orchestratorSvc.SetRetrackedSessionChecker(lifecycleMgr.WasSessionRetracked)
 	orchestratorSvc.SetPendingRemoteRecoveryChecker(lifecycleMgr.HasPendingRemoteRecovery)
+	lifecycleMgr.SetRemoteRecoveryProgressListener(orchestratorSvc.RefreshRecoverySummary)
 	orchestratorSvc.SetRouteActionHandler(dynamicRouteActionHandler(
 		repos.Task,
 		repos.AgentSettings,
@@ -1349,6 +1349,11 @@ func startGatewayAndServe(
 	// broadcast routing. Must be installed before SetupRoutes runs in
 	// buildHTTPServer.
 	gateway.SetAuthPolicy(gatewayAuthPolicy(services.Auth, services.Task, repos.Task, repos.Office))
+	if services.Auth != nil {
+		services.Auth.SetRevocationNotifier(func(_ context.Context, userID string) {
+			gateway.Hub.RevalidateUser(userID)
+		})
+	}
 
 	waitForAgentctlControlHealthy(ctx, cfg, log)
 
@@ -1795,14 +1800,17 @@ func startGatewayAndServe(
 	}
 	if systemSvc.Updates != nil {
 		systemSvc.Updates.SetNotifier(notificationSvc)
-		gateway.Hub.AddUserSubscriptionListener(func(userID string) {
-			if userID != userstore.DefaultUserID {
-				return
-			}
-			if err := systemSvc.Updates.ReplayCachedUpdate(ctx); err != nil {
-				log.Warn("failed to replay cached update notification", zap.Error(err))
-			}
-		})
+		// E2E mode must not replay cached release alerts into unrelated tests.
+		if os.Getenv("KANDEV_E2E_MOCK") != "true" {
+			gateway.Hub.AddUserSubscriptionListener(func(userID string) {
+				if userID != userstore.DefaultUserID {
+					return
+				}
+				if err := systemSvc.Updates.ReplayCachedUpdate(ctx); err != nil {
+					log.Warn("failed to replay cached update notification", zap.Error(err))
+				}
+			})
+		}
 	}
 	agentSettingsController.SetRuntimeUpdateNotifier(notificationSvc)
 	var runtimeUpdateReadiness <-chan struct{} = hostUtilityReady
@@ -1968,6 +1976,9 @@ func constructOfficeServices(
 		return nil, false
 	}
 	services.UsageWriter = usageWriter
+	if orchestratorSvc != nil {
+		orchestratorSvc.SetUsageAdmission(usageWriter.AdmitUsage)
+	}
 	services.Pricing = pricingLookup
 
 	if !cfg.Features.Office {
@@ -1976,6 +1987,10 @@ func constructOfficeServices(
 	}
 
 	services.Office = runProcessorSvc
+	addCleanup(func() error {
+		services.Office.StopUsageObligationRetry()
+		return nil
+	})
 	log.Info("Office service constructed with all dependencies")
 
 	services.Office.SetPricingLookup(pricingLookup)
@@ -3501,6 +3516,10 @@ func buildHTTPServer(
 			}
 			return errors.Join(hostErr, lifecycleMgr.DrainExecutionPolicy(drainCtx))
 		})
+	var secretRevisionReader secrets.ValueRevisionReader
+	if reader, ok := repos.Secrets.(secrets.ValueRevisionReader); ok {
+		secretRevisionReader = reader
+	}
 	registerRoutes(routeParams{
 		ctx:                           ctx,
 		router:                        router,
@@ -3538,6 +3557,7 @@ func buildHTTPServer(
 		msgCreator:                    msgCreator,
 		secretsSvc:                    secretsSvc,
 		secretStore:                   userSecretStore,
+		secretRevisionReader:          secretRevisionReader,
 		mcpConfigSvc:                  mcpconfig.NewService(repos.AgentSettings),
 		authSvc:                       services.Auth,
 		agentRuntimeAvailability:      agentRuntimeAvailability,

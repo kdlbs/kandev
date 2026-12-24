@@ -13,13 +13,25 @@ import (
 func (s *Server) handleOpenCodeCredentialStatus(c *gin.Context) {
 	state, err := s.procMgr.OpenCodeCredentialStatus(c.Request.Context())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{errKey: err.Error()})
+		c.JSON(http.StatusInternalServerError, gin.H{
+			errKey: openCodeCredentialErrorCode(err, opencode.CredentialErrorCodeExportFailed),
+		})
 		return
 	}
 	c.JSON(http.StatusOK, struct {
 		Version int    `json:"version"`
 		State   string `json:"state"`
 	}{Version: 1, State: state})
+}
+
+func openCodeCredentialErrorCode(err error, fallback string) string {
+	if code, ok := opencode.CredentialErrorCodeOf(err); ok {
+		return code
+	}
+	if errors.Is(err, opencode.ErrCredentialRuntime) {
+		return opencode.CredentialErrorCodeUnsupportedRuntime
+	}
+	return fallback
 }
 
 func (s *Server) handleOpenCodeCredentials(c *gin.Context) {
@@ -34,7 +46,9 @@ func (s *Server) handleOpenCodeCredentials(c *gin.Context) {
 		if errors.Is(err, opencode.ErrCredentialRuntime) {
 			status = http.StatusBadRequest
 		}
-		c.JSON(status, gin.H{errKey: err.Error()})
+		c.JSON(status, gin.H{
+			errKey: openCodeCredentialErrorCode(err, opencode.CredentialErrorCodeImportFailed),
+		})
 		return
 	}
 	c.JSON(http.StatusOK, struct {

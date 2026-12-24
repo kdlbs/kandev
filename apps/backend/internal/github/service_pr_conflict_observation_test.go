@@ -18,7 +18,7 @@ func TestPRStatusFromTaskPRSnapshotPreservesDraftConflictObservation(t *testing.
 		Owner: "owner", Repo: "repo", PRNumber: 123, State: prStateOpen,
 		MergeableState: "draft", IsDraft: &draft, HasMergeConflicts: &conflict,
 	}
-	status := prStatusFromTaskPRSnapshot(snapshot)
+	status := prStatusFromTaskPRSnapshot(ctx, snapshot)
 	existing := &TaskPR{
 		TaskID: snapshot.TaskID, WorkspaceID: testWorkspaceID, RepositoryID: "repo-1",
 		Owner: "owner", Repo: "repo", PRNumber: snapshot.PRNumber,

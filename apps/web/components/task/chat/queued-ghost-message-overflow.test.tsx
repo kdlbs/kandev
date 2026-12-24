@@ -243,14 +243,6 @@ describe("queued message rendered overflow measurement semantics", () => {
     expect(screen.getByTestId(EXPAND_TEST_ID)).toBeTruthy();
   });
 
-  // @covers AC-UI-MESSAGE-QUEUE-MANAGEMENT-001.9
-  it("omits disclosure for long content that exactly fits", () => {
-    geometry = () => ({ scrollHeight: 44, clientHeight: 44 });
-    renderMessage("x".repeat(120));
-
-    expect(screen.queryByTestId(EXPAND_TEST_ID)).toBeNull();
-  });
-
   it("escapes self-induced overflow at the width available without disclosure", () => {
     geometry = () => ({ scrollHeight: 80, clientHeight: 44 });
     renderMessage("x".repeat(120));
@@ -328,6 +320,7 @@ describe("queued message rendered overflow measurement semantics", () => {
 });
 
 describe("queued message rendered overflow signals and fallbacks", () => {
+  // @covers AC-UI-MESSAGE-QUEUE-MANAGEMENT-001.9
   it("remeasures from additive observer, window, and visual viewport signals", () => {
     geometry = () => ({ scrollHeight: 44, clientHeight: 44 });
     renderMessage("x".repeat(120));

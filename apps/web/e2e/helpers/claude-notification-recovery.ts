@@ -13,8 +13,9 @@ const FINAL_REPLY = "Background follow-up final reply.";
 const FOLLOW_UP_STARTED = "Background follow-up started.";
 const SIMPLE_PROMPT = "/e2e:simple-message";
 const SIMPLE_RESPONSE = "This is a simple mock response for e2e testing.";
+const EMPTY_TURN_NOTICE = "The agent finished without a reply.";
 
-type NotificationFixture = {
+export type NotificationFixture = {
   taskId: string;
   sessionId: string;
   tracePath: string;
@@ -33,7 +34,7 @@ async function resolveClaudeAgentID(apiClient: ApiClient): Promise<string> {
   );
 }
 
-async function createClaudeNotificationFixture(
+export async function createClaudeNotificationFixture(
   apiClient: ApiClient,
   seedData: SeedData,
   releaseFile: string,
@@ -41,6 +42,9 @@ async function createClaudeNotificationFixture(
   title: string,
 ): Promise<NotificationFixture> {
   fs.rmSync(releaseFile, { force: true });
+  fs.rmSync(`${releaseFile}.withdraw`, { force: true });
+  fs.rmSync(`${releaseFile}.start`, { force: true });
+  fs.rmSync(`${releaseFile}.started`, { force: true });
   const suffix = `${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const tracePath = path.join(path.dirname(releaseFile), `claude-notification-${suffix}.jsonl`);
   const agentId = await resolveClaudeAgentID(apiClient);
@@ -53,6 +57,9 @@ async function createClaudeNotificationFixture(
     } finally {
       fs.rmSync(tracePath, { force: true });
       fs.rmSync(releaseFile, { force: true });
+      fs.rmSync(`${releaseFile}.withdraw`, { force: true });
+      fs.rmSync(`${releaseFile}.start`, { force: true });
+      fs.rmSync(`${releaseFile}.started`, { force: true });
     }
   };
   try {
@@ -89,15 +96,15 @@ async function openNotificationTask(
   return session;
 }
 
-function releaseFollowUp(fixture: NotificationFixture) {
+export function releaseFollowUp(fixture: NotificationFixture) {
   fs.writeFileSync(fixture.releaseFile, "release-follow-up");
 }
 
-function promptRecords(fixture: NotificationFixture) {
+export function promptRecords(fixture: NotificationFixture) {
   return readMockACPTrace(fixture.tracePath).filter((record) => record.event === "prompt");
 }
 
-function promptCount(fixture: NotificationFixture, text: string): number {
+export function promptCount(fixture: NotificationFixture, text: string): number {
   return promptRecords(fixture).filter((record) => record.prompt?.includes(text)).length;
 }
 
@@ -108,7 +115,7 @@ async function finalReplyCount(apiClient: ApiClient, sessionId: string): Promise
   ).length;
 }
 
-async function singleSettledWorkload(
+export async function singleSettledWorkload(
   apiClient: ApiClient,
   fixture: NotificationFixture,
 ): Promise<void> {
@@ -134,7 +141,7 @@ async function waitForRunningNotificationTurn(
   });
 }
 
-async function waitForSettledNotificationTurn(
+export async function waitForSettledNotificationTurn(
   apiClient: ApiClient,
   session: SessionPage,
   fixture: NotificationFixture,
@@ -307,6 +314,106 @@ async function expectQueuedNotificationRecovery(
     expect(promptCount(fixture, SIMPLE_PROMPT)).toBe(1);
     expect((await apiClient.getQueueStatus(identity)).count).toBe(0);
     await expect(session.activeChat().getByText(SIMPLE_RESPONSE).first()).toBeVisible();
+  } finally {
+    await fixture.dispose();
+  }
+}
+
+export async function expectClaudeIdleCompactionRecovery(
+  testPage: Page,
+  apiClient: ApiClient,
+  seedData: SeedData,
+  releaseFile: string,
+  prCapture?: PrAssetCapture,
+): Promise<void> {
+  testPage.setDefaultTimeout(30_000);
+  const surface = (testPage.viewportSize()?.width ?? 0) < 768 ? "phone" : "desktop";
+  const fixture = await createClaudeNotificationFixture(
+    apiClient,
+    seedData,
+    releaseFile,
+    "/e2e:claude-idle-compaction",
+    `Claude idle compaction ${Date.now()}`,
+  );
+  try {
+    const session = new SessionPage(testPage);
+    await testPage.goto(`/t/${fixture.taskId}`);
+    await session.waitForLoad();
+    await session.expectChatResponseVisible("Idle compaction fixture ready.");
+    await waitForSessionState(apiClient, {
+      taskId: fixture.taskId,
+      sessionId: fixture.sessionId,
+      expectedState: "WAITING_FOR_INPUT",
+      message: "waiting for the mock compaction prompt turn to settle",
+      timeout: 60_000,
+    });
+    fs.writeFileSync(`${releaseFile}.start`, "start-compaction");
+    await expect
+      .poll(() => fs.existsSync(`${releaseFile}.started`), { timeout: 30_000 })
+      .toBe(true);
+    await waitForSessionState(apiClient, {
+      taskId: fixture.taskId,
+      sessionId: fixture.sessionId,
+      expectedState: "RUNNING",
+      message: "waiting for the idle compaction cycle to start",
+      timeout: 30_000,
+    });
+    const identity = await apiClient.getQueueSessionIdentity(fixture.taskId, fixture.sessionId);
+    await apiClient.setQueueAutoRun(identity, false);
+    await apiClient.queueMessage(identity, SIMPLE_PROMPT);
+    await expect.poll(async () => (await apiClient.getQueueStatus(identity)).count).toBe(1);
+    const started = await apiClient.setQueueAutoRun(identity, true);
+    expect(started.auto_run).toBe(true);
+    expect(started.dispatched).toBe(false);
+    expect(promptCount(fixture, SIMPLE_PROMPT)).toBe(0);
+
+    fs.writeFileSync(releaseFile, "release-compaction");
+
+    await session.waitForChatIdle({ timeout: 30_000, requireEditable: true });
+    await waitForSessionState(apiClient, {
+      taskId: fixture.taskId,
+      sessionId: fixture.sessionId,
+      expectedState: "WAITING_FOR_INPUT",
+      message: "waiting for the idle compaction cycle to settle",
+      timeout: 60_000,
+    });
+    await expect.poll(async () => (await apiClient.getQueueStatus(identity)).count).toBe(0);
+    await expect.poll(() => promptCount(fixture, SIMPLE_PROMPT)).toBe(1);
+    expect(promptCount(fixture, "/e2e:claude-idle-compaction")).toBe(1);
+    await expect(session.activeChat().getByText(SIMPLE_RESPONSE).first()).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(session.activeChat().getByText(EMPTY_TURN_NOTICE, { exact: true })).toHaveCount(0);
+    const { messages } = await apiClient.listSessionMessages(fixture.sessionId);
+    expect(
+      messages.filter(
+        (message) => message.author_type === "user" && message.content === SIMPLE_PROMPT,
+      ),
+    ).toHaveLength(1);
+    await prCapture?.screenshot(`${surface}-compaction`, {
+      caption: "An idle compaction settles and answers the queued follow-up once.",
+    });
+
+    await testPage.reload();
+    await session.waitForLoad();
+    await session.waitForDirectInput(30_000);
+    await expect(session.activeChat().getByText(SIMPLE_RESPONSE).first()).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(session.activeChat().getByText(EMPTY_TURN_NOTICE, { exact: true })).toHaveCount(0);
+    await expect.poll(() => promptCount(fixture, SIMPLE_PROMPT)).toBe(1);
+    expect((await apiClient.getQueueStatus(identity)).count).toBe(0);
+
+    await session.sendMessageViaButton(SIMPLE_PROMPT);
+    await expect.poll(() => promptCount(fixture, SIMPLE_PROMPT), { timeout: 30_000 }).toBe(2);
+    await waitForSessionState(apiClient, {
+      taskId: fixture.taskId,
+      sessionId: fixture.sessionId,
+      expectedState: "WAITING_FOR_INPUT",
+      message: "waiting for the post-reload composer prompt to settle",
+      timeout: 60_000,
+    });
+    await session.expectChatResponseVisible(SIMPLE_RESPONSE, 1, { timeout: 30_000 });
   } finally {
     await fixture.dispose();
   }

@@ -12,6 +12,8 @@ import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import type { SessionRecoveryFailure } from "@/hooks/domains/session/use-session-resumption";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useOptionalAppStore } from "@/components/state-provider";
+import { normalizeRecoverySummary } from "@/lib/session-recovery-summary";
 
 // EnsureSessionErrorInfo wraps a parsed ensure error so UI can offer a targeted action for the missing-agent-profile case.
 export type EnsureSessionErrorInfo = {
@@ -254,9 +256,36 @@ export function SessionRecoveryNotice({
   );
 }
 
+function activeRemoteRecovery(sessionId: string | null | undefined): boolean {
+  return useOptionalAppStore((state) => {
+    if (!sessionId) return false;
+    const summary = normalizeRecoverySummary(state.taskSessions.items[sessionId]?.recovery_summary);
+    return summary?.connection === "reconnecting" || summary?.connection === "catching_up";
+  }, false);
+}
+
+function isGuardRefusalMessage(error: string | null): boolean {
+  if (!error) return false;
+  return [
+    t("task:sessionRecoveryGuardInProgress"),
+    t("task:sessionRecoveryGuardPluginUnavailable"),
+    t("task:sessionRecoveryGuardRecoveryFailed"),
+    t("task:sessionRecoveryGuardUnstoppable"),
+  ].includes(error);
+}
+
+function suppressCorrelatedGuardFeedback(input: {
+  statusFailure: boolean;
+  recoveryActive: boolean;
+  error: string | null;
+}): boolean {
+  return !input.statusFailure && input.recoveryActive && isGuardRefusalMessage(input.error);
+}
+
 /** Shared inline rendering for automatic resume failures and read-only notices. */
 export function SessionRecoveryFeedback({
   ownedByChat = false,
+  sessionId,
   error,
   notice,
   onRetry,
@@ -268,6 +297,7 @@ export function SessionRecoveryFeedback({
   testId = "session-recovery-error",
 }: {
   ownedByChat?: boolean;
+  sessionId?: string | null;
   error: string | null;
   notice: string | null;
   onRetry: () => void;
@@ -281,7 +311,17 @@ export function SessionRecoveryFeedback({
   const readOnlyRecovery =
     recoveryFailure?.outcome === "workspace_read_only" ? recoveryFailure : null;
   const statusFailure = recoveryFailure?.outcome === "status_unavailable" ? recoveryFailure : null;
+  const recoveryIsActive = activeRemoteRecovery(sessionId);
   if (ownedByChat && !statusFailure) return null;
+  if (
+    suppressCorrelatedGuardFeedback({
+      statusFailure: Boolean(statusFailure),
+      recoveryActive: recoveryIsActive,
+      error,
+    })
+  ) {
+    return null;
+  }
   return (
     <div id={sessionRecoveryOwnerId(recoveryFailure)} tabIndex={-1}>
       {statusFailure ? (

@@ -1,3 +1,4 @@
+import { expandLastActivity } from "../../helpers/chat-activity";
 import { expect } from "@playwright/test";
 import { test } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
@@ -40,7 +41,7 @@ test("near-limit search reaches its terminal and admits one distinct next instru
   await expect(session.chat.getByText("SEARCH_DELIVERY_COMPLETE", { exact: false })).toBeVisible({
     timeout: 90_000,
   });
-  await session.activeChat().getByTestId("activity-toggle").click();
+  await expandLastActivity(session.activeChat(), false);
   const searchRow = session.chat.getByText(/Found \d+ files?/).first();
   await expect(searchRow).toBeVisible();
   await searchRow.click();
@@ -73,7 +74,7 @@ test("larger search results keep the existing truncation representation", async 
   await expect(session.chat.getByText("SEARCH_OVERFLOW_COMPLETE", { exact: false })).toBeVisible({
     timeout: 90_000,
   });
-  await session.activeChat().getByTestId("activity-toggle").click();
+  await expandLastActivity(session.activeChat(), false);
   const toolRow = session.chat.getByText(/Found \d+ files?/).first();
   await expect(toolRow).toBeVisible();
   await toolRow.click();

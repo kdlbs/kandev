@@ -1371,6 +1371,26 @@
         "apps/web/e2e/tests/auth/system-data-storage-member-gating.spec.ts",
         "apps/web/e2e/tests/auth/mobile-system-data-storage-member-gating.spec.ts"
       ]
+    },
+    {
+      "id": "usage-reconciliation",
+      "audiences": [
+        "operator"
+      ],
+      "stability": "stable",
+      "docs": [
+        "usage-reconciliation"
+      ],
+      "sources": [
+        "apps/backend/cmd/usage-reconcile/main.go",
+        "apps/backend/internal/costs/reconcile/reconciliation.go",
+        "apps/backend/internal/costs/reconcile/apply.go",
+        "apps/backend/internal/common/usagecorrection/types.go"
+      ],
+      "tests": [
+        "apps/backend/internal/costs/reconcile/reconciliation_test.go",
+        "apps/backend/internal/task/usage/writer_integration_test.go"
+      ]
     }
   ],
   "exclusions": {

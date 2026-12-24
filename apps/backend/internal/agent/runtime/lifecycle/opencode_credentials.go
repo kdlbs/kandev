@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/managedruntime"
@@ -15,6 +16,7 @@ import (
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/opencode"
 	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 const openCodeCredentialMethodID = "agent:opencode-acp:files:0"
@@ -41,8 +43,20 @@ func (s openCodeCredentialSource) export(parent context.Context, runtime managed
 	ctx, cancel := context.WithTimeout(parent, 2*time.Minute)
 	defer cancel()
 	cmd := exec.Command(s.executable, args[1:]...)
-	cmd.Env = append([]string(nil), s.env...)
+	cmd.Env = openCodeCredentialSourceEnv(s.env)
 	return collectOpenCodeCredentialExport(ctx, cancel, cmd)
+}
+
+func openCodeCredentialSourceEnv(env []string) []string {
+	out := make([]string, 0, len(env)+2)
+	for _, entry := range env {
+		if strings.HasPrefix(entry, "npm_config_loglevel=") ||
+			strings.HasPrefix(entry, "npm_config_update_notifier=") {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return append(out, "npm_config_loglevel=error", "npm_config_update_notifier=false")
 }
 
 func (m *Manager) provisionOpenCodeCredentials(ctx context.Context, execution *AgentExecution, client *agentctl.Client) error {
@@ -78,23 +92,60 @@ func (m *Manager) provisionOpenCodeCredentials(ctx context.Context, execution *A
 		return nil
 	}
 	if _, err := execution.OpenCodeRuntime.CredentialCommand("import"); err != nil {
-		return err
+		return openCodeCredentialBootstrapFailure(execution, "runtime", err)
 	}
 	if err := client.CheckOpenCodeCredentialCapability(ctx); err != nil {
-		return err
+		return openCodeCredentialBootstrapFailure(execution, "capability", err)
 	}
 	state, err := client.OpenCodeCredentialStatus(ctx)
 	if err != nil {
-		return err
+		return openCodeCredentialBootstrapFailure(execution, "inspection", err)
 	}
 	if state == opencode.CredentialStorePresent {
 		return nil
 	}
 	data, err := m.openCodeCredentialSource.export(ctx, execution.OpenCodeRuntime)
 	if err != nil {
-		return err
+		return openCodeCredentialBootstrapFailure(execution, "export", err)
 	}
-	return client.ImportOpenCodeCredentials(ctx, data)
+	if err := client.ImportOpenCodeCredentials(ctx, data); err != nil {
+		return openCodeCredentialBootstrapFailure(execution, "import", err)
+	}
+	return nil
+}
+
+func openCodeCredentialBootstrapFailure(execution *AgentExecution, stage string, err error) *BootstrapFailure {
+	class := BootstrapClassOpenCodeCredentialInspectionFailed
+	detail := "OpenCode credentials could not be inspected on the remote sandbox. Verify the destination OpenCode installation, then retry setup."
+	code, _ := opencode.CredentialErrorCodeOf(err)
+	switch {
+	case errors.Is(err, opencode.ErrCredentialRuntime) || code == opencode.CredentialErrorCodeUnsupportedRuntime:
+		detail = opencode.ErrCredentialRuntime.Error()
+	case code == opencode.CredentialErrorCodeStorePathUnresolved || stage == "store_path":
+		class = BootstrapClassOpenCodeCredentialStoreUnresolved
+		detail = "The OpenCode credential store path could not be resolved on the remote sandbox. Check the destination HOME and XDG environment, then retry setup."
+	case code == opencode.CredentialErrorCodeStoreLocked:
+		detail = "The OpenCode credential store is busy. Retry setup after the current OpenCode operation finishes."
+	case code == opencode.CredentialErrorCodeAgentNotIdle:
+		detail = "OpenCode credential provisioning requires an idle agent. Wait for the current OpenCode process to finish, then retry setup."
+	case stage == "capability":
+		if errors.Is(err, agentctl.ErrOpenCodeCredentialCapabilityMissing) {
+			detail = "The remote agent controller does not support OpenCode credential provisioning. Update agentctl, then retry setup."
+		} else {
+			detail = "The remote agent controller capability check could not be completed. Check connectivity to the sandbox, then retry setup."
+		}
+	case stage == "export":
+		detail = "OpenCode credentials could not be exported from the Kandev host. Sign in on the host with a supported V2 CLI, then retry setup."
+	case stage == "import" || code == opencode.CredentialErrorCodeImportFailed:
+		detail = "OpenCode credentials could not be imported on the remote sandbox. Verify the destination OpenCode installation, then retry setup."
+	}
+	return &BootstrapFailure{
+		Operation: bootstrapOperation(execution),
+		Code:      models.AgentErrorCauseCodeUnknown,
+		Class:     class,
+		Detail:    detail,
+		Cause:     err,
+	}
 }
 
 func collectOpenCodeCredentialExport(ctx context.Context, cancel context.CancelFunc, cmd *exec.Cmd) ([]byte, error) {
@@ -109,11 +160,15 @@ func collectOpenCodeCredentialExport(ctx context.Context, cancel context.CancelF
 		return nil, errors.New("OpenCode credential export failed; sign in on the Kandev host with a supported V2 CLI")
 	}
 	data := output.buffer.Bytes()
-	var entries []json.RawMessage
-	if len(data) > 1<<20 || json.Unmarshal(data, &entries) != nil || len(entries) == 0 {
+	payload, ok := opencode.StripBenignNPMPreamble(data)
+	if !ok || len(payload) > 1<<20 {
 		return nil, errors.New("OpenCode credential export did not contain accounts")
 	}
-	return data, nil
+	var entries []json.RawMessage
+	if json.Unmarshal(payload, &entries) != nil || len(entries) == 0 {
+		return nil, errors.New("OpenCode credential export did not contain accounts")
+	}
+	return payload, nil
 }
 
 type credentialExportBuffer struct {

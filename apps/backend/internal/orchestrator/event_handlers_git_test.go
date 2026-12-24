@@ -310,8 +310,8 @@ func TestHandleBranchSwitched_KeepsWatchThatFoundAPR(t *testing.T) {
 
 	switchBranch(t, svc, "feature/a", "feature/b")
 
-	if ghSvc.resetWatchCalls != 0 {
-		t.Errorf("ResetPRWatch called %d times, want 0 — feature/a's PR 42 lost its watch", ghSvc.resetWatchCalls)
+	if ghSvc.updateBranchCalls != 0 {
+		t.Errorf("UpdatePRWatchBranchIfSearching called %d times, want 0 — feature/a's PR 42 lost its watch", ghSvc.updateBranchCalls)
 	}
 	if ghSvc.ensureWatchCalls != 1 {
 		t.Fatalf("EnsurePRWatch called %d times, want 1", ghSvc.ensureWatchCalls)
@@ -331,15 +331,34 @@ func TestHandleBranchSwitched_ReusesSearchingWatch(t *testing.T) {
 
 	switchBranch(t, svc, "feature/a", "feature/b")
 
-	if ghSvc.resetWatchCalls != 1 {
-		t.Errorf("ResetPRWatch called %d times, want 1", ghSvc.resetWatchCalls)
+	if ghSvc.updateBranchCalls != 1 {
+		t.Errorf("UpdatePRWatchBranchIfSearching called %d times, want 1", ghSvc.updateBranchCalls)
 	}
-	if ghSvc.resetWatchBranch != "feature/b" {
-		t.Errorf("reset watch branch = %q, want feature/b", ghSvc.resetWatchBranch)
+	if ghSvc.updatedBranch != "feature/b" {
+		t.Errorf("updated watch branch = %q, want feature/b", ghSvc.updatedBranch)
+	}
+	if ghSvc.lastUpdatedWatchID != "watch-1" {
+		t.Errorf("updated watch ID = %q, want watch-1", ghSvc.lastUpdatedWatchID)
 	}
 	if ghSvc.ensureWatchCalls != 0 {
 		t.Errorf("EnsurePRWatch called %d times, want 0 — the searching watch should be reused", ghSvc.ensureWatchCalls)
 	}
+}
+
+func TestHandleBranchSwitched_PreservesPRFoundDuringWatchRepoint(t *testing.T) {
+	svc, ghSvc := seedBranchSwitchSession(t, "feature/a")
+	watch := &github.PRWatch{ID: "watch-1", RepositoryID: "repo1", Branch: "feature/a"}
+	ghSvc.sessionWatches = []*github.PRWatch{watch}
+	ghSvc.promoteWatchOnUpdate = watch.ID
+
+	switchBranch(t, svc, "feature/a", "feature/b")
+
+	require.Equal(t, 1, ghSvc.updateBranchCalls)
+	require.Equal(t, watch.ID, ghSvc.lastUpdatedWatchID)
+	require.Equal(t, 42, watch.PRNumber)
+	require.Equal(t, "feature/a", watch.Branch)
+	require.Equal(t, 1, ghSvc.ensureWatchCalls)
+	require.Equal(t, "feature/b", ghSvc.ensureWatchBranch)
 }
 
 // The git-status branch sync has the same multi-branch hazard: it used to load
@@ -359,8 +378,8 @@ func TestHandleGitStatusUpdate_LeavesAlreadyWatchedBranchAlone(t *testing.T) {
 		Status:    &lifecycle.GitStatusData{Branch: "feature/b"},
 	})
 
-	if ghSvc.resetWatchCalls != 0 {
-		t.Errorf("ResetPRWatch called %d times, want 0 — feature/b already has watch-2", ghSvc.resetWatchCalls)
+	if ghSvc.updateBranchCalls != 0 {
+		t.Errorf("UpdatePRWatchBranchIfSearching called %d times, want 0 — feature/b already has watch-2", ghSvc.updateBranchCalls)
 	}
 }
 
@@ -377,8 +396,8 @@ func TestHandleBranchSwitched_AlreadyWatchedBranchIsNoop(t *testing.T) {
 
 	switchBranch(t, svc, "feature/b", "feature/a")
 
-	if ghSvc.resetWatchCalls != 0 {
-		t.Errorf("ResetPRWatch called %d times, want 0", ghSvc.resetWatchCalls)
+	if ghSvc.updateBranchCalls != 0 {
+		t.Errorf("UpdatePRWatchBranchIfSearching called %d times, want 0", ghSvc.updateBranchCalls)
 	}
 	if ghSvc.ensureWatchCalls != 0 {
 		t.Errorf("EnsurePRWatch called %d times, want 0", ghSvc.ensureWatchCalls)

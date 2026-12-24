@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Remote sessions now survive backend restarts and cold wakes. Kandev reclaims or reattaches the verified remote owner, keeps drafts and queued messages, pauses affected Git reads, and shows clear progress, Check again, or Resume actions on desktop and phone."}

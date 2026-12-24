@@ -395,7 +395,7 @@ func TestProcessEventPublishesUsageInvalidationAfterCommit(t *testing.T) {
 	if invalidation.Type != events.SessionUsageUpdated || invalidation.Subject != events.BuildSessionUsageUpdatedSubject("session-1") {
 		t.Fatalf("invalidation type/subject = %q/%q", invalidation.Type, invalidation.Subject)
 	}
-	data, ok := invalidation.Data.(map[string]string)
+	data, ok := invalidation.Data.(map[string]any)
 	if !ok || data["task_id"] != "task-1" || data["session_id"] != "session-1" || data["turn_id"] != "turn-1" {
 		t.Fatalf("invalidation payload = %#v", invalidation.Data)
 	}

@@ -259,7 +259,7 @@ export async function remoteContinuityProfilesScenario(options: ScenarioOptions)
       /offline|budget|minutes?|journal|cancellation|output recovery/i,
     );
     await durableOption.click();
-    const trigger = dialog.getByRole("button", { name: "View recovery estimates" });
+    const trigger = dialog.getByRole("button", { name: "View recovery estimates", exact: true });
     const estimate = mobile
       ? page
           .getByRole("dialog", { name: "Recovery estimates" })
@@ -1249,13 +1249,14 @@ export async function remoteContinuityTaskScenario(options: ScenarioOptions) {
     const summaryRow = page.getByTestId("remote-continuity-summary");
     await expect(summaryRow).toHaveCount(0);
     const { surface: cloudSurface, facts: cloudFacts } = await openTaskCloud(page, mobile);
-    await expect(cloudSurface.getByText("ready", { exact: true })).toBeVisible();
+    await expect(cloudSurface.getByText("Unknown", { exact: true })).toBeVisible();
     await expect(cloudFacts).toBeVisible();
     await expect(cloudFacts).toContainText("Connected");
     await expect(cloudFacts).toContainText("Last saved");
     await expect(cloudFacts).toContainText("Files stay until the workspace is removed");
     await prCapture.screenshot(`remote-continuity-cloud-${testInfo.project.name}`, {
-      caption: "The task cloud groups sandbox readiness with the active session's recovery facts.",
+      caption:
+        "The task cloud shows an unknown provider status alongside the active session’s saved recovery facts.",
     });
     await verifyTaskCloudReset({ page, surface: cloudSurface, mobile, prCapture, testInfo });
     await closeTaskCloud(page, mobile);

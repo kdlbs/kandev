@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 	"golang.org/x/sync/singleflight"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/copilotplugins"
 	"github.com/kandev/kandev/internal/agent/docker"
 	"github.com/kandev/kandev/internal/agent/executor"
@@ -146,6 +147,11 @@ type Manager struct {
 	sessionExecCheck  func(ctx context.Context, sessionID string) error
 	executorAdmission func(context.Context, string, string, string) (context.Context, error)
 
+	// mistralVibeLogin resolves the read-only Vibe login for the launch
+	// guard. Wired to the process-environment resolver in NewManager; tests
+	// replace it with a fake per login state.
+	mistralVibeLogin func(context.Context) agents.MistralVibeLogin
+
 	// recoveryGuard is the in-memory per-session acquire-or-observe map of
 	// AC-EXECUTORS-SURVIVAL-002.8, taken over the live standalone
 	// recovery-inventory records at startup step 3 before any control server
@@ -262,6 +268,11 @@ type Manager struct {
 	remoteRecoveryMu         sync.Mutex
 	remoteRecoveryPending    map[string]*remoteRecoveryRetry
 	remoteRecoveryCursor     string
+	remoteRecoveryProgressMu sync.Mutex
+	remoteRecoveryProgress   map[string]RemoteRecoveryProgress
+	remoteRecoveryListener   func(string)
+	remoteWakeMu             sync.Mutex
+	remoteWakes              map[string]*remoteWakeOperation
 	stopContext              context.Context
 	cancelStop               context.CancelFunc
 	// Bounds the non-mutating contribution push check before agent launch.
@@ -593,6 +604,7 @@ func NewManager(
 		standaloneOwnSessions:          make(map[string]struct{}),
 		passthroughMCPActiveClaims:     make(map[string]map[string]passthroughMCPFileClaim),
 		passthroughMCPActiveExecutions: make(map[string]map[string]*AgentExecution),
+		mistralVibeLogin:               agents.DefaultMistralVibeLoginResolver().ResolveContext,
 	}
 	// Initialize stream manager with callbacks that delegate to manager methods
 	// mcpHandler will be set later via SetMCPHandler.

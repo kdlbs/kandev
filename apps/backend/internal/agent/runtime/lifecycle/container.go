@@ -36,6 +36,8 @@ const (
 	dockerAgentctlInstancePortBase  = 41001
 	dockerAgentctlInstancePortMax   = 41100
 	boolStringTrue                  = "true"
+	boolStringFalse                 = "false"
+	boolStringOff                   = "off"
 	e2eDockerScopeEnv               = "KANDEV_E2E_DOCKER_SCOPE"
 	e2eDockerScopeLabel             = "kandev.e2e.run"
 	gitHubCredentialHelperConfigKey = "credential.https://github.com.helper"
@@ -66,6 +68,7 @@ type ContainerConfig struct {
 	WorkspacePath                  string // If empty, workspace is not mounted (will clone inside container)
 	TaskID                         string
 	TaskTitle                      string
+	WorkspaceID                    string
 	TaskEnvironmentID              string
 	TaskDescription                string
 	Model                          string
@@ -186,6 +189,7 @@ func buildContainerCreateInstanceRequest(
 		McpServers:                  config.McpServers,
 		SessionID:                   config.SessionID,
 		TaskID:                      config.TaskID,
+		WorkspaceID:                 config.WorkspaceID,
 		DisableAskQuestion:          disableAskQuestion,
 		AssumeMcpSse:                assumeMcpSse,
 		AssumeMcpHttp:               assumeMcpHttp,

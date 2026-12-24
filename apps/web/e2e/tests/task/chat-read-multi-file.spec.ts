@@ -1,3 +1,4 @@
+import { expandLastActivity } from "../../helpers/chat-activity";
 // Regression guard for multi-file agent read links. OMP can read several
 // comma-joined files in one read call ("a.ts:1-40,b.ts:1-40"); the backend keeps
 // that path raw and the chat read card must split it into one openable link per
@@ -79,7 +80,7 @@ test.describe("Chat multi-file read links", () => {
 
       // Each file is its own openable link (FilePathButton renders the bare path as
       // both the title and the button text) — never a single combined link.
-      await session.activeChat().getByTestId("activity-toggle").click();
+      await expandLastActivity(session.activeChat(), false);
       const chat = session.activeChat();
       const linkA = chat.locator(`button[title="${fileA}"]`);
       const linkB = chat.locator(`button[title="${fileB}"]`);

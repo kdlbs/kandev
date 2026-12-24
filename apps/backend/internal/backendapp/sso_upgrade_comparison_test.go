@@ -2,6 +2,7 @@ package backendapp
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
 	"sort"
 	"strings"
@@ -63,6 +64,25 @@ var ssoCandidateAddedColumns = map[string]map[string]ssoColumnExpectation{
 	},
 }
 
+// These tables are created by the full application startup. The auth-store
+// fault probes run without the task and Office repository migrations.
+var ssoCandidateUsageTables = map[string]bool{
+	"office_usage_delivery_receipts":  true,
+	"task_usage_corrections":          true,
+	"task_usage_counters":             true,
+	"task_usage_native_turn_modes":    true,
+	"task_usage_office_obligations":   true,
+	"task_usage_pending_observations": true,
+	"task_usage_pending_writes":       true,
+	"task_usage_receipts":             true,
+	"task_usage_turn_bindings":        true,
+}
+
+var ssoCandidateUsageColumns = map[string]ssoColumnExpectation{
+	"provider_account_id": {Type: "text", Nullable: false, Default: "''", HasDefault: true},
+	"provider_epoch":      {Type: "text", Nullable: false, Default: "''", HasDefault: true},
+}
+
 var ssoRetryProfileColumns = map[string]ssoColumnExpectation{
 	"failed_route_auto_retry_enabled": {Type: "integer", Default: "0", HasDefault: true},
 	"failed_route_auto_retry_max":     {Type: "integer", Default: "1", HasDefault: true},
@@ -92,7 +112,7 @@ func compareSSOHistoricalToControl(historical, control *ssoSnapshot, historicalR
 	for name, original := range historical.Tables {
 		upgraded := control.Tables[name]
 		allowedColumns := ssoMainlineAddedColumns[name]
-		if err := compareSSOTableWithAdditions(name, original, upgraded, allowedColumns); err != nil {
+		if err := compareSSOComparisonTable(name, original, upgraded, allowedColumns); err != nil {
 			return err
 		}
 		allowedIndexes := map[string]bool(nil)
@@ -140,27 +160,57 @@ func compareSSOUpgradeSnapshots(
 	if err := compareSSOVersionMarker(current, currentRevision); err != nil {
 		return fmt.Errorf("current marker: %w", err)
 	}
-	if err := compareSSOTableSet(expected.Tables, current.Tables, addedTables); err != nil {
+	if err := compareSSOCandidateTableSet(expected, current, expectedRevision, addedTables); err != nil {
 		return fmt.Errorf("added table set: %w", err)
 	}
+	fullStartup := expectedRevision == ssoUpgradeControlRevision
+	authV2 := addedTables["auth_sso_user_watermarks"]
 	for name, expectedTable := range expected.Tables {
 		actual := current.Tables[name]
 		allowedColumns := addedColumns[name]
 		// Full candidate startup adds these columns after the pinned control.
 		// Historical restores and auth-only fault probes keep the old profile schema.
-		if name == "dynamic_agent_profiles" && expectedRevision == ssoUpgradeControlRevision {
-			allowedColumns = ssoRetryProfileColumns
+		if fullStartup {
+			switch name {
+			case "dynamic_agent_profiles":
+				allowedColumns = ssoRetryProfileColumns
+			case "task_usage_events":
+				allowedColumns = ssoCandidateUsageColumns
+			}
 		}
-		if err := compareSSOTableWithAdditions(name, expectedTable, actual, allowedColumns); err != nil {
+		if err := compareSSOComparisonTable(name, expectedTable, actual, allowedColumns); err != nil {
 			return err
 		}
-		if err := compareSSOIndexSet(name, expectedTable.Indexes, actual.Indexes, nil); err != nil {
+		if authV2 && name == "auth_sso_audit_events" {
+			if err := compareOrder04IndexSet(name, expectedTable.Indexes, actual.Indexes); err != nil {
+				return err
+			}
+		} else if err := compareSSOIndexSet(name, expectedTable.Indexes, actual.Indexes, nil); err != nil {
 			return err
 		}
 		if err := compareSSOForeignKeySet(name, expectedTable.ForeignKeys, actual.ForeignKeys, nil); err != nil {
 			return err
 		}
 		if err := checkSSOCandidateColumnDefaults(name, actual, allowedColumns); err != nil {
+			return err
+		}
+		if v2Columns := ssoOrder04AddedColumns[name]; len(v2Columns) > 0 && allowedColumns != nil {
+			filtered := map[string]ssoColumnExpectation{}
+			for column, expectation := range v2Columns {
+				if _, ok := allowedColumns[column]; ok {
+					filtered[column] = expectation
+				}
+			}
+			if err := checkOrder04AddedColumnValues(name, actual, filtered); err != nil {
+				return err
+			}
+		}
+	}
+	for name := range addedTables {
+		if _, ok := ssoOrder04TableExpectations[name]; !ok {
+			continue
+		}
+		if err := validateSSOOrder04AddedTable(name, current.Tables[name], current.Engine); err != nil {
 			return err
 		}
 	}
@@ -177,7 +227,35 @@ func compareSSOUpgradeSnapshots(
 	return nil
 }
 
+// compareSSOComparisonTable ignores only the outer kandev_meta version marker
+// row, whose two values are validated explicitly by the caller before this
+// row comparison. Auth and orgunit marker rows stay strict unless a dedicated
+// upgrade comparator validates both marker values first.
+func compareSSOComparisonTable(
+	name string, expected, actual ssoTableData, additions map[string]ssoColumnExpectation,
+) error {
+	if name == "kandev_meta" {
+		return compareSSOTableWithAdditionsIgnoringSchemaMarkers(name, expected, actual, additions)
+	}
+	return compareSSOTableWithAdditions(name, expected, actual, additions)
+}
+
 func compareSSOTableWithAdditions(name string, expected, actual ssoTableData, additions map[string]ssoColumnExpectation) error {
+	return compareSSOTableWithAdditionsRows(name, expected, actual, additions, false)
+}
+
+// compareSSOTableWithAdditionsIgnoringSchemaMarkers is reserved for upgrade
+// comparisons that explicitly validate both marker values. Strict rollback
+// comparisons use compareSSOTableWithAdditions so a removed marker row fails.
+func compareSSOTableWithAdditionsIgnoringSchemaMarkers(
+	name string, expected, actual ssoTableData, additions map[string]ssoColumnExpectation,
+) error {
+	return compareSSOTableWithAdditionsRows(name, expected, actual, additions, true)
+}
+
+func compareSSOTableWithAdditionsRows(
+	name string, expected, actual ssoTableData, additions map[string]ssoColumnExpectation, ignoreMarkers bool,
+) error {
 	allowed := make(map[string]bool, len(additions))
 	for column := range additions {
 		allowed[column] = true
@@ -204,7 +282,10 @@ func compareSSOTableWithAdditions(name string, expected, actual ssoTableData, ad
 			return err
 		}
 	}
-	if !reflect.DeepEqual(ssoProjectedRows(name, expected, expected.Columns), ssoProjectedRows(name, actual, expected.Columns)) {
+	if !reflect.DeepEqual(
+		ssoProjectedRows(name, expected, expected.Columns, ignoreMarkers),
+		ssoProjectedRows(name, actual, expected.Columns, ignoreMarkers),
+	) {
 		return fmt.Errorf("table %s original rows changed", name)
 	}
 	if len(actualSchema) != len(expectedSchema)+len(additions) {
@@ -266,7 +347,7 @@ func ssoColumnSchemaByName(columns []ssoColumnSchema) map[string]ssoColumnSchema
 	return byName
 }
 
-func ssoProjectedRows(table string, data ssoTableData, columns []string) [][]ssoCellValue {
+func ssoProjectedRows(table string, data ssoTableData, columns []string, ignoreMarkers bool) [][]ssoCellValue {
 	positions := make([]int, len(columns))
 	byName := make(map[string]int, len(data.Columns))
 	for index, column := range data.Columns {
@@ -277,7 +358,7 @@ func ssoProjectedRows(table string, data ssoTableData, columns []string) [][]sso
 	}
 	rows := make([][]ssoCellValue, 0, len(data.Rows))
 	for _, row := range data.Rows {
-		if ssoIsSchemaVersionRow(table, data.Columns, row) {
+		if ignoreMarkers && ssoIsSchemaVersionRow(table, data.Columns, row) {
 			continue
 		}
 		projected := make([]ssoCellValue, len(positions))
@@ -452,6 +533,23 @@ func normalizeSSOAction(value string) string {
 	}
 }
 
+// Full repository startup creates empty MCP and usage tables after the pinned
+// control revision. Auth-store-only retries must still match the prior schema.
+func compareSSOCandidateTableSet(expected, current *ssoSnapshot, revision string, additions map[string]bool) error {
+	if revision == ssoUpgradeControlRevision {
+		full := map[string]bool{"agent_provider_mcp_bindings": true, "task_builtin_mcp_applications": true}
+		maps.Copy(full, ssoCandidateUsageTables)
+		for name := range full {
+			if len(current.Tables[name].Rows) != 0 {
+				return fmt.Errorf("new full-startup table %s must be empty", name)
+			}
+		}
+		maps.Copy(full, additions)
+		additions = full
+	}
+	return compareSSOTableSet(expected.Tables, current.Tables, additions)
+}
+
 func compareSSOTableSet(expected, actual map[string]ssoTableData, additions map[string]bool) error {
 	for name := range expected {
 		if _, ok := actual[name]; !ok {
@@ -615,6 +713,8 @@ func TestSSOUpgradeComparatorRejectsUnapprovedDifferences(t *testing.T) {
 		control.Tables["tasks"] = appendColumns(tasks, []ssoColumnSchema{{Name: "unexpected", Type: "TEXT", Nullable: true}}, []ssoCellValue{{Kind: "nil"}})
 		require.ErrorContains(t, compareSSOHistoricalToControl(historical, control, "prior", ssoUpgradeControlRevision), "columns changed")
 	})
+	t.Run("order03", testSSOOrder03Comparator)
+	t.Run("order04", testSSOOrder04Comparator)
 }
 
 func ssoComparisonFixture() (*ssoSnapshot, *ssoSnapshot) {
@@ -719,4 +819,41 @@ func replaceColumnSchema(table ssoTableData, replacement ssoColumnSchema) ssoTab
 		}
 	}
 	return table
+}
+
+func TestSSOUpgradeCandidateTablesOnlyAppearEmptyOnFullBoot(t *testing.T) {
+	prior, control := ssoComparisonFixture()
+	verify := func(before, after *ssoSnapshot, revision string) error {
+		return compareSSOUpgradeSnapshots(before, after, revision, revision, ssoOrder02Tables, nil, nil)
+	}
+	withAuth := func(source *ssoSnapshot) *ssoSnapshot {
+		snapshot := cloneSSOSnapshot(source)
+		for name := range ssoOrder02Tables {
+			snapshot.Tables[name] = ssoTableData{}
+		}
+		return snapshot
+	}
+	authOnly := withAuth(prior)
+	require.NoError(t, verify(prior, authOnly, "prior"))
+	candidate := withAuth(control)
+	fullStartupTables := []string{"agent_provider_mcp_bindings", "task_builtin_mcp_applications"}
+	for name := range ssoCandidateUsageTables {
+		fullStartupTables = append(fullStartupTables, name)
+	}
+	sort.Strings(fullStartupTables)
+	for _, name := range fullStartupTables {
+		require.Error(t, verify(control, candidate, ssoUpgradeControlRevision))
+		candidate.Tables[name] = ssoTableData{}
+		wrongAuth := cloneSSOSnapshot(authOnly)
+		wrongAuth.Tables[name] = ssoTableData{}
+		require.Error(t, verify(prior, wrongAuth, "prior"))
+	}
+	require.NoError(t, verify(control, candidate, ssoUpgradeControlRevision))
+	for _, name := range fullStartupTables {
+		dirty := cloneSSOSnapshot(candidate)
+		dirty.Tables[name] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
+		require.ErrorContains(t, verify(control, dirty, ssoUpgradeControlRevision), name)
+	}
+	candidate.Tables["unknown"] = ssoTableData{}
+	require.Error(t, verify(control, candidate, ssoUpgradeControlRevision))
 }

@@ -12,12 +12,12 @@ import (
 )
 
 type canonicalRecoveryReadFailureRepository struct {
-	*sqliterepo.Repository
-	reads int
+	Repository *sqliterepo.Repository
+	reads      int
 }
 
 type genericResolutionRefusalRepository struct {
-	*sqliterepo.Repository
+	Repository *sqliterepo.Repository
 }
 
 func (r *genericResolutionRefusalRepository) ResolveSessionRecoveryBlock(
@@ -68,7 +68,7 @@ func TestRecoveryBlockResolutionGuidance(t *testing.T) {
 					service, manager, block, submission, _, _ := nativeResumeFixture(t, reason, false, false)
 					baseRepo := service.repo.(*sqliterepo.Repository)
 					repo := &genericResolutionRefusalRepository{Repository: baseRepo}
-					service.repo = repo
+					service.repo = newRepoDouble(repo)
 					service.agentManager = manager
 					if proofMode == "reader returned no proof" {
 						service.agentManager = &nativeProofTestManager{
@@ -87,10 +87,10 @@ func TestRecoveryBlockResolutionGuidance(t *testing.T) {
 					require.Equal(t, int64(1), guidance.RecoveryGeneration())
 					require.Equal(t, block.ID, guidance.RecoveryBlockID())
 					require.Equal(t, block.IncarnationID, guidance.RecoveryIncarnationID())
-					current, readErr := repo.GetSessionRecoveryBlock(ctx, block.ID)
+					current, readErr := repo.Repository.GetSessionRecoveryBlock(ctx, block.ID)
 					require.NoError(t, readErr)
 					require.Equal(t, models.RecoveryBlockOpen, current.State)
-					stored, readErr := repo.GetAgentDeliverySubmission(ctx, submission.ID)
+					stored, readErr := repo.Repository.GetAgentDeliverySubmission(ctx, submission.ID)
 					require.NoError(t, readErr)
 					require.Equal(t, models.DeliverySubmissionInterruptedUnknown, stored.State)
 					require.Equal(t, submission.Outcome, stored.Outcome)
@@ -134,7 +134,7 @@ func TestRecoveryBlockResolutionGuidance(t *testing.T) {
 		baseRepo := service.repo.(*sqliterepo.Repository)
 		service.agentManager = rejectingNativeResumeGuidanceManager(manager, block, submission, nil)
 		repo := &canonicalRecoveryReadFailureRepository{Repository: baseRepo}
-		service.repo = repo
+		service.repo = newRepoDouble(repo)
 
 		err := service.resolveSessionRecoveryBlock(ctx, submission.SessionID, recoveryActionResume)
 

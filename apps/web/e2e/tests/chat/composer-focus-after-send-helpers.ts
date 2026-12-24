@@ -483,23 +483,16 @@ export async function readMobileComposerGeometry(session: SessionPage) {
 
 type MobileComposerGeometry = Awaited<ReturnType<typeof readMobileComposerGeometry>>;
 
-function assertComposerMetricsPresent(metrics: MobileComposerGeometry, keyboardDocked: boolean) {
+function assertComposerMetricsPresent(metrics: MobileComposerGeometry) {
   expect(metrics.shell).not.toBeNull();
   expect(metrics.area).not.toBeNull();
   expect(metrics.transcript).not.toBeNull();
   expect(metrics.field).not.toBeNull();
   expect(metrics.editable).not.toBeNull();
   expect(metrics.toolbar).not.toBeNull();
-  expect(metrics.secondaryRow !== null).toBe(!keyboardDocked);
+  expect(metrics.secondaryRow).toBeNull();
   expect(metrics.primaryRow).not.toBeNull();
   expect(metrics.send).not.toBeNull();
-}
-
-function assertSecondaryRowOrder(metrics: MobileComposerGeometry, keyboardDocked: boolean) {
-  if (keyboardDocked || !metrics.secondaryRow || metrics.secondaryRow.height <= 0) return;
-  expect(metrics.primaryRow!.y).toBeGreaterThanOrEqual(
-    metrics.secondaryRow.y + metrics.secondaryRow.height - 1,
-  );
 }
 
 function assertComposerBounds(metrics: MobileComposerGeometry) {
@@ -573,6 +566,7 @@ async function assertMobileSendHitTest(session: SessionPage) {
     const rect = send.getBoundingClientRect();
     const hitsSend = (x: number, y: number) => {
       const hit = document.elementFromPoint(x, y);
+      if (send.matches(":disabled")) return hit === send.parentElement;
       return hit === send || (hit instanceof Node && send.contains(hit));
     };
     return {
@@ -603,8 +597,7 @@ export async function assertMobileComposerGeometry(
     body: JSON.stringify(metrics, null, 2),
     contentType: "application/json",
   });
-  assertComposerMetricsPresent(metrics, keyboardDocked);
-  assertSecondaryRowOrder(metrics, keyboardDocked);
+  assertComposerMetricsPresent(metrics);
   assertComposerBounds(metrics);
   if (keyboardDocked) {
     assertDockedEditorGeometry(metrics, requireEditorScroll, requireCaret, state);

@@ -125,6 +125,26 @@ func TestClaimFailedRouteRetryConsumesOnceWhenDue(t *testing.T) {
 	}
 }
 
+func TestFailedRouteRetryKeepsTurnIdentityWhenRetryIsDeclined(t *testing.T) {
+	f := newFailedRouteRetryFixture(t)
+	generation := f.exhaust(f.now.Add(time.Minute), f.now.Add(time.Minute))
+	failure := FailedRouteFailure{ExecutionProfileID: "a", Code: routingerr.CodeRateLimited, TurnID: "turn-1"}
+	pending, _, err := f.schedule(generation, failure, 1)
+	if err != nil {
+		t.Fatalf("schedule: %v", err)
+	}
+	f.now = pending.Due
+	noCandidates := Profile{ID: f.profile.ID, Version: f.profile.Version, Candidates: []Candidate{{ID: "a", Enabled: false}}}
+	claimed, err := f.engine.ClaimFailedRouteRetry(f.ctx, "session", noCandidates, generation, 1)
+	if !errors.Is(err, ErrFailedRouteRetryDeclined) || claimed.Failure.TurnID != "turn-1" {
+		t.Fatalf("claim = %#v err=%v, want the declined retry's turn identity", claimed, err)
+	}
+	state, ok := f.engine.State("session")
+	if !ok || FailedRouteRetryNotificationTurnID(state) != "turn-1" {
+		t.Fatalf("notification turn = %q, want turn-1", FailedRouteRetryNotificationTurnID(state))
+	}
+}
+
 func TestManualRetryConsumesPendingScheduleAndPreservesHistory(t *testing.T) {
 	f := newFailedRouteRetryFixture(t)
 	generation := f.exhaust(f.now.Add(time.Minute), f.now.Add(time.Minute))

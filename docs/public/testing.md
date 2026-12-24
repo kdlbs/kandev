@@ -10,7 +10,7 @@ Use the narrowest test that proves a rule, then cover the real boundary when beh
 ## Quick path
 
 1. Format the changed files and run the focused package or Vitest test for the changed rule.
-2. For Go lint, use the changed-package hook below. Use broader local checks when the affected boundary requires them.
+2. Group Go tests that share a package and build configuration. Use the manual lint check below for diagnosis or missing CI coverage.
 3. Add Playwright coverage for every `apps/web/` behavior change.
 4. Run PostgreSQL, container, real-agent, or desktop layers only when the change crosses that boundary.
 
@@ -27,17 +27,25 @@ make lint
 
 `make test` runs backend, web, CLI, and repository-script tests. By default, it does **not** run browser Playwright, PostgreSQL-backed cases, real agent adapters, Sprites, real container executors, or a live Tauri launch. PostgreSQL cases do run when `KANDEV_TEST_POSTGRES_DSN` is supplied.
 
-Use `make test-e2e` for the browser suite. It builds the backend and web app before Playwright. Every change under `apps/web/` must add or update a Playwright scenario.
+Use `make test-e2e` for the browser suite. It builds the backend and web app before Playwright. During development, select the journeys affected by UI behavior changes.
 
 ## Local Go lint
 
-The commit hook lints the complete packages containing staged Go files. To check specific changed files from the repository root:
+Normal commits run `gofmt` on staged backend Go files. PR CI runs
+`golangci-lint` in Backend Static Checks. Check that the job ran for your
+revision. For local diagnosis, run the manual check from the repository
+root with the files whose packages you want to lint.
 
 ```bash
 bash scripts/lint-go-changed apps/backend/internal/common/gitref/gitref.go
 ```
 
-For a committed PR diff, use `pre-commit run go-lint --from-ref <base-sha> --to-ref HEAD`. If the PR targets another branch, set `kandev.lintBaseRef` to its local remote-tracking ref so the wrapper uses the correct comparison base.
+For a committed PR diff, use `pre-commit run --hook-stage manual go-lint --from-ref <base-sha> --to-ref HEAD`. If the PR targets another branch, set `kandev.lintBaseRef` to its local remote-tracking ref so the wrapper uses the correct comparison base.
+
+The manual lint timeout defaults to five minutes. On a constrained host,
+set `KANDEV_GO_LINT_TIMEOUT=15m` for one run. Accepted values range from
+`1m` through `30m`. Check for active jobs before retrying. Queue time outside
+the linter can extend elapsed time beyond this setting.
 
 The wrapper defaults to `GOMEMLIMIT=3GiB`, `GOMAXPROCS=2`, two lint CPUs, and two Go build workers. Explicit environment values and `GOFLAGS=-p=N` override those defaults; other Go flags are preserved. The memory setting is a soft target for each Go process, not a limit on the combined process tree.
 

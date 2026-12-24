@@ -40,6 +40,14 @@ test.describe("Tool completion on turn end", () => {
       }),
       session.sendMessageViaButton(script),
     ]);
+    const toolRow = session.chat
+      .locator("[data-completed-turn-row]")
+      .filter({ has: testPage.getByTestId("activity-toggle") })
+      .last();
+    await expect(toolRow).toBeAttached();
+    const toolRowId = await toolRow.getAttribute("id");
+    if (!toolRowId) throw new Error("Completed tool row has no disclosure id");
+    await session.chat.locator(`[aria-controls~="${toolRowId}"]`).click();
     const groupToggle = session.chat.getByRole("button", { name: /2 tool calls/ });
     const toolGroups = groupToggle.locator("..");
     await expect(groupToggle).toBeVisible();

@@ -77,9 +77,7 @@ test.describe("quick chat activity indicators", () => {
         response.url().includes("/quick-chat") && response.request().method() === "POST",
     );
     await startQuickChatFromSetup(dialog, testPage);
-    await expect(
-      testPage.getByRole("status", { name: /Agent is (starting|running)/ }),
-    ).not.toBeVisible();
+    await expect(new SessionPage(testPage).agentStatus()).not.toBeVisible();
     const { session_id: sessionId, task_id: taskId } = (await (await created).json()) as {
       session_id: string;
       task_id: string;

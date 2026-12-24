@@ -469,6 +469,20 @@ func (r *Repository) migrateCostEventContract() {
 	r.migrate.Apply("uniq_office_cost_usage_event",
 		`CREATE UNIQUE INDEX IF NOT EXISTS uniq_office_cost_usage_event
 			ON office_cost_events(usage_event_id) WHERE usage_event_id IS NOT NULL`)
+	_ = r.migrate.Apply("office_usage_delivery_receipts", `CREATE TABLE IF NOT EXISTS office_usage_delivery_receipts (
+		receipt_id TEXT PRIMARY KEY,
+		obligation_id TEXT NOT NULL,
+		workspace_id TEXT NOT NULL DEFAULT '',
+		task_id TEXT NOT NULL DEFAULT '',
+		cost_event_id TEXT NOT NULL DEFAULT '',
+		usage_event_id TEXT NOT NULL DEFAULT '',
+		occurred_at TIMESTAMP NOT NULL,
+		created_at TIMESTAMP NOT NULL
+	)`)
+	_ = r.migrate.Apply("uniq_office_usage_delivery_obligation", `CREATE UNIQUE INDEX IF NOT EXISTS uniq_office_usage_delivery_obligation
+		ON office_usage_delivery_receipts(obligation_id)`)
+	_ = r.migrate.Apply("idx_office_usage_delivery_workspace", `CREATE INDEX IF NOT EXISTS idx_office_usage_delivery_workspace
+		ON office_usage_delivery_receipts(workspace_id, occurred_at, receipt_id)`)
 }
 
 func (r *Repository) migrateRunPayloadIndexes() {

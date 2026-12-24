@@ -20,7 +20,8 @@ func (s *Service) mockAppRuntime(registration *AppRegistration) *githubAppRuntim
 		registrationID: registration.ID, source: DeploymentAppSourceManaged,
 		generation: registration.CredentialGeneration, appID: registration.AppID,
 		appInstallationAuth: NewAppInstallationService(AppInstallationConfig{
-			RegistrationID: registration.ID, Slug: registration.Slug, GitHubHost: registration.GitHubHost,
+			RegistrationID: registration.ID, Slug: registration.Slug, ClientID: registration.ClientID,
+			GitHubHost:              registration.GitHubHost,
 			AppCredentialGeneration: registration.CredentialGeneration, CallbackURL: base + "/install/callback",
 		}, flows, &serviceAppConnectionStore{service: s}, remote, remote),
 		personalAuth: personal,

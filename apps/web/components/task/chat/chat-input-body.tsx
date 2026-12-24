@@ -48,6 +48,7 @@ export type ChatInputEditorAreaProps = {
   submitDisabled: boolean;
   submitDisabledReason?: string;
   hasPendingAttachmentUploads: boolean;
+  hasSubmitComments?: boolean;
   planModeEnabled: boolean;
   planModeAvailable: boolean;
   keyboardDocked?: boolean;
@@ -290,10 +291,17 @@ function ChatInputEditorField({
   );
 }
 
+// The send button and the submit shortcut both accept a visible suggestion.
+function submitWithSuggestion({ inputRef, handleSubmitWithReset }: ChatInputEditorAreaProps) {
+  const handle = inputRef.current;
+  if (handle) handle.submitWithPromptSuggestion(handleSubmitWithReset);
+  else handleSubmitWithReset();
+}
+
 export function ChatInputEditorArea(p: ChatInputEditorAreaProps) {
   useComposerActivity({ busy: Boolean(p.isEnhancingPrompt) });
   const { t } = useTranslation("chat");
-  const { inputRef, value, handleSubmitWithReset, planModeEnabled, planModeAvailable } = p;
+  const { value, handleSubmitWithReset, planModeEnabled, planModeAvailable } = p;
   const { mcpServers, submitKey, sessionId, taskId, planContextEnabled } = p;
   const { onToggleContextFile, addFiles, fileInputRef } = p;
   const { isAgentBusy, onPlanModeChange, taskTitle, taskDescription } = p;
@@ -306,14 +314,7 @@ export function ChatInputEditorArea(p: ChatInputEditorAreaProps) {
   // Block submit while enhancing prompt, but keep editor editable for programmatic updates
   const canSubmit = !isEnhancingPrompt && !p.submitDisabled;
   const wrappedSubmit = canSubmit ? handleSubmitWithReset : () => {};
-  // The send button, like the submit shortcut, sends a visible suggestion from an empty draft.
-  const toolbarSubmit = canSubmit
-    ? () => {
-        const handle = inputRef.current;
-        if (handle) handle.submitWithPromptSuggestion(handleSubmitWithReset);
-        else handleSubmitWithReset();
-      }
-    : wrappedSubmit;
+  const toolbarSubmit = canSubmit ? () => submitWithSuggestion(p) : wrappedSubmit;
   const shouldHandleEscape = useCallback(
     (event: KeyboardEvent) =>
       shouldCancelAgentWithEscape(event, {
@@ -366,6 +367,7 @@ export function ChatInputEditorArea(p: ChatInputEditorAreaProps) {
         isAgentBusy={isAgentBusy}
         canCancelAgent={p.canCancelAgent}
         hasContent={hasContent}
+        canSubmitEmpty={Boolean(p.promptSuggestion || p.hasSubmitComments)}
         planActionDisabledReason={pendingPlanReason}
         isDisabled={p.submitDisabled}
         submitDisabledReason={submitDisabledReason}
@@ -561,12 +563,13 @@ export function ChatInputBody({
   keyboardDocked = false,
 }: ChatInputBodyProps) {
   const focusHintVisible = useChatFocusHintVisibility(showFocusHint);
-  const glowClass = chatInputGlowClass(isAgentBusy, isStarting);
-  const hasGlow = Boolean(glowClass);
   const drop = useChatInputDrop(addFiles);
   const phone = usePhoneContext(contextAreaProps.allItems, editorAreaProps);
+  const compact = phone.context.compact ?? false;
+  const glowClass = compact ? "" : chatInputGlowClass(isAgentBusy, isStarting);
   const classes = getChatInputBodyClasses({
-    hasGlow,
+    compact,
+    hasGlow: Boolean(glowClass),
     keyboardDocked,
     needsRecovery,
     isStarting,
@@ -579,7 +582,7 @@ export function ChatInputBody({
   });
   const editorShellStyle = getChatInputEditorShellStyle({
     height,
-    compact: phone.context.compact ?? false,
+    compact,
     keyboardDocked,
   });
 

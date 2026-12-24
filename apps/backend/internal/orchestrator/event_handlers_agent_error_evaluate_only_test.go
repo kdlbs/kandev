@@ -407,15 +407,13 @@ func (b *blockingAgentErrorDecisionStore) ClearStepDecisions(context.Context, st
 // can prove a blocked dispatch's own state load has not yet started —
 // distinct from the lock's ref count, which only proves a goroutine is
 // registered as a waiter, not that it has been kept from reaching
-// resolveAgentErrorDispatchTarget. It embeds the concrete repository (rather
-// than the narrower sessionExecutorStore interface) so every other
-// type-asserted repo capability the commit path relies on — e.g.
-// workflowMoveAdmissionRepository in updateTransitionTask — stays promoted
-// through the wrapper; embedding the interface would silently drop those.
+// resolveAgentErrorDispatchTarget. Behind repoDouble, every other type-asserted
+// repo capability the commit path relies on stays available, e.g.
+// workflowMoveAdmissionRepository in updateTransitionTask.
 type agentErrorCountingGetTaskSessionRepo struct {
-	*sqliterepo.Repository
-	mu    sync.Mutex
-	calls int
+	Repository *sqliterepo.Repository
+	mu         sync.Mutex
+	calls      int
 }
 
 func (r *agentErrorCountingGetTaskSessionRepo) GetTaskSession(
@@ -479,7 +477,7 @@ func TestDispatchKanbanAgentErrorTrigger_ConcurrentSameOperationExactlyOneCommit
 	countingRepo := &agentErrorCountingGetTaskSessionRepo{Repository: repo}
 	svc, logs := newAgentErrorTestService(t, repo, stepGetter, func(s *Service) {
 		s.engineDecisions = decisions
-		s.repo = countingRepo
+		s.repo = newRepoDouble(countingRepo)
 	})
 
 	data := watcher.AgentEventData{TaskID: "t1", SessionID: "s1", AgentExecutionID: "exec-1", ErrorMessage: "boom"}
@@ -579,13 +577,9 @@ func TestDispatchKanbanAgentErrorTrigger_ConcurrentSameOperationExactlyOneCommit
 // agentErrorBlockingCommitRepo blocks the first
 // UpdateTaskWithWorkflowStepAdmission call (the transition commit) until the
 // test releases it, and counts GetTaskSession calls the same way
-// agentErrorCountingGetTaskSessionRepo does. It embeds the concrete
-// *sqliterepo.Repository, not the narrower sessionExecutorStore interface,
-// for the same reason agentErrorCountingGetTaskSessionRepo does: the commit
-// path type-asserts s.repo against workflowMoveAdmissionRepository, and an
-// interface embed would silently drop that capability.
+// agentErrorCountingGetTaskSessionRepo does.
 type agentErrorBlockingCommitRepo struct {
-	*sqliterepo.Repository
+	Repository *sqliterepo.Repository
 
 	sessionMu    sync.Mutex
 	sessionCalls int
@@ -669,7 +663,7 @@ func TestDispatchKanbanAgentErrorTrigger_ConcurrentSameOperationLockSpansThrough
 	stepGetter.steps["step2"] = &wfmodels.WorkflowStep{ID: "step2", WorkflowID: "wf1", Name: "Step 2", Position: 1}
 
 	blockingRepo := &agentErrorBlockingCommitRepo{Repository: repo, entered: make(chan struct{}), release: make(chan struct{})}
-	svc, logs := newAgentErrorTestService(t, repo, stepGetter, func(s *Service) { s.repo = blockingRepo })
+	svc, logs := newAgentErrorTestService(t, repo, stepGetter, func(s *Service) { s.repo = newRepoDouble(blockingRepo) })
 
 	data := watcher.AgentEventData{TaskID: "t1", SessionID: "s1", AgentExecutionID: "exec-1", ErrorMessage: "boom"}
 	operationID := agentErrorOperationID("s1", "exec-1")

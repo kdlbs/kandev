@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Team SSO logins now reconcile managed workspace access, sessions, and revocation atomically, with eight-hour deadlines and safer tenant cleanup for shared installations."}

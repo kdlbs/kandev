@@ -9,12 +9,24 @@ on:
       - .github/scripts/sso_editor_clock_overlay.py
       - .github/scripts/sso_editor_clock_overlay_test.py
       - .github/workflows/sso-account-lifecycle-validation.yml
+      - apps/backend/cmd/plugin-fixture/**
       - apps/backend/internal/analytics/**
       - apps/backend/internal/auth/**
+      - apps/backend/internal/authz/**
       - apps/backend/internal/backendapp/**
+      - apps/backend/internal/db/**
       - apps/backend/internal/editors/store/**
+      - apps/backend/internal/gateway/websocket/**
       - apps/backend/internal/launcher/**
+      - apps/backend/internal/org/**
+      - apps/backend/internal/orgunit/**
+      - apps/backend/internal/persistence/**
+      - apps/backend/internal/plugins/**
+      - apps/backend/internal/secrets/**
+      - apps/backend/internal/task/repository/sqlite/**
+      - apps/backend/internal/task/service/**
       - docs/plans/team-sso/**
+      - docs/specs/auth/**
   workflow_dispatch:
 
 permissions:
@@ -35,15 +47,35 @@ jobs:
         include:
           - order: "01"
             prior_revision: a56c3eea74571fd69b15190db39f349849bee6da
+            control_revision: b5d683e292bd3982a079a3bc94d930c2961cdced
             pg_version: "16"
           - order: "01"
             prior_revision: a56c3eea74571fd69b15190db39f349849bee6da
+            control_revision: b5d683e292bd3982a079a3bc94d930c2961cdced
             pg_version: "18"
           - order: "02"
             prior_revision: 5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713
+            control_revision: b5d683e292bd3982a079a3bc94d930c2961cdced
             pg_version: "16"
           - order: "02"
             prior_revision: 5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713
+            control_revision: b5d683e292bd3982a079a3bc94d930c2961cdced
+            pg_version: "18"
+          - order: "03"
+            prior_revision: 79fe054cfb9111e0585be78526c5fd16822efee6
+            control_revision: 2414ef406edbf9efdad0f32394a96f1385e61e52
+            pg_version: "16"
+          - order: "03"
+            prior_revision: 79fe054cfb9111e0585be78526c5fd16822efee6
+            control_revision: 2414ef406edbf9efdad0f32394a96f1385e61e52
+            pg_version: "18"
+          - order: "04"
+            prior_revision: d644dac4783aa387ff09727083d3bda8cbc083aa
+            control_revision: ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6
+            pg_version: "16"
+          - order: "04"
+            prior_revision: d644dac4783aa387ff09727083d3bda8cbc083aa
+            control_revision: ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6
             pg_version: "18"
 
     services:
@@ -84,6 +116,7 @@ jobs:
         env:
           ORDER: ${{ matrix.order }}
           PRIOR_REVISION: ${{ matrix.prior_revision }}
+          CONTROL_REVISION: ${{ matrix.control_revision }}
         run: |
           set -euo pipefail
           SSO_EVIDENCE_DIR="$RUNNER_TEMP/sso-account-lifecycle-evidence"
@@ -101,9 +134,19 @@ jobs:
             echo "KANDEV_SSO_UPGRADE_CONTROL_BINARY_OUTPUT=${SSO_EVIDENCE_DIR}/control-binaries"
             echo "KANDEV_SSO_UPGRADE_REPORT=${SSO_EVIDENCE_DIR}/upgrade-${ORDER}.json"
           } >> "$GITHUB_ENV"
-          printf 'order=%s\nprior=%s\ncontrol=b5d683e292bd3982a079a3bc94d930c2961cdced\ncandidate=%s\npostgres=%s\n' \
-            "$ORDER" "$PRIOR_REVISION" "$(git rev-parse HEAD)" "${{ matrix.pg_version }}" \
+          printf 'order=%s\nprior=%s\ncontrol=%s\ncandidate=%s\npostgres=%s\n' \
+            "$ORDER" "$PRIOR_REVISION" "$CONTROL_REVISION" "$(git rev-parse HEAD)" "${{ matrix.pg_version }}" \
             > "$SSO_EVIDENCE_DIR/identity.txt"
+          {
+            printf 'event=%s\n' "${GITHUB_EVENT_NAME:-}"
+            printf 'workflow_ref=%s\n' "${GITHUB_WORKFLOW_REF:-}"
+            printf 'workflow_sha=%s\n' "${GITHUB_WORKFLOW_SHA:-}"
+            printf 'checkout_sha=%s\n' "$(git rev-parse HEAD)"
+            printf 'ref=%s\n' "${GITHUB_REF:-}"
+            printf 'run_id=%s\n' "${GITHUB_RUN_ID:-}"
+            printf 'run_attempt=%s\n' "${GITHUB_RUN_ATTEMPT:-}"
+            printf 'job=%s\n' "${GITHUB_JOB:-}"
+          } >> "$SSO_EVIDENCE_DIR/identity.txt"
 
       - name: Prepare deterministic editor startup timestamps
         run: |
@@ -148,6 +191,55 @@ jobs:
             test_status=1
           fi
           exit "$test_status"
+
+      - name: Run order 03 grant sources and negative controls
+        if: matrix.order == '03'
+        run: |
+          set -euo pipefail
+          test -n "$KANDEV_TEST_POSTGRES_DSN"
+          test "$KANDEV_SSO_UPGRADE_ORDER" = "03"
+          test "$KANDEV_SSO_UPGRADE_PRIOR_REVISION" = "79fe054cfb9111e0585be78526c5fd16822efee6"
+          test -d "$KANDEV_SSO_UPGRADE_PRIOR_SOURCE"
+          test -f "$KANDEV_SSO_EDITOR_OVERLAY_FILE"
+          test -n "$KANDEV_SSO_UPGRADE_REPORT"
+          test -d "$SSO_EVIDENCE_DIR"
+          (cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -race -count=1 -json \
+            -run '^(TestSSOGrantSources|TestSSOUnitGrantWorkspaceAccess|TestSSOUpgradeComparatorRejectsUnapprovedDifferences|TestSSOUpgradeManifestPinsHistoricalRevision)$' \
+            ./internal/orgunit ./internal/backendapp) > "$SSO_EVIDENCE_DIR/unit-grants.jsonl"
+          python3 .github/scripts/sso-test-results.py verify unit-grants --jsonl "$SSO_EVIDENCE_DIR/unit-grants.jsonl"
+          python3 .github/scripts/sso_test_results_test.py -v > "$SSO_EVIDENCE_DIR/checker-negative-03.log" 2>&1
+          python3 scripts/list-docs.py validate
+          python3 scripts/lint-spec-files.py --all
+          git diff --check
+
+      - name: Run order 04 refresh and negative controls
+        if: matrix.order == '04'
+        run: |
+          set -euo pipefail
+          test -n "$KANDEV_TEST_POSTGRES_DSN"
+          test "$KANDEV_SSO_UPGRADE_ORDER" = "04"
+          test "$KANDEV_SSO_UPGRADE_PRIOR_REVISION" = "d644dac4783aa387ff09727083d3bda8cbc083aa"
+          test -d "$KANDEV_SSO_UPGRADE_PRIOR_SOURCE"
+          test -f "$KANDEV_SSO_EDITOR_OVERLAY_FILE"
+          test -n "$KANDEV_SSO_UPGRADE_REPORT"
+          test -d "$SSO_EVIDENCE_DIR"
+          (cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -race -count=1 -json \
+            -run '^(TestSSORefresh|TestSSOUpgradeComparatorRejectsUnapprovedDifferences|TestSSOUpgradeManifestPinsHistoricalRevision)$' \
+            ./internal/backendapp) > "$SSO_EVIDENCE_DIR/refresh-04.jsonl"
+          python3 .github/scripts/sso-test-results.py verify refresh --jsonl "$SSO_EVIDENCE_DIR/refresh-04.jsonl"
+          python3 .github/scripts/sso_test_results_test.py -v > "$SSO_EVIDENCE_DIR/checker-negative-04.log" 2>&1
+          python3 .github/scripts/sso_editor_clock_overlay_test.py
+          python3 scripts/list-docs.py validate
+          python3 scripts/lint-spec-files.py --all
+          git diff --check
+
+      - name: Run order 04 persistence guards
+        if: matrix.order == '04' && matrix.pg_version == '16'
+        run: |
+          set -euo pipefail
+          test -n "$KANDEV_TEST_POSTGRES_DSN"
+          (cd apps/backend && go run -trimpath ./cmd/sqlguard ./internal)
+          (cd apps/backend && go test -p=1 -parallel=1 -trimpath -race -count=1 ./internal/persistence/storeconformance)
 
       - name: Run database-backed auth lifecycle on SQLite
         if: matrix.order == '01' && matrix.pg_version == '16'
@@ -259,4 +351,106 @@ jobs:
           name: sso-account-lifecycle-${{ matrix.order }}-postgres-${{ matrix.pg_version }}
           path: ${{ runner.temp }}/sso-account-lifecycle-evidence
           if-no-files-found: warn
+          retention-days: 14
+
+  prerequisite-focused:
+    name: Prerequisite focused selectors
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GOFLAGS: -trimpath
+      GOMAXPROCS: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Check out the exact candidate commit
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@5064d95ba18d4a9dda7c4cc67adeb03aea1a2a14 # v7.0.0 + upstream dependency refresh
+        with:
+          go-version-file: apps/backend/go.mod
+          cache-dependency-path: apps/backend/go.sum
+
+      - name: Prepare evidence directory and identity
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_SHA: ${{ github.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          SSO_EVIDENCE_DIR="$RUNNER_TEMP/sso-prerequisite-evidence"
+          echo "SSO_EVIDENCE_DIR=$SSO_EVIDENCE_DIR" >> "$GITHUB_ENV"
+          mkdir -p "$SSO_EVIDENCE_DIR"
+          {
+            printf 'event=%s\n' "$EVENT_NAME"
+            printf 'workflow_ref=%s\n' "${GITHUB_WORKFLOW_REF:-}"
+            printf 'workflow_sha=%s\n' "${GITHUB_WORKFLOW_SHA:-}"
+            printf 'checkout_sha=%s\n' "$(git rev-parse HEAD)"
+            printf 'event_sha=%s\n' "$EVENT_SHA"
+            printf 'pull_request_head_sha=%s\n' "$PR_HEAD_SHA"
+            printf 'ref=%s\n' "${GITHUB_REF:-}"
+            printf 'run_id=%s\n' "${GITHUB_RUN_ID:-}"
+            printf 'run_attempt=%s\n' "${GITHUB_RUN_ATTEMPT:-}"
+            printf 'job=%s\n' "${GITHUB_JOB:-}"
+          } > "$SSO_EVIDENCE_DIR/identity.txt"
+
+      - name: Run focused prerequisite selectors and negative controls
+        run: |
+          set -euo pipefail
+          mkdir -p "$SSO_EVIDENCE_DIR"
+          test_filter='^(TestSSOV2Contract|TestSSOBrowserRoutesPreserveAttemptAndCookieOwnership'
+          test_filter+='|TestSSOBrowserCallbackDeliveryUsesNewestGeneration|TestEffectiveRequestOriginRejectsUntrustedOrAmbiguousForwarding'
+          test_filter+='|TestSSOProvidersForBootUsesSeededHostBinding|TestProductionSSOModeAcceptsLegacyAndRefusesActive'
+          test_filter+='|TestSSOProvidersForBootGuards|TestSSOProvidersPreservesLegacyPublicDefault'
+          test_filter+='|TestServiceLoadsDurableSSOMode|TestUsageHistoryDisabledStartupReopensCompletedCursors)$'
+          packages='./internal/plugins ./internal/auth ./internal/auth/httpapi ./internal/auth/httpmw ./internal/backendapp'
+          {
+            printf 'test_filter=%s\n' "$test_filter"
+            printf 'packages=%s\n' "$packages"
+          } > "$SSO_EVIDENCE_DIR/prerequisite-selector.txt"
+          checker_tests=0
+          python3 .github/scripts/sso_test_results_test.py -v \
+            > "$SSO_EVIDENCE_DIR/checker-negative.log" 2>&1 || checker_tests=$?
+          overlay_tests=0
+          python3 .github/scripts/sso_editor_clock_overlay_test.py -v \
+            > "$SSO_EVIDENCE_DIR/editor-overlay-test.log" 2>&1 || overlay_tests=$?
+          go_status=0
+          (cd apps/backend && go test -p=1 -trimpath -tags fts5 -count=1 -json \
+            -run "$test_filter" \
+            ./internal/plugins ./internal/auth ./internal/auth/httpapi ./internal/auth/httpmw ./internal/backendapp) \
+            > "$SSO_EVIDENCE_DIR/prerequisite-focused.jsonl" || go_status=$?
+          printf '%s\n' "$go_status" > "$SSO_EVIDENCE_DIR/go-exit.txt"
+          checker_status=0
+          python3 .github/scripts/sso-test-results.py verify prerequisite-focused \
+            --jsonl "$SSO_EVIDENCE_DIR/prerequisite-focused.jsonl" \
+            > "$SSO_EVIDENCE_DIR/checker.log" 2>&1 || checker_status=$?
+          printf '%s\n' "$checker_status" > "$SSO_EVIDENCE_DIR/checker-exit.txt"
+          printf 'negative_controls=%s\neditor_overlay_tests=%s\ngo_test=%s\nfocused_checker=%s\n' \
+            "$checker_tests" "$overlay_tests" "$go_status" "$checker_status" \
+            > "$SSO_EVIDENCE_DIR/outcomes.txt"
+          if [ "$checker_tests" -ne 0 ] || [ "$overlay_tests" -ne 0 ] || [ "$go_status" -ne 0 ] || [ "$checker_status" -ne 0 ]; then
+            cat "$SSO_EVIDENCE_DIR/checker-negative.log" "$SSO_EVIDENCE_DIR/editor-overlay-test.log" "$SSO_EVIDENCE_DIR/checker.log" >&2 || true
+            exit 1
+          fi
+
+      - name: Checksum retained evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          SSO_EVIDENCE_DIR="${SSO_EVIDENCE_DIR:-$RUNNER_TEMP/sso-prerequisite-evidence}"
+          mkdir -p "$SSO_EVIDENCE_DIR"
+          cd "$SSO_EVIDENCE_DIR"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+
+      - name: Upload focused prerequisite evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: sso-prerequisite-focused
+          path: ${{ runner.temp }}/sso-prerequisite-evidence
+          if-no-files-found: error
           retention-days: 14

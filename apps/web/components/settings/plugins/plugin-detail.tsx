@@ -91,6 +91,10 @@ function usePluginPersonalSlotProps(
  * GetConfig RPC.
  */
 export function PluginDetail({ pluginId }: { pluginId: string }) {
+  return <PluginDetailContent key={pluginId} pluginId={pluginId} />;
+}
+
+function PluginDetailContent({ pluginId }: { pluginId: string }) {
   const canManage = useIsAdmin();
   const { items, loaded } = usePlugins();
   const router = useRouter();
@@ -130,19 +134,11 @@ export function PluginDetail({ pluginId }: { pluginId: string }) {
       <PluginShortcutsCard plugin={plugin} plugins={items} />
 
       {canManage && (
-        <>
-          {/* Legacy owner-scoped admin contribution; retained for older plugins. */}
-          <PluginSlot
-            name="plugin-settings"
-            ownerPluginId={plugin.id}
-            slotProps={{ pluginId: plugin.id, status: plugin.status }}
-          />
-          <PluginSettingsCard
-            plugin={plugin}
-            form={form}
-            busy={actions.busyId === plugin.id || actions.uninstallBusy}
-          />
-        </>
+        <InstallationSettings
+          plugin={plugin}
+          form={form}
+          busy={actions.busyId === plugin.id || actions.uninstallBusy}
+        />
       )}
       <PluginCapabilityApproval pluginId={plugin.id} />
       {pluginSupportsIdentityLinks(plugin) && <PluginIdentityLinks plugin={plugin} />}
@@ -268,6 +264,34 @@ type PluginSettingsCardProps = {
   form: ReturnType<typeof usePluginConfigForm>;
   busy: boolean;
 };
+
+function InstallationSettings({ plugin, form, busy }: PluginSettingsCardProps) {
+  const presentation = plugin.config_schema?.["x-kandev-settings"];
+  const formFirst =
+    presentation &&
+    typeof presentation === "object" &&
+    "form_first" in presentation &&
+    presentation.form_first === true;
+  const slot = (
+    <PluginSlot
+      name="plugin-settings"
+      ownerPluginId={plugin.id}
+      slotProps={{ pluginId: plugin.id, status: plugin.status, savedRevision: form.savedRevision }}
+    />
+  );
+  const settings = <PluginSettingsCard plugin={plugin} form={form} busy={busy} />;
+  return formFirst ? (
+    <>
+      {settings}
+      {slot}
+    </>
+  ) : (
+    <>
+      {slot}
+      {settings}
+    </>
+  );
+}
 
 function PluginSettingsCard({ plugin, form, busy }: PluginSettingsCardProps) {
   const { t } = useTranslation();

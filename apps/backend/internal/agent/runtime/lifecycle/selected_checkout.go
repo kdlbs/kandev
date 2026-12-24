@@ -77,12 +77,15 @@ func selectedCheckoutCredentialScrubScript(metadata map[string]interface{}) stri
 const selectedCheckoutCredentialScrubCommands = gitcheckout.SelectedPullRequestCredentialScrubCommands
 
 // withBranchCheckout keeps explicit selection strict and contribution checkout independent.
-func withBranchCheckout(req *ExecutorCreateRequest, script string) string {
+func withBranchCheckout(req *ExecutorCreateRequest, script string, generatedSSHBranch ...bool) string {
 	if _, ok := req.RemoteContributions[""]; ok {
 		return script
 	}
 	branch := getMetadataString(req.Metadata, metadataCheckoutBranch)
 	if branch == "" {
+		if len(generatedSSHBranch) != 0 && generatedSSHBranch[0] {
+			return script + generatedSSHBranchCheckoutPostlude()
+		}
 		return script + KandevBranchCheckoutPostlude()
 	}
 	// Capture reuse before the prepare template initializes a new repository.

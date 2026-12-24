@@ -1,0 +1,327 @@
+$ KANDEV_TEST_POSTGRES_DSN=<disposable local postgres:16> go test -trimpath -tags fts5 -race -count=1 -v ./internal/office/service ./internal/office/repository/sqlite ./internal/office/costs -run "TestOfficeUsageRecovery|TestOfficeUsageObligationBlockedPredecessorAndScheduledRetry|TestOfficeUsageObligationBacklogAndBudgetSettlement|TestCreateCostEvent|TestPeriodAwareRollups|TestPostgresCostEventContractMigration|TestPostgresCostsWindowQueries|TestPostgresBudgetClaims|TestCheckBudget"
+=== RUN   TestOfficeUsageRecovery
+2026-12-19T23:44:21.015Z	[33mWARN[0m	logger/logger.go:245	office service constructed without a TaskStarter; task-bound runs the scheduler claims will fail immediately instead of launching an agent	{"component": "office-service"}
+2026-12-19T23:44:21.017Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-1", "delivery_receipt_id": "5a4f45a3-4041-5d5f-a1ae-feb714c8994e"}
+2026-12-19T23:44:21.022Z	[33mWARN[0m	logger/logger.go:245	usage delivery pending	{"component": "office-service", "stage": "office_delivery", "outcome": "pending", "correlation_id": "receipt-2", "error": "no such table: office_cost_events"}
+2026-12-19T23:44:21.026Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-2", "delivery_receipt_id": "b5d3a0d6-2f0f-580f-8089-10b995314edc"}
+--- PASS: TestOfficeUsageRecovery (0.03s)
+=== RUN   TestOfficeUsageObligationBacklogAndBudgetSettlement
+2026-12-19T23:44:21.044Z	[33mWARN[0m	logger/logger.go:245	office service constructed without a TaskStarter; task-bound runs the scheduler claims will fail immediately instead of launching an agent	{"component": "office-service"}
+2026-12-19T23:44:21.062Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-a-", "delivery_receipt_id": "5d361bb9-639a-54ba-8355-ee2f28c64ef5"}
+2026-12-19T23:44:21.062Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-b-", "delivery_receipt_id": "ccf7a41e-abba-5370-bd28-00aa4a472d34"}
+2026-12-19T23:44:21.063Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-c-", "delivery_receipt_id": "76285eda-4959-5256-bee0-d2f7026e9d22"}
+2026-12-19T23:44:21.063Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-d-", "delivery_receipt_id": "56038506-213e-56b1-812e-433c4342b005"}
+2026-12-19T23:44:21.064Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-e-", "delivery_receipt_id": "bfccae07-4449-5479-b512-42e249f1eb20"}
+2026-12-19T23:44:21.064Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-f-", "delivery_receipt_id": "44d89614-3ba8-5317-ae6e-984a1b1ea57f"}
+2026-12-19T23:44:21.064Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-g-", "delivery_receipt_id": "2406833e-5f5a-5d24-9bb5-16a51d496e46"}
+2026-12-19T23:44:21.065Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-h-", "delivery_receipt_id": "4a7d88e3-7a75-5142-80d9-46a8f42ecd28"}
+2026-12-19T23:44:21.065Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-i-", "delivery_receipt_id": "a5437aad-38a8-5e2b-8728-e6f53952bfbf"}
+2026-12-19T23:44:21.066Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-j-", "delivery_receipt_id": "21c1aeae-f42f-5a54-ae6e-99988c40a109"}
+2026-12-19T23:44:21.066Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-k-", "delivery_receipt_id": "f951c7ce-5961-5dde-91c6-21b95d352a4d"}
+2026-12-19T23:44:21.067Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-l-", "delivery_receipt_id": "9db3cf50-679b-5de9-a87a-817d8a02d887"}
+2026-12-19T23:44:21.067Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-m-", "delivery_receipt_id": "79e6dcfa-e45e-502e-96cd-209c830ff96f"}
+2026-12-19T23:44:21.068Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-n-", "delivery_receipt_id": "84aa0184-0e62-5f14-90ae-1f4bedf8c9ca"}
+2026-12-19T23:44:21.068Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-o-", "delivery_receipt_id": "5407817f-43dc-5cd7-9166-b8cf975f49da"}
+2026-12-19T23:44:21.069Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-p-", "delivery_receipt_id": "261b8b01-105f-5e44-a7cf-04409a7e7156"}
+2026-12-19T23:44:21.069Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-q-", "delivery_receipt_id": "9e237854-614b-524f-bcfd-ffbfd70508b5"}
+2026-12-19T23:44:21.070Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-r-", "delivery_receipt_id": "3f628d18-d44c-5914-b908-d8d5802c095c"}
+2026-12-19T23:44:21.070Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-s-", "delivery_receipt_id": "ba297e14-a305-522c-a8b2-e51eaac4047a"}
+2026-12-19T23:44:21.071Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-t-", "delivery_receipt_id": "34c2b3e5-0cc2-5ab0-ba89-6709573e544e"}
+2026-12-19T23:44:21.071Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-u-", "delivery_receipt_id": "1ddc4f6d-f7d4-52fe-90fc-5729de1e4fd3"}
+2026-12-19T23:44:21.072Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-v-", "delivery_receipt_id": "489cd961-3490-578f-98d7-ce20bc7fbb9c"}
+2026-12-19T23:44:21.072Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-w-", "delivery_receipt_id": "1b78acec-4fa0-55f9-9b62-4e307d7fa27c"}
+2026-12-19T23:44:21.073Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-x-", "delivery_receipt_id": "5d5341bc-4f2e-5869-9beb-46ba22890412"}
+2026-12-19T23:44:21.074Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-y-", "delivery_receipt_id": "c8401fe3-2cd4-5a26-8400-814c3c0b1dd4"}
+2026-12-19T23:44:21.074Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-z-", "delivery_receipt_id": "baaec75b-4821-506c-9d85-0c6d7a40fe98"}
+2026-12-19T23:44:21.075Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-a-x", "delivery_receipt_id": "acfe6377-2224-5480-b3f0-cfdf8f7a21a9"}
+2026-12-19T23:44:21.076Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-b-x", "delivery_receipt_id": "ad574cf4-22fd-588e-b863-6b2ad0445615"}
+2026-12-19T23:44:21.077Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-c-x", "delivery_receipt_id": "44618de7-7084-5cb8-a8ae-f08e998d02a7"}
+2026-12-19T23:44:21.078Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-d-x", "delivery_receipt_id": "a941277a-4aee-5622-bfe2-a77c343d1732"}
+2026-12-19T23:44:21.078Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-e-x", "delivery_receipt_id": "d2b19b62-89d0-5563-bee8-85d5cad21c27"}
+2026-12-19T23:44:21.079Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-f-x", "delivery_receipt_id": "789fe4d2-320b-5217-9ec3-fb722e686b93"}
+2026-12-19T23:44:21.079Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-g-x", "delivery_receipt_id": "b0924a3b-be69-5cd9-9429-cee425604a7a"}
+2026-12-19T23:44:21.080Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-h-x", "delivery_receipt_id": "48cbdf71-9ae6-593d-abf9-3ce2d8228d57"}
+2026-12-19T23:44:21.080Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-i-x", "delivery_receipt_id": "93784b74-c085-585e-ae67-8f752922353a"}
+2026-12-19T23:44:21.081Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-j-x", "delivery_receipt_id": "9b349788-6a51-5d5b-bee7-447ce39cd406"}
+2026-12-19T23:44:21.081Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-k-x", "delivery_receipt_id": "a73468f5-2c80-5237-9631-1a718aae4d66"}
+2026-12-19T23:44:21.081Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-l-x", "delivery_receipt_id": "c7c18c9a-9611-5f46-a81c-c56834930dd5"}
+2026-12-19T23:44:21.082Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-m-x", "delivery_receipt_id": "4286ca36-ff80-51b6-83ab-2e3fb451f8b7"}
+2026-12-19T23:44:21.083Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-n-x", "delivery_receipt_id": "03580589-2be2-5770-b5e8-786aa7e79856"}
+2026-12-19T23:44:21.083Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-o-x", "delivery_receipt_id": "3455f3bd-c3d8-539f-b38c-a880166a1634"}
+2026-12-19T23:44:21.084Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-p-x", "delivery_receipt_id": "9042da84-851c-55b1-867e-3a4f48e4b074"}
+2026-12-19T23:44:21.084Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-q-x", "delivery_receipt_id": "e0056f86-beb4-5d87-aa13-2cc1f058b52e"}
+2026-12-19T23:44:21.085Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-r-x", "delivery_receipt_id": "c19d15f6-8137-5731-922d-943b1b909e3c"}
+2026-12-19T23:44:21.085Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-s-x", "delivery_receipt_id": "ec54e78a-9a65-53d3-b04d-a7fd2753f250"}
+2026-12-19T23:44:21.086Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-t-x", "delivery_receipt_id": "618871e6-9b52-537f-9f6b-6430a8b69d7a"}
+2026-12-19T23:44:21.087Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-u-x", "delivery_receipt_id": "df9d9029-95f2-5aa5-aa9d-c1b08fac09a1"}
+2026-12-19T23:44:21.087Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-v-x", "delivery_receipt_id": "6516be8a-268b-5d14-8d5c-55813bbc88ba"}
+2026-12-19T23:44:21.088Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-w-x", "delivery_receipt_id": "7e66b374-c1c3-5fb4-9777-c180b42d05dc"}
+2026-12-19T23:44:21.088Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-x-x", "delivery_receipt_id": "75786ecc-87ce-58cf-833b-5000c5c7395b"}
+2026-12-19T23:44:21.088Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-y-x", "delivery_receipt_id": "ab3a72e4-1793-5e2e-b46b-da66256136ac"}
+2026-12-19T23:44:21.089Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-z-x", "delivery_receipt_id": "7752a415-8b29-53e4-afd1-31cc5aeed662"}
+2026-12-19T23:44:21.089Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-a-xx", "delivery_receipt_id": "5009d017-b0b9-53f6-abbf-9426e2aff7c5"}
+2026-12-19T23:44:21.090Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-b-xx", "delivery_receipt_id": "4ce26ceb-a322-56ca-865d-d709e1df904e"}
+2026-12-19T23:44:21.090Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-c-xx", "delivery_receipt_id": "0eb3d4e7-6900-5078-9a4c-fe3c2f37f0f1"}
+2026-12-19T23:44:21.091Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-d-xx", "delivery_receipt_id": "07264fc4-c791-5f0a-9107-630ffab0921c"}
+2026-12-19T23:44:21.092Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-e-xx", "delivery_receipt_id": "0f5f8a7b-e470-51c3-8695-c29101bbb6ef"}
+2026-12-19T23:44:21.093Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-f-xx", "delivery_receipt_id": "96de4c1f-d110-5821-8f4a-1b669e87be10"}
+2026-12-19T23:44:21.093Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-g-xx", "delivery_receipt_id": "4aa123ee-d685-51fe-99f0-0ec09b5990ed"}
+2026-12-19T23:44:21.094Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-h-xx", "delivery_receipt_id": "b27bee84-a17d-5ca5-a81a-85a69b2725a7"}
+2026-12-19T23:44:21.094Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-i-xx", "delivery_receipt_id": "6650fb49-967e-5a38-a4a1-620fc632fb8a"}
+2026-12-19T23:44:21.094Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-j-xx", "delivery_receipt_id": "6c96424a-d650-544f-900e-c2ae82efb59a"}
+2026-12-19T23:44:21.095Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-k-xx", "delivery_receipt_id": "66b3db9b-c60f-5ec4-9cae-6ddc3cc94748"}
+2026-12-19T23:44:21.095Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-l-xx", "delivery_receipt_id": "227f40be-1c73-5d98-ab80-1c8b35376143"}
+2026-12-19T23:44:21.096Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-m-xx", "delivery_receipt_id": "1ebb578c-0b46-5ab2-a5a1-c386501bd6c2"}
+2026-12-19T23:44:21.096Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-n-xx", "delivery_receipt_id": "4a5f634f-193c-5911-9392-ac509519c833"}
+2026-12-19T23:44:21.097Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-o-xx", "delivery_receipt_id": "7b2a4c5b-1e40-50e6-b2dc-8502c2ef2fc4"}
+2026-12-19T23:44:21.097Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-p-xx", "delivery_receipt_id": "b8f0f660-9f59-5c91-8a2f-c7e1bc823110"}
+2026-12-19T23:44:21.098Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-q-xx", "delivery_receipt_id": "02de3d23-e83f-5fe0-894a-756422ef88ca"}
+2026-12-19T23:44:21.098Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-r-xx", "delivery_receipt_id": "ee286e80-e1b5-534c-a991-43f0caa6386c"}
+2026-12-19T23:44:21.099Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-s-xx", "delivery_receipt_id": "d32e2afb-1b96-5ede-91e5-c584f778dec7"}
+2026-12-19T23:44:21.099Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-t-xx", "delivery_receipt_id": "8eef1fb6-eab9-51d1-ac18-63c1b182096f"}
+2026-12-19T23:44:21.101Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-u-xx", "delivery_receipt_id": "706bc4fb-1625-5075-bc1b-53c217960e1c"}
+2026-12-19T23:44:21.101Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-v-xx", "delivery_receipt_id": "646b6b8d-889f-5e73-bc06-d3d60bed467e"}
+2026-12-19T23:44:21.102Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-w-xx", "delivery_receipt_id": "50d78314-0045-57fe-afc0-c2c139555a6d"}
+2026-12-19T23:44:21.102Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-x-xx", "delivery_receipt_id": "dafc325a-2c0c-54b7-beb5-d3fd8fcbef18"}
+2026-12-19T23:44:21.103Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-y-xx", "delivery_receipt_id": "26f1f294-ccbd-5949-a670-eeb85678f902"}
+2026-12-19T23:44:21.103Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-z-xx", "delivery_receipt_id": "76b0b939-5944-5e73-b634-78548e919b25"}
+2026-12-19T23:44:21.104Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-a-xxx", "delivery_receipt_id": "bc8b6c5d-6dc4-53a9-8840-684e2c0b5ad0"}
+2026-12-19T23:44:21.104Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-b-xxx", "delivery_receipt_id": "8d4fb21d-a86d-5fe6-aa47-5c5400f26227"}
+2026-12-19T23:44:21.105Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-c-xxx", "delivery_receipt_id": "8f24c13f-620b-554c-8662-15037135aa66"}
+2026-12-19T23:44:21.105Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-d-xxx", "delivery_receipt_id": "676e568b-c736-53d2-9800-01f81dd135a7"}
+2026-12-19T23:44:21.106Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-e-xxx", "delivery_receipt_id": "039df639-00ba-59d8-98a1-766f738eb37a"}
+2026-12-19T23:44:21.107Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-f-xxx", "delivery_receipt_id": "760507f5-d3ff-5087-8a1d-16f66bebf891"}
+2026-12-19T23:44:21.107Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-g-xxx", "delivery_receipt_id": "403edf3f-c986-5cdf-ba1c-fd43bb869f2c"}
+2026-12-19T23:44:21.108Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-h-xxx", "delivery_receipt_id": "71b88195-78d6-5e58-ae15-4a123eda5bbd"}
+2026-12-19T23:44:21.108Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-i-xxx", "delivery_receipt_id": "3ed40d26-ed6f-5c13-b34c-669b43893fb6"}
+2026-12-19T23:44:21.108Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-j-xxx", "delivery_receipt_id": "1ae52fbf-6fac-5806-ace7-244507a4d983"}
+2026-12-19T23:44:21.109Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-k-xxx", "delivery_receipt_id": "ba68b000-0048-5592-a264-a8886cf76825"}
+2026-12-19T23:44:21.109Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-l-xxx", "delivery_receipt_id": "825c45c4-a704-5b91-a868-0e7a935ead6e"}
+2026-12-19T23:44:21.110Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-m-xxx", "delivery_receipt_id": "63731b5b-2100-5a29-8f5e-8b286ac0271c"}
+2026-12-19T23:44:21.110Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-n-xxx", "delivery_receipt_id": "62d151ad-e80f-5e86-9a0c-7e5b8ad4ef2c"}
+2026-12-19T23:44:21.111Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-o-xxx", "delivery_receipt_id": "bb919834-6100-551a-86d1-9b4acbac39a1"}
+2026-12-19T23:44:21.111Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-p-xxx", "delivery_receipt_id": "07b5cd90-5727-51da-bc73-ea30570bf339"}
+2026-12-19T23:44:21.112Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-q-xxx", "delivery_receipt_id": "81b0e9a3-5b7d-5944-a011-cbb19062306c"}
+2026-12-19T23:44:21.112Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-r-xxx", "delivery_receipt_id": "6ace8641-df2f-5c2a-94ba-7d64a789c6ac"}
+2026-12-19T23:44:21.112Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-s-xxx", "delivery_receipt_id": "95292b6c-6037-5e93-adba-3d0836677e15"}
+2026-12-19T23:44:21.113Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-t-xxx", "delivery_receipt_id": "be57c871-8608-59af-a67f-beeb9c9bbc3f"}
+2026-12-19T23:44:21.113Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-u-xxx", "delivery_receipt_id": "f668e818-8f52-5dae-bd6b-94fc8fb50efd"}
+2026-12-19T23:44:21.114Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-v-xxx", "delivery_receipt_id": "09a6efd3-59a8-5379-af67-1453d941a128"}
+2026-12-19T23:44:21.115Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-w-xxx", "delivery_receipt_id": "3a9fff84-88e7-5e09-bb96-b821b6c16185"}
+2026-12-19T23:44:21.116Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-x-xxx", "delivery_receipt_id": "9cab4d91-7e1b-5485-949d-f56c7a296cab"}
+2026-12-19T23:44:21.117Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-y-xxx", "delivery_receipt_id": "1721d1a4-d264-51b7-99b3-3f8c37324066"}
+2026-12-19T23:44:21.117Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-z-xxx", "delivery_receipt_id": "5e98c1fd-0dac-55ca-a6c2-dbd4f21eaf58"}
+2026-12-19T23:44:21.117Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-a-xxxx", "delivery_receipt_id": "10d00d30-a983-5289-86e0-9331b05bc43c"}
+2026-12-19T23:44:21.118Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-b-xxxx", "delivery_receipt_id": "3fade3c2-0151-5e88-8ec9-90522ef5538e"}
+2026-12-19T23:44:21.118Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-c-xxxx", "delivery_receipt_id": "a22f3b10-cb95-54b4-abb3-409e092f0b5d"}
+2026-12-19T23:44:21.119Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-d-xxxx", "delivery_receipt_id": "78e06993-9c05-59d6-9fe0-9f3df22d1c58"}
+2026-12-19T23:44:21.119Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-e-xxxx", "delivery_receipt_id": "4789ee03-f0ff-51cb-9425-595fe74d9b7b"}
+2026-12-19T23:44:21.119Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-f-xxxx", "delivery_receipt_id": "98337d1f-b0b8-50da-88b8-61b8327c3b2e"}
+2026-12-19T23:44:21.120Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-g-xxxx", "delivery_receipt_id": "434f119d-91b6-5c74-9020-7e1275aac273"}
+2026-12-19T23:44:21.120Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-h-xxxx", "delivery_receipt_id": "9425d574-af29-51d6-94fc-4f6e22d13eae"}
+2026-12-19T23:44:21.123Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-i-xxxx", "delivery_receipt_id": "e2bb2d4e-abf7-5b2d-9358-6c6a4d84c9fd"}
+2026-12-19T23:44:21.124Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-j-xxxx", "delivery_receipt_id": "fafdb51c-5f76-582e-b87e-f1824c639bc0"}
+2026-12-19T23:44:21.124Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-k-xxxx", "delivery_receipt_id": "6d21112f-14c0-5cb5-9f50-2588dc62a239"}
+2026-12-19T23:44:21.125Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-l-xxxx", "delivery_receipt_id": "7f81e1fb-f3bc-53d7-8f48-d07236018792"}
+2026-12-19T23:44:21.125Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-m-xxxx", "delivery_receipt_id": "f8f626a0-4241-5cbc-a702-cf8d11f2532e"}
+2026-12-19T23:44:21.125Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-n-xxxx", "delivery_receipt_id": "3ddba882-ae42-53eb-ab14-25e3b2e7b7ef"}
+2026-12-19T23:44:21.126Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-o-xxxx", "delivery_receipt_id": "b60892d1-a67b-501d-8e99-72c5e9fbc071"}
+2026-12-19T23:44:21.126Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-p-xxxx", "delivery_receipt_id": "4da70c28-f585-5adb-a6f9-6f2819fb2679"}
+2026-12-19T23:44:21.127Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-q-xxxx", "delivery_receipt_id": "5eaf70c0-4593-5f77-a4d3-2ff99b9a254f"}
+2026-12-19T23:44:21.127Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-r-xxxx", "delivery_receipt_id": "56bb6199-c9fe-5c70-b937-49df4a2fd014"}
+2026-12-19T23:44:21.128Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-s-xxxx", "delivery_receipt_id": "b140e578-09ad-5033-8a2b-5eb4381b9cea"}
+2026-12-19T23:44:21.128Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-t-xxxx", "delivery_receipt_id": "64dd9ff1-684d-535b-90c4-e936ab0ed989"}
+2026-12-19T23:44:21.129Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-u-xxxx", "delivery_receipt_id": "75f208a2-547a-52b4-a740-19595df0091e"}
+2026-12-19T23:44:21.129Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-v-xxxx", "delivery_receipt_id": "d597fdd5-9415-5d15-813e-83990b53c7b4"}
+2026-12-19T23:44:21.130Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-w-xxxx", "delivery_receipt_id": "b6223e5b-2ec2-5a07-9eda-32f63eea8c25"}
+2026-12-19T23:44:21.130Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-x-xxxx", "delivery_receipt_id": "38dbb83c-0d08-5fd0-bee0-78895c8feaca"}
+2026-12-19T23:44:21.130Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-y-xxxx", "delivery_receipt_id": "0477a5a7-3f00-5c55-8317-c653a9d20d6a"}
+2026-12-19T23:44:21.131Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-z-xxxx", "delivery_receipt_id": "eac5fb5b-f8c9-5972-a5dc-1812c168280e"}
+2026-12-19T23:44:21.131Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-a-xxxxx", "delivery_receipt_id": "3d0c760e-3b4b-5be8-a953-01b93cbf9f80"}
+2026-12-19T23:44:21.132Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-b-xxxxx", "delivery_receipt_id": "fceb12c3-f18b-5068-90ae-9ce92ea22e87"}
+2026-12-19T23:44:21.132Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-c-xxxxx", "delivery_receipt_id": "34bda20e-7cc2-5c90-8654-f974648f50cc"}
+2026-12-19T23:44:21.132Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-d-xxxxx", "delivery_receipt_id": "cf87fab3-0379-5f2f-acee-9bf8bd10714d"}
+2026-12-19T23:44:21.133Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-e-xxxxx", "delivery_receipt_id": "2ecb2aaa-0244-5ce0-9561-2d70983b293c"}
+2026-12-19T23:44:21.133Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-f-xxxxx", "delivery_receipt_id": "caa479ce-7fdd-5500-b481-b6a08fb07581"}
+2026-12-19T23:44:21.134Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-g-xxxxx", "delivery_receipt_id": "896fe627-0c1f-52a5-81cb-7376d9c9904b"}
+2026-12-19T23:44:21.134Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-h-xxxxx", "delivery_receipt_id": "5a738e36-ba70-59a4-8e6d-87e743961416"}
+2026-12-19T23:44:21.135Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-i-xxxxx", "delivery_receipt_id": "f0cdc020-5d03-5676-85f1-20916603de2a"}
+2026-12-19T23:44:21.135Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-j-xxxxx", "delivery_receipt_id": "c58a6923-b575-5048-b4ba-3fec18dec116"}
+2026-12-19T23:44:21.136Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-k-xxxxx", "delivery_receipt_id": "e958a36c-b6c3-5df3-9f80-65d747234a59"}
+2026-12-19T23:44:21.136Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-l-xxxxx", "delivery_receipt_id": "22b56c69-a350-5c1b-b14a-5de47a5540ff"}
+2026-12-19T23:44:21.137Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-m-xxxxx", "delivery_receipt_id": "f43c77b2-f5a8-5e07-8b47-0d1ba8dc8ab6"}
+2026-12-19T23:44:21.137Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-n-xxxxx", "delivery_receipt_id": "07d01b1d-8cfa-5edd-8905-37887fc9e0f0"}
+2026-12-19T23:44:21.138Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-o-xxxxx", "delivery_receipt_id": "63a037db-e8c7-5baf-8893-2f6e99308032"}
+2026-12-19T23:44:21.138Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-p-xxxxx", "delivery_receipt_id": "90f41230-0e80-5297-b917-c9912f53c37d"}
+2026-12-19T23:44:21.139Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-q-xxxxx", "delivery_receipt_id": "90ca1df9-8d2f-5376-a04b-514de3f33a7c"}
+2026-12-19T23:44:21.139Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-r-xxxxx", "delivery_receipt_id": "eacfd278-6255-5176-ad16-30b716c3a803"}
+2026-12-19T23:44:21.139Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-s-xxxxx", "delivery_receipt_id": "6c6828af-955c-5ef5-98d1-31509a2879e9"}
+2026-12-19T23:44:21.140Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-backlog-t-xxxxx", "delivery_receipt_id": "77e6750d-c789-547d-b7ec-00d5fde6e233"}
+2026-12-19T23:44:21.147Z	[33mWARN[0m	logger/logger.go:245	usage delivery pending	{"component": "office-service", "stage": "office_delivery", "outcome": "pending", "correlation_id": "receipt-budget", "error": "budget evaluator unavailable"}
+2026-12-19T23:44:21.148Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "retry_settled", "reason": "", "transport": "office", "correlation_id": "receipt-budget", "delivery_receipt_id": "95c24dcf-a21c-5a20-b380-e227fd4a4d50"}
+--- PASS: TestOfficeUsageObligationBacklogAndBudgetSettlement (0.12s)
+=== RUN   TestOfficeUsageObligationBlockedPredecessorAndScheduledRetry
+2026-12-19T23:44:21.172Z	[33mWARN[0m	logger/logger.go:245	office service constructed without a TaskStarter; task-bound runs the scheduler claims will fail immediately instead of launching an agent	{"component": "office-service"}
+2026-12-19T23:44:21.173Z	[33mWARN[0m	logger/logger.go:245	usage delivery pending	{"component": "office-service", "stage": "office_delivery", "outcome": "pending", "correlation_id": "receipt-pred", "error": "budget evaluator unavailable"}
+2026-12-19T23:44:21.195Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "retry_settled", "reason": "", "transport": "office", "correlation_id": "receipt-pred", "delivery_receipt_id": "24ff0f54-2698-53c1-a8db-4e976baa20b1"}
+2026-12-19T23:44:21.195Z	[34mINFO[0m	logger/logger.go:240	usage admission outcome	{"component": "office-service", "stage": "office_delivery", "outcome": "settled", "reason": "", "transport": "office", "correlation_id": "receipt-succ", "delivery_receipt_id": "cc7668c6-210e-5700-895a-c19391eadedd"}
+--- PASS: TestOfficeUsageObligationBlockedPredecessorAndScheduledRetry (0.05s)
+PASS
+2026-12-19T23:44:21.523Z	[33mWARN[0m	logger/logger.go:245	scheduled usage obligation retry failed	{"component": "office-service", "stage": "office_delivery", "outcome": "pending", "error": "sql: database is closed"}
+2026-12-19T23:44:21.649Z	[33mWARN[0m	logger/logger.go:245	scheduled usage obligation retry failed	{"component": "office-service", "stage": "office_delivery", "outcome": "pending", "error": "sql: database is closed"}
+2026-12-19T23:44:22.024Z	[33mWARN[0m	logger/logger.go:245	scheduled usage obligation retry failed	{"component": "office-service", "stage": "office_delivery", "outcome": "pending", "error": "sql: database is closed"}
+2026-12-19T23:44:22.149Z	[33mWARN[0m	logger/logger.go:245	scheduled usage obligation retry failed	{"component": "office-service", "stage": "office_delivery", "outcome": "pending", "error": "sql: database is closed"}
+ok  	github.com/kandev/kandev/internal/office/service	1.662s
+=== RUN   TestPostgresBudgetClaims
+--- PASS: TestPostgresBudgetClaims (25.17s)
+=== RUN   TestPostgresBudgetClaims_RevisionFencingAndFourColumnKey
+--- PASS: TestPostgresBudgetClaims_RevisionFencingAndFourColumnKey (21.29s)
+=== RUN   TestPostgresBudgetClaims_LegacyTableRecreated
+--- PASS: TestPostgresBudgetClaims_LegacyTableRecreated (21.44s)
+=== RUN   TestPostgresCostEventContractMigration
+--- PASS: TestPostgresCostEventContractMigration (25.51s)
+=== RUN   TestCreateCostEvent_DuplicateUsageEventID
+--- PASS: TestCreateCostEvent_DuplicateUsageEventID (0.21s)
+=== RUN   TestPeriodAwareRollups
+--- PASS: TestPeriodAwareRollups (0.04s)
+=== RUN   TestPostgresCostsWindowQueries
+--- PASS: TestPostgresCostsWindowQueries (23.90s)
+PASS
+ok  	github.com/kandev/kandev/internal/office/repository/sqlite	119.419s
+=== RUN   TestCheckBudget_EvaluateTwice_AlertEmitsOnce
+--- PASS: TestCheckBudget_EvaluateTwice_AlertEmitsOnce (0.03s)
+=== RUN   TestCheckBudget_EvaluateTwice_ExceededEmitsOnce
+--- PASS: TestCheckBudget_EvaluateTwice_ExceededEmitsOnce (0.02s)
+=== RUN   TestCheckBudget_ExceededClaimsCompanionAlert
+--- PASS: TestCheckBudget_ExceededClaimsCompanionAlert (0.02s)
+=== RUN   TestCheckBudget_ExceededClaimHeld_AlertBandEvaluationSuppressed
+--- PASS: TestCheckBudget_ExceededClaimHeld_AlertBandEvaluationSuppressed (0.02s)
+=== RUN   TestCheckBudget_CompanionAlertClaimFault_StillSubmitsExceeded
+2026-12-19T23:44:20.856Z	[31mERROR[0m	logger/logger.go:250	budget claim store failure	{"component": "costs-service", "policy_id": "908fa010-4a62-4126-9e4d-83d8a7e2cab4", "level": "exceeded", "error": "injected companion claim failure"}
+github.com/kandev/kandev/internal/common/logger.(*Logger).Error
+	github.com/kandev/kandev/internal/common/logger/logger.go:250
+github.com/kandev/kandev/internal/office/costs.(*CostService).recordClaimFailure
+	github.com/kandev/kandev/internal/office/costs/budgets.go:233
+github.com/kandev/kandev/internal/office/costs.(*CostService).claimExceededAndEmit
+	github.com/kandev/kandev/internal/office/costs/budgets.go:205
+github.com/kandev/kandev/internal/office/costs.(*CostService).evaluatePolicyAt
+	github.com/kandev/kandev/internal/office/costs/budgets.go:158
+github.com/kandev/kandev/internal/office/costs.(*CostService).checkBudgetAt
+	github.com/kandev/kandev/internal/office/costs/budgets.go:87
+github.com/kandev/kandev/internal/office/costs.(*CostService).CheckBudget
+	github.com/kandev/kandev/internal/office/costs/budgets.go:67
+github.com/kandev/kandev/internal/office/costs_test.TestCheckBudget_CompanionAlertClaimFault_StillSubmitsExceeded
+	github.com/kandev/kandev/internal/office/costs/budget_idempotency_test.go:249
+testing.tRunner
+	testing/testing.go:2036
+--- PASS: TestCheckBudget_CompanionAlertClaimFault_StillSubmitsExceeded (0.02s)
+=== RUN   TestCheckBudget_ClaimStoreFault_EmitsAndReportsSubmittedTrue
+2026-12-19T23:44:20.873Z	[31mERROR[0m	logger/logger.go:250	budget claim store failure	{"component": "costs-service", "policy_id": "8ec71320-a3e3-40bb-9238-1e53c4fd4ee6", "level": "alert", "error": "injected claim store failure"}
+github.com/kandev/kandev/internal/common/logger.(*Logger).Error
+	github.com/kandev/kandev/internal/common/logger/logger.go:250
+github.com/kandev/kandev/internal/office/costs.(*CostService).recordClaimFailure
+	github.com/kandev/kandev/internal/office/costs/budgets.go:233
+github.com/kandev/kandev/internal/office/costs.(*CostService).claimAndEmit
+	github.com/kandev/kandev/internal/office/costs/budgets.go:180
+github.com/kandev/kandev/internal/office/costs.(*CostService).evaluatePolicyAt
+	github.com/kandev/kandev/internal/office/costs/budgets.go:161
+github.com/kandev/kandev/internal/office/costs.(*CostService).checkBudgetAt
+	github.com/kandev/kandev/internal/office/costs/budgets.go:87
+github.com/kandev/kandev/internal/office/costs.(*CostService).CheckBudget
+	github.com/kandev/kandev/internal/office/costs/budgets.go:67
+github.com/kandev/kandev/internal/office/costs_test.TestCheckBudget_ClaimStoreFault_EmitsAndReportsSubmittedTrue
+	github.com/kandev/kandev/internal/office/costs/budget_idempotency_test.go:291
+testing.tRunner
+	testing/testing.go:2036
+2026-12-19T23:44:20.873Z	[31mERROR[0m	logger/logger.go:250	budget claim store failure	{"component": "costs-service", "policy_id": "8ec71320-a3e3-40bb-9238-1e53c4fd4ee6", "level": "alert", "error": "injected claim store failure"}
+github.com/kandev/kandev/internal/common/logger.(*Logger).Error
+	github.com/kandev/kandev/internal/common/logger/logger.go:250
+github.com/kandev/kandev/internal/office/costs.(*CostService).recordClaimFailure
+	github.com/kandev/kandev/internal/office/costs/budgets.go:233
+github.com/kandev/kandev/internal/office/costs.(*CostService).claimAndEmit
+	github.com/kandev/kandev/internal/office/costs/budgets.go:180
+github.com/kandev/kandev/internal/office/costs.(*CostService).evaluatePolicyAt
+	github.com/kandev/kandev/internal/office/costs/budgets.go:161
+github.com/kandev/kandev/internal/office/costs.(*CostService).checkBudgetAt
+	github.com/kandev/kandev/internal/office/costs/budgets.go:87
+github.com/kandev/kandev/internal/office/costs.(*CostService).CheckBudget
+	github.com/kandev/kandev/internal/office/costs/budgets.go:67
+github.com/kandev/kandev/internal/office/costs_test.TestCheckBudget_ClaimStoreFault_EmitsAndReportsSubmittedTrue
+	github.com/kandev/kandev/internal/office/costs/budget_idempotency_test.go:291
+testing.tRunner
+	testing/testing.go:2036
+--- PASS: TestCheckBudget_ClaimStoreFault_EmitsAndReportsSubmittedTrue (0.02s)
+=== RUN   TestCheckBudget_ClaimStoreFault_ExceededPath_EmitsAndCountsOncePerEval
+2026-12-19T23:44:20.889Z	[31mERROR[0m	logger/logger.go:250	budget claim store failure	{"component": "costs-service", "policy_id": "4a24473d-4659-46ee-8d30-d70d75075917", "level": "exceeded", "error": "injected claim store failure"}
+github.com/kandev/kandev/internal/common/logger.(*Logger).Error
+	github.com/kandev/kandev/internal/common/logger/logger.go:250
+github.com/kandev/kandev/internal/office/costs.(*CostService).recordClaimFailure
+	github.com/kandev/kandev/internal/office/costs/budgets.go:233
+github.com/kandev/kandev/internal/office/costs.(*CostService).claimExceededAndEmit
+	github.com/kandev/kandev/internal/office/costs/budgets.go:205
+github.com/kandev/kandev/internal/office/costs.(*CostService).evaluatePolicyAt
+	github.com/kandev/kandev/internal/office/costs/budgets.go:158
+github.com/kandev/kandev/internal/office/costs.(*CostService).checkBudgetAt
+	github.com/kandev/kandev/internal/office/costs/budgets.go:87
+github.com/kandev/kandev/internal/office/costs.(*CostService).CheckBudget
+	github.com/kandev/kandev/internal/office/costs/budgets.go:67
+github.com/kandev/kandev/internal/office/costs_test.TestCheckBudget_ClaimStoreFault_ExceededPath_EmitsAndCountsOncePerEval
+	github.com/kandev/kandev/internal/office/costs/budget_idempotency_test.go:335
+testing.tRunner
+	testing/testing.go:2036
+2026-12-19T23:44:20.889Z	[31mERROR[0m	logger/logger.go:250	budget claim store failure	{"component": "costs-service", "policy_id": "4a24473d-4659-46ee-8d30-d70d75075917", "level": "exceeded", "error": "injected claim store failure"}
+github.com/kandev/kandev/internal/common/logger.(*Logger).Error
+	github.com/kandev/kandev/internal/common/logger/logger.go:250
+github.com/kandev/kandev/internal/office/costs.(*CostService).recordClaimFailure
+	github.com/kandev/kandev/internal/office/costs/budgets.go:233
+github.com/kandev/kandev/internal/office/costs.(*CostService).claimExceededAndEmit
+	github.com/kandev/kandev/internal/office/costs/budgets.go:205
+github.com/kandev/kandev/internal/office/costs.(*CostService).evaluatePolicyAt
+	github.com/kandev/kandev/internal/office/costs/budgets.go:158
+github.com/kandev/kandev/internal/office/costs.(*CostService).checkBudgetAt
+	github.com/kandev/kandev/internal/office/costs/budgets.go:87
+github.com/kandev/kandev/internal/office/costs.(*CostService).CheckBudget
+	github.com/kandev/kandev/internal/office/costs/budgets.go:67
+github.com/kandev/kandev/internal/office/costs_test.TestCheckBudget_ClaimStoreFault_ExceededPath_EmitsAndCountsOncePerEval
+	github.com/kandev/kandev/internal/office/costs/budget_idempotency_test.go:335
+testing.tRunner
+	testing/testing.go:2036
+--- PASS: TestCheckBudget_ClaimStoreFault_ExceededPath_EmitsAndCountsOncePerEval (0.01s)
+=== RUN   TestCheckBudget_ClaimStoreFault_LogsLevelFieldMatchingEmission
+--- PASS: TestCheckBudget_ClaimStoreFault_LogsLevelFieldMatchingEmission (0.04s)
+=== RUN   TestCheckBudget_AlreadyClaimedMiss_NoFailureCounterDelta
+--- PASS: TestCheckBudget_AlreadyClaimedMiss_NoFailureCounterDelta (0.03s)
+=== RUN   TestCheckBudget_ExceededClaimsCompanionBeforeEmit
+--- PASS: TestCheckBudget_ExceededClaimsCompanionBeforeEmit (0.03s)
+=== RUN   TestCheckBudget_PauseAgent_ReArmsDespiteExistingClaim
+2026-12-19T23:44:21.006Z	[34mINFO[0m	logger/logger.go:240	agent paused due to budget exceeded	{"component": "costs-service", "agent_id": "agent-rearm"}
+2026-12-19T23:44:21.010Z	[34mINFO[0m	logger/logger.go:240	agent paused due to budget exceeded	{"component": "costs-service", "agent_id": "agent-rearm"}
+--- PASS: TestCheckBudget_PauseAgent_ReArmsDespiteExistingClaim (0.02s)
+=== RUN   TestCheckBudget_ConcurrentEvaluation_EmitsOnce
+--- PASS: TestCheckBudget_ConcurrentEvaluation_EmitsOnce (0.01s)
+=== RUN   TestCheckBudget_PeriodKeyMatchesSpendBoundary
+--- PASS: TestCheckBudget_PeriodKeyMatchesSpendBoundary (0.01s)
+=== RUN   TestCheckBudget_LifetimePolicyClaimsLifetimeKey
+--- PASS: TestCheckBudget_LifetimePolicyClaimsLifetimeKey (0.01s)
+=== RUN   TestCheckBudget_SpendBelowLevelKeepsExistingClaim
+--- PASS: TestCheckBudget_SpendBelowLevelKeepsExistingClaim (0.01s)
+=== RUN   TestCheckBudget_PeriodWindowsExcludeOlderSpend
+=== RUN   TestCheckBudget_PeriodWindowsExcludeOlderSpend/daily
+=== RUN   TestCheckBudget_PeriodWindowsExcludeOlderSpend/yearly
+--- PASS: TestCheckBudget_PeriodWindowsExcludeOlderSpend (0.02s)
+    --- PASS: TestCheckBudget_PeriodWindowsExcludeOlderSpend/daily (0.01s)
+    --- PASS: TestCheckBudget_PeriodWindowsExcludeOlderSpend/yearly (0.01s)
+=== RUN   TestCheckBudget_UnderThreshold
+--- PASS: TestCheckBudget_UnderThreshold (0.01s)
+=== RUN   TestCheckBudget_OverThreshold_Alert
+--- PASS: TestCheckBudget_OverThreshold_Alert (0.01s)
+=== RUN   TestCheckBudget_OverLimit_PauseAgent
+2026-12-19T23:44:21.122Z	[34mINFO[0m	logger/logger.go:240	agent paused due to budget exceeded	{"component": "costs-service", "agent_id": "agent-1"}
+--- PASS: TestCheckBudget_OverLimit_PauseAgent (0.01s)
+=== RUN   TestCheckBudget_NoPolicies
+--- PASS: TestCheckBudget_NoPolicies (0.01s)
+=== RUN   TestCheckBudgetAndEvaluateProjectBudget_ShareAlertClaim
+--- PASS: TestCheckBudgetAndEvaluateProjectBudget_ShareAlertClaim (0.01s)
+PASS
+ok  	github.com/kandev/kandev/internal/office/costs	1.604s
+EXIT:0

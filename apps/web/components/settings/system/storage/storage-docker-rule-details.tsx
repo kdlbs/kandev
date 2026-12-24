@@ -55,6 +55,7 @@ function DockerBuildCacheFields({
             updateDocker({ ...docker, build_cache_keep_bytes: gigabytesToBytes(gigabytes) })
           }
           testId="storage-docker-build-cache-keep-bytes"
+          compact
           isDirty={docker.build_cache_keep_bytes !== savedDocker.build_cache_keep_bytes}
           error={storageFieldError(t, issues, "storage-docker-build-cache-keep-bytes")}
         />
@@ -69,6 +70,7 @@ function DockerBuildCacheFields({
             updateDocker({ ...docker, build_cache_unused_hours })
           }
           testId="storage-docker-build-cache-unused-hours"
+          compact
           isDirty={docker.build_cache_unused_hours !== savedDocker.build_cache_unused_hours}
           error={storageFieldError(t, issues, "storage-docker-build-cache-unused-hours")}
         />
@@ -122,6 +124,7 @@ function DockerImagesFields({
           disabled={Boolean(disabledReason) || !docker.unused_images_enabled}
           onChange={(unused_images_hours) => updateDocker({ ...docker, unused_images_hours })}
           testId="storage-docker-unused-images-hours"
+          compact
           isDirty={docker.unused_images_hours !== savedDocker.unused_images_hours}
           error={storageFieldError(t, issues, "storage-docker-unused-images-hours")}
         />

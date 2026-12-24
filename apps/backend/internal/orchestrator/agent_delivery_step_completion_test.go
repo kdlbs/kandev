@@ -81,7 +81,7 @@ func TestDeliveryFallbackStepCompletionCleanup(t *testing.T) {
 }
 
 type completionMoveRaceRepo struct {
-	*sqliterepo.Repository
+	Repository *sqliterepo.Repository
 	beforeMove func()
 }
 
@@ -110,7 +110,7 @@ func TestDeliveryFallbackStepCompletionMoveRace(t *testing.T) {
 			getter.steps["step2"] = &wfmodels.WorkflowStep{ID: "step2", WorkflowID: "wf1", Position: 1}
 			svc := createTestService(repo, getter, newMockTaskRepo())
 			raced := false
-			svc.repo = &completionMoveRaceRepo{Repository: repo, beforeMove: func() {
+			svc.repo = newRepoDouble(&completionMoveRaceRepo{Repository: repo, beforeMove: func() {
 				require.False(t, raced)
 				raced = true
 				task, err := repo.GetTask(t.Context(), "task")
@@ -123,7 +123,7 @@ func TestDeliveryFallbackStepCompletionMoveRace(t *testing.T) {
 					_, _, err = repo.ClaimStepCompletionSignal(t.Context(), "task", "session", models.PendingStepCompletionSignal{StepID: "step1", WorkflowStepTransitionID: signalEntryForSession(t, repo, "session"), Summary: "successor"})
 					require.NoError(t, err)
 				}
-			}}
+			}})
 			if enginePath {
 				svc.initWorkflowEngine()
 			}

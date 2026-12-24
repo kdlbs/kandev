@@ -86,6 +86,12 @@ func RegisterRoutes(router *gin.Engine, svc *auth.Service, resolver *hostnames.R
 	router.GET("/api/v1/sso/:binding/callback", h.ssoCallback)
 	router.GET("/api/v1/sso/admin/bindings", authn.RequireRealIdentity(), h.ssoControlBindings)
 	router.PUT("/api/v1/sso/admin/bindings/:binding/policy", authn.RequireRealIdentity(), h.updateSSOPolicy)
+	router.GET("/api/v1/sso/admin/bindings/:binding/links", authn.RequireRealIdentity(), h.ssoControlLinks)
+	router.POST("/api/v1/sso/admin/bindings/:binding/links/:link/revoke", authn.RequireRealIdentity(), h.revokeSSOLink)
+	router.POST("/api/v1/sso/admin/bindings/:binding/links/:link/clear-grants", authn.RequireRealIdentity(), h.clearRevokedLinkGrants)
+	router.POST("/api/v1/sso/admin/bindings/:binding/retire", authn.RequireRealIdentity(), h.retireSSOBinding)
+	router.POST("/api/v1/sso/admin/bindings/:binding/recover-write", authn.RequireRealIdentity(), h.recoverSSOBindingWrite)
+	router.POST("/api/v1/sso/admin/bindings/:binding/reapprove", authn.RequireRealIdentity(), h.reapproveSSOBinding)
 }
 
 type credentialsRequest struct {

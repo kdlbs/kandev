@@ -120,8 +120,8 @@ func persistSSOPolicyRevision(
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`INSERT INTO auth_sso_binding_revisions
-		(binding_id, revision, config_sha256, approved_digest, created_at) VALUES (?, ?, ?, ?, ?)`),
-		id, revision, current.ConfigSHA256, current.ApprovedDigest, now); err != nil {
+		(binding_id, revision, config_sha256, approved_digest, slot_revision, created_at) VALUES (?, ?, ?, ?, ?, ?)`),
+		id, revision, current.ConfigSHA256, current.ApprovedDigest, current.SlotRevision, now); err != nil {
 		return err
 	}
 	return nil
@@ -131,7 +131,8 @@ func getSSOProviderBinding(ctx context.Context, db sqlx.ExtContext, where string
 	query := `SELECT b.id, b.plugin_id, b.provider_id, b.issuer, b.authorization_endpoint, b.canonical_origin,
 		b.client_id, b.group_claim, b.default_role, b.admission_domains_json, b.admission_groups_json, b.role_rules_json,
 		b.trust_unverified_email, b.sync_role, b.client_secret_ref, b.org_id, b.scope_kind,
-		b.package_digest, b.revision, b.enabled, r.config_sha256, r.approved_digest
+		b.package_digest, b.revision, b.enabled, b.suspended, b.pending_write_id, b.pending_write_revision,
+		r.config_sha256, r.approved_digest, r.slot_revision
 		FROM auth_sso_bindings b
 		LEFT JOIN auth_sso_binding_revisions r ON r.binding_id = b.id AND r.revision = b.revision
 		WHERE ` + where
@@ -181,7 +182,7 @@ func loadLockedSSOProviderBinding(ctx context.Context, tx *sqlx.Tx, id string) (
 	query := `SELECT id, plugin_id, provider_id, issuer, authorization_endpoint, canonical_origin,
 		client_id, group_claim, default_role, admission_domains_json, admission_groups_json, role_rules_json,
 		trust_unverified_email, sync_role, client_secret_ref, org_id, scope_kind,
-		package_digest, revision, enabled
+		package_digest, revision, enabled, suspended, pending_write_id, pending_write_revision
 		FROM auth_sso_bindings WHERE id = ?`
 	if tx.DriverName() == "pgx" {
 		query += forUpdateClause
@@ -208,7 +209,8 @@ func ssoBindingIdentityMatches(current, expected SSOProviderBinding) bool {
 		current.CanonicalOrigin == expected.CanonicalOrigin && current.ClientID == expected.ClientID &&
 		current.GroupClaim == expected.GroupClaim && current.ClientSecretRef == expected.ClientSecretRef &&
 		current.OrgID == expected.OrgID && current.ScopeKind == expected.ScopeKind &&
-		current.PackageDigest == expected.PackageDigest && current.Revision == expected.Revision && current.Enabled
+		current.PackageDigest == expected.PackageDigest && current.Revision == expected.Revision && current.Enabled &&
+		!current.Suspended && current.Suspended == expected.Suspended
 }
 
 func ssoBindingPolicyMatches(current ssoBindingRow, expected SSOProviderBinding) (bool, error) {

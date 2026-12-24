@@ -241,6 +241,36 @@ func TestSSHExecutorRunPrepareScript(t *testing.T) {
 		}
 	})
 
+	t.Run("records only the postlude branch-creation marker", func(t *testing.T) {
+		server := newFakeSSHServer(t, func(string, string) sshExecResult {
+			return sshExecResult{Stdout: generatedSSHBranchCreatedMarker + "\n"}
+		})
+		exec := &SSHExecutor{logger: newTestLogger()}
+		var completed string
+		req := &ExecutorCreateRequest{
+			TaskID: "task-1", Metadata: baseMetadata(), generatedSSHBranchCandidate: true,
+			OnProgress: func(step PrepareStep, _, _ int) {
+				if step.Status == PrepareStepCompleted {
+					completed = step.Output
+				}
+			},
+		}
+		created, err := exec.runPrepareScriptWithResult(context.Background(), server.dial(t), "/remote/task", req,
+			SSHRemotePlatform{GOOS: "linux", GOARCH: "amd64"}, "")
+		if err != nil {
+			t.Fatalf("runPrepareScriptWithResult: %v", err)
+		}
+		if !created {
+			t.Fatal("generated branch creation marker was not recorded")
+		}
+		if strings.Contains(completed, generatedSSHBranchCreatedMarker) {
+			t.Fatalf("internal branch marker leaked into progress output: %q", completed)
+		}
+		if !strings.Contains(server.commands()[0], generatedSSHBranchCreatedMarker) {
+			t.Fatal("generated branch marker command missing from resolved prepare script")
+		}
+	})
+
 	t.Run("an unresolvable placeholder aborts before any SSH work", func(t *testing.T) {
 		server := newFakeSSHServer(t, nil)
 		exec := &SSHExecutor{logger: newTestLogger()}

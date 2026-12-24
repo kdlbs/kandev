@@ -18,6 +18,7 @@ import {
 
 import type { ApiClient } from "../../helpers/api-client";
 import { waitForAgentMessage, waitForSessionDone } from "../../helpers/session";
+import { SessionPage } from "../../pages/session-page";
 
 async function openSettledQuickChat(page: Page, apiClient: ApiClient, navigateHome = true) {
   const dialog = await openQuickChatSetup(page, navigateHome);
@@ -163,9 +164,9 @@ test.describe("Quick Chat cancellation palette and composer", () => {
       "Running slow response (30s total)",
       30_000,
     );
-    await expect(
-      quickChat.getByRole("status", { name: /Agent is (starting|running)/ }),
-    ).toBeVisible({ timeout: 15_000 });
+    await expect(new SessionPage(testPage).agentStatus(quickChat)).toBeVisible({
+      timeout: 15_000,
+    });
 
     const modifier = process.platform === "darwin" ? "Meta" : "Control";
     await testPage.keyboard.press(`${modifier}+k`);

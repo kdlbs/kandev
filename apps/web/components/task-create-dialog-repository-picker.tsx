@@ -234,7 +234,12 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
   const isRefreshing = refreshing || accessible.loading;
   const commitURL = () => commitRemoteURL(query, matchesURL, onPasteRemote, () => setQuery(""));
   const sourceFilter = combinedSources ? (
-    <SourceFilter source={activeSource} providers={providerIds} onSelect={selectSource} />
+    <SourceFilter
+      sheet={props.fillHeight}
+      source={activeSource}
+      providers={providerIds}
+      onSelect={selectSource}
+    />
   ) : undefined;
   const refreshRepositories = () => refreshRepositoryPicker(cloneSources.refresh, onRefresh);
   return (
@@ -343,7 +348,7 @@ function RepositoryPickerSearch({
   const supportsURL = isSupportedRemoteURL(query.trim(), matchesURL);
   return (
     <>
-      <div className="flex items-center gap-2 px-2 pt-2">
+      <div className="repository-search flex items-center gap-2 px-2 pt-2">
         <input
           ref={inputRef}
           autoFocus
@@ -380,10 +385,13 @@ function RepositoryPickerSearch({
           type="button"
           variant="ghost"
           size="icon"
-          onClick={onRefresh}
-          disabled={isRefreshing}
+          onClick={() => {
+            if (!isRefreshing) onRefresh();
+          }}
+          aria-disabled={isRefreshing || undefined}
           aria-label={t("task:refreshRepositories")}
           data-testid="task-repository-picker-refresh"
+          className="aria-disabled:opacity-50"
         >
           <IconRefresh className={cn("size-3.5", isRefreshing && "animate-spin")} />
         </Button>
@@ -415,8 +423,10 @@ function RepositoryPickerSearch({
 }
 
 function repositoryPickerResultsClassName(mobile: boolean, fillHeight: boolean) {
-  if (!mobile) return "shrink min-h-[140px] max-h-[min(360px,calc(100vh-16rem))]";
-  return fillHeight ? "flex-1 max-h-[45dvh] py-0" : "shrink max-h-[45dvh]";
+  if (fillHeight) return "flex-1 py-0";
+  return mobile
+    ? "shrink max-h-[45dvh]"
+    : "shrink min-h-[140px] max-h-[min(360px,calc(100vh-16rem))]";
 }
 
 function RepositoryPickerResults({

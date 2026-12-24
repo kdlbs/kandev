@@ -4,8 +4,8 @@ If delivery is active, follow [renewal](renewal.md) for a scoped independent
 recheck and direct verdict to delivery. Do not signal completion of PR.
 The full initial Review procedure follows.
 
-When a draft exists, check the verified PR head and [CI obligations](ci.md).
-Run independent review while CI runs. A held fork run may remain an explicit
+When a PR exists, check the remote head and [CI obligations](ci.md).
+Use [integrated QA](../../../../VERIFICATION.md) while CI runs. A held fork run may remain an explicit
 delivery blocker. Report its URL without taking privileged actions.
 
 Read the original request, design, acceptance criteria and
@@ -86,7 +86,13 @@ separate **simplicity** and **visual quality** verdicts. Explain whether
 the next action is obvious and whether hierarchy, spacing and legibility
 hold up. Explain inapplicable layouts. Separate optional polish from defects.
 
-Group findings against one stable candidate before requesting corrections.
+The implementer owns build and code fixes. If QA cannot run, send the
+blocking command, head and failure immediately to the existing implementer
+when authorized. Continue unaffected review, then yield with Review open.
+Keep the candidate read-only. For a published PR apply the [initial review
+window](../../pr-fixup/references/waiting.md#initial-review-window).
+Group QA, CI and external findings against one stable candidate before
+requesting corrections. Avoid a push per comment.
 When a probe fails, test related cases that share the same cause. For a
 timing issue, try partial state, local edits and a stale reply after a fresh
 update. Include regressions already checked in the same message so the
@@ -97,8 +103,11 @@ arrives during review, separate old observations from the new candidate.
    expected and observed outcome, severity and evidence. For a blocker,
    name the missing prerequisite and next safe action.
 2. Keep Review open. Use an authorized handoff to the existing implementer.
-   If authority, recipient or delivery is uncertain, report the findings
-   and pause. Never assume a sent message means a fix was made.
+   Name one CI owner, include any active waiter and separate required runs,
+   and request a direct reply with the corrected candidate identity, proof
+   and pending checks or a blocker. If authority, recipient or delivery is
+   uncertain, report the findings and pause. Never assume a sent message
+   means a fix was made.
 3. Check returned proof against the changed inputs. Independently repeat
    failed and adjacent scenarios and preserve the original finding. Pause
    on recurring failure or scope changes.

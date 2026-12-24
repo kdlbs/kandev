@@ -48,7 +48,10 @@ export type {
 export type { PluginIcon } from "@kdlbs/plugin-sdk";
 
 /** Entry in the boot payload's `plugins` array (backend `ActivePlugin`). */
-export type FileViewerRegistration = PluginSDK.FileViewerRegistration;
+export type FileViewerRegistration =
+  | PluginSDK.FileViewerRegistration
+  | PluginSDK.RangeFileViewerRegistration;
+export type RangeFileViewerProps = PluginSDK.RangeFileViewerProps;
 export type FileViewerProps = PluginSDK.FileViewerProps;
 
 export interface ActivePlugin {

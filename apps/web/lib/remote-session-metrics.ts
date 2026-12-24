@@ -241,8 +241,12 @@ function runtimeKind(runtime: string): "host" | "remote" | "unresolved" {
   return "unresolved";
 }
 
+export function isRemoteExecutorType(executorType: string | null | undefined): boolean {
+  return REMOTE_EXECUTOR_TYPES.has(normalize(executorType));
+}
+
 function executorKind(type: string): "host" | "remote" | "unresolved" {
-  if (REMOTE_EXECUTOR_TYPES.has(type)) return "remote";
+  if (isRemoteExecutorType(type)) return "remote";
   if (HOST_EXECUTOR_TYPES.has(type)) return "host";
   return "unresolved";
 }

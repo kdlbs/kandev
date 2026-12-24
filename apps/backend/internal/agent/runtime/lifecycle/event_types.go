@@ -89,6 +89,9 @@ type AgentEventPayload struct {
 	// NativeAsyncCompletion marks a live native idle terminal that closed an
 	// asynchronous output turn rather than a dispatched prompt.
 	NativeAsyncCompletion bool `json:"native_async_completion,omitempty"`
+	// MaintenanceOnlyCompletion marks a native idle terminal whose turn
+	// contained only provider maintenance and must not evaluate workflow actions.
+	MaintenanceOnlyCompletion bool `json:"maintenance_only_completion,omitempty"`
 	// ScheduledTurnCompletion marks a native scheduled-run terminal that must
 	// settle the conversation without evaluating workflow placement.
 	ScheduledTurnCompletion bool   `json:"scheduled_turn_completion,omitempty"`
@@ -283,6 +286,8 @@ type AgentStreamEventData struct {
 	Data                       interface{}                         `json:"data,omitempty"`
 	CanonicalProjection        bool                                `json:"canonical_projection,omitempty"`
 	ShellOutputHasContent      bool                                `json:"shell_output_has_content,omitempty"`
+	SettledToolUpdate          bool                                `json:"-"`
+	ToolOriginResolved         bool                                `json:"-"`
 
 	// ConversationReceipt covers only committed host source mutations.
 	ConversationReceipt *models.ConversationMutationReceipt `json:"conversation_receipt,omitempty"`
@@ -622,6 +627,8 @@ type PermissionRequestEventPayload struct {
 	RunSessionID     string             `json:"run_session_id,omitempty"`
 	RunAttempt       int                `json:"run_attempt,omitempty"`
 	AgentProfileID   string             `json:"agent_profile_id,omitempty"`
+	DeliveryStreamID string             `json:"delivery_stream_id,omitempty"`
+	DeliverySequence uint64             `json:"delivery_sequence,omitempty"`
 	RequestID        string             `json:"request_id"`
 	PendingID        string             `json:"pending_id"`
 	ToolCallID       string             `json:"tool_call_id"`

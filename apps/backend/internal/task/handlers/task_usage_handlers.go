@@ -47,7 +47,7 @@ func (h *TaskHandlers) httpGetTaskSessionUsageTurns(c *gin.Context) {
 	var cursor int64
 	if raw := c.Query("cursor"); raw != "" {
 		parsed, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || parsed < 0 {
+		if err != nil {
 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid usage cursor"})
 			return
 		}

@@ -309,6 +309,20 @@ describe("useChatInputContainer", () => {
   });
 });
 
+describe("useChatInputContainer foreground recovery", () => {
+  it("allows draft edits while blocking submission during checking", () => {
+    localStorage.clear();
+    const { result } = renderInputState({
+      needsRecovery: true,
+      recoveryDraftEditable: true,
+    });
+    act(() => result.current.handleChange("draft while checking"));
+    expect(result.current.value).toBe("draft while checking");
+    expect(result.current.isDisabled).toBe(false);
+    expect(result.current.submitDisabled).toBe(true);
+  });
+});
+
 describe("shouldShowChatFocusHint", () => {
   it("hides the hint when a blurred editor has draft text", () => {
     expect(
