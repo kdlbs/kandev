@@ -5084,7 +5084,7 @@ const failureKindProviderQuotaLimited = "provider_quota_limited"
 // specialized recovery surface.
 func providerQuotaRecoverySource(agentID string) (string, string, bool) {
 	switch agentID {
-	case "claude-acp":
+	case claudeACPProviderID:
 		return "Claude", streams.ProviderErrorSourceACPPrompt, true
 	case "opencode-acp":
 		return "OpenCode", streams.ProviderErrorSourceOpenCodeStderr, true
