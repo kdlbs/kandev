@@ -421,6 +421,119 @@ Reuse the created-session attempt fixture and message service event assertions.
         "visual": "The same message and reply remain readable, with the composer still available."
       }
     }
+  },
+  {
+    "id": "delivery-order",
+    "attempt": 3,
+    "revision": "0d4c273e4f7c79e79fc9bc44438fee9d3eb54ed4",
+    "digest": "e38ab07da94d2c46c07c1a8863a0f232049ad280ecfeea9e56225461a487ff50",
+    "observed": "The race-enabled backend check passed on the release-highlight candidate across the orchestrator, gateway, task service, task handlers and mock-agent packages. Both write orders converge on delivered, duplicate acceptance is a no-op, stale blocked state cannot overwrite accepted state, and unrelated metadata remains intact.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/kandev-run.backend-test.EyosJYiH.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/kandev-run.backend-test.EyosJYiH.log": "331a10ea845f3cd44b62532d8434e5a36ec6e2d849a79482f2fb772b31847e64"
+    },
+    "verdict": "pass",
+    "resolution": "The release entry and its declared plan input changed the order digest. The named race suite was rerun on this candidate and passed."
+  },
+  {
+    "id": "failed-turn",
+    "attempt": 3,
+    "revision": "0d4c273e4f7c79e79fc9bc44438fee9d3eb54ed4",
+    "digest": "e38ab07da94d2c46c07c1a8863a0f232049ad280ecfeea9e56225461a487ff50",
+    "observed": "The race-enabled backend check passed on the release-highlight candidate. The owned predecessor is error-terminated after guarded teardown; stale/refused relaunch leaves a replacement turn untouched, and only the accepted successor qualifies for a finished notification.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/kandev-run.backend-test.EyosJYiH.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/kandev-run.backend-test.EyosJYiH.log": "331a10ea845f3cd44b62532d8434e5a36ec6e2d849a79482f2fb772b31847e64"
+    },
+    "verdict": "pass",
+    "resolution": "The release entry and its declared plan input changed the order digest. The named race suite was rerun on this candidate and passed."
+  },
+  {
+    "id": "fallback-chat",
+    "attempt": 3,
+    "revision": "0d4c273e4f7c79e79fc9bc44438fee9d3eb54ed4",
+    "digest": "e38ab07da94d2c46c07c1a8863a0f232049ad280ecfeea9e56225461a487ff50",
+    "observed": "The managed production-build Playwright runs passed 2 Chromium and 2 mobile-chrome tests on the release-highlight candidate. Accepted paths keep the original message ID, clear the blocked warning only after acceptance, show the successor reply and retain delivered state after reload. Rejected paths stay blocked, settle the predecessor with error_terminated, reach action_required, emit no completion event for the blocked turn and retain the warning after reload. The screenshots retain the earlier desktop and phone visual review; UI source was unchanged.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/summary.json",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/kandev-run.e2e.NfqygeB8.log",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/kandev-run.e2e.jQhe7xXq.log",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-blocked.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-accepted.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-reloaded.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-blocked.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-accepted.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-reloaded.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-rejected.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-rejected-reloaded.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-rejected.png",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-rejected-reloaded.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/summary.json": "1a4203b51bd15a7cda1772cbf78d9ff48a2a6d41ae724e592b837e32f2c50d86",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/kandev-run.e2e.NfqygeB8.log": "c2c8685416d7576cffbe915ae9fd8ddc93f010a621f62e7c2f0f3bc018277415",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/kandev-run.e2e.jQhe7xXq.log": "0894e0758697addb4768c02906e73af82e569c1220c39da247e47ead84aca5ce",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-blocked.png": "9ca7ee6d316429337eda77bc2d67a1d1348d32e0646291f0c5bc50017e91f72c",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-accepted.png": "6e52483f7aeead52099147b9a6c1f7b23c7f2ece6ff4a7cee5c84b7d6d8fcefe",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-reloaded.png": "f00c59cd0051465182a75553cb2a15347eb05cbb007c26f7790ca6503a4ac087",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-blocked.png": "a01336306623e633ab21289d91cdad44292a7d6649df1aed65ef0324a4613d9c",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-accepted.png": "f0182d84955ae735f2bf7da9e79cba603df4eb2cb2f74ad3a6157ee7a5b0249d",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-reloaded.png": "8c1e48546a8c033d0366b48843690debfc02cea7a4bbb6e3116f467f228187c8",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-rejected.png": "c94e7afca01e1e54d01b15caeb74ec7b5f38648b4da202411c4886e912c49c5e",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-rejected-reloaded.png": "83347e13193655794f8dcd47cbe5b4ae6fb1d3905c36b8804abc0c16c90a02ec",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-rejected.png": "43b6fd78e7911f49cefc0a05b69f682913c63ef6e98a0a0a0d2bbddbe9b135f6",
+      "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-rejected-reloaded.png": "1c3a5342cabfe684fffecbc25b6d89ca067eab97220001a0032cbefacee226a0"
+    },
+    "verdict": "pass",
+    "resolution": "The release entry and its declared plan input changed the order digest. Both managed browser projects were rerun with the current source builds; all four tests passed.",
+    "review": {
+      "desktop/blocked": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-blocked.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The original instruction and adjacent blocked warning make the pending state clear without another choice.",
+        "visual_verdict": "pass",
+        "visual": "The warning is readable above the single user row and does not clip or obstruct the composer."
+      },
+      "desktop/accepted": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-accepted.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same instruction remains and the successor reply confirms delivery; no user retry is needed.",
+        "visual_verdict": "pass",
+        "visual": "The cleared warning leaves a clean transcript with the reply and composer unobstructed."
+      },
+      "desktop/reloaded": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/desktop-reloaded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Reload preserves the delivered instruction and reply without repeating the action.",
+        "visual_verdict": "pass",
+        "visual": "The delivered row remains readable with no warning or clipping after reload."
+      },
+      "phone/blocked": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-blocked.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The blocked warning sits immediately before the single saved instruction and clearly signals pending recovery.",
+        "visual_verdict": "pass",
+        "visual": "The warning and message wrap within the phone width; the composer remains reachable and unobstructed."
+      },
+      "phone/accepted": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-accepted.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The original instruction and successor response show completion without a second send.",
+        "visual_verdict": "pass",
+        "visual": "The response, delivered row and composer fit the phone layout without clipping."
+      },
+      "phone/reloaded": {
+        "capture": "~/.cache/kdev-control/runs/dynamic-fallback-delivery-2026-12-23/phone-reloaded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The delivered status survives reload without extra user action.",
+        "visual_verdict": "pass",
+        "visual": "The same message and reply remain readable, with the composer still available."
+      }
+    }
   }
 ]
 ```
