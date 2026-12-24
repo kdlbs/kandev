@@ -30,6 +30,9 @@ vi.mock("@/hooks/domains/workspace/use-repository", () => ({ useRepository: () =
 vi.mock("@/hooks/domains/session/use-session-git-status", () => ({
   useSessionGitStatus: () => null,
 }));
+vi.mock("./environment-setup/use-environment-setup-task", () => ({
+  useTaskEnvironmentSetup: () => ({ available: false, snapshot: null }),
+}));
 vi.mock("./file-browser-tree-state", () => ({ useFileTreeCacheBinding: () => undefined }));
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: unknown) => unknown) =>

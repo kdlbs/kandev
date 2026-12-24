@@ -17,7 +17,7 @@ Keep provider-specific transfer, connection and environment handling inside the 
 
 | Requirement | Design section |
 | --- | --- |
-| REQ-EXECUTORS-SPRITE-RUNTIME-001 | Control flow |
+| REQ-EXECUTORS-SPRITE-RUNTIME-001 | Control flow, [Sprite destruction](#sprite-destruction) |
 | REQ-EXECUTORS-SPRITE-RUNTIME-002 | Data and contracts |
 
 ## Components and responsibilities
@@ -51,9 +51,32 @@ Carry allowlisted installation stage and reason through bootstrap failure projec
 
 Distinguish unavailable transport, insufficient token scope, file integrity failure and missing resource. Preserve retained disks on failure. Never retry by silently using another credential or starting fresh. A platform change during an open task does not migrate that task.
 
+## Sprite destruction
+
+For `AC-EXECUTORS-SPRITE-RUNTIME-001.6` and `.7`, task reset first resolves the
+launch-time secret reference persisted on the task environment. Direct teardown
+uses the token metadata carried by its executor instance. The environment row
+outlives individual session running rows and stores no literal token. Matching
+running-row metadata may supply resource-bound token metadata for older
+environments that do not have the persisted reference. Use the current profile
+token only when neither resource-bound source can resolve a token. Resolve
+resource-bound metadata first, then a cached token for the same non-empty
+execution ID, then an explicitly marked current-profile fallback. The cache is
+scoped to a non-empty execution ID, and every failed destroy evicts its entry so
+a retry resolves the supplied metadata again. A typed provider 404 or the exact
+provider error `sprite not found` proves the sandbox absent only when destroy
+used resource-bound token metadata. The same responses from a profile fallback
+are ambiguous and preserve the task environment row as a cleanup error. Generic
+not-found text, authorization failures, and other errors also preserve the row.
+
 ## Persistence
 
-Use the existing profile and saved resource identity. Keep temporary transport state out of durable task records. Recreate connections on demand and leave the delivery journal in place.
+When Sprite launch uses a secret-store reference for its encrypted token,
+persist that reference with its task environment so cleanup can identify the
+owning account after session running rows are removed. Keep it internal to the
+backend API model. Do not persist literal tokens there. Keep temporary
+transport state out of durable task records. Recreate connections on demand and
+leave the delivery journal in place.
 
 ## Security
 
@@ -65,4 +88,8 @@ Record provider generation, transport, transfer phase, byte count and bounded ou
 
 ## Related decisions
 
-Follow [retained journal ownership](../../../decisions/2026-12-15-remote-journal-ownership.md) and [setup timeout ownership](../../../decisions/2026-08-12-setup-timeout-owns-launch-budget.md).
+Follow [retained journal ownership](../../../decisions/2026-12-15-remote-journal-ownership.md), [setup timeout ownership](../../../decisions/2026-08-12-setup-timeout-owns-launch-budget.md), and [resource-bound Sprites destroy credentials](../../../decisions/2026-12-23-sprites-destroy-token-provenance.md).
+
+## Implementation plans
+
+- [Remote environment setup review fixes](../../../plans/remote-environment-setup-review-fixes/plan.md)
