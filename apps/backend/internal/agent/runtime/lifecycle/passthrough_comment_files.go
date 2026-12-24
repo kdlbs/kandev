@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -111,60 +112,58 @@ func (m *Manager) materializeRemotePassthroughStartupAttachment(
 	execution *AgentExecution,
 	file *v1.MessageAttachment,
 ) (shared.SavedAttachment, error) {
-	var content *bytes.Reader
-	var claimedReader interface {
-		Read([]byte) (int, error)
-		Close() error
+	if file.AttachmentID != "" && file.Data == "" {
+		return m.materializeClaimedRemotePassthroughStartupAttachment(ctx, execution, file)
+	}
+	data, err := base64.StdEncoding.DecodeString(file.Data)
+	if err != nil {
+		return shared.SavedAttachment{}, fmt.Errorf("decode passthrough attachment %q: %w", file.Name, err)
+	}
+	if len(data) == 0 {
+		return shared.SavedAttachment{}, fmt.Errorf("passthrough attachment %q has no content", file.Name)
 	}
 	attachmentID := file.AttachmentID
-	name, mimeType, sizeBytes := file.Name, file.MimeType, file.SizeBytes
-	if file.AttachmentID != "" && file.Data == "" {
-		if m.sessionManager == nil || m.sessionManager.attachmentReader == nil {
-			return shared.SavedAttachment{}, errors.New("attachment storage is unavailable")
-		}
-		reader, claimedName, claimedMimeType, claimedSize, err := m.sessionManager.attachmentReader.OpenClaimed(
-			ctx, file.AttachmentID, execution.TaskID, execution.SessionID,
-		)
-		if err != nil {
-			return shared.SavedAttachment{}, fmt.Errorf("open claimed passthrough attachment: %w", err)
-		}
-		claimedReader = reader
-		name, mimeType, sizeBytes = claimedName, claimedMimeType, claimedSize
-	} else {
-		data, err := base64.StdEncoding.DecodeString(file.Data)
-		if err != nil {
-			return shared.SavedAttachment{}, fmt.Errorf("decode passthrough attachment %q: %w", file.Name, err)
-		}
-		if len(data) == 0 {
-			return shared.SavedAttachment{}, fmt.Errorf("passthrough attachment %q has no content", file.Name)
-		}
-		content = bytes.NewReader(data)
-		if attachmentID == "" {
-			attachmentID = uuid.NewString()
-		}
-		sizeBytes = int64(len(data))
+	if attachmentID == "" {
+		attachmentID = uuid.NewString()
 	}
+	return m.materializeRemotePassthroughStartupSource(
+		ctx, execution, file, bytes.NewReader(data), nil, attachmentID, file.Name, file.MimeType, int64(len(data)),
+	)
+}
+
+func (m *Manager) materializeClaimedRemotePassthroughStartupAttachment(
+	ctx context.Context,
+	execution *AgentExecution,
+	file *v1.MessageAttachment,
+) (shared.SavedAttachment, error) {
+	reader, name, mimeType, sizeBytes, err := m.openRemotePassthroughStartupAttachment(ctx, execution, file)
+	if err != nil {
+		return shared.SavedAttachment{}, err
+	}
+	return m.materializeRemotePassthroughStartupSource(
+		ctx, execution, file, reader, reader, file.AttachmentID, name, mimeType, sizeBytes,
+	)
+}
+
+func (m *Manager) materializeRemotePassthroughStartupSource(
+	ctx context.Context,
+	execution *AgentExecution,
+	file *v1.MessageAttachment,
+	source io.Reader,
+	closer io.ReadCloser,
+	attachmentID, name, mimeType string,
+	sizeBytes int64,
+) (shared.SavedAttachment, error) {
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	if client == nil {
-		if claimedReader != nil {
-			_ = claimedReader.Close()
-		}
+		_ = closeClaimedPassthroughReader(closer)
 		return shared.SavedAttachment{}, fmt.Errorf("execution %q has no agentctl client", execution.ID)
-	}
-	var source interface {
-		Read([]byte) (int, error)
-	} = content
-	if claimedReader != nil {
-		source = claimedReader
 	}
 	materialized, materializeErr := client.MaterializeAttachment(
 		ctx, execution.SessionID, attachmentID, name, mimeType, sizeBytes, source,
 	)
 	releaseClient()
-	var closeErr error
-	if claimedReader != nil {
-		closeErr = claimedReader.Close()
-	}
+	closeErr := closeClaimedPassthroughReader(closer)
 	if err := errors.Join(materializeErr, closeErr); err != nil {
 		return shared.SavedAttachment{}, fmt.Errorf("materialize remote passthrough attachment: %w", err)
 	}
@@ -173,6 +172,30 @@ func (m *Manager) materializeRemotePassthroughStartupAttachment(
 	}
 	file.Name, file.MimeType, file.SizeBytes, file.Path = materialized.Name, mimeType, sizeBytes, materialized.Path
 	return shared.SavedAttachment{Name: materialized.Name, RelPath: materialized.Path, AbsPath: materialized.Path}, nil
+}
+
+func (m *Manager) openRemotePassthroughStartupAttachment(
+	ctx context.Context,
+	execution *AgentExecution,
+	file *v1.MessageAttachment,
+) (io.ReadCloser, string, string, int64, error) {
+	if m.sessionManager == nil || m.sessionManager.attachmentReader == nil {
+		return nil, "", "", 0, errors.New("attachment storage is unavailable")
+	}
+	reader, name, mimeType, sizeBytes, err := m.sessionManager.attachmentReader.OpenClaimed(
+		ctx, file.AttachmentID, execution.TaskID, execution.SessionID,
+	)
+	if err != nil {
+		return nil, "", "", 0, fmt.Errorf("open claimed passthrough attachment: %w", err)
+	}
+	return reader, name, mimeType, sizeBytes, nil
+}
+
+func closeClaimedPassthroughReader(reader io.ReadCloser) error {
+	if reader == nil {
+		return nil
+	}
+	return reader.Close()
 }
 
 func buildPassthroughStartupPrompt(

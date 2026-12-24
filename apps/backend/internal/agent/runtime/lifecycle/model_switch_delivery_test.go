@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
@@ -268,19 +269,35 @@ func TestModelSwitchDeliveryAttemptOwnsInitialCallbacks(t *testing.T) {
 		func(context.Context, string, []v1.MessageAttachment) error { return nil },
 		func() { accepted = true }, func() { failed = true },
 	))
-	beforeAdmission, onDispatched, onFailure := execution.takeInitialPromptDispatchCallbacks()
+	beforeAdmission, onDispatched, onFailure, matched := execution.takeInitialPromptDispatchCallbacksForInput(first)
+	require.True(t, matched)
 	require.NotNil(t, beforeAdmission)
 	require.NotNil(t, onDispatched)
 	require.NotNil(t, onFailure)
 
-	successor := &initialPromptInput{attemptID: "successor-attempt", taskDescription: "successor switch"}
+	const successorAttempt = "successor-attempt"
+	successor := &initialPromptInput{attemptID: successorAttempt, taskDescription: "successor switch"}
 	execution.initialPromptInput.Store(successor)
+	var successorAccepted, successorFailed bool
+	require.NoError(t, manager.RegisterInitialPromptAdmissionCallbacksForAttempt(
+		execution.ID, successorAttempt, nil,
+		func() { successorAccepted = true }, func() { successorFailed = true },
+	))
 	require.ErrorIs(t, beforeAdmission(context.Background(), "first switch", nil), ErrInitialPromptInputSuperseded)
 	onDispatched()
 	onFailure()
 	require.False(t, accepted, "a stale callback cannot settle a successor's delivery")
 	require.False(t, failed, "a stale callback cannot fail a successor's delivery")
 	require.Same(t, successor, execution.initialPromptInput.Load())
+	_, _, _, matched = execution.takeInitialPromptDispatchCallbacksForInput(first)
+	require.False(t, matched, "a stale startup failure cannot take successor callbacks")
+	_, successorDispatch, successorFailure, matched := execution.takeInitialPromptDispatchCallbacksForInput(successor)
+	require.True(t, matched)
+	require.NotNil(t, successorDispatch)
+	require.NotNil(t, successorFailure)
+	successorDispatch()
+	require.True(t, successorAccepted)
+	require.False(t, successorFailed)
 	require.ErrorIs(t, manager.RegisterInitialPromptAdmissionCallbacksForAttempt(
 		execution.ID, first.attemptID, nil, nil, nil,
 	), ErrInitialPromptInputSuperseded)
@@ -314,6 +331,141 @@ func TestModelSwitchDeliveryPassthroughUsesTransientInput(t *testing.T) {
 		runner, execution, passthroughConfig, execution.PassthroughProcessID, command.startupInput, command.initialPrompt,
 	)
 	require.Nil(t, execution.initialPromptInput.Load(), "accepted passthrough input is retired after writing")
+}
+
+// @covers AC-TASKS-PROMPT-ATTACHMENTS-001.18
+// @covers AC-TASKS-PROMPT-ATTACHMENTS-001.19
+func TestModelSwitchDeliveryPassthroughAdmission(t *testing.T) {
+	tests := []struct {
+		name         string
+		refuse       bool
+		writeErr     error
+		wantWrites   int
+		wantAccepted int
+		wantFailed   int
+	}{
+		{name: "refused", refuse: true, wantFailed: 1},
+		{name: "accepted", wantWrites: 2, wantAccepted: 1},
+		{name: "write failed", writeErr: errors.New("runner disconnected"), wantWrites: 1, wantFailed: 1},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			manager, _, execution := newPassthroughRunnerManager(t)
+			execution.isResumedSession = true
+			request := &LaunchRequest{
+				ModelSwitchInput: true, ModelSwitchAttemptID: "passthrough-admission-attempt",
+				TaskDescription: "continue with the replacement model",
+				Attachments: []MessageAttachment{{
+					Type: "resource", Data: "bm90ZXM=", Name: "notes.txt", DeliveryMode: "prompt",
+				}},
+			}
+			require.NoError(t, execution.bindLaunchPromptInput(request))
+			_, passthroughConfig, _, command, _, err := manager.passthroughAgentCommandWithPreparation(
+				context.Background(), execution, nil, nil,
+			)
+			require.NoError(t, err)
+
+			execution.PassthroughProcessID = "proc-switch-admission"
+			execution.passthroughInitialPromptProcessID = execution.PassthroughProcessID
+			runner := &fakePassthroughRunner{writeErr: test.writeErr}
+			admitted, accepted, failed := 0, 0, 0
+			require.NoError(t, manager.RegisterInitialPromptAdmissionCallbacksForAttempt(
+				execution.ID, request.ModelSwitchAttemptID,
+				func(_ context.Context, prompt string, attachments []v1.MessageAttachment) error {
+					admitted++
+					require.Contains(t, prompt, request.TaskDescription)
+					require.Equal(t, convertAttachments(request.Attachments), attachments)
+					if test.refuse {
+						return context.Canceled
+					}
+					return nil
+				},
+				func() { accepted++ }, func() { failed++ },
+			))
+
+			manager.autoInjectInitialPromptWithInput(
+				runner, execution, passthroughConfig, execution.PassthroughProcessID,
+				command.startupInput, command.initialPrompt,
+			)
+
+			require.Equal(t, 1, admitted)
+			require.Equal(t, test.wantAccepted, accepted)
+			require.Equal(t, test.wantFailed, failed)
+			require.Len(t, runner.writes, test.wantWrites)
+			if test.refuse {
+				require.False(t, runner.writeCalled, "refused admission must not write prompt bytes")
+			}
+			if test.wantAccepted == 1 {
+				require.Nil(t, execution.initialPromptInput.Load(), "accepted input is retired")
+			} else {
+				require.NotNil(t, execution.initialPromptInput.Load(), "failed input remains available for an explicit retry")
+			}
+		})
+	}
+}
+
+// @covers AC-TASKS-PROMPT-ATTACHMENTS-001.18
+// @covers AC-TASKS-PROMPT-ATTACHMENTS-001.19
+func TestModelSwitchDeliveryPassthroughPromptFlagAdmission(t *testing.T) {
+	tests := []struct {
+		name   string
+		refuse bool
+	}{
+		{name: "refused", refuse: true},
+		{name: "accepted"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			manager, runner, execution := newPassthroughRunnerManager(t)
+			const agentID = "model-switch-prompt-flag-agent"
+			require.NoError(t, manager.registry.Register(&testAgent{
+				id: agentID, enabled: true,
+				StandardPassthrough: agents.StandardPassthrough{Cfg: agents.PassthroughConfig{
+					Supported: true, PassthroughCmd: agents.NewCommand("sh", "-c", "sleep 30"),
+					PromptFlag: agents.NewParam("--prompt", "{prompt}"), SubmitSequence: "\r",
+				}},
+			}))
+			manager.profileResolver = &mockPassthroughProfileResolver{agentName: agentID, cliPassthrough: true}
+			execution.AgentID = agentID
+			execution.Status = v1.AgentStatusRunning
+			request := &LaunchRequest{
+				ModelSwitchInput: true, ModelSwitchAttemptID: "prompt-flag-attempt",
+				TaskDescription: "continue with the replacement model",
+			}
+			require.NoError(t, execution.bindLaunchPromptInput(request))
+
+			admitted, accepted, failed := 0, 0, 0
+			require.NoError(t, manager.RegisterInitialPromptAdmissionCallbacksForAttempt(
+				execution.ID, request.ModelSwitchAttemptID,
+				func(context.Context, string, []v1.MessageAttachment) error {
+					admitted++
+					if test.refuse {
+						return context.Canceled
+					}
+					return nil
+				},
+				func() { accepted++ }, func() { failed++ },
+			))
+
+			err := manager.startPassthroughSession(context.Background(), execution, nil)
+			if execution.PassthroughProcessID != "" {
+				t.Cleanup(func() { _ = runner.Stop(context.Background(), execution.PassthroughProcessID) })
+			}
+			if test.refuse {
+				require.ErrorIs(t, err, context.Canceled)
+				require.Empty(t, execution.PassthroughProcessID, "refused admission must not start a process with the prompt flag")
+				require.Equal(t, 0, accepted)
+				require.Equal(t, 1, failed)
+				return
+			}
+			require.NoError(t, err)
+			require.NotEmpty(t, execution.PassthroughProcessID)
+			require.Equal(t, 1, admitted)
+			require.Equal(t, 1, accepted)
+			require.Zero(t, failed)
+			require.Nil(t, execution.initialPromptInput.Load(), "accepted input is retired")
+		})
+	}
 }
 
 func TestModelSwitchDeliveryPassthroughResumeIgnoresStaleInput(t *testing.T) {

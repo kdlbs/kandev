@@ -1096,12 +1096,20 @@ func (m *Manager) startPassthroughSession(ctx context.Context, execution *AgentE
 	if err := m.ensureLaunchSessionStillActive(ctx, execution.SessionID, executionAdmissionAgent); err != nil {
 		return err
 	}
+	promptFlagDelivery := !pt.PromptFlag.IsEmpty() && (cmd.initialPrompt != "" || cmd.startupInput != nil)
+	var promptOnDispatched, promptOnFailure func()
+	if promptFlagDelivery {
+		promptOnDispatched, promptOnFailure, err = m.admitPassthroughPromptFlag(ctx, execution, cmd)
+		if err != nil {
+			return err
+		}
+	}
 	processInfo, err := m.startInteractiveProcess(ctx, execution, pt, env, cmd, rt.StripEnv, operation)
 	if err != nil {
+		if promptFlagDelivery {
+			settlePassthroughInitialPrompt(execution, cmd.startupInput, nil, promptOnFailure, err)
+		}
 		return err
-	}
-	if !pt.PromptFlag.IsEmpty() && cmd.startupInput != nil {
-		execution.initialPromptInput.CompareAndSwap(cmd.startupInput, nil)
 	}
 	capturePassthroughCopilotProfile(execution, profileInfo)
 
@@ -1116,6 +1124,9 @@ func (m *Manager) startPassthroughSession(ctx context.Context, execution *AgentE
 	}
 	execution.passthroughLifecycleMu.Unlock()
 	m.observeRemotePassthrough(execution)
+	if promptFlagDelivery {
+		settlePassthroughInitialPrompt(execution, cmd.startupInput, promptOnDispatched, nil, nil)
+	}
 
 	m.logger.Info("passthrough session started",
 		zap.String("execution_id", execution.ID),
@@ -1132,6 +1143,29 @@ func (m *Manager) startPassthroughSession(ctx context.Context, execution *AgentE
 	go m.autoInjectInitialPromptForInput(execution, pt, processInfo.ID, cmd.startupInput, cmd.initialPrompt)
 
 	return nil
+}
+
+func (m *Manager) admitPassthroughPromptFlag(
+	ctx context.Context,
+	execution *AgentExecution,
+	command passthroughCommand,
+) (func(), func(), error) {
+	beforeAdmission, onDispatched, onFailure, matched := execution.takeInitialPromptDispatchCallbacksForInput(command.startupInput)
+	if !matched {
+		return nil, nil, ErrInitialPromptInputSuperseded
+	}
+	if beforeAdmission == nil {
+		return onDispatched, onFailure, nil
+	}
+	var attachments []v1.MessageAttachment
+	if command.startupInput != nil {
+		attachments = convertAttachments(command.startupInput.attachments)
+	}
+	if err := beforeAdmission(ctx, command.initialPrompt, attachments); err != nil {
+		settlePassthroughInitialPrompt(execution, command.startupInput, nil, onFailure, err)
+		return nil, nil, err
+	}
+	return onDispatched, onFailure, nil
 }
 
 // profileModel extracts the model from profile info, returning empty string if nil.
@@ -2027,15 +2061,33 @@ func (m *Manager) autoInjectInitialPromptWithInput(
 		return
 	}
 	defer clearPassthroughInitialPrompt(execution, processID)
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-	defer cancel()
-	if err := m.writePassthroughPrompt(ctx, runner, execution, pt, processID, description); err != nil {
-		m.logger.Warn("failed to deliver initial passthrough prompt", zap.String("process_id", processID), zap.Error(err))
+	beforeAdmission, onDispatched, onFailure, matched := execution.takeInitialPromptDispatchCallbacksForInput(startupInput)
+	if !matched {
+		m.logger.Warn("initial passthrough prompt was superseded before admission",
+			zap.String("execution_id", execution.ID), zap.String("process_id", processID))
 		return
 	}
-	if startupInput != nil {
-		execution.initialPromptInput.CompareAndSwap(startupInput, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	err := m.writePassthroughPrompt(ctx, runner, execution, pt, processID, description, func(admissionCtx context.Context) error {
+		if execution.initialPromptInput.Load() != startupInput {
+			return ErrInitialPromptInputSuperseded
+		}
+		if beforeAdmission == nil {
+			return nil
+		}
+		var attachments []v1.MessageAttachment
+		if startupInput != nil {
+			attachments = convertAttachments(startupInput.attachments)
+		}
+		return beforeAdmission(admissionCtx, description, attachments)
+	})
+	if err != nil {
+		m.logger.Warn("failed to deliver initial passthrough prompt", zap.String("process_id", processID), zap.Error(err))
+		settlePassthroughInitialPrompt(execution, startupInput, nil, onFailure, err)
+		return
 	}
+	settlePassthroughInitialPrompt(execution, startupInput, onDispatched, nil, nil)
 }
 
 // A native resume command restores history. The new Office prompt must reach
@@ -2058,14 +2110,21 @@ func (m *Manager) dispatchPassthroughOfficeWake(ctx context.Context, execution *
 	execution.passthroughLifecycleMu.Unlock()
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	if err := m.writePassthroughPrompt(ctx, runner, execution, resolved.pt, processID, prompt); err != nil {
+	if err := m.writePassthroughPrompt(ctx, runner, execution, resolved.pt, processID, prompt, nil); err != nil {
 		return err
 	}
 	execution.officeWakePrompt.CompareAndSwap(wake, nil)
 	return nil
 }
 
-func (m *Manager) writePassthroughPrompt(ctx context.Context, runner passthroughRunner, execution *AgentExecution, pt agents.PassthroughConfig, processID, description string) error {
+func (m *Manager) writePassthroughPrompt(
+	ctx context.Context,
+	runner passthroughRunner,
+	execution *AgentExecution,
+	pt agents.PassthroughConfig,
+	processID, description string,
+	beforeAdmission func(context.Context) error,
+) error {
 	if err := runner.WaitForFirstIdle(ctx, processID); err != nil {
 		return fmt.Errorf("wait for passthrough input: %w", err)
 	}
@@ -2074,6 +2133,11 @@ func (m *Manager) writePassthroughPrompt(ctx context.Context, runner passthrough
 	}
 	if m.IsShuttingDown() {
 		return context.Canceled
+	}
+	if beforeAdmission != nil {
+		if err := beforeAdmission(ctx); err != nil {
+			return err
+		}
 	}
 	// Mark RUNNING before the chunk loop so a composer/message.add fired during
 	// the inter-chunk SubmitDelay window (150ms for Claude) is blocked by
@@ -2097,6 +2161,26 @@ func (m *Manager) writePassthroughPrompt(ctx context.Context, runner passthrough
 		zap.String("process_id", processID),
 		zap.Int("description_len", len(description)))
 	return nil
+}
+
+func settlePassthroughInitialPrompt(
+	execution *AgentExecution,
+	input *initialPromptInput,
+	onDispatched, onFailure func(),
+	dispatchErr error,
+) {
+	if dispatchErr != nil {
+		if onFailure != nil {
+			onFailure()
+		}
+		return
+	}
+	if onDispatched != nil {
+		onDispatched()
+	}
+	if input != nil {
+		execution.initialPromptInput.CompareAndSwap(input, nil)
+	}
 }
 
 func waitPassthroughChunkDelay(ctx context.Context, delay time.Duration) error {

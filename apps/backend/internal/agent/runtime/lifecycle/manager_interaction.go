@@ -146,39 +146,53 @@ func (m *Manager) registerInitialPromptAdmissionCallbacks(
 	if !exists {
 		return fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
+	execution.initialPromptInputMu.Lock()
+	defer execution.initialPromptInputMu.Unlock()
 	input := execution.initialPromptInput.Load()
 	if attemptID != "" && (input == nil || input.attemptID != attemptID) {
 		return ErrInitialPromptInputSuperseded
 	}
 	if input != nil {
-		admission := beforeAdmission
-		beforeAdmission = func(ctx context.Context, prompt string, attachments []v1.MessageAttachment) error {
-			if execution.initialPromptInput.Load() != input {
-				return ErrInitialPromptInputSuperseded
-			}
-			if admission != nil {
-				return admission(ctx, prompt, attachments)
-			}
+		beforeAdmission = guardInitialPromptAdmission(execution, input, beforeAdmission)
+		onDispatched = retireInitialPromptInputOnDispatch(execution, input, onDispatched)
+		onFailure = notifyInitialPromptFailure(execution, input, onFailure)
+	}
+	execution.setInitialPromptDispatchCallbacksForInput(input, beforeAdmission, onDispatched, onFailure)
+	return nil
+}
+
+func guardInitialPromptAdmission(
+	execution *AgentExecution,
+	input *initialPromptInput,
+	admission func(context.Context, string, []v1.MessageAttachment) error,
+) func(context.Context, string, []v1.MessageAttachment) error {
+	return func(ctx context.Context, prompt string, attachments []v1.MessageAttachment) error {
+		if execution.initialPromptInput.Load() != input {
+			return ErrInitialPromptInputSuperseded
+		}
+		if admission == nil {
 			return nil
 		}
-		accepted := onDispatched
-		onDispatched = func() {
-			if !execution.initialPromptInput.CompareAndSwap(input, nil) {
-				return
-			}
-			if accepted != nil {
-				accepted()
-			}
-		}
-		failed := onFailure
-		onFailure = func() {
-			if execution.initialPromptInput.Load() == input && failed != nil {
-				failed()
-			}
-		}
+		return admission(ctx, prompt, attachments)
 	}
-	execution.setInitialPromptDispatchCallbacks(beforeAdmission, onDispatched, onFailure)
-	return nil
+}
+
+func retireInitialPromptInputOnDispatch(execution *AgentExecution, input *initialPromptInput, dispatched func()) func() {
+	return func() {
+		if !execution.initialPromptInput.CompareAndSwap(input, nil) || dispatched == nil {
+			return
+		}
+		dispatched()
+	}
+}
+
+func notifyInitialPromptFailure(execution *AgentExecution, input *initialPromptInput, failed func()) func() {
+	return func() {
+		if execution.initialPromptInput.Load() != input || failed == nil {
+			return
+		}
+		failed()
+	}
 }
 
 // BindInitialPromptInput carries explicitly supplied attachments through a

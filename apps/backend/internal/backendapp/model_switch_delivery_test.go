@@ -141,11 +141,21 @@ func TestModelSwitchDeliveryFailure(t *testing.T) {
 
 	healthyReader := modelSwitchDeliveryAttachmentReader{}
 	fixture.manager.SetAttachmentReader(healthyReader)
-	resubmission := newModelSwitchDeliveryBackendAppFixture(t, healthyReader)
+	deadline = time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, exists := fixture.manager.GetExecutionBySessionID(fixture.sessionID); !exists {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if execution, exists := fixture.manager.GetExecutionBySessionID(fixture.sessionID); exists {
+		t.Fatalf("failed delivery execution was not retired before retry: status=%s error=%q", execution.Status, execution.ErrorMessage)
+	}
+	resubmission := fixture
 	resubmitted, err := resubmission.adapter.LaunchAgent(
 		context.Background(), resubmission.launchRequest(prompt, attachments),
 	)
-	require.NoError(t, err, "an explicit resubmission must be accepted after storage recovers")
+	require.NoError(t, err, "an explicit resubmission must be accepted after the failed execution retires")
 	accepted := make(chan struct{}, 1)
 	require.NoError(t, resubmission.adapter.RegisterInitialPromptDispatchCallbacks(
 		resubmitted.AgentExecutionID, func() { accepted <- struct{}{} }, nil,
@@ -164,7 +174,8 @@ func TestModelSwitchDeliveryFailure(t *testing.T) {
 		require.Equal(t, attachments[index].AttachmentID, deliveries[0].Attachments[index].AttachmentID)
 	}
 	materialized := resubmission.server.MaterializedAttachments()
-	require.Len(t, materialized, len(attachments))
+	require.Len(t, materialized, 1+len(attachments), "the original failed attempt left its valid sibling materialized")
+	materialized = materialized[1:]
 	for index, attachment := range attachments {
 		require.Equal(t, attachment.AttachmentID, materialized[index].AttachmentID)
 		require.Equal(t, "bytes for "+attachment.AttachmentID, materialized[index].Content)

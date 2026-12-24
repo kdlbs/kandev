@@ -513,10 +513,11 @@ type AgentExecution struct {
 	// model-switch launches. Lifecycle sends the initial prompt asynchronously,
 	// so they must be captured before startup begins and consumed once that
 	// prompt is accepted or fails before acceptance.
-	initialPromptAdmissionCallback  func(context.Context, string, []v1.MessageAttachment) error
-	initialPromptDispatchCallback   func()
-	initialPromptFailureCallback    func()
-	initialPromptDispatchCallbackMu sync.Mutex
+	initialPromptAdmissionCallback     func(context.Context, string, []v1.MessageAttachment) error
+	initialPromptDispatchCallback      func()
+	initialPromptFailureCallback       func()
+	initialPromptDispatchCallbackInput *initialPromptInput
+	initialPromptDispatchCallbackMu    sync.Mutex
 
 	// Closed when the current SendPrompt returns, so CancelAgent can wait
 	// for the in-flight prompt to finish before the caller retries.
@@ -755,7 +756,16 @@ func (e *AgentExecution) setInitialPromptDispatchCallbacks(
 	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
 	onDispatched, onFailure func(),
 ) {
+	e.setInitialPromptDispatchCallbacksForInput(e.initialPromptInput.Load(), beforeAdmission, onDispatched, onFailure)
+}
+
+func (e *AgentExecution) setInitialPromptDispatchCallbacksForInput(
+	input *initialPromptInput,
+	beforeAdmission func(context.Context, string, []v1.MessageAttachment) error,
+	onDispatched, onFailure func(),
+) {
 	e.initialPromptDispatchCallbackMu.Lock()
+	e.initialPromptDispatchCallbackInput = input
 	e.initialPromptAdmissionCallback = beforeAdmission
 	e.initialPromptDispatchCallback = onDispatched
 	e.initialPromptFailureCallback = onFailure
@@ -767,11 +777,37 @@ func (e *AgentExecution) takeInitialPromptDispatchCallbacks() (func(context.Cont
 	beforeAdmission := e.initialPromptAdmissionCallback
 	onDispatched := e.initialPromptDispatchCallback
 	onFailure := e.initialPromptFailureCallback
+	e.initialPromptDispatchCallbackInput = nil
 	e.initialPromptAdmissionCallback = nil
 	e.initialPromptDispatchCallback = nil
 	e.initialPromptFailureCallback = nil
 	e.initialPromptDispatchCallbackMu.Unlock()
 	return beforeAdmission, onDispatched, onFailure
+}
+
+func (e *AgentExecution) takeInitialPromptDispatchCallbacksForInput(
+	input *initialPromptInput,
+) (func(context.Context, string, []v1.MessageAttachment) error, func(), func(), bool) {
+	e.initialPromptInputMu.Lock()
+	defer e.initialPromptInputMu.Unlock()
+	if e.initialPromptInput.Load() != input {
+		return nil, nil, nil, false
+	}
+	e.initialPromptDispatchCallbackMu.Lock()
+	defer e.initialPromptDispatchCallbackMu.Unlock()
+	hasCallbacks := e.initialPromptAdmissionCallback != nil ||
+		e.initialPromptDispatchCallback != nil || e.initialPromptFailureCallback != nil
+	if hasCallbacks && e.initialPromptDispatchCallbackInput != input {
+		return nil, nil, nil, false
+	}
+	beforeAdmission := e.initialPromptAdmissionCallback
+	onDispatched := e.initialPromptDispatchCallback
+	onFailure := e.initialPromptFailureCallback
+	e.initialPromptDispatchCallbackInput = nil
+	e.initialPromptAdmissionCallback = nil
+	e.initialPromptDispatchCallback = nil
+	e.initialPromptFailureCallback = nil
+	return beforeAdmission, onDispatched, onFailure, true
 }
 
 type activeTopLevelTool struct {

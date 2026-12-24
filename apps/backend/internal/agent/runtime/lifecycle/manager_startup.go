@@ -155,10 +155,11 @@ func (m *Manager) startAgentProcess(ctx context.Context, executionID string) (re
 	}
 	defer releaseAdmission()
 	startupDisposition := execution.startupDispositionSnapshot()
+	startupInput := execution.initialPromptInput.Load()
 	defer func() {
 		if retErr != nil {
-			_, _, onInitialPromptFailure := execution.takeInitialPromptDispatchCallbacks()
-			if onInitialPromptFailure != nil {
+			_, _, onInitialPromptFailure, matched := execution.takeInitialPromptDispatchCallbacksForInput(startupInput)
+			if matched && onInitialPromptFailure != nil {
 				onInitialPromptFailure()
 			}
 			if startupDisposition == AgentStartupReattachedExisting {
