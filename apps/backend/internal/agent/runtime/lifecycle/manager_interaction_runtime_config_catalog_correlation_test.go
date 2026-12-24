@@ -70,6 +70,77 @@ func TestManager_RestartAgentProcessUsesCorrelatedModelCatalogBeforeDelayedEvent
 	}
 }
 
+func TestManager_ResetAgentContextUsesCorrelatedModelCatalogBeforeDelayedEvent(t *testing.T) {
+	mgr := newTestManager(t)
+	provider := runtimeConfigResetWorkspaceInfo()
+	provider.infos["session-1"].RuntimeConfigOptions = map[string]string{
+		"alpha": "enabled", "canonical": "true", "choice": "off", "ultracode": "off", "zeta": "max",
+	}
+	mgr.workspaceInfoProvider = provider
+
+	mock := newRestartMockAgentctlServer(t, false, false)
+	mock.modelState = runtimeConfigResetModelState()
+	mock.modelState.SessionID = "reset-session-456"
+	mock.modelState.SessionSettingsGeneration = 1
+	modelCatalog := runtimeConfigResetReplacementModelState()
+	modelCatalog.SessionID = "reset-session-456"
+	modelCatalog.SessionSettingsGeneration = 2
+	mock.onReset = func() {
+		provider.infos["session-1"].RuntimeModel = "mock-fast"
+		provider.infos["session-1"].SessionMode = "default"
+		provider.infos["session-1"].RuntimeConfigOptions = map[string]string{
+			"alpha": "disabled", "canonical": "false", "choice": "on", "ultracode": "on", "zeta": "low",
+		}
+	}
+	mock.mu.Lock()
+	mock.setModelResult = &streams.ConfigurationResult{
+		ConfigID: "model", Requested: "mock-smart", Effective: "mock-smart", Confirmed: true,
+		ModelState: modelCatalog,
+	}
+	mock.setModelCatalogLateEventSent = make(chan struct{})
+	mock.setModelCatalogLateEvent = &agentctl.AgentEvent{
+		Type: streams.EventTypeSessionModels, SessionID: "reset-session-456", CurrentModelID: "mock-smart",
+		SessionSettingsGeneration: 2, ConfigOptions: modelCatalog.ConfigOptions,
+		Data: map[string]any{streams.ConfigOptionsCompleteKey: true},
+	}
+	mock.mu.Unlock()
+
+	client := createTestClient(t, mock.server.URL)
+	t.Cleanup(client.Close)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	t.Cleanup(cancel)
+	require.NoError(t, client.StreamUpdates(ctx, func(agentctl.AgentEvent) {}, nil, nil))
+
+	exec := runtimeConfigResetExecution(client, true)
+	exec.SetModelState(&CachedModelState{
+		CurrentModelID: "mock-smart",
+		ConfigOptions: []streams.ConfigOption{
+			{ID: "alpha", Type: "select"}, {ID: "canonical", Type: "select"},
+			{ID: "choice", Type: "boolean"}, {ID: "ultracode", Type: "select"}, {ID: "zeta", Type: "select"},
+		},
+	})
+	exec.SetModeState(&CachedModeState{CurrentModeID: "acceptEdits"})
+	require.NoError(t, mgr.executionStore.Add(exec))
+
+	require.NoError(t, mgr.ResetAgentContext(ctx, exec.ID))
+	require.Equal(t, []string{
+		"agent.session.reset", "agent.session.set_model", "agent.session.set_mode",
+		"agent.session.set_config_option", "agent.session.set_config_option",
+		"agent.session.set_config_option", "agent.session.set_config_option", "agent.session.set_config_option",
+	}, mock.getWSActions())
+	require.Equal(t, []string{"mock-smart"}, mock.getSetModelIDs())
+	require.Equal(t, []restartConfigOption{
+		{ID: "alpha", Value: "enabled"}, {ID: "canonical", Value: "true"}, {ID: "choice", Value: "off"},
+		{ID: "ultracode", Value: "false"}, {ID: "zeta", Value: "max"},
+	}, mock.getSetOptions())
+	require.Equal(t, v1.AgentStatusReady, exec.Status)
+	select {
+	case <-mock.setModelCatalogLateEventSent:
+	default:
+		t.Fatal("expected the matching session_models event after the option write")
+	}
+}
+
 func TestRestoreSessionRuntimeConfigCatalogRejectsMismatchedSetModelResult(t *testing.T) {
 	mock := newRestartMockAgentctlServer(t, false, false)
 	client := createTestClient(t, mock.server.URL)
