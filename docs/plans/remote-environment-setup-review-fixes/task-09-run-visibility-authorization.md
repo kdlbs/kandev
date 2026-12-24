@@ -135,6 +135,23 @@ Workspace authorization and repository filtering regressions passed under the ra
       "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/task04-backend-race.log": "147a9b85f7ea520afcaf58d0bc4b4f9e8b51274d3808c77256fc43661962a722"
     },
     "resolution": "Refreshed against the current package inputs. Preserved prior focused evidence and captures; added current regression checks for any affected setup worker or UI behavior."
+  },
+  {
+    "id": "terminal-run-workspace-authorization",
+    "attempt": 4,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "3ed29b9d4c44467fcf53663c95a981e395937e89ada9b7d2b784a14a205e15ec",
+    "observed": "Full environment setup package race tests passed with cases for workspace-read denial, task-independent details after task deletion, and repository filtering while a task remains.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-backend-race.log": "9a1d48083768903437e3a6883c223cae7d99690ffe471bba49a344492c363c6b",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log": "d7f7baf6e0b779f1b52ebbf03ba3b9a184c07009e51fffc417f3cf3ff786c104"
+    },
+    "resolution": "Rebound terminal-run authorization proof to the finalized package inputs."
   }
 ]
 ```

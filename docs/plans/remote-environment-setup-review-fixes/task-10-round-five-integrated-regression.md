@@ -35,7 +35,8 @@ acceptance_criteria:
 
 Recheck the file-browser type narrowing and setup UI formatting, then cover the
 follow-up regressions in clean-check ownership, readiness executor selection,
-and proposal reapproval after cancellation or interruption.
+proposal reapproval after cancellation or interruption, and the mock-agent
+immediate ACP error compatibility fix.
 
 ## In scope
 
@@ -46,6 +47,7 @@ and proposal reapproval after cancellation or interruption.
 - Reapproval of a cancelled or interrupted candidate proposal on profile and task surfaces.
 - SSO historical upgrade compatibility after adding environment setup schema.
 - SSO result-checker coverage for the newly added order-04 comparator subtest.
+- Mock-agent immediate ACP error response compatibility.
 - Specification, plan and diff validation.
 
 ## Out of scope
@@ -60,12 +62,13 @@ and proposal reapproval after cancellation or interruption.
 - Cancelled and interrupted candidate checks return the proposal to an approvable review state on profile and task surfaces.
 - The historical SSO control build compiles with the environment setup comparator helpers included.
 - The SSO result checker accepts the expected new subtest and still rejects unlisted test names.
+- An immediate ACP v1 prompt rejection is returned as its original JSON-RPC error.
 - The review fix plan and specifications validate with actual fresh results recorded.
 
 ## Scenarios
 
 ```json
-{"version":1,"inputs":[".changelog/pr-6157.json",".github/scripts/sso-test-results.py",".github/scripts/sso_test_results_test.py","apps/backend/internal/backendapp/sso_upgrade_comparison_test.go","apps/backend/internal/backendapp/sso_upgrade_control_test.go","apps/backend/internal/backendapp/sso_upgrade_environment_setup_test.go","apps/backend/internal/backendapp/sso_upgrade_order03_fullstartup_test.go","apps/backend/internal/backendapp/sso_upgrade_order04_test.go","apps/backend/internal/environmentsetup/checks.go","apps/backend/internal/environmentsetup/checks_lifecycle_context_test.go","apps/backend/internal/environmentsetup/proposals.go","apps/backend/internal/environmentsetup/readiness.go","apps/backend/internal/environmentsetup/readiness_executor_selection_test.go","apps/backend/internal/environmentsetup/service.go","apps/backend/internal/environmentsetup/start.go","apps/web/components/settings/environment-setup/environment-setup-overview.tsx","apps/web/components/settings/environment-setup/environment-setup-section-model.ts","apps/web/components/settings/environment-setup/environment-setup-section-parts.tsx","apps/web/components/settings/environment-setup/environment-setup-section-review.tsx","apps/web/components/settings/environment-setup/environment-setup-section.test.tsx","apps/web/components/settings/environment-setup/use-environment-setup.test.tsx","apps/web/components/task/environment-setup/clean-check-progress.test.tsx","apps/web/components/task/environment-setup/clean-check-progress.tsx","apps/web/components/task/environment-setup/setup-panel.test.tsx","apps/web/components/task/environment-setup/setup-panel.tsx","apps/web/components/task/file-browser-data.ts","apps/web/components/task/file-browser-load-state.test.tsx","apps/web/e2e/fixtures/test-base.ts","apps/web/e2e/helpers/pr-asset-capture.test.ts","apps/web/e2e/helpers/pr-asset-capture.ts","apps/web/e2e/tests/session/completed-workspace-restoration.spec.ts","apps/web/e2e/tests/session/mobile-completed-workspace-restoration.spec.ts","apps/web/e2e/tests/settings/environment-setup-agent-journey.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-journey.spec.ts","docs/plans/remote-environment-setup-review-fixes/plan.md","docs/plans/remote-environment-setup/task-01-saved-setup.md","docs/plans/remote-environment-setup/task-02-setup-task.md","docs/plans/remote-environment-setup/task-03-clean-check.md","docs/plans/remote-environment-setup/task-04-agent-checks.md","docs/plans/remote-environment-setup/task-05-task-readiness.md","docs/plans/remote-environment-setup/task-06-complete-journey.md","docs/specs/executors/requirements/environment-setup.md","docs/specs/executors/requirements/sprite-runtime.md","docs/specs/executors/system-design/environment-setup.md"],"scenarios":[{"id":"round-five-integrated-regression","ac":["AC-EXECUTORS-ENVIRONMENT-SETUP-002.8","AC-EXECUTORS-ENVIRONMENT-SETUP-002.10","AC-EXECUTORS-ENVIRONMENT-SETUP-003.5","AC-EXECUTORS-ENVIRONMENT-SETUP-004.4","AC-EXECUTORS-ENVIRONMENT-SETUP-006.5","AC-EXECUTORS-SPRITE-RUNTIME-001.6","AC-EXECUTORS-SPRITE-RUNTIME-001.7"],"owner":"10-round-five-integrated-regression","setup":"Use local fake-provider and SQLite regression tests, the historical SSO control build and result checker, and shared desktop and phone UI components.","action":"Run the environment-setup race suite, changed Go lint, profile and task proposal tests, SSO upgrade comparator tests and historical control-build probe, the SSO result-checker contract tests, stopped-check component and setup-panel tests, web fast type-check, lint and Prettier, and the desktop and phone setup journeys.","expected":"Owner identity is retained by detached check workers, shutdown cancels and joins them, an explicit executor controls readiness when no profile is supplied, and cancelled or interrupted proposals show a working retry action on profile and task surfaces. The historical SSO control build compiles with the environment setup comparator helpers included. The SSO result checker accepts the new expected comparator subtest and still rejects unlisted names.","check":"Run the exact changed backend and web commands in Verification.","surfaces":[]}]}
+{"version":1,"inputs":[".changelog/pr-6157.json",".github/scripts/sso-test-results.py",".github/scripts/sso_test_results_test.py","apps/backend/cmd/mock-agent/acp_preview_compat.go","apps/backend/cmd/mock-agent/acp_preview_compat_test.go","apps/backend/internal/backendapp/sso_upgrade_comparison_test.go","apps/backend/internal/backendapp/sso_upgrade_control_test.go","apps/backend/internal/backendapp/sso_upgrade_environment_setup_test.go","apps/backend/internal/backendapp/sso_upgrade_order03_fullstartup_test.go","apps/backend/internal/backendapp/sso_upgrade_order04_test.go","apps/backend/internal/environmentsetup/checks.go","apps/backend/internal/environmentsetup/checks_lifecycle_context_test.go","apps/backend/internal/environmentsetup/proposals.go","apps/backend/internal/environmentsetup/readiness.go","apps/backend/internal/environmentsetup/readiness_executor_selection_test.go","apps/backend/internal/environmentsetup/service.go","apps/backend/internal/environmentsetup/service_runs_test.go","apps/backend/internal/environmentsetup/start.go","apps/web/components/settings/environment-setup/environment-setup-overview.tsx","apps/web/components/settings/environment-setup/environment-setup-section-model.ts","apps/web/components/settings/environment-setup/environment-setup-section-parts.tsx","apps/web/components/settings/environment-setup/environment-setup-section-review.tsx","apps/web/components/settings/environment-setup/environment-setup-section.test.tsx","apps/web/components/settings/environment-setup/use-environment-setup.test.tsx","apps/web/components/task/environment-setup/clean-check-progress.test.tsx","apps/web/components/task/environment-setup/clean-check-progress.tsx","apps/web/components/task/environment-setup/setup-panel.test.tsx","apps/web/components/task/environment-setup/setup-panel.tsx","apps/web/components/task/file-browser-data.ts","apps/web/components/task/file-browser-load-state.test.tsx","apps/web/e2e/fixtures/test-base.ts","apps/web/e2e/helpers/pr-asset-capture.test.ts","apps/web/e2e/helpers/pr-asset-capture.ts","apps/web/e2e/tests/session/completed-workspace-restoration.spec.ts","apps/web/e2e/tests/session/mobile-completed-workspace-restoration.spec.ts","apps/web/e2e/tests/settings/environment-setup-agent-journey.spec.ts","apps/web/e2e/tests/settings/mobile-environment-setup-journey.spec.ts","docs/plans/remote-environment-setup-review-fixes/plan.md","docs/plans/remote-environment-setup/task-01-saved-setup.md","docs/plans/remote-environment-setup/task-02-setup-task.md","docs/plans/remote-environment-setup/task-03-clean-check.md","docs/plans/remote-environment-setup/task-04-agent-checks.md","docs/plans/remote-environment-setup/task-05-task-readiness.md","docs/plans/remote-environment-setup/task-06-complete-journey.md","docs/specs/executors/requirements/environment-setup.md","docs/specs/executors/requirements/sprite-runtime.md","docs/specs/executors/system-design/environment-setup.md"],"scenarios":[{"id":"round-five-integrated-regression","ac":["AC-EXECUTORS-ENVIRONMENT-SETUP-002.8","AC-EXECUTORS-ENVIRONMENT-SETUP-002.10","AC-EXECUTORS-ENVIRONMENT-SETUP-003.5","AC-EXECUTORS-ENVIRONMENT-SETUP-004.4","AC-EXECUTORS-ENVIRONMENT-SETUP-006.5","AC-EXECUTORS-SPRITE-RUNTIME-001.6","AC-EXECUTORS-SPRITE-RUNTIME-001.7"],"owner":"10-round-five-integrated-regression","setup":"Use local fake-provider and SQLite regression tests, the historical SSO control build and result checker, mock-agent ACP preview tests, and shared desktop and phone UI components.","action":"Run the environment-setup race suite, the mock-agent immediate ACP error test, changed Go lint, profile and task proposal tests, SSO upgrade comparator tests and historical control-build probe, the SSO result-checker contract tests, stopped-check component and setup-panel tests, web fast type-check, lint and Prettier, and the desktop and phone setup journeys.","expected":"Owner identity is retained by detached check workers, shutdown cancels and joins them, an explicit executor controls readiness when no profile is supplied, and cancelled or interrupted proposals show a working retry action on profile and task surfaces. The immediate ACP v1 rejection is returned as its original JSON-RPC error. The historical SSO control build compiles with the environment setup comparator helpers included. The SSO result checker accepts the new expected comparator subtest and still rejects unlisted names.","check":"Run the exact changed backend and web commands in Verification.","surfaces":[]}]}
 ```
 
 ## Verification
@@ -77,6 +80,7 @@ and proposal reapproval after cancellation or interruption.
 (cd apps/backend && go test -race -trimpath -count=1 ./internal/environmentsetup)
 (cd apps/backend && go test -p=1 -trimpath -tags fts5 ./internal/backendapp -run 'TestSSOEnvironmentSetupTableAdditions|TestSSOUpgradeComparisonAllowsSpritesCredentialReference|TestSSOOrder03ComparatorFullStartupAdditions|TestSSOOrder04ComparisonAllowsSpritesCredentialReference|TestSSOUpgradeManifestPinsHistoricalRevision' -count=1)
 (cd apps/backend && go test -p=1 -trimpath -tags fts5 ./internal/backendapp -run '^TestSSOUpgradeComparatorRejectsUnapprovedDifferences$' -count=1)
+(cd apps/backend && go test -trimpath -count=20 ./cmd/mock-agent -run '^TestPreviewPromptImmediateErrorReturnsRPCError$')
 python3 .github/scripts/sso_test_results_test.py
 (cd apps/web && pnpm exec vitest run components/settings/environment-setup/environment-setup-section.test.tsx components/task/environment-setup/setup-panel.test.tsx)
 (cd apps/web && pnpm exec prettier --check components/settings/environment-setup/environment-setup-section.test.tsx components/settings/environment-setup/environment-setup-overview.tsx components/settings/environment-setup/environment-setup-section-model.ts components/settings/environment-setup/environment-setup-section-review.tsx components/task/environment-setup/setup-panel.test.tsx components/task/environment-setup/setup-panel.tsx)
@@ -95,6 +99,8 @@ git diff --check
 ## Files likely touched
 
 - Web file-browser and setup UI components/tests.
+- `apps/backend/cmd/mock-agent/acp_preview_compat.go`
+- `apps/backend/cmd/mock-agent/acp_preview_compat_test.go`
 - Desktop and phone setup journey fixtures if assertions need adjustment.
 - Plan and requirement/design documents updated by preceding work orders.
 
@@ -513,6 +519,126 @@ subtest; the PR's PostgreSQL 16/18 SSO results are tracked with delivery checks.
       "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-go-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     },
     "resolution": "Added the new order-04 comparator subtest to the SSO unit-grant result allowlist and its contract test after PostgreSQL CI exposed the omission."
+  },
+  {
+    "id": "round-five-integrated-regression",
+    "attempt": 9,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "38ea2ac68412773c2a17fe7f90b6cf0b7aa6c877bf38d7f6718e0248170cf609",
+    "observed": "Current rebase checks passed for the setup/backend race cases, changed-Go lint, web fast type-check/lint/Prettier, focused UI suites and desktop/phone journeys. Current SSO comparator and manifest tests plus all 34 result-checker tests passed. The historical control-overlay compile passed in the prior SSO verification; no SSO source inputs changed in this rebase.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task02-backend.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task05-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task07-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task10-sso-recheck.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-control-overlay-compile.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-comparator.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-negative-controls.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-result-checker.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/go-changed-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task06-web-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/files-panel-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-typecheck.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-changed-prettier.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/public-doc-tests.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/public-doc-validation.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/docs-catalog-validation.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/spec-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task02-backend.log": "ff167b8b6699f243567f7ed294773f9670e96b1f476200ffb6d1e47e3e313a29",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-backend-race.log": "9a1d48083768903437e3a6883c223cae7d99690ffe471bba49a344492c363c6b",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log": "d7f7baf6e0b779f1b52ebbf03ba3b9a184c07009e51fffc417f3cf3ff786c104",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task05-backend-race.log": "316172806c13edfa6f131a9d0b1527b54d6308669376090c5e264381871e0f23",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task07-backend-race.log": "e651d5e7a9fe255712ae99700cf07889002059e843d7db8954831cd065189383",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task10-sso-recheck.log": "d9671ca27d3968e5e36bcf3638a2be78dbd4ea261a7d6ffaa3d632cf3e35c792",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-control-overlay-compile.log": "a6af96f19fc44d5c1720e4fbb940f5b5c1b5e5c7a1cd59791b2e41f9ccc6f3eb",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-comparator.log": "260be4195dad3cf2780af4b97fda676d2487050fcfee53e198039ef568fb68e0",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-negative-controls.log": "5625d3a24980cbdac72a16e2a5414d8b1ceb4ce49c10efccba6554bfc97ef76d",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-result-checker.log": "e797fefce256029b54e1663d56d2e4aaf4ac3ef175d2be67aaf432c9d344620a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/go-changed-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log": "0fefe9292bf3508e0528973295b2483dad08dfe7be487b5bebf7edab76fdf136",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task06-web-vitest.log": "a956ed2a9db631a7156cc4be00e7a07e2d4b3b4c311530ac83a8deedfe74de46",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/files-panel-vitest.log": "32d24ce011c891a854d68bf05c6053568aada142adbcf10339c95818663fd08c",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-typecheck.log": "2afb96a0b4c71248b5d5a46fab5aba20110fd226cd94f3949bc4643027d649bd",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-lint.log": "ec378d0bff04d7bdf3bdf6df6d817c9c1a56c598beec13ede1331b159243ed9a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-changed-prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log": "f58405075174dc4251aa4aa5e89788d42179e11e530e48324e59204b2412a846",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log": "c704e73f55c2d63f1b87a2da1fa2fa1417e04a99047929b01f44f852c3658c5c",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/public-doc-tests.log": "61e832a3024af31a8bc2dfed6a2330a24ff8f1e47060864af786fb1c6147a5aa",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/public-doc-validation.log": "ced9fe1bbd2692ad89ac17af81003d94a645fda32d01040f4e27df119ae9b968",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/docs-catalog-validation.log": "5d5494246628c871bed4329116d9d6ddf6034bb5255a2057d76fb4aa4fb4cc9a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
+    },
+    "resolution": "Rebound integrated regression evidence after the rebase; reran current SSO comparator/manifest and result-checker tests, and retained the unchanged historical-control compile proof."
+  },
+  {
+    "id": "round-five-integrated-regression",
+    "attempt": 10,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "ecd3bb2c51edc49f75545cc72e23625a1808fb1715616584f5777e6cb92e8091",
+    "observed": "Current rebase checks passed for the setup/backend race cases, changed-Go lint, web fast type-check/lint/Prettier, focused UI suites and desktop/phone journeys. The mock-agent immediate ACP rejection test passed 20 runs. Current SSO comparator and manifest tests plus all 34 result-checker tests passed. The historical control-overlay compile passed in the prior SSO verification; no SSO source inputs changed in this rebase.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task02-backend.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task05-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task07-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task10-sso-recheck.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mock-agent-acp-error-recheck.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-control-overlay-compile.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-comparator.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-negative-controls.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-result-checker.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/go-changed-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task06-web-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/files-panel-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-typecheck.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-changed-prettier.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/public-doc-tests.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/public-doc-validation.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/docs-catalog-validation.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/spec-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task02-backend.log": "ff167b8b6699f243567f7ed294773f9670e96b1f476200ffb6d1e47e3e313a29",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-backend-race.log": "9a1d48083768903437e3a6883c223cae7d99690ffe471bba49a344492c363c6b",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log": "d7f7baf6e0b779f1b52ebbf03ba3b9a184c07009e51fffc417f3cf3ff786c104",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task05-backend-race.log": "316172806c13edfa6f131a9d0b1527b54d6308669376090c5e264381871e0f23",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task07-backend-race.log": "e651d5e7a9fe255712ae99700cf07889002059e843d7db8954831cd065189383",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task10-sso-recheck.log": "d9671ca27d3968e5e36bcf3638a2be78dbd4ea261a7d6ffaa3d632cf3e35c792",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mock-agent-acp-error-recheck.log": "55acdc305091ea4337729dce2cf28f3e41ead6f8b4661a9298718caeb705dbe2",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-control-overlay-compile.log": "a6af96f19fc44d5c1720e4fbb940f5b5c1b5e5c7a1cd59791b2e41f9ccc6f3eb",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-comparator.log": "260be4195dad3cf2780af4b97fda676d2487050fcfee53e198039ef568fb68e0",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-negative-controls.log": "5625d3a24980cbdac72a16e2a5414d8b1ceb4ce49c10efccba6554bfc97ef76d",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/round7-sso-result-checker.log": "e797fefce256029b54e1663d56d2e4aaf4ac3ef175d2be67aaf432c9d344620a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/go-changed-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log": "0fefe9292bf3508e0528973295b2483dad08dfe7be487b5bebf7edab76fdf136",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task06-web-vitest.log": "a956ed2a9db631a7156cc4be00e7a07e2d4b3b4c311530ac83a8deedfe74de46",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/files-panel-vitest.log": "32d24ce011c891a854d68bf05c6053568aada142adbcf10339c95818663fd08c",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-typecheck.log": "2afb96a0b4c71248b5d5a46fab5aba20110fd226cd94f3949bc4643027d649bd",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-lint.log": "ec378d0bff04d7bdf3bdf6df6d817c9c1a56c598beec13ede1331b159243ed9a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-changed-prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log": "f58405075174dc4251aa4aa5e89788d42179e11e530e48324e59204b2412a846",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log": "c704e73f55c2d63f1b87a2da1fa2fa1417e04a99047929b01f44f852c3658c5c",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/public-doc-tests.log": "61e832a3024af31a8bc2dfed6a2330a24ff8f1e47060864af786fb1c6147a5aa",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/public-doc-validation.log": "ced9fe1bbd2692ad89ac17af81003d94a645fda32d01040f4e27df119ae9b968",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/docs-catalog-validation.log": "5d5494246628c871bed4329116d9d6ddf6034bb5255a2057d76fb4aa4fb4cc9a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
+    },
+    "resolution": "Added mock-agent ACP preview compatibility to the integrated regression scope and reran its 20-run immediate-error test on the rebased candidate; retained historical SSO control compile proof from unchanged SSO inputs."
   }
 ]
 ```

@@ -414,6 +414,156 @@ Tasks 01 through 05.
         "visual": "The phone capture keeps the setup status, controls and content readable at the tested viewport."
       }
     }
+  },
+  {
+    "id": "integrated-review-findings-journey",
+    "attempt": 6,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "994b6a6e307ad38317cbb14f1ea514e6a2ccfbd49cf857bfee415e48f5e80139",
+    "observed": "After rebase, 175 Files panel tests and 42 setup/cleanup UI tests passed; desktop Chromium passed 5 and mobile-chrome passed 3 restoration/setup journey tests. Backend race suites, changed-Go lint, web fast type-check/lint/i18n/Prettier, public docs validation (63 tests, 62 pages), docs catalog validation and spec lint passed. The dedicated Docker clean-check was not rerun after rebase. Sprites was tested with a fake HTTP server; no live Sprites, SSH or Kubernetes environment was tested. PostgreSQL 16 storage tests passed.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task02-backend.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task05-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task07-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task10-sso-recheck.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/files-panel-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task06-web-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-typecheck.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-changed-prettier.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/i18n-check.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/i18n-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/public-doc-tests.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/public-doc-validation.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/docs-catalog-validation.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/spec-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/go-changed-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task02-backend.log": "ff167b8b6699f243567f7ed294773f9670e96b1f476200ffb6d1e47e3e313a29",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-backend-race.log": "9a1d48083768903437e3a6883c223cae7d99690ffe471bba49a344492c363c6b",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log": "d7f7baf6e0b779f1b52ebbf03ba3b9a184c07009e51fffc417f3cf3ff786c104",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task05-backend-race.log": "316172806c13edfa6f131a9d0b1527b54d6308669376090c5e264381871e0f23",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task07-backend-race.log": "e651d5e7a9fe255712ae99700cf07889002059e843d7db8954831cd065189383",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task10-sso-recheck.log": "d9671ca27d3968e5e36bcf3638a2be78dbd4ea261a7d6ffaa3d632cf3e35c792",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/files-panel-vitest.log": "32d24ce011c891a854d68bf05c6053568aada142adbcf10339c95818663fd08c",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log": "0fefe9292bf3508e0528973295b2483dad08dfe7be487b5bebf7edab76fdf136",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task06-web-vitest.log": "a956ed2a9db631a7156cc4be00e7a07e2d4b3b4c311530ac83a8deedfe74de46",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-typecheck.log": "2afb96a0b4c71248b5d5a46fab5aba20110fd226cd94f3949bc4643027d649bd",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-lint.log": "ec378d0bff04d7bdf3bdf6df6d817c9c1a56c598beec13ede1331b159243ed9a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-changed-prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/i18n-check.log": "43ecb784ef250064e6e47cee5ef72fc2b186caa055bc0b66e3d6232134a6cacd",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/i18n-lint.log": "4692273fc5279a5e95443ca9abafca0fc818b0d89fb29ea6266a1ea43bfa3ecf",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log": "f58405075174dc4251aa4aa5e89788d42179e11e530e48324e59204b2412a846",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log": "c704e73f55c2d63f1b87a2da1fa2fa1417e04a99047929b01f44f852c3658c5c",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/public-doc-tests.log": "61e832a3024af31a8bc2dfed6a2330a24ff8f1e47060864af786fb1c6147a5aa",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/public-doc-validation.log": "ced9fe1bbd2692ad89ac17af81003d94a645fda32d01040f4e27df119ae9b968",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/docs-catalog-validation.log": "5d5494246628c871bed4329116d9d6ddf6034bb5255a2057d76fb4aa4fb4cc9a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/go-changed-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png": "dd2f60e017b4a21a61e12d2f36072a970c4f99629d6eee2408011e263fdd5bcc",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry-phone.png": "b5cbee3c0a9bd395224877ecb5624d11e2f2829139279b83150b3ab8cd2c739b"
+    },
+    "resolution": "Rebound integrated checks and current viewport review to the finalized package inputs. Docker clean-check and live provider environments remain unverified after rebase.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One concise cleanup status and one retry action appear in the setup card.",
+        "visual_verdict": "pass",
+        "visual": "The cleanup message and retry control are readable and grouped."
+      },
+      "phone": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The short cleanup status and single retry action fit the phone card.",
+        "visual_verdict": "pass",
+        "visual": "The message stays on one line and the retry control fits."
+      }
+    }
+  },
+  {
+    "id": "integrated-review-findings-journey",
+    "attempt": 7,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "994b6a6e307ad38317cbb14f1ea514e6a2ccfbd49cf857bfee415e48f5e80139",
+    "observed": "After rebase, 175 Files panel tests and 42 setup/cleanup UI tests passed; desktop Chromium passed 5 and mobile-chrome passed 3 restoration/setup journey tests. Backend race suites, changed-Go lint, web fast type-check/lint/i18n/Prettier, public docs validation (63 tests, 62 pages), docs catalog validation and spec lint passed. The dedicated Docker clean-check was not rerun after rebase. Sprites was tested with a fake HTTP server; no live Sprites, SSH or Kubernetes environment was tested. PostgreSQL 16 storage tests passed. The plan validated; the implementation handoff with --check-format completed against base 2a18de69e4ab68a35bdc70c630cdd35cfee745f7; git diff --check passed.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task02-backend.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task05-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task07-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task10-sso-recheck.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/files-panel-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task06-web-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-typecheck.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-changed-prettier.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/i18n-check.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/i18n-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/public-doc-tests.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/public-doc-validation.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/docs-catalog-validation.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/spec-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/go-changed-lint.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/plan-validate.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/diff-check.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task02-backend.log": "ff167b8b6699f243567f7ed294773f9670e96b1f476200ffb6d1e47e3e313a29",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-backend-race.log": "9a1d48083768903437e3a6883c223cae7d99690ffe471bba49a344492c363c6b",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log": "d7f7baf6e0b779f1b52ebbf03ba3b9a184c07009e51fffc417f3cf3ff786c104",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task05-backend-race.log": "316172806c13edfa6f131a9d0b1527b54d6308669376090c5e264381871e0f23",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task07-backend-race.log": "e651d5e7a9fe255712ae99700cf07889002059e843d7db8954831cd065189383",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task10-sso-recheck.log": "d9671ca27d3968e5e36bcf3638a2be78dbd4ea261a7d6ffaa3d632cf3e35c792",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/files-panel-vitest.log": "32d24ce011c891a854d68bf05c6053568aada142adbcf10339c95818663fd08c",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log": "0fefe9292bf3508e0528973295b2483dad08dfe7be487b5bebf7edab76fdf136",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task06-web-vitest.log": "a956ed2a9db631a7156cc4be00e7a07e2d4b3b4c311530ac83a8deedfe74de46",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-typecheck.log": "2afb96a0b4c71248b5d5a46fab5aba20110fd226cd94f3949bc4643027d649bd",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-lint.log": "ec378d0bff04d7bdf3bdf6df6d817c9c1a56c598beec13ede1331b159243ed9a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/web-changed-prettier.log": "17aa973d3f004560237d9a95171210b0671deff23d61628eecf7322ff5938f20",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/i18n-check.log": "43ecb784ef250064e6e47cee5ef72fc2b186caa055bc0b66e3d6232134a6cacd",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/i18n-lint.log": "4692273fc5279a5e95443ca9abafca0fc818b0d89fb29ea6266a1ea43bfa3ecf",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log": "f58405075174dc4251aa4aa5e89788d42179e11e530e48324e59204b2412a846",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log": "c704e73f55c2d63f1b87a2da1fa2fa1417e04a99047929b01f44f852c3658c5c",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/public-doc-tests.log": "61e832a3024af31a8bc2dfed6a2330a24ff8f1e47060864af786fb1c6147a5aa",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/public-doc-validation.log": "ced9fe1bbd2692ad89ac17af81003d94a645fda32d01040f4e27df119ae9b968",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/docs-catalog-validation.log": "5d5494246628c871bed4329116d9d6ddf6034bb5255a2057d76fb4aa4fb4cc9a",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/go-changed-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png": "dd2f60e017b4a21a61e12d2f36072a970c4f99629d6eee2408011e263fdd5bcc",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry-phone.png": "b5cbee3c0a9bd395224877ecb5624d11e2f2829139279b83150b3ab8cd2c739b",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/plan-validate.log": "4b9b95fee4037c26469f7aafa249770110f124883a016448459956c31ded94c5",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/diff-check.log": "e4ad5764d46f12d606ca734869b38b6c8bc57d91fa7151fd332f695c55ce562e"
+    },
+    "resolution": "Added the final plan validation, scoped implementation handoff and diff check receipts after refreshing all ten work-order digests.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One concise cleanup status and one retry action appear in the setup card.",
+        "visual_verdict": "pass",
+        "visual": "The cleanup message and retry control are readable and grouped."
+      },
+      "phone": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The short cleanup status and single retry action fit the phone card.",
+        "visual_verdict": "pass",
+        "visual": "The message stays on one line and the retry control fits."
+      }
+    }
   }
 ]
 ```

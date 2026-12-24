@@ -365,6 +365,60 @@ Timeout persistence, terminal-run retry and focused profile/task UI regressions 
         "visual": "The phone capture keeps the setup status, controls and content readable at the tested viewport."
       }
     }
+  },
+  {
+    "id": "cleanup-timeout-is-persisted",
+    "attempt": 5,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "138cc6ca1b30f53797218fc86d41ae820b6ca5da40a228d0ce62f69daf19818c",
+    "observed": "Context-aware race tests passed for separate completion/release budgets, store writes after timeout, and persisted setup plus clean-check cleanup errors.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log": "d7f7baf6e0b779f1b52ebbf03ba3b9a184c07009e51fffc417f3cf3ff786c104"
+    },
+    "resolution": "Rebound timeout-aware cleanup persistence proof to the finalized package inputs."
+  },
+  {
+    "id": "terminal-run-cleanup-retry",
+    "attempt": 5,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "138cc6ca1b30f53797218fc86d41ae820b6ca5da40a228d0ce62f69daf19818c",
+    "observed": "Failed and cancelled task-deletion errors remain visible and retryable; profile and Saved panel tests passed, and desktop/phone setup journeys showed the single Retry removal action.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log": "d7f7baf6e0b779f1b52ebbf03ba3b9a184c07009e51fffc417f3cf3ff786c104",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log": "0fefe9292bf3508e0528973295b2483dad08dfe7be487b5bebf7edab76fdf136",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log": "f58405075174dc4251aa4aa5e89788d42179e11e530e48324e59204b2412a846",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log": "c704e73f55c2d63f1b87a2da1fa2fa1417e04a99047929b01f44f852c3658c5c",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png": "dd2f60e017b4a21a61e12d2f36072a970c4f99629d6eee2408011e263fdd5bcc",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry-phone.png": "b5cbee3c0a9bd395224877ecb5624d11e2f2829139279b83150b3ab8cd2c739b"
+    },
+    "resolution": "Rebound failed/cancelled run retry evidence to the finalized package inputs and inspected desktop and phone captures.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One concise cleanup status and one retry action appear in the setup card.",
+        "visual_verdict": "pass",
+        "visual": "The cleanup message and retry control are readable and grouped."
+      },
+      "phone": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-a-saved-setup-cleanup-error-with-one-retry-action--setup-cleanup-retry-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The short cleanup status and single retry action fit the phone card.",
+        "visual_verdict": "pass",
+        "visual": "The message stays on one line and the retry control fits."
+      }
+    }
   }
 ]
 ```

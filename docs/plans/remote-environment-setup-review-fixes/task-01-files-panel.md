@@ -500,6 +500,45 @@ None.
         "visual": "The phone capture keeps the setup status, controls and content readable at the tested viewport."
       }
     }
+  },
+  {
+    "id": "retained-completed-files",
+    "attempt": 9,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "0bd4d44495eb59a8e396f8448cec595611b78d0dc657a31f85e2c41664207591",
+    "observed": "The Files panel suite passed 175 tests, and desktop/mobile completed-workspace and setup journeys passed. Restored trees remained visible and ready-workspace actions stayed available on both viewports.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/files-panel-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/files-panel-vitest.log": "32d24ce011c891a854d68bf05c6053568aada142adbcf10339c95818663fd08c",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task04-08-backend-race.log": "d7f7baf6e0b779f1b52ebbf03ba3b9a184c07009e51fffc417f3cf3ff786c104",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log": "f58405075174dc4251aa4aa5e89788d42179e11e530e48324e59204b2412a846",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log": "c704e73f55c2d63f1b87a2da1fa2fa1417e04a99047929b01f44f852c3658c5c",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/completed-workspace-restoration-restores-a-cold-workspace-and-recovers-a-bounded-failure--completed-workspace-restoration-desktop.png": "bf7bfed38435c2401d9b62dfedc4c62be9b9ee72b8fb2474f381c3a94e20ad41",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/mobile-completed-workspace-restoration-restores-files-changes-and-terminal-after-a-cold-restart--completed-workspace-restoration-mobile.png": "e2393d3e7463bfe8726abd9baa00cc18907db5b3696eaba21c9b76bd07c5838b"
+    },
+    "resolution": "Rebound the retained-workspace result to the finalized package inputs after the rebase; inspected the fresh desktop and phone restoration captures.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/completed-workspace-restoration-restores-a-cold-workspace-and-recovers-a-bounded-failure--completed-workspace-restoration-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Restored Files content remains visible after a cold workspace restart.",
+        "visual_verdict": "pass",
+        "visual": "The task navigation and restored file tree remain readable at desktop width."
+      },
+      "phone": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets/mobile-completed-workspace-restoration-restores-files-changes-and-terminal-after-a-cold-restart--completed-workspace-restoration-mobile.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Restored Files content remains available in the phone task view.",
+        "visual_verdict": "pass",
+        "visual": "The file tree remains readable in the mobile layout after restoration."
+      }
+    }
   }
 ]
 ```

@@ -394,6 +394,84 @@ Task 02.
         "visual": "The phone capture keeps the setup status, controls and content readable at the tested viewport."
       }
     }
+  },
+  {
+    "id": "setup-starting-run",
+    "attempt": 7,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "66d62d51819ab178312a6ee578b589452bc133393255ff64fbd647223a628ff1",
+    "observed": "The setup service, SQLite and backend app race tests passed; the setup dialog, profile section and Saved panel passed 30 tests. Desktop and phone browser runs passed 5 and 3 tests, including the persisted Starting state and workspace restoration.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-backend-race.log": "9a1d48083768903437e3a6883c223cae7d99690ffe471bba49a344492c363c6b",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log": "0fefe9292bf3508e0528973295b2483dad08dfe7be487b5bebf7edab76fdf136",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log": "f58405075174dc4251aa4aa5e89788d42179e11e530e48324e59204b2412a846",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log": "c704e73f55c2d63f1b87a2da1fa2fa1417e04a99047929b01f44f852c3658c5c",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-the-persisted-starting-state-while-the-setup-launcher-is-pending--setup-run-starting.png": "316bd39c7a0519eb9b74b4db63e2207dfd076026396e06f9fa92c17b1dd0649a",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-the-persisted-starting-state-while-the-setup-launcher-is-pending--setup-run-starting-phone.png": "cb7922a3751e9dc563d027a602ae28e198a31d6369391f02fe21111ccf6ddb85"
+    },
+    "resolution": "Reran launch, UI and desktop/phone journey checks after rebasing onto main; inspected current Starting captures at both viewports.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-the-persisted-starting-state-while-the-setup-launcher-is-pending--setup-run-starting.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The starting run appears in the existing setup card with Open setup task and Stop setup controls visible.",
+        "visual_verdict": "pass",
+        "visual": "The progress row, starting status and actions stay aligned and readable."
+      },
+      "phone": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-the-persisted-starting-state-while-the-setup-launcher-is-pending--setup-run-starting-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The same starting state and its two task actions remain within the existing phone card.",
+        "visual_verdict": "pass",
+        "visual": "The progress row, status and controls fit without clipping."
+      }
+    }
+  },
+  {
+    "id": "setup-starting-run",
+    "attempt": 8,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "86b1a8b17294021a8e5472f2044e8b98c0d77ec9454d678ec908a1d0d0ea8cba",
+    "observed": "Setup service, SQLite and backend-app race tests passed; the setup dialog, profile section and Saved panel passed 30 tests. Desktop Chromium passed 5 and mobile-chrome passed 3 setup/workspace tests, including the persisted Starting state.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-backend-race.log": "9a1d48083768903437e3a6883c223cae7d99690ffe471bba49a344492c363c6b",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task03-web-vitest.log": "0fefe9292bf3508e0528973295b2483dad08dfe7be487b5bebf7edab76fdf136",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/desktop-e2e.log": "f58405075174dc4251aa4aa5e89788d42179e11e530e48324e59204b2412a846",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/mobile-e2e.log": "c704e73f55c2d63f1b87a2da1fa2fa1417e04a99047929b01f44f852c3658c5c",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-the-persisted-starting-state-while-the-setup-launcher-is-pending--setup-run-starting.png": "316bd39c7a0519eb9b74b4db63e2207dfd076026396e06f9fa92c17b1dd0649a",
+      "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-the-persisted-starting-state-while-the-setup-launcher-is-pending--setup-run-starting-phone.png": "cb7922a3751e9dc563d027a602ae28e198a31d6369391f02fe21111ccf6ddb85"
+    },
+    "resolution": "Rebound the launch and visible Starting-state proof to the finalized package inputs; inspected the current desktop and phone captures.",
+    "review": {
+      "desktop": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-the-persisted-starting-state-while-the-setup-launcher-is-pending--setup-run-starting.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The starting run appears with its task actions in the existing setup card.",
+        "visual_verdict": "pass",
+        "visual": "The status and actions remain aligned and readable."
+      },
+      "phone": {
+        "capture": "/root/.kandev/tasks/help-me-improve-the_czvrm75g/kdlbs-kandev/apps/web/.pr-assets-history/run.5dHvhSSv/assets/environment-setup-agent-journey-shows-the-persisted-starting-state-while-the-setup-launcher-is-pending--setup-run-starting-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The starting run and its actions remain in the phone card.",
+        "visual_verdict": "pass",
+        "visual": "Status and controls fit without clipping."
+      }
+    }
   }
 ]
 ```

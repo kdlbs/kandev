@@ -162,6 +162,23 @@ None.
       "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/task05-backend-race.log": "2c193182a3bd234d7f1e96ac189edb27b530200df2a2af294e6d683064fb462f"
     },
     "resolution": "Refreshed against the current package inputs. Preserved prior focused evidence and captures; added current regression checks for any affected setup worker or UI behavior."
+  },
+  {
+    "id": "session-target-state-error",
+    "attempt": 5,
+    "revision": "58a45fe3249d6a3df7b7c9753f8a83db4fd8705d",
+    "digest": "4c47040e5a22cce4be5e9fb7a08b15bbf0788e381d751a416fa10f3db65af975",
+    "observed": "The race test passed for cancellation and completion targets, verifying state-specific wording and preservation of the original transition error. Changed-Go lint reported 0 issues.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task05-backend-race.log",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/go-changed-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/task05-backend-race.log": "316172806c13edfa6f131a9d0b1527b54d6308669376090c5e264381871e0f23",
+      "/root/.cache/kdev-control/runs/remote-environment-setup-review-fixes-72af4671/final-plan-refresh/go-changed-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "resolution": "Rebound the target-state wording result to the finalized package inputs."
   }
 ]
 ```

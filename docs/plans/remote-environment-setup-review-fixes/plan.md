@@ -236,19 +236,16 @@ surfaces. Applicable criterion: `AC-EXECUTORS-ENVIRONMENT-SETUP-002.8`.
 
 ## Verification results
 
-Post-merge verification passed: focused backend race tests, lint checks for all
-changed Go packages, 68 focused web tests, web type-check/lint/i18n/Prettier,
-11 desktop and 7 phone E2E tests, and the Docker
-clean-check journey. Public docs and specification validation passed. Sprites
-destroy tests use a fake provider; no live Sprites, SSH, Kubernetes or
-PostgreSQL environment was tested.
-
-The follow-up review regressions also passed: the environment-setup package
-passed with the race detector, Go changed-file lint reported zero issues, both
-setup UI suites passed 25 tests, and the web fast type-check, lint and Prettier
-checks passed. This included owner-scoped check workers, shutdown joining,
-selected-executor readiness, and reapproval after a cancelled or interrupted
-candidate check.
+After rebasing onto `main`, backend race regressions passed for Sprites
+lifecycle/task reset, setup launch and cleanup recovery, and session wording.
+Changed-file Go lint finished with 0 issues, and the mock-agent immediate ACP error test passed 20 runs. Web verification passed the fast
+type-check, lint, i18n checks and changed-file Prettier; 175 Files panel tests
+and 42 setup/cleanup UI tests passed. Desktop Chromium passed 5 restoration and
+setup journey tests, and mobile-chrome passed 3. The dedicated Docker clean-check
+spec was not rerun after the rebase. Public docs validation passed 63 tests and
+62 pages, the docs catalog and all specification files validated, and
+PostgreSQL 16 storage tests passed. Sprites destroy behavior is covered against
+a fake HTTP server; no live Sprites, SSH or Kubernetes environment was tested.
 
 ## Risks
 
@@ -256,8 +253,7 @@ candidate check.
   fake HTTP server. The wrong-account 404 scenario and retained-row assertion
   are simulated. A live Sprites account is still needed before treating
   provider account, billing and destroy behavior as externally verified.
-- Run-state and error-column changes must pass repository schema replay and
-  SQLite persistence checks. A local PostgreSQL DSN is not available in this
-  workspace.
+- Run-state and error-column changes passed schema replay and persistence
+  checks on SQLite and PostgreSQL 16.
 - The task-completion requirement document remains draft; do not promote its
   wider contract as part of this focused Files correction.
