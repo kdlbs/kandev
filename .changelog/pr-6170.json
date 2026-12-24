@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Moving a task to another workspace now keeps its repositories and conversation usable. A task with repositories can move only after its work stops and when each repository has exactly one match in the destination workspace."}
