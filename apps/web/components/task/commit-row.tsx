@@ -144,7 +144,7 @@ function CommitRowActions({
       className={cn(
         "hidden group-hover:flex items-center gap-1",
         reserveHeight &&
-          "flex min-h-[18px] shrink-0 pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100",
+          "flex min-h-[18px] w-0 shrink-0 overflow-clip pointer-events-none opacity-0 group-hover:w-auto group-hover:overflow-visible group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:w-auto group-focus-within:overflow-visible group-focus-within:pointer-events-auto group-focus-within:opacity-100",
       )}
     >
       {isLatest && onAmendCommit && (
@@ -261,7 +261,7 @@ function CommitOpenButton({
       aria-label={label}
       title={label}
       className={cn(
-        "inline-flex shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground",
+        "order-last inline-flex shrink-0 cursor-pointer items-center justify-center rounded text-muted-foreground hover:bg-muted hover:text-foreground",
         touchSized ? "size-11" : "size-4",
       )}
       onClick={onOpen}
@@ -292,10 +292,7 @@ function CommitRowTools({
 }) {
   return (
     <div
-      className={cn(
-        "flex shrink-0 items-center gap-2",
-        "@max-[300px]/commit-row:absolute @max-[300px]/commit-row:bottom-0 @max-[300px]/commit-row:right-0 @max-[300px]/commit-row:min-h-[18px]",
-      )}
+      className="flex shrink-0 items-center gap-2 @max-[300px]/commit-row:gap-1"
       data-testid="commit-actions"
     >
       <CommitOpenButton
@@ -324,7 +321,8 @@ function CommitRowMetadata({ commit, touchSized }: { commit: CommitItem; touchSi
     <span
       data-testid="commit-metadata"
       className={cn(
-        "mr-1 flex shrink-0 items-center gap-1 text-[11px] @max-[300px]/commit-row:mr-[96px]",
+        "mr-1 flex shrink-0 items-center gap-1 text-[11px]",
+        "@max-[260px]/commit-row:group-hover/editable:hidden @max-[260px]/commit-row:group-focus-within/editable:hidden",
         commit.committed_at && !touchSized && "min-h-[18px]",
       )}
     >
@@ -368,15 +366,14 @@ function CommitRowToggle({
       aria-controls={inlineFilesId}
       className={cn(
         "flex min-w-0 flex-1 cursor-pointer items-center gap-2 text-left",
-        "max-md:flex-col max-md:items-stretch max-md:gap-0",
-        "@max-[300px]/commit-row:w-full @max-[300px]/commit-row:flex-col @max-[300px]/commit-row:items-stretch @max-[300px]/commit-row:gap-0",
+        "@max-[300px]/commit-row:gap-1",
         touchSized && "min-h-11",
       )}
       onClick={onToggle}
     >
-      <span className="flex min-w-0 flex-1 items-center gap-2">
+      <span className="flex min-w-0 flex-1 items-center gap-2 @max-[300px]/commit-row:gap-1">
         <CommitStatusMarker commit={commit} />
-        <code className="font-mono text-muted-foreground text-[11px]">
+        <code className="shrink-0 font-mono text-muted-foreground text-[11px] @max-[220px]/commit-row:sr-only">
           {commit.commit_sha.slice(0, 7)}
         </code>
         <span className="min-w-0 flex-1 truncate text-foreground" title={commit.commit_message}>
@@ -405,6 +402,10 @@ export function createCommitFileNavigationRequest(path: string): CommitFileNavig
 
 function commitRowVerticalPaddingClass(expanded?: boolean, separateInlineDetails?: boolean) {
   return expanded && separateInlineDetails ? "pt-1 pb-0" : "py-1";
+}
+
+function commitRowGroupClass(showActions: boolean, touchSized: boolean) {
+  return showActions && !touchSized ? "group/editable" : undefined;
 }
 
 /** Individual commit row with hover actions */
@@ -472,18 +473,14 @@ export function CommitRow({
         data-testid={`commit-row-${commit.commit_sha.slice(0, 7)}`}
         className={cn(
           "group relative @container/commit-row -mx-1 rounded-md px-1 text-xs hover:bg-muted/60",
+          commitRowGroupClass(Boolean(showActions), touchSized),
           commitRowVerticalPaddingClass(
             controlledExpansion?.expanded,
             controlledExpansion?.separateInlineDetails,
           ),
         )}
       >
-        <div
-          className={cn(
-            "flex items-center gap-2",
-            "@max-[300px]/commit-row:relative @max-[300px]/commit-row:block",
-          )}
-        >
+        <div className="flex items-center gap-2 @max-[300px]/commit-row:gap-1">
           <CommitRowToggle
             commit={commit}
             expanded={expanded}

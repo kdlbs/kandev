@@ -293,10 +293,10 @@ async function setupRoots(
   const session = new SessionPage(testPage);
   await session.waitForLoad();
   await session.waitForChatIdle({ timeout: 45_000 });
-  const data = (await apiClient.listTaskSessions(task.id)) as {
-    sessions: Array<{ worktrees?: Array<{ worktree_path: string; repository_id: string }> }>;
-  };
-  const trees = data.sessions[0].worktrees ?? [];
+  await expect
+    .poll(async () => (await apiClient.getTaskEnvironment(task.id))?.status)
+    .toBe("ready");
+  const trees = (await apiClient.getTaskEnvironment(task.id))?.repos ?? [];
   expect(trees).toHaveLength(2);
   const repos = [seedData.repositoryId, extra.id].map((id) => {
     const tree = trees.find((item) => item.repository_id === id);

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 system: ui
 created: 2026-09-16
 owners:
@@ -36,6 +36,7 @@ Source: [issue 3718](https://github.com/kdlbs/kandev/issues/3718).
 - **AC-UI-COMMIT-FILE-NAV-001.11:** Each commit row shall expose a separate, visible, keyboard- and touch-accessible Open commit action. This action shall use an icon without visible text, retain an accessible name, and open the desktop commit panel or phone commit sheet without toggling the inline list. Fine-pointer desktop rows shall retain their pre-expansion compact spacing; phone and coarse-pointer controls shall remain touch-sized.
 - **AC-UI-COMMIT-FILE-NAV-001.12:** Activating a file in the inline list shall open its historical commit and reveal that file's expanded diff. The action shall retain the commit source and repository identity. It shall not substitute a cumulative diff or current worktree file.
 - **AC-UI-COMMIT-FILE-NAV-001.13:** Inline file data shall load only after expansion. The expanded region shall show loading, empty, or retryable error states as applicable. Reopening a loaded list shall reuse its data within that mounted row. Late responses from a different target shall never populate the row.
+- **AC-UI-COMMIT-FILE-NAV-001.14:** Narrowing Changes shall keep each commit summary on one line on desktop and phone. Long subjects shall truncate before supplied counts or Open commit move out of view. Hover and keyboard focus shall not add a line, overlap controls or shift the next row. Widening shall reveal more of the subject without resetting expansion.
 
 ## Compatibility
 
@@ -54,3 +55,4 @@ The commit panel retains a flat index. The inline list in Changes follows its ex
 ## Implementation plans
 
 - [Commit file navigation](../../../plans/commit-file-navigation/plan.md)
+- [Single-line commit rows](../../../plans/single-line-commit-rows/plan.md)

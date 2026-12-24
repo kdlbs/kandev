@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: ui
 requirements:
   - REQ-UI-COMMIT-FILE-NAV-001
@@ -21,7 +21,7 @@ The paired [requirement](../requirements/commit-file-navigation.md) owns the pre
 | AC-UI-COMMIT-FILE-NAV-001.5              | Repository identity                  |
 | AC-UI-COMMIT-FILE-NAV-001.6, .7          | Responsive presentation and recovery |
 | AC-UI-COMMIT-FILE-NAV-001.9              | Collapsible index                    |
-| AC-UI-COMMIT-FILE-NAV-001.10 through .13 | Inline commit files in Changes       |
+| AC-UI-COMMIT-FILE-NAV-001.10 through .14 | Inline commit files in Changes       |
 
 ## Shared header and caller adapters
 
@@ -70,7 +70,7 @@ The same target/session identity resets this state. No threshold, auto-collapse 
 
 ## Inline commit files in Changes
 
-`components/task/commit-row.tsx` currently uses an interactive `li` to open details. Replace this with a list item containing sibling controls.
+`components/task/commit-row.tsx` keeps the toggle and tools as sibling controls.
 The main button contains provenance, SHA, message, and stats. It controls the inline file region.
 A separate icon-only Open commit button uses the existing `onOpenCommitDetail` callback and keeps that accessible name. Keep it visible without hover, including on phones. Its fine-pointer size stays within the original compact row height; phone and coarse-pointer controls use 44px targets.
 Keep existing local commit actions and their eligibility rules. Action click and keyboard events must not trigger expansion.
@@ -98,7 +98,17 @@ After detail loading, validate that the path exists, then use the shared expand/
 Opening details without a file request keeps the current position of an existing panel. A newly opened panel starts at its header.
 Never route historical files through ordinary `OpenDiffOptions`, which describe cumulative/worktree sources rather than a single commit.
 
-Phone composition keeps inline files within the Changes list's existing scroll owner. Use a two-line commit identity and a visible sibling open action.
+Keep `CommitRowToggle`, `CommitRowMetadata` and `CommitRowTools` in one centered flex row
+at every width. Remove the narrow block, column, reserved margin and absolute positioning
+as a unit. Let the subject shrink with an ellipsis, preserving its full text and title.
+Keep Open commit in flow. At tight widths reduce gaps and reclaim invisible action space;
+when local actions appear, let them replace secondary metadata if needed rather than
+covering the toggle. At the smallest widths visually shorten the SHA before losing the
+subject, retaining the accessible identifier. Keep missing counts absent and preserve
+the timestamp on hover where space allows. Use row container width, not window width.
+
+Phone composition keeps inline files within the Changes list's existing scroll owner.
+Use the same single-line summary with the existing touch-sized sibling action.
 The file list follows the same saved layout, with long paths contained and all controls touch-sized.
 The Open commit action and file selection use the existing full-height commit sheet. Row expansion itself opens no overlay.
 
@@ -138,6 +148,7 @@ Existing tests and rendered geometry checks provide evidence for this presentati
 ## Implementation plan
 
 - [Plan and work orders](../../../plans/commit-file-navigation/plan.md)
+- [Single-line commit rows](../../../plans/single-line-commit-rows/plan.md)
 
 ## Bounded inline rendering extension
 
