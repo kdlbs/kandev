@@ -17,6 +17,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/runtime/activity"
 	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/agent/settings/cliflags"
 	"github.com/kandev/kandev/internal/agent/settings/profileconfig"
 	"github.com/kandev/kandev/internal/agentctl/acpcompat"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
@@ -3720,7 +3721,7 @@ func (m *Manager) buildFreshAgentCommand(ctx context.Context, execution *AgentEx
 		execution.ExecutionProfileID = profileInfo.ProfileID
 		execution.CopilotSelectedPlugins = append([]string{}, profileInfo.CopilotSelectedPlugins...)
 	}
-	return m.buildFreshAgentCommandWithProfile(ctx, execution, agentConfig, profileInfo)
+	return m.deriveAgentCommand(ctx, execution, agentConfig, profileInfo, replacementModel(execution, profileInfo))
 }
 
 func (m *Manager) buildFreshAgentCommandWithProfile(
@@ -3729,24 +3730,39 @@ func (m *Manager) buildFreshAgentCommandWithProfile(
 	agentConfig agents.Agent,
 	profileInfo *AgentProfileInfo,
 ) (agentCommands, error) {
-	model := ""
+	model := replacementModel(execution, profileInfo)
+	if agentConfig.ID() == agents.CopilotACPAgentID && profileInfo != nil {
+		if err := cliflags.ValidateFusion(profileInfo.CLIFlags, model, profileInfo.ConfigOptions, profileInfo.CLIPassthrough); err != nil {
+			return agentCommands{}, err
+		}
+	}
+	return m.deriveAgentCommand(ctx, execution, agentConfig, profileInfo, model)
+}
+
+func replacementModel(execution *AgentExecution, profile *AgentProfileInfo) string {
+	if override := execution.metadataString(MetadataKeyModelOverride); override != "" {
+		return override
+	}
+	if profile != nil {
+		return profile.Model
+	}
+	return ""
+}
+
+func (m *Manager) deriveAgentCommand(ctx context.Context, execution *AgentExecution, agentConfig agents.Agent, profileInfo *AgentProfileInfo, model string) (agentCommands, error) {
 	autoApprove := false
 	permissionValues := make(map[string]bool)
 	if profileInfo != nil {
-		model = profileInfo.Model
 		autoApprove = profileInfo.AutoApprove
 		permissionValues[agents.PermissionKeyAutoApprove] = profileInfo.AutoApprove
 		permissionValues["allow_indexing"] = profileInfo.AllowIndexing
 		permissionValues["dangerously_skip_permissions"] = profileInfo.DangerouslySkipPermissions
 	}
-	if override := execution.metadataString(MetadataKeyModelOverride); override != "" {
-		model = override
-	}
 
 	// Preserve the profile's cli_flags and command_prefix across restarts. A
 	// context reset that dropped the launcher prefix would relaunch a
 	// configured agent unwrapped.
-	cliFlagTokens, commandPrefixTokens, err := m.resolveProfileLaunchTokens(profileInfo, agentConfig.ID())
+	cliFlagTokens, commandPrefixTokens, err := m.profileCommandTokens(profileInfo, agentConfig.ID())
 	if err != nil {
 		return agentCommands{}, err
 	}

@@ -1,6 +1,8 @@
 import { test, expect } from "../../fixtures/test-base";
 import { SessionPage } from "../../pages/session-page";
 import {
+  checkConnectorDisclosure,
+  noticeTextContrast,
   copilotConnectorWarning,
   expectCopilotSkillBudgetWarningBeforeSetupReply,
   expectNoCopilotSkillBudgetEchoes,
@@ -20,6 +22,7 @@ test.describe("Copilot skill budget warning on mobile", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }) => {
     const releaseEnvironment = await backend.useEnv({ KANDEV_E2E_MOCK_COPILOT: "true" });
     let fixture: Awaited<ReturnType<typeof seedCopilotSkillBudgetTask>> | undefined;
@@ -57,6 +60,8 @@ test.describe("Copilot skill budget warning on mobile", () => {
       expect(overflow).toBeLessThanOrEqual(1);
 
       const connector = copilotConnectorWarning(session.activeChat());
+      await checkConnectorDisclosure(session.activeChat(), true, prCapture);
+      await connector.getByRole("button").tap();
       const connectorBox = await connector.boundingBox();
       expect(connectorBox).toBeTruthy();
       expect(connectorBox!.x).toBeGreaterThanOrEqual(chatBox!.x - 1);
@@ -83,6 +88,12 @@ test.describe("Copilot skill budget warning on mobile", () => {
             )
             .toBe(true);
           expect(await skillBudgetWarningContrast(testPage)).toBeGreaterThanOrEqual(4.5);
+          expect(await noticeTextContrast(connector.getByRole("button"))).toBeGreaterThanOrEqual(
+            4.5,
+          );
+          expect(await noticeTextContrast(connector.locator("p").last())).toBeGreaterThanOrEqual(
+            4.5,
+          );
         }
       } finally {
         await root.evaluate((element, className) => {

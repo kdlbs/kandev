@@ -14,6 +14,7 @@ import { SettingsCardHeader } from "@/components/settings/settings-card-header";
 import { SettingsFieldLabel } from "@/components/settings/settings-typography";
 import {
   curatedFlagEnabled,
+  fusionTier,
   isCuratedFlagMatch,
   setCuratedFlagEnabled,
 } from "@/components/settings/cli-flags-field-model";
@@ -436,6 +437,7 @@ function CLIFlagsAddForm({ onAdd }: { onAdd: (next: CLIFlag) => void }) {
 }
 
 type CustomCLIFlagsCardProps = {
+  hideFusionPreset?: boolean;
   flags: CLIFlag[];
   baselineFlags?: CLIFlag[];
   onChange: (next: CLIFlag[]) => void;
@@ -450,6 +452,7 @@ type CustomCLIFlagsCardProps = {
  * ProfileFormFields so they sit alongside the related profile fields.
  */
 export function CustomCLIFlagsCard({
+  hideFusionPreset,
   flags,
   baselineFlags,
   onChange,
@@ -467,9 +470,10 @@ export function CustomCLIFlagsCard({
         .map((f, i) => ({ flag: f, index: i }))
         .filter(
           (e) =>
+            !(hideFusionPreset && fusionTier(e.flag)) &&
             !curatedFlagTexts.some((curatedFlag) => isCuratedFlagMatch(e.flag.flag, curatedFlag)),
         ),
-    [flags, curatedFlagTexts],
+    [flags, curatedFlagTexts, hideFusionPreset],
   );
   const enabledCount = customFlags.filter((e) => e.flag.enabled).length;
   const isDirty =

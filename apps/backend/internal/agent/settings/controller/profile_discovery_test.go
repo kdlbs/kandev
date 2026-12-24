@@ -82,6 +82,23 @@ func (f *recordingProfileDiscoveryUtility) ProbeProfileCapabilities(
 	}, nil
 }
 
+func TestCopilotFusionDiscovery(t *testing.T) {
+	ctrl, _, id := newCopilotDiscoveryController(t)
+	ctrl.hostUtility = &recordingProfileDiscoveryUtility{capabilityResult: &hostutility.ProfileCapabilityResult{
+		Capabilities:       hostutility.AgentCapabilities{Status: hostutility.StatusOK, Models: []hostutility.Model{{ID: "auto"}}},
+		CopilotFusionTiers: []string{"future-tier"},
+	}}
+	resp, err := ctrl.FetchProfileDynamicModels(t.Context(), agents.CopilotACPAgentID, dto.ProfileCapabilityRequest{
+		ProfileID: id, Refresh: true, AuthorizationScope: "user-1",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(resp.CopilotFusionTiers, []string{"future-tier"}) || len(resp.Models) != 1 || resp.Models[0].ID != "auto" {
+		t.Fatalf("expected tiers separate from the model list: %+v", resp)
+	}
+}
+
 func TestCopilotPluginProfileProbeFailureReason(t *testing.T) {
 	tests := []struct {
 		name         string

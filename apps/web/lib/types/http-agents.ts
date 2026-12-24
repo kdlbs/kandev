@@ -259,6 +259,7 @@ export type ModelDiscovery = {
 };
 
 export type DynamicModelsResponse = {
+  copilot_fusion_tiers?: string[];
   agent_name: string;
   runtime_variant?: AntigravityRuntimeVariant;
   status: CapabilityStatus;
