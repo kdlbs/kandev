@@ -261,7 +261,7 @@ func TestExistingWorkspaceStartBindsOnlyExplicitCurrentAttachments(t *testing.T)
 
 			_, err := executor.startAgentOnExistingWorkspaceWithRequest(
 				context.Background(), task, session, "", true, "", request,
-				nil, nil, nil, nil, nil, false, session.State,
+				nil, nil, nil, nil, nil, nil, false, session.State,
 			)
 			require.NoError(t, err)
 			select {
