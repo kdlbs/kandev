@@ -699,6 +699,9 @@ const (
 	// latest successful agent boot. Recovery cards compare this timestamp with
 	// their own creation time, so the result survives transcript write failures.
 	SessionMetaKeyRecoveryResolvedAt = "recovery_resolved_at"
+	// SessionMetaKeyLowDiskResume records the durable, at-most-once automatic
+	// continuation intent for an interactive turn stopped by storage pressure.
+	SessionMetaKeyLowDiskResume = "low_disk_resume"
 	// SessionMetaKeyRecoveryResolutions stores bounded success records tied to
 	// the exact failure stamp each owned resume resolved.
 	SessionMetaKeyRecoveryResolutions = "recovery_resolutions"

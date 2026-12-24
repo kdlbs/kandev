@@ -1698,21 +1698,22 @@ func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.Agent
 	// while Status is still Running — this is defensive hardening.
 	status := execution.Status
 	if m.executionStore != nil {
-		if err := m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
+		_ = m.executionStore.WithRLock(execution.ID, func(current *AgentExecution) {
 			status = current.Status
-		}); err != nil {
-			unlockPromptLifecycle()
-			return
-		}
+		})
 	}
 	if status != v1.AgentStatusReady {
 		publishRunning := false
 		execution.firstActivityOnce.Do(func() {
 			publishRunning = true
 		})
+		var payload AgentEventPayload
+		if publishRunning {
+			payload = m.snapshotAgentEventPayloadPromptLocked(execution)
+		}
 		unlockPromptLifecycle()
 		if publishRunning {
-			m.publishAgentEventSnapshot(context.Background(), events.AgentRunning, execution)
+			_ = m.eventPublisher.publishAgentEventPayload(context.Background(), events.AgentRunning, payload)
 		}
 		return
 	}
@@ -1739,25 +1740,21 @@ func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.Agent
 		zap.String("execution_id", execution.ID),
 		zap.String("session_id", execution.SessionID),
 		zap.String("trigger_event_type", event.Type))
+	payload := m.snapshotAgentEventPayloadPromptLocked(execution)
 	unlockPromptLifecycle()
-	m.publishAgentEventSnapshot(context.Background(), events.AgentRunning, execution)
+	_ = m.eventPublisher.publishAgentEventPayload(context.Background(), events.AgentRunning, payload)
 }
 
-func (m *Manager) publishAgentEventSnapshot(ctx context.Context, eventType string, execution *AgentExecution) {
-	if m.executionStore == nil {
-		m.eventPublisher.PublishAgentEvent(ctx, eventType, execution)
-		return
+func (m *Manager) snapshotAgentEventPayloadPromptLocked(execution *AgentExecution) AgentEventPayload {
+	if m.executionStore != nil {
+		var payload AgentEventPayload
+		if err := m.executionStore.WithRLock(execution.ID, func(current *AgentExecution) {
+			payload = newAgentEventPayloadPromptLocked(current)
+		}); err == nil {
+			return payload
+		}
 	}
-	var payload AgentEventPayload
-	if err := m.executionStore.WithPromptLifecycleLock(execution.ID, func(current *AgentExecution) {
-		payload = newAgentEventPayloadPromptLocked(current)
-	}); err != nil {
-		return
-	}
-	if attemptID := ResumeAttemptIDFromContext(ctx); attemptID != "" {
-		payload.AttemptID = attemptID
-	}
-	_ = m.eventPublisher.publishAgentEventPayload(ctx, eventType, payload)
+	return newAgentEventPayloadPromptLocked(execution)
 }
 
 func (m *Manager) streamDisconnectExecutionIsCurrent(execution *AgentExecution) bool {

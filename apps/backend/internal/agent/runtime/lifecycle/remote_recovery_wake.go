@@ -95,6 +95,9 @@ func (m *Manager) joinRemoteSpriteWake(
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if err := ctx.Err(); err != nil {
+		return result, err
+	}
 	if !m.remoteRecoveryWakeEntryCurrent(entry) {
 		return result, nil
 	}

@@ -127,10 +127,16 @@ func (s *Service) SendExternalUserFollowUp(
 	if !externalFollowUpAcceptsFreshSend(session.State) {
 		return nil, fmt.Errorf("%w: session is in %s state", ErrExternalFollowUpSessionState, session.State)
 	}
-	admitted, replayed, err := s.messageQueue.QueueMessageWithMetadataForSessionWithClientQueueIDInStates(
-		ctx, req.Identity, req.QueueID, req.Content, "", req.UserID, false, nil, metadata, nil,
-		externalFollowUpAllowedStates(),
-	)
+	var admitted *messagequeue.QueuedMessage
+	var replayed bool
+	err = s.WithUserQueueAdmission(ctx, req.Identity.SessionID, func() (bool, error) {
+		var admissionErr error
+		admitted, replayed, admissionErr = s.messageQueue.QueueMessageWithMetadataForSessionWithClientQueueIDInStates(
+			ctx, req.Identity, req.QueueID, req.Content, "", req.UserID, false, nil, metadata, nil,
+			externalFollowUpAllowedStates(),
+		)
+		return admitted != nil && !replayed, admissionErr
+	})
 	if err != nil {
 		if errors.Is(err, messagequeue.ErrSessionStateNotAdmissible) {
 			return nil, fmt.Errorf("%w: session ended during admission", ErrExternalFollowUpSessionState)
