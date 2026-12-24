@@ -146,7 +146,7 @@ function CoverageApprovalControls({
           autoComplete="current-password"
           value={password}
           onChange={(event) => onPassword(event.target.value)}
-          className="min-h-11 max-w-sm"
+          className="max-w-sm"
           data-testid="sso-coverage-password"
         />
       </SettingsField>
@@ -166,7 +166,6 @@ function CoverageApprovalControls({
       )}
       <div>
         <Button
-          className="min-h-11 cursor-pointer"
           disabled={busy || pendingWrite}
           onClick={onApprove}
           data-testid="sso-coverage-approve"

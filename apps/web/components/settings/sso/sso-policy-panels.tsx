@@ -59,19 +59,10 @@ export function PolicyConflictPanel({
         {t("settings:ssoConflictRevision", { revision: binding.revision })}
       </p>
       <div className="flex flex-wrap gap-2">
-        <Button
-          className="min-h-11 cursor-pointer"
-          onClick={onKeep}
-          data-testid="sso-conflict-keep"
-        >
+        <Button onClick={onKeep} data-testid="sso-conflict-keep">
           {t("settings:ssoConflictKeepEdits")}
         </Button>
-        <Button
-          variant="outline"
-          className="min-h-11 cursor-pointer"
-          onClick={onDiscard}
-          data-testid="sso-conflict-discard"
-        >
+        <Button variant="outline" onClick={onDiscard} data-testid="sso-conflict-discard">
           {t("settings:ssoConflictDiscardEdits")}
         </Button>
       </div>
@@ -109,7 +100,7 @@ export function PolicyFieldsPanel({
   const { t } = useTranslation();
   const admissionError = errors.admissionGroups;
   return (
-    <div className="flex min-w-0 flex-col gap-4">
+    <div className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-4">
       <SettingsField
         label={t("settings:ssoAdmissionDomains")}
         helper={t("settings:ssoAdmissionDomainsHelp")}
@@ -118,11 +109,12 @@ export function PolicyFieldsPanel({
         <Textarea
           id="sso-admission-domains"
           data-testid="sso-admission-domains"
-          className="min-h-16 text-sm"
+          rows={1}
+          className="min-h-7 max-h-32 py-1 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
           value={draft.admissionDomainsText}
           onChange={(event) => onChange("admissionDomainsText", event.target.value)}
           aria-invalid={Boolean(admissionError)}
-          placeholder={t("settings:ssoCommaSeparatedPlaceholder")}
+          placeholder={t("settings:ssoDomainExample")}
         />
       </SettingsField>
       <SettingsField
@@ -134,7 +126,8 @@ export function PolicyFieldsPanel({
         <Textarea
           id="sso-admission-groups"
           data-testid="sso-admission-groups"
-          className="min-h-16 text-sm"
+          rows={1}
+          className="min-h-7 max-h-32 py-1 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
           value={draft.admissionGroupsText}
           onChange={(event) => onChange("admissionGroupsText", event.target.value)}
           aria-invalid={Boolean(admissionError)}
@@ -150,7 +143,6 @@ export function PolicyFieldsPanel({
         <Input
           id="sso-admin-groups"
           data-testid="sso-admin-groups"
-          className="min-h-11"
           aria-invalid={Boolean(errors.adminGroups)}
           value={draft.adminGroupsText}
           onChange={(event) => onChange("adminGroupsText", event.target.value)}
@@ -159,7 +151,7 @@ export function PolicyFieldsPanel({
       </SettingsField>
       <PolicyRulesSection draft={draft} rules={rules} />
       {errors.unitRules && <SettingsErrorText>{errors.unitRules}</SettingsErrorText>}
-      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm">
+      <label className="flex min-h-7 max-md:[@media(pointer:coarse)]:cursor-pointer items-center gap-2 text-sm">
         <input
           type="checkbox"
           className="size-5 cursor-pointer"
@@ -203,7 +195,6 @@ function PolicyRulesSection({
         <Button
           ref={addRef}
           variant="outline"
-          className="min-h-11 cursor-pointer"
           onClick={(event) => rules.onOpen(null, event.currentTarget)}
           data-testid="sso-rule-add"
         >
@@ -263,7 +254,6 @@ function RuleRow({
         <Button
           variant="ghost"
           size="icon"
-          className="size-11 cursor-pointer"
           aria-label={t("settings:ssoEditRule")}
           onClick={(event) => onEdit(event.currentTarget)}
           data-testid="sso-rule-edit"
@@ -273,7 +263,6 @@ function RuleRow({
         <Button
           variant="ghost"
           size="icon"
-          className="size-11 cursor-pointer"
           aria-label={t("settings:ssoRemoveRule")}
           onClick={onRemove}
           data-testid="sso-rule-remove"
@@ -301,7 +290,7 @@ export function PolicyPreviewPanel({
     <section
       data-testid="sso-change-preview"
       aria-label={t("settings:ssoChangePreview")}
-      className="flex flex-col gap-2 rounded-md border border-border p-4"
+      className="flex flex-col gap-2 border-b pb-3"
     >
       <h3 className="text-sm font-medium">{t("settings:ssoChangePreview")}</h3>
       {hasGroupChanges ? (
@@ -323,12 +312,11 @@ export function PolicyPreviewPanel({
           {isLive ? t("settings:ssoSameSetLiveWarning") : t("settings:ssoNoGroupChanges")}
         </p>
       )}
-      <p className="break-all text-xs text-muted-foreground">
-        {t("settings:ssoRequiredGroupsLabel")}:{" "}
-        <code className="font-mono">
-          {requiredGroups.length ? requiredGroups.join(", ") : t("settings:ssoNoRequiredGroups")}
-        </code>
-      </p>
+      {requiredGroups.length > 0 ? (
+        <GroupDelta label={t("settings:ssoRequiredGroups")} groups={requiredGroups} />
+      ) : (
+        <SettingsFieldDescription>{t("settings:ssoNoRequiredGroups")}</SettingsFieldDescription>
+      )}
     </section>
   );
 }
@@ -372,7 +360,6 @@ export function PolicyActionsPanel({
           id="sso-policy-password"
           type="password"
           autoComplete="current-password"
-          className="min-h-11"
           value={password}
           onChange={(event) => onPassword(event.target.value)}
           data-testid="sso-policy-password"
@@ -389,7 +376,7 @@ export function PolicyActionsPanel({
         </p>
       )}
       <Button
-        className="min-h-11 cursor-pointer"
+        className="md:self-end"
         disabled={busy}
         onClick={onSave}
         data-testid="sso-policy-save"
@@ -439,15 +426,10 @@ export function PolicyConfirmDialog({
         </div>
       )}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" className="min-h-11 cursor-pointer" onClick={onCancel}>
+        <Button variant="ghost" onClick={onCancel}>
           {t("common:cancel")}
         </Button>
-        <Button
-          className="min-h-11 cursor-pointer"
-          disabled={busy}
-          onClick={onConfirm}
-          data-testid="sso-policy-save-confirm"
-        >
+        <Button disabled={busy} onClick={onConfirm} data-testid="sso-policy-save-confirm">
           {hasGroupChanges ? t("settings:ssoSaveAndSuspend") : t("settings:ssoSaveLive")}
         </Button>
       </div>

@@ -77,7 +77,7 @@ export function SsoAccountCard() {
         {status.cancellable && (
           <Button
             variant="outline"
-            className="min-h-11 w-fit cursor-pointer"
+            className="w-fit cursor-pointer"
             disabled={busy}
             onClick={() => void cancelHandoff()}
             data-testid="sso-connect-cancel-handoff"
@@ -105,7 +105,7 @@ function ConnectedView({ status }: { status: SsoAccountStatus }) {
     <>
       <p className="text-sm font-medium">{t("account:ssoConnected")}</p>
       <p className="text-sm text-muted-foreground">{t("account:ssoConnectedHelp")}</p>
-      <Button variant="outline" asChild className="min-h-11 cursor-pointer">
+      <Button variant="outline" asChild>
         <a href={startPath}>{t("account:ssoRefreshAccess")}</a>
       </Button>
     </>
@@ -128,12 +128,7 @@ function ConnectControl({ status }: { status: SsoAccountStatus }) {
   };
   if (!formOpen) {
     return (
-      <Button
-        ref={connectRef}
-        className="min-h-11 cursor-pointer"
-        onClick={() => setFormOpen(true)}
-        data-testid="account-sso-connect"
-      >
+      <Button ref={connectRef} onClick={() => setFormOpen(true)} data-testid="account-sso-connect">
         {t("account:ssoConnect")}
       </Button>
     );
@@ -166,20 +161,10 @@ function ConnectControl({ status }: { status: SsoAccountStatus }) {
         data-testid="account-sso-password"
       />
       <div className="flex flex-wrap gap-2">
-        <Button
-          type="submit"
-          className="min-h-11 cursor-pointer"
-          data-testid="account-sso-continue"
-        >
+        <Button type="submit" data-testid="account-sso-continue">
           {t("account:ssoContinue")}
         </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          className="min-h-11 cursor-pointer"
-          onClick={cancelForm}
-          data-testid="sso-connect-cancel"
-        >
+        <Button type="button" variant="ghost" onClick={cancelForm} data-testid="sso-connect-cancel">
           {t("common:cancel")}
         </Button>
       </div>

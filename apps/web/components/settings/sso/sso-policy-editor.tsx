@@ -6,7 +6,7 @@ import type { SsoBinding, SsoControlLink } from "@/lib/api/domains/auth-api";
 import type { OrgUnit } from "@/lib/api/domains/org-units-api";
 import { useSsoPolicyEditor } from "@/hooks/domains/auth/use-sso-policy-editor";
 import { policyPayload } from "./sso-policy-utils";
-import { SsoBindingStatus, SsoProviderSummary } from "./sso-binding-status";
+import { SsoProviderSummary } from "./sso-binding-status";
 import { SsoCoveragePanel } from "./sso-coverage-panel";
 import { SsoLinksPanel } from "./sso-links-panel";
 import {
@@ -52,8 +52,7 @@ export function SsoPolicyEditor(props: Props) {
   const busy = props.busy;
 
   return (
-    <div className="flex min-w-0 flex-col gap-5" data-testid="sso-policy-editor">
-      <SsoBindingStatus binding={editor.serverBinding} />
+    <div className="flex min-w-0 flex-col gap-4" data-testid="sso-policy-editor">
       <SsoProviderSummary binding={editor.serverBinding} />
       {editor.conflict && (
         <PolicyConflictPanel
@@ -64,7 +63,7 @@ export function SsoPolicyEditor(props: Props) {
       )}
       <div
         data-testid="sso-policy-form"
-        className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]"
+        className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,34%)]"
       >
         <PolicyFieldsPanel
           draft={editor.draft}
@@ -88,7 +87,7 @@ export function SsoPolicyEditor(props: Props) {
             onRemove: editor.onRemove,
           }}
         />
-        <aside className="flex min-w-0 flex-col gap-4">
+        <aside className="flex min-w-0 flex-col gap-3 rounded-md border border-border p-4">
           <PolicyPreviewPanel
             hasGroupChanges={editor.hasGroupChanges}
             changes={editor.changes}

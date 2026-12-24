@@ -63,14 +63,13 @@ export function SsoRecoveryPanel({ bindingId, busy, onCheck }: Props) {
             id="sso-recovery-password"
             type="password"
             autoComplete="current-password"
-            className="min-h-11 min-w-0 flex-1 sm:max-w-xs"
+            className="min-w-0 flex-1 sm:max-w-xs"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
             data-testid="sso-recovery-password"
           />
           <Button
             variant="outline"
-            className="min-h-11 cursor-pointer"
             disabled={busy}
             onClick={() => void submit()}
             data-testid="sso-recovery-check"

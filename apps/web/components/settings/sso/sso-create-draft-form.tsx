@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SettingsNativeSelect } from "@/components/settings/settings-native-select";
 import { Button } from "@kandev/ui/button";
 import { Input } from "@kandev/ui/input";
 import type { SsoDraftPayload } from "@/lib/api/domains/auth-api";
@@ -14,6 +15,7 @@ import { splitGroupList } from "./sso-policy-utils";
 
 type Props = {
   busy: boolean;
+  onCancel?: () => void;
   onCreate: (payload: SsoDraftPayload) => Promise<{ ok: boolean; error?: unknown }>;
 };
 
@@ -47,7 +49,7 @@ const INITIAL: DraftFields = {
   admissionGroups: "",
 };
 
-export function SsoCreateDraftForm({ busy, onCreate }: Props) {
+export function SsoCreateDraftForm({ busy, onCreate, onCancel }: Props) {
   const { t } = useTranslation();
   const [fields, setFields] = useState<DraftFields>(INITIAL);
   const [error, setError] = useState<string | null>(null);
@@ -107,15 +109,21 @@ export function SsoCreateDraftForm({ busy, onCreate }: Props) {
           {error}
         </SettingsErrorText>
       )}
-      <div>
-        <Button
-          type="submit"
-          className="min-h-11 cursor-pointer"
-          disabled={busy}
-          data-testid="sso-draft-submit"
-        >
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" disabled={busy} data-testid="sso-draft-submit">
           {t("settings:ssoCreateDraft")}
         </Button>
+        {onCancel && (
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={busy}
+            onClick={onCancel}
+            data-testid="sso-draft-cancel"
+          >
+            {t("common:cancel")}
+          </Button>
+        )}
       </div>
     </form>
   );
@@ -167,7 +175,7 @@ function DraftFieldsGrid({
   const { t } = useTranslation();
   const bind = (key: keyof DraftFields) => (value: string) => onChange(key, value);
   return (
-    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
       <DraftInput
         id="sso-draft-plugin-id"
         label={t("settings:ssoPluginId")}
@@ -214,16 +222,15 @@ function DraftFieldsGrid({
         label={t("settings:ssoScopeKind")}
         labelProps={{ htmlFor: "sso-draft-scope-kind" }}
       >
-        <select
+        <SettingsNativeSelect
           id="sso-draft-scope-kind"
-          className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
           value={fields.scopeKind}
           onChange={(event) => onChange("scopeKind", event.target.value)}
           data-testid="sso-draft-scope-kind"
         >
           <option value="instance">{t("settings:ssoScopeInstance")}</option>
           <option value="organization">{t("settings:ssoScopeOrganization")}</option>
-        </select>
+        </SettingsNativeSelect>
       </SettingsField>
       {fields.scopeKind === "organization" && (
         <DraftInput
@@ -238,7 +245,7 @@ function DraftFieldsGrid({
         label={t("settings:ssoAdmissionDomains")}
         value={fields.admissionDomains}
         onChange={bind("admissionDomains")}
-        placeholder={t("settings:ssoCommaSeparatedPlaceholder")}
+        placeholder={t("settings:ssoDomainExample")}
       />
       <DraftInput
         id="sso-draft-admission-groups"
@@ -279,7 +286,6 @@ function DraftInput({
         id={id}
         type={type}
         autoComplete={type === "password" ? "current-password" : "off"}
-        className="min-h-11"
         value={value}
         placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}

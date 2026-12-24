@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { IconTrash } from "@tabler/icons-react";
+import { SettingsNativeSelect } from "@/components/settings/settings-native-select";
 import { Button } from "@kandev/ui/button";
 import {
   Dialog,
@@ -205,10 +206,9 @@ function UnitMemberRow({
       {row.manual && (
         <div data-testid="unit-member-manual" className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-muted-foreground">{t("settings:ssoManualSource")}</span>
-          <select
+          <SettingsNativeSelect
             aria-label={t("settings:ssoManualRoleFor", { account: nameFor(row.user_id) })}
             data-testid="unit-member-manual-role"
-            className="min-h-11 rounded-md border border-input bg-background px-2 text-sm"
             value={row.manual.role}
             disabled={busy}
             onChange={(event) => {
@@ -222,11 +222,10 @@ function UnitMemberRow({
                 {roleLabel(value)}
               </option>
             ))}
-          </select>
+          </SettingsNativeSelect>
           <Button
             size="icon"
             variant="ghost"
-            className="size-11 cursor-pointer"
             disabled={busy}
             aria-label={t("settings:unitRemoveMember")}
             data-testid="unit-member-manual-remove"
@@ -332,7 +331,7 @@ function AddMemberControls({
         testId="unit-role-picker"
       />
       <Button
-        className={settingsActionClassName("min-h-11")}
+        className={settingsActionClassName()}
         disabled={busy || !userId}
         onClick={() => {
           void onAdd(unit.id, userId, role).then((ok) => {

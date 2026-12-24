@@ -165,7 +165,6 @@ function DisableBindingButton({
     <Button
       variant="outline"
       size="sm"
-      className="min-h-11 cursor-pointer"
       disabled={busy || pendingWrite}
       onClick={(event) => onClick(event.currentTarget)}
       data-testid="sso-binding-disable"
@@ -206,7 +205,6 @@ function SsoLinkRow({
         <Button
           variant="outline"
           size="sm"
-          className="min-h-11 cursor-pointer"
           disabled={busy}
           onClick={(event) => onAction("revoke", event.currentTarget)}
           data-testid="sso-link-revoke"
@@ -217,7 +215,6 @@ function SsoLinkRow({
           <Button
             variant="ghost"
             size="sm"
-            className="min-h-11 cursor-pointer"
             disabled={busy}
             onClick={(event) => onAction("clear", event.currentTarget)}
             data-testid="sso-link-clear-grants"
@@ -294,7 +291,6 @@ function LinkConfirmDialog({
               autoComplete="current-password"
               value={password}
               onChange={(event) => onPassword(event.target.value)}
-              className="min-h-11"
               data-testid="sso-confirm-password"
             />
           </SettingsField>
@@ -304,15 +300,10 @@ function LinkConfirmDialog({
             </SettingsErrorText>
           )}
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="ghost" className="min-h-11 cursor-pointer" onClick={onCancel}>
+            <Button variant="ghost" onClick={onCancel}>
               {t("common:cancel")}
             </Button>
-            <Button
-              className="min-h-11 cursor-pointer"
-              disabled={busy}
-              onClick={onConfirm}
-              data-testid="sso-confirm-submit"
-            >
+            <Button disabled={busy} onClick={onConfirm} data-testid="sso-confirm-submit">
               {copy.action}
             </Button>
           </div>

@@ -24,6 +24,14 @@ async function saveAndReloadDraft(page: Page, fixture: TeamSsoFixture) {
   await loginOperator(page, fixture);
   await page.goto(`${fixture.baseUrl}/settings/sso`);
   await page.getByTestId("sso-create-draft-toggle").click();
+  for (const id of ["sso-draft-plugin-id", "sso-draft-scope-kind", "sso-draft-submit"]) {
+    await expect(page.getByTestId(id)).toHaveCSS("height", "28px");
+  }
+  await expect(page.getByTestId("sso-draft-scope-kind")).toHaveCSS("appearance", "none");
+  await expect(page.getByTestId("sso-setup-guide")).toHaveAttribute(
+    "href",
+    "https://kandev.ai/docs/authentication#single-sign-on",
+  );
   await page.getByTestId("sso-draft-plugin-id").fill("plugin-browser");
   await page.getByTestId("sso-draft-provider-id").fill("provider-draft");
   await page.getByTestId("sso-draft-issuer").fill(fixture.idpOrigin);

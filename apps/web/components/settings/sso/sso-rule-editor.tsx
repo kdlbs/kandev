@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { SettingsNativeSelect } from "@/components/settings/settings-native-select";
 import { Button } from "@kandev/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@kandev/ui/dialog";
 import { Input } from "@kandev/ui/input";
@@ -65,12 +66,7 @@ export function SsoRuleEditor({ initial, units, fullPage, onDone, onCancel }: Pr
     <RuleEditorSurface fullPage={fullPage} onCancel={onCancel} groupRef={groupRef}>
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-3">
         {fullPage && (
-          <Button
-            variant="ghost"
-            className="min-h-11 cursor-pointer px-2"
-            onClick={onCancel}
-            data-testid="sso-rule-back"
-          >
+          <Button variant="ghost" className="px-2" onClick={onCancel} data-testid="sso-rule-back">
             {t("common:back")}
           </Button>
         )}
@@ -96,15 +92,10 @@ export function SsoRuleEditor({ initial, units, fullPage, onDone, onCancel }: Pr
             : "flex flex-wrap justify-end gap-2"
         }
       >
-        <Button className="min-h-11 cursor-pointer" onClick={submit} data-testid="sso-rule-done">
+        <Button onClick={submit} data-testid="sso-rule-done">
           {t("settings:ssoDone")}
         </Button>
-        <Button
-          variant="ghost"
-          className="min-h-11 cursor-pointer"
-          onClick={onCancel}
-          data-testid="sso-rule-cancel"
-        >
+        <Button variant="ghost" onClick={onCancel} data-testid="sso-rule-cancel">
           {t("common:cancel")}
         </Button>
       </div>
@@ -205,17 +196,15 @@ function RuleEditorFields({
           ref={groupRef}
           id="sso-rule-group"
           data-testid="sso-rule-group"
-          className="min-h-11"
           value={group}
           onChange={(event) => setGroup(event.target.value)}
         />
       </SettingsField>
       <SettingsField label={t("settings:ssoUnit")} labelProps={{ htmlFor: "sso-rule-unit" }}>
-        <select
+        <SettingsNativeSelect
           ref={unitRef}
           id="sso-rule-unit"
           data-testid="sso-rule-unit"
-          className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
           value={unitId}
           onChange={(event) => setUnitId(event.target.value)}
         >
@@ -225,13 +214,12 @@ function RuleEditorFields({
               {unit.name}
             </option>
           ))}
-        </select>
+        </SettingsNativeSelect>
       </SettingsField>
       <SettingsField label={t("settings:ssoRole")} labelProps={{ htmlFor: "sso-rule-role" }}>
-        <select
+        <SettingsNativeSelect
           id="sso-rule-role"
           data-testid="sso-rule-role"
-          className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
           value={role}
           onChange={(event) => setRole(event.target.value)}
         >
@@ -240,7 +228,7 @@ function RuleEditorFields({
               {roleLabel(value, t)}
             </option>
           ))}
-        </select>
+        </SettingsNativeSelect>
       </SettingsField>
       {error && (
         <SettingsErrorText role="alert" aria-live="assertive">

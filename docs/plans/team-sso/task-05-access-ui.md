@@ -318,6 +318,7 @@ effect. Focus returns to the revised status or the invoking control.
     "apps/web/components/settings/account/sso-account-card.tsx",
     "apps/web/components/settings/plugins/plugin-config-form.tsx",
     "apps/web/components/settings/settings-breadcrumb-labels.ts",
+    "apps/web/components/settings/settings-native-select.tsx",
     "apps/web/components/settings/sso/sso-binding-status.tsx",
     "apps/web/components/settings/sso/sso-coverage-panel.tsx",
     "apps/web/components/settings/sso/sso-create-draft-form.tsx",

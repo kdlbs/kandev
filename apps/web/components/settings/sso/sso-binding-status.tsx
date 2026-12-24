@@ -28,7 +28,7 @@ const STATUS_DESCRIPTIONS: Record<string, string> = {
   disabled: "settings:ssoStatusDisabledDescription",
 };
 
-export function SsoBindingStatus({ binding }: { binding: SsoBinding }) {
+function SsoBindingStatus({ binding }: { binding: SsoBinding }) {
   const { t } = useTranslation();
   const statusKey = STATUS_KEYS[binding.status] ?? "settings:ssoStatusDraft";
   const descriptionKey = STATUS_DESCRIPTIONS[binding.status] ?? STATUS_DESCRIPTIONS.draft;
@@ -37,16 +37,18 @@ export function SsoBindingStatus({ binding }: { binding: SsoBinding }) {
     <section
       data-testid="sso-policy-status"
       aria-live="polite"
-      className="flex flex-col gap-2 rounded-md border border-border p-4"
+      className="flex min-w-0 flex-col gap-1"
     >
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-medium">{binding.provider_id}</h3>
+        <h3 className="break-all text-sm font-medium">{binding.provider_id}</h3>
         <Badge variant={binding.status === "suspended" ? "destructive" : "secondary"}>
           {t(statusKey)}
         </Badge>
       </div>
       <p className="text-sm text-muted-foreground">{t(descriptionKey)}</p>
-      <SettingsFieldDescription>{t("settings:ssoRefreshLimitHelp")}</SettingsFieldDescription>
+      {binding.status !== "draft" && (
+        <SettingsFieldDescription>{t("settings:ssoRefreshLimitHelp")}</SettingsFieldDescription>
+      )}
     </section>
   );
 }
@@ -66,17 +68,15 @@ export function SsoProviderSummary({ binding }: { binding: SsoBinding }) {
       aria-label={t("settings:ssoProviderSummary")}
       className="flex flex-col gap-3 rounded-md border border-border p-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-sm font-medium">{binding.provider_id}</p>
-          <p className="break-all text-xs text-muted-foreground">{binding.issuer}</p>
-        </div>
-        <Button variant="outline" asChild className="min-h-11 cursor-pointer">
+      <div className="flex flex-col items-start gap-2 md:flex-row md:justify-between">
+        <SsoBindingStatus binding={binding} />
+        <Button variant="outline" asChild>
           <a href={`/settings/plugins/${encodeURIComponent(binding.plugin_id)}`}>
             {t("settings:ssoOpenProviderSettings")}
           </a>
         </Button>
       </div>
+      <p className="break-all text-xs text-muted-foreground">{binding.issuer}</p>
       <div className="flex flex-col gap-1">
         <label htmlFor="sso-callback-url" className="text-xs font-medium">
           {t("settings:ssoCallbackUrl")}
@@ -87,15 +87,10 @@ export function SsoProviderSummary({ binding }: { binding: SsoBinding }) {
             data-testid="sso-callback-url"
             readOnly
             value={callbackUrl}
-            className="min-h-11 min-w-0 flex-1 font-mono text-xs"
+            className="min-w-0 flex-1 font-mono text-xs"
             onFocus={(event) => event.currentTarget.select()}
           />
-          <Button
-            variant="outline"
-            className="min-h-11 cursor-pointer"
-            onClick={() => void copy()}
-            data-testid="sso-callback-copy"
-          >
+          <Button variant="outline" onClick={() => void copy()} data-testid="sso-callback-copy">
             {copyState === "copied" ? (
               <IconCheck className="size-4" aria-hidden />
             ) : (

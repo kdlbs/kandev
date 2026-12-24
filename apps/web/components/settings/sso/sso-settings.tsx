@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { IconExternalLink, IconPlus } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { useAppStore } from "@/components/state-provider";
 import { useSsoSettings } from "@/hooks/domains/auth/use-sso-settings";
@@ -13,17 +14,12 @@ import { SsoCreateDraftForm } from "./sso-create-draft-form";
 import { SsoPolicyEditor } from "./sso-policy-editor";
 
 export function SsoSettings() {
-  const { t } = useTranslation();
   const mode = useAppStore((state) => state.auth.mode);
   const authenticated = useAppStore((state) => state.auth.authenticated);
   const ssoAdmin = useAppStore((state) => state.auth.sso?.admin === true);
   const allowed = mode === "enabled" && authenticated && ssoAdmin;
   return (
-    <div className="flex min-w-0 flex-col gap-6" data-testid="sso-settings-page">
-      <SettingsPageHeader
-        title={t("settings:navSingleSignOn")}
-        description={t("settings:ssoPageDescription")}
-      />
+    <div className="flex w-full min-w-0 max-w-5xl flex-col gap-4" data-testid="sso-settings-page">
       {allowed ? <SsoSettingsBody /> : <SsoAccessDenied />}
     </div>
   );
@@ -38,7 +34,7 @@ function SsoAccessDenied() {
     >
       <div data-testid="sso-access-denied" role="alert" className="text-sm">
         <p>{t("settings:ssoAccessDeniedDescription")}</p>
-        <Button variant="outline" asChild className="mt-3 min-h-11 cursor-pointer">
+        <Button variant="outline" asChild className="mt-3">
           <a href="/settings">{t("settings:ssoBackToSettings")}</a>
         </Button>
       </div>
@@ -116,6 +112,46 @@ function SsoSettingsBody() {
   const { t } = useTranslation();
   const data = useSsoPageData();
   const { sso } = data;
+  return (
+    <>
+      <SettingsPageHeader
+        title={t("settings:navSingleSignOn")}
+        description={t("settings:ssoPageDescription")}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="ghost" className="w-fit">
+              <a
+                data-testid="sso-setup-guide"
+                href="https://kandev.ai/docs/authentication#single-sign-on"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {t("settings:ssoSetupGuide")}
+                <IconExternalLink aria-hidden />
+              </a>
+            </Button>
+            {sso.bindings.length > 0 && !data.showCreate && !sso.loadError && (
+              <Button
+                variant="outline"
+                disabled={sso.busy}
+                onClick={() => data.setShowCreate(true)}
+                data-testid="sso-create-draft-toggle"
+              >
+                <IconPlus aria-hidden />
+                {t("settings:ssoCreateDraft")}
+              </Button>
+            )}
+          </div>
+        }
+      />
+      <SsoSettingsContent data={data} />
+    </>
+  );
+}
+
+function SsoSettingsContent({ data }: { data: ReturnType<typeof useSsoPageData> }) {
+  const { t } = useTranslation();
+  const { sso } = data;
   if (sso.loading && sso.bindings.length === 0) {
     return (
       <p role="status" className="text-sm text-muted-foreground" data-testid="sso-settings-loading">
@@ -129,7 +165,7 @@ function SsoSettingsBody() {
         <SettingsErrorText role="alert">{t("settings:ssoLoadError")}</SettingsErrorText>
         <Button
           variant="outline"
-          className="min-h-11 w-fit cursor-pointer"
+          className="w-fit cursor-pointer"
           onClick={() => void sso.reload()}
           data-testid="sso-settings-retry"
         >
@@ -139,31 +175,28 @@ function SsoSettingsBody() {
     );
   }
   return (
-    <div className="flex min-w-0 flex-col gap-5" data-testid="sso-settings-body">
-      <BindingTabs
-        bindings={sso.bindings}
-        selectedId={data.selected?.id ?? null}
-        onSelect={data.setSelectedId}
-      />
+    <div className="flex min-w-0 flex-col gap-3" data-testid="sso-settings-body">
       <DraftCreationSection data={data} />
       {data.unitsError && (
         <p className="text-xs text-muted-foreground">{t("settings:ssoUnitsLoadFailed")}</p>
       )}
       {data.selected && (
-        <SsoPolicyEditor
-          key={data.selected.id}
-          binding={data.selected}
-          units={data.scopedUnits}
-          busy={sso.busy || sso.linkBusy}
-          onSave={sso.savePolicy}
-          onReapprove={sso.reapprove}
-          onCheckRecovery={sso.checkRecovery}
-          loadLinks={sso.loadLinks}
-          onRevokeLink={sso.revokeLink}
-          onClearGrants={sso.clearLinkGrants}
-          onRetire={sso.retireBinding}
-          onReloadBinding={data.reloadBinding}
-        />
+        <div hidden={data.showCreate}>
+          <SsoPolicyEditor
+            key={data.selected.id}
+            binding={data.selected}
+            units={data.scopedUnits}
+            busy={sso.busy || sso.linkBusy}
+            onSave={sso.savePolicy}
+            onReapprove={sso.reapprove}
+            onCheckRecovery={sso.checkRecovery}
+            loadLinks={sso.loadLinks}
+            onRevokeLink={sso.revokeLink}
+            onClearGrants={sso.clearLinkGrants}
+            onRetire={sso.retireBinding}
+            onReloadBinding={data.reloadBinding}
+          />
+        </div>
       )}
     </div>
   );
@@ -181,14 +214,17 @@ function BindingTabs({
   const { t } = useTranslation();
   if (bindings.length <= 1) return null;
   return (
-    <div role="tablist" aria-label={t("settings:ssoBindings")} className="flex flex-wrap gap-2">
+    <div
+      role="tablist"
+      aria-label={t("settings:ssoBindings")}
+      className="flex min-w-0 flex-wrap gap-1"
+    >
       {bindings.map((binding) => (
         <Button
           key={binding.id}
           role="tab"
           aria-selected={selectedId === binding.id}
-          variant={selectedId === binding.id ? "default" : "outline"}
-          className="min-h-11 cursor-pointer"
+          variant={selectedId === binding.id ? "secondary" : "ghost"}
           onClick={() => onSelect(binding.id)}
           data-testid={`sso-binding-tab-${binding.id}`}
         >
@@ -205,6 +241,13 @@ function DraftCreationSection({ data }: { data: ReturnType<typeof useSsoPageData
   const visible = sso.bindings.length === 0 || data.showCreate;
   return (
     <>
+      {!visible && (
+        <BindingTabs
+          bindings={sso.bindings}
+          selectedId={data.selected?.id ?? null}
+          onSelect={data.setSelectedId}
+        />
+      )}
       {sso.bindings.length === 0 && (
         <p className="text-sm text-muted-foreground" data-testid="sso-empty-state">
           {t("settings:ssoEmptyState")}
@@ -212,6 +255,7 @@ function DraftCreationSection({ data }: { data: ReturnType<typeof useSsoPageData
       )}
       {visible && (
         <SsoCreateDraftForm
+          onCancel={sso.bindings.length ? () => data.setShowCreate(false) : undefined}
           busy={sso.busy}
           onCreate={async (payload) => {
             const result = await sso.createDraft(payload);
@@ -222,18 +266,6 @@ function DraftCreationSection({ data }: { data: ReturnType<typeof useSsoPageData
             return result;
           }}
         />
-      )}
-      {sso.bindings.length > 0 && !data.showCreate && (
-        <div>
-          <Button
-            variant="outline"
-            className="min-h-11 cursor-pointer"
-            onClick={() => data.setShowCreate(true)}
-            data-testid="sso-create-draft-toggle"
-          >
-            {t("settings:ssoCreateDraft")}
-          </Button>
-        </div>
       )}
     </>
   );
