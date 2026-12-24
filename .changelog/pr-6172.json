@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "You can now open files named in task chat in embedded VS Code: on desktop, select the VS Code icon after a file path to open it at the referenced line."
+}
