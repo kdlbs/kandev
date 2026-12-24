@@ -20,6 +20,7 @@ import type { WorkflowCompletionConditions, WorkflowStep } from "@/lib/types/htt
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { cn } from "@/lib/utils";
 import {
+  hasCompletionMove,
   completionPolicyConflict,
   completionPolicyForPreset,
   type CompletionPreset,
@@ -88,6 +89,8 @@ function conditionSummary(
 }
 
 function CompletionCustomConditions({
+  signal,
+  onSignalChange,
   policy,
   readOnly,
   onChange,
@@ -95,6 +98,8 @@ function CompletionCustomConditions({
   onDone,
   onReset,
 }: {
+  signal: boolean;
+  onSignalChange: (enabled: boolean) => void;
   policy: WorkflowCompletionConditions;
   readOnly: boolean;
   onChange: (value: WorkflowCompletionConditions) => void;
@@ -132,6 +137,13 @@ function CompletionCustomConditions({
       </label>
       <fieldset className="space-y-3">
         <legend className="mb-2 text-sm font-medium">{t("workflows:stepRuleAlsoRequire")}</legend>
+        <ConditionCheckbox
+          id="require-agent-signal"
+          label={t("workflows:waitForAgentCompletionSignal")}
+          checked={signal}
+          disabled={readOnly}
+          onChange={onSignalChange}
+        />
         <ConditionCheckbox
           id="required-ci"
           label={t("workflows:stepRuleChecksPass")}
@@ -412,7 +424,7 @@ export function CompletionConditionControl({
   const trigger = buildCompletionTrigger({
     label,
     open,
-    disabled: readOnly || (!allowPR && !policy),
+    disabled: readOnly || (!policy && !hasCompletionMove(step)),
     isTouchPointer,
     testIdProps: {
       ariaLabel: t("workflows:stepRuleConditionLabel", { condition: label }),
@@ -421,6 +433,10 @@ export function CompletionConditionControl({
   const menu = editingCustom ? (
     <CompletionCustomConditions
       policy={customPolicy}
+      signal={step.auto_advance_requires_signal === true}
+      onSignalChange={(auto_advance_requires_signal) =>
+        onUpdate({ completion_conditions: customPolicy, auto_advance_requires_signal })
+      }
       readOnly={readOnly}
       onChange={updateCustom}
       onBack={() => setEditingCustom(false)}

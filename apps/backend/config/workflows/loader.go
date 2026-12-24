@@ -333,7 +333,8 @@ func convertGenericTriggers(e stepEventsYAML, events *models.StepEvents) error {
 	}
 	for _, m := range mappings {
 		for _, a := range m.in {
-			if !validGenericAction[a.Type] {
+			prMove := (m.name == "on_pr_merged" || m.name == "on_pr_closed") && a.Type == string(models.GenericActionMoveToNext)
+			if !validGenericAction[a.Type] && !prMove {
 				return fmt.Errorf("invalid %s action type %q", m.name, a.Type)
 			}
 			*m.out = append(*m.out, models.GenericAction{

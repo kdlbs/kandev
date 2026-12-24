@@ -3,6 +3,7 @@ import type { WorkflowStep } from "@/lib/types/http";
 import { workflowId } from "@/lib/types/ids";
 import {
   completionPolicyConflict,
+  transitionLabelKey,
   completionPolicyForPreset,
   setEventMove,
   type CompletionPreset,
@@ -179,4 +180,27 @@ describe("event move updates", () => {
     expect(events.on_pr_closed).toEqual([{ type: "move_to_previous" }]);
     expect(step.completion_conditions?.required_ci).toBe(true);
   });
+});
+
+it("summarizes the actual event, signal and verification behind moves", () => {
+  const next = [{ type: "move_to_next" as const }];
+  const completion = { on_turn_complete: next };
+  expect(transitionLabelKey(makeStep())).toBe("workflows:transitionManual");
+  expect(transitionLabelKey(makeStep({ events: { on_turn_start: next } }))).toBe(
+    "workflows:transitionStart",
+  );
+  expect(transitionLabelKey(makeStep({ events: { on_pr_closed: next, on_pr_merged: next } }))).toBe(
+    "workflows:transitionPRFinished",
+  );
+  expect(
+    transitionLabelKey(makeStep({ events: completion, auto_advance_requires_signal: true })),
+  ).toBe("workflows:transitionSignal");
+  expect(
+    transitionLabelKey(
+      makeStep({
+        events: completion,
+        completion_conditions: completionPolicyForPreset("ready_with_ci"),
+      }),
+    ),
+  ).toBe("workflows:transitionCI");
 });

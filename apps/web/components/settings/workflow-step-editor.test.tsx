@@ -104,12 +104,12 @@ describe("WorkflowStepRulesEditor", () => {
     const onUpdate = renderRules(makeStep({ auto_advance_requires_signal: true }));
 
     fireEvent.click(screen.getByTestId("workflow-step-completion-condition"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Custom conditions…" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Custom conditions/ }));
     expect(onUpdate).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(onUpdate).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("menuitem", { name: "Custom conditions…" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Custom conditions/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: "required checks pass" }));
     expect(onUpdate).toHaveBeenCalledWith({
       completion_conditions: {
@@ -124,6 +124,28 @@ describe("WorkflowStepRulesEditor", () => {
 
     expect(onUpdate).toHaveBeenLastCalledWith({ completion_conditions: null });
     expect(onUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it("changes signal timing inside a custom PR rule without dropping checks", () => {
+    const policy = {
+      version: 1 as const,
+      state: "ready" as const,
+      required_ci: true,
+      resolved_threads: true,
+      human_approval: false,
+    };
+    const onUpdate = renderRules(
+      makeStep({ completion_conditions: policy, auto_advance_requires_signal: true }),
+    );
+    fireEvent.click(screen.getByTestId("workflow-step-completion-condition"));
+    fireEvent.click(screen.getByRole("menuitem", { name: /Custom conditions/ }));
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "workflows:waitForAgentCompletionSignal" }),
+    );
+    expect(onUpdate).toHaveBeenCalledWith({
+      completion_conditions: policy,
+      auto_advance_requires_signal: false,
+    });
   });
 
   it("keeps an incompatible PR-close move visible with a repair message", () => {

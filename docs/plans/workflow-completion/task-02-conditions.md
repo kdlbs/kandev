@@ -23,6 +23,8 @@ Expand the workflow store and propagate typed, nullable policy through all read 
 
 ## In scope
 
+Refresh the four system starter definitions and load their relative moves, signal requirements and PR policies. Verify reseeding preserves saved steps and non-system templates.
+
 Exercise actual authenticated writes on the unreleased branch shared with 04. No runtime flag. Mirror both schema paths, defaults and bootstrap. Compare normalized transfer semantics before copying. Cover portable v1–3 compatibility and v4 policy export, older reader rejection, boot and event DTO parity, omitted legacy updates and denied MCP or external edits.
 
 Implement the [design](../../specs/tasks/system-design/workflow-completion.md) for REQ-TASKS-STEP-AUTHORITY-002. Exercise SQLite and isolated PostgreSQL with two connections, migration replay and restart. Require KANDEV_TEST_POSTGRES_DSN and report skips as gaps.
@@ -74,6 +76,10 @@ Policy enforcement and editor rendering.
     "apps/backend/internal/mcp/server/config_handlers.go",
     "apps/backend/internal/task/handlers/external_management_http.go",
     "apps/backend/internal/settingscatalog/defaults.go",
+    "apps/backend/config/workflows/architecture.yml",
+    "apps/backend/config/workflows/plan-and-build.yml",
+    "apps/backend/config/workflows/feature-dev.yml",
+    "apps/backend/config/workflows/pr-review.yml",
     "apps/backend/config/workflows/loader.go",
     "apps/backend/internal/workflow/models/workflow_conditions_test.go",
     "apps/backend/internal/workflow/controller/workflow_conditions_test.go",
@@ -494,6 +500,34 @@ On 2026-12-22, the exact eight-package PostgreSQL race selector and separate `st
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-conditions.log": "eff96eeb001d2fa56d980c9cbfd43e0c2d8ac0975a50cb4ded23c0e91ed5cb26",
       "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-transfer.log": "0a295b19b29264c5e80eec45b4369351938a7b169e21d3aa509f356e414061ac",
       "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-conditions-provider.log": "e983460e647f42a86a81c6774a23cf10f521d7c18be4cbde5a3395c2bdfac45a"
+    }
+  },
+  {
+    "id": "conditions-1",
+    "attempt": 18,
+    "revision": "e91053be7f51 + starter and editor changes",
+    "digest": "effa261f3f9f2e26bfc69f3eb53c5ef000b4015cc558c02ee8d209770d55f93b",
+    "command": "Reused e91053be7f51 evidence for unchanged behavior. go test -tags fts5 ./config/workflows ./internal/workflow/repository ./internal/workflow/service (focused selectors, plus PostgreSQL replay)",
+    "observed": "Starter reseed, custom step and non-system preservation, delivery gates and PR moves passed. PostgreSQL replay passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-conditions.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-transfer.log",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-conditions-provider.log",
+      "/root/.cache/kdev-control/runs/pr6088-defaults/go-green",
+      "/root/.cache/kdev-control/runs/pr6088-defaults/pg2",
+      "/root/.cache/kdev-control/runs/pr6088-defaults/golint"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained prior proof for unchanged contracts. Scope of this follow-up is the editor and four built-in templates.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/go-lint-interleave.log": "d400795f616c43023d2dbd1f0e4ca3c972ed1ca6b49f28dbf54d4dcb042644af",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-conditions.log": "eff96eeb001d2fa56d980c9cbfd43e0c2d8ac0975a50cb4ded23c0e91ed5cb26",
+      "/root/.cache/kdev-control/runs/workflow-completion/correction-20261223-r8/order02-transfer.log": "0a295b19b29264c5e80eec45b4369351938a7b169e21d3aa509f356e414061ac",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-conditions-provider.log": "e983460e647f42a86a81c6774a23cf10f521d7c18be4cbde5a3395c2bdfac45a",
+      "/root/.cache/kdev-control/runs/pr6088-defaults/go-green": "621c7be38a675cbf1f33357da24515bd69ccd67ea82ff083d42ca60bcf54e2bf",
+      "/root/.cache/kdev-control/runs/pr6088-defaults/pg2": "2e87a0d4d5e3897861037b4fb0ad090994b2db9335abce02e419b686a7eeb0b4",
+      "/root/.cache/kdev-control/runs/pr6088-defaults/golint": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
     }
   }
 ]

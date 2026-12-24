@@ -15,7 +15,7 @@ import {
   type MoveEventKey,
   type StepMove,
 } from "./workflow-step-rules";
-import { workflowPhraseControlClassName } from "./workflow-pipeline-editor-helpers";
+import { HelpTip, workflowPhraseControlClassName } from "./workflow-pipeline-editor-helpers";
 import { CompletionConditionControl } from "./workflow-completion-condition-control";
 
 type WorkflowStepRulesEditorProps = {
@@ -148,7 +148,34 @@ function eventConflictMessage(
     : t("workflows:stepRuleConflictTrigger");
 }
 
+function EventHelp({ event, stepId }: { event: MoveEventKey; stepId: string }) {
+  const { t } = useTranslation();
+  if (event === "on_turn_start")
+    return <HelpTip text={t("workflows:onTurnStartHelp")} mobileTouchTarget />;
+  const help = {
+    on_children_completed: [
+      "children-completed",
+      "childrenCompletedHelp",
+      "childrenCompletedHelpAria",
+    ],
+    on_pr_merged: ["pr-merged", "prMergedHelp", "prMergedHelpAria"],
+    on_pr_closed: ["pr-closed", "prClosedHelp", "prClosedHelpAria"],
+  } as const;
+  if (event !== "on_children_completed" && event !== "on_pr_merged" && event !== "on_pr_closed")
+    return null;
+  const [id, text, label] = help[event];
+  return (
+    <HelpTip
+      testId={`${stepId}-${id}-help`}
+      text={t(`workflows:${text}`)}
+      ariaLabel={t(`workflows:${label}`)}
+      mobileTouchTarget
+    />
+  );
+}
+
 function ConfiguredEventMoveRow({
+  help,
   eventLabel,
   move,
   steps,
@@ -159,6 +186,7 @@ function ConfiguredEventMoveRow({
   onChange,
   onRemove,
 }: {
+  help: ReactNode;
   eventLabel: string;
   move: StepMove;
   steps: WorkflowStep[];
@@ -175,6 +203,7 @@ function ConfiguredEventMoveRow({
       <span className="inline-flex min-w-0 max-w-full items-center gap-2">
         <span className="shrink-0 text-sm">{t("workflows:stepRuleWhen")}</span>
         <span className="min-w-0 text-sm font-medium">{eventLabel}</span>
+        {help}
       </span>
       <span className="inline-flex min-w-0 max-w-full items-center gap-2">
         <span className="shrink-0 text-sm">{t("workflows:stepRuleMoveTo")}</span>
@@ -236,6 +265,7 @@ function EventMoveRules({
         return (
           <ConfiguredEventMoveRow
             key={event.key}
+            help={<EventHelp event={event.key} stepId={step.id} />}
             eventLabel={eventLabel}
             move={move}
             steps={steps.filter((candidate) => candidate.id !== step.id)}

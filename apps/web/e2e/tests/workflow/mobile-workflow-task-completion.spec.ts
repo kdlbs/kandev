@@ -22,11 +22,11 @@ test.describe("Workflow task completion on mobile", () => {
     const settings = new WorkflowSettingsPage(testPage);
     await settings.goto(seedData.workspaceId);
     const card = await settings.findWorkflowCard(workflow.name, { waitForName: true });
-    await settings.openStepSettingsGroup(card, "Draft", "Completion & cancellation", true);
+    await settings.selectStep(card, "Draft", true);
     await expect(settings.completeTaskOnEnterCheckbox(card, first.id)).toHaveCount(0);
     await expect(settings.completeTaskOnEnterHelp(card, first.id)).toHaveCount(0);
 
-    await settings.openStepSettingsGroup(card, "Done", "Completion & cancellation", true);
+    await settings.openStepSettingsGroup(card, "Done", "Step behavior", true);
     const checkbox = settings.completeTaskOnEnterCheckbox(card, final.id);
     const help = settings.completeTaskOnEnterHelp(card, final.id);
     await expect(checkbox).toBeChecked();

@@ -473,7 +473,7 @@ func (r *Repository) seedSystemTemplates() error {
 	}
 
 	for _, tmpl := range templates {
-		// Always upsert system templates to keep them current
+		// Refresh only the starter definitions. Workflows created from them are independent.
 		stepsJSON, err := json.Marshal(tmpl.Steps)
 		if err != nil {
 			return fmt.Errorf("failed to marshal steps for template %s: %w", tmpl.ID, err)
@@ -482,7 +482,11 @@ func (r *Repository) seedSystemTemplates() error {
 		_, err = r.db.Exec(r.db.Rebind(`
 			INSERT INTO workflow_templates (id, name, description, is_system, steps, created_at, updated_at)
 			VALUES (?, ?, ?, ?, ?, ?, ?)
-			ON CONFLICT(id) DO NOTHING
+			ON CONFLICT(id) DO UPDATE SET steps = excluded.steps, description = excluded.description,
+				updated_at = excluded.updated_at
+			WHERE workflow_templates.is_system = 1
+				AND workflow_templates.id IN ('standard', 'architecture', 'feature-dev', 'pr-review')
+				AND (workflow_templates.steps <> excluded.steps OR workflow_templates.description <> excluded.description)
 		`), tmpl.ID, tmpl.Name, tmpl.Description, dialect.BoolToInt(tmpl.IsSystem), string(stepsJSON), tmpl.CreatedAt, tmpl.UpdatedAt)
 		if err != nil {
 			return fmt.Errorf("failed to upsert template %s: %w", tmpl.ID, err)

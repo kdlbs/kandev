@@ -428,7 +428,7 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
     await activate(toggle, touch);
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     await expect(panel.getByRole("button", { name: "Agent & conversation" })).toBeVisible();
-    await expect(panel.getByRole("button", { name: "Completion & cancellation" })).toBeVisible();
+    await expect(panel.getByRole("button", { name: "Step behavior" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Capacity & queue" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Board & access" })).toBeVisible();
     await expect(panel.getByRole("button", { name: "Hold & archive" })).toBeVisible();
@@ -614,7 +614,7 @@ export async function captureWorkflowEditorAndSettingsSurfaces(input: {
     settings,
     workspaceId,
     workflowName: names.reference,
-    group: "Completion & cancellation",
+    group: "Step behavior",
     touch,
     shot,
     name: `${layout}-exit`,

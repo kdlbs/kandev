@@ -273,7 +273,7 @@ test.describe("Workflow settings", () => {
     await testPage.setViewportSize({ width: 1250, height: 910 });
     await page.goto(seedData.workspaceId);
     const card = await page.findWorkflowCard("Completion Sentence");
-    const panel = await page.openStepSettingsGroup(card, "Working", "Completion & cancellation");
+    const panel = await page.openStepSettingsGroup(card, "Working", "Step behavior");
     await expect(panel.locator(".monaco-editor")).toBeVisible({ timeout: 10_000 });
     const condition = panel.getByTestId("workflow-step-completion-condition");
     await condition.evaluate((element) =>
@@ -309,23 +309,22 @@ test.describe("Workflow settings", () => {
     await testPage.setViewportSize({ width: 1920, height: 1080 });
     await page.goto(seedData.workspaceId);
     const card = await page.findWorkflowCard("Turn Complete Layout");
-    const panel = await page.openStepSettingsGroup(card, "Working", "Completion & cancellation");
+    const panel = await page.openStepSettingsGroup(card, "Working", "Step behavior");
     const signalRow = panel.getByTestId(`${working.id}-require-signal-row`);
     const cancelRow = panel.getByTestId(`${working.id}-cancel-completion-row`);
     const label = panel.getByTestId(`${working.id}-cancel-completion-label`);
     const helpTip = panel.getByTestId(`${working.id}-cancel-completion-help`);
-    const [signalRowBox, cancelRowBox, labelBox, helpBox] = await Promise.all([
-      signalRow.boundingBox(),
+    const [cancelRowBox, labelBox, helpBox] = await Promise.all([
       cancelRow.boundingBox(),
       label.boundingBox(),
       helpTip.boundingBox(),
     ]);
 
-    expect(signalRowBox).not.toBeNull();
+    await expect(signalRow).toHaveCount(0);
     expect(cancelRowBox).not.toBeNull();
     expect(labelBox).not.toBeNull();
     expect(helpBox).not.toBeNull();
-    expect(cancelRowBox!.height).toBeCloseTo(signalRowBox!.height, 1);
+    await expect(card.getByTestId("workflow-step-completion-condition")).toHaveCount(1);
     expect(helpBox!.x - (labelBox!.x + labelBox!.width)).toBeGreaterThanOrEqual(0);
     expect(helpBox!.x - (labelBox!.x + labelBox!.width)).toBeLessThanOrEqual(12);
   });
@@ -558,6 +557,43 @@ test.describe("Workflow settings", () => {
     await expect(reloadedCard).toBeVisible();
   });
 
+  test("preserves Feature Dev handoffs and publication gates through Save", async ({
+    testPage,
+    seedData,
+    apiClient,
+  }) => {
+    const page = new WorkflowSettingsPage(testPage);
+    await page.goto(seedData.workspaceId);
+    await page.createWorkflow("Delivery starter", "Feature Dev");
+    const card = await page.findWorkflowCard("Delivery starter");
+    const panel = await page.openStepSettingsGroup(card, "Review", "Step behavior");
+    await expect(panel.getByTestId("workflow-step-completion-condition")).toContainText(
+      "the agent signals completion",
+    );
+    await expect(panel.getByRole("combobox", { name: "Turn-complete destination" })).toContainText(
+      "next step",
+    );
+    await expect(panel.getByTestId("workflow-step-settings").getByRole("combobox")).toHaveCount(0);
+    await expect(
+      panel.getByRole("checkbox", { name: "Wait for agent completion signal" }),
+    ).toHaveCount(0);
+    await page.saveChanges();
+    const workflow = (await apiClient.listWorkflows(seedData.workspaceId)).workflows.find(
+      (item) => item.name === "Delivery starter",
+    );
+    const steps = (await apiClient.listWorkflowSteps(workflow!.id)).steps;
+    expect(
+      steps.filter((step) => step.auto_advance_requires_signal).map((step) => step.name),
+    ).toEqual(["Work", "Review", "QA", "PR", "CI Fixup"]);
+    expect(steps.find((step) => step.name === "PR")?.completion_conditions).toMatchObject({
+      state: "draft",
+    });
+    expect(steps.find((step) => step.name === "CI Fixup")?.completion_conditions).toMatchObject({
+      state: "ready",
+      required_ci: true,
+    });
+  });
+
   test("creates a custom workflow without template", async ({ testPage, seedData }) => {
     const page = new WorkflowSettingsPage(testPage);
     await page.goto(seedData.workspaceId);
@@ -625,7 +661,8 @@ test.describe("Workflow settings", () => {
 
     const card = await page.findWorkflowCard("Child Completion Settings");
     await expect(card).toBeVisible();
-    await page.openStepSettingsGroup(card, "Waiting for Children", "Completion & cancellation");
+    const panel = await page.selectStep(card, "Waiting for Children");
+    const destination = await page.addEventRule(panel, "All child tasks finish");
 
     await card.getByTestId(`${waitStep.id}-children-completed-help`).hover();
     const childrenCompletedTooltip = testPage.getByRole("tooltip");
@@ -642,11 +679,9 @@ test.describe("Workflow settings", () => {
       "Failed or cancelled children keep the parent waiting.",
     );
 
-    await card.getByTestId(`${waitStep.id}-children-completed-transition-select`).click();
-    await testPage.getByRole("option", { name: "Move to specific step" }).click();
-    await expect(card.getByTestId(`${waitStep.id}-children-completed-step-select`)).toContainText(
-      "All Children Done",
-    );
+    await destination.click();
+    await testPage.getByRole("option", { name: "All Children Done", exact: true }).click();
+    await expect(destination).toContainText("All Children Done");
 
     await page.saveChanges();
     const afterSave = await apiClient.listWorkflowSteps(workflow.id);

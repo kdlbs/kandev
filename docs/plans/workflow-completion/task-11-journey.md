@@ -140,6 +140,10 @@ Wrap status above reachable actions. Announce each change once and preserve focu
     ".github/workflows/backend-tests.yml",
     ".github/workflows/e2e-tests.yml",
     "apps/backend/config/prompts/kandev-context.md",
+    "apps/backend/config/workflows/architecture.yml",
+    "apps/backend/config/workflows/plan-and-build.yml",
+    "apps/backend/config/workflows/feature-dev.yml",
+    "apps/backend/config/workflows/pr-review.yml",
     "apps/backend/config/workflows/loader.go",
     "apps/backend/internal/agent/agents/agent.go",
     "apps/backend/internal/agent/agents/codex_acp.go",
@@ -959,10 +963,22 @@ Pending.
  {
   "id": "journey-1",
   "attempt": 19,
-  "revision": "ea6256e615e7427c4342c82f1efcd7750bb783bb plus text-only plan evidence",
+  "revision": "ea6256e615e7",
   "digest": "3468b9a67c271c31256ca785b0e9adf642e834e8ff6298195c0491f83d07c7ca",
-  "command": "Targeted Playwright Chromium and mobile-chrome with verified local build reuse, focused Vitest, typecheck and lint; reviewed current rendered states. Go race selectors, SQL guard and full PostgreSQL race store conformance. Pinned order 03 TestSSOUpgradeCompatibility and report verification. Current scoped Go race selectors and changed-file lint. Current public docs, focused frontend, typecheck and desktop/phone Playwright. Current scoped Go verification on the rebased tree.",
-  "observed": "Current targeted backend and desktop/phone replay passed. The approved visual references are immutable GitHub links with identical content; retained implementation screenshots cover unchanged controls and layouts.",
+  "observed": "See e91053be7f51",
+  "evidence": [
+   "git:e91053be7f51"
+  ],
+  "verdict": "pass",
+  "resolution": "Archived."
+ },
+ {
+  "id": "journey-1",
+  "attempt": 20,
+  "revision": "e91053be7f51 + starter and editor changes",
+  "digest": "08edc5a8e316f552028108ad22410afcba6fa7c7f6c7f75a661839bcbb5fc7ac",
+  "command": "Reused e91053be7f51 evidence for unchanged behavior. Targeted Playwright workflow specs, chromium and mobile-chrome. See browser.sh and capture.sh in the run directory.",
+  "observed": "Retained routed engine and task journey proof. Rechecked desktop and mobile editor surfaces, starter loading and persistence.",
   "evidence": [
    "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-tests-scoped.log",
    "/root/.cache/kdev-control/runs/pr6088-rebase/hydration-types.log",
@@ -994,10 +1010,18 @@ Pending.
    "/root/.cache/kdev-control/runs/pr6088-fixup3/docs-and-harness.log",
    "/root/.cache/kdev-control/runs/pr6088-fixup3/doc-coverage.log",
    "/root/.cache/kdev-control/runs/pr6088-fixup3/plan-media-green.log",
-   "/root/.cache/kdev-control/runs/pr6088-fixup3/approved-editor-refs.sha256"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/approved-editor-refs.sha256",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/go-green",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/pg2",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/golint",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/browser-chromium.log",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/browser-mobile-chrome.log",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/shots-chromium.log",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/shots-mobile-chrome.log",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/final-mobile.log"
   ],
   "verdict": "pass",
-  "resolution": "Rebased onto main 1b4e00dfac3a. Reused matching proof for unchanged contracts, and checked the affected paths on the rebased tree.",
+  "resolution": "Retained prior proof for unchanged contracts. Scope of this follow-up is the editor and four built-in templates.",
   "review": {
    "desktop/review": {
     "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-review.png",
@@ -1042,252 +1066,252 @@ Pending.
     "visual": "Status and observed evidence appear together at the top."
    },
    "desktop/settings-default": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-settings-default.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-settings-default.png",
     "simplicity_verdict": "pass",
     "simplicity": "The untouched manual workflow opens without an unsaved-changes prompt.",
     "visual_verdict": "pass",
     "visual": "The step and its local completion sentence are visible."
    },
    "desktop/settings-configured": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-settings-configured.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-settings-configured.png",
     "simplicity_verdict": "pass",
     "simplicity": "The persisted policy reads as a ready PR with required checks.",
     "visual_verdict": "pass",
     "visual": "The rule itself is framed with its destination."
    },
    "desktop/settings-validation": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-settings-validation.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-settings-validation.png",
     "simplicity_verdict": "pass",
     "simplicity": "The conflicting closed-PR move has an inline recovery instruction.",
     "visual_verdict": "pass",
     "visual": "The full validation row fits the viewport."
    },
    "desktop/settings-readonly": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-settings-readonly.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-settings-readonly.png",
     "simplicity_verdict": "pass",
     "simplicity": "The synchronized step shows inspection-only controls.",
     "visual_verdict": "pass",
     "visual": "The loaded prompt remains readable above the disabled rule."
    },
    "desktop/settings-reset": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-settings-reset.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-settings-reset.png",
     "simplicity_verdict": "pass",
     "simplicity": "The settings card shows the local completion phrase after Reset.",
     "visual_verdict": "pass",
     "visual": "The edited rule is visible at the time of the reset."
    },
    "phone/settings-default": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-settings-default.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-settings-default.png",
     "simplicity_verdict": "pass",
     "simplicity": "The untouched manual workflow opens without an unsaved-changes prompt.",
     "visual_verdict": "pass",
     "visual": "The step and its local completion sentence are visible."
    },
    "phone/settings-configured": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-settings-configured.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-settings-configured.png",
     "simplicity_verdict": "pass",
     "simplicity": "The persisted policy reads as a ready PR with required checks.",
     "visual_verdict": "pass",
     "visual": "The rule itself is framed with its destination."
    },
    "phone/settings-validation": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-settings-validation.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-settings-validation.png",
     "simplicity_verdict": "pass",
     "simplicity": "The conflicting closed-PR move has an inline recovery instruction.",
     "visual_verdict": "pass",
     "visual": "The full validation row fits the viewport."
    },
    "phone/settings-readonly": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-settings-readonly.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-settings-readonly.png",
     "simplicity_verdict": "pass",
     "simplicity": "The synchronized step shows inspection-only controls.",
     "visual_verdict": "pass",
     "visual": "The loaded prompt remains readable above the disabled rule."
    },
    "phone/settings-reset": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-settings-reset.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-settings-reset.png",
     "simplicity_verdict": "pass",
     "simplicity": "The settings card shows the local completion phrase after Reset.",
     "visual_verdict": "pass",
     "visual": "The edited rule is visible at the time of the reset."
    },
    "phone/settings-unrelated": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-settings-unrelated.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-settings-unrelated.png",
     "simplicity_verdict": "pass",
     "simplicity": "Access settings open independently of the PR policy.",
     "visual_verdict": "pass",
     "visual": "The Board and access group is framed with its controls."
    },
    "phone/settings-conflicting-trigger": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-settings-conflicting-trigger.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-settings-conflicting-trigger.png",
     "simplicity_verdict": "pass",
     "simplicity": "The inline warning names the incompatible turn-start rule.",
     "visual_verdict": "pass",
     "visual": "The full warning is visible beside its affected rules."
    },
    "desktop/settings-unrelated": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-settings-unrelated.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-settings-unrelated.png",
     "simplicity_verdict": "pass",
     "simplicity": "Access settings open independently of the PR policy.",
     "visual_verdict": "pass",
     "visual": "The Board and access group is framed with its controls."
    },
    "desktop/settings-conflicting-trigger": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-settings-conflicting-trigger.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-settings-conflicting-trigger.png",
     "simplicity_verdict": "pass",
     "simplicity": "The inline warning names the incompatible turn-start rule.",
     "visual_verdict": "pass",
     "visual": "The full warning is visible beside its affected rules."
    },
    "desktop/default": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-default.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-default.png",
     "simplicity_verdict": "pass",
     "simplicity": "Manual start and the default agent can be read without opening settings.",
     "visual_verdict": "pass",
     "visual": "The idle editor shows the sentence controls without the unsaved footer."
    },
    "desktop/expanded": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-expanded.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-expanded.png",
     "simplicity_verdict": "pass",
     "simplicity": "The one Step settings control reveals the five existing groups.",
     "visual_verdict": "pass",
     "visual": "The group headings are separated and fit the editor width."
    },
    "desktop/invalid": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-invalid.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-invalid.png",
     "simplicity_verdict": "pass",
     "simplicity": "The closed-PR move shows a local conflict with the ready-PR rule.",
     "visual_verdict": "pass",
     "visual": "The validation message is framed inside the viewport."
    },
    "desktop/saved": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-saved.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-saved.png",
     "simplicity_verdict": "pass",
     "simplicity": "The saved rule remains selected after a reload and API readback.",
     "visual_verdict": "pass",
     "visual": "The loaded prompt and persisted completion phrase are visible."
    },
    "desktop/readonly": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-readonly.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-readonly.png",
     "simplicity_verdict": "pass",
     "simplicity": "The synchronized step can be inspected with editing disabled.",
     "visual_verdict": "pass",
     "visual": "The disabled controls remain legible as a group."
    },
    "desktop/reset": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-reset.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-reset.png",
     "simplicity_verdict": "pass",
     "simplicity": "Reset restores the local completion phrase in the editor.",
     "visual_verdict": "pass",
     "visual": "The local edit state and explicit save action are separate."
    },
    "phone/default": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-default.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-default.png",
     "simplicity_verdict": "pass",
     "simplicity": "Manual start and the default agent can be read without opening settings.",
     "visual_verdict": "pass",
     "visual": "The idle editor shows the sentence controls without the unsaved footer."
    },
    "phone/expanded": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-expanded.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-expanded.png",
     "simplicity_verdict": "pass",
     "simplicity": "The one Step settings control reveals the five existing groups.",
     "visual_verdict": "pass",
     "visual": "The group headings are separated and fit the editor width."
    },
    "phone/invalid": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-invalid.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-invalid.png",
     "simplicity_verdict": "pass",
     "simplicity": "The closed-PR move shows a local conflict with the ready-PR rule.",
     "visual_verdict": "pass",
     "visual": "The validation message is framed inside the viewport."
    },
    "phone/saved": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-saved.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-saved.png",
     "simplicity_verdict": "pass",
     "simplicity": "The saved rule remains selected after a reload and API readback.",
     "visual_verdict": "pass",
     "visual": "The loaded prompt and persisted completion phrase are visible."
    },
    "phone/readonly": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-readonly.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-readonly.png",
     "simplicity_verdict": "pass",
     "simplicity": "The synchronized step can be inspected with editing disabled.",
     "visual_verdict": "pass",
     "visual": "The disabled controls remain legible as a group."
    },
    "phone/reset": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-reset.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-reset.png",
     "simplicity_verdict": "pass",
     "simplicity": "Reset restores the local completion phrase in the editor.",
     "visual_verdict": "pass",
     "visual": "The local edit state and explicit save action are separate."
    },
    "phone/unrelated": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-unrelated.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-unrelated.png",
     "simplicity_verdict": "pass",
     "simplicity": "A manual step can be inspected without entering PR settings.",
     "visual_verdict": "pass",
     "visual": "The manual move sentence is shown in its disabled state."
    },
    "phone/conflicting-trigger": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-conflicting-trigger.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-conflicting-trigger.png",
     "simplicity_verdict": "pass",
     "simplicity": "The turn-start rule is identified as the conflict.",
     "visual_verdict": "pass",
     "visual": "The incompatible rule and its inline warning are visible."
    },
    "desktop/unrelated": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-unrelated.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-unrelated.png",
     "simplicity_verdict": "pass",
     "simplicity": "A manual step can be inspected without entering PR settings.",
     "visual_verdict": "pass",
     "visual": "The manual move sentence is shown in its disabled state."
    },
    "desktop/conflicting-trigger": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-conflicting-trigger.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-conflicting-trigger.png",
     "simplicity_verdict": "pass",
     "simplicity": "The turn-start rule is identified as the conflict.",
     "visual_verdict": "pass",
     "visual": "The incompatible rule and its inline warning are visible."
    },
    "desktop/overview": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-overview.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-overview.png",
     "simplicity_verdict": "pass",
     "simplicity": "Start, instructions, completion and destination form one readable sequence.",
     "visual_verdict": "pass",
     "visual": "The selected step and its sentence controls retain their hierarchy."
    },
    "desktop/completion": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-completion.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-completion.png",
     "simplicity_verdict": "pass",
     "simplicity": "The active completion preset and custom entry share a single chooser.",
     "visual_verdict": "pass",
     "visual": "The selected preset is highlighted among the sentence choices."
    },
    "desktop/custom": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-custom.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-custom.png",
     "simplicity_verdict": "pass",
     "simplicity": "The PR state and three evidence choices are grouped in one disclosure.",
     "visual_verdict": "pass",
     "visual": "The selection, independent checkboxes, Reset and Done are readable."
    },
    "phone/overview": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-overview.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-overview.png",
     "simplicity_verdict": "pass",
     "simplicity": "Start, instructions, completion and destination form one readable sequence.",
     "visual_verdict": "pass",
     "visual": "The selected step and its sentence controls retain their hierarchy."
    },
    "phone/completion": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-completion.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-completion.png",
     "simplicity_verdict": "pass",
     "simplicity": "The active completion preset and custom entry share a single chooser.",
     "visual_verdict": "pass",
     "visual": "The selected preset is highlighted among the sentence choices."
    },
    "phone/custom": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-custom.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-custom.png",
     "simplicity_verdict": "pass",
     "simplicity": "The PR state and three evidence choices are grouped in one disclosure.",
     "visual_verdict": "pass",
@@ -1350,154 +1374,154 @@ Pending.
     "visual": "The PR link accompanies the confirmed result."
    },
    "desktop/agent": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-agent.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-agent.png",
     "simplicity_verdict": "pass",
     "simplicity": "The agent chooser groups session routing and agent profiles.",
     "visual_verdict": "pass",
     "visual": "The search and current selection share a single chooser."
    },
    "desktop/session": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-session.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-session.png",
     "simplicity_verdict": "pass",
     "simplicity": "Agent and conversation settings are available within a single group.",
     "visual_verdict": "pass",
     "visual": "The plan mode, reset and override options have their own labels."
    },
    "desktop/exit": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-exit.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-exit.png",
     "simplicity_verdict": "pass",
-    "simplicity": "Transition settings are available through the completion disclosure.",
+    "simplicity": "Cancellation has one location. Rule destinations stay in the sentence list.",
     "visual_verdict": "pass",
-    "visual": "Trigger labels remain associated with their selectors."
+    "visual": "The Step behavior label and cancellation control fit the accordion."
    },
    "desktop/advanced": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-advanced.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-advanced.png",
     "simplicity_verdict": "pass",
     "simplicity": "Only the capacity group is open.",
     "visual_verdict": "pass",
     "visual": "The WIP limit and pull source appear together."
    },
    "desktop/board": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-board.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-board.png",
     "simplicity_verdict": "pass",
     "simplicity": "Board settings expose the start, manual move and command-panel choices together.",
     "visual_verdict": "pass",
     "visual": "The labeled controls line up under their group."
    },
    "desktop/archive": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-archive.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-archive.png",
     "simplicity_verdict": "pass",
     "simplicity": "Hold and auto-archive are grouped under the selected disclosure.",
     "visual_verdict": "pass",
     "visual": "The disclosure and checkboxes remain aligned."
    },
    "phone/agent": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-agent.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-agent.png",
     "simplicity_verdict": "pass",
     "simplicity": "The agent chooser groups session routing and agent profiles.",
     "visual_verdict": "pass",
     "visual": "The search and current selection share a single chooser."
    },
    "phone/session": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-session.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-session.png",
     "simplicity_verdict": "pass",
     "simplicity": "Agent and conversation settings are available within a single group.",
     "visual_verdict": "pass",
     "visual": "The plan mode, reset and override options have their own labels."
    },
    "phone/exit": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-exit.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-exit.png",
     "simplicity_verdict": "pass",
-    "simplicity": "Transition settings are available through the completion disclosure.",
+    "simplicity": "Cancellation has one location. Rule destinations stay in the sentence list.",
     "visual_verdict": "pass",
-    "visual": "Trigger labels remain associated with their selectors."
+    "visual": "The Step behavior label and cancellation control fit the accordion."
    },
    "phone/advanced": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-advanced.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-advanced.png",
     "simplicity_verdict": "pass",
     "simplicity": "Only the capacity group is open.",
     "visual_verdict": "pass",
     "visual": "The WIP limit and pull source appear together."
    },
    "phone/board": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-board.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-board.png",
     "simplicity_verdict": "pass",
     "simplicity": "Board settings expose the start, manual move and command-panel choices together.",
     "visual_verdict": "pass",
     "visual": "The labeled controls line up under their group."
    },
    "phone/archive": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-archive.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-archive.png",
     "simplicity_verdict": "pass",
     "simplicity": "Hold and auto-archive are grouped under the selected disclosure.",
     "visual_verdict": "pass",
     "visual": "The disclosure and checkboxes remain aligned."
    },
    "desktop/rules": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-rules.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-rules.png",
     "simplicity_verdict": "pass",
     "simplicity": "Separate rules expose their triggers and destinations and the add action.",
     "visual_verdict": "pass",
     "visual": "Each rule occupies its own row or wrapped group."
    },
    "desktop/conflict": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-conflict.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-conflict.png",
     "simplicity_verdict": "pass",
     "simplicity": "The warning names the closed-PR conflict and how to repair it.",
     "visual_verdict": "pass",
     "visual": "The warning is adjacent to the offending rules."
    },
    "phone/rules": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-rules.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-rules.png",
     "simplicity_verdict": "pass",
     "simplicity": "Separate rules expose their triggers and destinations and the add action.",
     "visual_verdict": "pass",
     "visual": "Each rule occupies its own row or wrapped group."
    },
    "phone/conflict": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-conflict.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-conflict.png",
     "simplicity_verdict": "pass",
     "simplicity": "The warning names the closed-PR conflict and how to repair it.",
     "visual_verdict": "pass",
     "visual": "The warning is adjacent to the offending rules."
    },
    "desktop/localized": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-localized.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-localized.png",
     "simplicity_verdict": "pass",
     "simplicity": "The pseudo-localized sentence keeps the settings hierarchy.",
     "visual_verdict": "pass",
     "visual": "Longer phrases fit the available width."
    },
    "desktop/zoom": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-zoom.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-zoom.png",
     "simplicity_verdict": "pass",
     "simplicity": "The narrowed view retains selectable completion choices.",
     "visual_verdict": "pass",
     "visual": "The sheet keeps the selected preset visible at reduced width."
    },
    "desktop/short-viewport": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-short-viewport.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-short-viewport.png",
     "simplicity_verdict": "pass",
     "simplicity": "The completion chooser keeps its final custom choice reachable.",
     "visual_verdict": "pass",
     "visual": "The shortened viewport contains the active menu or sheet."
    },
    "phone/localized": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-localized.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-localized.png",
     "simplicity_verdict": "pass",
     "simplicity": "The pseudo-localized sentence keeps the settings hierarchy.",
     "visual_verdict": "pass",
     "visual": "Longer phrases fit the available width."
    },
    "phone/zoom": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-zoom.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-zoom.png",
     "simplicity_verdict": "pass",
     "simplicity": "The narrowed view retains selectable completion choices.",
     "visual_verdict": "pass",
     "visual": "The sheet keeps the selected preset visible at reduced width."
    },
    "phone/short-viewport": {
-    "capture": "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-short-viewport.png",
+    "capture": "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-short-viewport.png",
     "simplicity_verdict": "pass",
     "simplicity": "The completion chooser keeps its final custom choice reachable.",
     "visual_verdict": "pass",
@@ -1515,78 +1539,20 @@ Pending.
    "/root/.cache/kdev-control/runs/pr6088-rebase/postfix-mobile-chrome.log": "686e646d5e205f5c40270c653edc95f2e0fe225c563e4f322349f9907d3c88cc",
    "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
    "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log": "b860546bc2e880ec396ed74eb562aaa9210f613e080a020d16e7bf7f4c86947a",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-advanced.png": "7317835fc08d868acc69e7aa20a3e5a51476c91041bbabb6a492856bc69e16c8",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-agent.png": "3176214085ff3001b77f31aa4f462e72964a2e8d7ea328920b6c29d25010b82e",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-archive.png": "e019d040a8e243849d6701a9b9961b6fa6c096f1d94ce594d3000e3772e085c1",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-blocked.png": "be6ce608e28a2fa828b437f5a1f9370ecbcedd8d74769d6523fe0127d4c3b61c",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-board.png": "f35ed4ec06d08680296a2c580f508f856b449024c3d50c2ab35f8c3e5de2d9e1",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-checking.png": "e928aa3d9bdebce3789182197ce6589fae215b9def3267e5827ebb4001740a7e",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-completion.png": "f7705d8949006b904c52c2e2b83eada1ada7a198a2f7a5bae35440256e185df1",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-conflict.png": "113323354dc6327e650440cf2f1b696009ffdb4c600fd21480d0e937cca13b0b",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-conflicting-trigger.png": "38352f97e0269457da0ac4233a3fb038e32a8d27a00aa79f3a3c3f1fdc652ab7",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-custom.png": "930d1c005c7e618a3396d2293f0f1a6df4ef60f98c2c99a6201c1571c2cc6cea",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-default.png": "178badabd8a4d131d86d5574f4b4b66d34bc30b36a80e7096dde50fea2268396",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-done.png": "714be4cda14269c1bdaa5161adc8c3e0feafc8370798ba25106ef2b679587486",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-exit.png": "c77b54b57a854d17467669f97acd11266e9903990c4b2952f35a50f7512379f6",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-expanded.png": "8089308db174b650f57293e5fd6f675570f28c0416300852762f5ab70953a16f",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-invalid.png": "5a5d089cd1c4c430bfa9647c9f060d1d87f2efc7a218fd3cdf6bb8c0b83d0131",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-localized.png": "2e6a7d25ae96cd2008e6f94f4eb128c152bfe3a5e17db7d8b830c3b7674724a7",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-offline.png": "4c6be3171ac9cbfd1031d7521bd540ac6a9eaee947c947735ef59f0f852d8798",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-overview.png": "25198d9cfd08e03a5d4cec00aeb1932b653d1d47064c4ecc8c402e66e1999684",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-readonly.png": "6729b4aaa21692b6383b6f5b83f63e359716a6d38da9f0f30f7df885c51c3419",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-recovered.png": "17eadc2b870b4a76f0b2fb51c1e56d5c4d8fb81d3f92c83549cd199f082c3b91",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-reset.png": "9cbade138a746a53c7d44044c02d341913267f40d69cae4eb49e2086e08fea43",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-review.png": "f063a8964cd3d9e800be21ddd0b2716ad1d932f774077dfcec2bf638eb648281",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-rules.png": "066d5c31f1e86e81364bd9e3bb784ac9f604d554190cc55811b90b6c336d41e7",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-saved.png": "025ec31872a797c9b0a0da674920b960e6d230a9351f060d4ca04e3a799a65f2",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-session.png": "756c2b7ac344353e701782e75fa4f47a6bd92da131553aea5a6af8ecfbdeb1b0",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-settings-configured.png": "38115272153b321598f40bf27a71ba008eb2be9b33d16e8d9082040c791afbe2",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-settings-conflicting-trigger.png": "38352f97e0269457da0ac4233a3fb038e32a8d27a00aa79f3a3c3f1fdc652ab7",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-settings-default.png": "8c694d819ad8002142857cd7f352e8e59f83e23e7306dfb03a35b3ed05b1402e",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-settings-readonly.png": "6729b4aaa21692b6383b6f5b83f63e359716a6d38da9f0f30f7df885c51c3419",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-settings-reset.png": "a34e1d742afdfafe7c9eb8917a139ec6ade3e1013c982e0a7411e9a97576a113",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-settings-unrelated.png": "446f3020e00f351d38262547ed38ac38aa4104fa831a18c4296787f45055a75b",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-settings-validation.png": "113323354dc6327e650440cf2f1b696009ffdb4c600fd21480d0e937cca13b0b",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-short-viewport.png": "04268c0aa0ce61659d03eed37ab83bcab42bd82e185361ae844d10beb4aee9ce",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-unrelated.png": "d6c327387a745bb0449845d2cb8d031ea87bbf98521a16290ce94a061ed56093",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-wait.png": "45451920b2d6f8ee3e552301dd4e867fa9c73f7e531c6d0887e1a01925dcd33b",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/desktop-zoom.png": "310753768920d974482556ae0574feb9f0fa26692c0f2f7c49fc5881394c6591",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-advanced.png": "fa2807728ebcee5fffa2da0f4454b66c09c2d523fc67d90ce299638d4e91b33d",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-agent.png": "fd14f49668a052f11003f599628ef615509b9521e735a10a752483a5c590d6d4",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-archive.png": "fd0748c78555466cd39a2f87d26af7649548cf6cc4088fb2c680ed95ef8b5246",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-blocked.png": "3401ea5d4301d5ba534ed5ea5eb0d3220318712ed381e00cd6dd68121f749265",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-board.png": "8f1404e355441a9142a32eed2e0ce0f40a034044ad0a65134582d12963b947bd",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-checking.png": "75438167fb138736367351666fcd5c9fcba9a3729d2fb4435b6b5e7bd6d981e2",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-completion.png": "b5cafa422529feac48f6cb8f7a75b9938292fba7efc463706a9e1aa28d1902b5",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-conflict.png": "970bcceb6bf85d633baf3b8b3812def75f722759e72f1bbdc48f3ba0e3557b9c",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-conflicting-trigger.png": "4306f72258d4c6b3aee7aafbaf9d10ca062a171b7b53e94757c50c06971eda1c",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-custom.png": "af9d5061fdb577d98cb9658929ad6878b5f7415ae310dbd7df105d3c2b6be3f9",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-default.png": "b54da1e5f3b02ce8862b65523d4af789f55fe91ae2c0948b85545dc8e8a248c0",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-done.png": "5c38b1f8c3de0d14c3baf8dc0a2f509fb0f98c0065c88dabfe112178dbab3b6b",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-exit.png": "a95d01046d6eb3e948b4f667f8d730fafa317ea345da8b902948eb3450870ab8",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-expanded.png": "a21ce207b95a20de5ea6dfbb42d3192304b6088e2d9c8cd6378afd0d35e32471",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-invalid.png": "99b72cd3eb6b261c4b4c0d83c727f1ec9acac4e18ca57fb53e47a757a2a10d0b",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-localized.png": "b97d9f11727f6f59d45677d629e6adeb18e68684ea07b307401c06465cf29f8a",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-offline.png": "cd16b2059898042735109e0dc9b392174cd4f461853cbb038f5322a7ad203b72",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-overview.png": "14a117bbe070c8653a25583874f4297121c5fc091b64e9e3852470fc754b5d25",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-readonly.png": "1baabbf7f6042ddf5784860cb6c468b0e79b75585216de48d4ac0e58eb2af4a2",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-recovered.png": "2df3f92396945d7a309ea06317229322f4e38fe2bd1ed67c66c0f8d0744abff5",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-reset.png": "64c46887bf8777b4a6a4551d3d7489662215fa92734d2139e55e3826fc2980f0",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-review.png": "04dca6970182478f0b083ec5293b604ee53cebda2c7f9217994d9b9edcd9ceb8",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-rules.png": "da70107590d28857695eb5d83c37fa9a4337a162bc4cc44cc8e57266f63bf259",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-saved.png": "b875b204ff2973f056e83888f2f835029ed176638de72198807789879319cdbc",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-session.png": "a54ef12577c339a1b9e70cd19eeada70d85c1e3a7a14a6b64aff24401662712f",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-settings-configured.png": "76f70e31e072c0135a3e25634a7b8d936fd1e9c5b9a43f14b613980bbfd60738",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-settings-conflicting-trigger.png": "06961242bcfea6cd3c9826f09fe194636df8bb3bdd19d462b5caa0cd20454fed",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-settings-default.png": "b54da1e5f3b02ce8862b65523d4af789f55fe91ae2c0948b85545dc8e8a248c0",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-settings-readonly.png": "1baabbf7f6042ddf5784860cb6c468b0e79b75585216de48d4ac0e58eb2af4a2",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-settings-reset.png": "d45681486d4d26ab6305b9b1f31af6bfd7d45cea8d64b784c56df7b08100bf99",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-settings-unrelated.png": "5a2632002888f7b002d0b96a4bdf6f297b9dc2419146b0b8b7da6615830dde4c",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-settings-validation.png": "e1f42484ebc753a3274591dc28bc0544e094f64bb381cab926dd71ceb08e59d2",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-short-viewport.png": "be8a3e739f60582e644208322db715a0c438869646ae2614af0e27ccac50a4ab",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-unrelated.png": "b54da1e5f3b02ce8862b65523d4af789f55fe91ae2c0948b85545dc8e8a248c0",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-wait.png": "82a693873d7c2a63afe2772a9681e0c9a0b096577da8653a5ce0c5d7262de4eb",
-   "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-captures/phone-zoom.png": "2caa1f9e540cfc15406a22662a68846861163199c356a84209856901a8e78ced",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-chromium.log": "4d9329d89cda542433e6c7a99d9118fbb3424efb22d5ec6e107475855b733721",
    "/root/.cache/kdev-control/runs/pr6088-rebase/reviewed-mobile-chrome.log": "f11b6a29a7eca9401fc370cf3fea2b6474c317c4890be65f9ed62e65df19a69d",
    "/root/.cache/kdev-control/runs/pr6088-rebase/sqlguard.log": "e8e641060b3beb85b6d9cd20dd427652d8bf27caf9be9b3a97d0711ce92eb399",
@@ -1607,7 +1573,73 @@ Pending.
    "/root/.cache/kdev-control/runs/pr6088-fixup3/docs-and-harness.log": "176081d4cfdc2799242951d8579ca9bb8ee628fe2fe7b36517f3311e38bb2074",
    "/root/.cache/kdev-control/runs/pr6088-fixup3/doc-coverage.log": "91434770733366fffe1dcd568b689c9aaf7c7323af39f872b4770359976660a2",
    "/root/.cache/kdev-control/runs/pr6088-fixup3/plan-media-green.log": "eec519a8f25a51f47c1b3dc75a05720fd7f52b0034fcd760e50e295d3d48a69f",
-   "/root/.cache/kdev-control/runs/pr6088-fixup3/approved-editor-refs.sha256": "b6a85d782d144f0318c5d17481b03831403d650672dab9445863f6f326dc7937"
+   "/root/.cache/kdev-control/runs/pr6088-fixup3/approved-editor-refs.sha256": "b6a85d782d144f0318c5d17481b03831403d650672dab9445863f6f326dc7937",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-settings-default.png": "678436af1c4f606fbee6c1f0611fe1dbed07d7fec7e4e323fc641101c9861161",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-settings-configured.png": "7b6b0ee82d694f742337d193ffe02da749b73215da0915ab900aed755c9322ac",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-settings-validation.png": "5b8464bc3bc229402a2c6a74576d4454ac3d0729706e540354bdd734e7526169",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-settings-readonly.png": "e810a7b41de57984fb996c022845f207715de63919a9858c9e02286403993957",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-settings-reset.png": "4cf5e60db792e01c9fcd8df6e801885a3d5351f75efa8388e3c66268bfc200d7",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-settings-default.png": "6183cdc25eceb5006ca1124fc70cdb149909d959308361fcdfd76938eb095372",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-settings-configured.png": "ff5c563ce47fc66a427768ab1d529a999f19b474362e0e1b5bd8de669e6bd273",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-settings-validation.png": "822886d2db499844099f96b14b1b7edc79d3a222e00d6a23b373280773b6eb72",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-settings-readonly.png": "22f122f2fceae14b7aa62d98f46962e5e90b3f74163ccca6238d8cda6d59f3ed",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-settings-reset.png": "d45681486d4d26ab6305b9b1f31af6bfd7d45cea8d64b784c56df7b08100bf99",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-settings-unrelated.png": "82b24e71c2d4e0295771b7a07e831d54212bf6351054ae4c0af0bb4156d1d38d",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-settings-conflicting-trigger.png": "8ae638365117c8d8b5d2a915742f8e4c853aedeca46ffb8517ba27fe33a4ded4",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-settings-unrelated.png": "67b16f565901d24a6069355118e2dd6bce5e499dfc5b742736cb54ce771db00f",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-settings-conflicting-trigger.png": "cfda0fd8dba2b549207caf2ddc8082b2bac1353215bb078c76226ffc1632fc3d",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-default.png": "b9517d62379a5d03e797c4e309909fca75cdd8e2c744953a6aeba70984311454",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-expanded.png": "c9582ec20815ee0470583f48f458304c28520753b5e2b5ccbe5d5ed3e18ca77f",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-invalid.png": "252484ea7b8764ca2d1cd41799cb88ffffbc6a8d30a5883b0744994174cc0b17",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-saved.png": "f81a3063e1b163a20be2a76ff4c03b1387a2d617b6363a0c9fb84a01501e056b",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-readonly.png": "e810a7b41de57984fb996c022845f207715de63919a9858c9e02286403993957",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-reset.png": "6106ba9962ce305d38f49020705d59b1b5a31bcc327efd3748180af474c3a9cb",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-default.png": "6183cdc25eceb5006ca1124fc70cdb149909d959308361fcdfd76938eb095372",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-expanded.png": "d73c4b81963e8cd47c33cdab57b384df8ab9d270a866cbb6aee939b5567310cd",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-invalid.png": "7034d0fb0d8329dab8baf1aa29702dda7fd2cac027971f7164f00ab14699bb1b",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-saved.png": "b875b204ff2973f056e83888f2f835029ed176638de72198807789879319cdbc",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-readonly.png": "22f122f2fceae14b7aa62d98f46962e5e90b3f74163ccca6238d8cda6d59f3ed",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-reset.png": "64c46887bf8777b4a6a4551d3d7489662215fa92734d2139e55e3826fc2980f0",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-unrelated.png": "6183cdc25eceb5006ca1124fc70cdb149909d959308361fcdfd76938eb095372",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-conflicting-trigger.png": "2db9a90587aabc1a8577f2f312bcccafdb4d19fe137fd0d68e8b50042cd56832",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-unrelated.png": "5c59c376976a6e284a31a36d53e795e527eda868c50694ef58fa81e7284e7397",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-conflicting-trigger.png": "cfda0fd8dba2b549207caf2ddc8082b2bac1353215bb078c76226ffc1632fc3d",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-overview.png": "f6eb75462f880c763fd7c393a54f6e70a7328588fb2e3b64fd77b61111010e5d",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-completion.png": "27337fd5d29c6016fdb89be8a51724680cf940a0c9686076ec59f28dd0c7bace",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-custom.png": "fefcb5a83a0f60ca4465a8e445944098af0615db06fffd3ccb46a50e56666460",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-overview.png": "14a117bbe070c8653a25583874f4297121c5fc091b64e9e3852470fc754b5d25",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-completion.png": "b5cafa422529feac48f6cb8f7a75b9938292fba7efc463706a9e1aa28d1902b5",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-custom.png": "68ab2715e801b039a09a45365ae8cf3842e9a36a8274c5aa456331f8710d3caf",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-agent.png": "ca020be7b6306cd6ad7a67cdc9bde7a215be3fdcc57247bba9d39059b6671ffe",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-session.png": "8993a549f98dd59dfd721681def99353ca9786998dce58abbe5a9ba41b3052b3",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-exit.png": "0334108daeaa692ae20db7a4ba55ffaf5d2f4fdf10fab6f64ffd66e5e07b7c18",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-advanced.png": "ba191da6d46299c428873a6475ec386acfcc840a5077d2ed8803cc80efa51f49",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-board.png": "f60968e6e415f39e4e7ae697fcd4eedde37cffcebc5466687f5f73be2cac09cb",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-archive.png": "818be544639821e90032ca9c8b3b4acde9d3ab6eeae7a4f9d6828a2f2b6cf745",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-agent.png": "d0929830386556ba1eca2ec970350fcf82b75958dc635f9f3aa5c16b871f4a76",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-session.png": "700692adbedd6d9817e9192deb839a40b7ca9a19b223ec2b96c8afd1ec7fae67",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-exit.png": "5fa5485c552b3c1e5e554d0e2b15e9b1fd8e3d714f42d16e819b07e98442829c",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-advanced.png": "d690c48ee6db3346315e48be122b67656124c85f87e6565cb71e3ca56c22cf61",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-board.png": "49896c0eee0a028c5ae52ce89b06d961d85c1141ed3dc499691ca5c6b8492a6e",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-archive.png": "aa45a8f11a3d7d14d5199c9cc28cafde88e7f564314be3cac0817edaffb8aa05",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-rules.png": "7cfc689ef5c5247ab393441e41bc63e259f097848b4ca1fbb6b468b90e1b0360",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-conflict.png": "5b8464bc3bc229402a2c6a74576d4454ac3d0729706e540354bdd734e7526169",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-rules.png": "e60157e06a828be9abe9312a7de1c44e32f0e2e1773d4c95d556b1dcaffd2814",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-conflict.png": "685f2d0a22a63580e8ef3c4dc3d0e7df1b8d8ccf907830a443183e68b737552e",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-localized.png": "986dda9c63242686f7d81dc0170a5dc3b3a6c2878643194aac3278f7ef3b0c4c",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-zoom.png": "310753768920d974482556ae0574feb9f0fa26692c0f2f7c49fc5881394c6591",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/workflow-completion--desktop-short-viewport.png": "04268c0aa0ce61659d03eed37ab83bcab42bd82e185361ae844d10beb4aee9ce",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-localized.png": "06b409c564861dab7886652854b56ca609fbfe6fc84633499e989d347e6d89a4",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-zoom.png": "2caa1f9e540cfc15406a22662a68846861163199c356a84209856901a8e78ced",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/captures/mobile-workflow-completion--phone-short-viewport.png": "be8a3e739f60582e644208322db715a0c438869646ae2614af0e27ccac50a4ab",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/go-green": "621c7be38a675cbf1f33357da24515bd69ccd67ea82ff083d42ca60bcf54e2bf",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/pg2": "2e87a0d4d5e3897861037b4fb0ad090994b2db9335abce02e419b686a7eeb0b4",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/golint": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/browser-chromium.log": "6ed70e282f1dd7da57c0b82dda3ec8eeb6e92ec9fa326c9271ebf59648c9bb79",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/browser-mobile-chrome.log": "518fbb820a14f90c47291eef90fb5838a92018d8814146de82f4323d3143c558",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/shots-chromium.log": "764168924b2b3874f0706cdb4d184846f8c32d118adddcdfff43424df36dc461",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/shots-mobile-chrome.log": "e64842b0166ab806bff3d0f28cb50eef38cacac256a2a6c796931c542cc249d0",
+   "/root/.cache/kdev-control/runs/pr6088-defaults/final-mobile.log": "75d1f32feb1c68967524747b49b9a7fecda8255ce8ca9bd39c08a40c584a1788"
   }
  }
 ]

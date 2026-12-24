@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 
 	"github.com/jmoiron/sqlx"
@@ -160,4 +161,73 @@ func TestWorkflowConditions(t *testing.T) {
 			t.Fatalf("legacy step gained conditions during schema upgrade: %+v", got.CompletionConditions)
 		}
 	})
+}
+
+func TestStarterWorkflowTransitions(t *testing.T) {
+	repo, db := setupTestRepoWithDB(t)
+	ctx := context.Background()
+	db.MustExec("UPDATE workflow_templates SET steps = '[]' WHERE id = 'feature-dev'")
+	saved := &models.WorkflowStep{WorkflowID: "wf-test", Name: "My custom step"}
+	if err := repo.CreateStep(ctx, saved); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.seedSystemTemplates(); err != nil {
+		t.Fatal(err)
+	}
+	for id, expected := range map[string]string{
+		"standard":     "implementation",
+		"architecture": "planning",
+		"feature-dev":  "work review qa pr ci-fixup",
+		"pr-review":    "",
+		"simple":       "",
+	} {
+		template, err := repo.GetTemplate(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var signals []string
+		for _, step := range template.Steps {
+			if id == "feature-dev" && step.ID == "todo" && (len(step.Events.OnTurnStart) != 1 || step.Events.OnTurnStart[0].Type != models.OnTurnStartMoveToNext) {
+				t.Error("starting Todo should enter Spec")
+			}
+			if step.AutoAdvanceRequiresSignal {
+				signals = append(signals, step.ID)
+				moves := step.Events.OnTurnComplete
+				if len(moves) != 1 || moves[0].Type != models.OnTurnCompleteMoveToNext || step.CancelTriggersTurnComplete ||
+					!strings.Contains(step.Prompt, "step_complete_kandev") {
+					t.Errorf("%s/%s missing a safe completion handoff", id, step.ID)
+				}
+			}
+			if step.ID == "pr" || step.ID == "ci-fixup" {
+				policy := step.CompletionConditions
+				if policy == nil || (step.ID == "pr" && policy.State != "draft") ||
+					(step.ID == "ci-fixup" && (policy.State != "ready" || !policy.RequiredCI)) {
+					t.Errorf("missing delivery policy for %s", step.ID)
+				}
+			}
+			if id == "pr-review" && step.ID == "review" {
+				for _, moves := range [][]models.GenericAction{step.Events.OnPRMerged, step.Events.OnPRClosed} {
+					if len(moves) != 1 || moves[0].Type != models.GenericActionMoveToNext {
+						t.Error("missing PR lifecycle move to Done")
+					}
+				}
+			}
+		}
+		if strings.Join(signals, " ") != expected {
+			t.Errorf("%s signal steps = %v, want %s", id, signals, expected)
+		}
+	}
+
+	got, err := repo.GetStep(ctx, saved.ID)
+	if err != nil || got.Name != saved.Name || got.AutoAdvanceRequiresSignal {
+		t.Fatalf("changed saved step: %+v, %v", got, err)
+	}
+	db.MustExec("UPDATE workflow_templates SET steps = '[]', is_system = 0 WHERE id = 'feature-dev'")
+	if err := repo.seedSystemTemplates(); err != nil {
+		t.Fatal(err)
+	}
+	personal, err := repo.GetTemplate(ctx, "feature-dev")
+	if err != nil || len(personal.Steps) != 0 {
+		t.Fatalf("overwrote custom template: %+v, %v", personal, err)
+	}
 }

@@ -519,12 +519,8 @@ test.describe("Workflow settings on mobile", () => {
 
     const card = await page.findWorkflowCard("Mobile Child Completion Settings");
     await expect(card).toBeVisible();
-    const panel = await page.openStepSettingsGroup(
-      card,
-      "Waiting",
-      "Completion & cancellation",
-      true,
-    );
+    const panel = await page.selectStep(card, "Waiting", true);
+    const childCompletionSelect = await page.addEventRule(panel, "All child tasks finish", true);
 
     const childrenCompletedHelp = card.getByTestId(`${waitStep.id}-children-completed-help`);
     await expect(childrenCompletedHelp).toBeVisible();
@@ -547,12 +543,7 @@ test.describe("Workflow settings on mobile", () => {
     await testPage.keyboard.press("Escape");
     await expect(childrenCompletedDrawer).toHaveCount(0);
 
-    const childCompletionSelect = card.getByTestId(
-      `${waitStep.id}-children-completed-transition-select`,
-    );
-    await expect(childCompletionSelect).toBeVisible();
-    await childCompletionSelect.click();
-    await testPage.getByRole("option", { name: "Move to next step" }).click();
+    await expect(childCompletionSelect).toContainText("next step");
 
     const floatingSave = page.floatingSave;
     await expect(floatingSave).toBeVisible();

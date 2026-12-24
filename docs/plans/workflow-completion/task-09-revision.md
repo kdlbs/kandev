@@ -492,6 +492,30 @@ Pending.
       "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
       "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-race.log": "86246e44691cfcfe4f9b7387b29da941e470d37dc466535ad955799691fd5aa5"
     }
+  },
+  {
+    "id": "revision-1",
+    "attempt": 17,
+    "revision": "e91053be7f51 + starter and editor changes",
+    "digest": "d481df3cee0dd700be70d8915210486fc388d9a039a182bf0d3d326f56511bc5",
+    "command": "Reused e91053be7f51 evidence for unchanged behavior.",
+    "observed": "SQLite and PostgreSQL A-B-A generations, reviewer renewal, stale move rejection and public reviewer messages passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-race.log"
+    ],
+    "verdict": "pass",
+    "resolution": "Retained prior proof for unchanged contracts. Scope of this follow-up is the editor and four built-in templates.",
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race.log": "98fb9a0cc4b137b805d761a9c05ba47cb65800025ced8797b7b469d936c91eff",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/grouped-race-remaining.log": "b667a4940cacb414088624b19394757fe22d29878ef8bd910d23d602d9feff26",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-race.log": "b860546bc2e880ec396ed74eb562aaa9210f613e080a020d16e7bf7f4c86947a",
+      "/root/.cache/kdev-control/runs/pr6088-rebase/pty-lint.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/root/.cache/kdev-control/runs/pr6088-fixup3/backend-race.log": "86246e44691cfcfe4f9b7387b29da941e470d37dc466535ad955799691fd5aa5"
+    }
   }
 ]
 ```

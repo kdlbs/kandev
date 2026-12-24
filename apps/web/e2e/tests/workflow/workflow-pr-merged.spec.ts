@@ -96,23 +96,20 @@ test.describe("Workflow PR lifecycle events", () => {
 
     const card = await page.findWorkflowCard("PR Event Settings");
     await expect(card).toBeVisible();
-    await page.openStepSettingsGroup(card, "Acceptance", "Completion & cancellation");
+    const panel = await page.selectStep(card, "Acceptance");
+    const merged = await page.addEventRule(panel, "A PR is merged");
 
     await card.getByTestId(`${acceptStep.id}-pr-merged-help`).hover();
     await expect(
       testPage.getByText("Runs once when every pull request linked to the task is merged."),
     ).toBeVisible();
 
-    await card.getByTestId(`${acceptStep.id}-pr-merged-transition-select`).click();
-    await testPage.getByRole("option", { name: "Move to specific step" }).click();
-    await card.getByTestId(`${acceptStep.id}-pr-merged-step-select`).click();
-    await testPage.getByRole("option", { name: "Shipped" }).click();
-    await expect(card.getByTestId(`${acceptStep.id}-pr-merged-step-select`)).toContainText(
-      "Shipped",
-    );
-
-    await card.getByTestId(`${acceptStep.id}-pr-closed-transition-select`).click();
-    await testPage.getByRole("option", { name: "Move to previous step" }).click();
+    await merged.click();
+    await testPage.getByRole("option", { name: "Shipped", exact: true }).click();
+    await expect(merged).toContainText("Shipped");
+    const closed = await page.addEventRule(panel, "A PR is closed");
+    await closed.click();
+    await testPage.getByRole("option", { name: "previous step", exact: true }).click();
 
     await page.saveChanges();
     const afterSave = await apiClient.listWorkflowSteps(workflow.id);
@@ -127,12 +124,12 @@ test.describe("Workflow PR lifecycle events", () => {
 
     await page.goto(seedData.workspaceId);
     const reloadedCard = await page.findWorkflowCard("PR Event Settings");
-    await page.openStepSettingsGroup(reloadedCard, "Acceptance", "Completion & cancellation");
-    await expect(reloadedCard.getByTestId(`${acceptStep.id}-pr-merged-step-select`)).toContainText(
-      "Shipped",
-    );
+    await page.selectStep(reloadedCard, "Acceptance");
     await expect(
-      reloadedCard.getByTestId(`${acceptStep.id}-pr-closed-transition-select`),
-    ).toContainText("Move to previous step");
+      reloadedCard.getByRole("combobox", { name: "Destination for A PR is merged" }),
+    ).toContainText("Shipped");
+    await expect(
+      reloadedCard.getByRole("combobox", { name: "Destination for A PR is closed" }),
+    ).toContainText("previous step");
   });
 });

@@ -7,141 +7,44 @@ import { Label } from "@kandev/ui/label";
 import type { WorkflowStep } from "@/lib/types/http";
 import { useDebouncedCallback } from "@/hooks/use-debounce";
 import { cn } from "@/lib/utils";
-import {
-  HelpTip,
-  hasOnEnterAction,
-  hasOnExitAction,
-  type TransitionEventKey,
-} from "./workflow-pipeline-editor-helpers";
-import {
-  useStepActions,
-  TurnStartSelect,
-  EventTransitionSelect,
-  ExplicitCompletionToggle,
-  CancelCompletionToggle,
-} from "./workflow-pipeline-editor-step-actions";
+import { HelpTip, hasOnEnterAction, hasOnExitAction } from "./workflow-pipeline-editor-helpers";
+import { useStepActions, CancelCompletionToggle } from "./workflow-pipeline-editor-step-actions";
 import { SessionConfigEditor, SessionConfigToggle } from "./workflow-session-config-editor";
 import { StepPromptSection } from "./workflow-step-prompt-section";
 import { isWorkflowStepDirty, isWorkflowStepValueDirty } from "./workflow-dirty-state";
 import { WorkflowStepAgentProfileSelector } from "./workflow-step-agent-profile-selector";
+import { hasCompletionMove } from "./workflow-step-rules";
 import { WorkflowStepRulesEditor } from "./workflow-step-rules-editor";
 import { StepBehaviorSection } from "./workflow-step-settings-sections";
 import { StepConfigHeader } from "./workflow-step-panel-header";
 
-// --- EventTransitionSelects ---
-
-type EventTransitionSelectsProps = {
+type StepExitSettingsProps = {
   step: WorkflowStep;
   savedStep?: WorkflowStep;
-  otherSteps: WorkflowStep[];
   onUpdate: (updates: Partial<WorkflowStep>) => void;
-  setEventTransition: (eventKey: TransitionEventKey, type: string, targetStepId?: string) => void;
-  readOnly: boolean;
-};
-
-/** Transition selectors for events raised outside agent turns. */
-function EventTransitionSelects(props: EventTransitionSelectsProps) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <EventTransitionSelect
-        {...props}
-        eventKey="on_children_completed"
-        testIdSegment="children-completed"
-        label={t("workflows:whenChildTasksComplete")}
-        help={t("workflows:childrenCompletedHelp")}
-        helpAria={t("workflows:childrenCompletedHelpAria")}
-      />
-      <EventTransitionSelect
-        {...props}
-        eventKey="on_pr_merged"
-        testIdSegment="pr-merged"
-        label={t("workflows:whenPRMerged")}
-        help={t("workflows:prMergedHelp")}
-        helpAria={t("workflows:prMergedHelpAria")}
-      />
-      <EventTransitionSelect
-        {...props}
-        eventKey="on_pr_closed"
-        testIdSegment="pr-closed"
-        label={t("workflows:whenPRClosed")}
-        help={t("workflows:prClosedHelp")}
-        helpAria={t("workflows:prClosedHelpAria")}
-      />
-    </>
-  );
-}
-
-// --- StepTransitionsSection ---
-
-type StepTransitionsSectionProps = {
-  step: WorkflowStep;
-  savedStep?: WorkflowStep;
-  steps: WorkflowStep[];
-  onUpdate: (updates: Partial<WorkflowStep>) => void;
-  setOnTurnStartTransition: (type: string) => void;
-  setEventTransition: (eventKey: TransitionEventKey, type: string, targetStepId?: string) => void;
   toggleOnExitAction: (type: string) => void;
   readOnly: boolean;
 };
 
-function StepTransitionsSection({
+function StepExitSettings({
   step,
   savedStep,
-  steps,
   onUpdate,
-  setOnTurnStartTransition,
-  setEventTransition,
   toggleOnExitAction,
   readOnly,
-}: StepTransitionsSectionProps) {
+}: StepExitSettingsProps) {
   const { t } = useTranslation();
-  const otherSteps = steps.filter((s) => s.id !== step.id);
+
   const planModeEnabled = hasOnEnterAction(step, "enable_plan_mode");
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-1.5">
-        <Label className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-          {t("workflows:transitions")}
-        </Label>
-      </div>
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-        <TurnStartSelect
-          step={step}
-          savedStep={savedStep}
-          otherSteps={otherSteps}
-          onUpdate={onUpdate}
-          setOnTurnStartTransition={setOnTurnStartTransition}
-          readOnly={readOnly}
-        />
-        <EventTransitionSelects
-          step={step}
-          savedStep={savedStep}
-          otherSteps={otherSteps}
-          onUpdate={onUpdate}
-          setEventTransition={setEventTransition}
-          readOnly={readOnly}
-        />
-      </div>
-      {step.events?.on_turn_complete?.some((action) =>
-        ["move_to_next", "move_to_previous", "move_to_step"].includes(action.type),
-      ) && (
-        <div className="space-y-2">
-          <ExplicitCompletionToggle
-            step={step}
-            savedStep={savedStep}
-            onUpdate={onUpdate}
-            readOnly={readOnly}
-          />
-          <CancelCompletionToggle
-            step={step}
-            savedStep={savedStep}
-            onUpdate={onUpdate}
-            readOnly={readOnly}
-          />
-        </div>
-      )}
+      <CancelCompletionToggle
+        step={step}
+        savedStep={savedStep}
+        onUpdate={onUpdate}
+        readOnly={readOnly}
+      />
       {planModeEnabled && (
         <div className="space-y-2">
           <div className="flex items-center gap-1.5">
@@ -291,17 +194,14 @@ function StepSettingsGroups({
     {
       id: "completion-cancellation",
       title: t("workflows:stepSettingsCompletionCancellation"),
-      summary: step.auto_advance_requires_signal ? t("workflows:waitForAgentCompletionSignal") : "",
+
       content: (
         <div className="space-y-4">
           <StepBehaviorSection {...behaviorProps} group="completion" />
-          <StepTransitionsSection
+          <StepExitSettings
             step={step}
             savedStep={savedStep}
-            steps={steps}
             onUpdate={onUpdate}
-            setOnTurnStartTransition={actions.setOnTurnStartTransition}
-            setEventTransition={actions.setEventTransition}
             toggleOnExitAction={actions.toggleOnExitAction}
             readOnly={readOnly}
           />
@@ -332,7 +232,13 @@ function StepSettingsGroups({
   ];
   return (
     <StepSettingsAccordion
-      items={items}
+      items={items.filter(
+        (item) =>
+          item.id !== "completion-cancellation" ||
+          behaviorProps.isFinalStep ||
+          hasCompletionMove(step) ||
+          hasOnEnterAction(step, "enable_plan_mode"),
+      )}
       summary={items.find((item) => item.summary)?.summary ?? ""}
     />
   );

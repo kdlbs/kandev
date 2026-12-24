@@ -229,6 +229,12 @@ export class WorkflowSettingsPage {
     await expect(control).toContainText(expected);
   }
 
+  async addEventRule(panel: Locator, event: string, touch = false) {
+    await this.activate(panel.getByTestId("workflow-step-add-rule"), touch);
+    await this.activate(this.page.getByRole("option", { name: event, exact: true }), touch);
+    return panel.getByRole("combobox", { name: `Destination for ${event}` });
+  }
+
   /** Set the On Turn Complete transition in a step's configuration panel. */
   async setTurnCompleteTransition(
     card: Locator,
@@ -248,12 +254,7 @@ export class WorkflowSettingsPage {
     enabled: boolean,
     touch = false,
   ) {
-    const panel = await this.openStepSettingsGroup(
-      card,
-      stepName,
-      "Completion & cancellation",
-      touch,
-    );
+    const panel = await this.openStepSettingsGroup(card, stepName, "Step behavior", touch);
     const checkbox = panel.getByRole("checkbox", {
       name: "Run completion actions when a turn is cancelled",
     });

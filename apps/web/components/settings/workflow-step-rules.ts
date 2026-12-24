@@ -58,6 +58,46 @@ function isMoveAction(action: unknown): action is MoveAction {
   return MOVE_TYPES.has((action as { type?: StepMoveType }).type as StepMoveType);
 }
 
+export function hasCompletionMove(step: WorkflowStep) {
+  return step.events?.on_turn_complete?.some(isMoveAction) ?? false;
+}
+
+export function transitionLabelKey(step: WorkflowStep): string {
+  const events = MOVE_EVENT_KEYS.filter((key) => step.events?.[key]?.some(isMoveAction));
+  if (!events.length) return "workflows:transitionManual";
+  if (events.length === 2 && events.includes("on_pr_merged") && events.includes("on_pr_closed"))
+    return "workflows:transitionPRFinished";
+  if (events.length > 1) return "workflows:transitions";
+  switch (events[0]) {
+    case "on_turn_start":
+      return "workflows:transitionStart";
+    case "on_pr_merged":
+      return "workflows:whenPRMerged";
+    case "on_pr_closed":
+      return "workflows:whenPRClosed";
+    case "on_children_completed":
+      return "workflows:stepRuleChildrenFinish";
+    case "on_approval_resolved":
+      return "workflows:stepRuleApprovalResolved";
+    case "on_turn_complete":
+      return completionLabelKey(step);
+    default:
+      return "workflows:transitions";
+  }
+}
+
+function completionLabelKey(step: WorkflowStep): string {
+  const policy = step.completion_conditions;
+  if (policy?.required_ci) return "workflows:transitionCI";
+  if (policy?.human_approval) return "workflows:transitionApproval";
+  if (policy?.state === "draft") return "workflows:stepRulePolicyDraft";
+  if (policy?.state === "ready") return "workflows:stepRulePolicyReady";
+  if (policy) return "workflows:stepRulePolicyOpen";
+  return step.auto_advance_requires_signal
+    ? "workflows:transitionSignal"
+    : "workflows:transitionEnd";
+}
+
 export function completionPolicyForPreset(preset: CompletionPreset): WorkflowCompletionConditions {
   return {
     version: 1,

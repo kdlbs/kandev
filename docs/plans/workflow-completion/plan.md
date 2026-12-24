@@ -317,3 +317,7 @@ On 2026-12-20 the catalog validated 513 decisions and 2,392 specifications, incl
 - Proposed conservative policy requires positive success even for skipped or neutral required jobs. Confirm whether teams want provider-equivalent exceptions later. Unknown registration or inaccessible rules block. Verify actual scoped GitHub capability early in 03 using representative sanitized responses.
 - Confirm transport correlation coverage and observable job handles in 01 and 07. Until proven, ambiguous calls and lost observations require recovery. External changes after the last provider read cannot be atomically excluded.
 - Proposed single-link selection and separate automatic and explicit wait budgets are review choices. Multiple deliverables would need a separate all-links contract. Keep manual retry and human moves available. No assumption of authority to change provider state.
+
+### Resume checkpoint — 2026-12-24 (starter workflows)
+
+The approved editor follow-up consolidates transition editing in the sentence list. Orders 02 and 05 cover starter refresh and the saved graph. Existing workflows keep their configuration. The [starter guide](../../public/workflow-tips.md#built-in-kanban-templates) documents the manual approval points and automatic moves.

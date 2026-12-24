@@ -454,7 +454,13 @@
   "stepRuleAgentError": "代理程式失敗",
   "stepSettings": "步驟設定",
   "stepSettingsAgentConversation": "代理程式和對話",
-  "stepSettingsCompletionCancellation": "完成和取消",
+  "stepSettingsCompletionCancellation": "步驟行為",
+  "transitionStart": "開始時",
+  "transitionEnd": "完成時",
+  "transitionSignal": "收到信號時",
+  "transitionApproval": "批准後",
+  "transitionCI": "CI 通過",
+  "transitionPRFinished": "已合併或關閉",
   "stepSettingsCapacityQueue": "容量和佇列",
   "stepSettingsBoardAccess": "看板和存取權限",
   "stepSettingsHoldArchive": "暫停和歸檔",
@@ -469,5 +475,5 @@
   "stepActions": "步驟操作",
   "stepInstructions": "指令",
   "stepPromptHint": "輸入 @ 插入提示詞",
-  "stepTemplates": "範本"
+  "stepTemplates": "模板"
 }
