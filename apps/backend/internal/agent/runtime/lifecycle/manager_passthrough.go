@@ -32,7 +32,10 @@ import (
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
-var errPassthroughProcessReplaced = errors.New("passthrough process was replaced")
+var (
+	errPassthroughProcessReplaced = errors.New("passthrough process was replaced")
+	errPassthroughPromptWrite     = errors.New("write passthrough prompt")
+)
 
 // PreparePassthroughRunning marks a passthrough execution as running and
 // returns a one-shot callback that publishes the corresponding AgentRunning
@@ -2084,10 +2087,37 @@ func (m *Manager) autoInjectInitialPromptWithInput(
 	})
 	if err != nil {
 		m.logger.Warn("failed to deliver initial passthrough prompt", zap.String("process_id", processID), zap.Error(err))
+		if errors.Is(err, errPassthroughPromptWrite) {
+			attemptID := ""
+			if startupInput != nil {
+				attemptID = startupInput.attemptID
+			}
+			m.markPassthroughPromptWriteFailed(execution, attemptID, err)
+		}
 		settlePassthroughInitialPrompt(execution, startupInput, nil, onFailure, err)
 		return
 	}
 	settlePassthroughInitialPrompt(execution, startupInput, onDispatched, nil, nil)
+}
+
+func (m *Manager) markPassthroughPromptWriteFailed(execution *AgentExecution, attemptID string, err error) {
+	if m.IsShuttingDown() {
+		if stopErr := m.markStoppedDuringShutdown(execution, 1, err.Error(), execution.promptTurnIDSnapshot()); stopErr != nil {
+			m.logger.Warn("failed to mark passthrough prompt write as stopped",
+				zap.String("execution_id", execution.ID), zap.Error(stopErr))
+		}
+		return
+	}
+	status, applied := m.applyCompletionStatus(execution, 1, err.Error())
+	if !applied {
+		return
+	}
+	execution.EndSessionSpan()
+	m.persistExecutorRunning(context.Background(), execution)
+	m.releaseActivity(executionActivityKey(execution.ID))
+	m.logger.Info("execution completed",
+		zap.String("execution_id", execution.ID), zap.Int("exit_code", 1), zap.String("status", string(status)))
+	m.eventPublisher.PublishAgentEvent(WithResumeAttemptID(context.Background(), attemptID), events.AgentFailed, execution)
 }
 
 // A native resume command restores history. The new Office prompt must reach
@@ -2153,7 +2183,7 @@ func (m *Manager) writePassthroughPrompt(
 			return err
 		}
 		if err := runner.WriteStdin(processID, chunk.Data); err != nil {
-			return fmt.Errorf("write passthrough prompt: %w", err)
+			return fmt.Errorf("%w: %w", errPassthroughPromptWrite, err)
 		}
 	}
 	m.logger.Info("autoInjectInitialPrompt wrote task description to PTY",

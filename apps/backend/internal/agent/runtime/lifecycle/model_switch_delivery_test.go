@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/agent/agents"
+	"github.com/kandev/kandev/internal/events"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
@@ -351,7 +352,12 @@ func TestModelSwitchDeliveryPassthroughAdmission(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			manager, _, execution := newPassthroughRunnerManager(t)
+			eventBus := &MockEventBusWithTracking{}
+			manager.eventPublisher = NewEventPublisher(eventBus, newTestRegistryLogger())
 			execution.isResumedSession = true
+			if test.writeErr != nil {
+				execution.beginStartupAttempt()
+			}
 			request := &LaunchRequest{
 				ModelSwitchInput: true, ModelSwitchAttemptID: "passthrough-admission-attempt",
 				TaskDescription: "continue with the replacement model",
@@ -399,6 +405,11 @@ func TestModelSwitchDeliveryPassthroughAdmission(t *testing.T) {
 				require.Nil(t, execution.initialPromptInput.Load(), "accepted input is retired")
 			} else {
 				require.NotNil(t, execution.initialPromptInput.Load(), "failed input remains available for an explicit retry")
+			}
+			if test.writeErr != nil {
+				require.Equal(t, v1.AgentStatusFailed, execution.Status)
+				require.Contains(t, execution.ErrorMessage, test.writeErr.Error())
+				require.Contains(t, publishedSubjects(eventBus), events.AgentFailed)
 			}
 		})
 	}

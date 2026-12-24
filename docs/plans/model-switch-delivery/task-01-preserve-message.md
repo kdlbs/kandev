@@ -518,6 +518,70 @@ the Kubernetes authority fixture and Office wake dispatch tests.
     },
     "verdict": "pass",
     "resolution": "Waited for failed execution cleanup, then resubmitted through the supported launch path using the original fixture and session."
+  },
+  {
+    "id": "restart",
+    "attempt": 6,
+    "revision": "2dc08287-dirty",
+    "digest": "05093a7b0095535cdc6d67c1053eb5b6a54fa8740367c6b8d9fb205ae946d33b",
+    "command": "The integrated focused selector in the Verification section",
+    "observed": "The integrated selector passed after the passthrough write-failure correction; direct and queued fallback, Kubernetes authority, promotion, and in-place cases passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/kandev-run.backend-test.H1KVz51D.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/kandev-run.backend-test.H1KVz51D.log": "949864c42971570d12d220140a750f748f09c5e6940d0e0192f201e666c28b41"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran the integrated selector after the terminal passthrough write-failure correction."
+  },
+  {
+    "id": "agent-input",
+    "attempt": 6,
+    "revision": "2dc08287-dirty",
+    "digest": "05093a7b0095535cdc6d67c1053eb5b6a54fa8740367c6b8d9fb205ae946d33b",
+    "command": "The integrated focused selector in the Verification section",
+    "observed": "Current ACP, passthrough, SSH, retained-runtime, passive-resume and Office input cases passed; a fresh-start passthrough write failure records a terminal error.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/kandev-run.backend-test.H1KVz51D.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/kandev-run.backend-test.H1KVz51D.log": "949864c42971570d12d220140a750f748f09c5e6940d0e0192f201e666c28b41"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran the integrated selector with the fresh-start error-state regression."
+  },
+  {
+    "id": "ownership",
+    "attempt": 6,
+    "revision": "2dc08287-dirty",
+    "digest": "05093a7b0095535cdc6d67c1053eb5b6a54fa8740367c6b8d9fb205ae946d33b",
+    "command": "The integrated focused selector in the Verification section",
+    "observed": "Passthrough refusal wrote no prompt bytes, accepted and failure callbacks settled once, and a terminal write failure published AgentFailed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/kandev-run.backend-test.H1KVz51D.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/kandev-run.backend-test.H1KVz51D.log": "949864c42971570d12d220140a750f748f09c5e6940d0e0192f201e666c28b41"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran callback ownership and write-failure settlement cases on the corrected candidate."
+  },
+  {
+    "id": "failure",
+    "attempt": 7,
+    "revision": "2dc08287-dirty",
+    "digest": "05093a7b0095535cdc6d67c1053eb5b6a54fa8740367c6b8d9fb205ae946d33b",
+    "command": "The integrated focused selector in the Verification section",
+    "observed": "The partial-materialization failure, no-dispatch state, recovered storage, and explicit same-session resubmission cases passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/kandev-run.backend-test.H1KVz51D.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/model-switch-delivery-20261224-delivery-fix-a7766fed/kandev-run.backend-test.H1KVz51D.log": "949864c42971570d12d220140a750f748f09c5e6940d0e0192f201e666c28b41"
+    },
+    "verdict": "pass",
+    "resolution": "Re-ran the full failure and recovery scenario with the integrated selector."
   }
 ]
 ```
