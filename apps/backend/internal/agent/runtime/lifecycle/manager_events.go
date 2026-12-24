@@ -1696,14 +1696,23 @@ func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.Agent
 	// AgentRunning. In practice the adapter always emits agent_capabilities
 	// during Initialize (before MarkBootReady), so firstActivityOnce fires
 	// while Status is still Running — this is defensive hardening.
-	if execution.Status != v1.AgentStatusReady {
+	status := execution.Status
+	if m.executionStore != nil {
+		if err := m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
+			status = current.Status
+		}); err != nil {
+			unlockPromptLifecycle()
+			return
+		}
+	}
+	if status != v1.AgentStatusReady {
 		publishRunning := false
 		execution.firstActivityOnce.Do(func() {
 			publishRunning = true
 		})
 		unlockPromptLifecycle()
 		if publishRunning {
-			m.eventPublisher.PublishAgentEvent(context.Background(), events.AgentRunning, execution)
+			m.publishAgentEventSnapshot(context.Background(), events.AgentRunning, execution)
 		}
 		return
 	}
@@ -1731,7 +1740,24 @@ func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.Agent
 		zap.String("session_id", execution.SessionID),
 		zap.String("trigger_event_type", event.Type))
 	unlockPromptLifecycle()
-	m.eventPublisher.PublishAgentEvent(context.Background(), events.AgentRunning, execution)
+	m.publishAgentEventSnapshot(context.Background(), events.AgentRunning, execution)
+}
+
+func (m *Manager) publishAgentEventSnapshot(ctx context.Context, eventType string, execution *AgentExecution) {
+	if m.executionStore == nil {
+		m.eventPublisher.PublishAgentEvent(ctx, eventType, execution)
+		return
+	}
+	var payload AgentEventPayload
+	if err := m.executionStore.WithPromptLifecycleLock(execution.ID, func(current *AgentExecution) {
+		payload = newAgentEventPayloadPromptLocked(current)
+	}); err != nil {
+		return
+	}
+	if attemptID := ResumeAttemptIDFromContext(ctx); attemptID != "" {
+		payload.AttemptID = attemptID
+	}
+	_ = m.eventPublisher.publishAgentEventPayload(ctx, eventType, payload)
 }
 
 func (m *Manager) streamDisconnectExecutionIsCurrent(execution *AgentExecution) bool {
