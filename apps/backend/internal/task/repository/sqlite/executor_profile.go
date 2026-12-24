@@ -125,6 +125,9 @@ func (r *Repository) DeleteExecutorProfile(ctx context.Context, id string) error
 	if err := deleteExecutorProfileSecretBindings(ctx, tx, id); err != nil {
 		return err
 	}
+	if err := deleteEnvironmentSetupForProfileTx(ctx, tx, id); err != nil {
+		return err
+	}
 	result, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM executor_profiles WHERE id = ?`), id)
 	if err != nil {
 		return err

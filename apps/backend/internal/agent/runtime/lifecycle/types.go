@@ -2219,6 +2219,10 @@ type LaunchRequest struct {
 
 	// Environment preparation
 	SetupScript string // Setup script to run before agent starts
+	// EnvironmentSetup is the resolved saved or candidate remote environment
+	// setup to run in a new environment. It is never persisted in session
+	// metadata.
+	EnvironmentSetup *EnvironmentSetupLaunch
 
 	// CopyFiles is the per-repository copy_files spec resolved from
 	// Repository.CopyFiles by the orchestrator. For worktree executors the

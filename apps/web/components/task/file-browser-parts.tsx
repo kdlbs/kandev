@@ -414,6 +414,7 @@ export type FileBrowserContentAreaProps = {
   isLoadingTree: boolean;
   tree: FileTreeNode | null;
   loadError: string | null;
+  environmentEnded?: boolean;
   creatingInPath: string | null;
   fileStatuses: Map<string, GitFileStatus>;
   visibleRows: FileBrowserRow[];

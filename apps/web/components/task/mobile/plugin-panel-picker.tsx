@@ -7,6 +7,7 @@ import {
   IconKey,
   IconLayoutGrid,
   IconNetwork,
+  IconShieldCheck,
   IconTerminal2,
 } from "@tabler/icons-react";
 import type { Canvas } from "@/lib/api/domains/canvas-api";
@@ -43,9 +44,12 @@ type PluginPanelPickerProps = {
   backgroundWorkAvailable?: boolean;
   /** Built-in Environment entry, available for any task session. */
   environmentAvailable?: boolean;
+  /** Environment setup task panel. */
+  environmentSetupAvailable?: boolean;
 };
 
 /** Scrollable phone picker for task views and tools. */
+// eslint-disable-next-line max-lines-per-function -- picker keeps all task view rows in one scroll surface.
 export function PluginPanelPicker({
   open,
   onOpenChange,
@@ -56,6 +60,7 @@ export function PluginPanelPicker({
   pluginContext = null,
   backgroundWorkAvailable = false,
   environmentAvailable = false,
+  environmentSetupAvailable = false,
   activePanel,
   activeCanvasId,
   primaryViews,
@@ -109,6 +114,18 @@ export function PluginPanelPicker({
             testId="mobile-environment-open"
             onSelect={() => {
               onSelect("environment");
+              onOpenChange(false);
+            }}
+          />
+        )}
+        {environmentSetupAvailable && (
+          <MobileTaskViewRow
+            label={t("task:panelEnvironmentSetup")}
+            icon={<IconShieldCheck className="size-5" />}
+            current={activePanel === "environment-setup"}
+            testId="mobile-environment-setup-open"
+            onSelect={() => {
+              onSelect("environment-setup");
               onOpenChange(false);
             }}
           />

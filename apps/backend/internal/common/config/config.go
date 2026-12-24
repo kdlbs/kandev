@@ -660,6 +660,12 @@ type FeaturesConfig struct {
 	// preservation, the migration worker, Host reads, and the Token Usage
 	// surface. Erasure and task/session completion remain active when it is off.
 	UsageHistory bool `mapstructure:"usage_history" json:"usageHistory"`
+
+	// EnvironmentSetup enables saved setup scripts and environment checks for
+	// remote executor profiles. Off in every shipped profile; requires a
+	// restart because routes, MCP capabilities, and launch stages are composed
+	// at startup.
+	EnvironmentSetup bool `mapstructure:"environment_setup" json:"environmentSetup"`
 }
 
 // LoggingConfig holds logging configuration.

@@ -538,6 +538,7 @@ func buildLifecycleLaunchRequest(
 		IsPassthrough:                 req.IsPassthrough,
 		ResumePassthrough:             req.ResumePassthrough,
 		SetupScript:                   req.SetupScript,
+		EnvironmentSetup:              req.EnvironmentSetup,
 		CopyFiles:                     req.CopyFiles,
 		UseWorktree:                   req.UseWorktree,
 		WorktreeID:                    req.WorktreeID,

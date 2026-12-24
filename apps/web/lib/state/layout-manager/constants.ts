@@ -53,6 +53,7 @@ export const KNOWN_PANEL_IDS = new Set([
   "mr-detail",
   "todos",
   "environment",
+  "environment-setup",
   "background-work",
   "task-graph",
   DEV_SERVER_PANEL_ID,
@@ -150,6 +151,11 @@ export const PANEL_REGISTRY: Record<string, Omit<LayoutPanel, "id"> & { titleKey
     component: "environment",
     title: "Environment",
     titleKey: "task:environmentPanel",
+  },
+  "environment-setup": {
+    component: "environment-setup",
+    title: "Environment setup",
+    titleKey: "task:panelEnvironmentSetup",
   },
   "background-work": {
     component: "background-work",

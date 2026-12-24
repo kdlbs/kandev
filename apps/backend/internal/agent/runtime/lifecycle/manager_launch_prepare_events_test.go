@@ -430,3 +430,20 @@ func prepareProgressPayloads(eventBus *MockEventBusWithTracking) []*PrepareProgr
 	}
 	return out
 }
+
+func TestLaunch_WorkspaceOnlyPrepareWithoutAgentProfileDoesNotRequireProfile(t *testing.T) {
+	mgr, _ := newPrepareEventsTestManager(t, "profile-unused")
+	mgr.profileResolver = &countingProfileResolver{err: errors.New("profile not found")}
+	workspace := t.TempDir()
+	execution, err := mgr.Launch(context.Background(), &LaunchRequest{
+		TaskID:        "task-workspace-only",
+		SessionID:     "session-workspace-only",
+		ExecutorType:  string(models.ExecutorTypeMockRemote),
+		WorkspacePath: workspace,
+		IsEphemeral:   true,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, execution)
+	require.Empty(t, execution.AgentProfileID)
+	require.Empty(t, execution.AgentCommand, "workspace-only launch must not configure an agent command")
+}

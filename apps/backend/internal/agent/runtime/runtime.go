@@ -68,6 +68,40 @@ type TurnChangeSummaryProcessor = lifecycle.TurnChangeSummaryProcessor
 type TurnChangeSummaryPublisher = lifecycle.TurnChangeSummaryPublisher
 type RuntimeStorageObservation = lifecycle.RuntimeStorageObservation
 
+// Environment setup contracts cross the runtime boundary through these aliases.
+type AgentProfileCheckResult = lifecycle.AgentProfileCheckResult
+type PrepareStep = lifecycle.PrepareStep
+type PrepareStepStatus = lifecycle.PrepareStepStatus
+type PrepareProgressEventPayload = lifecycle.PrepareProgressEventPayload
+type PrepareCompletedEventPayload = lifecycle.PrepareCompletedEventPayload
+type EnvironmentSetupLaunch = lifecycle.EnvironmentSetupLaunch
+type EnvironmentSetupRepositoryLaunch = lifecycle.EnvironmentSetupRepositoryLaunch
+type EnvironmentSetupSecretBindingLaunch = lifecycle.EnvironmentSetupSecretBindingLaunch
+
+// AgentProfileChecker exposes the runtime check used by executor settings.
+type AgentProfileChecker interface {
+	CheckAgentProfile(ctx context.Context, sessionID, profileID string) (*AgentProfileCheckResult, error)
+}
+
+const (
+	PrepareStepPending   = lifecycle.PrepareStepPending
+	PrepareStepRunning   = lifecycle.PrepareStepRunning
+	PrepareStepCompleted = lifecycle.PrepareStepCompleted
+	PrepareStepFailed    = lifecycle.PrepareStepFailed
+	PrepareStepSkipped   = lifecycle.PrepareStepSkipped
+
+	EnvironmentSetupStepKindShared          = lifecycle.EnvironmentSetupStepKindShared
+	EnvironmentSetupStepKindRepository      = lifecycle.EnvironmentSetupStepKindRepository
+	EnvironmentSetupStepKindRepositoryCheck = lifecycle.EnvironmentSetupStepKindRepositoryCheck
+
+	MetadataKeySpriteName                          = lifecycle.MetadataKeySpriteName
+	MetadataKeySpritesTokenSecret                  = lifecycle.MetadataKeySpritesTokenSecret
+	MetadataKeySpritesAPIToken                     = lifecycle.MetadataKeySpritesAPIToken
+	MetadataKeySpritesTokenProfileFallback         = lifecycle.MetadataKeySpritesTokenProfileFallback
+	MetadataKeySpritesTokenProfileFallbackSecret   = lifecycle.MetadataKeySpritesTokenProfileFallbackSecret
+	MetadataKeySpritesTokenProfileFallbackAPIToken = lifecycle.MetadataKeySpritesTokenProfileFallbackAPIToken
+)
+
 const (
 	RuntimeStorageStateNormal  = lifecycle.RuntimeStorageStateNormal
 	RuntimeStorageStateWarning = lifecycle.RuntimeStorageStateWarning

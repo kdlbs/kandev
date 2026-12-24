@@ -75,6 +75,21 @@ export type SidePanelOpts = { groupId?: string; quiet?: boolean; inCenter?: bool
 export type ReviewPanelOptions = { groupId?: string };
 
 /**
+ * Resolve the panel that anchors a default side split. New layouts replace the
+ * legacy "chat" placeholder with one or more `session:<id>` panels, so fall
+ * back to the active session panel (or the first session panel) before using
+ * the legacy id. Otherwise focusOrAddPanel would treat "chat" as stale and
+ * drop the new panel into the chat group as a tab behind the conversation.
+ */
+function sidePanelReference(api: DockviewApi): string {
+  if (api.getPanel("chat")) return "chat";
+  const activePanel = api.activePanel;
+  if (activePanel?.id.startsWith("session:")) return activePanel.id;
+  const sessionPanel = api.panels.find((panel) => panel.id.startsWith("session:"));
+  return sessionPanel?.id ?? "chat";
+}
+
+/**
  * Shared placement logic for a single-instance "side" panel (Plan, a plugin
  * task panel, ...): an explicit `groupId` wins, `inCenter` falls back to the
  * center group, and otherwise the panel opens beside the chat panel. Extracted
@@ -90,7 +105,7 @@ export function addSidePanel(
   const groupId = opts?.groupId ?? (opts?.inCenter ? centerGroupId : undefined);
   const position = groupId
     ? { referenceGroup: groupId }
-    : { referencePanel: "chat" as const, direction: "right" as const };
+    : { referencePanel: sidePanelReference(api), direction: "right" as const };
   focusOrAddPanel(api, { ...panel, position }, opts?.quiet ?? false);
 }
 

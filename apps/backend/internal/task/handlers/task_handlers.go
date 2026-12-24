@@ -67,6 +67,7 @@ type TaskHandlers struct {
 	externalManagement            *ExternalManagementResources
 	externalProfiles              *externalprofiles.Service
 	externalMCP                   *externalmcp.Service
+	agentReadiness                AgentReadinessEvaluator
 	logger                        *logger.Logger
 }
 

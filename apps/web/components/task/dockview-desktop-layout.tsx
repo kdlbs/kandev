@@ -30,6 +30,7 @@ import { useAppStore, useAppStoreApi } from "@/components/state-provider";
 import { useLspFileOpener } from "@/hooks/use-lsp-file-opener";
 import { useEditorKeybinds } from "@/hooks/use-editor-keybinds";
 import { usePlanPanelAutoOpen } from "@/hooks/use-plan-panel-auto-open";
+import { useEnvironmentSetupPanelAutoOpen } from "./environment-setup/use-environment-setup-task";
 import { RENDERABLE_COMPONENT_NAMES } from "@/lib/state/layout-manager/renderable-components";
 
 // Panel components (rendered via portals, not directly by dockview)
@@ -509,6 +510,7 @@ export const DockviewDesktopLayout = memo(function DockviewDesktopLayout({
 
   const effectiveSessionId = useOwnedDockviewSessionId(taskId, sessionId);
   const activeTaskId = useAppStore((state) => state.tasks.activeTaskId);
+  useEnvironmentSetupPanelAutoOpen(activeTaskId);
   const effectiveEnvId = useAppStore((state) =>
     effectiveSessionId ? (state.environmentIdBySessionId[effectiveSessionId] ?? null) : null,
   );

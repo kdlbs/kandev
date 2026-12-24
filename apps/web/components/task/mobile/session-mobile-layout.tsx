@@ -23,6 +23,8 @@ import { TaskChatPanel, type PendingMessageScrollTarget } from "../task-chat-pan
 import { TaskPlanPanel } from "../task-plan-panel";
 import { MobileChangesPanel } from "./mobile-changes-panel";
 import { SessionMobileReviewDialog } from "./session-mobile-review-dialog";
+import { TaskEnvironmentSetupSlot } from "../environment-setup/setup-panel";
+import { useTaskEnvironmentSetup } from "../environment-setup/use-environment-setup-task";
 import { TaskFilesPanel } from "../task-files-panel";
 import {
   ROOT_ACTIVATE_EVENT,
@@ -358,6 +360,7 @@ function MobileTerminalPanel({
   );
 }
 
+// eslint-disable-next-line max-lines-per-function -- mobile panel area renders every task view surface.
 export function MobilePanelArea({
   currentMobilePanel,
   activeTaskId,
@@ -436,6 +439,11 @@ export function MobilePanelArea({
         />
       )}
       {currentMobilePanel === "environment" && <EnvironmentMobileArea />}
+      {currentMobilePanel === "environment-setup" && (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <TaskEnvironmentSetupSlot taskId={activeTaskId} embedded />
+        </div>
+      )}
       {currentMobilePanel === "background-work" && (
         <MobileBackgroundWorkArea
           sessionId={effectiveSessionId}
@@ -773,6 +781,7 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
     isTaskSwitcherOpen,
     handleMenuClick,
   } = useSessionLayoutState({ sessionId: props.sessionId });
+  const { available: environmentSetupAvailable } = useTaskEnvironmentSetup(activeTaskId);
   const [unstartedView, setUnstartedView] = useState<{
     taskId: string | null;
     panel: MobileSessionPanel;
@@ -958,6 +967,7 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
               hasReview={reviews.length > 0}
               taskCanvases={props.taskCanvases}
               onOpenCanvas={props.onOpenCanvas}
+              environmentSetupAvailable={environmentSetupAvailable}
             />
           }
         />

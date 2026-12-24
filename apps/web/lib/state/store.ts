@@ -27,6 +27,7 @@ import {
   createOfficeSlice,
   createAgentProjectsSlice,
   createFeaturesSlice,
+  createEnvironmentSetupSlice,
   createAuthSlice,
   createAutomationsSlice,
   createCoordinatorsSlice,
@@ -65,6 +66,7 @@ export function createAppStore(initialState?: HydrationState) {
         ...createOfficeSlice(set, get),
         ...createAgentProjectsSlice<AppState>(set),
         ...createFeaturesSlice(set),
+        ...createEnvironmentSetupSlice(set),
         ...createAuthSlice(set),
         ...createSystemSlice(set, get),
         setAgentRuntime: (snapshot) =>

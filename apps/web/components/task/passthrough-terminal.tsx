@@ -10,7 +10,7 @@ import { PanelLoadingState } from "@/components/panel-loading-state";
 import { useAppStore } from "@/components/state-provider";
 import { useSession } from "@/hooks/domains/session/use-session";
 import { useTheme } from "@/components/theme/app-theme";
-import type { TaskSessionState } from "@/app/office/tasks/[id]/types";
+import { isEnvironmentEnded, isSessionEnded } from "@/lib/session-environment-ended";
 import { getBackendConfig } from "@/lib/config";
 import { useTerminalLinkHandler } from "@/hooks/use-terminal-link-handler";
 import { buildTerminalFontFamily } from "@/lib/terminal/terminal-font";
@@ -165,11 +165,7 @@ export function resolveTouchScrollEnabled(
   return requested ?? mode === "shell";
 }
 
-const SESSION_TERMINAL_STATES = new Set<TaskSessionState>(["COMPLETED", "FAILED", "CANCELLED"]);
-
-export function isSessionEnded(state: TaskSessionState | null | undefined): boolean {
-  return state != null && SESSION_TERMINAL_STATES.has(state);
-}
+export { isEnvironmentEnded, isSessionEnded };
 
 export function shouldGuardPassthroughEscape(
   event: KeyboardEvent,
@@ -189,30 +185,6 @@ export function shouldGuardPassthroughEscape(
   const activeElement = typeof document === "undefined" ? null : document.activeElement;
   // The activeElement fallback covers synthetic events whose target and focus diverge.
   return event.target === textarea || activeElement === textarea;
-}
-
-/**
- * Whether every session sharing this environment has ended.
- *
- * Shell terminals are environment-scoped. The selected conversation is not a
- * proxy for the whole environment: an ended session can share it with a live
- * sibling. Gating on the selected session alone would refuse a shell on that
- * live environment.
- *
- * So refuse only on positive knowledge: sessions for this environment are
- * known, and every one of them is terminal. Anything unknown connects.
- */
-export function isEnvironmentEnded(
-  environmentId: string | null | undefined,
-  sessionStateById: Record<string, TaskSessionState | undefined>,
-  environmentIdBySessionId: Record<string, string>,
-): boolean {
-  if (!environmentId) return false;
-  const sessionIds = Object.keys(environmentIdBySessionId).filter(
-    (id) => environmentIdBySessionId[id] === environmentId,
-  );
-  if (sessionIds.length === 0) return false;
-  return sessionIds.every((id) => isSessionEnded(sessionStateById[id]));
 }
 
 /**

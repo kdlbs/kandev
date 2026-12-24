@@ -16,6 +16,7 @@ import (
 	"go.uber.org/zap"
 
 	agentkubernetes "github.com/kandev/kandev/internal/agent/kubernetes"
+	agentsettingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/authz"
@@ -2614,6 +2615,27 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 	}
 	s.publishExecutorProfileEvent(ctx, events.ExecutorProfileUpdated, profile)
 	return profile, nil
+}
+
+// ValidateAgentProfileForExecutor exposes the shared agent-profile credential
+// validator for services that validate setup agents with the same rules as a
+// task launch.
+func (s *Service) ValidateAgentProfileForExecutor(
+	ctx context.Context,
+	profile *agentsettingsmodels.AgentProfile,
+	executor *models.Executor,
+	executorProfile *models.ExecutorProfile,
+) error {
+	if s.agentProfileExecutorValidator == nil {
+		return fmt.Errorf("agent profile validation is unavailable")
+	}
+	return s.agentProfileExecutorValidator.ValidateAgentProfileForExecutor(ctx, profile, executor, executorProfile)
+}
+
+// ValidateEnvironmentSetupSecretBinding applies the profile secret reference
+// rules to an environment setup approval binding.
+func (s *Service) ValidateEnvironmentSetupSecretBinding(ctx context.Context, secretID string) error {
+	return s.validateProfileSecretReference(ctx, secretID)
 }
 
 func (s *Service) validateGlobalProfileEnvRefs(ctx context.Context, envVars []models.ProfileEnvVar, previous ...[]models.ProfileEnvVar) error {

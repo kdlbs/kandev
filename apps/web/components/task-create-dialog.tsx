@@ -29,6 +29,7 @@ import {
   WorkflowSection,
   DialogPromptSection,
 } from "@/components/task-create-dialog-form-body";
+import { EnvironmentSetupReadinessRows } from "@/components/task-create-dialog-agent-readiness-rows";
 import { CreateModeSelectors } from "@/components/task-create-dialog-create-mode-selectors";
 import {
   AgentSelector,
@@ -255,6 +256,7 @@ function DialogFormBody({
         launchPreview={props.launchPreview}
         workflowLocked={props.workflowLocked}
       />
+      <EnvironmentSetupReadinessRows readiness={props.environmentSetupReadiness} />
       <TaskCreateAdvancedSettings
         isCreateMode={isCreateMode}
         isEditMode={props.isEditMode}

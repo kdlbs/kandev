@@ -13,10 +13,12 @@ type QuickChatAgentHistory struct {
 	Runtime     agentruntime.Runtime `json:"runtime"`
 }
 
-// IsRestorableQuickChatTask excludes tasks with a separate managed lifecycle.
+// IsRestorableQuickChatTask excludes tasks with a separate managed lifecycle,
+// including environment setup and check tasks.
 func IsRestorableQuickChatTask(task *Task) bool {
 	if task == nil || !task.IsEphemeral || task.WorkflowID != "" ||
-		task.Origin == TaskOriginAutomationRun || task.Origin == TaskOriginCoordinator {
+		task.Origin == TaskOriginAutomationRun || task.Origin == TaskOriginCoordinator ||
+		IsEnvironmentSetupOrigin(task.Origin) {
 		return false
 	}
 	_, managed := task.Metadata["kandev.plugin_id"].(string)

@@ -71,6 +71,39 @@ func (e *Executor) StopSessionSynchronously(ctx context.Context, sessionID, reas
 	return e.stopExecutionIfPresent(ctx, result.ExecutionID, reason, force)
 }
 
+// CompleteSessionSynchronously stops the runtime for a session that finished
+// normally and records COMPLETED with no error text. The setup task uses this
+// when a passing check saves its setup so the task conversation ends cleanly.
+func (e *Executor) CompleteSessionSynchronously(ctx context.Context, sessionID, reason string, force bool) error {
+	session, err := e.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		if !errors.Is(err, models.ErrTaskSessionNotFound) {
+			return ErrExecutionNotFound
+		}
+		err = e.stopMissingSessionSynchronously(ctx, sessionID, reason, force, err)
+		if runtimeapi.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	result, err := e.completeSession(ctx, session, reason, force)
+	if err != nil {
+		if runtimeapi.IsNotFound(err) {
+			return nil
+		}
+		return err
+	}
+	if result.ExecutionID == "" {
+		if _, _, stateErr := e.transitionSessionState(
+			ctx, session.TaskID, session.ID, models.TaskSessionStateCompleted, "",
+		); stateErr != nil {
+			return fmt.Errorf("complete session %q: %w", session.ID, stateErr)
+		}
+		return nil
+	}
+	return e.stopExecutionIfPresent(ctx, result.ExecutionID, reason, force)
+}
+
 func (e *Executor) stopMissingSessionSynchronously(
 	ctx context.Context, sessionID, reason string, force bool, sessionErr error,
 ) error {
@@ -354,6 +387,30 @@ func (e *Executor) stopSession(
 	reason string,
 	force bool,
 ) (SessionStopResult, error) {
+	return e.stopSessionWithState(
+		ctx, session, reason, force, models.TaskSessionStateCancelled, reason,
+	)
+}
+
+func (e *Executor) completeSession(
+	ctx context.Context,
+	session *models.TaskSession,
+	reason string,
+	force bool,
+) (SessionStopResult, error) {
+	return e.stopSessionWithState(
+		ctx, session, reason, force, models.TaskSessionStateCompleted, "",
+	)
+}
+
+func (e *Executor) stopSessionWithState(
+	ctx context.Context,
+	session *models.TaskSession,
+	reason string,
+	force bool,
+	finalState models.TaskSessionState,
+	errorMessage string,
+) (SessionStopResult, error) {
 	// Look up the live execution for this session via the lifecycle manager —
 	// the in-memory store is the single source of truth post-refactor.
 	executionID, err := e.agentManager.GetExecutionIDForSession(ctx, session.ID)
@@ -370,19 +427,22 @@ func (e *Executor) stopSession(
 	e.logStop(session, executionID, reason, force)
 	e.registerStopOwner(session.ID, executionID, force)
 
-	changed, finalState, stateErr := e.transitionSessionState(
+	changed, finalStateResult, stateErr := e.transitionSessionState(
 		ctx,
 		session.TaskID,
 		session.ID,
-		models.TaskSessionStateCancelled,
-		reason,
+		finalState,
+		errorMessage,
 	)
 	if stateErr != nil {
-		return SessionStopResult{FinalState: finalState}, fmt.Errorf("cancel session %q: %w", session.ID, stateErr)
+		requestedState := strings.ToLower(string(finalState))
+		return SessionStopResult{FinalState: finalStateResult}, fmt.Errorf(
+			"session %q could not be %s: %w", session.ID, requestedState, stateErr,
+		)
 	}
 	result := SessionStopResult{
 		Changed:     changed,
-		FinalState:  finalState,
+		FinalState:  finalStateResult,
 		ExecutionID: executionID,
 	}
 	if !changed {

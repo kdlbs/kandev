@@ -1495,6 +1495,15 @@ func (h *TaskHandlers) executeTaskCreate(c *gin.Context, body httpCreateTaskRequ
 		}
 	}
 
+	if body.StartAgent && !isExternalCreateSurface(c) {
+		if blocked := h.checkCreateStartReadiness(
+			c.Request.Context(), body.WorkspaceID, body.WorkflowID, body.AgentProfileID,
+			body.ExecutorProfileID, body.ExecutorID, body.WorkflowAgentOverrides,
+		); blocked != nil {
+			writeAgentReadinessBlockedHTTP(c, blocked)
+			return createTaskResponse{}, false
+		}
+	}
 	req := h.buildServiceCreateRequest(body, labels, metadata, wsPolicy, repos, deferredLaunch)
 	req.WorkspaceSources = workspaceSources
 	result, err := h.service.CreateTask(c.Request.Context(), req)

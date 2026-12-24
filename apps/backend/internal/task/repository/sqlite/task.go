@@ -62,8 +62,8 @@ type taskScanColumn struct {
 // Automation runs and Office chat tasks live outside the delivery board.
 // Their origin is independent of the quick-chat is_ephemeral flag.
 const (
-	andNotAutomationOrigin  = ` AND COALESCE(origin, '') NOT IN ('` + models.TaskOriginAutomationRun + `', '` + models.TaskOriginOfficeAgentChat + `')`
-	andNotAutomationOriginT = ` AND COALESCE(t.origin, '') NOT IN ('` + models.TaskOriginAutomationRun + `', '` + models.TaskOriginOfficeAgentChat + `')`
+	andNotAutomationOrigin  = ` AND COALESCE(origin, '') NOT IN ('` + models.TaskOriginAutomationRun + `', '` + models.TaskOriginOfficeAgentChat + `', '` + models.TaskOriginEnvironmentSetup + `', '` + models.TaskOriginEnvironmentCheck + `')`
+	andNotAutomationOriginT = ` AND COALESCE(t.origin, '') NOT IN ('` + models.TaskOriginAutomationRun + `', '` + models.TaskOriginOfficeAgentChat + `', '` + models.TaskOriginEnvironmentSetup + `', '` + models.TaskOriginEnvironmentCheck + `')`
 )
 
 var taskScanColumns = []taskScanColumn{
@@ -992,7 +992,8 @@ func (r *Repository) assignArrivalPosition(ctx context.Context, tx *sql.Tx, task
 // unobservable overhead. Archived is not checked here — nothing arrives
 // pre-archived.
 func isHiddenArrival(task *models.Task) bool {
-	return task.IsEphemeral || task.Origin == models.TaskOriginAutomationRun || task.Origin == models.TaskOriginOfficeAgentChat
+	return task.IsEphemeral || task.Origin == models.TaskOriginAutomationRun ||
+		task.Origin == models.TaskOriginOfficeAgentChat || models.IsEnvironmentSetupOrigin(task.Origin)
 }
 
 // upsertRunnerInTx writes (or replaces) a 'runner' participant row for

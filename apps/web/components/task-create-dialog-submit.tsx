@@ -273,6 +273,9 @@ export function taskSubmitErrorMessage(error: unknown): string {
     if (workspaceSource) return workspaceSource;
     const localized = repositorySelectionErrorMessage(error);
     if (localized) return localized;
+    if (error.errorCode === "agent_credentials_missing") {
+      return t("task:environmentSetupBlockedGeneric");
+    }
   }
   return error instanceof Error ? error.message : t(GENERIC_ERROR_KEY);
 }

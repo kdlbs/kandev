@@ -127,6 +127,64 @@ func selectedCredentialFilesFrom(
 	return ids, nil
 }
 
+// resolveExecutorSelectedAuthEnv resolves the selected environment-based
+// authentication methods for one agent from the authorized executor profile.
+// Methods selected for other agents are ignored. The identifiers come from the
+// profile; the revealed values are placed only in the subprocess environment.
+func (m *Manager) resolveExecutorSelectedAuthEnv(
+	ctx context.Context,
+	agentConfig agents.Agent,
+	executorProfileConfig map[string]string,
+	workspaceID string,
+) (map[string]string, error) {
+	if agentConfig == nil || len(executorProfileConfig) == 0 {
+		return nil, nil
+	}
+	if strings.EqualFold(strings.TrimSpace(executorProfileConfig["auth_mode"]), string(authmode.Executor)) {
+		return nil, nil
+	}
+	raw := executorProfileConfig["remote_auth_secrets"]
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var values map[string]*string
+	if err := json.Unmarshal([]byte(raw), &values); err != nil {
+		return nil, fmt.Errorf("%w: selected authentication bindings are invalid", ErrSelectedAuthUnavailable)
+	}
+	catalog := remoteauth.BuildCatalogForHost([]agents.Agent{agentConfig}, runtime.GOOS, "")
+	prefix := "agent:" + agentConfig.ID() + ":"
+	result := make(map[string]string)
+	for methodID, secretID := range values {
+		if secretID == nil || strings.TrimSpace(*secretID) == "" || methodID == gitHubCLIEnvMethodID {
+			continue
+		}
+		if !strings.HasPrefix(methodID, prefix) {
+			continue
+		}
+		method, ok := catalog.FindMethod(methodID)
+		if !ok || method.Type != authMethodTypeEnv || method.EnvVar == "" {
+			return nil, fmt.Errorf("%w: selected authentication method is unavailable for the active agent", ErrSelectedAuthUnavailable)
+		}
+		value, err := m.requireSelectedAuthValue(ctx, *secretID, workspaceID, method.EnvVar)
+		if err != nil {
+			return nil, err
+		}
+		result[method.EnvVar] = value
+	}
+	return result, nil
+}
+
+func (m *Manager) requireSelectedAuthValue(ctx context.Context, secretID, workspaceID, envVar string) (string, error) {
+	value, err := revealSelectedAuthSecret(ctx, m.secretStore, secretID, workspaceID, envVar)
+	if err != nil {
+		return "", fmt.Errorf("%w: secret for %s", ErrSelectedAuthUnavailable, envVar)
+	}
+	if strings.TrimSpace(value) == "" {
+		return "", fmt.Errorf("%w: secret for %s is empty or invalid", ErrSelectedAuthUnavailable, envVar)
+	}
+	return value, nil
+}
+
 func selectedAuthSecrets(req *LaunchRequest) (map[string]string, error) {
 	raw := ""
 	if req.ExecutorProfileResolved {

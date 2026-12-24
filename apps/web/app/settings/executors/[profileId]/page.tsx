@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- executor profile edit page owns its complete form composition. */
 "use client";
 
 import { removedWorkspaceSlotIDs } from "@/lib/profile-env-slots";
@@ -21,6 +22,7 @@ import {
 import { useScriptPlaceholders } from "@/hooks/domains/settings/use-script-placeholders";
 import { ExecutorOwnershipCard } from "@/components/settings/executor-ownership";
 import { ProfileDetailsCard } from "@/components/settings/profile-edit/profile-details-card";
+import { EnvironmentSetupSection } from "@/components/settings/environment-setup/environment-setup-section";
 import { getExecutorDescription } from "@/components/settings/executor-description";
 import {
   McpPolicyCard,
@@ -380,6 +382,10 @@ function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileE
           baselineConfigBundleIds={parseAgentConfigBundles(profile.config)}
           onConfigBundleChange={form.setConfigBundleIds}
           isSSH={form.isSSH}
+          remoteCredentialsDiscoveryTargetId={executorProfileDiscoveryTarget(
+            profile.id,
+            "remote-credentials",
+          )}
           agentEnvVars={form.agentEnvVars}
           hasGitHubToken={hasSpriteGitHubToken(form.envVarRows)}
           baselineAgentEnvVars={parseRemoteAuthSecrets(profile.config)}
@@ -438,6 +444,11 @@ function ProfileEditSections({ executor, profile, form, secrets }: ProfileEditSe
         profile={profile}
         form={form}
         secrets={secrets}
+      />
+      <EnvironmentSetupSection
+        profileId={profile.id}
+        profileName={profile.name}
+        executorType={executor.type}
       />
       <EnvVarsCard
         rows={form.envVarRows}

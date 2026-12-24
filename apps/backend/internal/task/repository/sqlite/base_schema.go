@@ -85,6 +85,7 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 		r.initConversationSourceSchema,
 		r.cleanupLegacyConversationJournal,
 		r.initConversationSearch,
+		r.initEnvironmentSetupSchema,
 	}
 	// Every boundary is checked before and after its step. The task repository
 	// passes the same context to startup SQL through migrationContext, so a
@@ -1605,6 +1606,7 @@ const sessionWorktreeSchemaDDL = `
 		container_id TEXT DEFAULT '',
 		container_bootstrap_nonce_secret_id TEXT DEFAULT '',
 		container_control_auth_token_secret_id TEXT DEFAULT '',
+		sprites_token_secret_id TEXT NOT NULL DEFAULT '',
 		sandbox_id TEXT DEFAULT '',
 		task_dir_name TEXT DEFAULT '',
 		created_at TIMESTAMP NOT NULL,

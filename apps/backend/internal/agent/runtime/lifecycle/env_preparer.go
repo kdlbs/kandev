@@ -263,6 +263,11 @@ type PrepareStep struct {
 	WarningDetail  string                         `json:"warning_detail,omitempty"`
 	StartedAt      *time.Time                     `json:"started_at,omitempty"`
 	EndedAt        *time.Time                     `json:"ended_at,omitempty"`
+	// EnvironmentSetupKind and EnvironmentSetupRepositoryID identify steps
+	// produced by the remote environment setup stage so checks can inspect
+	// repository script outcomes.
+	EnvironmentSetupKind         string `json:"environment_setup_kind,omitempty"`
+	EnvironmentSetupRepositoryID string `json:"environment_setup_repository_id,omitempty"`
 }
 
 // RepoWorktreeResult is the per-repository outcome of environment preparation.
