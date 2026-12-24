@@ -319,6 +319,36 @@ Use the linked design's context reset section and existing startup boolean tests
     },
     "verdict": "pass",
     "resolution": "Retained correlated replacement evidence for process fallback while startup filtering and fail-closed setter behavior remained covered."
+  },
+  {
+    "id": "reset-types",
+    "attempt": 7,
+    "revision": "93142f6cd3ccc26d6321f41b6345661f70cf1255 after Go lint control-flow cleanup",
+    "digest": "bbf6a189f4624ced948abe05038b952187dadc3500cde36d827b1da3a755bdf6",
+    "observed": "The reset regression set passed. Correlated set_model evidence remained usable before the delayed event; wrong-model, stale-generation, display-only fallback, persisted capture overlay, and strict startup filtering controls passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/reset-boolean-replay-delivery-20261224/focused-go.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/reset-boolean-replay-delivery-20261224/focused-go.log": "784aaa618fe9d78a714d139e540821cae1bf29b51b2235ffc8046281dd2b241e"
+    },
+    "verdict": "pass",
+    "resolution": "Flattened catalog evidence guards for the lint finding and reran the reset type-evidence controls."
+  },
+  {
+    "id": "fallback-and-errors",
+    "attempt": 6,
+    "revision": "93142f6cd3ccc26d6321f41b6345661f70cf1255 after Go lint control-flow cleanup",
+    "digest": "bbf6a189f4624ced948abe05038b952187dadc3500cde36d827b1da3a755bdf6",
+    "observed": "Restart fallback and reset/restart setter rejection controls passed. Startup dropped unverified IDs from a partial catalog; capture overlay, correlated response ordering, and current-session, wrong-model, stale-generation, and display-only evidence controls passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/reset-boolean-replay-delivery-20261224/focused-go.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/reset-boolean-replay-delivery-20261224/focused-go.log": "784aaa618fe9d78a714d139e540821cae1bf29b51b2235ffc8046281dd2b241e"
+    },
+    "verdict": "pass",
+    "resolution": "Preserved restart, startup filtering and fail-closed behavior through the lint control-flow cleanup."
   }
 ]
 ```
@@ -327,10 +357,10 @@ Use the linked design's context reset section and existing startup boolean tests
 
 ```json
 {
-  "progress": "Added reset-path regression coverage for correlated setter ModelState arriving before the matching delayed session_models event; reran reset, restart fallback, catalog, evidence-guard, capture-overlay, and startup-filtering regressions.",
+  "progress": "Added reset-path regression coverage for correlated setter ModelState arriving before the matching delayed session_models event; flattened catalog guards to satisfy Go lint and reran reset, restart fallback, catalog, evidence-guard, capture-overlay, and startup-filtering regressions.",
   "files": "manager_interaction.go, session_model_options.go, manager_interaction_runtime_config_reset_test.go, manager_interaction_runtime_config_catalog_reset_test.go, manager_interaction_runtime_config_catalog_correlation_test.go, session_runtime_layers_test.go, and the reset-boolean work order",
-  "evidence": "~/.cache/kdev-control/runs/review6151-1798068071576/repair-focused-current.log",
-  "remaining": "Independent Review and hosted CI remain open on PR #6151.",
-  "next": "Recheck the correlated reset ordering and updated implementation evidence at the pushed PR head."
+  "evidence": "~/.cache/kdev-control/runs/review6151-1798068071576/repair-focused-current.log; ~/.cache/kdev-control/runs/reset-boolean-replay-delivery-20261224/focused-go.log",
+  "remaining": "Delivery remains open for the renewed review verdict and current-head hosted CI on PR #6151.",
+  "next": "Push the candidate, request renewed review of the new head, and continue monitoring CI."
 }
 ```
