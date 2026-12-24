@@ -1,0 +1,15 @@
+[WARN] The "pnpm" field in package.json is no longer read by pnpm. The following keys were ignored: "pnpm.overrides", "pnpm.onlyBuiltDependencies". See https://pnpm.io/settings for the new home of each setting.
+(node:80132) [DEP0205] DeprecationWarning: `module.register()` is deprecated. Use `module.registerHooks()` instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+ RUN  v4.1.11 /Users/igor/Documents/deepseek-harness/default-workspace/kandev/apps/web
+
+stderr | components/task/chat/messages/action-message-turn-error-continue.test.tsx
+Warning: KaTeX doesn't work in quirks mode. Make sure your website has a suitable doctype.
+
+ ✓ |browser-locales| components/task/chat/messages/action-message-turn-error-continue.test.tsx (11 tests | 9 skipped) 51ms
+
+ Test Files  1 passed (1)
+      Tests  2 passed | 9 skipped (11)
+   Start at  19:30:44
+   Duration  2.89s (transform 50.60s, setup 563ms, import 2.04s, tests 51ms, environment 157ms)

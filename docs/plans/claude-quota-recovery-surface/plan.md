@@ -23,9 +23,10 @@ transcript content protects Codex policy-warning pairing.
 Promote an already validated high-confidence Claude quota classification into
 the existing `provider_quota_limited` recovery metadata when the interactive
 turn settles. Reuse the existing localized `ProviderQuotaRecovery` card and
-collapsed sanitized details. Keep transcript content generic, keep Codex
-pairing intact, and use the sanitized provider diagnostic for the task
-turn-error attention preview.
+collapsed sanitized details while preserving the existing current-turn
+Dismiss and Dismiss-and-continue controls inside the card. Keep transcript
+content generic, keep Codex pairing intact, and use the sanitized provider
+diagnostic for the task turn-error attention preview.
 
 Do not add classifier rules, read raw provider fields, add recovery actions,
 start automatic retries, or wake a task at the reset deadline.
@@ -42,7 +43,10 @@ For Claude, write `failure_kind=provider_quota_limited`, `provider_name=Claude`,
 the sanitized model ID, `reset_at` from the structured reset hint or existing
 classifier `ResetHint`, and `error_output` from the sanitized diagnostic.
 Retained transcript content remains the stable generic ACP foreground text;
-the task turn-error preview uses the sanitized provider explanation.
+the task turn-error preview uses the sanitized provider explanation. Pass the
+existing settled-failure extra actions and retained recovery feedback into the
+quota card so current errors keep their controls and historical errors remain
+read-only.
 
 ## Tests
 
@@ -59,6 +63,9 @@ the task turn-error preview uses the sanitized provider explanation.
   Codex pairing tests guard compatibility.
 - The existing `ActionMessage` quota recovery tests render the Claude typed
   metadata through the localized card and collapsed technical details.
+- `ActionMessage Claude quota card recovery controls` tests prove current
+  Claude quota cards retain Dismiss and Dismiss-and-continue inside the card,
+  while historical cards remain read-only.
 
 ## Work orders
 
@@ -69,7 +76,8 @@ the task turn-error preview uses the sanitized provider explanation.
 - ACP v2 wire, exact observed payload, and provider-error isolation tests pass.
 - Retained and generic Claude quota metadata tests, OpenCode compatibility,
   Codex pairing, generic fallback, and mid-turn failover tests pass.
-- Action-message tests (63), frontend lint, and web typecheck pass.
+- Action-message and turn-error continuation tests (74), frontend lint, and
+  web typecheck pass.
 - Spec lint, documentation validation, plan validation, and diff checks pass.
 - Release highlight `.changelog/pr-6175.json` records the user-visible fix.
 

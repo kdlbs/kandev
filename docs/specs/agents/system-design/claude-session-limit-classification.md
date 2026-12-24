@@ -149,7 +149,10 @@ attention preview uses the sanitized provider explanation when available.
 
 The existing `ProviderQuotaRecovery` component renders the localized Claude
 usage-limit title, model and reset context, and collapsed technical details.
-The retained path does not promote actions or start another retry mechanism.
+Retained quota cards keep the existing current-turn Dismiss and
+Dismiss-and-continue controls inside the card, while historical cards remain
+read-only. The retained path does not promote backend actions or start
+another retry mechanism.
 
 ## Compatibility
 

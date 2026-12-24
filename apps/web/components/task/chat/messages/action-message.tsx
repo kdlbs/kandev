@@ -234,12 +234,14 @@ function SettledFailureMessage({
   const turnError = statusSummaryTurnError(statusSummary);
   const { dismissStamp: dismissTurnErrorStamp, isHistorical: isHistoricalTurnError } =
     resolveTurnErrorDisplay(metadata, comment, turnError);
+  const extraActions = settledFailureExtraActions(dismissTurnErrorStamp, comment);
 
   const specialRecovery = renderSpecialRecovery({
     metadata: renderedMetadata,
     message,
     sessionError,
     taskId,
+    extraActions,
     onRecoveryRequested,
   });
   if (specialRecovery) return specialRecovery;
@@ -248,7 +250,7 @@ function SettledFailureMessage({
     actions: renderedMetadata?.actions,
     taskId,
     sessionId,
-    extraContent: settledFailureExtraActions(dismissTurnErrorStamp, comment),
+    extraContent: extraActions,
     isRecoveryMessage: metadata?.recovery_actions === true,
     errorStamp: metadata?.error_stamp ?? metadata?.recovery_stamp,
     metadata,
@@ -418,12 +420,14 @@ function renderSpecialRecovery({
   message,
   sessionError,
   taskId,
+  extraActions,
   onRecoveryRequested,
 }: {
   metadata: ActionMeta | undefined;
   message: string;
   sessionError?: string;
   taskId?: string;
+  extraActions?: ReactElement;
   onRecoveryRequested: () => void;
 }): ReactElement | null {
   if (metadata?.failure_kind === "missing_pr_branch") {
@@ -441,6 +445,7 @@ function renderSpecialRecovery({
       <ProviderQuotaRecovery
         metadata={metadata}
         taskId={taskId}
+        extraActions={extraActions}
         onRecoveryRequested={onRecoveryRequested}
       />
     );
@@ -472,10 +477,12 @@ function renderSpecialRecovery({
 function ProviderQuotaRecovery({
   metadata,
   taskId,
+  extraActions,
   onRecoveryRequested,
 }: {
   metadata: ActionMeta;
   taskId?: string;
+  extraActions?: ReactElement;
   onRecoveryRequested: () => void;
 }) {
   const { t } = useTranslation();
@@ -507,6 +514,8 @@ function ProviderQuotaRecovery({
                 : t("chat:providerQuotaResetUnknown")}
             </p>
           </div>
+          <RetainedTurnRecoveryFeedback metadata={metadata} />
+          {extraActions}
           <ActionMessageDetails metadata={metadata} />
           {metadata.actions && metadata.actions.length > 0 && (
             <ActionButtons
