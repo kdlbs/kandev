@@ -232,19 +232,15 @@ func (s *Store) TransitionWorkspaceInstallationConnection(
 		next.WorkspaceID != expected.WorkspaceID {
 		return false, fmt.Errorf("expected and next installation connections are required")
 	}
+	if next.CredentialGeneration <= expected.CredentialGeneration {
+		return false, ErrWorkspaceConnectionStale
+	}
 	now := time.Now().UTC()
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	currentGeneration, _, err := s.workspaceConnectionGeneration(ctx, tx, expected.WorkspaceID)
-	if err != nil {
-		return false, err
-	}
-	if next.CredentialGeneration <= currentGeneration {
-		return false, ErrWorkspaceConnectionStale
-	}
 	result, err := tx.ExecContext(ctx, tx.Rebind(`
 		UPDATE github_workspace_connections
 		SET installation_account_login = ?, installation_account_type = ?, status = ?,

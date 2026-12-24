@@ -380,7 +380,7 @@ func TestSeedTaskSessionHappyPath(t *testing.T) {
 	r := newRouter(t, repo, eb)
 	body := mustJSON(t, map[string]interface{}{
 		"task_id": taskID,
-		"state":   "RUNNING",
+		"state":   "STARTING",
 	})
 	w := httptest.NewRecorder()
 	req := httptest.NewRequest(http.MethodPost, "/api/v1/_test/task-sessions", bytes.NewReader(body))
@@ -401,8 +401,8 @@ func TestSeedTaskSessionHappyPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get session: %v", err)
 	}
-	if session.State != models.TaskSessionStateRunning {
-		t.Fatalf("expected RUNNING, got %s", session.State)
+	if session.State != models.TaskSessionStateStarting {
+		t.Fatalf("expected STARTING, got %s", session.State)
 	}
 }
 
