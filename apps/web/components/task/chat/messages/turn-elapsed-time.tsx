@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useAppStore } from "@/components/state-provider";
+import { useTranslation } from "react-i18next";
 
 /**
  * Format duration in seconds to a human-readable string.
@@ -53,14 +54,17 @@ function useActiveTurn(sessionId: string | null) {
   }, [turns, activeTurnId]);
 }
 
-/** Ticking time of the active turn, hidden from accessible names so they stay stable. */
+/** Ticking time of the active turn, exposed as a timer without a live announcement. */
 export function TurnElapsedTime({ sessionId }: { sessionId: string | null }) {
+  const { t } = useTranslation();
   const activeTurn = useActiveTurn(sessionId);
   const seconds = useElapsedSeconds(activeTurn?.started_at ?? null);
   if (seconds <= 0) return null;
   return (
     <span
-      aria-hidden="true"
+      role="timer"
+      aria-label={t("task:duration")}
+      aria-live="off"
       data-testid="turn-elapsed-time"
       className="shrink-0 whitespace-nowrap text-xs text-muted-foreground/60 tabular-nums"
     >

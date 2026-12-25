@@ -1,6 +1,8 @@
 "use client";
 
+import { useId } from "react";
 import { useTranslation } from "react-i18next";
+import { cn } from "@/lib/utils";
 import {
   IconBrain,
   IconFolderOpen,
@@ -43,44 +45,76 @@ export function TurnGroupHeader({
   onToggle: (event: React.MouseEvent<HTMLButtonElement>) => void;
 }) {
   const { t } = useTranslation();
+  const descriptionId = useId();
+  let liveStatus = "";
+  if (showIndicator) {
+    liveStatus = description;
+    if (kind === "thinking") liveStatus = t("task:working");
+  }
   const Icon =
     kind && Object.hasOwn(activityIcons, kind)
       ? activityIcons[kind as keyof typeof activityIcons]
       : IconTools;
   return (
-    <button
-      type="button"
-      data-testid="activity-toggle"
-      aria-expanded={isExpanded}
-      onClick={onToggle}
-      className="group/activity flex w-full min-w-0 items-center gap-2 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 text-left py-1.5 rounded cursor-pointer text-muted-foreground hover:text-foreground focus-visible:text-foreground motion-safe:transition-colors"
-    >
-      <ActivityIcon expanded={isExpanded}>
-        <Icon className="size-4" />
-      </ActivityIcon>
-      {count !== undefined && (
-        <span data-testid="activity-operation-count" className="shrink-0 tabular-nums text-xs">
-          {count}
-        </span>
-      )}
-      {showIndicator && (
+    <div className="relative w-full" data-testid="activity-header-row">
+      <button
+        type="button"
+        data-testid="activity-toggle"
+        aria-label={t("task:activity")}
+        aria-describedby={descriptionId}
+        aria-expanded={isExpanded}
+        onClick={onToggle}
+        className={cn(
+          "group/activity flex w-full min-w-0 items-center gap-2 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 text-left py-1.5 rounded cursor-pointer text-muted-foreground hover:text-foreground focus-visible:text-foreground motion-safe:transition-colors",
+          elapsed && "pr-16",
+        )}
+      >
+        <ActivityIcon expanded={isExpanded}>
+          <Icon className="size-4" />
+        </ActivityIcon>
+        {count !== undefined && (
+          <span data-testid="activity-operation-count" className="shrink-0 tabular-nums text-xs">
+            {count}
+          </span>
+        )}
+        {showIndicator && (
+          <span
+            data-testid="activity-active-indicator"
+            aria-hidden="true"
+            className="flex size-4 shrink-0 items-center justify-center"
+          >
+            <GridSpinner className="text-muted-foreground" />
+          </span>
+        )}
         <span
-          data-testid="activity-active-indicator"
-          className="flex size-4 shrink-0 items-center justify-center"
+          id={descriptionId}
+          data-testid="activity-description"
+          className="min-w-0 truncate"
+          title={description}
         >
-          <GridSpinner className="text-muted-foreground" />
+          {description}
+        </span>
+        {detail && (
+          <code className="min-w-0 truncate text-xs text-muted-foreground/80">{detail}</code>
+        )}
+        {cancelled && (
+          <span className="shrink-0 whitespace-nowrap text-xs">{t("task:statusCancelled")}</span>
+        )}
+      </button>
+      {elapsed && (
+        <span className="pointer-events-none absolute inset-y-0 right-0 flex items-center">
+          {elapsed}
         </span>
       )}
-      <span data-testid="activity-description" className="min-w-0 truncate" title={description}>
-        {description}
+      <span
+        role={showIndicator ? "status" : undefined}
+        aria-live={showIndicator ? "polite" : "off"}
+        aria-atomic={showIndicator ? "true" : undefined}
+        data-testid="activity-live-status"
+        className="sr-only"
+      >
+        {liveStatus}
       </span>
-      {detail && (
-        <code className="min-w-0 truncate text-xs text-muted-foreground/80">{detail}</code>
-      )}
-      {cancelled && (
-        <span className="shrink-0 whitespace-nowrap text-xs">{t("task:statusCancelled")}</span>
-      )}
-      {elapsed}
-    </button>
+    </div>
   );
 }

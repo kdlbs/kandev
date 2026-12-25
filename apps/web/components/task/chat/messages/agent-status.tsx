@@ -22,8 +22,8 @@ type AgentStatusProps = {
   sessionId: string | null;
   messages?: Message[];
   isWorking?: boolean;
-  /** The last transcript row already shows the live status. */
-  tailOwnsLiveStatus?: boolean;
+  /** A foreground activity group already shows the live status. */
+  suppressRunningStatus?: boolean;
 };
 
 // Labels are catalog keys, not copy: this table is built at module load, where
@@ -142,10 +142,12 @@ function AgentRunningStatus({
   sessionId: string | null;
 }) {
   return (
-    <div className="py-2" role="status" aria-label={config.label}>
+    <div className="py-2" role="status" aria-label={config.label} aria-atomic="true">
       <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
         {config.label}
-        <GridSpinner className="text-muted-foreground" />
+        <span aria-hidden="true">
+          <GridSpinner className="text-muted-foreground" />
+        </span>
         <TurnElapsedTime sessionId={sessionId} />
       </span>
     </div>
@@ -227,7 +229,7 @@ export function AgentStatus({
   sessionId,
   messages = [],
   isWorking = false,
-  tailOwnsLiveStatus = false,
+  suppressRunningStatus = false,
 }: AgentStatusProps) {
   const { t } = useTranslation();
   const hasBackgroundWork = useAppStore((state) =>
@@ -249,7 +251,7 @@ export function AgentStatus({
   const runningData = useAgentStatusData(sessionId, messages);
 
   if (config?.icon === "error" && recoveryOwned) return null;
-  if (tailOwnsLiveStatus) return null;
+  if (suppressRunningStatus) return null;
   if (activityDisplay && isForegroundRunning(sessionState, isWorking, hasBackgroundWork)) {
     return <AgentRunningStatus config={{ label: t("task:working") }} sessionId={sessionId} />;
   }

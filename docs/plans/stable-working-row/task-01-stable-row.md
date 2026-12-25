@@ -22,11 +22,11 @@ system_design:
 
 ## Summary
 
-Merge the Working status and elapsed time into the active tool group while it is the last line. Show the separate Working row only when it is not. Tool calls starting or ending no longer add or remove a row.
+Show the live status and elapsed time once. The latest running foreground group owns them even when later prose follows; otherwise the tail foreground group owns them between calls, and the separate Working row owns them when no group does.
 
 ## In scope
 
-- One ownership decision shared by the tail group and `AgentStatus`.
+- One ownership decision shared by the latest running foreground group, the tail group and `AgentStatus`.
 - Live header text and timer for local and projected groups.
 - Removal of `hasVisibleCurrentActivity` and its tests.
 - Component regressions and updated browser assertions.
@@ -37,8 +37,10 @@ Merge the Working status and elapsed time into the active tool group while it is
 
 ## Acceptance
 
-- Exactly one live row renders during a foreground turn, and the group header element survives `running` going true, false and true.
+- Exactly one live cue renders during a foreground turn. The latest running foreground group owns it even when later prose follows; otherwise the tail group owns it between calls, and the footer owns it when neither group applies.
+- The owning group header survives `running` going true, false and true while that group remains the owner.
 - Elapsed time continues through calls and handovers.
+- Status changes are announced outside the stable-name disclosure control; streamed Thinking does not repeatedly announce changing summary text, and elapsed time is exposed as a non-live timer.
 - The live row disappears when the turn settles or is interrupted.
 
 ## ASCII UI preview
@@ -51,6 +53,8 @@ Between tools    > 8 [*] Working... . 3m 45s
 After a message  > 8 tool calls . 46s
                  I resolved the conflict.
                  Working... [*] 3m 50s
+Running group    > 1 [*] Running command . 3m 50s
+                 I resolved the conflict.
 ```
 
 ## Scenarios
@@ -101,6 +105,16 @@ After a message  > 8 tool calls . 46s
       "expected": "One live row stays on the last line with visible elapsed time and disappears when the turn ends",
       "check": "Managed Playwright compact activity specs on chromium and mobile-chrome",
       "surfaces": ["desktop/running", "desktop/between-tools", "desktop/after-message", "phone/running", "phone/between-tools", "phone/after-message"]
+    },
+    {
+      "id": "running-group-before-prose",
+      "ac": ["AC-UI-COMPACT-ACTIVITY-003.3", "AC-UI-COMPACT-ACTIVITY-004.1", "AC-UI-COMPACT-ACTIVITY-004.5"],
+      "owner": "01-stable-row",
+      "setup": "Hold a foreground command open, then append newer prose before completing it",
+      "action": "Complete the command while the turn remains active",
+      "expected": "The running group keeps the only live cue and timer; after it settles, the footer resumes ownership without a duplicate",
+      "check": "Vitest message-list-live-row.test.tsx and managed compact activity specs on chromium and mobile-chrome",
+      "surfaces": ["desktop/running-before-prose", "phone/running-before-prose"]
     }
   ]
 }
@@ -151,6 +165,19 @@ None.
 - `isTranscriptTailGroup` in `message-list-native.tsx` and `useRunningTimer` in `agent-status.tsx`.
 
 ## Results
+
+### PR fixup verification (2026-12-25)
+
+The review follow-up keeps the latest running foreground group as the sole live owner before newer prose, announces status separately from the stable-name disclosure button, exposes the elapsed time as a non-live timer, and avoids repeated announcements for streamed Thinking.
+
+- `cd apps/web && pnpm exec vitest run components/task/chat/message-list-live-row.test.tsx components/task/chat/message-list-footer.test.tsx components/task/chat/messages/agent-status.test.ts components/task/chat/messages/turn-group-live-activity.test.tsx`: 4 files and 26 tests passed.
+- `cd apps/web && pnpm run typecheck`: passed.
+- `cd apps/web && pnpm exec oxlint -c oxlint.config.mjs --deny-warnings components/task/chat e2e/tests/chat/compact-activity-helpers.ts`: passed.
+- `python3 scripts/list-docs.py validate` and `python3 scripts/lint-spec-files.py --all`: passed; 522 decisions and 2443 specifications validated.
+- `scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --no-build --project chromium tests/chat/compact-activity.spec.ts`: 8 tests passed.
+- `scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --no-build --project mobile-chrome tests/chat/mobile-compact-activity.spec.ts`: 8 tests passed.
+- The hover-position regression reproduced without retries. Its baseline was taken before the alignment helper's screenshot scrolled the row into view; capturing the baseline afterward made the exact test pass, then both full viewport specs passed.
+- Six fresh desktop and phone screenshots were selected, compressed, and validated for PR publication.
 
 Before the fix, all four cases in `message-list-live-row.test.tsx` failed. The separate Working row returned as soon as a call completed, and the header had no elapsed time.
 

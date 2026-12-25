@@ -89,8 +89,8 @@ async function verifyLiveHeaderStates(
     return { label, prefix };
   }
 
-  const before = await label.boundingBox();
   await checkHeaderAlignment(group, "desktop-rest");
+  const before = await label.boundingBox();
   await group.hover();
   await expect(group.locator(".tabler-icon-chevron-right")).toHaveCSS("opacity", "1");
   await checkHeaderAlignment(group, "desktop-hover");
@@ -105,15 +105,23 @@ async function verifyLiveHeaderStates(
 const WORKING = "Working...";
 
 function workingRow(chat: Locator) {
-  return chat.getByRole("status", { name: /Working/ });
+  return chat.locator('[role="status"][aria-label]').filter({ hasText: /Working/ });
+}
+
+function activityHeaderRow(group: Locator) {
+  return group.locator("xpath=..");
 }
 
 /** The tool row carries the live status between calls, with no separate Working row. */
 async function expectWorkingInHeader(chat: Locator, group: Locator, count: number) {
+  const row = activityHeaderRow(group);
   await expect(group.getByTestId("activity-description")).toHaveText(WORKING);
   await expect(group.getByTestId("activity-operation-count")).toHaveText(String(count));
   await expect(group.locator(".spinner-grid")).toBeVisible();
-  await expect(group.getByTestId("turn-elapsed-time")).toHaveText(/\d+s/);
+  await expect(row.getByTestId("activity-live-status")).toHaveText(WORKING);
+  await expect(group).toHaveAccessibleName("Activity");
+  await expect(group).toHaveAccessibleDescription(WORKING);
+  await expect(row.getByRole("timer", { name: "duration" })).toHaveText(/\d+s/);
   await expect(workingRow(chat)).toHaveCount(0);
 }
 
@@ -450,7 +458,7 @@ function liveActivity(phone: boolean) {
       const initial = await group.elementHandle();
       const { prefix } = await verifyLiveHeaderStates(group, phone, page, prCapture);
       await expect(workingRow(chat)).toHaveCount(0);
-      const elapsedDuringCall = await runningElapsedSeconds(group);
+      const elapsedDuringCall = await runningElapsedSeconds(activityHeaderRow(group));
       await activateAtViewport(group, phone, "Enter");
       await expect(chat.getByTestId("tool-execute-command")).toHaveText("ls docs");
       await checkHeaderAlignment(group, prefix + "-open");
@@ -458,7 +466,9 @@ function liveActivity(phone: boolean) {
       await writeFile(secondCall, "finish first command");
       await expectWorkingInHeader(chat, group, 2);
       expect(await group.evaluate((node, original) => node === original, initial)).toBe(true);
-      expect(await runningElapsedSeconds(group)).toBeGreaterThanOrEqual(elapsedDuringCall);
+      expect(await runningElapsedSeconds(activityHeaderRow(group))).toBeGreaterThanOrEqual(
+        elapsedDuringCall,
+      );
       await prCapture.screenshot(prefix + "-between-calls", {
         locator: chat,
         caption: "The same row shows Working and elapsed time between calls",
@@ -672,7 +682,7 @@ function liveActivity(phone: boolean) {
       await editCompleted;
       await writeFile(gap, "hold completed calls");
       await expectWorkingInHeader(chat, group, 8);
-      const elapsedBeforeReconnect = await runningElapsedSeconds(group);
+      const elapsedBeforeReconnect = await runningElapsedSeconds(activityHeaderRow(group));
       await prCapture.screenshot(`${surface}-gap`, {
         caption: "Working and elapsed time remain visible during a quiet interval",
       });
@@ -684,9 +694,9 @@ function liveActivity(phone: boolean) {
       const reconnectedGroup = reconnectedChat.getByTestId("activity-toggle");
       await expectWorkingInHeader(reconnectedChat, reconnectedGroup, 8);
       await expect(reconnectedGroup).not.toContainText("1 failed");
-      expect(await runningElapsedSeconds(reconnectedGroup)).toBeGreaterThanOrEqual(
-        elapsedBeforeReconnect,
-      );
+      expect(
+        await runningElapsedSeconds(activityHeaderRow(reconnectedGroup)),
+      ).toBeGreaterThanOrEqual(elapsedBeforeReconnect);
       await prCapture.screenshot(`${surface}-reconnected`, {
         caption: "Reconnect retains the gap status and elapsed time",
       });
@@ -741,6 +751,84 @@ function liveActivity(phone: boolean) {
         writeFile(editFinish, "complete edit"),
         writeFile(gap, "release gap"),
         writeFile(finish, "done"),
+      ]);
+    }
+  });
+
+  test("keeps a running foreground group as the live owner when later prose follows", async ({
+    testPage: page,
+    apiClient: api,
+    seedData: seed,
+    backend,
+    prCapture,
+  }) => {
+    test.setTimeout(60_000);
+    const start = path.join(backend.tmpDir, randomUUID());
+    const finish = path.join(backend.tmpDir, randomUUID());
+    const release = path.join(backend.tmpDir, randomUUID());
+    const task = await api.createTaskWithAgent(
+      seed.workspaceId,
+      "Keep the active command status",
+      seed.agentProfileId,
+      {
+        description: [
+          'e2e:message("Waiting for the command.")',
+          `e2e:await_file(${JSON.stringify(start)})`,
+          'e2e:shell_stream({"action":"start","id":"docs","command":"ls docs"})',
+          `e2e:await_file(${JSON.stringify(finish)})`,
+          'e2e:shell_stream({"action":"finish","id":"docs","stdout":"guides","exit_code":0})',
+          `e2e:await_file(${JSON.stringify(release)})`,
+        ].join("\n"),
+        workflow_id: seed.workflowId,
+        workflow_step_id: seed.startStepId,
+        repository_ids: [seed.repositoryId],
+      },
+    );
+    try {
+      await page.goto("/t/" + task.id);
+      const session = new SessionPage(page);
+      await session.waitForLoad();
+      const chat = session.activeChat();
+      if (!task.session_id) throw new Error("Missing live activity session");
+      await expect(chat.getByText("Waiting for the command.", { exact: true })).toBeVisible();
+
+      const group = chat.getByTestId("activity-toggle");
+      await writeFile(start, "start command");
+      await expect(group).toHaveCount(1);
+      await expect(group.getByTestId("activity-description")).toHaveText("Running command");
+
+      const laterProse = "The agent added prose while the command remains active.";
+      await api.seedSessionMessage(task.session_id, { type: "message", content: laterProse });
+      await expect(chat.getByText(laterProse, { exact: true })).toBeVisible();
+      await expect(group.locator("[data-testid=activity-active-indicator]")).toHaveAttribute(
+        "aria-hidden",
+        "true",
+      );
+      await expect(group).toHaveAccessibleName("Activity");
+      await expect(group).toHaveAccessibleDescription("Running command");
+      await expect(activityHeaderRow(group).getByTestId("activity-live-status")).toHaveText(
+        "Running command",
+      );
+      await expect(activityHeaderRow(group).getByRole("timer", { name: "duration" })).toHaveText(
+        /\d+s/,
+      );
+      await expect(workingRow(chat)).toHaveCount(0);
+      const surface = phone ? "phone" : "desktop";
+      await prCapture.screenshot(`${surface}-running-before-prose`, {
+        locator: chat,
+        caption: "A running group keeps the sole live cue before newer prose",
+      });
+
+      await writeFile(finish, "finish command");
+      await expect(group.getByTestId("activity-active-indicator")).toHaveCount(0);
+      const working = workingRow(chat);
+      await expect(working).toBeVisible();
+      await expect(working.getByTestId("turn-elapsed-time")).toHaveText(/\d+s/);
+    } finally {
+      await Promise.all([
+        writeFile(start, "start command"),
+        writeFile(finish, "finish command"),
+        writeFile(release, "release"),
       ]);
     }
   });

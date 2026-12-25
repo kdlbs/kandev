@@ -12,7 +12,7 @@ type MessageListFooterProps = {
   sessionId: string | null;
   messages: Message[];
   isWorking?: boolean;
-  tailOwnsLiveStatus?: boolean;
+  suppressRunningStatus?: boolean;
   footerActionMessages?: Message[];
   /** The task-owned launch card is rendering the current failure. */
   launchErrorOwned?: boolean;
@@ -55,7 +55,7 @@ export function MessageListFooter({
   sessionId,
   messages,
   isWorking,
-  tailOwnsLiveStatus,
+  suppressRunningStatus,
   footerActionMessages = [],
   launchErrorOwned = false,
   launchErrorStamp,
@@ -86,7 +86,7 @@ export function MessageListFooter({
             sessionId={sessionId}
             messages={messages}
             isWorking={isWorking}
-            tailOwnsLiveStatus={tailOwnsLiveStatus}
+            suppressRunningStatus={suppressRunningStatus}
           />
         )}
       {visibleFooterActionMessages.map((message) => (

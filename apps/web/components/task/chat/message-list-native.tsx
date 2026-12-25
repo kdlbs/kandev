@@ -37,7 +37,7 @@ import { OLDER_PAGE_LIMIT, useLazyLoadMessages } from "@/hooks/use-lazy-load-mes
 import { useSessionTurn } from "@/hooks/domains/session/use-session-turn";
 import { MessageListFooter } from "./message-list-footer";
 import { ActivityDisplayContext } from "./messages/agent-status-mode";
-import { useTailOwnsLiveStatus } from "./live-status-owner";
+import { useLiveStatusOwner } from "./live-status-owner";
 import {
   captureVisibleReadingAnchor,
   findMessageRow,
@@ -946,7 +946,7 @@ function NativeMessageListBody(props: NativeMessageListBodyProps) {
     dividerBeforeItemKey,
     canHoldReadingPosition,
   } = props;
-  const tailOwnsLiveStatus = useTailOwnsLiveStatus(props);
+  const liveStatusOwnerId = useLiveStatusOwner(props);
 
   return (
     <div className="p-4" data-chat-content>
@@ -987,7 +987,7 @@ function NativeMessageListBody(props: NativeMessageListBodyProps) {
         messageHistoryHasMore={hasMore}
         showTurnChangedFiles={showTurnChangedFiles}
         lastTurnGroupId={lastTurnGroupId}
-        tailOwnsLiveStatus={tailOwnsLiveStatus}
+        liveStatusOwnerId={liveStatusOwnerId}
         activeTurnId={activeTurnId}
         streamingMessageId={streamingMessageId}
         onScrollToMessage={onScrollToMessage}
@@ -1002,7 +1002,7 @@ function NativeMessageListBody(props: NativeMessageListBodyProps) {
         sessionId={sessionId}
         messages={messages}
         isWorking={isWorking}
-        tailOwnsLiveStatus={tailOwnsLiveStatus}
+        suppressRunningStatus={liveStatusOwnerId !== null}
         footerActionMessages={props.footerActionMessages}
         launchErrorOwned={props.launchErrorOwned}
         launchErrorStamp={props.launchErrorStamp}
@@ -1045,7 +1045,7 @@ type TranscriptMessageItemsProps = Pick<
   | "onScrollToMessage"
   | "dividerBeforeItemKey"
   | "canHoldReadingPosition"
-> & { spans: Map<number, CompletedSpan>; tailOwnsLiveStatus: boolean };
+> & { spans: Map<number, CompletedSpan>; liveStatusOwnerId: string | null };
 
 type CompletedTurnRowElement = React.ReactElement<
   React.HTMLAttributes<HTMLDivElement> & { "data-completed-turn-row"?: string }
@@ -1079,7 +1079,7 @@ function TranscriptMessageItems({
   messageHistoryHasMore,
   showTurnChangedFiles,
   lastTurnGroupId,
-  tailOwnsLiveStatus,
+  liveStatusOwnerId,
   activeTurnId,
   streamingMessageId,
   onScrollToMessage,
@@ -1122,7 +1122,7 @@ function TranscriptMessageItems({
           item.id === lastTurnGroupId &&
           itemIndex === items.length - 1
         }
-        ownsLiveStatus={tailOwnsLiveStatus && itemIndex === items.length - 1}
+        ownsLiveStatus={item.type === "turn_group" && item.id === liveStatusOwnerId}
         activeTurnId={activeTurnId}
         streamingMessageId={streamingMessageId}
         onScrollToMessage={onScrollToMessage}
@@ -1283,7 +1283,7 @@ function NativeMessageListFooter(props: {
   sessionId: string | null;
   messages: Message[];
   isWorking: boolean;
-  tailOwnsLiveStatus: boolean;
+  suppressRunningStatus: boolean;
   footerActionMessages?: Message[];
   launchErrorOwned: boolean;
   launchErrorStamp?: string;

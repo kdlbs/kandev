@@ -8,6 +8,7 @@ import { TurnGroupMessage } from "./turn-group-message";
 
 const ACTIVITY_TOGGLE_TEST_ID = "activity-toggle";
 const EXECUTE_EXIT_CODE_TEST_ID = "tool-execute-exit-code";
+const WORKING_LABEL = "Working...";
 const LATEST_SUMMARY =
   "Summary 10: current reasoning remains available while retained terminal records finish.";
 const PAIRED_COMMAND = "pnpm test";
@@ -131,15 +132,17 @@ it("keeps the newest distinct Thinking summary in both header states", () => {
       index === 9 ? LATEST_SUMMARY : `Summary ${index + 1}: current reasoning`,
     ),
   );
-  const header = renderGroup([toolExecute("tool-before-thinking", PAIRED_COMMAND), ...summaries], {
+  const view = renderGroup([toolExecute("tool-before-thinking", PAIRED_COMMAND), ...summaries], {
     isTranscriptTailGroup: true,
     isTurnActive: true,
-  }).getByTestId(ACTIVITY_TOGGLE_TEST_ID);
+  });
+  const header = view.getByTestId(ACTIVITY_TOGGLE_TEST_ID);
   const currentSummary = () => header.querySelector<HTMLElement>("[title]");
 
   expect(header.getAttribute("aria-expanded")).toBe("false");
   expect(currentSummary()?.textContent).toBe(LATEST_SUMMARY);
   expect(currentSummary()?.getAttribute("title")).toBe(LATEST_SUMMARY);
+  expect(view.getByTestId("activity-live-status").textContent).toBe(WORKING_LABEL);
   const spinner = header.querySelector<HTMLElement>(".spinner-grid");
   expect(spinner).not.toBeNull();
   expect(spinner!.compareDocumentPosition(currentSummary()!) & 4).toBe(4);
@@ -206,11 +209,21 @@ it("shows Working and elapsed time between calls", () => {
     </StateProvider>,
   );
 
-  expect(view.getByTestId("activity-description").textContent).toBe("Working...");
+  expect(view.getByTestId("activity-description").textContent).toBe(WORKING_LABEL);
   expect(view.getByTestId("activity-operation-count").textContent).toBe("1");
   expect(view.queryByText(PAIRED_COMMAND)).toBeNull();
-  const elapsed = view.getByTestId("turn-elapsed-time");
+  const header = view.getByTestId(ACTIVITY_TOGGLE_TEST_ID);
+  const liveStatus = view.getByTestId("activity-live-status");
+  const description = view.getByTestId("activity-description");
+  expect(header.getAttribute("aria-label")).toBe("Activity");
+  expect(header.getAttribute("aria-describedby")).toBe(description.id);
+  expect(header.contains(liveStatus)).toBe(false);
+  expect(liveStatus.getAttribute("role")).toBe("status");
+  expect(description.textContent).toBe(WORKING_LABEL);
+  expect(liveStatus.textContent).toBe(WORKING_LABEL);
+  const elapsed = view.getByRole("timer", { name: "duration" });
   expect(elapsed.textContent).toMatch(/^1m \ds$/);
-  expect(elapsed.getAttribute("aria-hidden")).toBe("true");
-  expect(view.getByRole("button", { name: /Working\.\.\.$/ })).toBeTruthy();
+  expect(elapsed.getAttribute("aria-hidden")).toBeNull();
+  expect(elapsed.getAttribute("aria-live")).toBe("off");
+  expect(view.getByRole("button", { name: "Activity" })).toBeTruthy();
 });

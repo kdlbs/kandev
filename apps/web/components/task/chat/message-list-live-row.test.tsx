@@ -110,7 +110,10 @@ function chat(items: RenderItem[], sessionState: TaskSessionState = "RUNNING") {
   );
 }
 
-const footerRows = () => screen.queryAllByRole("status", { name: "Working..." });
+const footerRows = () =>
+  screen
+    .queryAllByRole("status", { name: "Working..." })
+    .filter((element) => element.getAttribute("data-testid") !== "activity-live-status");
 const liveRows = () => [...footerRows(), ...screen.queryAllByTestId("activity-active-indicator")];
 
 // @covers AC-UI-COMPACT-ACTIVITY-003.3 AC-UI-COMPACT-ACTIVITY-004.1 AC-UI-COMPACT-ACTIVITY-004.5
@@ -122,7 +125,7 @@ it.each([
   const header = screen.getByTestId(HEADER);
   expect(liveRows()).toHaveLength(1);
   expect(footerRows()).toHaveLength(0);
-  expect(header.textContent).toContain("44s");
+  expect(header.parentElement?.textContent).toContain("44s");
 
   act(() => vi.advanceTimersByTime(1000));
   view.rerender(chat([prose("intro"), group("a", false)]));
@@ -130,14 +133,14 @@ it.each([
   expect(liveRows()).toHaveLength(1);
   expect(footerRows()).toHaveLength(0);
   expect(header.textContent).toContain("Working...");
-  expect(header.textContent).toContain("45s");
+  expect(header.parentElement?.textContent).toContain("45s");
 
   act(() => vi.advanceTimersByTime(1000));
   view.rerender(chat([prose("intro"), group("a", true)]));
   expect(screen.getByTestId(HEADER)).toBe(header);
   expect(liveRows()).toHaveLength(1);
   expect(header.textContent).not.toContain("Working...");
-  expect(header.textContent).toContain("46s");
+  expect(header.parentElement?.textContent).toContain("46s");
 
   view.rerender(chat([prose("intro"), group("a", false)], "WAITING_FOR_INPUT"));
   expect(liveRows()).toHaveLength(0);
@@ -162,5 +165,21 @@ it.each([
   view.rerender(chat([prose("intro"), group("a", false), prose("update"), group("b", true)]));
   expect(liveRows()).toHaveLength(1);
   expect(footerRows()).toHaveLength(0);
-  expect(screen.getAllByTestId(HEADER)[1].textContent).toContain("44s");
+  expect(screen.getAllByTestId(HEADER)[1].parentElement?.textContent).toContain("44s");
 });
+
+it.each([
+  ["local", localGroup],
+  ["projected", projectedGroup],
+])(
+  "keeps a running %s foreground group as the sole live row before newer prose",
+  (_kind, group) => {
+    render(chat([prose("before"), group("running", true), prose("after")]));
+
+    const header = screen.getByTestId(HEADER);
+    expect(header.querySelector('[data-testid="activity-active-indicator"]')).not.toBeNull();
+    expect(liveRows()).toHaveLength(1);
+    expect(footerRows()).toHaveLength(0);
+    expect(header.parentElement?.textContent).toContain("44s");
+  },
+);
