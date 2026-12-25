@@ -342,6 +342,10 @@ func (s *Service) ReleaseProvisionalTurn(
 	sessionID, turnID string,
 ) (models.ProvisionalTurnRelease, error) {
 	turn, err := s.turns.GetTurn(ctx, turnID)
+	if errors.Is(err, sql.ErrNoRows) {
+		// Nothing is left to release.
+		return models.ProvisionalTurnKept, nil
+	}
 	if err != nil {
 		return "", err
 	}

@@ -5,8 +5,8 @@ package models
 type ProvisionalTurnRelease string
 
 const (
-	// ProvisionalTurnKept means another prompt can own the turn, or the turn is
-	// already complete.
+	// ProvisionalTurnKept means another prompt can own the turn, the turn is
+	// already complete, or the turn no longer exists.
 	ProvisionalTurnKept ProvisionalTurnRelease = "kept"
 	// ProvisionalTurnRemoved means that no message referenced the turn.
 	ProvisionalTurnRemoved ProvisionalTurnRelease = "removed"
