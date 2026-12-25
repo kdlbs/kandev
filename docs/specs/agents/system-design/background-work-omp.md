@@ -136,6 +136,7 @@ Events from a previous execution or resume attempt are still rejected.
 | --- | --- |
 | Prompt ends or is cancelled | Stays running for 10 seconds, then unknown |
 | Later prompt reports the job | Running or settled |
+| Job ends while no prompt is open | Stays unknown, because OMP sends no report for it, also not in a later prompt |
 | New session handle from a reset | Unknown, reported when the new session is bound. Until then, the old session can still settle its jobs |
 | Adapter closes | Unknown is reported if the update channel has room. Otherwise the shared settlement path ends the job with its process |
 | Stop, failed process, or idle reclaim | Ended by the shared settlement path, with one exception under [Limits](#limits) |
@@ -237,6 +238,11 @@ Eval exit codes belong to cells, and a task has no single code.
 - A repeated call ID can defer changes to the task's MCP packages after all jobs
   have ended, as described under [Lifecycle](#lifecycle). Restarting the session
   applies them.
+- A job that ends while no prompt is open stays unknown, and its output is not shown.
+  This is ordinary use: the user cancels a turn, and the job ends before the next
+  message. OMP sends neither a tool update nor a summary for it in the next prompt,
+  so the adapter has nothing to settle the workload from. The model can still get
+  the result.
 - A job that stays unknown defers changes to the task's MCP packages until OMP
   reports its final state, the session handle changes, or the process ends. The
   user can restart the session, which resumes with the saved selection.

@@ -78,6 +78,10 @@ system owns OMP job identity and state. The
 - A subagent card does not show a successful inline result. A task call that OMP
   titles with its intent gets a generic card, whose raw output can include the
   result. This is existing behavior and does not depend on background work.
+- OMP does not report a job that ends while no prompt is open, for example after a
+  cancel. The workload then stays unknown without its result, also in later prompts,
+  and defers changes to the task's MCP packages until the session is restarted. The
+  agent can still get the result.
 - After a cancel or a failed prompt, a launch card can show the wrong state or miss
   its error text, as for any other agent. Its workload is not affected. A task card
   that stays open defers changes to the task's MCP packages until the session is

@@ -8,6 +8,7 @@ This page lists only the behavior that the job tracker relies on.
 | OMP 19.0.0 and 19.8.11 | Read from the tagged source. |
 | OMP 19.8.11 through Kandev, 2026-12-23 | Recorded from the real OMP binary. A script replaced the model. |
 | OMP 19.8.11 through Kandev, 2026-12-24 | Recorded from the real OMP binary with `anthropic/claude-sonnet-5-5`. Each case ran once, with exact instructions. |
+| OMP 19.8.11 through Kandev, 2026-12-25 | Four cancelled prompts, recorded from the real OMP binary. A script replaced the model. |
 
 Tests use synthetic frames with these shapes.
 
@@ -53,6 +54,24 @@ one inline and one background child, and a bash job whose prompt was cancelled.
 No recorded case has a task call that fails after its background part finishes,
 or a job that finishes before its launch result. Those shapes come from the
 source.
+
+## Cancelled prompts with OMP 19.8.11 and a scripted model
+
+The run used Kandev at `209a2b1737`. In three cases the call was still open at the
+cancel: a bash call, a task call, and a task call that OMP titled with its intent.
+
+- OMP reported each open call as `failed`, without `rawOutput`, within 0.2 seconds of
+  the cancel. A cancelled call therefore ends as failed in the chat.
+- No card stayed open, and no next prompt was blocked.
+
+In the fourth case, a bash job was in the background when its prompt was cancelled.
+The workload became unknown after 10 seconds. The job ended, and then the next prompt
+was sent.
+
+- That prompt brought the reply, a `usage_update`, and a `session_info_update`. There
+  was no tool update and no `user_message_chunk` summary for the job.
+- The workload stayed unknown. The model received the result, according to the report
+  of the run. The recorded messages do not show this.
 
 ## Recorded with OMP 19.8.11 and a real model
 
