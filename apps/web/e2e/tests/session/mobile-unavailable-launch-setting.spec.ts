@@ -1,4 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
+import { watchWs } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
 import { createMockFastSessionWithUnavailableEffort } from "./unavailable-launch-setting-helpers";
 
@@ -18,6 +19,7 @@ test("shows one unavailable setting notice on phone after context reset", async 
     `Unavailable effort phone ${Date.now()}`,
   );
   try {
+    const gateway = watchWs(testPage);
     const session = new SessionPage(testPage);
     await testPage.goto(`/t/${fixture.taskId}`);
     await session.waitForLoad();
@@ -30,7 +32,12 @@ test("shows one unavailable setting notice on phone after context reset", async 
     await expect(reset).toBeVisible({ timeout: 30_000 });
     const resetCount = await session.contextResetDivider().count();
     await reset.tap();
+    const resetResponse = gateway.waitForResponse("session.reset_context", {
+      requestWhere: (payload) => payload.session_id === fixture.sessionId,
+      where: (payload) => (payload as { success?: unknown }).success === true,
+    });
     await session.resetContextConfirm().tap();
+    await resetResponse;
 
     await expect(session.contextResetDivider()).toHaveCount(resetCount + 1, { timeout: 45_000 });
     await session.waitForChatIdle({ timeout: 45_000 });

@@ -1,6 +1,10 @@
 import { test, expect } from "../../fixtures/test-base";
+import { watchWs } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
-import { createMockFastSessionWithUnavailableEffort } from "./unavailable-launch-setting-helpers";
+import {
+  createMockFastSessionWithUnavailableEffort,
+  expectPromptTurnAnswered,
+} from "./unavailable-launch-setting-helpers";
 
 const unavailableEffortNotice = "Effort changed from max to Medium. max is no longer available.";
 
@@ -17,6 +21,7 @@ test("continues after resume and reset when a saved option is no longer offered"
     `Unavailable effort desktop ${Date.now()}`,
   );
   try {
+    const gateway = watchWs(testPage);
     let session = new SessionPage(testPage);
     await testPage.goto(`/t/${fixture.taskId}`);
     await session.waitForLoad();
@@ -35,7 +40,19 @@ test("continues after resume and reset when a saved option is no longer offered"
       })
       .toBe("CANCELLED");
 
-    await session.sendMessage("resume with the saved effort");
+    const resumePrompt = "resume with the saved effort";
+    const beforeResumeMessageIds = new Set(
+      (await apiClient.listSessionMessages(fixture.sessionId)).messages.map(
+        (message) => message.id,
+      ),
+    );
+    await session.sendMessage(resumePrompt);
+    await expectPromptTurnAnswered(
+      apiClient,
+      fixture.sessionId,
+      resumePrompt,
+      beforeResumeMessageIds,
+    );
     await session.waitForChatIdle({ timeout: 60_000 });
     const notice = session.activeChat().getByText(unavailableEffortNotice, { exact: true });
     await expect(notice).toHaveCount(1);
@@ -51,18 +68,33 @@ test("continues after resume and reset when a saved option is no longer offered"
 
     const reset = await session.showResetContextButton();
     await reset.click();
+    const resetResponse = gateway.waitForResponse("session.reset_context", {
+      requestWhere: (payload) => payload.session_id === fixture.sessionId,
+      where: (payload) => (payload as { success?: unknown }).success === true,
+    });
     await session.resetContextConfirm().click();
+    await resetResponse;
     await expect(session.contextResetDivider()).toBeVisible({ timeout: 45_000 });
     await session.waitForChatIdle({ timeout: 45_000 });
     await expect(
       session.activeChat().getByText(unavailableEffortNotice, { exact: true }),
     ).toHaveCount(1);
 
-    await session.sendMessage("continue after context reset");
+    const resetPrompt = "continue after context reset";
+    const beforeResetMessageIds = new Set(
+      (await apiClient.listSessionMessages(fixture.sessionId)).messages.map(
+        (message) => message.id,
+      ),
+    );
+    await session.sendMessage(resetPrompt);
+    await expectPromptTurnAnswered(
+      apiClient,
+      fixture.sessionId,
+      resetPrompt,
+      beforeResetMessageIds,
+    );
     await session.waitForChatIdle({ timeout: 45_000 });
-    await expect(
-      session.activeChat().getByText("continue after context reset", { exact: true }),
-    ).toBeVisible();
+    await expect(session.activeChat().getByText(resetPrompt, { exact: true })).toBeVisible();
   } finally {
     await apiClient.deleteAgentProfile(fixture.profileId, true).catch(() => undefined);
   }
@@ -82,6 +114,7 @@ test("a live session drops an unavailable override and shows the current selecto
     `Unavailable effort reset ${Date.now()}`,
   );
   try {
+    const gateway = watchWs(testPage);
     const session = new SessionPage(testPage);
     await testPage.goto(`/t/${fixture.taskId}`);
     await session.waitForLoad();
@@ -89,7 +122,12 @@ test("a live session drops an unavailable override and shows the current selecto
 
     const reset = await session.showResetContextButton();
     await reset.click();
+    const resetResponse = gateway.waitForResponse("session.reset_context", {
+      requestWhere: (payload) => payload.session_id === fixture.sessionId,
+      where: (payload) => (payload as { success?: unknown }).success === true,
+    });
     await session.resetContextConfirm().click();
+    await resetResponse;
     await expect(session.contextResetDivider()).toBeVisible({ timeout: 45_000 });
     await session.waitForChatIdle({ timeout: 45_000 });
     await expect(

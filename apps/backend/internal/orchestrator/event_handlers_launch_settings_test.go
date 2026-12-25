@@ -20,13 +20,13 @@ func TestUnavailableLaunchSettingsAreRemovedOnce(t *testing.T) {
 		"effort": "medium", "provider_only": "active",
 	}}
 	overrides := models.SessionRuntimeConfig{ConfigOptions: map[string]string{
-		"effort": "max", "keep": "on",
+		"effort": " max ", "keep": "on",
 	}}
 	preferences := models.SessionRuntimeConfig{ConfigOptions: map[string]string{
-		"effort": "max", "preference_keep": "high",
+		"effort": " max ", "preference_keep": "high",
 	}}
 	seed := models.SessionRuntimeConfig{ConfigOptions: map[string]string{
-		"effort": "max", "seed_keep": "low",
+		"effort": " max ", "seed_keep": "low",
 	}}
 	acpModelState := map[string]any{"current_model_id": "mock-smart", "config_options": []any{"unchanged"}}
 	for key, value := range map[string]any{
@@ -44,7 +44,7 @@ func TestUnavailableLaunchSettingsAreRemovedOnce(t *testing.T) {
 		messageCreator: newServiceBackedMessageCreator(repo),
 	}
 	payload := unavailableLaunchSettingsEvent("launch-settings-task", "launch-settings-session", map[string]any{
-		"id": "effort", "name": "Effort", "value": "max", "current_value": "high", "current_choice_name": "High",
+		"id": "effort", "name": "Effort", "value": " max ", "current_value": "high", "current_choice_name": "High",
 	})
 
 	svc.handleSessionModelsEvent(ctx, payload)
@@ -74,7 +74,7 @@ func TestUnavailableLaunchSettingsAreRemovedOnce(t *testing.T) {
 	options := messages[0].Metadata["options"].([]interface{})
 	require.Len(t, options, 1)
 	require.Equal(t, map[string]interface{}{
-		"id": "effort", "name": "Effort", "value": "max", "current_value": "high", "current_choice_name": "High",
+		"id": "effort", "name": "Effort", "value": " max ", "current_value": "high", "current_choice_name": "High",
 	}, options[0])
 
 	var stateEvent map[string]any
@@ -96,21 +96,24 @@ func TestUnavailableLaunchSettingsPreservesNewerChoiceAndSkipsStaleOrFailedWrite
 		name          string
 		currentValue  string
 		profileID     string
+		modelID       string
+		generation    uint64
 		repoOverride  func(*sqliterepo.Repository) sessionExecutorStore
 		wantRemaining bool
 	}{
 		{name: "newer choice", currentValue: "high", wantRemaining: true},
 		{name: "stale event", currentValue: "max", profileID: "current-profile", wantRemaining: true},
+		{name: "same value selected by a newer model generation", currentValue: "max", modelID: "model-a", generation: 4, wantRemaining: true},
 		{
 			name: "route changed", currentValue: "max", wantRemaining: true,
 			repoOverride: func(repo *sqliterepo.Repository) sessionExecutorStore {
-				return unavailableLaunchSettingsRouteRepo{Repository: repo}
+				return newRepoDouble(unavailableLaunchSettingsRouteRepo{Repository: repo})
 			},
 		},
 		{
 			name: "write failed", currentValue: "max", wantRemaining: true,
 			repoOverride: func(repo *sqliterepo.Repository) sessionExecutorStore {
-				return unavailableLaunchSettingsRouteRepo{Repository: repo, err: errors.New("write failed")}
+				return newRepoDouble(unavailableLaunchSettingsRouteRepo{Repository: repo, err: errors.New("write failed")})
 			},
 		},
 	} {
@@ -125,6 +128,13 @@ func TestUnavailableLaunchSettingsPreservesNewerChoiceAndSkipsStaleOrFailedWrite
 			}
 			require.NoError(t, repo.SetSessionMetadataKey(ctx, "launch-settings-session", models.SessionMetaKeyRuntimeConfigOverrides,
 				models.SessionRuntimeConfig{ConfigOptions: map[string]string{"effort": test.currentValue}}))
+			if test.generation > 0 {
+				require.NoError(t, repo.SetSessionMetadataKey(ctx, "launch-settings-session", models.SessionMetaKeyACPModelState,
+					lifecycle.SessionModelsSnapshot{
+						CurrentModelID: "model-b", CurrentModelGeneration: test.generation + 1,
+						SettingsAttemptID: "attempt-1", SettingsSourceExecutionID: "exec-1", SettingsSourceGeneration: 1,
+					}))
+			}
 			eventBus := &recordingEventBus{}
 			var sessionRepo sessionExecutorStore = repo
 			if test.repoOverride != nil {
@@ -132,9 +142,10 @@ func TestUnavailableLaunchSettingsPreservesNewerChoiceAndSkipsStaleOrFailedWrite
 			}
 			svc := &Service{logger: testLogger(), repo: sessionRepo, eventBus: eventBus,
 				messageCreator: newServiceBackedMessageCreator(repo)}
-			payload := unavailableLaunchSettingsEvent("launch-settings-task", "launch-settings-session", map[string]any{
-				"id": "effort", "value": "max",
-			})
+			payload := unavailableLaunchSettingsEventAtGeneration(
+				"launch-settings-task", "launch-settings-session", test.modelID, test.generation,
+				map[string]any{"id": "effort", "value": "max"},
+			)
 			if test.profileID != "" {
 				payload.ExecutionProfileID = "stale-profile"
 			}
@@ -153,9 +164,88 @@ func TestUnavailableLaunchSettingsPreservesNewerChoiceAndSkipsStaleOrFailedWrite
 	}
 }
 
+func TestUnavailableLaunchSettingsRechecksModelGenerationInsideRouteUpdate(t *testing.T) {
+	ctx := t.Context()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "launch-settings-task", "launch-settings-session", "step")
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, "launch-settings-session", models.SessionMetaKeyRuntimeConfigOverrides,
+		models.SessionRuntimeConfig{ConfigOptions: map[string]string{"effort": "max", "keep": "on"}}))
+	serviceRepo := newRepoDouble(unavailableLaunchSettingsGenerationRepo{Repository: repo})
+	svc := &Service{
+		logger: testLogger(), repo: serviceRepo, eventBus: &recordingEventBus{},
+		messageCreator: newServiceBackedMessageCreator(repo),
+	}
+	payload := unavailableLaunchSettingsEventAtGeneration(
+		"launch-settings-task", "launch-settings-session", "model-a", 4,
+		map[string]any{"id": "effort", "value": "max"},
+	)
+
+	svc.handleSessionModelsEvent(ctx, payload)
+
+	stored, err := repo.GetTaskSession(ctx, "launch-settings-session")
+	require.NoError(t, err)
+	overrides, ok := models.LoadSessionRuntimeConfigOverrides(stored.Metadata)
+	require.True(t, ok)
+	require.Equal(t, "max", overrides.ConfigOptions["effort"])
+	snapshot, ok := lifecycle.LoadSessionModelsSnapshot(stored.Metadata[models.SessionMetaKeyACPModelState])
+	require.True(t, ok)
+	require.Equal(t, "model-b", snapshot.CurrentModelID)
+	messages, err := repo.ListMessages(ctx, "launch-settings-session")
+	require.NoError(t, err)
+	require.Empty(t, messages)
+}
+
+func TestUnavailableLaunchSettingsNoticeSurvivesMessageWriteFailure(t *testing.T) {
+	ctx := t.Context()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "launch-settings-task", "launch-settings-session", "step")
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, "launch-settings-session", models.SessionMetaKeyRuntimeConfigOverrides,
+		models.SessionRuntimeConfig{ConfigOptions: map[string]string{"effort": "max", "keep": "on"}}))
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, "launch-settings-session", models.SessionMetaKeyACPModelState,
+		lifecycle.SessionModelsSnapshot{
+			CurrentModelID: "model-a", CurrentModelGeneration: 4,
+			SettingsAttemptID: "attempt-1", SettingsSourceExecutionID: "exec-1", SettingsSourceGeneration: 1,
+		}))
+	creator := &failOnceRecoveryNoticeCreator{
+		MessageCreator: newServiceBackedMessageCreator(repo), fail: true,
+	}
+	svc := &Service{logger: testLogger(), repo: repo, eventBus: &recordingEventBus{}, messageCreator: creator}
+	payload := unavailableLaunchSettingsEventAtGeneration(
+		"launch-settings-task", "launch-settings-session", "model-a", 4,
+		map[string]any{"id": "effort", "value": "max"},
+	)
+
+	svc.handleSessionModelsEvent(ctx, payload)
+
+	stored, err := repo.GetTaskSession(ctx, "launch-settings-session")
+	require.NoError(t, err)
+	overrides, ok := models.LoadSessionRuntimeConfigOverrides(stored.Metadata)
+	require.True(t, ok)
+	require.Equal(t, map[string]string{"keep": "on"}, overrides.ConfigOptions)
+	require.Contains(t, stored.Metadata, models.SessionMetaKeyUnavailableLaunchSettingsPending)
+	messages, err := repo.ListMessages(ctx, "launch-settings-session")
+	require.NoError(t, err)
+	require.Empty(t, messages)
+
+	svc.handleSessionModelsEvent(ctx, payload)
+
+	stored, err = repo.GetTaskSession(ctx, "launch-settings-session")
+	require.NoError(t, err)
+	require.NotContains(t, stored.Metadata, models.SessionMetaKeyUnavailableLaunchSettingsPending)
+	messages, err = repo.ListMessages(ctx, "launch-settings-session")
+	require.NoError(t, err)
+	require.Len(t, messages, 1)
+	require.Equal(t, launchSettingsUnavailableKey, messages[0].Metadata["kind"])
+
+	svc.handleSessionModelsEvent(ctx, payload)
+	messages, err = repo.ListMessages(ctx, "launch-settings-session")
+	require.NoError(t, err)
+	require.Len(t, messages, 1)
+}
+
 type unavailableLaunchSettingsRouteRepo struct {
-	*sqliterepo.Repository
-	err error
+	Repository *sqliterepo.Repository
+	err        error
 }
 
 func (r unavailableLaunchSettingsRouteRepo) UpdateTaskSessionRuntimeConfigIfCurrentRoute(
@@ -167,12 +257,42 @@ func (r unavailableLaunchSettingsRouteRepo) UpdateTaskSessionRuntimeConfigIfCurr
 	return false, r.err
 }
 
+type unavailableLaunchSettingsGenerationRepo struct {
+	Repository *sqliterepo.Repository
+}
+
+func (r unavailableLaunchSettingsGenerationRepo) UpdateTaskSessionRuntimeConfigIfCurrentRoute(
+	ctx context.Context,
+	sessionID string,
+	owner models.SessionRuntimeConfigOwner,
+	update func(map[string]interface{}),
+) (bool, error) {
+	return r.Repository.UpdateTaskSessionRuntimeConfigIfCurrentRoute(ctx, sessionID, owner, func(metadata map[string]interface{}) {
+		metadata[models.SessionMetaKeyACPModelState] = lifecycle.SessionModelsSnapshot{
+			CurrentModelID: "model-b", CurrentModelGeneration: 5,
+			SettingsAttemptID: "attempt-1", SettingsSourceExecutionID: "exec-1", SettingsSourceGeneration: 1,
+		}
+		update(metadata)
+	})
+}
+
 func unavailableLaunchSettingsEvent(taskID, sessionID string, setting map[string]any) *lifecycle.AgentStreamEventPayload {
+	return unavailableLaunchSettingsEventAtGeneration(taskID, sessionID, "", 0, setting)
+}
+
+func unavailableLaunchSettingsEventAtGeneration(
+	taskID, sessionID, modelID string,
+	generation uint64,
+	setting map[string]any,
+) *lifecycle.AgentStreamEventPayload {
 	return &lifecycle.AgentStreamEventPayload{
-		Type: "agent/event", TaskID: taskID, SessionID: sessionID,
+		Type: "agent/event", AttemptID: "attempt-1", ExecutionID: "exec-1",
+		SessionSettingsSourceGeneration: 1, TaskID: taskID, SessionID: sessionID,
 		Data: &lifecycle.AgentStreamEventData{
-			Type: "session_models",
-			Data: map[string]any{launchSettingsUnavailableKey: []map[string]any{setting}},
+			Type:                      "session_models",
+			CurrentModelID:            modelID,
+			SessionSettingsGeneration: generation,
+			Data:                      map[string]any{launchSettingsUnavailableKey: []map[string]any{setting}},
 		},
 	}
 }

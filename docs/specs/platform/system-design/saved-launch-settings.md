@@ -108,8 +108,10 @@ An unavailable value is reported only when all of these are true:
 
 Startup and restore publish one dedicated `session_models` event with the data key
 `launch_settings_unavailable`. It follows `publishWorkflowSessionConfigFailures`.
-Each entry has the option ID, option name, saved value, current value and current
-choice name. The event has no catalog or settings generation.
+Each entry has the option ID, option name, original saved value, current value
+and current choice name. The event carries the model ID and settings generation
+from the model snapshot used for availability checks; it does not carry the full
+catalog.
 
 Startup publishes after the option layers finish, whether or not
 `SettleConfigOptions` is ready. Restore publishes after all settings succeed. The
@@ -118,29 +120,36 @@ agent events.
 
 ## Removing a saved choice
 
-`handleSessionModelsEvent` handles the event after its stale-event check and then
-returns, as it does for the existing failure report. It therefore does not reach
-the unsettled-startup gate, and does not change `acp_model_state` or
-`runtime_config`.
+`handleSessionModelsEvent` handles the report before the ordinary model snapshot
+stale check, then returns. This lets a report for the same generation as the
+stored model snapshot be handled while still fencing older sources and model
+generations. It does not reach the unsettled-startup gate, and does not change
+`acp_model_state` or `runtime_config`.
 
-The handler uses `UpdateTaskSessionRuntimeConfigIfCurrentRoute`. It deletes an
-option from `runtime_config_overrides`, `user_session_settings` and
-`starting_config_seed` only where the stored value still equals the reported one.
+The handler uses `UpdateTaskSessionRuntimeConfigIfCurrentRoute` and rechecks the
+model generation inside that transaction. It deletes an option from
+`runtime_config_overrides`, `user_session_settings` and `starting_config_seed`
+only where the stored value still equals the original reported value.
 `runtime_config` continues to follow provider reports.
 
-After a removal, publish the existing session state event with the unchanged state
-and the refreshed metadata. Without it, the browser compares later model reports
-with the deleted choice and ignores them until a reload.
+The same transaction records the removed options in a pending notice marker.
+Persist the status message with a deterministic ID, then clear the marker only
+after the transcript write succeeds. A replayed report or later `session_models`
+event retries pending notices; idempotent creation prevents duplicate lines.
+After removal, publish the existing session state event with the unchanged state
+and refreshed metadata so the browser does not compare later model reports with
+the deleted choice until a reload.
 
-If the write fails, log it and show no line. The session continues, and the next
-start or reset repeats the check. A second report of the same choice removes
-nothing and shows nothing.
+If the session metadata write fails, keep the saved value and show no line. If
+the message write fails after removal, keep the pending notice marker for retry.
+A duplicate report after a successful message write removes nothing and creates
+no second line.
 
 ## Chat line
 
-When the update removed at least one override, create one status message with kind
-`launch_settings_unavailable` and the removed options in ID order. A small sibling
-component of `status-message.tsx` renders them with the default muted style:
+When the update removes at least one override, persist one status message with
+kind `launch_settings_unavailable` and the removed options in ID order. A small
+sibling component of `status-message.tsx` renders them with the default muted style:
 
 ```text
 Effort changed from max to High. max is no longer available.

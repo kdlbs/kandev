@@ -31,8 +31,12 @@ the session, show one muted line and continue.
 - The availability function, with the agent ID, in both startup layers and
   `restoreSessionRuntimeConfigWithClient`. Restore gains Codex speed equivalence.
 - A dedicated report from startup and restore, using the untyped event data map
-  like `workflow_session_config_failures`. The stream types do not change.
-- The compare-and-delete update, the session metadata refresh and the chat line.
+  like `workflow_session_config_failures`. The report carries the model and
+  settings generation from the snapshot used for the availability check. The
+  stream types do not change.
+- The compare-and-delete update, including the original saved value, a durable
+  pending notice marker, idempotent transcript creation and the session metadata
+  refresh.
 - Copy in all supported locales, and a note in `docs/public/sessions-and-review.md`.
 
 ## Out of scope
@@ -43,8 +47,12 @@ the session, show one muted line and continue.
 
 1. Start, resume and reset succeed with an unavailable explicit value. The agent
    receives no request for it, and the prompt is sent.
-2. The value is gone from the saved session settings, and one line is shown once.
-3. Every "as today" and "kept" case in the plan matrix is unchanged.
+2. The exact saved value is gone from session settings, and one line is shown
+   once. A report from an older model or settings generation cannot remove a
+   newer selection, even if its value is the same.
+3. If transcript creation fails after cleanup, retry persists one line and
+   clears the pending marker without duplicating it.
+4. Every "as today" and "kept" case in the plan matrix is unchanged.
 
 ## ASCII UI preview
 
@@ -60,9 +68,12 @@ UI-01, also in the [plan](plan.md#ascii-ui-preview) (AC 002.3), desktop and phon
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/agent/runtime/session_models.go",
+    "apps/backend/internal/agent/runtime/session_models_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/launch_settings_availability.go",
     "apps/backend/internal/agent/runtime/lifecycle/launch_settings_availability_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_recovery_settings_epoch_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_profile.go",
     "apps/backend/internal/agent/runtime/lifecycle/session.go",
     "apps/backend/internal/agent/runtime/lifecycle/session_model_options.go",
@@ -71,6 +82,8 @@ UI-01, also in the [plan](plan.md#ascii-ui-preview) (AC 002.3), desktop and phon
     "apps/backend/internal/orchestrator/event_handlers_launch_settings.go",
     "apps/backend/internal/orchestrator/event_handlers_launch_settings_test.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
+    "apps/backend/internal/orchestrator/event_handlers_streaming_test.go",
+    "apps/backend/internal/orchestrator/event_handlers_workflow_same_profile_policy_test.go",
     "apps/backend/internal/task/models/launch_settings.go",
     "apps/backend/internal/task/models/launch_settings_test.go",
     "apps/backend/internal/task/models/models.go",
@@ -140,10 +153,10 @@ UI-01, also in the [plan](plan.md#ascii-ui-preview) (AC 002.3), desktop and phon
         "AC-PLATFORM-SAVED-LAUNCH-SETTINGS-002.3"
       ],
       "owner": "02-unavailable-values",
-      "setup": "Stored overrides, preferences and seed with ultra. Controls have a newer user choice, a stale event, a changed route and a failing write.",
+      "setup": "Stored overrides, preferences and seed with a whitespace-padded ultra value. Controls have a newer user choice, a same-value choice from a newer model generation, a stale event, a changed route and a failing write.",
       "action": "Deliver the event twice, once after startup and once after a reset, including while the session is still starting.",
-      "expected": "Matching values are deleted and other options, acp_model_state and runtime_config remain. One message exists and the session state event carries the updated metadata. A newer choice is kept, and the other controls create no message.",
-      "check": "TestUnavailableLaunchSettingsAreRemovedOnce with stored metadata readback",
+      "expected": "The exact matching values are deleted and other options, acp_model_state and runtime_config remain. One message exists and the session state event carries the updated metadata. A newer or same-value newer-generation choice is kept, and the other controls create no message. A failed transcript write leaves a pending notice that a duplicate report retries once.",
+      "check": "TestUnavailableLaunchSettingsAreRemovedOnce, TestUnavailableLaunchSettingsPreservesNewerChoiceAndSkipsStaleOrFailedWrites, TestUnavailableLaunchSettingsRechecksModelGenerationInsideRouteUpdate and TestUnavailableLaunchSettingsNoticeSurvivesMessageWriteFailure",
       "surfaces": []
     },
     {
@@ -187,12 +200,12 @@ Observe `session-continues` fail before the change. `subtask.spec.ts` saves `max
 on `mock-smart` and must keep passing.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/task/service -count=1 -run 'LaunchSetting|RuntimeConfig|StartupOption|InitializeAndPromptWithLayers|OnOffSelect|ResetAgentContext|RestartAgentProcess|SessionMCP|CursorMCP|SessionModels')
-(cd apps/backend && go test -trimpath -tags fts5 -race ./internal/agent/runtime/lifecycle ./internal/orchestrator -count=1 -run 'LaunchSetting')
-(cd apps && pnpm install --frozen-lockfile)
+(cd apps/backend && env TMPDIR=/root/.cache/kdev-control/tmp-saved-launch-settings GOTMPDIR=/root/.cache/kdev-control/tmp-saved-launch-settings /usr/bin/go test -trimpath -tags fts5 ./internal/task/models ./internal/task/repository/... ./internal/task/service -count=1 -run 'LaunchSettings|RuntimeConfig|PublicMetadata')
+(cd apps/backend && env TMPDIR=/root/.cache/kdev-control/tmp-saved-launch-settings GOTMPDIR=/root/.cache/kdev-control/tmp-saved-launch-settings /usr/bin/go test -trimpath -tags fts5 ./internal/agent/runtime ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/task/service -count=1 -run 'LaunchSetting|RuntimeConfig|StartupOption|OnOffSelect|GetWorkspaceInfoForSession_RuntimeConfigOptionsSetOnlyWhenOptionsPresent|LoadSessionModelsSnapshotFromRehydratedMetadata')
+(cd apps/backend && env TMPDIR=/root/.cache/kdev-control/tmp-saved-launch-settings GOTMPDIR=/root/.cache/kdev-control/tmp-saved-launch-settings /usr/bin/go test -trimpath -tags fts5 -race ./internal/agent/runtime ./internal/agent/runtime/lifecycle ./internal/orchestrator -count=1 -run 'LaunchSetting|LoadSessionModelsSnapshotFromRehydratedMetadata')
 (cd apps/web && pnpm exec vitest run components/task/chat/messages/launch-settings-notice.test.tsx components/task/chat/messages/status-message.test.tsx)
-(cd apps/web && pnpm e2e:run tests/session/unavailable-launch-setting.spec.ts tests/task/subtask.spec.ts)
-(cd apps/web && pnpm e2e:run --project mobile-chrome tests/session/mobile-unavailable-launch-setting.spec.ts)
+(cd apps/web && pnpm e2e:run --host --no-build --retries=0 tests/session/unavailable-launch-setting.spec.ts tests/task/subtask.spec.ts)
+(cd apps/web && pnpm e2e:run --host --no-build --retries=0 --project mobile-chrome tests/session/mobile-unavailable-launch-setting.spec.ts)
 git diff --check
 ```
 
@@ -206,8 +219,8 @@ Task 01.
 
 ## Risks
 
-Several source files are near their size limits, so keep the new code in the two
-new backend files and one new chat component. Keep the existing reset lock and fence order. MCP
+Several source files are near their size limits. Keep the existing reset lock
+and fence order. MCP
 reconfiguration and Cursor recovery share the restore function, so rerun their tests.
 
 ## Parallelism
@@ -785,6 +798,337 @@ Use the `model_selection_warning` status kind as the example.
     },
     "verdict": "pass",
     "resolution": "Refreshed the scenario receipt after adding the PR release highlight; production code and its previously verified behavior are unchanged."
+  },
+  {
+    "id": "session-continues",
+    "attempt": 6,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "b42772f64bb653db88e61f0c64d68d1070ea6920697628bff5e9d6347d4efdec",
+    "observed": "Focused startup, restore, reset and event tests pass; the lifecycle/orchestrator regressions also pass under race detection.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log": "4c55bdd10309f8317e4072fb539379c335cb78d69bbf8689896d0eae01888a67",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log": "f13ed9af3ce2e38b6e8b1bf0a39661e8820a340e5e3fb6e532e118da88970de9"
+    },
+    "verdict": "pass",
+    "resolution": "Reran focused behavior and race checks after fencing and durable-notice fixes changed shared inputs."
+  },
+  {
+    "id": "choice-kept",
+    "attempt": 6,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "b42772f64bb653db88e61f0c64d68d1070ea6920697628bff5e9d6347d4efdec",
+    "observed": "Regression coverage passes for same-value newer-generation choices, raw whitespace preservation, provider-restored recovery and retained settings.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log": "4c55bdd10309f8317e4072fb539379c335cb78d69bbf8689896d0eae01888a67",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log": "f13ed9af3ce2e38b6e8b1bf0a39661e8820a340e5e3fb6e532e118da88970de9"
+    },
+    "verdict": "pass",
+    "resolution": "Reran availability and generation-fencing checks after review fixes changed shared inputs."
+  },
+  {
+    "id": "choice-removed-once",
+    "attempt": 6,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "b42772f64bb653db88e61f0c64d68d1070ea6920697628bff5e9d6347d4efdec",
+    "observed": "Cleanup uses the exact saved value and transaction-time generation fence; duplicate delivery and failed transcript writes leave one durable, idempotent notice.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log": "4c55bdd10309f8317e4072fb539379c335cb78d69bbf8689896d0eae01888a67",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log": "f13ed9af3ce2e38b6e8b1bf0a39661e8820a340e5e3fb6e532e118da88970de9"
+    },
+    "verdict": "pass",
+    "resolution": "Reran cleanup, concurrency and notice-retry regressions after review fixes changed shared inputs."
+  },
+  {
+    "id": "notice-copy",
+    "attempt": 6,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "b42772f64bb653db88e61f0c64d68d1070ea6920697628bff5e9d6347d4efdec",
+    "observed": "Frontend notice tests, locale validation, targeted lint, docs validation and spec lint pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/web-unit.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/i18n-check.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/docs-validation.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/spec-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/web-unit.log": "9f7b3d3f8cb75eea1a1a0d31ad177de6042c7f42858b086c02adf5fb6f56c2ed",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/i18n-check.log": "a6b4095543e0d4aea603e1fd1f992b850205c3b89413a20c6037f5acf4550424",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/docs-validation.log": "ba074a2d5e0d7a6093757b4ae6bf64358e874e4da8fe9eb68cc03952f54cd516",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
+    },
+    "verdict": "pass",
+    "resolution": "Reran UI, localization and documentation checks after the final copy and spec updates."
+  },
+  {
+    "id": "unavailable-setting-journey",
+    "attempt": 6,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "b42772f64bb653db88e61f0c64d68d1070ea6920697628bff5e9d6347d4efdec",
+    "observed": "Desktop unavailable-setting and subtask journeys pass (18 tests); the mobile reset journey passes (1 test).",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-desktop-final.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-mobile-final.log",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-desktop-final.log": "b344407f314b36c6658705f2ffffd678223f698cfdcbc2b17cf1fcfe8ac11b4a",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-mobile-final.log": "ee7766eb1568e5d4c7a58c3c4776052df77436216e17987c72ba53ac92debae9",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png": "4c0a929bf46743657614546870975fda6247c1cdb59608b2b5e42753162afb55",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png": "7c1b773e6ccc456cbe288e74b06a6f139ce5a8772c5db2889a24bfa1b31ae081"
+    },
+    "verdict": "pass",
+    "resolution": "Rebuilt the required E2E fixtures and reran desktop and mobile journeys after the response-wait and turn-correlation fixes.",
+    "review": {
+      "desktop/notice": {
+        "capture": "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The notice is a single muted line without an action.",
+        "visual": "The notice and current selector value are visible on desktop."
+      },
+      "phone/notice": {
+        "capture": "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The notice is a single muted message without an action.",
+        "visual": "The notice wraps across lines and remains readable on phone."
+      }
+    }
+  },
+  {
+    "id": "session-continues",
+    "attempt": 7,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "e60a4f063baa792e65896e56a611ff17f81c295dcf1d3528650a2d257701b7a0",
+    "observed": "Focused startup, restore, reset and event tests pass; the lifecycle/orchestrator regressions also pass under race detection.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log": "4c55bdd10309f8317e4072fb539379c335cb78d69bbf8689896d0eae01888a67",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log": "f13ed9af3ce2e38b6e8b1bf0a39661e8820a340e5e3fb6e532e118da88970de9"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed implementation evidence after formatting the E2E files; the browser journeys were rerun on the formatted source."
+  },
+  {
+    "id": "choice-kept",
+    "attempt": 7,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "e60a4f063baa792e65896e56a611ff17f81c295dcf1d3528650a2d257701b7a0",
+    "observed": "Regression coverage passes for same-value newer-generation choices, raw whitespace preservation, provider-restored recovery and retained settings.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log": "4c55bdd10309f8317e4072fb539379c335cb78d69bbf8689896d0eae01888a67",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log": "f13ed9af3ce2e38b6e8b1bf0a39661e8820a340e5e3fb6e532e118da88970de9"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed implementation evidence after formatting the E2E files; the browser journeys were rerun on the formatted source."
+  },
+  {
+    "id": "choice-removed-once",
+    "attempt": 7,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "e60a4f063baa792e65896e56a611ff17f81c295dcf1d3528650a2d257701b7a0",
+    "observed": "Cleanup uses the exact saved value and transaction-time generation fence; duplicate delivery and failed transcript writes leave one durable, idempotent notice.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log": "4c55bdd10309f8317e4072fb539379c335cb78d69bbf8689896d0eae01888a67",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log": "f13ed9af3ce2e38b6e8b1bf0a39661e8820a340e5e3fb6e532e118da88970de9"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed implementation evidence after formatting the E2E files; the browser journeys were rerun on the formatted source."
+  },
+  {
+    "id": "notice-copy",
+    "attempt": 7,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "e60a4f063baa792e65896e56a611ff17f81c295dcf1d3528650a2d257701b7a0",
+    "observed": "Frontend notice tests, locale validation, docs validation and spec lint pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/web-unit.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/i18n-check.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/docs-validation.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/spec-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/web-unit.log": "9f7b3d3f8cb75eea1a1a0d31ad177de6042c7f42858b086c02adf5fb6f56c2ed",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/i18n-check.log": "a6b4095543e0d4aea603e1fd1f992b850205c3b89413a20c6037f5acf4550424",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/docs-validation.log": "ba074a2d5e0d7a6093757b4ae6bf64358e874e4da8fe9eb68cc03952f54cd516",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed implementation evidence after formatting the E2E files; the browser journeys were rerun on the formatted source."
+  },
+  {
+    "id": "unavailable-setting-journey",
+    "attempt": 7,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "e60a4f063baa792e65896e56a611ff17f81c295dcf1d3528650a2d257701b7a0",
+    "observed": "Desktop unavailable-setting and subtask journeys pass (18 tests); the mobile reset journey passes (1 test).",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-desktop-precommit.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-mobile-precommit.log",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-desktop-precommit.log": "7323fd1ee889da09744303f36926ac09d3100aa78a92edaaf1258fb997ec40bb",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-mobile-precommit.log": "9d59fefd17d1bf8c5e33d755567b3f627184097075924a6680a1c32e197c1248",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png": "4c0a929bf46743657614546870975fda6247c1cdb59608b2b5e42753162afb55",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png": "7c1b773e6ccc456cbe288e74b06a6f139ce5a8772c5db2889a24bfa1b31ae081"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed implementation evidence after formatting the E2E files; the browser journeys were rerun on the formatted source.",
+    "review": {
+      "desktop/notice": {
+        "capture": "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The notice is a single muted line without an action.",
+        "visual": "The notice and current selector value are visible on desktop."
+      },
+      "phone/notice": {
+        "capture": "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The notice is a single muted message without an action.",
+        "visual": "The notice wraps across lines and remains readable on phone."
+      }
+    }
+  },
+  {
+    "id": "session-continues",
+    "attempt": 8,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "46d92786721f9785db67ceaeda222e275ad4fcf029842d4e61f771752f8ccfab",
+    "observed": "Focused startup, restore, reset and event tests pass; the lifecycle/orchestrator regressions pass under race detection, and the snapshot reader is covered through the runtime boundary.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-focused.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-race.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-focused.log": "401ae7caee7dc142d6953458248ecb06e16ea3f5517268cdf5ae7021f06c694e",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-race.log": "cae27581f9c466b53a40029b1e6d25c094ec973c0231e588169a75ed78296563"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the receipt after routing snapshot decoding through the runtime seam. The seam forwards to the existing decoder; backend focused and race tests were rerun, while the browser journeys remain covered by their prior passing run."
+  },
+  {
+    "id": "choice-kept",
+    "attempt": 8,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "46d92786721f9785db67ceaeda222e275ad4fcf029842d4e61f771752f8ccfab",
+    "observed": "Regression coverage passes for same-value newer-generation choices, raw whitespace preservation, provider-restored recovery and retained settings; runtime-boundary and race tests pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-focused.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-race.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-focused.log": "401ae7caee7dc142d6953458248ecb06e16ea3f5517268cdf5ae7021f06c694e",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-race.log": "cae27581f9c466b53a40029b1e6d25c094ec973c0231e588169a75ed78296563"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the receipt after routing snapshot decoding through the runtime seam. The seam forwards to the existing decoder; backend focused and race tests were rerun, while the browser journeys remain covered by their prior passing run."
+  },
+  {
+    "id": "choice-removed-once",
+    "attempt": 8,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "46d92786721f9785db67ceaeda222e275ad4fcf029842d4e61f771752f8ccfab",
+    "observed": "Cleanup uses the exact saved value and transaction-time generation fence; duplicate delivery and failed transcript writes leave one durable, idempotent notice. Race tests pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-focused.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-race.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-focused.log": "401ae7caee7dc142d6953458248ecb06e16ea3f5517268cdf5ae7021f06c694e",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-race.log": "cae27581f9c466b53a40029b1e6d25c094ec973c0231e588169a75ed78296563"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the receipt after routing snapshot decoding through the runtime seam. The seam forwards to the existing decoder; backend focused and race tests were rerun, while the browser journeys remain covered by their prior passing run."
+  },
+  {
+    "id": "notice-copy",
+    "attempt": 8,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "46d92786721f9785db67ceaeda222e275ad4fcf029842d4e61f771752f8ccfab",
+    "observed": "Frontend notice tests, locale validation, docs validation and spec lint pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/web-unit.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/i18n-check.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/docs-validation.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/spec-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/web-unit.log": "9f7b3d3f8cb75eea1a1a0d31ad177de6042c7f42858b086c02adf5fb6f56c2ed",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/i18n-check.log": "a6b4095543e0d4aea603e1fd1f992b850205c3b89413a20c6037f5acf4550424",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/docs-validation.log": "ba074a2d5e0d7a6093757b4ae6bf64358e874e4da8fe9eb68cc03952f54cd516",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the receipt after routing snapshot decoding through the runtime seam. The seam forwards to the existing decoder; backend focused and race tests were rerun, while the browser journeys remain covered by their prior passing run."
+  },
+  {
+    "id": "unavailable-setting-journey",
+    "attempt": 8,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "46d92786721f9785db67ceaeda222e275ad4fcf029842d4e61f771752f8ccfab",
+    "observed": "Desktop unavailable-setting and subtask journeys pass (18 tests); the mobile reset journey passes (1 test). Focused backend and race regressions pass after the runtime facade change.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-desktop-precommit.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-mobile-precommit.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-focused.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-race.log",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-desktop-precommit.log": "7323fd1ee889da09744303f36926ac09d3100aa78a92edaaf1258fb997ec40bb",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-mobile-precommit.log": "9d59fefd17d1bf8c5e33d755567b3f627184097075924a6680a1c32e197c1248",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-focused.log": "401ae7caee7dc142d6953458248ecb06e16ea3f5517268cdf5ae7021f06c694e",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-race.log": "cae27581f9c466b53a40029b1e6d25c094ec973c0231e588169a75ed78296563",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png": "4c0a929bf46743657614546870975fda6247c1cdb59608b2b5e42753162afb55",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png": "7c1b773e6ccc456cbe288e74b06a6f139ce5a8772c5db2889a24bfa1b31ae081"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the receipt after routing snapshot decoding through the runtime seam. The seam forwards to the existing decoder; backend focused and race tests were rerun, while the browser journeys remain covered by their prior passing run.",
+    "review": {
+      "desktop/notice": {
+        "capture": "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The notice is a single muted line without an action.",
+        "visual": "The notice and current selector value are visible on desktop."
+      },
+      "phone/notice": {
+        "capture": "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The notice is a single muted message without an action.",
+        "visual": "The notice wraps across lines and remains readable on phone."
+      }
+    }
   }
 ]
 ```

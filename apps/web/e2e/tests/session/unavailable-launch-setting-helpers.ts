@@ -50,3 +50,38 @@ export async function createMockFastSessionWithUnavailableEffort(
   await apiClient.setSessionModel(task.session_id, "mock-fast");
   return { taskId: task.id, sessionId: task.session_id, profileId: profile.id };
 }
+
+export async function expectPromptTurnAnswered(
+  apiClient: ApiClient,
+  sessionId: string,
+  prompt: string,
+  previousMessageIds: ReadonlySet<string>,
+) {
+  await expect
+    .poll(
+      async () => {
+        const { messages } = await apiClient.listSessionMessages(sessionId);
+        const userMessage = messages.find(
+          (message) =>
+            !previousMessageIds.has(message.id) &&
+            message.author_type === "user" &&
+            message.content === prompt,
+        );
+        return Boolean(
+          userMessage?.turn_id &&
+          messages.some(
+            (message) =>
+              !previousMessageIds.has(message.id) &&
+              message.author_type === "agent" &&
+              message.type !== "error" &&
+              message.turn_id === userMessage.turn_id,
+          ),
+        );
+      },
+      {
+        timeout: 45_000,
+        message: `agent did not answer the prompt "${prompt}" in its turn`,
+      },
+    )
+    .toBe(true);
+}

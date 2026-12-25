@@ -106,6 +106,7 @@ func TestRestoreUnavailableLaunchSettingSkipsRequestAndReportsOnce(t *testing.T)
 		{name: "provider restored recovery", policy: SessionSettingsPolicyProviderRestored},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			savedValue := " ultra "
 			mock := newMockAgentServer(t)
 			t.Cleanup(mock.Close)
 			seen := configOptionRecorder(mock, "")
@@ -115,7 +116,7 @@ func TestRestoreUnavailableLaunchSettingSkipsRequestAndReportsOnce(t *testing.T)
 			mgr.sessionManager.SetDependencies(NewEventPublisher(tracked, log), nil, nil, nil)
 			mgr.workspaceInfoProvider = &mockWorkspaceInfoProvider{infos: map[string]*WorkspaceInfo{
 				"session": {
-					SessionID: "session", ExplicitRuntimeConfigOptions: map[string]string{"effort": "ultra"},
+					SessionID: "session", ExplicitRuntimeConfigOptions: map[string]string{"effort": savedValue},
 				},
 			}}
 			client := createTestClient(t, mock.server.URL)
@@ -127,6 +128,7 @@ func TestRestoreUnavailableLaunchSettingSkipsRequestAndReportsOnce(t *testing.T)
 			execution.setACPSessionID("native")
 			execution.SetModelState(&CachedModelState{
 				CurrentModelID: "mock-fast", ConfigOptionsComplete: true, ConfigOptionsSettled: true,
+				SessionSettingsGeneration: 7,
 				ConfigOptions: []streams.ConfigOption{{
 					ID: "effort", Name: "Effort", Type: "select", CurrentValue: "high",
 					Options: []streams.ConfigOptionValue{{Value: "low", Name: "Low"}, {Value: "high", Name: "High"}},
@@ -134,26 +136,59 @@ func TestRestoreUnavailableLaunchSettingSkipsRequestAndReportsOnce(t *testing.T)
 			})
 
 			err := mgr.restoreSessionRuntimeConfigWithClient(t.Context(), execution, client, "native", models.SessionRuntimeConfig{
-				ConfigOptions: map[string]string{"effort": "ultra"},
+				ConfigOptions: map[string]string{"effort": savedValue},
 			})
 			require.NoError(t, err)
 			_, optionWasSent := seen.Load("effort")
 			require.False(t, optionWasSent)
-			reports := 0
+			var reports []map[string]any
 			for _, event := range tracked.getStreamEvents() {
 				if data, ok := event.Data.Data.(map[string]any); ok {
-					if _, present := data["launch_settings_unavailable"]; present {
-						reports++
+					if settings, present := data["launch_settings_unavailable"].([]map[string]any); present {
+						reports = settings
 					}
 				}
 			}
 			if test.wantReported {
-				require.Equal(t, 1, reports)
+				require.Equal(t, []map[string]any{{"id": "effort", "name": "Effort", "value": savedValue, "current_value": "high", "current_choice_name": "High"}}, reports)
+				var unavailableEvent *AgentStreamEventData
+				for _, event := range tracked.getStreamEvents() {
+					if data, ok := event.Data.Data.(map[string]any); ok {
+						if _, present := data["launch_settings_unavailable"]; present {
+							unavailableEvent = event.Data
+						}
+					}
+				}
+				require.NotNil(t, unavailableEvent)
+				require.Equal(t, "mock-fast", unavailableEvent.CurrentModelID)
+				require.Equal(t, uint64(7), unavailableEvent.SessionSettingsGeneration)
 			} else {
-				require.Zero(t, reports)
+				require.Empty(t, reports)
 			}
 		})
 	}
+}
+
+func TestUnavailableLaunchSettingsReportUsesAvailabilitySnapshot(t *testing.T) {
+	log := newSessionTestLogger()
+	tracked := &MockEventBusWithTracking{}
+	sm := NewSessionManager(log, newTestStopCh(t))
+	sm.SetDependencies(NewEventPublisher(tracked, log), nil, nil, nil)
+	execution := &AgentExecution{ID: "exec", TaskID: "task", SessionID: "session"}
+	execution.SetModelState(&CachedModelState{
+		CurrentModelID: "new-model", SessionSettingsGeneration: 9,
+	})
+
+	sm.publishUnavailableLaunchSettingsEvent(execution, "native", []unavailableLaunchSetting{{
+		ID: "effort", Value: "max",
+	}}, &CachedModelState{
+		CurrentModelID: "checked-model", SessionSettingsGeneration: 7,
+	})
+
+	events := tracked.getStreamEvents()
+	require.Len(t, events, 1)
+	require.Equal(t, "checked-model", events[0].Data.CurrentModelID)
+	require.Equal(t, uint64(7), events[0].Data.SessionSettingsGeneration)
 }
 
 func TestUnavailableLaunchSettingContinues(t *testing.T) {
@@ -227,9 +262,9 @@ func TestUnavailableLaunchSettingContinues(t *testing.T) {
 	}, nil)
 	err := sm.initializeAndPromptWithLayers(
 		ctx, execution, config, "continue", nil, nil, func(string) error { return nil },
-		"", "", map[string]string{"profile_effort": "ultra"},
-		"sonnet", "", map[string]string{"effort": "ultra"},
-		StartModelPolicy{}, map[string]string{"effort": "ultra"},
+		"", "", map[string]string{"profile_effort": " profile-ultra "},
+		"sonnet", "", map[string]string{"effort": " ultra "},
+		StartModelPolicy{}, map[string]string{"effort": " ultra ", "profile_effort": " profile-ultra "},
 	)
 	require.NoError(t, err)
 	select {
@@ -251,7 +286,19 @@ func TestUnavailableLaunchSettingContinues(t *testing.T) {
 			}
 		}
 	}
-	require.Equal(t, []map[string]any{{
-		"id": "effort", "name": "Effort", "value": "ultra", "current_value": "high", "current_choice_name": "High",
-	}}, reports)
+	require.Equal(t, []map[string]any{
+		{"id": "effort", "name": "Effort", "value": " ultra ", "current_value": "high", "current_choice_name": "High"},
+		{"id": "profile_effort", "value": " profile-ultra ", "current_value": "high"},
+	}, reports)
+	var unavailableEvent *AgentStreamEventData
+	for _, event := range events.getStreamEvents() {
+		if data, ok := event.Data.Data.(map[string]any); ok {
+			if _, present := data["launch_settings_unavailable"]; present {
+				unavailableEvent = event.Data
+			}
+		}
+	}
+	require.NotNil(t, unavailableEvent)
+	require.Equal(t, "sonnet", unavailableEvent.CurrentModelID)
+	require.Equal(t, uint64(2), unavailableEvent.SessionSettingsGeneration)
 }

@@ -739,129 +739,264 @@ func (sm *SessionManager) initializeAndPromptWithLayers(
 	// published. Later configuration waits and prompt dispatch must not hold
 	// this result, because setup events wait on it before SQL authority exists.
 	attempt.finishNative(nil)
-	if !cacheFreshSessionModelState(execution) && (profileModel != "" || runtimeModel != "") {
-		waitForFreshSessionModelState(ctx, sm.logger, execution)
+	config := startupSessionLayerConfig{
+		profileModel: profileModel, profileMode: profileMode, profileConfigOptions: profileConfigOptions,
+		runtimeModel: runtimeModel, runtimeMode: runtimeMode, runtimeConfigOptions: runtimeConfigOptions,
+		startModelPolicy: startModelPolicy, reportableConfigOptions: reportableConfigOptions,
 	}
-	providerDefaultConfig := execution.GetModelState()
-	if execution.sessionSettingsStartupPolicy() == SessionSettingsPolicyProviderRestored {
-		// The provider has already restored this conversation with its own
-		// effective settings. Retrying saved launch selections here would turn
-		// recovery into another failed start, so omit those values for this
-		// attempt while retaining compatible, unrelated config options.
-		profileModel = ""
-		profileMode = ""
-		profileConfigOptions = sanitizeProviderRestoredConfigOptions(profileConfigOptions, providerDefaultConfig)
-		runtimeModel = ""
-		runtimeMode = ""
-		runtimeConfigOptions = sanitizeProviderRestoredConfigOptions(runtimeConfigOptions, providerDefaultConfig)
-		startModelPolicy = StartModelPolicy{}
-	}
-
-	// Keep the pre-rule state so the original snapshot excludes a runtime
-	// model override applied by the start-model policy.
-	preRuleModel := profileModel
-	preRuleState := cloneCachedModelState(execution.GetModelState())
-
-	// Decide the effective model up front under the executor-authoritative
-	// policy, then hand the decided model to the layers so it is applied once.
-	// The gate is the effective model (which includes the persisted runtime
-	// override), not only the profile's start model.
-	noticeRequest := firstNonEmptyModel(runtimeModel, profileModel, startModelPolicy.Model)
-	if execution.sessionSettingsStartupPolicy() == SessionSettingsPolicyProviderRestored {
-		noticeRequest = ""
-	}
-	effectiveModel := sm.applyStartModelPolicyToEffectiveModel(
-		ctx, execution, result.SessionID, profileModel, runtimeModel, startModelPolicy,
-	)
-	if effectiveModel.err != nil {
-		return effectiveModel.err
-	}
-	noticeRequest = startupNoticeRequestedModel(noticeRequest, effectiveModel.decision)
-	if effectiveModel.decision.Warning {
-		sm.publishModelSelectionWarningEvent(execution, result.SessionID, effectiveModel.decision)
-	}
-	// The policy resolves and applies the profile or runtime model before
-	// either settings layer runs.
-	profileModel = effectiveModel.model
-	thinkingConfigID := ""
-	var thinkingModelState *CachedModelState
-	if agentConfig.ID() == acpcompat.PiAgentID {
-		if profileMode != "" || runtimeMode != "" || len(profileConfigOptions) > 0 || len(runtimeConfigOptions) > 0 {
-			thinkingModelState = piStartupModelState(ctx, execution, effectiveModel.decision.EffectiveModel)
-		}
-		thinkingConfigID = piThinkingConfigID(thinkingModelState)
-		profileMode, profileConfigOptions = profileconfig.PiThinkingIntent(profileMode, profileConfigOptions, thinkingConfigID)
-		runtimeMode, runtimeConfigOptions = profileconfig.PiThinkingIntent(runtimeMode, runtimeConfigOptions, thinkingConfigID)
-		if execution.sessionSettingsStartupPolicy() == SessionSettingsPolicyProviderRestored {
-			profileMode, runtimeMode = "", ""
-		}
-	}
-	var optionCatalog *CachedModelState
-	if len(profileConfigOptions) > 0 || len(runtimeConfigOptions) > 0 {
-		optionCatalog = startupModelCatalog(ctx, execution, result.SessionID, effectiveModel)
-	}
-	finalConfigID, profileModelApplied, profileConfigOptionsApplied, profileUnavailable := sm.applyProfileSessionLayers(
-		ctx, execution, profileModel, profileConfigOptions,
-		effectiveModel.handled, effectiveModel.appliedModel, optionCatalog,
-		reportableConfigOptions,
-	)
-	if profileModelApplied != "" && !effectiveModel.decision.SetModelCalled {
-		noticeRequest = profileModelApplied
-	}
-	execution.updateStartupModelRequest(noticeRequest, effectiveModel.previousGeneration)
-
-	// Capture the effective profile state before runtime overrides or workflow
-	// launch settings are applied. This event is intentionally separate from
-	// ConfigBaselineCandidate, which remains provider-default comparison data.
-	if thinkingConfigID != "" && profileMode != "" {
-		if profileConfigOptionsApplied == nil {
-			profileConfigOptionsApplied = make(map[string]string)
-		}
-		profileConfigOptionsApplied[thinkingConfigID] = profileMode
-	}
-	originalModel, originalState := originalConfigurationSnapshot(
-		profileModelApplied, runtimeModel, preRuleModel, preRuleState, execution.GetModelState(),
-	)
-	sm.publishOriginalConfigOptionsWithState(
-		execution, result.SessionID, originalModel, profileConfigOptionsApplied, originalState,
-	)
-
-	finalConfigID, runtimeFailures, runtimeUnavailable := sm.applyRuntimeSessionLayers(
-		ctx, execution, finalConfigID, runtimeConfigOptions, optionCatalog, reportableConfigOptions,
-	)
-	requestedMode := runtimeMode
-	if requestedMode == "" {
-		requestedMode = profileMode
-	}
-	if err := sm.applyStartupSessionMode(ctx, execution, result.SessionID, requestedMode, thinkingConfigID, thinkingModelState, runtimeMode != ""); err != nil {
+	modelState, err := sm.prepareStartupSessionModel(ctx, execution, agentConfig.ID(), result.SessionID, config)
+	if err != nil {
 		return err
 	}
-	if settled, authoritative := sm.publishSettledConfigOptions(execution, result.SessionID, finalConfigID, providerDefaultConfig); settled != nil {
-		sm.settleStartupModelNotices(ctx, execution, noticeToken,
-			startupNoticeProof(effectiveModel, settled, authoritative))
-	} else if proof := startupNoticeProof(effectiveModel, nil, false); proof.valid {
-		// The correlated provider response for the applied model is already
-		// fresh evidence even when the settled stream snapshot lags. Do not let
-		// ready-for-input expose a warning this response just disproved.
-		sm.settleStartupModelNotices(ctx, execution, noticeToken, proof)
+	layers, err := sm.applyStartupSessionLayers(ctx, execution, agentConfig.ID(), result.SessionID, modelState)
+	if err != nil {
+		return err
 	}
-	if taskDescription != "" || len(attachments) > 0 {
-		execution.reserveInitialPrompt()
-	}
-	execution.setSessionInitialized(true)
-	sm.publishWorkflowSessionConfigFailures(execution, result.SessionID, runtimeFailures)
-	if execution.sessionSettingsStartupPolicy() != SessionSettingsPolicyProviderRestored &&
-		unavailableLaunchSettingsAllowedForModel(effectiveModel.decision) {
-		sm.publishUnavailableLaunchSettingsEvent(
-			execution, result.SessionID, mergeUnavailableLaunchSettings(profileUnavailable, runtimeUnavailable),
-		)
-	}
+	sm.finishStartupSession(ctx, execution, result.SessionID, taskDescription, attachments, noticeToken, layers)
 
 	// Send the task prompt if provided, or mark the execution as ready.
 	startupDispatched = true
 	sm.dispatchInitialPrompt(ctx, execution, agentConfig, taskDescription, attachments, markReady, noticeToken)
 
 	return nil
+}
+
+type startupSessionLayerConfig struct {
+	profileModel            string
+	profileMode             string
+	profileConfigOptions    map[string]string
+	runtimeModel            string
+	runtimeMode             string
+	runtimeConfigOptions    map[string]string
+	startModelPolicy        StartModelPolicy
+	reportableConfigOptions map[string]string
+}
+
+type startupSessionModelState struct {
+	config                startupSessionLayerConfig
+	providerDefaultConfig *CachedModelState
+	preRuleModel          string
+	preRuleState          *CachedModelState
+	effectiveModel        startupModelSelection
+	noticeRequest         string
+}
+
+type startupSessionLayerState struct {
+	providerDefaultConfig *CachedModelState
+	effectiveModel        startupModelSelection
+	finalConfigID         string
+	runtimeFailures       []string
+	profileUnavailable    []unavailableLaunchSetting
+	runtimeUnavailable    []unavailableLaunchSetting
+	optionCatalog         *CachedModelState
+}
+
+func (sm *SessionManager) prepareStartupSessionModel(
+	ctx context.Context,
+	execution *AgentExecution,
+	agentID, sessionID string,
+	config startupSessionLayerConfig,
+) (startupSessionModelState, error) {
+	if !cacheFreshSessionModelState(execution) &&
+		(config.profileModel != "" || config.runtimeModel != "") {
+		waitForFreshSessionModelState(ctx, sm.logger, execution)
+	}
+	providerDefaultConfig := execution.GetModelState()
+	if execution.sessionSettingsStartupPolicy() == SessionSettingsPolicyProviderRestored {
+		config = providerRestoredStartupSessionLayers(config, providerDefaultConfig)
+	}
+	state := startupSessionModelState{
+		config: config, providerDefaultConfig: providerDefaultConfig,
+		preRuleModel: config.profileModel, preRuleState: cloneCachedModelState(execution.GetModelState()),
+	}
+	state.noticeRequest = firstNonEmptyModel(
+		config.runtimeModel, config.profileModel, config.startModelPolicy.Model,
+	)
+	if execution.sessionSettingsStartupPolicy() == SessionSettingsPolicyProviderRestored {
+		state.noticeRequest = ""
+	}
+	state.effectiveModel = sm.applyStartModelPolicyToEffectiveModel(
+		ctx, execution, sessionID, config.profileModel, config.runtimeModel, config.startModelPolicy,
+	)
+	if state.effectiveModel.err != nil {
+		return startupSessionModelState{}, state.effectiveModel.err
+	}
+	state.noticeRequest = startupNoticeRequestedModel(state.noticeRequest, state.effectiveModel.decision)
+	if state.effectiveModel.decision.Warning {
+		sm.publishModelSelectionWarningEvent(execution, sessionID, state.effectiveModel.decision)
+	}
+	state.config.profileModel = state.effectiveModel.model
+	return state, nil
+}
+
+// Provider-restored sessions keep provider-owned settings and omit saved launch choices.
+func providerRestoredStartupSessionLayers(
+	config startupSessionLayerConfig,
+	providerDefault *CachedModelState,
+) startupSessionLayerConfig {
+	config.profileModel = ""
+	config.profileMode = ""
+	config.profileConfigOptions = sanitizeProviderRestoredConfigOptions(config.profileConfigOptions, providerDefault)
+	config.runtimeModel = ""
+	config.runtimeMode = ""
+	config.runtimeConfigOptions = sanitizeProviderRestoredConfigOptions(config.runtimeConfigOptions, providerDefault)
+	config.startModelPolicy = StartModelPolicy{}
+	return config
+}
+
+func (sm *SessionManager) applyStartupSessionLayers(
+	ctx context.Context,
+	execution *AgentExecution,
+	agentID, sessionID string,
+	modelState startupSessionModelState,
+) (startupSessionLayerState, error) {
+	config := modelState.config
+	effectiveModel := modelState.effectiveModel
+	piMode := startupPiModeConfigForAgent(ctx, execution, agentID, effectiveModel.decision.EffectiveModel,
+		startupPiModeConfig{
+			profileMode: config.profileMode, profileConfigOptions: config.profileConfigOptions,
+			runtimeMode: config.runtimeMode, runtimeConfigOptions: config.runtimeConfigOptions,
+		})
+	config.profileMode, config.profileConfigOptions = piMode.profileMode, piMode.profileConfigOptions
+	config.runtimeMode, config.runtimeConfigOptions = piMode.runtimeMode, piMode.runtimeConfigOptions
+	var optionCatalog *CachedModelState
+	if len(config.profileConfigOptions) > 0 || len(config.runtimeConfigOptions) > 0 {
+		optionCatalog = startupModelCatalog(ctx, execution, sessionID, effectiveModel)
+	}
+	finalConfigID, profileModelApplied, profileOptionsApplied, profileUnavailable := sm.applyProfileSessionLayers(
+		ctx, execution, config.profileModel, config.profileConfigOptions,
+		effectiveModel.handled, effectiveModel.appliedModel, optionCatalog,
+		config.reportableConfigOptions,
+	)
+	if profileModelApplied != "" && !effectiveModel.decision.SetModelCalled {
+		modelState.noticeRequest = profileModelApplied
+	}
+	execution.updateStartupModelRequest(modelState.noticeRequest, effectiveModel.previousGeneration)
+	profileOptionsApplied = appliedProfileOptions(
+		profileOptionsApplied, config.profileMode, piMode.thinkingConfigID,
+	)
+	originalModel, originalState := originalConfigurationSnapshot(
+		profileModelApplied, config.runtimeModel, modelState.preRuleModel, modelState.preRuleState, execution.GetModelState(),
+	)
+	sm.publishOriginalConfigOptionsWithState(
+		execution, sessionID, originalModel, profileOptionsApplied, originalState,
+	)
+	finalConfigID, runtimeFailures, runtimeUnavailable := sm.applyRuntimeSessionLayers(
+		ctx, execution, finalConfigID, config.runtimeConfigOptions, optionCatalog, config.reportableConfigOptions,
+	)
+	requestedMode := config.runtimeMode
+	if requestedMode == "" {
+		requestedMode = config.profileMode
+	}
+	if err := sm.applyStartupSessionMode(
+		ctx, execution, sessionID, requestedMode, piMode.thinkingConfigID, piMode.thinkingModelState,
+		config.runtimeMode != "",
+	); err != nil {
+		return startupSessionLayerState{}, err
+	}
+	return startupSessionLayerState{
+		providerDefaultConfig: modelState.providerDefaultConfig,
+		effectiveModel:        effectiveModel, finalConfigID: finalConfigID,
+		runtimeFailures: runtimeFailures, profileUnavailable: profileUnavailable,
+		runtimeUnavailable: runtimeUnavailable, optionCatalog: optionCatalog,
+	}, nil
+}
+
+func appliedProfileOptions(
+	options map[string]string,
+	profileMode, thinkingConfigID string,
+) map[string]string {
+	if thinkingConfigID == "" || profileMode == "" {
+		return options
+	}
+	if options == nil {
+		options = make(map[string]string)
+	}
+	options[thinkingConfigID] = profileMode
+	return options
+}
+
+func (sm *SessionManager) finishStartupSession(
+	ctx context.Context,
+	execution *AgentExecution,
+	sessionID, taskDescription string,
+	attachments []MessageAttachment,
+	noticeToken uint64,
+	layers startupSessionLayerState,
+) {
+	sm.settleStartupModelNoticesForLaunch(
+		ctx, execution, sessionID, layers.finalConfigID, layers.providerDefaultConfig,
+		layers.effectiveModel, noticeToken,
+	)
+	if taskDescription != "" || len(attachments) > 0 {
+		execution.reserveInitialPrompt()
+	}
+	execution.setSessionInitialized(true)
+	sm.publishWorkflowSessionConfigFailures(execution, sessionID, layers.runtimeFailures)
+	if execution.sessionSettingsStartupPolicy() != SessionSettingsPolicyProviderRestored &&
+		unavailableLaunchSettingsAllowedForModel(layers.effectiveModel.decision) {
+		sm.publishUnavailableLaunchSettingsEvent(
+			execution, sessionID,
+			mergeUnavailableLaunchSettings(layers.profileUnavailable, layers.runtimeUnavailable), layers.optionCatalog,
+		)
+	}
+}
+
+type startupPiModeConfig struct {
+	profileMode          string
+	profileConfigOptions map[string]string
+	runtimeMode          string
+	runtimeConfigOptions map[string]string
+	thinkingConfigID     string
+	thinkingModelState   *CachedModelState
+}
+
+func startupPiModeConfigForAgent(
+	ctx context.Context,
+	execution *AgentExecution,
+	agentID, effectiveModel string,
+	config startupPiModeConfig,
+) startupPiModeConfig {
+	if agentID != acpcompat.PiAgentID {
+		return config
+	}
+	if config.profileMode != "" || config.runtimeMode != "" ||
+		len(config.profileConfigOptions) > 0 || len(config.runtimeConfigOptions) > 0 {
+		config.thinkingModelState = piStartupModelState(ctx, execution, effectiveModel)
+	}
+	config.thinkingConfigID = piThinkingConfigID(config.thinkingModelState)
+	config.profileMode, config.profileConfigOptions = profileconfig.PiThinkingIntent(
+		config.profileMode, config.profileConfigOptions, config.thinkingConfigID,
+	)
+	config.runtimeMode, config.runtimeConfigOptions = profileconfig.PiThinkingIntent(
+		config.runtimeMode, config.runtimeConfigOptions, config.thinkingConfigID,
+	)
+	if execution.sessionSettingsStartupPolicy() == SessionSettingsPolicyProviderRestored {
+		config.profileMode, config.runtimeMode = "", ""
+	}
+	return config
+}
+
+func (sm *SessionManager) settleStartupModelNoticesForLaunch(
+	ctx context.Context,
+	execution *AgentExecution,
+	sessionID, finalConfigID string,
+	providerDefault *CachedModelState,
+	selection startupModelSelection,
+	noticeToken uint64,
+) {
+	if settled, authoritative := sm.publishSettledConfigOptions(
+		execution, sessionID, finalConfigID, providerDefault,
+	); settled != nil {
+		sm.settleStartupModelNotices(ctx, execution, noticeToken,
+			startupNoticeProof(selection, settled, authoritative))
+		return
+	}
+	if proof := startupNoticeProof(selection, nil, false); proof.valid {
+		// The correlated provider response is fresh evidence even when the
+		// settled stream snapshot lags, so it can settle this warning.
+		sm.settleStartupModelNotices(ctx, execution, noticeToken, proof)
+	}
 }
 
 func strictAuggieTaskStartModelPolicy(
@@ -1125,9 +1260,9 @@ func (sm *SessionManager) applyProfileSessionLayers(
 			execution.AgentID, optionCatalog, configID, sanitizedOptions[configID],
 		)
 		if unavailable {
-			if reportableConfigOptions[configID] == sanitizedOptions[configID] {
+			if savedValue, reportable := savedLaunchSettingValueForReport(reportableConfigOptions[configID], sanitizedOptions[configID]); reportable {
 				unavailableSettings = append(unavailableSettings,
-					unavailableLaunchSettingFromOption(configID, sanitizedOptions[configID], option))
+					unavailableLaunchSettingFromOption(configID, savedValue, option))
 			}
 			continue
 		}
@@ -1172,9 +1307,9 @@ func (sm *SessionManager) applyRuntimeSessionLayers(
 			execution.AgentID, optionCatalog, configID, sanitizedOptions[configID],
 		)
 		if unavailable {
-			if reportableConfigOptions[configID] == sanitizedOptions[configID] {
+			if savedValue, reportable := savedLaunchSettingValueForReport(reportableConfigOptions[configID], sanitizedOptions[configID]); reportable {
 				unavailableSettings = append(unavailableSettings,
-					unavailableLaunchSettingFromOption(configID, sanitizedOptions[configID], option))
+					unavailableLaunchSettingFromOption(configID, savedValue, option))
 			}
 			continue
 		}

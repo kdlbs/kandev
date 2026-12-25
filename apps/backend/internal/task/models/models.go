@@ -903,6 +903,10 @@ const SessionMetaKeyRuntimeConfig = "runtime_config"
 // intent. Overrides are applied after SessionMetaKeyRuntimeConfig.
 const SessionMetaKeyRuntimeConfigOverrides = "runtime_config_overrides"
 
+// SessionMetaKeyUnavailableLaunchSettingsPending stores notice data atomically
+// with removed saved options until the transcript message is persisted.
+const SessionMetaKeyUnavailableLaunchSettingsPending = "unavailable_launch_settings_pending"
+
 // SessionMetaKeyUserSessionSettings records the latest manual model and
 // selectable option choices for one conversation. Workflow writes never
 // update it.

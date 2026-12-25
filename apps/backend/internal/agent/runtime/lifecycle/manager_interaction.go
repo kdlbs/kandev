@@ -1424,9 +1424,9 @@ func (m *Manager) restoreSessionRuntimeConfigWithClient(ctx context.Context, exe
 			execution.AgentID, catalog.typeEvidence, id, options[id],
 		)
 		if unavailable {
-			if reportableConfigOptions[id] == options[id] {
+			if savedValue, reportable := savedLaunchSettingValueForReport(reportableConfigOptions[id], options[id]); reportable {
 				unavailableSettings = append(unavailableSettings,
-					unavailableLaunchSettingFromOption(id, options[id], option))
+					unavailableLaunchSettingFromOption(id, savedValue, option))
 			}
 			continue
 		}
@@ -1438,7 +1438,7 @@ func (m *Manager) restoreSessionRuntimeConfigWithClient(ctx context.Context, exe
 	if execution.sessionSettingsStartupPolicy() != SessionSettingsPolicyProviderRestored &&
 		unavailableLaunchSettingsAllowedForModel(selection.decision) {
 		m.sessionManager.publishUnavailableLaunchSettingsEvent(
-			execution, sessionID, mergeUnavailableLaunchSettings(unavailableSettings),
+			execution, sessionID, mergeUnavailableLaunchSettings(unavailableSettings), catalog.typeEvidence,
 		)
 	}
 	return nil

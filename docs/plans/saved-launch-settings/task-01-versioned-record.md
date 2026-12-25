@@ -270,6 +270,51 @@ Design sections "Record format" and "Frozen samples".
     },
     "verdict": "pass",
     "resolution": "Refreshed the receipt after declaring the saved-settings decision document as a task input; code and tests were unchanged."
+  },
+  {
+    "id": "frozen-samples",
+    "attempt": 4,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "86f3c5788741ed0d9a8582d89b2c7884e28766a3dd5ca120a7a4977ee6072f97",
+    "observed": "Legacy and version 1 records load with expected values; encoded reads match the frozen version 1 shape.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/models-repository-service-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/models-repository-service-final.log": "d051f2a7d1a0a7cc4d240cccc421c05ee5b08aa7801d57930108dc76f9436def"
+    },
+    "verdict": "pass",
+    "resolution": "Reran record compatibility checks after implementation and review fixes changed shared inputs."
+  },
+  {
+    "id": "stored-records",
+    "attempt": 4,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "86f3c5788741ed0d9a8582d89b2c7884e28766a3dd5ca120a7a4977ee6072f97",
+    "observed": "Typed persistence and legacy compare-and-swap behavior pass across the task model, repository and service regression set.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/models-repository-service-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/models-repository-service-final.log": "d051f2a7d1a0a7cc4d240cccc421c05ee5b08aa7801d57930108dc76f9436def"
+    },
+    "verdict": "pass",
+    "resolution": "Reran persistence checks after implementation and review fixes changed shared inputs."
+  },
+  {
+    "id": "unusual-versions",
+    "attempt": 4,
+    "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
+    "digest": "86f3c5788741ed0d9a8582d89b2c7884e28766a3dd5ca120a7a4977ee6072f97",
+    "observed": "Zero, negative, fractional, text and newer versions retain the documented parsing behavior without exposing metadata as an option.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/models-repository-service-final.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-final/models-repository-service-final.log": "d051f2a7d1a0a7cc4d240cccc421c05ee5b08aa7801d57930108dc76f9436def"
+    },
+    "verdict": "pass",
+    "resolution": "Reran unusual-version checks after implementation and review fixes changed shared inputs."
   }
 ]
 ```

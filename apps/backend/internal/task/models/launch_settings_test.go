@@ -20,11 +20,11 @@ func TestLaunchSettingsFrozenSamples(t *testing.T) {
 			want := readLaunchSettingsSample(t, version+".expected.json")
 
 			config, ok := LoadSessionRuntimeConfig(map[string]interface{}{
-				SessionMetaKeyRuntimeConfig: json.RawMessage(input["runtime_config"]),
+				SessionMetaKeyRuntimeConfig: input["runtime_config"],
 			})
 			require.True(t, ok)
 			original, ok := LoadOriginalSessionEffectiveConfiguration(map[string]interface{}{
-				SessionMetaKeyOriginalEffectiveConfig: json.RawMessage(input["original_effective_config"]),
+				SessionMetaKeyOriginalEffectiveConfig: input["original_effective_config"],
 			})
 			require.True(t, ok)
 

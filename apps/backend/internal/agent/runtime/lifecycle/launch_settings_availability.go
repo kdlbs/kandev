@@ -2,10 +2,20 @@ package lifecycle
 
 import (
 	"sort"
+	"strings"
+
+	"go.uber.org/zap"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
+
+func savedLaunchSettingValueForReport(raw, replayed string) (string, bool) {
+	if strings.TrimSpace(raw) != replayed {
+		return "", false
+	}
+	return raw, true
+}
 
 type unavailableLaunchSetting struct {
 	ID                string
@@ -26,7 +36,7 @@ func launchSettingAvailability(
 		return resolved, matched, false, nil
 	}
 	switch option.Type {
-	case "select":
+	case configOptionTypeSelect:
 		if len(option.Options) == 0 {
 			return resolved, matched, false, option
 		}
@@ -37,7 +47,7 @@ func launchSettingAvailability(
 		}
 		return resolved, matched, true, option
 	case "boolean":
-		return resolved, matched, resolved != "true" && resolved != "false", option
+		return resolved, matched, resolved != boolStringTrue && resolved != boolStringFalse, option
 	default:
 		return resolved, matched, false, option
 	}
@@ -115,15 +125,24 @@ func (sm *SessionManager) publishUnavailableLaunchSettingsEvent(
 	execution *AgentExecution,
 	acpSessionID string,
 	settings []unavailableLaunchSetting,
+	availabilityState *CachedModelState,
 ) {
 	if sm.eventPublisher == nil || len(settings) == 0 {
 		return
 	}
-	sm.eventPublisher.PublishAgentStreamEvent(execution, agentctl.AgentEvent{
+	event := agentctl.AgentEvent{
 		Type:      streams.EventTypeSessionModels,
 		SessionID: acpSessionID,
 		Data: map[string]any{
 			"launch_settings_unavailable": unavailableLaunchSettingPayloads(settings),
 		},
-	})
+	}
+	if availabilityState != nil {
+		event.CurrentModelID = availabilityState.CurrentModelID
+		event.SessionSettingsGeneration = availabilityState.SessionSettingsGeneration
+	}
+	if err := sm.eventPublisher.PublishAgentStreamEvent(execution, event); err != nil {
+		sm.logger.Warn("failed to publish unavailable launch settings",
+			zap.String("session_id", acpSessionID), zap.Error(err))
+	}
 }
