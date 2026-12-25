@@ -5208,7 +5208,12 @@ func (s *Service) launchAfterOnEnterDispatchWithCompletion(
 		// ACP path: build prompt from step configuration.
 		// When called from applyEngineTransition (on_turn_complete), processOnEnter
 		// runs in a goroutine and the session is already WAITING_FOR_INPUT, so
-		// autoStartStepPrompt sends the prompt directly via PromptTask.
+		// autoStartStepPrompt sends the prompt directly via PromptTask. A session
+		// kept mid-turn queues the prompt instead.
+		queuesBehindTurn := sessionMidTurn(session)
+		if hook := s.afterBusyAutoStartSessionRead; hook != nil && queuesBehindTurn {
+			hook()
+		}
 		if err := s.autoStartStepPromptWithPromptContext(
 			ctx, taskID, session, step, effectivePrompt, hasPlanMode, true, handoffOnce, promptReferenceContext,
 		); err != nil {
@@ -5227,6 +5232,9 @@ func (s *Service) launchAfterOnEnterDispatchWithCompletion(
 			s.publishSessionWaitingEvent(ctx, taskID, sessionID, step.ID, session)
 		} else {
 			completed = true
+			if queuesBehindTurn {
+				s.drainIfTurnEnded(ctx, sessionID)
+			}
 		}
 
 	default:
@@ -7524,7 +7532,8 @@ func (s *Service) recordAutoStartMessage(
 // success. Callers must ensure session.State is fresh — a stale RUNNING flag
 // (no in-flight turn) would queue a prompt that nothing drains. processOnEnter
 // runs flipStaleRunningToWaiting before reaching this path; applyEngineTransition
-// flips the same way inline. New call sites must do the same.
+// settles the session inline unless keepsActiveTurnForAutoStart holds. New call
+// sites must do the same.
 func (s *Service) queueAutoStartPromptIfRunning(
 	ctx context.Context,
 	taskID string, session *models.TaskSession, prompt string,
@@ -9391,6 +9400,9 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 		return true
 	}
 
+	// An external trigger can move a task while its agent is still in a turn.
+	// That session stays RUNNING so on_enter queues the step prompt.
+	//
 	// When triggered from on_turn_complete, the agent has finished its turn but
 	// handleAgentReady returns early without setting WAITING_FOR_INPUT (because the
 	// transition already occurred). The session is still RUNNING in the DB.
@@ -9408,7 +9420,7 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 	// REVIEW write is a safe intermediate when no sibling session is already
 	// working; otherwise the task should remain IN_PROGRESS until all active
 	// agent work has paused.
-	if session.State == models.TaskSessionStateRunning || session.State == models.TaskSessionStateStarting {
+	if sessionMidTurn(session) && !s.keepsActiveTurnForAutoStart(ctx, trigger, session.ID, targetStep) {
 		s.updateTaskSessionState(ctx, taskID, session.ID, models.TaskSessionStateWaitingForInput, "", false, session)
 		session.State = models.TaskSessionStateWaitingForInput
 		if !terminalTarget {
@@ -9434,6 +9446,26 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 		taskDescription, transitionID, fromStep, onEnterComplete,
 	)
 	return true
+}
+
+// keepsActiveTurnForAutoStart reports whether a move must leave the session
+// mid-turn: an external trigger fired during an ACP turn and the destination
+// auto-starts the agent, so its prompt is queued until that turn ends.
+func (s *Service) keepsActiveTurnForAutoStart(
+	ctx context.Context, trigger engine.Trigger, sessionID string, targetStep *wfmodels.WorkflowStep,
+) bool {
+	switch trigger {
+	case engine.TriggerOnChildrenCompleted, engine.TriggerOnPRMerged, engine.TriggerOnPRClosed:
+	default:
+		return false
+	}
+	if !targetStep.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) {
+		return false
+	}
+	if _, active := s.activeTurns.Load(sessionID); !active {
+		return false
+	}
+	return !s.agentManager.IsPassthroughSession(ctx, sessionID)
 }
 
 func (s *Service) workflowTransitionAdmissionResult(

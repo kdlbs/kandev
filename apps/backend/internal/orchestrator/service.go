@@ -1451,8 +1451,8 @@ type Service struct {
 	// and before it starts a deferred durable-lifecycle dispatch.
 	afterReadyLifecycleReservation func()
 	// afterBusyAutoStartSessionRead is a deterministic test seam for the
-	// interval after a workflow auto-start reads a mid-turn session and before
-	// it queues the step prompt.
+	// interval after a workflow auto-start (callback or on_enter) reads a
+	// mid-turn session and before it queues the step prompt.
 	afterBusyAutoStartSessionRead func()
 	// agentReadyReservationWaitTimeout is a deterministic test seam. Zero uses
 	// the production timeout derived from the prompt dispatch budgets.
