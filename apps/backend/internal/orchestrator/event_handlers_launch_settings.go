@@ -17,6 +17,11 @@ import (
 
 const launchSettingsUnavailableKey = "launch_settings_unavailable"
 
+const (
+	launchSettingsBooleanTrue  = "true"
+	launchSettingsBooleanFalse = "false"
+)
+
 type unavailableLaunchSettingReport struct {
 	ID                string
 	Name              string
@@ -157,8 +162,14 @@ func recordUnavailableLaunchSettingsEvent(
 	}
 	removed := false
 	if payload.Data.SessionSettingsPolicy != streams.SessionSettingsPolicyProviderRestored &&
-		!unavailableLaunchSettingsEventIsStale(session, metadata, payload) {
-		removedSettings := removeUnavailableLaunchSettings(metadata, settings)
+		len(settings) > 0 {
+		currentSettings := make([]unavailableLaunchSettingReport, 0, len(settings))
+		for _, setting := range settings {
+			if !unavailableLaunchSettingsEventIsStale(session, metadata, payload, setting) {
+				currentSettings = append(currentSettings, setting)
+			}
+		}
+		removedSettings := removeUnavailableLaunchSettings(metadata, currentSettings)
 		if len(removedSettings) > 0 {
 			removed = true
 			messageID := unavailableLaunchSettingsNoticeMessageID(payload, removedSettings)
@@ -294,6 +305,7 @@ func unavailableLaunchSettingsEventIsStale(
 	session *models.TaskSession,
 	metadata map[string]interface{},
 	payload *agentruntime.AgentStreamEventPayload,
+	setting unavailableLaunchSettingReport,
 ) bool {
 	if session == nil || payload == nil || payload.Data == nil {
 		return true
@@ -312,6 +324,16 @@ func unavailableLaunchSettingsEventIsStale(
 		SourceGeneration:   payload.SessionSettingsSourceGeneration,
 		SettingsGeneration: payload.Data.SessionSettingsGeneration,
 	}
+	return unavailableLaunchSettingsSnapshotEventIsStale(snapshot, session, payload, identity, setting)
+}
+
+func unavailableLaunchSettingsSnapshotEventIsStale(
+	snapshot agentruntime.SessionModelsSnapshot,
+	session *models.TaskSession,
+	payload *agentruntime.AgentStreamEventPayload,
+	identity sessionSettingsEventIdentity,
+	setting unavailableLaunchSettingReport,
+) bool {
 	sourceStale, sameSource := sessionSettingsSourceEventIsStale(snapshot, session.AgentExecutionID, identity)
 	if sourceStale {
 		return true
@@ -326,7 +348,53 @@ func unavailableLaunchSettingsEventIsStale(
 	if snapshot.SettingsAttemptID != identity.AttemptID || identity.SettingsGeneration == 0 {
 		return false
 	}
-	return identity.SettingsGeneration < snapshot.CurrentModelGeneration
+	return identity.SettingsGeneration < snapshot.CurrentModelGeneration &&
+		!sessionSnapshotConfirmsSettingUnavailable(snapshot, setting)
+}
+
+func sessionSnapshotConfirmsSettingUnavailable(
+	snapshot agentruntime.SessionModelsSnapshot,
+	setting unavailableLaunchSettingReport,
+) bool {
+	var match *streams.ConfigOption
+	for i := range snapshot.ConfigOptions {
+		if snapshot.ConfigOptions[i].ID != setting.ID {
+			continue
+		}
+		if match != nil {
+			return false
+		}
+		match = &snapshot.ConfigOptions[i]
+	}
+	if match == nil {
+		return false
+	}
+
+	value := strings.TrimSpace(setting.Value)
+	if value == "" {
+		return false
+	}
+	switch match.Type {
+	case "select":
+		if strings.TrimSpace(match.CurrentValue) == value || len(match.Options) == 0 {
+			return false
+		}
+		for _, option := range match.Options {
+			if option.Value == value {
+				return false
+			}
+		}
+		return true
+	case "boolean":
+		switch value {
+		case launchSettingsBooleanTrue, launchSettingsBooleanFalse, "on", "off":
+			return false
+		default:
+			return true
+		}
+	default:
+		return false
+	}
 }
 
 func loadUnavailableLaunchSettingsPendingNotices(raw any) ([]unavailableLaunchSettingsPendingNotice, bool) {

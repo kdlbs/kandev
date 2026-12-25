@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
@@ -98,12 +99,22 @@ func TestUnavailableLaunchSettingsPreservesNewerChoiceAndSkipsStaleOrFailedWrite
 		profileID     string
 		modelID       string
 		generation    uint64
+		snapshotModel string
+		snapshotOpts  []streams.ConfigOption
 		repoOverride  func(*sqliterepo.Repository) sessionExecutorStore
 		wantRemaining bool
 	}{
 		{name: "newer choice", currentValue: "high", wantRemaining: true},
 		{name: "stale event", currentValue: "max", profileID: "current-profile", wantRemaining: true},
-		{name: "same value selected by a newer model generation", currentValue: "max", modelID: "model-a", generation: 4, wantRemaining: true},
+		{name: "model changed at a newer generation", currentValue: "max", modelID: "model-a", generation: 4, wantRemaining: true},
+		{
+			name: "same value remains offered by a newer generation", currentValue: "max",
+			modelID: "model-a", generation: 4, snapshotModel: "model-a", wantRemaining: true,
+			snapshotOpts: []streams.ConfigOption{{
+				Type: "select", ID: "effort", CurrentValue: "high",
+				Options: []streams.ConfigOptionValue{{Value: "max"}, {Value: "high"}},
+			}},
+		},
 		{
 			name: "route changed", currentValue: "max", wantRemaining: true,
 			repoOverride: func(repo *sqliterepo.Repository) sessionExecutorStore {
@@ -129,10 +140,15 @@ func TestUnavailableLaunchSettingsPreservesNewerChoiceAndSkipsStaleOrFailedWrite
 			require.NoError(t, repo.SetSessionMetadataKey(ctx, "launch-settings-session", models.SessionMetaKeyRuntimeConfigOverrides,
 				models.SessionRuntimeConfig{ConfigOptions: map[string]string{"effort": test.currentValue}}))
 			if test.generation > 0 {
+				snapshotModel := test.snapshotModel
+				if snapshotModel == "" {
+					snapshotModel = "model-b"
+				}
 				require.NoError(t, repo.SetSessionMetadataKey(ctx, "launch-settings-session", models.SessionMetaKeyACPModelState,
 					lifecycle.SessionModelsSnapshot{
-						CurrentModelID: "model-b", CurrentModelGeneration: test.generation + 1,
+						CurrentModelID: snapshotModel, CurrentModelGeneration: test.generation + 1,
 						SettingsAttemptID: "attempt-1", SettingsSourceExecutionID: "exec-1", SettingsSourceGeneration: 1,
+						ConfigOptions: test.snapshotOpts,
 					}))
 			}
 			eventBus := &recordingEventBus{}
@@ -193,6 +209,43 @@ func TestUnavailableLaunchSettingsRechecksModelGenerationInsideRouteUpdate(t *te
 	messages, err := repo.ListMessages(ctx, "launch-settings-session")
 	require.NoError(t, err)
 	require.Empty(t, messages)
+}
+
+func TestUnavailableLaunchSettingsAppliesWhenNewerCatalogConfirmsValueUnavailable(t *testing.T) {
+	ctx := t.Context()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "launch-settings-task", "launch-settings-session", "step")
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, "launch-settings-session", models.SessionMetaKeyRuntimeConfigOverrides,
+		models.SessionRuntimeConfig{ConfigOptions: map[string]string{"effort": "max", "keep": "on"}}))
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, "launch-settings-session", models.SessionMetaKeyACPModelState,
+		lifecycle.SessionModelsSnapshot{
+			CurrentModelID: "model-a", CurrentModelGeneration: 5,
+			SettingsAttemptID: "attempt-1", SettingsSourceExecutionID: "exec-1", SettingsSourceGeneration: 1,
+			ConfigOptions: []streams.ConfigOption{{
+				Type: "select", ID: "effort", CurrentValue: "high",
+				Options: []streams.ConfigOptionValue{{Value: "low"}, {Value: "high"}},
+			}},
+		}))
+	svc := &Service{
+		logger: testLogger(), repo: repo, eventBus: &recordingEventBus{},
+		messageCreator: newServiceBackedMessageCreator(repo),
+	}
+	payload := unavailableLaunchSettingsEventAtGeneration(
+		"launch-settings-task", "launch-settings-session", "model-a", 4,
+		map[string]any{"id": "effort", "value": "max"},
+	)
+
+	svc.handleSessionModelsEvent(ctx, payload)
+
+	stored, err := repo.GetTaskSession(ctx, "launch-settings-session")
+	require.NoError(t, err)
+	overrides, ok := models.LoadSessionRuntimeConfigOverrides(stored.Metadata)
+	require.True(t, ok)
+	require.Equal(t, map[string]string{"keep": "on"}, overrides.ConfigOptions)
+	messages, err := repo.ListMessages(ctx, "launch-settings-session")
+	require.NoError(t, err)
+	require.Len(t, messages, 1)
+	require.Equal(t, launchSettingsUnavailableKey, messages[0].Metadata["kind"])
 }
 
 func TestUnavailableLaunchSettingsNoticeSurvivesMessageWriteFailure(t *testing.T) {
