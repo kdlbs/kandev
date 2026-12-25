@@ -1737,6 +1737,9 @@ func (s *Service) recordQueuedUserMessageWithPromptContent(
 	if err != nil {
 		return err
 	}
+	if isServerWorkflowWaitWake(queuedMsg) {
+		ctx = models.WithWorkflowWaitDelivery(ctx, queuedMsg.ID)
+	}
 	if err := s.messageCreator.CreateUserMessageIdempotent(
 		ctx, record.messageID, queuedMsg.TaskID, record.content, queuedMsg.SessionID, turnID, record.metadata,
 	); err != nil {
@@ -1797,10 +1800,7 @@ type queuedUserMessageRecord struct {
 }
 
 func queuedTranscriptMessageID(queuedMsg *messagequeue.QueuedMessage, sourceIDs []string) string {
-	return uuid.NewSHA1(
-		uuid.NameSpaceOID,
-		[]byte("kandev:queued-transcript:"+queuedMsg.TaskID+":"+queuedMsg.SessionID+":"+strings.Join(sourceIDs, ",")),
-	).String()
+	return models.QueuedTranscriptMessageID(queuedMsg.TaskID, queuedMsg.SessionID, sourceIDs)
 }
 
 func (s *Service) executeQueuedMessage(callerSessionID string, queuedMsg *messagequeue.QueuedMessage) {

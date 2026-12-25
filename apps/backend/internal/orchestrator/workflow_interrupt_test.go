@@ -37,6 +37,57 @@ func requireWorkflowCompletionCorrected(t *testing.T, fixture *profileSwitchFixt
 }
 
 func TestWorkflowInterrupt(t *testing.T) {
+	// @covers AC-TASKS-STEP-AUTHORITY-006.4
+	t.Run("a recorded wake is not a correction", func(t *testing.T) {
+		ctx := t.Context()
+		fixture, wait, service, update := workflowWaitEventFixture(t)
+		seedWorkflowCompletionEvaluation(t, fixture, wait.TaskID, wait.StepID)
+		task, err := fixture.repo.GetTask(ctx, wait.TaskID)
+		require.NoError(t, err)
+		session, err := fixture.repo.GetTaskSession(ctx, wait.SessionID)
+		require.NoError(t, err)
+		insertOrchestratorProcessWait(t, fixture, task, session, "sibling", "original", time.Now(), wait.Deadline)
+		service.installWorkflowWaitInputObserver(service.messageQueue)
+		service.activeTurns.Store(wait.SessionID, "turn-wait-budget")
+		service.messageCreator = &repositoryBackedMessageCreator{mockMessageCreator: &mockMessageCreator{}, repo: fixture.repo}
+		service.handleWorkflowWaitPRUpdate(ctx, update)
+		entries, err := service.messageQueue.ListEntries(ctx, wait.SessionID)
+		require.NoError(t, err)
+		require.Len(t, entries, 1)
+		entry := entries[0]
+		replay := entries[0]
+		replay.Metadata = map[string]any{"workflow_wait_id": wait.WaitID, "workflow_wait_settlement_id": "settle_other"}
+		require.Error(t, service.recordQueuedUserMessage(ctx, &replay, nil))
+		replay = entry
+		require.NoError(t, service.recordQueuedUserMessage(ctx, &entry, nil))
+		delete(replay.Metadata, metaKeyUserMessageRecorded)
+		require.NoError(t, service.recordQueuedUserMessage(ctx, &replay, nil))
+		messages, err := fixture.repo.ListMessages(ctx, wait.SessionID)
+		require.NoError(t, err)
+		require.Len(t, messages, 1)
+		require.Equal(t, wait.WaitID, messages[0].Metadata["workflow_wait_id"])
+		evaluation, err := fixture.repo.GetWorkflowCompletionEvaluation(ctx, wait.TaskID)
+		require.NoError(t, err)
+		require.Zero(t, evaluation.CorrectionSequence)
+		sibling, err := fixture.repo.GetWorkflowWait(ctx, wait.TaskID, "wait-sibling")
+		require.NoError(t, err)
+		require.Equal(t, models.WorkflowWaitStateWaiting, sibling.State)
+
+		require.NoError(t, fixture.repo.CreateMessage(ctx, &models.Message{
+			TaskID: wait.TaskID, TaskSessionID: wait.SessionID, TurnID: "turn-wait-budget",
+			Content: entry.Content, AuthorType: models.MessageAuthorUser, Metadata: messages[0].Metadata,
+		}))
+		messages, err = fixture.repo.ListMessages(ctx, wait.SessionID)
+		require.NoError(t, err)
+		require.Len(t, messages, 2)
+		require.NotContains(t, messages[1].Metadata, "workflow_wait_id")
+		requireWorkflowCompletionCorrected(t, fixture, wait.TaskID)
+		stored, err := fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+		require.NoError(t, err)
+		require.Equal(t, models.WorkflowWaitStateDelivered, stored.State)
+		require.Equal(t, "ci:updated:success", stored.ResultRef)
+	})
+
 	t.Run("interrupt-1/correction_while_refresh_in_flight_supersedes_wait_once", func(t *testing.T) {
 		ctx := context.Background()
 		fixture, wait, service, update := workflowWaitEventFixture(t)

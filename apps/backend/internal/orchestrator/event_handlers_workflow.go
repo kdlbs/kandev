@@ -9638,6 +9638,11 @@ func (s *Service) applyOnTurnStartWorkflowEngineTransition(
 	return true, nil
 }
 
+func isServerWorkflowWaitWake(msg *messagequeue.QueuedMessage) bool {
+	waitID, _ := msg.Metadata["workflow_wait_id"].(string)
+	return msg.QueuedBy == messagequeue.QueuedByServer && waitID != "" && msg.ID == "wfwait_wake_"+waitID
+}
+
 func (s *Service) queuedWorkflowWaitWakeIsStale(
 	ctx context.Context,
 	identity messagequeue.QueueSessionIdentity,
@@ -9647,16 +9652,18 @@ func (s *Service) queuedWorkflowWaitWakeIsStale(
 		return false
 	}
 	waitID, _ := queuedMsg.Metadata["workflow_wait_id"].(string)
-	if waitID == "" {
+	if waitID == "" || queuedMsg.QueuedBy != messagequeue.QueuedByServer {
 		return false
 	}
 	store, ok := s.workflowWaitStore()
 	if !ok {
-		return false
-	}
-	wait, err := store.GetWorkflowWait(ctx, identity.TaskID, waitID)
-	if err != nil || wait == nil {
 		return true
 	}
-	return wait.State == models.WorkflowWaitStateCancelled || wait.State == models.WorkflowWaitStateAbandoned
+	wait, err := store.GetWorkflowWait(ctx, identity.TaskID, waitID)
+	if err != nil || wait == nil || !isServerWorkflowWaitWake(queuedMsg) || !s.workflowWaitVisitCurrent(ctx, wait) {
+		return true
+	}
+	return wait.SessionID != identity.SessionID || wait.SessionIncarnationID != identity.SessionIncarnationID ||
+		wait.SettlementID != queuedMsg.Metadata["workflow_wait_settlement_id"] || wait.QueueMessageID != queuedMsg.ID ||
+		(wait.State != models.WorkflowWaitStateDispatched && wait.State != models.WorkflowWaitStateDispatching && wait.State != models.WorkflowWaitStateDelivered)
 }

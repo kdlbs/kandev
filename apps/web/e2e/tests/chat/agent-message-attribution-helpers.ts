@@ -1,3 +1,5 @@
+import type { SessionSlice, QueuedMessage } from "../../../lib/state/slices/session/types";
+import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
@@ -114,4 +116,108 @@ export async function selectSameTaskSession(
     await session.sessionTabBySessionId(sessionId).click();
   }
   await waitForStableActiveSession(page, sessionId);
+}
+
+// Queue rendering uses the server shape. The test API persists the corresponding
+// transcript so reload exercises normal chat history and metadata decoding.
+export async function checkWorkflowWaitAttribution(
+  page: Page,
+  api: ApiClient,
+  seed: SeedData,
+  capture: PrAssetCapture,
+  phone: boolean,
+) {
+  const task = await api.createTask(seed.workspaceId, "Check pull request #42", {
+    workflow_id: seed.workflowId,
+    workflow_step_id: seed.startStepId,
+    agent_profile_id: seed.agentProfileId,
+  });
+  const { session_id: id } = await api.seedTaskSession(task.id, { state: "IDLE" });
+  const user = await api.seedSessionMessage(id, {
+    type: "message",
+    authorType: "user",
+    content: "The deadline for an earlier check expired.",
+    newTurn: true,
+  });
+  const legacy = await api.seedSessionMessage(id, {
+    type: "message",
+    authorType: "user",
+    content: "The deadline for an earlier check expired.",
+    newTurn: true,
+  });
+  await api.updateSessionMessage(legacy.messageId, {
+    metadata: { workflow_wait_id: "wait_prior", workflow_wait_settlement_id: "settle_wait_prior" },
+  });
+  await page.goto(`/t/${task.id}`);
+  const session = new SessionPage(page);
+  await session.waitForLoad();
+  const chat = session.activeChat();
+  const badge = "workflow-message-badge";
+  const label = phone ? "Flux de travail · CI" : "Workflow · CI";
+  const surface = phone ? "phone" : "desktop";
+  await expect(chat.locator(`#msg-${legacy.messageId}`).getByTestId(badge)).toHaveText(
+    phone ? "Flux de travail" : "Workflow",
+  );
+  await expect(chat.locator(`#msg-${user.messageId}`).getByTestId(badge)).toHaveCount(0);
+  const entry: QueuedMessage = {
+    id: "wfwait_wake_wait_ci",
+    session_id: id,
+    task_id: task.id,
+    queued_by: "server",
+    plan_mode: false,
+    queued_at: new Date().toISOString(),
+    content:
+      "CI for pull request #42 reported success. Check the latest run results before taking action. This event does not complete the workflow step.",
+    metadata: {
+      workflow_wait_id: "wait_ci",
+      workflow_wait_settlement_id: "settle_wait_ci",
+      workflow_wait_kind: "ci",
+    },
+  };
+  const queue = (entries: QueuedMessage[]) =>
+    page.evaluate(
+      ({ id, entries }) => {
+        const store = (
+          window as Window & { __KANDEV_E2E_STORE__: { getState: () => SessionSlice } }
+        ).__KANDEV_E2E_STORE__;
+        store.getState().setQueueEntries(id, entries, {
+          count: entries.length,
+          max: 10,
+          autoRun: false,
+          mergeEnabled: false,
+        });
+      },
+      { id, entries },
+    );
+  await queue([entry]);
+  const queueChip = chat.getByTestId("queue-chip");
+  if (phone) await queueChip.tap();
+  else await queueChip.click();
+  const check = async (stage: string, selector: string) => {
+    const chip = chat.locator(selector).getByTestId(badge);
+    await expect(chip).toHaveText(label);
+    await expect(chip).toBeInViewport({ ratio: 1 });
+    expect(
+      await chip.evaluate(
+        (node) =>
+          node.scrollWidth <= node.clientWidth &&
+          document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    ).toBe(true);
+    await capture.screenshot(`wait-${surface}-${stage}`);
+  };
+  await check("queued", '[data-testid="queue-entry"]');
+  await queue([]);
+  const delivered = await api.seedSessionMessage(id, {
+    type: "message",
+    authorType: "user",
+    content: entry.content,
+    newTurn: true,
+  });
+  await api.updateSessionMessage(delivered.messageId, { metadata: entry.metadata });
+  const selector = `#msg-${delivered.messageId}`;
+  await check("delivered", selector);
+  await page.reload();
+  await session.waitForLoad();
+  await check("reloaded", selector);
 }

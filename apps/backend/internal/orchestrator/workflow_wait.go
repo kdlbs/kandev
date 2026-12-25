@@ -42,6 +42,7 @@ type workflowWaitRecoveryStore interface {
 	ClaimWorkflowWaitHintObservation(context.Context, string, time.Time, string, int, int) (*models.WorkflowWait, bool, error)
 	MarkWorkflowWaitEventPending(context.Context, string, time.Time) (bool, error)
 	ReleaseWorkflowWaitEvaluation(context.Context, string, int64) error
+	RebaseWorkflowWaitCI(context.Context, string, int64, string) error
 	ReleaseWorkflowWaitEventEvaluation(context.Context, string, int64) error
 	SettleWorkflowWait(context.Context, string, int64, string, string, time.Time) (*models.WorkflowWait, bool, error)
 	SupersedeWorkflowWait(context.Context, string, string, time.Time) (*models.WorkflowWait, bool, error)
@@ -239,8 +240,15 @@ func (s *Service) reconcileWorkflowWaitSnapshot(
 		}
 		return nil
 	}
-	if github.TaskPRWorkflowWaitCursor(current) != wait.SourceCursor {
-		result := "ci:updated:" + safeWorkflowWaitCheckState(current.ChecksState)
+	observation := s.workflowWaitCIObservation(ctx, current)
+	result, rebase := observation.Compare(wait.SourceCursor)
+	if rebase {
+		if err := store.RebaseWorkflowWaitCI(ctx, wait.WaitID, wait.Version, observation.Cursor); err != nil {
+			s.logger.Warn("failed to advance CI wait baseline", zap.Error(err))
+		}
+		return nil
+	}
+	if result != "" {
 		settled, changed, err := store.SettleWorkflowWait(ctx, wait.WaitID, wait.Version,
 			models.WorkflowWaitStateReady, result, time.Now().UTC())
 		if err != nil {
@@ -267,14 +275,20 @@ func workflowWaitPRByCandidateID(prs []*github.TaskPR, candidateID string) *gith
 	return nil
 }
 
-func safeWorkflowWaitCheckState(state string) string {
-	state = strings.ToLower(strings.TrimSpace(state))
-	switch state {
-	case ciAutomationCheckSuccess, ciAutomationCheckFailure, ciAutomationCheckPending:
-		return state
-	default:
-		return "unknown"
+func (s *Service) workflowWaitCIObservation(ctx context.Context, pr *github.TaskPR) models.WorkflowWaitCIObservation {
+	observation := github.TaskPRWorkflowWaitObservation(pr)
+	if observation.State != "" || pr.ChecksState != ciAutomationCheckFailure || s.githubService == nil {
+		return observation
 	}
+	// A failure aggregate alone cannot distinguish a cancelled job from
+	// a failing current job. Reuse the workspace-scoped feedback cache.
+	readCtx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	feedback, err := s.githubService.GetPRFeedbackForAutomation(readCtx, pr.WorkspaceID, pr.Owner, pr.Repo, pr.PRNumber)
+	if err != nil {
+		return observation
+	}
+	return github.WorkflowWaitFeedbackObservation(pr, feedback)
 }
 
 func (s *Service) startWorkflowWaitRecovery(ctx context.Context) {
@@ -617,9 +631,10 @@ func (s *Service) admitWorkflowWaitWake(
 		TaskID: claimed.TaskID, SessionID: claimed.SessionID, SessionIncarnationID: claimed.SessionIncarnationID,
 	}
 	queued, _, err := s.messageQueue.QueueMessageWithMetadataForSessionWithClientQueueIDInStates(
-		ctx, identity, claimed.QueueMessageID, workflowWaitWakeMessage(claimed), "",
+		models.WithWorkflowWaitDelivery(ctx, claimed.QueueMessageID), identity, claimed.QueueMessageID, workflowWaitWakeMessage(claimed), "",
 		messagequeue.QueuedByServer, false, nil, map[string]interface{}{
 			"workflow_wait_id": claimed.WaitID, "workflow_wait_settlement_id": claimed.SettlementID,
+			"workflow_wait_kind": claimed.Kind,
 		}, nil, externalFollowUpAllowedStates(),
 	)
 	if err != nil {
@@ -700,8 +715,12 @@ func workflowWaitWakeMessage(wait *models.WorkflowWait) string {
 		return fmt.Sprintf("The subscribed source %s changed (review state: %s). Recheck the latest review disposition and findings before taking action. This event does not complete the workflow step.",
 			label, strings.TrimPrefix(wait.ResultRef, "review:updated:"))
 	}
-	return fmt.Sprintf("The subscribed source %s changed (CI state: %s). Recheck the latest run results before taking action. This event does not complete the workflow step.",
-		label, strings.TrimPrefix(wait.ResultRef, "ci:updated:"))
+	switch wait.ResultRef {
+	case "ci:updated:success", "ci:updated:failure":
+		return fmt.Sprintf("%s reported %s. Check the latest run results before taking action. This event does not complete the workflow step.", label, strings.TrimPrefix(wait.ResultRef, "ci:updated:"))
+	default:
+		return fmt.Sprintf("Check the latest run results for %s. This event does not complete the workflow step.", label)
+	}
 }
 
 // RequestWorkflowWaitDispatch retries a ready subscription after an existing

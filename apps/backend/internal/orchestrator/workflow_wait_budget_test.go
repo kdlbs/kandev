@@ -21,6 +21,76 @@ func TestWorkflowWaitBudget(t *testing.T) {
 		require.LessOrEqual(t, seventyFiveMinuteEvaluations*32, 1024)
 	})
 
+	// @covers AC-TASKS-STEP-AUTHORITY-006.2
+	t.Run("cancelled run with a pending replacement stays asleep", func(t *testing.T) {
+		fixture, wait, service, update := workflowWaitEventFixture(t)
+		update.ChecksState = "failure"
+		update.CheckSummary = &github.CheckSummary{HeadSHA: update.HeadSHA, Display: &github.CheckDisplayObservation{
+			State: "pending", Source: "rollup", ObservedAt: time.Now().UTC(),
+		}}
+		service.handleWorkflowWaitPRUpdate(t.Context(), update)
+		entries, err := service.messageQueue.ListEntries(t.Context(), wait.SessionID)
+		require.NoError(t, err)
+		require.Empty(t, entries)
+		stored, err := fixture.repo.GetWorkflowWait(t.Context(), wait.TaskID, wait.WaitID)
+		require.NoError(t, err)
+		require.Empty(t, stored.ResultRef)
+	})
+
+	t.Run("confirm an ambiguous failure only with fresh checks for the same head", func(t *testing.T) {
+		fixture, wait, service, update := workflowWaitEventFixture(t)
+		update.Owner, update.Repo, update.ChecksState = "org", "project", "failure"
+		syncAt := time.Now().UTC()
+		update.LastSyncedAt = &syncAt
+		state := "failure"
+		client := service.githubService.(*mockGitHubService)
+		pr := &github.PR{Number: update.PRNumber, RepoOwner: update.Owner, RepoName: update.Repo, State: "open", HeadSHA: "other", ObservedAt: syncAt}
+		client.prFeedback = &github.PRFeedback{PR: pr, ChecksState: &state}
+		require.Empty(t, service.workflowWaitCIObservation(t.Context(), update).State)
+		pr.HeadSHA = update.HeadSHA
+		pr.ObservedAt = syncAt.Add(-time.Second)
+		require.Empty(t, service.workflowWaitCIObservation(t.Context(), update).State)
+		pr.ObservedAt = syncAt
+		service.handleWorkflowWaitPRUpdate(t.Context(), update)
+		service.handleWorkflowWaitPRUpdate(t.Context(), update)
+		entries, err := service.messageQueue.ListEntries(t.Context(), wait.SessionID)
+		require.NoError(t, err)
+		require.Len(t, entries, 1)
+		require.Contains(t, entries[0].Content, "reported failure")
+		stored, err := fixture.repo.GetWorkflowWait(t.Context(), wait.TaskID, wait.WaitID)
+		require.NoError(t, err)
+		require.Equal(t, "ci:updated:failure", stored.ResultRef)
+	})
+	for _, tc := range []struct{ result, notice string }{
+		{"ci:source_changed", "changed identity"},
+		{"timeout", "expired"},
+		{"ci:observation_budget_exhausted", "read budget"},
+	} {
+		t.Run(tc.result, func(t *testing.T) {
+			ctx := t.Context()
+			fixture, wait, service, update := workflowWaitEventFixture(t)
+			switch tc.result {
+			case "ci:source_changed":
+				update.HeadSHA = "replacement"
+			case "timeout":
+				_, err := fixture.repo.DB().ExecContext(ctx, "UPDATE workflow_waits SET deadline = ? WHERE wait_id = ?", time.Now().UTC().Add(-time.Minute), wait.WaitID)
+				require.NoError(t, err)
+			default:
+				_, err := fixture.repo.DB().ExecContext(ctx, "UPDATE workflow_waits SET evaluations = ? WHERE wait_id = ?", wait.EvaluationBudget(), wait.WaitID)
+				require.NoError(t, err)
+			}
+			service.handleWorkflowWaitPRUpdate(ctx, update)
+			service.runWorkflowWaitRecovery(ctx, mustWorkflowWaitStore(t, service))
+			entries, err := service.messageQueue.ListEntries(ctx, wait.SessionID)
+			require.NoError(t, err)
+			require.Len(t, entries, 1)
+			require.Contains(t, entries[0].Content, tc.notice)
+			require.NotContains(t, entries[0].Content, "reported")
+			stored, err := fixture.repo.GetWorkflowWait(ctx, wait.TaskID, wait.WaitID)
+			require.NoError(t, err)
+			require.Equal(t, tc.result, stored.ResultRef)
+		})
+	}
 	t.Run("wait-1/changed_ci_state_delivers_one_receipt_backed_wake", func(t *testing.T) {
 		fixture, wait, service, update := workflowWaitEventFixture(t)
 		service.handleWorkflowWaitPRUpdate(context.Background(), update)
@@ -41,6 +111,7 @@ func TestWorkflowWaitBudget(t *testing.T) {
 		require.Len(t, entries, 1)
 		require.Equal(t, stored.QueueMessageID, entries[0].ID)
 		require.Contains(t, entries[0].Content, "CI for pull request #42")
+		require.Equal(t, "ci", entries[0].Metadata["workflow_wait_kind"])
 		require.Contains(t, entries[0].Content, "does not complete the workflow step")
 
 		task, err := fixture.repo.GetTask(context.Background(), wait.TaskID)

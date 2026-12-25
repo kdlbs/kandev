@@ -26,7 +26,7 @@ func (s *Service) installWorkflowWaitInputObserver(queue interface {
 	}
 	queue.SetInputAdmissionObserver(func(ctx context.Context, identity messagequeue.QueueSessionIdentity, queueID string) {
 		// A workflow wait wake is itself a synthetic delivery, not new input.
-		if len(queueID) >= len("wfwait_wake_") && queueID[:len("wfwait_wake_")] == "wfwait_wake_" {
+		if queueID != "" && models.WorkflowWaitDeliveryID(ctx) == queueID {
 			return
 		}
 		s.supersedeWorkflowWaitsForInput(ctx, identity.TaskID, identity.SessionID)
