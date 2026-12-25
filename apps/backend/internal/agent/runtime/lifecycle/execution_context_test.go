@@ -77,7 +77,8 @@ func TestFinishContextResetReturnsEventsBufferedDuringFinalization(t *testing.T)
 	require.True(t, execution.bufferOrDropContextResetEvent(buffered))
 	require.True(t, execution.bufferOrDropContextResetEvent(stale))
 
-	final := execution.finishContextReset("new-session")
+	final, closed := execution.finishContextReset("new-session")
+	require.True(t, closed)
 	require.Equal(t, []agentctl.AgentEvent{buffered}, final)
 	require.False(t, execution.bufferOrDropContextResetEvent(agentctl.AgentEvent{
 		Type:      streams.EventTypeSessionStatus,
@@ -144,7 +145,16 @@ func TestContextResetKeepsAFinalJobStateFromTheReplacedSession(t *testing.T) {
 	drained := report(streams.RunStateCompleted)
 	require.Equal(t, []agentctl.AgentEvent{drained}, execution.drainContextResetEvents("new-session"))
 	finished := report(streams.RunStateFailed)
-	require.Equal(t, []agentctl.AgentEvent{finished}, execution.finishContextReset("new-session"))
+	final, closed := execution.finishContextReset("new-session")
+	require.Equal(t, []agentctl.AgentEvent{finished}, final)
+	require.False(t, closed, "a newer report must wait until this one is published")
+	newer := report(streams.RunStateCompleted)
+	final, closed = execution.finishContextReset("new-session")
+	require.Equal(t, []agentctl.AgentEvent{newer}, final)
+	require.False(t, closed)
+	final, closed = execution.finishContextReset("new-session")
+	require.Empty(t, final)
+	require.True(t, closed)
 }
 
 // A provider can report a final state again, for example when output arrives
@@ -192,7 +202,7 @@ func TestContextResetKeepsTheNewestFinalStateOfEachJob(t *testing.T) {
 			for _, buffered := range test.events {
 				require.True(t, execution.bufferOrDropContextResetEvent(buffered))
 			}
-			require.Equal(t, test.want, execution.finishContextReset(newSession))
+			require.Equal(t, test.want, execution.drainContextResetEvents(newSession))
 		})
 	}
 }

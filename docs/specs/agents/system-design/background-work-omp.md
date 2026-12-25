@@ -117,9 +117,11 @@ shared gates treat Background Work events separately, for every agent:
   The generation still determines the origin turn.
 - The context-reset fence drops events from the replaced session. It keeps final
   states sent as standalone `background_work_updated` events, for every agent and
-  kind of work, and delivers them when the reset commits or fails. It does not
-  keep final states sent as `tool_update`, such as those of Claude subagents and
-  shells.
+  kind of work, and delivers them when the reset commits or fails. A failed reset
+  also delivers unknown states, because the provider does not report them again.
+  The fence stays closed until the kept states are published, so a newer report
+  cannot be overwritten by an older one. It does not keep final states sent as
+  `tool_update`, such as those of Claude subagents and shells.
 
 Some providers can repeat a final state. ACP v2 does so when output arrives after
 the exit. The fence therefore keeps only the newest final state for each session,
@@ -216,9 +218,11 @@ Eval exit codes belong to cells, and a task has no single code.
   show an inline result that OMP listed only in `details.results`.
 - An update lost to a crash or disconnect is not recovered. The workload
   can stay unknown or show Ended.
-- When a reset fails and the session needs a restart, a final state that arrives
-  after the failure is dropped, for every agent. The row keeps its last state
-  until the restart ends the process.
+- While a reset runs, a report that a job is running is dropped, for every agent.
+  A job that starts then appears with its next kept state.
+- When a reset fails and the session needs a restart, a state that arrives after
+  the failure is dropped, for every agent. The row keeps its last state until the
+  restart ends the process.
 - An agent that exits with code 0 while idle sends no exit event. Its running
   jobs become unknown after the grace period.
 - A repeated call ID can defer changes to the task's MCP packages after all jobs

@@ -10,6 +10,7 @@ import (
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/events/bus"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
@@ -225,11 +226,11 @@ func finalJobEvent(work string) agentctl.AgentEvent {
 }
 
 func publishedStreamEvents(mgr *Manager) []string {
-	bus := mgr.eventBus.(*MockEventBus)
-	bus.mu.Lock()
-	defer bus.mu.Unlock()
+	eventBus := mgr.eventBus.(*MockEventBus)
+	eventBus.mu.Lock()
+	defer eventBus.mu.Unlock()
 	var published []string
-	for _, event := range bus.PublishedEvents {
+	for _, event := range eventBus.PublishedEvents {
 		payload, ok := event.Data.(AgentStreamEventPayload)
 		if !ok {
 			continue
@@ -279,6 +280,44 @@ func TestManager_ResetAgentContext_FailureKeepsFinalJobStates(t *testing.T) {
 		require.ErrorIs(t, mgr.ResetAgentContext(ctx, execution.ID), context.DeadlineExceeded)
 		require.Equal(t, []string{"before completed"}, publishedStreamEvents(mgr))
 		require.ErrorIs(t, execution.contextResetAdmissionError(), ErrContextResetFenced)
+	})
+
+	t.Run("reset never reaches the provider", func(t *testing.T) {
+		mgr := newTestManager(t)
+		execution := newExecution(t, mgr, newRestartMockAgentctlServer(t, false, false))
+		release, err := execution.acquireContextResetOperation(context.Background())
+		require.NoError(t, err)
+		defer release()
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		result := make(chan error, 1)
+		go func() { result <- mgr.ResetAgentContext(ctx, execution.ID) }()
+		require.Eventually(t, func() bool {
+			return errors.Is(execution.contextResetAdmissionError(), errContextResetInProgress)
+		}, 5*time.Second, time.Millisecond)
+
+		lost := finalJobEvent("lost")
+		lost.BackgroundWork.State = streams.RunStateUnknown
+		for _, event := range []agentctl.AgentEvent{lost, finalJobEvent("first"), finalJobEvent("second")} {
+			mgr.handleAgentEvent(execution, event)
+		}
+		newest := finalJobEvent("second")
+		newest.BackgroundWork.State = streams.RunStateFailed
+		reported := false
+		mgr.eventBus.(*MockEventBus).OnPublish = func(string, *bus.Event) {
+			if !reported {
+				reported = true
+				mgr.handleAgentEvent(execution, newest)
+			}
+		}
+		cancel()
+		require.ErrorIs(t, <-result, context.Canceled)
+		require.Equal(t, []string{
+			"lost unknown", "first completed", "second completed", "second failed",
+		}, publishedStreamEvents(mgr), "a newer report stays behind the ones that waited for the reset")
+		require.NoError(t, execution.contextResetAdmissionError())
+		mgr.handleAgentEvent(execution, finalJobEvent("later"))
+		require.Contains(t, publishedStreamEvents(mgr), "later completed")
 	})
 
 	t.Run("settings are rejected after the session was replaced", func(t *testing.T) {

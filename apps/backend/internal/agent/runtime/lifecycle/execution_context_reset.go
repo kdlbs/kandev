@@ -100,20 +100,45 @@ func (e *AgentExecution) drainContextResetEvents(newSessionID string) []agentctl
 	return acceptedContextResetEvents(buffered, newSessionID)
 }
 
-// finishContextReset closes the reset boundary and returns accepted events that
-// arrived after the last explicit drain. The transition and snapshot are one
-// critical section: an event handler that observed the in-flight boundary is
-// either included in the returned batch or, after the transition, proceeds
-// through ordinary lifecycle handling. No buffered event is discarded at the
-// boundary.
-func (e *AgentExecution) finishContextReset(newSessionID string) []agentctl.AgentEvent {
+// finishContextReset returns accepted events that arrived after the last
+// explicit drain, and whether it closed the reset boundary. The transition and
+// snapshot are one critical section: an event handler that observed the
+// in-flight boundary is either included in a returned batch or, after the
+// transition, proceeds through ordinary lifecycle handling.
+//
+// The boundary stays in flight while a batch contains work reports. The caller
+// publishes them and calls again, so a newer live report cannot overtake them.
+func (e *AgentExecution) finishContextReset(newSessionID string) ([]agentctl.AgentEvent, bool) {
 	e.contextResetMu.Lock()
-	buffered := e.contextResetEvents
+	defer e.contextResetMu.Unlock()
+	accepted := acceptedContextResetEvents(e.contextResetEvents, newSessionID)
 	e.contextResetEvents = nil
 	e.contextResetSetupEventCount = 0
+	if slices.ContainsFunc(accepted, isWorkProjection) {
+		return accepted, false
+	}
 	e.contextResetInFlight = false
-	e.contextResetMu.Unlock()
-	return acceptedContextResetEvents(buffered, newSessionID)
+	return accepted, true
+}
+
+func (m *Manager) finishContextReset(execution *AgentExecution, newSessionID string) {
+	m.publishUntilContextResetCloses(execution, func() ([]agentctl.AgentEvent, bool) {
+		return execution.finishContextReset(newSessionID)
+	})
+}
+
+// publishUntilContextResetCloses publishes each batch before it asks for the
+// next one, until the boundary is closed.
+func (m *Manager) publishUntilContextResetCloses(
+	execution *AgentExecution, next func() ([]agentctl.AgentEvent, bool),
+) {
+	for closed := false; !closed; {
+		var batch []agentctl.AgentEvent
+		batch, closed = next()
+		for _, event := range batch {
+			m.handleAgentEventAfterContextReset(execution, event)
+		}
+	}
 }
 
 // acceptedContextResetEvents keeps the replacement session's events and the
@@ -129,30 +154,33 @@ func acceptedContextResetEvents(buffered []agentctl.AgentEvent, newSessionID str
 	return accepted
 }
 
-// failContextReset closes the reset boundary without a replacement session. It
-// drops buffered setup events and returns the final states of finished work,
-// which stay true whatever becomes of the reset.
-func (e *AgentExecution) failContextReset(fence bool, reason string) []agentctl.AgentEvent {
+// failContextReset drops buffered setup events. It returns the buffered work
+// reports, which stay true whatever becomes of the reset, or closes the boundary
+// when there are none.
+func (e *AgentExecution) failContextReset(fence bool, reason string) ([]agentctl.AgentEvent, bool) {
 	e.contextResetMu.Lock()
 	defer e.contextResetMu.Unlock()
-	finals := slices.DeleteFunc(e.contextResetEvents, func(event agentctl.AgentEvent) bool {
-		return !isFinalWorkProjection(event)
+	reports := slices.DeleteFunc(e.contextResetEvents, func(event agentctl.AgentEvent) bool {
+		return !isWorkProjection(event)
 	})
-	e.contextResetInFlight = false
-	e.contextResetRecoveryInFlight = false
 	e.contextResetEvents = nil
 	e.contextResetSetupEventCount = 0
+	if len(reports) > 0 {
+		return reports, false
+	}
+	e.contextResetInFlight = false
+	e.contextResetRecoveryInFlight = false
 	if fence {
 		e.contextResetFenced = true
 		e.contextResetFenceReason = reason
 	}
-	return finals
+	return nil, true
 }
 
 func (m *Manager) failContextReset(execution *AgentExecution, fence bool, reason string) {
-	for _, event := range execution.failContextReset(fence, reason) {
-		m.handleAgentEventAfterContextReset(execution, event)
-	}
+	m.publishUntilContextResetCloses(execution, func() ([]agentctl.AgentEvent, bool) {
+		return execution.failContextReset(fence, reason)
+	})
 }
 
 func (e *AgentExecution) beginContextResetRecovery() {
@@ -248,9 +276,12 @@ func isContextResetRetiredWorkProjection(event agentctl.AgentEvent) bool {
 		work.WorkID != "" && work.RunID != "" && work.SourceCallID != ""
 }
 
+func isWorkProjection(event agentctl.AgentEvent) bool {
+	return event.Type == streams.EventTypeBackgroundWorkUpdated && event.BackgroundWork != nil
+}
+
 func isFinalWorkProjection(event agentctl.AgentEvent) bool {
-	return event.Type == streams.EventTypeBackgroundWorkUpdated && event.BackgroundWork != nil &&
-		event.BackgroundWork.WorkID != "" && event.BackgroundWork.State.IsTerminal()
+	return isWorkProjection(event) && event.BackgroundWork.WorkID != "" && event.BackgroundWork.State.IsTerminal()
 }
 
 func isContextResetSetupEvent(event agentctl.AgentEvent) bool {
