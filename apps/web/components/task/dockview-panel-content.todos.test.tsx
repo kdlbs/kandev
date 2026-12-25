@@ -126,7 +126,7 @@ describe("dockview-panel-content todos panel (desktop task workbench)", () => {
 
     render(<>{renderPanel(TODOS_PANEL_ID, "todos", {})}</>);
 
-    expect(mockNativeHistory).toHaveBeenCalledWith("session-1", true, true);
+    expect(mockNativeHistory).toHaveBeenCalledWith("session-1", true, undefined);
     const rows = screen.getAllByText(new RegExp(`${WRITE_TESTS}|${IMPLEMENT_FEATURE}`));
     expect(rows.map((row) => row.textContent)).toEqual([WRITE_TESTS, IMPLEMENT_FEATURE]);
     expect(screen.getByText("1/2 completed")).toBeTruthy();
