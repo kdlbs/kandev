@@ -14,6 +14,7 @@ import type { ChangesPanelTimelineContentProps } from "./changes-panel-timeline-
 import { WorkspaceUnavailable } from "./workspace-unavailable";
 import { ROOT_FOCUS_EVENT } from "./root-context-menu";
 import { ChangesPanelRootFiles } from "./changes-panel-root-files";
+import { ChangesViewPicker, useChangesViewChoice } from "./changes-view-choice";
 import { useFilteredTimelineProps } from "./changes-panel-file-filter";
 
 function ComparisonTargetNotice({
@@ -154,6 +155,7 @@ export function changesBeforeLayoutKey(
 export function ChangesPanelBody(props: ChangesPanelBodyProps) {
   const [scrollElement, setScrollElement] = useState<HTMLDivElement | null>(null);
   const filteredTimelineProps = useFilteredTimelineProps(props, props.fileQuery ?? "");
+  const choice = useChangesViewChoice(filteredTimelineProps, props.rootOrder, props.contextKey);
   const activeSessionId = useAppStore((state) => state.tasks.activeSessionId);
   const workspaceRootFiles = useWorkspaceRootFiles(activeSessionId);
   const hasWorkspaceRootFiles =
@@ -185,6 +187,7 @@ export function ChangesPanelBody(props: ChangesPanelBodyProps) {
       scroll={false}
       className="flex flex-col overflow-hidden md:p-2.5 md:has-[[data-grouped-by-root=true]]:pt-0"
     >
+      {choice.visible && <ChangesViewPicker choice={choice} />}
       <ComparisonTargetNotice
         comparisonTargets={props.comparisonTargets}
         comparisonUnavailable={props.comparisonUnavailable}
@@ -213,6 +216,9 @@ export function ChangesPanelBody(props: ChangesPanelBodyProps) {
             <ChangesPanelTimeline
               {...props}
               {...filteredTimelineProps}
+              unstagedFiles={choice.unstagedFiles}
+              stagedFiles={choice.stagedFiles}
+              view={choice.view}
               hasWorkspaceRootFiles={hasWorkspaceRootFiles}
               isLoading={workspaceBlocked ? false : props.isLoading}
               scrollElement={scrollElement}

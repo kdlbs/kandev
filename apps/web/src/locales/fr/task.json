@@ -4001,5 +4001,10 @@
   "recoverySessionAttention": "Attention requise",
   "recoverySessionStatusLabel": "{{session}} : {{status}}",
   "recoveryFactsSession": "Session sélectionnée : {{session}}",
+  "changesWorkingFiles": "Fichiers de travail",
+  "changesViewDefault": "Par défaut",
+  "changesViewUnavailable": "Vue indisponible.",
+  "changesRestoreDefault": "Rétablir la vue par défaut",
+  "changesViewNotSaved": "Impossible d’enregistrer cette vue dans ce navigateur.",
   "changesRecoveryPaused": "Les modifications enregistrées ne sont plus à jour pendant la reconnexion de la session. Une actualisation aura lieu après la récupération."
 }

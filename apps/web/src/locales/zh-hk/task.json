@@ -3855,5 +3855,10 @@
   "recoverySessionAttention": "需要處理",
   "recoverySessionStatusLabel": "{{session}}：{{status}}",
   "recoveryFactsSession": "所選工作階段：{{session}}",
+  "changesWorkingFiles": "工作區檔案",
+  "changesViewDefault": "預設",
+  "changesViewUnavailable": "視圖不可用。",
+  "changesRestoreDefault": "恢復預設視圖",
+  "changesViewNotSaved": "無法在此瀏覽器中儲存此視圖。",
   "changesRecoveryPaused": "工作階段重新連接期間，已儲存的更改可能不是最新。恢復後會刷新一次。"
 }

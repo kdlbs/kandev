@@ -3855,5 +3855,10 @@
   "recoverySessionAttention": "Requer atenção",
   "recoverySessionStatusLabel": "{{session}}: {{status}}",
   "recoveryFactsSession": "Sessão selecionada: {{session}}",
+  "changesWorkingFiles": "Ficheiros de trabalho",
+  "changesViewDefault": "Predefinida",
+  "changesViewUnavailable": "Vista indisponível.",
+  "changesRestoreDefault": "Repor vista predefinida",
+  "changesViewNotSaved": "Não foi possível guardar esta vista neste navegador.",
   "changesRecoveryPaused": "As alterações guardadas estão desatualizadas enquanto a sessão restabelece a ligação. É feita uma atualização após a recuperação."
 }

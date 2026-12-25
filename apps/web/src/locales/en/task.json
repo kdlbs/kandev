@@ -3855,5 +3855,10 @@
   "recoverySessionAttention": "Needs attention",
   "recoverySessionStatusLabel": "{{session}}: {{status}}",
   "recoveryFactsSession": "Selected session: {{session}}",
+  "changesWorkingFiles": "Working files",
+  "changesViewDefault": "Default",
+  "changesViewUnavailable": "View unavailable.",
+  "changesRestoreDefault": "Restore default",
+  "changesViewNotSaved": "This view could not be saved in this browser.",
   "changesRecoveryPaused": "Saved changes are out of date while the session reconnects. A refresh runs after recovery."
 }

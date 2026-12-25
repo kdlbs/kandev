@@ -960,6 +960,40 @@ export interface TaskListFacetRegistration {
   subscribe?(listener: () => void): () => void;
 }
 
+export interface ChangesViewFile {
+  /** Opaque identity for this render call. Return it unchanged in fileIds. */
+  readonly id: string;
+  readonly path: string;
+  readonly status: string;
+}
+
+/** Visible working files for one repository and staging section. */
+export interface ChangesViewInput {
+  readonly repositoryName: string;
+  readonly section: "staged" | "unstaged";
+  readonly files: readonly ChangesViewFile[];
+}
+
+export interface ChangesViewGroup {
+  readonly id: string;
+  readonly label: string;
+  readonly fileIds: readonly string[];
+}
+
+/** Ordered, nonempty groups must include each input file ID exactly once. */
+export type ChangesViewResult =
+  | { readonly kind: "native" }
+  | { readonly kind: "groups"; readonly groups: readonly ChangesViewGroup[] };
+
+/** A pure, synchronous layout for core.changes.workingFiles. */
+export interface ChangesViewRegistration {
+  readonly version: 1;
+  /** Plugin-local lowercase letters and digits, with optional hyphen separators. */
+  readonly id: string;
+  readonly label: string;
+  readonly render: (input: ChangesViewInput) => ChangesViewResult;
+}
+
 export type PluginStorageScope = "instance" | "workspace" | "task" | "session" | "repository";
 
 export interface PluginStorageEntry {
@@ -1682,6 +1716,7 @@ export interface PluginRegistry {
   registerTaskMenuAction(registration: TaskMenuActionRegistration): void;
   registerTaskFilter(registration: TaskFilterRegistration): void;
   registerTaskListFacet(registration: TaskListFacetRegistration): void;
+  registerChangesView?(registration: ChangesViewRegistration): void;
 }
 
 export type PluginHost = PluginHostApi;

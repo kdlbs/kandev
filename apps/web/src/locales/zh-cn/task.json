@@ -3855,5 +3855,10 @@
   "recoverySessionAttention": "需要处理",
   "recoverySessionStatusLabel": "{{session}}：{{status}}",
   "recoveryFactsSession": "所选会话：{{session}}",
+  "changesWorkingFiles": "工作区文件",
+  "changesViewDefault": "默认",
+  "changesViewUnavailable": "视图不可用。",
+  "changesRestoreDefault": "恢复默认视图",
+  "changesViewNotSaved": "无法在此浏览器中保存此视图。",
   "changesRecoveryPaused": "会话重新连接期间，已保存的更改可能不是最新。恢复后会刷新一次。"
 }

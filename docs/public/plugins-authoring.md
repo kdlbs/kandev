@@ -780,6 +780,7 @@ before submitting the request.
 | registerTaskMenuAction          | { id, label, icon?, group: "edit" \| "primary", visible?(context), items?(context), run(context) }; "edit" is card-only inside Edit, while "primary" is a top-level item on cards and desktop/mobile task-row menus; a synchronous `items(context)` returning TaskMenuSubItemRegistration[] ({ id, label, icon?, disabled?, run(context) }) renders the action as a submenu of those children instead | Active ui.bundle                                                       | Action is revoked on disable/uninstall; a throwing/rejecting run is caught and logged; an items() that throws or yields nothing usable falls back to the flat item, and unusable children are dropped                                                                                                                           | registry.registerTaskMenuAction({ id: "enhance", label: "Enhance", group: "primary", run: doEnhance })              |
 | registerTaskFilter              | { id, label, getOptions(), matches(context, selected) }; adds a client-side, multi-select filter section to the kanban board's display dropdown, alongside Workflow/Repository                                                                                                                         | Active ui.bundle                                                       | Filter is revoked on disable/uninstall; selections are ephemeral (not persisted); matches is only called for a non-empty selection, and a throw is caught, logged, and treated as non-matching                  | registry.registerTaskFilter({ id: "tags", label: "Tags", getOptions: listTagOptions, matches: taskHasSelectedTag }) |
 | registerTaskListFacet           | { id, label, getValues({ taskId, workspaceId }), subscribe? }; adds Sort and Group choices on `/tasks` after built-ins                                                                                                                                                                                     | Active ui.bundle                                                       | Values apply only to the loaded page; selections use the host `tasks_list_sort` / `tasks_list_group` preference; callbacks are isolated and registrations are revoked on disable/unload                         | registry.registerTaskListFacet({ id: "tags", label: "Tag", getValues: taskTags })                                   |
+| registerChangesView | Optional v1 layout for [working files in Changes](#group-working-files-in-changes) | Active ui.bundle | The host revokes the view on unload and keeps the previous view after a failed update | registry.registerChangesView?.({ version: 1, id: "by-status", label: "By status", render }) |
 | host.React / host.jsx           | Shared React instance and React.createElement alias                                                                                                                                                                                                                                                    | Active ui.bundle                                                       | No cleanup; never bundle a second React/Radix runtime                                                                                                                                                           | const h = host.jsx                                                                                                  |
 | host.context                    | Versioned provider-neutral reads/subscriptions for active workspace, all workspace ids, optional labels for available workspaces, native task creation, and exact provider repository identity                                                                                                         | Active ui.bundle                                                       | Workspace-label reads omit inaccessible workspaces; label subscriptions emit rename/removal updates and are revoked on unload. Older Hosts may omit these optional methods; fall back to a localized current-workspace label and shortened id. | const labels = host.context.getWorkspaceLabels?.() ?? []                                                            |
 | host.useSettingsSaveContributor | Registers one plugin-owned contributor for the native save bar; the host prefixes ids with `plugin:<pluginId>:` before shared coordination                                                                                                                                                             | Active ui.bundle                                                       | Contributor lifecycle follows the rendering component; save and discard remain plugin-owned                                                                                                                     | host.useSettingsSaveContributor({ id: "credentials", revision, isDirty, save, discard })                            |
@@ -3552,6 +3553,7 @@ interface PluginRegistry {
   // Bind a handler to a keybinding declared in this plugin's manifest
   // (ui.keybindings[].id). See "Keybindings" below.
   registerKeybinding(id: string, handler: (event: KeyboardEvent) => void): void;
+  registerChangesView?(registration: ChangesViewRegistration): void;
 }
 
 type PluginIcon = string | React.ComponentType<{ className?: string }>;
@@ -4735,6 +4737,54 @@ registry.registerTaskListFacet({
   subscribe: (listener) => tagStore.subscribe(listener),
 });
 ```
+
+### Group working files in Changes
+
+Use an active `ui.bundle` in your plugin repository to offer a layout in
+**Changes > Working files**. Kandev keeps the existing layout until the user
+chooses your view. This experimental API requires an SDK that exports
+`ChangesViewRegistration`. [Check your installed SDK and its supported host versions](#install-and-migrate-sdk-dependencies)
+before publishing. Older hosts skip the optional registration.
+
+To group visible files by status, include this function in the plugin
+object you register with `window.registerKandevPlugin("my-plugin", { initialize })`.
+Use your manifest's plugin ID in place of `my-plugin`. Give the view a
+stable ID unique to your plugin, with lowercase letters, digits and single
+hyphens between words.
+
+```ts
+import type { PluginRegistry } from "@kdlbs/plugin-sdk";
+
+export function initialize(registry: PluginRegistry) {
+  registry.registerChangesView?.({
+    version: 1,
+    id: "by-status",
+    label: "By status",
+    render({ files }) {
+      const groups = new Map<string, string[]>();
+      for (const { id, status } of files) {
+        const members = groups.get(status) ?? [];
+        members.push(id);
+        groups.set(status, members);
+      }
+      return {
+        kind: "groups",
+        groups: Array.from(groups, ([status, fileIds]) => ({ id: status, label: status, fileIds })),
+      };
+    },
+  });
+}
+```
+
+Keep `render` pure and synchronous. Each call covers one repository and
+one nonempty staged or unstaged section after filtering. Return every
+opaque file ID exactly once in nonempty groups with unique IDs and plain
+text labels. Equal paths can have different IDs. Return `{ kind: "native" }`
+to keep the user's flat or tree layout for a section.
+
+Smoke-test by choosing **By status**, filtering the list and opening a diff.
+Kandev owns file actions and history. If a callback throws or returns invalid
+groups, Kandev shows the native list and offers to restore the default.
 
 ### Complete saved-sidebar groupings
 

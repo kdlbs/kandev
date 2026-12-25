@@ -1923,6 +1923,32 @@
             "À ĺōńģ ōƥŧĩōńàĺ ĺàƀēĺ ŧħàŧ vēŕĩƒĩēś ńàŕŕōw ƒōŕḿ ĺàẏōũŧś.",
         },
       });
+      registry.registerChangesView?.({
+        version: 1,
+        id: "by-layer",
+        label: "By layer",
+        render({ files }) {
+          const buckets = { Frontend: [], Tests: [], Other: [] };
+          for (const { id, path } of files) {
+            if (path.startsWith("tests/")) buckets.Tests.push(id);
+            else if (path.startsWith("apps/web/")) buckets.Frontend.push(id);
+            else buckets.Other.push(id);
+          }
+          return {
+            kind: "groups",
+            groups: Object.entries(buckets)
+              .filter(([, ids]) => ids.length)
+              .map(([label, fileIds]) => ({ id: label, label, fileIds })),
+          };
+        },
+      });
+      registry.registerChangesView?.({
+        version: 1,
+        id: "invalid",
+        label: "Incomplete view",
+        render: () => ({ kind: "groups", groups: [] }),
+      });
+
       registry.registerTaskPanel({
         id: "prompt-history-plugin",
         title: "Prompt history fixture",
