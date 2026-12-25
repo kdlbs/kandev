@@ -1,0 +1,2052 @@
+#!/usr/bin/env python3
+"""Contract tests for exact-head Full CI Gate evidence reconciliation."""
+
+import copy
+import importlib.util
+import json
+import os
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import yaml
+
+from pathlib import Path
+
+
+SPEC = importlib.util.spec_from_file_location(
+    "full_ci_gate", Path(__file__).with_name("full-ci-gate.py")
+)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError("could not load full-ci-gate.py")
+MODULE = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = MODULE
+SPEC.loader.exec_module(MODULE)
+
+HEAD_A = "a" * 40
+HEAD_B = "b" * 40
+MERGE_A = "c" * 40
+MERGE_B = "d" * 40
+GROUP = "e" * 40
+BASE_A = "f" * 40
+BASE_B = "9" * 40
+BASE_REPO_ID = 202
+TRUSTED_WORKFLOW_ID = 900
+FULL_CI_CALL_JOBS = (
+    "Backend full suite",
+    "Frontend full suite",
+    "E2E full suite",
+    "SSO full suite",
+)
+FULL_CI_CHILD_VERDICTS = (
+    "Backend full suite / Backend suite verdict",
+    "Frontend full suite / Frontend suite verdict",
+    "E2E full suite / E2E suite verdict",
+    "SSO full suite / SSO suite verdict",
+)
+
+LEGACY_CHECK_FIXTURE = (
+    ("backend-tests.yml", "Run Backend Tests"),
+    ("frontend-tests.yml", "Frontend Tests Passed"),
+    ("e2e-tests.yml", "E2E Tests Passed"),
+    ("architecture-lint.yml", "Architecture boundaries do not regress"),
+    ("lint-action-pinning.yml", "All action refs are SHA-pinned"),
+    ("lint-harness-files.yml", "Harness files pass lint"),
+)
+REVIEW_FIRST_CHECK_FIXTURE = (
+    ("backend-tests.yml", "Backend quick checks"),
+    ("frontend-tests.yml", "Frontend quick checks"),
+    ("e2e-tests.yml", "E2E quick checks"),
+    *LEGACY_CHECK_FIXTURE[3:],
+)
+
+
+def pull(head=HEAD_A, merge=MERGE_A, repo_id=101, base=BASE_A, number=42):
+    return {
+        "number": number,
+        "user": {"id": 1, "login": "contributor"},
+        "state": "open",
+        "base": {"ref": "main", "sha": base, "repo": {"id": BASE_REPO_ID, "full_name": "kdlbs/kandev"}},
+        "head": {
+            "sha": head,
+            "ref": "topic",
+            "repo": {"id": repo_id, "name": "kandev", "url": "https://api.github.com/repos/contributor/kandev"},
+        },
+        "merge_commit_sha": merge,
+        "changed_files": 0,
+        "html_url": "https://github.com/kdlbs/kandev/pull/42",
+    }
+
+
+def run(workflow, tested_sha, event="pull_request", status="completed", conclusion="success", number=42, head=HEAD_A, repo_id=101, run_id=1, path=None, association_head=None, base=BASE_A, workflow_id=TRUSTED_WORKFLOW_ID):
+    run_head_sha = head if event == "pull_request" else tested_sha
+    return {
+        "id": run_id,
+        "path": path or f".github/workflows/{workflow}",
+        "workflow_id": workflow_id,
+        "head_sha": run_head_sha,
+        "head_repository": {"id": repo_id, "name": "kandev", "url": "https://api.github.com/repos/contributor/kandev"},
+        "head_branch": "topic",
+        "event": event,
+        "status": status,
+        "conclusion": conclusion,
+        "created_at": f"2026-12-24T00:00:{run_id % 60:02}Z",
+        "html_url": f"https://github.com/kdlbs/kandev/actions/runs/{run_id}",
+        "pull_requests": [{
+            "number": number,
+            "head": {"sha": association_head or head, "ref": "topic", "repo": {"id": repo_id, "name": "kandev", "url": "https://api.github.com/repos/contributor/kandev"}},
+            "base": {"ref": "main", "sha": base, "repo": {"id": BASE_REPO_ID}},
+        }] if event == "pull_request" else [],
+    }
+
+
+def job(name, conclusion="success", status="completed", head_sha=HEAD_A, tested_sha=MERGE_A, revision_conclusion="success"):
+    steps = [{
+        "name": f"{MODULE.CANDIDATE_REVISION_STEP_PREFIX}{tested_sha}",
+        "status": "completed",
+        "conclusion": revision_conclusion,
+    }]
+    if name == MODULE.FULL_CI_ADMITTED_JOB:
+        steps.append({
+            "name": f"Verify workflow definition revision {tested_sha}",
+            "status": "completed",
+            "conclusion": "success",
+        })
+    if name == "Run Backend Tests":
+        steps.append({
+            "name": "Verify backend and applicable SSO verdicts",
+            "status": "completed",
+            "conclusion": "success",
+        })
+    return {
+        "name": name,
+        "status": status,
+        "conclusion": conclusion,
+        "head_sha": head_sha,
+        "steps": steps,
+    }
+
+
+def skipped_job(name, head_sha=HEAD_A):
+    return {
+        "name": name,
+        "status": "completed",
+        "conclusion": "skipped",
+        "head_sha": head_sha,
+        "steps": [],
+    }
+
+
+def pull_review(review_id, reviewer_id, login, state, submitted_at):
+    return {
+        "id": review_id,
+        "user": {"id": reviewer_id, "login": login, "type": "User"},
+        "author_association": "MEMBER",
+        "state": state,
+        "commit_id": HEAD_A,
+        "submitted_at": submitted_at,
+    }
+
+
+def review_signal_run():
+    return {
+        "id": 77,
+        "path": ".github/workflows/full-ci-review-signal.yml",
+        "workflow_id": TRUSTED_WORKFLOW_ID,
+        "head_sha": BASE_A,
+        "head_branch": "main",
+        "event": "pull_request_review",
+        "status": "completed",
+        "conclusion": "success",
+        "repository": {"full_name": "kdlbs/kandev"},
+        "pull_requests": [],
+    }
+
+
+def review_signal_association(number=42):
+    return run("backend-tests.yml", MERGE_A, number=number)["pull_requests"][0]
+
+
+class FakeApi:
+    def __init__(self, pull_requests=None, runs=None, jobs=None, pull_files=None):
+        self.pull_requests = list(pull_requests or [pull()])
+        self.runs = runs or {}
+        self.jobs = jobs or {}
+        self.pull_files = list(pull_files or [])
+        self.pull_reviews = []
+        self.repository = "kdlbs/kandev"
+        self.statuses = []
+        self.cancelled_runs = []
+        self.pull_reads = 0
+
+    def get_pull(self, number):
+        self.pull_reads += 1
+        index = min(self.pull_reads - 1, len(self.pull_requests) - 1)
+        value = copy.deepcopy(self.pull_requests[index])
+        if value["number"] != number:
+            raise AssertionError("unexpected pull request number")
+        return value
+
+    def list_pull_requests_for_commit(self, sha):
+        return [
+            copy.deepcopy(value)
+            for value in self.pull_requests
+            if value.get("head", {}).get("sha") == sha or value.get("merge_commit_sha") == sha
+        ]
+
+    def get_workflow_id(self, workflow):
+        return TRUSTED_WORKFLOW_ID
+
+    def list_pull_request_files(self, number):
+        return copy.deepcopy(self.pull_files)
+
+    def list_pull_request_reviews(self, number):
+        return copy.deepcopy(self.pull_reviews)
+
+    def list_workflow_runs(self, workflow, head_sha, event, branch=None):
+        return [
+            copy.deepcopy(value)
+            for value in self.runs.get(workflow, [])
+            if (head_sha is None or value.get("head_sha") == head_sha)
+            and value.get("event") == event
+            and (branch is None or value.get("head_branch") == branch)
+        ]
+
+    def list_jobs(self, run_id):
+        return copy.deepcopy(self.jobs.get(run_id, []))
+
+    def list_statuses(self, sha):
+        return [
+            {
+                "id": index + 1,
+                "state": state,
+                "context": MODULE.STATUS_CONTEXT,
+                "description": description,
+                "target_url": target_url,
+            }
+            for index, (status_sha, state, description, target_url) in enumerate(self.statuses)
+            if status_sha == sha
+        ]
+
+    def create_status(self, sha, state, description, target_url):
+        self.statuses.append((sha, state, description, target_url))
+
+    def cancel_workflow_run(self, run_id):
+        self.cancelled_runs.append(run_id)
+
+
+def add_quick_checks(api, sha=MERGE_A, event="pull_request", head=HEAD_A, review_first=False, base=BASE_A):
+    checks = REVIEW_FIRST_CHECK_FIXTURE if event == "pull_request" and review_first else LEGACY_CHECK_FIXTURE
+    for index, (workflow, name) in enumerate(checks, start=10):
+        value = run(workflow, sha, event=event, head=head, run_id=index, base=base)
+        api.runs.setdefault(workflow, []).append(value)
+        api.jobs[index] = [job(name, head_sha=head if event == "pull_request" else sha, tested_sha=sha)]
+
+
+def add_full_ci(api, sha=MERGE_A, head=HEAD_A, status="completed", conclusion="success", gate_conclusions=None, run_id=30, base=BASE_A, sso_required=False):
+    value = run(MODULE.FULL_CI_WORKFLOW, sha, head=head, run_id=run_id, status=status, conclusion=conclusion, base=base)
+    value["referenced_workflows"] = [
+        {"path": f".github/workflows/{workflow}", "sha": sha}
+        for workflow in MODULE.FULL_CI_CHILD_WORKFLOWS
+    ]
+    api.runs.setdefault(MODULE.FULL_CI_WORKFLOW, []).append(value)
+    if status == "completed":
+        gate_conclusions = gate_conclusions or {}
+        api.jobs[run_id] = [
+            job(MODULE.FULL_CI_ADMITTED_JOB, head_sha=head, tested_sha=sha),
+            *[job(name, "success", head_sha=head, tested_sha=sha) for name in FULL_CI_CHILD_VERDICTS[:3]],
+            *([job(FULL_CI_CHILD_VERDICTS[3], head_sha=head, tested_sha=sha)] if sso_required else []),
+            *([{
+                "name": FULL_CI_CALL_JOBS[3],
+                "status": "completed",
+                "conclusion": "skipped",
+                "head_sha": head,
+                "steps": [],
+            }] if not sso_required else []),
+            *[job(name, gate_conclusions.get(name, "success"), head_sha=head, tested_sha=sha) for name in MODULE.FULL_SUITE_JOBS],
+        ]
+
+
+class FullCiGateTests(unittest.TestCase):
+    def test_full_candidate_pass_requires_current_quick_and_suite_evidence(self):
+        api = FakeApi()
+        add_quick_checks(api, review_first=True)
+        add_full_ci(api)
+
+        result = MODULE.reconcile_pull(api, 42, review_first=True)
+
+        self.assertEqual(result.state, "success")
+        self.assertEqual(api.statuses[0][0:2], (HEAD_A, "success"))
+        self.assertIn("current candidate", result.description)
+
+    def test_newest_failed_quick_run_cannot_reuse_older_success(self):
+        api = FakeApi()
+        add_quick_checks(api, review_first=True)
+        check = MODULE.REVIEW_FIRST_QUICK_CHECKS[0]
+        latest = run(
+            check.workflow,
+            MERGE_A,
+            status="completed",
+            conclusion="failure",
+            run_id=80,
+        )
+        latest["created_at"] = "2026-12-25T00:00:00Z"
+        api.runs[check.workflow].append(latest)
+
+        result = MODULE.evaluate_job(api, check, MERGE_A, "pull_request", pull())
+
+        self.assertEqual(result.state, "failure")
+        self.assertIn("failure", result.description)
+
+    def test_newest_cancelled_full_ci_run_cannot_reuse_older_success(self):
+        api = FakeApi()
+        add_full_ci(api, run_id=30)
+        latest = run(
+            MODULE.FULL_CI_WORKFLOW,
+            MERGE_A,
+            status="completed",
+            conclusion="cancelled",
+            run_id=80,
+        )
+        latest["created_at"] = "2026-12-25T00:00:00Z"
+        api.runs[MODULE.FULL_CI_WORKFLOW].append(latest)
+        api.jobs[80] = []
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "failure")
+        self.assertIn("cancelled", result.description)
+
+    def test_full_ci_admission_requires_current_workflow_definition_revision(self):
+        api = FakeApi()
+        add_full_ci(api)
+        admitted = next(
+            item for item in api.jobs[30] if item["name"] == MODULE.FULL_CI_ADMITTED_JOB
+        )
+        admitted["steps"] = [
+            step for step in admitted["steps"]
+            if not step["name"].startswith("Verify workflow definition revision ")
+        ]
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertNotEqual(result.state, "success")
+        self.assertIn("workflow definition", result.description)
+
+    def test_stale_full_ci_workflow_definition_revision_cannot_pass(self):
+        api = FakeApi()
+        add_full_ci(api)
+        admitted = next(
+            item for item in api.jobs[30] if item["name"] == MODULE.FULL_CI_ADMITTED_JOB
+        )
+        definition_step = next(
+            step for step in admitted["steps"]
+            if step["name"].startswith("Verify workflow definition revision ")
+        )
+        definition_step["name"] = "Verify workflow definition revision " + MERGE_B
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertNotEqual(result.state, "success")
+        self.assertIn("workflow definition", result.description)
+
+    def test_wrong_workflow_id_cannot_satisfy_a_path_and_job_match(self):
+        api = FakeApi()
+        add_full_ci(api)
+        api.runs[MODULE.FULL_CI_WORKFLOW][0]["workflow_id"] = TRUSTED_WORKFLOW_ID + 1
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "pending")
+
+    def test_workflow_id_is_resolved_from_the_active_expected_workflow(self):
+        api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
+        requests = []
+
+        def request(method, path):
+            requests.append((method, path))
+            return {
+                "id": TRUSTED_WORKFLOW_ID,
+                "path": "kdlbs/kandev/.github/workflows/full-ci.yml@refs/heads/main",
+                "state": "active",
+            }
+
+        api.request = request
+
+        self.assertEqual(api.get_workflow_id(MODULE.FULL_CI_WORKFLOW), TRUSTED_WORKFLOW_ID)
+        self.assertEqual(
+            requests,
+            [("GET", "/repos/kdlbs/kandev/actions/workflows/full-ci.yml")],
+        )
+
+    def test_pull_request_review_history_uses_the_expected_repository_endpoint(self):
+        api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
+        requests = []
+
+        def request(method, path, params=None):
+            requests.append((method, path, params))
+            return []
+
+        api.request = request
+
+        self.assertEqual(api.list_pull_request_reviews(42), [])
+        self.assertEqual(
+            requests,
+            [("GET", "/repos/kdlbs/kandev/pulls/42/reviews", {"per_page": 100, "page": 1})],
+        )
+
+    def test_commit_status_history_uses_the_expected_repository_endpoint(self):
+        api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
+        requests = []
+
+        def request(method, path, params=None):
+            requests.append((method, path, params))
+            return []
+
+        api.request = request
+
+        self.assertEqual(api.list_statuses(HEAD_A), [])
+        self.assertEqual(
+            requests,
+            [(
+                "GET",
+                f"/repos/kdlbs/kandev/commits/{HEAD_A}/statuses",
+                {"per_page": 100, "page": 1},
+            )],
+        )
+
+    def test_full_ci_child_inventory_and_sso_scope_match_trusted_workflows(self):
+        root = Path(__file__).parents[2]
+        full_ci = yaml.safe_load((root / ".github/workflows/full-ci.yml").read_text(encoding="utf-8"))
+        for job_name in FULL_CI_CALL_JOBS:
+            with self.subTest(call_job=job_name):
+                self.assertIn(job_name, {
+                    item.get("name") for item in full_ci["jobs"].values()
+                })
+        for job_name, workflow in zip(FULL_CI_CALL_JOBS, MODULE.FULL_CI_CHILD_WORKFLOWS):
+            with self.subTest(call_job=job_name, workflow=workflow):
+                matches = [
+                    item
+                    for item in full_ci["jobs"].values()
+                    if item.get("name") == job_name
+                ]
+                self.assertEqual(len(matches), 1)
+                self.assertEqual(matches[0].get("uses"), f"./.github/workflows/{workflow}")
+
+        child_workflows = (
+            ("backend-tests.yml", "Backend full suite / Backend suite verdict"),
+            ("frontend-tests.yml", "Frontend full suite / Frontend suite verdict"),
+            ("e2e-tests.yml", "E2E full suite / E2E suite verdict"),
+            ("sso-account-lifecycle-validation.yml", "SSO full suite / SSO suite verdict"),
+        )
+        for filename, qualified_name in child_workflows:
+            with self.subTest(child=qualified_name):
+                workflow = yaml.safe_load(
+                    (root / ".github/workflows" / filename).read_text(encoding="utf-8")
+                )
+                self.assertIn(qualified_name.rsplit(" / ", 1)[1], str(workflow["jobs"]))
+
+        sso_workflow = (root / ".github/workflows/sso-account-lifecycle-validation.yml").read_text(encoding="utf-8")
+        path_block = sso_workflow.split("    paths:\n")[1].split("  workflow_dispatch:")[0]
+        workflow_paths = [
+            line.strip()[2:]
+            for line in path_block.splitlines()
+            if line.strip().startswith("- ")
+        ]
+        self.assertEqual(MODULE.SSO_PATHS, tuple(workflow_paths))
+
+    def test_repository_qualified_workflow_paths_are_accepted_only_for_the_base_repository(self):
+        expected = ".github/workflows/backend-tests.yml"
+        qualified = f"kdlbs/kandev/{expected}@refs/heads/main"
+
+        self.assertEqual(MODULE.workflow_path(qualified, "kdlbs/kandev"), expected)
+        self.assertNotEqual(
+            MODULE.workflow_path(f"other/repo/{expected}@refs/heads/main", "kdlbs/kandev"),
+            expected,
+        )
+
+    def test_current_full_ci_run_accepts_github_repository_qualified_workflow_paths(self):
+        api = FakeApi()
+        add_full_ci(api)
+        full_ci_run = api.runs[MODULE.FULL_CI_WORKFLOW][0]
+        full_ci_run["path"] = "kdlbs/kandev/.github/workflows/full-ci.yml@refs/pull/42/merge"
+        for reference in full_ci_run["referenced_workflows"]:
+            reference["path"] = f"kdlbs/kandev/{reference['path']}@refs/heads/main"
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+        target = MODULE.resolve_status_target(api, "workflow_run", {
+            "workflow_run": full_ci_run,
+        })
+
+        self.assertEqual(result.state, "success")
+        self.assertEqual(target, HEAD_A)
+
+    def test_irrelevant_sso_may_be_skipped_when_its_declared_workflow_is_referenced(self):
+        api = FakeApi()
+        add_full_ci(api)
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "success")
+        self.assertEqual(
+            MODULE.job_by_name(api.jobs[30], FULL_CI_CALL_JOBS[3])["conclusion"],
+            "skipped",
+        )
+
+    def test_irrelevant_sso_rejects_stale_declared_workflow_revision(self):
+        api = FakeApi()
+        add_full_ci(api)
+        sso_reference = next(
+            item for item in api.runs[MODULE.FULL_CI_WORKFLOW][0]["referenced_workflows"]
+            if item["path"].endswith("sso-account-lifecycle-validation.yml")
+        )
+        sso_reference["sha"] = MERGE_B
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "pending")
+        self.assertIn("sso-account-lifecycle-validation.yml", result.description)
+
+    def test_irrelevant_sso_requires_its_declared_workflow_reference(self):
+        api = FakeApi()
+        add_full_ci(api)
+        api.runs[MODULE.FULL_CI_WORKFLOW][0]["referenced_workflows"] = [
+            item for item in api.runs[MODULE.FULL_CI_WORKFLOW][0]["referenced_workflows"]
+            if not item["path"].endswith("sso-account-lifecycle-validation.yml")
+        ]
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "error")
+        self.assertIn("sso-account-lifecycle-validation.yml", result.description)
+
+    def test_irrelevant_sso_executes_child_verdict_instead_of_ignoring_failure(self):
+        api = FakeApi()
+        add_full_ci(api)
+        api.jobs[30] = [
+            item for item in api.jobs[30]
+            if item["name"] != FULL_CI_CALL_JOBS[3]
+        ]
+        api.jobs[30].append(job(FULL_CI_CHILD_VERDICTS[3], "failure"))
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "failure")
+        self.assertIn(FULL_CI_CHILD_VERDICTS[3], result.description)
+
+    def test_skipped_sso_call_cannot_emit_an_executed_child_verdict(self):
+        api = FakeApi()
+        add_full_ci(api)
+        api.jobs[30].append(job(FULL_CI_CHILD_VERDICTS[3]))
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "error")
+        self.assertIn("skipped SSO call", result.description)
+
+    def test_irrelevant_sso_requires_an_explicit_skipped_call(self):
+        api = FakeApi()
+        add_full_ci(api)
+        api.jobs[30] = [
+            item for item in api.jobs[30]
+            if item["name"] != FULL_CI_CALL_JOBS[3]
+        ]
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "error")
+        self.assertIn("explicit SSO skip", result.description)
+
+    def test_changed_workflow_definition_requires_current_independent_review(self):
+        current = pull()
+        current["changed_files"] = 1
+        api = FakeApi(pull_requests=[current], pull_files=[{
+            "filename": ".github/workflows/full-ci.yml",
+            "status": "modified",
+        }])
+        add_full_ci(api, sso_required=True)
+
+        result = MODULE.evaluate_full_ci(api, current, MERGE_A)
+
+        self.assertEqual(result.state, "pending")
+        self.assertIn("review", result.description)
+
+    def test_current_repository_member_review_allows_changed_workflow_definition(self):
+        current = pull()
+        current["changed_files"] = 1
+        api = FakeApi(pull_requests=[current], pull_files=[{
+            "filename": ".github/workflows/full-ci.yml",
+            "status": "modified",
+        }])
+        api.pull_reviews = [{
+            "id": 101,
+            "user": {"id": 2, "login": "maintainer", "type": "User"},
+            "author_association": "MEMBER",
+            "state": "APPROVED",
+            "commit_id": HEAD_A,
+            "submitted_at": "2026-12-25T00:00:00Z",
+        }]
+        add_full_ci(api, sso_required=True)
+
+        result = MODULE.evaluate_full_ci(api, current, MERGE_A)
+
+        self.assertEqual(result.state, "success")
+
+    def test_unavailable_workflow_review_history_cannot_pass(self):
+        current = pull()
+        current["changed_files"] = 1
+
+        class ReviewsUnavailableApi(FakeApi):
+            def list_pull_request_reviews(self, number):
+                raise MODULE.GateError("review history page missing")
+
+        api = ReviewsUnavailableApi(pull_requests=[current], pull_files=[{
+            "filename": ".github/workflows/full-ci.yml",
+            "status": "modified",
+        }])
+        add_full_ci(api, sso_required=True)
+
+        result = MODULE.evaluate_full_ci(api, current, MERGE_A)
+
+        self.assertEqual(result.state, "error")
+        self.assertIn("review history page missing", result.description)
+
+    def test_workflow_approval_must_be_current_and_from_an_independent_repository_member(self):
+        current = pull()
+        current["changed_files"] = 1
+        invalid_review_sets = (
+            [{
+                "id": 101,
+                "user": {"id": 2, "login": "maintainer", "type": "User"},
+                "author_association": "MEMBER",
+                "state": "APPROVED",
+                "commit_id": HEAD_B,
+                "submitted_at": "2026-12-25T00:00:00Z",
+            }],
+            [{
+                "id": 102,
+                "user": {"id": 1, "login": "renamed-contributor", "type": "User"},
+                "author_association": "MEMBER",
+                "state": "APPROVED",
+                "commit_id": HEAD_A,
+                "submitted_at": "2026-12-25T00:00:00Z",
+            }],
+            [{
+                "id": 106,
+                "user": {"id": 1, "login": "CONTRIBUTOR", "type": "User"},
+                "author_association": "MEMBER",
+                "state": "APPROVED",
+                "commit_id": HEAD_A,
+                "submitted_at": "2026-12-25T00:00:00Z",
+            }],
+            [{
+                "id": 103,
+                "user": {"id": 3, "login": "outsider", "type": "User"},
+                "author_association": "CONTRIBUTOR",
+                "state": "APPROVED",
+                "commit_id": HEAD_A,
+                "submitted_at": "2026-12-25T00:00:00Z",
+            }],
+            [
+                {
+                    "id": 104,
+                    "user": {"id": 2, "login": "maintainer", "type": "User"},
+                    "author_association": "MEMBER",
+                    "state": "APPROVED",
+                    "commit_id": HEAD_A,
+                    "submitted_at": "2026-12-25T00:00:00Z",
+                },
+                {
+                    "id": 105,
+                    "user": {"id": 2, "login": "maintainer", "type": "User"},
+                    "author_association": "MEMBER",
+                    "state": "CHANGES_REQUESTED",
+                    "commit_id": HEAD_A,
+                    "submitted_at": "2026-12-25T01:00:00Z",
+                },
+            ],
+            [{
+                "id": 107,
+                "user": {"id": 4, "login": "automated-reviewer[bot]", "type": "Bot"},
+                "author_association": "MEMBER",
+                "state": "APPROVED",
+                "commit_id": HEAD_A,
+                "submitted_at": "2026-12-25T00:00:00Z",
+            }],
+        )
+        for reviews in invalid_review_sets:
+            with self.subTest(reviews=reviews):
+                api = FakeApi(pull_requests=[current], pull_files=[{
+                    "filename": ".github/workflows/full-ci.yml",
+                    "status": "modified",
+                }])
+                api.pull_reviews = reviews
+                add_full_ci(api, sso_required=True)
+
+                result = MODULE.evaluate_full_ci(api, current, MERGE_A)
+
+                self.assertEqual(result.state, "pending")
+                self.assertIn("review", result.description)
+
+    def test_neutral_comments_do_not_replace_decisive_review_state(self):
+        current = pull()
+        current["changed_files"] = 1
+        api = FakeApi(pull_requests=[current], pull_files=[{
+            "filename": ".github/workflows/full-ci.yml",
+            "status": "modified",
+        }])
+        add_full_ci(api, sso_required=True)
+        api.pull_reviews = [
+            pull_review(101, 2, "maintainer-a", "APPROVED", "2026-12-25T00:00:00Z"),
+            pull_review(102, 3, "maintainer-b", "CHANGES_REQUESTED", "2026-12-25T01:00:00Z"),
+            pull_review(103, 3, "maintainer-b", "COMMENTED", "2026-12-25T02:00:00Z"),
+        ]
+
+        result_with_active_change_request = MODULE.evaluate_full_ci(api, current, MERGE_A)
+
+        self.assertEqual(result_with_active_change_request.state, "pending")
+        self.assertIn("requests changes", result_with_active_change_request.description)
+
+        api.pull_reviews = [
+            pull_review(104, 2, "maintainer-a", "APPROVED", "2026-12-25T00:00:00Z"),
+            pull_review(105, 2, "maintainer-a", "COMMENTED", "2026-12-25T01:00:00Z"),
+        ]
+
+        result_with_approval_and_neutral_comment = MODULE.evaluate_full_ci(api, current, MERGE_A)
+
+        self.assertEqual(result_with_approval_and_neutral_comment.state, "success")
+
+    def test_workflow_review_history_uses_stable_reviewer_identity(self):
+        current = pull()
+        current["changed_files"] = 1
+        api = FakeApi(pull_requests=[current], pull_files=[{
+            "filename": ".github/workflows/full-ci.yml",
+            "status": "modified",
+        }])
+        api.pull_reviews = [
+            pull_review(101, 2, "maintainer-before-rename", "APPROVED", "2026-12-25T00:00:00Z"),
+            pull_review(102, 2, "maintainer-after-rename", "DISMISSED", "2026-12-25T01:00:00Z"),
+        ]
+        add_full_ci(api, sso_required=True)
+
+        result = MODULE.evaluate_full_ci(api, current, MERGE_A)
+
+        self.assertEqual(result.state, "pending")
+        self.assertIn("independent review", result.description)
+
+    def test_fork_review_signal_resolves_current_head_without_run_pr_association(self):
+        api = FakeApi(pull_requests=[pull(repo_id=101)])
+        event = {"workflow_run": review_signal_run()}
+
+        target = MODULE.resolve_status_target(
+            api,
+            "workflow_run",
+            event,
+            review_pull_number=42,
+            review_head_sha=HEAD_A,
+        )
+
+        self.assertEqual(target, HEAD_A)
+        self.assertEqual(api.pull_reads, 1)
+
+    def test_review_signal_requires_trusted_workflow_identity_and_live_main_pr(self):
+        api = FakeApi(pull_requests=[pull(repo_id=101)])
+        cases = [
+            ({**review_signal_run(), "workflow_id": TRUSTED_WORKFLOW_ID + 1}, "wrong workflow"),
+            ({**review_signal_run(), "repository": {"full_name": "attacker/repo"}}, "wrong repository"),
+        ]
+        for signal_run, label in cases:
+            with self.subTest(signal=label):
+                self.assertEqual(
+                    MODULE.resolve_status_target(
+                        api,
+                        "workflow_run",
+                        {"workflow_run": signal_run},
+                        review_pull_number=42,
+                        review_head_sha=HEAD_A,
+                    ),
+                    "",
+                )
+        with self.assertRaisesRegex(MODULE.GateError, "manually reconcile"):
+            MODULE.resolve_status_target(
+                api,
+                "workflow_run",
+                {"workflow_run": review_signal_run()},
+                review_pull_number=0,
+            )
+
+        closed_pr = pull(repo_id=101)
+        closed_pr["state"] = "closed"
+        api.pull_requests = [closed_pr]
+        self.assertEqual(
+            MODULE.resolve_status_target(
+                api,
+                "workflow_run",
+                {"workflow_run": review_signal_run()},
+                review_pull_number=42,
+                review_head_sha=HEAD_A,
+            ),
+            "",
+        )
+
+        wrong_base = pull(repo_id=101)
+        wrong_base["base"]["ref"] = "release"
+        api.pull_requests = [wrong_base]
+        self.assertEqual(
+            MODULE.resolve_status_target(
+                api,
+                "workflow_run",
+                {"workflow_run": review_signal_run()},
+                review_pull_number=42,
+                review_head_sha=HEAD_A,
+            ),
+            "",
+        )
+
+        wrong_repository = pull(repo_id=101)
+        wrong_repository["base"]["repo"]["full_name"] = "other/repository"
+        api.pull_requests = [wrong_repository]
+        self.assertEqual(
+            MODULE.resolve_status_target(
+                api,
+                "workflow_run",
+                {"workflow_run": review_signal_run()},
+                review_pull_number=42,
+                review_head_sha=HEAD_A,
+            ),
+            "",
+        )
+
+    def test_review_signal_rejects_conflicting_or_ambiguous_pr_associations(self):
+        mismatched = review_signal_run()
+        mismatched["pull_requests"] = [review_signal_association(73)]
+        multiple = review_signal_run()
+        multiple["pull_requests"] = [
+            review_signal_association(42),
+            review_signal_association(73),
+        ]
+        for signal_run in (mismatched, multiple):
+            with self.subTest(associations=signal_run["pull_requests"]):
+                api = FakeApi(pull_requests=[pull(repo_id=101)])
+                with self.assertRaisesRegex(MODULE.GateError, "ambiguous or conflicting"):
+                    MODULE.resolve_status_target(
+                        api,
+                        "workflow_run",
+                        {"workflow_run": signal_run},
+                        review_pull_number=42,
+                        review_head_sha=HEAD_A,
+                    )
+                self.assertEqual(api.pull_reads, 0)
+
+    def test_review_signal_missing_artifact_does_not_trust_a_refreshed_association_head(self):
+        signal_run = review_signal_run()
+        association = review_signal_association()
+        association["head"]["sha"] = HEAD_B
+        signal_run["pull_requests"] = [association]
+        api = FakeApi(pull_requests=[pull(head=HEAD_B, repo_id=101)])
+
+        with self.assertRaisesRegex(MODULE.GateError, "event-time source-head SHA"):
+            MODULE.resolve_status_target(
+                api,
+                "workflow_run",
+                {"workflow_run": signal_run},
+                review_pull_number=None,
+            )
+        self.assertEqual(api.pull_reads, 0)
+
+    def test_review_signal_without_safe_locator_requires_manual_reconciliation(self):
+        api = FakeApi(pull_requests=[pull(repo_id=101)])
+
+        with self.assertRaisesRegex(MODULE.GateError, "manually reconcile"):
+            MODULE.resolve_status_target(
+                api,
+                "workflow_run",
+                {"workflow_run": review_signal_run()},
+                review_pull_number=None,
+            )
+        self.assertEqual(api.pull_reads, 0)
+
+    def test_review_signal_does_not_publish_after_the_live_head_moves(self):
+        api = FakeApi(pull_requests=[pull(head=HEAD_B, repo_id=101)])
+        environment = {
+            "GITHUB_EVENT_NAME": "workflow_run",
+            "GITHUB_EVENT_PATH": "",
+            "GITHUB_REPOSITORY": "kdlbs/kandev",
+            "GITHUB_TOKEN": "publisher-token",
+            "GITHUB_STATUS_TARGET_SHA": HEAD_B,
+            "GITHUB_REVIEW_SIGNAL_PULL_NUMBER": "42",
+            "GITHUB_REVIEW_SIGNAL_HEAD_SHA": HEAD_A,
+        }
+
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory) / "event.json"
+            event_path.write_text(json.dumps({
+                "action": "completed",
+                "workflow_run": review_signal_run(),
+            }), encoding="utf-8")
+            environment["GITHUB_EVENT_PATH"] = str(event_path)
+            with patch.dict(os.environ, environment), \
+                    patch.object(MODULE, "GitHubApi", return_value=api), \
+                    patch.object(sys, "argv", ["full-ci-gate.py"]):
+                self.assertEqual(MODULE.main(), 0)
+
+        self.assertEqual(api.statuses, [])
+
+    def test_delayed_failed_review_signal_cannot_hold_a_newer_head(self):
+        api = FakeApi(pull_requests=[pull(head=HEAD_B, repo_id=101)])
+        failed_signal = review_signal_run()
+        failed_signal["conclusion"] = "failure"
+        environment = {
+            "GITHUB_EVENT_NAME": "workflow_run",
+            "GITHUB_EVENT_PATH": "",
+            "GITHUB_REPOSITORY": "kdlbs/kandev",
+            "GITHUB_TOKEN": "publisher-token",
+            "GITHUB_STATUS_TARGET_SHA": HEAD_B,
+            "GITHUB_REVIEW_SIGNAL_PULL_NUMBER": "42",
+            "GITHUB_REVIEW_SIGNAL_HEAD_SHA": HEAD_A,
+        }
+
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory) / "event.json"
+            event_path.write_text(json.dumps({
+                "action": "completed",
+                "workflow_run": failed_signal,
+            }), encoding="utf-8")
+            environment["GITHUB_EVENT_PATH"] = str(event_path)
+            with patch.dict(os.environ, environment), \
+                    patch.object(MODULE, "GitHubApi", return_value=api), \
+                    patch.object(sys, "argv", ["full-ci-gate.py"]):
+                self.assertEqual(MODULE.main(), 0)
+
+        self.assertEqual(api.statuses, [])
+
+    def test_review_signal_head_must_match_its_pr_association(self):
+        api = FakeApi(pull_requests=[pull(repo_id=101)])
+        failed_signal = review_signal_run()
+        failed_signal["conclusion"] = "failure"
+        association = review_signal_association()
+        association["head"]["sha"] = HEAD_B
+        failed_signal["pull_requests"] = [association]
+        environment = {
+            "GITHUB_EVENT_NAME": "workflow_run",
+            "GITHUB_EVENT_PATH": "",
+            "GITHUB_REPOSITORY": "kdlbs/kandev",
+            "GITHUB_TOKEN": "publisher-token",
+            "GITHUB_STATUS_TARGET_SHA": HEAD_A,
+            "GITHUB_REVIEW_SIGNAL_PULL_NUMBER": "42",
+            "GITHUB_REVIEW_SIGNAL_HEAD_SHA": HEAD_A,
+        }
+
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory) / "event.json"
+            event_path.write_text(json.dumps({
+                "action": "completed",
+                "workflow_run": failed_signal,
+            }), encoding="utf-8")
+            environment["GITHUB_EVENT_PATH"] = str(event_path)
+            with patch.dict(os.environ, environment), \
+                    patch.object(MODULE, "GitHubApi", return_value=api), \
+                    patch.object(sys, "argv", ["full-ci-gate.py"]):
+                with self.assertRaisesRegex(MODULE.GateError, "conflicts"):
+                    MODULE.main()
+
+        self.assertEqual(api.statuses, [])
+
+    def test_direct_review_event_cannot_write_with_read_only_fork_credentials(self):
+        api = FakeApi()
+        environment = {
+            "GITHUB_EVENT_NAME": "pull_request_review",
+            "GITHUB_EVENT_PATH": "",
+            "GITHUB_REPOSITORY": "kdlbs/kandev",
+            "GITHUB_TOKEN": "read-only-fork-token",
+            "GITHUB_STATUS_TARGET_SHA": HEAD_A,
+        }
+
+        def reject_status_write(*_args, **_kwargs):
+            raise AssertionError("pull_request_review credentials must not publish statuses")
+
+        api.create_status = reject_status_write
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory) / "event.json"
+            event_path.write_text(json.dumps({
+                "action": "submitted",
+                "pull_request": {"number": 42},
+                "review": {"state": "approved", "commit_id": HEAD_A},
+            }), encoding="utf-8")
+            environment["GITHUB_EVENT_PATH"] = str(event_path)
+            with patch.dict(os.environ, environment), \
+                    patch.object(MODULE, "GitHubApi", return_value=api), \
+                    patch.object(sys, "argv", ["full-ci-gate.py"]):
+                with self.assertRaisesRegex(MODULE.GateError, "unsupported event"):
+                    MODULE.main()
+
+        self.assertEqual(api.statuses, [])
+
+    def test_review_signal_reconciles_same_head_without_push_or_request_label(self):
+        current = pull()
+        current["changed_files"] = 1
+        api = FakeApi(pull_requests=[current], pull_files=[{
+            "filename": ".github/workflows/full-ci.yml",
+            "status": "modified",
+        }])
+        add_quick_checks(api, review_first=True)
+        add_full_ci(api, sso_required=True)
+
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory) / "event.json"
+            environment = {
+                "GITHUB_EVENT_NAME": "workflow_run",
+                "GITHUB_EVENT_PATH": str(event_path),
+                "GITHUB_REPOSITORY": "kdlbs/kandev",
+                "GITHUB_TOKEN": "test-token",
+                "GITHUB_STATUS_TARGET_SHA": HEAD_A,
+                "GITHUB_REVIEW_SIGNAL_PULL_NUMBER": "42",
+                "GITHUB_REVIEW_SIGNAL_HEAD_SHA": HEAD_A,
+                "GITHUB_RUN_ID": "77",
+                "GITHUB_SERVER_URL": "https://github.com",
+                "KANDEV_REVIEW_FIRST_CI": "true",
+                "GITHUB_STEP_SUMMARY": "",
+            }
+
+            def reconcile_review_event(action, state):
+                event_path.write_text(json.dumps({
+                    "action": "completed",
+                    "workflow_run": review_signal_run(),
+                }), encoding="utf-8")
+                with patch.dict(os.environ, environment), \
+                        patch.object(MODULE, "GitHubApi", return_value=api), \
+                        patch.object(sys, "argv", ["full-ci-gate.py"]):
+                    self.assertEqual(MODULE.main(), 0)
+                return api.statuses[-1]
+
+            self.assertEqual(reconcile_review_event("submitted", "commented")[1], "pending")
+            api.pull_reviews = [
+                pull_review(101, 2, "maintainer-a", "APPROVED", "2026-12-25T00:00:00Z"),
+            ]
+            self.assertEqual(reconcile_review_event("submitted", "approved")[1], "success")
+            api.pull_reviews.append(
+                pull_review(102, 2, "maintainer-a", "DISMISSED", "2026-12-25T01:00:00Z")
+            )
+            self.assertEqual(reconcile_review_event("dismissed", "dismissed")[1], "pending")
+            api.pull_reviews.append(
+                pull_review(103, 3, "maintainer-b", "APPROVED", "2026-12-25T02:00:00Z")
+            )
+            self.assertEqual(reconcile_review_event("submitted", "approved")[1], "success")
+            api.pull_reviews.append(
+                pull_review(104, 4, "maintainer-c", "CHANGES_REQUESTED", "2026-12-25T03:00:00Z")
+            )
+            self.assertEqual(reconcile_review_event("submitted", "changes_requested")[1], "pending")
+            self.assertEqual(reconcile_review_event("edited", "changes_requested")[1], "pending")
+            self.assertEqual([sha for sha, _, _, _ in api.statuses], [HEAD_A] * 6)
+
+    def test_failed_review_signal_with_artifact_invalidates_green_and_does_not_cancel_runs(self):
+        api = FakeApi(pull_requests=[pull()])
+        api.pull_reviews = [
+            pull_review(101, 2, "maintainer-a", "APPROVED", "2026-12-25T00:00:00Z"),
+        ]
+        api.statuses = [(HEAD_A, "success", "previous approval", None)]
+        old_run = run(
+            MODULE.FULL_CI_WORKFLOW,
+            MERGE_B,
+            status="in_progress",
+            conclusion=None,
+            head=HEAD_B,
+            run_id=99,
+        )
+        old_run["head_branch"] = "topic"
+        api.runs[MODULE.FULL_CI_WORKFLOW] = [old_run]
+        failed_signal = review_signal_run()
+        failed_signal["conclusion"] = "failure"
+
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory) / "event.json"
+            event_path.write_text(json.dumps({
+                "action": "completed",
+                "workflow_run": failed_signal,
+            }), encoding="utf-8")
+            environment = {
+                "GITHUB_EVENT_NAME": "workflow_run",
+                "GITHUB_EVENT_PATH": str(event_path),
+                "GITHUB_REPOSITORY": "kdlbs/kandev",
+                "GITHUB_TOKEN": "publisher-token",
+                "GITHUB_STATUS_TARGET_SHA": HEAD_A,
+                "GITHUB_REVIEW_SIGNAL_PULL_NUMBER": "42",
+                "GITHUB_REVIEW_SIGNAL_HEAD_SHA": HEAD_A,
+                "GITHUB_RUN_ID": "77",
+                "GITHUB_SERVER_URL": "https://github.com",
+                "GITHUB_STEP_SUMMARY": "",
+            }
+            with patch.dict(os.environ, environment), \
+                    patch.object(MODULE, "GitHubApi", return_value=api), \
+                    patch.object(sys, "argv", ["full-ci-gate.py"]):
+                self.assertEqual(MODULE.main(), 0)
+
+        self.assertEqual(api.statuses[-1][0:2], (HEAD_A, "pending"))
+        self.assertIn("Review signal failed", api.statuses[-1][2])
+        self.assertEqual(api.cancelled_runs, [])
+
+    def test_unrelated_ci_completion_cannot_clear_failed_review_signal_hold(self):
+        current = pull()
+        current["changed_files"] = 1
+        api = FakeApi(pull_requests=[current], pull_files=[{
+            "filename": ".github/workflows/full-ci.yml",
+            "status": "modified",
+        }])
+        api.pull_reviews = [
+            pull_review(101, 2, "maintainer-a", "APPROVED", "2026-12-25T00:00:00Z"),
+        ]
+        add_quick_checks(api, review_first=True)
+        add_full_ci(api, sso_required=True)
+
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory) / "event.json"
+            environment = {
+                "GITHUB_EVENT_NAME": "workflow_run",
+                "GITHUB_EVENT_PATH": str(event_path),
+                "GITHUB_REPOSITORY": "kdlbs/kandev",
+                "GITHUB_TOKEN": "publisher-token",
+                "GITHUB_STATUS_TARGET_SHA": HEAD_A,
+                "GITHUB_REVIEW_SIGNAL_PULL_NUMBER": "42",
+                "GITHUB_REVIEW_SIGNAL_HEAD_SHA": HEAD_A,
+                "GITHUB_RUN_ID": "77",
+                "GITHUB_SERVER_URL": "https://github.com",
+                "KANDEV_REVIEW_FIRST_CI": "true",
+                "GITHUB_STEP_SUMMARY": "",
+            }
+
+            def reconcile(event_name, payload):
+                environment["GITHUB_EVENT_NAME"] = event_name
+                event_path.write_text(json.dumps(payload), encoding="utf-8")
+                with patch.dict(os.environ, environment), \
+                        patch.object(MODULE, "GitHubApi", return_value=api), \
+                        patch.object(sys, "argv", ["full-ci-gate.py"]):
+                    self.assertEqual(MODULE.main(), 0)
+                return api.statuses[-1]
+
+            failed_signal = review_signal_run()
+            failed_signal["conclusion"] = "failure"
+            self.assertEqual(
+                reconcile("workflow_run", {"action": "completed", "workflow_run": failed_signal})[1],
+                "pending",
+            )
+
+            unrelated_run = api.runs["backend-tests.yml"][0]
+            self.assertEqual(
+                reconcile("workflow_run", {"action": "completed", "workflow_run": unrelated_run})[1],
+                "pending",
+            )
+            self.assertIn("Review signal failed", api.statuses[-1][2])
+
+            self.assertEqual(
+                reconcile("workflow_dispatch", {"inputs": {"pull_number": "42"}})[1],
+                "success",
+            )
+
+    def test_missing_fork_signal_after_dismissal_requires_manual_dispatch_recovery(self):
+        current = pull()
+        current["changed_files"] = 1
+        api = FakeApi(pull_requests=[current], pull_files=[{
+            "filename": ".github/workflows/full-ci.yml",
+            "status": "modified",
+        }])
+        api.pull_reviews = [
+            pull_review(101, 2, "maintainer-a", "APPROVED", "2026-12-25T00:00:00Z"),
+        ]
+        add_quick_checks(api, review_first=True)
+        add_full_ci(api, sso_required=True)
+
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory) / "event.json"
+            environment = {
+                "GITHUB_EVENT_NAME": "workflow_run",
+                "GITHUB_EVENT_PATH": str(event_path),
+                "GITHUB_REPOSITORY": "kdlbs/kandev",
+                "GITHUB_TOKEN": "publisher-token",
+                "GITHUB_STATUS_TARGET_SHA": HEAD_A,
+                "GITHUB_REVIEW_SIGNAL_PULL_NUMBER": "42",
+                "GITHUB_REVIEW_SIGNAL_HEAD_SHA": HEAD_A,
+                "GITHUB_RUN_ID": "77",
+                "GITHUB_SERVER_URL": "https://github.com",
+                "KANDEV_REVIEW_FIRST_CI": "true",
+                "GITHUB_STEP_SUMMARY": "",
+            }
+            event_path.write_text(json.dumps({
+                "action": "completed",
+                "workflow_run": review_signal_run(),
+            }), encoding="utf-8")
+            with patch.dict(os.environ, environment), \
+                    patch.object(MODULE, "GitHubApi", return_value=api), \
+                    patch.object(sys, "argv", ["full-ci-gate.py"]):
+                self.assertEqual(MODULE.main(), 0)
+            self.assertEqual(api.statuses[-1][0:2], (HEAD_A, "success"))
+
+            api.pull_reviews.append(
+                pull_review(102, 2, "maintainer-a", "DISMISSED", "2026-12-25T01:00:00Z")
+            )
+            failed_signal = review_signal_run()
+            failed_signal["conclusion"] = "failure"
+            with self.assertRaisesRegex(MODULE.GateError, "manually reconcile"):
+                MODULE.resolve_status_target(
+                    api,
+                    "workflow_run",
+                    {"workflow_run": failed_signal},
+                    review_pull_number=None,
+                )
+            self.assertEqual(api.statuses[-1][0:2], (HEAD_A, "success"))
+
+            event_path.write_text(json.dumps({
+                "inputs": {"pull_number": "42"},
+            }), encoding="utf-8")
+            environment["GITHUB_EVENT_NAME"] = "workflow_dispatch"
+            environment["GITHUB_REVIEW_SIGNAL_PULL_NUMBER"] = ""
+            with patch.dict(os.environ, environment), \
+                    patch.object(MODULE, "GitHubApi", return_value=api), \
+                    patch.object(sys, "argv", ["full-ci-gate.py"]):
+                self.assertEqual(MODULE.main(), 0)
+
+        self.assertEqual(api.statuses[-1][0:2], (HEAD_A, "pending"))
+        self.assertEqual(api.cancelled_runs, [])
+
+    def test_cancel_obsolete_mode_runs_only_for_synchronize(self):
+        current = pull(HEAD_B, MERGE_B)
+        current["head"]["ref"] = "topic"
+        api = FakeApi(pull_requests=[current])
+        old_run = run(
+            MODULE.FULL_CI_WORKFLOW,
+            MERGE_A,
+            status="in_progress",
+            conclusion=None,
+            head=HEAD_A,
+            run_id=41,
+        )
+        old_run["head_branch"] = "topic"
+        api.runs[MODULE.FULL_CI_WORKFLOW] = [old_run]
+
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory) / "event.json"
+            event_path.write_text(json.dumps({
+                "action": "synchronize",
+                "pull_request": {"number": 42},
+            }), encoding="utf-8")
+            environment = {
+                "GITHUB_EVENT_NAME": "pull_request_target",
+                "GITHUB_EVENT_PATH": str(event_path),
+                "GITHUB_REPOSITORY": "kdlbs/kandev",
+                "GITHUB_TOKEN": "canceller-token",
+            }
+            with patch.dict(os.environ, environment), \
+                    patch.object(MODULE, "GitHubApi", return_value=api), \
+                    patch.object(sys, "argv", ["full-ci-gate.py", "--cancel-obsolete"]):
+                self.assertEqual(MODULE.main(), 0)
+
+        self.assertEqual(api.cancelled_runs, [41])
+        self.assertEqual(api.statuses, [])
+
+    def test_cancel_obsolete_mode_rejects_non_synchronize_events(self):
+        api = FakeApi()
+        with tempfile.TemporaryDirectory() as directory:
+            event_path = Path(directory) / "event.json"
+            event_path.write_text(json.dumps({
+                "action": "completed",
+                "workflow_run": review_signal_run(),
+            }), encoding="utf-8")
+            environment = {
+                "GITHUB_EVENT_NAME": "workflow_run",
+                "GITHUB_EVENT_PATH": str(event_path),
+                "GITHUB_REPOSITORY": "kdlbs/kandev",
+                "GITHUB_TOKEN": "read-only-token",
+            }
+            with patch.dict(os.environ, environment), \
+                    patch.object(MODULE, "GitHubApi", return_value=api), \
+                    patch.object(sys, "argv", ["full-ci-gate.py", "--cancel-obsolete"]):
+                with self.assertRaisesRegex(MODULE.GateError, "synchronize"):
+                    MODULE.main()
+
+        self.assertEqual(api.cancelled_runs, [])
+        self.assertEqual(api.pull_reads, 0)
+
+    def test_review_events_use_read_only_signal_and_trusted_workflow_run_publisher(self):
+        root = Path(__file__).parents[2]
+        gate = yaml.load(
+            (root / ".github/workflows/full-ci-gate.yml").read_text(encoding="utf-8"),
+            Loader=yaml.BaseLoader,
+        )
+        signal_path = root / ".github/workflows/full-ci-review-signal.yml"
+        self.assertTrue(signal_path.is_file())
+        signal = yaml.load(signal_path.read_text(encoding="utf-8"), Loader=yaml.BaseLoader)
+
+        self.assertNotIn("pull_request_review", gate["on"])
+        self.assertIn("workflow_run", gate["on"])
+        self.assertIn("Full CI Review Signal", gate["on"]["workflow_run"]["workflows"])
+        self.assertEqual(signal["permissions"], {})
+        self.assertEqual(signal["jobs"]["relay"]["permissions"], {})
+        self.assertEqual(
+            signal["on"]["pull_request_review"]["types"],
+            ["submitted", "edited", "dismissed"],
+        )
+        self.assertNotIn("actions/checkout", str(signal["jobs"]))
+        self.assertIn("actions/upload-artifact@", str(signal["jobs"]))
+        signal_writer = signal["jobs"]["relay"]["steps"][0]
+        self.assertEqual(
+            signal_writer["env"]["PR_HEAD_SHA"],
+            "${{ github.event.pull_request.head.sha }}",
+        )
+        self.assertIn('if [[ ! "$PR_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]', signal_writer["run"])
+        self.assertIn('"head_sha"', signal_writer["run"])
+        self.assertEqual(
+            gate["jobs"]["resolve"]["outputs"]["review_head_sha"],
+            "${{ steps.review_signal.outputs.head_sha }}",
+        )
+        self.assertEqual(gate["jobs"]["resolve"]["permissions"]["actions"], "read")
+        self.assertEqual(gate["jobs"]["reconcile"]["permissions"]["actions"], "read")
+        self.assertEqual(gate["jobs"]["reconcile"]["permissions"]["statuses"], "write")
+        self.assertEqual(gate["jobs"]["reconcile"]["concurrency"]["queue"], "max")
+        self.assertNotIn("actions: write", gate["jobs"]["reconcile"]["permissions"].values())
+        self.assertEqual(
+            gate["jobs"]["cancel_obsolete"]["permissions"]["actions"],
+            "write",
+        )
+        self.assertNotIn("statuses", gate["jobs"]["cancel_obsolete"]["permissions"])
+        self.assertIn(
+            "github.event.action == 'synchronize'",
+            gate["jobs"]["cancel_obsolete"]["if"],
+        )
+        self.assertEqual(gate["on"]["workflow_run"]["types"], ["completed"])
+        resolve_steps = {
+            step.get("name"): step
+            for step in gate["jobs"]["resolve"]["steps"]
+            if isinstance(step, dict)
+        }
+        self.assertTrue(resolve_steps["Download the completed review signal"]["continue-on-error"])
+        self.assertTrue(resolve_steps["Read the review signal PR locator"]["continue-on-error"])
+        self.assertIn("head_sha", resolve_steps["Read the review signal PR locator"]["run"])
+        self.assertIn(
+            "PR associations cannot prove the event-time source head",
+            resolve_steps["Read the review signal PR locator"]["run"],
+        )
+        self.assertIn(
+            "GITHUB_REVIEW_SIGNAL_HEAD_SHA",
+            resolve_steps["Resolve status target SHA"]["env"],
+        )
+        self.assertEqual(
+            gate["jobs"]["reconcile"]["steps"][-1]["env"]["GITHUB_REVIEW_SIGNAL_HEAD_SHA"],
+            "${{ needs.resolve.outputs.review_head_sha }}",
+        )
+        self.assertIn("Manually reconcile", resolve_steps["Resolve status target SHA"]["run"])
+        self.assertIn(
+            "gh workflow run full-ci-gate.yml --ref main -f pull_number=<PR>",
+            resolve_steps["Resolve status target SHA"]["run"],
+        )
+        self.assertNotIn("Full CI Gate", gate["on"]["workflow_run"]["workflows"])
+
+    def test_expanded_reusable_workflows_do_not_require_synthetic_call_jobs(self):
+        api = FakeApi()
+        add_full_ci(api)
+        self.assertFalse(any(
+            item["name"] in FULL_CI_CALL_JOBS[:3] for item in api.jobs[30]
+        ))
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "success")
+
+    def test_referenced_child_workflow_must_match_tested_definition_revision(self):
+        api = FakeApi()
+        add_full_ci(api)
+        api.runs[MODULE.FULL_CI_WORKFLOW][0]["referenced_workflows"][0]["sha"] = MERGE_B
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertNotEqual(result.state, "success")
+        self.assertIn("backend-tests.yml", result.description)
+
+    def test_unexpected_reusable_workflow_cannot_pass(self):
+        api = FakeApi()
+        add_full_ci(api)
+        api.runs[MODULE.FULL_CI_WORKFLOW][0]["referenced_workflows"].append({
+            "path": ".github/workflows/unreviewed-suite.yml",
+            "sha": MERGE_A,
+        })
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertNotEqual(result.state, "success")
+        self.assertIn("unreviewed-suite.yml", result.description)
+
+    def test_missing_full_ci_child_verdict_cannot_pass(self):
+        api = FakeApi()
+        add_full_ci(api)
+        api.jobs[30] = [
+            item for item in api.jobs[30] if item["name"] != FULL_CI_CHILD_VERDICTS[0]
+        ]
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "error")
+        self.assertIn(FULL_CI_CHILD_VERDICTS[0], result.description)
+
+    def test_missing_full_ci_child_workflow_cannot_pass(self):
+        api = FakeApi()
+        add_full_ci(api)
+        api.runs[MODULE.FULL_CI_WORKFLOW][0]["referenced_workflows"] = [
+            item
+            for item in api.runs[MODULE.FULL_CI_WORKFLOW][0]["referenced_workflows"]
+            if item["path"] != ".github/workflows/backend-tests.yml"
+        ]
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "error")
+        self.assertIn("backend-tests.yml", result.description)
+
+    def test_failed_full_ci_child_verdict_cannot_pass(self):
+        api = FakeApi()
+        add_full_ci(api)
+        child = next(item for item in api.jobs[30] if item["name"] == FULL_CI_CHILD_VERDICTS[0])
+        child["conclusion"] = "failure"
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "failure")
+        self.assertIn(FULL_CI_CHILD_VERDICTS[0], result.description)
+
+    def test_full_ci_child_verdict_must_prove_the_current_candidate(self):
+        api = FakeApi()
+        add_full_ci(api)
+        child = next(item for item in api.jobs[30] if item["name"] == FULL_CI_CHILD_VERDICTS[0])
+        child["steps"][0]["name"] = f"{MODULE.CANDIDATE_REVISION_STEP_PREFIX}{MERGE_B}"
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "pending")
+
+    def test_applicable_sso_requires_its_child_verdict(self):
+        current = pull()
+        current["changed_files"] = 1
+        api = FakeApi(pull_requests=[current], pull_files=[{
+            "filename": "apps/backend/internal/auth/session.go",
+            "status": "modified",
+        }])
+        add_full_ci(api, sso_required=True)
+        api.jobs[30] = [
+            item for item in api.jobs[30] if item["name"] != FULL_CI_CHILD_VERDICTS[3]
+        ]
+
+        result = MODULE.evaluate_full_ci(api, current, MERGE_A)
+
+        self.assertEqual(result.state, "error")
+        self.assertIn(FULL_CI_CHILD_VERDICTS[3], result.description)
+
+    def test_applicable_sso_passes_with_current_child_and_wrapper_evidence(self):
+        current = pull()
+        current["changed_files"] = 1
+        api = FakeApi(pull_requests=[current], pull_files=[{
+            "filename": "apps/backend/internal/auth/session.go",
+            "status": "modified",
+        }])
+        add_full_ci(api, sso_required=True)
+
+        result = MODULE.evaluate_full_ci(api, current, MERGE_A)
+
+        self.assertEqual(result.state, "success")
+
+    def test_incomplete_file_list_cannot_establish_sso_exclusion(self):
+        current = pull()
+        current["changed_files"] = 1
+        api = FakeApi(pull_requests=[current])
+        add_full_ci(api)
+
+        result = MODULE.evaluate_full_ci(api, current, MERGE_A)
+
+        self.assertEqual(result.state, "error")
+        self.assertIn(FULL_CI_CHILD_VERDICTS[3], result.description)
+
+    def test_incomplete_file_list_still_passes_when_sso_verification_succeeds(self):
+        current = pull()
+        current["changed_files"] = 2
+        api = FakeApi(
+            pull_requests=[current],
+            pull_files=[{
+                "filename": "apps/backend/internal/auth/session.go",
+                "status": "modified",
+            }],
+        )
+        add_full_ci(api, sso_required=True)
+
+        result_without_review = MODULE.evaluate_full_ci(api, current, MERGE_A)
+
+        self.assertEqual(result_without_review.state, "pending")
+        self.assertIn("review", result_without_review.description)
+        api.pull_reviews = [{
+            "id": 101,
+            "user": {"id": 2, "login": "maintainer", "type": "User"},
+            "author_association": "MEMBER",
+            "state": "APPROVED",
+            "commit_id": HEAD_A,
+            "submitted_at": "2026-12-25T00:00:00Z",
+        }]
+
+        result = MODULE.evaluate_full_ci(api, current, MERGE_A)
+
+        self.assertEqual(result.state, "success")
+
+    def test_sso_applicability_checks_both_rename_paths_and_complete_metadata(self):
+        current = pull()
+        current["changed_files"] = 1
+        renamed_out = FakeApi(
+            pull_requests=[current],
+            pull_files=[{
+                "filename": "docs/ci-merge-queue.md",
+                "previous_filename": "apps/backend/internal/auth/session.go",
+                "status": "renamed",
+            }],
+        )
+
+        self.assertTrue(MODULE.sso_applicable(renamed_out, current))
+
+        current["changed_files"] = 2
+        self.assertIsNone(MODULE.sso_applicable(renamed_out, current))
+
+    def test_sso_exclusion_requires_successful_backend_selection_step(self):
+        api = FakeApi()
+        add_full_ci(api)
+        backend_gate = next(item for item in api.jobs[30] if item["name"] == "Run Backend Tests")
+        backend_gate["steps"] = [
+            step for step in backend_gate["steps"]
+            if step["name"] != "Verify backend and applicable SSO verdicts"
+        ]
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "error")
+        self.assertIn("SSO", result.description)
+
+    def test_quick_gate_includes_backend_frontend_and_e2e_verdicts(self):
+        checks = (
+            ("backend-tests.yml", "Backend quick checks"),
+            ("frontend-tests.yml", "Frontend quick checks"),
+            ("e2e-tests.yml", "E2E quick checks"),
+        )
+        for workflow, name in checks:
+            with self.subTest(workflow=workflow):
+                api = FakeApi()
+                add_quick_checks(api, review_first=True)
+                run_id = api.runs[workflow][0]["id"]
+                api.jobs[run_id] = [job(name, "failure")]
+
+                result = MODULE.evaluate_pull(api, pull(), review_first=True)
+
+                self.assertEqual(result.state, "failure")
+                self.assertIn(name, result.description)
+
+    def test_review_first_and_merge_group_use_their_independent_job_inventories(self):
+        api = FakeApi()
+        add_quick_checks(api, review_first=True)
+        add_full_ci(api)
+        self.assertEqual(MODULE.evaluate_pull(api, pull(), review_first=True).state, "success")
+
+        group_api = FakeApi()
+        add_quick_checks(group_api, sha=GROUP, event="merge_group")
+        self.assertEqual(MODULE.evaluate_merge_group(group_api, GROUP).state, "success")
+
+    def test_workflows_record_the_github_tested_revision_in_job_steps(self):
+        root = Path(__file__).parents[2]
+        workflows = (
+            "full-ci.yml",
+            "backend-tests.yml",
+            "frontend-tests.yml",
+            "e2e-tests.yml",
+            "architecture-lint.yml",
+            "lint-action-pinning.yml",
+            "lint-harness-files.yml",
+            "sso-account-lifecycle-validation.yml",
+        )
+        for filename in workflows:
+            with self.subTest(workflow=filename):
+                content = (root / ".github" / "workflows" / filename).read_text(encoding="utf-8")
+                self.assertIn("name: Verify tested revision ${{ github.sha }}", content)
+                self.assertIn("EXPECTED_TESTED_REVISION: ${{ github.sha }}", content)
+        full_ci = (root / ".github/workflows/full-ci.yml").read_text(encoding="utf-8")
+        self.assertIn(
+            "name: Verify workflow definition revision ${{ github.workflow_sha }}",
+            full_ci,
+        )
+        self.assertIn("EXPECTED_WORKFLOW_REVISION: ${{ github.sha }}", full_ci)
+        self.assertIn(
+            'test "$GITHUB_WORKFLOW_SHA" = "$EXPECTED_WORKFLOW_REVISION"',
+            full_ci,
+        )
+        for filename, name in REVIEW_FIRST_CHECK_FIXTURE[:3]:
+            content = (root / ".github" / "workflows" / filename).read_text(encoding="utf-8")
+            with self.subTest(quick_check=name):
+                self.assertIn(name, content)
+        for filename, name in LEGACY_CHECK_FIXTURE[:3]:
+            content = (root / ".github" / "workflows" / filename).read_text(encoding="utf-8")
+            with self.subTest(legacy_check=name):
+                self.assertIn(name, content)
+
+    def test_gate_workflow_serializes_status_writes_by_resolved_candidate_sha(self):
+        root = Path(__file__).parents[2]
+        workflow = (root / ".github/workflows/full-ci-gate.yml").read_text(encoding="utf-8")
+        self.assertIn("needs: resolve", workflow)
+        self.assertIn("needs.resolve.outputs.target_sha != ''", workflow)
+        self.assertIn("group: full-ci-gate-${{ needs.resolve.outputs.target_sha }}", workflow)
+        self.assertIn("cancel-in-progress: false", workflow)
+        self.assertIn("GITHUB_STATUS_TARGET_SHA: ${{ needs.resolve.outputs.target_sha }}", workflow)
+        self.assertNotIn("github.run_id) }}", workflow)
+
+    def test_legacy_mode_requires_all_six_automatic_checks(self):
+        api = FakeApi()
+        add_quick_checks(api)
+
+        result = MODULE.reconcile_pull(api, 42, review_first=False)
+
+        self.assertEqual(result.state, "success")
+        self.assertEqual(api.statuses[0][0:2], (HEAD_A, "success"))
+
+    def test_late_green_run_for_old_head_cannot_pass_the_new_head(self):
+        api = FakeApi(pull_requests=[pull(HEAD_B, MERGE_B)])
+        add_quick_checks(api, sha=MERGE_B, head=HEAD_B, review_first=True)
+        add_full_ci(api, sha=MERGE_A, head=HEAD_A)
+
+        result = MODULE.reconcile_pull(api, 42, review_first=True)
+
+        self.assertEqual(result.state, "pending")
+        self.assertEqual(api.statuses[0][0:2], (HEAD_B, "pending"))
+        self.assertIn("not been requested", result.description)
+
+    def test_head_movement_during_reconciliation_restarts_against_current_candidate(self):
+        api = FakeApi(pull_requests=[pull(HEAD_A, MERGE_A), pull(HEAD_B, MERGE_B)])
+        add_quick_checks(api, sha=MERGE_B, head=HEAD_B, review_first=True)
+        add_full_ci(api, sha=MERGE_A, head=HEAD_A)
+
+        result = MODULE.reconcile_pull(api, 42, review_first=True)
+
+        self.assertEqual(result.state, "pending")
+        self.assertEqual(api.statuses[0][0:2], (HEAD_B, "pending"))
+
+    def test_replacement_head_cancels_only_its_obsolete_active_full_ci_run(self):
+        current = pull(HEAD_B, MERGE_B)
+        current["head"]["ref"] = "topic"
+        api = FakeApi(pull_requests=[current])
+        old_same_pr = run(
+            MODULE.FULL_CI_WORKFLOW,
+            MERGE_A,
+            status="in_progress",
+            conclusion=None,
+            head=HEAD_A,
+            run_id=41,
+        )
+        other_pr = run(
+            MODULE.FULL_CI_WORKFLOW,
+            "1" * 40,
+            status="in_progress",
+            conclusion=None,
+            number=43,
+            head="2" * 40,
+            run_id=42,
+        )
+        current_run = run(
+            MODULE.FULL_CI_WORKFLOW,
+            MERGE_B,
+            status="in_progress",
+            conclusion=None,
+            head=HEAD_B,
+            run_id=43,
+        )
+        wrong_fork = run(
+            MODULE.FULL_CI_WORKFLOW,
+            MERGE_A,
+            status="in_progress",
+            conclusion=None,
+            repo_id=999,
+            head=HEAD_A,
+            run_id=44,
+        )
+        for value in (old_same_pr, other_pr, current_run, wrong_fork):
+            value["head_branch"] = "topic"
+        api.runs[MODULE.FULL_CI_WORKFLOW] = [old_same_pr, other_pr, current_run, wrong_fork]
+
+        result = MODULE.reconcile_pull(api, 42, review_first=True)
+
+        self.assertEqual(result.state, "pending")
+        self.assertEqual(api.cancelled_runs, [41])
+
+    def test_same_head_run_for_old_base_merge_is_not_current_full_ci_evidence(self):
+        api = FakeApi()
+        add_full_ci(api, sha=MERGE_A, head=HEAD_A)
+
+        result = MODULE.evaluate_full_ci(api, pull(HEAD_A, MERGE_B), MERGE_B)
+
+        self.assertEqual(result.state, "pending")
+        self.assertIn("candidate revision", result.description)
+
+    def test_existing_pr_base_advance_requires_branch_refresh_before_full_request(self):
+        api = FakeApi(pull_requests=[pull(HEAD_A, MERGE_B, base=BASE_B)])
+        add_quick_checks(api, sha=MERGE_A, head=HEAD_A, base=BASE_A, review_first=True)
+        add_full_ci(api, sha=MERGE_B, head=HEAD_A, base=BASE_B)
+
+        result = MODULE.evaluate_pull(api, pull(HEAD_A, MERGE_B, base=BASE_B), review_first=True)
+
+        self.assertEqual(result.state, "pending")
+        self.assertIn("update the PR branch", result.description)
+        self.assertIn("re-add run-full-ci", result.description)
+
+        add_quick_checks(api, sha=MERGE_B, head=HEAD_B, base=BASE_B, review_first=True)
+        add_full_ci(api, sha=MERGE_B, head=HEAD_B, base=BASE_B, run_id=31)
+        refreshed = MODULE.evaluate_pull(api, pull(HEAD_B, MERGE_B, base=BASE_B), review_first=True)
+
+        self.assertEqual(refreshed.state, "success")
+
+    def test_ambiguous_direct_workflow_associations_cannot_satisfy_a_check(self):
+        api = FakeApi()
+        check = MODULE.REVIEW_FIRST_QUICK_CHECKS[0]
+        value = run(check.workflow, MERGE_A, run_id=71)
+        value["pull_requests"].append(run(check.workflow, MERGE_A, number=43, run_id=72)["pull_requests"][0])
+        api.runs[check.workflow] = [value]
+        api.jobs[71] = [job(check.job)]
+
+        result = MODULE.evaluate_job(api, check, MERGE_A, "pull_request", pull())
+
+        self.assertEqual(result.state, "pending")
+
+    def test_empty_association_fallback_rejects_multiple_commit_pull_requests(self):
+        current = pull()
+        second = pull(number=43)
+        api = FakeApi(pull_requests=[current, second])
+        check = MODULE.REVIEW_FIRST_QUICK_CHECKS[0]
+        value = run(check.workflow, MERGE_A, run_id=73)
+        value["pull_requests"] = []
+        api.runs[check.workflow] = [value]
+        api.jobs[73] = [job(check.job)]
+
+        result = MODULE.evaluate_job(api, check, MERGE_A, "pull_request", current)
+
+        self.assertEqual(result.state, "pending")
+
+    def test_manual_reconciliation_does_not_accept_ambiguous_run_association(self):
+        api = FakeApi()
+        add_quick_checks(api, review_first=True)
+        add_full_ci(api)
+        check = MODULE.REVIEW_FIRST_QUICK_CHECKS[0]
+        run_id = api.runs[check.workflow][0]["id"]
+        api.runs[check.workflow][0]["pull_requests"].append(
+            run(check.workflow, MERGE_A, number=43, run_id=74)["pull_requests"][0]
+        )
+        api.jobs[run_id] = [job(check.job)]
+
+        result = MODULE.reconcile_pull(api, 42, review_first=True)
+
+        self.assertEqual(result.state, "pending")
+        self.assertEqual(api.statuses[0][0:2], (HEAD_A, "pending"))
+
+    def test_delayed_old_writer_does_not_publish_under_a_new_head_sha_group(self):
+        current_api = FakeApi(pull_requests=[pull(HEAD_A, MERGE_A), pull(HEAD_A, MERGE_A)])
+
+        current = MODULE.reconcile_pull(
+            current_api, 42, review_first=True, expected_head_sha=HEAD_A
+        )
+
+        self.assertEqual(current.state, "pending")
+        self.assertEqual(current_api.statuses[0][0:2], (HEAD_A, "pending"))
+
+        api = FakeApi(pull_requests=[pull(HEAD_A, MERGE_A), pull(HEAD_B, MERGE_B)])
+
+        result = MODULE.reconcile_pull(api, 42, review_first=True, expected_head_sha=HEAD_A)
+
+        self.assertIsNone(result)
+        self.assertEqual(api.statuses, [])
+
+    def test_workflow_run_ambiguity_has_no_unique_implicit_pr_target(self):
+        api = FakeApi()
+        value = run(MODULE.QUICK_CHECKS[0].workflow, MERGE_A, run_id=75)
+        value["pull_requests"].append(run(MODULE.QUICK_CHECKS[0].workflow, MERGE_A, number=43, run_id=76)["pull_requests"][0])
+
+        self.assertEqual(MODULE.find_pull_numbers(api, value), [])
+
+    def test_empty_workflow_run_association_rejects_multiple_commit_pull_requests(self):
+        api = FakeApi(pull_requests=[pull(), pull(number=43)])
+        value = run(MODULE.QUICK_CHECKS[0].workflow, MERGE_A, run_id=77)
+        value["pull_requests"] = []
+
+        self.assertEqual(MODULE.find_pull_numbers(api, value), [])
+
+    def test_unassociated_workflow_run_and_pr_events_share_head_sha_writer_target(self):
+        value = run(MODULE.QUICK_CHECKS[0].workflow, MERGE_A, run_id=78)
+        value["pull_requests"] = []
+        workflow_run_target = MODULE.resolve_status_target(
+            FakeApi(), "workflow_run", {"workflow_run": value}
+        )
+        pull_target = MODULE.resolve_status_target(
+            FakeApi(),
+            "pull_request_target",
+            {"pull_request": {"number": 42, "head": {"sha": HEAD_A}}},
+        )
+
+        self.assertEqual(workflow_run_target, HEAD_A)
+        self.assertEqual(workflow_run_target, pull_target)
+
+    def test_pull_request_target_resolves_current_head_instead_of_stale_event_sha(self):
+        current = pull(HEAD_B, MERGE_B)
+
+        target = MODULE.resolve_status_target(
+            FakeApi(pull_requests=[current]),
+            "pull_request_target",
+            {"pull_request": {"number": 42, "head": {"sha": HEAD_A}}},
+        )
+
+        self.assertEqual(target, HEAD_B)
+
+    def test_queued_or_held_full_run_stays_pending(self):
+        api = FakeApi()
+        add_quick_checks(api, review_first=True)
+        add_full_ci(api, status="queued", conclusion=None)
+
+        result = MODULE.reconcile_pull(api, 42, review_first=True)
+
+        self.assertEqual(result.state, "pending")
+        self.assertIn("admission is still being decided", result.description)
+
+    def test_skipped_required_gate_is_a_failure(self):
+        api = FakeApi()
+        add_quick_checks(api, review_first=True)
+        add_full_ci(api, gate_conclusions={"Frontend Tests Passed": "skipped"})
+
+        result = MODULE.evaluate_pull(api, pull(), review_first=True)
+
+        self.assertEqual(result.state, "failure")
+        self.assertIn("skipped", result.description)
+
+    def test_cancelled_suite_never_passes(self):
+        api = FakeApi()
+        add_quick_checks(api, review_first=True)
+        add_full_ci(
+            api,
+            status="completed",
+            conclusion="cancelled",
+            gate_conclusions={name: "cancelled" for name in MODULE.FULL_SUITE_JOBS},
+        )
+
+        result = MODULE.evaluate_pull(api, pull(), review_first=True)
+
+        self.assertEqual(result.state, "failure")
+        self.assertIn("cancelled", result.description)
+
+    def test_wrong_workflow_path_cannot_satisfy_same_named_job(self):
+        api = FakeApi()
+        value = run("architecture-lint.yml", MERGE_A, path=".github/workflows/untrusted.yml")
+        api.runs["architecture-lint.yml"] = [value]
+        api.jobs[value["id"]] = [job("Run Backend Tests")]
+
+        check = MODULE.WorkflowCheck("architecture-lint.yml", "Architecture boundaries do not regress")
+        result = MODULE.evaluate_job(api, check, MERGE_A, "pull_request", pull())
+
+        self.assertEqual(result.state, "pending")
+
+    def test_missing_run_pull_association_uses_verified_commit_pr_metadata(self):
+        api = FakeApi()
+        check = MODULE.WorkflowCheck("architecture-lint.yml", "Architecture boundaries do not regress")
+        value = run("architecture-lint.yml", MERGE_A, run_id=55)
+        value["pull_requests"] = []
+        api.runs["architecture-lint.yml"] = [value]
+        api.jobs[55] = [job(check.job, head_sha=HEAD_A)]
+
+        result = MODULE.evaluate_job(api, check, MERGE_A, "pull_request", pull())
+
+        self.assertEqual(result.state, "success")
+
+    def test_rest_run_and_job_heads_are_pr_head_while_step_records_tested_merge_revision(self):
+        api = FakeApi()
+        check = MODULE.QUICK_CHECKS[0]
+        value = run(check.workflow, MERGE_A, run_id=56)
+        api.runs[check.workflow] = [value]
+        api.jobs[56] = [job(check.job, head_sha=HEAD_A, tested_sha=MERGE_A)]
+
+        result = MODULE.evaluate_job(api, check, MERGE_A, "pull_request", pull())
+
+        self.assertEqual(value["head_sha"], HEAD_A)
+        self.assertEqual(api.jobs[56][0]["head_sha"], HEAD_A)
+        self.assertEqual(result.state, "success")
+
+    def test_refreshed_pr_association_does_not_override_immutable_run_identity(self):
+        api = FakeApi()
+        check = MODULE.QUICK_CHECKS[0]
+        value = run(check.workflow, MERGE_A, run_id=57, association_head=HEAD_B)
+        api.runs[check.workflow] = [value]
+        api.jobs[57] = [job(check.job, head_sha=HEAD_A, tested_sha=MERGE_A)]
+
+        result = MODULE.evaluate_job(api, check, MERGE_A, "pull_request", pull())
+
+        self.assertEqual(result.state, "success")
+
+    def test_same_run_head_from_wrong_fork_repository_is_rejected(self):
+        api = FakeApi()
+        check = MODULE.QUICK_CHECKS[0]
+        value = run(check.workflow, MERGE_A, run_id=58, repo_id=999)
+        api.runs[check.workflow] = [value]
+        api.jobs[58] = [job(check.job, head_sha=HEAD_A, tested_sha=MERGE_A)]
+
+        result = MODULE.evaluate_job(api, check, MERGE_A, "pull_request", pull())
+
+        self.assertEqual(result.state, "pending")
+
+    def test_completed_job_without_candidate_revision_step_cannot_pass(self):
+        api = FakeApi()
+        check = MODULE.QUICK_CHECKS[0]
+        value = run(check.workflow, MERGE_A, run_id=60)
+        api.runs[check.workflow] = [value]
+        api.jobs[60] = [{"name": check.job, "head_sha": HEAD_A, "status": "completed", "conclusion": "success", "steps": []}]
+
+        result = MODULE.evaluate_job(api, check, MERGE_A, "pull_request", pull())
+
+        self.assertEqual(result.state, "pending")
+
+    def test_same_head_run_from_old_base_merge_is_not_quick_candidate_evidence(self):
+        api = FakeApi()
+        check = MODULE.QUICK_CHECKS[0]
+        value = run(check.workflow, MERGE_A, run_id=61)
+        api.runs[check.workflow] = [value]
+        api.jobs[61] = [job(check.job, head_sha=HEAD_A, tested_sha=MERGE_A)]
+
+        result = MODULE.evaluate_job(api, check, MERGE_B, "pull_request", pull(HEAD_A, MERGE_B))
+
+        self.assertEqual(result.state, "pending")
+
+    def test_job_head_source_identity_does_not_replace_tested_revision_proof(self):
+        api = FakeApi()
+        check = MODULE.QUICK_CHECKS[0]
+        value = run(check.workflow, MERGE_A, run_id=59)
+        api.runs[check.workflow] = [value]
+        api.jobs[59] = [job(check.job, head_sha=HEAD_A, tested_sha=MERGE_B)]
+
+        result = MODULE.evaluate_job(api, check, MERGE_A, "pull_request", pull())
+
+        self.assertEqual(result.state, "pending")
+
+    def test_synthetic_merge_group_needs_its_own_six_checks(self):
+        api = FakeApi()
+        add_quick_checks(api, sha=GROUP, event="merge_group")
+        result = MODULE.reconcile_group(api, GROUP)
+
+        self.assertEqual(result.state, "success")
+        self.assertEqual(api.statuses[0][0:2], (GROUP, "success"))
+        missing_group = MODULE.evaluate_merge_group(FakeApi(), GROUP)
+        self.assertEqual(missing_group.state, "pending")
+
+    def test_skipped_noop_run_after_success_does_not_replace_admitted_evidence(self):
+        api = FakeApi()
+        add_full_ci(api, run_id=30)
+        add_full_ci(api, status="completed", conclusion="success", run_id=31)
+        api.jobs[31] = [
+            job("Admit Full CI Request", "success"),
+            job(MODULE.FULL_CI_ADMITTED_JOB, "skipped"),
+            *[job(name, "skipped") for name in MODULE.FULL_SUITE_JOBS],
+        ]
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "success")
+
+    def test_native_unrelated_label_skips_before_and_after_request_preserve_valid_evidence(self):
+        def add_unrelated_label_noop(api, run_id, conclusion):
+            add_full_ci(api, run_id=run_id, conclusion=conclusion)
+            api.jobs[run_id] = [
+                skipped_job("Admit Full CI Request"),
+                skipped_job(MODULE.FULL_CI_ADMITTED_JOB),
+                *[skipped_job(name) for name in FULL_CI_CALL_JOBS],
+                *[skipped_job(name) for name in FULL_CI_CHILD_VERDICTS],
+                *[skipped_job(name) for name in MODULE.FULL_SUITE_JOBS],
+            ]
+
+        for aggregate_conclusion in ("success", "skipped"):
+            for noop_after_request in (False, True):
+                with self.subTest(
+                    aggregate_conclusion=aggregate_conclusion,
+                    noop_after_request=noop_after_request,
+                ):
+                    api = FakeApi()
+                    add_quick_checks(api, review_first=True)
+                    if noop_after_request:
+                        add_full_ci(api, run_id=30)
+                        add_unrelated_label_noop(api, run_id=31, conclusion=aggregate_conclusion)
+                    else:
+                        add_unrelated_label_noop(api, run_id=30, conclusion=aggregate_conclusion)
+                        add_full_ci(api, run_id=31)
+
+                    result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+                    self.assertEqual(result.state, "success")
+
+    def test_cancelled_all_skipped_unrelated_label_run_does_not_replace_valid_evidence(self):
+        api = FakeApi()
+        add_quick_checks(api, review_first=True)
+        add_full_ci(api, run_id=30)
+        add_full_ci(api, conclusion="cancelled", run_id=31)
+        api.jobs[31] = [
+            skipped_job("Admit Full CI Request"),
+            skipped_job(MODULE.FULL_CI_ADMITTED_JOB),
+            *[skipped_job(name) for name in FULL_CI_CALL_JOBS],
+            *[skipped_job(name) for name in FULL_CI_CHILD_VERDICTS],
+            *[skipped_job(name) for name in MODULE.FULL_SUITE_JOBS],
+        ]
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "failure")
+        self.assertIn("cancelled", result.description)
+
+    def test_failed_newest_admission_cannot_fall_back_to_older_success(self):
+        for conclusion in ("failure", "cancelled"):
+            with self.subTest(conclusion=conclusion):
+                api = FakeApi()
+                add_full_ci(api, run_id=30)
+                add_full_ci(api, status="completed", conclusion=conclusion, run_id=31)
+                api.jobs[31] = [
+                    job("Admit Full CI Request", conclusion),
+                    job(MODULE.FULL_CI_ADMITTED_JOB, "skipped"),
+                ]
+
+                result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+                self.assertEqual(result.state, "failure")
+                self.assertIn("admission", result.description.lower())
+
+    def test_skipped_noop_run_after_failure_preserves_failed_admitted_verdict(self):
+        api = FakeApi()
+        add_full_ci(api, conclusion="failure", gate_conclusions={"Frontend Tests Passed": "failure"}, run_id=30)
+        add_full_ci(api, status="completed", conclusion="success", run_id=31)
+        api.jobs[31] = [
+            job("Admit Full CI Request", "success"),
+            job(MODULE.FULL_CI_ADMITTED_JOB, "skipped"),
+            *[job(name, "skipped") for name in MODULE.FULL_SUITE_JOBS],
+        ]
+
+        result = MODULE.evaluate_full_ci(api, pull(), MERGE_A)
+
+        self.assertEqual(result.state, "failure")
+        self.assertIn("Frontend Tests Passed", result.description)
+
+    def test_incomplete_api_history_is_not_treated_as_success(self):
+        class IncompleteApi(FakeApi):
+            def list_workflow_runs(self, workflow, head_sha, event):
+                raise MODULE.GateError("workflow history page missing")
+
+        with self.assertRaisesRegex(MODULE.GateError, "page missing"):
+            MODULE.evaluate_job(IncompleteApi(), MODULE.QUICK_CHECKS[0], MERGE_A, "pull_request", pull())
+
+    def test_manual_reconciliation_requires_one_explicit_target(self):
+        self.assertEqual(MODULE.parse_dispatch_inputs({"inputs": {"pull_number": "42"}}), (42, None))
+        self.assertEqual(
+            MODULE.parse_dispatch_inputs({"inputs": {"merge_group_sha": GROUP}}),
+            (None, GROUP),
+        )
+        with self.assertRaisesRegex(MODULE.GateError, "not both"):
+            MODULE.parse_dispatch_inputs(
+                {"inputs": {"pull_number": "42", "merge_group_sha": GROUP}}
+            )
+        with self.assertRaisesRegex(MODULE.GateError, "either pull_number or merge_group_sha"):
+            MODULE.parse_dispatch_inputs({"inputs": {}})
+
+
+if __name__ == "__main__":
+    unittest.main()

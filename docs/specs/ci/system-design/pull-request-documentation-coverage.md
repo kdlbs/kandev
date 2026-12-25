@@ -185,14 +185,27 @@ diagnostic. Include the request class, HTTP status or transport category,
 attempt count, and selected delay or stop reason. Do not log authorization
 headers, raw response bodies, file contents, or query text.
 
-Serialize all events by the normalized target branch with `queue: max` and
-`cancel-in-progress: false`. GitHub retains up to 100 pending runs in this
-shared lock; additional runs can be canceled when that bound is full. The
-lock is intentionally broader than a PR-number or group-SHA lock so queued
-label reevaluations cannot race with a merge-group evaluation for the same
-target branch. Every surviving run reads current state.
-Before publishing, reread the head, base, and label set. If changed, reevaluate with a bounded retry, then fail if state remains unstable.
-Do not report stale successes for a new head. Metadata publication is eventually consistent; GitHub does not provide an atomic label-read/status-write transaction.
+Serialize final PR status writers by PR number with job-level concurrency,
+`queue: max`, and `cancel-in-progress: false`. Ordinary PR events and manual
+retries use this lane. Filter unrelated labels and metadata before starting any
+concurrency job.
+
+For an exact `no-docs-allow` label transition, first publish pending on the
+current PR head under the per-PR lane, including a distinct exception-fence
+status whose target URL identifies that workflow run. Then reevaluate affected
+merge groups under a normalized target-branch lane shared with `merge_group`
+jobs. Ordinary PR writers read the latest fence and keep the required PR
+status pending while the current exception generation has no successful group
+result; a recorded group failure or error remains terminal. After group
+publication, reacquire the per-PR lane, reread the current head, base, and
+labels, verify the fence still names this run, and publish its terminal fence
+before the PR-only result. A group reevaluation never writes the PR status. A
+stale generation cannot publish a terminal fence or PR result. If the snapshot
+changes during evaluation, fail without replacing the current generation.
+GitHub retains up to 100 pending jobs in each lane; additional jobs can be
+canceled when that bound is full. Metadata publication is eventually
+consistent, so GitHub does not provide an atomic label-read/status-write
+transaction.
 
 Paginate file lists and compare the count to current `changed_files`. Reject results at GitHub's 3,000-file cap and mismatched counts.
 Reject truncated responses, invalid encodings, oversized documents, unsupported frontmatter, symlinks, submodules, and ambiguous IDs.
@@ -227,9 +240,10 @@ Require a complete, unambiguous chain; unknown membership produces an error, not
 An absent queue is valid for a label-triggered PR run but cannot satisfy a
 `merge_group` event. That event still fails if membership is absent or invalid.
 Evaluate each member's own current PR diff, artifact chain, and labels. Confirm queue identities and member heads again before publication.
-Use the target-branch concurrency key shared with queued label reevaluation and
-never cancel active group evaluation. The group status itself remains on the
-synthetic group SHA.
+Use the target-branch job concurrency key shared with queued label reevaluation
+and never cancel active group evaluation. Ordinary PR evaluation and final
+label-triggered PR status publication use per-PR concurrency. The group status
+itself remains on the synthetic group SHA.
 
 Integration must validate the entry-boundary mapping against real GitHub merge-group payloads before requiring this status.
 If GitHub cannot supply the expected chain for a supported queue mode, revise the mapping and fixtures before rollout.

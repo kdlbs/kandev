@@ -8,7 +8,9 @@ on:
       - .github/scripts/sso_test_results_test.py
       - .github/scripts/sso_editor_clock_overlay.py
       - .github/scripts/sso_editor_clock_overlay_test.py
+      - .github/scripts/full-ci-admission.cjs
       - .github/workflows/e2e-tests.yml
+      - .github/workflows/full-ci.yml
       - .github/workflows/sso-account-lifecycle-validation.yml
       - Makefile
       - apps/backend/Makefile
@@ -33,6 +35,17 @@ on:
       - docs/plans/team-sso/**
       - docs/specs/auth/**
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      full_suite:
+        description: Run the complete SSO verification suite
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      verdict:
+        description: Successful SSO verification verdict
+        value: ${{ jobs.sso-gate.outputs.verdict }}
 
 permissions:
   contents: read
@@ -44,6 +57,7 @@ concurrency:
 jobs:
   validate:
     name: ${{ matrix.order }} / PostgreSQL ${{ matrix.pg_version }}
+    if: inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 180
     strategy:
@@ -115,9 +129,14 @@ jobs:
       - name: Check out the exact candidate commit
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
 
       - name: Set up Go
         uses: actions/setup-go@5064d95ba18d4a9dda7c4cc67adeb03aea1a2a14 # v7.0.0 + upstream dependency refresh
@@ -475,6 +494,7 @@ jobs:
 
   prerequisite-focused:
     name: Prerequisite focused selectors
+    if: inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -485,9 +505,14 @@ jobs:
       - name: Check out the exact candidate commit
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
 
       - name: Set up Go
         uses: actions/setup-go@5064d95ba18d4a9dda7c4cc67adeb03aea1a2a14 # v7.0.0 + upstream dependency refresh
@@ -574,3 +599,31 @@ jobs:
           path: ${{ runner.temp }}/sso-prerequisite-evidence
           if-no-files-found: error
           retention-days: 14
+
+  sso-gate:
+    name: ${{ inputs.full_suite && 'SSO suite verdict' || 'SSO verification verdict' }}
+    needs: [validate, prerequisite-focused]
+    if: always()
+    runs-on: ubuntu-latest
+    outputs:
+      verdict: ${{ steps.verify.outputs.verdict }}
+    steps:
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$GITHUB_SHA" = "$EXPECTED_TESTED_REVISION"
+
+      - name: Verify selected SSO jobs
+        id: verify
+        env:
+          EXPECT_RUN: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
+          VALIDATE_RESULT: ${{ needs.validate.result }}
+          PREREQUISITE_RESULT: ${{ needs['prerequisite-focused'].result }}
+        run: |
+          set -euo pipefail
+          if [[ "${EXPECT_RUN}" == "true" ]]; then expected=success; else expected=skipped; fi
+          if [[ "${VALIDATE_RESULT}" != "${expected}" || "${PREREQUISITE_RESULT}" != "${expected}" ]]; then
+            echo "SSO jobs: expected ${expected}, got validate=${VALIDATE_RESULT}, prerequisite-focused=${PREREQUISITE_RESULT}" >&2
+            exit 1
+          fi
+          echo "verdict=success" >> "$GITHUB_OUTPUT"

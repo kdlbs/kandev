@@ -26,6 +26,123 @@ def gate(workflow, job):
 
 
 class GateTests(unittest.TestCase):
+    def test_review_first_full_ci_keeps_one_shot_admission_and_suite_routes(self):
+        full_ci = (WORKFLOWS / "full-ci.yml").read_text()
+        self.assertIn("pull_request:", full_ci)
+        self.assertIn("types: [labeled]", full_ci)
+        self.assertIn("github.event.action == 'labeled'", full_ci)
+        self.assertIn("github.event.label.name == 'run-full-ci'", full_ci)
+        self.assertIn("vars.KANDEV_REVIEW_FIRST_CI == 'true'", full_ci)
+        self.assertNotIn("pull_request_target:", full_ci)
+        self.assertNotIn(": write", full_ci)
+        self.assertIn("github.event.pull_request.number", full_ci)
+        self.assertIn("github.event.pull_request.head.sha", full_ci)
+        self.assertIn("cancel-in-progress: false", full_ci)
+        self.assertNotIn("workflow_dispatch:", full_ci)
+        self.assertIn("ref: ${{ github.event.pull_request.base.sha }}", full_ci)
+        for reusable_workflow in (
+            "backend-tests.yml",
+            "frontend-tests.yml",
+            "e2e-tests.yml",
+            "sso-account-lifecycle-validation.yml",
+        ):
+            self.assertIn(f"uses: ./.github/workflows/{reusable_workflow}", full_ci)
+        self.assertIn("vars.KANDEV_REVIEW_FIRST_CI == 'true'", full_ci)
+        self.assertIn("needs.admission.outputs.run_sso == 'true'", full_ci)
+        self.assertIn("full_suite: true", full_ci)
+        self.assertIn("pull-requests: read", full_ci)
+        self.assertNotIn("actions: write", full_ci)
+        self.assertNotIn("contents: write", full_ci)
+        self.assertIn("backend.outputs.verdict", full_ci)
+        self.assertIn("sso.outputs.verdict", full_ci)
+        for terminal_name in (
+            "Run Backend Tests",
+            "Frontend Tests Passed",
+            "E2E Tests Passed",
+        ):
+            # Skipped label runs must not claim the existing automatic checks.
+            self.assertIn(
+                "name: ${{ needs.admission.outputs.admit == 'true' && '"
+                + terminal_name + "' || 'Not requested - " + terminal_name + "' }}",
+                full_ci,
+            )
+        self.assertIn("backend.outputs.verdict", full_ci)
+        self.assertIn("frontend.outputs.verdict", full_ci)
+        self.assertIn("e2e.outputs.verdict", full_ci)
+
+        for workflow_name, terminal_job in (
+            ("backend-tests.yml", "test"),
+            ("frontend-tests.yml", "frontend-gate"),
+            ("e2e-tests.yml", "e2e-report"),
+            ("sso-account-lifecycle-validation.yml", "sso-gate"),
+        ):
+            source = (WORKFLOWS / workflow_name).read_text()
+            with self.subTest(workflow=workflow_name):
+                self.assertIn("workflow_call:", source)
+                self.assertIn("full_suite:", source)
+                self.assertIn("outputs:", source)
+                self.assertIn("jobs." + terminal_job + ".outputs.verdict", source)
+
+        backend = (WORKFLOWS / "backend-tests.yml").read_text()
+        frontend = (WORKFLOWS / "frontend-tests.yml").read_text()
+        e2e = (WORKFLOWS / "e2e-tests.yml").read_text()
+        for workflow in (backend, frontend, e2e):
+            self.assertIn("vars.KANDEV_REVIEW_FIRST_CI != 'true'", workflow)
+            self.assertIn("inputs.full_suite", workflow)
+            self.assertIn("merge_group:", workflow)
+            self.assertIn("workflow_dispatch:", workflow)
+        self.assertIn("inputs.full_suite ||", backend)
+        self.assertIn("needs.changes.outputs.full == 'true'", backend)
+        self.assertIn("FULL_REQUIRED: ${{ needs.changes.outputs.full }}", backend)
+        static_checks = re.split(r"\n  [\w-]+:\n", backend.split("  static_checks:\n", 1)[1])[0]
+        self.assertIn("if: needs.changes.outputs.run == 'true'", static_checks)
+        self.assertNotIn("outputs.full", static_checks)
+        self.assertIn("inputs.full_suite ||", frontend)
+        self.assertIn("needs.changes.outputs.full == 'true'", frontend)
+        self.assertIn("steps.test-only.outputs.run || steps.detect.outputs.run", e2e)
+        self.assertIn("inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true'", e2e)
+        self.assertIn("needs.changes.outputs.full == 'true'", e2e)
+
+        gate_workflow = (WORKFLOWS / "full-ci-gate.yml").read_text()
+        self.assertIn("pull_request_target:", gate_workflow)
+        self.assertIn("workflow_run:", gate_workflow)
+        self.assertIn("merge_group:", gate_workflow)
+        self.assertIn("workflow_dispatch:", gate_workflow)
+        self.assertIn("statuses: write", gate_workflow)
+        self.assertIn("github.event.pull_request.base.sha", gate_workflow)
+        self.assertIn("refs/heads/main", gate_workflow)
+        self.assertIn("persist-credentials: false", gate_workflow)
+        self.assertNotIn("pull_request_review:", gate_workflow)
+        self.assertIn("Full CI Review Signal", gate_workflow)
+        self.assertIn("actions: read", gate_workflow)
+        review_signal = (WORKFLOWS / "full-ci-review-signal.yml").read_text()
+        self.assertIn("pull_request_review:", review_signal)
+        self.assertIn("permissions: {}", review_signal)
+        self.assertIn("actions/upload-artifact@", review_signal)
+        self.assertNotIn("actions/checkout@", review_signal)
+        checkout = gate_workflow.split("uses: actions/checkout@", 1)[1].split("\n\n", 1)[0]
+        self.assertNotIn("github.event.pull_request.head.sha", checkout)
+        self.assertEqual(gate_workflow.count("uses: actions/download-artifact@"), 1)
+        review_signal_download = gate_workflow.split(
+            "uses: actions/download-artifact@", 1
+        )[1].split("\n\n", 1)[0]
+        self.assertIn("name: full-ci-review-signal", review_signal_download)
+        self.assertIn("repository: ${{ github.repository }}", review_signal_download)
+        self.assertIn("run-id: ${{ github.event.workflow_run.id }}", review_signal_download)
+        self.assertNotIn("pull_request:", gate_workflow)
+        gate_script = (ROOT / ".github/scripts/full-ci-gate.py").read_text()
+        for required_job in (
+            "Run Backend Tests",
+            "Frontend Tests Passed",
+            "E2E Tests Passed",
+            "Architecture boundaries do not regress",
+            "All action refs are SHA-pinned",
+            "Harness files pass lint",
+        ):
+            self.assertIn(required_job, gate_script)
+        self.assertIn('"Full CI Gate"', gate_script)
+        self.assertIn("workflow_path(run.get(\"path\"), repository_name(api))", gate_script)
+
     def test_selected_workflows(self):
         import importlib
         shadow = importlib.import_module("ci-shadow")
@@ -62,8 +179,10 @@ class GateTests(unittest.TestCase):
             with self.subTest(workflow=workflow), tempfile.TemporaryDirectory() as directory:
                 source, script, env = gate(workflow, job)
                 env.update(RUN_REQUIRED="true", SIDEBAR_REQUIRED="false",
+                           FULL_REQUIRED="true",
                            RUNNER_PLAN="{}", SKIP_REASON="irrelevant-paths",
-                           GITHUB_STEP_SUMMARY=str(Path(directory)/"summary"))
+                           GITHUB_STEP_SUMMARY=str(Path(directory)/"summary"),
+                           GITHUB_OUTPUT=str(Path(directory)/"output"))
                 # The consolidated report must prove reports exist, not only green shard jobs.
                 for filename in ("apps/web/e2e/retry-summary.json", "apps/web/e2e/timing-profile.json", "apps/web/e2e/merged-report.json"):
                     target = Path(directory) / filename
@@ -84,6 +203,12 @@ class GateTests(unittest.TestCase):
                 skipped = {k: "skipped" for k in env if k.endswith("_RESULT") and k not in ("CHANGES_RESULT", "REPORT_RESULT")}
                 self.assertEqual(run({**skipped, "RUN_REQUIRED": "false"}), 0)
                 self.assertNotEqual(run({**skipped, "RUN_REQUIRED": ""}), 0)
+                quick = {"RUN_REQUIRED": "true", "FULL_REQUIRED": "false"}
+                if job == "test":
+                    quick["STATIC_CHECKS_RESULT"] = "success"
+                elif job == "frontend-gate":
+                    quick["FRONTEND_RESULT"] = "success"
+                self.assertEqual(run({**skipped, **quick}), 0)
                 if job == "test":
                     self.assertEqual(run({**skipped, "RUN_REQUIRED": "false", "SIDEBAR_REQUIRED": "true", "SIDEBAR_RESOURCES_RESULT": "success"}), 0)
                     self.assertNotEqual(run({"SIDEBAR_REQUIRED": "true", "SIDEBAR_RESOURCES_RESULT": "skipped"}), 0)
@@ -94,7 +219,7 @@ class GateTests(unittest.TestCase):
                     self.assertEqual(run(selected), 0)
                     self.assertNotEqual(run(dict(selected, E2E_CONTAINERS_RESULT='skipped')), 0)
                     self.assertNotEqual(run(dict(selected, E2E_RESULT='cancelled')), 0)
-                    self.assertIn("name: E2E Tests Passed", source)
+                    self.assertIn("E2E Tests Passed", source)
                     self.assertIn("if: always()", source)
                     Path(directory, "apps/web/e2e/merged-report.json").unlink()
                     self.assertNotEqual(run({}), 0)

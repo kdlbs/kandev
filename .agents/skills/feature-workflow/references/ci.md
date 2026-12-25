@@ -72,6 +72,39 @@ Honor local-only restrictions, draft-only requests and required prior approvals.
   its later deadline and obtain authority before marking ready. Never mark
   ready just to bypass a hold.
 
+## Review-first full verification
+
+When `KANDEV_REVIEW_FIRST_CI` is enabled for the repository, the PR starts
+with the lightweight checks. Run independent Review while those checks finish;
+an unrequested full matrix is not a reason to block review. After the approved
+reviewed head and quick checks are confirmed, request one full set by adding
+the exact `run-full-ci` label. Record the PR number and head SHA in the request.
+
+If the session cannot add labels, send the maintainer a short handoff with the
+PR URL, current head SHA and exact label. Do not claim the run was requested
+until the label event and `Review-first Full CI` run are visible. A fork run
+with `action_required` is held for maintainer approval; keep it pending and
+continue independent review work without trying to approve it or using
+privileged workflow events.
+
+The label admits one run per reviewed candidate. Do not add it repeatedly
+while that candidate has active or completed full verification. If the head or
+base changes, renew review and quick-check evidence first. When `main` advances
+while the PR head stays the same, remove `run-full-ci`, update the PR branch
+from current `main` (or merge/rebase current `main` into it), and wait for all
+six quick checks on the refreshed candidate. Then re-add the label to request
+full verification. Apply this refresh to existing PRs during rollout too.
+`Full CI Gate` is successful only when the current PR head has the required
+lightweight checks and the applicable full suites. A status for an older head
+or merge revision is not evidence for the current candidate.
+
+For a terminal failure, inspect the exact workflow attempt, failing jobs and
+logs. Fix assertion failures and request renewed review when code changes. A
+transient infrastructure retry needs explicit authority and may rerun failed
+jobs once on the same workflow run; preserve the run ID and attempt. Do not
+start another full set to replace an unexplained failure. A repeated failure,
+missing report, held run or stale candidate keeps delivery open.
+
 ## Exact GitHub Actions evidence
 
 An optional `ci` object on a local implementation scenario adds a separate
@@ -97,10 +130,17 @@ for a Go test, after verifying the actual shard and test name:
 
 Omit `go` only for a job-step obligation such as a build or lint. When a
 particular Go test must run, require `go` and every exact case. The collector
-reads GitHub Actions PR runs and Go JSONL in ZIP artifacts. Use separate
-required evidence for unsupported providers, formats and specialized reports.
-A passing job cannot prove individual test execution. Use the trusted harness
-and an authenticated read-only GitHub CLI in a clean checkout at the PR head.
+queries workflow history by the immutable PR source head and verifies the
+source repository, PR and base. It checks each selected job against the
+current tested merge SHA. In review-first mode it maps reusable child jobs to
+their qualified names in the parent Full CI run, then selects the latest
+attempt containing each job so a successful sibling from an earlier attempt
+remains usable. A Go artifact must belong to that same run, source head and
+selected job attempt. The receipt records the source head, tested merge SHA,
+parent job, attempt and artifact digest. Use separate required evidence for
+unsupported providers, formats and specialized reports. A passing job cannot
+prove individual test execution. Use the trusted harness and an authenticated
+read-only GitHub CLI in a clean checkout at the PR source head.
 
 ```bash
 python3 scripts/plan.py ci-evidence "$package" --pr "$number" --json
