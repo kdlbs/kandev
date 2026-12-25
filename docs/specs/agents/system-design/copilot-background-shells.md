@@ -3,6 +3,7 @@ status: current
 system: agents
 requirements:
   - REQ-AGENTS-COPILOT-BACKGROUND-SHELLS-001
+  - REQ-AGENTS-BACKGROUND-WORK-002
 ---
 
 # Copilot background shells
@@ -16,6 +17,7 @@ desktop and phone views consume the existing normalized observations.
 | Requirement | Design boundary |
 | --- | --- |
 | REQ-AGENTS-COPILOT-BACKGROUND-SHELLS-001 | Launch recognition, exact settlement, open prompt ownership |
+| REQ-AGENTS-BACKGROUND-WORK-002 | Per-session identity and safe transition settlement |
 
 ## Observed provider behavior
 
@@ -53,13 +55,19 @@ one call, while a Copilot shell settles through a later call and needs session s
 
 ## Settlement
 
-The adapter keeps a map from shell ID to its launch for the current native session.
-The map is separate from `activeToolCalls`, so prompt-end cleanup does not cancel
-a running shell. A matching ended or stopped result removes the entry. The adapter
-then emits one tool update for the launch call with an ended workload. Verified
-Claude shells use the same path, so stored rows and turn accounting settle together.
-Unknown IDs and repeated results do nothing. Session replacement clears the map.
-Existing process-end settlement covers shells with no later result.
+The adapter keeps a map from native session ID and shell ID to the launch
+tool-call ID. The map is separate from `activeToolCalls`, so prompt-end cleanup
+does not cancel a running shell. Failed `session/new`, `session/load`, or
+`session/resume` operations preserve correlations for the still-bound session.
+A successful native-generation transition clears old correlations. This lets a
+delayed shell result settle after a failed transition while preventing the same
+shell ID from another native session from settling it.
+
+A matching ended or stopped result removes the entry. The adapter then emits
+one tool update for the launch call with an ended workload. Verified Claude
+shells use the same path, so stored rows and turn accounting settle together.
+Unknown IDs and repeated results do nothing. Existing process-end settlement
+covers shells with no later result.
 
 Exit code zero is completed and nonzero is failed. A stopped shell has no exit
 code and is interrupted. When an exit code is reported, copy it onto the

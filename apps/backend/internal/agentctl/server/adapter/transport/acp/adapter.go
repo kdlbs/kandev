@@ -366,8 +366,8 @@ type Adapter struct {
 	// copilotSubagents correlates Copilot child tool calls with safe parent cards.
 	copilotSubagents map[string]*copilotSubagentSessionState
 
-	// copilotShells maps a running shell ID to its launch in the current native session.
-	copilotShells map[string]copilotShellLaunch
+	// copilotShells maps a native session and shell ID to its confirmed launch.
+	copilotShells map[copilotShellKey]copilotShellLaunch
 	// claudeSubagents tracks Claude background cards across prompt completion and resume.
 	claudeSubagents map[string]*claudeSubagentSessionState
 

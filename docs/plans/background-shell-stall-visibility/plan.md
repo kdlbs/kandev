@@ -4,9 +4,11 @@ status: implemented
 requirements:
   - REQ-AGENTS-AGENT-STALL-RECOVERY-001
   - REQ-AGENTS-COPILOT-BACKGROUND-SHELLS-001
+  - REQ-AGENTS-BACKGROUND-WORK-002
 system_design:
   - ../../specs/agents/system-design/agent-stall-recovery.md
   - ../../specs/agents/system-design/copilot-background-shells.md
+  - ../../specs/agents/system-design/background-work.md
 legacy_specs: []
 ---
 
@@ -55,6 +57,8 @@ Publication is deferred to the assigned PR step.
   activity epoch with the last reported epoch. No new timer or setting.
 - `dialect_copilot_shell.go`: parse the final status line and track shells by ID.
 - `adapter_tools.go`: stamp the launch and settle it from later shell results.
+- `opencode_plugin_claims.go`: retire old shell correlations only at a successful
+  native-session generation change; scope shell IDs to their session.
 - `event_handlers_stall.go`: select background-command copy from `turnActivity`.
 
 This reuses current storage, events, UI, and cancellation. No schema change is needed.
@@ -122,6 +126,7 @@ Spacing is illustrative. Cancel turn keeps its 44px minimum target.
 | STALL-RECOVERY-001.3 | `event_handlers_stall_test.go` |
 | COPILOT-BACKGROUND-SHELLS-001.1 to .3 | `copilot_background_shell_test.go` with a sanitized captured fixture |
 | COPILOT-BACKGROUND-SHELLS-001.4 | Task 02 browser journey |
+| BACKGROUND-WORK-002.2 | `TestCopilotBackgroundShellCorrelationSurvivesFailedTransition` |
 
 ## E2E tests
 

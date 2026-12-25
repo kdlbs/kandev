@@ -38,6 +38,11 @@ type copilotShellLaunch struct {
 	payload          *streams.NormalizedPayload
 }
 
+type copilotShellKey struct {
+	sessionID string
+	shellID   string
+}
+
 // parseCopilotShellResult accepts a status only when the structured shell ID
 // and the complete final line name the same shell. Command output precedes that
 // line, so it cannot supply the status.
@@ -87,12 +92,13 @@ func (a *Adapter) trackCopilotShellLocked(
 	if !ok {
 		return nil, false
 	}
+	key := copilotShellKey{sessionID: sessionID, shellID: result.shellID}
 	if result.phase != copilotShellRunning {
-		launch, tracked := a.copilotShells[result.shellID]
+		launch, tracked := a.copilotShells[key]
 		if !tracked {
 			return nil, false
 		}
-		delete(a.copilotShells, result.shellID)
+		delete(a.copilotShells, key)
 		return launch.settle(sessionID, result), false
 	}
 	if payload == nil || payload.ShellExec() == nil || payload.ShellExec().Command == "" {
@@ -101,9 +107,9 @@ func (a *Adapter) trackCopilotShellLocked(
 	payload.SetBackgroundWorkIdentity(streams.BackgroundWorkKindShell, toolCallID, true, false)
 	payload.SetBackgroundWorkCapabilities(streams.InspectionOnlyWorkloadCapabilities())
 	if a.copilotShells == nil {
-		a.copilotShells = make(map[string]copilotShellLaunch)
+		a.copilotShells = make(map[copilotShellKey]copilotShellLaunch)
 	}
-	a.copilotShells[result.shellID] = copilotShellLaunch{
+	a.copilotShells[key] = copilotShellLaunch{
 		toolCallID:       toolCallID,
 		parentToolCallID: parentToolCallID,
 		payload:          payload.Snapshot(),

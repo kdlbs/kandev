@@ -159,12 +159,61 @@ func TestCopilotBackgroundShellSurvivesPromptEndAndIgnoresReplay(t *testing.T) {
 	}
 }
 
+// @covers AC-AGENTS-COPILOT-BACKGROUND-SHELLS-001.2
+func TestCopilotBackgroundShellCorrelationSurvivesFailedTransition(t *testing.T) {
+	a := newCopilotShellTestAdapter(t)
+	running := map[string]any{
+		"content":           "<command started in background with shellId: 7>",
+		"structuredContent": map[string]any{"shellId": "7"},
+	}
+	sendCopilotShellCallForSession(a, "old-session", "launch", acpsdk.ToolKindExecute,
+		map[string]any{"command": "check"}, running)
+
+	a.resetPendingSessionWork("old-session", "new-session")
+
+	ended := map[string]any{
+		"content":           "<shellId: 7 completed with exit code 3>",
+		"structuredContent": map[string]any{"shellId": "7"},
+	}
+	events := sendCopilotShellCallForSession(a, "new-session", "foreign-read",
+		acpsdk.ToolKindRead, map[string]any{"shellId": "7"}, ended)
+	if _, settlements := copilotShellEvents(events, "launch"); len(settlements) != 0 {
+		t.Fatalf("same shell ID from another native session settled the launch: %+v", events)
+	}
+	events = sendCopilotShellCallForSession(a, "old-session", "read",
+		acpsdk.ToolKindRead, map[string]any{"shellId": "7"}, ended)
+	if _, settlements := copilotShellEvents(events, "launch"); len(settlements) != 1 ||
+		settlements[0].BackgroundWork.ExitCode == nil ||
+		*settlements[0].BackgroundWork.ExitCode != 3 {
+		t.Fatalf("prior-session shell settlement = %+v", settlements)
+	}
+
+	sendCopilotShellCallForSession(a, "old-session", "launch-again", acpsdk.ToolKindExecute,
+		map[string]any{"command": "check"}, running)
+	a.advanceNativeGenerationLocked("new-session")
+	events = sendCopilotShellCallForSession(a, "old-session", "read-after-success",
+		acpsdk.ToolKindRead, map[string]any{"shellId": "7"}, ended)
+	if _, settlements := copilotShellEvents(events, "launch-again"); len(settlements) != 0 {
+		t.Fatalf("successful native-session transition retained old shell correlation: %+v", settlements)
+	}
+}
+
 func sendCopilotShellCall(a *Adapter, id string, kind acpsdk.ToolKind, input map[string]any, rawOutput any) []AgentEvent {
+	return sendCopilotShellCallForSession(a, "session", id, kind, input, rawOutput)
+}
+
+func sendCopilotShellCallForSession(
+	a *Adapter,
+	sessionID, id string,
+	kind acpsdk.ToolKind,
+	input map[string]any,
+	rawOutput any,
+) []AgentEvent {
 	status := acpsdk.ToolCallStatusCompleted
-	a.handleACPUpdate(acpsdk.SessionNotification{SessionId: "session", Update: acpsdk.StartToolCall(
+	a.handleACPUpdate(acpsdk.SessionNotification{SessionId: acpsdk.SessionId(sessionID), Update: acpsdk.StartToolCall(
 		acpsdk.ToolCallId(id), id, acpsdk.WithStartKind(kind), acpsdk.WithStartRawInput(input),
 	)}, 0)
-	a.handleACPUpdate(acpsdk.SessionNotification{SessionId: "session", Update: acpsdk.SessionUpdate{
+	a.handleACPUpdate(acpsdk.SessionNotification{SessionId: acpsdk.SessionId(sessionID), Update: acpsdk.SessionUpdate{
 		ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: acpsdk.ToolCallId(id), Status: &status, RawOutput: rawOutput},
 	}}, 0)
 	return drainEvents(a)

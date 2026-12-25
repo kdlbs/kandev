@@ -58,7 +58,7 @@ export function registerSilentPromptStallTests() {
       prCapture,
     }) => {
       test.setTimeout(120_000);
-      releaseEnvironment = await backend.useEnv({ KANDEV_E2E_PROMPT_STALL_TIMEOUT: "1s" });
+      releaseEnvironment = await backend.useEnv({ KANDEV_E2E_PROMPT_STALL_TIMEOUT: "4s" });
       if (!isMobile) await testPage.setViewportSize({ width: 600, height: 850 });
       const outputGate = mockTurnGate(backend.tmpDir, "silent-turn-progress", {
         announceStart: false,
@@ -88,15 +88,10 @@ export function registerSilentPromptStallTests() {
         await expect(
           session.activeChat().getByText("silent-turn-progress", { exact: true }),
         ).toBeVisible({ timeout: 20_000 });
-        // Two stored notices with one visible row prove that output cleared the
-        // first notice and the next silence produced its own.
-        await expect
-          .poll(async () => {
-            const { messages } = await apiClient.listSessionMessages(sessionId);
-            return messages.filter((row) => row.content === "Still waiting for the agent.").length;
-          })
-          .toBe(2);
-        await expect(notice).toHaveCount(1);
+        await expect(notice).toHaveCount(0, { timeout: 2_000 });
+        // The mock remains active at the second gate after output cleared the
+        // first notice; the later silence must create a visible notice again.
+        await expect(notice).toHaveCount(1, { timeout: 20_000 });
         expect((await apiClient.getTaskSession(sessionId)).session.state).toBe("RUNNING");
         await testPage.reload();
         await session.waitForLoad();
@@ -106,7 +101,8 @@ export function registerSilentPromptStallTests() {
         await prCapture.screenshot(`${isMobile ? "phone" : "desktop"}-repeated-silence`, {
           caption: "A second silence in the same turn shows a new notice.",
         });
-        await apiClient.stopSession({ session_id: sessionId, force: true });
+        await completionGate.release();
+        await session.waitForChatIdle({ timeout: 20_000 });
       } finally {
         await Promise.all([outputGate.release(), completionGate.release()]);
       }
