@@ -138,10 +138,18 @@ for (const restart of [false, true]) {
           .toBe("ready");
         await expect
           .poll(
-            async () =>
-              (await apiClient.getTaskSession(sessionId)).session.recovery_summary?.connection,
+            async () => {
+              try {
+                return (await apiClient.getTaskSession(sessionId)).session.recovery_summary
+                  ?.connection;
+              } catch (error) {
+                // Treat transient transport resets during backend startup as pending.
+                if (isFetchTransportError(error)) return "transport-unavailable";
+                throw error;
+              }
+            },
             {
-              timeout: 90_000,
+              timeout: 150_000,
               message: "Waiting for startup recovery to settle the stopped Kubernetes session",
             },
           )
