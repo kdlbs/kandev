@@ -1258,9 +1258,18 @@ avoid exposing part of a credential.
 ### Handle a quiet agent turn
 
 After five minutes without turn output, Chat shows **Still waiting for the
-agent.** or identifies the tool it is waiting on. The turn stays active.
+agent.** or identifies the tool it is waiting on. If the turn resumes and goes
+quiet again, Chat shows a new notice. The turn stays active.
 Silence alone does not mean the agent failed or that it is safe to repeat the
 instruction.
+
+Copilot can post its final message and keep the turn open while a shell command
+still runs. Chat then shows **Still waiting on a background command.** Select
+**Background** above the message box to see the command. Copilot continues when
+the command ends. Kandev cannot stop one Copilot command separately, and
+**Cancel turn** can leave the command running. To stop it, end its process on the
+machine that runs the agent.
+The command's reported exit code also appears on its original chat card.
 
 Select **Cancel turn** to request cancellation. The control stays disabled and
 shows a progress indicator until the request settles, including after a page reload.
