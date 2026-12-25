@@ -51,6 +51,21 @@ export function buildMcpExplorerServers(
   return configuredNames.map((name) => ({ name, status: "unknown" }));
 }
 
+type PolicyExclusion = { name: string | null; reason: "server_policy" | "transport_policy" };
+
+export function mcpPolicyExclusions(history?: MCPAttachmentHistory): PolicyExclusion[] {
+  const exclusions = new Map<string, PolicyExclusion>();
+  for (const server of history?.current.servers ?? []) {
+    const { name, reason_code: reason } = server;
+    if (server.status !== "filtered" || server.source !== "profile") continue;
+    if (reason !== "server_policy" && reason !== "transport_policy") continue;
+    // Legacy profiles can use URLs or assignments as names.
+    const safeName = /^[\p{L}\p{N}\p{M}._@-]+$/u.test(name) ? name : null;
+    exclusions.set(name, { name: safeName, reason });
+  }
+  return [...exclusions.values()];
+}
+
 export function selectMcpServerName(
   servers: MCPAttachmentServer[],
   selectedName?: string | null,
@@ -73,6 +88,7 @@ const FILTER_REASON_KEYS: Record<string, string> = {
   duplicate_name: "task:mcpReasonDuplicateName",
   transport_policy: "task:mcpReasonTransportPolicy",
   server_policy: "task:mcpReasonServerPolicy",
+  provider_policy: "task:mcpReasonProviderPolicy",
   invalid_transport: "task:mcpReasonInvalidTransport",
   definition_disabled: "task:mcpReasonDefinitionDisabled",
   definition_missing: "task:mcpReasonDefinitionMissing",

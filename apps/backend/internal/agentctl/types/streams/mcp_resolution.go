@@ -6,6 +6,8 @@ import (
 	"time"
 )
 
+const MCPReasonProviderPolicy = "provider_policy"
+
 // MCPResolutionEntry carries catalog identity and host exclusions separately
 // from executable configuration. It has no fields for values or diagnostics.
 type MCPResolutionEntry struct {
@@ -51,7 +53,7 @@ func NormalizeMCPResolution(entries []MCPResolutionEntry) []MCPResolutionEntry {
 			continue
 		}
 		switch entry.ReasonCode {
-		case "", "definition_missing", "definition_disabled", "session_excluded", "secret_resolution_failed", "transport_policy", "server_policy", "invalid_transport", "filtered":
+		case "", "definition_missing", "definition_disabled", "session_excluded", "secret_resolution_failed", "transport_policy", "server_policy", MCPReasonProviderPolicy, "invalid_transport", "filtered":
 		default:
 			continue
 		}

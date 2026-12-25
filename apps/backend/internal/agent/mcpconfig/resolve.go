@@ -16,7 +16,7 @@ func Resolve(config *ProfileConfig, policy Policy) ([]ResolvedServer, []string, 
 	resolved := make([]ResolvedServer, 0, len(config.Servers))
 
 	for name, server := range config.Servers {
-		rs, warn, err := resolveServer(name, server, policy)
+		rs, warn, err := ResolveSingleServer(name, server, policy)
 		warnings = append(warnings, warn...)
 		if err != nil {
 			return nil, warnings, err
@@ -31,44 +31,57 @@ func Resolve(config *ProfileConfig, policy Policy) ([]ResolvedServer, []string, 
 
 // ResolveSingleServer resolves a single server definition against an executor policy.
 func ResolveSingleServer(name string, server ServerDef, policy Policy) (*ResolvedServer, []string, error) {
-	return resolveServer(name, server, policy)
+	resolved, exclusion, err := resolveServer(name, server, policy)
+	if exclusion.warning != "" {
+		return nil, []string{exclusion.warning}, err
+	}
+	return resolved, nil, err
 }
 
-// resolveServer resolves a single server entry against the policy.
-// Returns (nil, warnings, nil) when the server should be skipped.
-// Returns (nil, warnings, err) on a fatal configuration error.
-func resolveServer(name string, server ServerDef, policy Policy) (*ResolvedServer, []string, error) {
+const reasonInvalidTransport = "invalid_transport"
+
+type serverExclusion struct {
+	reason  string
+	warning string
+}
+
+// Keep the machine-readable reason independent of names and diagnostic text.
+func resolveServer(name string, server ServerDef, policy Policy) (*ResolvedServer, serverExclusion, error) {
 	// Skip kandev server - it's automatically injected by agentctl with the correct local URL.
 	// This handles existing profiles that still have the old kandev config in the database.
 	if name == "kandev" {
-		return nil, nil, nil
+		return nil, serverExclusion{reason: "filtered"}, nil
 	}
 
 	if !policyAllowsServerName(policy, name) {
-		return nil, []string{fmt.Sprintf("mcp server %q skipped: server not allowed by policy", name)}, nil
+		return nil, serverExclusion{reason: "server_policy", warning: fmt.Sprintf("mcp server %q skipped: server not allowed by policy", name)}, nil
 	}
 
 	serverType := normalizeServerType(server)
 	if serverType == "" {
-		return nil, []string{fmt.Sprintf("mcp server %q skipped: missing type", name)}, nil
+		return nil, serverExclusion{reason: reasonInvalidTransport, warning: fmt.Sprintf("mcp server %q skipped: missing type", name)}, nil
 	}
 
 	mode := resolveServerMode(server.Mode, serverType)
 
 	if serverType == ServerTypeStdio && mode == ServerModeShared {
-		return nil, nil, fmt.Errorf("mcp server %q: shared mode requires HTTP/SSE/streamable HTTP transport (stdio is per-session only)", name)
-	}
-
-	if !policyAllows(policy, serverType) {
-		return nil, []string{fmt.Sprintf("mcp server %q skipped: transport %q not allowed", name, serverType)}, nil
+		return nil, serverExclusion{}, fmt.Errorf("mcp server %q: shared mode requires HTTP/SSE/streamable HTTP transport (stdio is per-session only)", name)
 	}
 
 	if warn := validateServerTransport(name, server, serverType); warn != "" {
-		return nil, []string{warn}, nil
+		return nil, serverExclusion{reason: reasonInvalidTransport, warning: warn}, nil
+	}
+
+	allowed, known := policyAllows(policy, serverType)
+	if !known {
+		return nil, serverExclusion{reason: reasonInvalidTransport, warning: fmt.Sprintf("mcp server %q skipped: unknown transport", name)}, nil
+	}
+	if !allowed {
+		return nil, serverExclusion{reason: "transport_policy", warning: fmt.Sprintf("mcp server %q skipped: transport %q not allowed", name, serverType)}, nil
 	}
 
 	rs := buildResolvedServer(name, server, policy, serverType, mode)
-	return &rs, nil, nil
+	return &rs, serverExclusion{}, nil
 }
 
 // resolveServerMode determines the effective mode for a server.
@@ -136,18 +149,18 @@ func normalizeServerType(server ServerDef) ServerType {
 	return ""
 }
 
-func policyAllows(policy Policy, serverType ServerType) bool {
+func policyAllows(policy Policy, serverType ServerType) (allowed, known bool) {
 	switch serverType {
 	case ServerTypeStdio:
-		return policy.AllowStdio
+		return policy.AllowStdio, true
 	case ServerTypeHTTP:
-		return policy.AllowHTTP
+		return policy.AllowHTTP, true
 	case ServerTypeSSE:
-		return policy.AllowSSE
+		return policy.AllowSSE, true
 	case ServerTypeStreamableHTTP:
-		return policy.AllowStreamableHTTP
+		return policy.AllowStreamableHTTP, true
 	default:
-		return false
+		return false, false
 	}
 }
 

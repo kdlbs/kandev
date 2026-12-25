@@ -5,6 +5,7 @@ import type {
 } from "@/lib/state/slices/session-runtime/types";
 import {
   buildMcpExplorerServers,
+  mcpPolicyExclusions,
   getMcpCatalogState,
   getMcpToolCounts,
   getMcpToolSchemaState,
@@ -149,6 +150,7 @@ it.each([
   ["duplicate_name", "DuplicateName"],
   ["transport_policy", "TransportPolicy"],
   ["server_policy", "ServerPolicy"],
+  ["provider_policy", "ProviderPolicy"],
   ["invalid_transport", "InvalidTransport"],
   ["definition_disabled", "DefinitionDisabled"],
   ["definition_missing", "DefinitionMissing"],
@@ -189,4 +191,38 @@ it("uses only current server evidence and never promotes previous attempts", () 
     failed,
     { name: "filesystem", source: "profile", status: "unknown" },
   ]);
+});
+
+it("projects only current executor exclusions without diagnostics or configuration", () => {
+  const blocked = server({
+    name: "docs",
+    source: "profile",
+    status: "filtered",
+    reason_code: "transport_policy",
+    target: "https://private.invalid",
+    summary: "Authorization: secret",
+  });
+  const current = history([
+    blocked,
+    blocked,
+    { ...blocked, name: "issues", reason_code: "server_policy" },
+    { ...blocked, name: "https://private.invalid/?token=secret" },
+    { ...blocked, name: "connected", status: "connected" },
+    { ...blocked, name: "failed", status: "failed" },
+    ...[
+      "provider_policy",
+      "definition_disabled",
+      "invalid_transport",
+      "http_unsupported",
+      "sse_unsupported",
+      "secret_resolution_failed",
+      "session_excluded",
+    ].map((reason_code) => ({ ...blocked, name: reason_code, reason_code })),
+  ]);
+  expect(mcpPolicyExclusions(current)).toEqual([
+    { name: "docs", reason: "transport_policy" },
+    { name: "issues", reason: "server_policy" },
+    { name: null, reason: "transport_policy" },
+  ]);
+  expect(mcpPolicyExclusions({ ...history([]), previous: [current.current] })).toEqual([]);
 });

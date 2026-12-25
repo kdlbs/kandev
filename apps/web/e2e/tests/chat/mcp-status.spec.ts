@@ -1,3 +1,4 @@
+import { checkMcpPolicyNotice } from "../../helpers/mcp-policy-notice";
 import { checkMCPStatusClarity } from "../../helpers/mcp-status-clarity";
 import { type Locator, type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
@@ -195,4 +196,12 @@ test("tablet MCP connections contain multiline rows and center the touch header"
   test.setTimeout(150_000);
   await tabletTestPage.setViewportSize({ width: 900, height: 1000 });
   await checkMCPStatusClarity({ page: tabletTestPage, apiClient, seedData, mobile: true });
+});
+
+test("shows one executor policy notice above the composer", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  await checkMcpPolicyNotice(testPage, apiClient, seedData);
 });

@@ -1,3 +1,4 @@
+import { checkMcpPolicyNotice } from "../../helpers/mcp-policy-notice";
 import { checkMCPStatusClarity } from "../../helpers/mcp-status-clarity";
 import { type Locator } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
@@ -129,3 +130,11 @@ for (const width of [320, 393, 767]) {
     await checkMCPStatusClarity({ page: testPage, apiClient, seedData, mobile: true });
   });
 }
+
+test("shows one executor policy notice above the composer", async ({
+  testPage,
+  apiClient,
+  seedData,
+}) => {
+  await checkMcpPolicyNotice(testPage, apiClient, seedData);
+});
