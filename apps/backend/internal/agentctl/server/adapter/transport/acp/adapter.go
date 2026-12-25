@@ -344,6 +344,11 @@ type Adapter struct {
 	cursorChildLaunches   map[cursorLaunchKey]cursorLaunch
 	cursorChildren        map[string]cursorChild
 	cursorShellWatches    map[string]cursorShellWatch
+	// OMP reports background jobs on the tool call that launched them. Calls are
+	// forgotten when the native session changes or the adapter closes.
+	ompCalls         map[string]*ompCall
+	ompGraceTimer    *time.Timer
+	ompGraceDeadline time.Time
 	// toolCallParents preserves nested tool lineage while a handed-off
 	// predecessor continues streaming beside its human successor.
 	toolCallParents map[string]string
@@ -726,6 +731,7 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		contextWindowOwnership:            shared.NewContextWindowOwnership(),
 		cursorTaskMetaBySession:           make(map[string]map[string]cursorTaskMeta),
 		cursorShellWatches:                make(map[string]cursorShellWatch),
+		ompCalls:                          make(map[string]*ompCall),
 		toolCallParents:                   make(map[string]string),
 		handoffProtectedToolCalls:         make(map[string]struct{}),
 		activeMonitors:                    make(map[string]map[string]string),
@@ -1191,6 +1197,7 @@ func (a *Adapter) Close() error {
 		a.waitForSessionCleanup()
 		return nil
 	}
+	a.closeOMPJobsLocked()
 	a.closed = true
 	clear(a.builtinMCPServersBySession)
 	clear(a.retiredToolCalls)
