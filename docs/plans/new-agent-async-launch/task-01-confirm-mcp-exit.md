@@ -91,6 +91,19 @@ surviving group still returns it at the deadline.
     "sha256": {
       "~/.cache/kdev-control/runs/new-agent-async-launch/mcp.log": "4dd626a5eda406a0aa38986d8da862ac417ffbfb32b75439c57cddf7d29ba598"
     }
+  },
+  {
+    "id": "signal-error-exit",
+    "attempt": 2,
+    "revision": "45c9523fb0 with working tree inputs",
+    "digest": "bb1ef5413914d8dae8629a38fbad10520f6bf64255496d8729f65ea578fffe65",
+    "observed": "The focused NativeMCP race suite passed on the rebased branch.",
+    "verdict": "pass",
+    "resolution": "Reran the regression after the rebase and manifest changes.",
+    "evidence": ["~/.cache/kdev-control/runs/new-agent-async-launch/rebase-mcp.log"],
+    "sha256": {
+      "~/.cache/kdev-control/runs/new-agent-async-launch/rebase-mcp.log": "329c4789fb349fae85ba62bfb2eebcd021800290423c1d2e4a69448b7eaca8f9"
+    }
   }
 ]
 ```

@@ -334,7 +334,7 @@ type LaunchSessionRequest struct {
 	// recorded on the session.
 	ReturnOnAccept bool `json:"return_on_accept,omitempty"`
 	// onStartAccepted is called once, immediately before runtime launch.
-	onStartAccepted func(sessionID, agentProfileID string)
+	onStartAccepted func(sessionID, agentProfileID string) error
 }
 
 // SpawnOrigin describes the agent session that spawned a new sibling session.

@@ -134,6 +134,7 @@ func TestLaunchAcceptReturnsBeforeAgentLaunch(t *testing.T) {
 	session := f.session(t)
 	require.Equal(t, session.ID, got.response.SessionID)
 	requireLaunchPromptPreview(t, session)
+	require.Equal(t, true, session.Metadata[models.SessionMetaKeyAcceptedLaunchPending])
 	require.True(t, f.svc.IsAcceptedLaunchPending(session.ID))
 
 	f.release <- nil
@@ -142,7 +143,15 @@ func TestLaunchAcceptReturnsBeforeAgentLaunch(t *testing.T) {
 	require.Eventually(t, func() bool {
 		return f.session(t).State == models.TaskSessionStateRunning
 	}, launchAcceptTestTimeout, 10*time.Millisecond, "the accepted launch starts the agent")
+	require.Equal(t, false, f.session(t).Metadata[models.SessionMetaKeyAcceptedLaunchPending])
 	require.Empty(t, f.launched, "the accepted launch reaches the agent once")
+
+	reconciled, err := f.svc.reconcileAcceptedLaunchAfterRestart(
+		context.Background(), "task1", session, nil, models.ErrExecutorRunningNotFound,
+	)
+	require.NoError(t, err)
+	require.Equal(t, models.TaskSessionStateRunning, reconciled.State,
+		"a snapshot taken during launch must not mark the completed launch failed")
 }
 
 // @covers AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.2
@@ -192,6 +201,75 @@ func TestLaunchAcceptRecordsLateFailureOnSession(t *testing.T) {
 	session := f.session(t)
 	require.Contains(t, session.ErrorMessage, "agent runtime unavailable")
 	requireLaunchPromptPreview(t, session)
+}
+
+// @covers AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.4
+func TestLaunchAcceptRecoveryMarksInterruptedStartFailedAfterRestart(t *testing.T) {
+	f := newLaunchAcceptFixture(t)
+	ctx := context.Background()
+	sessionID := "accepted-launch-interrupted"
+	now := time.Now().UTC()
+	session := &models.TaskSession{
+		ID: sessionID, TaskID: "task1", AgentProfileID: "profile1",
+		State: models.TaskSessionStateCreated, IsPrimary: true,
+		StartedAt: now, UpdatedAt: now,
+		Metadata: map[string]interface{}{
+			models.SessionMetaKeyInitialPromptPreview: models.NewInitialPromptPreview("check the plan", nil),
+		},
+	}
+	sessionCreator, ok := f.svc.repo.(interface {
+		CreateTaskSession(context.Context, *models.TaskSession) error
+	})
+	require.True(t, ok)
+	require.NoError(t, sessionCreator.CreateTaskSession(ctx, session))
+	require.NoError(t, f.repo.SetSessionMetadataKey(ctx, sessionID, models.SessionMetaKeyAcceptedLaunchPending, true))
+
+	status, err := f.svc.GetTaskSessionStatus(ctx, "task1", sessionID)
+	require.NoError(t, err)
+	require.Equal(t, string(models.TaskSessionStateFailed), status.State)
+
+	recovered, err := f.repo.GetTaskSession(ctx, sessionID)
+	require.NoError(t, err)
+	require.Equal(t, models.TaskSessionStateFailed, recovered.State)
+	require.Contains(t, recovered.ErrorMessage, "restarted")
+	require.Equal(t, false, recovered.Metadata[models.SessionMetaKeyAcceptedLaunchPending])
+	requireLaunchPromptPreview(t, recovered)
+}
+
+// @covers AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.4
+func TestLaunchAcceptRecoveryKeepsSessionWhenExecutorRecordExists(t *testing.T) {
+	f := newLaunchAcceptFixture(t)
+	ctx := context.Background()
+	sessionID := "accepted-launch-with-executor"
+	now := time.Now().UTC()
+	session := &models.TaskSession{
+		ID: sessionID, TaskID: "task1", AgentProfileID: "profile1",
+		State: models.TaskSessionStateCreated, IsPrimary: true,
+		StartedAt: now, UpdatedAt: now,
+		Metadata: map[string]interface{}{
+			models.SessionMetaKeyInitialPromptPreview:  models.NewInitialPromptPreview("check the plan", nil),
+			models.SessionMetaKeyAcceptedLaunchPending: true,
+		},
+	}
+	sessionCreator, ok := f.svc.repo.(interface {
+		CreateTaskSession(context.Context, *models.TaskSession) error
+	})
+	require.True(t, ok)
+	require.NoError(t, sessionCreator.CreateTaskSession(ctx, session))
+	require.NoError(t, f.repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{
+		ID: "executor-1", SessionID: sessionID, TaskID: "task1",
+		AgentExecutionID: "execution-1", Status: "ready",
+		CreatedAt: now, UpdatedAt: now,
+	}))
+
+	status, err := f.svc.GetTaskSessionStatus(ctx, "task1", sessionID)
+	require.NoError(t, err)
+	require.Equal(t, string(models.TaskSessionStateCreated), status.State)
+
+	recovered, err := f.repo.GetTaskSession(ctx, sessionID)
+	require.NoError(t, err)
+	require.Equal(t, models.TaskSessionStateCreated, recovered.State)
+	require.Equal(t, false, recovered.Metadata[models.SessionMetaKeyAcceptedLaunchPending])
 }
 
 // @covers AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.5

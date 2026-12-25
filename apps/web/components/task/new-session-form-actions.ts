@@ -49,14 +49,22 @@ function resolveSessionPrompt(
   return contextValue === "copy_prompt" && !typed && initialPrompt ? initialPrompt : typed;
 }
 
-function buildSessionStartOptions(
-  executorId: string,
-  prompt: string,
-  profileExplicit: boolean,
-  attachments: ReturnType<typeof toMessageAttachments>,
-  mcpServerIds: string[] | undefined,
-) {
-  const options = { executorId, prompt, profileExplicit, attachments, returnOnAccept: true };
+function buildSessionStartOptions({
+  executorId,
+  prompt,
+  profileExplicit,
+  attachments,
+  mcpServerIds,
+  returnOnAccept,
+}: {
+  executorId: string;
+  prompt: string;
+  profileExplicit: boolean;
+  attachments: ReturnType<typeof toMessageAttachments>;
+  mcpServerIds: string[] | undefined;
+  returnOnAccept: boolean;
+}) {
+  const options = { executorId, prompt, profileExplicit, attachments, returnOnAccept };
   return mcpServerIds?.length ? { ...options, mcpServerIds } : options;
 }
 
@@ -73,6 +81,7 @@ type SessionLaunchActionArgs = {
   prompt: string;
   selectedAttachments: ReturnType<typeof toMessageAttachments>;
   mcpServerIds: string[] | undefined;
+  returnOnAccept: boolean;
   agentProfiles: AgentProfileOption[];
   groupId: string | undefined;
   setActiveSession: (taskId: string, sessionId: string) => void;
@@ -97,6 +106,7 @@ async function launchAndActivateSession({
   prompt,
   selectedAttachments,
   mcpServerIds,
+  returnOnAccept,
   agentProfiles,
   groupId,
   setActiveSession,
@@ -106,13 +116,14 @@ async function launchAndActivateSession({
   const { request } = buildStartRequest(
     taskId,
     selectedProfileId,
-    buildSessionStartOptions(
+    buildSessionStartOptions({
       executorId,
       prompt,
       profileExplicit,
-      selectedAttachments,
+      attachments: selectedAttachments,
       mcpServerIds,
-    ),
+      returnOnAccept,
+    }),
   );
   const response = await launchSession(request);
   const sessionId = requireSessionId(response.session_id);
@@ -126,6 +137,22 @@ async function launchAndActivateSession({
     groupId,
     setActiveSession,
   );
+}
+
+function shouldReturnOnAccept(profiles: AgentProfileOption[], selectedProfileId: string): boolean {
+  return profiles.some((profile) => profile.id === selectedProfileId && !profile.cli_passthrough);
+}
+
+function getSessionLaunchSubmission(
+  promptRef: RefObject<TaskFormInputsHandle | null>,
+  contextValue: string,
+  initialPrompt: string | null,
+) {
+  const prompt = resolveSessionPrompt(promptRef, contextValue, initialPrompt);
+  if (!prompt) return null;
+  const selectedAttachments = promptRef.current?.getAttachments() ?? [];
+  if (hasPendingAttachmentUploads(selectedAttachments)) return null;
+  return { prompt, selectedAttachments };
 }
 
 export function useSessionContextChange(opts: SessionContextChangeOpts) {
@@ -195,10 +222,10 @@ export function useSessionLaunchSubmit({
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
       e.preventDefault();
-      const prompt = resolveSessionPrompt(promptRef, contextValue, initialPrompt);
-      if (!prompt) return;
-      const selectedAttachments = promptRef.current?.getAttachments() ?? [];
-      if (hasPendingAttachmentUploads(selectedAttachments)) return;
+      const submission = getSessionLaunchSubmission(promptRef, contextValue, initialPrompt);
+      if (!submission) return;
+      const { prompt, selectedAttachments } = submission;
+      const returnOnAccept = shouldReturnOnAccept(agentProfiles, selectedProfileId);
       setIsCreating(true);
       try {
         await launchAndActivateSession({
@@ -209,6 +236,7 @@ export function useSessionLaunchSubmit({
           prompt,
           selectedAttachments: toMessageAttachments(selectedAttachments),
           mcpServerIds,
+          returnOnAccept,
           agentProfiles,
           groupId,
           setActiveSession,

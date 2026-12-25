@@ -14,8 +14,9 @@ legacy_specs: []
 
 ## Overview
 
-Close the New Agent dialog when the session is accepted, and stop reporting a
-successful MCP approval as failed on macOS. The two work orders are independent.
+Close the New Agent dialog when a non-passthrough session is accepted, and stop
+reporting a successful MCP approval as failed on macOS. The two work orders are
+independent.
 
 ## Confirmed root causes
 
@@ -70,8 +71,11 @@ not part of this defect.
 Task 01 changes only the Unix process guard. Task 02 adds one request field, one
 acceptance callback in `startTaskOptions`, and one tracked worker. It reuses the
 existing created event, prompt preview, progress events, and failure recording.
-A two-request prepare/start flow was rejected because the browser would then own
-the second step and could strand a session if the page closed.
+Passthrough profiles omit the opt-in and retain synchronous launch. Accepted
+ownership is persisted before returning; after restart, status recovery marks a
+pending session failed only when no executor record exists. A two-request
+prepare/start flow was rejected because the browser would then own the second
+step and could strand a session if the page closed.
 
 ## ASCII UI preview
 
@@ -99,9 +103,10 @@ After, phone                        +--------------------------------+
 | Acceptance | Evidence |
 | --- | --- |
 | AC-AGENTS-MCP-PREP-002.11 | `cursor_native_mcp_unix_test.go`: `TestNativeMCPCleanupSignalErrorRequiresGroupExit` |
-| 002.1, 002.3, 002.4, 002.5 | `session_launch_accept_test.go`: blocked launch, early rejection, late failure, cancellation and shutdown |
-| 002.2 | `session_launch_accept_test.go`: a pending session needs no resume or restore. `manager_execution_passthrough_test.go`: `TestEnsurePassthroughExecutionWaitsForPendingLaunch` |
-| 002.1, 002.3 | `new-session-form-actions.test.ts`: request flag, close on acceptance, draft kept on rejection |
+| 002.1, 002.3, 002.4, 002.5 | `session_launch_accept_test.go`: blocked launch, early rejection, late failure, cancellation, shutdown, and restart recovery with and without an executor record |
+| 002.2 | `session_launch_accept_test.go`: a live pending session needs no resume or restore. `manager_execution_passthrough_test.go`: `TestEnsurePassthroughExecutionWaitsForPendingLaunch` |
+| 002.1, 002.3 | `new-session-form-actions.test.ts`: non-passthrough request flag, synchronous passthrough launch, close on acceptance, draft kept on rejection |
+| 002.2, 002.4 | `new-session-acceptance-helpers.ts`: startup failure and recovery actions are asserted before and after reload |
 
 ## E2E tests
 
@@ -111,12 +116,14 @@ Extend `new-session-dialog.spec.ts` (`chromium`) and
 ## Work orders
 
 - [x] [Task 01: Confirm MCP process exit](task-01-confirm-mcp-exit.md)
-- [x] [Task 02: Return on launch acceptance](task-02-launch-acceptance.md)
+- [ ] [Task 02: Return on launch acceptance](task-02-launch-acceptance.md)
 
 ## Verification results
 
-Both work orders passed their checks on 2026-12-24. See each order's Results.
-Hosted CI has not run.
+Both work orders passed their initial implementation checks on 2026-12-24.
+The launch acceptance recovery and passthrough behavior were refined during PR
+fixup; current local evidence is recorded in Task 02 Results, and hosted checks
+are tracked on the PR head.
 
 ## Risks
 

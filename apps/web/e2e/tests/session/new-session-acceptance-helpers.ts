@@ -156,6 +156,15 @@ export async function expectAcceptedLaunchLifecycle(options: AcceptedLaunchOptio
       timeout: 60_000,
     });
     await expect(session.newSessionDialog()).not.toBeVisible();
+    const failedSession = (await apiClient.getTaskSession(launched.id)).session;
+    expect(failedSession.error_message ?? "").toContain("could not start");
+    await expect(chat).toHaveAttribute("data-session-id", launched.id);
+    await expect(bubble).toHaveCount(1);
+    const recoveryCard = chat.getByTestId("session-recovery-card");
+    await expect(recoveryCard).toBeVisible();
+    await expect(recoveryCard).toContainText("could not start");
+    await expect(session.recoveryFreshButton()).toBeEnabled();
+    await expect(session.recoveryRestoreWorkspaceButton()).toBeEnabled();
 
     await page.reload();
     await session.waitForLoad();

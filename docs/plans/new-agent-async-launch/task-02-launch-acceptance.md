@@ -2,7 +2,7 @@
 id: "02-launch-acceptance"
 specification_version: 1
 title: "Return on launch acceptance"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []
@@ -24,13 +24,15 @@ system_design:
 ## Summary
 
 Add opt-in acceptance to `session.launch` and use it from the New Agent and
-handoff form. The dialog closes on acceptance, and the session tab shows the
-prompt, progress, and any later failure.
+handoff form for non-passthrough profiles. The dialog closes on acceptance, and
+the session tab shows the prompt, progress, and any later failure. Passthrough
+profiles retain synchronous launch.
 
 ## In scope
 
 - `return_on_accept`, the acceptance callback, and the tracked worker.
 - Prompt preview for opted-in starts.
+- Durable accepted-launch ownership and restart recovery before an executor is recorded.
 - The web request type, start-request builder, and submit hook.
 - Recovery guards for a session whose accepted launch is pending.
 - Closing the phone sessions sheet after an accepted launch.
@@ -44,6 +46,7 @@ prompt, progress, and any later failure.
 
 - With agent launch blocked, the response returns the created session.
 - Early errors keep the draft; late errors appear in the session with its prompt.
+- After restart, an accepted launch without an executor record becomes failed and keeps its prompt; a recorded executor follows normal recovery.
 - Client disconnect does not cancel the worker; service stop cancels and joins it.
 
 ## ASCII UI preview
@@ -60,7 +63,7 @@ v Preparing environment
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/orchestrator/session_launch.go","apps/backend/internal/orchestrator/session_launch_accept.go","apps/backend/internal/orchestrator/session_launch_accept_test.go","apps/backend/internal/orchestrator/task_operations.go","apps/backend/internal/orchestrator/service.go","apps/backend/internal/orchestrator/handlers/handlers.go","apps/backend/internal/agent/runtime/lifecycle/manager.go","apps/backend/internal/agent/runtime/lifecycle/manager_execution.go","apps/backend/internal/agent/runtime/lifecycle/manager_execution_passthrough_test.go","apps/backend/internal/backendapp/main.go","apps/web/lib/services/session-launch-service.ts","apps/web/lib/services/session-launch-helpers.ts","apps/web/components/task/new-session-dialog.tsx","apps/web/components/task/mobile/mobile-sessions-section.tsx","apps/web/components/task/new-session-form-actions.ts","apps/web/components/task/new-session-form-actions.test.ts","apps/web/e2e/tests/session/new-session-acceptance-helpers.ts","apps/web/e2e/tests/session/new-session-dialog.spec.ts","apps/web/e2e/tests/session/mobile-new-session-dialog.spec.ts","docs/public/sessions-and-review.md"],"scenarios":[{"id":"accept-before-launch","ac":["AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.1","AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.5"],"owner":"02-launch-acceptance","setup":"agent launch blocked on a channel","action":"submit an opted-in start, then release or stop the service","expected":"one created session returns while blocked and the worker finishes or is joined on stop","check":"focused orchestrator race test","surfaces":[]},{"id":"reject-keeps-draft","ac":["AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.3"],"owner":"02-launch-acceptance","setup":"launch rejects before acceptance","action":"submit the form","expected":"dialog stays open with its draft and an error toast","check":"orchestrator rejection test and submit hook test","surfaces":[]},{"id":"new-agent-journey","ac":["AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.1","AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.2","AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.4"],"owner":"02-launch-acceptance","setup":"task with one finished session, using successful and failing startup fixtures","action":"start a second agent and reload after failure","expected":"dialog closes on the CREATED response, the new session shows its prompt and progress, and failure retains the prompt with recovery actions","check":"managed Playwright","surfaces":["desktop/preparing","desktop/failed","phone/preparing","phone/failed"]}]}
+{"version":1,"inputs":["apps/backend/internal/orchestrator/session_launch.go","apps/backend/internal/orchestrator/session_launch_accept.go","apps/backend/internal/orchestrator/session_launch_accept_test.go","apps/backend/internal/orchestrator/task_operations.go","apps/backend/internal/orchestrator/service.go","apps/backend/internal/orchestrator/handlers/handlers.go","apps/backend/internal/agent/runtime/lifecycle/manager.go","apps/backend/internal/agent/runtime/lifecycle/manager_execution.go","apps/backend/internal/agent/runtime/lifecycle/manager_execution_passthrough_test.go","apps/backend/internal/backendapp/main.go","apps/web/lib/services/session-launch-service.ts","apps/web/lib/services/session-launch-helpers.ts","apps/web/components/task/new-session-dialog.tsx","apps/web/components/task/mobile/mobile-sessions-section.tsx","apps/web/components/task/new-session-form-actions.ts","apps/web/components/task/new-session-form-actions.test.ts","apps/web/e2e/tests/session/new-session-acceptance-helpers.ts","apps/web/e2e/tests/session/new-session-dialog.spec.ts","apps/web/e2e/tests/session/mobile-new-session-dialog.spec.ts","docs/public/sessions-and-review.md","docs/specs/ui/requirements/agent-launch-prompt-composer.md","docs/specs/ui/system-design/agent-launch-prompt-composer.md"],"scenarios":[{"id":"accept-before-launch","ac":["AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.1","AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.5"],"owner":"02-launch-acceptance","setup":"agent launch blocked on a channel","action":"submit an opted-in start, then release or stop the service","expected":"one created session returns while blocked and the worker finishes or is joined on stop","check":"focused orchestrator race test","surfaces":[]},{"id":"restart-before-executor","ac":["AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.4"],"owner":"02-launch-acceptance","setup":"an accepted CREATED session with its durable pending marker and prompt preview but no executor record","action":"reconcile the session after backend restart","expected":"the session becomes FAILED and keeps the prompt preview; an existing executor record follows normal recovery","check":"focused orchestrator status test","surfaces":[]},{"id":"reject-keeps-draft","ac":["AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.3"],"owner":"02-launch-acceptance","setup":"launch rejects before acceptance","action":"submit the form","expected":"dialog stays open with its draft and an error toast","check":"orchestrator rejection test and submit hook test","surfaces":[]},{"id":"new-agent-journey","ac":["AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.1","AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.2","AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.4"],"owner":"02-launch-acceptance","setup":"task with one finished session, using successful and failing startup fixtures","action":"start a second agent and reload after failure","expected":"dialog closes on the CREATED response, the new session shows its prompt and progress, and failure retains the prompt with recovery actions","check":"managed Playwright","surfaces":["desktop/preparing","desktop/failed","phone/preparing","phone/failed"]}]}
 ```
 
 ## Verification
@@ -99,6 +102,14 @@ None.
 - `initial_prompt_preview_test.go` and `manual_profile_launch_test.go` patterns.
 
 ## Results
+
+PR fixup adds restart recovery and retains synchronous passthrough launches.
+Before the fixes, the restart regression stayed `CREATED` and the passthrough
+request incorrectly set `return_on_accept`. The focused orchestrator race
+tests now pass, including the stale-status regression, and the focused form
+and dialog tests pass (31 tests). The failure journey checks the prompt, error,
+and recovery actions before reload. Final browser verification on the rebased
+candidate is tracked separately from the original implementation results below.
 
 The focused backend and UI checks passed after the final helper change. Fresh
 managed acceptance E2E runs passed on desktop and phone with screenshot capture

@@ -2,7 +2,7 @@
 status: active
 system: ui
 created: 2026-08-02
-updated: 2026-09-11
+updated: 2026-12-25
 owners:
   - kandev
 ---
@@ -39,10 +39,10 @@ continue working as soon as Kandev accepts the new session.
 
 #### Acceptance criteria
 
-- **AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.1:** When Kandev accepts a New Agent or handoff launch, the dialog shall close and the new session shall become active without waiting for environment preparation, MCP preparation, or agent startup.
+- **AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.1:** For profiles using asynchronous agent startup, when Kandev accepts a New Agent or handoff launch, the dialog shall close and the new session shall become active without waiting for environment preparation, MCP preparation, or agent startup. Passthrough profiles shall keep the synchronous launch path so terminal preparation remains visible until the session is ready.
 - **AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.2:** While an accepted session prepares, its conversation shall show the submitted prompt, attachments, and live preparation progress. Other sessions and panels shall remain usable.
 - **AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.3:** If Kandev rejects a launch before acceptance, the dialog shall remain open with the prompt, attachments, and selections, and shall show the launch error. Start Agent shall be available again.
-- **AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.4:** If an accepted launch fails, the new session shall show the failure and existing recovery actions, and shall retain the submitted prompt after reload. The dialog shall not reopen.
+- **AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.4:** If an accepted launch fails, the new session shall show the failure and existing recovery actions, and shall retain the submitted prompt after reload. If the backend restarts before an executor is recorded, Kandev shall report the accepted launch as failed while preserving its prompt. The dialog shall not reopen.
 - **AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.5:** Closing the page or losing the connection after acceptance shall not cancel the launch. One submission shall create at most one session.
 
 ## Migrated source detail

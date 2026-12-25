@@ -58,6 +58,13 @@ const AGENT_PROFILE_B: AgentProfileOption = {
   agent_id: "agent-id-b",
   cli_passthrough: false,
 };
+const TERMINAL_PROFILE: AgentProfileOption = {
+  id: "terminal-profile",
+  label: "Terminal Profile",
+  agent_name: "terminal-agent",
+  agent_id: "terminal-agent-id",
+  cli_passthrough: true,
+};
 
 const ATTACHMENT: FileAttachment = {
   id: "attachment-1",
@@ -334,6 +341,36 @@ describe("useSessionLaunchSubmit", () => {
     );
     expect(mockSetIsCreating).toHaveBeenNthCalledWith(1, true);
     expect(mockSetIsCreating).toHaveBeenLastCalledWith(false);
+  });
+
+  it("keeps passthrough launches synchronous so the terminal does not hide preparation", async () => {
+    const { result } = renderHook(() =>
+      useSessionLaunchSubmit({
+        promptRef: createPromptRef("hello"),
+        taskId: TASK_ID,
+        selectedProfileId: TERMINAL_PROFILE.id,
+        profileExplicit: true,
+        executorId: EXECUTOR_ID,
+        contextValue: "blank",
+        initialPrompt: null,
+        agentProfiles: [TERMINAL_PROFILE],
+        onClose: vi.fn(),
+        toast: mockToast,
+        setActiveSession: vi.fn(),
+        activateSession: vi.fn(),
+        setIsCreating: vi.fn(),
+      }),
+    );
+
+    await act(async () => {
+      await result.current({ preventDefault: vi.fn() } as unknown as FormEvent);
+    });
+
+    expect(mockBuildStartRequest).toHaveBeenCalledWith(
+      TASK_ID,
+      TERMINAL_PROFILE.id,
+      expect.objectContaining({ returnOnAccept: false }),
+    );
   });
 
   it("passes session MCP additions to the launch request", async () => {

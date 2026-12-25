@@ -2,7 +2,7 @@
 status: current
 system: ui
 created: 2026-09-11
-updated: 2026-09-11
+updated: 2026-12-25
 owners:
   - kandev
 requirements:
@@ -65,8 +65,10 @@ summary cancellation or stale-result handling is outside this change.
 ## Launch acceptance
 
 `session.launch` accepts an optional `return_on_accept` boolean. It applies only
-to `intent: start`; the New Agent and handoff form sets it. Omitting it preserves
-the existing response timing for every other caller.
+to `intent: start`; the New Agent and handoff form sets it for non-passthrough
+profiles. Passthrough profiles keep the synchronous response path so terminal
+preparation remains visible until the session is ready. Omitting the flag
+preserves the existing response timing for every other caller.
 
 `startTask` accepts the launch immediately before
 `launchPreparedSessionWithDynamicFallback`. At that point the session row exists,
@@ -84,6 +86,14 @@ first of acceptance or completion. The worker uses the hub dispatch context, so
 a client disconnect does not cancel it. Server shutdown cancels it, and
 `Service.Stop` joins it before stopping the scheduler. The worker logs a
 post-acceptance error once and never sends a second response.
+
+Acceptance is persisted on the session before the response is sent. The worker
+clears that marker when its launch outcome is recorded. After a backend restart,
+session status reconciles a marked `CREATED` or `STARTING` session with the
+executor inventory: an existing executor record follows normal runtime
+recovery; an absent record becomes a failed launch with its prompt retained.
+An active in-memory worker remains authoritative, and an unavailable inventory
+does not imply that the executor is absent.
 
 An opted-in start also seeds `initial_prompt_preview` through
 `withInitialPromptPreview`. The existing chat projection shows that preview until

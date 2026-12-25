@@ -1,1 +1,1 @@
-{"schemaVersion":2,"summary":"You can keep working as soon as Kandev accepts a new agent or handoff launch; the new session shows its prompt and startup progress while preparation continues."}
+{"schemaVersion":2,"summary":"When starting an agent session rather than a terminal session, you can continue as soon as Kandev accepts the launch; the new session shows its prompt and preparation progress."}
