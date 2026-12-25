@@ -30,6 +30,8 @@ type taskSessionExecutor interface {
 	QueryRowContext(context.Context, string, ...interface{}) *sql.Row
 }
 
+const workflowSessionRoutePhaseCommitted = "committed"
+
 // Turn operations
 
 // CreateTurn creates a new turn
@@ -100,10 +102,36 @@ func (r *Repository) stampTurnWorkflowEntryTx(ctx context.Context, tx stepTransi
 	if turn.Metadata == nil {
 		turn.Metadata = map[string]interface{}{}
 	}
+	delete(turn.Metadata, models.TurnMetaKeyWorkflowSessionOwnerEpochAtStart)
 	turn.Metadata[models.TurnMetaKeyWorkflowStepIDAtStart] = stepID
 	if entryID > 0 {
 		turn.Metadata[models.TurnMetaKeyWorkflowStepTransitionIDAtStart] = entryID
 	}
+	return r.stampTurnWorkflowOwnerEpochTx(ctx, tx, turn, stepID, entryID)
+}
+
+func (r *Repository) stampTurnWorkflowOwnerEpochTx(
+	ctx context.Context,
+	tx stepTransitionTx,
+	turn *models.Turn,
+	stepID string,
+	entryID int64,
+) error {
+	var metadataRaw string
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(
+		`SELECT COALESCE(metadata, '{}') FROM tasks WHERE id = ?`), turn.TaskID).Scan(&metadataRaw); err != nil {
+		return err
+	}
+	metadata, err := decodeStepCompletionMetadata(metadataRaw)
+	if err != nil {
+		return err
+	}
+	route, valid := models.LoadWorkflowSessionRoute(metadata)
+	if !valid || route.Phase != workflowSessionRoutePhaseCommitted || route.OwnerEpoch == 0 || route.DestinationStepID != stepID ||
+		!route.OwnerEntryIDSet || route.OwnerEntryID != entryID || route.DestinationID != turn.TaskSessionID {
+		return nil
+	}
+	turn.Metadata[models.TurnMetaKeyWorkflowSessionOwnerEpochAtStart] = route.OwnerEpoch
 	return nil
 }
 
@@ -450,13 +478,7 @@ func serializeTurnMetadata(metadata map[string]interface{}) (string, error) {
 
 // CompleteTurn marks a turn as completed with the current time
 func (r *Repository) CompleteTurn(ctx context.Context, id string) error {
-	now := time.Now().UTC()
-	_, err := r.db.ExecContext(ctx, r.db.Rebind(`
-		UPDATE task_session_turns
-		SET completed_at = ?, updated_at = ?
-		WHERE id = ?
-	`), now, now, id)
-	return err
+	return r.completeWorkflowWaitTurn(ctx, id, false)
 }
 
 // AbandonTurn marks a turn as completed with completed_at = started_at, giving it
@@ -465,13 +487,7 @@ func (r *Repository) CompleteTurn(ctx context.Context, id string) error {
 // recording `now` would inflate analytics and the UI's last-turn duration with
 // hours of dead time.
 func (r *Repository) AbandonTurn(ctx context.Context, id string) error {
-	now := time.Now().UTC()
-	_, err := r.db.ExecContext(ctx, r.db.Rebind(`
-		UPDATE task_session_turns
-		SET completed_at = started_at, updated_at = ?
-		WHERE id = ? AND completed_at IS NULL
-	`), now, id)
-	return err
+	return r.completeWorkflowWaitTurn(ctx, id, true)
 }
 
 // GetLatestTurnBySessionID returns the last turn ListTurnsBySession would list
@@ -1717,6 +1733,19 @@ func (r *Repository) persistWorkflowSessionRouteTx(
 	if prepared.Phase == "" {
 		prepared.Phase = "prepared"
 	}
+	var metadataJSON sql.NullString
+	if err := exec.QueryRowContext(ctx, r.db.Rebind(`SELECT metadata FROM tasks WHERE id = ?`), taskID).Scan(&metadataJSON); err != nil {
+		return err
+	}
+	if metadataJSON.Valid && metadataJSON.String != "" && metadataJSON.String != "null" {
+		metadata := make(map[string]interface{})
+		if err := json.Unmarshal([]byte(metadataJSON.String), &metadata); err != nil {
+			return fmt.Errorf("decode previous workflow session route: %w", err)
+		}
+		if previous, ok := models.LoadWorkflowSessionRoute(metadata); ok {
+			prepared.OwnerEpoch = previous.OwnerEpoch
+		}
+	}
 	return r.setTaskMetadataKeyWithExecutor(ctx, exec, taskID, models.MetaKeyWorkflowSessionRoute, prepared, time.Now().UTC())
 }
 
@@ -1792,9 +1821,34 @@ func (r *Repository) commitWorkflowSessionRouteTx(
 	if !ok || recorded.OperationID != route.OperationID || recorded.DestinationID != sessionID {
 		return fmt.Errorf("workflow session route was superseded before promotion")
 	}
+	entryID, err := r.getLatestTaskStepTransitionIDTx(ctx, tx, taskID)
+	if err != nil {
+		return err
+	}
+	currentEntryIdentity := fmt.Sprintf("entry:%020d", entryID)
+	if recorded.EntryIdentity == "" ||
+		(entryID > 0 && recorded.EntryIdentity != currentEntryIdentity) ||
+		(entryID == 0 && strings.HasPrefix(recorded.EntryIdentity, "entry:") && recorded.EntryIdentity != currentEntryIdentity) {
+		return fmt.Errorf("workflow session route entry was superseded before promotion")
+	}
+	if recorded.OwnerEntryIDSet && recorded.OwnerEntryID != entryID {
+		return fmt.Errorf("workflow session route owner entry was superseded before promotion")
+	}
 	committed := *route
 	committed.DestinationID = sessionID
-	committed.Phase = "committed"
+	committed.Phase = workflowSessionRoutePhaseCommitted
+	committed.OwnerEntryID = entryID
+	committed.OwnerEntryIDSet = true
+	if recorded.Phase == workflowSessionRoutePhaseCommitted && recorded.OwnerEpoch > 0 {
+		committed.OwnerEpoch = recorded.OwnerEpoch
+		committed.OwnerEntryID = recorded.OwnerEntryID
+		committed.OwnerEntryIDSet = recorded.OwnerEntryIDSet
+	} else {
+		committed.OwnerEpoch = recorded.OwnerEpoch + 1
+		if committed.OwnerEpoch == 0 {
+			return fmt.Errorf("workflow session owner epoch overflowed")
+		}
+	}
 	return r.setTaskMetadataKeyWithExecutor(ctx, tx, taskID, models.MetaKeyWorkflowSessionRoute, committed, now)
 }
 
@@ -4321,9 +4375,23 @@ func (r *Repository) RemoveSessionMetadataKeyIfJSONValue(
 			UPDATE task_sessions
 			SET metadata = json_remove(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?), updated_at = ?
 			WHERE id = ?
-			  AND json_extract(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?) = json_extract(json(?), '$')
+			  AND json_type(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?) = json_type(json(?))
+			  AND NOT EXISTS (
+				SELECT fullkey, type, atom FROM json_tree(
+					(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END) -> ?
+				)
+				EXCEPT SELECT fullkey, type, atom FROM json_tree(json(?))
+			  )
+			  AND NOT EXISTS (
+				SELECT fullkey, type, atom FROM json_tree(json(?))
+				EXCEPT SELECT fullkey, type, atom FROM json_tree(
+					(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END) -> ?
+				)
+			  )
 		`
-		args = []interface{}{path, now, sessionID, path, string(payload)}
+		args = []interface{}{
+			path, now, sessionID, path, string(payload), path, string(payload), string(payload), path,
+		}
 	}
 	result, err := r.db.ExecContext(ctx, r.db.Rebind(query), args...)
 	if err != nil {

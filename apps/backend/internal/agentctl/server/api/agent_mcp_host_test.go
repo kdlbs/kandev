@@ -7,7 +7,7 @@ func TestInjectKandevMcpServersUsesConfiguredHost(t *testing.T) {
 	srv.cfg.MCPHost = "192.0.2.10"
 	srv.cfg.Port = 43210
 
-	got, err := srv.injectKandevMcpServers(nil)
+	got, err := srv.injectKandevMcpServers(nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}

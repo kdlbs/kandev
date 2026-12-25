@@ -95,6 +95,9 @@ type LaunchQueueLoader func(context.Context, string) (*LaunchQueueSummary, error
 // CompletionGateLoader reads the bounded current completion state for one task.
 type CompletionGateLoader func(context.Context, string) (*CompletionGateSummary, error)
 
+// WorkflowCompletionLoader reads the bounded current automatic-exit state.
+type WorkflowCompletionLoader func(context.Context, string) (*WorkflowCompletionSummary, error)
+
 // QuotaWaitLoader reads the task's live limit wait. The loader returns nil when
 // no session of the task is parked on a provider limit.
 type QuotaWaitLoader func(context.Context, string) (*QuotaWaitSummary, error)
@@ -125,6 +128,7 @@ type ProjectorConfig struct {
 	LoadPullRequests        PullRequestLoader
 	LoadLaunchQueue         LaunchQueueLoader
 	LoadCompletionGate      CompletionGateLoader
+	LoadWorkflowCompletion  WorkflowCompletionLoader
 	// LoadSessionUnreadState reads unread ranks for sessions when an event
 	// needs them. Nil keeps the stored unread aggregate as the projection.
 	LoadSessionUnreadState SessionUnreadStateLoader
@@ -173,6 +177,7 @@ type Projector struct {
 	loadPullRequests        PullRequestLoader
 	loadLaunchQueue         LaunchQueueLoader
 	loadCompletionGate      CompletionGateLoader
+	loadWorkflowCompletion  WorkflowCompletionLoader
 	loadSessionUnreadState  SessionUnreadStateLoader
 	loadQuotaWait           QuotaWaitLoader
 	countQueuedPrompts      func(context.Context, string) (int, error)
@@ -219,18 +224,20 @@ type projectionState struct {
 	// clearedErrorStamps records, per session, the stamp of the last error this
 	// projection cleared, so a durable breadcrumb replayed on a later session
 	// event cannot re-arm an error affordance the agent already recovered from.
-	clearedErrorStamps     map[string]string
-	errorsObserved         bool
-	git                    map[string]GitSummary
-	gitBaseline            *GitSummary
-	gitObserved            bool
-	prs                    map[string]pullRequestObservation
-	prBaseline             *PullRequestSummary
-	prObserved             bool
-	launchQueue            *LaunchQueueSummary
-	launchQueueObserved    bool
-	completionGate         *CompletionGateSummary
-	completionGateObserved bool
+	clearedErrorStamps         map[string]string
+	errorsObserved             bool
+	git                        map[string]GitSummary
+	gitBaseline                *GitSummary
+	gitObserved                bool
+	prs                        map[string]pullRequestObservation
+	prBaseline                 *PullRequestSummary
+	prObserved                 bool
+	launchQueue                *LaunchQueueSummary
+	launchQueueObserved        bool
+	completionGate             *CompletionGateSummary
+	completionGateObserved     bool
+	workflowCompletion         *WorkflowCompletionSummary
+	workflowCompletionObserved bool
 	// unreadObserved means every session's unread ranks come from an
 	// authoritative read; otherwise unreadBaseline is the projected list.
 	unreadObserved    bool
@@ -313,6 +320,7 @@ func NewProjector(cfg ProjectorConfig) *Projector {
 		loadPullRequests:        cfg.LoadPullRequests,
 		loadLaunchQueue:         cfg.LoadLaunchQueue,
 		loadCompletionGate:      cfg.LoadCompletionGate,
+		loadWorkflowCompletion:  cfg.LoadWorkflowCompletion,
 		loadSessionUnreadState:  cfg.LoadSessionUnreadState,
 		loadQuotaWait:           cfg.LoadQuotaWait,
 		countQueuedPrompts:      cfg.CountQueuedPrompts,
@@ -409,6 +417,7 @@ func (p *Projector) Start(ctx context.Context) error {
 		events.GitHubTaskPRUpdated,
 		events.GitHubTaskPRDeleted,
 		events.GitHubTaskCIOptionsUpdated,
+		events.WorkflowCompletionUpdated,
 		events.MessageQueueStatusChanged,
 		events.TaskSessionReadCursorChanged,
 	}
@@ -564,6 +573,19 @@ func (p *Projector) handleEvent(ctx context.Context, event *bus.Event) error {
 		state.completionGate = cloneCompletionGate(nextGate)
 		state.completionGateObserved = true
 	}
+	workflowCompletionChanged := false
+	if p.loadWorkflowCompletion != nil &&
+		(!state.workflowCompletionObserved || isWorkflowCompletionRefreshEvent(event.Type)) {
+		nextCompletion, loadErr := p.loadWorkflowCompletion(ctx, taskID)
+		if loadErr != nil {
+			return fmt.Errorf("load workflow completion status for task %q: %w", taskID, loadErr)
+		}
+		workflowCompletionChanged = state.current == nil || !state.workflowCompletionObserved ||
+			!equalWorkflowCompletion(state.workflowCompletion, nextCompletion) ||
+			!equalWorkflowCompletion(state.current.WorkflowCompletion, nextCompletion)
+		state.workflowCompletion = cloneWorkflowCompletion(nextCompletion)
+		state.workflowCompletionObserved = true
+	}
 	quotaWaitChanged := false
 	if p.loadQuotaWait != nil &&
 		(!state.quotaWaitObserved || isQuotaWaitRefreshEvent(event.Type)) {
@@ -592,7 +614,7 @@ func (p *Projector) handleEvent(ctx context.Context, event *bus.Event) error {
 				return refreshErr
 			}
 		}
-		return p.applyQueueStatusEvent(ctx, state, taskID, pendingChanged || activityChanged || taskErrorChanged || turnErrorChanged || launchQueueChanged || completionGateChanged || quotaWaitChanged, event.Type, data)
+		return p.applyQueueStatusEvent(ctx, state, taskID, pendingChanged || activityChanged || taskErrorChanged || turnErrorChanged || launchQueueChanged || completionGateChanged || workflowCompletionChanged || quotaWaitChanged, event.Type, data)
 	}
 	p.refreshUnreadBeforeEventLocked(ctx, taskID, state, event.Type, data)
 	refreshPending := p.loadPendingActions != nil &&
@@ -602,14 +624,14 @@ func (p *Projector) handleEvent(ctx context.Context, event *bus.Event) error {
 		if refreshErr != nil {
 			return refreshErr
 		}
-		changed := p.applySourceEventLocked(state, event.Type, data) || pendingChanged || taskErrorChanged || turnErrorChanged || pullRequestChanged || launchQueueChanged || completionGateChanged || quotaWaitChanged || unreadDiffersFromCurrent(state)
+		changed := p.applySourceEventLocked(state, event.Type, data) || pendingChanged || taskErrorChanged || turnErrorChanged || pullRequestChanged || launchQueueChanged || completionGateChanged || workflowCompletionChanged || quotaWaitChanged || unreadDiffersFromCurrent(state)
 		if changed && p.holdUnreadRiseLocked(taskID, state) {
 			return nil
 		}
 		return p.persistPendingRefreshLocked(ctx, taskID, state, changed, event.Type, data)
 	}
 
-	changed := p.applySourceEventLocked(state, event.Type, data) || taskErrorChanged || turnErrorChanged || pullRequestChanged || launchQueueChanged || completionGateChanged || quotaWaitChanged || unreadDiffersFromCurrent(state)
+	changed := p.applySourceEventLocked(state, event.Type, data) || taskErrorChanged || turnErrorChanged || pullRequestChanged || launchQueueChanged || completionGateChanged || workflowCompletionChanged || quotaWaitChanged || unreadDiffersFromCurrent(state)
 	if !changed || p.holdUnreadRiseLocked(taskID, state) {
 		return nil
 	}

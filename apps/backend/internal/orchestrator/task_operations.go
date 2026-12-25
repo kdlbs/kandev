@@ -3196,6 +3196,7 @@ func (s *Service) moveTaskToWorkflowStep(ctx context.Context, taskID, workflowSt
 	if err != nil || dbTask.WorkflowStepID == workflowStepID {
 		return
 	}
+	previousStepID := dbTask.WorkflowStepID
 	dbTask.WorkflowStepID = workflowStepID
 	dbTask.UpdatedAt = time.Now().UTC()
 	if err := s.repo.UpdateTaskPreservingDeferredLaunch(ctx, dbTask); err != nil {
@@ -3205,6 +3206,7 @@ func (s *Service) moveTaskToWorkflowStep(ctx context.Context, taskID, workflowSt
 			zap.Error(err))
 		return
 	}
+	s.clearLowDiskResumeForTaskStep(ctx, taskID, previousStepID)
 	s.publishTaskUpdated(ctx, dbTask)
 }
 
@@ -4861,6 +4863,7 @@ func (s *Service) advanceTaskWorkflowStep(ctx context.Context, task *models.Task
 	if task.WorkflowStepID == workflowStepID {
 		return
 	}
+	previousStepID := task.WorkflowStepID
 	task.WorkflowStepID = workflowStepID
 	task.UpdatedAt = time.Now().UTC()
 	if err := s.repo.UpdateTaskPreservingDeferredLaunch(ctx, task); err != nil {
@@ -4868,6 +4871,8 @@ func (s *Service) advanceTaskWorkflowStep(ctx context.Context, task *models.Task
 			zap.String("task_id", task.ID),
 			zap.String("workflow_step_id", workflowStepID),
 			zap.Error(err))
+	} else {
+		s.clearLowDiskResumeForTaskStep(ctx, task.ID, previousStepID)
 	}
 	if session.ReviewStatus != models.ReviewStatusNone {
 		if err := s.repo.UpdateSessionReviewStatus(ctx, session.ID, ""); err != nil {
@@ -6142,6 +6147,7 @@ func (s *Service) StopTask(ctx context.Context, taskID string, reason string, fo
 	}
 	for _, session := range stoppedSessions {
 		if session != nil {
+			s.clearLowDiskResumeAfterUserAction(ctx, session.ID)
 			s.clearDynamicUnclassifiedStreakForStop(ctx, session.ID)
 		}
 	}
@@ -6299,6 +6305,7 @@ func (s *Service) stopTaskSessionForCoordinator(ctx context.Context, taskID, ses
 		s.lspLeases.StopLSPLeasesForSession(sessionID)
 	}
 	if result.Changed {
+		s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
 		s.clearDynamicUnclassifiedStreakForStop(ctx, sessionID)
 	}
 	// Detached teardown must not observe this operation as an in-flight
@@ -6400,6 +6407,7 @@ func (s *Service) CancelTaskExecution(ctx context.Context, taskID string, reason
 	if err == nil {
 		for _, session := range stoppedSessions {
 			if session != nil {
+				s.clearLowDiskResumeAfterUserAction(ctx, session.ID)
 				s.clearDynamicUnclassifiedStreakForStop(ctx, session.ID)
 			}
 		}
@@ -6449,11 +6457,15 @@ func (s *Service) StopSession(ctx context.Context, sessionID string, reason stri
 	if err := s.executor.Stop(ctx, sessionID, reason, force); err != nil {
 		if errors.Is(err, lifecycle.ErrNoExecutionForSession) {
 			if settled, settleErr := s.settleExecutionLessSessionStop(ctx, sessionID); settled || settleErr != nil {
+				if settled && settleErr == nil {
+					s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
+				}
 				return settleErr
 			}
 		}
 		return err
 	}
+	s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
 	s.clearDynamicUnclassifiedStreakForStop(ctx, sessionID)
 	s.settleOpenBackgroundWork(ctx, sessionID)
 	return nil
@@ -6477,6 +6489,7 @@ func (s *Service) StopSessionSynchronously(ctx context.Context, sessionID string
 	if err := s.executor.StopSessionSynchronously(ctx, sessionID, reason, force); err != nil {
 		return err
 	}
+	s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
 	s.clearDynamicUnclassifiedStreakForStop(ctx, sessionID)
 	s.settleBackgroundWork(ctx, sessionID, stoppedExecutionID)
 	return nil
@@ -6568,6 +6581,7 @@ func (s *Service) DeleteSessionWithIdentity(
 	if err := s.verifySessionDeletionOwnership(ctx, session, deletionToken); err != nil {
 		return err
 	}
+	s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
 	s.logger.Info("deleting session",
 		zap.String("session_id", sessionID),
 		zap.String("task_id", taskID),
@@ -7585,7 +7599,9 @@ func (s *Service) persistSessionCommit(ctx context.Context, sessionID string, tr
 // If planMode is true, a plan mode prefix is prepended to the prompt.
 // Attachments (images) are passed through to the agent if provided.
 func (s *Service) PromptTask(ctx context.Context, taskID, sessionID string, prompt string, model string, planMode bool, attachments []v1.MessageAttachment, dispatchOnly bool) (*PromptResult, error) {
-	return s.promptTask(ctx, taskID, sessionID, prompt, model, planMode, attachments, dispatchOnly, launchOriginManual, promptTaskOptions{})
+	return s.promptTask(ctx, taskID, sessionID, prompt, model, planMode, attachments, dispatchOnly, launchOriginManual, promptTaskOptions{
+		userInitiatedPrompt: true,
+	})
 }
 
 // PromptTaskWithPromptContext delivers an accepted direct message together
@@ -7641,6 +7657,7 @@ func (s *Service) promptTaskWithPromptContext(
 	return s.promptTask(
 		ctx, taskID, sessionID, prompt, model, planMode, attachments, dispatchOnly, launchOriginManual,
 		promptTaskOptions{
+			userInitiatedPrompt:           true,
 			promptAlreadyComposed:         true,
 			fallbackUsesEffectivePrompt:   true,
 			promptReferenceContext:        promptReferenceContext,
@@ -7653,6 +7670,7 @@ func (s *Service) promptTaskWithPromptContext(
 
 type promptTaskOptions struct {
 	internalContinuation bool
+	userInitiatedPrompt  bool
 	// recoveryAction is populated only by the explicit context-continuation
 	// path. It allows the already-authorized prompt to cross the recovery block
 	// without reopening the ordinary launch gate.
@@ -7849,6 +7867,16 @@ func (promptTaskOptions) failureContext(ctx context.Context) (context.Context, c
 	// dispatch deadline or an ordinary transport request expires; otherwise a
 	// cancelled caller context can leave RUNNING state behind.
 	return context.WithTimeout(context.WithoutCancel(ctx), promptFailureCleanupTimeout)
+}
+
+func (s *Service) clearLowDiskResumeAfterPromptAcceptance(
+	ctx context.Context,
+	sessionID string,
+	userInitiated bool,
+) {
+	if userInitiated {
+		s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
+	}
 }
 
 // promptTask is PromptTask's implementation. Its options carry queued-dispatch
@@ -8223,10 +8251,13 @@ func (s *Service) runPromptTurn(
 	validateAdmission := s.preparePromptAdmissionCallback(
 		promptCtx, taskID, sessionID, session, rollback, options, resumeAttempt,
 	)
-	onDispatched, dispatchOutcome := s.preparePromptDispatchCallback(
+	onDispatched, dispatchOutcome, bindErr := s.preparePromptDispatchCallback(
 		promptCtx, taskID, sessionID, session, rollback, options, foregroundDispatch, releaseDispatchGuard,
 		resumeAttempt,
 	)
+	if bindErr != nil {
+		return nil, s.failPromptDispatch(ctx, taskID, sessionID, foregroundDispatch, rollback, options, resumeAttempt, bindErr)
+	}
 	activityExecutionID, _ := s.agentManager.GetExecutionIDForSession(promptCtx, sessionID)
 	var (
 		protocol    string
@@ -8787,11 +8818,13 @@ func (s *Service) preparePromptDispatchCallback(
 	rollback promptClaimRollback, options promptTaskOptions, foregroundDispatch *foregroundDispatch,
 	releaseDispatchGuard func(),
 	resumeAttempt *resumeAttempt,
-) (onDispatched func(), dispatchOutcome *promptDispatchOutcome) {
+) (onDispatched func(), dispatchOutcome *promptDispatchOutcome, err error) {
 	if !options.internalContinuation {
 		s.retireContinuationForHumanDispatch(sessionID)
 	}
-	s.bindPromptTurnID(promptCtx, session, rollback.turnID)
+	if err := s.bindPromptTurnID(promptCtx, session, rollback.turnID); err != nil {
+		return nil, nil, err
+	}
 	s.beginInteractivePromptAttempt(
 		promptCtx,
 		sessionID,
@@ -8835,7 +8868,7 @@ func (s *Service) preparePromptDispatchCallback(
 			releaseDispatchGuard()
 		}
 	}
-	return onDispatched, dispatchOutcome
+	return onDispatched, dispatchOutcome, nil
 }
 
 func (s *Service) preparePromptDispatchAcceptance(
@@ -8863,6 +8896,9 @@ func (s *Service) preparePromptDispatchAcceptance(
 		return outcome, acceptedExecutionID
 	}
 	outcome.onAccepted = func(executionID, turnID string) {
+		s.clearLowDiskResumeAfterPromptAcceptance(
+			context.WithoutCancel(ctx), sessionID, options.userInitiatedPrompt,
+		)
 		if options.onAccepted != nil {
 			options.onAccepted(turnID)
 		}
@@ -8980,17 +9016,25 @@ func (s *Service) beginForegroundDispatchForPrompt(
 	return session, effectivePrompt, foregroundDispatch, nil
 }
 
-func (s *Service) bindPromptTurnID(ctx context.Context, session *models.TaskSession, turnID string) {
+func (s *Service) bindPromptTurnID(ctx context.Context, session *models.TaskSession, turnID string) error {
 	setter, ok := s.agentManager.(executor.PromptTurnIDSetter)
 	if turnID == "" || session == nil || !ok {
-		return
+		return nil
 	}
 	if err := setter.SetPromptTurnID(ctx, session.AgentExecutionID, turnID); err != nil {
-		s.logger.Warn("failed to bind prompt turn before dispatch",
-			zap.String("session_id", session.ID),
-			zap.String("turn_id", turnID),
-			zap.Error(err))
+		return fmt.Errorf("bind prompt turn before dispatch: %w", err)
 	}
+	if s.turnService == nil {
+		return nil
+	}
+	turn, err := s.turnService.GetTurn(ctx, turnID)
+	if err != nil {
+		return fmt.Errorf("load prompt turn before dispatch: %w", err)
+	}
+	if err := executor.BindWorkflowInvocationForTurn(ctx, s.agentManager, session.AgentExecutionID, turn); err != nil {
+		return fmt.Errorf("bind workflow invocation endpoint: %w", err)
+	}
+	return nil
 }
 
 func (s *Service) validatePromptTaskStart(sessionID string) error {
@@ -9928,7 +9972,8 @@ func (s *Service) acknowledgePromptClaim(
 		s.rollbackPromptClaim(ctx, taskID, sessionID, rollback, sameSessionRedispatch)
 		if restart || errors.Is(err, errLifecyclePromptReservationSuperseded) ||
 			errors.Is(err, errWorkflowStartPromptEntrySuperseded) ||
-			errors.Is(err, errWorkflowStartPromptEntryUnavailable) {
+			errors.Is(err, errWorkflowStartPromptEntryUnavailable) ||
+			errors.Is(err, errLowDiskResumeSuperseded) {
 			return err
 		}
 		return fmt.Errorf("%w: %v", errLifecyclePromptMessagePersistence, err)
@@ -12457,6 +12502,7 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 		return err
 	}
 	defer guard.release()
+	s.supersedeWorkflowWaitsForCancellation(ctx, sessionID)
 
 	if err := s.verifyCancelTarget(ctx, sessionID); err != nil {
 		return err
@@ -12479,6 +12525,12 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 	if s.explicitCancellationTargetIsIdle(ctx, sessionID) {
 		s.logger.Debug("ignoring explicit cancel for idle session",
 			zap.String("session_id", sessionID))
+		executionID, promptGeneration := s.captureCancellationAgentIdentity(ctx, sessionID)
+		s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
+		guard.unlock()
+		s.acknowledgeRetainedPromptFailure(cancellationIdentity{
+			executionID: executionID, promptGeneration: promptGeneration,
+		})
 		return nil
 	}
 
@@ -12523,6 +12575,7 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 		}
 		s.settleCancelledContinuationLocked(ctx, taskID, sessionID, continuation, prepared.identity)
 	}
+	s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
 	s.clearDynamicUnclassifiedStreakForStop(ctx, sessionID)
 	// Settlement can wait for ordered stream consumers that need this guard.
 	guard.unlock()
@@ -13161,6 +13214,7 @@ func (s *Service) QueueAndInterruptForPeerMessage(ctx context.Context, identity 
 	if err != nil {
 		return nil, false, err
 	}
+	s.supersedeWorkflowWaitsForInput(ctx, taskID, sessionID)
 	s.publishQueueStatusEventForIdentity(ctx, identity)
 	if operation := s.currentCancellation(sessionID); operation != nil && operation.kind != cancellationKindPeer {
 		s.logger.Debug("leaving peer message queued while a different cancellation source is in progress",
@@ -13272,6 +13326,7 @@ func (s *Service) ResetAgentContext(ctx context.Context, sessionID string) error
 	if hasRunning, hasErr := s.repo.HasExecutorRunningRow(ctx, sessionID); hasErr != nil || !hasRunning {
 		return fmt.Errorf("no active agent execution for session %s", sessionID)
 	}
+	s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
 
 	// Set STARTING so frontend disables input and shows restarting state
 	s.updateTaskSessionState(ctx, session.TaskID, sessionID, models.TaskSessionStateStarting, "", false, session)

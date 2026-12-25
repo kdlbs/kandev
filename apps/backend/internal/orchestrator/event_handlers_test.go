@@ -2841,6 +2841,7 @@ func TestAutoStartPassthroughPrompt(t *testing.T) {
 
 		agentMgr := &mockAgentManager{isPassthrough: true}
 		svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
+		svc.turnService = &repoTurnService{repo: repo}
 
 		session, _ := repo.GetTaskSession(ctx, "s1")
 		err := svc.autoStartPassthroughPrompt(ctx, "t1", session, "Analyze", "do analysis")
@@ -2848,6 +2849,10 @@ func TestAutoStartPassthroughPrompt(t *testing.T) {
 			t.Fatalf("autoStartPassthroughPrompt returned error: %v", err)
 		}
 
+		turn, err := svc.turnService.GetActiveTurn(ctx, session.ID)
+		if err != nil || turn == nil {
+			t.Fatalf("active turn after dispatch = %v, %v", turn, err)
+		}
 		agentMgr.mu.Lock()
 		defer agentMgr.mu.Unlock()
 
@@ -2868,11 +2873,25 @@ func TestAutoStartPassthroughPrompt(t *testing.T) {
 			passthroughStdinErr: fmt.Errorf("stdin write failed"),
 		}
 		svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
+		svc.turnService = &repoTurnService{repo: repo}
 
 		session, _ := repo.GetTaskSession(ctx, "s1")
 		err := svc.autoStartPassthroughPrompt(ctx, "t1", session, "Analyze", "do analysis")
 		if err == nil {
 			t.Fatal("expected error, got nil")
+		}
+		if active, err := svc.turnService.GetActiveTurn(ctx, session.ID); err != nil || active != nil {
+			t.Fatalf("active turn after failed dispatch = %v, %v", active, err)
+		}
+		adopted, err := svc.turnService.StartTurn(ctx, session.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.autoStartPassthroughPrompt(ctx, "t1", session, "Analyze", "retry"); err == nil {
+			t.Fatal("expected stdin error")
+		}
+		if active, err := svc.turnService.GetActiveTurn(ctx, session.ID); err != nil || active == nil || active.ID != adopted.ID {
+			t.Fatalf("adopted turn after failed dispatch = %v, %v", active, err)
 		}
 	})
 }

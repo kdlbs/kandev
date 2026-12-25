@@ -1103,7 +1103,7 @@ async function openTaskCloud(page: Page, mobile: boolean) {
   const trigger = page.getByTestId("executor-settings-button");
   await expect(trigger).toBeVisible();
   if (mobile) await trigger.tap();
-  else await trigger.hover();
+  else await trigger.click();
   const surface = page.getByTestId(
     mobile ? "executor-settings-drawer" : "executor-settings-popover",
   );
@@ -1112,11 +1112,14 @@ async function openTaskCloud(page: Page, mobile: boolean) {
 }
 
 async function closeTaskCloud(page: Page, mobile: boolean) {
-  if (mobile) {
-    await page.getByTestId("executor-settings-drawer").getByRole("button", { name: "Close" }).tap();
-    return;
+  const surface = page.getByTestId(
+    mobile ? "executor-settings-drawer" : "executor-settings-popover",
+  );
+  if (await surface.isVisible()) {
+    if (mobile) await surface.getByRole("button", { name: "Close" }).tap();
+    else await page.getByTestId("executor-settings-button").click();
   }
-  await page.getByTestId("chat-input-editor").hover();
+  await expect(surface).toBeHidden();
 }
 
 async function activateForViewport(locator: Locator, mobile: boolean) {

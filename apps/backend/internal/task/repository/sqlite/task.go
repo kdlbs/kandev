@@ -2033,6 +2033,9 @@ func (r *Repository) rebaseTaskForStepAdmissionCAS(
 	if matches, err := r.taskStepTransitionGuardMatches(ctx, tx, task.ID, expectedStepID); !matches {
 		return false, err
 	}
+	if matches, err := r.workflowSessionOwnerGuardMatchesTx(ctx, tx, task.ID, expectedStepID); !matches {
+		return false, err
+	}
 	currentTask, err := r.scanSingleTask(tx.QueryRowContext(ctx, r.db.Rebind(
 		`SELECT `+taskSelectColumns("t")+` FROM tasks t WHERE t.id = ?`), task.ID))
 	if err != nil {
@@ -2382,6 +2385,22 @@ func (r *Repository) updateTaskWithWorkflowStepAdmissionAttempt(
 			return false, false, nil
 		}
 	}
+	if guardBusinessState {
+		completionMatches, err := r.workflowCompletionProofMatchesTx(ctx, tx, task.ID, actualWorkflowID, actualSourceStepID)
+		if err != nil {
+			return false, false, err
+		}
+		if !completionMatches {
+			return false, false, nil
+		}
+		reviewMatches, err := r.workflowReviewMoveGuardMatchesTx(ctx, tx, task.ID, actualWorkflowID, actualSourceStepID)
+		if err != nil {
+			return false, false, err
+		}
+		if !reviewMatches {
+			return false, false, nil
+		}
+	}
 	if effect != nil {
 		if effect.WorkflowStepID != "" || effect.WorkflowPolicyUpdatedAt != nil {
 			policyMatches, err := r.workflowPolicyMatchesTx(ctx, tx, actualWorkflowID, actualSourceStepID, effect)
@@ -2436,6 +2455,9 @@ func (r *Repository) updateTaskWithWorkflowStepAdmissionAttempt(
 		return false, false, err
 	}
 	admitted = task.IsEphemeral || limit <= 0 || occupants < limit
+	if _, hasCompletionProof := models.WorkflowCompletionProofFromContext(ctx, task.ID, actualSourceStepID); hasCompletionProof && !admitted {
+		return false, false, ErrWorkflowCompletionDestinationFull
+	}
 	task.WorkflowStepID = targetStepID
 	if admitted {
 		task.WIPAdmitted = !task.IsEphemeral
@@ -2494,6 +2516,9 @@ func (r *Repository) updateTaskWithWorkflowStepAdmissionAttempt(
 	// receipt rolls the move back so the signal stays retryable instead of
 	// leaving an untraceable transition.
 	if err := r.recordStepCompletionProofTx(ctx, tx, task.ID, actualSourceStepID, task, admitted); err != nil {
+		return false, false, err
+	}
+	if err := r.recordWorkflowCompletionProofTx(ctx, tx, task.ID, actualSourceStepID, task.WorkflowStepTransitionID); err != nil {
 		return false, false, err
 	}
 	if exactOperation != nil {

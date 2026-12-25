@@ -31,7 +31,8 @@ when its environment no longer exists.
 - **AC-TASKS-TERMINAL-TARGET-001.2:** Desktop and phone terminal panes shall show
   the existing ended state and remove connecting feedback for that target.
 - **AC-TASKS-TERMINAL-TARGET-001.3:** A temporary lookup or runtime-readiness
-  failure shall retain the existing retry behavior.
+  failure shall keep automatic reconnection active under
+  REQ-TASKS-TERMINAL-TARGET-004.
 - **AC-TASKS-TERMINAL-TARGET-001.4:** An unavailable target shall not prevent
   connecting a different environment. Late callbacks shall not retire a
   replacement connection.
@@ -98,6 +99,47 @@ command, working directory, and process state when I reconnect.
   matching remote login terminal while its command is pending or its shell is
   live. After a confirmed failed launch or a stopped login shell, a new
   explicit authentication attempt shall be able to create a fresh terminal.
+
+### REQ-TASKS-TERMINAL-TARGET-004: Reconnect promptly to a temporarily unavailable terminal
+
+**Intent:** A terminal whose workspace is still starting says so, connects soon
+after the workspace is ready, and does no background work that nobody can see.
+
+**User story:** As a user returning to a task, I want its terminal to connect as
+soon as the workspace is ready, so that I do not have to reload the page.
+
+#### Terms
+
+- **Waiting terminal:** a mounted terminal pane with no open connection whose
+  target has not permanently ended.
+- **Not-ready outcome:** the backend's explicit statement that the terminal's
+  workspace is not ready yet.
+
+#### Acceptance criteria
+
+- **AC-TASKS-TERMINAL-TARGET-004.1:** While the page is visible, a waiting
+  terminal shall start its next connection attempt at most 2 seconds after the
+  previous attempt ends.
+- **AC-TASKS-TERMINAL-TARGET-004.2:** When a task environment's workspace is not
+  ready, the backend shall report a not-ready outcome that the browser can
+  distinguish from a network failure and from a permanently ended target.
+- **AC-TASKS-TERMINAL-TARGET-004.3:** After a not-ready outcome, desktop and phone
+  shell panes shall show localized "Starting workspace…" feedback. Repeated
+  not-ready attempts shall not alternate it with a connected or blank terminal.
+- **AC-TASKS-TERMINAL-TARGET-004.4:** While the page is hidden, a waiting terminal
+  shall start no further attempts after its first one. A terminal that is
+  already connected shall stay connected.
+- **AC-TASKS-TERMINAL-TARGET-004.5:** When the page becomes visible or its window
+  gains focus, a waiting terminal shall start an attempt immediately. It shall
+  not start a second attempt while one is in progress.
+- **AC-TASKS-TERMINAL-TARGET-004.6:** When the browser receives a workspace
+  readiness event for the terminal's environment while the page is visible, a
+  waiting terminal shall start an attempt immediately. A missed event shall not
+  prevent connection through the scheduled attempts.
+- **AC-TASKS-TERMINAL-TARGET-004.7:** When a terminal pane unmounts or changes
+  target, the previous target shall start no further attempts.
+- **AC-TASKS-TERMINAL-TARGET-004.8:** Not-ready reporting shall preserve
+  authentication and origin checks and shall not start a shell process.
 
 ## Out of scope
 

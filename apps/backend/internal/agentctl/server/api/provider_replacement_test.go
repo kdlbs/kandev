@@ -267,7 +267,7 @@ func TestProviderReplacementNativeResumeAndCatalogAcceptance(t *testing.T) {
 	req.ExpectedVersion = started.Version
 	accepted := replacementControlRequest(t, s, req, http.StatusOK)
 	require.Equal(t, "accepted", accepted.Phase)
-	servers, err := s.builtinSessionMCPServers(nil)
+	servers, err := s.builtinSessionMCPServers(nil, "")
 	require.NoError(t, err)
 	require.Len(t, servers, 2)
 	require.True(t, strings.HasPrefix(servers[0].Headers["Authorization"], "Bearer "))
@@ -287,7 +287,7 @@ func TestProviderReplacementNativeResumeAndCatalogAcceptance(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, req.Scope.ProfileDigest, afterMode.ProfileDigest, "runtime context must not rewrite the immutable package binding")
 	require.NotContains(t, s.mcpServer.BuiltinCatalog()[p.PackageCore], "set_task_title_kandev", "initial registry remains historical")
-	_, err = s.builtinSessionMCPServers(nil)
+	_, err = s.builtinSessionMCPServers(nil, "")
 	require.NoError(t, err)
 
 	free, err := s.procMgr.BeginProviderOperation("")

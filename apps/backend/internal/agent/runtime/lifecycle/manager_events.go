@@ -1668,7 +1668,14 @@ func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.Agent
 			return
 		}
 	}
+	payload := m.recordActivityState(execution, event)
+	unlockPromptLifecycle()
+	if payload != nil {
+		_ = m.eventPublisher.publishAgentEventPayload(context.Background(), events.AgentRunning, *payload)
+	}
+}
 
+func (m *Manager) recordActivityState(execution *AgentExecution, event agentctl.AgentEvent) *AgentEventPayload {
 	_, isTurnContent := turnContentEventTypes[event.Type]
 	isProviderDiagnostic := event.Type == "message_chunk" && event.ProviderDiagnosticCandidate
 	if isTurnContent {
@@ -1690,48 +1697,61 @@ func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.Agent
 		}
 		execution.lastActivityAtMu.Unlock()
 	}
+	// Snapshot status and event fields together. Ready executions ignore delayed
+	// metadata, while fresh turn content can resume a wakeup-driven execution.
+	ready, payload := m.captureRunningActivity(execution, true)
+	if ready && m.executionStore != nil && isTurnContent && !isProviderDiagnostic &&
+		!isTerminalToolUpdate(event) && !isStatuslessToolUpdate(event) {
+		payload = m.resumeRunningActivity(execution, event.Type)
+	}
+	return payload
+}
 
-	// Gate firstActivityOnce on `Status != Ready` so a delayed metadata
-	// event arriving after MarkBootReady can't accidentally fire
-	// AgentRunning. In practice the adapter always emits agent_capabilities
-	// during Initialize (before MarkBootReady), so firstActivityOnce fires
-	// while Status is still Running — this is defensive hardening.
-	if execution.Status != v1.AgentStatusReady {
-		publishRunning := false
-		execution.firstActivityOnce.Do(func() {
-			publishRunning = true
-		})
-		unlockPromptLifecycle()
-		if publishRunning {
-			m.eventPublisher.PublishAgentEvent(context.Background(), events.AgentRunning, execution)
+// captureRunningActivity reads status and event fields from the same store snapshot.
+func (m *Manager) captureRunningActivity(execution *AgentExecution, firstOnly bool) (bool, *AgentEventPayload) {
+	var ready bool
+	var payload *AgentEventPayload
+	capture := func(current *AgentExecution) {
+		if current.Status == v1.AgentStatusReady {
+			ready = true
+			return
 		}
-		return
+		if firstOnly {
+			current.firstActivityOnce.Do(func() {
+				event := newAgentEventPayloadPromptLocked(current)
+				payload = &event
+			})
+		} else if current.Status == v1.AgentStatusRunning {
+			event := newAgentEventPayloadPromptLocked(current)
+			payload = &event
+		}
 	}
 	if m.executionStore == nil {
-		unlockPromptLifecycle()
-		return
+		capture(execution)
+		return ready, payload
 	}
-	if isTerminalToolUpdate(event) || isStatuslessToolUpdate(event) {
-		unlockPromptLifecycle()
-		return
-	}
-	if _, ok := turnContentEventTypes[event.Type]; !ok || isProviderDiagnostic {
-		unlockPromptLifecycle()
-		return
-	}
+	_ = m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
+		if current != execution {
+			return
+		}
+		capture(current)
+	})
+	return ready, payload
+}
+
+func (m *Manager) resumeRunningActivity(execution *AgentExecution, eventType string) *AgentEventPayload {
 	if err := m.UpdateStatus(execution.ID, v1.AgentStatusRunning); err != nil {
-		unlockPromptLifecycle()
 		m.logger.Warn("failed to persist wakeup-driven running status",
 			zap.String("execution_id", execution.ID),
 			zap.Error(err))
-		return
+		return nil
 	}
 	m.logger.Info("wakeup-driven turn detected; flipping execution back to Running",
 		zap.String("execution_id", execution.ID),
 		zap.String("session_id", execution.SessionID),
-		zap.String("trigger_event_type", event.Type))
-	unlockPromptLifecycle()
-	m.eventPublisher.PublishAgentEvent(context.Background(), events.AgentRunning, execution)
+		zap.String("trigger_event_type", eventType))
+	_, payload := m.captureRunningActivity(execution, false)
+	return payload
 }
 
 func (m *Manager) streamDisconnectExecutionIsCurrent(execution *AgentExecution) bool {

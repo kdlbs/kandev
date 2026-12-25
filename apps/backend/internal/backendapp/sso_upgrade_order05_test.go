@@ -25,7 +25,15 @@ func compareSSOOrder05Snapshots(
 	if err := compareSSOVersionMarker(current, currentRevision); err != nil {
 		return fmt.Errorf("current marker: %w", err)
 	}
-	if err := compareSSOTableSet(expected.Tables, current.Tables, nil); err != nil {
+	featureTables, featureColumns, err := ssoCandidateFeatureAdditions(expected, current)
+	if err != nil {
+		return err
+	}
+	expected, err = ssoExpectedCandidateTemplateSnapshot(expected, current, expectedRevision, featureTables)
+	if err != nil {
+		return err
+	}
+	if err := compareSSOTableSet(expected.Tables, current.Tables, featureTables); err != nil {
 		return fmt.Errorf("added table set: %w", err)
 	}
 	if err := validateSSOOrder04Marker(expected, "auth_sso_schema_version", 2); err != nil {
@@ -44,7 +52,7 @@ func compareSSOOrder05Snapshots(
 		if !ok {
 			return fmt.Errorf("table %s was removed", name)
 		}
-		additions := ssoOrder05CoverageColumn[name]
+		additions := mergeSSOColumnAdditions(ssoOrder05CoverageColumn[name], featureColumns[name])
 		if err := compareSSOTableWithAdditionsIgnoringSchemaMarkers(name, expectedTable, actual, additions); err != nil {
 			return err
 		}

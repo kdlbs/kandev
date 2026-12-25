@@ -10,10 +10,9 @@ import {
   type RefObject,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { IconAlertTriangle, IconRobot, IconSelector } from "@tabler/icons-react";
+import { IconAlertTriangle, IconChevronDown } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
-import { AgentLogo } from "@/components/agent-logo";
 import type { WorkflowSessionTarget, WorkflowStep } from "@/lib/types/http";
 import {
   normalizeWorkflowProfileSessionEndPolicy,
@@ -21,13 +20,15 @@ import {
 } from "@/lib/types/http";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useHealthyAgentProfiles } from "@/hooks/domains/settings/use-healthy-agent-profiles";
-import { settingsControlClassName } from "./settings-control";
-import { HelpTip, hasOnEnterAction } from "./workflow-pipeline-editor-helpers";
+import {
+  HelpTip,
+  hasOnEnterAction,
+  workflowPhraseControlClassName,
+} from "./workflow-pipeline-editor-helpers";
 import { isWorkflowStepValueDirty } from "./workflow-dirty-state";
 import {
   MobileSelectorSurface,
   SelectorSurface,
-  lifecycleSummary,
   type SelectorView,
 } from "./workflow-session-target-surfaces";
 import {
@@ -53,19 +54,14 @@ function targetStepFor(step: WorkflowStep, steps: WorkflowStep[]): WorkflowStep 
 function targetLabel(
   step: WorkflowStep,
   steps: WorkflowStep[],
-  profiles: ReturnType<typeof useHealthyAgentProfiles>,
   translate: (key: string, options?: Record<string, unknown>) => string,
 ): string {
   const target = step.session_target;
-  if (!target) return translate("workflows:noProfileOverride");
-  if (target.kind === "initial") return translate("workflows:initialAgentSession");
+  if (!target) return translate("workflows:stepRuleDefaultAgent");
+  if (target.kind === "initial") return translate("workflows:stepRuleInitialConversation");
   const source = targetStepFor(step, steps);
-  const profile = source
-    ? profiles.find((candidate) => candidate.id === source.agent_profile_id)
-    : undefined;
-  return translate("workflows:sessionTargetStepLabel", {
+  return translate("workflows:stepRuleConversationFromStep", {
     stepName: source?.name ?? translate("workflows:sessionTargetMissing"),
-    profileName: profile?.label ?? translate("workflows:profileUnavailable"),
   });
 }
 
@@ -154,9 +150,7 @@ function SessionTargetRepair({
 }
 
 type SelectorTriggerProps = {
-  selectedProfile: ReturnType<typeof useHealthyAgentProfiles>[number] | undefined;
   selectionLabel: string;
-  summary: string;
   open: boolean;
   disabled: boolean;
   dirty: boolean;
@@ -165,17 +159,7 @@ type SelectorTriggerProps = {
 
 const SelectorTrigger = forwardRef<HTMLButtonElement, SelectorTriggerProps>(
   function SelectorTrigger(
-    {
-      selectedProfile,
-      selectionLabel,
-      summary,
-      open,
-      disabled,
-      dirty,
-      onOpen,
-      onClick,
-      ...triggerProps
-    },
+    { selectionLabel, open, disabled, dirty, onOpen, onClick, ...triggerProps },
     ref,
   ) {
     const { t } = useTranslation();
@@ -183,7 +167,7 @@ const SelectorTrigger = forwardRef<HTMLButtonElement, SelectorTriggerProps>(
       <Button
         ref={ref}
         type="button"
-        variant="outline"
+        variant="ghost"
         role="combobox"
         aria-expanded={open}
         aria-label={t("workflows:agentProfile")}
@@ -195,22 +179,15 @@ const SelectorTrigger = forwardRef<HTMLButtonElement, SelectorTriggerProps>(
           onOpen?.();
         }}
         {...triggerProps}
-        className={settingsControlClassName(
-          "h-auto w-full min-w-0 cursor-pointer justify-between px-2 text-left sm:w-[280px]",
+        className={workflowPhraseControlClassName(
+          false,
+          "min-w-0 cursor-pointer justify-between gap-1.5 text-left font-medium max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 sm:min-h-7 sm:w-auto sm:py-1",
         )}
       >
-        <span className="flex min-w-0 items-center gap-2">
-          {selectedProfile ? (
-            <AgentLogo agentName={selectedProfile.agent_name} className="shrink-0" />
-          ) : (
-            <IconRobot className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-          )}
-          <span className="min-w-0 truncate">
-            <span className="block truncate">{selectionLabel}</span>
-            <span className="block truncate text-[0.65rem] text-muted-foreground">{summary}</span>
-          </span>
+        <span className="min-w-0 whitespace-normal">{selectionLabel}</span>
+        <span className="flex shrink-0 items-center" aria-hidden="true">
+          <IconChevronDown className="size-3.5" />
         </span>
-        <IconSelector className="ml-2 h-4 w-4 shrink-0 opacity-50" aria-hidden="true" />
       </Button>
     );
   },
@@ -281,11 +258,9 @@ type SelectorChoicePopupProps = {
   step: WorkflowStep;
   steps: WorkflowStep[];
   profiles: ReturnType<typeof useHealthyAgentProfiles>;
-  selectedProfile: ReturnType<typeof useHealthyAgentProfiles>[number] | undefined;
   readOnly: boolean;
   profileSelectionDisabled: boolean;
   selectionLabel: string;
-  summary: string;
   dirty: boolean;
   isMobile: boolean;
   open: boolean;
@@ -302,11 +277,9 @@ function SelectorChoicePopup({
   step,
   steps,
   profiles,
-  selectedProfile,
   readOnly,
   profileSelectionDisabled,
   selectionLabel,
-  summary,
   dirty,
   isMobile,
   open,
@@ -320,9 +293,7 @@ function SelectorChoicePopup({
 }: SelectorChoicePopupProps) {
   const trigger = (
     <SelectorTrigger
-      selectedProfile={selectedProfile}
       selectionLabel={selectionLabel}
-      summary={summary}
       open={open}
       disabled={false}
       dirty={dirty}
@@ -424,21 +395,17 @@ function SelectorContent({
   };
 
   const selectionLabel = step.session_target
-    ? targetLabel(step, steps, profiles, t)
-    : (selectedProfile?.label ?? t("workflows:noProfileOverride"));
-  const summary = lifecycleSummary(step, t);
-
+    ? targetLabel(step, steps, t)
+    : (selectedProfile?.label ?? t("workflows:stepRuleDefaultAgent"));
   return (
-    <div className="flex w-full min-w-0 flex-wrap items-center gap-2 sm:w-auto">
+    <div className="inline-flex min-w-0 max-w-full flex-wrap items-center gap-2">
       <SelectorChoicePopup
         step={step}
         steps={steps}
         profiles={profiles}
-        selectedProfile={selectedProfile}
         readOnly={readOnly}
         profileSelectionDisabled={readOnly || hasConditionalSessionConfig}
         selectionLabel={selectionLabel}
-        summary={summary}
         dirty={dirty}
         isMobile={isMobile}
         open={open}

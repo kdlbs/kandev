@@ -32,6 +32,7 @@ import type { WorkflowStep } from "@/lib/types/http";
 import type { WorkflowReplayCycleDiagnostic } from "@/lib/workflows/replay-cycle-analysis";
 import { cn } from "@/lib/utils";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
+import { transitionLabelKey } from "./workflow-step-rules";
 import { StepConfigPanel } from "./workflow-pipeline-editor-panels";
 import { isWorkflowStepDirty } from "./workflow-dirty-state";
 import { WorkflowCycleDiagnostic } from "./workflow-cycle-diagnostic";
@@ -48,25 +49,6 @@ type WorkflowPipelineEditorProps = {
   readOnly?: boolean;
   onSessionConfigResolutionPendingChange?: (pending: boolean) => void;
 };
-
-// --- Helpers ---
-
-function getTransitionType(step: WorkflowStep): string {
-  const action = step.events?.on_turn_complete?.find((a) =>
-    ["move_to_next", "move_to_previous", "move_to_step"].includes(a.type),
-  );
-  return action?.type ?? "none";
-}
-
-// The transition `type`s are wire values; only the connector caption is copy,
-// so the mapping yields a catalog key that the caller resolves at render.
-function transitionLabelKey(step: WorkflowStep): string {
-  const type = getTransitionType(step);
-  if (type === "move_to_next") return "workflows:transitionAuto";
-  if (type === "move_to_previous") return "workflows:transitionBack";
-  if (type === "move_to_step") return "workflows:transitionGoto";
-  return "workflows:transitionManual";
-}
 
 // --- Pipeline Node ---
 
@@ -162,9 +144,7 @@ function PipelineNode({
           events={step.events}
           agentProfileId={step.agent_profile_id}
           fallback={
-            <span className="text-xs text-muted-foreground/50">
-              {t("workflows:transitionManual")}
-            </span>
+            <span className="text-xs text-muted-foreground/50">{t(transitionLabelKey(step))}</span>
           }
         />
         {isReplayCycleAffected && (
@@ -195,15 +175,20 @@ function PipelineNode({
 
 // --- Connector ---
 
-function PipelineConnector({ labelKey }: { labelKey: string }) {
+function PipelineConnector({ step }: { step: WorkflowStep }) {
+  const labelKey = transitionLabelKey(step);
+  const back =
+    labelKey === "workflows:transitionStart" &&
+    step.events?.on_turn_start?.some((action) => action.type === "move_to_previous");
   const { t } = useTranslation();
   return (
     <div className="flex flex-col items-center justify-center shrink-0 px-1">
       <div className="flex items-center gap-0.5 text-muted-foreground/60">
         <div className="w-4 h-px bg-border" />
-        <IconChevronRight className="h-3 w-3" />
+        <IconChevronRight className={cn("h-3 w-3", back && "rotate-180")} />
       </div>
-      <span className="text-[10px] text-muted-foreground/50 leading-none mt-0.5">
+      <span className="max-w-24 text-center text-[11px] text-muted-foreground leading-tight mt-0.5">
+        {back && t("workflows:transitionBack") + " · "}
         {t(labelKey)}
       </span>
     </div>
@@ -237,7 +222,7 @@ function PipelineArea({
     <div className="flex items-center gap-0 py-2 px-1">
       {steps.map((step, index) => (
         <div key={step.id} className="flex items-center">
-          {index > 0 && <PipelineConnector labelKey={transitionLabelKey(steps[index - 1])} />}
+          {index > 0 && <PipelineConnector step={steps[index - 1]} />}
           <PipelineNode
             step={step}
             isDirty={isWorkflowStepDirty(step, savedStepsById.get(step.id))}

@@ -105,3 +105,24 @@ func TestCatalogOperationsNeverUsePlaceholderAuthorities(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkflowCompletionConditionsAreOutsideTheSettingsCatalogWriteAllowlist(t *testing.T) {
+	registry, err := DefaultRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	domain, ok := registry.Domain("workflow_step")
+	if !ok {
+		t.Fatal("workflow_step descriptor missing")
+	}
+	for _, field := range domain.Fields {
+		if field.Key != "workflow_step.completion_conditions" {
+			continue
+		}
+		if field.Writable || field.Support != SupportException || field.Recovery == "" {
+			t.Fatalf("completion_conditions descriptor = %+v, want a non-writable exception with recovery guidance", field)
+		}
+		return
+	}
+	t.Fatal("completion_conditions must be explicitly outside the settings catalog write allowlist")
+}

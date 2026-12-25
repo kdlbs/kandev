@@ -89,7 +89,45 @@ func ValidateWorkflowStep(step *WorkflowStep) error {
 	if err := ValidateWorkflowSessionTarget(step.SessionTarget); err != nil {
 		return err
 	}
+	if err := validateWorkflowStepCompletionConditions(step); err != nil {
+		return err
+	}
 	return ValidateStepEventsWithRouting(step.Events, step.AgentProfileID != "", step.SessionTarget != nil)
+}
+
+func validateWorkflowStepCompletionConditions(step *WorkflowStep) error {
+	if step.CompletionConditions == nil {
+		return nil
+	}
+	if err := step.CompletionConditions.Validate(); err != nil {
+		return err
+	}
+	if step.CompleteTaskOnEnter || !step.AdvancesOnTurnComplete() || hasNonTurnCompleteMove(step.Events) {
+		return fmt.Errorf("completion conditions require a step that moves only on turn completion and does not complete on entry")
+	}
+	return nil
+}
+
+func hasNonTurnCompleteMove(events StepEvents) bool {
+	for _, action := range events.OnTurnStart {
+		switch action.Type {
+		case OnTurnStartMoveToNext, OnTurnStartMoveToPrevious, OnTurnStartMoveToStep:
+			return true
+		}
+	}
+	for _, actions := range [][]GenericAction{
+		events.OnComment, events.OnBlockerResolved, events.OnChildrenCompleted,
+		events.OnApprovalResolved, events.OnHeartbeat, events.OnBudgetAlert,
+		events.OnAgentError, events.OnPRMerged, events.OnPRClosed,
+	} {
+		for _, action := range actions {
+			switch action.Type {
+			case GenericActionMoveToNext, GenericActionMoveToPrevious, GenericActionMoveToStep:
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // ValidateStepEvents validates on-enter action invariants for a step shape

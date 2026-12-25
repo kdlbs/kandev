@@ -212,6 +212,16 @@ func (s *Service) persistWorkflowSessionRoute(ctx context.Context, taskID string
 	if err := s.workflowRouteMutationAllowed(ctx, taskID); err != nil {
 		return err
 	}
+	task, err := s.repo.GetTask(ctx, taskID)
+	if err != nil {
+		return fmt.Errorf("load task before workflow session route: %w", err)
+	}
+	if task == nil {
+		return fmt.Errorf("task %s not found before workflow session route", taskID)
+	}
+	if previous, ok := models.LoadWorkflowSessionRoute(task.Metadata); ok {
+		route.OwnerEpoch = previous.OwnerEpoch
+	}
 	setter, ok := s.repo.(taskMetadataKeySetter)
 	if !ok {
 		return nil
@@ -224,6 +234,9 @@ func (s *Service) persistWorkflowSessionRoute(ctx context.Context, taskID string
 			zap.Error(err),
 		)
 		return fmt.Errorf("persist workflow session route: %w", err)
+	}
+	if route.Phase == workflowSessionRouteCommitted && route.DestinationID != "" {
+		s.bindWorkflowReviewReviewer(ctx, taskID, route.DestinationStepID, route.DestinationID)
 	}
 	return nil
 }
@@ -341,6 +354,9 @@ func (s *Service) promoteWorkflowSessionRoute(
 	// whether the compatibility path has a route object or only a primary
 	// session. Clear the selected destination's current parking projection;
 	// the stamped stop-intent tombstone remains for delayed callbacks.
+	if route != nil {
+		s.bindWorkflowReviewReviewer(ctx, taskID, route.DestinationStepID, destination.ID)
+	}
 	s.clearWorkflowParkingForExplicitExecution(ctx, destination.ID, destinationParkingStamp)
 	if task, err := s.repo.GetTask(ctx, taskID); err == nil && task != nil {
 		s.publishTaskUpdated(ctx, task)
@@ -410,6 +426,15 @@ func (s *Service) reuseRecordedWorkflowSession(
 	endPolicy models.WorkflowProfileSessionEndPolicy,
 ) (*models.TaskSession, bool, error) {
 	if recordedRoute.Phase == workflowSessionRouteCommitted {
+		if recordedRoute.OwnerEpoch == 0 {
+			promoted, err := s.promoteWorkflowSessionRoute(ctx, taskID, recordedSession, recordedRoute)
+			if err != nil {
+				return nil, false, err
+			}
+			if !promoted {
+				return nil, false, errReusableSessionNoLongerActive
+			}
+		}
 		// A committed route can be replayed after the selected session was
 		// parked (for example after a restart). Reusing that exact destination
 		// is an authorized workflow activation, so clear only its current

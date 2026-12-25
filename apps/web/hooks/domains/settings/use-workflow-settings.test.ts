@@ -128,6 +128,32 @@ describe("useWorkflowSettings — store boundary filters", () => {
   });
 });
 
+describe("useWorkflowSettings — background autosave", () => {
+  it("keeps the dirty baseline when background autosave matches the local draft", () => {
+    const initial = [wf("wf-b1", "ws-b", NAME_B1)];
+    const { result, rerender } = renderHook(
+      ({ store }: { store: StoreWorkflow[] }) => {
+        setStore(store);
+        return useWorkflowSettings(initial, "ws-b");
+      },
+      { initialProps: { store: [STORE_B1] } },
+    );
+
+    act(() => {
+      result.current.setWorkflowItems((items) =>
+        items.map((item) => ({ ...item, name: "Background-autosaved name" })),
+      );
+    });
+    act(() => {
+      rerender({ store: [{ ...STORE_B1, name: "Background-autosaved name" }] });
+    });
+
+    expect(result.current.workflowItems[0].name).toBe("Background-autosaved name");
+    expect(result.current.savedWorkflowItems[0].name).toBe(NAME_B1);
+    expect(result.current.isWorkflowDirty(result.current.workflowItems[0])).toBe(true);
+  });
+});
+
 describe("useWorkflowSettings", () => {
   it("does not include workflows from other workspaces present in the global store", () => {
     // Store has a workflow from workspace A (e.g. user previously visited it)

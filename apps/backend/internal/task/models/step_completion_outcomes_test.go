@@ -37,6 +37,30 @@ func TestStepCompletionReceiptJSONRoundTrip(t *testing.T) {
 	require.True(t, loaded.SameEntry(&entry))
 }
 
+func TestWorkflowSessionOwnerEpochFromAny(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		value interface{}
+		want  uint64
+		valid bool
+	}{
+		{name: "typed", value: uint64(7), want: 7, valid: true},
+		{name: "json integer", value: float64(8), want: 8, valid: true},
+		{name: "decimal string", value: "9", want: 9, valid: true},
+		{name: "zero", value: float64(0)},
+		{name: "fractional", value: 1.5},
+		{name: "negative", value: int64(-1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, valid := WorkflowSessionOwnerEpochFromAny(tc.value)
+			require.Equal(t, tc.valid, valid)
+			if tc.valid {
+				require.Equal(t, tc.want, got)
+			}
+		})
+	}
+}
+
 // TestStepCompletionReceiptProof covers the source-specific completion contract.
 func TestStepCompletionReceiptProof(t *testing.T) {
 	entry := int64(3)

@@ -279,6 +279,7 @@ func (s *Service) runSilentCancellationOwned(ctx context.Context, taskID, sessio
 		return err
 	}
 	defer guard.release()
+	s.supersedeWorkflowWaitsForTaskSession(ctx, taskID, sessionID)
 
 	// Capture only the execution/turn identity before yielding the guard. The
 	// peer-interrupt path can race a ready handler that is blocked in its first

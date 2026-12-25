@@ -54,6 +54,7 @@ type executorStore interface {
 	// Session
 	CreateTaskSession(ctx context.Context, session *models.TaskSession) error
 	GetTaskSession(ctx context.Context, id string) (*models.TaskSession, error)
+	GetTurn(ctx context.Context, id string) (*models.Turn, error)
 	SetSessionMetadataKey(ctx context.Context, sessionID, key string, value interface{}) error
 	UpdateTaskSession(ctx context.Context, session *models.TaskSession) error
 	UpdateTaskSessionIfCurrentState(ctx context.Context, session *models.TaskSession, expected models.TaskSessionState) (bool, error)
@@ -531,6 +532,12 @@ func getGitStatusWithDetails(ctx context.Context, manager AgentManagerClient, se
 // production lifecycle carries durable turn identity with completion events.
 type PromptTurnIDSetter interface {
 	SetPromptTurnID(ctx context.Context, agentExecutionID, turnID string) error
+}
+
+// WorkflowInvocationSetter binds a workflow-stamped turn to a dedicated MCP
+// endpoint before its prompt is dispatched.
+type WorkflowInvocationSetter interface {
+	SetWorkflowInvocationID(ctx context.Context, agentExecutionID, turnID string) error
 }
 
 // OfficeWakeBinder transfers the winning scheduler launch to a retained workspace.
