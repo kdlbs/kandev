@@ -43,6 +43,7 @@ export function TaskCreateDialogFooterSlot({
         ) : (
           <TaskCreateDialogFooter
             {...buildDialogFooterProps(setup, props, pendingAttachmentReason)}
+            onFocusPrompt={() => setup.fs.descriptionInputRef.current?.focus?.()}
             compactPhone={compactPhone}
             isMobileViewport={isMobileViewport}
           />
