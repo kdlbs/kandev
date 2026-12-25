@@ -65,6 +65,7 @@ new event explicitly and add focused boundary tests.
 - Orchestrator turn-start clearing and parking projection tests pass.
 - Go vet, spec lint, documentation validation, plan validation, and diff
   checks pass.
+- Release highlight `.changelog/pr-6184.json` records the user-visible fix.
 
 ## Risks
 

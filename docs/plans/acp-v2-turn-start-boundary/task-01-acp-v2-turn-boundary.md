@@ -57,6 +57,7 @@ adapter so background parking attestation cannot outlive its turn.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6184.json",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/adapter.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/adapter_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/configuration_command_test.go",
@@ -122,6 +123,7 @@ git diff --check
 - `apps/backend/internal/agentctl/server/adapter/transport/acpv2/provider_replacement.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acpv2/session.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acpv2/turn_boundary_test.go`
+- `.changelog/pr-6184.json`
 - This plan and work order plus the ACP v2 requirement/system design.
 
 ## Dependencies
@@ -153,7 +155,7 @@ window, which is required to clear false parking after background completion.
     "sha256": {
       "~/.cache/kdev-control/runs/acp-v2-turn-start-boundary/backend-boundary-tests.txt": "0e7034a31b04925e518586135b8389e1490cb02a64687621f96e6b1cca52bac3"
     },
-    "digest": "9b1f4e193798459e90563cc99ebfbfbad1348e9f5ef315fe4dba9859a516ff33",
+    "digest": "90e3160c121a2ee90e08c78272f1a55753368943c5d56bb85f47bd05a00386f6",
     "verdict": "pass",
     "revision": "e8678b666 dirty worktree inputs"
   },
@@ -169,7 +171,7 @@ window, which is required to clear false parking after background completion.
       "~/.cache/kdev-control/runs/acp-v2-turn-start-boundary/backend-acpv2-package-tests.txt": "94b784399147ccc309e612ac6b1e789de922a1508975d351194332684df5c3bc",
       "~/.cache/kdev-control/runs/acp-v2-turn-start-boundary/backend-acpv2-race.txt": "cb9d6189dc60b2d83bac14b2aed7b25e2cd3615fcc6cad4e64e4081d92577f81"
     },
-    "digest": "9b1f4e193798459e90563cc99ebfbfbad1348e9f5ef315fe4dba9859a516ff33",
+    "digest": "90e3160c121a2ee90e08c78272f1a55753368943c5d56bb85f47bd05a00386f6",
     "verdict": "pass",
     "revision": "e8678b666 dirty worktree inputs"
   },
@@ -183,7 +185,7 @@ window, which is required to clear false parking after background completion.
     "sha256": {
       "~/.cache/kdev-control/runs/acp-v2-turn-start-boundary/backend-parking-consumer-tests.txt": "ff67c92967fb3267d2ed904fbd46e305f5bd47e198633f363849596114e7bd71"
     },
-    "digest": "9b1f4e193798459e90563cc99ebfbfbad1348e9f5ef315fe4dba9859a516ff33",
+    "digest": "90e3160c121a2ee90e08c78272f1a55753368943c5d56bb85f47bd05a00386f6",
     "verdict": "pass",
     "revision": "e8678b666 dirty worktree inputs"
   }
