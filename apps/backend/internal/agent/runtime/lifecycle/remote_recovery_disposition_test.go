@@ -222,11 +222,22 @@ func TestDeferredRemoteRecoveryHandlesMissingExecutorRowWithoutReattachment(t *t
 	}
 }
 
+func seedSSHAbsenceRecord(t *testing.T, repo *tasksqlite.Repository, suffix string) *models.ExecutorRunning {
+	t.Helper()
+	row := seedRemoteAbsenceRecord(t, repo, agentruntime.RuntimeSSH, suffix)
+	owner := testSSHLaunchOwner()
+	owner.TaskID, owner.SessionID = row.TaskID, row.SessionID
+	row.PID = 4242
+	row.Metadata = testSSHLaunchMetadata(testSSHLaunchReceipt(t, owner, row.PID))
+	require.NoError(t, repo.UpsertExecutorRunning(t.Context(), row))
+	return row
+}
+
 // @covers AC-EXECUTORS-SSH-EXECUTOR-001.9
 func TestRemoteRecoverySettlesReceiptVerifiedSSHAbsence(t *testing.T) {
 	ctx := context.Background()
 	repo, _ := runOwnerTestRepository(t)
-	row := seedRemoteAbsenceRecord(t, repo, agentruntime.RuntimeSSH, "ssh-verified-absence")
+	row := seedSSHAbsenceRecord(t, repo, "ssh-verified-absence")
 	manager, _ := task08ManagerWithBackend(t, remoteRecoveryOutcomeBackend(row, RecoveryOutcomeRecordedResourceAbsent))
 	manager.SetExecutorRunningWriter(repo)
 	manager.workspaceInfoProvider = &task08RemoteSnapshotProvider{snapshots: map[string]*RemoteRecoverySnapshot{
@@ -250,7 +261,7 @@ func TestRemoteRecoverySettlesReceiptVerifiedSSHAbsence(t *testing.T) {
 func TestDeferredSSHRecoveryHandsOverInterruptedSession(t *testing.T) {
 	ctx := startup.WithReporter(context.Background(), startup.New(nil))
 	repo, _ := runOwnerTestRepository(t)
-	row := seedRemoteAbsenceRecord(t, repo, agentruntime.RuntimeSSH, "ssh-interrupted-turn")
+	row := seedSSHAbsenceRecord(t, repo, "ssh-interrupted-turn")
 	manager, _ := task08ManagerWithBackend(t, remoteRecoveryOutcomeBackend(row, RecoveryOutcomeRecordedResourceAbsent))
 	manager.SetExecutorRunningWriter(repo)
 	snapshot := task08RemoteSnapshot(row)
@@ -286,6 +297,34 @@ func TestDeferredSSHRecoveryHandsOverInterruptedSession(t *testing.T) {
 	require.NoError(t, manager.recoveryGuard.CheckLaunchAllowed(row.SessionID))
 }
 
+// @covers AC-EXECUTORS-SSH-EXECUTOR-001.24
+func TestDeferredSSHRecoveryRejectsAbsenceForAnotherLaunch(t *testing.T) {
+	ctx := startup.WithReporter(t.Context(), startup.New(nil))
+	repo, _ := runOwnerTestRepository(t)
+	row := seedSSHAbsenceRecord(t, repo, "changed-launch")
+	manager, _ := task08ManagerWithBackend(t, remoteRecoveryOutcomeBackend(row, RecoveryOutcomeRecordedResourceAbsent))
+	manager.SetExecutorRunningWriter(repo)
+	manager.workspaceInfoProvider = &task08RemoteSnapshotProvider{snapshots: map[string]*RemoteRecoverySnapshot{
+		row.SessionID: task08RemoteSnapshot(row),
+	}}
+	manager.SetPassthroughLookup(alwaysNotPassthrough)
+	t.Cleanup(func() { require.NoError(t, manager.Stop()) })
+	require.NoError(t, manager.StartDeferredRemoteRecovery(ctx))
+
+	// A refreshed row can have the same execution ID and PID but a different launch generation.
+	replacement := cloneRemoteRecoveryRecord(row)
+	owner, ok := expectedSSHLaunchOwner(row.Metadata, row.TaskID, row.SessionID)
+	require.True(t, ok)
+	replacement.Metadata = testSSHLaunchMetadata(testSSHLaunchReceipt(t, owner, row.PID))
+	require.NoError(t, repo.UpsertExecutorRunning(ctx, replacement))
+	manager.pollRemoteStatuses(ctx)
+
+	require.ErrorIs(t, manager.recoveryGuard.CheckLaunchAllowed(row.SessionID), ErrSessionRecoveryGuarded)
+	current, err := repo.GetExecutorRunningBySessionID(ctx, row.SessionID)
+	require.NoError(t, err)
+	require.Equal(t, models.ExecutorRunningStatusRunning, current.Status)
+}
+
 func TestRemoteRecoveryAbsenceRequiresSupportedSuccessfulEvidence(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -299,6 +338,8 @@ func TestRemoteRecoveryAbsenceRequiresSupportedSuccessfulEvidence(t *testing.T) 
 		{name: "omitted", runtime: agentruntime.RuntimeRemoteDocker, omit: true},
 		{name: "failed attempt", runtime: agentruntime.RuntimeRemoteDocker, outcome: RecoveryOutcomeNoMatchingInstance, returnErr: true},
 		{name: "legacy backend", runtime: agentruntime.RuntimeRemoteDocker, legacy: true},
+		{name: "SSH absence without a receipt", runtime: agentruntime.RuntimeSSH, outcome: RecoveryOutcomeRecordedResourceAbsent},
+		{name: "SSH absence on Kubernetes", runtime: agentruntime.RuntimeKubernetes, outcome: RecoveryOutcomeRecordedResourceAbsent},
 		{name: "unsupported SSH proof", runtime: agentruntime.RuntimeSSH, outcome: RecoveryOutcomeNoMatchingInstance},
 		{name: "unsupported Kubernetes proof", runtime: agentruntime.RuntimeKubernetes, outcome: RecoveryOutcomeNoMatchingInstance},
 	}

@@ -25,7 +25,8 @@ system_design:
 - A session that was mid-turn stops being busy: its open turn is abandoned and it
   waits for input before the guard is released. Failed settlement retries
   under the guard, and a working sibling keeps the task in progress.
-- A legacy no-match and an unknown outcome keep the guard.
+- A legacy no-match, a surviving child and an unknown outcome keep the guard.
+  A deferred probe must prove absence for the original launch receipt.
 - The startup recovery summary counts a recorded resource absence on its own, not as unknown.
 - No change to the helper, explicit stops, other runtimes, or records without a receipt.
 
@@ -37,6 +38,7 @@ system_design:
   "inputs": [
     ".changelog/pr-6110.json",
     "apps/backend/internal/agent/runtime/lifecycle/executor_ssh_recovery.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_ssh_launch_receipt.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_ssh_directory_loss_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_disposition.go",
     "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_disposition_test.go",
@@ -63,7 +65,7 @@ system_design:
       "setup": "A persisted resumable SSH owner whose reconcile helper reports the recorded launch absent.",
       "action": "Start the manager after a backend restart.",
       "expected": "The launch guard is released and the row is stopped with its resume token. A session that was mid-turn accepts prompts again. A legacy no-match stays guarded.",
-      "check": "TestSSHRecoveryReportsAbsentController, TestRemoteRecoverySettlesReceiptVerifiedSSHAbsence, TestDeferredSSHRecoveryHandsOverInterruptedSession, TestSettleAbsentRemoteOwnerUnblocksInterruptedSession, TestSettleAbsentRemoteOwnerRetriesBeforeMakingSessionPromptable, TestSettleAbsentRemoteOwnerKeepsTaskInProgressWithWorkingSibling, TestRepoDoubleIsTheOnlyRepositoryEmbedding, TestRecoverySummaryCountsRecordedResourceAbsence and TestRemoteRecoveryAbsenceRequiresSupportedSuccessfulEvidence.",
+      "check": "TestSSHRecoveryReportsAbsentController, TestSSHRecoveryRejectsAReplacementProcess, TestDeferredSSHRecoveryRejectsAbsenceForAnotherLaunch, TestRemoteRecoverySettlesReceiptVerifiedSSHAbsence, TestDeferredSSHRecoveryHandsOverInterruptedSession, TestSettleAbsentRemoteOwnerUnblocksInterruptedSession, TestSettleAbsentRemoteOwnerRetriesBeforeMakingSessionPromptable, TestSettleAbsentRemoteOwnerKeepsTaskInProgressWithWorkingSibling, TestRepoDoubleIsTheOnlyRepositoryEmbedding, TestRecoverySummaryCountsRecordedResourceAbsence and TestRemoteRecoveryAbsenceRequiresSupportedSuccessfulEvidence.",
       "surfaces": []
     }
   ]
@@ -230,6 +232,40 @@ go test -trimpath -count=1 -run 'Test(SettleAbsentRemoteOwner|StartupReconciliat
     },
     "verdict": "pass",
     "resolution": "Observe Sentry auto-start failure regardless of which poll creates the task, and measure live transcript scroll drift from a settled pre-submit position."
+  },
+  {
+    "id": "verified-absence",
+    "attempt": 8,
+    "revision": "53e9dccbfb7f plus local changes for #6182",
+    "digest": "ac5172ef9cad6d1d3c9cc322ffacdb683f36e88456810343dd5c8e81dbb5ad77",
+    "proof_kind": "local",
+    "observed": "On fce2bb6e3, Resume refused both idle and interrupted sessions after the backend and OpenSSH host restarted. The starting branch already distinguished verified absence from a PID miss. It still accepted a refreshed launch generation under the original execution ID. The changed-generation and missing-receipt regressions failed before the edit. On Linux 6.18.49 with OpenSSH 10.5p1 and Go 1.26.6, the edited backend and real SSH executor preserved both histories and resume tokens. Each original session answered one follow-up through the ACP mock agent. A conflicting UID, a surviving child and a changed launch generation each kept the guard. The host restart replaced its PID namespace and kept the kernel boot ID.",
+    "commands": [
+      "cd apps/backend && go test -p 1 -trimpath -count=1 -run 'Test(SSHRecovery|SSHLaunchReceipt|SSHAbandonedReceipt|DeferredSSHRecovery|RemoteRecoveryAbsence|RemoteRecoverySettlesReceiptVerifiedSSHAbsence|RecoverySummaryCountsRecordedResourceAbsence|Reconcile)' ./internal/agent/runtime/lifecycle ./internal/agentctl/sshreconcile",
+      "cd apps/backend && go test -p 1 -trimpath -count=1 -run 'Test(SettleAbsentRemoteOwner|StartupReconciliation|RepoDoubleIsTheOnlyRepositoryEmbedding|RemoteRecoveryAbsencePublicRecoveryActions)' ./internal/orchestrator ./internal/backendapp",
+      "cd apps/backend && go test -trimpath -p 1 -race -count=1 -run 'TestSSHRecovery|TestRemoteRecovery|TestDeferredSSHRecovery|TestRecoverySummary' ./internal/agent/runtime/lifecycle",
+      "From the worktree root, run systemd-run --user --scope -p MemoryMax=4G -p MemorySwapMax=0 -- bash .tmp/6182/guard bash .tmp/6182/launch MODE for each of base, after, guards, rotateBefore and rotate."
+    ],
+    "evidence": [
+      ".tmp/6182/evidence.md",
+      ".tmp/6182/readback.txt",
+      ".tmp/6182/red.log",
+      ".tmp/6182/green.log",
+      ".tmp/6182/orch.log",
+      ".tmp/6182/race.log",
+      ".tmp/6182/binaries.sha256"
+    ],
+    "sha256": {
+      ".tmp/6182/evidence.md": "d21dc6e1ac4caf13a8d8a7a62a30fdb70220bd090eb7faec5b4ef307b5778757",
+      ".tmp/6182/readback.txt": "1f02c9803f1e35d16a45255a050d094c798f00edd082c1dda9ba7fe7b0170b62",
+      ".tmp/6182/red.log": "1750faa93d48b46247ae4ad4edcf837155d6d3b54838ded63011dec5fe27a75c",
+      ".tmp/6182/green.log": "5748ced6d231f59b695fe9538e7bdc87cb02020eb0955590a22b833ae86ac44a",
+      ".tmp/6182/orch.log": "6b0d930ef3bc8fc08fd2af57c4724576502c7f70e433e5c600fa2d73257ac4e9",
+      ".tmp/6182/race.log": "565e1a6646a0dd23aef8d46ba00a34b16a3b5b8aea24e3d700c40b6ef47f5bd8",
+      ".tmp/6182/binaries.sha256": "4e5c51be5a53857225483aa7b59aca735e1ffe71fd3dfbd53becde2c2416a5d6"
+    },
+    "verdict": "pass",
+    "resolution": "Retained the existing recorded_resource_absent outcome and separate startup count. Validated the probed launch against the original receipt before row repair. Preserved interrupted-turn settlement and the refusal to replace a process on a same-boot PID conflict."
   }
 ]
 ```
