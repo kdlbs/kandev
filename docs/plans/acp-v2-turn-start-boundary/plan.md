@@ -25,20 +25,26 @@ Record a fresh turn-start baseline at every ACP v2 prompt dispatch and emit
 the existing `turn_started` event through the ordered projection gate before
 the provider request. Preserve the provider-MCP resume baseline fallback and
 the existing deliberate behavior for a provider-initiated continuation with
-no prompt dispatch. No orchestrator or frontend behavior changes.
+no prompt dispatch. Keep a separate provider-generation baseline for
+task-MCP replacement safety so restored sessions remain eligible before their
+first prompt and older provider-owned work still blocks retirement. No
+orchestrator or frontend behavior changes.
 
 ## Technical approach
 
 Keep `sessionStarted` for provider-MCP replacement readiness and add a
 separate per-turn timestamp in the ACP v2 adapter. Record it immediately
-before `client.Prompt` in `promptTurn.run` and add a session-only
+before `client.Prompt` in `admittedPrompt.run` and add a session-only
 `turn_started` event in the same ordered batch. Do not record or emit for an
 admitted-but-aborted prompt or an unsolicited root-state transition.
 
 Return the per-turn baseline from `RecordedTurnStart`. Clear it on a native
 session change; provider-MCP resume seeds a fallback only when no baseline is
-present, matching the v1 adapter. Update the adapter fixtures to consume the
-new event explicitly and add focused boundary tests.
+present, matching the v1 adapter. Keep `RecordedProviderSettlementStart`
+returning the provider-generation attach time and have agentctl replacement
+settlement prefer that accessor while retaining the old fallback for other
+adapters. Update the adapter fixtures to consume the new event explicitly and
+add focused boundary tests.
 
 ## Tests
 
@@ -51,6 +57,13 @@ new event explicitly and add focused boundary tests.
   unsolicited root-state wake keeps the prior boundary.
 - `TestNativeSessionChangeClearsRecordedTurnStart` verifies a replacement
   native session clears both the old and new prompt baselines.
+- `TestUnsolicitedProviderWakePreservesRecordedTurnStart` proves a populated
+  baseline survives an unsolicited wake and no extra `turn_started` is emitted.
+- `TestProviderReplacementSettlementUsesGenerationBaseline` proves the
+  generation baseline exists before the first prompt and does not move when a
+  prompt establishes the liveness baseline.
+- Provider-replacement API tests exercise the separate settlement accessor
+  while existing Codex/ACP replacement tests cover the fallback path.
 - The full ACP v2 adapter package plus orchestrator turn-start/parking
   consumers guard event ordering, background work, provider replacement,
   and the attestation-clearing path.

@@ -70,6 +70,60 @@ func TestUnsolicitedProviderWakeDoesNotAdvanceRecordedTurnStart(t *testing.T) {
 	require.False(t, ok, "a provider-initiated continuation without prompt dispatch keeps the prior boundary")
 }
 
+func TestUnsolicitedProviderWakePreservesRecordedTurnStart(t *testing.T) {
+	f := newWireFixture(t)
+	f.initialize()
+	f.newSession(fixtureSession)
+	done, request := f.prompt()
+	f.reply(request, map[string]any{"messageId": "accepted"})
+	f.state("running", "")
+	f.state("idle", "end_turn")
+	f.event(streams.EventTypeComplete)
+	require.NoError(t, f.wait(done))
+	firstStart, ok := f.adapter.RecordedTurnStart(fixtureSession)
+	require.True(t, ok)
+
+	f.state("running", "")
+	f.chunk(fixtureSession, "wake-message", "background finished")
+	require.Equal(t, "background finished", f.event(streams.EventTypeMessageChunk).Text)
+	f.state("idle", "end_turn")
+	f.event(streams.EventTypeComplete)
+
+	afterWake, ok := f.adapter.RecordedTurnStart(fixtureSession)
+	require.True(t, ok)
+	require.Equal(t, firstStart, afterWake,
+		"an unsolicited wake without prompt dispatch must preserve the populated baseline")
+}
+
+func TestProviderReplacementSettlementUsesGenerationBaseline(t *testing.T) {
+	f := newWireFixture(t)
+	f.initialize()
+	f.newSession(fixtureSession)
+
+	_, ok := f.adapter.RecordedTurnStart(fixtureSession)
+	require.False(t, ok)
+	generationStart, ok := f.adapter.RecordedProviderSettlementStart(fixtureSession)
+	require.True(t, ok)
+	require.False(t, generationStart.IsZero())
+
+	done, request := f.prompt()
+	f.reply(request, map[string]any{"messageId": "accepted"})
+	f.state("running", "")
+	f.state("idle", "end_turn")
+	f.event(streams.EventTypeComplete)
+	require.NoError(t, f.wait(done))
+	promptStart, ok := f.adapter.RecordedTurnStart(fixtureSession)
+	require.True(t, ok)
+	require.True(t, promptStart.After(generationStart))
+
+	settlementStart, ok := f.adapter.RecordedProviderSettlementStart(fixtureSession)
+	require.True(t, ok)
+	require.Equal(t, generationStart, settlementStart,
+		"prompt dispatch must not narrow the replacement-safety baseline")
+	_, ok = f.adapter.RecordedProviderSettlementStart("wrong-session")
+	require.False(t, ok)
+}
+
 func TestNativeSessionChangeClearsRecordedTurnStart(t *testing.T) {
 	f := newWireFixture(t)
 	f.initialize()

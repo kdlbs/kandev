@@ -11,6 +11,7 @@ requirements:
   - REQ-AGENTS-ACP-V2-002
 acceptance_criteria:
   - AC-AGENTS-ACP-V2-002.5
+  - AC-AGENTS-ACP-V2-002.6
 system_design:
   - ../../specs/agents/system-design/acp-v2-preview.md
 ---
@@ -29,6 +30,9 @@ adapter so background parking attestation cannot outlive its turn.
   session ID.
 - Return the recorded turn start from `RecordedTurnStart`, clear it on a
   native session change, and preserve the provider-MCP resume fallback.
+- Keep replacement settlement on the provider-generation baseline through a
+  separate accessor so idle restored sessions remain eligible and older
+  provider-owned processes still block retirement.
 - Keep aborted admission and unsolicited root-state continuation free of
   fabricated boundaries; update adapter fixtures and add regression tests.
 - Update the ACP v2 requirement and system design with the boundary contract.
@@ -50,6 +54,9 @@ adapter so background parking attestation cannot outlive its turn.
    resume keeps its existing fallback.
 3. The full adapter suite and existing orchestrator turn-boundary/parking
    consumers remain green.
+4. Replacement settlement uses the generation baseline before and after the
+   first prompt, while adapters without the new accessor keep the existing
+   fallback.
 
 ## Scenarios
 
@@ -64,7 +71,10 @@ adapter so background parking attestation cannot outlive its turn.
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/prompt.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/provider_replacement.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/session.go",
-    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/turn_boundary_test.go"
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/turn_boundary_test.go",
+    "apps/backend/internal/agentctl/server/adapter/provider_replacement.go",
+    "apps/backend/internal/agentctl/server/api/provider_preparation.go",
+    "apps/backend/internal/agentctl/server/api/provider_replacement_test.go"
   ],
   "scenarios": [
     {
@@ -73,8 +83,8 @@ adapter so background parking attestation cannot outlive its turn.
       "owner": "01-acp-v2-turn-boundary",
       "setup": "Attach a fresh ACP v2 session and dispatch prompts, an aborted admission, and an unsolicited provider wake.",
       "action": "Observe turn_started and RecordedTurnStart before and after each transition, including a second prompt and provider-MCP resume.",
-      "expected": "Each dispatched prompt emits a session-scoped turn_started and advances its own baseline from a non-session-attach value; aborted admission and unsolicited wake emit nothing and leave the prior baseline; MCP resume keeps its fallback baseline.",
-      "check": "(cd apps/backend && go test -trimpath ./internal/agentctl/server/adapter/transport/acpv2 -run '^(TestPromptRecordsPerTurnBoundaryAndEmitsTurnStarted|TestAbortedPromptAdmissionDoesNotStartTurnBoundary|TestUnsolicitedProviderWakeDoesNotAdvanceRecordedTurnStart|TestNativeSessionChangeClearsRecordedTurnStart|TestProviderReplacementV2)$' -count=1 -v)",
+      "expected": "Each dispatched prompt emits a session-scoped turn_started and advances its own baseline from a non-session-attach value; aborted admission and unsolicited wake emit nothing and leave the prior baseline; native session replacement clears it; MCP resume keeps its fallback baseline; the generation settlement baseline exists before the first prompt and remains stable across prompt dispatch.",
+      "check": "(cd apps/backend && go test -trimpath ./internal/agentctl/server/adapter/transport/acpv2 -run '^(TestPromptRecordsPerTurnBoundaryAndEmitsTurnStarted|TestAbortedPromptAdmissionDoesNotStartTurnBoundary|TestUnsolicitedProviderWakeDoesNotAdvanceRecordedTurnStart|TestUnsolicitedProviderWakePreservesRecordedTurnStart|TestNativeSessionChangeClearsRecordedTurnStart|TestProviderReplacementSettlementUsesGenerationBaseline|TestProviderReplacementV2)$' -count=1 -v)",
       "surfaces": []
     },
     {
@@ -96,6 +106,16 @@ adapter so background parking attestation cannot outlive its turn.
       "expected": "turn_started clears observed detached state without needing a separate session-state change; no-attestation and settled-probe paths stay unparked while live attested outcomes park.",
       "check": "(cd apps/backend && go test -trimpath ./internal/orchestrator -run '^(TestHandleAgentStreamEvent_TurnStartedClearsObservedDetachedLaunch|TestHandleAgentStreamEvent_TurnStartedClearsParkedProjectionWithoutStateChange|TestSettleParkedProjectionSync_NoAttestation_NeverProbes|TestSettleParkedProjectionSync_AttestedButSettled_NotParked)$' -count=1 -v)",
       "surfaces": []
+    },
+    {
+      "id": "replacement-safety",
+      "ac": ["AC-AGENTS-ACP-V2-002.6"],
+      "owner": "01-acp-v2-turn-boundary",
+      "setup": "Use an attached idle ACP v2 session without a prompt baseline and run provider-replacement API preparation/retirement through a single-generation test provider.",
+      "action": "Read the settlement accessor before and after prompt dispatch and exercise provider replacement preparation, retirement, native resume, and catalog acceptance.",
+      "expected": "Replacement settlement uses the provider-generation baseline independently of the per-turn parking baseline; idle restored sessions do not fail for missing turn evidence, and existing replacement lifecycle tests remain green.",
+      "check": "(cd apps/backend && go test -trimpath ./internal/agentctl/server/api -run '^(TestProviderReplacementPrepareAndReleaseRetainsSource|TestProviderReplacementRetirementIsDurableAndCannotRelease|TestProviderReplacementNativeResumeAndCatalogAcceptance)$' -count=1 -v)",
+      "surfaces": []
     }
   ]
 }
@@ -104,9 +124,10 @@ adapter so background parking attestation cannot outlive its turn.
 ## Verification
 
 ```bash
-(cd apps/backend && go test -trimpath ./internal/agentctl/server/adapter/transport/acpv2 -run '^(TestPromptRecordsPerTurnBoundaryAndEmitsTurnStarted|TestAbortedPromptAdmissionDoesNotStartTurnBoundary|TestUnsolicitedProviderWakeDoesNotAdvanceRecordedTurnStart|TestNativeSessionChangeClearsRecordedTurnStart|TestProviderReplacementV2)$' -count=1 -v)
+(cd apps/backend && go test -trimpath ./internal/agentctl/server/adapter/transport/acpv2 -run '^(TestPromptRecordsPerTurnBoundaryAndEmitsTurnStarted|TestAbortedPromptAdmissionDoesNotStartTurnBoundary|TestUnsolicitedProviderWakeDoesNotAdvanceRecordedTurnStart|TestUnsolicitedProviderWakePreservesRecordedTurnStart|TestNativeSessionChangeClearsRecordedTurnStart|TestProviderReplacementSettlementUsesGenerationBaseline|TestProviderReplacementV2)$' -count=1 -v)
 (cd apps/backend && go test -trimpath ./internal/agentctl/server/adapter/transport/acpv2 -count=1)
 (cd apps/backend && go test -trimpath ./internal/orchestrator -run '^(TestHandleAgentStreamEvent_TurnStartedClearsObservedDetachedLaunch|TestHandleAgentStreamEvent_TurnStartedClearsParkedProjectionWithoutStateChange|TestSettleParkedProjectionSync_NoAttestation_NeverProbes|TestSettleParkedProjectionSync_AttestedButSettled_NotParked)$' -count=1 -v)
+(cd apps/backend && go test -trimpath ./internal/agentctl/server/api -run '^(TestProviderReplacementPrepareAndReleaseRetainsSource|TestProviderReplacementRetirementIsDurableAndCannotRelease|TestProviderReplacementNativeResumeAndCatalogAcceptance)$' -count=1 -v)
 (cd apps/backend && go vet ./internal/agentctl/server/adapter/transport/acpv2 ./internal/orchestrator)
 python3 scripts/lint-spec-files.py --all
 python3 scripts/list-docs.py validate
@@ -123,6 +144,9 @@ git diff --check
 - `apps/backend/internal/agentctl/server/adapter/transport/acpv2/provider_replacement.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acpv2/session.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acpv2/turn_boundary_test.go`
+- `apps/backend/internal/agentctl/server/adapter/provider_replacement.go`
+- `apps/backend/internal/agentctl/server/api/provider_preparation.go`
+- `apps/backend/internal/agentctl/server/api/provider_replacement_test.go`
 - `.changelog/pr-6184.json`
 - This plan and work order plus the ACP v2 requirement/system design.
 
@@ -148,14 +172,14 @@ window, which is required to clear false parking after background completion.
   {
     "id": "prompt-boundary",
     "attempt": 1,
-    "observed": "Focused adapter tests pass. A fresh session has no baseline until prompt dispatch; each dispatched prompt emits turn_started and advances its own timestamp beyond session attach; an aborted admission and an unsolicited provider wake do not advance the baseline; a native session replacement clears it; MCP resume keeps its fallback baseline.",
+    "observed": "Focused adapter tests pass. A fresh session has no prompt baseline until dispatch; each dispatched prompt emits turn_started and advances its own timestamp beyond session attach; aborted admission and unsolicited provider wake do not establish a boundary, and a wake after a completed prompt preserves the populated baseline without another turn_started; a native session replacement clears it; MCP resume keeps its fallback baseline; the generation settlement baseline exists before the first prompt and does not move on prompt dispatch.",
     "evidence": [
       "~/.cache/kdev-control/runs/acp-v2-turn-start-boundary/backend-boundary-tests.txt"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/acp-v2-turn-start-boundary/backend-boundary-tests.txt": "0e7034a31b04925e518586135b8389e1490cb02a64687621f96e6b1cca52bac3"
+      "~/.cache/kdev-control/runs/acp-v2-turn-start-boundary/backend-boundary-tests.txt": "999968abeecff6af9af27c79d356f1e5ce3e41f0461833684c73b40cbbf17194"
     },
-    "digest": "90e3160c121a2ee90e08c78272f1a55753368943c5d56bb85f47bd05a00386f6",
+    "digest": "b08ae5762eb9a42f38fe4f881bdb57a69a7d31f2959e72ab42b6a90e8fb3d84c",
     "verdict": "pass",
     "revision": "e8678b666 dirty worktree inputs"
   },
@@ -168,10 +192,10 @@ window, which is required to clear false parking after background completion.
       "~/.cache/kdev-control/runs/acp-v2-turn-start-boundary/backend-acpv2-race.txt"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/acp-v2-turn-start-boundary/backend-acpv2-package-tests.txt": "94b784399147ccc309e612ac6b1e789de922a1508975d351194332684df5c3bc",
-      "~/.cache/kdev-control/runs/acp-v2-turn-start-boundary/backend-acpv2-race.txt": "cb9d6189dc60b2d83bac14b2aed7b25e2cd3615fcc6cad4e64e4081d92577f81"
+      "~/.cache/kdev-control/runs/acp-v2-turn-start-boundary/backend-acpv2-package-tests.txt": "3cb2839d4872c608c2407c8442ed5aa6187445ead147a569a47bd75cbf9d60a7",
+      "~/.cache/kdev-control/runs/acp-v2-turn-start-boundary/backend-acpv2-race.txt": "7155c314ab1b90aaa533505fa73ec58ffc64f2b14668873b2ce27ee54e1e5b78"
     },
-    "digest": "90e3160c121a2ee90e08c78272f1a55753368943c5d56bb85f47bd05a00386f6",
+    "digest": "b08ae5762eb9a42f38fe4f881bdb57a69a7d31f2959e72ab42b6a90e8fb3d84c",
     "verdict": "pass",
     "revision": "e8678b666 dirty worktree inputs"
   },
@@ -185,7 +209,21 @@ window, which is required to clear false parking after background completion.
     "sha256": {
       "~/.cache/kdev-control/runs/acp-v2-turn-start-boundary/backend-parking-consumer-tests.txt": "ff67c92967fb3267d2ed904fbd46e305f5bd47e198633f363849596114e7bd71"
     },
-    "digest": "90e3160c121a2ee90e08c78272f1a55753368943c5d56bb85f47bd05a00386f6",
+    "digest": "b08ae5762eb9a42f38fe4f881bdb57a69a7d31f2959e72ab42b6a90e8fb3d84c",
+    "verdict": "pass",
+    "revision": "e8678b666 dirty worktree inputs"
+  },
+  {
+    "id": "replacement-safety",
+    "attempt": 1,
+    "observed": "Provider replacement preparation, release, retirement, control credential isolation, and native resume/catalog acceptance pass using the separate generation settlement accessor; the API test adapter exposes only that accessor and returns no prompt baseline.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/acp-v2-turn-start-boundary/backend-provider-replacement-tests.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/acp-v2-turn-start-boundary/backend-provider-replacement-tests.txt": "19f05035db5ee574e7d199084b208bed8f86a53a1b441803b52de1928b3964f3"
+    },
+    "digest": "b08ae5762eb9a42f38fe4f881bdb57a69a7d31f2959e72ab42b6a90e8fb3d84c",
     "verdict": "pass",
     "revision": "e8678b666 dirty worktree inputs"
   }

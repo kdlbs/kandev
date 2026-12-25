@@ -248,7 +248,7 @@ observed so the first terminal frame remains a tool-call announcement.
 
 ### Turn-boundary baseline
 
-For `AC-AGENTS-ACP-V2-002.5`, an actually dispatched `promptTurn.run` records
+For `AC-AGENTS-ACP-V2-002.5`, an actually dispatched `admittedPrompt.run` records
 a fresh per-session turn start immediately before `client.Prompt`. Emit
 `turn_started` with the session ID through the same ordered projection gate
 before the provider request. This applies to human prompts and synthetic
@@ -256,11 +256,18 @@ before the provider request. This applies to human prompts and synthetic
 provider-initiated root-state continuation without prompt dispatch neither
 emit the boundary nor advance the baseline.
 
-`RecordedTurnStart` returns that per-turn baseline rather than
-`sessionStarted`. A native session change clears it; provider-MCP resume may
-seed a fallback baseline before the first prompt, matching v1. Keep
-`sessionStarted` for provider-MCP replacement readiness. The v1 adapter
-already emits this boundary unchanged.
+`RecordedTurnStart` returns that per-turn baseline. A native session change
+clears it; provider-MCP resume may seed a fallback baseline before the first
+prompt, matching v1. The v1 adapter already emits this boundary unchanged.
+
+Replacement safety is a separate contract for `AC-AGENTS-ACP-V2-002.6`.
+`RecordedProviderSettlementStart` returns `sessionStarted` for the attached
+native session, and agentctl's replacement settlement check consumes it through
+`ProviderSettlementRecorder` before falling back to `RecordedTurnStart` for
+older adapters. A restored idle session therefore has generation evidence
+without a prompt, while every provider-owned process since attachment remains
+visible to replacement even after a newer prompt advances the parking
+baseline.
 
 Keep the projection read-only except for
 [targeted Claude Stop](claude-background-shell-terminal-evidence.md#targeted-stop).

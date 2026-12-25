@@ -75,6 +75,9 @@ func (a *replacementReadyAdapter) ProviderMCPCatalog(context.Context, string) (m
 	return map[string][]string{"kandev": {"step_complete_kandev"}}, a.catalogError
 }
 func (a *replacementReadyAdapter) RecordedTurnStart(string) (time.Time, bool) {
+	return time.Time{}, false
+}
+func (a *replacementReadyAdapter) RecordedProviderSettlementStart(string) (time.Time, bool) {
 	return time.Now(), true
 }
 
