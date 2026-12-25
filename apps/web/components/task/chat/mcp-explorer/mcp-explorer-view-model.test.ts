@@ -193,6 +193,20 @@ it("uses only current server evidence and never promotes previous attempts", () 
   ]);
 });
 
+it.each(["server_policy", "transport_policy"])(
+  "keeps a restored workspace exclusion with legacy %s neutral",
+  (reason_code) => {
+    const workspace = server({
+      name: "workspace",
+      source: "profile",
+      status: "filtered",
+      reason_code,
+    });
+    expect(mcpPolicyExclusions(history([workspace]))).toEqual([]);
+    expect(mcpStatusPresentation(workspace).explanationKey).toBe("task:mcpExplanationFiltered");
+  },
+);
+
 it("projects only current executor exclusions without diagnostics or configuration", () => {
   const blocked = server({
     name: "docs",
@@ -211,8 +225,6 @@ it("projects only current executor exclusions without diagnostics or configurati
     { ...blocked, name: "failed", status: "failed" },
     ...[
       "provider_policy",
-      "server_policy",
-      "transport_policy",
       "definition_disabled",
       "invalid_transport",
       "http_unsupported",

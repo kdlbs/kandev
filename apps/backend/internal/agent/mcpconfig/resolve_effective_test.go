@@ -80,7 +80,7 @@ func TestResolverFiltersDisabledAndReportsPolicyDecisions(t *testing.T) {
 	catalog := newCatalogRepositoryFake()
 	selections := newSelectionRepositoryFake()
 	key := selections.key(SelectionScopeProfile, "workspace-1", "profile-1")
-	for _, name := range []string{"disabled", "allowed", "transport-tools", "docs", "allow-invalid", "unknown"} {
+	for _, name := range []string{"disabled", "allowed", "transport-tools", "docs", "missing-url", "allow-invalid", "unknown"} {
 		def := &MCPServerDefinition{
 			ID: name, WorkspaceID: "workspace-1", RuntimeName: name, NormalizedRuntimeName: name,
 			Enabled: name != "disabled", ExecutionMode: ExecutionModeExistingExecutable,
@@ -90,6 +90,9 @@ func TestResolverFiltersDisabledAndReportsPolicyDecisions(t *testing.T) {
 		case "docs":
 			def.ExecutionMode, def.Transport = ExecutionModeRemote, ServerTypeSSE
 			def.Configuration = MCPServerConfiguration{URL: "https://private.invalid", Headers: map[string]string{"X-Test": "secret"}}
+		case "missing-url":
+			def.ExecutionMode, def.Transport = ExecutionModeRemote, ServerTypeSSE
+			def.Configuration = MCPServerConfiguration{}
 		case "unknown":
 			def.Transport = "unknown"
 		case "allow-invalid":
@@ -107,7 +110,14 @@ func TestResolverFiltersDisabledAndReportsPolicyDecisions(t *testing.T) {
 	if len(result.Servers) != 1 || result.Servers[0].Name != "allowed" {
 		t.Fatal("only the allowed server should reach the agent")
 	}
-	want := map[string]string{"disabled": "definition_disabled", "transport-tools": "executor_server_policy", "docs": "executor_transport_policy", "allow-invalid": "invalid_transport", "unknown": "invalid_transport"}
+	want := map[string]string{
+		"disabled":        "definition_disabled",
+		"transport-tools": "executor_server_policy",
+		"docs":            "executor_transport_policy",
+		"missing-url":     "invalid_transport",
+		"allow-invalid":   "invalid_transport",
+		"unknown":         "invalid_transport",
+	}
 	for _, decision := range result.Decisions {
 		if decision.ReasonCode != want[decision.RuntimeName] {
 			t.Errorf("%s: got %q, want %q", decision.RuntimeName, decision.ReasonCode, want[decision.RuntimeName])
