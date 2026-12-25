@@ -3,12 +3,19 @@ import { useAppStore } from "@/components/state-provider";
 import { useSessionMessages } from "@/hooks/domains/session/use-session-messages";
 import { useSessionTimeline } from "@/hooks/domains/session/use-session-timeline";
 import { buildTodoItems, type RenderItem } from "@/hooks/use-processed-messages";
+import { isPassthroughSession } from "@/lib/session/is-passthrough-session";
 import type { Message } from "@/lib/types/http";
 import type { SessionTimelineState } from "@/lib/types/session-timeline";
 
 const EMPTY: Message[] = [];
 
-export function useNativeHistory(id: string | null, detailActive: boolean, compact: boolean) {
+export function useNativeHistory(
+  id: string | null,
+  detailActive: boolean,
+  session: Parameters<typeof isPassthroughSession>[0],
+  needsMessageHistory = false,
+) {
+  const compact = !needsMessageHistory && !isPassthroughSession(session);
   const hasRaw = useAppStore(
     (state) =>
       !!id &&
@@ -24,8 +31,9 @@ export function useNativeHistory(id: string | null, detailActive: boolean, compa
 }
 
 function historyState(timeline: ReturnType<typeof useSessionTimeline>) {
-  const { data, error, retryHistory } = timeline;
+  const { data, error, pending, retryHistory } = timeline;
   const loading = !data && !error;
+  const refreshing = !!data && pending;
   const ready = loading ? ("loading" as const) : ("ready" as const);
   return {
     timeline: data,
@@ -33,8 +41,8 @@ function historyState(timeline: ReturnType<typeof useSessionTimeline>) {
     isLoading: loading,
     isInitialMessagesLoading: loading,
     // Until a window arrives, a failed read must not count as a placed transcript.
-    historyRefreshPending: !data,
-    cachedHistoryRefreshPending: false,
+    historyRefreshPending: !data || refreshing,
+    cachedHistoryRefreshPending: refreshing,
     historyInitialized: !!data,
     hasMore: data?.has_more ?? false,
     oldestCursor: data?.before ?? null,

@@ -153,6 +153,16 @@ placement. In each of five reloads per size, a 300-operation run triggered
 11 older pages and a 2,000-operation run triggered 96. The latest row moved
 360.625 CSS px while the bottom gap remained zero. See [Task 00](task-00-baseline.md#results).
 
+CI on the pushed branch then showed failures that the focused local runs had
+not covered: content lost from fast turns, a missing refresh state, and the
+coordinator copilot losing its cards. All are fixed, and specs that assumed
+the old 50-row raw window now assert the 20-row timeline window. Work-order
+receipts are still not rerun.
+
+2026-12-25: the desktop layout preload was removed. Mounting the layout early
+left a newly created session's list unloaded and hid its Start control. The
+`layout2` timings below included the preload and no longer describe this build.
+
 2026-12-24: deferred boot missed the first-visible timing budget. Replace
 it on negotiated task documents with projected boot and prepare the desktop
 layout before mounting. In the `layout2` Chromium sample, five reloads each

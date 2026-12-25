@@ -59,16 +59,64 @@ export function insertBefore(rows: TimelineRow[], page: TimelineRow[], before: s
   return joinRows(rows.slice(0, at), joinRows(page, rows.slice(at)));
 }
 
+export function prependPage(older: TimelineWindow, newer: TimelineWindow): TimelineWindow {
+  return {
+    ...older,
+    rows: joinRows(older.rows, newer.rows),
+    turns: [...(older.turns ?? []), ...(newer.turns ?? [])],
+    timeline_coverage: combineCoverage(older, newer),
+  };
+}
+
+// A fast turn can outgrow the newest window between reads, leaving rows that no page covers.
+export async function bridgeGap(
+  previous: TimelineWindow | undefined,
+  next: TimelineWindow,
+  readBefore: (before: string) => Promise<TimelineWindow>,
+) {
+  if (!previous?.rows.length || previous.inactive) return next;
+  const known = new Set(previous.rows.map((row) => row.id));
+  let window = next;
+  for (let n = 0; n < 10 && window.has_more && window.before; n++) {
+    if (known.has(window.rows[0]?.id)) break;
+    const page = await readBefore(window.before);
+    if (!page.rows.length) break;
+    window = {
+      ...prependPage(page, window),
+      // The newest read owns pending state and the active turn.
+      pending_actions: next.pending_actions,
+      context: next.context,
+      active_turn_id: next.active_turn_id,
+    };
+  }
+  return window;
+}
+
 /** Keeps the older rows already loaded when a newest-window read replaces the tail. */
 export function mergeLatest(previous: TimelineWindow | undefined, next: TimelineWindow) {
   if (!previous || !next.has_more) return next;
   const first = previous.rows.findIndex((row) => row.id === next.rows[0]?.id);
   if (first <= 0) return next;
+  const retained = previous.rows.slice(0, first);
   return {
     ...next,
-    rows: joinRows(previous.rows.slice(0, first), next.rows),
+    rows: joinRows(retained, next.rows),
     before: previous.before,
     has_more: previous.has_more,
-    timeline_coverage: { ...previous.timeline_coverage, ...next.timeline_coverage },
+    timeline_coverage: retainedCoverage(previous, next, retained),
   };
+}
+
+// The newest window can start mid-turn while the retained rows still hold that turn's prompt.
+function retainedCoverage(previous: TimelineWindow, next: TimelineWindow, retained: TimelineRow[]) {
+  const result = { ...previous.timeline_coverage, ...next.timeline_coverage };
+  const turn = next.rows[0].turn_id;
+  const start = retained.find((row) => row.turn_id === turn);
+  const held = previous.timeline_coverage?.[turn];
+  const latest = next.timeline_coverage?.[turn];
+  if (!start || !latest) return result;
+  const prompted = start.type === "message" && start.message.author_type === "user";
+  if (held?.start_complete || prompted)
+    result[turn] = { ...latest, first: held?.first ?? start.id, start_complete: true };
+  return result;
 }

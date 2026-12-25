@@ -41,6 +41,41 @@ function snapshot(...messages: Message[]): TimelineWindow {
 }
 
 describe("timeline entry", () => {
+  it("keeps a long turn's start known when the newest window no longer reaches it", async () => {
+    const store = createAppStore();
+    const view = new SessionTimeline(store, sid);
+    const prompt = { ...message("prompt"), author_type: "user" as const };
+    const cover = (start_complete: boolean) => ({
+      turn: { first: "a", last: "a", start_complete, end_complete: true, contiguous: true },
+    });
+    await view.refresh(async () => snapshot(prompt, message("a")));
+    await view.refresh(async () => ({
+      ...snapshot(message("a"), message("b")),
+      has_more: true,
+      before: "a",
+      timeline_coverage: cover(false),
+    }));
+    expect(view.current()?.rows.map((row) => row.id)).toEqual(["prompt", "a", "b"]);
+    expect(view.current()?.timeline_coverage?.turn.start_complete).toBe(true);
+    view.close();
+  });
+  it("reads back to the loaded rows when a burst outgrows the newest window", async () => {
+    const store = createAppStore();
+    const view = new SessionTimeline(store, sid);
+    await view.refresh(async () => snapshot(message("prompt")));
+    const gap = vi
+      .spyOn(api, "readTimelinePage")
+      .mockResolvedValueOnce(snapshot(message("prompt"), message("a")));
+    try {
+      await view.refresh(async () => ({ ...snapshot(message("b")), has_more: true, before: "b" }));
+      expect(gap.mock.calls[0][1]).toEqual({ before: "b" });
+      expect(view.current()?.rows.map((row) => row.id)).toEqual(["prompt", "a", "b"]);
+      expect(view.current()?.has_more).toBe(false);
+    } finally {
+      gap.mockRestore();
+      view.close();
+    }
+  });
   it("keeps pagination cursor and visit identity independent from raw history", async () => {
     const store = createAppStore();
     const view = new SessionTimeline(store, sid);

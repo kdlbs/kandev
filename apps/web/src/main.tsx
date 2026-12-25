@@ -14,8 +14,6 @@ import { i18n, preloadLocale } from "@/lib/i18n";
 import { resolveInitialLocale } from "@/lib/i18n/boot";
 import { shouldInstallBrowserDemo } from "@/lib/browser-demo/mode";
 import { AppShell } from "./app-shell";
-import { prepareDesktopTaskLayout } from "@/components/task/desktop-layout-loader";
-import { getCurrentResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { AuthGatedScreen, useAuthGateDecision } from "./auth-gate";
 import { loadBootPayload } from "./boot-payload";
 import type { BootPayload } from "./boot-payload";
@@ -116,13 +114,7 @@ void demoReady
     // than after mounting: with `returnNull: false` a missing key renders as the
     // key itself, so rendering first would paint a frame of raw `common:save`
     // strings. Resolves immediately for `en` — the common case is unchanged.
-    await Promise.all([
-      preloadLocale(resolveInitialLocale(payload)),
-      payload.routeData?.taskDetail && getCurrentResponsiveBreakpoint().usesDesktopWorkbench
-        ? // Optional: on failure the lazy component still loads inside the route boundary.
-          prepareDesktopTaskLayout().catch(() => undefined)
-        : undefined,
-    ]);
+    await preloadLocale(resolveInitialLocale(payload));
 
     createRoot(root).render(
       <StrictMode>

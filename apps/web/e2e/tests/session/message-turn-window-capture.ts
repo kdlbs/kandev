@@ -10,9 +10,9 @@ type WireFrame = {
 type MessageRow = { id: string; turn_id?: string | null };
 type TurnRow = { id: string };
 type MessageWindowPayload = {
-  messages?: MessageRow[];
+  rows?: MessageRow[];
   turns?: TurnRow[];
-  turn_coverage?: { message_ids?: string[]; active_turn_id?: string | null };
+  timeline_coverage?: Record<string, unknown>;
 };
 
 export type MessageWindowCapture = {
@@ -53,7 +53,9 @@ export function captureMessageWindows(page: Page): MessageWindowCapture {
     const payload = {
       session_id: decodeURIComponent(match[1]),
       before: url.searchParams.get("before") ?? undefined,
-      include_turns: url.searchParams.get("include_turns") === "true",
+      include_turns:
+        url.searchParams.get("include_turns") === "true" ||
+        url.searchParams.get("projection") === "timeline_v1",
     };
     capture.requests.push({ id: response.url(), type: "request", action: "message.list", payload });
     try {
@@ -108,39 +110,45 @@ export async function waitForInitialMessageWindow(page: Page, sessionId: string)
           __KANDEV_E2E_STORE__?: {
             getState: () => {
               messages: {
-                metaBySession: Record<string, { historyInitialized?: boolean }>;
                 bySession: Record<string, unknown[] | undefined>;
+                timelineBySession?: Record<string, { rows: unknown[]; has_more: boolean }>;
               };
               turns: {
                 bySession: Record<string, unknown[] | undefined>;
                 loadedBySession: Record<string, boolean | undefined>;
-                windowCoverageBySession?:
-                  | Record<string, { messageIds?: string[]; activeTurnObserved?: boolean }>
-                  | undefined;
               };
             };
           };
         }
       ).__KANDEV_E2E_STORE__;
       const state = store?.getState();
+      const timeline = state?.messages.timelineBySession?.[id];
       return (
-        state?.messages.metaBySession[id]?.historyInitialized === true &&
-        (state.messages.bySession[id]?.length ?? 0) === 100 &&
-        (state.turns.bySession[id]?.length ?? 0) === 1 &&
-        state.turns.windowCoverageBySession?.[id]?.activeTurnObserved === true &&
-        state.turns.loadedBySession[id] !== true
+        timeline?.rows.length === 20 &&
+        timeline.has_more &&
+        (state?.turns.bySession[id]?.length ?? 0) === 1 &&
+        state?.turns.loadedBySession[id] !== true
       );
     },
     sessionId,
-    { timeout: 30_000, message: "boot should hydrate a bounded message and turn window" },
+    { timeout: 30_000, message: "boot should hydrate a bounded timeline and turn window" },
   );
 }
 
-export async function bootMessageCount(page: Page, sessionId: string): Promise<number> {
+/** The document carries a bounded timeline for a long history and no raw messages. */
+export async function bootHistory(
+  page: Page,
+  sessionId: string,
+): Promise<{ timelineRows: number; rawMessages: number }> {
   const { readBootCapture } = await import("../task/journey-boot-loading-helpers");
   const boot = await readBootCapture(page);
   const state = boot.routeData?.taskDetail?.initialState as unknown as {
     messages?: { bySession?: Record<string, unknown[]> };
+    timelineBoot?: { sessionId: string; window: { rows: unknown[] } };
   };
-  return state.messages?.bySession?.[sessionId]?.length ?? 0;
+  const timeline = state.timelineBoot?.sessionId === sessionId ? state.timelineBoot : undefined;
+  return {
+    timelineRows: timeline?.window.rows.length ?? 0,
+    rawMessages: state.messages?.bySession?.[sessionId]?.length ?? 0,
+  };
 }

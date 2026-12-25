@@ -8,7 +8,6 @@ import { buildTodoItems } from "@/hooks/use-processed-messages";
 import { TodoIndicatorContent, resolveStatus } from "./chat/todo-indicator";
 import { useSessionTodoItems } from "./chat/use-chat-panel-state";
 import { useNativeHistory } from "./chat/projected-chat";
-import { isPassthroughSession } from "@/lib/session/is-passthrough-session";
 import type { Message } from "@/lib/types/http";
 
 /**
@@ -36,7 +35,7 @@ export function NativeTodosContent() {
   const session = useAppStore((state) =>
     sessionId ? state.taskSessions.items[sessionId] : undefined,
   );
-  const { timeline, messages } = useNativeHistory(sessionId, true, !isPassthroughSession(session));
+  const { timeline, messages } = useNativeHistory(sessionId, true, session);
   return <TodosPanel sessionId={sessionId} messages={timeline?.readerMessages ?? messages} />;
 }
 

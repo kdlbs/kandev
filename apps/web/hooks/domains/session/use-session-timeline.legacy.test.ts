@@ -42,7 +42,7 @@ describe("compact history against an older server", () => {
         children,
       );
 
-    const { result } = renderHook(() => useNativeHistory(id, true, true), { wrapper });
+    const { result } = renderHook(() => useNativeHistory(id, true, undefined), { wrapper });
 
     await waitFor(() => expect(result.current.messages.map((m) => m.id)).toEqual(["raw"]));
     expect(result.current.timeline).toBeUndefined();

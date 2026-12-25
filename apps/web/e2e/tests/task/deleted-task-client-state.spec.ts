@@ -22,7 +22,10 @@ async function cachedSessionState(
     if (!store) throw new Error("E2E store bridge is unavailable");
     const state = store.getState();
     return {
-      messages: state.messages.bySession[sid]?.length ?? null,
+      messages:
+        state.messages.bySession[sid]?.length ??
+        state.messages.timelineBySession?.[sid]?.messages.length ??
+        null,
       session: sid in state.taskSessions.items,
     };
   }, sessionId);

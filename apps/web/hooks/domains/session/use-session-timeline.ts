@@ -5,11 +5,13 @@ import type { AppState } from "@/lib/state/store";
 import { observeTimeline, timelineState as toState } from "@/lib/state/slices/session/timeline";
 import { compareMessageTimestamps } from "@/lib/state/slices/session/message-timestamp";
 import {
+  bridgeGap,
   combineCoverage,
   insertBefore,
   isStale,
   joinRows,
   mergeLatest,
+  prependPage,
   settleRows,
   type Journal,
 } from "./timeline-pages";
@@ -278,6 +280,11 @@ export class SessionTimeline {
     this.changes.clear();
     const obs = captureActiveTurnWindowObservation(this.store.getState(), this.id);
     this.loading = fetch()
+      .then((window) =>
+        bridgeGap(this.current(), window, (before) =>
+          readTimelinePage(this.id, { before }, this.controller.signal),
+        ),
+      )
       .then((window) => {
         if (this.controller.signal.aborted) return;
         const current = this.current();
@@ -415,12 +422,7 @@ export class SessionTimeline {
       const next = await readTimelinePage(this.id, { before: page.before }, this.controller.signal);
       if (!next.rows.length) break;
       count += textCount(next);
-      page = {
-        ...next,
-        rows: joinRows(next.rows, page.rows),
-        turns: [...(next.turns ?? []), ...(page.turns ?? [])],
-        timeline_coverage: combineCoverage(next, page),
-      };
+      page = prependPage(next, page);
     }
     return page;
   }
@@ -517,6 +519,31 @@ export function useTimelineVisit(store: Store, id: string | null) {
   return visit?.id === id && !visit.controller.signal.aborted ? visit : undefined;
 }
 
+async function readLatestWindow(
+  store: Store,
+  client: NonNullable<ReturnType<typeof getWebSocketClient>>,
+  id: string,
+) {
+  const state = store.getState();
+  const cursor = state.userSettings.unreadDivider
+    ? state.taskSessions.items[id]?.last_read_message_id
+    : undefined;
+  const response = await client.request<TimelineWindow | { messages: Message[] }>(
+    "message.list",
+    {
+      session_id: id,
+      projection: "timeline_v1",
+      limit: cursor ? 50 : 20,
+      sort: "desc",
+      include_turns: true,
+    },
+    SESSION_ENTRY_REQUEST_TIMEOUT_MS,
+  );
+  if ("messages" in response) throw new LegacyHistory("Legacy history response");
+  if (response.projection !== "timeline_v1") throw new Error("Unexpected history projection");
+  return response;
+}
+
 export function useSessionTimeline(id: string | null, enabled: boolean) {
   const store = useAppStoreApi();
   const connected = useAppStore((s) => s.connection.status === "connected");
@@ -538,28 +565,7 @@ export function useSessionTimeline(id: string | null, enabled: boolean) {
     const { signal } = view.controller;
     let attached = true;
     setStatus({ id, pending: true });
-    const read = async () => {
-      const state = store.getState();
-      const cursor = state.userSettings.unreadDivider
-        ? state.taskSessions.items[id]?.last_read_message_id
-        : undefined;
-      const response = await client.request<TimelineWindow | { messages: Message[] }>(
-        "message.list",
-        {
-          session_id: id,
-          projection: "timeline_v1",
-          limit: cursor ? 50 : 20,
-          sort: "desc",
-          include_turns: true,
-        },
-        SESSION_ENTRY_REQUEST_TIMEOUT_MS,
-      );
-      if ("messages" in response) {
-        throw new LegacyHistory("Legacy history response");
-      }
-      if (response.projection !== "timeline_v1") throw new Error("Unexpected history projection");
-      return response;
-    };
+    const read = () => readLatestWindow(store, client, id);
     const load = async () => {
       await subscription.ready;
       if (attached && !signal.aborted) await view.refresh(read);
@@ -575,10 +581,15 @@ export function useSessionTimeline(id: string | null, enabled: boolean) {
     );
     const recover = client.registerCoreSessionRecovery(id, async () => {
       if (signal.aborted) return false;
-      await subscription.ready;
-      if (signal.aborted) return false;
-      await view.refresh(read);
-      return !signal.aborted;
+      if (attached) setStatus({ id, pending: true });
+      try {
+        await subscription.ready;
+        if (signal.aborted) return false;
+        await view.refresh(read);
+        return !signal.aborted;
+      } finally {
+        if (attached && !signal.aborted) setStatus({ id });
+      }
     });
     return () => {
       attached = false;
@@ -590,8 +601,17 @@ export function useSessionTimeline(id: string | null, enabled: boolean) {
   return {
     data,
     legacy: state?.legacy ?? false,
-    pending: state?.pending ?? false,
+    pending: enabled && connected && isReading(state, data),
     error: state?.error ?? data?.error,
     retryHistory,
   };
+}
+
+// Entry and reopen count as in flight before the effect has announced the read.
+function isReading(
+  status: { pending?: boolean; error?: unknown } | undefined,
+  data: SessionTimelineState | undefined,
+) {
+  if (!status) return true;
+  return !status.error && (!!status.pending || !!data?.inactive);
 }
