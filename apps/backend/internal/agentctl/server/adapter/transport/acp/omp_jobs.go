@@ -80,6 +80,7 @@ type ompCall struct {
 	// closedCard keeps the card's content when the job closed it first.
 	inlineSent   bool
 	inlineAt     float64
+	inlineTimed  bool
 	returned     bool
 	closedCard   *streams.NormalizedPayload
 	earlyOutcome *ompJobOutcome
@@ -120,7 +121,7 @@ func (w *ompWork) note(report ompJobReport, returned bool) {
 	case report.state.IsTerminal():
 		w.settled = true
 		w.settledAt = max(w.settledAt, report.elapsed)
-		w.running = w.running && (w.unclear || report.elapsed < w.runningAt)
+		w.running = w.running && (w.unclear || (report.timed && report.elapsed < w.runningAt))
 	case w.unclear || !w.settled || (!returned && w.wokeAfter(report)):
 		w.running = true
 		w.runningAt = max(w.runningAt, report.elapsed)
@@ -183,7 +184,7 @@ func (a *Adapter) recordOMPLaunch(
 	callID := string(launch.ToolCallId)
 	if call := a.ompCalls[callID]; call != nil {
 		call.tool, call.reused, call.background = tool, true, true
-		call.inlineSent, call.returned, call.closedCard = false, false, nil
+		call.inlineSent, call.inlineTimed, call.returned, call.closedCard = false, false, false, nil
 		call.work.relaunch()
 		return true
 	}
@@ -274,7 +275,7 @@ func (a *Adapter) routeOMPCardLocked(
 	}
 	call.returned = call.returned || returned
 	if inline {
-		call.inlineSent, call.inlineAt = true, report.elapsed
+		call.inlineSent, call.inlineAt, call.inlineTimed = true, report.elapsed, report.timed
 	}
 	if !call.returned && report.state.IsTerminal() {
 		call.closedCard = card
@@ -296,7 +297,7 @@ func (a *Adapter) routeClosedOMPCardLocked(
 		return true
 	}
 	if inline {
-		call.inlineSent, call.inlineAt = true, report.elapsed
+		call.inlineSent, call.inlineAt, call.inlineTimed = true, report.elapsed, report.timed
 	}
 	if !returned {
 		return false
@@ -314,7 +315,7 @@ func (a *Adapter) routeClosedOMPCardLocked(
 // results. The return is the first one that OMP makes, so a report that is older
 // than the one already sent is the return.
 func (c *ompCall) olderThanInlineSent(report ompJobReport) bool {
-	return c.inlineSent && report.elapsed < c.inlineAt
+	return c.inlineSent && c.inlineTimed && report.timed && report.elapsed < c.inlineAt
 }
 
 // ownsReport reports whether a job report on a reused call ID may reach the

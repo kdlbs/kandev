@@ -225,6 +225,9 @@ func TestOMPWorkWithoutARowDefersProviderReplacement(t *testing.T) {
 			task, made(0, acp.ToolCallStatusInProgress, "running"), made(20, completed, "completed"),
 			made(0, acp.ToolCallStatusInProgress, "running"),
 		}, false},
+		"timed task finished by an untimed report": {[]acp.SessionUpdate{
+			task, made(10, acp.ToolCallStatusInProgress, "running"), done,
+		}, false},
 		"finished bash job, progress repeated": {
 			[]acp.SessionUpdate{bash, ompBashRunning(ompTestCall, "bg_1"), bashDone, bashProgress}, false,
 		},

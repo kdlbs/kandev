@@ -202,6 +202,15 @@ func TestBackgroundJobUpdateIsNotForegroundActivity(t *testing.T) {
 	require.Equal(t, 1, countClarificationWatchdogs(svc))
 
 	feedOMPJob(svc, ompJob(streams.RunStateRunning))
+	svc.handleAgentStreamEvent(context.Background(), &lifecycle.AgentStreamEventPayload{
+		TaskID: ompTaskID, SessionID: ompSessionID, ExecutionID: ompExecutionID,
+		Data: &lifecycle.AgentStreamEventData{
+			Type: streams.EventTypeBackgroundWorkOutput,
+			BackgroundWorkOutput: &streams.WorkloadOutputChunk{
+				WorkID: ompWorkID, RunID: ompWorkID, Chunk: "stdout line",
+			},
+		},
+	})
 	feedOMPJob(svc, ompJob(streams.RunStateCompleted))
 	require.Equal(t, 1, countClarificationWatchdogs(svc),
 		"a job update does not show that the agent resumed after the answer")

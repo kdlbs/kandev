@@ -69,6 +69,17 @@ func TestOMPInlineResultFollowsALaterRun(t *testing.T) {
 			require.Empty(t, feedOMP(a, 1, result).card, "the inline result is sent once")
 		})
 	}
+	t.Run("untimed report after timed inline result is not treated as older", func(t *testing.T) {
+		a := newOMPJobsAdapter(t)
+		timed := ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "completed",
+			"timed inline", map[string]any{"totalDurationMs": float64(30), "results": []any{map[string]any{"output": "inline"}}})
+		untimed := ompJobFrame(ompTestCall, acp.ToolCallStatusCompleted, "task", "Detached", "completed",
+			"untimed repeat", ompInlineResult("inline"))
+		feedOMP(a, 1, ompTaskLaunch(ompTestCall, "detached", "blocking"),
+			ompJobFrame(ompTestCall, acp.ToolCallStatusInProgress, "task", "Detached", "running", "Running inline", nil),
+			timed)
+		require.Empty(t, feedOMP(a, 1, untimed).card)
+	})
 }
 
 // The background child finishes before the inline one, so the call returns with

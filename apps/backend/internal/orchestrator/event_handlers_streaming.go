@@ -111,7 +111,9 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		fencedGeneration = 0
 	}
 	if !s.cancellationOwnsStreamEvent(payload.SessionID, eventExecutionID, fencedGeneration) {
-		if eventType != streams.EventTypeMCPStartupWarning && eventType != streams.EventTypeBackgroundWorkUpdated {
+		if eventType != streams.EventTypeMCPStartupWarning &&
+			eventType != streams.EventTypeBackgroundWorkUpdated &&
+			eventType != streams.EventTypeBackgroundWorkOutput {
 			s.cancelClarificationWatchdogsForSession(payload.SessionID, eventType, payload)
 		}
 		s.logger.Debug("ignoring stream event for execution outside cancellation identity",
@@ -249,7 +251,9 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		)
 	}
 
-	if !terminalCompleteStream && eventType != streams.EventTypeBackgroundWorkUpdated {
+	if !terminalCompleteStream &&
+		eventType != streams.EventTypeBackgroundWorkUpdated &&
+		eventType != streams.EventTypeBackgroundWorkOutput {
 		// Live foreground activity means the agent resumed after clarification. A
 		// background job can report while the agent is still waiting.
 		// Cancel primary-path clarification watchdogs for this session. Late terminal
