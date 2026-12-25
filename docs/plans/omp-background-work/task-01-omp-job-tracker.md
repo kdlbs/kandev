@@ -261,6 +261,16 @@ a later prompt or a resumed session, and some of them stopped the wrong prompt. 
 therefore uses the shared cancel and error handling unchanged. The design lists the
 wrong card states that remain. The jobs never depended on that code.
 
+The reset fence had a similar history. A failed reset now drops waiting states as it
+did before this work, and a completed reset opens the fence before it delivers the
+last ones. A test covers the reports that arrive in between.
+
+The last three review rounds found nothing in the same commit, `d7f8a224fe`. All
+checks were then repeated as attempt 7. One storage test that this branch does not
+change failed in the adapter package. It also fails on unmodified main. The package
+passed as attempt 8. The 308 recorded live messages gave the same 209 events as on
+`871fd6fdee`, the version of the live run.
+
 ```json
 [
   {
@@ -707,6 +717,100 @@ wrong card states that remain. The jobs never depended on that code.
       "~/.cache/kdev-control/runs/omp-background-work/merge-b35c3f1/client-state.txt": "e39e2ecb0d91ea8fe971a451f3a39fcd11f233440cedc8b12705d5b676247cd3"
     },
     "resolution": "Repeated after upstream main b35c3f156b was merged and the reset fence text was corrected. Attempt 5 had passed."
+  },
+  {
+    "id": "tracker",
+    "attempt": 7,
+    "revision": "209a2b1737cd9a657f143c40995277c12286e943",
+    "digest": "48095d9693fba8362905ecb98405d79bd2a5195cbb8bee9bddf35cf486b64001",
+    "observed": "One test of the package failed: TestShellSnapshotDurableStorage, a storage test that this branch does not change. All OMP tests passed.",
+    "verdict": "fail",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/tracker-failed.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/storage-repeat.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/storage-repeat-main.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/tracker-failed.txt": "8bb9006844433db635aa1f074b21d337e79a0fa2c90ef7e24b5f35714b728d4f",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/storage-repeat.txt": "65e03c2d52a07f56ae1edb8a6f26cc04fc2bf4f5c3958a7f281b18dea6e93621",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/storage-repeat-main.txt": "606184d11dc3ab39d22d09b0d7bab61db74a89ff872f393119fab979baee9707"
+    },
+    "resolution": "Repeated on the final version after the review rounds and the merge of upstream main fce2bb6e31. Attempt 6 had passed."
+  },
+  {
+    "id": "tracker",
+    "attempt": 8,
+    "revision": "209a2b1737cd9a657f143c40995277c12286e943",
+    "digest": "48095d9693fba8362905ecb98405d79bd2a5195cbb8bee9bddf35cf486b64001",
+    "observed": "The complete ACP adapter package passed with the race detector.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/tracker.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/tracker.txt": "44e3634e710e5dddddb058a5efcc22500344324f148d77ea0cb88b0bbddc8ef6"
+    },
+    "resolution": "Repeated without a change. Alone, the storage test failed in 6 of 8 runs here and in 4 of 6 runs on unmodified main fce2bb6e31, with the same two errors."
+  },
+  {
+    "id": "endings",
+    "attempt": 7,
+    "revision": "209a2b1737cd9a657f143c40995277c12286e943",
+    "digest": "48095d9693fba8362905ecb98405d79bd2a5195cbb8bee9bddf35cf486b64001",
+    "observed": "Every ending test and the existing cancellation tests passed with the race detector.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/orchestrator-focused.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/orchestrator-focused.txt": "43ea2f2641061d77562e643d969470fc4c508ea05a8238163d40c8a16692256b"
+    },
+    "resolution": "Repeated on the final version after the review rounds and the merge of upstream main fce2bb6e31. Attempt 6 had passed."
+  },
+  {
+    "id": "late-results",
+    "attempt": 7,
+    "revision": "209a2b1737cd9a657f143c40995277c12286e943",
+    "digest": "48095d9693fba8362905ecb98405d79bd2a5195cbb8bee9bddf35cf486b64001",
+    "observed": "The stored row kept its outcome and first turn, and the stored card showed the failure and its text.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/orchestrator-focused.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/orchestrator-focused.txt": "43ea2f2641061d77562e643d969470fc4c508ea05a8238163d40c8a16692256b"
+    },
+    "resolution": "Repeated on the final version after the review rounds and the merge of upstream main fce2bb6e31. Attempt 6 had passed."
+  },
+  {
+    "id": "reset-fence",
+    "attempt": 7,
+    "revision": "209a2b1737cd9a657f143c40995277c12286e943",
+    "digest": "48095d9693fba8362905ecb98405d79bd2a5195cbb8bee9bddf35cf486b64001",
+    "observed": "A completed reset delivered unknown reports, the newest final state of each job, and reports that arrive as it completes. A failed reset kept what it had delivered before.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/reset-fence.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/reset-fence.txt": "d87f99ffc4e0b744a28bca4e07a93bb4bf4992aea468ebccb6ec12b10f75a67f"
+    },
+    "resolution": "Repeated on the final version after the review rounds and the merge of upstream main fce2bb6e31. Attempt 6 had passed."
+  },
+  {
+    "id": "client-state",
+    "attempt": 7,
+    "revision": "209a2b1737cd9a657f143c40995277c12286e943",
+    "digest": "48095d9693fba8362905ecb98405d79bd2a5195cbb8bee9bddf35cf486b64001",
+    "observed": "All 16 tests in the file passed, including unknown to running and unknown to completed.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/client-state.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/client-state.txt": "0c29731f0a7286672438f16970b2429edcc3a8a190d0c2525c0de59e40e86848"
+    },
+    "resolution": "Repeated on the final version after the review rounds and the merge of upstream main fce2bb6e31. Attempt 6 had passed."
   }
 ]
 ```

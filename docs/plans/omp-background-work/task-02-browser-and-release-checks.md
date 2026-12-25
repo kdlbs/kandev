@@ -179,6 +179,12 @@ test closes the list. Attempt 5 passed with these changes, and the captures of t
 job panel did not change. The other Background Work specs passed on the merge: 23
 on desktop and 12 on phone.
 
+After the review rounds, the browser tests were repeated on the final version. In
+attempt 6, the desktop test of eval, failed and task jobs looked for the restored tab
+while the page was still loading. It now waits as long as for any page load. Attempt 7
+passed on desktop and phone, and the captures did not change. The other Background
+Work specs passed again: 23 on desktop and 12 on phone.
+
 The live run used the real OMP 19.8.11 with `anthropic/claude-sonnet-5-5`, through
 a disposable Kandev built from `871fd6fdee`. Each case ran once, with exact
 instructions.
@@ -555,6 +561,108 @@ The live run does not cover:
         "simplicity": "Each of the five calls has one row in the existing History list",
         "visual_verdict": "pass",
         "visual": "Titles, kinds, and states align, and long commands are shortened without overlap"
+      }
+    }
+  },
+  {
+    "id": "viewer",
+    "attempt": 6,
+    "revision": "209a2b1737cd9a657f143c40995277c12286e943",
+    "digest": "9df4d52de0bc4e934ae8635bfb47a304060435f1ac514ba3eb9813f673d9519e",
+    "observed": "On desktop, the test of eval, failed and task jobs did not find the History tab within 5 seconds after a reload. The page was still loading. The bash job test passed.",
+    "verdict": "fail",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-desktop-failed.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-kinds-repeat.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-desktop-failed.txt": "3a8f4b68d9e1fe5cb0e012bb58d66578f41d964a6d379338d913008160a531ae",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-kinds-repeat.txt": "122765102239ba89800904e609afcd2e7349268e0110aadf1d4f3a9e52baaf66"
+    },
+    "resolution": "Repeated on the final version after the review rounds and the merge of upstream main fce2bb6e31. Attempt 5 had passed."
+  },
+  {
+    "id": "task-batch",
+    "attempt": 6,
+    "revision": "209a2b1737cd9a657f143c40995277c12286e943",
+    "digest": "9df4d52de0bc4e934ae8635bfb47a304060435f1ac514ba3eb9813f673d9519e",
+    "observed": "On desktop, the test of eval, failed and task jobs did not find the History tab within 5 seconds after a reload. The page was still loading. The states before the reload were correct.",
+    "verdict": "fail",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-desktop-failed.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-kinds-repeat.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-desktop-failed.txt": "3a8f4b68d9e1fe5cb0e012bb58d66578f41d964a6d379338d913008160a531ae",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-kinds-repeat.txt": "122765102239ba89800904e609afcd2e7349268e0110aadf1d4f3a9e52baaf66"
+    },
+    "resolution": "Repeated on the final version after the review rounds and the merge of upstream main fce2bb6e31. Attempt 5 had passed."
+  },
+  {
+    "id": "viewer",
+    "attempt": 7,
+    "revision": "2077fca03533bacd84cb0e0e0480aedf90a4b791",
+    "digest": "87dd8624fba12a0c91d092189766e17da790b0557bf4006ae8e233fe5e4e5846",
+    "observed": "Desktop and phone showed one row for the bash job, running and then completed, with its exact two-line command and its output and no controls. The agent received the queued message only after it sent the wake. On desktop, a failed bash job and an eval job kept their rows, outcomes, and output after a reload.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-desktop.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-phone.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-kinds-repeat-fixed.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/shots/omp-background-work--omp-job-running.png",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/shots/mobile-omp-background-work--omp-job-running.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-desktop.txt": "5a187ea5b37a7854bd75c30e6f3f58b024fb5020056815cae63fb214eb61c7ba",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-phone.txt": "2c0ff17545358f72fba55c528453ec714238b90ef80afaaf2af3825e5456edf0",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-kinds-repeat-fixed.txt": "ee53b30b511c0dbfa22a5622a0d0f170e75660c00afdc0b62e8123b38cd278ea",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/shots/omp-background-work--omp-job-running.png": "2bd013f4d1fc6ec349825f63cac4485b2f42d641c3344c6835c2de0c00744ea8",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/shots/mobile-omp-background-work--omp-job-running.png": "51f39c304b3a179e2f317a3dc994e36ed90755298e905ee443e26bebc4477687",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/shots/omp-background-work--omp-job-finished.png": "b3fb193d1b0d2a00a8dda17be48ab7b78e227d544eb4a39d3d508f3c81cce3d9",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/shots/mobile-omp-background-work--omp-job-finished.png": "b16341b99c5b44a28ba97664479a1bde03bf6ce1b006d4b19b274c780a73cbfc"
+    },
+    "resolution": "Repeated after the first check behind the reload got the usual time for a page load. The tab had appeared 3 to 4 seconds after the reload in 8 of 8 timed runs, close to the default limit of 5 seconds. The fixed test then passed 6 of 6 repeats.",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/shots/omp-background-work--omp-job-finished.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The job opens in the existing detail view, with the command and result in one place",
+        "visual_verdict": "pass",
+        "visual": "State, command, and output are readable without clipping"
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/shots/mobile-omp-background-work--omp-job-finished.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The job opens in the existing full-height view, from the running list or the overview",
+        "visual_verdict": "pass",
+        "visual": "The title, command, and output fit the width without horizontal scrolling"
+      }
+    }
+  },
+  {
+    "id": "task-batch",
+    "attempt": 7,
+    "revision": "2077fca03533bacd84cb0e0e0480aedf90a4b791",
+    "digest": "87dd8624fba12a0c91d092189766e17da790b0557bf4006ae8e233fe5e4e5846",
+    "observed": "A batch of two agents showed one Subagent row, running and then completed. The row and outcome stayed after a reload.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-desktop.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-kinds-repeat-fixed.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-desktop.txt": "5a187ea5b37a7854bd75c30e6f3f58b024fb5020056815cae63fb214eb61c7ba",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/browser-omp-kinds-repeat-fixed.txt": "ee53b30b511c0dbfa22a5622a0d0f170e75660c00afdc0b62e8123b38cd278ea",
+      "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/shots/omp-background-work--omp-job-kinds.png": "3cf07d5aa3b68c395604467521e040b03788710f1b370ef73d1ac7462ac3c4ef"
+    },
+    "resolution": "Repeated after the first check behind the reload got the usual time for a page load. The tab had appeared 3 to 4 seconds after the reload in 8 of 8 timed runs, close to the default limit of 5 seconds. The fixed test then passed 6 of 6 repeats.",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/shots/omp-background-work--omp-job-kinds.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One row represents the whole call beside the other jobs",
+        "visual_verdict": "pass",
+        "visual": "Titles, kinds, and states align and do not overlap"
       }
     }
   }
