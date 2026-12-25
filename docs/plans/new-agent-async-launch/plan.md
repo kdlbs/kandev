@@ -116,7 +116,7 @@ Extend `new-session-dialog.spec.ts` (`chromium`) and
 ## Work orders
 
 - [x] [Task 01: Confirm MCP process exit](task-01-confirm-mcp-exit.md)
-- [ ] [Task 02: Return on launch acceptance](task-02-launch-acceptance.md)
+- [x] [Task 02: Return on launch acceptance](task-02-launch-acceptance.md)
 
 ## Verification results
 

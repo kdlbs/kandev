@@ -2,7 +2,7 @@
 id: "02-launch-acceptance"
 specification_version: 1
 title: "Return on launch acceptance"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -63,7 +63,7 @@ v Preparing environment
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/orchestrator/session_launch.go","apps/backend/internal/orchestrator/session_launch_accept.go","apps/backend/internal/orchestrator/session_launch_accept_test.go","apps/backend/internal/orchestrator/task_operations.go","apps/backend/internal/orchestrator/service.go","apps/backend/internal/orchestrator/handlers/handlers.go","apps/backend/internal/agent/runtime/lifecycle/manager.go","apps/backend/internal/agent/runtime/lifecycle/manager_execution.go","apps/backend/internal/agent/runtime/lifecycle/manager_execution_passthrough_test.go","apps/backend/internal/backendapp/main.go","apps/web/lib/services/session-launch-service.ts","apps/web/lib/services/session-launch-helpers.ts","apps/web/components/task/new-session-dialog.tsx","apps/web/components/task/mobile/mobile-sessions-section.tsx","apps/web/components/task/new-session-form-actions.ts","apps/web/components/task/new-session-form-actions.test.ts","apps/web/e2e/tests/session/new-session-acceptance-helpers.ts","apps/web/e2e/tests/session/new-session-dialog.spec.ts","apps/web/e2e/tests/session/mobile-new-session-dialog.spec.ts","docs/public/sessions-and-review.md","docs/specs/ui/requirements/agent-launch-prompt-composer.md","docs/specs/ui/system-design/agent-launch-prompt-composer.md"],"scenarios":[{"id":"accept-before-launch","ac":["AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.1","AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.5"],"owner":"02-launch-acceptance","setup":"agent launch blocked on a channel","action":"submit an opted-in start, then release or stop the service","expected":"one created session returns while blocked and the worker finishes or is joined on stop","check":"focused orchestrator race test","surfaces":[]},{"id":"restart-before-executor","ac":["AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.4"],"owner":"02-launch-acceptance","setup":"an accepted CREATED session with its durable pending marker and prompt preview but no executor record","action":"reconcile the session after backend restart","expected":"the session becomes FAILED and keeps the prompt preview; an existing executor record follows normal recovery","check":"focused orchestrator status test","surfaces":[]},{"id":"reject-keeps-draft","ac":["AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.3"],"owner":"02-launch-acceptance","setup":"launch rejects before acceptance","action":"submit the form","expected":"dialog stays open with its draft and an error toast","check":"orchestrator rejection test and submit hook test","surfaces":[]},{"id":"new-agent-journey","ac":["AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.1","AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.2","AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.4"],"owner":"02-launch-acceptance","setup":"task with one finished session, using successful and failing startup fixtures","action":"start a second agent and reload after failure","expected":"dialog closes on the CREATED response, the new session shows its prompt and progress, and failure retains the prompt with recovery actions","check":"managed Playwright","surfaces":["desktop/preparing","desktop/failed","phone/preparing","phone/failed"]}]}
+{"version":1,"inputs":["apps/backend/internal/orchestrator/session_launch.go","apps/backend/internal/orchestrator/session_launch_accept.go","apps/backend/internal/orchestrator/session_launch_accept_test.go","apps/backend/internal/orchestrator/task_operations.go","apps/backend/internal/task/models/models.go","apps/backend/internal/orchestrator/service.go","apps/backend/internal/orchestrator/handlers/handlers.go","apps/backend/internal/agent/runtime/lifecycle/manager.go","apps/backend/internal/agent/runtime/lifecycle/manager_execution.go","apps/backend/internal/agent/runtime/lifecycle/manager_execution_passthrough_test.go","apps/backend/internal/backendapp/main.go","apps/web/lib/services/session-launch-service.ts","apps/web/lib/services/session-launch-helpers.ts","apps/web/components/task/new-session-dialog.tsx","apps/web/components/task/mobile/mobile-sessions-section.tsx","apps/web/components/task/new-session-form-actions.ts","apps/web/components/task/new-session-form-actions.test.ts","apps/web/e2e/tests/session/new-session-acceptance-helpers.ts","apps/web/e2e/tests/session/new-session-dialog.spec.ts","apps/web/e2e/tests/session/mobile-new-session-dialog.spec.ts","docs/public/sessions-and-review.md","docs/specs/ui/requirements/agent-launch-prompt-composer.md","docs/specs/ui/system-design/agent-launch-prompt-composer.md"],"scenarios":[{"id":"accept-before-launch","ac":["AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.1","AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.5"],"owner":"02-launch-acceptance","setup":"agent launch blocked on a channel","action":"submit an opted-in start, then release or stop the service","expected":"one created session returns while blocked and the worker finishes or is joined on stop","check":"focused orchestrator race test","surfaces":[]},{"id":"restart-before-executor","ac":["AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.4"],"owner":"02-launch-acceptance","setup":"an accepted CREATED session with its durable pending marker and prompt preview but no executor record","action":"reconcile the session after backend restart","expected":"the session becomes FAILED and keeps the prompt preview; an existing executor record follows normal recovery","check":"focused orchestrator status test","surfaces":[]},{"id":"reject-keeps-draft","ac":["AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.3"],"owner":"02-launch-acceptance","setup":"launch rejects before acceptance","action":"submit the form","expected":"dialog stays open with its draft and an error toast","check":"orchestrator rejection test and submit hook test","surfaces":[]},{"id":"new-agent-journey","ac":["AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.1","AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.2","AC-UI-AGENT-LAUNCH-PROMPT-COMPOSER-002.4"],"owner":"02-launch-acceptance","setup":"task with one finished session, using successful and failing startup fixtures","action":"start a second agent and reload after failure","expected":"dialog closes on the CREATED response, the new session shows its prompt and progress, and failure retains the prompt with recovery actions","check":"managed Playwright","surfaces":["desktop/preparing","desktop/failed","phone/preparing","phone/failed"]}]}
 ```
 
 ## Verification
@@ -108,8 +108,9 @@ Before the fixes, the restart regression stayed `CREATED` and the passthrough
 request incorrectly set `return_on_accept`. The focused orchestrator race
 tests now pass, including the stale-status regression, and the focused form
 and dialog tests pass (31 tests). The failure journey checks the prompt, error,
-and recovery actions before reload. Final browser verification on the rebased
-candidate is tracked separately from the original implementation results below.
+and recovery actions before and after reload. Both rebased managed projects
+passed (7 desktop and 4 phone tests), and the focused acceptance journey passed
+on both after the final post-reload assertions. All four captures were inspected.
 
 The focused backend and UI checks passed after the final helper change. Fresh
 managed acceptance E2E runs passed on desktop and phone with screenshot capture
@@ -349,6 +350,125 @@ intermittently flaky on macOS and passed in the final run.
       }
     },
     "resolution": "Repeat focused verification after final pending-launch guards and phone capture-settling changes."
+  },
+  {
+    "id": "accept-before-launch",
+    "attempt": 3,
+    "digest": "694082b9367e0aec06f9e251c9384c87240c321c855f649584dc373b587b9217",
+    "revision": "639d5ecb8b with post-reload test assertions",
+    "observed": "The created session returns while launch is blocked; service stop joins the worker.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/new-agent-async-launch/pushed-go.log",
+      "~/.cache/kdev-control/runs/new-agent-async-launch/rebase-passthrough.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/new-agent-async-launch/pushed-go.log": "7d19a241b29d66879e87ab95681035bd2ba141555884327e08946508184c21cf",
+      "~/.cache/kdev-control/runs/new-agent-async-launch/rebase-passthrough.log": "337d281b6d48db5a3d344c85a5d7cb2284e695208f0b17960c84a2422b42b95f"
+    },
+    "resolution": "Refreshed the affected evidence after rebasing and addressing review findings."
+  },
+  {
+    "id": "restart-before-executor",
+    "attempt": 1,
+    "digest": "694082b9367e0aec06f9e251c9384c87240c321c855f649584dc373b587b9217",
+    "revision": "639d5ecb8b with post-reload test assertions",
+    "observed": "An interrupted start without an executor becomes FAILED and keeps the prompt. A recorded executor and a completed live launch are not failed by reconciliation.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/new-agent-async-launch/pushed-go.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/new-agent-async-launch/pushed-go.log": "7d19a241b29d66879e87ab95681035bd2ba141555884327e08946508184c21cf"
+    }
+  },
+  {
+    "id": "reject-keeps-draft",
+    "attempt": 3,
+    "digest": "694082b9367e0aec06f9e251c9384c87240c321c855f649584dc373b587b9217",
+    "revision": "639d5ecb8b with post-reload test assertions",
+    "observed": "A pre-acceptance failure retains the draft and reports the rejection; terminal passthrough waits for the synchronous launch.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/new-agent-async-launch/pushed-go.log",
+      "~/.cache/kdev-control/runs/new-agent-async-launch/final-53e9-web.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/new-agent-async-launch/pushed-go.log": "7d19a241b29d66879e87ab95681035bd2ba141555884327e08946508184c21cf",
+      "~/.cache/kdev-control/runs/new-agent-async-launch/final-53e9-web.log": "7d314aa753079fd4f2d178bab38947fa4061effc2f7c068f55382a033e4f9ae2"
+    },
+    "resolution": "Refreshed the affected evidence after rebasing and addressing review findings."
+  },
+  {
+    "id": "new-agent-journey",
+    "attempt": 4,
+    "digest": "694082b9367e0aec06f9e251c9384c87240c321c855f649584dc373b587b9217",
+    "revision": "639d5ecb8b with post-reload test assertions",
+    "observed": "Both viewports showed the retained prompt, startup failure, and enabled recovery actions before and after reload.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/new-agent-async-launch/final-53e9-desktop.log",
+      "~/.cache/kdev-control/runs/new-agent-async-launch/final-53e9-mobile.log",
+      "~/.cache/kdev-control/runs/new-agent-async-launch/chromium-reload-recovery.log",
+      "~/.cache/kdev-control/runs/new-agent-async-launch/mobile-chrome-reload-recovery.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/new-agent-async-launch/final-53e9-desktop.log": "5894ef55b524b5d165f01006a71e37d721dd4b4b0cdb896a14cfe0280ef7bbfb",
+      "~/.cache/kdev-control/runs/new-agent-async-launch/final-53e9-mobile.log": "e0aaeb9339a9986da8290f42071eec0a7acaa8132ab649219fbe7e43be349f95",
+      "~/.cache/kdev-control/runs/new-agent-async-launch/chromium-reload-recovery.log": "a62f2b5ed7c9b301df6d9abecf2574a1b1549cfa5047329fba6a33e03ebfa92b",
+      "~/.cache/kdev-control/runs/new-agent-async-launch/mobile-chrome-reload-recovery.log": "7985466d5089d2bb6fa2655f490644dda7bea55af4a864a90df1e01a6640bac6",
+      "~/.cache/kdev-control/runs/new-agent-async-launch/fixup-desktop-preparing.png": "dc6b658d90c3bcc2f3fe51dc35576837bd450589d77bae5ed350240b0f9cad00",
+      "~/.cache/kdev-control/runs/new-agent-async-launch/fixup-desktop-failed.png": "11881ef00001ea7912dd34ff3791f6f5baf36732c6313333eb366accb3b431c8",
+      "~/.cache/kdev-control/runs/new-agent-async-launch/fixup-phone-preparing.png": "ab099e8ba5eb82cb1ce621f772f8887b5d61c3aff2cd5d76c9c71c5dda68d09f",
+      "~/.cache/kdev-control/runs/new-agent-async-launch/fixup-phone-failed.png": "f301b46f4a20dd2d73d7b9d7a0b4dcdb48bc77413b2b87b45fc0b04593d96b79"
+    },
+    "resolution": "Refreshed the affected evidence after rebasing and addressing review findings.",
+    "review": {
+      "desktop/preparing": {
+        "revision": "639d5ecb8b with post-reload test assertions",
+        "viewport": "desktop Chromium project",
+        "state": "Preparing after acceptance",
+        "steps": "Submit New Agent while workspace validation is held.",
+        "capture": "~/.cache/kdev-control/runs/new-agent-async-launch/fixup-desktop-preparing.png",
+        "simplicity": "The prompt and preparation progress are visible without reopening the dialog.",
+        "visual": "Prompt and progress are visible without overlap.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/failed": {
+        "revision": "639d5ecb8b with post-reload test assertions",
+        "viewport": "desktop Chromium project",
+        "state": "Startup failed after reload",
+        "steps": "Release validation, verify the failure and recovery actions, then reload and verify again.",
+        "capture": "~/.cache/kdev-control/runs/new-agent-async-launch/fixup-desktop-failed.png",
+        "simplicity": "The retained prompt, startup error, and enabled recovery actions are visible together.",
+        "visual": "The error and both recovery actions fit the viewport.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/preparing": {
+        "revision": "639d5ecb8b with post-reload test assertions",
+        "viewport": "Pixel 5 touch emulation",
+        "state": "Preparing after acceptance",
+        "steps": "Submit New Agent while workspace validation is held.",
+        "capture": "~/.cache/kdev-control/runs/new-agent-async-launch/fixup-phone-preparing.png",
+        "simplicity": "The prompt and preparation progress are visible without reopening the dialog.",
+        "visual": "Prompt and progress are visible without overlap.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/failed": {
+        "revision": "639d5ecb8b with post-reload test assertions",
+        "viewport": "Pixel 5 touch emulation",
+        "state": "Startup failed after reload",
+        "steps": "Release validation, verify the failure and recovery actions, then reload and verify again.",
+        "capture": "~/.cache/kdev-control/runs/new-agent-async-launch/fixup-phone-failed.png",
+        "simplicity": "The retained prompt, startup error, and enabled recovery actions are visible together.",
+        "visual": "The error and both recovery actions fit the viewport.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```

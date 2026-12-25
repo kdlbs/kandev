@@ -176,8 +176,9 @@ export async function expectAcceptedLaunchLifecycle(options: AcceptedLaunchOptio
     }
     await expect(chat).toHaveAttribute("data-session-id", launched.id);
     await expect(bubble).toHaveCount(1);
-    await expect(chat.getByTestId("session-recovery-card")).toBeVisible({ timeout: 30_000 });
-    await expect(session.recoveryFreshButton()).toBeVisible();
+    await expect(recoveryCard).toContainText("could not start", { timeout: 30_000 });
+    await expect(session.recoveryFreshButton()).toBeEnabled();
+    await expect(session.recoveryRestoreWorkspaceButton()).toBeEnabled();
     await page.screenshot({ path: testInfo.outputPath(`${surface}-failed.png`) });
     await prCapture.screenshot(`${surface}-failed`, {
       caption: `${surface === "phone" ? "Phone" : "Desktop"} session after startup fails`,
