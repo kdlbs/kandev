@@ -4414,7 +4414,7 @@ func (h *Handlers) startPreparedPeerTaskMessage(
 			recorded := h.recordUserMessage(ctx, taskID, session.ID, prompt, metadata)
 			result, queueErr := h.queueRecordedTaskMessageForCapacity(ctx, taskID, session, prompt, metadata, recorded)
 			if queueErr != nil {
-				h.deleteRecordedUserMessageWithoutTurnRollback(ctx, recorded)
+				h.deleteRecordedUserMessage(ctx, recorded)
 				return taskMessageDispatchResult{}, queueErr
 			}
 			return result, nil
@@ -4442,7 +4442,7 @@ func (h *Handlers) startPreparedPeerTaskMessage(
 				ctx, taskID, session, identity, prompt, metadata,
 			)
 		}
-		h.deleteRecordedUserMessageWithoutTurnRollback(ctx, recorded)
+		h.deleteRecordedUserMessage(ctx, recorded)
 		if errors.Is(err, executor.ErrExecutionAlreadyRunning) {
 			releasePeerMessageStartAdmission(admission)
 			return h.queueAfterUnownedPeerStart(ctx, taskID, session, identity, prompt, metadata, interruptIfBusy)
@@ -4511,10 +4511,10 @@ func (h *Handlers) promptPreparedTaskMessage(
 	recorded, ownedTurnID := h.recordProvisionalUserMessage(ctx, taskID, session.ID, prompt, metadata)
 	status, err := h.promptWithAutoResume(ctx, taskID, session.ID, prompt)
 	if err != nil {
-		if agentruntime.IsRetryableSessionRecoveryGuardError(err) {
-			// No turn was admitted for this refusal, so remove only the
-			// provisional message and the exact unused turn it started, while
-			// keeping the target's current turn intact.
+		if agentruntime.IsRetryableSessionRecoveryGuardError(err) ||
+			errors.Is(err, orchestrator.ErrAgentPromptInProgress) {
+			// Recovery or another prompt owns the session. Release only this
+			// message's provisional records, then wait in the queue.
 			h.discardProvisionalTaskMessage(ctx, recorded, ownedTurnID)
 			return h.queueTaskMessageAfterRetryableRecoveryGuard(
 				ctx, taskID, session, taskMessageQueueIdentityForTarget(taskID, session), prompt, metadata,
@@ -4531,7 +4531,7 @@ func (h *Handlers) promptPreparedTaskMessage(
 				zap.String("task_id", taskID), zap.String("session_id", session.ID), zap.Error(queueErr))
 			err = queueErr
 		}
-		h.deleteRecordedUserMessage(ctx, recorded)
+		h.discardProvisionalTaskMessage(ctx, recorded, ownedTurnID)
 		return taskMessageDispatchResult{}, err
 	}
 	return taskMessageDispatchResult{status: status, sessionID: session.ID, messageID: messageIDOf(recorded)}, nil
@@ -5393,18 +5393,17 @@ func (h *Handlers) recordProvisionalUserMessage(
 	return message, message.TurnID
 }
 
-// discardProvisionalTaskMessage removes only the message and exact unused turn
-// started for a refused prompt. RollbackReservedTurn deletes the turn atomically
-// while it has no message references and publishes turn.removed rather than a
-// normal empty completion.
+// discardProvisionalTaskMessage removes a refused message and releases the exact
+// turn it opened. Another prompt can adopt that turn before the refusal, so the
+// release keeps a turn that a running session uses.
 func (h *Handlers) discardProvisionalTaskMessage(ctx context.Context, message *models.Message, turnID string) {
-	h.deleteRecordedUserMessageWithoutTurnRollback(ctx, message)
+	h.deleteRecordedUserMessage(ctx, message)
 	if h.taskSvc == nil || message == nil || turnID == "" {
 		return
 	}
-	removed, err := h.taskSvc.RollbackReservedTurn(ctx, message.TaskSessionID, turnID)
+	outcome, err := h.taskSvc.ReleaseProvisionalTurn(ctx, message.TaskSessionID, turnID)
 	if err != nil {
-		h.logger.Warn("failed to roll back unused provisional turn for message_task",
+		h.logger.Warn("failed to release provisional turn for message_task",
 			zap.String("message_id", message.ID),
 			zap.String("task_id", message.TaskID),
 			zap.String("session_id", message.TaskSessionID),
@@ -5412,22 +5411,15 @@ func (h *Handlers) discardProvisionalTaskMessage(ctx context.Context, message *m
 			zap.Error(err))
 		return
 	}
-	if !removed {
-		h.logger.Debug("provisional turn was referenced by another writer; leaving it intact",
-			zap.String("session_id", message.TaskSessionID),
-			zap.String("turn_id", turnID))
-	}
+	h.logger.Debug("released provisional turn for message_task",
+		zap.String("session_id", message.TaskSessionID),
+		zap.String("turn_id", turnID),
+		zap.String("outcome", string(outcome)))
 }
 
+// deleteRecordedUserMessage removes only the message. Its turn can belong to
+// another prompt.
 func (h *Handlers) deleteRecordedUserMessage(ctx context.Context, message *models.Message) {
-	h.deleteRecordedUserMessageWithTurnRollback(ctx, message, true)
-}
-
-func (h *Handlers) deleteRecordedUserMessageWithoutTurnRollback(ctx context.Context, message *models.Message) {
-	h.deleteRecordedUserMessageWithTurnRollback(ctx, message, false)
-}
-
-func (h *Handlers) deleteRecordedUserMessageWithTurnRollback(ctx context.Context, message *models.Message, abandonOpenTurns bool) {
 	if h.taskSvc == nil || message == nil {
 		return
 	}
@@ -5437,15 +5429,6 @@ func (h *Handlers) deleteRecordedUserMessageWithTurnRollback(ctx context.Context
 			zap.String("task_id", message.TaskID),
 			zap.String("session_id", message.TaskSessionID),
 			zap.Error(err))
-	}
-	if abandonOpenTurns {
-		if err := h.taskSvc.AbandonOpenTurns(ctx, message.TaskSessionID); err != nil {
-			h.logger.Warn("failed to abandon rejected user message turn for message_task",
-				zap.String("message_id", message.ID),
-				zap.String("task_id", message.TaskID),
-				zap.String("session_id", message.TaskSessionID),
-				zap.Error(err))
-		}
 	}
 }
 

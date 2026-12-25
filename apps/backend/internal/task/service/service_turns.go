@@ -335,6 +335,33 @@ func (s *Service) RollbackReservedTurn(
 	return true, nil
 }
 
+// ReleaseProvisionalTurn releases the turn that a refused message opened. It
+// keeps a turn that another prompt can own.
+func (s *Service) ReleaseProvisionalTurn(
+	ctx context.Context,
+	sessionID, turnID string,
+) (models.ProvisionalTurnRelease, error) {
+	turn, err := s.turns.GetTurn(ctx, turnID)
+	if errors.Is(err, sql.ErrNoRows) {
+		// Nothing is left to release.
+		return models.ProvisionalTurnKept, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	outcome, err := s.turns.ReleaseProvisionalTurn(ctx, sessionID, turnID)
+	if err != nil {
+		return "", err
+	}
+	switch outcome {
+	case models.ProvisionalTurnRemoved:
+		return outcome, s.publishTurnEvent(events.TurnRemoved, turn, nil)
+	case models.ProvisionalTurnClosed:
+		s.finishAbandonedTurn(ctx, turnID)
+	}
+	return outcome, nil
+}
+
 // Only a newly created lifecycle turn without message references is removable.
 func (s *Service) rollbackRejectedLifecycleTurn(ctx context.Context, message *models.Message, req *CreateMessageRequest) {
 	if !req.CompletedTurn || req.TurnID != "" || message.TurnID == "" {
@@ -742,32 +769,7 @@ func (s *Service) AbandonOpenTurns(ctx context.Context, sessionID string) error 
 				zap.Error(err))
 			return err
 		}
-		// Same safety net as CompleteTurn: any tool calls left in a non-terminal
-		// state belong to a turn that is no longer running, so flip them to
-		// "complete" instead of leaving them to spin forever in the UI.
-		if affected, err := s.turns.CompletePendingToolCallsForTurn(ctx, turn.ID); err != nil {
-			s.logger.Warn("failed to complete pending tool calls for abandoned turn",
-				zap.String("turn_id", turn.ID),
-				zap.Error(err))
-		} else if affected > 0 {
-			s.logger.Info("completed pending tool calls on abandoned turn",
-				zap.String("turn_id", turn.ID),
-				zap.Int64("affected", affected))
-		}
-		// Re-fetch so the published event carries the persisted completed_at
-		// (= started_at) rather than a synthesized one.
-		refreshed, err := s.turns.GetTurn(ctx, turn.ID)
-		if err != nil {
-			s.logger.Debug("failed to refetch abandoned turn",
-				zap.String("turn_id", turn.ID),
-				zap.Error(err))
-		} else {
-			// Abandoned turns are orphans swept on resume, not live completions.
-			// Report had_output=true so the frontend never shows an "empty turn"
-			// notice for them — only genuine live completions should trigger it.
-			hadOutput := true
-			_ = s.publishTurnEvent(events.TurnCompleted, refreshed, &hadOutput)
-		}
+		s.finishAbandonedTurn(ctx, turn.ID)
 		s.logger.Info("abandoned orphan turn on session resume",
 			zap.String("turn_id", turn.ID),
 			zap.String("session_id", sessionID))
@@ -783,6 +785,37 @@ func (s *Service) AbandonOpenTurns(ctx context.Context, sessionID string) error 
 			zap.Int("max_iterations", maxIterations))
 	}
 	return nil
+}
+
+// finishAbandonedTurn settles the tool calls of a turn that was closed without a
+// live completion, then publishes the persisted turn.
+func (s *Service) finishAbandonedTurn(ctx context.Context, turnID string) {
+	// Same safety net as CompleteTurn: any tool calls left in a non-terminal
+	// state belong to a turn that is no longer running, so flip them to
+	// "complete" instead of leaving them to spin forever in the UI.
+	if affected, err := s.turns.CompletePendingToolCallsForTurn(ctx, turnID); err != nil {
+		s.logger.Warn("failed to complete pending tool calls for abandoned turn",
+			zap.String("turn_id", turnID),
+			zap.Error(err))
+	} else if affected > 0 {
+		s.logger.Info("completed pending tool calls on abandoned turn",
+			zap.String("turn_id", turnID),
+			zap.Int64("affected", affected))
+	}
+	// Re-fetch so the published event carries the persisted completed_at
+	// (= started_at) rather than a synthesized one.
+	refreshed, err := s.turns.GetTurn(ctx, turnID)
+	if err != nil {
+		s.logger.Debug("failed to refetch abandoned turn",
+			zap.String("turn_id", turnID),
+			zap.Error(err))
+	} else {
+		// Abandoned turns never ran a live prompt to completion.
+		// Report had_output=true so the frontend never shows an "empty turn"
+		// notice for them — only genuine live completions should trigger it.
+		hadOutput := true
+		_ = s.publishTurnEvent(events.TurnCompleted, refreshed, &hadOutput)
+	}
 }
 
 // getOrStartTurn returns the active turn for a session, or starts a new one if none exists.

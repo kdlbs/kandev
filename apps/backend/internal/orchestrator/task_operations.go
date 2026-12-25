@@ -8650,6 +8650,7 @@ func (s *Service) finishPromptExecutorDispatch(
 	resumeAttempt *resumeAttempt, delivery *agentDeliverySubmissionRuntime,
 ) (*PromptResult, error) {
 	dispatchAccepted, publicationErr := dispatchOutcome.snapshot()
+	rollback.dispatchAccepted = dispatchAccepted
 	if options.retireInitialSubmissionReplay && !dispatchAccepted {
 		restoreCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), promptFailureCleanupTimeout)
 		if err := s.restoreInitialSubmissionReplayAfterRejectedPrompt(
@@ -9785,6 +9786,8 @@ type promptClaimRollback struct {
 	createdTurn          bool
 	reservedTurn         *models.Turn
 	reservedTurnAccepted bool
+	dispatchAccepted     bool
+	evidence             promptClaimEvidence
 	dispatchGuardRelease func()
 	dispatchGuard        *lockedCancelInFlightGuard
 }
@@ -9870,6 +9873,7 @@ func (s *Service) claimPromptDispatchWithResumeAttempt(
 		turnID:               turnID,
 		createdTurn:          createdTurn,
 		reservedTurn:         reservedTurn,
+		evidence:             s.capturePromptClaimEvidence(ctx, claimed, turnID, createdTurn),
 	}
 	if reservation := s.queuedDispatchReservationForEntry(sessionID, claimEntryID); reservation != nil {
 		rollback.sessionIdentity = reservation.identity
@@ -9912,6 +9916,7 @@ func (s *Service) claimLifecyclePromptDispatchWithResumeAttempt(
 		previousSessionState: previousSessionState,
 		turnID:               turnID,
 		createdTurn:          createdTurn,
+		evidence:             s.capturePromptClaimEvidence(ctx, session, turnID, createdTurn),
 	}
 	if reservation := s.queuedDispatchReservationForEntry(sessionID, claimEntryID); reservation != nil {
 		rollback.sessionIdentity = reservation.identity
@@ -10014,6 +10019,10 @@ func (s *Service) rollbackPromptClaim(
 	}
 	if rollback.turnID != "" && s.turnService != nil {
 		activeTurn, err := s.turnService.GetActiveTurn(ctx, sessionID)
+		if err == nil && activeTurn == nil && guard != nil {
+			s.restoreMissingTurnClaim(ctx, taskID, sessionID, rollback)
+			return
+		}
 		if err != nil || activeTurn == nil || activeTurn.ID != rollback.turnID {
 			s.logger.Debug("skipping stale prompt claim rollback",
 				zap.String("task_id", taskID),
