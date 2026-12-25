@@ -3,6 +3,7 @@ import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import type { ApiClient } from "../../helpers/api-client";
 import type { SeedData } from "../../fixtures/test-base";
 import { expectReducedStatusMotion } from "../../helpers/animation-assertions";
+import { mockTurnGate } from "../../helpers/mock-turn-gate";
 import { SessionPage } from "../../pages/session-page";
 import { waitForSessionDone } from "../../helpers/session";
 import { waitForActiveSessionForegroundActivity } from "../../helpers/session-store";
@@ -25,28 +26,49 @@ async function changeMotionPreference(page: Page, reducedMotion: "reduce" | "no-
   });
 }
 
+async function expectFallbackState(cubes: Locator, state: "paused" | "running") {
+  await expect
+    .poll(() =>
+      cubes.evaluateAll(
+        (elements, expectedState) =>
+          elements.filter((element) =>
+            expectedState === "paused"
+              ? getComputedStyle(element).animationPlayState === "paused"
+              : element
+                  .getAnimations()
+                  .some(
+                    (animation) =>
+                      animation instanceof CSSAnimation && animation.playState === "running",
+                  ),
+          ).length,
+        state,
+      ),
+    )
+    .toBe(9);
+}
+
 async function verifyHiddenFallbackPreference(page: Page, gridLocator: Locator) {
   await expect(gridLocator).toBeVisible({ timeout: 15_000 });
   const grid = await gridLocator.elementHandle();
   if (!grid) throw new Error("Expected a visible spinner grid");
+  const expectPaused = () =>
+    expect
+      .poll(() =>
+        grid.evaluate((element) => {
+          const cubes = Array.from(element.querySelectorAll(".spinner-grid-cube"));
+          return (
+            element.isConnected &&
+            cubes.length === 9 &&
+            cubes.every((cube) => getComputedStyle(cube).animationPlayState === "paused")
+          );
+        }),
+      )
+      .toBe(true);
+
   try {
     await grid.evaluate((element) => {
       (element as HTMLElement).style.transform = "translateX(-200vw)";
     });
-    const expectPaused = () =>
-      expect
-        .poll(() =>
-          grid.evaluate((element) => {
-            const items = element.querySelectorAll(".spinner-grid-cube");
-            return (
-              items.length > 0 &&
-              Array.from(items).every(
-                (item) => getComputedStyle(item).animationPlayState === "paused",
-              )
-            );
-          }),
-        )
-        .toBe(true);
     await expectPaused();
     await changeMotionPreference(page, "reduce");
     await changeMotionPreference(page, "no-preference");
@@ -64,6 +86,7 @@ export async function verifyReducedMotionFallback(
   api: ApiClient,
   seed: SeedData,
   capture: PrAssetCapture,
+  tmpDir: string,
 ) {
   await page.addInitScript(() => {
     Object.defineProperty(Element.prototype, "animate", { configurable: true, value: undefined });
@@ -95,49 +118,32 @@ export async function verifyReducedMotionFallback(
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await session.sendMessageViaButton("/slow 15s");
-  await waitForActiveSessionForegroundActivity(page, "generating", task.session_id);
-  const cubes = session.activeChat().locator(".spinner-grid-cube:visible");
-  await expect.poll(() => cubes.count()).toBeGreaterThan(0);
-  await expect
-    .poll(() =>
-      cubes.evaluateAll((elements) =>
-        elements.every((element) => getComputedStyle(element).animationPlayState === "paused"),
-      ),
-    )
-    .toBe(true);
+
+  const turn = mockTurnGate(tmpDir, "Motion test turn settled", { announceStart: false });
+  try {
+    await session.sendMessageViaButton(turn.prompt);
+    await waitForActiveSessionForegroundActivity(page, "generating", task.session_id);
+    await verifyRunningFallback(page, session, capture);
+  } finally {
+    await turn.release();
+  }
+  await waitForSessionDone(api, task.id, task.session_id, "motion test turn settled", 30_000);
+  await expect(session.activeChat().getByTestId("chat-input-glow")).toHaveCount(0);
+}
+
+async function verifyRunningFallback(page: Page, session: SessionPage, capture: PrAssetCapture) {
+  const grid = session.agentStatus(session.activeChat()).locator(".spinner-grid");
+  await expect(grid).toBeVisible();
+  const cubes = grid.locator(".spinner-grid-cube");
+  await expectFallbackState(cubes, "paused");
   await page.evaluate(() => {
     Reflect.deleteProperty(document, "visibilityState");
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await expect
-    .poll(() =>
-      cubes.evaluateAll((elements) =>
-        elements.every((element) =>
-          element
-            .getAnimations()
-            .some(
-              (animation) =>
-                animation.constructor.name === "CSSAnimation" && animation.playState === "running",
-            ),
-        ),
-      ),
-    )
-    .toBe(true);
+  await expectFallbackState(cubes, "running");
   await expectReducedStatusMotion(page);
-  await verifyHiddenFallbackPreference(
-    page,
-    session.activeChat().locator('div[role="status"] .spinner-grid').first(),
-  );
-  await expect
-    .poll(() =>
-      cubes.evaluateAll((elements) =>
-        elements.every((element) =>
-          element.getAnimations().some((animation) => animation.playState === "running"),
-        ),
-      ),
-    )
-    .toBe(true);
+  await verifyHiddenFallbackPreference(page, grid);
+  await expectFallbackState(cubes, "running");
   await page.emulateMedia({ reducedMotion: "reduce" });
   const redaction = capture.capturing
     ? await page.addStyleTag({ content: ".xterm { visibility: hidden !important; }" })
@@ -150,6 +156,4 @@ export async function verifyReducedMotionFallback(
   } finally {
     await redaction?.evaluate((element) => element.remove());
   }
-  await waitForSessionDone(api, task.id, task.session_id, "slow motion test turn settled", 30_000);
-  await expect(session.activeChat().getByTestId("chat-input-glow")).toHaveCount(0);
 }

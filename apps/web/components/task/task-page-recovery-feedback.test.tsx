@@ -91,3 +91,29 @@ it("leaves agent initialization failures on the existing stopped-session path", 
 
   expect(screen.queryByTestId("bootstrap-recovery-card")).toBeNull();
 });
+
+it.each(["resuming", "idle"])("keeps Sprite focus in the header during %s", (resumptionState) => {
+  const { container } = render(
+    <TaskPageRecoveryFeedback
+      taskId="task-1"
+      sessionId="session-1"
+      ownedByChat={false}
+      bootstrapRecoveryError={null}
+      workspaceId={null}
+      isPassthrough={false}
+      resumption={
+        {
+          sessionStatus: {
+            executor_type: "sprites",
+            session_id: "session-1",
+            remote_state: "cold",
+          },
+          resumptionState,
+          noticeKind: "sprite_pending",
+          notice: "Checking after restart",
+        } as never
+      }
+    />,
+  );
+  expect(container.textContent).toBe("");
+});

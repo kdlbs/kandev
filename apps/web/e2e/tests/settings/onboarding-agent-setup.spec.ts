@@ -91,7 +91,7 @@ test.describe("Onboarding agent setup", () => {
       });
 
       const stepDot = dialog.getByTestId("onboarding-step-dot").first();
-      const agent = dialog.getByRole("button", { name: /^Mock / });
+      const agent = dialog.getByRole("button", { name: /^Mock Mock Fast\b/ });
       const chevron = agent.getByTestId("onboarding-agent-chevron");
       if (reducedMotion === "reduce") {
         await expect(stepDot).toHaveCSS("transition-duration", "0s");

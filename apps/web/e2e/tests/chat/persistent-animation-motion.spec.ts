@@ -82,11 +82,12 @@ test("keeps the busy task composer glow animated until the turn settles", async 
 });
 
 test("keeps static status visible with reduced motion in the CSS fallback", async ({
+  backend,
   testPage,
   apiClient,
   seedData,
   prCapture,
 }) => {
   test.setTimeout(60_000);
-  await verifyReducedMotionFallback(testPage, apiClient, seedData, prCapture);
+  await verifyReducedMotionFallback(testPage, apiClient, seedData, prCapture, backend.tmpDir);
 });

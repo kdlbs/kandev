@@ -112,18 +112,17 @@ func TestModelSwitchDeliveryFailure(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		session, readErr := fixture.repo.GetTaskSession(context.Background(), fixture.sessionID)
-		if readErr == nil {
+		if readErr == nil && session != nil &&
+			session.State != models.TaskSessionStateStarting && session.State != models.TaskSessionStateRunning {
 			if failure, ok := models.LoadLastAgentError(session.Metadata); ok && strings.Contains(failure.Message, "unreadable-file") {
 				break
 			}
-		}
-		if readErr == nil && session.State == models.TaskSessionStateFailed && strings.Contains(session.ErrorMessage, "unreadable-file") {
-			break
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	session, readErr := fixture.repo.GetTaskSession(context.Background(), fixture.sessionID)
 	require.NoError(t, readErr)
+	require.NotNil(t, session)
 	failure, hasFailure := models.LoadLastAgentError(session.Metadata)
 	if !hasFailure || !strings.Contains(failure.Message, "unreadable-file") {
 		execution, _ := fixture.manager.GetExecutionBySessionID(fixture.sessionID)
