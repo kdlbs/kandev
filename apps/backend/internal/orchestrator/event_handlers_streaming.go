@@ -2825,6 +2825,8 @@ func (s *Service) storedBootstrapFailureTurnID(
 	return "", false, nil
 }
 
+const bootstrapFailureTurnRecordAttempts = 8
+
 func (s *Service) recordBootstrapFailureTurnID(
 	ctx context.Context,
 	sessionID string,
@@ -2837,7 +2839,7 @@ func (s *Service) recordBootstrapFailureTurnID(
 	if !ok {
 		return nil
 	}
-	for attempt := 0; attempt < 3; attempt++ {
+	for attempt := 0; attempt < bootstrapFailureTurnRecordAttempts; attempt++ {
 		session, err := s.repo.GetTaskSession(ctx, sessionID)
 		if err != nil {
 			return fmt.Errorf("load failed bootstrap turn owner: %w", err)
@@ -2867,6 +2869,16 @@ func (s *Service) recordBootstrapFailureTurnID(
 		}
 		if changed {
 			return nil
+		}
+		if attempt+1 < bootstrapFailureTurnRecordAttempts {
+			delay := min(time.Duration(1<<attempt)*5*time.Millisecond, 40*time.Millisecond)
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return fmt.Errorf("record failed bootstrap turn owner: %w", ctx.Err())
+			case <-timer.C:
+			}
 		}
 	}
 	return fmt.Errorf("bootstrap failure changed while recording its turn owner")

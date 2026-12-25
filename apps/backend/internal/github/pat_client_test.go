@@ -1255,7 +1255,7 @@ func TestListAccessibleRepos_Success(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	c := newPATClientPointingAt(t, srv.URL)
-	repos, err := c.ListAccessibleRepos(context.Background(), "", 50)
+	repos, err := c.ListAccessibleRepos(context.Background(), 50)
 	if err != nil {
 		t.Fatalf("ListAccessibleRepos: %v", err)
 	}
@@ -1289,7 +1289,7 @@ func TestListAccessibleRepos_Success(t *testing.T) {
 	}
 }
 
-func TestListAccessibleRepos_QueryFilterAndClamp(t *testing.T) {
+func TestListAccessibleRepos_ClampsPerPage(t *testing.T) {
 	var gotPerPage string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/user/repos" {
@@ -1308,16 +1308,16 @@ func TestListAccessibleRepos_QueryFilterAndClamp(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	c := newPATClientPointingAt(t, srv.URL)
-	// limit above cap must clamp per_page to 100; query filters client-side.
-	repos, err := c.ListAccessibleRepos(context.Background(), "WIDGET", 5000)
+	// limit above cap must clamp per_page to 100.
+	repos, err := c.ListAccessibleRepos(context.Background(), 5000)
 	if err != nil {
 		t.Fatalf("ListAccessibleRepos: %v", err)
 	}
 	if gotPerPage != "100" {
 		t.Errorf("per_page = %q, want 100 (clamped)", gotPerPage)
 	}
-	if len(repos) != 1 || repos[0].FullName != "acme/widget" {
-		t.Fatalf("got %v, want [acme/widget] (case-insensitive substring on full_name)", repos)
+	if len(repos) != 3 {
+		t.Fatalf("got %d repos, want all 3 from the page", len(repos))
 	}
 }
 
@@ -1338,7 +1338,7 @@ func TestListAccessibleRepos_InstallationUsesInstallationEndpoint(t *testing.T) 
 
 	c := NewTokenClient("installation-token", TokenPrincipal{Kind: TokenCredentialInstallation})
 	c.httpClient = &http.Client{Transport: &rewriteTransport{base: srv.URL}}
-	repos, err := c.ListAccessibleRepos(context.Background(), "widget", 50)
+	repos, err := c.ListAccessibleRepos(context.Background(), 50)
 	if err != nil {
 		t.Fatalf("ListAccessibleRepos: %v", err)
 	}
@@ -1358,7 +1358,7 @@ func TestListAccessibleRepos_AuthError(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	c := newPATClientPointingAt(t, srv.URL)
-	repos, err := c.ListAccessibleRepos(context.Background(), "", 0)
+	repos, err := c.ListAccessibleRepos(context.Background(), 0)
 	if err == nil {
 		t.Fatal("expected error on 401")
 	}
