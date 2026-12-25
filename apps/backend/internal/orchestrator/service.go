@@ -797,6 +797,16 @@ type Service struct {
 	// remoteContinuity owns the revisioned recovery projection per session.
 	remoteContinuity remoteContinuityProjectionState
 
+	// lowDiskResumeTimers owns the bounded healthy-storage windows for durable
+	// low-disk continuations. The worker set is joined before service teardown.
+	lowDiskResumeMu           sync.Mutex
+	lowDiskResumeTimers       map[string]*lowDiskResumeTimer
+	lowDiskResumeWorkers      sync.WaitGroup
+	lowDiskResumeStopped      bool
+	lowDiskResumeHealthyFor   time.Duration
+	lowDiskResumeWait         func(context.Context, time.Duration) error
+	lowDiskResumeAdmissionMux [64]sync.Mutex
+
 	// Components
 	queue     *queue.TaskQueue
 	executor  *executor.Executor
@@ -3683,6 +3693,7 @@ func (s *Service) Start(ctx context.Context) (startErr error) {
 	// the already-running check so a rejected duplicate Start cannot reopen a
 	// sweep while the service is active.
 	s.resetLifecycleSweepWorkers()
+	s.resetLowDiskResumeWorkers()
 	s.resetSilentRestoreRecovery()
 	s.resetTransientLaunchRetries()
 	s.running = true
@@ -3699,6 +3710,7 @@ func (s *Service) Start(ctx context.Context) (startErr error) {
 		}
 		stopRecoveryParent()
 		recoveryLifecycleCancel()
+		s.stopLowDiskResumeWorkers()
 		s.mu.Lock()
 		if s.recoveryLifecycleCtx == recoveryLifecycleCtx {
 			s.recoveryLifecycleCtx = nil
@@ -3888,6 +3900,7 @@ func (s *Service) startBackgroundRecovery(ctx context.Context) {
 	s.startIdleSessionReaper(ctx)
 	s.startCeilingSweeper(ctx)
 	if lifecycleCtx := s.recoveryLifecycleContext(); lifecycleCtx != nil {
+		s.startLowDiskResumeRecovery(lifecycleCtx)
 		s.startSilentRestoreRecovery(lifecycleCtx)
 	}
 }
@@ -3945,6 +3958,7 @@ func (s *Service) Stop() error {
 	if recoveryLifecycleCancel != nil {
 		recoveryLifecycleCancel()
 	}
+	s.stopLowDiskResumeWorkers()
 
 	s.builtinApplicationWorkers.Wait()
 	s.logger.Info("stopping orchestrator service")
@@ -4845,6 +4859,7 @@ func (s *Service) QueueUserPromptWithReceipt(
 	}
 	deferInitialBriefDrain := false
 	queuedEntryID := ""
+	releaseLowDiskAdmission := s.acquireLowDiskResumeAdmissionLock(sessionID)
 	if err := s.withSessionPromptAdmission(ctx, sessionID, func(admittedCtx context.Context) error {
 		session, err := s.repo.GetTaskSession(admittedCtx, sessionID)
 		if err != nil {
@@ -4871,8 +4886,11 @@ func (s *Service) QueueUserPromptWithReceipt(
 		deferInitialBriefDrain = s.isInitialTaskBriefDispatchPending(sessionID)
 		return nil
 	}); err != nil {
+		releaseLowDiskAdmission()
 		return "", err
 	}
+	s.clearLowDiskResumeRecord(ctx, sessionID)
+	releaseLowDiskAdmission()
 	s.publishQueueStatusEvent(ctx, sessionID)
 	if deferInitialBriefDrain {
 		// A later first-message contender is already durably queued. Let the
@@ -4910,6 +4928,9 @@ func (s *Service) MaxQueuedPromptsPerSession() int {
 // NotifyQueuedUserPrompt publishes and opportunistically drains a queue row
 // that another repository committed atomically with its user-message record.
 func (s *Service) NotifyQueuedUserPrompt(ctx context.Context, taskID, sessionID string) {
+	releaseLowDiskAdmission := s.acquireLowDiskResumeAdmissionLock(sessionID)
+	s.clearLowDiskResumeRecord(ctx, sessionID)
+	releaseLowDiskAdmission()
 	s.publishQueueStatusEvent(ctx, sessionID)
 	if s.isInitialTaskBriefDispatchPending(sessionID) || s.isQueuedDispatchInFlight(sessionID) {
 		return

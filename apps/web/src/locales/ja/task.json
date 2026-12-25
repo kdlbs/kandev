@@ -2093,6 +2093,7 @@
   "startingEllipsis": "開始中…",
   "startingTerminal": "ターミナル開始中…",
   "startingVsCodeServer": "VS Code Server を開始中",
+  "startingWorkspace": "ワークスペースを起動中…",
   "startsANewSessionWithA": "クリーンなコンテキストウィンドウで新しいセッション開始",
   "state": "状態",
   "status": "ステータス",

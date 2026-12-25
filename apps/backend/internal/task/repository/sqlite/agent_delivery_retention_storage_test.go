@@ -190,6 +190,13 @@ func runRetentionStorageBatchWithCursor(t *testing.T, repo retentionStorageRepos
 			if cursor.RetiredSequence > retiredBefore {
 				return result, retries + 1
 			}
+		} else {
+			settleCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			settleErr := repo.awaitRetentionStorageSettlement(settleCtx)
+			cancel()
+			if settleErr != nil {
+				t.Fatal(settleErr)
+			}
 		}
 		// Failed worker passes use exponential backoff before retrying.
 		if retries < 2 {

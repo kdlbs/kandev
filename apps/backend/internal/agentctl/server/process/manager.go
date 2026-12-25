@@ -193,6 +193,8 @@ type Manager struct {
 	deliveryBlocked             bool
 	deliveryPressureCancelledID string
 	deliveryPressureTerminalID  string
+	deliveryPressureCauses      map[string]*streams.DeliveryStorageDiagnostic
+	deliveryUserCancelledID     string
 	deliveryCancellationFailed  bool
 	deliveryPromptMu            sync.Mutex
 	deliveryPromptByGeneration  map[uint64]string
@@ -664,6 +666,7 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		lifetimeCancel:             lifetimeCancel,
 		deliveryPromptByGeneration: make(map[uint64]string),
 		deliverySubmissionHistory:  make(map[uint64]string),
+		deliveryPressureCauses:     make(map[string]*streams.DeliveryStorageDiagnostic),
 		workspaceSourceRoots:       canonicalWorkspaceSourceRoots(cfg.WorkspaceSourceRoots),
 		workspaceExcludedRoots:     canonicalWorkspaceSourceRoots(cfg.WorkspaceExcludedRoots),
 		trackerGitEnv:              append([]string(nil), cfg.AgentEnv...),
@@ -691,6 +694,9 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		}
 		if m.deliveryJournalErr == nil {
 			openConfig := journal.Config{Path: cfg.DurableJournalPath}
+			if capacityReader := e2eDiskCapacityReader(cfg.AgentEnv); capacityReader != nil {
+				openConfig.DiskCapacityReader = capacityReader
+			}
 			switch {
 			case cfg.DurableJournalInitialize != nil && !*cfg.DurableJournalInitialize:
 				openConfig.LegacySessionID = cfg.SessionID
@@ -1363,6 +1369,10 @@ func (m *Manager) CancelDeliverySubmission(ctx context.Context, id string) error
 	if err != nil {
 		return err
 	}
+	m.deliveryActiveMu.Lock()
+	m.deliveryUserCancelledID = id
+	delete(m.deliveryPressureCauses, id)
+	m.deliveryActiveMu.Unlock()
 	payload, err := json.Marshal(adapter.AgentEvent{
 		Type:                 adapter.EventTypeComplete,
 		SessionID:            submission.SessionID,
@@ -3823,7 +3833,9 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			suppressedSubmissionID = update.DeliverySubmissionID
 			suppressOrdinaryOutput = true
 			fenceUncertifiable = true
-			m.cancelDeliveryAfterStorageFailure(update.DeliverySubmissionID)
+			m.cancelDeliveryAfterStorageFailure(
+				update.DeliverySubmissionID, streams.DeliveryStorageDiagnosticFromError(err),
+			)
 			cont, terminalCommitted, carried := m.drainAfterDeliveryFailure(updatesCh, stopCh, suppressedSubmissionID)
 			if !cont {
 				return

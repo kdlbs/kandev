@@ -1650,21 +1650,32 @@ func (m *Manager) recordActivity(execution *AgentExecution, event agentctl.Agent
 	if event.SettledToolUpdate {
 		return
 	}
-	execution.promptLifecycleMu.Lock()
-	payload := m.recordActivityLocked(execution, event)
-	execution.promptLifecycleMu.Unlock()
+	promptLifecycleLocked := false
+	unlockPromptLifecycle := func() {
+		if promptLifecycleLocked {
+			execution.promptLifecycleMu.Unlock()
+			promptLifecycleLocked = false
+		}
+	}
+	if event.PromptGeneration != 0 {
+		// A retained event can arrive after its prompt has completed. Keep it
+		// from reviving the execution or refreshing its activity timestamp.
+		execution.promptLifecycleMu.Lock()
+		promptLifecycleLocked = true
+		if execution.promptGeneration != event.PromptGeneration ||
+			execution.promptCompletionGeneration == event.PromptGeneration {
+			unlockPromptLifecycle()
+			return
+		}
+	}
+	payload := m.recordActivityState(execution, event)
+	unlockPromptLifecycle()
 	if payload != nil {
 		_ = m.eventPublisher.publishAgentEventPayload(context.Background(), events.AgentRunning, *payload)
 	}
 }
 
-func (m *Manager) recordActivityLocked(execution *AgentExecution, event agentctl.AgentEvent) *AgentEventPayload {
-	if event.PromptGeneration != 0 &&
-		(execution.promptGeneration != event.PromptGeneration ||
-			execution.promptCompletionGeneration == event.PromptGeneration) {
-		return nil
-	}
-
+func (m *Manager) recordActivityState(execution *AgentExecution, event agentctl.AgentEvent) *AgentEventPayload {
 	_, isTurnContent := turnContentEventTypes[event.Type]
 	isProviderDiagnostic := event.Type == "message_chunk" && event.ProviderDiagnosticCandidate
 	if isTurnContent {
@@ -1686,40 +1697,44 @@ func (m *Manager) recordActivityLocked(execution *AgentExecution, event agentctl
 		}
 		execution.lastActivityAtMu.Unlock()
 	}
-
+	// Snapshot status and event fields together. Ready executions ignore delayed
+	// metadata, while fresh turn content can resume a wakeup-driven execution.
 	ready, payload := m.captureRunningActivity(execution, true)
-	if ready && isTurnContent && !isProviderDiagnostic &&
+	if ready && m.executionStore != nil && isTurnContent && !isProviderDiagnostic &&
 		!isTerminalToolUpdate(event) && !isStatuslessToolUpdate(event) {
 		payload = m.resumeRunningActivity(execution, event.Type)
 	}
 	return payload
 }
 
-// captureRunningActivity requires promptLifecycleMu. Status and event fields
-// must come from the same execution snapshot under the store lock.
+// captureRunningActivity reads status and event fields from the same store snapshot.
 func (m *Manager) captureRunningActivity(execution *AgentExecution, firstOnly bool) (bool, *AgentEventPayload) {
-	if m.executionStore == nil {
-		return false, nil
-	}
 	var ready bool
 	var payload *AgentEventPayload
+	capture := func(current *AgentExecution) {
+		if current.Status == v1.AgentStatusReady {
+			ready = true
+			return
+		}
+		if firstOnly {
+			current.firstActivityOnce.Do(func() {
+				event := newAgentEventPayloadPromptLocked(current)
+				payload = &event
+			})
+		} else if current.Status == v1.AgentStatusRunning {
+			event := newAgentEventPayloadPromptLocked(current)
+			payload = &event
+		}
+	}
+	if m.executionStore == nil {
+		capture(execution)
+		return ready, payload
+	}
 	_ = m.executionStore.WithLock(execution.ID, func(current *AgentExecution) {
 		if current != execution {
 			return
 		}
-		ready = current.Status == v1.AgentStatusReady
-		if ready {
-			return
-		}
-		capture := func() {
-			event := newAgentEventPayloadPromptLocked(current)
-			payload = &event
-		}
-		if firstOnly {
-			current.firstActivityOnce.Do(capture)
-		} else if current.Status == v1.AgentStatusRunning {
-			capture()
-		}
+		capture(current)
 	})
 	return ready, payload
 }

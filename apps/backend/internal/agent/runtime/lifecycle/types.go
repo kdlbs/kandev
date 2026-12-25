@@ -2467,6 +2467,11 @@ type WorkspaceInfo struct {
 	TaskArchived           bool
 	WorkspaceOwnerArchived bool
 	WorkspacePath          string // Path to the effective workspace root or repository
+	// DetachedLocalWorkspacePath carries the durable task-environment path when
+	// a detached local session still has a live executors_running row, so
+	// restart recovery can avoid caching a removed repository snapshot path
+	// without changing WorkspacePath for non-recovery callers.
+	DetachedLocalWorkspacePath string
 	// WorkspaceLayout classifies WorkspacePath so repository-relative source
 	// destinations can be resolved after a restart. Empty is legacy data.
 	WorkspaceLayout        string

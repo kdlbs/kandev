@@ -35,6 +35,7 @@ const RECOVERY_MESSAGE = "Agent encountered an error";
 const RESUME_TEST_ID = "recovery-resume-button";
 const FRESH_TEST_ID = "recovery-fresh-button";
 const RESTORE_BUTTON_TEST_ID = "recovery-restore-workspace-button";
+const PROVIDER_QUOTA_RECOVERY_TEST_ID = "provider-quota-recovery";
 const SESSION_RECOVERY_METHOD = "session.recover";
 const BRANCH_FAILURE_MESSAGE = "The saved branch is no longer available.";
 const PROVIDER_UNAVAILABLE_MESSAGE = "Provider is unavailable";
@@ -293,6 +294,45 @@ describe("ActionMessage history continuation", () => {
     expect(await screen.findByTestId(RECOVERY_ERROR_TEST_ID)).toBeTruthy();
     fireEvent.click(await screen.findByTestId("recovery-continue-from-history-button"));
 
+    await waitFor(() => expect(requestMock).toHaveBeenCalledTimes(2));
+    expect(requestMock.mock.calls[1].slice(0, 2)).toEqual([
+      SESSION_RECOVERY_METHOD,
+      {
+        task_id: TEST_TASK_ID,
+        session_id: TEST_SESSION_ID,
+        action: "continue_from_history",
+      },
+    ]);
+  });
+
+  it("keeps session-aware recovery choices inside the provider quota card", async () => {
+    requestMock.mockRejectedValueOnce(
+      new WebSocketRequestError("Native session state is unavailable.", "CONFLICT", {
+        kind: "session_restore_required",
+        recovery_action: "continue_from_history",
+        reason: "native_state_missing",
+      }),
+    );
+    const quotaRow = recoveryMessage();
+    quotaRow.metadata = {
+      ...(quotaRow.metadata as Record<string, unknown>),
+      failure_kind: "provider_quota_limited",
+      provider_name: "Claude",
+      model_id: "claude-opus-5-6",
+      reset_at: "2026-12-24T19:00:00Z",
+      error_output: "You've hit your 5-hour limit · resets 8pm (Europe/Prague)",
+    };
+
+    renderWithTranscript("WAITING_FOR_INPUT", [quotaRow], undefined, quotaRow);
+
+    const card = screen.getByTestId(PROVIDER_QUOTA_RECOVERY_TEST_ID);
+    expect(card.textContent).toContain("Claude usage limit reached");
+    fireEvent.click(screen.getByTestId(RESUME_TEST_ID));
+    expect(await screen.findByTestId(RECOVERY_ERROR_TEST_ID)).toBeTruthy();
+    const continuation = await screen.findByTestId("recovery-continue-from-history-button");
+    expect(card.contains(continuation)).toBe(true);
+
+    fireEvent.click(continuation);
     await waitFor(() => expect(requestMock).toHaveBeenCalledTimes(2));
     expect(requestMock.mock.calls[1].slice(0, 2)).toEqual([
       SESSION_RECOVERY_METHOD,

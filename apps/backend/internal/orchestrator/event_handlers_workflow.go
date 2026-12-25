@@ -644,6 +644,7 @@ func (s *Service) executeStepTransition(ctx context.Context, taskID, sessionID s
 		return
 	}
 	s.supersedeWorkflowWaitsForDepartedStep(ctx, taskID, fromStepID)
+	s.clearLowDiskResumeForTaskStep(ctx, taskID, fromStepID)
 	s.recordWorkflowReviewOfferAfterTransition(ctx, taskID, fromStepID, toStepID, sessionID, consumedSignal)
 	if !triggerOnEnter {
 		markWorkflowTurnStartApplied(ctx, sessionID)
@@ -904,7 +905,6 @@ func (s *Service) handleTaskMoved(ctx context.Context, data watcher.TaskMovedEve
 			zap.String("task_id", data.TaskID))
 		return
 	}
-
 	if s.workflowStepGetter == nil {
 		return
 	}
@@ -929,6 +929,9 @@ func (s *Service) handleTaskMoved(ctx context.Context, data watcher.TaskMovedEve
 		// The move event is published after the task write. A replay for a
 		// later move must not re-run the older destination lifecycle.
 		return
+	}
+	if data.FromStepID != data.ToStepID {
+		s.clearLowDiskResumeForTaskStep(ctx, data.TaskID, data.FromStepID)
 	}
 	preparedAwaitingStart := prerequisites != nil && prerequisites.session != nil &&
 		s.isWorkspaceOnlyPreparedPrimary(ctx, prerequisites.session)
@@ -9009,6 +9012,7 @@ func (s *Service) applyGuardedTransitionLifecycle(
 				return workflowTransitionCommitResult{}, nil
 			}
 			casApplied = true
+			s.clearLowDiskResumeForTaskStep(ctx, taskID, fromStepID)
 			// The raw CAS commit intentionally has no side effects. The shared
 			// lifecycle helper performs the remaining task-level work below.
 			s.publishTaskUpdated(ctx, committedTask, oldWorkflowID)
@@ -9290,6 +9294,9 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 		s.releaseTurnCompletionGenerationForCompletion(ctx, taskID, result.FromStepID, session)
 		recordWorkflowTransitionError(ctx, errors.New("workflow transition commit was not applied"))
 		return false
+	}
+	if sessionLifecycle {
+		s.clearLowDiskResumeForTaskStep(ctx, taskID, result.FromStepID)
 	}
 	if mode == transitionLifecycleOnTurnStart {
 		markWorkflowTurnStartApplied(ctx, session.ID)

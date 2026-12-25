@@ -55,6 +55,7 @@ const RECOVERY_MESSAGE = "Agent encountered an error";
 const CAPACITY_ERROR = "Selected model is at capacity. Please try a different model.";
 const RESUME_LABEL = "Resume session";
 const RESUME_TEST_ID = "recovery-resume-button";
+const PROVIDER_QUOTA_RECOVERY_TEST_ID = "provider-quota-recovery";
 const STALL_CANCEL_TEST_ID = "stall-cancel-turn-button";
 const TEST_SESSION_ID = "sess-1";
 const TEST_TASK_ID = "task-1";
@@ -1373,7 +1374,7 @@ describe("ActionMessage — provider quota recovery", () => {
       "WAITING_FOR_INPUT",
     );
 
-    expect(screen.getByTestId("provider-quota-recovery")).toBeTruthy();
+    expect(screen.getByTestId(PROVIDER_QUOTA_RECOVERY_TEST_ID)).toBeTruthy();
     expect(screen.getByText(/OpenCode usage limit reached/i)).toBeTruthy();
     expect(screen.getByText(/kimi-k3/i)).toBeTruthy();
     const details = screen.getByText(TECHNICAL_DETAILS).closest("details");
@@ -1385,6 +1386,50 @@ describe("ActionMessage — provider quota recovery", () => {
     expect(details?.open).toBe(true);
     expect(screen.getByText("5-hour usage limit reached")).toBeTruthy();
     expect(screen.queryByText(/opencode\.ai\/workspace/i)).toBeNull();
+  });
+
+  it("renders Claude retained quota recovery from typed metadata", () => {
+    const providerMessage =
+      "You've hit your 5-hour limit · resets 8pm (Europe/Prague) · out of usage credits";
+    renderAction(
+      retryMessage({
+        content: "ACP v2 agent reported a foreground error",
+        metadata: {
+          variant: "error",
+          runtime_retained: true,
+          failure_scope: "turn",
+          recovery_actions: false,
+          failure_kind: "provider_quota_limited",
+          provider_name: "Claude",
+          model_id: "claude-opus-5-6",
+          reset_at: "2026-12-24T19:00:00Z",
+          error_output: providerMessage,
+          provider_error: {
+            source: "acp_prompt",
+            provider_id: "claude-acp",
+            error_kind: "rate_limit",
+            rpc_code: -32003,
+          },
+        },
+      } as Partial<Message>),
+      "WAITING_FOR_INPUT",
+    );
+
+    expect(screen.getByTestId(PROVIDER_QUOTA_RECOVERY_TEST_ID)).toBeTruthy();
+    expect(screen.getByText(/Claude usage limit reached/i)).toBeTruthy();
+    expect(screen.getByText(/claude-opus-5-6/i)).toBeTruthy();
+    expect(screen.getByText(/Capacity resets/i)).toBeTruthy();
+    expect(screen.queryByText("ACP v2 agent reported a foreground error")).toBeNull();
+
+    const details = screen.getByText(TECHNICAL_DETAILS).closest("details");
+    expect(details?.open).toBe(false);
+    fireEvent.click(screen.getByText(TECHNICAL_DETAILS));
+    expect(details?.open).toBe(true);
+    expect(details?.textContent).toContain(providerMessage);
+    expect(details?.textContent).toContain("acp_prompt");
+    expect(details?.textContent).toContain("claude-acp");
+    expect(details?.textContent).toContain("rate_limit");
+    expect(details?.textContent).toContain("-32003");
   });
 
   it("uses a safe generic reset message when reset time is absent", () => {
@@ -1403,7 +1448,7 @@ describe("ActionMessage — provider quota recovery", () => {
       "WAITING_FOR_INPUT",
     );
 
-    expect(screen.getByTestId("provider-quota-recovery")).toBeTruthy();
+    expect(screen.getByTestId(PROVIDER_QUOTA_RECOVERY_TEST_ID)).toBeTruthy();
     expect(screen.getByText(/when the provider makes capacity available/i)).toBeTruthy();
   });
 });
@@ -1593,7 +1638,7 @@ describe("ActionMessage — remediation link", () => {
     expect(link.className).toContain("max-md:h-11");
     // The sanitized message and collapsed details stay URL-free.
     expect(screen.queryByText(/opencode\.ai\/workspace/i)).toBeNull();
-    expect(screen.getByTestId("provider-quota-recovery").textContent).toContain(QUOTA_OUTPUT);
+    expect(screen.getByTestId(PROVIDER_QUOTA_RECOVERY_TEST_ID).textContent).toContain(QUOTA_OUTPUT);
   });
 
   it("renders a remediation link for a generic recovery card too", () => {

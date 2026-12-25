@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Low disk pressure no longer strands a session: once storage stays writable for 60 seconds, Kandev can resume the session automatically while honoring user actions and limiting repeated attempts."}

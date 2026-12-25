@@ -497,7 +497,8 @@ export function useWebSocketConnection({
   onDisconnected,
   manualInputRouting,
   onWsReady,
-}: WebSocketConnectionOptions) {
+}: WebSocketConnectionOptions): () => void {
+  const wakeRef = useRef<(() => void) | null>(null);
   const taskIdRef = useRef(taskId);
 
   useEffect(() => {
@@ -543,7 +544,7 @@ export function useWebSocketConnection({
     log("Resetting terminal buffer for terminal target", connectionKey);
     terminal.reset();
 
-    const stopReconnectLoop = startReconnectLoop({
+    const { stop, wake } = startReconnectLoop({
       sessionId: sessionId ?? undefined,
       environmentId: environmentId ?? undefined,
       wsBaseUrl,
@@ -560,7 +561,11 @@ export function useWebSocketConnection({
       manualInputRouting,
       onWsReady,
     });
-    return () => teardownWebSocket(stopReconnectLoop, attachAddonRef, wsRef);
+    wakeRef.current = wake;
+    return () => {
+      wakeRef.current = null;
+      teardownWebSocket(stop, attachAddonRef, wsRef);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- manualInputRouting/onWsReady should not retrigger reconnect
   }, [
     sessionId,
@@ -579,6 +584,8 @@ export function useWebSocketConnection({
     onConnected,
     onDisconnected,
   ]);
+
+  return useCallback(() => wakeRef.current?.(), []);
 }
 
 /** `new Uint8Array(length)` allocates a plain ArrayBuffer; declare exactly that. */
