@@ -1112,9 +1112,10 @@ task, a rate limit, exhausted quota, overloaded or unavailable provider, or
 model capacity error that stops a turn which already produced output or edited
 files performs **Try next agent** once for
 you after the turn settles. The next candidate continues from the saved task
-context; the failed request is not sent again. If the same candidate fails the
-same way again in that chain, or no candidate is left, the session waits for
-you as before.
+context; the failed request is not sent again. This also covers a turn that the
+agent started itself, for example after a background job finished. If the same
+candidate fails the same way again in that chain, or no candidate is left, the
+session waits for you as before.
 
 The same dynamic profile editor can also turn on **Retry a failed route
 automatically** and set its limit (1 to 3, default 1). When a rate limit,

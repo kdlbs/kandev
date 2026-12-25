@@ -3945,6 +3945,9 @@ type executionTeardownClaim struct {
 	expiresAt          time.Time
 	cleanupCompleted   bool
 	preserveActiveTurn bool
+	// failureCleanup marks the teardown of a recoverable failure. A launch that
+	// replaces the failed execution may take it over; a requested stop may not.
+	failureCleanup bool
 }
 
 // claimExecutionTeardown accepts the first teardown intent for one concrete
@@ -4197,8 +4200,28 @@ func (s *Service) registerExecutionReplacementStopOwnerLocked(sessionID, executi
 	if claimed {
 		return true
 	}
-	claim, exists := s.executionTeardownClaimFor(sessionID, executionID)
-	return exists && claim.preserveActiveTurn
+	return s.takeOverFailureCleanup(sessionID, executionID)
+}
+
+// takeOverFailureCleanup lets a replacement own the teardown of a failed
+// execution. The cleanup records its completion without the session guard, so
+// the swap retries on that concurrent update.
+func (s *Service) takeOverFailureCleanup(sessionID, executionID string) bool {
+	key := terminalExecutionKey(sessionID, executionID)
+	for {
+		claim, exists := s.executionTeardownClaimFor(sessionID, executionID)
+		if !exists || claim.preserveActiveTurn {
+			return exists
+		}
+		if !claim.failureCleanup {
+			return false
+		}
+		replacement := claim
+		replacement.preserveActiveTurn = true
+		if s.executionTeardownClaims.CompareAndSwap(key, claim, replacement) {
+			return true
+		}
+	}
 }
 
 func (s *Service) deleteExecutionTeardownClaimIfExpired(key string, expiresAt time.Time) {

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	orchestratorexec "github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
@@ -422,5 +423,43 @@ func TestSessionShutdownStopOwnerRollbackRemovesOnlyOwnClaim(t *testing.T) {
 		restored, ok := value.(executionTeardownClaim)
 		require.True(t, ok)
 		require.Equal(t, existing, restored)
+	})
+}
+
+func TestRegisterExecutionReplacementStopOwner_TakesOverOnlyFailureCleanup(t *testing.T) {
+	const sessionID, executionID = "session-takeover", "execution-takeover"
+	ctx := context.Background()
+	cleanup := func(svc *Service, reason string) bool {
+		return svc.cleanupAgentExecutionWithReason(ctx, executionID, "task-takeover", sessionID, reason)
+	}
+	t.Run("finished failure cleanup", func(t *testing.T) {
+		svc := newCoordinatorStopTestService(setupTestRepo(t), newMockTaskRepo(), &mockAgentManager{})
+		require.True(t, cleanup(svc, agentruntime.StopReasonRecoverableAgentFailure))
+		require.True(t, svc.RegisterExecutionReplacementStopOwner(ctx, sessionID, executionID))
+		require.True(t, svc.executionTeardownPreservesActiveTurn(sessionID, executionID))
+	})
+	t.Run("failure cleanup still stopping", func(t *testing.T) {
+		manager := &mockAgentManager{}
+		svc := newCoordinatorStopTestService(setupTestRepo(t), newMockTaskRepo(), manager)
+		var registered bool
+		manager.stopAgentWithReasonFunc = func(context.Context, string, string, bool) error {
+			registered = svc.RegisterExecutionReplacementStopOwner(ctx, sessionID, executionID)
+			return errors.New("stop acknowledgment unavailable")
+		}
+		require.False(t, cleanup(svc, agentruntime.StopReasonRecoverableAgentFailure))
+		require.True(t, registered)
+		require.True(t, svc.executionTeardownPreservesActiveTurn(sessionID, executionID),
+			"a failed cleanup must not release the replacement's claim")
+	})
+	t.Run("other cleanup", func(t *testing.T) {
+		svc := newCoordinatorStopTestService(setupTestRepo(t), newMockTaskRepo(), &mockAgentManager{})
+		require.True(t, cleanup(svc, "task stopped"))
+		require.False(t, svc.RegisterExecutionReplacementStopOwner(ctx, sessionID, executionID))
+	})
+	t.Run("requested stop", func(t *testing.T) {
+		svc := newCoordinatorStopTestService(setupTestRepo(t), newMockTaskRepo(), &mockAgentManager{})
+		svc.RegisterExecutionStopOwner(sessionID, executionID, true)
+		require.False(t, svc.RegisterExecutionReplacementStopOwner(ctx, sessionID, executionID))
+		require.False(t, svc.executionTeardownPreservesActiveTurn(sessionID, executionID))
 	})
 }

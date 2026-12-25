@@ -1591,7 +1591,9 @@ func (s *Service) launchDynamicRouteAction(ctx context.Context, sessionID string
 		ExecutionProfileID: session.ExecutionProfileID,
 		ErrorMessage:       reason,
 	}
-	outcome := s.relaunchDynamicTaskAfterFailureOutcome(ctx, data, session.ExecutionProfileID, origin)
+	outcome, launchErr := s.relaunchDynamicTaskAfterFailureOutcomeWithBinding(
+		ctx, data, session.ExecutionProfileID, origin, ceilingEntryBindingFromContext(ctx),
+	)
 	if outcome == dynamicRelaunchDeferred {
 		// The ceiling owns a durable deferred launch. Keep the claimed route
 		// generation instead of marking it as a failed launch.
@@ -1599,6 +1601,12 @@ func (s *Service) launchDynamicRouteAction(ctx context.Context, sessionID string
 		return nil
 	}
 	if outcome != dynamicRelaunchSucceeded {
+		s.logger.Warn("dynamic route action successor launch failed",
+			zap.String("task_id", data.TaskID),
+			zap.String("session_id", data.SessionID),
+			zap.String("agent_execution_id", data.AgentExecutionID),
+			zap.String("execution_profile_id", data.ExecutionProfileID),
+			zap.Error(launchErr))
 		return errors.New("dynamic route action successor launch failed")
 	}
 	succeeded = true
@@ -1864,16 +1872,19 @@ func (s *Service) prepareDynamicRelaunchAfterFailure(
 	data watcher.AgentEventData,
 	origin launchOrigin,
 ) (*v1.Task, *models.TaskSession, capturedPrompt, dynamicRelaunchLaunchMode, bool) {
-	prompt, ok := s.dynamicRelaunchPrompt(ctx, data.SessionID)
-	if !ok {
-		return nil, nil, capturedPrompt{}, dynamicRelaunchLaunchModePrepared, false
-	}
+	prompt, promptFound := s.dynamicRelaunchPrompt(ctx, data.SessionID)
 	task, err := s.scheduler.GetTask(ctx, data.TaskID)
 	if err != nil {
 		return nil, nil, capturedPrompt{}, dynamicRelaunchLaunchModePrepared, false
 	}
 	session, err := s.repo.GetTaskSession(ctx, data.SessionID)
 	if err != nil || session == nil {
+		return nil, nil, capturedPrompt{}, dynamicRelaunchLaunchModePrepared, false
+	}
+	if session.RouteReason == agentruntime.RouteReasonAutoProviderFailover {
+		prompt, promptFound = midTurnSuccessorPrompt(session, prompt), true
+	}
+	if !promptFound {
 		return nil, nil, capturedPrompt{}, dynamicRelaunchLaunchModePrepared, false
 	}
 	turnID, turnOwned := s.dynamicRelaunchTurnOwner(ctx, data.SessionID, data.TurnID)

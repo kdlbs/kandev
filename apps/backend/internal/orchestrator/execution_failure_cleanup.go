@@ -26,7 +26,7 @@ func (s *Service) cleanupAgentExecutionWithReason(ctx context.Context, execution
 			zap.String("session_id", sessionID))
 		return false
 	}
-	if !s.claimForcedExecutionCleanup(sessionID, executionID) {
+	if !s.claimExecutionCleanup(sessionID, executionID, reason) {
 		s.logger.Debug("skipping duplicate execution teardown",
 			zap.String("execution_id", executionID),
 			zap.String("task_id", taskID),
@@ -66,6 +66,26 @@ func (s *Service) cleanupAgentExecutionWithReason(ctx context.Context, execution
 		s.settleBackgroundWorkAfterTeardown(ctx, sessionID, "")
 	}
 	return true
+}
+
+// claimExecutionCleanup claims the teardown for a cleanup. It marks a
+// recoverable-failure claim under the session guard, so a replacement launch
+// never observes that claim without its mark.
+func (s *Service) claimExecutionCleanup(sessionID, executionID, reason string) bool {
+	var onClaimed func()
+	if reason == agentruntime.StopReasonRecoverableAgentFailure {
+		onClaimed = func() {
+			claim, ok := s.executionTeardownClaimFor(sessionID, executionID)
+			if !ok {
+				return
+			}
+			marked := claim
+			marked.failureCleanup = true
+			s.executionTeardownClaims.CompareAndSwap(terminalExecutionKey(sessionID, executionID), claim, marked)
+		}
+	}
+	_, claimed := s.claimForcedExecutionCleanupWithValidationAndClaimed(sessionID, executionID, nil, onClaimed)
+	return claimed
 }
 
 // startAgentFailureRecovery shares shutdown ownership with dynamic fallback
