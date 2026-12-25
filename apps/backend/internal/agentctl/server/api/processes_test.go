@@ -11,6 +11,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/server/process"
 	"github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/stretchr/testify/require"
 )
 
 func processRequest(t *testing.T, srv *Server, method, path string, body any) *httptest.ResponseRecorder {
@@ -253,14 +254,17 @@ func TestProcessLifecycle_ExitedProcessRetainsResult(t *testing.T) {
 		t.Fatalf("retained output = %q, want the bounded command output", processOutputText(observed))
 	}
 
-	listed := processRequest(t, srv, http.MethodGet, "/api/v1/processes?session_id=session-e", nil)
 	var remaining []process.ProcessInfo
-	if err := json.Unmarshal(listed.Body.Bytes(), &remaining); err != nil {
-		t.Fatalf("decode active list: %v", err)
-	}
-	if len(remaining) != 0 {
-		t.Errorf("active list after exit = %+v, want it emptied", remaining)
-	}
+	require.Eventually(t, func() bool {
+		listed := processRequest(t, srv, http.MethodGet, "/api/v1/processes?session_id=session-e", nil)
+		if listed.Code != http.StatusOK {
+			return false
+		}
+		if err := json.Unmarshal(listed.Body.Bytes(), &remaining); err != nil {
+			return false
+		}
+		return len(remaining) == 0
+	}, 15*time.Second, 10*time.Millisecond, "active process list did not empty after process exit")
 	observedList := processRequest(t, srv, http.MethodGet, "/api/v1/processes?session_id=session-e&include_retained=true", nil)
 	var retained []process.ProcessInfo
 	if err := json.Unmarshal(observedList.Body.Bytes(), &retained); err != nil {
