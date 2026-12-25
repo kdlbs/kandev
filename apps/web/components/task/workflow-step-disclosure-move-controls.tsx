@@ -5,6 +5,9 @@ import { useWorkflowMoveSubmit } from "./use-workflow-move-submit";
 import { StepDisclosureRowActions } from "./workflow-step-disclosure-actions";
 import {
   WorkflowMoveOptionsFields,
+  useWorkflowMoveDraftReconciliation,
+  workflowMoveDraftReady,
+  workflowMoveStepSettingsContext,
   useWorkflowMoveOptionsForm,
   workflowMoveOptionsPayload,
 } from "./workflow-move-options";
@@ -39,7 +42,6 @@ export function StepDisclosureMoveControls({
   const [showOptions, setShowOptions] = useState(false);
   const { draft, patchDraft } = useWorkflowMoveOptionsForm();
   const entryOptions = workflowMoveOptionsPayload(draft);
-  const submission = useWorkflowMoveSubmit(movePending, () => onMove(stepId, entryOptions));
   const invalidationKey = useWorkflowMovePreviewRevision(taskId, workflowId, stepId);
   const previewState = useWorkflowMovePreview({
     taskId,
@@ -49,6 +51,12 @@ export function StepDisclosureMoveControls({
     enabled: previewEnabled,
     invalidationKey,
   });
+  useWorkflowMoveDraftReconciliation(draft, patchDraft, previewState);
+  const submission = useWorkflowMoveSubmit(
+    movePending,
+    () => onMove(stepId, entryOptions),
+    workflowMoveDraftReady(draft, previewState),
+  );
   const buttonSizeClass = isTouchSurface ? "h-11" : "h-7 [@media(pointer:coarse)]:h-11";
 
   return (
@@ -79,6 +87,7 @@ export function StepDisclosureMoveControls({
         >
           <WorkflowMoveOptionsFields
             draft={draft}
+            stepSettingsContext={workflowMoveStepSettingsContext(taskId, previewState)}
             onDraftChange={patchDraft}
             isTouchSurface={isTouchSurface}
             instructionsRows={3}

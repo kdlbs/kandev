@@ -390,6 +390,7 @@ func TestBuildWorkflowMovePreview_ReportsDeferredDispatchForActiveSessions(t *te
 		Sessions:      []*models.TaskSession{current},
 		Destination: &wfmodels.WorkflowStep{
 			ID:     "step-review",
+			Prompt: "review it",
 			Events: wfmodels.StepEvents{OnEnter: []wfmodels.OnEnterAction{{Type: wfmodels.OnEnterAutoStartAgent}}},
 		},
 		TargetProfileID: "profile-analysis",
@@ -422,7 +423,7 @@ func TestBuildWorkflowMovePreview_ReportsDeferredDispatchForReusableTarget(t *te
 		TaskID:                   "task-1",
 		SourceSession:            current,
 		Sessions:                 []*models.TaskSession{current, target},
-		Destination:              &wfmodels.WorkflowStep{ID: "step-review", Events: wfmodels.StepEvents{OnEnter: []wfmodels.OnEnterAction{{Type: wfmodels.OnEnterAutoStartAgent}}}},
+		Destination:              &wfmodels.WorkflowStep{ID: "step-review", Prompt: "review it", Events: wfmodels.StepEvents{OnEnter: []wfmodels.OnEnterAction{{Type: wfmodels.OnEnterAutoStartAgent}}}},
 		TargetProfileID:          target.AgentProfileID,
 		StartPolicy:              models.WorkflowProfileSessionStartPolicyReuse,
 		SessionlessLaunchAllowed: true,

@@ -69,14 +69,21 @@ function scheduleFinishedPreviewCleanup(key: string, entry: PreviewRequestEntry)
 }
 
 function previewOptionKey(options: WorkflowMoveEntryOptions | null | undefined): string {
-  const normalized = normalizeWorkflowMoveEntryOptions(options);
+  const {
+    reset_context: resetContext,
+    skip_step_prompt: skipStepPrompt,
+    instructions,
+    ...sessionOverrides
+  } = normalizeWorkflowMoveEntryOptions(options) ?? {};
   return JSON.stringify({
-    reset_context: normalized?.reset_context === true,
-    skip_step_prompt: normalized?.skip_step_prompt === true,
+    reset_context: resetContext === true,
+    skip_step_prompt: skipStepPrompt === true,
     // The text itself does not change routing. Its presence changes whether a
     // skipped prompt still dispatches a turn, so only that fact invalidates a
     // pending disclosure request while the user types.
-    instructions_present: Boolean(normalized?.instructions),
+    instructions_present: Boolean(instructions),
+    // Session overrides change the recipient and its settings.
+    session_overrides: sessionOverrides,
   });
 }
 

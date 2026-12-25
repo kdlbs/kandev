@@ -27,6 +27,9 @@ type WorkflowMovePreviewRequest struct {
 	EntryOptions               *workflowmove.EntryOptions
 	WorkflowChange             *models.WorkflowChangeRequest
 	CandidateWorkflowOverrides *models.WorkflowAgentOverrides
+	// promptHistory caches each session's prompt history for one preview
+	// request, across the passes its defaults take.
+	promptHistory map[string]bool
 }
 
 type WorkflowMovePreviewOutcome string
@@ -46,6 +49,8 @@ const (
 	previewSettingVerbosity       = "verbosity"
 	previewSourceOverride         = "override"
 	previewSourceStepRule         = "step_rule"
+	// previewSourceMoveOverride marks settings supplied by a one-off move.
+	previewSourceMoveOverride = "move_override"
 )
 
 type WorkflowMovePreviewSourceDisposition string
@@ -92,6 +97,8 @@ type WorkflowMovePreview struct {
 	ContextResetState WorkflowMovePreviewApplicability     `json:"context_reset_state"`
 	SourceDisposition WorkflowMovePreviewSourceDisposition `json:"source_disposition"`
 	Dispatch          WorkflowMovePreviewDispatch          `json:"dispatch"`
+	PlanMode          WorkflowMovePreviewToggle            `json:"plan_mode"`
+	Defaults          *WorkflowMovePreviewDefaults         `json:"defaults,omitempty"`
 	Notices           []WorkflowMovePreviewNotice          `json:"notices,omitempty"`
 }
 
@@ -152,6 +159,12 @@ type workflowMovePreviewInput struct {
 	AgentResolver            AgentFamilyResolver
 	EntryOptions             *workflowmove.EntryOptions
 	Notices                  []WorkflowMovePreviewNotice
+	// WorkflowHasPrompt, TaskHasDescription, and PromptedSessionIDs decide
+	// whether an entry with no step prompt still sends text to a reused
+	// session: the workflow block, or the description on its first prompt.
+	WorkflowHasPrompt  bool
+	TaskHasDescription bool
+	PromptedSessionIDs map[string]bool
 }
 
 // PreviewWorkflowMove resolves a manual move without reserving a route,
@@ -203,11 +216,29 @@ func (s *Service) PreviewWorkflowMove(ctx context.Context, request WorkflowMoveP
 		return nil, fmt.Errorf("target workflow step does not belong to target workflow")
 	}
 
-	input, err := s.resolveWorkflowMovePreviewInput(ctx, request, task, destination)
+	request.promptHistory = make(map[string]bool)
+	input, err := s.resolveWorkflowMovePreviewInput(ctx, request, task, previewMoveDestination(destination, request.EntryOptions))
 	if err != nil {
 		return nil, err
 	}
-	return buildWorkflowMovePreview(input), nil
+	preview := buildWorkflowMovePreview(input)
+	if preview.Defaults, err = s.previewMoveDefaults(ctx, request, task, destination, preview); err != nil {
+		return nil, err
+	}
+	return preview, nil
+}
+
+// previewMoveDestination overlays a move's session overrides (profile, model,
+// options, mode, plan mode, auto-start) onto the destination. Prompt, skip,
+// and reset options stay off the copy because the preview projects them from
+// EntryOptions directly.
+func previewMoveDestination(destination *wfmodels.WorkflowStep, options *workflowmove.EntryOptions) *wfmodels.WorkflowStep {
+	if options == nil || !options.HasSessionOverrides() {
+		return destination
+	}
+	sessionOnly := *options
+	sessionOnly.ResetContext, sessionOnly.Instructions, sessionOnly.SkipStepPrompt = false, "", false
+	return workflowmove.OverlayStep(destination, &sessionOnly)
 }
 
 func (s *Service) resolveWorkflowMovePreviewInput(
@@ -221,6 +252,9 @@ func (s *Service) resolveWorkflowMovePreviewInput(
 		return workflowMovePreviewInput{}, fmt.Errorf("failed to list task sessions: %w", err)
 	}
 	current := previewCurrentSession(sessions)
+	if s.MoveEntryAwaitsFirstStart(ctx, task, current) {
+		current = nil
+	}
 	var source *wfmodels.WorkflowStep
 	if task.WorkflowStepID != "" {
 		source, err = s.workflowStepGetter.GetStep(ctx, task.WorkflowStepID)
@@ -256,7 +290,50 @@ func (s *Service) resolveWorkflowMovePreviewInput(
 		profileTask = &candidate
 	}
 	s.resolveWorkflowMovePreviewRecipient(ctx, request.TaskID, profileTask, destination, &input)
+	if err := s.resolveWorkflowMovePreviewPromptSources(ctx, request, task, destination, &input); err != nil {
+		return workflowMovePreviewInput{}, err
+	}
 	return input, nil
+}
+
+// resolveWorkflowMovePreviewPromptSources reads the inputs that decide whether
+// an entry with no step prompt still composes text for a reused session. A
+// workflow meta read failure counts as no workflow prompt, as the runtime does.
+// Prompt history matters only for the description fallback, so it is read only
+// when the task has a description, and only for the sessions that can receive
+// the entry.
+func (s *Service) resolveWorkflowMovePreviewPromptSources(
+	ctx context.Context,
+	request WorkflowMovePreviewRequest,
+	task *models.Task,
+	destination *wfmodels.WorkflowStep,
+	input *workflowMovePreviewInput,
+) error {
+	input.TaskHasDescription = strings.TrimSpace(task.Description) != ""
+	if meta, err := s.getWorkflowMeta(ctx, destination.WorkflowID); err == nil {
+		input.WorkflowHasPrompt = strings.TrimSpace(meta.Prompt) != ""
+	}
+	input.PromptedSessionIDs = make(map[string]bool, 2)
+	if !input.TaskHasDescription {
+		return nil
+	}
+	for _, session := range []*models.TaskSession{input.TargetSession, input.SourceSession} {
+		if session == nil || session.State == models.TaskSessionStateCreated {
+			continue
+		}
+		prompted, cached := request.promptHistory[session.ID]
+		if !cached {
+			var err error
+			if prompted, err = s.repo.HasUserPromptHistory(ctx, session.ID); err != nil {
+				return fmt.Errorf("failed to read session prompt history: %w", err)
+			}
+			if request.promptHistory != nil {
+				request.promptHistory[session.ID] = prompted
+			}
+		}
+		input.PromptedSessionIDs[session.ID] = prompted
+	}
+	return nil
 }
 
 func (s *Service) resolveWorkflowMovePreviewRecipient(
@@ -276,7 +353,8 @@ func (s *Service) resolveWorkflowMovePreviewRecipient(
 			input.TargetProfileID = profileID
 		}
 	} else {
-		profileID, err := s.previewStepAgentProfile(ctx, destination, profileTask, input.SourceSession == nil)
+		routed := workflowmove.OverlayStep(destination, input.EntryOptions)
+		profileID, err := s.moveEntryProfile(ctx, routed, profileTask, input.SourceSession == nil)
 		input.TargetProfileID = profileID
 		if err != nil {
 			input.Notices = append(input.Notices, workflowMovePreviewNotice("profile_unavailable", nil))
@@ -302,6 +380,9 @@ func (s *Service) resolveWorkflowMovePreviewRecipient(
 }
 
 func (s *Service) previewStepAgentProfile(ctx context.Context, step *wfmodels.WorkflowStep, task *models.Task, sessionless bool) (string, error) {
+	if stepHasMoveProfileOverride(step) {
+		return step.AgentProfileID, nil
+	}
 	if step == nil || step.SessionTarget != nil {
 		return "", nil
 	}
@@ -495,6 +576,7 @@ func buildWorkflowMovePreview(input workflowMovePreviewInput) *WorkflowMovePrevi
 	preview.Changes = append(preview.Changes, previewPromptChange(input, outcome)...)
 	preview.SourceDisposition = previewSourceDisposition(input, outcome)
 	preview.Dispatch = previewDispatch(input, outcome)
+	preview.PlanMode = previewPlanMode(input, beforeSession, outcome)
 	return preview
 }
 

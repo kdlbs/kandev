@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
-import { useTaskMoveOptions } from "./task-move-context-menu";
+import { taskMovePreviewTarget, useTaskMoveOptions } from "./task-move-context-menu";
 
 const move = vi.hoisted(() => vi.fn());
 vi.mock("@/hooks/domains/kanban/use-workflow-move", () => ({
@@ -47,4 +47,29 @@ it("moves directly without opening options and retains options after a rejected 
     expect(await result.current.submitMoveOptions(undefined)).toBe(false);
   });
   expect(result.current.moveOptionsStep?.id).toBe("review");
+});
+
+it("previews the same task, workflow, and step that the options surface submits", () => {
+  const { result } = renderHook(() =>
+    useTaskMoveOptions({
+      taskId: "task",
+      workflowId: "source",
+      steps: [{ id: "review", title: "Review" }],
+    }),
+  );
+  expect(taskMovePreviewTarget(result.current.moveOptionsStep)).toBeUndefined();
+  act(() => result.current.openMoveOptions("review"));
+  expect(taskMovePreviewTarget(result.current.moveOptionsStep)).toEqual({
+    taskId: "task",
+    workflowId: "source",
+    workflowStepId: "review",
+  });
+  act(() =>
+    result.current.openMoveOptionsStep({ id: "triage", title: "Triage", workflow_id: "target" }),
+  );
+  expect(taskMovePreviewTarget(result.current.moveOptionsStep)).toEqual({
+    taskId: "task",
+    workflowId: "target",
+    workflowStepId: "triage",
+  });
 });

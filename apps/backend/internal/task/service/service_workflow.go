@@ -30,8 +30,8 @@ import (
 
 const (
 	workflowMoveFromStepIDKey = "from_step_id"
-	workflowMoveIDKey         = "move_id"
-	workflowMoveOptionsKey    = "options"
+	workflowMoveIDKey         = models.WorkflowMoveMarkerIDField
+	workflowMoveOptionsKey    = models.WorkflowMoveMarkerOptionsField
 )
 
 // ApproveSessionResult contains the result of approving a session
@@ -749,23 +749,24 @@ func (s *Service) MoveTaskWithOptions(
 	}
 	// Only a new optioned move conflicts with a marker already in flight. A
 	// plain move falls through and clears a stranded marker below (moveID == "")
-	// so a stale marker can never permanently block ordinary moves.
-	if entryOptions != nil && stepChanged && task.Metadata != nil {
+	// so a stale marker can never permanently block ordinary moves. A task that
+	// waits for its start-when-unblocked launch holds the marker until that
+	// launch, so the newest move replaces it.
+	if entryOptions != nil && stepChanged && task.Metadata != nil && !models.HasStartWhenUnblockedIntent(task) {
 		if _, pending := task.Metadata[models.MetaKeyWorkflowMovePending]; pending {
 			return nil, workflowmove.ErrMoveConflict
 		}
 	}
-	// Entry options need a recipient. A step without auto-start can still
-	// receive a one-shot hand-off through an active task session, but a
-	// session-less move would otherwise accept and permanently drop the
-	// instructions/profile after the task update is committed. A lone
-	// skip_step_prompt is exempt: it only suppresses a launch, so it remains
-	// valid even when the destination definition changes to a manual step.
-	if entryOptions != nil && targetStep != nil &&
-		!targetStep.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) &&
-		workflowmove.EntryOptionsRequireRecipient(entryOptions) &&
-		s.resolvePrimaryOrActiveSession(ctx, id) == nil {
-		return nil, workflowmove.ErrEntryTargetUnavailable
+	recipientTask := task
+	if opts.WorkflowChange != nil {
+		candidate := *task
+		candidate.WorkflowID = workflowID
+		candidate.WorkflowStepID = workflowStepID
+		candidate.WorkflowAgentOverrides = candidateOverrides
+		recipientTask = &candidate
+	}
+	if err := s.validateMoveEntryOptions(ctx, task, recipientTask, targetStep, entryOptions); err != nil {
+		return nil, err
 	}
 	moveID, optionsJSON, err := prepareWorkflowMoveMarker(entryOptions)
 	if err != nil {
@@ -773,6 +774,9 @@ func (s *Service) MoveTaskWithOptions(
 	}
 
 	if stepChanged && targetStep != nil && s.workflowMovePreflight != nil {
+		// Preflight the step the entry will actually run, so a one-off profile
+		// override is checked instead of the durable step profile.
+		targetStep := workflowmove.OverlayStep(targetStep, entryOptions)
 		currentSession := s.resolvePrimaryOrActiveSession(ctx, id)
 		var preflightErr error
 		if opts.WorkflowChange != nil {
@@ -780,11 +784,7 @@ func (s *Service) MoveTaskWithOptions(
 			if !ok {
 				return nil, fmt.Errorf("workflow change preflight does not accept candidate task state")
 			}
-			candidate := *task
-			candidate.WorkflowID = workflowID
-			candidate.WorkflowStepID = workflowStepID
-			candidate.WorkflowAgentOverrides = candidateOverrides
-			preflightErr = preflight.PreflightWorkflowStepChange(ctx, &candidate, currentSession, targetStep)
+			preflightErr = preflight.PreflightWorkflowStepChange(ctx, recipientTask, currentSession, targetStep)
 		} else {
 			preflightErr = s.workflowMovePreflight.PreflightWorkflowStepMove(ctx, id, currentSession, targetStep)
 		}

@@ -19,6 +19,7 @@ import type { WorkflowMoveEntryOptions, WorkflowMoveResponse } from "@/lib/api/d
 import type { WorkflowStepProgress } from "@/hooks/domains/kanban/use-workflow-step-progress";
 import { StepProgressDetails } from "./workflow-step-progress-details";
 import { keepMoveOpenForPromptSuggestions } from "./workflow-move-surface";
+import type { WorkflowMovePreviewTarget } from "./workflow-move-preview-footer";
 
 /** Move destination lists prefer 20rem and stay inside the viewport. */
 export const TASK_MOVE_MENU_WIDTH = "w-[min(20rem,calc(100vw-1rem))]";
@@ -32,6 +33,20 @@ export type TaskMoveStep = {
   agent_profile_id?: string | null;
   events?: { on_enter?: Array<{ type: string; config?: Record<string, unknown> }> };
 };
+
+/** The task and workflow an options form previews moving into one of its steps. */
+export type TaskMovePreviewTask = { taskId: string; workflowId: string };
+
+/** The move an options surface previews; none until the step names its task and workflow. */
+export function taskMovePreviewTarget(
+  step: TaskMoveStep | null,
+  previewTask?: TaskMovePreviewTask,
+): WorkflowMovePreviewTarget | undefined {
+  const taskId = step?.task_id ?? previewTask?.taskId;
+  const workflowId = step?.workflow_id ?? previewTask?.workflowId;
+  if (!step || !taskId || !workflowId) return undefined;
+  return { taskId, workflowId, workflowStepId: step.id };
+}
 
 export type TaskMoveWorkflow = {
   id: string;
@@ -149,6 +164,7 @@ export function TaskMoveOptionsSurface({
     onOpenChange: (open: boolean) => {
       if (!open) onClose();
     },
+    previewTarget: taskMovePreviewTarget(step),
     targetStepName: step.title,
     isMoving,
     onSubmit,
@@ -212,6 +228,7 @@ export function StepMenuItem({
   isMoving,
   progress,
   agentLabelsByProfileId,
+  previewTask,
   testIdPrefix = "task-context-step",
 }: {
   step: TaskMoveStep;
@@ -225,6 +242,7 @@ export function StepMenuItem({
   isMoving?: boolean;
   progress?: WorkflowStepProgress;
   agentLabelsByProfileId?: Readonly<Record<string, string>>;
+  previewTask?: TaskMovePreviewTask;
   testIdPrefix?: string;
 }) {
   const isCurrent = step.id === currentStepId;
@@ -263,6 +281,7 @@ export function StepMenuItem({
       onSubmitWithOptions={onSubmitWithOptions}
       isMoving={isMoving}
       content={content}
+      previewTask={previewTask}
       testIdPrefix={testIdPrefix}
     />
   );
@@ -276,6 +295,7 @@ function StepMenuSubItem({
   onSubmitWithOptions,
   isMoving,
   content,
+  previewTask,
   testIdPrefix,
 }: {
   step: TaskMoveStep;
@@ -288,6 +308,7 @@ function StepMenuSubItem({
   ) => Promise<boolean>;
   isMoving?: boolean;
   content: ReactNode;
+  previewTask?: TaskMovePreviewTask;
   testIdPrefix: string;
 }) {
   const { t } = useTranslation();
@@ -329,7 +350,7 @@ function StepMenuSubItem({
         {content}
       </ContextMenuSubTrigger>
       <ContextMenuSubContent
-        className={onSubmitWithOptions ? "w-72" : TASK_MOVE_MENU_WIDTH}
+        className={onSubmitWithOptions ? "w-80" : TASK_MOVE_MENU_WIDTH}
         onEscapeKeyDown={keepMoveOpenForPromptSuggestions}
       >
         {onSubmitWithOptions ? (
@@ -339,6 +360,7 @@ function StepMenuSubItem({
           // agent-profile combobox search while the user is typing.
           <div className="p-2" onKeyDown={(event) => event.stopPropagation()}>
             <WorkflowMoveOptionsForm
+              previewTarget={taskMovePreviewTarget(step, previewTask)}
               isMoving={isMoving ?? false}
               isTouchSurface={false}
               instructionsRows={3}
@@ -403,6 +425,7 @@ export function MoveToCurrentWorkflowSubmenu({
   isMoving,
   progressByStepId,
   agentLabelsByProfileId,
+  previewTask,
   nested = false,
 }: {
   steps: TaskMoveStep[];
@@ -417,6 +440,7 @@ export function MoveToCurrentWorkflowSubmenu({
   isMoving?: boolean;
   progressByStepId?: Readonly<Record<string, WorkflowStepProgress>>;
   agentLabelsByProfileId?: Readonly<Record<string, string>>;
+  previewTask?: TaskMovePreviewTask;
   /** Rendered as the `Workflow step` child of the single-task `Move to` group. */
   nested?: boolean;
 }) {
@@ -444,6 +468,7 @@ export function MoveToCurrentWorkflowSubmenu({
             isMoving={isMoving}
             progress={progressByStepId?.[step.id]}
             agentLabelsByProfileId={agentLabelsByProfileId}
+            previewTask={previewTask}
           />
         ))}
       </ContextMenuSubContent>

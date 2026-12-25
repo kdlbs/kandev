@@ -242,6 +242,11 @@ const (
 	// instructions and profile choice ride on this transient marker and are
 	// cleared once the target entry is dispatched.
 	MetaKeyWorkflowMovePending = "workflow_move_pending"
+	// WorkflowMoveMarkerIDField names the move that wrote a
+	// MetaKeyWorkflowMovePending marker.
+	WorkflowMoveMarkerIDField = "move_id"
+	// WorkflowMoveMarkerOptionsField holds a marker's encoded entry options.
+	WorkflowMoveMarkerOptionsField = "options"
 	// MetaKeyTaskManagementDeferredFence binds a WIP-queued workflow move to
 	// the management generation that admitted it. Promotion rechecks this
 	// marker so an old manager cannot trigger destination entry after transfer.
@@ -684,8 +689,12 @@ const (
 	SessionMetaKeyWorkflowProfileSwitchStopIntent = "workflow_profile_switch_stop_intent"
 	// SessionMetaKeyOrigin identifies immutable task-session provenance. Unlike
 	// IsPrimary, it never changes when the user selects another conversation tab.
-	SessionMetaKeyOrigin     = "origin"
-	SessionOriginTaskInitial = "task_initial"
+	SessionMetaKeyOrigin = "origin"
+	// SessionMetaKeyPlanModeStepID is the workflow step whose entry turned plan
+	// mode on, or empty once plan mode is cleared. A step that enables plan mode
+	// only for one move has no enable_plan_mode action of its own.
+	SessionMetaKeyPlanModeStepID = "plan_mode_step_id"
+	SessionOriginTaskInitial     = "task_initial"
 	// SessionMetaKeyWorkflowReplacement marks a session created as a fresh
 	// workflow destination. It is a display-only hint and is never inherited
 	// from task metadata.

@@ -83,6 +83,7 @@ export function TaskMoveItems({
       isMoving={moveOptionsBusy}
       progressByStepId={progressByStepId}
       agentLabelsByProfileId={agentLabelsByProfileId}
+      previewTask={actingIds.length === 1 ? { taskId: task.id, workflowId } : undefined}
       isBulkSelection={actingIds.length > 1}
       {...singleTaskChanges(actingIds, onChangeWorkflow, onChangeWorkspace)}
       onSendToWorkflow={

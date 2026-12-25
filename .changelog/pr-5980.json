@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Moving a task to another workflow step can now switch the agent profile, model, mode, plan mode, or Start agent for that one step, with a preview of which session gets the turn."
+}

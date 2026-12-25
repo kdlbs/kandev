@@ -10,7 +10,11 @@ import { useAppStore } from "@/components/state-provider";
 import { usePresentationToken } from "@/hooks/domains/kanban/use-workflow-step-move";
 import { useWorkflowMove } from "@/hooks/domains/kanban/use-workflow-move";
 import type { WorkflowMoveResponse } from "@/lib/api/domains/kanban-api";
-import { useTaskMoveOptions, type TaskMoveStep } from "../task-move-context-menu";
+import {
+  taskMovePreviewTarget,
+  useTaskMoveOptions,
+  type TaskMoveStep,
+} from "../task-move-context-menu";
 import { WorkflowMoveOptionsForm, type WorkflowMoveOptionsSubmit } from "../workflow-move-options";
 import { useToast } from "@/components/toast-provider";
 import { getTaskMoveErrorMessage } from "../task-move-error-message";
@@ -294,6 +298,7 @@ export function MobileTaskMoveOptionsSurface({
         data-testid="workflow-move-options"
       >
         <WorkflowMoveOptionsForm
+          previewTarget={taskMovePreviewTarget(step)}
           isMoving={isMoving}
           isTouchSurface={presentation === "drawer"}
           onSubmit={onSubmit}

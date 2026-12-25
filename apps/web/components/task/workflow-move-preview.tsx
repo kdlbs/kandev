@@ -119,6 +119,8 @@ function modelSummaryParts(t: Translation, preview: WorkflowMovePreviewResponse)
     });
   } else if (preview.model.after_source === "override") {
     label = t("task:workflowMovePreviewModelRetainedOverride", { model: after.label });
+  } else if (preview.model.after_source === "move_override") {
+    label = t("task:workflowMovePreviewModelMoveOverride", { model: after.label });
   } else {
     label = t("task:workflowMovePreviewModel", { model: after.label });
   }
@@ -185,6 +187,11 @@ function changeValueLabel(t: Translation, key: string, value: string | undefined
   if (!value) return t(UNKNOWN_PREVIEW_LABEL_KEY);
   const translationKey = PREVIEW_VALUE_TRANSLATION_KEYS[key]?.[value];
   return translationKey ? t(`task:${translationKey}`) : value;
+}
+
+function planModeLabel(t: Translation, planMode: WorkflowMovePreviewResponse["plan_mode"]): string {
+  if (!planMode?.known) return t(UNKNOWN_PREVIEW_LABEL_KEY);
+  return planMode.enabled ? t("task:workflowMoveTriOn") : t("task:workflowMoveTriOff");
 }
 
 function displayValue(t: Translation, value: string | undefined, known = true): string {
@@ -266,6 +273,10 @@ function WorkflowMovePreviewDetails({
           {t("task:workflowMovePreviewDispatch")}:{" "}
         </span>
         {dispatchLabel(t, preview.dispatch)}
+      </div>
+      <div data-testid="workflow-move-preview-plan-mode">
+        <span className="font-medium text-foreground">{t("task:workflowMovePlanMode")}: </span>
+        {planModeLabel(t, preview.plan_mode)}
       </div>
       {(preview.notices ?? []).length > 0 && (
         <div className="grid gap-0.5">

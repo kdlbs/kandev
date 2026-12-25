@@ -126,6 +126,33 @@ func sessionRuntimeConfigOwner(session *models.TaskSession) models.SessionRuntim
 	}
 }
 
+// moveSessionConfigTarget returns a one-off move's model and agent options as
+// a set operation. It applies to whichever conversation receives the entry
+// after profile routing and is a workflow write, never a manual preference.
+func (s *Service) moveSessionConfigTarget(
+	ctx context.Context,
+	taskID string,
+	session *models.TaskSession,
+	step *wfmodels.WorkflowStep,
+) (resolvedSessionConfiguration, bool) {
+	if session.IsPassthrough {
+		s.warnWorkflowSessionConfig(ctx, taskID, session.ID, step.ID,
+			"The one-time model and agent settings were not applied because this agent uses passthrough mode.")
+		return resolvedSessionConfiguration{}, false
+	}
+	return moveOverrideSessionConfiguration(step.EntryOverride()), true
+}
+
+// moveOverrideSessionConfiguration is the pure move-override resolver shared
+// with move preview.
+func moveOverrideSessionConfiguration(override *wfmodels.StepEntryOverride) resolvedSessionConfiguration {
+	model, options := normalizeConfiguredSessionSettings(override.Model, override.ConfigOptions)
+	return resolvedSessionConfiguration{
+		target:    sessionConfigurationTarget{model: model, configOptions: options},
+		operation: wfmodels.ConfigureSessionSet,
+	}
+}
+
 func (s *Service) latestSession(ctx context.Context, session *models.TaskSession) *models.TaskSession {
 	if session == nil || s.repo == nil {
 		return session
@@ -143,6 +170,9 @@ func (s *Service) resolveWorkflowSessionConfigTarget(
 	session *models.TaskSession,
 	step *wfmodels.WorkflowStep,
 ) (resolvedSessionConfiguration, bool) {
+	if step.EntryOverride().HasSessionConfig() {
+		return s.moveSessionConfigTarget(ctx, taskID, session, step)
+	}
 	action, ok := configureSessionAction(step)
 	if !ok {
 		return resolvedSessionConfiguration{}, false

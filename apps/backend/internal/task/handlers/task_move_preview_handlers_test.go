@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/orchestrator"
 	"github.com/kandev/kandev/internal/task/models"
@@ -33,6 +35,15 @@ func (p *captureWorkflowMovePreviewer) PreviewWorkflowMove(
 	return p.result, nil
 }
 
+type movePreviewProfiles map[string]*settingsmodels.AgentProfile
+
+func (p movePreviewProfiles) GetAgentProfile(_ context.Context, id string) (*settingsmodels.AgentProfile, error) {
+	if profile, ok := p[id]; ok {
+		return profile, nil
+	}
+	return nil, sql.ErrNoRows
+}
+
 func newMovePreviewHandler(t *testing.T, repo *moveTaskConflictRepo, previewer WorkflowMovePreviewer, log *logger.Logger) *TaskHandlers {
 	t.Helper()
 	svc := service.NewService(service.Repos{
@@ -41,6 +52,10 @@ func newMovePreviewHandler(t *testing.T, repo *moveTaskConflictRepo, previewer W
 		Sessions: repo, GitSnapshots: repo, RepoEntities: repo,
 		Executors: repo, Environments: repo, TaskEnvironments: repo,
 		Reviews: repo,
+		AgentProfiles: movePreviewProfiles{
+			"profile-qa":        {ID: "profile-qa", Enabled: true, WorkspaceID: "workspace-1"},
+			"profile-elsewhere": {ID: "profile-elsewhere", Enabled: true, WorkspaceID: "workspace-2"},
+		},
 	}, nil, log, service.RepositoryDiscoveryConfig{})
 	return &TaskHandlers{service: svc, movePreviewer: previewer, logger: log}
 }
@@ -132,4 +147,37 @@ func TestHTTPMoveTaskPreviewRejectsOptionsForPositionOnlyMove(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
 	assert.Zero(t, previewer.calls)
 	assert.Contains(t, rec.Body.String(), "entry options")
+}
+
+func TestHTTPMoveTaskPreviewRejectsUnavailableOverrideProfile(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	log := newTestLogger(t)
+	task := &models.Task{
+		ID:             "task-profile-preview",
+		WorkspaceID:    "workspace-1",
+		WorkflowID:     "wf-source",
+		WorkflowStepID: "step-source",
+	}
+	repo := &moveTaskConflictRepo{
+		task: task,
+		workflows: map[string]*models.Workflow{
+			"wf-target": {ID: "wf-target", WorkspaceID: task.WorkspaceID},
+		},
+	}
+	previewer := &captureWorkflowMovePreviewer{}
+	h := newMovePreviewHandler(t, repo, previewer, log)
+	router := gin.New()
+	router.POST("/api/v1/tasks/:id/move-preview", h.httpMoveTaskPreview)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/tasks/"+task.ID+"/move-preview", strings.NewReader(`{
+		"workflow_id": "wf-target",
+		"workflow_step_id": "step-target",
+		"entry_options": {"agent_profile_id": "profile-elsewhere"}
+	}`))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+
+	assert.Equal(t, http.StatusBadRequest, rec.Code, "body: %s", rec.Body.String())
+	assert.Zero(t, previewer.calls)
 }

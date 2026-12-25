@@ -798,7 +798,7 @@ func testProcessOnEnterImplicitProfileSwitchTerminalizedGuard(
 	close(barrierRepo.allowPrompt)
 
 	<-done
-	completionMessage := "failed to create replacement after terminalized profile switch"
+	completionMessage := "failed to create replacement after reused session terminalized"
 	if terminalState == models.TaskSessionStateCancelled {
 		completionMessage = "implicit profile switch cancelled before dispatch; not creating replacement"
 	}

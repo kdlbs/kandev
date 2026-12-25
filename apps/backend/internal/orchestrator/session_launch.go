@@ -20,6 +20,7 @@ import (
 	"github.com/kandev/kandev/internal/task/recoveryoperation"
 	taskrepo "github.com/kandev/kandev/internal/task/repository"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
+	workflowmove "github.com/kandev/kandev/internal/workflow/move"
 	"github.com/kandev/kandev/internal/worktree"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -205,7 +206,12 @@ type continuationCheckpoint struct {
 // LaunchSessionRequest is the unified request for session.launch.
 type LaunchSessionRequest struct {
 	// reusePreparedPrimary is reserved for the recorded dependency launch consumer.
-	reusePreparedPrimary   bool
+	reusePreparedPrimary bool
+	// entryOptions carries a pending move's one-shot options into a deferred
+	// start.
+	entryOptions *workflowmove.EntryOptions
+	// deferredEntryClaim binds a deferred start to the step entry it claimed.
+	deferredEntryClaim     *models.DeferredEntryClaim
 	transientLaunchFailure *transientLaunchFailureIdentity
 	TaskID                 string                        `json:"task_id"`
 	Intent                 SessionIntent                 `json:"intent,omitempty"`
@@ -1167,6 +1173,8 @@ func (s *Service) launchStart(ctx context.Context, req *LaunchSessionRequest) (*
 			PreserveWorkflowSourceBinding: req.PreserveWorkflowSourceBinding,
 			MCPServerIDs:                  req.MCPServerIDs,
 			reusePreparedPrimary:          req.reusePreparedPrimary,
+			EntryOptions:                  req.entryOptions,
+			deferredEntryClaim:            req.deferredEntryClaim,
 		},
 	)
 	if errors.Is(err, ErrCeilingLaunchDeferred) {

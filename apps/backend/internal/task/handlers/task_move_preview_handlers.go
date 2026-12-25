@@ -59,6 +59,12 @@ func (h *TaskHandlers) httpMoveTaskPreview(c *gin.Context) {
 		handleSelectedMoveError(c, h.logger, err)
 		return
 	}
+	if entryOptions != nil && entryOptions.AgentProfileID != "" {
+		if err := h.service.ValidateMoveOverrideProfile(c.Request.Context(), task, entryOptions.AgentProfileID); err != nil {
+			handleSelectedMoveError(c, h.logger, err)
+			return
+		}
+	}
 	var candidateOverrides *models.WorkflowAgentOverrides
 	if body.WorkflowChange != nil {
 		candidateOverrides, err = h.service.ValidateWorkflowChange(

@@ -49,6 +49,12 @@ function modelSelectionForRule(
   };
 }
 
+function withoutCurrentModel(configOptions: SelectConfigOption[]): SelectConfigOption[] {
+  return configOptions.map((option) =>
+    isModelConfigOption(option) ? { ...option, currentValue: "" } : option,
+  );
+}
+
 export function SessionConfigRuleCard({
   rule,
   index,
@@ -66,6 +72,61 @@ export function SessionConfigRuleCard({
   readOnly: boolean;
   onChange: (rule: ConfigureSessionRule) => void;
   onRemove: () => void;
+  onResolutionPendingChange: (key: string, pending: boolean) => void;
+}) {
+  return (
+    <div
+      className="space-y-3 rounded-md border bg-card p-3"
+      data-testid={`session-config-rule-${index}`}
+    >
+      <SessionConfigRuleHeader
+        rule={rule}
+        index={index}
+        choices={choices}
+        availableAgents={availableAgents}
+        readOnly={readOnly}
+        onChange={onChange}
+        onRemove={onRemove}
+      />
+
+      <SessionConfigRuleRestoreHelp index={index} operation={rule.operation} />
+
+      {rule.operation === "set" && (
+        <SessionConfigSetRuleSettings
+          rule={rule}
+          index={index}
+          availableAgents={availableAgents}
+          readOnly={readOnly}
+          onChange={onChange}
+          onResolutionPendingChange={onResolutionPendingChange}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * Model and agent-option controls for one `set` rule, with dynamic model
+ * resolution. Also used outside workflow settings to choose a one-off model.
+ */
+export function SessionConfigSetRuleSettings({
+  rule,
+  index,
+  availableAgents,
+  readOnly,
+  inheritUnsetModel = false,
+  className,
+  onChange,
+  onResolutionPendingChange,
+}: {
+  rule: Extract<ConfigureSessionRule, { operation: "set" }>;
+  index: number;
+  availableAgents: AvailableAgent[];
+  readOnly: boolean;
+  /** An unset model keeps the recipient's own model, so none is shown as selected. */
+  inheritUnsetModel?: boolean;
+  className?: string;
+  onChange: (rule: ConfigureSessionRule) => void;
   onResolutionPendingChange: (key: string, pending: boolean) => void;
 }) {
   const selectedAgent = availableAgents.find((agent) => agent.name === rule.agent_name);
@@ -88,11 +149,11 @@ export function SessionConfigRuleCard({
     onResolutionPendingChange,
   });
   const resolveConfigurationOptions = useCandidateModelOptions({ agentName: rule.agent_name });
+  const showsInheritedModel = inheritUnsetModel && !rule.model;
   const applyConfiguration = (selection: {
     model: string;
     configOptions: Record<string, string>;
   }) => {
-    if (rule.operation !== "set") return;
     handleRuleChange({
       ...rule,
       model: selection.model,
@@ -101,40 +162,22 @@ export function SessionConfigRuleCard({
   };
 
   return (
-    <div
-      className="space-y-3 rounded-md border bg-card p-3"
-      data-testid={`session-config-rule-${index}`}
-    >
-      <SessionConfigRuleHeader
-        rule={rule}
-        index={index}
-        choices={choices}
-        availableAgents={availableAgents}
-        readOnly={readOnly}
-        onChange={onChange}
-        onRemove={onRemove}
-      />
-
-      <SessionConfigRuleRestoreHelp index={index} operation={rule.operation} />
-
-      {rule.operation === "set" && (
-        <SessionConfigRuleSettings
-          rule={rule}
-          modelOptions={modelOptions}
-          currentModel={currentModel}
-          configOptions={configOptions}
-          configStatus={configStatus}
-          configError={configError}
-          configIsLoading={configIsLoading}
-          isConfigResolutionPending={isResolutionPending}
-          onRetryConfig={refreshConfig}
-          readOnly={readOnly}
-          onChange={handleRuleChange}
-          resolveConfigurationOptions={resolveConfigurationOptions}
-          onConfigurationApply={applyConfiguration}
-        />
-      )}
-    </div>
+    <SessionConfigRuleSettings
+      rule={rule}
+      className={className}
+      modelOptions={modelOptions}
+      currentModel={showsInheritedModel ? null : currentModel}
+      configOptions={showsInheritedModel ? withoutCurrentModel(configOptions) : configOptions}
+      configStatus={configStatus}
+      configError={configError}
+      configIsLoading={configIsLoading}
+      isConfigResolutionPending={isResolutionPending}
+      onRetryConfig={refreshConfig}
+      readOnly={readOnly}
+      onChange={handleRuleChange}
+      resolveConfigurationOptions={resolveConfigurationOptions}
+      onConfigurationApply={applyConfiguration}
+    />
   );
 }
 
@@ -384,6 +427,7 @@ function currentModelForRule(
 
 function SessionConfigRuleSettings({
   rule,
+  className = "space-y-2 border-t border-border/60 pt-3",
   modelOptions,
   currentModel,
   configOptions,
@@ -398,6 +442,7 @@ function SessionConfigRuleSettings({
   onConfigurationApply,
 }: {
   rule: Extract<ConfigureSessionRule, { operation: "set" }>;
+  className?: string;
   modelOptions: { id: string; name: string; description?: string; usageMultiplier?: string }[];
   currentModel: string | null;
   configOptions: SelectConfigOption[];
@@ -448,7 +493,7 @@ function SessionConfigRuleSettings({
     );
   }
   return (
-    <div className="space-y-2 border-t border-border/60 pt-3">
+    <div className={className}>
       {modelControl}
       <ModelConfigResolutionStatus
         status={configStatus}
