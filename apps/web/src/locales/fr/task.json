@@ -2150,6 +2150,7 @@
   "startingEllipsis": "Démarrage…",
   "startingTerminal": "Démarrage du terminal…",
   "startingVsCodeServer": "Démarrage du serveur VS Code",
+  "startingWorkspace": "Démarrage de l'espace de travail…",
   "startsANewSessionWithA": "Démarre une nouvelle session avec une fenêtre de contexte vierge",
   "state": "état",
   "status": "Statut",

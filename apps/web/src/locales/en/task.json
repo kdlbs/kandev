@@ -2098,6 +2098,7 @@
   "startingEllipsis": "Starting…",
   "startingTerminal": "Starting terminal…",
   "startingVsCodeServer": "Starting VS Code Server",
+  "startingWorkspace": "Starting workspace…",
   "startsANewSessionWithA": "Starts a new session with a clean context window",
   "state": "state",
   "status": "Status",

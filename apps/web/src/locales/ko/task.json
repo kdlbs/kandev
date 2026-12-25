@@ -2037,6 +2037,7 @@
   "startingEllipsis": "시작 중...",
   "startingTerminal": "터미널 시작 중...",
   "startingVsCodeServer": "VS Code 서버 시작 중",
+  "startingWorkspace": "워크스페이스 시작 중…",
   "startsANewSessionWithA": "깨끗한 컨텍스트 창으로 새 세션을 시작합니다",
   "state": "상태",
   "status": "상태",

@@ -1997,6 +1997,7 @@
   "startingEllipsis": "正在启动…",
   "startingTerminal": "正在启动终端…",
   "startingVsCodeServer": "正在启动 VS Code Server",
+  "startingWorkspace": "正在启动工作区…",
   "startsANewSessionWithA": "使用干净的上下文窗口开始新会话",
   "state": "状态",
   "status": "状态",
