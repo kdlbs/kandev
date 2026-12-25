@@ -4,14 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/kandev/kandev/internal/common/processidentity"
 	"time"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/journal"
+	"github.com/kandev/kandev/internal/agentruntime"
+	"github.com/kandev/kandev/internal/common/processidentity"
 )
 
 const (
+	sshDeliveryRecoveryWindow          = 5 * time.Minute
 	deliveryReconciliationWindow       = 10 * time.Second
 	deliveryReconciliationAttemptLimit = 3
 	deliveryReconciliationAttemptCap   = 3 * time.Second
@@ -219,13 +221,16 @@ func (sm *StreamManager) ReconcileAgentDelivery(
 			Err: ErrDeliveryOwnerMismatch,
 		}
 	}
-	peer := agentctlDeliveryReconciliationPeer{
+	return sm.reconcileDeliveryWithIdentity(ctx, execution, identity, sm.deliveryPeer(execution, client))
+}
+
+func (sm *StreamManager) deliveryPeer(execution *AgentExecution, client *agentctl.Client) agentctlDeliveryReconciliationPeer {
+	return agentctlDeliveryReconciliationPeer{
 		execution: execution, client: client,
 		attach: func(attachCtx context.Context) error {
 			return sm.attachUpdatesStream(attachCtx, execution, client)
 		},
 	}
-	return sm.reconcileDeliveryWithIdentity(ctx, execution, identity, peer)
 }
 
 func (sm *StreamManager) reconcileDeliveryWithPeer(
@@ -355,6 +360,32 @@ func (sm *StreamManager) restoreDeliveryReconciliation(executionID string) {
 	sm.reconciliationMu.Unlock()
 }
 
+type deliveryRetryBudget struct {
+	deadline      time.Time
+	restoreSSH    bool
+	probeFailures int
+}
+
+func (sm *StreamManager) deliveryBudget(execution *AgentExecution, peer deliveryReconciliationPeer, now time.Time) deliveryRetryBudget {
+	if execution.RuntimeName == agentruntime.RuntimeSSH && sm.restoreSSHDelivery != nil && !peer.HasAgentStream() {
+		return deliveryRetryBudget{deadline: now.Add(sshDeliveryRecoveryWindow), restoreSSH: true}
+	}
+	return deliveryRetryBudget{deadline: now.Add(deliveryReconciliationWindow)}
+}
+
+// Waiting for SSH does not consume the attempts needed to project a
+// terminal event after the tunnel returns.
+func (b *deliveryRetryBudget) nextDelay(attempt int, err error) time.Duration {
+	if b.restoreSSH && sshDeliveryTransportError(err) {
+		return min(time.Duration(attempt)*time.Second, 10*time.Second)
+	}
+	b.probeFailures++
+	if b.probeFailures >= deliveryReconciliationAttemptLimit {
+		return 0
+	}
+	return time.Duration(b.probeFailures) * time.Second
+}
+
 func (sm *StreamManager) runDeliveryReconciliation(
 	ctx context.Context,
 	execution *AgentExecution,
@@ -371,25 +402,13 @@ func (sm *StreamManager) runDeliveryReconciliation(
 	if wait == nil {
 		wait = waitForReconciliation
 	}
-	deadline := now().Add(deliveryReconciliationWindow)
-	for attempt := 1; attempt <= deliveryReconciliationAttemptLimit; attempt++ {
+	budget := sm.deliveryBudget(execution, peer, now())
+	for attempt := 1; ; attempt++ {
 		result.Attempts = attempt
-		outcome, retry, attempted, err := sm.runDeliveryReconciliationAttempt(ctx, execution, identity, peer, deadline, now)
+		outcome, retry, attempted, err := sm.runDeliveryReconciliationAttempt(ctx, execution, identity, peer, budget, now)
 		if outcome != "" {
 			result.Outcome, result.Err = outcome, err
-			var pressure *deliveryPressureRecoveryError
-			if errors.As(err, &pressure) {
-				result.Reason = pressure.reason
-			}
-			if outcome == DeliveryReconciliationRunningAttached {
-				sm.notifyDeliveryReconciliationPhase(execution, identity, DeliveryReconciliationPhaseRecovered)
-			}
-			if outcome == DeliveryReconciliationBlocked {
-				// The existing recovery surface must become actionable instead
-				// of remaining on the reconnecting phase indefinitely.
-				sm.notifyDeliveryReconciliationPhase(execution, identity, DeliveryReconciliationPhaseUncertain)
-			}
-			return result
+			return sm.reportReconciliationResult(execution, result)
 		}
 		if attempted {
 			result.Err = err
@@ -397,26 +416,36 @@ func (sm *StreamManager) runDeliveryReconciliation(
 		if !retry {
 			break
 		}
-		if attempt < deliveryReconciliationAttemptLimit {
-			waitDuration := time.Duration(attempt) * time.Second
-			if waitDuration > deadline.Sub(now()) {
-				waitDuration = deadline.Sub(now())
-			}
-			if waitDuration > 0 {
-				if err := wait(ctx, waitDuration); err != nil {
-					result.Outcome, result.Err = DeliveryReconciliationTransportUnavailable, err
-					return result
-				}
-			}
+		delay := budget.nextDelay(attempt, err)
+		if delay <= 0 || delay >= budget.deadline.Sub(now()) {
+			break
+		}
+		if err := wait(ctx, delay); err != nil {
+			result.Outcome, result.Err = DeliveryReconciliationTransportUnavailable, err
+			return result
 		}
 	}
 	if result.Err == nil {
 		result.Err = ErrUncertainPromptDelivery
 	}
-	if isDeliveryTransportError(result.Err) {
+	if isDeliveryTransportError(result.Err) || budget.restoreSSH && errors.Is(result.Err, ErrDeliveryTransportUnavailable) {
 		result.Outcome = DeliveryReconciliationTransportUnavailable
 	}
 	sm.notifyDeliveryReconciliationPhase(execution, identity, DeliveryReconciliationPhaseUncertain)
+	return result
+}
+
+func (sm *StreamManager) reportReconciliationResult(execution *AgentExecution, result DeliveryReconciliationResult) DeliveryReconciliationResult {
+	var pressure *deliveryPressureRecoveryError
+	if errors.As(result.Err, &pressure) {
+		result.Reason = pressure.reason
+	}
+	switch result.Outcome {
+	case DeliveryReconciliationRunningAttached:
+		sm.notifyDeliveryReconciliationPhase(execution, result.Identity, DeliveryReconciliationPhaseRecovered)
+	case DeliveryReconciliationBlocked:
+		sm.notifyDeliveryReconciliationPhase(execution, result.Identity, DeliveryReconciliationPhaseUncertain)
+	}
 	return result
 }
 
@@ -425,23 +454,44 @@ func (sm *StreamManager) runDeliveryReconciliationAttempt(
 	execution *AgentExecution,
 	identity DeliveryReconciliationIdentity,
 	peer deliveryReconciliationPeer,
-	deadline time.Time,
+	budget deliveryRetryBudget,
 	now func() time.Time,
 ) (DeliveryReconciliationOutcome, bool, bool, error) {
 	if err := ctx.Err(); err != nil {
 		return DeliveryReconciliationTransportUnavailable, false, false, err
 	}
-	if !peer.IsCurrent() || !sm.deliveryReconciliationCurrent(execution, identity) {
+	if !sm.deliveryReconciliationCurrent(execution, identity) {
 		return DeliveryReconciliationOwnerMismatch, false, false, ErrDeliveryOwnerMismatch
 	}
-	remaining := deadline.Sub(now())
+	if budget.restoreSSH {
+		restored, err := sm.restoreSSHDeliveryPeer(ctx, execution, identity, budget.deadline.Sub(now()))
+		if ctx.Err() != nil {
+			return DeliveryReconciliationTransportUnavailable, false, false, ctx.Err()
+		}
+		if errors.Is(err, ErrDeliveryOwnerMismatch) {
+			return DeliveryReconciliationOwnerMismatch, false, false, err
+		}
+		if err != nil {
+			return "", true, true, err
+		}
+		peer = restored
+	} else if !peer.IsCurrent() {
+		return DeliveryReconciliationOwnerMismatch, false, false, ErrDeliveryOwnerMismatch
+	}
+	remaining := budget.deadline.Sub(now())
 	if remaining <= 0 {
 		return "", false, false, nil
 	}
 	attemptCtx, cancel := context.WithTimeout(ctx, minDuration(remaining, deliveryReconciliationAttemptCap))
 	outcome, err := sm.probeDeliveryOwner(attemptCtx, execution, identity, peer)
 	cancel()
-	if !peer.IsCurrent() || !sm.deliveryReconciliationCurrent(execution, identity) {
+	if !sm.deliveryReconciliationCurrent(execution, identity) {
+		return DeliveryReconciliationOwnerMismatch, false, true, ErrDeliveryOwnerMismatch
+	}
+	if !peer.IsCurrent() {
+		if budget.restoreSSH {
+			return "", true, true, ErrDeliveryTransportUnavailable
+		}
 		return DeliveryReconciliationOwnerMismatch, false, true, ErrDeliveryOwnerMismatch
 	}
 	return outcome, outcome == "", true, err

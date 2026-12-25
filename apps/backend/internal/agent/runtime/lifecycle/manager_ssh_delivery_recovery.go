@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
@@ -98,4 +99,30 @@ func (m *Manager) recoverSavedSSHDelivery(ctx context.Context, requested AgentDe
 		return true, ErrDeliveryTransportUnavailable
 	}
 	return true, nil
+}
+
+func sshDeliveryTransportError(err error) bool {
+	return errors.Is(err, ErrDeliveryTransportUnavailable) || isDeliveryTransportError(err)
+}
+
+// The watchdog owns transport loss detection. Each attempt can reuse a
+// tunnel published by another caller, but must keep the original prompt.
+func (sm *StreamManager) restoreSSHDeliveryPeer(
+	ctx context.Context, execution *AgentExecution, identity DeliveryReconciliationIdentity, remaining time.Duration,
+) (deliveryReconciliationPeer, error) {
+	restoreCtx, cancel := context.WithTimeout(ctx, min(sshAgentctlHealthTimeout, remaining))
+	defer cancel()
+	err := sm.restoreSSHDelivery(restoreCtx, execution)
+	if !sm.deliveryReconciliationCurrent(execution, identity) {
+		return nil, ErrDeliveryOwnerMismatch
+	}
+	if err != nil {
+		return nil, err
+	}
+	client, release := execution.AcquireAgentCtlClient()
+	defer release()
+	if client == nil {
+		return nil, ErrDeliveryTransportUnavailable
+	}
+	return sm.deliveryPeer(execution, client), nil
 }

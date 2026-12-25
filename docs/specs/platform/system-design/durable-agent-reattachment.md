@@ -69,7 +69,13 @@ It accepts immutable session, execution/owner, incarnation, harness generation, 
 It returns a typed outcome: running_attached, terminal_settled, uncertain, owner_mismatch, or transport_unavailable.
 A socket becoming connected is not terminal settlement.
 
-Disconnect initiates at most three attempts within ten seconds, with cancellable waits of one and two seconds between attempts.
+By default, disconnect initiates up to three attempts in ten seconds, with cancellable waits of one and two seconds.
+A disconnected SSH stream permits up to five minutes for transport recovery.
+The watchdog declares transport loss. Lifecycle serializes tunnel replacement and checks the current client on each attempt.
+Transport failures use increasing delays capped at ten seconds and preserve three attempts for projection and settlement.
+A replacement client must prove the original owner, stream and submission. A different owner ends reconciliation.
+The first caller owns the cycle. Its cancellation ends the cycle for all waiters. Other callers can cancel their own waits.
+`TestSSHStreamDropSharesReconnectAndCancelsOnStop` checks shared cancellation.
 Each query is bounded by the remaining window; no request can extend the overall deadline.
 Persist reconnecting state and fence new admission before the first attempt.
 At exhaustion, persist uncertain state rather than declaring the prompt failed or completing its turn.
@@ -87,9 +93,13 @@ Check that the client still owns the execution before and after each reconciliat
 A running peer permits reattachment while existing turn admission continues to block a second prompt.
 A complete peer record still requires ordered canonical replay and terminal effect settlement.
 
-If an executor's transport has been destroyed, return transport_unavailable while retaining recoverable identity.
+If transport recovery fails, return `transport_unavailable` and retain the recovery identity.
+An authenticated SSH descriptor can omit a submission that completed offline.
+For a reconnecting or uncertain submission, require a complete, empty inventory before querying its exact ID.
+Verify the owner and an unacknowledged terminal event within the retained stream range.
+Normal adoption still checks SQL evidence and replays from the projected cursor.
 Remote startup adoption uses the lifecycle retry path below to supply an authenticated replacement connection.
-The ten-second initial window does not define a maximum lifetime for recoverable uncertainty.
+The initial window does not define a maximum lifetime for recoverable uncertainty.
 
 Established Docker environments remain retained after recoverable agent failure. Cleanup stops process ownership without force-removing the container, so a later authorized resume can reuse its workspace. Fresh bootstrap rollback, task/session deletion, and explicit force-stop remain destructive. This policy does not authorize a prompt resend.
 

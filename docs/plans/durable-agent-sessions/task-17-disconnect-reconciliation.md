@@ -105,3 +105,15 @@ completed submissions, explicit uncertain errors, persisted recovery-block proje
 retry suppression. Stop and reconnect recovery remain available on desktop and mobile. Focused
 lifecycle/agentctl/orchestrator race tests, web lint and i18n checks, and mobile recovery coverage
 pass. The full browser matrix remains environment-dependent.
+
+### Standard SSH recovery
+
+The original reconciliation window expired before the SSH watchdog detected a broken connection.
+On an isolated SSH executor, a 30-second socket outage or a 90-second network pause left the
+answer missing. A 30-second pause that preserved TCP already recovered.
+
+SSH now allows up to five minutes for transport recovery. Each attempt checks the current client
+against the original submission. The focused lifecycle race tests cover client replacement,
+concurrent retries, cancellation and retained terminal evidence in `ssh_delivery_reattach_test.go`.
+All eight SSH cases produced one answer and one terminal event from a single prompt. These runs
+used a scripted ACP agent with durable delivery v1. They did not exercise ACP v2.
