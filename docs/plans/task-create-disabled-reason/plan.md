@@ -114,7 +114,8 @@ AC-TASKS-CREATE-DISABLED-REASON-001.
 | UI-01, UI-04 | chromium, task/create-task-disabled-tooltip.spec.ts and task/agent-generated-task-titles.spec.ts, empty, valid, cleared and automatic titles | desktop | .1-.4 |
 | UI-04 | chromium, task/plugin-repository-task-create.spec.ts, inactive provider | provider | .2, .3 |
 | UI-04 | chromium, improve-kandev.spec.ts, preparation and retry | preparation | .2-.4 |
-| UI-02, UI-03 | mobile-chrome, task/mobile-task-create-composition.spec.ts, touch submission and short viewport | phone | .1, .3-.5 |
+| UI-02, UI-04 | mobile-chrome, mobile-improve-kandev.spec.ts, blocked fork and issue recovery | preparation | .2-.4 |
+| UI-02, UI-03 | mobile-chrome, task/mobile-task-create-composition.spec.ts and task/mobile-create-task-repository-selection.spec.ts, touch submission, scratch workspace and short viewport | phone | .1, .3-.5 |
 | UI-02, UI-04 | mobile-chrome, task/mobile-create-task-agent-compatibility.spec.ts, locked workflow | long-reason | .2, .5 |
 
 ## Work orders

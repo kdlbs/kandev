@@ -106,19 +106,26 @@ test.describe("Improve Kandev on mobile", () => {
     });
     await retry.tap();
     await Promise.all([retryAdmission, readyStatusRead]);
-    await expect(
-      createDialog.getByText(
-        "Managed GitHub access could not prepare a verified fork for this task. Check the workspace GitHub connection or open an issue instead.",
-      ),
-    ).toBeVisible({ timeout: 10_000 });
+    const reason =
+      "Managed GitHub access could not prepare a verified fork for this task. Check the workspace GitHub connection or open an issue instead.";
+    const status = createDialog.getByTestId("task-create-dialog-footer").getByRole("status");
+    const start = createDialog.getByTestId("submit-start-agent");
+    await expect(createDialog.getByTestId("task-create-form-body").getByText(reason)).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(status).toHaveText(reason);
+    await expect(status).toBeVisible();
+    await expect(start).toHaveAccessibleDescription(reason);
     await expect(createDialog.getByTestId("task-title-input")).toHaveValue(title);
     await expect(createDialog.getByTestId("task-description-input")).toContainText(description);
-    await expect(createDialog.getByTestId("submit-start-agent")).toBeDisabled();
+    await expect(start).toBeDisabled();
     await createDialog.getByRole("tab", { name: "Open issue" }).tap();
     await expect(
       createDialog.getByText(/only create a GitHub issue.*will not implement/i),
     ).toBeVisible();
-    await expect(createDialog.getByTestId("submit-start-agent")).toBeEnabled({ timeout: 10_000 });
+    await expect(start).toBeEnabled({ timeout: 10_000 });
+    await expect(status).toBeEmpty();
+    await expect(start).not.toHaveAttribute("aria-describedby");
     expect(
       await testPage.evaluate(
         () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
