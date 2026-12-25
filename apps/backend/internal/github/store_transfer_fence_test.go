@@ -3,11 +3,14 @@ package github
 import (
 	"context"
 	"errors"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/jmoiron/sqlx"
 
+	"github.com/kandev/kandev/internal/common/logger"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/testutil"
 )
@@ -305,16 +308,33 @@ func TestTransferFenceRejectsStaleTaskPRUpdate(t *testing.T) {
 // would let PostgreSQL abort one of two ordinary writes.
 func TestPostgresTransferFenceLocksTaskFirst(t *testing.T) {
 	enabled := true
-	for name, write := range map[string]func(context.Context, *Store) error{
-		"create watch": func(ctx context.Context, store *Store) error {
+	for name, tc := range map[string]struct {
+		// held counts the narrower locks a writer needs to find its task.
+		held  int
+		write func(context.Context, *Store) error
+	}{
+		"create watch": {0, func(ctx context.Context, store *Store) error {
 			return store.CreatePRWatch(ctx, &PRWatch{TaskID: "task-1", RepositoryID: "repo-source", WorkspaceID: "ws-source",
 				Owner: "acme", Repo: "widgets", PRNumber: 7, Branch: "feature"})
-		},
-		"automation switch": func(ctx context.Context, store *Store) error {
+		}},
+		"result of a group member's watch": {1, func(ctx context.Context, store *Store) error {
+			watch, err := store.GetPRWatch(ctx, "member-watch")
+			if err != nil {
+				return err
+			}
+			issues := newMultiTaskIssueStore()
+			issues.addTask(&taskmodels.Task{ID: "task-1", WorkspaceID: "ws-source"}, "repo-source")
+			service := NewService(nil, "", nil, store, nil, logger.Default())
+			service.SetTaskIssueStore(issues)
+			service.SetWorkspaceGroupOwnerResolver(&fakeWorkspaceGroupOwnerResolver{ownerTaskID: "task-1"})
+			_, _, err = service.applyPRWatchDiscoveryResult(ctx, watch, nil, time.Now().UTC())
+			return err
+		}},
+		"automation switch": {0, func(ctx context.Context, store *Store) error {
 			_, err := store.UpdateTaskCIOptionsWithPRAutomation(ctx, "task-1", TaskCIOptionsPatch{},
 				[]*TaskPR{{RepositoryID: "repo-source", PRNumber: 7}}, TaskPRAutomationOptionsPatch{AutoFixEnabled: &enabled}, false)
 			return err
-		},
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -341,6 +361,13 @@ func TestPostgresTransferFenceLocksTaskFirst(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if _, err := db.Exec(`INSERT INTO tasks (id, workspace_id) VALUES ('task-member', 'ws-source')`); err != nil {
+				t.Fatal(err)
+			}
+			if err := writer.CreatePRWatch(ctx, &PRWatch{ID: "member-watch", TaskID: "task-member", SessionID: "session-member",
+				RepositoryID: "repo-source", WorkspaceID: "ws-source", Owner: "acme", Repo: "widgets", Branch: "feature"}); err != nil {
+				t.Fatal(err)
+			}
 			var pid int
 			if err := writerDB.GetContext(ctx, &pid, `SELECT pg_backend_pid()`); err != nil {
 				t.Fatal(err)
@@ -354,8 +381,13 @@ func TestPostgresTransferFenceLocksTaskFirst(t *testing.T) {
 				t.Fatal(err)
 			}
 			done := make(chan error, 1)
-			go func() { done <- write(ctx, writer) }()
+			go func() { done <- tc.write(ctx, writer) }()
 			for waiting := false; !waiting; {
+				select {
+				case err := <-done:
+					t.Fatalf("writer finished without the task lock: %v", err)
+				default:
+				}
 				if err := holder.GetContext(ctx, &waiting, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
 					WHERE pid = $1 AND wait_event_type = 'Lock')`, pid); err != nil {
 					t.Fatalf("writer never waited for the task: %v", err)
@@ -366,8 +398,8 @@ func TestPostgresTransferFenceLocksTaskFirst(t *testing.T) {
 				WHERE l.pid = $1 AND l.granted AND (l.locktype = 'advisory' OR (c.relname LIKE 'github_%' AND l.mode = 'RowExclusiveLock'))`, pid); err != nil {
 				t.Fatal(err)
 			}
-			if held != 0 {
-				t.Fatalf("writer holds %d narrower locks while waiting for the task", held)
+			if held != tc.held {
+				t.Fatalf("writer holds %d narrower locks while waiting for the task, want %d", held, tc.held)
 			}
 			if err := holder.Rollback(); err != nil {
 				t.Fatal(err)
@@ -376,5 +408,65 @@ func TestPostgresTransferFenceLocksTaskFirst(t *testing.T) {
 				t.Fatalf("write after the task was released: %v", err)
 			}
 		})
+	}
+}
+
+// Provider work that was authorized or answered in the source workspace must
+// not change the rows a move has rebound, even though they keep their IDs.
+func TestTransferFenceIgnoresProviderWorkOfSourceWorkspace(t *testing.T) {
+	ctx := context.Background()
+	service, store, _ := setupSyncTest(t)
+	if _, err := store.db.Exec(seedMovedTaskSQL); err != nil {
+		t.Fatal(err)
+	}
+	watch := &PRWatch{TaskID: "task-1", RepositoryID: "repo-source", WorkspaceID: "ws-source", Owner: "acme", Repo: "widgets", Branch: "feature"}
+	if err := store.CreatePRWatch(ctx, watch); err != nil {
+		t.Fatal(err)
+	}
+	observedAt := time.Now().UTC()
+	if err := store.CreateTaskPR(ctx, &TaskPR{TaskID: "task-1", RepositoryID: "repo-source", WorkspaceID: "ws-source",
+		Owner: "acme", Repo: "widgets", PRNumber: 7, PRTitle: "Before", HeadBranch: "feature", BaseBranch: "main", HeadSHA: "abc",
+		State: "open", CreatedAt: observedAt, InboxEvidence: &InboxEvidence{BaseSHA: "b", IdentityObservedAt: observedAt,
+			Reviews: &InboxEvidenceGroup{HeadSHA: "abc", ObservedAt: observedAt, RequestedReviewCount: intPtr(1)}}}); err != nil {
+		t.Fatal(err)
+	}
+	stale, err := store.GetTaskPR(ctx, "task-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range append(moveTaskSQL,
+		`UPDATE github_task_prs SET repository_id = 'repo-destination', workspace_id = 'ws-destination' WHERE task_id = 'task-1'`) {
+		if _, err := store.db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before, err := store.GetTaskPR(ctx, "task-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := &PRStatus{PR: &PR{Number: 7, Title: "Read in the source workspace", RepoOwner: "acme", RepoName: "widgets",
+		State: "open", HeadBranch: "feature", BaseBranch: "main", HeadSHA: "abc", ObservedAt: observedAt}}
+	if err := service.syncTaskPRFromWorkspace(ctx, "ws-source", "task-1", status); err != nil {
+		t.Fatalf("sync status of the source workspace: %v", err)
+	}
+	if _, changed, err := store.MarkTaskPRInboxEvidenceStale(ctx, stale, "", "", observedAt.Add(time.Minute)); err != nil || changed {
+		t.Fatalf("MarkTaskPRInboxEvidenceStale changed = %v, %v; want no change", changed, err)
+	}
+	if detached, changed, err := store.DetachTaskPR(ctx, stale); err != nil || changed || detached != nil {
+		t.Fatalf("DetachTaskPR = %+v, %v, %v; want a missing association", detached, changed, err)
+	}
+	if err := store.UpdatePRWatchBranchIfSearching(ctx, watch, "read-in-source"); err != nil {
+		t.Fatalf("UpdatePRWatchBranchIfSearching: %v", err)
+	}
+	if err := store.UpdatePRWatchRepository(ctx, watch, "other", "source"); err != nil {
+		t.Fatalf("UpdatePRWatchRepository: %v", err)
+	}
+	after, err := store.GetTaskPR(ctx, "task-1")
+	if err != nil || !reflect.DeepEqual(after, before) {
+		t.Fatalf("association = %+v, %v; want %+v", after, err, before)
+	}
+	rebound, err := store.GetPRWatch(ctx, watch.ID)
+	if err != nil || rebound == nil || rebound.Branch != "feature" || rebound.Owner != "acme" {
+		t.Fatalf("watch = %+v, %v; want its branch and repository unchanged", rebound, err)
 	}
 }

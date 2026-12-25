@@ -2772,10 +2772,12 @@ func (s *Store) UpdatePRWatchPRNumber(ctx context.Context, id string, prNumber i
 // UpdatePRWatchRepository repairs the provider repository identity after PR
 // discovery. A watch can start on a contributor fork while the PR targets the
 // canonical parent repository.
-func (s *Store) UpdatePRWatchRepository(ctx context.Context, id, owner, repo string) error {
+// A watch rebound since it was observed keeps its identity.
+func (s *Store) UpdatePRWatchRepository(ctx context.Context, observed *PRWatch, owner, repo string) error {
 	_, err := s.db.ExecContext(ctx, s.db.Rebind(
-		`UPDATE github_pr_watches SET owner = ?, repo = ?, updated_at = ? WHERE id = ? AND retired_at IS NULL`),
-		owner, repo, time.Now().UTC(), id)
+		`UPDATE github_pr_watches SET owner = ?, repo = ?, updated_at = ?
+		 WHERE id = ? AND repository_id = ? AND retired_at IS NULL`),
+		owner, repo, time.Now().UTC(), observed.ID, observed.RepositoryID)
 	return err
 }
 
@@ -2917,18 +2919,19 @@ func recoverPRWatchDiscoveredUpdate(
 // raw UPDATE would trip the UNIQUE constraint. We instead drop the source row
 // (which is still searching, pr_number=0, so it owns no PR state) and let the
 // sibling continue to track the branch.
-func (s *Store) UpdatePRWatchBranchIfSearching(ctx context.Context, id, branch string) error {
+//
+// The branch was resolved for the observed watch. A watch that a workspace
+// transfer has rebound since is left unchanged.
+func (s *Store) UpdatePRWatchBranchIfSearching(ctx context.Context, observed *PRWatch, branch string) error {
+	id := observed.ID
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	if err := lockPRWatchID(ctx, tx, s.db.DriverName(), id); err != nil {
-		return err
-	}
-	watch, err := getPRWatchInTransaction(ctx, tx, id)
-	if err != nil || watch == nil || watch.RetiredAt != nil {
+	watch, err := lockPlacedPRWatch(ctx, tx, s.db.DriverName(), id)
+	if err != nil || watch == nil || watch.RetiredAt != nil || !samePRWatchBinding(watch, observed) {
 		return commitPRWatchTransaction(tx, err)
 	}
 	if watch.PRNumber != 0 {
@@ -3328,28 +3331,45 @@ func (s *Store) ListTaskPRsByTaskIncludingDetached(ctx context.Context, taskID s
 	return out, nil
 }
 
+// sameTaskPRBinding reports whether an association still belongs to the
+// registration and workspace it was read under. Rows older than workspace
+// tracking record no workspace.
+func sameTaskPRBinding(current, expected *TaskPR) bool {
+	return current.RepositoryID == expected.RepositoryID &&
+		(current.WorkspaceID == "" || expected.WorkspaceID == "" || current.WorkspaceID == expected.WorkspaceID)
+}
+
 // DetachTaskPR marks an association as removed from active task surfaces while
 // retaining the row so automatic PR discovery cannot silently resurrect it.
-// The bool return reports whether this call performed the transition.
-func (s *Store) DetachTaskPR(ctx context.Context, associationID string) (*TaskPR, bool, error) {
+// The bool return reports whether this call performed the transition. An
+// association that a workspace transfer has rebound since it was authorized is
+// reported as missing.
+func (s *Store) DetachTaskPR(ctx context.Context, authorized *TaskPR) (*TaskPR, bool, error) {
+	associationID := authorized.ID
 	now := time.Now().UTC()
 	tx, err := s.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return nil, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	var identity struct {
-		TaskID       string `db:"task_id"`
-		RepositoryID string `db:"repository_id"`
-		PRNumber     int    `db:"pr_number"`
-	}
-	if err := tx.GetContext(ctx, &identity, tx.Rebind(`SELECT task_id, repository_id, pr_number FROM github_task_prs WHERE id = ? AND detached_at IS NULL`), associationID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			_ = tx.Rollback()
-			tp, getErr := s.GetTaskPRByID(ctx, associationID)
-			return tp, false, getErr
-		}
+	if err := repositoryfence.LockTaskTx(ctx, tx, authorized.TaskID); err != nil {
 		return nil, false, err
+	}
+	var identity TaskPR
+	err = tx.GetContext(ctx, &identity, tx.Rebind(`SELECT `+taskPRColumns+` FROM github_task_prs WHERE id = ?`), associationID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	if identity.TaskID != authorized.TaskID || !sameTaskPRBinding(&identity, authorized) {
+		return nil, false, nil
+	}
+	if identity.DetachedAt != nil {
+		_ = tx.Rollback()
+		tp, getErr := s.GetTaskPRByID(ctx, associationID)
+		return tp, false, getErr
 	}
 	result, err := tx.ExecContext(ctx, tx.Rebind(
 		`UPDATE github_task_prs SET detached_at = ?, updated_at = ?

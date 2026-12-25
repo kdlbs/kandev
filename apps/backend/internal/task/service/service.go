@@ -26,6 +26,8 @@ import (
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	"github.com/kandev/kandev/internal/worktree"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
+
+	"go.uber.org/zap"
 )
 
 // WorktreeCleanup provides worktree cleanup on task deletion.
@@ -957,6 +959,58 @@ func (s *Service) DeleteTaskWithLifecycle(ctx context.Context, id string) error 
 		return nil
 	}
 	return err
+}
+
+// DeleteCreatedTask compensates a failed creation. It deletes the task only
+// while the task is still in the workspace it was created in.
+func (s *Service) DeleteCreatedTask(ctx context.Context, id, workspaceID string) error {
+	coordinator, ok := s.taskLifecycleCoordinator.(workspaceFencedDeleter)
+	if !ok {
+		if s.taskLeftWorkspace(ctx, id, workspaceID) {
+			return fmt.Errorf("%w: %s", repository.ErrTaskNotFound, id)
+		}
+		return s.DeleteTaskWithLifecycle(ctx, id)
+	}
+	_, err := coordinator.DeleteTaskTreeWithOptionsForExternalManagement(ctx, id, false, DeleteTaskOptions{},
+		func(_ context.Context, taskID, currentWorkspaceID string) error {
+			if taskID == id && currentWorkspaceID != workspaceID {
+				return fmt.Errorf("%w: %s", repository.ErrTaskNotFound, id)
+			}
+			return nil
+		})
+	var postCommitErr *CascadePostCommitError
+	if errors.As(err, &postCommitErr) {
+		return nil
+	}
+	return err
+}
+
+type workspaceFencedDeleter interface {
+	DeleteTaskTreeWithOptionsForExternalManagement(
+		ctx context.Context, rootID string, cascade bool, options DeleteTaskOptions, authorize ExternalTaskLifecycleAuthorizer,
+	) (*CascadeOutcome, error)
+}
+
+// ReserveTaskPlacement holds a task in its workspace until the returned
+// release. Work that changes the task's repositories outside a runtime takes it
+// before its first external effect.
+func (s *Service) ReserveTaskPlacement(ctx context.Context, taskID, workspaceID string) (func(), error) {
+	reserver, ok := s.tasks.(interface {
+		ReserveTaskPlacement(ctx context.Context, taskID, expectedWorkspaceID string) (func(context.Context) error, error)
+	})
+	if !ok {
+		return func() {}, nil
+	}
+	release, err := reserver.ReserveTaskPlacement(ctx, taskID, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	return func() {
+		if err := release(context.WithoutCancel(ctx)); err != nil {
+			s.logger.Warn("failed to release task placement; it expires on its own",
+				zap.String("task_id", taskID), zap.Error(err))
+		}
+	}, nil
 }
 
 // DeleteTaskWithLifecycleAndReason preserves deletion attribution when the

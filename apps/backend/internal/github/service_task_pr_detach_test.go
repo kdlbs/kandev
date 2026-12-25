@@ -151,7 +151,7 @@ func TestAssociatePRWithTaskDoesNotResurrectDetachedAssociation(t *testing.T) {
 	if err := store.CreateTaskPR(ctx, row); err != nil {
 		t.Fatalf("create PR: %v", err)
 	}
-	if _, _, err := store.DetachTaskPR(ctx, row.ID); err != nil {
+	if _, _, err := store.DetachTaskPR(ctx, row); err != nil {
 		t.Fatalf("detach PR: %v", err)
 	}
 
@@ -184,7 +184,7 @@ func TestAssociatePRWithTaskExplicitLinkRestoresDetachedAssociation(t *testing.T
 	if err := store.CreateTaskPR(ctx, row); err != nil {
 		t.Fatalf("create PR: %v", err)
 	}
-	if _, _, err := store.DetachTaskPR(ctx, row.ID); err != nil {
+	if _, _, err := store.DetachTaskPR(ctx, row); err != nil {
 		t.Fatalf("detach PR: %v", err)
 	}
 
@@ -237,7 +237,7 @@ func TestAssociatePRWithTaskExplicitLinkOnAlreadyMergedDetachedPRPopulatesOutcom
 	if err := store.CreateTaskPR(ctx, row); err != nil {
 		t.Fatalf("create PR: %v", err)
 	}
-	if _, _, err := store.DetachTaskPR(ctx, row.ID); err != nil {
+	if _, _, err := store.DetachTaskPR(ctx, row); err != nil {
 		t.Fatalf("detach PR: %v", err)
 	}
 

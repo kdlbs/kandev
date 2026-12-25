@@ -49,10 +49,10 @@ type GitHubService interface {
 	GetPRWatchBySessionAndRepo(ctx context.Context, sessionID, repositoryID string) (*github.PRWatch, error)
 	GetPRWatchBySessionRepoAndBranch(ctx context.Context, sessionID, repositoryID, branch string) (*github.PRWatch, error)
 	ListPRWatchesBySession(ctx context.Context, sessionID string) ([]*github.PRWatch, error)
-	UpdatePRWatchBranchIfSearching(ctx context.Context, id, branch string) error
+	UpdatePRWatchBranchIfSearching(ctx context.Context, watch *github.PRWatch, branch string) error
 	ApplyPRWatchDiscoveryResult(ctx context.Context, watch *github.PRWatch, pr *github.PR) (bool, error)
 	UpdatePRWatchPRNumber(ctx context.Context, id string, prNumber int) error
-	UpdatePRWatchRepository(ctx context.Context, id, owner, repo string) error
+	UpdatePRWatchRepository(ctx context.Context, watch *github.PRWatch, owner, repo string) error
 	ResetPRWatch(ctx context.Context, id, branch string) error
 	AssociatePRWithTask(ctx context.Context, taskID, repositoryID string, pr *github.PR) (*github.TaskPR, error)
 	AssociatePRWithTaskForWorkspace(ctx context.Context, workspaceID, taskID, repositoryID string, pr *github.PR) (*github.TaskPR, error)
@@ -1161,7 +1161,7 @@ func (s *Service) searchPRForExistingWatch(
 	// Update branch if the agent switched branches since the watch was created.
 	// Use the atomic variant to guard against a concurrent PR association.
 	if watch.Branch != branch {
-		if err := s.githubService.UpdatePRWatchBranchIfSearching(ctx, watch.ID, branch); err != nil {
+		if err := s.githubService.UpdatePRWatchBranchIfSearching(ctx, watch, branch); err != nil {
 			s.logger.Warn("failed to update PR watch branch",
 				zap.String("watch_id", watch.ID),
 				zap.String("old_branch", watch.Branch),

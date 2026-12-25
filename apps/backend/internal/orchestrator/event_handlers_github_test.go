@@ -490,7 +490,8 @@ func (m *mockGitHubService) AssociatePRWithTaskForWorkspace(
 	m.lastAssociateWorkspaceID = workspaceID
 	return m.AssociatePRWithTask(ctx, taskID, repositoryID, pr)
 }
-func (m *mockGitHubService) UpdatePRWatchBranchIfSearching(_ context.Context, id, branch string) error {
+func (m *mockGitHubService) UpdatePRWatchBranchIfSearching(_ context.Context, observed *github.PRWatch, branch string) error {
+	id := observed.ID
 	m.updateBranchCalls++
 	m.updatedBranch = branch
 	m.lastUpdatedWatchID = id
@@ -535,7 +536,7 @@ func (m *mockGitHubService) UpdatePRWatchPRNumber(_ context.Context, _ string, p
 	m.updatedPRNumber = prNumber
 	return nil
 }
-func (m *mockGitHubService) UpdatePRWatchRepository(context.Context, string, string, string) error {
+func (m *mockGitHubService) UpdatePRWatchRepository(context.Context, *github.PRWatch, string, string) error {
 	return nil
 }
 func (m *mockGitHubService) ResetPRWatch(_ context.Context, _, branch string) error {

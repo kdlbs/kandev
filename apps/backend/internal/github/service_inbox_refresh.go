@@ -137,7 +137,7 @@ func (s *Service) applyInboxRefreshStatuses(ctx context.Context, workspace strin
 			err = errInboxNoObservation
 		}
 		if err == nil {
-			err = s.SyncTaskPR(ctx, pr.TaskID, result.status)
+			err = s.syncTaskPRFromWorkspace(ctx, workspace, pr.TaskID, result.status)
 		}
 		if err != nil {
 			failures[key] = errors.Join(failures[key], err)
@@ -305,7 +305,7 @@ func (s *Service) markInboxAssociationsStale(ctx context.Context, rows []*TaskPR
 		return
 	}
 	for _, row := range rows {
-		stored, changed, err := s.store.MarkTaskPRInboxEvidenceStale(ctx, row.ID, row.HeadSHA, inboxEvidenceScope(ctx), fingerprint, attemptedAt)
+		stored, changed, err := s.store.MarkTaskPRInboxEvidenceStale(ctx, row, inboxEvidenceScope(ctx), fingerprint, attemptedAt)
 		if err == nil && changed && stored != nil {
 			if s.eventBus != nil {
 				_ = s.eventBus.Publish(ctx, events.GitHubTaskPRUpdated, bus.NewEvent(events.GitHubTaskPRUpdated, "github", stored))

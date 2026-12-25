@@ -2324,6 +2324,45 @@ func TestCommitFreshBranchRollsBackTaskWhenPersistedRepositoriesCannotBeLoaded(t
 	}
 }
 
+type movedFreshBranchRepository struct{ freshBranchIdentityRepository }
+
+func (r *movedFreshBranchRepository) ReserveTaskPlacement(context.Context, string, string) (func(context.Context) error, error) {
+	return nil, repoerrors.ErrTaskRepositoryPlacementChanged
+}
+
+// A task can move as soon as it is created. Its branch is then not created in
+// the source workspace, and the task is not deleted from the destination.
+func TestCommitFreshBranchLeavesMovedTaskAlone(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repoPath := initHandlerGitRepository(t, filepath.Join(canonicalTempDir(t), "real"))
+	repo := &movedFreshBranchRepository{freshBranchIdentityRepository{
+		task:      &models.Task{ID: "task-1", WorkspaceID: "ws-moved"},
+		taskRepos: []*models.TaskRepository{{ID: "task-repo-1", TaskID: "task-1", RepositoryID: "repo-1", BaseBranch: "main"}},
+		repositories: map[string]*models.Repository{
+			"repo-1": {ID: "repo-1", WorkspaceID: "ws-moved", Name: "real", SourceType: "local", LocalPath: repoPath},
+		},
+	}}
+	log := newTestLogger(t)
+	svc := service.NewService(service.Repos{
+		Workspaces: repo, Tasks: repo, TaskRepos: repo, Workflows: repo, Messages: repo, Turns: repo, Sessions: repo,
+		GitSnapshots: repo, RepoEntities: repo, Executors: repo, Environments: repo, TaskEnvironments: repo, Reviews: repo,
+	}, nil, log, service.RepositoryDiscoveryConfig{Roots: []string{filepath.Dir(repoPath)}})
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/tasks", nil)
+	inputs := []httpTaskRepositoryInput{{RepositoryID: "repo-1", BaseBranch: "main", FreshBranch: true, NewBranchName: "feature/moved"}}
+
+	if (&TaskHandlers{service: svc, logger: log}).commitFreshBranch(c, "task-1", "Moved", "ws-1", inputs, []dto.TaskRepositoryInput{{RepositoryID: "repo-1"}}) {
+		t.Fatal("commitFreshBranch succeeded for a task that moved")
+	}
+	if recorder.Code != http.StatusConflict || repo.deletedTask {
+		t.Fatalf("status = %d, deleted = %v; want 409 and the task kept", recorder.Code, repo.deletedTask)
+	}
+	if branch := handlerGitCurrentBranch(t, repoPath); branch != "main" {
+		t.Fatalf("checked out branch = %q, want main", branch)
+	}
+}
+
 // canonicalTempDir returns t.TempDir() with symlinks resolved, matching how production canonicalizes local paths.
 func canonicalTempDir(t *testing.T) string {
 	t.Helper()

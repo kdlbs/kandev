@@ -35,7 +35,7 @@ func TestInboxEvidenceRoundTripPostgres(t *testing.T) {
 		t.Fatalf("roundtrip: %#v", got.InboxEvidence)
 	}
 	assertInboxPostgresGroupMerge(t, store, row.ID, at)
-	stale, changed, err := store.MarkTaskPRInboxEvidenceStale(ctx, row.ID, "h", "", "", at.Add(time.Minute))
+	stale, changed, err := store.MarkTaskPRInboxEvidenceStale(ctx, row, "", "", at.Add(time.Minute))
 	if err != nil || !changed || stale == nil || !stale.InboxEvidence.Reviews.Stale {
 		t.Fatalf("stale transition: %#v %v %v", stale, changed, err)
 	}

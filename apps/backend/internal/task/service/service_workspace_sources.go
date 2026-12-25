@@ -676,6 +676,12 @@ func (s *Service) commitWorkspaceSourceBatch(ctx context.Context, task *models.T
 	if store == nil {
 		return nil, fmt.Errorf("%w: workspace source persistence is unavailable", ErrWorkspaceSourceMaterialize)
 	}
+	release, err := s.ReserveTaskPlacement(ctx, task.ID, task.WorkspaceID)
+	if err != nil {
+		cleanupCreated(context.WithoutCancel(ctx))
+		return nil, err
+	}
+	defer release()
 	if err := store.CreateWorkspaceSourceBatch(ctx, batch); err != nil {
 		cleanupCreated(context.WithoutCancel(ctx))
 		return nil, err

@@ -1898,15 +1898,27 @@ func (h *TaskHandlers) commitFreshBranch(
 		// so skip the destructive checkout and the DELETE+INSERT rewrite.
 		return true
 	}
+	release, err := h.service.ReserveTaskPlacement(c.Request.Context(), taskID, workspaceID)
+	if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		c.JSON(http.StatusConflict, gin.H{"error": "the task moved to another workspace before its branch was created"})
+		return false
+	}
+	if err != nil {
+		h.logger.Error("failed to reserve task for fresh branch", zap.String("task_id", taskID), zap.Error(err))
+		h.rollbackFreshBranchTask(c.Request.Context(), taskID, workspaceID)
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to prepare fresh branch"})
+		return false
+	}
+	defer release()
 	task, err := h.service.GetTask(c.Request.Context(), taskID)
 	if err != nil {
 		h.logger.Error("failed to reload task repositories for fresh branch", zap.String("task_id", taskID), zap.Error(err))
-		h.rollbackFreshBranchTask(c.Request.Context(), taskID)
+		h.rollbackFreshBranchTask(c.Request.Context(), taskID, workspaceID)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to resolve task repository"})
 		return false
 	}
 	if !h.applyFreshBranch(c, title, task, inputs, repos, task.Repositories) {
-		h.rollbackFreshBranchTask(c.Request.Context(), taskID)
+		h.rollbackFreshBranchTask(c.Request.Context(), taskID, workspaceID)
 		return false
 	}
 	// Persist the rewritten BaseBranch (set by applyFreshBranch) onto the task.
@@ -1925,8 +1937,8 @@ func (h *TaskHandlers) commitFreshBranch(
 	return true
 }
 
-func (h *TaskHandlers) rollbackFreshBranchTask(ctx context.Context, taskID string) {
-	if err := h.service.DeleteTaskWithLifecycle(ctx, taskID); err != nil {
+func (h *TaskHandlers) rollbackFreshBranchTask(ctx context.Context, taskID, workspaceID string) {
+	if err := h.service.DeleteCreatedTask(ctx, taskID, workspaceID); err != nil {
 		h.logger.Warn("failed to compensate by deleting task after fresh-branch failure",
 			zap.String("task_id", taskID), zap.Error(err))
 	}

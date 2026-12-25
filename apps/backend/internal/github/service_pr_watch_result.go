@@ -61,7 +61,7 @@ func (s *Service) applyPRWatchStatusResult(
 			ctx, tx, current, watch, effectiveTaskID, status, &preparedStatus,
 			checkedAt, terminal, holdTerminal, publishFeedback, application,
 		)
-	})
+	}, effectiveTaskID)
 	if errors.Is(applyErr, errInboxObservationSuperseded) {
 		return false, false, nil
 	}
@@ -265,7 +265,7 @@ func (s *Service) applyPRWatchDiscoveryResult(
 		return s.applyPRWatchDiscoveryResultTx(
 			ctx, tx, current, watch, effectiveTaskID, pr, checkedAt, application,
 		)
-	})
+	}, effectiveTaskID)
 	if err != nil {
 		return false, false, err
 	}
@@ -315,7 +315,7 @@ func (s *Service) applyEmptyPRWatchDiscoveryResult(
 		}
 		applied = true
 		return nil
-	})
+	}, effectiveTaskID)
 	return applied && accepted, false, err
 }
 

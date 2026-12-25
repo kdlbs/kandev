@@ -114,7 +114,7 @@ func TestAssociatePRWithTaskAdoptsActiveObservationByWatch(t *testing.T) {
 		if err != nil || !created || observation == nil {
 			t.Fatalf("register observation row=%+v created=%v err=%v", observation, created, err)
 		}
-		if _, transitioned, err := f.store.DetachTaskPR(ctx, observation.ID); err != nil || !transitioned {
+		if _, transitioned, err := f.store.DetachTaskPR(ctx, observation); err != nil || !transitioned {
 			t.Fatalf("detach observation transitioned=%v err=%v", transitioned, err)
 		}
 		observer := &recordingComparisonObserver{}
@@ -298,7 +298,7 @@ func TestPRWatchResultAdoptsActiveObservationByWatch(t *testing.T) {
 		if err != nil || !created || observation == nil {
 			t.Fatalf("register observation row=%+v created=%v err=%v", observation, created, err)
 		}
-		if _, transitioned, err := f.store.DetachTaskPR(ctx, observation.ID); err != nil || !transitioned {
+		if _, transitioned, err := f.store.DetachTaskPR(ctx, observation); err != nil || !transitioned {
 			t.Fatalf("detach observation transitioned=%v err=%v", transitioned, err)
 		}
 		observe := &recordingComparisonObserver{}

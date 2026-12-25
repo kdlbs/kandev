@@ -10,6 +10,10 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/jmoiron/sqlx"
+
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 // ValidateTaskMRScope verifies that the task and optional repository belong to
@@ -365,6 +369,23 @@ func (s *Store) ResolveTaskMRRepository(
 	}
 }
 
+func findTaskMRForWorkspaceTx(ctx context.Context, tx *sqlx.Tx, workspaceID, associationID string) (*TaskMR, error) {
+	var association TaskMR
+	err := tx.GetContext(ctx, &association, tx.Rebind(`
+		SELECT `+taskMRSelectColsQualified+`
+		FROM gitlab_task_mrs gtm
+		JOIN tasks t ON t.id = gtm.task_id
+		WHERE gtm.id = ? AND t.workspace_id = ?
+		LIMIT 1`), associationID, workspaceID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrTaskMRNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("find task MR association: %w", err)
+	}
+	return &association, nil
+}
+
 // DeleteTaskMRForWorkspace atomically removes one association and only the
 // refresh watch that identifies the same task, repository, project and MR.
 func (s *Store) DeleteTaskMRForWorkspace(ctx context.Context, workspaceID, associationID string) error {
@@ -374,18 +395,16 @@ func (s *Store) DeleteTaskMRForWorkspace(ctx context.Context, workspaceID, assoc
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	var association TaskMR
-	err = tx.GetContext(ctx, &association, tx.Rebind(`
-		SELECT `+taskMRSelectColsQualified+`
-		FROM gitlab_task_mrs gtm
-		JOIN tasks t ON t.id = gtm.task_id
-		WHERE gtm.id = ? AND t.workspace_id = ?
-		LIMIT 1`), associationID, workspaceID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return ErrTaskMRNotFound
-	}
+	association, err := findTaskMRForWorkspaceTx(ctx, tx, workspaceID, associationID)
 	if err != nil {
-		return fmt.Errorf("find task MR association: %w", err)
+		return err
+	}
+	if err := repositoryfence.LockTaskTx(ctx, tx, association.TaskID); err != nil {
+		return err
+	}
+	// The task can have moved before the lock.
+	if association, err = findTaskMRForWorkspaceTx(ctx, tx, workspaceID, associationID); err != nil {
+		return err
 	}
 	if _, err = tx.ExecContext(ctx, tx.Rebind(`
 		DELETE FROM gitlab_mr_watches

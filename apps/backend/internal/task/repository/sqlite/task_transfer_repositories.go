@@ -578,6 +578,9 @@ func (r *Repository) prepareTransferRepositoryRemap(
 		return nil, err
 	}
 	if len(current.References) == 0 && authorityRows == 0 && unknownRows == 0 {
+		if command.RepositoryProof != nil {
+			return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "repository inventory changed since preflight")
+		}
 		return nil, nil
 	}
 	if unknownRows != 0 {

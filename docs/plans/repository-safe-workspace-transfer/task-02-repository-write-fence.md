@@ -154,6 +154,12 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   move, resume state of another profile, checkouts named after the registration
   ID, self-hosted projects known only by remote URL, and two PostgreSQL lock
   orders that the round 1 fences had introduced.
+- **Independent review, round 3:** twelve backend findings, fixed with tests.
+  Work authorized in the source workspace continued after a move: failed
+  creation, fresh branches, repository attachment, provider refreshes, unlinking
+  and branch updates. Reservations now renew, a refused launch leaves the session
+  as it was, suspended provider connections are refused, and results for
+  workspace-group members lock both tasks first.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 

@@ -61,7 +61,8 @@ func gitLabRepositoryMapping() map[string]string {
 
 func runRepositoryProviderObservationScenario(t *testing.T, newRepo func(*testing.T) *Repository) {
 	t.Helper()
-	const connect = `CREATE TABLE github_workspace_connections (workspace_id TEXT PRIMARY KEY, github_host TEXT NOT NULL)`
+	const connect = `CREATE TABLE github_workspace_connections (workspace_id TEXT PRIMARY KEY, github_host TEXT NOT NULL,
+		status TEXT NOT NULL DEFAULT 'active')`
 	for _, tc := range []struct {
 		name, destinationPath string
 		// before runs ahead of preflight, after between preflight and commit.
@@ -90,9 +91,14 @@ func runRepositoryProviderObservationScenario(t *testing.T, newRepo func(*testin
 		{name: "connection changed after preflight without a watch", destinationPath: "widgets",
 			before: []string{`DELETE FROM gitlab_mr_watches`}, after: []string{`UPDATE gitlab_configs SET host = 'https://gitlab.example.com'`}},
 		{name: "destination connects to a GitHub Enterprise host", destinationPath: "widgets",
-			before: []string{connect, `INSERT INTO github_workspace_connections VALUES ('ws-destination', 'github.example.com')`}},
+			before: []string{connect, `INSERT INTO github_workspace_connections (workspace_id, github_host) VALUES ('ws-destination', 'github.example.com')`}},
 		{name: "destination connects to public GitHub", destinationPath: "widgets", moves: true,
-			before: []string{connect, `INSERT INTO github_workspace_connections VALUES ('ws-destination', 'github.com')`}},
+			before: []string{connect, `INSERT INTO github_workspace_connections (workspace_id, github_host) VALUES ('ws-destination', 'github.com')`}},
+		{name: "destination connection is suspended", destinationPath: "widgets", before: []string{connect,
+			`INSERT INTO github_workspace_connections VALUES ('ws-destination', 'github.com', 'suspended')`}},
+		{name: "connection suspended after preflight", destinationPath: "widgets",
+			before: []string{connect, `INSERT INTO github_workspace_connections (workspace_id, github_host) VALUES ('ws-destination', 'github.com')`},
+			after:  []string{`UPDATE github_workspace_connections SET status = 'suspended'`}},
 		{name: "pull request in a parent repository", destinationPath: "widgets", moves: true,
 			before: []string{`UPDATE github_task_prs SET owner = 'upstream'`, `UPDATE github_pr_watches SET owner = 'upstream'`}},
 	} {

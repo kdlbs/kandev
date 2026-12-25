@@ -202,17 +202,14 @@ func (s *Service) ListActivePRWatchesForWorkspace(ctx context.Context, workspace
 }
 
 // UpdatePRWatchBranchIfSearching atomically updates branch only when pr_number = 0.
-func (s *Service) UpdatePRWatchBranchIfSearching(ctx context.Context, id, branch string) error {
-	watch, err := s.store.GetPRWatch(ctx, id)
-	if err != nil {
+func (s *Service) UpdatePRWatchBranchIfSearching(ctx context.Context, watch *PRWatch, branch string) error {
+	if watch == nil {
+		return nil
+	}
+	if err := s.store.UpdatePRWatchBranchIfSearching(ctx, watch, branch); err != nil {
 		return err
 	}
-	if err := s.store.UpdatePRWatchBranchIfSearching(ctx, id, branch); err != nil {
-		return err
-	}
-	if watch != nil {
-		s.resetPassiveWorkspaceRefreshAdmission(watch.WorkspaceID)
-	}
+	s.resetPassiveWorkspaceRefreshAdmission(watch.WorkspaceID)
 	s.removePRDiscoveryWatchConsumer(watch)
 	return nil
 }
@@ -225,8 +222,8 @@ func (s *Service) UpdatePRWatchPRNumber(ctx context.Context, id string, prNumber
 // UpdatePRWatchRepository updates a watch's provider repository identity after
 // PR discovery. This keeps future status polling on the repository that owns
 // the PR rather than the repository used to discover the branch.
-func (s *Service) UpdatePRWatchRepository(ctx context.Context, id, owner, repo string) error {
-	return s.store.UpdatePRWatchRepository(ctx, id, owner, repo)
+func (s *Service) UpdatePRWatchRepository(ctx context.Context, watch *PRWatch, owner, repo string) error {
+	return s.store.UpdatePRWatchRepository(ctx, watch, owner, repo)
 }
 
 func (s *Service) rebindPRWatchRepository(ctx context.Context, watch *PRWatch, pr *PR) error {
@@ -236,7 +233,7 @@ func (s *Service) rebindPRWatchRepository(ctx context.Context, watch *PRWatch, p
 	if sameRepositoryIdentity(watch.Owner, watch.Repo, pr.RepoOwner, pr.RepoName) {
 		return nil
 	}
-	if err := s.store.UpdatePRWatchRepository(ctx, watch.ID, pr.RepoOwner, pr.RepoName); err != nil {
+	if err := s.store.UpdatePRWatchRepository(ctx, watch, pr.RepoOwner, pr.RepoName); err != nil {
 		return fmt.Errorf("update PR watch repository: %w", err)
 	}
 	watch.Owner = pr.RepoOwner
@@ -2061,12 +2058,22 @@ func appendChangedField(changed []string, field string, isChanged bool) []string
 //
 //nolint:cyclop // sequential field-by-field reconciliation keeps update intent clear
 func (s *Service) SyncTaskPR(ctx context.Context, taskID string, status *PRStatus) error {
+	return s.syncTaskPRFromWorkspace(ctx, "", taskID, status)
+}
+
+// syncTaskPRFromWorkspace applies a status fetched through one workspace's
+// connection. It discards the status when the association has left that
+// workspace since. A blank workspace applies to the current association.
+func (s *Service) syncTaskPRFromWorkspace(ctx context.Context, workspaceID, taskID string, status *PRStatus) error {
 	if err := requireGitHubOperationCurrent(ctx); err != nil {
 		return err
 	}
 	prepared, err := s.prepareTaskPRSync(ctx, taskID, status)
 	if err != nil || prepared == nil {
 		return err
+	}
+	if workspaceID != "" && prepared.tp.WorkspaceID != "" && prepared.tp.WorkspaceID != workspaceID {
+		return nil
 	}
 	if inboxEvidenceRejectsStatus(prepared.tp, status) {
 		return nil

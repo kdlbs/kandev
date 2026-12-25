@@ -2137,6 +2137,11 @@ func (e *Executor) refreshResumeSessionState(
 			State:     fresh.State,
 		}
 	}
+	// The caller's repository selects credentials and a checkout source. A move
+	// between the caller's read and this one replaced it.
+	if session.RepositoryID != "" && fresh.RepositoryID != "" && session.RepositoryID != fresh.RepositoryID {
+		return fmt.Errorf("%w: session %s", ErrTaskMovedBeforeLaunch, session.ID)
+	}
 	session.State = fresh.State
 	return nil
 }

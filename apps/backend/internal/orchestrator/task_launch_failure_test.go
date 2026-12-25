@@ -3,8 +3,10 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
+	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -43,5 +45,26 @@ func TestHandledLaunchFailureLeavesTypedErrorOwnerWithoutLegacyGuidance(t *testi
 	}
 	if _, claimed := session.Metadata["missing_pr_branch_recovery_claimed"]; claimed {
 		t.Fatal("legacy missing-branch claim must not be written")
+	}
+}
+
+// A launch refused because the task moved started nothing. The session keeps
+// waiting in the destination.
+func TestLaunchFailureLeavesMovedSessionUntouched(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task1", "session1", models.TaskSessionStateWaitingForInput)
+	taskRepo := newMockTaskRepo()
+	taskRepo.tasks["task1"] = &v1.Task{ID: "task1", State: v1.TaskStateReview}
+	svc := createTestService(repo, newMockStepGetter(), taskRepo)
+	if err := svc.handleSessionLaunchFailure(ctx, "task1", "session1", fmt.Errorf("resume: %w", executor.ErrTaskMovedBeforeLaunch)); err == nil {
+		t.Fatal("moved launch reported success")
+	}
+	session, err := repo.GetTaskSession(ctx, "session1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if session.State != models.TaskSessionStateWaitingForInput || session.ErrorMessage != "" || taskRepo.tasks["task1"].State != v1.TaskStateReview {
+		t.Fatalf("session = %s %q, task = %s; want both unchanged", session.State, session.ErrorMessage, taskRepo.tasks["task1"].State)
 	}
 }

@@ -2,9 +2,12 @@ package executor
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
@@ -20,6 +23,9 @@ func (e *Executor) admitRuntimeCreation(ctx context.Context, task *v1.Task, sess
 		return func() {}, nil
 	}
 	release, err := admitter.AdmitRuntimeCreation(ctx, task.ID, sessionID, task.WorkspaceID)
+	if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		return nil, fmt.Errorf("%w: %w", ErrTaskMovedBeforeLaunch, err)
+	}
 	if err != nil {
 		return nil, err
 	}

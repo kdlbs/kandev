@@ -281,10 +281,17 @@ func TestTaskRepositoryReplacementRefusesMovedTask(t *testing.T) {
 // delete it from the destination.
 func TestCreationRollbackKeepsMovedTask(t *testing.T) {
 	cause := errors.New("later creation step failed")
-	for name, moved := range map[string]bool{"moved": true, "still in place": false} {
+	for name, tc := range map[string]struct{ moved, coordinated bool }{
+		"moved": {moved: true}, "still in place": {},
+		"moved with lifecycle": {moved: true, coordinated: true}, "still in place with lifecycle": {coordinated: true},
+	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
+			moved := tc.moved
 			svc, _, repo, _ := replacementFixture(t)
+			if tc.coordinated {
+				svc.SetTaskLifecycleCoordinator(NewHandoffService(repo, repo, nil, nil, nil, nil))
+			}
 			if moved {
 				require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-moved", Name: "Moved"}))
 				_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws-moved' WHERE id = 'task-replacement'`)

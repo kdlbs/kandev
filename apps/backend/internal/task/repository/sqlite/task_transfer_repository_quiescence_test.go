@@ -335,3 +335,68 @@ func runRuntimeCreationAdmissionScenario(t *testing.T, newRepo func(*testing.T) 
 		t.Fatalf("AdmitRuntimeCreation in the destination: %v", err)
 	}
 }
+
+// Attaching and checking out repositories outside a runtime holds the task too.
+func TestTransferRepositoryPlacementReservation(t *testing.T) {
+	ctx := context.Background()
+	fixture := newRepositoryTransferFixture(t, newRepoForWorkflowSourceTests(t))
+	release, err := fixture.repo.ReserveTaskPlacement(ctx, fixture.task.ID, "ws-source")
+	if err != nil {
+		t.Fatalf("ReserveTaskPlacement: %v", err)
+	}
+	command := fixture.command(t, "during-attachment", forwardRepositoryMapping())
+	_, err = fixture.repo.TransferTask(ctx, command)
+	if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != repoerrors.TaskTransferRepositoryRuntimeBusy {
+		t.Fatalf("TransferTask during attachment = %v, want repository_runtime_busy", err)
+	}
+	if err := release(ctx); err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	if _, err := fixture.repo.TransferTask(ctx, command); err != nil {
+		t.Fatalf("TransferTask after attachment: %v", err)
+	}
+	if _, err := fixture.repo.ReserveTaskPlacement(ctx, fixture.task.ID, "ws-source"); !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		t.Fatalf("stale ReserveTaskPlacement error = %v, want ErrTaskRepositoryPlacementChanged", err)
+	}
+}
+
+// Preparation can outlast the first lifetime of its reservation.
+func TestTransferRepositoryReservationIsRenewed(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepoForWorkflowSourceTests(t)
+	mustExecTransferTest(t, repo, `INSERT INTO task_runtime_creations (id, task_id, session_id, expires_at) VALUES ('held', 'task', '', 1)`)
+	stop := repo.renewRuntimeCreation(ctx, "held", time.Millisecond)
+	deadline := time.Now().Add(5 * time.Second)
+	var expires int64
+	for expires <= time.Now().Unix() {
+		if time.Now().After(deadline) {
+			t.Fatal("reservation was never renewed")
+		}
+		if err := repo.db.Get(&expires, `SELECT expires_at FROM task_runtime_creations WHERE id = 'held'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stop()
+}
+
+// A first attachment can be rolled back between preflight and the move. The
+// changed inventory is refused even though nothing is left to rebind.
+func TestTransferTaskRepositoryRefusesInventoryRemovedAfterPreflight(t *testing.T) {
+	ctx := context.Background()
+	repo := newRepoForWorkflowSourceTests(t)
+	fixture := newRepositoryTransferFixture(t, repo)
+	command := fixture.command(t, "removed-inventory", forwardRepositoryMapping())
+	for _, statement := range []string{`DELETE FROM task_repositories`, `DELETE FROM task_environment_repos`,
+		`UPDATE task_sessions SET repository_id = ''`} {
+		mustExecTransferTest(t, repo, statement)
+	}
+	for table := range fixture.bindings(t) {
+		if name, _, found := strings.Cut(table, "/"); found {
+			mustExecTransferTest(t, repo, `DELETE FROM `+name)
+		}
+	}
+	_, err := repo.TransferTask(ctx, command)
+	if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != repoerrors.TaskTransferRepositoryRuntimeBusy {
+		t.Fatalf("TransferTask error = %v, want repository_runtime_busy", err)
+	}
+}

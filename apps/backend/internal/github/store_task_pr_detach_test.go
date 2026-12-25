@@ -10,7 +10,7 @@ import (
 func TestTaskPRDetachFiltersActiveRowsAndPersistsTombstone(t *testing.T) {
 	store := newTestStore(t)
 	detacher, ok := any(store).(interface {
-		DetachTaskPR(context.Context, string) (*TaskPR, bool, error)
+		DetachTaskPR(context.Context, *TaskPR) (*TaskPR, bool, error)
 	})
 	if !ok {
 		t.Fatal("Store does not implement DetachTaskPR")
@@ -37,7 +37,7 @@ func TestTaskPRDetachFiltersActiveRowsAndPersistsTombstone(t *testing.T) {
 		t.Fatalf("create second PR: %v", err)
 	}
 
-	detached, transitioned, err := detacher.DetachTaskPR(ctx, first.ID)
+	detached, transitioned, err := detacher.DetachTaskPR(ctx, first)
 	if err != nil {
 		t.Fatalf("detach first PR: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestTaskPRDetachFiltersActiveRowsAndPersistsTombstone(t *testing.T) {
 	if len(active) != 1 || active[0].ID != second.ID {
 		t.Fatalf("active PRs = %+v, want only second PR", active)
 	}
-	_, transitioned, err = detacher.DetachTaskPR(ctx, first.ID)
+	_, transitioned, err = detacher.DetachTaskPR(ctx, first)
 	if err != nil {
 		t.Fatalf("repeat detach first PR: %v", err)
 	}
@@ -87,7 +87,7 @@ func TestTaskPRDetachRetiresOnlyExactAutomationAndCIState(t *testing.T) {
 	if _, err := store.db.Exec(`INSERT INTO tasks (id, workspace_id) VALUES ('task-1', 'ws-1')`); err != nil {
 		t.Fatalf("seed task: %v", err)
 	}
-	var firstID string
+	var first *TaskPR
 	for _, number := range []int{1, 2} {
 		pr := &TaskPR{
 			WorkspaceID: "ws-1", TaskID: "task-1", RepositoryID: "repo-1", Owner: "acme", Repo: "demo",
@@ -97,7 +97,7 @@ func TestTaskPRDetachRetiresOnlyExactAutomationAndCIState(t *testing.T) {
 			t.Fatalf("create PR %d: %v", number, err)
 		}
 		if number == 1 {
-			firstID = pr.ID
+			first = pr
 		}
 		if _, err := store.db.ExecContext(ctx, `INSERT INTO github_task_pr_automation_options (task_id, repository_id, pr_number, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`, "task-1", "repo-1", number, now, now); err != nil {
 			t.Fatalf("seed automation options for PR %d: %v", number, err)
@@ -107,7 +107,7 @@ func TestTaskPRDetachRetiresOnlyExactAutomationAndCIState(t *testing.T) {
 		}
 	}
 
-	if _, changed, err := store.DetachTaskPR(ctx, firstID); err != nil || !changed {
+	if _, changed, err := store.DetachTaskPR(ctx, first); err != nil || !changed {
 		t.Fatalf("detach first PR: changed=%v err=%v", changed, err)
 	}
 	for _, table := range []string{"github_task_pr_automation_options", "github_task_ci_pr_state"} {

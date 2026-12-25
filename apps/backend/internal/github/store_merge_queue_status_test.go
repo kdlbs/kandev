@@ -101,7 +101,7 @@ func TestRestoreTaskPRClearsQueueFieldsFromQueueUnawareRead(t *testing.T) {
 	if err := store.CreateTaskPR(ctx, seed); err != nil {
 		t.Fatalf("CreateTaskPR: %v", err)
 	}
-	if _, changed, err := store.DetachTaskPR(ctx, seed.ID); err != nil || !changed {
+	if _, changed, err := store.DetachTaskPR(ctx, seed); err != nil || !changed {
 		t.Fatalf("DetachTaskPR: changed=%v err=%v", changed, err)
 	}
 

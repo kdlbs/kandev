@@ -147,8 +147,29 @@ func TestTransferResumeRefusesTaskMovedAfterLoad(t *testing.T) {
 	require.NoError(t, fixture.taskRepo.UpdateTaskSession(ctx, session))
 	_, err = exec.ResumeSession(ctx, session, true)
 	require.ErrorIs(t, err, repoerrors.ErrTaskRepositoryPlacementChanged)
+	require.ErrorIs(t, err, ErrTaskMovedBeforeLaunch)
 	after, err := fixture.taskRepo.GetTaskSession(ctx, fixture.sessionID)
 	require.NoError(t, err)
 	require.Equal(t, models.TaskSessionStateWaitingForInput, after.State)
 	require.Zero(t, repo.repositoryReads, "repositories were resolved after the move")
+}
+
+// A caller that read the session before a move still names the source
+// repository, whose credentials must not be used in the destination.
+func TestTransferResumeRefusesSessionReadBeforeMove(t *testing.T) {
+	ctx := context.Background()
+	fixture := newExecutorMissingCheckoutRecoveryFixture(t, "stale-session")
+	session, err := fixture.taskRepo.GetTaskSession(ctx, fixture.sessionID)
+	require.NoError(t, err)
+	session.State = models.TaskSessionStateWaitingForInput
+	session.AgentProfileID, session.ExecutorID = "profile-recovery", models.ExecutorIDWorktree
+	session.RepositoryID = fixture.repositoryID
+	require.NoError(t, fixture.taskRepo.UpdateTaskSession(ctx, session))
+	_, err = fixture.taskRepo.DB().ExecContext(ctx, `UPDATE task_sessions SET repository_id = 'repo-moved' WHERE id = ?`, fixture.sessionID)
+	require.NoError(t, err)
+	repo := &moveOnTaskLoadRepository{Repository: fixture.taskRepo}
+	exec := newTestExecutor(t, &mockAgentManager{}, repo)
+	_, err = exec.ResumeSession(ctx, session, true)
+	require.ErrorIs(t, err, ErrTaskMovedBeforeLaunch)
+	require.Zero(t, repo.repositoryReads, "repositories were resolved for a stale session")
 }

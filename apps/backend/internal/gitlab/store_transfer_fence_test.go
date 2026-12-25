@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
+	"github.com/jmoiron/sqlx"
+
+	internaldb "github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/testutil"
 )
@@ -105,5 +109,85 @@ func runTransferFenceMRScenario(t *testing.T, newStore func(*testing.T) *Store) 
 				t.Fatalf("write in the task's own workspace: %v", err)
 			}
 		})
+	}
+}
+
+// An unlink authorized for the source waits for a concurrent move and then
+// finds nothing of its own to remove.
+func TestPostgresTransferFenceKeepsMRMovedBeforeUnlink(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	dsn := testutil.PostgresDSNFromEnv(t)
+	db := testutil.OpenIsolatedPostgres(t, dsn)
+	if _, err := db.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY, created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP);
+		` + placementTablesSQL + `CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ);
+		INSERT INTO tasks (id, workspace_id) VALUES ('task-1', 'ws-source');
+		INSERT INTO repositories (id, workspace_id) VALUES ('repo-source', 'ws-source'), ('repo-destination', 'ws-destination');
+		INSERT INTO task_repositories (task_id, repository_id) VALUES ('task-1', 'repo-source')`); err != nil {
+		t.Fatal(err)
+	}
+	store, err := NewStore(db, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := &TaskMR{TaskID: "task-1", RepositoryID: "repo-source", Host: "https://gitlab.com", ProjectPath: "acme/widgets",
+		MRIID: 7, MRTitle: "Change", HeadBranch: "feature", BaseBranch: "main", State: "opened"}
+	if err := store.UpsertTaskMR(ctx, link); err != nil {
+		t.Fatal(err)
+	}
+	var schema string
+	if err := db.GetContext(ctx, &schema, `SELECT current_schema()`); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := internaldb.OpenPostgres(testutil.PostgresDSNWithSearchPath(t, dsn, schema), 1, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writerDB := sqlx.NewDb(raw, "pgx")
+	defer func() { _ = writerDB.Close() }()
+	writer, err := NewStore(writerDB, writerDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	move, err := db.BeginTxx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = move.Rollback() }()
+	for _, statement := range []string{`UPDATE tasks SET workspace_id = 'ws-destination'`,
+		`UPDATE task_repositories SET repository_id = 'repo-destination'`} {
+		if _, err := move.ExecContext(ctx, statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var pid int
+	if err := writerDB.GetContext(ctx, &pid, `SELECT pg_backend_pid()`); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- writer.DeleteTaskMRForWorkspace(ctx, "ws-source", link.ID) }()
+	for waiting := false; !waiting; {
+		select {
+		case err := <-done:
+			t.Fatalf("unlink did not wait for the move: %v", err)
+		default:
+		}
+		if err := move.GetContext(ctx, &waiting, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE pid = $1 AND wait_event_type = 'Lock')`, pid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := move.ExecContext(ctx, `UPDATE gitlab_task_mrs SET repository_id = 'repo-destination'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := move.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-done; !errors.Is(err, ErrTaskMRNotFound) {
+		t.Fatalf("DeleteTaskMRForWorkspace error = %v, want ErrTaskMRNotFound", err)
+	}
+	var links int
+	if err := db.Get(&links, `SELECT COUNT(*) FROM gitlab_task_mrs`); err != nil || links != 1 {
+		t.Fatalf("links after the stale unlink = %d, %v; want 1", links, err)
 	}
 }

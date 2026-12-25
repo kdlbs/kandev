@@ -62,7 +62,7 @@ func (s *Service) DetachTaskPR(ctx context.Context, workspaceID, associationID s
 	if tp.DetachedAt != nil {
 		return tp, nil
 	}
-	detached, transitioned, err := s.store.DetachTaskPR(ctx, associationID)
+	detached, transitioned, err := s.store.DetachTaskPR(ctx, tp)
 	if err != nil {
 		return nil, err
 	}

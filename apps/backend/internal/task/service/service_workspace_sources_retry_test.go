@@ -634,3 +634,35 @@ func TestAttachWorkspaceSourcesExplicitPlacementBackfillsLegacyBranch(t *testing
 		t.Fatalf("legacy primary base branch = %q, want main", links[0].BaseBranch)
 	}
 }
+
+type reservationCheckingMaterializer struct{ check func() }
+
+func (m reservationCheckingMaterializer) MaterializeWorkspaceSources(context.Context, string, *models.WorkspaceSourceBatch) (*WorkspaceSourceMaterializationResult, error) {
+	m.check()
+	return nil, errors.New("materialize failed")
+}
+
+// Materialization clones with the workspace's credentials after the attachment
+// is committed, so the task must stay in place until it ends.
+func TestAttachWorkspaceSourcesHoldsTaskPlacement(t *testing.T) {
+	ctx := context.Background()
+	svc, _, repo, _ := replacementFixture(t)
+	svc.workspaceFolders = repo
+	reservations := func() int {
+		var count int
+		if err := repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations WHERE task_id = 'task-replacement'`).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+	held := -1
+	svc.SetWorkspaceSourceMaterializer(reservationCheckingMaterializer{check: func() { held = reservations() }})
+	_, err := svc.AttachWorkspaceSources(ctx, AttachWorkspaceSourcesRequest{TaskID: "task-replacement",
+		Sources: []WorkspaceSourceInput{{Kind: WorkspaceSourceFolder, LocalPath: t.TempDir(), DisplayName: "docs"}}})
+	if err == nil || held != 1 {
+		t.Fatalf("reservations during materialization = %d (%v), want 1", held, err)
+	}
+	if left := reservations(); left != 0 {
+		t.Fatalf("reservations after a failed attachment = %d, want 0", left)
+	}
+}

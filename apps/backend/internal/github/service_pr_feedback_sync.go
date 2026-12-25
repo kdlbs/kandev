@@ -63,7 +63,7 @@ func (s *Service) persistPRFeedbackState(ctx context.Context, workspaceID string
 			continue
 		}
 		seen[effectiveTaskID] = struct{}{}
-		if syncErr := s.SyncTaskPR(ctx, effectiveTaskID, status); syncErr != nil {
+		if syncErr := s.syncTaskPRFromWorkspace(ctx, workspaceID, effectiveTaskID, status); syncErr != nil {
 			s.logger.Debug("task PR sync from PR feedback failed",
 				zap.String("task_id", effectiveTaskID), zap.Int("pr_number", pr.Number), zap.Error(syncErr))
 		}

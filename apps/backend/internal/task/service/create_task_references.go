@@ -153,17 +153,16 @@ func (s *Service) validateBlockerReferences(ctx context.Context, req *CreateTask
 func (s *Service) rollbackPartialTask(ctx context.Context, taskID, workspaceID string, cause error) error {
 	rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	if s.createdTaskMoved(rollbackCtx, taskID, workspaceID) {
-		s.logger.Warn("task moved to another workspace before its creation finished; keeping it",
-			zap.String("task_id", taskID), zap.Error(cause))
-		return cause
-	}
 	var deleteErr error
 	if s.taskLifecycleCoordinator != nil {
-		deleteErr = s.DeleteTaskWithLifecycle(rollbackCtx, taskID)
+		deleteErr = s.DeleteCreatedTask(rollbackCtx, taskID, workspaceID)
 	} else {
-		s.deleteDependencyEdgesForTask(rollbackCtx, taskID)
-		deleteErr = s.tasks.DeleteTask(rollbackCtx, taskID)
+		deleteErr = s.deleteCreatedTaskRow(rollbackCtx, taskID, workspaceID)
+	}
+	if deleteErr != nil && s.taskLeftWorkspace(rollbackCtx, taskID, workspaceID) {
+		s.logger.Warn("task left the workspace it was created in before creation finished; keeping it",
+			zap.String("task_id", taskID), zap.Error(cause))
+		return cause
 	}
 	if deleteErr != nil {
 		s.logger.Error("rollback delete failed; task left in inconsistent state",
@@ -190,20 +189,28 @@ func (s *Service) rollbackPartialTask(ctx context.Context, taskID, workspaceID s
 	return cause
 }
 
-// createdTaskMoved claims the task for rollback and reports whether it exists in
-// another workspace instead.
-func (s *Service) createdTaskMoved(ctx context.Context, taskID, workspaceID string) bool {
-	claimer, ok := s.tasks.(interface {
-		ClaimTaskCreationRollback(ctx context.Context, taskID, workspaceID string) (bool, error)
-	})
+func (s *Service) deleteCreatedTaskRow(ctx context.Context, taskID, workspaceID string) error {
+	fenced, ok := s.tasks.(workspaceCascadeDeleteTaskRepository)
 	if !ok {
-		return false
+		s.deleteDependencyEdgesForTask(ctx, taskID)
+		return s.tasks.DeleteTask(ctx, taskID)
 	}
-	if claimed, err := claimer.ClaimTaskCreationRollback(ctx, taskID, workspaceID); err != nil || claimed {
+	_, err := fenced.DeleteTaskWithVacatedStepInWorkspace(ctx, taskID, workspaceID)
+	return err
+}
+
+// taskLeftWorkspace reports whether a task exists outside the workspace it was
+// created in. A failed read counts as moved: cleanup must not touch a task whose
+// owner is unknown.
+func (s *Service) taskLeftWorkspace(ctx context.Context, taskID, workspaceID string) bool {
+	if s.tasks == nil || workspaceID == "" {
 		return false
 	}
 	task, err := s.tasks.GetTask(ctx, taskID)
-	return err == nil && task != nil && task.WorkspaceID != workspaceID
+	if errors.Is(err, taskrepo.ErrTaskNotFound) || (err == nil && task == nil) {
+		return false
+	}
+	return err != nil || task.WorkspaceID != workspaceID
 }
 
 // classifyRepositoryResolutionError converts a repository lookup failure into

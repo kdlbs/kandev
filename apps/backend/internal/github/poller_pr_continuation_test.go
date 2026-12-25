@@ -503,7 +503,7 @@ func TestPRMonitorContinuation_ResumeSkipsRebranchedWatch(t *testing.T) {
 		require.Equal(t, 1, pendingConsumerCount(poller))
 
 		require.NoError(t, store.UpdatePRWatchBranchIfSearching(
-			context.Background(), watch.ID, "feature/rebranch-new",
+			context.Background(), watch, "feature/rebranch-new",
 		))
 		time.Sleep(2 * time.Second)
 		poller.resumePRMonitorPending(pollerContext(context.Background()))

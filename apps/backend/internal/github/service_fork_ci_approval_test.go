@@ -303,7 +303,7 @@ func TestForkCIApprovalRevalidatesAfterBlockedProviderRead(t *testing.T) {
 		{
 			name: "unlink PR",
 			mutate: func(store *Store, _ *forkCITestPolicyReader, pr *TaskPR) error {
-				_, _, err := store.DetachTaskPR(context.Background(), pr.ID)
+				_, _, err := store.DetachTaskPR(context.Background(), pr)
 				return err
 			},
 		},

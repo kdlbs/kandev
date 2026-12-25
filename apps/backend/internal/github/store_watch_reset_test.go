@@ -77,7 +77,7 @@ func TestStore_UpdatePRWatchBranchIfSearching_PostgresDifferentSessionCollision(
 		}
 	}
 
-	if err := store.UpdatePRWatchBranchIfSearching(ctx, source.ID, sibling.Branch); err != nil {
+	if err := store.UpdatePRWatchBranchIfSearching(ctx, source, sibling.Branch); err != nil {
 		t.Fatalf("different-session task-owned collision must coalesce: %v", err)
 	}
 	watches, err := store.ListPRWatchesByTask(ctx, source.TaskID)

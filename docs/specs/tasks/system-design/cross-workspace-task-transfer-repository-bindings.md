@@ -67,7 +67,9 @@ to the moving task do not block it.
   admit that shape. Launch and resume take that reservation in
   `task_runtime_creations` before they resolve repositories, which can use
   credentials and clone, and hold it until the execution is registered or rolled
-  back. Passive runtime creation takes it before it reads secrets or calls a
+  back. Attaching repositories to a task and creating its first branch take the
+  same reservation for their whole external work. A live holder renews its
+  reservation, so preparation of any length stays covered. Passive runtime creation takes it before it reads secrets or calls a
   backend. The row
   carries only task, session and expiry. It is removed when creation ends and
   expires on its own if the controller stopped, after which execution
@@ -159,7 +161,8 @@ and the removal of one repository. A writer that read its workspace separately
 from its repository checks both, and an action on a watch applies only to the
 binding it was authorized for. Every writer takes the task row before any
 narrower lock. A failed task creation deletes its task only while the task is
-still in the workspace it was created in. Replacing the attachment
+still in the workspace it was created in. A launch or resume that finds the task
+moved changes no session or task state. Replacing the attachment
 set checks the workspace even when the new set is empty. Automation options,
 automation state and approval claims use the same fence.
 

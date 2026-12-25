@@ -242,8 +242,9 @@ A task with repositories has more conditions, because its files, branches, and
 credentials must work in the new workspace without being copied:
 
 - Each repository must match exactly one repository in the destination
-  workspace. A provider repository matches the same repository on a connected
-  provider; a local repository matches the same Git repository on disk. Kandev
+  workspace. A provider repository matches the same repository on the
+  same provider host; a local repository matches the same Git repository on
+  disk. A self-hosted provider needs a connection there. Kandev
   does not add missing repositories for you. Linked pull requests and merge
   requests also need the destination workspace to be connected to the same
   provider host, with the repository under the same path. Public GitHub needs no
@@ -252,8 +253,8 @@ credentials must work in the new workspace without being copied:
 - Nothing can still be using the repositories. Stop the task's sessions, close
   its terminals, and wait for queued messages, background work, reviews, and
   cleanup to finish.
-- A stopped conversation must be resumable. If its agent kept nothing to resume
-  from, the task cannot move.
+- A conversation that is waiting for your next message must be resumable. If its
+  agent kept nothing to resume from, the task cannot move.
 - Files and branches already created for the task must belong to a local Git
   repository that both workspaces use, on the **Local** or **Worktree**
   executor. A task whose worktree comes from a provider clone, or that ran on a
@@ -262,8 +263,8 @@ credentials must work in the new workspace without being copied:
 - Branch policies, contributions to another repository, pull-request automation
   settings, and earlier workspace recovery on the task prevent a move.
 
-After the move, the next session resumes the same conversation and checkout with
-the destination workspace's repositories and credentials.
+After the move, open the same session to continue its conversation and checkout
+with the destination workspace's repositories and credentials.
 
 If the move is rejected, the form explains why and keeps your choices. After a
 successful move from a board or list, the listing stays where it is and offers

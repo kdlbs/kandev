@@ -126,7 +126,7 @@ func TestUpdatePRWatchBranchIfSearching_NoCollision_UpdatesBranch(t *testing.T) 
 		t.Fatalf("create watch: %v", err)
 	}
 
-	if err := svc.UpdatePRWatchBranchIfSearching(ctx, w.ID, "feature/new"); err != nil {
+	if err := svc.UpdatePRWatchBranchIfSearching(ctx, w, "feature/new"); err != nil {
 		t.Fatalf("UpdatePRWatchBranchIfSearching: %v", err)
 	}
 
@@ -157,7 +157,7 @@ func TestUpdatePRWatchBranchIfSearching_CollidesWithSibling_DropsSource(t *testi
 		t.Fatalf("create sibling watch: %v", err)
 	}
 
-	if err := svc.UpdatePRWatchBranchIfSearching(ctx, source.ID, "feature/B"); err != nil {
+	if err := svc.UpdatePRWatchBranchIfSearching(ctx, source, "feature/B"); err != nil {
 		t.Fatalf("UpdatePRWatchBranchIfSearching must not error on sibling collision: %v", err)
 	}
 
@@ -198,7 +198,7 @@ func TestUpdatePRWatchBranchIfSearching_CollidesWithSiblingHasPR_DropsSource(t *
 		t.Fatalf("mark sibling as found: %v", err)
 	}
 
-	if err := svc.UpdatePRWatchBranchIfSearching(ctx, source.ID, "feature/B"); err != nil {
+	if err := svc.UpdatePRWatchBranchIfSearching(ctx, source, "feature/B"); err != nil {
 		t.Fatalf("UpdatePRWatchBranchIfSearching must not error when sibling owns branch with active PR: %v", err)
 	}
 
@@ -380,7 +380,7 @@ func TestUpdatePRWatchBranchIfSearching_PRAlreadyFound_NoOp(t *testing.T) {
 		t.Fatalf("create watch: %v", err)
 	}
 
-	if err := svc.UpdatePRWatchBranchIfSearching(ctx, w.ID, "feature/other"); err != nil {
+	if err := svc.UpdatePRWatchBranchIfSearching(ctx, w, "feature/other"); err != nil {
 		t.Fatalf("UpdatePRWatchBranchIfSearching: %v", err)
 	}
 
@@ -401,7 +401,7 @@ func TestUpdatePRWatchBranchIfSearching_MissingRow_NoOp(t *testing.T) {
 	_, svc, _, _ := setupPollerTest(t)
 	ctx := context.Background()
 
-	if err := svc.UpdatePRWatchBranchIfSearching(ctx, "nonexistent-id", "feature/any"); err != nil {
+	if err := svc.UpdatePRWatchBranchIfSearching(ctx, &PRWatch{ID: "nonexistent-id"}, "feature/any"); err != nil {
 		t.Fatalf("must be a no-op for missing row, got: %v", err)
 	}
 }

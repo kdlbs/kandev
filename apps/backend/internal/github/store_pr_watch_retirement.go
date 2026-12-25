@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
@@ -105,11 +106,13 @@ func (s *Store) ResumePRWatch(ctx context.Context, authorized *PRWatch, resumedA
 
 // ApplyPRWatchResult admits a provider result only while the same watch ID is
 // present and active. The callback must perform database work through tx only;
-// provider requests must finish before this method is called.
+// provider requests must finish before this method is called. otherTaskIDs names
+// every other task whose rows the callback changes.
 func (s *Store) ApplyPRWatchResult(
 	ctx context.Context,
 	id string,
 	apply func(tx *sqlx.Tx, current *PRWatch) error,
+	otherTaskIDs ...string,
 ) (bool, error) {
 	if apply == nil {
 		return false, errors.New("apply PR watch result callback is required")
@@ -119,7 +122,7 @@ func (s *Store) ApplyPRWatchResult(
 		return false, fmt.Errorf("begin PR watch result: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	watch, err := lockPlacedPRWatch(ctx, tx, s.db.DriverName(), id)
+	watch, err := lockPlacedPRWatch(ctx, tx, s.db.DriverName(), id, otherTaskIDs...)
 	if err != nil || watch == nil {
 		return false, commitPRWatchTransaction(tx, err)
 	}
@@ -226,8 +229,9 @@ func acquirePRWatchAdvisoryLock(ctx context.Context, tx *sqlx.Tx, key string) er
 
 // lockPlacedPRWatch locks a watch and the placement of its task, then reads the
 // watch. A workspace transfer rebinds watches in place, so a binding read
-// before the task lock may already be stale.
-func lockPlacedPRWatch(ctx context.Context, tx *sqlx.Tx, driver, id string) (*PRWatch, error) {
+// before the task lock may already be stale. Task rows are locked in one order,
+// before the identity locks that writers of either task wait for.
+func lockPlacedPRWatch(ctx context.Context, tx *sqlx.Tx, driver, id string, otherTaskIDs ...string) (*PRWatch, error) {
 	if err := lockPRWatchID(ctx, tx, driver, id); err != nil {
 		return nil, err
 	}
@@ -235,8 +239,12 @@ func lockPlacedPRWatch(ctx context.Context, tx *sqlx.Tx, driver, id string) (*PR
 	if err != nil || watch == nil {
 		return watch, err
 	}
-	if err := repositoryfence.LockTaskTx(ctx, tx, watch.TaskID); err != nil {
-		return nil, err
+	taskIDs := append([]string{watch.TaskID}, otherTaskIDs...)
+	slices.Sort(taskIDs)
+	for _, taskID := range slices.Compact(taskIDs) {
+		if err := repositoryfence.LockTaskTx(ctx, tx, taskID); err != nil {
+			return nil, err
+		}
 	}
 	return getPRWatchInTransaction(ctx, tx, id)
 }

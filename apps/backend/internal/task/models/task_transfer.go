@@ -108,6 +108,9 @@ type TaskTransferRepositorySnapshot struct {
 type TaskTransferProviderConnection struct {
 	Provider string
 	Host     string
+	// Usable is false while the connection cannot issue credentials, such as a
+	// suspended GitHub App installation.
+	Usable bool
 }
 
 // TaskTransferRepositoryReference is one live row naming a repository.

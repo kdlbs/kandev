@@ -999,7 +999,7 @@ func (s *Service) repointSearchingPRWatch(
 				continue
 			}
 		}
-		if err := s.githubService.UpdatePRWatchBranchIfSearching(ctx, watch.ID, newBranch); err != nil {
+		if err := s.githubService.UpdatePRWatchBranchIfSearching(ctx, watch, newBranch); err != nil {
 			s.logger.Error("failed to re-point PR watch",
 				zap.String("session_id", sessionID), zap.String("new_branch", newBranch),
 				zap.String("reason", reason), zap.Error(err))

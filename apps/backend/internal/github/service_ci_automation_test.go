@@ -251,7 +251,7 @@ func TestServiceTaskCIOptionsExcludeDetachedPRAutomation(t *testing.T) {
 			t.Fatalf("create PR #%d: %v", pr.PRNumber, err)
 		}
 	}
-	if _, transitioned, err := store.DetachTaskPR(ctx, detached.ID); err != nil || !transitioned {
+	if _, transitioned, err := store.DetachTaskPR(ctx, detached); err != nil || !transitioned {
 		t.Fatalf("detach PR #%d: transitioned=%v err=%v", detached.PRNumber, transitioned, err)
 	}
 

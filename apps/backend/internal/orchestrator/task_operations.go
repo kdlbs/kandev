@@ -1537,6 +1537,11 @@ func (s *Service) handleSessionLaunchFailureWithRetry(
 			zap.String("session_id", sessionID))
 		return routingerr.SanitizeError(launchErr)
 	}
+	// The session belongs to another workspace now and nothing was started, so
+	// there is no failure to record on it.
+	if errors.Is(launchErr, executor.ErrTaskMovedBeforeLaunch) {
+		return routingerr.SanitizeError(launchErr)
+	}
 	// A retryable recovery-guard refusal is a temporary deferral, not a
 	// terminal launch failure. Preserve the session, task, open turns, and
 	// queue so the same attempt can be retried once reconciliation finishes.
@@ -4253,7 +4258,7 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 			// without mutating task/session state (archive already handled cleanup).
 			// Check both the sentinel (early rejection) and re-read the task to catch
 			// the race where archive completed after the executor's archived check.
-			if errors.Is(err, executor.ErrTaskArchived) {
+			if errors.Is(err, executor.ErrTaskArchived) || errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
 				return nil, err
 			}
 			if task, taskErr := s.repo.GetTask(resumeCtx, taskID); taskErr == nil && task != nil && task.ArchivedAt != nil {

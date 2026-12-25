@@ -23,13 +23,15 @@ type transferProviderConnectionRelation struct {
 	table      string
 	provider   string
 	hostColumn string
+	// usable is an SQL expression for a connection that can issue credentials.
+	usable string
 }
 
 func (r *Repository) presentTransferProviderConnections(ctx context.Context) ([]transferProviderConnectionRelation, error) {
 	var present []transferProviderConnectionRelation
 	for _, connection := range []transferProviderConnectionRelation{
-		{"github_workspace_connections", models.RemoteContributionProviderGitHub, transferColumnGitHubHost},
-		{"gitlab_configs", models.RemoteContributionProviderGitLab, transferColumnGitLabHost},
+		{"github_workspace_connections", models.RemoteContributionProviderGitHub, transferColumnGitHubHost, "status = 'active'"},
+		{"gitlab_configs", models.RemoteContributionProviderGitLab, transferColumnGitLabHost, "1 = 1"},
 	} {
 		ok, err := r.relationHasColumns(ctx, connection.table, "workspace_id", connection.hostColumn)
 		if err != nil {
@@ -47,13 +49,18 @@ func (r *Repository) readTransferProviderConnections(
 ) ([]models.TaskTransferProviderConnection, error) {
 	var connections []models.TaskTransferProviderConnection
 	for _, relation := range relations {
-		var hosts []string
-		if err := sqlx.SelectContext(ctx, q, &hosts, r.db.Rebind(
-			`SELECT `+relation.hostColumn+` FROM `+relation.table+` WHERE workspace_id = ?`), workspaceID); err != nil {
+		var rows []struct {
+			Host   string `db:"host"`
+			Usable bool   `db:"usable"`
+		}
+		if err := sqlx.SelectContext(ctx, q, &rows, r.db.Rebind(
+			`SELECT `+relation.hostColumn+` AS host, (`+relation.usable+`) AS usable FROM `+relation.table+
+				` WHERE workspace_id = ?`), workspaceID); err != nil {
 			return nil, err
 		}
-		for _, host := range hosts {
-			connections = append(connections, models.TaskTransferProviderConnection{Provider: relation.provider, Host: host})
+		for _, row := range rows {
+			connections = append(connections, models.TaskTransferProviderConnection{
+				Provider: relation.provider, Host: row.Host, Usable: row.Usable})
 		}
 	}
 	return connections, nil
@@ -153,7 +160,7 @@ func transferObservationKeepsHost(
 	}
 	for _, connection := range connections {
 		if strings.EqualFold(connection.Provider, destination.Provider) {
-			return models.TaskTransferProviderHost(connection.Provider, connection.Host) == host
+			return connection.Usable && models.TaskTransferProviderHost(connection.Provider, connection.Host) == host
 		}
 	}
 	return strings.EqualFold(destination.Provider, models.RemoteContributionProviderGitHub) &&
