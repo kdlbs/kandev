@@ -24,10 +24,15 @@ cancelled prompt, so the tracker ages them to unknown instead of interrupting
 them. Four shared changes support this for every agent:
 
 - The context-reset fence accepts unknown shell workloads.
-- The fence also keeps a final workload state from the replaced session when it
-  arrives as its own `background_work_updated` event.
+- The fence also keeps the newest final state of each job of the replaced session
+  when it arrives as its own `background_work_updated` event. A failed reset drops
+  the states that it has not delivered yet.
 - Job updates no longer cancel the clarification watchdog.
 - Cancelling a prompt no longer rejects job updates from the same execution.
+
+Shared code also has steps that act only on OMP jobs: the grace period starts where
+a prompt gives up its turn, jobs are retired where a new session is bound, and task
+MCP changes wait for unsettled jobs. Queued ACP updates carry their receive time.
 
 ## Out of scope
 
