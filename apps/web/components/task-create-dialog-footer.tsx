@@ -395,9 +395,10 @@ function FooterGuidance({
 }) {
   const { compactPhone, isMobileViewport, executorHint, executorSourceNotice } = props;
   if (props.isSessionMode || props.isTaskStarted) return null;
+  const hideRoutineHint = isMobileViewport && guidance && !props.isScratchWorkspace;
   const notice = !compactPhone && (
     <TaskCreateDialogSupportingNotice
-      executorHint={isMobileViewport && guidance ? null : executorHint}
+      executorHint={hideRoutineHint ? null : executorHint}
       executorSourceNotice={executorSourceNotice}
       className={props.isCreateMode ? undefined : "md:self-center"}
     />
