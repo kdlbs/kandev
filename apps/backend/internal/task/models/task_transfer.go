@@ -96,6 +96,7 @@ type TaskTransferRepositorySnapshot struct {
 	References    []TaskTransferRepositoryReference
 	Environments  []TaskTransferRepositoryEnvironment
 	Slots         []TaskTransferRepositorySlot
+	Attachments   []TaskTransferRepositoryAttachment
 	Registrations []TaskTransferRepositoryRegistration
 	Candidates    []TaskTransferRepositoryRegistration
 	// Connections are the provider connections of the destination workspace.
@@ -120,6 +121,17 @@ type TaskTransferRepositoryReference struct {
 	ProviderPath string
 }
 
+// TaskTransferRepositoryAttachment holds the fields of one task repository that
+// name its checkout.
+type TaskTransferRepositoryAttachment struct {
+	ID             string
+	RepositoryID   string
+	BaseBranch     string
+	CheckoutBranch string
+	Position       int
+	Metadata       string
+}
+
 // TaskTransferRepositoryEnvironment is one environment reachable from the task
 // through ownership or a session binding.
 type TaskTransferRepositoryEnvironment struct {
@@ -140,6 +152,7 @@ type TaskTransferRepositorySlot struct {
 	ID              string
 	EnvironmentID   string
 	RepositoryID    string
+	BranchSlug      string
 	Active          bool
 	WorktreeID      string
 	WorktreePath    string
@@ -170,6 +183,7 @@ type TaskTransferRepositoryRegistration struct {
 	ProviderOwner  string
 	ProviderName   string
 	RemoteURL      string
+	DefaultBranch  string
 	Deleted        bool
 	UpdatedAt      time.Time
 }

@@ -150,9 +150,14 @@ func (s *Service) validateBlockerReferences(ctx context.Context, req *CreateTask
 // fallback removes them before the task row; lifecycle deletion performs the
 // task mutation first, then the same edge cleanup runs against the committed
 // result. task_blockers predates the tasks foreign key, so nothing cascades.
-func (s *Service) rollbackPartialTask(ctx context.Context, taskID string, cause error) error {
+func (s *Service) rollbackPartialTask(ctx context.Context, taskID, workspaceID string, cause error) error {
 	rollbackCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
+	if s.createdTaskMoved(rollbackCtx, taskID, workspaceID) {
+		s.logger.Warn("task moved to another workspace before its creation finished; keeping it",
+			zap.String("task_id", taskID), zap.Error(cause))
+		return cause
+	}
 	var deleteErr error
 	if s.taskLifecycleCoordinator != nil {
 		deleteErr = s.DeleteTaskWithLifecycle(rollbackCtx, taskID)
@@ -183,6 +188,22 @@ func (s *Service) rollbackPartialTask(ctx context.Context, taskID string, cause 
 		}
 	}
 	return cause
+}
+
+// createdTaskMoved claims the task for rollback and reports whether it exists in
+// another workspace instead.
+func (s *Service) createdTaskMoved(ctx context.Context, taskID, workspaceID string) bool {
+	claimer, ok := s.tasks.(interface {
+		ClaimTaskCreationRollback(ctx context.Context, taskID, workspaceID string) (bool, error)
+	})
+	if !ok {
+		return false
+	}
+	if claimed, err := claimer.ClaimTaskCreationRollback(ctx, taskID, workspaceID); err != nil || claimed {
+		return false
+	}
+	task, err := s.tasks.GetTask(ctx, taskID)
+	return err == nil && task != nil && task.WorkspaceID != workspaceID
 }
 
 // classifyRepositoryResolutionError converts a repository lookup failure into

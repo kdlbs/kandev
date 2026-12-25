@@ -2317,10 +2317,10 @@ func (s *Store) CreatePRWatch(ctx context.Context, w *PRWatch) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := lockPRWatchIdentity(ctx, tx, s.db.DriverName(), w); err != nil {
+	if err := ensureRowPlacementTx(ctx, tx, w.TaskID, w.RepositoryID, w.WorkspaceID); err != nil {
 		return err
 	}
-	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, w.TaskID, w.RepositoryID); err != nil {
+	if err := lockPRWatchIdentity(ctx, tx, s.db.DriverName(), w); err != nil {
 		return err
 	}
 	var retiredBranch bool
@@ -2349,6 +2349,15 @@ func (s *Store) CreatePRWatch(ctx context.Context, w *PRWatch) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// ensureRowPlacementTx takes the task row, which every writer of one task locks
+// before any narrower lock, and refuses a stale repository or workspace.
+func ensureRowPlacementTx(ctx context.Context, tx *sqlx.Tx, taskID, repositoryID, workspaceID string) error {
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, taskID, repositoryID); err != nil {
+		return err
+	}
+	return repositoryfence.EnsureWorkspaceTx(ctx, tx, taskID, workspaceID)
 }
 
 func getPRWatchByTaskRepoPRNumberTx(
@@ -2994,7 +3003,7 @@ func (s *Store) CreateTaskPR(ctx context.Context, tp *TaskPR) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, tp.TaskID, tp.RepositoryID); err != nil {
+	if err := ensureRowPlacementTx(ctx, tx, tp.TaskID, tp.RepositoryID, tp.WorkspaceID); err != nil {
 		return err
 	}
 	if err := insertTaskPR(ctx, tx, tp); err != nil {
@@ -3616,7 +3625,7 @@ func (s *Store) ReplaceTaskPR(ctx context.Context, tp *TaskPR, status *PRStatus)
 // transaction. It is used when a watch result and its task association share
 // the retirement admission boundary.
 func (s *Store) ReplaceTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR, status *PRStatus) error {
-	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, tp.TaskID, tp.RepositoryID); err != nil {
+	if err := ensureRowPlacementTx(ctx, tx, tp.TaskID, tp.RepositoryID, tp.WorkspaceID); err != nil {
 		return err
 	}
 	outgoing, err := replaceTaskPROutgoingRow(ctx, tx, tp)
@@ -4022,6 +4031,9 @@ func (s *Store) UpdateTaskCIOptionsWithPRAutomation(
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := repositoryfence.LockTaskTx(writeCtx, tx, taskID); err != nil {
+		return nil, err
+	}
 	if err := s.updateTaskCIOptionsTx(writeCtx, tx, taskID, patch); err != nil {
 		return nil, err
 	}

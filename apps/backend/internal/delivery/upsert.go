@@ -206,6 +206,9 @@ func (r *Repository) Upsert(ctx context.Context, in UpsertInput) (UpsertResult, 
 	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, in.TaskID, in.RepositoryID); err != nil {
 		return UpsertResult{}, err
 	}
+	if err := repositoryfence.EnsureWorkspaceTx(ctx, tx, in.TaskID, in.WorkspaceID); err != nil {
+		return UpsertResult{}, err
+	}
 	err = tx.QueryRowxContext(ctx, query,
 		id, in.TaskID, in.WorkspaceID,
 		outcome, basis, in.Ref, in.Rank,

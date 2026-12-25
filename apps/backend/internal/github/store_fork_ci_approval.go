@@ -9,8 +9,6 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
-
-	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 // TaskCIForkCIApprovalError is localized approval feedback tied to one held
@@ -116,7 +114,7 @@ func (s *Store) ClaimForkCIApproval(ctx context.Context, claim ForkCIApprovalCla
 		return false, fmt.Errorf("claim fork CI approval: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, claim.TaskID, claim.RepositoryID); err != nil {
+	if err := ensureRowPlacementTx(ctx, tx, claim.TaskID, claim.RepositoryID, claim.WorkspaceID); err != nil {
 		return false, err
 	}
 	now := time.Now().UTC()

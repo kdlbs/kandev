@@ -215,6 +215,16 @@ func runRepositoryUnsupportedRuntimeScenario(t *testing.T, newRepo func(*testing
 		{"stopped conversation of another agent profile", func(t *testing.T, f *repositoryTransferFixture, _ *models.TaskTransferCommand) {
 			f.stopConversation(t, "other-profile", "native-token")
 		}},
+		{"token of a profile the session no longer runs", func(t *testing.T, f *repositoryTransferFixture, _ *models.TaskTransferCommand) {
+			f.stopConversation(t, "profile", "native-token")
+			mustExecTransferTest(t, f.repo, `UPDATE task_sessions SET execution_profile_id = 'routed-profile' WHERE id = 'session-stopped'`)
+		}},
+		{"idle conversation after runtime cleanup", func(t *testing.T, f *repositoryTransferFixture, _ *models.TaskTransferCommand) {
+			f.stopConversation(t, "profile", "")
+			mustExecTransferTest(t, f.repo, `DELETE FROM executors_running`)
+			mustExecTransferTest(t, f.repo, `UPDATE task_sessions SET state = 'IDLE', metadata = '{"acp":{"session_id":"native-token"}}'
+				WHERE id = 'session-stopped'`)
+		}},
 		{"source-owned storage", func(_ *testing.T, _ *repositoryTransferFixture, command *models.TaskTransferCommand) {
 			command.RepositoryProof.Storage = models.TaskTransferStorageUnsupported
 		}},

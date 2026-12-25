@@ -78,12 +78,17 @@ func TestPollerContextUsesNonBlockingBackgroundAdmission(t *testing.T) {
 // to seed an archived task (archived_at set to now).
 func seedTask(t *testing.T, store *Store, taskID string, archived bool) {
 	t.Helper()
+	seedWorkspaceTask(t, store, testWorkspaceID, taskID, archived)
+}
+
+func seedWorkspaceTask(t *testing.T, store *Store, workspaceID, taskID string, archived bool) {
+	t.Helper()
 	var archivedAt interface{}
 	if archived {
 		archivedAt = time.Now().UTC()
 	}
 	if _, err := store.db.Exec(`INSERT INTO tasks (id, workspace_id, archived_at) VALUES (?, ?, ?)`,
-		taskID, testWorkspaceID, archivedAt); err != nil {
+		taskID, workspaceID, archivedAt); err != nil {
 		t.Fatalf("seed task %s: %v", taskID, err)
 	}
 }
@@ -1567,7 +1572,7 @@ func TestPRWatchFallbackBudgetAndFairness(t *testing.T) {
 	for _, workspaceID := range []string{"workspace-a", "workspace-b"} {
 		for index := 0; index < 6; index++ {
 			taskID := fmt.Sprintf("%s-task-%d", workspaceID, index)
-			seedTask(t, store, taskID, false)
+			seedWorkspaceTask(t, store, workspaceID, taskID, false)
 			if err := store.CreatePRWatch(ctx, &PRWatch{
 				WorkspaceID: workspaceID,
 				SessionID:   taskID + "-session",
@@ -1580,7 +1585,7 @@ func TestPRWatchFallbackBudgetAndFairness(t *testing.T) {
 			}
 		}
 	}
-	seedTask(t, store, "workspace-c-task", false)
+	seedWorkspaceTask(t, store, "workspace-c", "workspace-c-task", false)
 	if err := store.CreatePRWatch(ctx, &PRWatch{
 		WorkspaceID: "workspace-c", SessionID: "workspace-c-session", TaskID: "workspace-c-task",
 		Owner: "o", Repo: "r", PRNumber: 42, Branch: "feat", LastCheckStatus: "pending",

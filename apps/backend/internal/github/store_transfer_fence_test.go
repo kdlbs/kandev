@@ -55,6 +55,14 @@ func runTransferFencePRScenario(t *testing.T, newStore func(*testing.T) *Store) 
 			return store.CreatePRWatch(ctx, &PRWatch{TaskID: "task-1", RepositoryID: "repo-source", WorkspaceID: "ws-source",
 				Owner: "acme", Repo: "widgets", PRNumber: 7, Branch: "feature"})
 		},
+		"watch of a workspace read before the repository": func(ctx context.Context, store *Store) error {
+			err := store.CreatePRWatch(ctx, &PRWatch{TaskID: "task-1", RepositoryID: "repo-destination", WorkspaceID: "ws-source",
+				Owner: "acme", Repo: "widgets", PRNumber: 7, Branch: "feature"})
+			if _, resetErr := store.db.Exec(`UPDATE repositories SET workspace_id = 'ws-source' WHERE id = 'repo-destination'`); resetErr != nil {
+				return resetErr
+			}
+			return err
+		},
 		"association": func(ctx context.Context, store *Store) error { return store.CreateTaskPR(ctx, pr()) },
 		"observation": func(ctx context.Context, store *Store) error {
 			_, _, err := store.CreateTaskPRObservation(ctx, pr())
@@ -183,9 +191,9 @@ func TestTransferFenceDropsPollResultOfReboundWatch(t *testing.T) {
 	}
 }
 
-// A resume that read the retired watch before a move must not write the source
-// binding back.
-func TestPostgresTransferFenceResumesReboundWatch(t *testing.T) {
+// A resume authorized for the source must neither write the source binding back
+// nor start a new lifetime in the destination.
+func TestPostgresTransferFenceRefusesResumeOfReboundWatch(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	dsn := testutil.PostgresDSNFromEnv(t)
@@ -204,7 +212,7 @@ func TestPostgresTransferFenceResumesReboundWatch(t *testing.T) {
 	if err := store.CreatePRWatch(ctx, watch); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.RetirePRWatch(ctx, watch.ID, time.Now().UTC()); err != nil {
+	if _, err := store.RetirePRWatch(ctx, watch, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 	var schema string
@@ -238,7 +246,7 @@ func TestPostgresTransferFenceResumesReboundWatch(t *testing.T) {
 	}
 	done := make(chan outcome, 1)
 	go func() {
-		resumed, err := worker.ResumePRWatch(ctx, watch.ID, time.Now().UTC())
+		resumed, err := worker.ResumePRWatch(ctx, watch, time.Now().UTC())
 		done <- outcome{resumed, err}
 	}()
 	for waiting := false; !waiting; {
@@ -251,10 +259,122 @@ func TestPostgresTransferFenceResumesReboundWatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	result := <-done
-	if result.err != nil || result.watch == nil {
-		t.Fatalf("ResumePRWatch = %+v, %v", result.watch, result.err)
+	if !errors.Is(result.err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		t.Fatalf("ResumePRWatch = %+v, %v; want ErrTaskRepositoryPlacementChanged", result.watch, result.err)
 	}
-	if result.watch.RepositoryID != "repo-destination" || result.watch.WorkspaceID != "ws-destination" {
-		t.Fatalf("resumed watch binding = %s in %s, want the destination", result.watch.RepositoryID, result.watch.WorkspaceID)
+	after, err := store.GetPRWatch(ctx, watch.ID)
+	if err != nil || after == nil || after.RetiredAt == nil || after.RepositoryID != "repo-destination" || after.WorkspaceID != "ws-destination" {
+		t.Fatalf("rebound watch = %+v, %v; want it retired in the destination", after, err)
+	}
+}
+
+// A status fetched for an unwatched pull request must not land on the
+// association after a move has rebound it.
+func TestTransferFenceRejectsStaleTaskPRUpdate(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t)
+	if _, err := store.db.Exec(seedMovedTaskSQL); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CreateTaskPR(ctx, &TaskPR{TaskID: "task-1", RepositoryID: "repo-source", WorkspaceID: "ws-source",
+		Owner: "acme", Repo: "widgets", PRNumber: 7, PRTitle: "Before", HeadBranch: "feature", BaseBranch: "main",
+		State: "open", CreatedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	stale, err := store.GetTaskPR(ctx, "task-1")
+	if err != nil || stale == nil {
+		t.Fatalf("GetTaskPR = %+v, %v", stale, err)
+	}
+	stale.PRTitle = "Read with the source connection"
+	for _, statement := range append(moveTaskSQL,
+		`UPDATE github_task_prs SET repository_id = 'repo-destination', workspace_id = 'ws-destination' WHERE task_id = 'task-1'`) {
+		if _, err := store.db.Exec(statement); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.UpdateTaskPR(ctx, stale); !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		t.Fatalf("UpdateTaskPR error = %v, want ErrTaskRepositoryPlacementChanged", err)
+	}
+	after, err := store.GetTaskPR(ctx, "task-1")
+	if err != nil || after.PRTitle != "Before" {
+		t.Fatalf("rebound association = %+v, %v; want it unchanged", after, err)
+	}
+}
+
+// Writers of one task take its row before any narrower lock. A second order
+// would let PostgreSQL abort one of two ordinary writes.
+func TestPostgresTransferFenceLocksTaskFirst(t *testing.T) {
+	enabled := true
+	for name, write := range map[string]func(context.Context, *Store) error{
+		"create watch": func(ctx context.Context, store *Store) error {
+			return store.CreatePRWatch(ctx, &PRWatch{TaskID: "task-1", RepositoryID: "repo-source", WorkspaceID: "ws-source",
+				Owner: "acme", Repo: "widgets", PRNumber: 7, Branch: "feature"})
+		},
+		"automation switch": func(ctx context.Context, store *Store) error {
+			_, err := store.UpdateTaskCIOptionsWithPRAutomation(ctx, "task-1", TaskCIOptionsPatch{},
+				[]*TaskPR{{RepositoryID: "repo-source", PRNumber: 7}}, TaskPRAutomationOptionsPatch{AutoFixEnabled: &enabled}, false)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			dsn := testutil.PostgresDSNFromEnv(t)
+			db := testutil.OpenIsolatedPostgres(t, dsn)
+			if _, err := db.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY);
+				` + placementTablesSQL + `CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, archived_at TIMESTAMPTZ);
+				` + seedMovedTaskSQL); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := NewStore(db, db); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(`INSERT INTO github_task_ci_options (task_id, created_at, updated_at) VALUES ('task-1', now(), now())`); err != nil {
+				t.Fatal(err)
+			}
+			var schema string
+			if err := db.GetContext(ctx, &schema, `SELECT current_schema()`); err != nil {
+				t.Fatal(err)
+			}
+			writerDB := openPRWatchRetirementPostgresConnection(t, testutil.PostgresDSNWithSearchPath(t, dsn, schema))
+			writer, err := NewStore(writerDB, writerDB)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var pid int
+			if err := writerDB.GetContext(ctx, &pid, `SELECT pg_backend_pid()`); err != nil {
+				t.Fatal(err)
+			}
+			holder, err := db.BeginTxx(ctx, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = holder.Rollback() }()
+			if _, err := holder.ExecContext(ctx, `SELECT id FROM tasks WHERE id = 'task-1' FOR UPDATE`); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- write(ctx, writer) }()
+			for waiting := false; !waiting; {
+				if err := holder.GetContext(ctx, &waiting, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+					WHERE pid = $1 AND wait_event_type = 'Lock')`, pid); err != nil {
+					t.Fatalf("writer never waited for the task: %v", err)
+				}
+			}
+			var held int
+			if err := holder.GetContext(ctx, &held, `SELECT COUNT(*) FROM pg_locks l LEFT JOIN pg_class c ON c.oid = l.relation
+				WHERE l.pid = $1 AND l.granted AND (l.locktype = 'advisory' OR (c.relname LIKE 'github_%' AND l.mode = 'RowExclusiveLock'))`, pid); err != nil {
+				t.Fatal(err)
+			}
+			if held != 0 {
+				t.Fatalf("writer holds %d narrower locks while waiting for the task", held)
+			}
+			if err := holder.Rollback(); err != nil {
+				t.Fatal(err)
+			}
+			if err := <-done; err != nil {
+				t.Fatalf("write after the task was released: %v", err)
+			}
+		})
 	}
 }

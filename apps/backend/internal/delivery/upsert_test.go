@@ -497,6 +497,12 @@ func TestUpsert_WorkspaceIDRefreshedUnconditionallyEvenOnDemotion(t *testing.T) 
 	}
 
 	seedWorkspace(t, db, "ws-2")
+	if _, err := db.Exec(db.Rebind(`UPDATE tasks SET workspace_id = 'ws-2' WHERE id = ?`), taskID); err != nil {
+		t.Fatalf("move task: %v", err)
+	}
+	if _, err := db.Exec(db.Rebind(`UPDATE repositories SET workspace_id = 'ws-2' WHERE id = ?`), repoID); err != nil {
+		t.Fatalf("move repository: %v", err)
+	}
 	if _, err := repo.Upsert(ctx, delivery.UpsertInput{
 		TaskID: taskID, RepositoryID: repoID, WorkspaceID: "ws-2",
 		Classification: delivery.Classification{Outcome: delivery.OutcomeUnknown, Basis: delivery.BasisBranchCommitsUnmerged, Rank: 5},

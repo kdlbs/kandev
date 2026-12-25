@@ -7,8 +7,8 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/common/gitlocator"
 	"github.com/kandev/kandev/internal/gitlab"
-	"github.com/kandev/kandev/internal/task/service"
 )
 
 // detectPushAndAssociateMR is the GitLab twin of detectPushAndAssociatePR: on
@@ -281,11 +281,11 @@ func (s *Service) CheckSessionMR(ctx context.Context, taskID, sessionID string) 
 
 // gitLabProjectPathFromRemoteURL derives a GitLab project path
 // ("group/subgroup/project") from a raw git remote URL, reusing
-// service.ParseGitRemoteIdentity so nested subgroups and every ssh/https/scp
+// gitlocator.ParseRemoteIdentity so nested subgroups and every ssh/https/scp
 // remote shape stay in sync with the rest of the codebase's identity
 // parsing. Returns "" when the URL is empty, malformed, or has no project
 // segment.
 func gitLabProjectPathFromRemoteURL(remoteURL string) string {
-	_, projectPath := service.ParseGitRemoteIdentity(remoteURL)
+	_, projectPath := gitlocator.ParseRemoteIdentity(remoteURL)
 	return projectPath
 }

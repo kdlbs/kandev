@@ -2,6 +2,7 @@ package executor
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -9,6 +10,8 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
@@ -98,4 +101,54 @@ func TestTransferResumeLaunchesWithDestinationContext(t *testing.T) {
 	require.Equal(t, destinationRepository, launched.RepositoryID)
 	require.Equal(t, fixture.worktreeID, launched.WorktreeID)
 	require.Equal(t, fixture.repositoryPath, launched.RepositoryPath)
+}
+
+// moveOnTaskLoadRepository moves the task right after its first read.
+type moveOnTaskLoadRepository struct {
+	*sqliterepo.Repository
+	move            func()
+	repositoryReads int
+}
+
+func (r *moveOnTaskLoadRepository) GetTask(ctx context.Context, id string) (*models.Task, error) {
+	task, err := r.Repository.GetTask(ctx, id)
+	if move := r.move; move != nil {
+		r.move = nil
+		move()
+	}
+	return task, err
+}
+
+func (r *moveOnTaskLoadRepository) ListTaskRepositories(ctx context.Context, taskID string) ([]*models.TaskRepository, error) {
+	r.repositoryReads++
+	return r.Repository.ListTaskRepositories(ctx, taskID)
+}
+
+// Resolving a repository can use source credentials and clone. A resume that
+// loaded the task before a move must stop before that.
+func TestTransferResumeRefusesTaskMovedAfterLoad(t *testing.T) {
+	ctx := context.Background()
+	fixture := newExecutorMissingCheckoutRecoveryFixture(t, "stale-resume")
+	repo := &moveOnTaskLoadRepository{Repository: fixture.taskRepo, move: func() {
+		require.NoError(t, fixture.taskRepo.CreateWorkspace(ctx, &models.Workspace{ID: "workspace-moved", Name: "Moved"}))
+		_, err := fixture.taskRepo.DB().ExecContext(ctx, `UPDATE tasks SET workspace_id = 'workspace-moved' WHERE id = ?`, fixture.taskID)
+		require.NoError(t, err)
+	}}
+	exec := newTestExecutor(t, &mockAgentManager{
+		launchAgentFunc: func(context.Context, *LaunchAgentRequest) (*LaunchAgentResponse, error) {
+			t.Error("agent launched for a workspace the task has left")
+			return nil, errors.New("unexpected launch")
+		},
+	}, repo)
+	session, err := fixture.taskRepo.GetTaskSession(ctx, fixture.sessionID)
+	require.NoError(t, err)
+	session.State = models.TaskSessionStateWaitingForInput
+	session.AgentProfileID, session.ExecutorID = "profile-recovery", models.ExecutorIDWorktree
+	require.NoError(t, fixture.taskRepo.UpdateTaskSession(ctx, session))
+	_, err = exec.ResumeSession(ctx, session, true)
+	require.ErrorIs(t, err, repoerrors.ErrTaskRepositoryPlacementChanged)
+	after, err := fixture.taskRepo.GetTaskSession(ctx, fixture.sessionID)
+	require.NoError(t, err)
+	require.Equal(t, models.TaskSessionStateWaitingForInput, after.State)
+	require.Zero(t, repo.repositoryReads, "repositories were resolved after the move")
 }

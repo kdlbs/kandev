@@ -67,8 +67,17 @@ func runRepositoryProviderObservationScenario(t *testing.T, newRepo func(*testin
 		// before runs ahead of preflight, after between preflight and commit.
 		before, after []string
 		moves         bool
+		// refused defaults to repository_mapping_required.
+		refused repoerrors.TaskTransferConflictReason
 	}{
 		{name: "same path and host", destinationPath: "widgets", moves: true},
+		{name: "registrations known only by remote URL", destinationPath: "widgets", moves: true, before: []string{
+			`UPDATE repositories SET source_type = 'local', provider = '', provider_host = '', provider_owner = '', provider_name = '',
+				provider_repo_id = '', remote_url = 'git@gitlab.example.com:acme/widgets.git' WHERE provider = 'gitlab'`,
+			`UPDATE gitlab_configs SET host = 'https://gitlab.example.com'`}},
+		{name: "remote URL of another project", destinationPath: "widgets", refused: repoerrors.TaskTransferRepositoryUnsupported, before: []string{
+			`UPDATE repositories SET source_type = 'local', provider = '', provider_host = '', provider_owner = '', provider_name = '',
+				provider_repo_id = '', remote_url = 'git@gitlab.com:acme/other.git' WHERE id = 'repo-dst-gitlab'`}},
 		{name: "health check recorded after preflight", destinationPath: "widgets", moves: true,
 			after: []string{`UPDATE gitlab_configs SET last_ok = 1`}},
 		{name: "project renamed since the watch", destinationPath: "gadgets"},
@@ -104,8 +113,12 @@ func runRepositoryProviderObservationScenario(t *testing.T, newRepo func(*testin
 				}
 				return
 			}
-			if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != repoerrors.TaskTransferRepositoryMappingRequired {
-				t.Fatalf("TransferTask error = %v, want repository_mapping_required", err)
+			want := tc.refused
+			if want == "" {
+				want = repoerrors.TaskTransferRepositoryMappingRequired
+			}
+			if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != want {
+				t.Fatalf("TransferTask error = %v, want %s", err, want)
 			}
 			fixture.assertUnmoved(t, before)
 		})

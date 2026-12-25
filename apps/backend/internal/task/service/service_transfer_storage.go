@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -47,7 +48,47 @@ func proveTransferStorage(
 	for _, environment := range snapshot.Environments {
 		verdict = weakerTransferStorage(verdict, prover.root(environment))
 	}
-	return verdict
+	return weakerTransferStorage(verdict, prover.checkoutIdentities())
+}
+
+// checkoutIdentities refuses a retained checkout that the destination would look
+// for under another name. Several branches of one repository can be named after
+// its registration ID, which a move changes. A repository attached once is
+// found without its name.
+func (p *transferStorageProver) checkoutIdentities() models.TaskTransferStorageVerdict {
+	attached := map[string]int{}
+	source := make([]worktree.BranchIdentityInput, 0, len(p.snapshot.Attachments))
+	destination := make([]worktree.BranchIdentityInput, 0, len(p.snapshot.Attachments))
+	for _, attachment := range p.snapshot.Attachments {
+		attached[attachment.RepositoryID]++
+		input := worktree.BranchIdentityInput{
+			RepositoryID: attachment.RepositoryID, BaseBranch: attachment.BaseBranch, CheckoutBranch: attachment.CheckoutBranch,
+			DefaultBranch: p.registrations[attachment.RepositoryID].DefaultBranch, Position: attachment.Position,
+		}
+		if attachment.Metadata != "" {
+			var metadata map[string]interface{}
+			if err := json.Unmarshal([]byte(attachment.Metadata), &metadata); err != nil {
+				return models.TaskTransferStorageUnproved
+			}
+			input.PRNumber = taskRepositoryPRNumber(metadata)
+		}
+		source = append(source, input)
+		input.RepositoryID = p.mapping[attachment.RepositoryID]
+		input.DefaultBranch = p.registrations[input.RepositoryID].DefaultBranch
+		destination = append(destination, input)
+	}
+	before, after := worktree.BuildBranchIdentityPlans(source), worktree.BuildBranchIdentityPlans(destination)
+	for index, attachment := range p.snapshot.Attachments {
+		if attached[attachment.RepositoryID] < 2 || before[index].IdentitySlug == after[index].IdentitySlug {
+			continue
+		}
+		for _, slot := range p.snapshot.Slots {
+			if slot.RepositoryID == attachment.RepositoryID && slot.BranchSlug == before[index].IdentitySlug && slot.HasStorage() {
+				return models.TaskTransferStorageUnsupported
+			}
+		}
+	}
+	return models.TaskTransferStorageReusable
 }
 
 // weakerTransferStorage keeps the verdict that refuses more: one source-owned

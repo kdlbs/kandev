@@ -9,7 +9,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
-	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 // CreateTaskPRObservation inserts one read-only observation association at the
@@ -27,7 +26,7 @@ func (s *Store) CreateTaskPRObservation(ctx context.Context, observation *TaskPR
 		return nil, false, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, tp.TaskID, tp.RepositoryID); err != nil {
+	if err := ensureRowPlacementTx(ctx, tx, tp.TaskID, tp.RepositoryID, tp.WorkspaceID); err != nil {
 		return nil, false, err
 	}
 	inserted, err := insertTaskPRObservationTx(ctx, tx, tp)

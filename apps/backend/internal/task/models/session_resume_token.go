@@ -20,3 +20,22 @@ func (s *TaskSession) PersistedResumeToken() string {
 		return ""
 	}
 }
+
+// EffectiveExecutionProfileID returns the profile a resume launches: the routed
+// profile when one was recorded, otherwise the selected agent profile.
+func (s *TaskSession) EffectiveExecutionProfileID() string {
+	if s.ExecutionProfileID != "" {
+		return s.ExecutionProfileID
+	}
+	return s.AgentProfileID
+}
+
+// ResumeTokenFor returns the native conversation handle the execution recorded
+// for a profile. Another profile cannot continue that conversation.
+func (running *ExecutorRunning) ResumeTokenFor(profileID string) string {
+	if running == nil || profileID == "" ||
+		(running.ExecutionProfileID != "" && running.ExecutionProfileID != profileID) {
+		return ""
+	}
+	return running.ResumeToken
+}

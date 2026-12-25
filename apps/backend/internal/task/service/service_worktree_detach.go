@@ -55,7 +55,7 @@ func (s *Service) detachTaskRepositoryLocked(ctx context.Context, taskID, taskRe
 		return err
 	}
 	detachPath := taskRepositoryDetachPath(environment, taskRepo, envRepo)
-	if err := s.detachAttachmentRows(ctx, taskID, taskRepo.ID, envRepo, detachPath, markDetached); err != nil {
+	if err := s.detachAttachmentRows(ctx, taskID, taskRepo, envRepo, detachPath, markDetached); err != nil {
 		return err
 	}
 	// A user detach leaves the worktree directory on disk. Keep the managed
@@ -95,7 +95,7 @@ func (s *Service) removableDetachmentTarget(ctx context.Context, taskID string, 
 	return environment, envRepo, envRows, nil
 }
 
-func (s *Service) detachAttachmentRows(ctx context.Context, taskID, taskRepositoryID string, envRepo *models.TaskEnvironmentRepo, path string, markDetached bool) error {
+func (s *Service) detachAttachmentRows(ctx context.Context, taskID string, taskRepo *models.TaskRepository, envRepo *models.TaskEnvironmentRepo, path string, markDetached bool) error {
 	environmentRepoID := ""
 	if envRepo != nil {
 		environmentRepoID = envRepo.ID
@@ -104,7 +104,7 @@ func (s *Service) detachAttachmentRows(ctx context.Context, taskID, taskReposito
 	if !ok {
 		return fmt.Errorf("detach repository attachment: atomic detachment storage is unavailable")
 	}
-	if err := store.DetachTaskRepositoryAttachment(ctx, taskID, taskRepositoryID, environmentRepoID, path, markDetached); err != nil {
+	if err := store.DetachTaskRepositoryAttachment(ctx, taskID, taskRepo.ID, taskRepo.RepositoryID, environmentRepoID, path, markDetached); err != nil {
 		return fmt.Errorf("detach repository attachment: %w", err)
 	}
 	return nil

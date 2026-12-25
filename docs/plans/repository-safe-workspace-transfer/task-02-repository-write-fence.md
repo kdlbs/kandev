@@ -137,7 +137,7 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   the move as busy even when switched off or settled. Tasks already split by
   the issue are not repaired.
 
-- **Independent review:** an Astra review of the published head found defects
+- **Independent review, round 1:** an Astra review of the published head found defects
   that these results had not covered. They are fixed with a failing test each:
   work recorded outside the guarded tables (background workloads, prompts of
   unknown outcome, unfinished turn content); provider records that lose their
@@ -147,6 +147,13 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   source; new executions of detached repositories; symbolic links around
   storage ownership; credentials redeemed during a move; and runtimes created
   before any visible reservation.
+- **Independent review, round 2:** a second Astra review found more, also fixed
+  with failing tests: watches and provider refreshes that mix a source
+  workspace with a rebound repository, resume that prepared repositories before
+  the reservation, removal of one repository and failed task creation racing a
+  move, resume state of another profile, checkouts named after the registration
+  ID, self-hosted projects known only by remote URL, and two PostgreSQL lock
+  orders that the round 1 fences had introduced.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 

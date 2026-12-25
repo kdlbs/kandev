@@ -11,6 +11,31 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
+// readTransferRepositoryAttachments reads the fields that name the checkouts of
+// each attachment.
+func (r *Repository) readTransferRepositoryAttachments(
+	ctx context.Context, q sqlx.QueryerContext, taskID string,
+) ([]models.TaskTransferRepositoryAttachment, error) {
+	var rows []struct {
+		ID             string `db:"id"`
+		RepositoryID   string `db:"repository_id"`
+		BaseBranch     string `db:"base_branch"`
+		CheckoutBranch string `db:"checkout_branch"`
+		Position       int    `db:"position"`
+		Metadata       string `db:"metadata"`
+	}
+	if err := sqlx.SelectContext(ctx, q, &rows, r.db.Rebind(`SELECT id, repository_id, COALESCE(base_branch, '') AS base_branch,
+		COALESCE(checkout_branch, '') AS checkout_branch, position, COALESCE(CAST(metadata AS TEXT), '') AS metadata
+		FROM task_repositories WHERE task_id = ? ORDER BY id`), taskID); err != nil {
+		return nil, err
+	}
+	attachments := make([]models.TaskTransferRepositoryAttachment, 0, len(rows))
+	for _, row := range rows {
+		attachments = append(attachments, models.TaskTransferRepositoryAttachment(row))
+	}
+	return attachments, nil
+}
+
 // validateTransferRepositoryAttachments refuses attachments bound to source
 // registration state: a branch policy, a remote contribution, or a managed
 // contribution destination, which names a source credential. Any non-null

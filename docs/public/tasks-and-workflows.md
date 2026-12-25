@@ -246,7 +246,9 @@ credentials must work in the new workspace without being copied:
   provider; a local repository matches the same Git repository on disk. Kandev
   does not add missing repositories for you. Linked pull requests and merge
   requests also need the destination workspace to be connected to the same
-  provider host, with the repository under the same path.
+  provider host, with the repository under the same path. Public GitHub needs no
+  connection of its own, and a pull request from a fork can stay in the parent
+  repository.
 - Nothing can still be using the repositories. Stop the task's sessions, close
   its terminals, and wait for queued messages, background work, reviews, and
   cleanup to finish.

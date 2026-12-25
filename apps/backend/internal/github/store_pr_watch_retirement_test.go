@@ -113,11 +113,11 @@ func TestPRWatchRetirement_RestartAndArchive(t *testing.T) {
 	require.NoError(t, store.UpdatePRWatchTimestamps(ctx, watch.ID, checkedAt, &checkedAt, "success", "approved"))
 	retiredAt := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 
-	retired, err := store.RetirePRWatch(ctx, watch.ID, retiredAt)
+	retired, err := store.RetirePRWatch(ctx, watch, retiredAt)
 	require.NoError(t, err)
 	require.NotNil(t, retired.RetiredAt)
 	require.True(t, retired.RetiredAt.Equal(retiredAt))
-	retiredAgain, err := store.RetirePRWatch(ctx, watch.ID, retiredAt.Add(time.Hour))
+	retiredAgain, err := store.RetirePRWatch(ctx, watch, retiredAt.Add(time.Hour))
 	require.NoError(t, err)
 	require.True(t, retiredAgain.RetiredAt.Equal(retiredAt), "repeated retirement must preserve its original timestamp")
 	callbackCalled := false
@@ -152,7 +152,7 @@ func TestPRWatchRetirement_RestartAndArchive(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, activeAfterUnarchive, "unarchive must not reactivate a retired watch")
 
-	resumed, err := store.ResumePRWatch(ctx, watch.ID, retiredAt.Add(2*time.Hour))
+	resumed, err := store.ResumePRWatch(ctx, watch, retiredAt.Add(2*time.Hour))
 	require.NoError(t, err)
 	require.NotNil(t, resumed)
 	require.NotEqual(t, watch.ID, resumed.ID)
@@ -236,7 +236,7 @@ func TestPRWatchRetirement_PreservesHistoryAndMixedTargets(t *testing.T) {
 		TaskPRAutomationOptionsPatch{AutoMergeEnabled: &autoMerge}, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.RetirePRWatch(ctx, retired.ID, time.Now().UTC()); err != nil {
+	if _, err := store.RetirePRWatch(ctx, retired, time.Now().UTC()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -481,7 +481,7 @@ func TestPRWatchRetirement_InFlightResults(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, rows, "a stale discovery result must not create a task PR")
 
-	resumed, err := store.ResumePRWatch(ctx, watch.ID, time.Now().UTC())
+	resumed, err := store.ResumePRWatch(ctx, watch, time.Now().UTC())
 	require.NoError(t, err)
 	require.NotNil(t, resumed)
 	require.NotEqual(t, watch.ID, resumed.ID)

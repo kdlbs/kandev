@@ -1183,7 +1183,7 @@ type TaskDetachedWorktreeRepository interface {
 	ClearTaskWorktreeDetached(ctx context.Context, taskID, worktreePath string) error
 	IsTaskWorktreeDetached(ctx context.Context, taskID, worktreePath string) (bool, error)
 	DeleteTaskDetachedWorktreesByTask(ctx context.Context, taskID string) error
-	DetachTaskRepositoryAttachment(ctx context.Context, taskID, taskRepositoryID, environmentRepoID, worktreePath string, markDetached bool) error
+	DetachTaskRepositoryAttachment(ctx context.Context, taskID, taskRepositoryID, repositoryID, environmentRepoID, worktreePath string, markDetached bool) error
 }
 
 // TaskEnvironmentRecoveryRepository is the optional durable authority

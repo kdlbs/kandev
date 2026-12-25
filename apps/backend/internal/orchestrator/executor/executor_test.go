@@ -62,7 +62,7 @@ func TestResumeTokenForExecutionProfile(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := resumeTokenForExecutionProfile(tt.running, tt.profileID); got != tt.want {
+			if got := tt.running.ResumeTokenFor(tt.profileID); got != tt.want {
 				t.Fatalf("resume token = %q, want %q", got, tt.want)
 			}
 		})

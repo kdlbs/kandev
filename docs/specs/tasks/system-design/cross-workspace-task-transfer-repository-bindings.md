@@ -64,8 +64,11 @@ to the moving task do not block it.
   source context before its first persistent write, it must first acquire
   an existing visible launch/environment reservation with the expected task
   workspace. Where the product cannot prove this, do not
-  admit that shape. Runtime creation takes that reservation in
-  `task_runtime_creations`, before it reads secrets or calls a backend. The row
+  admit that shape. Launch and resume take that reservation in
+  `task_runtime_creations` before they resolve repositories, which can use
+  credentials and clone, and hold it until the execution is registered or rolled
+  back. Passive runtime creation takes it before it reads secrets or calls a
+  backend. The row
   carries only task, session and expiry. It is removed when creation ends and
   expires on its own if the controller stopped, after which execution
   registration still checks placement. Unfinished workflow waits, work without its own run, prompts of
@@ -92,7 +95,10 @@ to the moving task do not block it.
   `repository_context_unsupported`.
   A source-scoped `.kandev-workspace.json` marker or source-owned path that
   must change makes a materialized root unsupported. Judge paths, containment
-  and markers where the directory physically is, after resolving symbolic links. Absent markers are not
+  and markers where the directory physically is, after resolving symbolic links.
+  Several branches of one repository can have checkouts named after its
+  registration ID; refuse a retained checkout whose name the destination
+  registration would change. Absent markers are not
   ownership proof. Do not rewrite markers, relabel legacy roots, relocate
   storage, materialize a checkout, run setup or run Git hooks as part of a move.
 - **Conversation:** A supported stopped Local/Worktree session must have
@@ -113,7 +119,9 @@ to the moving task do not block it.
   require only the normal provider configuration, not the source's tokens.
   That means a destination connection to the record's host (public GitHub works
   without one) and the repository path the record already observes. A GitHub
-  pull request in a parent repository keeps that relation. The provider hosts
+  pull request in a parent repository keeps that relation. A registration that
+  names no provider, such as a local checkout of a self-hosted project, is
+  identified by its remote URL. The provider hosts
   the destination is connected to are part of the proof and are read again
   under the reservation.
 
@@ -146,7 +154,12 @@ placement again after the provider answered, before it releases the credential.
 
 A row keeps its identity across a move, so a write that names only the row ID
 also names the registration it was prepared for: poll results, watch resume and
-attachment compensation skip or refuse a rebound row. Replacing the attachment
+attachment compensation skip or refuse a rebound row. So do provider refreshes
+and the removal of one repository. A writer that read its workspace separately
+from its repository checks both, and an action on a watch applies only to the
+binding it was authorized for. Every writer takes the task row before any
+narrower lock. A failed task creation deletes its task only while the task is
+still in the workspace it was created in. Replacing the attachment
 set checks the workspace even when the new set is empty. Automation options,
 automation state and approval claims use the same fence.
 

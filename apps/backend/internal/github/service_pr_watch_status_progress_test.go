@@ -414,7 +414,7 @@ func TestPRStatusProgress_PreservesEvidenceAndFences(t *testing.T) {
 			done <- err
 		}()
 		<-started
-		_, err := store.RetirePRWatch(context.Background(), watch.ID, time.Now().UTC())
+		_, err := store.RetirePRWatch(context.Background(), watch, time.Now().UTC())
 		require.NoError(t, err)
 		close(release)
 		require.NoError(t, <-done)

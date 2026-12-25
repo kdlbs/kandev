@@ -319,12 +319,12 @@ func TestPRMonitorContinuation_PreservesFairnessAndBudgets(t *testing.T) {
 
 		// A second, independently eligible principal must keep progressing while
 		// the first one waits for its admission boundary.
-		seedTask(t, store, "task-independent", false)
+		seedWorkspaceTask(t, store, "workspace-free", "task-independent", false)
 		independentExecutor := &progressBatchExecutor{prNumber: 999, checksState: "SUCCESS"}
 		independent := &progressGraphQLClient{MockClient: NewMockClient(), inner: independentExecutor}
 		// A transport failure stays inside its cycle budget and must not be
 		// replayed by a continuation wake.
-		seedTask(t, store, "task-transport", false)
+		seedWorkspaceTask(t, store, "workspace-transport", "task-transport", false)
 		transportClient := &fallbackCountingClient{Client: &graphQLMockClient{
 			MockClient: NewMockClient(),
 			branchErr:  errors.New("graphql 500"),
@@ -387,7 +387,7 @@ func TestPRMonitorContinuation_PrunesObsoleteWorkAndStops(t *testing.T) {
 			poller.checkPRWatches(pollerContext(context.Background()))
 			require.Contains(t, pendingTargetKeys(poller), searchKey)
 
-			_, err := store.RetirePRWatch(context.Background(), searching.ID, time.Now().UTC())
+			_, err := store.RetirePRWatch(context.Background(), searching, time.Now().UTC())
 			require.NoError(t, err)
 			poller.checkPRWatches(pollerContext(context.Background()))
 			require.NotContains(t, pendingTargetKeys(poller), searchKey,
@@ -405,7 +405,7 @@ func TestPRMonitorContinuation_PrunesObsoleteWorkAndStops(t *testing.T) {
 			poller.checkPRWatches(pollerContext(context.Background()))
 			require.Contains(t, pendingTargetKeys(poller), numberedKey)
 
-			_, err := store.RetirePRWatch(context.Background(), numbered.ID, time.Now().UTC())
+			_, err := store.RetirePRWatch(context.Background(), numbered, time.Now().UTC())
 			require.NoError(t, err)
 			poller.checkPRWatches(pollerContext(context.Background()))
 			require.NotContains(t, pendingTargetKeys(poller), numberedKey,
@@ -718,9 +718,9 @@ func TestPRMonitorContinuation_ResumeLifetimeDropsStaleSuppression(t *testing.T)
 		require.Equal(t, 1, pendingConsumerCount(poller))
 
 		now := time.Now().UTC()
-		_, err := store.RetirePRWatch(context.Background(), watch.ID, now)
+		_, err := store.RetirePRWatch(context.Background(), watch, now)
 		require.NoError(t, err)
-		resumed, err := store.ResumePRWatch(context.Background(), watch.ID, now)
+		resumed, err := store.ResumePRWatch(context.Background(), watch, now)
 		require.NoError(t, err)
 		require.NotEqual(t, watch.ID, resumed.ID, "resumption starts a new watch lifetime")
 

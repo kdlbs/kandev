@@ -277,6 +277,27 @@ func TestTaskRepositoryReplacementRefusesMovedTask(t *testing.T) {
 	}
 }
 
+// A task can move before its creation finishes. The failed creation must not
+// delete it from the destination.
+func TestCreationRollbackKeepsMovedTask(t *testing.T) {
+	cause := errors.New("later creation step failed")
+	for name, moved := range map[string]bool{"moved": true, "still in place": false} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			svc, _, repo, _ := replacementFixture(t)
+			if moved {
+				require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-moved", Name: "Moved"}))
+				_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws-moved' WHERE id = 'task-replacement'`)
+				require.NoError(t, err)
+			}
+			require.ErrorIs(t, svc.rollbackPartialTask(ctx, "task-replacement", "ws-title", cause), cause)
+			var tasks int
+			require.NoError(t, repo.DB().QueryRow(`SELECT COUNT(*) FROM tasks WHERE id = 'task-replacement'`).Scan(&tasks))
+			require.Equal(t, moved, tasks == 1)
+		})
+	}
+}
+
 func testReplacementCanonicalState(t *testing.T) {
 	t.Helper()
 	for _, scenario := range []string{"policy_checkout", "environment", "equal_environment", "explicit_policy", "ambiguous", "redirect"} {

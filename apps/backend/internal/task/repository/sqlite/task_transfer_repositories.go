@@ -42,6 +42,7 @@ type transferRepositoryRelation struct {
 	reaches        []transferRepositoryReach
 	providerRecord bool
 	// hostColumn and pathExpr name the provider repository a record observes.
+	provider   string
 	hostColumn string
 	pathExpr   string
 }
@@ -69,13 +70,13 @@ var transferRepositoryRemapRelations = []transferRepositoryRelation{
 	{table: tableTaskEnvRepos, reaches: []transferRepositoryReach{transferReachEnvironment}},
 	{table: transferTableDeliveryLedger, reaches: []transferRepositoryReach{transferReachTask}},
 	{table: transferTableGitHubPRWatches, reaches: []transferRepositoryReach{transferReachTask}, providerRecord: true,
-		hostColumn: transferColumnGitHubHost, pathExpr: transferGitHubPathExpr},
+		provider: models.RemoteContributionProviderGitHub, hostColumn: transferColumnGitHubHost, pathExpr: transferGitHubPathExpr},
 	{table: transferTableGitHubTaskPRs, reaches: []transferRepositoryReach{transferReachTask}, providerRecord: true,
-		hostColumn: transferColumnGitHubHost, pathExpr: transferGitHubPathExpr},
+		provider: models.RemoteContributionProviderGitHub, hostColumn: transferColumnGitHubHost, pathExpr: transferGitHubPathExpr},
 	{table: "gitlab_mr_watches", reaches: []transferRepositoryReach{transferReachTask}, providerRecord: true,
-		hostColumn: transferColumnGitLabHost, pathExpr: "project_path"},
+		provider: models.RemoteContributionProviderGitLab, hostColumn: transferColumnGitLabHost, pathExpr: "project_path"},
 	{table: "gitlab_task_mrs", reaches: []transferRepositoryReach{transferReachTask}, providerRecord: true,
-		hostColumn: transferColumnGitLabHost, pathExpr: "project_path"},
+		provider: models.RemoteContributionProviderGitLab, hostColumn: transferColumnGitLabHost, pathExpr: "project_path"},
 	{table: transferTableTaskReviewFindings, reaches: []transferRepositoryReach{transferReachTask}},
 }
 
@@ -311,6 +312,9 @@ func (r *Repository) readTransferRepositorySnapshot(
 	if snapshot.Slots, err = r.readTransferRepositorySlots(ctx, q, scope.environmentIDs); err != nil {
 		return nil, nil, err
 	}
+	if snapshot.Attachments, err = r.readTransferRepositoryAttachments(ctx, q, taskID); err != nil {
+		return nil, nil, err
+	}
 	referenced := make([]string, 0, len(snapshot.References))
 	seen := map[string]struct{}{}
 	for _, reference := range snapshot.References {
@@ -398,6 +402,7 @@ func (r *Repository) readTransferRepositorySlots(
 		ID              string `db:"id"`
 		EnvironmentID   string `db:"task_environment_id"`
 		RepositoryID    string `db:"repository_id"`
+		BranchSlug      string `db:"branch_slug"`
 		Active          bool   `db:"active"`
 		WorktreeID      string `db:"worktree_id"`
 		WorktreePath    string `db:"worktree_path"`
@@ -407,7 +412,7 @@ func (r *Repository) readTransferRepositorySlots(
 		SourceCommonDir string `db:"worktree_source_common_dir"`
 	}
 	if err := sqlx.SelectContext(ctx, q, &rows, r.db.Rebind(`
-		SELECT id, task_environment_id, repository_id, (status = 'active' AND deleted_at IS NULL) AS active,
+		SELECT id, task_environment_id, repository_id, COALESCE(branch_slug, '') AS branch_slug, (status = 'active' AND deleted_at IS NULL) AS active,
 			COALESCE(worktree_id, '') AS worktree_id, COALESCE(worktree_path, '') AS worktree_path,
 			COALESCE(worktree_branch, '') AS worktree_branch, worktree_recovery_head_sha,
 			worktree_source_clone_path, worktree_source_common_dir
@@ -503,6 +508,7 @@ func (r *Repository) readTransferRepositoryRegistrations(
 		ProviderOwner  string    `db:"provider_owner"`
 		ProviderName   string    `db:"provider_name"`
 		RemoteURL      string    `db:"remote_url"`
+		DefaultBranch  string    `db:"default_branch"`
 		Deleted        bool      `db:"deleted"`
 		UpdatedAt      time.Time `db:"updated_at"`
 	}
@@ -510,7 +516,7 @@ func (r *Repository) readTransferRepositoryRegistrations(
 		COALESCE(provider, '') AS provider, COALESCE(provider_host, '') AS provider_host,
 		COALESCE(provider_scope, '') AS provider_scope, COALESCE(provider_repo_id, '') AS provider_repo_id,
 		COALESCE(provider_owner, '') AS provider_owner, COALESCE(provider_name, '') AS provider_name,
-		COALESCE(remote_url, '') AS remote_url, deleted_at IS NOT NULL AS deleted, updated_at
+		COALESCE(remote_url, '') AS remote_url, COALESCE(default_branch, '') AS default_branch, deleted_at IS NOT NULL AS deleted, updated_at
 		FROM repositories WHERE ` + where + ` ORDER BY id`
 	if err := sqlx.SelectContext(ctx, q, &rows, r.db.Rebind(query), args...); err != nil {
 		return nil, err
@@ -521,7 +527,7 @@ func (r *Repository) readTransferRepositoryRegistrations(
 			ID: row.ID, WorkspaceID: row.WorkspaceID, SourceType: row.SourceType, LocalPath: row.LocalPath,
 			Provider: row.Provider, ProviderHost: row.ProviderHost, ProviderScope: row.ProviderScope,
 			ProviderRepoID: row.ProviderRepoID, ProviderOwner: row.ProviderOwner, ProviderName: row.ProviderName,
-			RemoteURL: row.RemoteURL, Deleted: row.Deleted, UpdatedAt: row.UpdatedAt.UTC(),
+			RemoteURL: row.RemoteURL, DefaultBranch: row.DefaultBranch, Deleted: row.Deleted, UpdatedAt: row.UpdatedAt.UTC(),
 		})
 	}
 	return registrations, nil
@@ -614,7 +620,8 @@ func validateTransferRepositoryProof(
 	}
 	if !slices.Equal(proof.Snapshot.References, current.References) ||
 		!slices.Equal(proof.Snapshot.Environments, current.Environments) ||
-		!slices.Equal(proof.Snapshot.Slots, current.Slots) {
+		!slices.Equal(proof.Snapshot.Slots, current.Slots) ||
+		!slices.Equal(proof.Snapshot.Attachments, current.Attachments) {
 		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "repository inventory changed since preflight")
 	}
 	mapping, err := validateTransferRepositoryMapping(proof.Mapping, current)

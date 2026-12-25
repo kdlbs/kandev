@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/kandev/kandev/internal/common/gitlocator"
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/events/bus"
@@ -1066,9 +1067,9 @@ func TestParseGitRemoteIdentityPreservesOriginAndFullSubgroupPath(t *testing.T) 
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			origin, project := ParseGitRemoteIdentity(tt.remote)
+			origin, project := gitlocator.ParseRemoteIdentity(tt.remote)
 			if origin != tt.wantOrigin || project != tt.wantProject {
-				t.Fatalf("ParseGitRemoteIdentity(%q) = (%q, %q), want (%q, %q)",
+				t.Fatalf("ParseRemoteIdentity(%q) = (%q, %q), want (%q, %q)",
 					tt.remote, origin, project, tt.wantOrigin, tt.wantProject)
 			}
 		})

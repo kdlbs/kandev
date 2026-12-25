@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/common/fsdiagnostics"
+	"github.com/kandev/kandev/internal/common/gitlocator"
 	"github.com/kandev/kandev/internal/common/gitref"
 	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/task/models"
@@ -1323,59 +1324,9 @@ func parseGitConfigOriginURL(config string) string {
 	return ""
 }
 
-// ParseGitRemoteIdentity returns a normalized provider origin and full project
-// path. HTTP(S) origins preserve their scheme; SSH remotes use ssh://host.
-func ParseGitRemoteIdentity(remoteURL string) (origin, projectPath string) {
-	remoteURL = strings.TrimSpace(remoteURL)
-	if remoteURL == "" {
-		return "", ""
-	}
-	if strings.Contains(remoteURL, "@") && !strings.Contains(remoteURL, "://") {
-		_, remoteURL, _ = strings.Cut(remoteURL, "@")
-		host, path, ok := cutSCPHostPath(remoteURL)
-		if !ok {
-			return "", ""
-		}
-		return normalizeRemoteIdentity("ssh", host, path)
-	}
-	parsed, err := url.Parse(remoteURL)
-	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
-		return "", ""
-	}
-	return normalizeRemoteIdentity(parsed.Scheme, parsed.Host, parsed.Path)
-}
-
-// cutSCPHostPath splits an scp-style remote's "host:path" segment (the part
-// after "git@"), honoring bracketed IPv6 literals such as
-// "[::1]:group/project.git" whose embedded colons would otherwise be
-// mistaken for the host/path separator by a plain strings.Cut on ":".
-func cutSCPHostPath(rest string) (host, path string, ok bool) {
-	if strings.HasPrefix(rest, "[") {
-		closeIdx := strings.Index(rest, "]")
-		if closeIdx < 0 || closeIdx+1 >= len(rest) || rest[closeIdx+1] != ':' {
-			return "", "", false
-		}
-		return rest[:closeIdx+1], rest[closeIdx+2:], true
-	}
-	return strings.Cut(rest, ":")
-}
-
-func normalizeRemoteIdentity(scheme, host, path string) (string, string) {
-	scheme = strings.ToLower(strings.TrimSpace(scheme))
-	host = strings.ToLower(strings.TrimSpace(host))
-	if scheme != "http" && scheme != "https" && scheme != "ssh" {
-		return "", ""
-	}
-	path = strings.TrimSuffix(strings.Trim(strings.TrimSpace(path), "/"), ".git")
-	if host == "" || path == "" || !strings.Contains(path, "/") {
-		return "", ""
-	}
-	return scheme + "://" + host, path
-}
-
 // ParseGitRemoteURL retains the legacy GitHub-only provider API.
 func ParseGitRemoteURL(remoteURL string) (provider, owner, name string) {
-	origin, projectPath := ParseGitRemoteIdentity(remoteURL)
+	origin, projectPath := gitlocator.ParseRemoteIdentity(remoteURL)
 	parsed, err := url.Parse(origin)
 	if err != nil || !strings.EqualFold(parsed.Hostname(), "github.com") {
 		return "", "", ""
@@ -1401,7 +1352,7 @@ func ResolveGitRemoteIdentity(repoPath string) (origin, owner, name string) {
 	if err != nil {
 		return "", "", ""
 	}
-	origin, projectPath := ParseGitRemoteIdentity(remoteURL)
+	origin, projectPath := gitlocator.ParseRemoteIdentity(remoteURL)
 	owner, name = splitProjectPath(projectPath)
 	return origin, owner, name
 }

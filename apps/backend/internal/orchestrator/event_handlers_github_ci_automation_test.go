@@ -1330,6 +1330,15 @@ func newOrchestratorGitHubStore(t *testing.T) *github.Store {
 	}
 	sqlxDB := sqlx.NewDb(dbConn, "sqlite3")
 	t.Cleanup(func() { _ = sqlxDB.Close() })
+	if _, err := sqlxDB.Exec(`
+		CREATE TABLE repositories (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL);
+		CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL, archived_at TIMESTAMP);
+		CREATE TABLE task_repositories (task_id TEXT NOT NULL, repository_id TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0);
+		INSERT INTO repositories VALUES ('repo-1', 'ws1');
+		INSERT INTO tasks VALUES ('task-1', 'ws1', NULL);
+		INSERT INTO task_repositories VALUES ('task-1', 'repo-1', 0)`); err != nil {
+		t.Fatalf("seed task placement: %v", err)
+	}
 	store, err := github.NewStore(sqlxDB, sqlxDB)
 	if err != nil {
 		t.Fatalf("create GitHub store: %v", err)

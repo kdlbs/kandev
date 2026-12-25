@@ -133,15 +133,16 @@ func (r *Repository) validateTransferRepositoryQuiescence(
 // start again from nothing: a move promises to continue the same one.
 func (r *Repository) validateTransferConversations(ctx context.Context, tx *sqlx.Tx, taskID string) error {
 	var rows []struct {
-		AgentProfileID     string         `db:"agent_profile_id"`
-		ExecutionProfileID string         `db:"execution_profile_id"`
-		DownstreamID       string         `db:"downstream_acp_session_id"`
-		Metadata           string         `db:"metadata"`
-		RunningProfileID   sql.NullString `db:"running_profile_id"`
-		ResumeToken        string         `db:"resume_token"`
+		State              models.TaskSessionState `db:"state"`
+		AgentProfileID     string                  `db:"agent_profile_id"`
+		ExecutionProfileID string                  `db:"execution_profile_id"`
+		DownstreamID       string                  `db:"downstream_acp_session_id"`
+		Metadata           string                  `db:"metadata"`
+		RunningProfileID   sql.NullString          `db:"running_profile_id"`
+		ResumeToken        string                  `db:"resume_token"`
 	}
 	if err := tx.SelectContext(ctx, &rows, r.db.Rebind(`
-		SELECT COALESCE(s.agent_profile_id, '') AS agent_profile_id, s.execution_profile_id, s.downstream_acp_session_id,
+		SELECT s.state, COALESCE(s.agent_profile_id, '') AS agent_profile_id, s.execution_profile_id, s.downstream_acp_session_id,
 			COALESCE(CAST(s.metadata AS TEXT), '') AS metadata, er.execution_profile_id AS running_profile_id,
 			COALESCE(er.resume_token, '') AS resume_token
 		FROM task_sessions s LEFT JOIN executors_running er ON er.session_id = s.id
@@ -151,18 +152,19 @@ func (r *Repository) validateTransferConversations(ctx context.Context, tx *sqlx
 		return err
 	}
 	for _, row := range rows {
-		session := &models.TaskSession{DownstreamACPSessionID: row.DownstreamID}
+		session := &models.TaskSession{AgentProfileID: row.AgentProfileID, ExecutionProfileID: row.ExecutionProfileID,
+			DownstreamACPSessionID: row.DownstreamID}
 		if strings.TrimSpace(row.Metadata) != "" {
 			if err := json.Unmarshal([]byte(row.Metadata), &session.Metadata); err != nil {
 				return repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "session state is unreadable")
 			}
 		}
-		// A recorded execution decides; the session copy only outlives its cleanup.
-		resumable := session.PersistedResumeToken() != ""
+		// A recorded execution decides. The session copy only outlives its
+		// cleanup, and a resume reads it only for a waiting session.
+		resumable := row.State == models.TaskSessionStateWaitingForInput && session.PersistedResumeToken() != ""
 		if row.RunningProfileID.Valid {
-			profile := row.RunningProfileID.String
-			resumable = row.ResumeToken != "" &&
-				(profile == "" || profile == row.AgentProfileID || profile == row.ExecutionProfileID)
+			running := &models.ExecutorRunning{ExecutionProfileID: row.RunningProfileID.String, ResumeToken: row.ResumeToken}
+			resumable = running.ResumeTokenFor(session.EffectiveExecutionProfileID()) != ""
 		}
 		if !resumable {
 			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryUnsupported, "stopped conversation cannot be resumed")

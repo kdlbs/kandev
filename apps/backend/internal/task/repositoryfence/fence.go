@@ -41,6 +41,27 @@ func EnsureRepositoryTx(ctx context.Context, tx *sqlx.Tx, taskID, repositoryID s
 	return nil
 }
 
+// EnsureWorkspaceTx locks the task row and refuses a row that names a workspace
+// the task has left. Callers that read the workspace and the repository
+// separately need it: a move between the two reads leaves a valid repository.
+func EnsureWorkspaceTx(ctx context.Context, tx *sqlx.Tx, taskID, workspaceID string) error {
+	if taskID == "" || workspaceID == "" {
+		return nil
+	}
+	if err := LockTaskTx(ctx, tx, taskID); err != nil {
+		return err
+	}
+	var moved bool
+	if err := tx.QueryRowContext(ctx, tx.Rebind(`SELECT EXISTS (
+		SELECT 1 FROM tasks WHERE id = ? AND workspace_id <> '' AND workspace_id <> ?)`), taskID, workspaceID).Scan(&moved); err != nil {
+		return fmt.Errorf("check task workspace: %w", err)
+	}
+	if moved {
+		return fmt.Errorf("%w: task %s is no longer in workspace %s", repoerrors.ErrTaskRepositoryPlacementChanged, taskID, workspaceID)
+	}
+	return nil
+}
+
 // EnsureExecutionTx refuses to register a new execution prepared for another
 // workspace. An execution that is already registered may keep reporting, and a
 // task without repositories holds no repository authority to fence. A detached

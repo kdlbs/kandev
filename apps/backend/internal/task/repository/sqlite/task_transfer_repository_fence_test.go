@@ -256,3 +256,24 @@ func TestTransferRepositoryFenceKeepsRowsReboundBeforeCompensation(t *testing.T)
 		t.Fatalf("rebound attachment = %+v, %v; want base branch develop", row, err)
 	}
 }
+
+// Removing a repository that was read before a move must not strip the
+// destination of the attachment while its checkout stays active.
+func TestTransferRepositoryFenceRefusesStaleDetach(t *testing.T) {
+	ctx := context.Background()
+	fixture := newRepositoryTransferFixture(t, newRepoForWorkflowSourceTests(t))
+	if _, err := fixture.repo.TransferTask(ctx, fixture.command(t, "before-detach", forwardRepositoryMapping())); err != nil {
+		t.Fatalf("TransferTask: %v", err)
+	}
+	moved := fixture.bindings(t)
+	for _, slot := range []string{"", "slot-active"} {
+		if err := fixture.repo.DetachTaskRepositoryAttachment(ctx, fixture.task.ID, "tr-local", transferRepoSourceLocal, slot, "", false); err == nil {
+			t.Fatalf("stale detach with slot %q succeeded", slot)
+		}
+	}
+	if after := fixture.bindings(t); len(after) != len(moved) {
+		t.Fatalf("stale detach removed bindings: before=%v after=%v", moved, after)
+	}
+	assertRepositoryTransferSlots(t, fixture, map[string]string{
+		"slot-active": "active|feature/slot-a", "slot-deleted": "deleted|feature/slot-b"})
+}

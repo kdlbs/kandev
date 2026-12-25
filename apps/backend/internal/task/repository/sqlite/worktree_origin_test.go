@@ -160,7 +160,7 @@ func TestDetachTaskRepositoryAttachmentIsAtomic(t *testing.T) {
 		t.Fatalf("CreateTaskEnvironmentRepo: %v", err)
 	}
 	path := "/tmp/task-origin/.claude/worktrees/fix-b"
-	if err := repo.DetachTaskRepositoryAttachment(ctx, "task-origin", "tr-detach", row.ID, path, true); err != nil {
+	if err := repo.DetachTaskRepositoryAttachment(ctx, "task-origin", "tr-detach", "repo-origin", row.ID, path, true); err != nil {
 		t.Fatalf("DetachTaskRepositoryAttachment: %v", err)
 	}
 	detached, err := repo.IsTaskWorktreeDetached(ctx, "task-origin", path)
@@ -196,7 +196,7 @@ func TestDetachTaskRepositoryAttachmentRollsBackOnFailure(t *testing.T) {
 		t.Fatalf("CreateTaskEnvironmentRepo: %v", err)
 	}
 	path := "/tmp/task-origin/.claude/worktrees/fix-b"
-	if err := repo.DetachTaskRepositoryAttachment(ctx, "task-origin", "missing", row.ID, path, true); err == nil {
+	if err := repo.DetachTaskRepositoryAttachment(ctx, "task-origin", "missing", "repo-origin", row.ID, path, true); err == nil {
 		t.Fatal("expected a missing task repository failure")
 	}
 	detached, err := repo.IsTaskWorktreeDetached(ctx, "task-origin", path)

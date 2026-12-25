@@ -207,7 +207,7 @@ func TestInboxAttentionHealthIgnoresFailedTargetsAfterIrrelevance(t *testing.T) 
 			case "retirement":
 				watch := &PRWatch{WorkspaceID: row.WorkspaceID, SessionID: "session", TaskID: row.TaskID, RepositoryID: row.RepositoryID, Owner: row.Owner, Repo: row.Repo, PRNumber: row.PRNumber, Branch: row.HeadBranch}
 				require.NoError(t, s.store.CreatePRWatch(t.Context(), watch))
-				_, err = s.store.RetirePRWatch(t.Context(), watch.ID, s.now())
+				_, err = s.store.RetirePRWatch(t.Context(), watch, s.now())
 				require.NoError(t, err)
 			case "running", "archive":
 				task := tasks[row.TaskID]
@@ -272,7 +272,7 @@ func TestInboxAttentionHealthLiveSiblingKeepsRetiredTargetFailureRelevant(t *tes
 	seedInboxRefreshPR(t, s, tasks, "b", 1)
 	watch := &PRWatch{WorkspaceID: a.WorkspaceID, SessionID: "session", TaskID: a.TaskID, RepositoryID: a.RepositoryID, Owner: a.Owner, Repo: a.Repo, PRNumber: a.PRNumber, Branch: a.HeadBranch}
 	require.NoError(t, s.store.CreatePRWatch(t.Context(), watch))
-	_, err := s.store.RetirePRWatch(t.Context(), watch.ID, s.now())
+	_, err := s.store.RetirePRWatch(t.Context(), watch, s.now())
 	require.NoError(t, err)
 	s.recordInboxSyncOutcome(inboxHealthAttempt(s, a), "workspace", errors.New("target unavailable"))
 	fp, err := s.WorkspaceConnectionFingerprint(t.Context(), "workspace")
@@ -351,7 +351,7 @@ func TestInboxAttentionHealthPRNumberWatchRetirementPrunesFailure(t *testing.T) 
 		PRNumber: row.PRNumber, Branch: "renamed-branch",
 	}
 	require.NoError(t, s.store.CreatePRWatch(t.Context(), watch))
-	_, err = s.store.RetirePRWatch(t.Context(), watch.ID, s.now())
+	_, err = s.store.RetirePRWatch(t.Context(), watch, s.now())
 	require.NoError(t, err)
 	require.Equal(t, "ready", s.inboxHealthSnapshot("workspace", fp).State)
 }

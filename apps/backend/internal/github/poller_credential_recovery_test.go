@@ -28,7 +28,7 @@ func TestPRMonitoringSharesCapacityAcrossWorkspaces(t *testing.T) {
 				return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
 			})
 			clients[ws] = client
-			seedTask(t, store, ws, false)
+			seedWorkspaceTask(t, store, ws, ws, false)
 			w := &PRWatch{WorkspaceID: ws, TaskID: ws, SessionID: ws, Owner: "o", Repo: "r", Branch: "b"}
 			if err := store.CreatePRWatch(context.Background(), w); err != nil {
 				t.Fatal(err)
@@ -100,7 +100,7 @@ func TestPRMonitoringDoesNotGateHealthyWorkspaceOnLegacyQuota(t *testing.T) {
 			return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
 		})
 		configureTestWorkspaceAuth(t, svc, client, "ws1")
-		seedTask(t, store, "healthy", false)
+		seedWorkspaceTask(t, store, "ws1", "healthy", false)
 		if err := store.CreatePRWatch(context.Background(), &PRWatch{WorkspaceID: "ws1", TaskID: "healthy", SessionID: "healthy", Owner: "o", Repo: "r", Branch: "b"}); err != nil {
 			t.Fatal(err)
 		}

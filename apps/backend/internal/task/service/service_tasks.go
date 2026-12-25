@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kandev/kandev/internal/common/gitlocator"
 	"github.com/kandev/kandev/internal/task/retention"
 
 	"github.com/google/uuid"
@@ -625,19 +626,19 @@ func (s *Service) loadContributionDestinationRepositories(
 func (s *Service) finalizeCreatedTask(ctx context.Context, prepared *preparedTask, req *CreateTaskRequest) (CreateTaskResult, error) {
 	task := prepared.task
 	if err := s.applyBuiltinTaskCreation(ctx, task.ID, req); err != nil {
-		return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, err)
+		return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, req.WorkspaceID, err)
 	}
 	// Create blocker relationships if specified. Every id here was validated
 	// pre-insert, so a failure now means the blocker was deleted underneath
 	// us — rare, but it must not leave the half-built task behind.
 	for _, blockerID := range req.BlockedBy {
 		if err := s.AddBlocker(ctx, task.ID, blockerID); err != nil {
-			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, fmt.Errorf("add blocker %s: %w", blockerID, err))
+			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, req.WorkspaceID, fmt.Errorf("add blocker %s: %w", blockerID, err))
 		}
 	}
 	for _, relatedID := range req.RelatedTaskIDs {
 		if err := s.relations.AddRelation(ctx, task.ID, relatedID); err != nil {
-			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, fmt.Errorf("add related task %s: %w", relatedID, err))
+			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, req.WorkspaceID, fmt.Errorf("add related task %s: %w", relatedID, err))
 		}
 		// The peer already exists and may be open in another client; its own
 		// task.created already fired, so it only learns about this edge via an
@@ -646,20 +647,20 @@ func (s *Service) finalizeCreatedTask(ctx context.Context, prepared *preparedTas
 	}
 
 	if err := s.persistPreparedWorkspace(ctx, task.ID, prepared); err != nil {
-		return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, err)
+		return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, req.WorkspaceID, err)
 	}
 	if req.WorkspacePolicy != nil && req.WorkspacePolicy.NeedsAttachment() {
 		if s.workspacePolicyAttacher == nil {
-			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID,
+			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, req.WorkspaceID,
 				errors.New("workspace policy attachment is unavailable"))
 		}
 		if err := s.workspacePolicyAttacher.AttachWorkspacePolicy(ctx, task.ID, req.ParentID, *req.WorkspacePolicy); err != nil {
-			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, fmt.Errorf("attach workspace policy: %w", err))
+			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, req.WorkspaceID, fmt.Errorf("attach workspace policy: %w", err))
 		}
 	}
 	if s.mcpSelectionWriter != nil && len(req.MCPServerIDs) > 0 {
 		if err := s.mcpSelectionWriter.Replace(ctx, mcpconfig.SelectionScopeTask, task.WorkspaceID, task.ID, req.MCPServerIDs); err != nil {
-			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, fmt.Errorf("persist MCP selections: %w", err))
+			return CreateTaskResult{}, s.rollbackPartialTask(ctx, task.ID, req.WorkspaceID, fmt.Errorf("persist MCP selections: %w", err))
 		}
 	}
 
@@ -2176,7 +2177,7 @@ func remoteProviderHost(provider, remoteURL string) string {
 	if !strings.EqualFold(provider, providerGitLab) {
 		return ""
 	}
-	origin, _ := ParseGitRemoteIdentity(remoteURL)
+	origin, _ := gitlocator.ParseRemoteIdentity(remoteURL)
 	if strings.HasPrefix(origin, protocolHTTP+"://") || strings.HasPrefix(origin, protocolHTTPS+"://") {
 		return origin
 	}

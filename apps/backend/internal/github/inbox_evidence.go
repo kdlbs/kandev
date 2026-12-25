@@ -13,6 +13,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	dbutil "github.com/kandev/kandev/internal/db"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 // InboxEvidence records facts, never Inbox membership. Missing groups are unknown.
@@ -528,6 +529,8 @@ func inboxEvidenceRejectsStatus(tp *TaskPR, status *PRStatus) bool {
 	return pr.ObservedAt.Before(tp.InboxEvidence.IdentityObservedAt) && (pr.HeadSHA != tp.HeadSHA || pr.BaseBranch != tp.BaseBranch || pr.BaseSHA != tp.InboxEvidence.BaseSHA || pr.State != tp.State)
 }
 
+// fenceInboxEvidenceUpdate locks the stored association. It refuses an update
+// read through a registration that a workspace transfer has since replaced.
 func fenceInboxEvidenceUpdate(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) error {
 	var outgoing TaskPR
 	query := `SELECT ` + taskPRColumns + ` FROM github_task_prs WHERE id = ?`
@@ -538,6 +541,10 @@ func fenceInboxEvidenceUpdate(ctx context.Context, tx *sqlx.Tx, tp *TaskPR) erro
 	}
 	if err != nil {
 		return err
+	}
+	if outgoing.RepositoryID != tp.RepositoryID ||
+		(tp.WorkspaceID != "" && outgoing.WorkspaceID != "" && outgoing.WorkspaceID != tp.WorkspaceID) {
+		return fmt.Errorf("%w: task PR %s was rebound", repoerrors.ErrTaskRepositoryPlacementChanged, tp.ID)
 	}
 	if err = hydrateTaskPRMetadata(&outgoing); err != nil {
 		return err

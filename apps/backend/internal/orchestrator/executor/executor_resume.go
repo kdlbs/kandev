@@ -1317,6 +1317,11 @@ func (e *Executor) resumeSession(
 		return nil, err
 	}
 	defer unlock()
+	releaseCreation, err := e.admitRuntimeCreation(ctx, task, session.ID)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseCreation()
 	resumeInitialState := session.State
 	resumeInitialErrorMessage := session.ErrorMessage
 	previousCredentialSnapshot := captureResumeCredentialSnapshot(session)
@@ -2328,10 +2333,7 @@ func newResumeLaunchRequest(
 	if len(ownerUserIDs) > 0 {
 		ownerUserID = ownerUserIDs[0]
 	}
-	executionProfileID := session.ExecutionProfileID
-	if executionProfileID == "" {
-		executionProfileID = session.AgentProfileID
-	}
+	executionProfileID := session.EffectiveExecutionProfileID()
 	req := &LaunchAgentRequest{
 		WorkspaceLayout:              task.InitialWorkspaceLayout,
 		ResumePassthrough:            startAgent && session.IsPassthrough && !options.ForceContextContinuation,
@@ -2834,7 +2836,7 @@ func (e *Executor) applyRunningRecordToResumeRequest(
 		}
 	}
 
-	if token := resumeTokenForExecutionProfile(running, req.AgentProfileID); token != "" && restoreNative {
+	if token := running.ResumeTokenFor(req.AgentProfileID); token != "" && restoreNative {
 		req.ACPSessionID = token
 		// Clear TaskDescription so the agent doesn't receive an automatic prompt on resume.
 		// The session context is restored via ACP session/load; sending a prompt here would

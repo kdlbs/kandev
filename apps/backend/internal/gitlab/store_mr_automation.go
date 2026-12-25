@@ -305,6 +305,9 @@ func (s *Store) UpdateTaskMRAutomationOptionsWithMRs(
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := repositoryfence.LockTaskTx(ctx, tx, taskID); err != nil {
+		return nil, err
+	}
 	if err := updateTaskMRAutomationOptionsTx(ctx, tx, taskID, patch, reviewerUsername); err != nil {
 		return nil, err
 	}
@@ -453,6 +456,9 @@ func applyMRSwitchPatchBatchTx(
 ) error {
 	if !patch.HasAny() {
 		return nil
+	}
+	if err := repositoryfence.LockTaskTx(ctx, tx, taskID); err != nil {
+		return err
 	}
 	now := time.Now().UTC()
 	fields := mrAutomationSwitchFields(patch)

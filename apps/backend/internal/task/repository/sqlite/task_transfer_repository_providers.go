@@ -6,6 +6,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
+	"github.com/kandev/kandev/internal/common/gitlocator"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
@@ -65,10 +66,10 @@ func (r *Repository) readTransferProviderConnections(
 func validateTransferProviderRecords(
 	catalog transferRepositoryCatalog, current *models.TaskTransferRepositorySnapshot, mapping map[string]string,
 ) error {
-	providerRelations := map[string]struct{}{}
+	providers := map[string]string{}
 	for _, relation := range catalog.remap {
 		if relation.providerRecord {
-			providerRelations[relation.table] = struct{}{}
+			providers[relation.table] = relation.provider
 		}
 	}
 	registrations := map[string]models.TaskTransferRepositoryRegistration{}
@@ -76,10 +77,12 @@ func validateTransferProviderRecords(
 		registrations[registration.ID] = registration
 	}
 	for _, reference := range current.References {
-		if _, provider := providerRelations[reference.Relation]; !provider {
+		provider, observed := providers[reference.Relation]
+		if !observed {
 			continue
 		}
-		source, destination := registrations[reference.RepositoryID], registrations[mapping[reference.RepositoryID]]
+		source := transferObservedRegistration(registrations[reference.RepositoryID], provider)
+		destination := transferObservedRegistration(registrations[mapping[reference.RepositoryID]], provider)
 		switch models.CompareTaskTransferProviderIdentity(source, destination) {
 		case models.TaskTransferIdentityMatch:
 		case models.TaskTransferIdentityMismatch:
@@ -95,6 +98,26 @@ func validateTransferProviderRecords(
 		}
 	}
 	return nil
+}
+
+// transferObservedRegistration completes a registration that names no provider,
+// as local checkouts of self-hosted projects do, from its remote URL. A
+// registration with an identity of its own is never overridden.
+func transferObservedRegistration(
+	registration models.TaskTransferRepositoryRegistration, provider string,
+) models.TaskTransferRepositoryRegistration {
+	if registration.Provider != "" || registration.ProviderRepoID != "" || registration.ProviderName != "" {
+		return registration
+	}
+	origin, path := gitlocator.ParseRemoteIdentity(registration.RemoteURL)
+	separator := strings.LastIndex(path, "/")
+	if separator <= 0 {
+		return registration
+	}
+	registration.Provider = provider
+	registration.ProviderHost = strings.Replace(origin, "ssh://", "https://", 1)
+	registration.ProviderOwner, registration.ProviderName = path[:separator], path[separator+1:]
+	return registration
 }
 
 // transferObservationKeepsPath compares the path a record observes with the

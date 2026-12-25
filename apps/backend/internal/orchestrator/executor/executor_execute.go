@@ -2354,6 +2354,11 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 				return nil, err
 			}
 		}
+		releaseCreation, err := e.admitRuntimeCreation(ctx, task, session.ID)
+		if err != nil {
+			return nil, err
+		}
+		defer releaseCreation()
 		sessionOwned = true
 		if strings.TrimSpace(agentProfileID) == "" {
 			agentProfileID = strings.TrimSpace(session.ExecutionProfileID)
@@ -2586,7 +2591,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 				zap.String("session_id", sessionID),
 				zap.String("acp_session_id", opts.PriorACPSession))
 		} else if startAgent {
-			if token := resumeTokenForExecutionProfile(running, agentProfileID); token != "" {
+			if token := running.ResumeTokenFor(agentProfileID); token != "" {
 				req.ACPSessionID = token
 				e.logger.Info("resuming ACP session via stored resume token",
 					zap.String("task_id", task.ID),
@@ -2943,14 +2948,6 @@ func extractLaunchFailureBranch(err error) string {
 		}
 	}
 	return ""
-}
-
-func resumeTokenForExecutionProfile(running *models.ExecutorRunning, profileID string) string {
-	if running == nil || profileID == "" ||
-		(running.ExecutionProfileID != "" && running.ExecutionProfileID != profileID) {
-		return ""
-	}
-	return running.ResumeToken
 }
 
 // handleLaunchFailure marks the session and task as FAILED and returns a

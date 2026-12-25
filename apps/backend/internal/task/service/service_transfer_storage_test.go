@@ -18,6 +18,7 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/kandev/kandev/internal/testutil"
+	"github.com/kandev/kandev/internal/worktree"
 )
 
 // @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.7
@@ -245,6 +246,17 @@ func runTransferTaskRepositoryStorage(t *testing.T, newService transferServiceFa
 		storageTransferGit(t, f.gitDir, "worktree", "move", f.checkout, moved)
 		f.exec(t, `UPDATE task_environments SET workspace_path = ?`, scoped)
 		f.exec(t, `UPDATE task_environment_repos SET worktree_path = ? WHERE id = 'slot-active'`, moved)
+		f.assertRefused(t, f.transfer(t), repoerrors.TaskTransferRepositoryUnsupported, "failed")
+	})
+
+	t.Run("checkouts named after the source registration", func(t *testing.T) {
+		f := newStorageTransferFixture(t, newService)
+		f.exec(t, `UPDATE task_repositories SET base_branch = 'feat/a' WHERE id = 'attachment-source-local'`)
+		f.exec(t, `INSERT INTO task_repositories (id, task_id, repository_id, base_branch, position, created_at, updated_at)
+			VALUES ('attachment-second', ?, 'source-local', 'feat-a', 1, ?, ?)`, f.task.ID, time.Now().UTC(), time.Now().UTC())
+		plans := worktree.BuildBranchIdentityPlans([]worktree.BranchIdentityInput{
+			{RepositoryID: "source-local", BaseBranch: "feat/a"}, {RepositoryID: "source-local", BaseBranch: "feat-a", Position: 1}})
+		f.exec(t, `UPDATE task_environment_repos SET branch_slug = ? WHERE id = 'slot-active'`, plans[0].IdentitySlug)
 		f.assertRefused(t, f.transfer(t), repoerrors.TaskTransferRepositoryUnsupported, "failed")
 	})
 
