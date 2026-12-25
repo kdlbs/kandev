@@ -76,6 +76,10 @@ type Manager struct {
 	// boundary. Production always resolves the executor-backed runner.
 	passthroughRunnerOverride executionPassthroughRunner
 	logger                    *logger.Logger
+	// Optional executor capability for observing an owned lock ticket. Nil
+	// means the unsupported default; no lock queue is created here.
+	lockObserverMu sync.RWMutex
+	lockObserver   LockTicketObserver
 	// dataDir is the kandev root directory. Misnamed for historical reasons:
 	// cmd/kandev/agents.go passes cfg.ResolvedHomeDir() (the kandev root —
 	// typically ~/.kandev) here, not ResolvedDataDir(). Used for:

@@ -434,14 +434,18 @@ func TestConvertGHPR(t *testing.T) {
 			{TypeName: "Team", Slug: "core-platform"},
 		},
 		Author: struct {
+			ID    string `json:"id"`
 			Login string `json:"login"`
-		}{Login: "alice"},
+		}{ID: "U_11", Login: "alice"},
 	}
 
 	pr := convertGHPR(raw, "owner", "repo")
 
 	if pr.Number != 42 {
 		t.Errorf("number = %d, want 42", pr.Number)
+	}
+	if pr.AuthorID != "U_11" {
+		t.Errorf("author ID = %q, want U_11", pr.AuthorID)
 	}
 	if pr.State != "open" {
 		t.Errorf("state = %q, want open", pr.State)
@@ -519,6 +523,7 @@ func TestConvertGHPR_Merged(t *testing.T) {
 		State:    "CLOSED",
 		MergedAt: "2025-01-10T12:00:00Z",
 		Author: struct {
+			ID    string `json:"id"`
 			Login string `json:"login"`
 		}{Login: "bob"},
 	}
@@ -539,6 +544,7 @@ func TestConvertGHPR_NotMergeable(t *testing.T) {
 		State:     "OPEN",
 		Mergeable: "CONFLICTING",
 		Author: struct {
+			ID    string `json:"id"`
 			Login string `json:"login"`
 		}{Login: "alice"},
 	}
@@ -570,6 +576,7 @@ func TestConvertGHPR_MergeStateStatus(t *testing.T) {
 				State:            "OPEN",
 				MergeStateStatus: tt.rawEnum,
 				Author: struct {
+					ID    string `json:"id"`
 					Login string `json:"login"`
 				}{Login: "alice"},
 			}

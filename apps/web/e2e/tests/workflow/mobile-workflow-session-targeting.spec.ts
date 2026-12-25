@@ -59,7 +59,7 @@ test.describe("mobile: workflow session targeting", () => {
 
     const initialTarget = picker.getByTestId(`${review.id}-session-target-initial`);
     await initialTarget.tap();
-    await expect(selector).toContainText("Initial agent session");
+    await expect(selector).toContainText("the initial conversation");
 
     await selector.tap();
     await testPage.getByTestId(`${review.id}-profile-session-lifecycle-select`).tap();
@@ -94,7 +94,7 @@ test.describe("mobile: workflow session targeting", () => {
     const reloadedCard = await settings.findWorkflowCard("Mobile Session Targets");
     await settings.selectStep(reloadedCard, "Review", true);
     await expect(settings.stepAgentProfileSelect(reloadedCard)).toContainText(
-      "Initial agent session",
+      "the initial conversation",
     );
     await assertNoDocumentHorizontalOverflow(testPage);
   });

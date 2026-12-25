@@ -465,6 +465,7 @@ type repoStore interface {
 	ListTaskRepositories(ctx context.Context, taskID string) ([]*models.TaskRepository, error)
 	ListTaskWorkspaceFolders(ctx context.Context, taskID string) ([]*models.TaskWorkspaceFolder, error)
 	CreateTaskSession(ctx context.Context, session *models.TaskSession) error
+	GetTurn(ctx context.Context, turnID string) (*models.Turn, error)
 	UpdateTaskSession(ctx context.Context, session *models.TaskSession) error
 	ListActiveTaskSessionsByTaskID(ctx context.Context, taskID string) ([]*models.TaskSession, error)
 	ListTaskSessionWorktrees(ctx context.Context, sessionID string) ([]*models.TaskEnvironmentRepo, error)
@@ -788,6 +789,9 @@ type Service struct {
 	// deliverySessionStateTestHook pauses the correction between its pre-guard
 	// proof and guarded recheck in deterministic race tests.
 	deliverySessionStateTestHook func()
+	workflowCompletionVerifier   WorkflowCompletionVerifier
+	workflowCompletionStateStore WorkflowCompletionStateStore
+	workflowProcessObserver      WorkflowProcessObserver
 	// ACP mode and model reports mutate one selector snapshot per session.
 	sessionSettingsSnapshotLocks [64]sync.Mutex
 	// remoteContinuity owns the revisioned recovery projection per session.
@@ -1026,10 +1030,16 @@ type Service struct {
 	// dynamicRecovery owns durable reset/retry deadlines. Only pending states
 	// are scheduled after restart; a retrying state means dispatch may have
 	// crossed the process boundary and remains manual until reconciled.
-	dynamicRecoveryMu     sync.Mutex
-	dynamicRecoveryCtx    context.Context
-	dynamicRecoveryCancel context.CancelFunc
-	dynamicRecoveryTimers map[string]*dynamicRecoveryTimer
+	dynamicRecoveryMu                 sync.Mutex
+	dynamicRecoveryCtx                context.Context
+	dynamicRecoveryCancel             context.CancelFunc
+	dynamicRecoveryTimers             map[string]*dynamicRecoveryTimer
+	workflowWaitRecoveryMu            sync.Mutex
+	workflowWaitRecoveryCancel        context.CancelFunc
+	workflowWaitRecoveryWorkers       sync.WaitGroup
+	workflowCompletionRecoveryMu      sync.Mutex
+	workflowCompletionRecoveryCancel  context.CancelFunc
+	workflowCompletionRecoveryWorkers sync.WaitGroup
 	// failedRouteRetryDeferrals records the generation whose automatic retry
 	// deferral was already logged at Info, so a turn that keeps the retry
 	// waiting does not repeat that line every minute.
@@ -2168,6 +2178,7 @@ func NewService(
 		OnTaskCreated:          s.handleTaskCreated,
 	}
 	s.watcher = watcher.NewWatcher(eventBus, handlers, cfg.QueueGroup, log)
+	s.installWorkflowWaitInputObserver(msgQueue)
 
 	return s
 }
@@ -2234,6 +2245,17 @@ func (s *Service) SetMessageCreator(mc MessageCreator) {
 // SetTaskTurnErrorRecorder wires the task-owned failed-turn attention store.
 func (s *Service) SetTaskTurnErrorRecorder(recorder TaskTurnErrorRecorder) {
 	s.turnErrorRecorder = recorder
+}
+
+// SetWorkflowCompletionVerifier wires the fresh provider reader used by
+// automatic exits whose source step has completion conditions.
+func (s *Service) SetWorkflowCompletionVerifier(verifier WorkflowCompletionVerifier) {
+	s.workflowCompletionVerifier = verifier
+}
+
+// SetWorkflowCompletionStateStore wires durable task-owned completion status.
+func (s *Service) SetWorkflowCompletionStateStore(store WorkflowCompletionStateStore) {
+	s.workflowCompletionStateStore = store
 }
 
 // SetTransientRetryMessageService wires the task service used to write and
@@ -2810,6 +2832,7 @@ func (s *Service) initWorkflowEngine() {
 	}
 	store := newWorkflowStore(s.repo, s.workflowStepGetter, s.agentManager, s.publishTaskUpdated, s.logger, &s.operationLedger, s.publishTaskMoved, s.publishTaskQueuePromoted, s.publishTaskStateChanged, s.stepHistoryRecorder)
 	store.setGuardedTransitionLifecycle(s.applyGuardedTransitionLifecycle)
+	store.setWorkflowReviewMoveGuard(s.prepareWorkflowReviewMoveGuard)
 	callbacks := buildWorkflowCallbacks(s)
 	s.workflowStore = store
 	// AC-24/24a: the engine's own structured "guard did not fire" log needs
@@ -3849,14 +3872,20 @@ func (s *Service) subscribeStartupEvents() {
 
 	// Invalidate the compiled-step cache when workflow steps change.
 	s.subscribeWorkflowStepCacheEvents()
+	s.subscribeWorkflowCompletionEvents()
+	s.subscribeWorkflowProcessEvents()
 	s.subscribeRuntimeRecoveryEvents()
 }
 
 func (s *Service) startBackgroundRecovery(ctx context.Context) {
 	s.recoverPendingNativeUsageObservations(ctx)
-	if lifecycleCtx := s.recoveryLifecycleContext(); lifecycleCtx != nil && s.usageAdmission != nil {
-		s.nativeUsageRetryWG.Add(1)
-		go s.runNativeUsageRecovery(lifecycleCtx)
+	if lifecycleCtx := s.recoveryLifecycleContext(); lifecycleCtx != nil {
+		s.startWorkflowWaitRecovery(lifecycleCtx)
+		s.startWorkflowCompletionRecovery(lifecycleCtx)
+		if s.usageAdmission != nil {
+			s.nativeUsageRetryWG.Add(1)
+			go s.runNativeUsageRecovery(lifecycleCtx)
+		}
 	}
 	// Restore durable dynamic policy waits after the route and lifecycle
 	// services are ready. Only un-dispatched pending states are scheduled.
@@ -3944,6 +3973,8 @@ func (s *Service) Stop() error {
 	// have already stopped, and may launch or recover a session during teardown.
 	s.stopDynamicSuccessorWorkers()
 	s.stopBackgroundWorkSettleWorkers()
+	s.stopWorkflowWaitRecovery()
+	s.stopWorkflowCompletionRecovery()
 	s.stopDynamicPolicyRecovery()
 	s.stopLifecycleSweepAsync()
 	s.stopOrphanReentryWorkers()

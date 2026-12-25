@@ -1,10 +1,13 @@
 import type { Locator } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
+import type { ApiClient } from "../../helpers/api-client";
+import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import { promptEditorText } from "../../helpers/settings-prompt-editor";
 import { KanbanPage } from "../../pages/kanban-page";
 import { WorkflowSettingsPage, seedWorkflowListView } from "../../pages/workflow-settings-page";
 import { dwell } from "../../helpers/causal-waits";
 import { exerciseRestoreEditorRoundTrip } from "./workflow-restore-editor-helpers";
+import { assertWorkflowStepPhoneLayout } from "../../helpers/workflow-step-layout";
 
 async function maxRingSpread(locator: Locator): Promise<number> {
   const boxShadow = await locator.evaluate((element) => getComputedStyle(element).boxShadow);
@@ -12,6 +15,212 @@ async function maxRingSpread(locator: Locator): Promise<number> {
     Number(match[1]),
   );
   return Math.max(0, ...spreads);
+}
+
+async function captureCompletionSettingsThemes(
+  page: WorkflowSettingsPage,
+  condition: Locator,
+  prCapture: PrAssetCapture,
+): Promise<void> {
+  const { page: browserPage } = page;
+  await browserPage.emulateMedia({ colorScheme: "light" });
+  await expect(browserPage.locator("html")).not.toHaveClass(/dark/);
+  await prCapture.screenshot("workflow-step-completion-desktop", {
+    caption: "Desktop workflow step editor showing its completion sentence in the light theme.",
+  });
+  await browserPage.emulateMedia({ colorScheme: "dark" });
+  await expect(browserPage.locator("html")).toHaveClass(/dark/);
+  await prCapture.screenshot("workflow-step-completion-desktop-dark", {
+    caption:
+      "Desktop workflow step editor keeps its completion sentence readable in the dark theme.",
+  });
+  await browserPage.emulateMedia({ colorScheme: "light" });
+  await expect(browserPage.locator("html")).not.toHaveClass(/dark/);
+
+  await condition.press("Enter");
+  await expect(
+    browserPage.getByRole("menuitemradio", { name: "a PR is ready and checks pass" }),
+  ).toBeVisible();
+  const menu = browserPage.getByRole("menu");
+  const selectedChoice = menu.getByRole("menuitemradio", {
+    name: "the agent signals completion",
+  });
+  await expect(selectedChoice).toBeFocused();
+  await browserPage.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitemradio", { name: "an open PR exists" })).toBeFocused();
+  await browserPage.keyboard.press("ArrowUp");
+  await expect(selectedChoice).toBeFocused();
+  await expect(page.floatingSave).toBeHidden();
+  await prCapture.screenshot("workflow-step-completion-menu-desktop", {
+    caption:
+      "Desktop completion sentence choices in the light theme without changing the workflow.",
+  });
+  await browserPage.emulateMedia({ colorScheme: "dark" });
+  await expect(browserPage.locator("html")).toHaveClass(/dark/);
+  await prCapture.screenshot("workflow-step-completion-menu-desktop-dark", {
+    caption: "Desktop completion sentence choices remain readable in the dark theme.",
+  });
+  await browserPage.emulateMedia({ colorScheme: "light" });
+  await expect(browserPage.locator("html")).not.toHaveClass(/dark/);
+  await browserPage.setViewportSize({ width: 625, height: 455 });
+  const zoomDrawer = browserPage.getByRole("dialog", { name: "Completion rule" });
+  await expect(zoomDrawer).toBeVisible();
+  const zoomDrawerBox = await zoomDrawer.boundingBox();
+  expect(zoomDrawerBox).not.toBeNull();
+  expect(zoomDrawerBox!.x).toBeGreaterThanOrEqual(0);
+  expect(zoomDrawerBox!.x + zoomDrawerBox!.width).toBeLessThanOrEqual(625);
+  expect(
+    await browserPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+  ).toBe(false);
+  await browserPage.setViewportSize({ width: 1250, height: 910 });
+  await expect(browserPage.getByRole("menu")).toBeVisible();
+}
+
+async function roundTripCompletionChoices(
+  page: WorkflowSettingsPage,
+  condition: Locator,
+  apiClient: ApiClient,
+  workflowId: string,
+  stepId: string,
+): Promise<void> {
+  const choices = [
+    { label: "the turn ends", conditions: null, waitForSignal: false },
+    { label: "the agent signals completion", conditions: null, waitForSignal: true },
+    {
+      label: "an open PR exists",
+      conditions: {
+        version: 1,
+        state: "open",
+        required_ci: false,
+        resolved_threads: false,
+        human_approval: false,
+      },
+      waitForSignal: true,
+    },
+    {
+      label: "a draft PR exists",
+      conditions: {
+        version: 1,
+        state: "draft",
+        required_ci: false,
+        resolved_threads: false,
+        human_approval: false,
+      },
+      waitForSignal: true,
+    },
+    {
+      label: "a PR is ready for review",
+      conditions: {
+        version: 1,
+        state: "ready",
+        required_ci: false,
+        resolved_threads: false,
+        human_approval: false,
+      },
+      waitForSignal: true,
+    },
+    {
+      label: "a PR is ready and checks pass",
+      conditions: {
+        version: 1,
+        state: "ready",
+        required_ci: true,
+        resolved_threads: false,
+        human_approval: false,
+      },
+      waitForSignal: true,
+    },
+  ] as const;
+
+  for (const [index, choice] of choices.entries()) {
+    if (index > 0) await condition.press("Enter");
+    if (index === 0) {
+      await page.page.keyboard.press("ArrowUp");
+      await page.page.keyboard.press("Enter");
+    } else {
+      await page.page.getByRole("menuitemradio", { name: choice.label, exact: true }).click();
+    }
+    await page.saveChanges();
+    const stored = (await apiClient.listWorkflowSteps(workflowId)).steps.find(
+      (step) => step.id === stepId,
+    );
+    expect(stored?.completion_conditions ?? null).toEqual(choice.conditions);
+    expect(stored?.auto_advance_requires_signal ?? false).toBe(choice.waitForSignal);
+    expect(stored?.events?.on_turn_complete).toEqual([{ type: "move_to_next" }]);
+  }
+}
+
+async function editCustomCompletionConditions({
+  page,
+  condition,
+  apiClient,
+  prCapture,
+  workflowId,
+  stepId,
+}: {
+  page: WorkflowSettingsPage;
+  condition: Locator;
+  apiClient: ApiClient;
+  prCapture: PrAssetCapture;
+  workflowId: string;
+  stepId: string;
+}): Promise<void> {
+  const { page: browserPage } = page;
+  await condition.press("Enter");
+  await browserPage.getByRole("menuitem", { name: "Custom conditions…" }).click();
+  await browserPage.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(browserPage.getByRole("menuitem", { name: "Custom conditions…" })).toBeVisible();
+  await browserPage.getByRole("menuitem", { name: "Custom conditions…" }).click();
+  await browserPage.getByRole("combobox", { name: "PR state" }).click();
+  await browserPage.getByRole("option", { name: "PR is a draft" }).click();
+  await browserPage.getByRole("checkbox", { name: "review threads are resolved" }).check();
+  await prCapture.screenshot("workflow-step-custom-conditions-desktop", {
+    caption: "Desktop custom completion conditions in the light theme.",
+  });
+  await browserPage.emulateMedia({ colorScheme: "dark" });
+  await expect(browserPage.locator("html")).toHaveClass(/dark/);
+  await prCapture.screenshot("workflow-step-custom-conditions-desktop-dark", {
+    caption: "Desktop custom completion conditions remain readable in the dark theme.",
+  });
+  await browserPage.emulateMedia({ colorScheme: "light" });
+  await browserPage.getByRole("button", { name: "Done", exact: true }).click();
+  await page.saveChanges();
+
+  const stored = (await apiClient.listWorkflowSteps(workflowId)).steps.find(
+    (step) => step.id === stepId,
+  );
+  expect(stored?.completion_conditions ?? null).toEqual({
+    version: 1,
+    state: "draft",
+    required_ci: true,
+    resolved_threads: true,
+    human_approval: false,
+  });
+  expect(stored?.auto_advance_requires_signal ?? false).toBe(true);
+}
+
+async function resetCustomCompletionConditions(
+  page: WorkflowSettingsPage,
+  condition: Locator,
+  apiClient: ApiClient,
+  workflowId: string,
+  stepId: string,
+): Promise<void> {
+  const { page: browserPage } = page;
+  await condition.press("Enter");
+  await browserPage.getByRole("menuitem", { name: "Custom conditions…" }).click();
+  await browserPage
+    .getByTestId("workflow-completion-custom-conditions")
+    .getByRole("button", { name: "Reset", exact: true })
+    .click();
+  await expect(condition).toContainText("the agent signals completion");
+  await page.saveChanges();
+  const stored = (await apiClient.listWorkflowSteps(workflowId)).steps.find(
+    (step) => step.id === stepId,
+  );
+  expect(stored?.completion_conditions ?? null).toBeNull();
+  expect(stored?.auto_advance_requires_signal ?? false).toBe(true);
+  expect(stored?.events?.on_turn_complete).toEqual([{ type: "move_to_next" }]);
 }
 
 test.describe("Workflow settings", () => {
@@ -45,6 +254,46 @@ test.describe("Workflow settings", () => {
     }
   });
 
+  test("round trips the completion sentence and repairs custom conditions", async ({
+    testPage,
+    apiClient,
+    seedData,
+    prCapture,
+  }) => {
+    const workflow = await apiClient.createWorkflow(seedData.workspaceId, "Completion Sentence");
+    const working = await apiClient.createWorkflowStep(workflow.id, "Working", 0, {
+      is_start_step: true,
+      auto_advance_requires_signal: true,
+      events: { on_turn_complete: [{ type: "move_to_next" }] },
+    });
+    await apiClient.createWorkflowStep(workflow.id, "Review", 1);
+    await apiClient.createWorkflowStep(workflow.id, "Done", 2);
+
+    const page = new WorkflowSettingsPage(testPage);
+    await testPage.setViewportSize({ width: 1250, height: 910 });
+    await page.goto(seedData.workspaceId);
+    const card = await page.findWorkflowCard("Completion Sentence");
+    const panel = await page.openStepSettingsGroup(card, "Working", "Step behavior");
+    await expect(panel.locator(".monaco-editor")).toBeVisible({ timeout: 10_000 });
+    const condition = panel.getByTestId("workflow-step-completion-condition");
+    await condition.evaluate((element) =>
+      element.scrollIntoView({ block: "center", inline: "nearest" }),
+    );
+    await expect(condition).toContainText("the agent signals completion");
+    await expect(page.floatingSave).toBeHidden();
+    await captureCompletionSettingsThemes(page, condition, prCapture);
+    await roundTripCompletionChoices(page, condition, apiClient, workflow.id, working.id);
+    await editCustomCompletionConditions({
+      page,
+      condition,
+      apiClient,
+      prCapture,
+      workflowId: workflow.id,
+      stepId: working.id,
+    });
+    await resetCustomCompletionConditions(page, condition, apiClient, workflow.id, working.id);
+  });
+
   test("keeps turn-complete policy controls aligned", async ({ testPage, apiClient, seedData }) => {
     const workflow = await apiClient.createWorkflow(seedData.workspaceId, "Turn Complete Layout");
     await apiClient.createWorkflowStep(workflow.id, "Inbox", 0, { is_start_step: true });
@@ -60,23 +309,22 @@ test.describe("Workflow settings", () => {
     await testPage.setViewportSize({ width: 1920, height: 1080 });
     await page.goto(seedData.workspaceId);
     const card = await page.findWorkflowCard("Turn Complete Layout");
-    const panel = await page.selectStep(card, "Working");
+    const panel = await page.openStepSettingsGroup(card, "Working", "Step behavior");
     const signalRow = panel.getByTestId(`${working.id}-require-signal-row`);
     const cancelRow = panel.getByTestId(`${working.id}-cancel-completion-row`);
     const label = panel.getByTestId(`${working.id}-cancel-completion-label`);
     const helpTip = panel.getByTestId(`${working.id}-cancel-completion-help`);
-    const [signalRowBox, cancelRowBox, labelBox, helpBox] = await Promise.all([
-      signalRow.boundingBox(),
+    const [cancelRowBox, labelBox, helpBox] = await Promise.all([
       cancelRow.boundingBox(),
       label.boundingBox(),
       helpTip.boundingBox(),
     ]);
 
-    expect(signalRowBox).not.toBeNull();
+    await expect(signalRow).toHaveCount(0);
     expect(cancelRowBox).not.toBeNull();
     expect(labelBox).not.toBeNull();
     expect(helpBox).not.toBeNull();
-    expect(cancelRowBox!.height).toBeCloseTo(signalRowBox!.height, 1);
+    await expect(card.getByTestId("workflow-step-completion-condition")).toHaveCount(1);
     expect(helpBox!.x - (labelBox!.x + labelBox!.width)).toBeGreaterThanOrEqual(0);
     expect(helpBox!.x - (labelBox!.x + labelBox!.width)).toBeLessThanOrEqual(12);
   });
@@ -133,7 +381,7 @@ test.describe("Workflow settings", () => {
     await page.goto(seedData.workspaceId);
     const card = await page.findWorkflowCard("Conditional Session Settings");
     await expect(card).toBeVisible();
-    await page.selectStep(card, "Work");
+    await page.openStepSettingsGroup(card, "Work", "Agent & conversation");
 
     const agentProfileHelpId = `${workStep.id}-agent-profile-help`;
     const originalSessionHelpId = `${workStep.id}-override-original-session-help`;
@@ -309,6 +557,43 @@ test.describe("Workflow settings", () => {
     await expect(reloadedCard).toBeVisible();
   });
 
+  test("preserves Feature Dev handoffs and publication gates through Save", async ({
+    testPage,
+    seedData,
+    apiClient,
+  }) => {
+    const page = new WorkflowSettingsPage(testPage);
+    await page.goto(seedData.workspaceId);
+    await page.createWorkflow("Delivery starter", "Feature Dev");
+    const card = await page.findWorkflowCard("Delivery starter");
+    const panel = await page.openStepSettingsGroup(card, "Review", "Step behavior");
+    await expect(panel.getByTestId("workflow-step-completion-condition")).toContainText(
+      "the agent signals completion",
+    );
+    await expect(panel.getByRole("combobox", { name: "Turn-complete destination" })).toContainText(
+      "next step",
+    );
+    await expect(panel.getByTestId("workflow-step-settings").getByRole("combobox")).toHaveCount(0);
+    await expect(
+      panel.getByRole("checkbox", { name: "Wait for agent completion signal" }),
+    ).toHaveCount(0);
+    await page.saveChanges();
+    const workflow = (await apiClient.listWorkflows(seedData.workspaceId)).workflows.find(
+      (item) => item.name === "Delivery starter",
+    );
+    const steps = (await apiClient.listWorkflowSteps(workflow!.id)).steps;
+    expect(
+      steps.filter((step) => step.auto_advance_requires_signal).map((step) => step.name),
+    ).toEqual(["Work", "Review", "QA", "PR", "CI Fixup"]);
+    expect(steps.find((step) => step.name === "PR")?.completion_conditions).toMatchObject({
+      state: "draft",
+    });
+    expect(steps.find((step) => step.name === "CI Fixup")?.completion_conditions).toMatchObject({
+      state: "ready",
+      required_ci: true,
+    });
+  });
+
   test("creates a custom workflow without template", async ({ testPage, seedData }) => {
     const page = new WorkflowSettingsPage(testPage);
     await page.goto(seedData.workspaceId);
@@ -330,11 +615,7 @@ test.describe("Workflow settings", () => {
     await expect(reloadedCard).toBeVisible();
   });
 
-  test("adds a step locally and persists it with Save", async ({
-    testPage,
-    apiClient,
-    seedData,
-  }) => {
+  test("adds a step and persists it with Save", async ({ testPage, apiClient, seedData }) => {
     const page = new WorkflowSettingsPage(testPage);
     await page.goto(seedData.workspaceId);
 
@@ -349,14 +630,11 @@ test.describe("Workflow settings", () => {
     const workflows = await apiClient.listWorkflows(seedData.workspaceId);
     const workflow = workflows.workflows.find((item) => item.name === "Step Add Test");
     expect(workflow).toBeDefined();
-    const stepsBefore = await apiClient.listWorkflowSteps(workflow!.id);
 
     await page.addStepButton(persistedCard).click();
 
-    await expect(persistedCard.getByText("New Step")).toBeVisible();
-    expect((await apiClient.listWorkflowSteps(workflow!.id)).steps).toHaveLength(
-      stepsBefore.steps.length,
-    );
+    const newStepPanel = await page.selectStep(persistedCard, "New Step");
+    await expect(newStepPanel.getByText("New Step", { exact: true })).toBeVisible();
 
     await page.saveChanges();
 
@@ -383,7 +661,8 @@ test.describe("Workflow settings", () => {
 
     const card = await page.findWorkflowCard("Child Completion Settings");
     await expect(card).toBeVisible();
-    await page.stepNodeByName(card, "Waiting for Children").click();
+    const panel = await page.selectStep(card, "Waiting for Children");
+    const destination = await page.addEventRule(panel, "All child tasks finish");
 
     await card.getByTestId(`${waitStep.id}-children-completed-help`).hover();
     const childrenCompletedTooltip = testPage.getByRole("tooltip");
@@ -400,16 +679,9 @@ test.describe("Workflow settings", () => {
       "Failed or cancelled children keep the parent waiting.",
     );
 
-    await card.getByTestId(`${waitStep.id}-children-completed-transition-select`).click();
-    await testPage.getByRole("option", { name: "Move to specific step" }).click();
-    await expect(card.getByTestId(`${waitStep.id}-children-completed-step-select`)).toContainText(
-      "All Children Done",
-    );
-
-    const beforeSave = await apiClient.listWorkflowSteps(workflow.id);
-    expect(
-      beforeSave.steps.find((step) => step.id === waitStep.id)?.events?.on_children_completed,
-    ).toBeUndefined();
+    await destination.click();
+    await testPage.getByRole("option", { name: "All Children Done", exact: true }).click();
+    await expect(destination).toContainText("All Children Done");
 
     await page.saveChanges();
     const afterSave = await apiClient.listWorkflowSteps(workflow.id);
@@ -428,7 +700,7 @@ test.describe("Workflow settings", () => {
 
     const card = await page.findWorkflowCard("WIP Settings");
     await expect(card).toBeVisible();
-    await page.stepNodeByName(card, "Review").click();
+    await page.openStepSettingsGroup(card, "Review", "Capacity & queue");
 
     const guidanceHelp = card.getByTestId(`${reviewStep.id}-pull-from-guidance-help`);
     await expect(guidanceHelp).toBeVisible();
@@ -450,12 +722,6 @@ test.describe("Workflow settings", () => {
       "Optional automatic feeder intake. Destination-queued tasks are admitted first",
     );
 
-    expect(
-      (await apiClient.listWorkflowSteps(workflow.id)).steps.find(
-        (step) => step.id === reviewStep.id,
-      ),
-    ).not.toMatchObject({ wip_limit: 2, pull_from_step_id: backlogStep.id });
-
     await page.saveChanges();
     expect(
       (await apiClient.listWorkflowSteps(workflow.id)).steps.find(
@@ -467,7 +733,11 @@ test.describe("Workflow settings", () => {
     });
   });
 
-  test("modifies a step name only after Save", async ({ testPage, apiClient, seedData }) => {
+  test("background-autosaves a step name while keeping dirty state until Save", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
     const workflow = await apiClient.createWorkflow(seedData.workspaceId, "Step Rename Workflow");
     const step = await apiClient.createWorkflowStep(workflow.id, "Original Step", 0);
     const page = new WorkflowSettingsPage(testPage);
@@ -476,17 +746,13 @@ test.describe("Workflow settings", () => {
     const card = await page.findWorkflowCard(workflow.name);
     await expect(card).toBeVisible();
 
-    // Click on the first step to open config panel
-    const stepNode = page.stepNodeByName(card, step.name);
-    await stepNode.click();
-
-    // Find the step name input in the config panel and rename it
-    const nameInput = card.getByPlaceholder("Step name");
+    const stepPanel = await page.selectStep(card, step.name);
+    await stepPanel.getByTestId("workflow-step-rename").click();
+    const nameInput = stepPanel.getByPlaceholder("Step name");
     await nameInput.fill("Renamed Step");
 
     await expect(nameInput).toHaveAttribute("data-settings-dirty", "true");
     await expect(card).toHaveAttribute("data-settings-dirty", "true");
-    const stepPanel = card.getByTestId(`workflow-step-panel-${step.id}`);
     const dirtyStepNode = card.getByTestId(`workflow-step-node-${step.id}`);
 
     await expect(stepPanel).toHaveAttribute("data-settings-dirty", "true");
@@ -494,16 +760,27 @@ test.describe("Workflow settings", () => {
     await expect(stepPanel).toHaveAttribute("data-settings-dirty-level", "container");
     await expect(dirtyStepNode).toHaveAttribute("data-settings-dirty", "true");
     await expect(dirtyStepNode).toHaveAttribute("data-settings-dirty-level", "container");
-    await nameInput.blur();
-    expect(await maxRingSpread(nameInput)).toBeGreaterThan(0);
+    await nameInput.press("Enter");
+    const renameTrigger = stepPanel.getByTestId("workflow-step-rename");
+    await expect(renameTrigger).toBeFocused();
+    expect(await maxRingSpread(renameTrigger)).toBeGreaterThan(0);
     expect(await maxRingSpread(card)).toBe(0);
     expect(await maxRingSpread(stepPanel)).toBe(0);
     expect(await maxRingSpread(dirtyStepNode)).toBe(0);
 
-    expect((await apiClient.listWorkflowSteps(workflow.id)).steps[0]?.name).toBe(step.name);
+    await expect
+      .poll(
+        async () =>
+          (await apiClient.listWorkflowSteps(workflow.id)).steps.find(
+            (candidate) => candidate.id === step.id,
+          )?.name,
+        { timeout: 5_000, message: "renamed step did not background-autosave" },
+      )
+      .toBe("Renamed Step");
+    await expect(stepPanel).toHaveAttribute("data-settings-dirty", "true");
     await page.saveChanges();
 
-    await expect(nameInput).toHaveAttribute("data-settings-dirty", "false");
+    await expect(stepPanel).toHaveAttribute("data-settings-dirty", "false");
     await expect(card).toHaveAttribute("data-settings-dirty", "false");
 
     await page.goto(seedData.workspaceId);
@@ -575,7 +852,7 @@ test.describe("Workflow settings", () => {
     await expect(deletedCard).not.toBeVisible();
   });
 
-  test("keeps workflow details local until the route-level Save", async ({
+  test("background-autosaves workflow details while keeping Save visible", async ({
     testPage,
     apiClient,
     seedData,
@@ -590,12 +867,15 @@ test.describe("Workflow settings", () => {
 
     await expect(nameInput).toHaveAttribute("data-settings-dirty", "true");
     await expect(card).toHaveAttribute("data-settings-dirty", "true");
-
-    expect(
-      (await apiClient.listWorkflows(seedData.workspaceId)).workflows.find(
-        (candidate) => candidate.id === workflow.id,
-      )?.name,
-    ).toBe(workflow.name);
+    await expect
+      .poll(
+        async () =>
+          (await apiClient.listWorkflows(seedData.workspaceId)).workflows.find(
+            (candidate) => candidate.id === workflow.id,
+          )?.name,
+        { timeout: 5_000, message: "workflow details did not background-autosave" },
+      )
+      .toBe("Manually Saved Workflow Name");
     await expect(page.floatingSave).toBeVisible();
     await page.saveChanges();
 
@@ -621,12 +901,6 @@ test.describe("Workflow settings", () => {
     await descriptionInput.fill("rev 1 (2026-08-08) — test description");
 
     await expect(descriptionInput).toHaveAttribute("data-settings-dirty", "true");
-
-    expect(
-      (await apiClient.listWorkflows(seedData.workspaceId)).workflows.find(
-        (candidate) => candidate.id === workflow.id,
-      )?.description,
-    ).toBeFalsy();
     await page.saveChanges();
 
     await expect(descriptionInput).toHaveAttribute("data-settings-dirty", "false");
@@ -736,8 +1010,7 @@ test.describe("Workflow settings", () => {
     await expect(promptEditorText(promptInput)).toContainText(sharedPrompt);
 
     // Any step edit sends the workflow details along with it.
-    const panel = await page.selectStep(card, firstStep.name);
-    await panel.getByRole("checkbox", { name: "Auto-start agent" }).click();
+    await page.setAutoStart(card, firstStep.name, true);
     await page.saveChanges();
 
     const persisted = (await apiClient.listWorkflows(seedData.workspaceId)).workflows.find(
@@ -761,6 +1034,45 @@ test.describe("Workflow settings", () => {
       prefix: "desktop",
       prCapture,
     });
+  });
+});
+
+test.describe("Workflow settings narrow fine-pointer layout", () => {
+  test("keeps the long step header and completion phrase inside the card", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const workflow = await apiClient.createWorkflow(seedData.workspaceId, "Narrow Fine Header");
+    const working = await apiClient.createWorkflowStep(workflow.id, "In Progress", 0, {
+      is_start_step: true,
+      events: {
+        on_enter: [{ type: "auto_start_agent" }],
+        on_turn_complete: [{ type: "move_to_next" }],
+      },
+    });
+    await apiClient.createWorkflowStep(workflow.id, "Review", 1);
+    const updated = await apiClient.rawRequest("PUT", `/api/v1/workflow/steps/${working.id}`, {
+      id: working.id,
+      completion_conditions: {
+        version: 1,
+        state: "ready",
+        required_ci: true,
+        resolved_threads: false,
+        human_approval: false,
+      },
+    });
+    expect(updated.ok, await updated.text()).toBe(true);
+
+    await testPage.setViewportSize({ width: 390, height: 844 });
+    const page = new WorkflowSettingsPage(testPage);
+    await page.goto(seedData.workspaceId);
+    const card = await page.findWorkflowCard("Narrow Fine Header", { waitForName: true });
+    const panel = await page.selectStep(card, "In Progress");
+    await panel
+      .getByTestId("workflow-step-completion-condition")
+      .evaluate((element) => element.scrollIntoView({ block: "center", inline: "nearest" }));
+    await assertWorkflowStepPhoneLayout(testPage, panel, "In Progress");
   });
 });
 

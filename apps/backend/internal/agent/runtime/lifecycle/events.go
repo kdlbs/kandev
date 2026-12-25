@@ -971,6 +971,7 @@ func (p *EventPublisher) PublishProcessStatus(execution *AgentExecution, status 
 	payload := ProcessStatusEventPayload{
 		SessionID:  status.SessionID,
 		ProcessID:  status.ProcessID,
+		InstanceID: execution.ID,
 		Kind:       string(status.Kind),
 		ScriptName: status.ScriptName,
 		Status:     string(status.Status),

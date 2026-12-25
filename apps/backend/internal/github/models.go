@@ -311,6 +311,7 @@ type PR struct {
 	BaseBranch           string `json:"base_branch"`
 	BaseSHA              string `json:"base_sha,omitempty"`
 	AuthorLogin          string `json:"author_login"`
+	AuthorID             string `json:"-"`
 	RepoOwner            string `json:"repo_owner"`
 	RepoName             string `json:"repo_name"`
 	HeadRepoID           int64  `json:"head_repo_id,omitempty"`
@@ -389,12 +390,16 @@ type RequestedReviewer struct {
 
 // PRReview represents a review on a PR.
 type PRReview struct {
-	ID           int64     `json:"id"`
-	Author       string    `json:"author"`
-	AuthorAvatar string    `json:"author_avatar"`
-	State        string    `json:"state"` // APPROVED, CHANGES_REQUESTED, COMMENTED, PENDING, DISMISSED
-	Body         string    `json:"body"`
-	CreatedAt    time.Time `json:"created_at"`
+	ID                int64     `json:"id"`
+	AuthorID          string    `json:"-"`
+	Author            string    `json:"author"`
+	AuthorAvatar      string    `json:"author_avatar"`
+	AuthorAssociation string    `json:"-"`
+	State             string    `json:"state"` // APPROVED, CHANGES_REQUESTED, COMMENTED, PENDING, DISMISSED
+	HeadSHA           string    `json:"head_sha,omitempty"`
+	AuthorIsBot       bool      `json:"author_is_bot,omitempty"`
+	Body              string    `json:"body"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
 // PRComment represents a review comment on specific code.
@@ -428,6 +433,7 @@ type CheckRun struct {
 	HeadRepoOwner string     `json:"head_repo_owner,omitempty"`
 	HeadRepoName  string     `json:"head_repo_name,omitempty"`
 	HeadBranch    string     `json:"head_branch,omitempty"`
+	CommitRef     string     `json:"-"`
 	Name          string     `json:"name"`
 	Source        string     `json:"source"`     // check_run, status_context
 	Status        string     `json:"status"`     // queued, in_progress, completed
@@ -511,6 +517,7 @@ type WorkflowRun struct {
 	CheckSuiteID  int64                    `json:"check_suite_id,omitempty"`
 	RunAttempt    int                      `json:"run_attempt"`
 	WorkflowID    int64                    `json:"workflow_id"`
+	Path          string                   `json:"path"`
 	Name          string                   `json:"name"`
 	Event         string                   `json:"event"`
 	Status        string                   `json:"status"`
@@ -543,6 +550,7 @@ type WorkflowRunPullRequest struct {
 // jobless fork approval gate from other action_required conclusions.
 type WorkflowJob struct {
 	ID         int64  `json:"id"`
+	CheckRunID int64  `json:"-"`
 	Name       string `json:"name"`
 	Status     string `json:"status"`
 	Conclusion string `json:"conclusion"`

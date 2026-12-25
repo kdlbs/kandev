@@ -264,9 +264,12 @@ type AgentExecution struct {
 	// dispatched prompt. It is snapshotted onto terminal AgentEvents before
 	// AgentReady is published, so a queued successor cannot overwrite the
 	// completion's attribution while its stream frame is in flight.
-	promptTurnID      string
-	promptTurnIDs     map[uint64]string
-	promptLifecycleMu ctxmutex.Mutex
+	promptTurnID                 string
+	promptTurnIDs                map[uint64]string
+	promptLifecycleMu            ctxmutex.Mutex
+	workflowInvocationMu         sync.RWMutex
+	workflowInvocationID         string
+	attachedWorkflowInvocationID string
 	// scheduledTurnID names the active OpenCode scheduled root run that owns
 	// automatic-turn settlement. It is independent of prompt generations so a
 	// pending foreground admission cannot be mistaken for the automatic owner.
@@ -1497,6 +1500,42 @@ func (e *AgentExecution) setPromptTurnID(turnID string) {
 	e.promptLifecycleMu.Lock()
 	e.promptTurnID = turnID
 	e.promptLifecycleMu.Unlock()
+}
+
+func (e *AgentExecution) setWorkflowInvocationID(turnID string) {
+	if e == nil {
+		return
+	}
+	e.workflowInvocationMu.Lock()
+	e.workflowInvocationID = turnID
+	e.workflowInvocationMu.Unlock()
+}
+
+func (e *AgentExecution) workflowInvocationIDValue() string {
+	if e == nil {
+		return ""
+	}
+	e.workflowInvocationMu.RLock()
+	defer e.workflowInvocationMu.RUnlock()
+	return e.workflowInvocationID
+}
+
+func (e *AgentExecution) markWorkflowInvocationAttached(turnID string) {
+	if e == nil {
+		return
+	}
+	e.workflowInvocationMu.Lock()
+	e.attachedWorkflowInvocationID = turnID
+	e.workflowInvocationMu.Unlock()
+}
+
+func (e *AgentExecution) workflowInvocationAttachedID() string {
+	if e == nil {
+		return ""
+	}
+	e.workflowInvocationMu.RLock()
+	defer e.workflowInvocationMu.RUnlock()
+	return e.attachedWorkflowInvocationID
 }
 
 // currentAgentCtlClient returns the unpinned client snapshot. Callers must

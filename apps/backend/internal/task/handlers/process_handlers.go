@@ -430,9 +430,9 @@ func (h *ProcessHandlers) httpStopProcessByID(c *gin.Context) {
 		return
 	}
 
-	proc, err := h.lifecycleMgr.GetProcess(c.Request.Context(), processID, false)
+	proc, err := h.lifecycleMgr.GetProcessForSession(c.Request.Context(), sessionID, processID, false)
 	if err != nil {
-		handleNotFound(c, h.logger, err, "process not found")
+		handleNotFound(c, h.logger, fmt.Errorf("process not found: %w", err), "process not found")
 		return
 	}
 	if proc.SessionID != sessionID {
@@ -496,9 +496,9 @@ func (h *ProcessHandlers) httpGetProcess(c *gin.Context) {
 		return
 	}
 	includeOutput := c.Query("include_output") == queryValueTrue
-	proc, err := h.lifecycleMgr.GetProcess(c.Request.Context(), processID, includeOutput)
+	proc, err := h.lifecycleMgr.GetProcessForSession(c.Request.Context(), sessionID, processID, includeOutput)
 	if err != nil {
-		handleNotFound(c, h.logger, err, "process not found")
+		handleNotFound(c, h.logger, fmt.Errorf("process not found: %w", err), "process not found")
 		return
 	}
 	if proc.SessionID != sessionID {

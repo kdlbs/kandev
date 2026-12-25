@@ -732,6 +732,7 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		false,
 	)
 	m.processRunner = NewProcessRunner(m.workspaceTracker, log, cfg.ProcessBufferMaxBytes)
+	m.processRunner.SetInstanceID(cfg.InstanceID)
 	m.workspacePreview = NewWorkspacePreviewManager(log)
 	m.shellMgr = shell.NewManager(cfg.WorkDir, log)
 	m.status.Store(StatusStopped)
@@ -2000,20 +2001,29 @@ func (m *Manager) StopProcess(ctx context.Context, req StopProcessRequest) error
 	return m.processRunner.Stop(ctx, req)
 }
 
-// GetProcess returns a process by ID.
+// GetProcess returns an active or retained terminal process by ID.
 func (m *Manager) GetProcess(id string, includeOutput bool) (*ProcessInfo, bool) {
 	if m.processRunner == nil {
 		return nil, false
 	}
-	return m.processRunner.Get(id, includeOutput)
+	return m.processRunner.Observe(id, includeOutput)
 }
 
-// ListProcesses returns processes for a session (or all if sessionID empty).
+// ListProcesses returns active processes for a session (or all if sessionID empty).
 func (m *Manager) ListProcesses(sessionID string) []ProcessInfo {
 	if m.processRunner == nil {
 		return nil
 	}
 	return m.processRunner.List(sessionID)
+}
+
+// ListProcessObservations returns active and retained terminal processes for
+// session-scoped observation.
+func (m *Manager) ListProcessObservations(sessionID string) []ProcessInfo {
+	if m.processRunner == nil {
+		return nil
+	}
+	return m.processRunner.ListObservations(sessionID)
 }
 
 // RepoSubpaths returns the subpath name (relative to cfg.WorkDir) for every

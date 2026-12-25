@@ -72,20 +72,26 @@ func awaitProcessOutput(t *testing.T, srv *Server, id, marker string) process.Pr
 	return last
 }
 
-// awaitProcessRetired polls until the process is gone from the runner. Exiting
-// and being reaped are one step as far as the HTTP surface is concerned: there
-// is no window in which a finished process is still fetchable, so this is the
-// only terminal state a caller can observe over REST.
-func awaitProcessRetired(t *testing.T, srv *Server, id string) {
+// awaitProcessRetired polls until the process has settled into its bounded
+// terminal record.
+func awaitProcessRetired(t *testing.T, srv *Server, id string) process.ProcessInfo {
 	t.Helper()
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		if rec := processRequest(t, srv, http.MethodGet, "/api/v1/processes/"+id, nil); rec.Code == http.StatusNotFound {
-			return
+		rec := processRequest(t, srv, http.MethodGet, "/api/v1/processes/"+id, nil)
+		if rec.Code == http.StatusOK {
+			var info process.ProcessInfo
+			if err := json.Unmarshal(rec.Body.Bytes(), &info); err == nil {
+				switch info.Status {
+				case types.ProcessStatusExited, types.ProcessStatusFailed, types.ProcessStatusStopped:
+					return info
+				}
+			}
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatalf("process %s was still fetchable after it should have exited and been reaped", id)
+	t.Fatalf("process %s never reached a retained terminal result", id)
+	return process.ProcessInfo{}
 }
 
 func processOutputText(info process.ProcessInfo) string {
@@ -221,24 +227,47 @@ func TestHandleGetProcess_OmitsOutputByDefault(t *testing.T) {
 	}
 }
 
-// TestProcessLifecycle_ExitedProcessIsRetired pins the reaping contract that
-// makes the two tests above use a blocking command: once a process exits, the
-// runner removes it, so REST has no "exited" state to report — the process
-// simply stops existing. Anything that needs the exit code must observe the
-// `process_status` event instead.
-func TestProcessLifecycle_ExitedProcessIsRetired(t *testing.T) {
+// TestProcessLifecycle_ExitedProcessRetainsResult verifies that a finished
+// process survives in a bounded terminal record for observation, while the
+// active session list remains empty.
+func TestProcessLifecycle_ExitedProcessRetainsResult(t *testing.T) {
 	srv := newTestServer(t)
 	id := startTestProcess(t, srv, "session-e", "printf 'done\\n'")
 
-	awaitProcessRetired(t, srv, id)
+	finished := awaitProcessRetired(t, srv, id)
+	if finished.Status != types.ProcessStatusExited || finished.ExitCode == nil || *finished.ExitCode != 0 {
+		t.Fatalf("finished process = %+v, want exited with code 0", finished)
+	}
+	if finished.LogRef == "" {
+		t.Fatal("finished process has no bounded log reference")
+	}
+	withOutput := processRequest(t, srv, http.MethodGet, "/api/v1/processes/"+id+"?include_output=true", nil)
+	if withOutput.Code != http.StatusOK {
+		t.Fatalf("get with output status = %d (body %s)", withOutput.Code, withOutput.Body.String())
+	}
+	var observed process.ProcessInfo
+	if err := json.Unmarshal(withOutput.Body.Bytes(), &observed); err != nil {
+		t.Fatalf("decode process: %v", err)
+	}
+	if !strings.Contains(processOutputText(observed), "done") {
+		t.Fatalf("retained output = %q, want the bounded command output", processOutputText(observed))
+	}
 
 	listed := processRequest(t, srv, http.MethodGet, "/api/v1/processes?session_id=session-e", nil)
 	var remaining []process.ProcessInfo
 	if err := json.Unmarshal(listed.Body.Bytes(), &remaining); err != nil {
-		t.Fatalf("decode list: %v", err)
+		t.Fatalf("decode active list: %v", err)
 	}
 	if len(remaining) != 0 {
-		t.Errorf("list after exit = %+v, want it emptied", remaining)
+		t.Errorf("active list after exit = %+v, want it emptied", remaining)
+	}
+	observedList := processRequest(t, srv, http.MethodGet, "/api/v1/processes?session_id=session-e&include_retained=true", nil)
+	var retained []process.ProcessInfo
+	if err := json.Unmarshal(observedList.Body.Bytes(), &retained); err != nil {
+		t.Fatalf("decode observation list: %v", err)
+	}
+	if len(retained) != 1 || retained[0].ID != id || retained[0].Status != types.ProcessStatusExited {
+		t.Errorf("observation list after exit = %+v, want the retained exited process", retained)
 	}
 }
 
@@ -339,7 +368,10 @@ func TestHandleStopProcess_RetiresRunningProcess(t *testing.T) {
 		t.Fatalf("stop reported failure: %+v", body)
 	}
 
-	awaitProcessRetired(t, srv, id)
+	finished := awaitProcessRetired(t, srv, id)
+	if finished.Status != types.ProcessStatusStopped && finished.Status != types.ProcessStatusFailed {
+		t.Errorf("stopped process status = %q, want stopped/failed terminal result", finished.Status)
+	}
 
 	after := processRequest(t, srv, http.MethodGet, "/api/v1/processes?session_id=session-d", nil)
 	var remaining []process.ProcessInfo
@@ -347,7 +379,7 @@ func TestHandleStopProcess_RetiresRunningProcess(t *testing.T) {
 		t.Fatalf("decode list: %v", err)
 	}
 	if len(remaining) != 0 {
-		t.Errorf("list after stop = %+v, want it emptied", remaining)
+		t.Errorf("active list after stop = %+v, want it emptied", remaining)
 	}
 }
 

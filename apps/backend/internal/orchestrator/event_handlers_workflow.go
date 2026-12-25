@@ -1,3 +1,4 @@
+//revive:disable:file-length-limit // Workflow event handlers share one transition dispatch boundary.
 package orchestrator
 
 import (
@@ -152,6 +153,13 @@ func (s *Service) processOnTurnCompleteWithCause(
 	session *models.TaskSession,
 	cause turnCompletionCause,
 ) bool {
+	if task != nil {
+		ctx = models.WithWorkflowCompletionCause(ctx, task.ID, string(cause))
+	}
+	if task != nil && session != nil && s.suppressTurnCompletionForWorkflowWait(ctx, task.ID, session) {
+		s.setSessionWaitingForInput(ctx, task.ID, session.ID, session)
+		return false
+	}
 	if s.shouldSkipLegacyTurnCompletion(task, session, cause) {
 		return false
 	}
@@ -162,8 +170,18 @@ func (s *Service) processOnTurnCompleteWithCause(
 	if !ok || !s.shouldRunLegacyTurnCompletion(ctx, task, session, currentStep, cause) {
 		return false
 	}
+	ctx, ok = s.withWorkflowSessionOwnerGuardForCompletion(ctx, task, session, currentStep)
+	if !ok {
+		s.setSessionWaitingForInput(ctx, taskID, sessionID, session)
+		return false
+	}
 
 	ctx = s.withStepCompletionEntryGuard(ctx, taskID, session, currentStep, cause)
+	ctx, completionAllowed := s.verifyAutomaticWorkflowCompletion(ctx, taskID, task, currentStep)
+	if !completionAllowed {
+		s.setSessionWaitingForInput(ctx, taskID, sessionID, session)
+		return false
+	}
 
 	// Process side-effect actions first, then find the first transition action
 	transitionAction := s.processTurnCompleteActions(ctx, session, currentStep)
@@ -556,6 +574,19 @@ func (s *Service) executeStepTransition(ctx context.Context, taskID, sessionID s
 		settleFailedTransitionSession(err)
 		return
 	}
+	reviewCtx, reviewAllowed, reviewErr := s.prepareWorkflowReviewMoveGuard(ctx, task, fromStep.ID)
+	if reviewErr != nil {
+		recordWorkflowTransitionError(ctx, reviewErr)
+		settleFailedTransitionSession(reviewErr)
+		return
+	}
+	if !reviewAllowed {
+		s.markStepCompletionBlocked(ctx, taskID, fromStep.ID, sessionID, models.StepCompletionReasonReviewRequired)
+		settleFailedTransitionSession(errors.New("review disposition is required before leaving this step"))
+		return
+	}
+	ctx = reviewCtx
+
 	// Atomically admit the target step before exit side effects. A full target
 	// is represented as a durable destination queue entry instead of a failed
 	// transition.
@@ -600,6 +631,10 @@ func (s *Service) executeStepTransition(ctx context.Context, taskID, sessionID s
 		return
 	}
 	if !applied {
+		if _, hasProof := models.WorkflowCompletionProofFromContext(transitionCtx, taskID, fromStepID); hasProof {
+			s.markWorkflowCompletionProofStale(transitionCtx, taskID, fromStepID)
+			recordWorkflowTransitionError(transitionCtx, errors.New("workflow completion proof became stale before admission"))
+		}
 		if models.WorkflowStepCompletionOwnsHandoff(transitionCtx, taskID, fromStepID) {
 			if signalSession != nil && consumedSignal != nil {
 				s.clearConsumedStepSignal(ctx, signalSession)
@@ -608,7 +643,9 @@ func (s *Service) executeStepTransition(ctx context.Context, taskID, sessionID s
 		}
 		return
 	}
+	s.supersedeWorkflowWaitsForDepartedStep(ctx, taskID, fromStepID)
 	s.clearLowDiskResumeForTaskStep(ctx, taskID, fromStepID)
+	s.recordWorkflowReviewOfferAfterTransition(ctx, taskID, fromStepID, toStepID, sessionID, consumedSignal)
 	if !triggerOnEnter {
 		markWorkflowTurnStartApplied(ctx, sessionID)
 	}
@@ -6442,6 +6479,10 @@ func (s *Service) dispatchTakenQueuedMessageForSessionWithRequiredExecution(
 	if !ok || queuedMsg == nil {
 		return false
 	}
+	if s.queuedWorkflowWaitWakeIsStale(ctx, identity, queuedMsg) {
+		s.acknowledgeLifecycleQueueEntryForSession(ctx, identity, queuedMsg)
+		return false
+	}
 	if identity.SessionIncarnationID != "" {
 		current, err := s.messageQueue.ResolveSessionIdentity(ctx, identity.TaskID, identity.SessionID)
 		if err != nil || current != identity {
@@ -6602,7 +6643,16 @@ func (s *Service) autoStartPassthroughPrompt(
 	session *models.TaskSession,
 	stepName, prompt string,
 ) error {
+	// Direct PTY delivery bypasses PromptTask. Stamp the turn before stdin can
+	// trigger readiness so a fast completion belongs to this workflow entry.
+	turnID, created, _, err := s.startTurnForSessionWithOwnershipChecked(ctx, session.ID, false, nil)
+	if err != nil {
+		return err
+	}
 	if err := s.deliverPassthroughPrompt(ctx, session.ID, prompt); err != nil {
+		if created {
+			s.completeTurnIfCurrent(context.WithoutCancel(ctx), session.ID, turnID)
+		}
 		return err
 	}
 	s.logger.Info("auto-start: wrote prompt to passthrough stdin",
@@ -8435,6 +8485,11 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 	if session == nil {
 		return false
 	}
+	ctx = models.WithWorkflowCompletionCause(ctx, taskID, string(cause))
+	if s.suppressTurnCompletionForWorkflowWait(ctx, taskID, session) {
+		s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
+		return false
+	}
 	effect := workflowEffectFromContext(ctx)
 	if effect != nil && agentDeliveryEffectCarriesDeliveryIdentity(effect) && !isBoundAgentDeliveryWorkflowEffect(effect) &&
 		nativeAsyncStepCompletionTurnID(ctx) == "" {
@@ -8506,7 +8561,7 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 		return s.processOnTurnCompleteWithCause(ctx, task, session, cause)
 	}
 
-	currentStep, eligible := s.prepareEngineTurnCompletion(ctx, taskID, task, session, cause)
+	currentStep, eligible, ctx := s.prepareEngineTurnCompletion(ctx, taskID, task, session, cause)
 	if !eligible {
 		if cause == turnCompletionCauseUserCancellation && currentStep != nil && !currentStep.CancelTriggersTurnComplete {
 			if !s.recordDeliveryWorkflowNoOp(ctx, task, effect, "not_required") {
@@ -8669,9 +8724,11 @@ func (s *Service) acquireTurnCompletionCriticalSection(
 	if contended {
 		return unlock, observedTask, false
 	}
-	if lastConsumed, ok := s.turnCompletionConsumedGeneration.Load(session.ID); ok {
-		if !session.UpdatedAt.After(lastConsumed.(time.Time)) {
-			return unlock, observedTask, false
+	if _, retrying := workflowCompletionRetryIntentFromContext(ctx); !retrying {
+		if lastConsumed, ok := s.turnCompletionConsumedGeneration.Load(session.ID); ok {
+			if !session.UpdatedAt.After(lastConsumed.(time.Time)) {
+				return unlock, observedTask, false
+			}
 		}
 	}
 	current, err := s.repo.GetTask(ctx, taskID)
@@ -8706,9 +8763,9 @@ func (s *Service) prepareEngineTurnCompletion(
 	task *models.Task,
 	session *models.TaskSession,
 	cause turnCompletionCause,
-) (*wfmodels.WorkflowStep, bool) {
+) (*wfmodels.WorkflowStep, bool, context.Context) {
 	if s.shouldSkipEngineTurnCompletion(ctx, taskID, task, session, cause) {
-		return nil, false
+		return nil, false, ctx
 	}
 
 	// ADR 0015 — explicit completion signal gating. Steps marked
@@ -8730,19 +8787,24 @@ func (s *Service) prepareEngineTurnCompletion(
 			zap.String("step_id", task.WorkflowStepID),
 			zap.Error(stepErr))
 		s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
-		return nil, false
+		return nil, false, ctx
+	}
+	ctx, ownerAllowed := s.withWorkflowSessionOwnerGuardForCompletion(ctx, task, session, currentStep)
+	if !ownerAllowed {
+		s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
+		return currentStep, false, ctx
 	}
 	if s.turnCompleteBlockedByUserInput(ctx, taskID, session.ID, session) {
-		return currentStep, false
+		return currentStep, false, ctx
 	}
 	if cause == turnCompletionCauseUserCancellation && !currentStep.CancelTriggersTurnComplete {
 		s.logger.Debug("user cancellation completion is disabled for step",
 			zap.String("task_id", taskID),
 			zap.String("session_id", session.ID),
 			zap.String("step_id", currentStep.ID))
-		return currentStep, false
+		return currentStep, false, ctx
 	}
-	return currentStep, s.allowEngineSignalCompletion(ctx, taskID, task, session, currentStep, cause)
+	return currentStep, s.allowEngineSignalCompletion(ctx, taskID, task, session, currentStep, cause), ctx
 }
 
 func (s *Service) shouldSkipEngineTurnCompletion(
@@ -9163,6 +9225,38 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 		settleFailedTransitionSession()
 		return false
 	}
+	if trigger == engine.TriggerOnTurnComplete && fromStep.CompletionConditions != nil {
+		completionTask, taskErr := s.repo.GetTask(ctx, taskID)
+		if taskErr != nil {
+			recordWorkflowTransitionError(ctx, taskErr)
+			settleFailedTransitionSession()
+			return false
+		}
+		completionCtx, completionAllowed := s.verifyAutomaticWorkflowCompletion(ctx, taskID, completionTask, fromStep)
+		if !completionAllowed {
+			settleFailedTransitionSession()
+			return false
+		}
+		ctx = completionCtx
+	}
+	reviewTask, reviewTaskErr := s.repo.GetTask(ctx, taskID)
+	if reviewTaskErr != nil {
+		recordWorkflowTransitionError(ctx, reviewTaskErr)
+		settleFailedTransitionSession()
+		return false
+	}
+	reviewCtx, reviewAllowed, reviewErr := s.prepareWorkflowReviewMoveGuard(ctx, reviewTask, result.FromStepID)
+	if reviewErr != nil {
+		recordWorkflowTransitionError(ctx, reviewErr)
+		settleFailedTransitionSession()
+		return false
+	}
+	if !reviewAllowed {
+		s.markStepCompletionBlocked(ctx, taskID, result.FromStepID, session.ID, models.StepCompletionReasonReviewRequired)
+		settleFailedTransitionSession()
+		return false
+	}
+	ctx = reviewCtx
 	if sessionLifecycle && !terminalTarget {
 		s.processOnExit(ctx, taskID, session, fromStep)
 	}
@@ -9196,6 +9290,7 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 		return false
 	}
 	if !commitResult.Applied {
+		s.markWorkflowCompletionProofStale(ctx, taskID, result.FromStepID)
 		s.releaseTurnCompletionGenerationForCompletion(ctx, taskID, result.FromStepID, session)
 		recordWorkflowTransitionError(ctx, errors.New("workflow transition commit was not applied"))
 		return false
@@ -9206,6 +9301,7 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 	if mode == transitionLifecycleOnTurnStart {
 		markWorkflowTurnStartApplied(ctx, session.ID)
 	}
+	s.recordWorkflowReviewOfferAfterTransition(ctx, taskID, result.FromStepID, result.ToStepID, session.ID, consumedSignal)
 
 	if sessionLifecycle && terminalTarget {
 		s.processOnExit(ctx, taskID, session, fromStep)
@@ -9540,4 +9636,27 @@ func (s *Service) applyOnTurnStartWorkflowEngineTransition(
 		return false, errors.New("workflow on_turn_start transition was not applied")
 	}
 	return true, nil
+}
+
+func (s *Service) queuedWorkflowWaitWakeIsStale(
+	ctx context.Context,
+	identity messagequeue.QueueSessionIdentity,
+	queuedMsg *messagequeue.QueuedMessage,
+) bool {
+	if queuedMsg == nil || queuedMsg.Metadata == nil {
+		return false
+	}
+	waitID, _ := queuedMsg.Metadata["workflow_wait_id"].(string)
+	if waitID == "" {
+		return false
+	}
+	store, ok := s.workflowWaitStore()
+	if !ok {
+		return false
+	}
+	wait, err := store.GetWorkflowWait(ctx, identity.TaskID, waitID)
+	if err != nil || wait == nil {
+		return true
+	}
+	return wait.State == models.WorkflowWaitStateCancelled || wait.State == models.WorkflowWaitStateAbandoned
 }

@@ -701,6 +701,7 @@ func (p ProcessOutputEventPayload) GetSessionID() string {
 type ProcessStatusEventPayload struct {
 	SessionID  string `json:"session_id"`
 	ProcessID  string `json:"process_id"`
+	InstanceID string `json:"instance_id,omitempty"`
 	Kind       string `json:"kind"`
 	ScriptName string `json:"script_name,omitempty"`
 	Status     string `json:"status"`

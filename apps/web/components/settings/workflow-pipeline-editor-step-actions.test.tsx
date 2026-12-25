@@ -4,7 +4,7 @@ import type { WorkflowStep } from "@/lib/types/http";
 import { workflowId as toWorkflowId } from "@/lib/types/ids";
 import {
   CompleteTaskOnEnterToggle,
-  TurnCompleteSelect,
+  CancelCompletionToggle,
 } from "./workflow-pipeline-editor-step-actions";
 
 afterEach(cleanup);
@@ -35,21 +35,17 @@ function step(overrides: Partial<WorkflowStep> = {}): WorkflowStep {
 function renderTurnComplete(current: WorkflowStep, readOnly = false) {
   const onUpdate = vi.fn();
   render(
-    <TurnCompleteSelect
+    <CancelCompletionToggle
       step={current}
       savedStep={current}
-      otherSteps={[]}
       onUpdate={onUpdate}
-      setTransition={vi.fn()}
-      toggleDisablePlanMode={vi.fn()}
-      planModeEnabled={false}
       readOnly={readOnly}
     />,
   );
   return { onUpdate };
 }
 
-describe("TurnCompleteSelect cancel completion policy", () => {
+describe("CancelCompletionToggle cancel completion policy", () => {
   it("renders the policy disabled by default and updates it when checked", () => {
     const { onUpdate } = renderTurnComplete(step());
     const checkbox = screen.getByTestId(CANCEL_COMPLETION_CHECKBOX_TEST_ID);

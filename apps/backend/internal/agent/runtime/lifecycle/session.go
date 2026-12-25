@@ -276,6 +276,9 @@ func (sm *SessionManager) initializeSessionWithSettingsPolicy(
 		(!rt.SessionConfig.NativeSessionResume || existingSessionID == "") {
 		return nil, fmt.Errorf("native conversation restore requires a native resumable session identity")
 	}
+	if turnID := execution.workflowInvocationIDValue(); turnID != "" {
+		ctx = streams.WithWorkflowInvocationID(ctx, turnID)
+	}
 	sm.logger.Info("initializing ACP session",
 		zap.String("agent_type", agentConfig.ID()),
 		zap.String("workspace_path", workspacePath),
@@ -334,6 +337,7 @@ func (sm *SessionManager) initializeSessionWithSettingsPolicy(
 	if err != nil {
 		return nil, err
 	}
+	execution.markWorkflowInvocationAttached(execution.workflowInvocationIDValue())
 
 	result.SessionID = sessionID.SessionID
 	result.AttachmentAttemptID = sessionID.AttachmentAttemptID

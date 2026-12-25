@@ -31,6 +31,7 @@ func FromWorkflowStep(step *wfmodels.WorkflowStep) WorkflowStepDTO {
 		AutoAdvanceRequiresSignal:   step.AutoAdvanceRequiresSignal,
 		CancelTriggersTurnComplete:  step.CancelTriggersTurnComplete,
 		CompleteTaskOnEnter:         step.CompleteTaskOnEnter,
+		CompletionConditions:        wfmodels.CloneCompletionConditions(step.CompletionConditions),
 		OrderRevision:               step.OrderRevision,
 	}
 	if hasStepEvents(step.Events) {

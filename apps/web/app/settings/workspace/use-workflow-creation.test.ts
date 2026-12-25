@@ -15,6 +15,13 @@ const template = {
       color: "bg-blue-500",
       complete_task_on_enter: true,
       cancel_triggers_turn_complete: true,
+      completion_conditions: {
+        version: 1,
+        state: "ready",
+        required_ci: true,
+        resolved_threads: false,
+        human_approval: false,
+      },
     },
   ],
 } as WorkflowTemplate;
@@ -120,6 +127,13 @@ describe("useWorkflowCreation", () => {
       color: "bg-blue-500",
       complete_task_on_enter: true,
       cancel_triggers_turn_complete: true,
+      completion_conditions: {
+        version: 1,
+        state: "ready",
+        required_ci: true,
+        resolved_threads: false,
+        human_approval: false,
+      },
     });
   });
 });

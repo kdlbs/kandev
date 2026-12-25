@@ -153,7 +153,7 @@ test.describe("Workflow step prompt autocomplete", () => {
 
     // Get current value
     const initialText = await agentSelect.textContent();
-    expect(initialText).toContain("No profile override");
+    expect(initialText).toContain("the default agent");
 
     // Click to open the dropdown
     await agentSelect.click();
@@ -192,7 +192,7 @@ test.describe("Workflow step prompt autocomplete", () => {
     // profile override". Assert both halves with auto-retrying matchers rather
     // than sleeping and then taking a single non-retrying textContent sample.
     await expect(agentSelect).toContainText(profileName?.trim() ?? "", { timeout: 10_000 });
-    await expect(agentSelect).not.toContainText("No profile override");
+    await expect(agentSelect).not.toContainText("the default agent");
     await page.saveChanges();
 
     // Reload the page and verify it persisted

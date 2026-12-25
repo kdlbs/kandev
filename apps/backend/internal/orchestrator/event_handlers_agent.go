@@ -1,3 +1,4 @@
+//revive:disable:file-length-limit // Agent lifecycle handlers share one event dispatch boundary.
 package orchestrator
 
 import (
@@ -1367,6 +1368,9 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 		// Uses the engine when available; falls back to legacy evaluation.
 		// The ViaEngine method handles setSessionWaitingForInput internally when no transition occurs.
 		transitionCtx := agentCompletionTransitionAttribution(completionCtx, data)
+		if turnAtEventFire != "" {
+			transitionCtx = models.WithWorkflowCompletionTurnID(transitionCtx, data.TaskID, data.SessionID, turnAtEventFire)
+		}
 		transitionCtx, _ = s.nativeAsyncStepCompletionContext(transitionCtx, data, turnAtEventFire, session)
 		cause := turnCompletionCauseAgentTurn
 		if data.DeliveryOutcome == string(models.DeliverySubmissionCancelled) {
@@ -2738,6 +2742,9 @@ func (s *Service) finishQueuedMessageExecution(
 	}
 	if err == nil || errors.As(err, &acceptedDispatch) {
 		s.recordProjectQueueConsumed(ctx, queuedMsg)
+		if queuedPeerCorrection(queuedMsg) {
+			steptelemetry.RecordWorkflowCorrectionLatency(queuedMsg.QueuedAt, time.Now().UTC())
+		}
 	}
 	if queuedMsg.IsDurableDelivery() {
 		if exactReservation {
@@ -3421,6 +3428,9 @@ func (s *Service) finishAgentCompleted(
 	}
 
 	transitionCtx := agentCompletionTransitionAttribution(completionCtx, data)
+	if closingTurnID != "" {
+		transitionCtx = models.WithWorkflowCompletionTurnID(transitionCtx, data.TaskID, data.SessionID, closingTurnID)
+	}
 	settlementCtx := completionCtx
 	if guard != nil && guard.locked {
 		settlementCtx = withSettledDeliverySessionStateGuardHeld(settlementCtx)
@@ -5791,4 +5801,12 @@ func (s *Service) cleanupAgentExecution(executionID, taskID, sessionID string) {
 	if executionID != "" && s.cleanupAgentExecutionWithReason(ctx, executionID, taskID, sessionID, completedExecutionCleanupReason) {
 		s.settleBackgroundWorkAfterTeardown(ctx, sessionID, executionID)
 	}
+}
+
+func queuedPeerCorrection(message *messagequeue.QueuedMessage) bool {
+	if message == nil || message.Metadata == nil {
+		return false
+	}
+	senderTaskID, _ := message.Metadata["sender_task_id"].(string)
+	return senderTaskID != ""
 }
