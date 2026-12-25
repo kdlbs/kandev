@@ -2,7 +2,7 @@
 id: "02-browser-and-release-checks"
 title: "Verify OMP jobs in the browser and with a real release"
 specification_version: 1
-status: in_progress
+status: done
 wave: 2
 depends_on:
   - "01-omp-job-tracker"
@@ -217,6 +217,26 @@ The live run does not cover:
 - Idle release, session recovery, or a backend restart
 - The running list of the chat chip
 - Other models or OMP versions
+
+The bash case with a cancelled prompt was then repeated on the merge commit
+`1c9099d6fa`, with the same OMP release and a real model. All 28 checks passed. Times
+are in seconds from OMP's first message.
+
+| Time | Event |
+| --- | --- |
+| 64.9 | The job moved to the background and showed Running, on desktop and phone |
+| 68.4 | The prompt was cancelled. About one second later, the row was still Running |
+| 78.3 | Unknown |
+| 80.6 | Running again, in the next prompt |
+| 86.2 | Completed with its output and full command, on desktop and phone |
+
+A reload changed nothing. The launch card was stored as complete before the cancel
+and did not change. This run gives the evidence that the first one lacked.
+
+The other four cases did not run live on this commit. The messages recorded from them
+were replayed through the final adapter code, with the same events. The repeat also
+does not cover a card that is open when its prompt is cancelled. Only the scripted
+runs in [protocol evidence](protocol-evidence.md) do.
 
 ```json
 [
@@ -733,6 +753,40 @@ The live run does not cover:
         "visual": "Titles, kinds, and states align and do not overlap"
       }
     }
+  },
+  {
+    "id": "real-omp",
+    "attempt": 2,
+    "revision": "1c9099d6fa3c46a8a837e1cf702a02429b5f4aa6",
+    "digest": "b87ea3f6ca3ee3862ea4abb63bb4b6d347162760ffb199f505bbf27c1d803c17",
+    "observed": "With a real model, the job of the cancelled prompt was still running about one second after the cancel, became unknown after 10 seconds, returned to running in the next prompt, and completed there with its output. All 28 checks passed. The job that finishes in its own prompt was not repeated live. Its recorded messages from attempt 1 gave the same events in the final adapter code.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/live-1c9099d/report.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/live-1c9099d/timeline.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/live-1c9099d/raw.jsonl",
+      "~/.cache/kdev-control/runs/omp-background-work/live-1c9099d/screenshots/cancel-cancelled-list.png",
+      "~/.cache/kdev-control/runs/omp-background-work/live-1c9099d/screenshots/cancel-unknown-list.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/live-1c9099d/report.txt": "9a52f4933fadc53ca4b553978140b65bcefc78ee6d0d37bbe117526aed40d95b",
+      "~/.cache/kdev-control/runs/omp-background-work/live-1c9099d/timeline.txt": "a364b395f7673299350419767a51af12f2c3b2b7c3c18f201f289c837db80b78",
+      "~/.cache/kdev-control/runs/omp-background-work/live-1c9099d/raw.jsonl": "7515e52762722644521723e4d72cb7180a20d1b487d0bb6b77de8f2dc709ab52",
+      "~/.cache/kdev-control/runs/omp-background-work/live-1c9099d/screenshots/cancel-cancelled-list.png": "27e165f83fc9909fa1762f4e797182e025ae60d66a3435b47aa642dc26916612",
+      "~/.cache/kdev-control/runs/omp-background-work/live-1c9099d/screenshots/cancel-unknown-list.png": "4ffd24f1d46a915c2ee78d8e40581ee7111f7302697232287e41e47250421ac1",
+      "~/.cache/kdev-control/runs/omp-background-work/live-1c9099d/screenshots/cancel-settled-detail.png": "6e73bd2a02f835bacd05083de6a4bd78dadca8e66e8feadc357f9818ee638c02",
+      "~/.cache/kdev-control/runs/omp-background-work/live-1c9099d/screenshots/cancel-settled-phone-detail.png": "6b253a9fccc9507360ece2b0816343a5bcf8d05218a6d681fc4150a24cf368c4"
+    },
+    "resolution": "Repeated on the merge commit, because the review rounds had changed the cancel and grace period code. Attempt 1 had passed on 871fd6fdee, without evidence for the moment just after the cancel.",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/live-1c9099d/screenshots/cancel-settled-detail.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The finished job opens in the existing detail view, with its command and output in one place",
+        "visual_verdict": "pass",
+        "visual": "State, command, and output are readable, and the long command is shortened without overlap"
+      }
+    }
   }
 ]
 ```
@@ -741,10 +795,10 @@ The live run does not cover:
 
 ```json
 {
-  "progress": "The fixture, the browser tests, the public documentation, and recordings with a scripted and a real model are done. All three scenarios have passed. Later document edits made the recorded digests stale.",
+  "progress": "Done. All scenarios of both work orders have passed on the merge commit 1c9099d6fa.",
   "files": "The mock agent fixture and identity, the OMP browser specs, and docs/public/agents-and-profiles.md",
-  "evidence": "Attempts viewer 5, task-batch 5, and real-omp 1 in Results",
-  "remaining": "The independent review rounds, and one repeat of the checks on the final version.",
-  "next": "Finish the review rounds, repeat the checks of both work orders on the final version, and record the attempts"
+  "evidence": "Attempts viewer 8, task-batch 8, and real-omp 2 in Results",
+  "remaining": "None in this work order.",
+  "next": "Publish the branch and handle the review of the pull request"
 }
 ```

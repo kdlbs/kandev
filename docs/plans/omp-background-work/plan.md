@@ -1,6 +1,6 @@
 ---
 created: 2026-12-23
-status: in_progress
+status: implemented
 requirements:
   - REQ-AGENTS-BACKGROUND-WORK-012
 system_design:
@@ -43,7 +43,7 @@ MCP changes wait for unsettled jobs. Queued ACP updates carry their receive time
 ## Work orders
 
 - [x] [Task 01 Track OMP background jobs](task-01-omp-job-tracker.md)
-- [ ] [Task 02 Verify OMP jobs in the browser and with a real release](task-02-browser-and-release-checks.md)
+- [x] [Task 02 Verify OMP jobs in the browser and with a real release](task-02-browser-and-release-checks.md)
 
 ## Verification strategy
 
