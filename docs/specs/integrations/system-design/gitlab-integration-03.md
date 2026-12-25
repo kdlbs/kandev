@@ -3,20 +3,23 @@ status: draft
 system: integrations
 requirements:
   - REQ-INTEGRATIONS-GITLAB-INTEGRATION-001
+  - REQ-INTEGRATIONS-GITLAB-WATCH-LINK-001
 created: 2026-11-04
-updated: 2026-11-04
+updated: 2026-12-25
 owners:
   - tbd
 ---
 # GitLab Integration System Design Part 3
 
 This design carries the technical source for `REQ-INTEGRATIONS-GITLAB-INTEGRATION-001` AC .31-.35. Parts [1](gitlab-integration-01.md) and [2](gitlab-integration-02.md) hold the rest.
+It also covers `REQ-INTEGRATIONS-GITLAB-WATCH-LINK-001`.
 
 ## Requirement mapping
 
 | Requirement | Design |
 | --- | --- |
 | `REQ-INTEGRATIONS-GITLAB-INTEGRATION-001` (AC .31-.35) | [Draft merge requests](#draft-merge-requests) |
+| `REQ-INTEGRATIONS-GITLAB-WATCH-LINK-001` | [Review watch links](#review-watch-links) |
 
 ## Draft merge requests
 
@@ -178,3 +181,31 @@ detail panel does not depend on the cache. The UI sends nothing for this, so no
 and the unused web `syncTaskMR` are not used, and
 `TestRegisterHTTPRoutesDoesNotExposeUnscopedTaskMRSync` stays valid. New copy
 goes through `t()` in seven languages; zh-hant via `pnpm run i18n:zh-hant`.
+
+## Review watch links
+
+`gitlab_review_mr_tasks` owns deduplication and cleanup for a watch match.
+`gitlab_task_mrs` owns the task-to-merge-request link that change-request reads,
+badges and automation use. A successful watch dispatch writes both.
+
+`GitLabReviewWatcherSource.AttachTaskID` assigns the task to the reservation
+first. Only after that succeeds does it ask the GitLab service to link the
+event's merge request. An assignment error, including lost ownership, returns
+before linking.
+
+The service method takes the workspace, task, optional repository and the
+event's `*MR`. It resolves the task repository and validates its workspace, host
+and project identity with the same store checks as manual linking, and confirms
+that the merge request URL belongs to the configured host, project and IID. It
+then upserts the link, reconciles the comparison target and publishes the
+task-MR update, as manual linking does. It makes no provider request: the watch
+poll just supplied the merge request. Pipeline and approval fields stay empty
+until the existing refresh paths run. The upsert key keeps a repeated call
+idempotent.
+
+The source logs a link failure at Warn with the task, project and IID and
+returns success, because the task and reservation are already committed. A
+missing or mismatched repository is an expected outcome and logs at Debug.
+
+There is no schema change, new setting or automation subscription. Session-keyed
+refresh watches are still created by the existing session paths.

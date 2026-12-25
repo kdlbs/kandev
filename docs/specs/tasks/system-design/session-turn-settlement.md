@@ -143,6 +143,18 @@ owns its own completion; reconnect clears pending activity and preserves settled
 history; and terminal or background shell updates alone never prove foreground
 completion.
 
+### Refused agent-started turns (002.8)
+
+A provider can report `running` and then an idle error without any content, for
+example when a usage limit refuses the first request. No update arms activity.
+In `settleUnsolicitedNotification`, an idle with the error stop reason settles
+one failure when this live connection observed `running` for the agent-started
+cycle, even without armed activity. Settlement clears that running state, so a
+repeated or stale idle error settles nothing. A non-error idle still requires
+armed activity. A refusal is never `maintenance_only`: the marker would hide the
+failure. Prompt ownership, replay suppression and pending-successor checks keep
+their order before this rule.
+
 ### Compaction-only turns (002.11)
 
 The Claude bridge compacts an idle session shortly before its prompt cache

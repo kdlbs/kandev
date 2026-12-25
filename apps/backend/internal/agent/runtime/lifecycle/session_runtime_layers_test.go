@@ -249,6 +249,11 @@ func TestInitializeAndPromptWithLayersBooleanReplay(t *testing.T) {
 		{"speed override", codex, codexSpeedOption("off"), "true", "false", "fast", "off", []string{"fast", "off"}, false},
 		{"unknown speed", codex, codexSpeedOption(""), "true", "false", "fast", "off", []string{"fast", "off"}, false},
 		{"speed rejected", codex, codexSpeedOption("off"), "", "true", "", "off", []string{"fast"}, true},
+		{"select from boolean", "generic-acp", onOffSelectOption("other", "on"), "", "false", "", "off", []string{"off"}, false},
+		{"select match", "generic-acp", onOffSelectOption("other", "on"), "", "true", "", "on", nil, false},
+		{"select override", "generic-acp", onOffSelectOption("other", "off"), "true", "false", "on", "off", []string{"on", "off"}, false},
+		{"select unknown", "generic-acp", onOffSelectOption("other", ""), "", "true", "", "on", []string{"on"}, false},
+		{"select rejected", "generic-acp", onOffSelectOption("other", "off"), "", "true", "", "off", []string{"on"}, true},
 		{"speed retry", codex, codexSpeedOption("off"), "", "true", "", "fast", []string{"fast"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

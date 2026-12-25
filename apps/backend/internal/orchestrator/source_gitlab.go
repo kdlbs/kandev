@@ -25,6 +25,7 @@ type GitLabWatchService interface {
 	ReserveReviewMRTask(context.Context, string, int64, string, int, string) (bool, error)
 	AssignReviewMRTaskID(context.Context, string, int64, string, int, string) error
 	ReleaseReviewMRTask(context.Context, string, int64, string, int) error
+	LinkWatchedMR(ctx context.Context, workspaceID, taskID, repositoryID string, mr *gitlab.MR) error
 	DisableReviewWatchWithError(context.Context, string, string) error
 	ReserveIssueWatchTask(context.Context, string, int64, string, int, string) (bool, error)
 	AssignIssueWatchTaskID(context.Context, string, int64, string, int, string) error
@@ -104,7 +105,27 @@ func (s *GitLabReviewWatcherSource) AttachTaskID(ctx context.Context, evt any, t
 	if err != nil || s.service == nil {
 		return err
 	}
-	return s.service.AssignReviewMRTaskID(ctx, e.ReviewWatchID, e.WatchGeneration, e.MR.ProjectPath, e.MR.IID, taskID)
+	if err := s.service.AssignReviewMRTaskID(ctx, e.ReviewWatchID, e.WatchGeneration, e.MR.ProjectPath, e.MR.IID, taskID); err != nil {
+		return err
+	}
+	s.linkWatchedMR(ctx, e, taskID)
+	return nil
+}
+
+// linkWatchedMR is best-effort: the task and its reservation are committed, so
+// a missing link must not fail or repeat the dispatch.
+func (s *GitLabReviewWatcherSource) linkWatchedMR(ctx context.Context, e *gitlab.NewReviewMREvent, taskID string) {
+	err := s.service.LinkWatchedMR(ctx, e.WorkspaceID, taskID, e.RepositoryID, e.MR)
+	if err == nil {
+		return
+	}
+	log := s.logger.Warn
+	if errors.Is(err, gitlab.ErrTaskMRRepositoryMismatch) || errors.Is(err, gitlab.ErrTaskMRRepositoryRequired) {
+		log = s.logger.Debug
+	}
+	log("review watch task has no merge request link",
+		zap.String("task_id", taskID), zap.String("project", e.MR.ProjectPath),
+		zap.Int("mr_iid", e.MR.IID), zap.Error(err))
 }
 
 func (s *GitLabReviewWatcherSource) IsTerminalAttachError(err error) bool {

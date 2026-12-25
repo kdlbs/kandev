@@ -173,3 +173,16 @@ export async function seedTaskWithLinkedGitLabMRs(
   }
   return task.id;
 }
+
+/** Give the seeded repository the identity of the mocked GitLab project. */
+export async function tagRepositoryAsGitLab(
+  apiClient: ApiClient,
+  repositoryId: string,
+): Promise<void> {
+  await apiClient.updateRepository(repositoryId, {
+    provider: "gitlab",
+    provider_host: GITLAB_HOST,
+    provider_owner: "platform",
+    provider_name: "kandev",
+  });
+}

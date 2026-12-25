@@ -195,11 +195,50 @@ func (s *Service) AssociateExistingMRByURL(
 	if err := validateReturnedMRIdentity(status, client.Host(), projectPath, iid); err != nil {
 		return nil, ErrTaskMRNotFound
 	}
-	association := taskMRFromStatus(taskID, repositoryID, client.Host(), projectPath, status)
+	return s.persistTaskMRLink(ctx, store, workspaceID, taskMRFromStatus(taskID, repositoryID, client.Host(), projectPath, status), status.MR)
+}
+
+// LinkWatchedMR links the merge request a review watch matched to the task
+// created for it. The watch poll already supplied the merge request, so this
+// makes no provider request. It rejects a task repository that is missing,
+// ambiguous, or not the merge request's own project.
+func (s *Service) LinkWatchedMR(ctx context.Context, workspaceID, taskID, repositoryID string, mr *MR) error {
+	store := s.requireStore()
+	if store == nil {
+		return errStoreUnavailable
+	}
+	if mr == nil {
+		return ErrTaskMRNotFound
+	}
+	client, err := s.ClientForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
+	projectPath := strings.Trim(mr.ProjectPath, "/")
+	status := &MRStatus{MR: mr}
+	if err := validateReturnedMRIdentity(status, client.Host(), projectPath, mr.IID); err != nil {
+		return err
+	}
+	repositoryID, err = store.ResolveTaskMRRepository(ctx, workspaceID, taskID, repositoryID)
+	if err != nil {
+		return err
+	}
+	if err := store.ValidateTaskMRRepositoryIdentity(
+		ctx, workspaceID, taskID, repositoryID, client.Host(), projectPath,
+	); err != nil {
+		return err
+	}
+	_, err = s.persistTaskMRLink(ctx, store, workspaceID, taskMRFromStatus(taskID, repositoryID, client.Host(), projectPath, status), mr)
+	return err
+}
+
+func (s *Service) persistTaskMRLink(
+	ctx context.Context, store *Store, workspaceID string, association *TaskMR, mr *MR,
+) (*TaskMR, error) {
 	if err := store.UpsertTaskMR(ctx, association); err != nil {
 		return nil, fmt.Errorf("upsert task MR: %w", err)
 	}
-	s.reconcileComparisonTarget(ctx, taskID, client.Host(), status.MR)
+	s.reconcileComparisonTarget(ctx, association.TaskID, association.Host, mr)
 	s.publishTaskMRUpdated(ctx, workspaceID, association)
 	return association, nil
 }

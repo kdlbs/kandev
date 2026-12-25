@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,12 +16,23 @@ type fakeGitLabWatchService struct {
 	assigned       []string
 	released       []string
 	disabled       []string
+	linked         []string
+	assignErr      error
+	linkErr        error
+}
+
+func (f *fakeGitLabWatchService) LinkWatchedMR(_ context.Context, workspaceID, taskID, repositoryID string, mr *gitlab.MR) error {
+	f.linked = append(f.linked, strings.Join([]string{workspaceID, taskID, repositoryID, mr.WebURL}, "|"))
+	return f.linkErr
 }
 
 func (f *fakeGitLabWatchService) ReserveReviewMRTask(context.Context, string, int64, string, int, string) (bool, error) {
 	return f.reviewReserved, nil
 }
 func (f *fakeGitLabWatchService) AssignReviewMRTaskID(_ context.Context, watchID string, _ int64, project string, iid int, taskID string) error {
+	if f.assignErr != nil {
+		return f.assignErr
+	}
 	f.assigned = append(f.assigned, watchID+":"+project+":"+taskID)
 	return nil
 }
@@ -134,5 +146,33 @@ func TestGitLabWatcherSourcesClassifyOwnershipLossAsTerminal(t *testing.T) {
 		if source.IsTerminalAttachError(errors.New("temporary attach failure")) {
 			t.Fatalf("%s source classified temporary failure as terminal", name)
 		}
+	}
+}
+
+// @covers AC-INTEGRATIONS-GITLAB-WATCH-LINK-001.1, AC-INTEGRATIONS-GITLAB-WATCH-LINK-001.3
+func TestGitLabReviewWatcherSourceLinksMRAfterAssignment(t *testing.T) {
+	event := sampleGitLabReviewEvent()
+	link := "ws-1|task-1|repo-1|" + event.MR.WebURL
+	for _, tc := range []struct {
+		name               string
+		assignErr, linkErr error
+		wantErr            error
+		wantLinked         []string
+	}{
+		{name: "linked", wantLinked: []string{link}},
+		{name: "link failure keeps the task", linkErr: errors.New("store unavailable"), wantLinked: []string{link}},
+		{name: "repository mismatch keeps the task", linkErr: gitlab.ErrTaskMRRepositoryMismatch, wantLinked: []string{link}},
+		{name: "lost ownership", assignErr: gitlab.ErrWatchOwnershipLost, wantErr: gitlab.ErrWatchOwnershipLost},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fake := &fakeGitLabWatchService{assignErr: tc.assignErr, linkErr: tc.linkErr}
+			source := NewGitLabReviewWatcherSource(fake, nopLogger(t))
+			if err := source.AttachTaskID(context.Background(), event, "task-1"); !errors.Is(err, tc.wantErr) {
+				t.Fatalf("attach error = %v, want %v", err, tc.wantErr)
+			}
+			if !slices.Equal(fake.linked, tc.wantLinked) {
+				t.Fatalf("linked = %v, want %v", fake.linked, tc.wantLinked)
+			}
+		})
 	}
 }
