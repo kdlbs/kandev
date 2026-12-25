@@ -185,6 +185,8 @@ func (e *Executor) rebindOfficeSessionExecutionProfile(
 		updated.AgentProfileSnapshot = snapshot
 		updated.IsPassthrough = isPassthrough
 		// Provider-native state must not override the newly selected profile.
+		// The guarded write keeps only the stored provider catalog record under
+		// acp_model_state, so its revision stays monotonic.
 		updated.Metadata = cloneMetadata(session.Metadata)
 		for _, key := range []string{
 			"acp_session_id",

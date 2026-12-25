@@ -156,6 +156,8 @@ function applySessionSnapshot(
   session: TaskSession,
   hydrationEpochAtRequestStart: ReturnType<typeof captureTaskSessionHydrationEpoch>,
 ): boolean {
+  // Catalog availability has its own revisions, independent of session state timestamps.
+  store.getState().hydrateSessionCatalogRefresh(session);
   const current = store.getState().taskSessions.items[sessionId];
   if (isStaleSessionStateEvent(current, session.updated_at)) {
     if (current) {

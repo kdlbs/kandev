@@ -244,6 +244,9 @@ test("renders deterministic records for a supplied date", () => {
   assert.equal(renderPlan(changes, "2026-11-05"), renderPlan(changes, "2026-11-05"));
   assert.match(renderPlan(changes, "2026-11-05"), /created: 2026-11-05/);
   assert.match(renderWorkOrder(changes, "2026-11-05"), /created: 2026-11-05/);
+  const qualification =
+    "- `(cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/process " +
+    "-run '^TestSessionCatalogTaskDiscovery(QualifiesReviewedDefaultCodex|CapabilityTable)$')` passed.";
   for (const target of [
     renderPlan(changes, "2026-11-05"),
     renderWorkOrder(changes, "2026-11-05"),
@@ -253,8 +256,10 @@ test("renders deterministic records for a supplied date", () => {
       assert.ok(target.includes(`\`${previous}\``), `${previous} missing from rendered record`);
       assert.ok(target.includes(`\`${proposed}\``), `${proposed} missing from rendered record`);
     }
+    const validation = target.split("## Validation\n")[1].split("\n## ")[0];
+    assert.match(validation, /-tags fts5/);
+    assert.ok(validation.includes(qualification), "catalog qualification gate missing from Validation");
   }
-  assert.match(renderPlan(changes, "2026-11-05"), /-tags fts5/);
 });
 
 test("parses required paths and the validation gate", () => {

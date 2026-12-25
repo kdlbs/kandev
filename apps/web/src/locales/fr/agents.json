@@ -750,5 +750,6 @@
   "grokUpdateManual": "Exécutez {{command}} sur l'hôte pour mettre à jour Grok. Kandev n'installe pas ses mises à jour.",
   "grokCheckedVersion": "Version lors de la dernière vérification : {{version}}",
   "grokUpdateChannel": "Canal de mise à jour : {{channel}}",
-  "grokRetryFailed": "Impossible de relancer la vérification. Réessayez."
+  "grokRetryFailed": "Impossible de relancer la vérification. Réessayez.",
+  "profileCatalogPublicationFailed": "Les choix du profil ont été découverts, mais la mise à jour des sessions existantes n'a pas pu être terminée. Actualisez de nouveau les modèles. Les sélections enregistrées restent inchangées."
 }

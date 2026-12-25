@@ -7,6 +7,7 @@ import { registerSessionModeHandlers } from "@/lib/ws/handlers/session-mode";
 import { registerSessionPollModeHandlers } from "@/lib/ws/handlers/session-poll-mode";
 import { registerAgentCapabilitiesHandlers } from "@/lib/ws/handlers/agent-capabilities";
 import { registerSessionModelsHandlers } from "@/lib/ws/handlers/session-models";
+import { registerSessionCatalogRefreshHandlers } from "@/lib/ws/handlers/session-catalog-refresh";
 import { registerSessionMCPStatusHandlers } from "@/lib/ws/handlers/session-mcp-status";
 import { registerCopilotManagedPluginsWarningHandlers } from "@/lib/ws/handlers/copilot-managed-plugins-warning";
 import { registerSessionNoticeHandlers } from "@/lib/ws/handlers/session-notice";
@@ -86,6 +87,7 @@ export function registerWsHandlers(store: StoreApi<AppState>) {
     ...registerSessionPollModeHandlers(store),
     ...registerAgentCapabilitiesHandlers(store),
     ...registerSessionModelsHandlers(store),
+    ...registerSessionCatalogRefreshHandlers(store),
     ...registerSessionMCPStatusHandlers(store),
     ...registerCopilotManagedPluginsWarningHandlers(store),
     ...registerSessionNoticeHandlers(store),

@@ -16,6 +16,7 @@ import (
 	agenttypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/common/sessioncatalog"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	protocol "github.com/kandev/kandev/pkg/codexappserver"
 	"go.uber.org/zap"
@@ -75,48 +76,50 @@ type Adapter struct {
 	cfg *shared.Config
 	log *logger.Logger
 
-	mu                       sync.RWMutex
-	client                   *protocol.Client
-	info                     *AgentInfo
-	providerVersion          string
-	providerTurnStart        time.Time
-	threadID                 string
-	turnID                   string
-	promptPending            bool
-	modelID                  string
-	activeGeneration         uint64
-	turnSequence             uint64
-	models                   []streams.SessionModelInfo
-	permission               agenttypes.PermissionHandler
-	userInputRequest         agenttypes.UserInputRequestHandler
-	closed                   bool
-	completed                map[string]struct{}
-	children                 map[string]childBinding
-	childStatuses            map[string]string
-	earlyChildActivities     map[string]string
-	backgrounds              map[string]protocol.BackgroundTerminal
-	backgroundSnapshotLoaded bool
-	backgroundCancel         context.CancelFunc
-	latestTokenTotals        map[string]protocol.TokenUsageBreakdown
-	latestContextWindows     map[string]int64
-	threadActiveTurn         map[string]string
-	threadTurnOrder          map[string][]string
-	turnSnapshots            map[string]protocol.TokenUsageBreakdown
-	turnReportedStarts       map[string]protocol.TokenUsageBreakdown
-	turnBoundaryInvalid      map[string]bool
-	responseSeen             map[string]bool
-	turnTokenBaselines       map[string]protocol.TokenUsageBreakdown
-	turnHasTokenBaseline     map[string]bool
-	turnModels               map[string]string
-	turnGenerations          map[string]uint64
-	turnResponseObserved     map[string]bool
-	turnFallbackSelected     map[string]bool
-	completedProviderTurns   map[string]bool
-	updates                  chan streams.AgentEvent
-	updatesDone              chan struct{}
-	updatesMu                sync.RWMutex
-	updatesOnce              sync.Once
-	noticeBinding            sessionNoticeBinding
+	mu                         sync.RWMutex
+	client                     *protocol.Client
+	info                       *AgentInfo
+	providerVersion            string
+	providerTurnStart          time.Time
+	threadID                   string
+	turnID                     string
+	promptPending              bool
+	modelID                    string
+	activeGeneration           uint64
+	turnSequence               uint64
+	models                     []streams.SessionModelInfo
+	permission                 agenttypes.PermissionHandler
+	userInputRequest           agenttypes.UserInputRequestHandler
+	closed                     bool
+	completed                  map[string]struct{}
+	children                   map[string]childBinding
+	childStatuses              map[string]string
+	earlyChildActivities       map[string]string
+	backgrounds                map[string]protocol.BackgroundTerminal
+	backgroundSnapshotLoaded   bool
+	backgroundCancel           context.CancelFunc
+	latestTokenTotals          map[string]protocol.TokenUsageBreakdown
+	latestContextWindows       map[string]int64
+	threadActiveTurn           map[string]string
+	threadTurnOrder            map[string][]string
+	turnSnapshots              map[string]protocol.TokenUsageBreakdown
+	turnReportedStarts         map[string]protocol.TokenUsageBreakdown
+	turnBoundaryInvalid        map[string]bool
+	responseSeen               map[string]bool
+	turnTokenBaselines         map[string]protocol.TokenUsageBreakdown
+	turnHasTokenBaseline       map[string]bool
+	turnModels                 map[string]string
+	turnGenerations            map[string]uint64
+	turnResponseObserved       map[string]bool
+	turnFallbackSelected       map[string]bool
+	completedProviderTurns     map[string]bool
+	updates                    chan streams.AgentEvent
+	updatesDone                chan struct{}
+	updatesMu                  sync.RWMutex
+	updatesOnce                sync.Once
+	noticeBinding              sessionNoticeBinding
+	catalogHandshakeGeneration uint64
+	catalogDiscovery           *sessioncatalog.Discovery
 }
 
 func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
@@ -212,6 +215,9 @@ func (a *Adapter) GetAgentInfo() *AgentInfo {
 }
 
 func (a *Adapter) NewSession(ctx context.Context, servers []agenttypes.McpServer) (string, error) {
+	catalogGeneration := a.beginCatalogHandshake()
+	catalogSuccess := false
+	defer func() { a.finishCatalogHandshake(catalogGeneration, catalogSuccess) }()
 	client := a.getClient()
 	if client == nil {
 		return "", errors.New("codex app-server adapter is not connected")
@@ -252,10 +258,14 @@ func (a *Adapter) NewSession(ctx context.Context, servers []agenttypes.McpServer
 	noticeThreadID = response.Thread.ID
 	a.emit(streams.AgentEvent{Type: streams.EventTypeSessionStatus, SessionID: response.Thread.ID, SessionStatus: streams.SessionStatusNew})
 	a.emitModelState()
+	catalogSuccess = true
 	return response.Thread.ID, nil
 }
 
 func (a *Adapter) LoadSession(ctx context.Context, threadID string, servers []agenttypes.McpServer) error {
+	catalogGeneration := a.beginCatalogHandshake()
+	catalogSuccess := false
+	defer func() { a.finishCatalogHandshake(catalogGeneration, catalogSuccess) }()
 	client := a.getClient()
 	if client == nil {
 		return errors.New("codex app-server adapter is not connected")
@@ -298,6 +308,7 @@ func (a *Adapter) LoadSession(ctx context.Context, threadID string, servers []ag
 	a.refreshBackgroundTerminals(ctx, threadID)
 	a.emit(streams.AgentEvent{Type: streams.EventTypeSessionStatus, SessionID: threadID, SessionStatus: streams.SessionStatusResumed})
 	a.emitModelState()
+	catalogSuccess = true
 	return nil
 }
 
@@ -477,25 +488,13 @@ func (a *Adapter) getClient() *protocol.Client {
 }
 
 func (a *Adapter) fetchModels(ctx context.Context) ([]streams.SessionModelInfo, error) {
-	client := a.getClient()
-	var response protocol.ModelListResponse
-	if err := client.Call(ctx, protocol.MethodModelList, protocol.ModelListParams{}, &response); err != nil {
+	choices, err := ReadModelCatalog(ctx, a.getClient())
+	if err != nil {
 		return nil, err
 	}
-	models := make([]streams.SessionModelInfo, 0, len(response.Data))
-	for _, model := range response.Data {
-		id := model.Model
-		if id == "" {
-			id = model.ID
-		}
-		if strings.TrimSpace(id) == "" {
-			continue
-		}
-		name := model.DisplayName
-		if name == "" {
-			name = id
-		}
-		models = append(models, streams.SessionModelInfo{ModelID: id, Name: name, Description: model.Description})
+	models := make([]streams.SessionModelInfo, 0, len(choices))
+	for _, choice := range choices {
+		models = append(models, streams.SessionModelInfo{ModelID: choice.ID, Name: choice.Name, Description: choice.Description})
 	}
 	return models, nil
 }

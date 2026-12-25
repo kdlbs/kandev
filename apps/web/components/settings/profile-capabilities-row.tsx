@@ -22,6 +22,7 @@ import { ModelPicker, ModePicker } from "@/components/settings/profile-model-fie
 import { ProfileThinkingPicker } from "./profile-thinking-picker";
 import { ModelDiscoveryNote } from "@/components/settings/model-discovery-note";
 import { AntigravityRuntimeLabel } from "@/components/settings/antigravity-runtime-label";
+import { ProfileCatalogPublicationAlert } from "@/components/settings/profile-catalog-publication-alert";
 import type { ProfileDiscoveryStatus } from "@/hooks/domains/settings/use-profile-model-capabilities";
 import type {
   CommandEntry,
@@ -427,41 +428,44 @@ export function ProfileCapabilitiesSection({
     discoveryState,
   } = result;
   return (
-    <CapabilitiesRow
-      fusionTiers={
-        agentName === "copilot-acp" && !isCompact && !profile.cli_passthrough
-          ? (result.copilotFusionTiers ?? [])
-          : undefined
-      }
-      profile={profile}
-      models={capabilities.models}
-      discovery={capabilities.discovery}
-      modes={capabilities.modes}
-      commands={capabilities.commands}
-      currentModelId={capabilities.currentModelId}
-      currentModeId={capabilities.currentModeId}
-      status={capabilities.status}
-      reasonCode={capabilities.reasonCode}
-      discoveryState={discoveryState}
-      disableUnverifiedModels={discoveryState !== "ready"}
-      agentName={agentName}
-      requireModelChoice={requireModelChoice}
-      onChange={onChange}
-      isCompact={isCompact}
-      isLoading={capabilities.isLoading}
-      onRefresh={refresh}
-      error={capabilities.error}
-      runtimeVariant={capabilities.runtimeVariant}
-      modelConfig={modelConfig}
-      configOptions={configOptions}
-      configStatus={configStatus}
-      configReasonCode={result.configReasonCode}
-      configError={configError}
-      configIsLoading={configIsLoading}
-      onRetryConfig={refreshModelConfig}
-      baselineProfile={baselineProfile}
-      resolveConfigurationOptions={resolveConfigurationOptions}
-      onConfigurationApply={onConfigurationApply}
-    />
+    <>
+      <CapabilitiesRow
+        fusionTiers={
+          agentName === "copilot-acp" && !isCompact && !profile.cli_passthrough
+            ? (result.copilotFusionTiers ?? [])
+            : undefined
+        }
+        profile={profile}
+        models={capabilities.models}
+        discovery={capabilities.discovery}
+        modes={capabilities.modes}
+        commands={capabilities.commands}
+        currentModelId={capabilities.currentModelId}
+        currentModeId={capabilities.currentModeId}
+        status={capabilities.status}
+        reasonCode={capabilities.reasonCode}
+        discoveryState={discoveryState}
+        disableUnverifiedModels={discoveryState !== "ready"}
+        agentName={agentName}
+        requireModelChoice={requireModelChoice}
+        onChange={onChange}
+        isCompact={isCompact}
+        isLoading={capabilities.isLoading}
+        onRefresh={refresh}
+        error={capabilities.error}
+        runtimeVariant={capabilities.runtimeVariant}
+        modelConfig={modelConfig}
+        configOptions={configOptions}
+        configStatus={configStatus}
+        configReasonCode={result.configReasonCode}
+        configError={configError}
+        configIsLoading={configIsLoading}
+        onRetryConfig={refreshModelConfig}
+        baselineProfile={baselineProfile}
+        resolveConfigurationOptions={resolveConfigurationOptions}
+        onConfigurationApply={onConfigurationApply}
+      />
+      {result.publicationFailed && <ProfileCatalogPublicationAlert />}
+    </>
   );
 }

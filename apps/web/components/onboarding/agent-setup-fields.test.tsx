@@ -4,14 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TooltipProvider } from "@kandev/ui/tooltip";
 import { AgentSetupFields, type AgentSetupFieldsProps } from "./agent-setup-fields";
 import { StepAgents } from "./step-agents";
-import type { AgentSetting } from "./agent-settings";
-import type { AvailableAgent, DynamicModelsResponse } from "@/lib/types/http";
+import { buildAgentSettings, type AgentSetting } from "./agent-settings";
+import type { AgentProfile, AvailableAgent, DynamicModelsResponse } from "@/lib/types/http";
 
 const { useIsAdmin } = vi.hoisted(() => ({ useIsAdmin: vi.fn() }));
 vi.mock("@/hooks/domains/auth/use-is-admin", () => ({ useIsAdmin }));
 
 const TEST_AGENT_NAME = "test-agent";
 const MODEL_SELECTOR_LABEL = "Profile start model settings";
+const REFRESH_MODELS_TEST_ID = "onboarding-agent-refresh-models";
 
 function renderFields(props: AgentSetupFieldsProps) {
   return render(
@@ -22,10 +23,12 @@ function renderFields(props: AgentSetupFieldsProps) {
 }
 
 const probeAgentProfileMock = vi.fn();
+const refreshAgentProfileCatalogMock = vi.fn();
 const resolveAgentModelConfigMock = vi.fn();
 
 vi.mock("@/lib/api/domains/profile-capability-api", () => ({
   probeAgentProfile: (...args: unknown[]) => probeAgentProfileMock(...args),
+  refreshAgentProfileCatalog: (...args: unknown[]) => refreshAgentProfileCatalogMock(...args),
 }));
 
 vi.mock("@/lib/api/domains/settings-api", () => ({
@@ -146,7 +149,7 @@ describe("AgentSetupFields", () => {
     });
 
     expect(screen.getByTestId("onboarding-agent-model-field")).toBeTruthy();
-    expect(screen.getByTestId("onboarding-agent-refresh-models")).toBeTruthy();
+    expect(screen.getByTestId(REFRESH_MODELS_TEST_ID)).toBeTruthy();
     expect(screen.getByTestId("onboarding-agent-passthrough-field")).toBeTruthy();
 
     expect(screen.queryByText(/Auto-approve/i)).toBeNull();
@@ -210,23 +213,81 @@ describe("AgentSetupFields", () => {
     expect(onStatusChange).toHaveBeenCalledWith("ok", null);
   });
 
-  it("calls refresh when refresh button is clicked", async () => {
-    probeAgentProfileMock.mockResolvedValue(capabilityResponse([{ id: "gpt-4", name: "GPT-4" }]));
+  it("publishes the saved catalog when refreshing an unchanged saved profile", async () => {
+    const response = capabilityResponse([{ id: "gpt-4", name: "GPT-4" }]);
+    probeAgentProfileMock.mockResolvedValue(response);
+    refreshAgentProfileCatalogMock.mockResolvedValue(response);
 
-    renderFields({
-      agent: mockAgent,
-      setting: mockSetting,
-      onChange: vi.fn(),
-    });
+    renderFields({ agent: mockAgent, setting: mockSetting, onChange: vi.fn() });
 
     await waitFor(() => expect(probeAgentProfileMock).toHaveBeenCalledTimes(1));
 
-    const refreshButton = screen.getByTestId("onboarding-agent-refresh-models");
+    const refreshButton = screen.getByTestId(REFRESH_MODELS_TEST_ID);
     fireEvent.click(refreshButton);
 
-    await waitFor(() => expect(probeAgentProfileMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(refreshAgentProfileCatalogMock).toHaveBeenCalledWith("profile-1"));
+    expect(probeAgentProfileMock).toHaveBeenCalledTimes(1);
   });
 });
+
+it("shows a separate publication failure and keeps refreshed choices usable", async () => {
+  probeAgentProfileMock.mockResolvedValue(capabilityResponse([{ id: "gpt-4", name: "GPT-4" }]));
+  refreshAgentProfileCatalogMock.mockResolvedValue({
+    ...capabilityResponse([
+      { id: "gpt-4", name: "GPT-4" },
+      { id: "gpt-5", name: "GPT-5" },
+    ]),
+    publication: { status: "failed" },
+  });
+  const onChange = vi.fn();
+  renderFields({ agent: mockAgent, setting: mockSetting, onChange });
+  await waitFor(() => expect(probeAgentProfileMock).toHaveBeenCalledTimes(1));
+
+  fireEvent.click(screen.getByTestId(REFRESH_MODELS_TEST_ID));
+
+  const alert = await screen.findByTestId("profile-catalog-publication-error");
+  expect(alert.getAttribute("role")).toBe("alert");
+  expect(alert.textContent).toContain("updates to existing sessions could not be completed");
+  const selector = screen.getByRole("button", { name: MODEL_SELECTOR_LABEL });
+  expect(selector.hasAttribute("disabled")).toBe(false);
+  fireEvent.click(selector);
+  fireEvent.click(await screen.findByRole("option", { name: "GPT-5" }));
+  expect(onChange).toHaveBeenCalledWith({ model: "gpt-5" });
+});
+
+it.each([
+  ["unchanged", "gpt-4"],
+  ["model-only draft", "gpt-3.5"],
+])(
+  "publishes the saved catalog for a saved profile with a mode (%s)",
+  async (_case, draftModel) => {
+    const response = capabilityResponse([{ id: "gpt-4", name: "GPT-4" }]);
+    probeAgentProfileMock.mockResolvedValue(response);
+    refreshAgentProfileCatalogMock.mockResolvedValue(response);
+    const savedProfile = {
+      id: "profile-1",
+      model: "gpt-4",
+      mode: "plan",
+      envVars: [],
+      cliFlags: [],
+      commandPrefix: "",
+      cliPassthrough: false,
+    } as unknown as AgentProfile;
+    const built = buildAgentSettings(
+      [mockAgent],
+      [{ name: TEST_AGENT_NAME, profiles: [savedProfile] }],
+    )[TEST_AGENT_NAME];
+    const setting = { ...built, draft: { ...built.draft, model: draftModel } };
+
+    renderFields({ agent: mockAgent, setting, onChange: vi.fn() });
+
+    await waitFor(() => expect(probeAgentProfileMock).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByTestId(REFRESH_MODELS_TEST_ID));
+
+    await waitFor(() => expect(refreshAgentProfileCatalogMock).toHaveBeenCalledWith("profile-1"));
+    expect(probeAgentProfileMock).toHaveBeenCalledTimes(1);
+  },
+);
 
 it("announces authentication failure and links to the saved profile settings", async () => {
   probeAgentProfileMock.mockResolvedValue({

@@ -129,7 +129,7 @@ Kandev offers **Codex app server** as a separate native Codex profile. It uses t
 
 Enable **Codex app server** in **Settings > System > Feature Toggles**, then restart Kandev. The toggle is off by default and requires a restart. The native profile is hidden from new-session selectors while the toggle is off. Keep it enabled while native sessions need to resume.
 
-Kandev currently uses `@openai/codex` version `0.166.0` as its managed default. Sign in to Codex as the operating-system user that runs Kandev, or provide `OPENAI_API_KEY` to the executor. The profile uses the same workspace and MCP configuration as other structured sessions. On a remote executor, the controller login is copied only when the profile's [Remote Credentials](executors.md#remote-credentials) mode is **Kandev managed**; **Use remote host credentials** requires a login on the destination.
+Kandev runs a pinned `@openai/codex` version as its managed default, and Kandev releases update that pin. Sign in to Codex as the operating-system user that runs Kandev, or provide `OPENAI_API_KEY` to the executor. The profile uses the same workspace and MCP configuration as other structured sessions. On a remote executor, the controller login is copied only when the profile's [Remote Credentials](executors.md#remote-credentials) mode is **Kandev managed**; **Use remote host credentials** requires a login on the destination.
 
 Native sessions show response and turn token usage in the chat footer. A provider thread usage estimate may appear when Codex reports one. It is an estimate, not a promise of the billed charge. Kandev keeps provider estimates separate from calculated cost.
 
@@ -865,6 +865,74 @@ Unsaved launch settings remain unsaved. A failed update keeps the previous catal
 After you edit launch settings, choose **Refresh models** to check the current draft.
 The provider returns the model catalog. Discovery success does not confirm
 catalog completeness or account access to every model.
+
+### Refresh choices in an existing session
+
+After installing, authenticating, or updating a CLI, open its saved profile and
+choose **Refresh models** without changing the profile's launch settings. This
+checks the saved configuration and publishes a session-refresh notice to eligible
+initialized sessions using that concrete profile. It does not restart an agent,
+send a prompt, change a saved selection, or apply a new model or mode.
+
+Automatic discovery and **Refresh models** on an unsaved draft only update the
+profile editor. Save intentional launch-setting changes before using the
+saved-profile refresh flow. If discovery succeeds but session publication fails,
+the profile keeps its discovered choices and shows a separate notification
+failure. Retry the saved refresh to notify sessions.
+
+A successful saved refresh does not copy the profile editor's list into tasks.
+Instead, each eligible local or worktree session checks its own current
+configuration with a short-lived, separate catalog reader. The reader uses that
+session's actual launch command, environment, and working directory. It never
+starts, resumes, or prompts a conversation, and it never changes the running
+agent's selection. Two tasks can therefore show different candidates, and the
+profile editor can show a third list. Kandev checks at most two sessions at a
+time and stops checking after 60 seconds.
+
+Candidates appear only for providers whose fresh catalog reader is supported.
+Currently, only native Codex app-server versions 0.169.0, 0.171.0, 0.172.0,
+0.179.0, and 0.180.0 qualify. Kandev reads models only, and the profile cannot
+use a wrapper or custom CLI flags.
+Each version is qualified individually, so a newer Codex version
+receives a notice until it is checked. Other providers, custom commands,
+wrappers, and older sessions that predate the reader receive a notice and keep
+their own provider choices.
+
+Candidate choices retain their provider groups and exact identifiers. Choices
+already advertised by the session remain selectable normally. Selecting a
+session-only candidate opens **Refresh session** consent instead of sending an
+unadvertised model or configuration request. A catalog listing does not prove
+account entitlement or support in the running provider.
+
+An isolated or remote executor, an unknown execution context, a session launched
+with older saved launch settings, or a failed or unsupported check receives a
+notice without importing other choices. Its own provider catalog remains
+authoritative. The composer notice is available even when the provider has no
+usable model picker.
+
+Choose **Refresh session** in the task, preview, or Quick Chat composer to stop
+and resume the captured session on its existing executor. Review the interruption
+warning first. Ordinary resume resolves the profile's **current** environment,
+CLI flags, and command prefix, including changes saved while consent was open.
+It does not freeze the original launch configuration.
+
+The conversation, native session identity, unsent input and attachments, and
+saved model/mode/configuration intent are retained under the normal resume policy.
+The refresh does not automatically select a discovered candidate. Once the
+executor advertises it, select it through the ordinary model or mode control.
+
+The Resume acknowledgment is not a discovery result. Kandev waits for an explicit
+result owned by the accepted execution. An empty model list or a mode-only result
+retires stale model choices; unsupported and failed discovery remain distinct.
+If no matching result reaches the browser within **60 seconds after Resume is
+acknowledged**, checking ends with an unavailable status: the executor's choices
+could not be checked. The notice stays, and you can choose **Refresh session** again.
+A later matching result can still update it. Timeout never starts another
+restart or claims that an empty or unsupported catalog was received.
+
+If Stop or Resume fails, keep the notice and follow the existing session recovery
+guidance. Refresh does not create a replacement conversation, replay an uncertain
+prompt, or dismiss a durable recovery requirement.
 
 ### Create the first profile for a newly installed agent
 

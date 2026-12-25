@@ -18,6 +18,7 @@ const EFFORT_OPTION_ID = "reasoning_effort";
 const EFFORT_OPTION_NAME = "Reasoning effort";
 const PROFILE_START_MODEL_LABEL = "Profile start model settings";
 const probeAgentProfileMock = vi.fn();
+const refreshAgentProfileCatalogMock = vi.fn();
 const resolveAgentModelConfigMock = vi.fn();
 
 vi.mock("@/lib/api/domains/settings-api", () => ({
@@ -26,11 +27,13 @@ vi.mock("@/lib/api/domains/settings-api", () => ({
 
 vi.mock("@/lib/api/domains/profile-capability-api", () => ({
   probeAgentProfile: (...args: unknown[]) => probeAgentProfileMock(...args),
+  refreshAgentProfileCatalog: (...args: unknown[]) => refreshAgentProfileCatalogMock(...args),
 }));
 
 afterEach(() => {
   cleanup();
   probeAgentProfileMock.mockReset();
+  refreshAgentProfileCatalogMock.mockReset();
   resolveAgentModelConfigMock.mockReset();
 });
 
@@ -181,16 +184,15 @@ describe("ProfileFormFields model options after selection", () => {
   // @covers AC-AGENTS-PROFILE-DISCOVERY-003.6, AC-AGENTS-PROFILE-DISCOVERY-003.7
   it("shows checking in both saved fields and retries a failed probe without dropping the draft", async () => {
     let finish!: (value: DynamicModelsResponse) => void;
-    probeAgentProfileMock
-      .mockReturnValueOnce(
-        new Promise<DynamicModelsResponse>((resolve) => {
-          finish = resolve;
-        }),
-      )
-      .mockResolvedValueOnce({
-        ...capabilityResponse(),
-        modes: [{ id: "edit", name: "Edit", description: "Accept edits automatically" }],
-      });
+    probeAgentProfileMock.mockReturnValueOnce(
+      new Promise<DynamicModelsResponse>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    refreshAgentProfileCatalogMock.mockResolvedValueOnce({
+      ...capabilityResponse(),
+      modes: [{ id: "edit", name: "Edit", description: "Accept edits automatically" }],
+    });
     resolveAgentModelConfigMock.mockResolvedValue(
       modelOptionsResponse(MODEL_A, "medium", "Medium"),
     );
@@ -209,7 +211,8 @@ describe("ProfileFormFields model options after selection", () => {
       "Model A",
     );
     expect(screen.queryByText("Models match the current launch settings.")).toBeNull();
-    expect(probeAgentProfileMock).toHaveBeenCalledTimes(2);
+    expect(probeAgentProfileMock).toHaveBeenCalledTimes(1);
+    expect(refreshAgentProfileCatalogMock).toHaveBeenCalledExactlyOnceWith("profile-a");
   });
 
   it("does not invent a default model while the initial catalog is pending", () => {

@@ -4,6 +4,9 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from "@testing-li
 import type { ReactNode } from "react";
 import { planCommentRecovery } from "@/lib/plan-comment-recovery";
 import { QueueAdmissionError, QueueFullError } from "@/lib/api/domains/queue-api";
+import { useStore, type StoreApi } from "zustand";
+import { createAppStore, type AppState } from "@/lib/state/store";
+import type { TaskSession } from "@/lib/types/http";
 
 const toastMock = vi.fn();
 const handleSendMessageMock = vi.fn();
@@ -13,26 +16,14 @@ const MESSAGE_NOT_SENT_TITLE = "Message not sent";
 let mockProceedStepName: string | null = null;
 let mockQueuePopulated = false;
 
-const mockState = {
-  system: { metrics: null },
-  connection: { status: "connected" },
-  environmentFreshnessBySession: {},
-  environmentApplyPending: {},
-  taskSessions: { items: {} as Record<string, unknown> },
-  userSettings: { keyboardShortcuts: {}, chatSubmitKey: "enter" },
-  quickChat: { sessions: [] },
-  kanban: { workflowId: null, tasks: [], steps: [] },
-  kanbanMulti: { snapshots: {} },
-  workflows: { items: [] },
-  office: { tasks: { items: [] } },
-};
+let mockStore: StoreApi<AppState>;
 
 vi.mock("@/components/task/chat/use-composer-prompt-suggestion", () => ({
   useComposerPromptSuggestion: () => ({ promptSuggestion: null }),
 }));
 vi.mock("@/components/state-provider", () => ({
-  useAppStore: (selector: (state: typeof mockState) => unknown) => selector(mockState),
-  useAppStoreApi: () => ({ getState: () => mockState }),
+  useAppStore: (selector: (state: AppState) => unknown) => useStore(mockStore, selector),
+  useAppStoreApi: () => mockStore,
 }));
 
 vi.mock("@/components/toast-provider", () => ({
@@ -156,6 +147,7 @@ import {
 } from "./chat-input-area";
 
 beforeEach(() => {
+  mockStore = createAppStore();
   handleSendMessageMock.mockReset();
   handleSendMessageMock.mockResolvedValue(undefined);
   useKeyboardShortcutMock.mockReset();
@@ -552,40 +544,34 @@ describe("useSubmitHandler task feedback references", () => {
 
 describe("useSubmitHandler recovery admission", () => {
   it("blocks dispatch without clearing the draft while recovery is checking", async () => {
-    mockState.taskSessions.items = {
-      "session-1": {
-        id: "session-1",
+    mockStore.getState().setTaskSession({
+      id: "session-1",
+      task_id: "task-1",
+      state: "WAITING_FOR_INPUT",
+      started_at: "2026-12-23T10:00:00Z",
+      updated_at: "2026-12-23T10:00:00Z",
+      recovery_summary: {
         task_id: "task-1",
-        state: "WAITING_FOR_INPUT",
-        started_at: "2026-12-23T10:00:00Z",
-        updated_at: "2026-12-23T10:00:00Z",
-        recovery_summary: {
-          task_id: "task-1",
-          session_id: "session-1",
-          generation: 1,
-          revision: 1,
-          workspace_lifetime: "resource",
-          output_recovery: "journaled",
-          offline_cancellation: "supported",
-          connection: "reconnecting",
-          history_integrity: "unverified",
-          turn_disposition: "unknown",
-          safe_action: "none",
-          stage: "checking",
-          recheck_allowed: true,
-        },
+        session_id: "session-1",
+        generation: 1,
+        revision: 1,
+        workspace_lifetime: "resource",
+        output_recovery: "journaled",
+        offline_cancellation: "supported",
+        connection: "reconnecting",
+        history_integrity: "unverified",
+        turn_disposition: "unknown",
+        safe_action: "none",
+        stage: "checking",
+        recheck_allowed: true,
       },
-    };
-    try {
-      const { result } = renderHook(() => useSubmitHandler(panelState()));
-      await act(async () => {
-        await expect(result.current.handleSubmit({ message: "keep draft" })).resolves.toBe(false);
-      });
-      expect(handleSendMessageMock).not.toHaveBeenCalled();
-      expect(toastMock).not.toHaveBeenCalled();
-    } finally {
-      mockState.taskSessions.items = {};
-    }
+    } as unknown as TaskSession);
+    const { result } = renderHook(() => useSubmitHandler(panelState()));
+    await act(async () => {
+      await expect(result.current.handleSubmit({ message: "keep draft" })).resolves.toBe(false);
+    });
+    expect(handleSendMessageMock).not.toHaveBeenCalled();
+    expect(toastMock).not.toHaveBeenCalled();
   });
 });
 

@@ -1,6 +1,15 @@
 "use client";
 
-import { memo, useRef, useState, type ReactNode, type Ref } from "react";
+import {
+  memo,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+  type RefObject,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { IconChevronDown } from "@tabler/icons-react";
@@ -9,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { settingsControlClassName } from "@/components/settings/settings-control";
 import { ModelConfigSelectorContent } from "@/components/model-config-selector-content";
-import { ModelConfigSheet } from "@/components/model-config-sheet";
+import { SelectorPresentation } from "@/components/model-config-selector-presentation";
 import type { ModelCatalog } from "@kandev/types/model-catalog";
 import { composedPairingLabel } from "@/lib/model-catalog-selection";
 import {
@@ -21,7 +30,7 @@ import {
 export type { CompletedModelConfiguration, ModelCatalogNavigation };
 export type { CatalogGroupEntry } from "@/lib/model-catalog-selection";
 import { Button } from "@kandev/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
+import { PopoverTrigger } from "@kandev/ui/popover";
 import { Spinner } from "@kandev/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 
@@ -36,6 +45,7 @@ export type ModelSelectorOption = {
   /** Unavailable models are dimmed and non-selectable with a reason tooltip. */
   disabled?: boolean;
   disabledReason?: string;
+  requiresRefresh?: boolean;
 };
 
 export type DynamicConfigOption = {
@@ -88,7 +98,7 @@ export function usableConfigOptions(
 
 // Providers such as Copilot send description === name; showing it would
 // duplicate the label, so fall back to the id (when it differs) instead.
-function optionDescription(item: { value: string; name: string; description?: string }) {
+export function optionDescription(item: { value: string; name: string; description?: string }) {
   if (item.description && item.description !== item.name) return item.description;
   return item.value !== item.name ? item.value : undefined;
 }
@@ -214,6 +224,7 @@ export type ModelConfigSelectorProps = {
   configOptions?: DynamicConfigOption[];
   onModelChange: (modelId: string) => void;
   onConfigChange?: (configId: string, value: string) => void;
+  onRefreshRequired?: () => void;
   /**
    * Receives the completed exact model plus the provider option values chosen
    * for it. Without it the selector falls back to the ordinary model change
@@ -235,6 +246,8 @@ export type ModelConfigSelectorProps = {
   popoverAlign?: "start" | "center" | "end";
   popoverSide?: "top" | "bottom";
   triggerClassName?: string;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
+  confirmation?: ReactNode;
   providerIcon?: ReactNode;
   triggerSummary?: "all" | "chat";
   agentName?: string | null;
@@ -404,66 +417,12 @@ function ModelConfigSelectorTrigger({
   );
 }
 
-type SelectorPresentationProps = {
-  hasFooter: boolean;
-  isMobile: boolean;
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  trigger: ReactNode;
-  content: ReactNode;
-  triggerRef: Ref<HTMLButtonElement>;
-  align: "start" | "center" | "end";
-  side: "top" | "bottom";
-  title: string;
-};
-
-function SelectorPresentation({
-  hasFooter,
-  isMobile,
-  open,
-  onOpenChange,
-  trigger,
-  content,
-  triggerRef,
-  align,
-  side,
-  title,
-}: SelectorPresentationProps) {
-  if (isMobile) {
-    return (
-      <>
-        {trigger}
-        <ModelConfigSheet
-          open={open}
-          onOpenChange={onOpenChange}
-          title={title}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            const element = triggerRef as { current?: HTMLButtonElement | null };
-            element.current?.focus({ preventScroll: true });
-          }}
-        >
-          {content}
-        </ModelConfigSheet>
-      </>
-    );
-  }
-  return (
-    <Popover open={open} onOpenChange={onOpenChange}>
-      {trigger}
-      <PopoverContent
-        align={align}
-        side={side}
-        className={cn(
-          "w-[min(24rem,calc(100vw-1rem))] max-h-[min(32rem,calc(100vh-1rem))] gap-2 overflow-hidden p-2",
-          hasFooter &&
-            "max-h-[min(32rem,var(--radix-popover-content-available-height))] overflow-y-auto [&>[data-slot=command]]:min-h-28",
-        )}
-      >
-        {content}
-      </PopoverContent>
-    </Popover>
-  );
+function useRefreshRequiredModels(modelOptions: ModelSelectorOption[]) {
+  return useMemo(() => {
+    const ids = new Set<string>();
+    for (const model of modelOptions) if (model.requiresRefresh) ids.add(model.id);
+    return ids;
+  }, [modelOptions]);
 }
 
 function useModelConfigSelectorController({
@@ -479,11 +438,19 @@ function useModelConfigSelectorController({
   configOptionsLoading = false,
   keepOpenOnModelChange = false,
   resolveConfigurationOptions,
+  triggerRef: suppliedTriggerRef,
+  onRefreshRequired,
 }: ModelConfigSelectorProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [activeConfigId, setActiveConfigId] = useState<string | null>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
+  const internalTriggerRef = useRef<HTMLButtonElement>(null);
+  const triggerRef = suppliedTriggerRef ?? internalTriggerRef;
+  const refreshModels = useRefreshRequiredModels(modelOptions);
+  const requiresRefreshModel = useCallback(
+    (model: string) => refreshModels.has(model),
+    [refreshModels],
+  );
   const selectConfigOptions = usableConfigOptions(configOptions);
   const modelConfig = selectConfigOptions.find(isModelConfigOption);
   const extraConfigOptions = selectConfigOptions.filter((option) => !isModelConfigOption(option));
@@ -505,6 +472,8 @@ function useModelConfigSelectorController({
     },
     onApplied: closeAfterApply,
     resolveConfigurationOptions,
+    requiresRefreshModel,
+    onRefreshRequired,
   });
   const label = triggerLabel(
     modelOptions,
@@ -521,6 +490,10 @@ function useModelConfigSelectorController({
 
   const onModelSelect = (value: string) => {
     if (!value) return;
+    if (refreshModels.has(value)) {
+      onRefreshRequired?.();
+      return;
+    }
     onModelChange(value);
     if (!keepOpenOnModelChange && !hasExtraConfigOptions && !configOptionsLoading) {
       setOpen(false);
@@ -558,7 +531,8 @@ export const ModelConfigSelector = memo(function ModelConfigSelector(
   props: ModelConfigSelectorProps,
 ) {
   const { t } = useTranslation();
-  const { isMobile } = useResponsiveBreakpoint();
+  const viewport = useResponsiveBreakpoint();
+  const isMobile = viewport.isMobile || (!!props.confirmation && !viewport.isFinePointer);
   const {
     disabled,
     placeholder,
@@ -652,6 +626,7 @@ export const ModelConfigSelector = memo(function ModelConfigSelector(
       align={popoverAlign}
       side={popoverSide}
       title={pickerTitle ?? t("agents:modelSettings")}
+      confirmation={props.confirmation}
     />
   );
 });

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/runtime/dynamic"
+	"github.com/kandev/kandev/internal/common/sessioncatalog"
 	"github.com/kandev/kandev/internal/task/models"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/stretchr/testify/assert"
@@ -649,4 +650,31 @@ func (r *repoDouble) VerifyResolvedSessionRecoveryBlockWithNativeEvidence(ctx co
 		return o.VerifyResolvedSessionRecoveryBlockWithNativeEvidence(ctx, id, proof)
 	}
 	return r.Repository.VerifyResolvedSessionRecoveryBlockWithNativeEvidence(ctx, id, proof)
+}
+
+func (r *repoDouble) PersistSessionCatalogAvailability(ctx context.Context, sessionID string, owner sessioncatalog.Owner, result sessioncatalog.Discovery) (*sessioncatalog.ProviderCatalog, error) {
+	if o, ok := r.overrides.(interface {
+		PersistSessionCatalogAvailability(context.Context, string, sessioncatalog.Owner, sessioncatalog.Discovery) (*sessioncatalog.ProviderCatalog, error)
+	}); ok {
+		return o.PersistSessionCatalogAvailability(ctx, sessionID, owner, result)
+	}
+	return r.Repository.PersistSessionCatalogAvailability(ctx, sessionID, owner, result)
+}
+
+func (r *repoDouble) PublishSessionCatalog(ctx context.Context, sessionID string, executionID string, profileID string, expected any, next sessioncatalog.Observation) (*sessioncatalog.Observation, error) {
+	if o, ok := r.overrides.(interface {
+		PublishSessionCatalog(context.Context, string, string, string, any, sessioncatalog.Observation) (*sessioncatalog.Observation, error)
+	}); ok {
+		return o.PublishSessionCatalog(ctx, sessionID, executionID, profileID, expected, next)
+	}
+	return r.Repository.PublishSessionCatalog(ctx, sessionID, executionID, profileID, expected, next)
+}
+
+func (r *repoDouble) SettleSessionCatalogDiscovery(ctx context.Context, sessionID string, executionID string, profileID string, expected any, next sessioncatalog.Observation) (*sessioncatalog.Observation, error) {
+	if o, ok := r.overrides.(interface {
+		SettleSessionCatalogDiscovery(context.Context, string, string, string, any, sessioncatalog.Observation) (*sessioncatalog.Observation, error)
+	}); ok {
+		return o.SettleSessionCatalogDiscovery(ctx, sessionID, executionID, profileID, expected, next)
+	}
+	return r.Repository.SettleSessionCatalogDiscovery(ctx, sessionID, executionID, profileID, expected, next)
 }

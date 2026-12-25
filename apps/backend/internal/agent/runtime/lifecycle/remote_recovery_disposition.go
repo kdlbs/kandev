@@ -68,6 +68,10 @@ func (m *Manager) settleRemoteRecoveryAbsence(
 	return m.completeStoppedRemoteRecovery(entry, ctx), nil
 }
 
+type sessionMetadataKeyWriter interface {
+	SetSessionMetadataKey(ctx context.Context, sessionID, key string, value interface{}) error
+}
+
 // recordRemoteResourceAbsence preserves the exact execution whose remote
 // resource absence recovery confirmed. Projection layers can then distinguish
 // confirmed loss from an offline status or a transport timeout.
@@ -80,13 +84,11 @@ func (m *Manager) recordRemoteResourceAbsence(
 		entry.record.AgentExecutionID == "" || ctx == nil {
 		return
 	}
-	var writer SessionSettingsSnapshotWriter
-	if candidate, ok := m.runningWriter.(SessionSettingsSnapshotWriter); ok {
-		writer = candidate
-	} else if m.sessionSettingsSnapshotWriter != nil {
-		writer = m.sessionSettingsSnapshotWriter
+	writer, ok := m.runningWriter.(sessionMetadataKeyWriter)
+	if !ok {
+		writer, ok = m.sessionSettingsSnapshotWriter.(sessionMetadataKeyWriter)
 	}
-	if writer == nil {
+	if !ok {
 		return
 	}
 	marker := map[string]interface{}{

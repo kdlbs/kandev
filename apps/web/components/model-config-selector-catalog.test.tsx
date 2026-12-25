@@ -7,6 +7,7 @@ import {
   ModelConfigSelector,
   type SelectConfigOption,
 } from "@/components/model-config-selector";
+import { withRefreshRequirement } from "@/components/task/model-selector-catalog-refresh";
 
 const responsive = vi.hoisted(() => ({ isMobile: false }));
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
@@ -200,6 +201,47 @@ describe("ModelConfigSelector catalog navigation", () => {
     expect(screen.getByTestId("model-composition-error").textContent).toContain("available value");
     expect((screen.getByTestId(COMPOSITION_APPLY) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByTestId(DIMENSION_SIDEKICK).getAttribute("aria-invalid")).toBe(ARIA_TRUE);
+  });
+});
+
+function accessibleDescription(element: HTMLElement): string {
+  return (element.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .filter(Boolean)
+    .map((id) => document.getElementById(id)?.textContent ?? "")
+    .join(" ");
+}
+
+function describedFusion(description: string | undefined): SelectConfigOption {
+  const modelConfig = catalogModelOption();
+  const [fusion, ...rest] = modelConfig.catalog!.nodes;
+  return {
+    ...modelConfig,
+    catalog: {
+      ...modelConfig.catalog!,
+      nodes: [{ ...fusion, ...(description ? { description } : {}) }, ...rest],
+    },
+  };
+}
+
+// @covers AC-AGENTS-SESSION-CATALOG-002.1
+describe("ModelConfigSelector composition row description", () => {
+  const PROVIDER_DESCRIPTION = "Pairs a lead model with a sidekick model.";
+
+  it.each([
+    ["host-only", withRefreshRequirement(PROVIDER_DESCRIPTION)],
+    ["host-only without a provider description", withRefreshRequirement(undefined)],
+    ["provider-advertised", PROVIDER_DESCRIPTION],
+  ])("announces the %s group description", (_case, description) => {
+    renderSelector({ modelConfig: describedFusion(description) });
+    openPicker();
+    expect(accessibleDescription(screen.getByTestId(COMPOSITION_ROW))).toBe(description);
+  });
+
+  it("has no accessible description without a group description", () => {
+    renderSelector({ modelConfig: describedFusion(undefined) });
+    openPicker();
+    expect(screen.getByTestId(COMPOSITION_ROW).hasAttribute("aria-describedby")).toBe(false);
   });
 });
 

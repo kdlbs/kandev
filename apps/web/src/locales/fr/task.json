@@ -4058,5 +4058,20 @@
   "providerWaitTryNow": "Réessayer maintenant",
   "providerWaitTrying": "Nouvel essai",
   "providerWaitRetryFailed": "Impossible de réessayer. Vérifiez votre connexion.",
-  "envPanelChatSavedNotice": "Vous avez modifié les paramètres d’environnement après le démarrage de cet agent. Il peut ne pas en disposer tant que l’environnement n’est pas remplacé. Remplacer l’environnement peut supprimer le travail non validé."
+  "envPanelChatSavedNotice": "Vous avez modifié les paramètres d’environnement après le démarrage de cet agent. Il peut ne pas en disposer tant que l’environnement n’est pas remplacé. Remplacer l’environnement peut supprimer le travail non validé.",
+  "sessionCatalogRefreshTitle": "Actualiser les choix de cette session ?",
+  "sessionCatalogRefreshConsent": "Cette action arrête puis reprend l'agent sur son exécuteur actuel et peut interrompre le tour en cours. La reprise utilise l'environnement, les options CLI et le wrapper actuels du profil, et non les paramètres de lancement figés. Votre conversation, le modèle et le mode sélectionnés, les paramètres personnalisés et le texte non envoyé restent inchangés. Si la restauration échoue, la conversation enregistrée reste disponible pour être récupérée ; aucune nouvelle conversation n'est créée. Les nouveaux choix sont vérifiés, mais pas sélectionnés automatiquement.",
+  "sessionCatalogRefreshAction": "Actualiser la session",
+  "sessionCatalogChoiceDescriptionRequiresRefresh": "{{description}} (actualisation de la session requise)",
+  "sessionCatalogChoiceRequiresRefresh": "Actualisation de la session requise",
+  "sessionCatalogChoiceUnavailable": "Non sélectionnable d'après la découverte de la session actuelle.",
+  "sessionCatalogNoticeLabel": "Choix de la session",
+  "sessionCatalogNoticeHost": "Les choix du profil ont été actualisés. Actualisez cette session pour vérifier les choix de son exécuteur.",
+  "sessionCatalogNoticeExecutor": "Le profil enregistré a été actualisé. Actualisez cette session pour vérifier les choix propres à cet exécuteur.",
+  "sessionCatalogChecking": "Vérification des choix de cet exécuteur...",
+  "sessionCatalogRestarting": "Redémarrage de l'agent pour vérifier ses choix...",
+  "sessionCatalogUnavailable": "Les choix de cet exécuteur n'ont pas pu être vérifiés. L'avis d'actualisation est conservé. Vous pouvez réessayer.",
+  "sessionCatalogUnsupported": "Cet exécuteur ne permet pas de découvrir les choix de la session.",
+  "sessionCatalogProviderOnlyGroup": "Choix de la session actuelle",
+  "sessionCatalogChecked": "Choix de la session vérifiés. Les choix absents n'ont pas été annoncés par cet exécuteur."
 }

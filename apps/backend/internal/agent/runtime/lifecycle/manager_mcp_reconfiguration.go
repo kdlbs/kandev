@@ -167,22 +167,22 @@ func (m *Manager) reconfigureIdleSessionMCP(ctx context.Context, execution *Agen
 
 func (m *Manager) applySessionMCPWithAgent(ctx context.Context, client *agentctl.Client, execution *AgentExecution, acpSessionID string, servers []agentctltypes.McpServer, allowLoad bool) (string, error) {
 	var err error
-	var attemptID string
+	var result agentctl.NewSessionResponse
 	if client.SupportsSessionResume() {
-		attemptID, err = client.ResumeSessionWithResult(ctx, acpSessionID, execution.WorkspacePath, servers)
+		result, err = client.ResumeSessionWithResult(ctx, acpSessionID, execution.WorkspacePath, servers)
 		if err == nil {
-			return attemptID, nil
+			return result.AttachmentAttemptID, nil
 		}
 		if !allowLoad {
 			return "", fmt.Errorf("%s: %w", sessionMCPFailureResume, err)
 		}
 	}
 	if allowLoad {
-		attemptID, err = client.LoadSessionWithResult(ctx, acpSessionID, servers, streams.SessionSettingsPolicyStrict)
+		result, err = client.LoadSessionWithResult(ctx, acpSessionID, servers, streams.SessionSettingsPolicyStrict)
 		if err != nil {
 			return "", fmt.Errorf("%s: %w", sessionMCPFailureLoad, err)
 		}
-		return attemptID, nil
+		return result.AttachmentAttemptID, nil
 	}
 	return "", errors.New("agent does not support session resume or load")
 }

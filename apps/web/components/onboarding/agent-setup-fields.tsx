@@ -14,6 +14,7 @@ import {
 } from "@/components/model-config-selector";
 import { modelConfigOptions } from "@/components/settings/profile-model-config";
 import { ModelConfigResolutionStatus } from "@/components/settings/model-config-resolution-status";
+import { ProfileCatalogPublicationAlert } from "@/components/settings/profile-catalog-publication-alert";
 import {
   useProfileModelCapabilities,
   type ProfileDiscoveryStatus,
@@ -226,15 +227,10 @@ function useAgentSetupCapabilities(
     () => ({
       ...setting.savedLaunchSettings,
       model: setting.draft.model,
-      mode: setting.savedMode ?? "",
+      mode: setting.savedLaunchSettings.mode ?? "",
       config_options: setting.draft.config_options,
     }),
-    [
-      setting.savedLaunchSettings,
-      setting.draft.model,
-      setting.savedMode,
-      setting.draft.config_options,
-    ],
+    [setting.savedLaunchSettings, setting.draft.model, setting.draft.config_options],
   );
   const discovery = useProfileModelCapabilities(agent.name, profile, agent.model_config, onChange, {
     profileId: setting.profileId,
@@ -358,6 +354,7 @@ export function AgentSetupFields({
           profileSettingsHref={`/settings/agents/${agent.name}/profiles/${setting.profileId}`}
           hasModels={models.length > 0}
         />
+        {discovery.publicationFailed && <ProfileCatalogPublicationAlert />}
       </div>
 
       <PassthroughField

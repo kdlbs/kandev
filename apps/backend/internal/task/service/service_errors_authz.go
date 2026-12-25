@@ -22,18 +22,17 @@ var ErrForbidden = errors.New("insufficient permissions for this action")
 // IsForbidden reports whether an error is the scope-denied sentinel.
 func IsForbidden(err error) bool { return errors.Is(err, ErrForbidden) }
 
-// errAccessLookupFailed marks a denial produced by a failed membership or unit
-// reach lookup rather than a settled authorization decision.
-var errAccessLookupFailed = errors.New("workspace access lookup failed")
+// ErrAccessLookupUnavailable marks a denial produced by a failed membership
+// or unit-reach lookup rather than a settled authorization decision.
+var ErrAccessLookupUnavailable = errors.New("workspace access lookup failed")
 
 // ErrWorkspaceAccessLookupUnavailable identifies a membership or unit lookup
 // failure while building a caller-scoped workspace projection.
-var ErrWorkspaceAccessLookupUnavailable = errAccessLookupFailed
+var ErrWorkspaceAccessLookupUnavailable = ErrAccessLookupUnavailable
 
 // accessDenial is the fail-closed not-found error for an unreadable resource. It
-// reads exactly as notFound; when lookupErr is set it also matches
-// errAccessLookupFailed, so a caller that must not settle on an interrupted
-// lookup can tell the two apart without changing the response.
+// matches ErrAccessLookupUnavailable when lookupErr is set, so callers can
+// distinguish a failed lookup without changing the response.
 func accessDenial(notFound, lookupErr error) error {
 	if lookupErr == nil {
 		return notFound
@@ -44,7 +43,7 @@ func accessDenial(notFound, lookupErr error) error {
 type accessLookupDenial struct{ notFound error }
 
 func (e accessLookupDenial) Error() string   { return e.notFound.Error() }
-func (e accessLookupDenial) Unwrap() []error { return []error{e.notFound, errAccessLookupFailed} }
+func (e accessLookupDenial) Unwrap() []error { return []error{e.notFound, ErrAccessLookupUnavailable} }
 
 // requireWorkspaceManage gates owner-only workspace access and lifecycle actions. It applies the 404-vs-403 rule so a caller
 // who cannot see the workspace never learns it exists.

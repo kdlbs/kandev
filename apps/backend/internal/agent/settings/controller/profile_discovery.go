@@ -29,7 +29,19 @@ func (c *Controller) FetchProfileDynamicModels(
 	agentName string,
 	req dto.ProfileCapabilityRequest,
 ) (*dto.DynamicModelsResponse, error) {
-	resp, err := c.probeProfileModels(ctx, agentName, req)
+	return c.fetchProfileDynamicModels(ctx, agentName, req, nil)
+}
+
+// profileProbeObserver sees a completed probe with the exact context it ran in.
+type profileProbeObserver func(hostutility.ProfileProbeContext, hostutility.ProfileCapabilityResult) *dto.CatalogPublicationDTO
+
+func (c *Controller) fetchProfileDynamicModels(
+	ctx context.Context,
+	agentName string,
+	req dto.ProfileCapabilityRequest,
+	observe profileProbeObserver,
+) (*dto.DynamicModelsResponse, error) {
+	resp, err := c.probeProfileModels(ctx, agentName, req, observe)
 	if errors.Is(err, errWorkspaceProfileDiscovery) {
 		return resp, nil
 	}
@@ -47,6 +59,7 @@ func (c *Controller) probeProfileModels(
 	ctx context.Context,
 	agentName string,
 	req dto.ProfileCapabilityRequest,
+	observe profileProbeObserver,
 ) (*dto.DynamicModelsResponse, error) {
 	if c.agentRegistry == nil {
 		return nil, ErrAgentNotFound
@@ -96,12 +109,26 @@ func (c *Controller) probeProfileModels(
 			return resp, nil
 		}
 	}
+	applyProfileCapabilities(resp, agentName, &profileContext, result)
+	if observe != nil {
+		resp.Publication = observe(profileContext, result)
+	}
+	return resp, nil
+}
+
+func applyProfileCapabilities(
+	resp *dto.DynamicModelsResponse,
+	agentName string,
+	profileContext *hostutility.ProfileProbeContext,
+	result hostutility.ProfileCapabilityResult,
+) {
+	caps := result.Capabilities
 	resp.RuntimeVariant = caps.RuntimeVariant
 	resp.Status = string(caps.Status)
 	resp.CheckedAt = caps.LastCheckedAt
 	resp.ContextRevision = result.ContextRevision
 	resp.RuntimeInfo = caps.RuntimeInfo
-	resp.ReasonCode = profileProbeReasonCode(agentName, &profileContext, caps.Status, result.ReasonCode)
+	resp.ReasonCode = profileProbeReasonCode(agentName, profileContext, caps.Status, result.ReasonCode)
 	if caps.Error != "" {
 		message := profileFailureMessage(caps.Status)
 		resp.Error = &message
@@ -110,7 +137,6 @@ func (c *Controller) probeProfileModels(
 	if agentName == agents.CopilotACPAgentID && caps.Status == hostutility.StatusOK {
 		resp.CopilotFusionTiers = result.CopilotFusionTiers
 	}
-	return resp, nil
 }
 
 func setProfileCatalog(resp *dto.DynamicModelsResponse, caps hostutility.AgentCapabilities) {

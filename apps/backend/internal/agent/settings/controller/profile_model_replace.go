@@ -88,6 +88,8 @@ func (c *Controller) ReplaceProfileModel(
 	if !ok {
 		return nil, errors.New("profile store cannot replace a model")
 	}
+	finishMutation := c.beginCatalogProfileMutation(profile.ID)
+	defer finishMutation()
 	replaced, err := replacer.ReplaceAgentProfileModel(ctx, profile.ID, models.ProfileModelReplacement{
 		Field: req.Field, Expected: req.Expected, Model: req.Model, ReadAt: profile.UpdatedAt,
 		UserModified: true,
@@ -216,7 +218,7 @@ func (c *Controller) profileOffersModel(
 	// this profile's account may not offer.
 	list, err := c.probeProfileModels(ctx, agentName, dto.ProfileCapabilityRequest{
 		ProfileID: req.ProfileID, AuthorizationScope: "plugin:" + req.PluginID, Refresh: refresh,
-	})
+	}, nil)
 	if errors.Is(err, ErrProfileDiscoveryMissing) {
 		return false, time.Time{}, ErrAgentProfileNotFound
 	}

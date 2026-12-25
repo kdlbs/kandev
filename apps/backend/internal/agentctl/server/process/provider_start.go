@@ -160,6 +160,8 @@ func (m *Manager) startManagedProcessWithWorkspace(workspace bool, reservedGener
 
 	m.startWorkspaceResources(workspace)
 
+	m.catalogLaunch.Store(sealCatalogLaunch(m.cmd, processGeneration, m.cfg.AgentType, string(m.cfg.Protocol),
+		!m.cfg.LaunchWrapper.IsZero() || m.cfg.LaunchWrapperRequired, m.managedRuntimeCommand))
 	m.status.Store(StatusRunning)
 	m.logger.Info("agent process started", zap.Int("pid", m.cmd.Process.Pid))
 

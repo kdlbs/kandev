@@ -728,12 +728,13 @@ func baseBranchMetadataKey(spec RepoLaunchSpec) string {
 
 // agentCommands holds both the display strings and structured argv for an agent execution.
 type agentCommands struct {
-	openCodeRuntime managedruntime.OpenCodeRuntime
-	wrapper         launchwrapper.Spec
-	initial         string
-	continue_       string // continue command for one-shot agents (empty if not applicable)
-	args            []string
-	continueArgs    []string
+	openCodeRuntime    managedruntime.OpenCodeRuntime
+	wrapper            launchwrapper.Spec
+	initial            string
+	continue_          string // continue command for one-shot agents (empty if not applicable)
+	args               []string
+	continueArgs       []string
+	catalogSavedSource string
 }
 
 func newAgentCommands(args, continueArgs []string) agentCommands {
@@ -743,6 +744,18 @@ func newAgentCommands(args, continueArgs []string) agentCommands {
 		args:         args,
 		continueArgs: continueArgs,
 	}
+}
+
+// applyAgentCommands installs the built launch commands and the saved catalog
+// source they were derived from.
+func (e *AgentExecution) applyAgentCommands(cmds agentCommands) {
+	e.AgentCommand = cmds.initial
+	e.ContinueCommand = cmds.continue_
+	e.AgentArgs = cmds.args
+	e.ContinueArgs = cmds.continueArgs
+	e.LaunchWrapper = cmds.wrapper
+	e.OpenCodeRuntime = cmds.openCodeRuntime
+	e.catalogSavedSource.Store(&cmds.catalogSavedSource)
 }
 
 // resolveProfileLaunchTokens resolves the user-configured cli_flags argv tokens
@@ -867,6 +880,7 @@ func (m *Manager) buildAgentCommandWithRuntimeOptions(
 		cliFlagTokens = projectDelegationFlagTokens(delegationPolicy)
 		commandPrefixTokens = nil
 	}
+	catalogSource := launchCatalogSavedSource(profileInfo, agentConfig, runtime, cliFlagTokens, commandPrefixTokens, managedRuntimeOptions)
 	if agentConfig.ID() == agents.CopilotACPAgentID && profileInfo != nil && len(profileInfo.CopilotSelectedPlugins) > 0 {
 		// Native-binary preference is not version-qualified. Typed plugin
 		// selections must use the selected managed package so inventory and
@@ -925,6 +939,7 @@ func (m *Manager) buildAgentCommandWithRuntimeOptions(
 		Family: cmdOpts.ManagedRuntimeFamily, Source: cmdOpts.ManagedRuntimeSource, Version: cmdOpts.ManagedRuntimeVersion,
 	}
 	commands.wrapper = launchwrapper.Profile(commandPrefixTokens)
+	commands.catalogSavedSource = catalogSource
 	return commands, nil
 }
 
@@ -2529,12 +2544,7 @@ func (m *Manager) promoteWorkspaceExecution(ctx context.Context, execution *Agen
 		if err := m.ensureLaunchSessionStillActive(sharedCtx, req.SessionID, executionAdmissionAgent); err != nil {
 			return nil, err
 		}
-		execution.AgentCommand = cmds.initial
-		execution.ContinueCommand = cmds.continue_
-		execution.AgentArgs = cmds.args
-		execution.ContinueArgs = cmds.continueArgs
-		execution.LaunchWrapper = cmds.wrapper
-		execution.OpenCodeRuntime = cmds.openCodeRuntime
+		execution.applyAgentCommands(cmds)
 		execution.preferACPV2 = preferACPV2
 		execution.AuthPolicy = req.AuthPolicy
 		authMode := req.AgentAuthMode
@@ -3463,12 +3473,7 @@ func (m *Manager) buildExecutionFromInstance(
 	if err != nil {
 		return nil, err
 	}
-	execution.AgentCommand = cmds.initial
-	execution.ContinueCommand = cmds.continue_
-	execution.AgentArgs = cmds.args
-	execution.ContinueArgs = cmds.continueArgs
-	execution.LaunchWrapper = cmds.wrapper
-	execution.OpenCodeRuntime = cmds.openCodeRuntime
+	execution.applyAgentCommands(cmds)
 	execution.LocalRuntimeSelection = req.LocalRuntimeSelection
 	execution.LocalRuntimeEnv = cloneStringMap(req.LocalRuntimeEnv)
 	return execution, nil
