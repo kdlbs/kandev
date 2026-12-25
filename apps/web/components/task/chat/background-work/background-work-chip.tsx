@@ -9,9 +9,12 @@ import {
   DrawerTitle,
 } from "@kandev/ui/drawer";
 import { useTranslation } from "react-i18next";
+import { IconActivity } from "@tabler/icons-react";
+import { cn } from "@/lib/utils";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useBackgroundWork } from "@/hooks/domains/session/use-background-work";
 import { useDockviewStore } from "@/lib/state/dockview-store";
+import { COMPOSER_STATUS_ACTION_CLASS } from "../composer-status-item";
 import { BackgroundWorkMobileSurface } from "./background-work-mobile-surface";
 import { RunningWorkSummary } from "./background-work-summary";
 
@@ -99,10 +102,10 @@ function SessionBackgroundWork({
             aria-expanded={false}
             onClick={() => setExpanded(true)}
             {...focusProps}
-            className="inline-flex h-7 min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-full border border-foreground/20 px-3 text-xs text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-11 [@media(pointer:coarse)]:min-h-11"
+            className={cn(COMPOSER_STATUS_ACTION_CLASS, "min-w-0 max-w-full")}
           >
-            <span className="truncate">{t("task:backgroundPill")}</span>{" "}
-            <span className="text-muted-foreground tabular-nums">{count}</span>
+            <IconActivity aria-hidden="true" />
+            <span className="truncate">{t("task:backgroundCount", { count })}</span>
           </button>
         ))}
       {inspection && (

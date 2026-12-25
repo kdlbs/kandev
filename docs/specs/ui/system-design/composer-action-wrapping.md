@@ -69,8 +69,8 @@ without changing standalone Threads chips or fine-pointer desktop density.
 
 Keep `TranscriptNavGroup`'s flattened phone subgroup and utility order.
 The workflow action occupies space only when eligible. A moving action
-keeps that row. Terminal banners retain their separate full-width leading
-region. Use DOM order that matches visible order, including keyboard traversal.
+keeps that row. Terminal notices follow the status items as described in
+[quiet status items](mobile-task-action-bar.md#quiet-status-items). Use DOM order that matches visible order, including keyboard traversal.
 Do not duplicate stateful controls or reparent them on viewport changes.
 
 Above the phone boundary retain the bounded, end-justified wrapping action
@@ -84,7 +84,7 @@ Keep contained label wrapping and pointer-specific disclosure behavior.
 - Exemplar: the shipped [mobile task action bar](mobile-task-action-bar.md)
   contributes readable notices, complete-control wrapping, and reachable
   utilities. `PassthroughStatusRow` supplies bounded end justification.
-- Hierarchy: terminal notices, one shared row (next-step action, status, then
+- Hierarchy: one shared row (next-step action, status, terminal notice, then
   utilities and any touch selection action), then composer input. Status and utility controls wrap downward
   when their complete touch targets do not fit.
 - Surface: inline tray, because progression and transcript navigation are
@@ -131,7 +131,7 @@ disclosures, and exercise transcript navigation after wrapping.
 ## Compatibility and delivery
 
 Preserve `shouldShowProceed`, props, test IDs, callbacks, preview/options
-surfaces, and terminal-notice precedence. Status icons move below the workflow
+surfaces, and terminal-notice eligibility. Status icons move below the workflow
 action on phones to share space with utilities. No copy, API, storage, or
 localization changes are needed. The passthrough composer retains its composition.
 `ComposerCIStatus` remains standalone when `ComposerDisclosureContext.enabled`
