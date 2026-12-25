@@ -637,6 +637,7 @@ func NewManager(
 		return exists && current == execution && mgr.runtimeExecutionCurrent(execution)
 	}
 	mgr.streamManager.onDeliveryReconciliationPhase = mgr.recordDeliveryReconciliationPhase
+	mgr.streamManager.restoreSSHDelivery = mgr.reconnectSSHDelivery
 	mgr.streamManager.onRuntimeStorageProbe = mgr.applyRuntimeStorageProbe
 	mgr.streamManager.onRuntimeStoragePressure = mgr.applyRuntimeStoragePressure
 	mgr.streamManager.onRuntimeStorageDetached = mgr.retireRuntimeStorageObservation
