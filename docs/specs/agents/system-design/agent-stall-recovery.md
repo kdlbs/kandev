@@ -137,9 +137,9 @@ cancellation.
 
 `reportPromptStall` skips a snapshot whose activity epoch was already reported.
 `waitForPromptDone` keeps the last reported epoch locally. The dispatch-only loop
-keeps the generation and epoch per execution. Only `markLifecycleActivity`
-advances the epoch, so metadata cannot re-arm the notice. The activity that
-re-arms the watchdog also resolves the earlier notice.
+keeps the generation and epoch per execution. Genuine agent progress and
+delivered steering advance the epoch; metadata does not. Steering restarts the
+silence interval without counting as agent output or resolving the prior notice.
 
 ### Background command copy
 

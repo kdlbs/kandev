@@ -2225,10 +2225,7 @@ func (sm *SessionManager) recordSteerActivity(execution *AgentExecution, prompt 
 			sm.logger.Warn("failed to store steer user message to history", zap.Error(err))
 		}
 	}
-	execution.lastActivityAtMu.Lock()
-	execution.lastActivityAt = time.Now()
-	execution.lastLiveActivityAt = execution.lastActivityAt
-	execution.lastActivityAtMu.Unlock()
+	execution.markLifecycleActivity()
 }
 
 func (sm *SessionManager) sendPrompt(
