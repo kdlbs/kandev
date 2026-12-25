@@ -59,6 +59,9 @@ func TestTaskPRWorkflowWaitCursorIsOpaqueAndTracksChecks(t *testing.T) {
 	result, rebase = TaskPRWorkflowWaitObservation(pr).Compare(failure.Cursor)
 	require.Empty(t, result)
 	require.True(t, rebase)
+	changed.ChecksState = "pending"
+	require.Equal(t, failure, TaskPRWorkflowWaitObservation(&changed),
+		"selected failure with active jobs takes precedence over a pending batch")
 	changed.CheckSummary.HeadSHA = "stale"
 	require.Empty(t, TaskPRWorkflowWaitObservation(&changed).State)
 }

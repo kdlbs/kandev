@@ -26,6 +26,8 @@ func TaskPRWorkflowWaitObservation(pr *TaskPR) models.WorkflowWaitCIObservation 
 	switch {
 	case pr.CheckSummary != nil && display == nil:
 		state = ""
+	case state == checkStatusPending && display.IsFailureWithActiveChecks():
+		state = checkConclusionFail
 	case display != nil && display.State == checkStatusPending:
 		state = checkStatusPending
 	case state == checkConclusionFail && (display == nil || display.Source != checkDisplaySourceSelected):

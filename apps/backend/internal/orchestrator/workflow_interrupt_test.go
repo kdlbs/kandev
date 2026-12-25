@@ -59,7 +59,13 @@ func TestWorkflowInterrupt(t *testing.T) {
 		replay.Metadata = map[string]any{"workflow_wait_id": wait.WaitID, "workflow_wait_settlement_id": "settle_other"}
 		require.Error(t, service.recordQueuedUserMessage(ctx, &replay, nil))
 		replay = entry
-		require.NoError(t, service.recordQueuedUserMessage(ctx, &entry, nil))
+		envelope, err := messagequeue.BuildSendNowEnvelope(entries)
+		require.NoError(t, err)
+		claim := &messagequeue.SendNowClaim{Sources: entries, Dispatch: *envelope, Identity: messagequeue.QueueSessionIdentity{
+			TaskID: wait.TaskID, SessionID: wait.SessionID, SessionIncarnationID: wait.SessionIncarnationID,
+		}}
+		require.NoError(t, service.sendNowAfterClaim(ctx, claim, nil, false)())
+		require.Equal(t, queuedTranscriptMessageID(&entry, []string{entry.ID}), sendNowClaimTranscriptMessageID(claim))
 		delete(replay.Metadata, metaKeyUserMessageRecorded)
 		require.NoError(t, service.recordQueuedUserMessage(ctx, &replay, nil))
 		messages, err := fixture.repo.ListMessages(ctx, wait.SessionID)
