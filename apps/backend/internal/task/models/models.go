@@ -695,6 +695,9 @@ const (
 	// IsPrimary, it never changes when the user selects another conversation tab.
 	SessionMetaKeyOrigin     = "origin"
 	SessionOriginTaskInitial = "task_initial"
+	// SessionMetaKeyAcceptedLaunchPending marks an accepted first launch until
+	// an executor record exists or the launch worker records its outcome.
+	SessionMetaKeyAcceptedLaunchPending = "accepted_launch_pending"
 	// SessionMetaKeyWorkflowReplacement marks a session created as a fresh
 	// workflow destination. It is a display-only hint and is never inherited
 	// from task metadata.

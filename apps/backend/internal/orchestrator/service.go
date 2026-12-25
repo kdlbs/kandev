@@ -1767,6 +1767,8 @@ type Service struct {
 	dynamicSuccessorCancel  context.CancelFunc
 	dynamicSuccessorStopped bool
 	dynamicSuccessorWorkers sync.WaitGroup
+
+	acceptedLaunches acceptedLaunchWorkers
 }
 
 func (s *Service) officeStallDependencies() (
@@ -3695,6 +3697,7 @@ func (s *Service) Start(ctx context.Context) (startErr error) {
 	s.resetLowDiskResumeWorkers()
 	s.resetSilentRestoreRecovery()
 	s.resetTransientLaunchRetries()
+	s.acceptedLaunches.reset()
 	s.running = true
 	s.startedAt = time.Now()
 	recoveryLifecycleCtx, recoveryLifecycleCancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -3971,6 +3974,7 @@ func (s *Service) Stop() error {
 	// workers can otherwise observe the shutdown only after those components
 	// have already stopped, and may launch or recover a session during teardown.
 	s.stopDynamicSuccessorWorkers()
+	s.stopAcceptedLaunches()
 	s.stopBackgroundWorkSettleWorkers()
 	s.stopWorkflowWaitRecovery()
 	s.stopWorkflowCompletionRecovery()

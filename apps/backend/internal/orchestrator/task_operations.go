@@ -1828,6 +1828,9 @@ func (s *Service) StartTaskWithLaunchContext(
 // already long positional parameter list for every new orthogonal concern.
 type startTaskOptions struct {
 	reusePreparedPrimary bool
+	// onAccepted reports that every synchronous check passed and the session
+	// exists. Later errors are recorded on that session.
+	onAccepted func(sessionID, agentProfileID string) error
 	// ProfileExplicit marks a non-empty profile selected through an explicit
 	// selector-backed choice. It bypasses workflow-step profile resolution for
 	// this new session.
@@ -2563,6 +2566,15 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 	}
 	if err := s.configureRetryInitialLaunch(ctx, sessionID, initialTurnID, &launchOptions); err != nil {
 		return nil, failPreparedLaunch(err)
+	}
+	if opts.onAccepted != nil {
+		if err := opts.onAccepted(sessionID, agentProfileID); err != nil {
+			if initialTurnCreated {
+				s.completeFailedLaunchTurnIfCurrent(ctx, sessionID, initialTurnID)
+			}
+			dynamicResolutionSucceeded = false
+			return nil, failPreparedLaunch(fmt.Errorf("persist accepted launch state: %w", err))
+		}
 	}
 	execution, err := s.launchPreparedSessionWithDynamicFallback(ctx, task, sessionID, launchOptions)
 	if err != nil {
@@ -5645,6 +5657,14 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 		return resp, nil
 	}
 	running, runErr := s.repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	session, err = s.reconcileAcceptedLaunchAfterRestart(ctx, taskID, session, running, runErr)
+	if err != nil {
+		return resp, err
+	}
+	resp.State = string(session.State)
+	if !session.UpdatedAt.IsZero() {
+		resp.UpdatedAt = session.UpdatedAt.UTC().Format(time.RFC3339Nano)
+	}
 	resp.ShutdownConfirmed = s.sessionShutdownConfirmed(ctx, sessionID, running, runErr)
 	s.populateExecutorStatusInfo(ctx, session, running, &resp)
 	resumeToken := ""
@@ -5658,8 +5678,11 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 		s.applyRemoteRuntimeStatus(ctx, sessionID, &resp)
 	}
 
-	activeResumeAttempt := s.hasActiveResumeAttempt(sessionID)
-	if !activeResumeAttempt && shouldHealStuckStartingSession(session, running) {
+	acceptedLaunchPending, _ := session.Metadata[models.SessionMetaKeyAcceptedLaunchPending].(bool)
+	launchInProgress := s.hasActiveResumeAttempt(sessionID) || s.IsAcceptedLaunchPending(sessionID) ||
+		(acceptedLaunchPending && (session.State == models.TaskSessionStateCreated ||
+			session.State == models.TaskSessionStateStarting))
+	if !launchInProgress && shouldHealStuckStartingSession(session, running) {
 		s.logger.Info("healing stale STARTING session state from ready runtime status",
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID),
@@ -5685,7 +5708,7 @@ func (s *Service) GetTaskSessionStatus(ctx context.Context, taskID, sessionID st
 	if !skipAgentProbe && s.reportLiveTaskSession(sessionID, &resp) {
 		return resp, nil
 	}
-	if activeResumeAttempt {
+	if launchInProgress {
 		resp.IsIdleSuspended = false
 		resp.NeedsResume = false
 		resp.ResumeReason = resumeReasonLaunchInProgress
