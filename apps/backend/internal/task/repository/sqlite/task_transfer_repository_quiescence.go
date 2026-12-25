@@ -65,6 +65,10 @@ func transferQuiescenceGuards() []transferQuiescenceGuard {
 		newTransferQuiescenceGuard(transferTableTurnRepositoryChanges, transferReachChangeSet, transferUnfinishedTurnContent,
 			models.TurnChangeAvailabilityReady, false, "", models.TurnChangeExportQueued,
 			models.TurnChangeExportRunning, models.TurnChangeExportRetrying),
+		// An expired wait still wakes its session once.
+		newTransferQuiescenceGuard("workflow_waits", transferReachTask, `state NOT IN (?, ?, ?, ?)`,
+			models.WorkflowWaitStateCancelled, models.WorkflowWaitStateSuperseded,
+			models.WorkflowWaitStateDispatched, models.WorkflowWaitStateAbandoned),
 		newTransferQuiescenceGuard("queued_messages", transferReachSession, `1 = 1`),
 		newTransferQuiescenceGuard("queue_dispatch_claims", transferReachSession, `1 = 1`),
 		newTransferQuiescenceGuard("queue_send_now_claims", transferReachSession, `1 = 1`),

@@ -68,7 +68,7 @@ to the moving task do not block it.
   `task_runtime_creations`, before it reads secrets or calls a backend. The row
   carries only task, session and expiry. It is removed when creation ends and
   expires on its own if the controller stopped, after which execution
-  registration still checks placement. Work without its own run, prompts of
+  registration still checks placement. Unfinished workflow waits, work without its own run, prompts of
   unknown outcome, unfinished turn content and refs of expired turns that still
   have to be removed also count as live.
 - **Storage:** Accept an unmaterialized attachment or a local checkout

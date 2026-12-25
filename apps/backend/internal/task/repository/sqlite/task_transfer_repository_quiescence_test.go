@@ -116,6 +116,14 @@ func repositoryAdmissions() []repositoryAdmission {
 	add("runtime being created", busy, `INSERT INTO task_runtime_creations (id, task_id, session_id, expires_at)
 		VALUES ('creation', 'task-repository-transfer', 'session-stopped', ?)`,
 		`UPDATE task_runtime_creations SET expires_at = 1 WHERE id = 'creation'`, now.Add(time.Hour).Unix())
+	for _, state := range []string{"registered", "waiting", "ready", "dispatching", "expired"} {
+		add("workflow wait "+state, busy, `INSERT INTO workflow_waits (wait_id, task_id, workspace_id, session_id,
+			session_incarnation_id, kind, source_ref, operation_id, payload_digest, yield_turn_id, state, deadline,
+			next_attempt_at, created_at, updated_at)
+			VALUES ('wait', 'task-repository-transfer', 'ws-source', 'session-stopped', 'incarnation', 'ci', 'source',
+			 'op', 'digest', 'turn', '`+state+`', ?, ?, ?, ?)`,
+			`UPDATE workflow_waits SET state = 'dispatched' WHERE wait_id = 'wait'`, now, now, now, now)
+	}
 	add("review running", busy, `INSERT INTO task_review_runs (id, task_id, session_id, status, created_at)
 		VALUES ('review-live', 'task-repository-transfer', 'session-stopped', 'running', ?)`,
 		`UPDATE task_review_runs SET status = 'cancelled' WHERE id = 'review-live'`, now)
