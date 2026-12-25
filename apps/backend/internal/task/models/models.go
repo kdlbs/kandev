@@ -1130,21 +1130,6 @@ type PromptDispatchRecovery struct {
 	MessageIDs []string
 }
 
-// SessionRuntimeConfig is persisted as provider state or explicit overrides.
-// On resume, explicit values take precedence over the latest provider snapshot
-// so delayed provider events cannot replace user intent.
-type SessionRuntimeConfig struct {
-	Model         string            `json:"model,omitempty"`
-	Mode          string            `json:"mode,omitempty"`
-	ConfigOptions map[string]string `json:"config_options,omitempty"`
-}
-
-// LoadInitialSessionRuntimeConfig decodes the task launch seed from typed or
-// JSON-rehydrated task metadata.
-func LoadInitialSessionRuntimeConfig(metadata map[string]interface{}) (SessionRuntimeConfig, bool) {
-	return loadSessionRuntimeConfig(metadata, MetaKeyInitialSessionRuntimeConfig)
-}
-
 // LoadInitialSessionRuntimeConfigProfileID returns the profile that owns the
 // launch-only runtime seed. Older tasks did not store a separate owner, so
 // their resolved task profile remains a compatibility fallback.
@@ -1156,127 +1141,6 @@ func LoadInitialSessionRuntimeConfigProfileID(metadata map[string]interface{}) s
 		return profileID
 	}
 	return StringFromAny(metadata[MetaKeyAgentProfileID])
-}
-
-// LoadEffectiveSessionRuntimeConfig resolves the effective model, mode, and
-// dynamic options for a task session. The profile snapshot is the base, the
-// provider runtime state replaces it, the persisted session mode takes
-// precedence over provider mode, and explicit runtime overrides win last.
-func LoadEffectiveSessionRuntimeConfig(session *TaskSession) (SessionRuntimeConfig, bool) {
-	if session == nil {
-		return SessionRuntimeConfig{}, false
-	}
-	effective := runtimeConfigFromAgentProfileSnapshot(session.AgentProfileSnapshot)
-	if runtime, ok := LoadSessionRuntimeConfig(session.Metadata); ok {
-		mergeSessionRuntimeConfig(&effective, runtime)
-		if runtime.ConfigOptions != nil {
-			// Provider runtime options are a complete replacement for profile
-			// options. Explicit overrides below are the only later merge.
-			effective.ConfigOptions = maps.Clone(runtime.ConfigOptions)
-		}
-	}
-	if mode := StringFromAny(session.Metadata[SessionMetaKeySessionMode]); mode != "" {
-		effective.Mode = mode
-	}
-	if overrides, ok := LoadSessionRuntimeConfigOverrides(session.Metadata); ok {
-		mergeSessionRuntimeConfig(&effective, overrides)
-	}
-	effective.ConfigOptions = cleanRuntimeConfigOptions(effective.ConfigOptions, session)
-	return effective, !effective.IsZero()
-}
-
-func runtimeConfigFromAgentProfileSnapshot(snapshot map[string]interface{}) SessionRuntimeConfig {
-	if snapshot == nil {
-		return SessionRuntimeConfig{}
-	}
-	config := SessionRuntimeConfig{
-		Model: StringFromAny(snapshot["model"]),
-		Mode:  StringFromAny(snapshot["mode"]),
-	}
-	config.ConfigOptions = stringMapFromAny(snapshot["config_options"])
-	if config.ConfigOptions == nil {
-		config.ConfigOptions = stringMapFromAny(snapshot["configOptions"])
-	}
-	return config
-}
-
-func mergeSessionRuntimeConfig(target *SessionRuntimeConfig, source SessionRuntimeConfig) {
-	if source.Model != "" {
-		target.Model = source.Model
-	}
-	if source.Mode != "" {
-		target.Mode = source.Mode
-	}
-	if len(source.ConfigOptions) == 0 {
-		return
-	}
-	if target.ConfigOptions == nil {
-		target.ConfigOptions = make(map[string]string, len(source.ConfigOptions))
-	}
-	for key, value := range source.ConfigOptions {
-		target.ConfigOptions[key] = value
-	}
-}
-
-func cleanRuntimeConfigOptions(options map[string]string, session *TaskSession) map[string]string {
-	if len(options) == 0 {
-		return nil
-	}
-	cleaned := maps.Clone(options)
-	// Model and mode are carried as top-level fields. Other keys are provider-defined.
-	delete(cleaned, "model")
-	delete(cleaned, "mode")
-	if isLegacyAgentIdentity(session, cleaned["agent"]) {
-		delete(cleaned, "agent")
-	}
-	if len(cleaned) == 0 {
-		return nil
-	}
-	return cleaned
-}
-
-func isLegacyAgentIdentity(session *TaskSession, value string) bool {
-	if session == nil || value == "" || session.AgentProfileSnapshot == nil {
-		return false
-	}
-	for _, key := range []string{"agent_id", "agent_name"} {
-		if StringFromAny(session.AgentProfileSnapshot[key]) == value {
-			return true
-		}
-	}
-	return false
-}
-
-// SessionOriginalEffectiveConfiguration is the immutable configuration a task
-// session had after provider defaults and its profile settings settled.
-type SessionOriginalEffectiveConfiguration struct {
-	Model         string            `json:"model,omitempty"`
-	ConfigOptions map[string]string `json:"config_options,omitempty"`
-}
-
-// LoadOriginalSessionEffectiveConfiguration decodes the original configuration
-// from typed or JSON-rehydrated session metadata.
-func LoadOriginalSessionEffectiveConfiguration(metadata map[string]interface{}) (SessionOriginalEffectiveConfiguration, bool) {
-	if metadata == nil {
-		return SessionOriginalEffectiveConfiguration{}, false
-	}
-	raw, ok := metadata[SessionMetaKeyOriginalEffectiveConfig]
-	if !ok || raw == nil {
-		return SessionOriginalEffectiveConfiguration{}, false
-	}
-	if config, ok := raw.(SessionOriginalEffectiveConfiguration); ok {
-		config.ConfigOptions = maps.Clone(config.ConfigOptions)
-		return config, config.Model != "" || len(config.ConfigOptions) > 0
-	}
-	data, err := json.Marshal(raw)
-	if err != nil {
-		return SessionOriginalEffectiveConfiguration{}, false
-	}
-	var config SessionOriginalEffectiveConfiguration
-	if err := json.Unmarshal(data, &config); err != nil {
-		return SessionOriginalEffectiveConfiguration{}, false
-	}
-	return config, config.Model != "" || len(config.ConfigOptions) > 0
 }
 
 // IsOriginalTaskSession reports whether immutable task-session provenance marks
@@ -1586,17 +1450,6 @@ type PendingStepCompletionSignal struct {
 	ReviewRequest             bool      `json:"review_request,omitempty"`
 }
 
-// LoadSessionRuntimeConfig decodes the runtime-config bag entry from session
-// metadata. It tolerates both typed values and JSON-rehydrated maps.
-func LoadSessionRuntimeConfig(metadata map[string]interface{}) (SessionRuntimeConfig, bool) {
-	return loadSessionRuntimeConfig(metadata, SessionMetaKeyRuntimeConfig)
-}
-
-// LoadSessionRuntimeConfigOverrides decodes explicit user runtime selections.
-func LoadSessionRuntimeConfigOverrides(metadata map[string]interface{}) (SessionRuntimeConfig, bool) {
-	return loadSessionRuntimeConfig(metadata, SessionMetaKeyRuntimeConfigOverrides)
-}
-
 // SessionStartingConfigCapturePending reports whether a newly created ACP
 // session still needs its first trustworthy settled configuration captured.
 func SessionStartingConfigCapturePending(metadata map[string]interface{}) bool {
@@ -1605,58 +1458,6 @@ func SessionStartingConfigCapturePending(metadata map[string]interface{}) bool {
 	}
 	pending, _ := metadata[SessionMetaKeyStartingConfigCapturePending].(bool)
 	return pending
-}
-
-// LoadUserSessionSettings decodes the latest manual model and selectable
-// option choices recorded for one conversation.
-func LoadUserSessionSettings(metadata map[string]interface{}) (SessionRuntimeConfig, bool) {
-	settings, ok := loadSessionRuntimeConfig(metadata, SessionMetaKeyUserSessionSettings)
-	settings.Mode = ""
-	return settings, ok && !settings.IsZero()
-}
-
-// LoadStartingConfigSeed decodes the settled new-task seed stored on the
-// first session for pre-rule capture.
-func LoadStartingConfigSeed(metadata map[string]interface{}) (SessionRuntimeConfig, bool) {
-	return loadSessionRuntimeConfig(metadata, SessionMetaKeyStartingConfigSeed)
-}
-
-func loadSessionRuntimeConfig(metadata map[string]interface{}, key string) (SessionRuntimeConfig, bool) {
-	if metadata == nil {
-		return SessionRuntimeConfig{}, false
-	}
-	raw, ok := metadata[key]
-	if !ok || raw == nil {
-		return SessionRuntimeConfig{}, false
-	}
-	switch v := raw.(type) {
-	case SessionRuntimeConfig:
-		v.ConfigOptions = maps.Clone(v.ConfigOptions)
-		return v, !v.IsZero()
-	case map[string]string:
-		out := SessionRuntimeConfig{
-			Model:         v["model"],
-			Mode:          v["mode"],
-			ConfigOptions: maps.Clone(v),
-		}
-		delete(out.ConfigOptions, "model")
-		delete(out.ConfigOptions, "mode")
-		if len(out.ConfigOptions) == 0 {
-			out.ConfigOptions = nil
-		}
-		return out, !out.IsZero()
-	case map[string]interface{}:
-		out := SessionRuntimeConfig{
-			Model: StringFromAny(v["model"]),
-			Mode:  StringFromAny(v["mode"]),
-		}
-		if opts := stringMapFromAny(v["config_options"]); len(opts) > 0 {
-			out.ConfigOptions = opts
-		}
-		return out, !out.IsZero()
-	default:
-		return SessionRuntimeConfig{}, false
-	}
 }
 
 // LoadSessionACPConfigBaseline decodes the write-once ACP configuration
@@ -1687,11 +1488,6 @@ func stringMapFromAnyPreservingEmpty(raw interface{}) map[string]string {
 	default:
 		return nil
 	}
-}
-
-// IsZero reports whether the runtime config carries any selected value.
-func (c SessionRuntimeConfig) IsZero() bool {
-	return c.Model == "" && c.Mode == "" && len(c.ConfigOptions) == 0
 }
 
 func stringMapFromAny(raw interface{}) map[string]string {

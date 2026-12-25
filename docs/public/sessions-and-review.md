@@ -192,6 +192,12 @@ session remains blocked.
 Restart keeps the selected conversation open throughout the attempt. If you select another conversation
 while restart is pending, Kandev keeps your later selection.
 
+When an agent no longer offers a saved session setting for the active model,
+Kandev keeps the agent's current value, removes that unavailable choice from the
+session, and shows one muted note in chat. Starting, resuming, or resetting the
+context can trigger this check. Kandev keeps a saved choice when the agent's
+available options are not clear, and it does not change the agent profile.
+
 While a session restarts, you can edit its draft, but you cannot send it.
 **Restarting session...** appears above the composer until the restart requests
 finish. Other sessions remain usable. Sending becomes available under the normal

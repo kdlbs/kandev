@@ -660,6 +660,31 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 	startModelPolicy StartModelPolicy,
 	setupAccepted ...func(string),
 ) error {
+	return sm.initializeAndPromptWithLayers(
+		ctx, execution, agentConfig, taskDescription, attachments, mcpServers, markReady,
+		profileModel, profileMode, profileConfigOptions, runtimeModel, runtimeMode,
+		runtimeConfigOptions, startModelPolicy, nil, setupAccepted...,
+	)
+}
+
+func (sm *SessionManager) initializeAndPromptWithLayers(
+	ctx context.Context,
+	execution *AgentExecution,
+	agentConfig agents.Agent,
+	taskDescription string,
+	attachments []MessageAttachment,
+	mcpServers []agentctltypes.McpServer,
+	markReady func(executionID string) error,
+	profileModel string,
+	profileMode string,
+	profileConfigOptions map[string]string,
+	runtimeModel string,
+	runtimeMode string,
+	runtimeConfigOptions map[string]string,
+	startModelPolicy StartModelPolicy,
+	reportableConfigOptions map[string]string,
+	setupAccepted ...func(string),
+) error {
 	attempt := execution.beginDeliveryStartupAttempt(ctx)
 	defer execution.releaseDeliveryStartupAttempt(attempt)
 	// Every exit before native success releases pending setup-event work with
@@ -775,9 +800,10 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 	if len(profileConfigOptions) > 0 || len(runtimeConfigOptions) > 0 {
 		optionCatalog = startupModelCatalog(ctx, execution, result.SessionID, effectiveModel)
 	}
-	finalConfigID, profileModelApplied, profileConfigOptionsApplied := sm.applyProfileSessionLayers(
+	finalConfigID, profileModelApplied, profileConfigOptionsApplied, profileUnavailable := sm.applyProfileSessionLayers(
 		ctx, execution, profileModel, profileConfigOptions,
 		effectiveModel.handled, effectiveModel.appliedModel, optionCatalog,
+		reportableConfigOptions,
 	)
 	if profileModelApplied != "" && !effectiveModel.decision.SetModelCalled {
 		noticeRequest = profileModelApplied
@@ -800,7 +826,9 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 		execution, result.SessionID, originalModel, profileConfigOptionsApplied, originalState,
 	)
 
-	finalConfigID, runtimeFailures := sm.applyRuntimeSessionLayers(ctx, execution, finalConfigID, runtimeConfigOptions, optionCatalog)
+	finalConfigID, runtimeFailures, runtimeUnavailable := sm.applyRuntimeSessionLayers(
+		ctx, execution, finalConfigID, runtimeConfigOptions, optionCatalog, reportableConfigOptions,
+	)
 	requestedMode := runtimeMode
 	if requestedMode == "" {
 		requestedMode = profileMode
@@ -822,6 +850,12 @@ func (sm *SessionManager) InitializeAndPromptWithLayers(
 	}
 	execution.setSessionInitialized(true)
 	sm.publishWorkflowSessionConfigFailures(execution, result.SessionID, runtimeFailures)
+	if execution.sessionSettingsStartupPolicy() != SessionSettingsPolicyProviderRestored &&
+		unavailableLaunchSettingsAllowedForModel(effectiveModel.decision) {
+		sm.publishUnavailableLaunchSettingsEvent(
+			execution, result.SessionID, mergeUnavailableLaunchSettings(profileUnavailable, runtimeUnavailable),
+		)
+	}
 
 	// Send the task prompt if provided, or mark the execution as ready.
 	startupDispatched = true
@@ -1049,15 +1083,17 @@ func (sm *SessionManager) applyProfileSessionLayers(
 	modelPolicyHandled bool,
 	policyAppliedModel string,
 	optionCatalog *CachedModelState,
-) (string, string, map[string]string) {
+	reportableConfigOptions map[string]string,
+) (string, string, map[string]string, []unavailableLaunchSetting) {
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
 	if client == nil {
-		return "", "", nil
+		return "", "", nil, nil
 	}
 	finalConfigID := ""
 	profileModelApplied := ""
 	profileConfigOptionsApplied := make(map[string]string)
+	var unavailableSettings []unavailableLaunchSetting
 	if profileModel != "" {
 		if modelPolicyHandled {
 			if policyAppliedModel == "" {
@@ -1085,7 +1121,16 @@ func (sm *SessionManager) applyProfileSessionLayers(
 	}
 	sanitizedOptions := verifiedStartupOptions(profileConfigOptions, optionCatalog)
 	for _, configID := range sortedConfigOptionKeys(sanitizedOptions) {
-		value, matched := startupOptionValue(optionCatalog, execution.AgentID, configID, sanitizedOptions[configID])
+		value, matched, unavailable, option := launchSettingAvailability(
+			execution.AgentID, optionCatalog, configID, sanitizedOptions[configID],
+		)
+		if unavailable {
+			if reportableConfigOptions[configID] == sanitizedOptions[configID] {
+				unavailableSettings = append(unavailableSettings,
+					unavailableLaunchSettingFromOption(configID, sanitizedOptions[configID], option))
+			}
+			continue
+		}
 		if matched {
 			profileConfigOptionsApplied[configID] = value
 			continue
@@ -1103,7 +1148,7 @@ func (sm *SessionManager) applyProfileSessionLayers(
 		sm.logger.Info("set profile config option on ACP session",
 			zap.String("execution_id", execution.ID), zap.String("config_id", configID), zap.String("value", value))
 	}
-	return finalConfigID, profileModelApplied, profileConfigOptionsApplied
+	return finalConfigID, profileModelApplied, profileConfigOptionsApplied, unavailableSettings
 }
 
 func (sm *SessionManager) applyRuntimeSessionLayers(
@@ -1112,16 +1157,27 @@ func (sm *SessionManager) applyRuntimeSessionLayers(
 	finalConfigID string,
 	runtimeConfigOptions map[string]string,
 	optionCatalog *CachedModelState,
-) (string, []string) {
+	reportableConfigOptions map[string]string,
+) (string, []string, []unavailableLaunchSetting) {
 	failed := make([]string, 0)
+	var unavailableSettings []unavailableLaunchSetting
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
 	if client == nil {
-		return finalConfigID, failed
+		return finalConfigID, failed, nil
 	}
 	sanitizedOptions := verifiedStartupOptions(runtimeConfigOptions, optionCatalog)
 	for _, configID := range sortedConfigOptionKeys(sanitizedOptions) {
-		value, matched := startupOptionValue(optionCatalog, execution.AgentID, configID, sanitizedOptions[configID])
+		value, matched, unavailable, option := launchSettingAvailability(
+			execution.AgentID, optionCatalog, configID, sanitizedOptions[configID],
+		)
+		if unavailable {
+			if reportableConfigOptions[configID] == sanitizedOptions[configID] {
+				unavailableSettings = append(unavailableSettings,
+					unavailableLaunchSettingFromOption(configID, sanitizedOptions[configID], option))
+			}
+			continue
+		}
 		if matched {
 			continue
 		}
@@ -1134,7 +1190,7 @@ func (sm *SessionManager) applyRuntimeSessionLayers(
 		}
 		finalConfigID = configID
 	}
-	return finalConfigID, failed
+	return finalConfigID, failed, unavailableSettings
 }
 
 func setStartupSessionConfigOption(

@@ -194,18 +194,12 @@ func uniqueConfigOption(catalog *CachedModelState, id string) (*streams.ConfigOp
 }
 
 func restoreRuntimeConfigOptionValue(catalog *CachedModelState, id, value string) string {
-	option, found := uniqueConfigOption(catalog, id)
-	if !found {
-		return value
-	}
-	if choice, ok := onOffSelectValue(option, value); ok {
-		return choice
-	}
-	if option.Type != "boolean" {
-		return value
-	}
-	requested, _ := startupBooleanValue(value, "")
-	return requested
+	return restoreRuntimeConfigOptionValueForAgent("", catalog, id, value)
+}
+
+func restoreRuntimeConfigOptionValueForAgent(agentID string, catalog *CachedModelState, id, value string) string {
+	resolved, _, _, _ := launchSettingAvailability(agentID, catalog, id, value)
+	return resolved
 }
 
 type runtimeConfigRestoreCatalog struct {
