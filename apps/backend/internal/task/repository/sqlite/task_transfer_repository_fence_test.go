@@ -196,10 +196,63 @@ func TestTransferRepositoryFenceLeavesRepositoryFreeExecutionsAlone(t *testing.T
 	ctx := context.Background()
 	fixture := newRepositoryTransferFixture(t, newRepoForWorkflowSourceTests(t))
 	mustExecTransferTest(t, fixture.repo, `DELETE FROM task_repositories WHERE task_id = ?`, fixture.task.ID)
+	mustExecTransferTest(t, fixture.repo, `UPDATE task_sessions SET repository_id = '' WHERE task_id = ?`, fixture.task.ID)
+	mustExecTransferTest(t, fixture.repo, `DELETE FROM task_environment_repos WHERE task_environment_id = ?`, transferRepoEnvironment)
 	mustExecTransferTest(t, fixture.repo, `UPDATE tasks SET workspace_id = 'ws-destination' WHERE id = ?`, fixture.task.ID)
 	if err := fixture.repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{SessionID: transferRepoSession,
 		TaskID: fixture.task.ID, ExecutorID: "exec", Status: models.ExecutorRunningStatusReady,
 		AgentExecutionID: "execution", ExpectedWorkspaceID: "ws-source"}); err != nil {
 		t.Fatalf("UpsertExecutorRunning: %v", err)
+	}
+}
+
+// Detaching a repository keeps the session and its checkout bound to it.
+func TestTransferRepositoryFenceRefusesStaleExecutionOfDetachedRepository(t *testing.T) {
+	ctx := context.Background()
+	for name, detach := range map[string]string{
+		"session binding": `DELETE FROM task_environment_repos`,
+		"checkout slot":   `UPDATE task_sessions SET repository_id = ''`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newRepositoryTransferFixture(t, newRepoForWorkflowSourceTests(t))
+			mustExecTransferTest(t, fixture.repo, `DELETE FROM task_repositories WHERE task_id = ?`, fixture.task.ID)
+			mustExecTransferTest(t, fixture.repo, detach)
+			mustExecTransferTest(t, fixture.repo, `UPDATE tasks SET workspace_id = 'ws-destination' WHERE id = ?`, fixture.task.ID)
+			err := fixture.repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{SessionID: transferRepoSession,
+				TaskID: fixture.task.ID, ExecutorID: "exec", Status: models.ExecutorRunningStatusReady,
+				AgentExecutionID: "execution", ExpectedWorkspaceID: "ws-source"})
+			if !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+				t.Fatalf("UpsertExecutorRunning error = %v, want ErrTaskRepositoryPlacementChanged", err)
+			}
+		})
+	}
+}
+
+// A failed attachment undoes only the rows it wrote. A move that commits first
+// owns them.
+func TestTransferRepositoryFenceKeepsRowsReboundBeforeCompensation(t *testing.T) {
+	ctx := context.Background()
+	fixture := newRepositoryTransferFixture(t, newRepoForWorkflowSourceTests(t))
+	batch := &models.WorkspaceSourceBatch{TaskID: fixture.task.ID,
+		Sources: []models.WorkspaceSource{{Repository: &models.TaskRepository{
+			ID: "tr-attached", RepositoryID: transferRepoSourceLocal, BaseBranch: "release"}}},
+		RepositoryUpdates: []models.WorkspaceSourceRepositoryUpdate{{TaskRepositoryID: "tr-local",
+			RepositoryID: transferRepoSourceLocal, BaseBranch: "develop", PreviousBaseBranch: "main"}}}
+	if err := fixture.repo.CreateWorkspaceSourceBatch(ctx, batch); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixture.repo.TransferTask(ctx, fixture.command(t, "before-compensation", forwardRepositoryMapping())); err != nil {
+		t.Fatalf("TransferTask: %v", err)
+	}
+	moved := fixture.bindings(t)
+	if err := fixture.repo.CompensateWorkspaceSourceBatch(ctx, batch); err != nil {
+		t.Fatalf("CompensateWorkspaceSourceBatch: %v", err)
+	}
+	if after := fixture.bindings(t); after["task_repositories/tr-attached"] != moved["task_repositories/tr-attached"] || len(after) != len(moved) {
+		t.Fatalf("compensation changed rebound rows: before=%v after=%v", moved, after)
+	}
+	row, err := fixture.repo.GetTaskRepository(ctx, "tr-local")
+	if err != nil || row.BaseBranch != "develop" {
+		t.Fatalf("rebound attachment = %+v, %v; want base branch develop", row, err)
 	}
 }

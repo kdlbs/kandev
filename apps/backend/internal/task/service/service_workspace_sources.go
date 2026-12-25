@@ -349,7 +349,9 @@ func (s *Service) deriveLegacyWorkspaceSourceBranches(ctx context.Context, taskI
 			return nil, fmt.Errorf("%w: repository %q has no safe runtime branch", ErrInvalidWorkspaceSource, repository.Name)
 		}
 		taskRepository.BaseBranch = branch
-		updates = append(updates, models.WorkspaceSourceRepositoryUpdate{TaskRepositoryID: taskRepository.ID, BaseBranch: branch})
+		updates = append(updates, models.WorkspaceSourceRepositoryUpdate{
+			TaskRepositoryID: taskRepository.ID, RepositoryID: taskRepository.RepositoryID, BaseBranch: branch,
+		})
 	}
 	return updates, nil
 }

@@ -146,7 +146,7 @@ func (r *Repository) guardWorkspaceSourceParentTx(ctx context.Context, tx *sqlx.
 
 func (r *Repository) updateWorkspaceSourceBranchesTx(ctx context.Context, tx *sqlx.Tx, updates []models.WorkspaceSourceRepositoryUpdate) error {
 	for _, update := range updates {
-		if _, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE task_repositories SET base_branch = ?, updated_at = ? WHERE id = ?`), update.BaseBranch, time.Now().UTC(), update.TaskRepositoryID); err != nil {
+		if _, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE task_repositories SET base_branch = ?, updated_at = ? WHERE id = ? AND repository_id = ?`), update.BaseBranch, time.Now().UTC(), update.TaskRepositoryID, update.RepositoryID); err != nil {
 			return err
 		}
 	}
@@ -229,8 +229,9 @@ func (r *Repository) nextWorkspaceSourcePositionTx(ctx context.Context, tx *sqlx
 	return int(maxPosition.Int64) + 1, nil
 }
 
-// CompensateWorkspaceSourceBatch removes only rows created by batch. It is
-// idempotent so retrying cleanup after a partial runtime failure is safe.
+// CompensateWorkspaceSourceBatch removes only rows created by batch. A row that
+// a workspace transfer has rebound since belongs to the destination and stays.
+// It is idempotent so retrying cleanup after a partial runtime failure is safe.
 func (r *Repository) CompensateWorkspaceSourceBatch(ctx context.Context, batch *models.WorkspaceSourceBatch) error {
 	if batch == nil {
 		return nil
@@ -247,14 +248,14 @@ func (r *Repository) CompensateWorkspaceSourceBatch(ctx context.Context, batch *
 			}
 		}
 		if taskRepo := source.Repository; taskRepo != nil && taskRepo.ID != "" {
-			if _, err := tx.ExecContext(ctx, r.db.Rebind(`DELETE FROM task_repositories WHERE id = ?`), taskRepo.ID); err != nil {
+			if _, err := tx.ExecContext(ctx, r.db.Rebind(`DELETE FROM task_repositories WHERE id = ? AND repository_id = ?`), taskRepo.ID, taskRepo.RepositoryID); err != nil {
 				_ = tx.Rollback()
 				return err
 			}
 		}
 	}
 	for _, update := range batch.RepositoryUpdates {
-		if _, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE task_repositories SET base_branch = ?, updated_at = ? WHERE id = ?`), update.PreviousBaseBranch, time.Now().UTC(), update.TaskRepositoryID); err != nil {
+		if _, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE task_repositories SET base_branch = ?, updated_at = ? WHERE id = ? AND repository_id = ?`), update.PreviousBaseBranch, time.Now().UTC(), update.TaskRepositoryID, update.RepositoryID); err != nil {
 			_ = tx.Rollback()
 			return err
 		}

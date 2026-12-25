@@ -7,9 +7,11 @@ import (
 	"reflect"
 
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 type preparedRepositoryReplacement struct {
+	workspaceID                 string
 	entries                     []preparedRepositoryReplacementEntry
 	preserveCheckout            bool
 	checkoutMutabilityAvailable bool
@@ -81,6 +83,7 @@ func (s *Service) prepareRepositoryReplacement(ctx context.Context, workspaceID 
 		return nil, err
 	}
 	prepared := &preparedRepositoryReplacement{
+		workspaceID:                 workspaceID,
 		preserveCheckout:            task != nil,
 		checkoutMutabilityAvailable: s.taskEnvironments != nil,
 	}
@@ -133,6 +136,9 @@ func (s *Service) prepareReplacementEntry(ctx context.Context, workspaceID strin
 
 // finalize performs only pure rules over prepared inputs and the locked state.
 func (p *preparedRepositoryReplacement) finalize(snapshot models.TaskRepositoryReplacementSnapshot) ([]*models.TaskRepository, error) {
+	if snapshot.WorkspaceID != p.workspaceID {
+		return nil, fmt.Errorf("%w: replacement was prepared for another workspace", repoerrors.ErrTaskRepositoryPlacementChanged)
+	}
 	rows := make([]*models.TaskRepository, 0, len(p.entries))
 	seen := make(map[string]bool, len(p.entries))
 	for i, entry := range p.entries {

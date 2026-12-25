@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +87,35 @@ func repositoryAdmissions() []repositoryAdmission {
 		(id, session_id, incarnation_id, expected_generation, reason, state, created_at, updated_at)
 		VALUES ('block', 'session-stopped', 'incarnation', 1, 'interrupted', 'open', ?, ?)`,
 		`UPDATE session_recovery_blocks SET state = 'resolved' WHERE id = 'block'`, now, now)
+	add("delivery of unknown outcome", busy, `INSERT INTO agent_delivery_submissions
+		(id, session_id, incarnation_id, harness_generation, owner_generation, payload_hash, payload, state, created_at, updated_at)
+		VALUES ('submission', 'session-stopped', 'incarnation', 1, 1, 'hash', 'payload', 'interrupted_unknown', ?, ?)`,
+		`UPDATE agent_delivery_submissions SET state = 'cancelled' WHERE id = 'submission'`, now, now)
+	for name, change := range map[string]struct{ parent, columns, values, settle string }{
+		"content preservation pending": {"ready", "preservation_state, content_complete", "'pending', FALSE", "preservation_state = 'ready', content_complete = TRUE"},
+		"content export queued":        {"ready", "export_state, content_complete", "'queued', FALSE", "export_state = 'complete', content_complete = TRUE"},
+		"expired refs not removed":     {"expired", "content_source, source_git_dir", "'git_common', '/source/.git'", "source_git_dir = ''"},
+		"expired archive not removed":  {"expired", "content_source, preservation_receipt", "'git_archive', 'receipt'", "preservation_receipt = ''"},
+	} {
+		add("turn "+name, busy, "", `UPDATE turn_repository_changes SET `+change.settle+` WHERE id = 'change'`)
+		admissions[len(admissions)-1].admit = func(t *testing.T, repo *Repository, taskID string) {
+			mustExecTransferTest(t, repo, `INSERT INTO task_session_turns
+				(id, task_session_id, task_id, started_at, completed_at, created_at, updated_at)
+				VALUES ('turn-done', 'session-stopped', ?, ?, ?, ?, ?)`, taskID, now, now, now, now)
+			mustExecTransferTest(t, repo, `INSERT INTO turn_change_sets
+				(id, task_id, session_id, turn_id, task_environment_id, availability, created_at, updated_at)
+				VALUES ('changes', ?, 'session-stopped', 'turn-done', 'env-transfer', ?, ?, ?)`, taskID, change.parent, now, now)
+			mustExecTransferTest(t, repo, `INSERT INTO turn_repository_changes
+				(id, change_set_id, checkout_id, repository_id, availability, created_at, updated_at, `+change.columns+`)
+				VALUES ('change', 'changes', 'checkout', 'repo-src-local', 'ready', ?, ?, `+change.values+`)`, now, now)
+		}
+	}
+	add("background workload without a run", busy, `INSERT INTO task_session_background_work (id, task_id, session_id, state)
+		VALUES ('work', 'task-repository-transfer', 'session-stopped', 'unknown')`,
+		`UPDATE task_session_background_work SET state = 'completed' WHERE id = 'work'`)
+	add("runtime being created", busy, `INSERT INTO task_runtime_creations (id, task_id, session_id, expires_at)
+		VALUES ('creation', 'task-repository-transfer', 'session-stopped', ?)`,
+		`UPDATE task_runtime_creations SET expires_at = 1 WHERE id = 'creation'`, now.Add(time.Hour).Unix())
 	add("review running", busy, `INSERT INTO task_review_runs (id, task_id, session_id, status, created_at)
 		VALUES ('review-live', 'task-repository-transfer', 'session-stopped', 'running', ?)`,
 		`UPDATE task_review_runs SET status = 'cancelled' WHERE id = 'review-live'`, now)
@@ -171,6 +201,12 @@ func runRepositoryUnsupportedRuntimeScenario(t *testing.T, newRepo func(*testing
 			mustExecTransferTest(t, f.repo, `UPDATE task_environments SET container_id = 'container' WHERE id = 'env-transfer'`)
 			command.RepositoryProof = f.proof(t, "ws-destination", forwardRepositoryMapping())
 		}},
+		{"stopped conversation without a resume token", func(t *testing.T, f *repositoryTransferFixture, _ *models.TaskTransferCommand) {
+			f.stopConversation(t, "profile", "")
+		}},
+		{"stopped conversation of another agent profile", func(t *testing.T, f *repositoryTransferFixture, _ *models.TaskTransferCommand) {
+			f.stopConversation(t, "other-profile", "native-token")
+		}},
 		{"source-owned storage", func(_ *testing.T, _ *repositoryTransferFixture, command *models.TaskTransferCommand) {
 			command.RepositoryProof.Storage = models.TaskTransferStorageUnsupported
 		}},
@@ -205,4 +241,79 @@ func TestTransferTaskRepositoryQuiescenceRejectsStorageChangedAfterPreflight(t *
 		t.Fatalf("TransferTask error = %v, want repository_runtime_busy", err)
 	}
 	fixture.assertUnmoved(t, before)
+}
+
+// stopConversation leaves the session waiting after one finished turn, with the
+// resume state its last execution recorded.
+func (f *repositoryTransferFixture) stopConversation(t *testing.T, executionProfile, token string) {
+	t.Helper()
+	now := time.Now().UTC()
+	mustExecTransferTest(t, f.repo, `UPDATE task_sessions SET state = 'WAITING_FOR_INPUT', agent_profile_id = 'profile' WHERE id = 'session-stopped'`)
+	mustExecTransferTest(t, f.repo, `INSERT INTO task_session_turns
+		(id, task_session_id, task_id, started_at, completed_at, created_at, updated_at)
+		VALUES ('turn-finished', 'session-stopped', ?, ?, ?, ?, ?)`, f.task.ID, now, now, now, now)
+	mustExecTransferTest(t, f.repo, `INSERT INTO executors_running
+		(id, session_id, task_id, executor_id, execution_profile_id, resume_token, status, created_at, updated_at)
+		VALUES ('session-stopped', 'session-stopped', ?, 'exec', ?, ?, 'stopped', ?, ?)`, f.task.ID, executionProfile, token, now, now)
+}
+
+func TestTransferTaskRepositoryKeepsResumableConversation(t *testing.T) {
+	for name, prepare := range map[string]func(*testing.T, *repositoryTransferFixture){
+		"recorded by the last execution": func(t *testing.T, f *repositoryTransferFixture) { f.stopConversation(t, "profile", "native-token") },
+		"kept on the session after cleanup": func(t *testing.T, f *repositoryTransferFixture) {
+			f.stopConversation(t, "profile", "")
+			mustExecTransferTest(t, f.repo, `DELETE FROM executors_running`)
+			mustExecTransferTest(t, f.repo, `UPDATE task_sessions SET metadata = '{"acp":{"session_id":"native-token"}}' WHERE id = 'session-stopped'`)
+		},
+		"waiting before its first turn": func(t *testing.T, f *repositoryTransferFixture) {
+			mustExecTransferTest(t, f.repo, `UPDATE task_sessions SET state = 'WAITING_FOR_INPUT' WHERE id = 'session-stopped'`)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newRepositoryTransferFixture(t, newRepoForWorkflowSourceTests(t))
+			prepare(t, fixture)
+			if _, err := fixture.repo.TransferTask(context.Background(),
+				fixture.command(t, "resumable", forwardRepositoryMapping())); err != nil {
+				t.Fatalf("TransferTask: %v", err)
+			}
+		})
+	}
+}
+
+// A runtime prepared for the source must not start once the task has moved, and
+// a move must not commit while one is being created.
+func TestTransferRepositoryRuntimeCreationAdmission(t *testing.T) {
+	runRuntimeCreationAdmissionScenario(t, newRepoForWorkflowSourceTests)
+}
+
+func TestPostgresTransferRepositoryRuntimeCreationAdmission(t *testing.T) {
+	testutil.PostgresDSNFromEnv(t)
+	runRuntimeCreationAdmissionScenario(t, newPostgresRepositoryTransferRepo)
+}
+
+func runRuntimeCreationAdmissionScenario(t *testing.T, newRepo func(*testing.T) *Repository) {
+	t.Helper()
+	ctx := context.Background()
+	fixture := newRepositoryTransferFixture(t, newRepo(t))
+	release, err := fixture.repo.AdmitRuntimeCreation(ctx, fixture.task.ID, transferRepoSession, "ws-source")
+	if err != nil {
+		t.Fatalf("AdmitRuntimeCreation: %v", err)
+	}
+	command := fixture.command(t, "during-creation", forwardRepositoryMapping())
+	_, err = fixture.repo.TransferTask(ctx, command)
+	if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != repoerrors.TaskTransferRepositoryRuntimeBusy {
+		t.Fatalf("TransferTask during creation = %v, want repository_runtime_busy", err)
+	}
+	if err := release(ctx); err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	if _, err := fixture.repo.TransferTask(ctx, command); err != nil {
+		t.Fatalf("TransferTask after creation: %v", err)
+	}
+	if _, err := fixture.repo.AdmitRuntimeCreation(ctx, fixture.task.ID, transferRepoSession, "ws-source"); !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		t.Fatalf("stale AdmitRuntimeCreation error = %v, want ErrTaskRepositoryPlacementChanged", err)
+	}
+	if _, err := fixture.repo.AdmitRuntimeCreation(ctx, fixture.task.ID, transferRepoSession, "ws-destination"); err != nil {
+		t.Fatalf("AdmitRuntimeCreation in the destination: %v", err)
+	}
 }

@@ -97,12 +97,16 @@ func transferBareIdentity(registration TaskTransferRepositoryRegistration) strin
 	return host + "\x00" + id
 }
 
-// transferProviderHost returns the lowercase scheme://host origin, defaulting
-// an empty host to the public GitHub or GitLab origin.
 func transferProviderHost(registration TaskTransferRepositoryRegistration) string {
-	raw := strings.TrimSpace(registration.ProviderHost)
+	return TaskTransferProviderHost(registration.Provider, registration.ProviderHost)
+}
+
+// TaskTransferProviderHost returns the lowercase scheme://host origin,
+// defaulting an empty host to the public GitHub or GitLab origin.
+func TaskTransferProviderHost(provider, host string) string {
+	raw := strings.TrimSpace(host)
 	if raw == "" {
-		switch transferProvider(registration) {
+		switch strings.ToLower(strings.TrimSpace(provider)) {
 		case RemoteContributionProviderGitHub:
 			return "https://github.com"
 		case RemoteContributionProviderGitLab:

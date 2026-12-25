@@ -1,0 +1,113 @@
+package sqlite
+
+import (
+	"context"
+	"testing"
+
+	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kandev/kandev/internal/testutil"
+)
+
+// @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.7
+// @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.9
+
+func TestTransferTaskRepositoryProviderObservations(t *testing.T) {
+	runRepositoryProviderObservationScenario(t, newRepoForWorkflowSourceTests)
+}
+
+func TestPostgresTransferTaskRepositoryProviderObservations(t *testing.T) {
+	testutil.PostgresDSNFromEnv(t)
+	runRepositoryProviderObservationScenario(t, newPostgresRepositoryTransferRepo)
+}
+
+// newGitLabTransferFixture adds one GitLab repository, registered in both
+// workspaces under the same project ID, with a merge request watch.
+func newGitLabTransferFixture(t *testing.T, repo *Repository, destinationPath string) *repositoryTransferFixture {
+	t.Helper()
+	ctx := context.Background()
+	fixture := newRepositoryTransferFixture(t, repo)
+	for _, registration := range []*models.Repository{
+		{ID: "repo-src-gitlab", WorkspaceID: "ws-source", ProviderName: "widgets"},
+		{ID: "repo-dst-gitlab", WorkspaceID: "ws-destination", ProviderName: destinationPath},
+	} {
+		registration.Name, registration.SourceType, registration.Provider = "gitlab", "provider", "gitlab"
+		registration.ProviderHost, registration.ProviderOwner, registration.ProviderRepoID = "https://gitlab.com", "acme", "42"
+		if err := repo.CreateRepository(ctx, registration); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := repo.CreateTaskRepository(ctx, &models.TaskRepository{
+		ID: "tr-gitlab", TaskID: fixture.task.ID, RepositoryID: "repo-src-gitlab", BaseBranch: "main", Position: 2}); err != nil {
+		t.Fatal(err)
+	}
+	for _, statement := range []string{
+		`CREATE TABLE gitlab_configs (workspace_id TEXT PRIMARY KEY, host TEXT NOT NULL, last_ok INTEGER NOT NULL DEFAULT 0)`,
+		`CREATE TABLE gitlab_mr_watches (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, repository_id TEXT NOT NULL, project_path TEXT NOT NULL)`,
+		`INSERT INTO gitlab_configs (workspace_id, host) VALUES ('ws-destination', 'https://gitlab.com')`,
+		`INSERT INTO gitlab_mr_watches (id, task_id, repository_id, project_path)
+			VALUES ('mr-watch', 'task-repository-transfer', 'repo-src-gitlab', 'acme/widgets')`,
+	} {
+		mustExecTransferTest(t, repo, statement)
+	}
+	return fixture
+}
+
+func gitLabRepositoryMapping() map[string]string {
+	mapping := forwardRepositoryMapping()
+	mapping["repo-src-gitlab"] = "repo-dst-gitlab"
+	return mapping
+}
+
+func runRepositoryProviderObservationScenario(t *testing.T, newRepo func(*testing.T) *Repository) {
+	t.Helper()
+	const connect = `CREATE TABLE github_workspace_connections (workspace_id TEXT PRIMARY KEY, github_host TEXT NOT NULL)`
+	for _, tc := range []struct {
+		name, destinationPath string
+		// before runs ahead of preflight, after between preflight and commit.
+		before, after []string
+		moves         bool
+	}{
+		{name: "same path and host", destinationPath: "widgets", moves: true},
+		{name: "health check recorded after preflight", destinationPath: "widgets", moves: true,
+			after: []string{`UPDATE gitlab_configs SET last_ok = 1`}},
+		{name: "project renamed since the watch", destinationPath: "gadgets"},
+		{name: "destination has no GitLab connection", destinationPath: "widgets",
+			before: []string{`DELETE FROM gitlab_configs`}},
+		{name: "destination connects to another GitLab", destinationPath: "widgets",
+			before: []string{`UPDATE gitlab_configs SET host = 'https://gitlab.example.com'`}},
+		{name: "connection removed after preflight", destinationPath: "widgets",
+			after: []string{`DELETE FROM gitlab_configs`}},
+		{name: "connection changed after preflight without a watch", destinationPath: "widgets",
+			before: []string{`DELETE FROM gitlab_mr_watches`}, after: []string{`UPDATE gitlab_configs SET host = 'https://gitlab.example.com'`}},
+		{name: "destination connects to a GitHub Enterprise host", destinationPath: "widgets",
+			before: []string{connect, `INSERT INTO github_workspace_connections VALUES ('ws-destination', 'github.example.com')`}},
+		{name: "destination connects to public GitHub", destinationPath: "widgets", moves: true,
+			before: []string{connect, `INSERT INTO github_workspace_connections VALUES ('ws-destination', 'github.com')`}},
+		{name: "pull request in a parent repository", destinationPath: "widgets", moves: true,
+			before: []string{`UPDATE github_task_prs SET owner = 'upstream'`, `UPDATE github_pr_watches SET owner = 'upstream'`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fixture := newGitLabTransferFixture(t, newRepo(t), tc.destinationPath)
+			for _, statement := range tc.before {
+				mustExecTransferTest(t, fixture.repo, statement)
+			}
+			before := fixture.bindings(t)
+			command := fixture.command(t, "provider-observation", gitLabRepositoryMapping())
+			for _, statement := range tc.after {
+				mustExecTransferTest(t, fixture.repo, statement)
+			}
+			_, err := fixture.repo.TransferTask(context.Background(), command)
+			if tc.moves {
+				if err != nil {
+					t.Fatalf("TransferTask: %v", err)
+				}
+				return
+			}
+			if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != repoerrors.TaskTransferRepositoryMappingRequired {
+				t.Fatalf("TransferTask error = %v, want repository_mapping_required", err)
+			}
+			fixture.assertUnmoved(t, before)
+		})
+	}
+}

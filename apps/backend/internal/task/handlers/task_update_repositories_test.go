@@ -92,7 +92,11 @@ func (m *captureUpdateTaskRepo) ReplaceTaskRepositories(ctx context.Context, tas
 	if err != nil {
 		return nil, err
 	}
-	rows, err := build(models.TaskRepositoryReplacementSnapshot{Repositories: prior})
+	task, err := m.GetTask(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := build(models.TaskRepositoryReplacementSnapshot{WorkspaceID: task.WorkspaceID, Repositories: prior})
 	if err != nil {
 		return nil, err
 	}

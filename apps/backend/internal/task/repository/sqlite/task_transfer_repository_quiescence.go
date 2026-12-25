@@ -2,8 +2,10 @@ package sqlite
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"strings"
+	"time"
 
 	"github.com/jmoiron/sqlx"
 
@@ -47,6 +49,7 @@ func transferQuiescenceGuards() []transferQuiescenceGuard {
 			models.ExecutorRunningStatusStopped, models.ExecutorRunningStatusComplete),
 		newTransferQuiescenceGuard(transferTableRecoveryOperations, transferReachEnvironment, `state = ?`,
 			recoveryoperation.StateRunning),
+		newTransferQuiescenceGuard("task_runtime_creations", transferReachTask, `expires_at > ?`, time.Now().Unix()),
 		newTransferQuiescenceGuard("task_session_turns", transferReachTask, `completed_at IS NULL`),
 		newTransferQuiescenceGuard("turn_change_sets", transferReachTask, `availability = 'pending'`),
 		newTransferQuiescenceGuard("agent_delivery_submissions", transferReachSession, `state IN (?, ?, ?)`,
@@ -56,11 +59,26 @@ func transferQuiescenceGuards() []transferQuiescenceGuard {
 			models.ReviewRunPending, models.ReviewRunRunning),
 		newTransferQuiescenceGuard("task_session_background_runs", transferReachSession, `state NOT IN (?, ?, ?, ?)`,
 			streams.RunStateCompleted, streams.RunStateFailed, streams.RunStateInterrupted, streams.RunStateEnded),
+		// A workload can be observed without any run of its own.
+		newTransferQuiescenceGuard("task_session_background_work", transferReachSession, `state NOT IN (?, ?, ?, ?)`,
+			streams.RunStateCompleted, streams.RunStateFailed, streams.RunStateInterrupted, streams.RunStateEnded),
+		newTransferQuiescenceGuard(transferTableTurnRepositoryChanges, transferReachChangeSet, transferUnfinishedTurnContent,
+			models.TurnChangeAvailabilityReady, false, "", models.TurnChangeExportQueued,
+			models.TurnChangeExportRunning, models.TurnChangeExportRetrying),
 		newTransferQuiescenceGuard("queued_messages", transferReachSession, `1 = 1`),
 		newTransferQuiescenceGuard("queue_dispatch_claims", transferReachSession, `1 = 1`),
 		newTransferQuiescenceGuard("queue_send_now_claims", transferReachSession, `1 = 1`),
 	}
 }
+
+// transferUnfinishedTurnContent selects captured turns whose content is still
+// being preserved or exported, and expired turns whose Git refs still have to be
+// removed. All three read or change the recorded source Git directory.
+const transferUnfinishedTurnContent = `(preservation_state = 'pending'
+	OR (availability = ? AND content_complete = ? AND preservation_state = '' AND export_state IN (?, ?, ?, ?)
+		AND EXISTS (SELECT 1 FROM turn_change_sets cs WHERE cs.id = change_set_id AND cs.availability = 'ready'))
+	OR ((preservation_receipt <> '' OR (content_source = 'git_common' AND source_git_dir <> ''))
+		AND EXISTS (SELECT 1 FROM turn_change_sets cs WHERE cs.id = change_set_id AND cs.availability = 'expired')))`
 
 func (r *Repository) presentTransferQuiescenceGuards(ctx context.Context) ([]transferQuiescenceGuard, error) {
 	var present []transferQuiescenceGuard
@@ -95,10 +113,94 @@ func (r *Repository) validateTransferRepositoryQuiescence(
 			return repositoryTransferConflict(guard.reason, "repository work is not settled in "+guard.relation.table)
 		}
 	}
+	if err := r.validateTransferUnknownDeliveries(ctx, tx, scope.sessionIDs); err != nil {
+		return err
+	}
 	if err := r.validateTransferEnvironmentsSettled(ctx, tx, scope); err != nil {
 		return err
 	}
-	return r.validateTransferDeferredLaunch(ctx, tx, scope.taskID)
+	if err := r.validateTransferDeferredLaunch(ctx, tx, scope.taskID); err != nil {
+		return err
+	}
+	return r.validateTransferConversations(ctx, tx, scope.taskID)
+}
+
+// validateTransferConversations refuses a waiting conversation that could only
+// start again from nothing: a move promises to continue the same one.
+func (r *Repository) validateTransferConversations(ctx context.Context, tx *sqlx.Tx, taskID string) error {
+	var rows []struct {
+		AgentProfileID     string         `db:"agent_profile_id"`
+		ExecutionProfileID string         `db:"execution_profile_id"`
+		DownstreamID       string         `db:"downstream_acp_session_id"`
+		Metadata           string         `db:"metadata"`
+		RunningProfileID   sql.NullString `db:"running_profile_id"`
+		ResumeToken        string         `db:"resume_token"`
+	}
+	if err := tx.SelectContext(ctx, &rows, r.db.Rebind(`
+		SELECT COALESCE(s.agent_profile_id, '') AS agent_profile_id, s.execution_profile_id, s.downstream_acp_session_id,
+			COALESCE(CAST(s.metadata AS TEXT), '') AS metadata, er.execution_profile_id AS running_profile_id,
+			COALESCE(er.resume_token, '') AS resume_token
+		FROM task_sessions s LEFT JOIN executors_running er ON er.session_id = s.id
+		WHERE s.task_id = ? AND s.state IN (?, ?)
+			AND EXISTS (SELECT 1 FROM task_session_turns turn_row WHERE turn_row.task_session_id = s.id)`),
+		taskID, models.TaskSessionStateWaitingForInput, models.TaskSessionStateIdle); err != nil {
+		return err
+	}
+	for _, row := range rows {
+		session := &models.TaskSession{DownstreamACPSessionID: row.DownstreamID}
+		if strings.TrimSpace(row.Metadata) != "" {
+			if err := json.Unmarshal([]byte(row.Metadata), &session.Metadata); err != nil {
+				return repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "session state is unreadable")
+			}
+		}
+		// A recorded execution decides; the session copy only outlives its cleanup.
+		resumable := session.PersistedResumeToken() != ""
+		if row.RunningProfileID.Valid {
+			profile := row.RunningProfileID.String
+			resumable = row.ResumeToken != "" &&
+				(profile == "" || profile == row.AgentProfileID || profile == row.ExecutionProfileID)
+		}
+		if !resumable {
+			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryUnsupported, "stopped conversation cannot be resumed")
+		}
+	}
+	return nil
+}
+
+// validateTransferUnknownDeliveries refuses a prompt whose outcome was never
+// established, unless a later settled prompt and an explicit resume decision
+// already made it history.
+func (r *Repository) validateTransferUnknownDeliveries(ctx context.Context, tx *sqlx.Tx, sessionIDs []string) error {
+	if len(sessionIDs) == 0 {
+		return nil
+	}
+	var rows []struct {
+		settledHistoricalSubmissionRow
+		SessionID     string `db:"session_id"`
+		IncarnationID string `db:"incarnation_id"`
+	}
+	if err := tx.SelectContext(ctx, &rows, r.db.Rebind(`SELECT id, session_id, incarnation_id, harness_generation, state, created_at
+		FROM agent_delivery_submissions WHERE session_id IN (`+transferPlaceholders(len(sessionIDs))+`) AND state = ?`),
+		append(stringArgs(sessionIDs), models.DeliverySubmissionInterruptedUnknown)...); err != nil {
+		return err
+	}
+	bySession := map[string][]*models.AgentDeliverySubmission{}
+	for _, row := range rows {
+		bySession[row.SessionID] = append(bySession[row.SessionID], &models.AgentDeliverySubmission{
+			ID: row.ID, SessionID: row.SessionID, IncarnationID: row.IncarnationID,
+			HarnessGeneration: row.HarnessGeneration, State: row.State, CreatedAt: row.CreatedAt,
+		})
+	}
+	for sessionID, unknown := range bySession {
+		unresolved, err := r.filterResolvedHistoricalSubmissionsTx(ctx, tx, sessionID, unknown, false)
+		if err != nil {
+			return err
+		}
+		if len(unresolved) > 0 {
+			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "prompt outcome is unknown")
+		}
+	}
+	return nil
 }
 
 func (r *Repository) validateTransferEnvironmentsSettled(ctx context.Context, tx *sqlx.Tx, scope *transferRepositoryScope) error {

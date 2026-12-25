@@ -87,7 +87,7 @@ func (s *Service) EnsureMRWatch(ctx context.Context, sessionID, taskID, reposito
 	// to a replacement MR (the prior one closed and a new one opened), and
 	// without this the watch keeps polling the stale iid forever.
 	if iid > 0 && existing.MRIID != iid {
-		if err := store.UpdateMRWatchMRIID(ctx, existing.ID, iid); err != nil {
+		if err := store.UpdateMRWatchMRIID(ctx, existing.ID, existing.RepositoryID, iid); err != nil {
 			return nil, fmt.Errorf("update MR watch iid: %w", err)
 		}
 		existing.MRIID = iid
@@ -230,10 +230,10 @@ func (s *Service) CheckMRWatch(ctx context.Context, watch *MRWatch) (*MRStatus, 
 		mr, err := client.FindMRByBranch(ctx, watch.ProjectPath, watch.Branch)
 		if err != nil || mr == nil {
 			now := time.Now().UTC()
-			_ = store.UpdateMRWatchTimestamps(ctx, watch.ID, now, watch.LastNoteAt, watch.LastPipelineState, watch.LastApprovalState)
+			_ = store.UpdateMRWatchTimestamps(ctx, watch.ID, watch.RepositoryID, now, watch.LastNoteAt, watch.LastPipelineState, watch.LastApprovalState)
 			return nil, false, err
 		}
-		if err := store.UpdateMRWatchMRIID(ctx, watch.ID, mr.IID); err != nil {
+		if err := store.UpdateMRWatchMRIID(ctx, watch.ID, watch.RepositoryID, mr.IID); err != nil {
 			return nil, false, fmt.Errorf("update MR watch iid: %w", err)
 		}
 		watch.MRIID = mr.IID
@@ -245,7 +245,7 @@ func (s *Service) CheckMRWatch(ctx context.Context, watch *MRWatch) (*MRStatus, 
 	notable := watch.LastPipelineState != status.PipelineState ||
 		watch.LastApprovalState != status.ApprovalState
 	now := time.Now().UTC()
-	if err := store.UpdateMRWatchTimestamps(ctx, watch.ID, now, watch.LastNoteAt, status.PipelineState, status.ApprovalState); err != nil {
+	if err := store.UpdateMRWatchTimestamps(ctx, watch.ID, watch.RepositoryID, now, watch.LastNoteAt, status.PipelineState, status.ApprovalState); err != nil {
 		return nil, false, fmt.Errorf("record MR watch poll: %w", err)
 	}
 	if notable {

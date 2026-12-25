@@ -2798,7 +2798,7 @@ func (e *Executor) applyRunningRecordToResumeRequest(
 				req.SessionSettingsPolicy == ResumeSettingsPolicyProviderRestored)
 		if startAgent && noAutoPromptState && !req.ForceContextContinuation {
 			req.TaskDescription = ""
-			if token := persistedSessionResumeToken(session); restoreNative && token != "" {
+			if token := session.PersistedResumeToken(); restoreNative && token != "" {
 				req.ACPSessionID = token
 				e.logger.Info("found persisted session resume token after runtime cleanup",
 					zap.String("task_id", task.ID),
@@ -2857,34 +2857,6 @@ func (e *Executor) applyRunningRecordToResumeRequest(
 	}
 
 	return running
-}
-
-// persistedSessionResumeToken returns the provider conversation identity that
-// survives executors_running cleanup. The dynamic route projection is checked
-// first; the generic ACP metadata mirror is the fallback for ordinary sessions.
-func persistedSessionResumeToken(session *models.TaskSession) string {
-	if session == nil {
-		return ""
-	}
-	if session.DownstreamACPSessionID != "" {
-		return session.DownstreamACPSessionID
-	}
-	if session.Metadata == nil {
-		return ""
-	}
-	acp, ok := session.Metadata["acp"]
-	if !ok {
-		return ""
-	}
-	switch value := acp.(type) {
-	case map[string]interface{}:
-		token, _ := value["session_id"].(string)
-		return token
-	case map[string]string:
-		return value["session_id"]
-	default:
-		return ""
-	}
 }
 
 // applyResumeRepoConfig resolves repository details and applies them to req.

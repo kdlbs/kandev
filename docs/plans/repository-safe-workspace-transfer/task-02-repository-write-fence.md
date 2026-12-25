@@ -137,6 +137,17 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   the move as busy even when switched off or settled. Tasks already split by
   the issue are not repaired.
 
+- **Independent review:** an Astra review of the published head found defects
+  that these results had not covered. They are fixed with a failing test each:
+  work recorded outside the guarded tables (background workloads, prompts of
+  unknown outcome, unfinished turn content); provider records that lose their
+  path or host; provider connections changed after preflight; managed
+  contribution destinations; empty attachment replacement and compensation
+  after a move; automation, claim, poll and watch-resume writes prepared for the
+  source; new executions of detached repositories; symbolic links around
+  storage ownership; credentials redeemed during a move; and runtimes created
+  before any visible reservation.
+
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 
 - RED on both dialects: the gate, fence and unsupported-storage cases committed

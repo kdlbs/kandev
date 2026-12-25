@@ -14,6 +14,7 @@ import (
 
 var ssoMainlineAddedTables = map[string]bool{
 	"task_session_launch_environments": true,
+	"task_runtime_creations":           true,
 	"agent_projects":                   true,
 	"project_worker_reviews":           true,
 	"project_worker_reports":           true,

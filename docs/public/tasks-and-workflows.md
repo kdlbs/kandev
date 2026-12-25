@@ -244,16 +244,21 @@ credentials must work in the new workspace without being copied:
 - Each repository must match exactly one repository in the destination
   workspace. A provider repository matches the same repository on a connected
   provider; a local repository matches the same Git repository on disk. Kandev
-  does not add missing repositories for you.
-- Nothing can still be using the repositories. Stop the task's sessions, and
-  wait for queued messages, reviews, and cleanup to finish.
+  does not add missing repositories for you. Linked pull requests and merge
+  requests also need the destination workspace to be connected to the same
+  provider host, with the repository under the same path.
+- Nothing can still be using the repositories. Stop the task's sessions, close
+  its terminals, and wait for queued messages, background work, reviews, and
+  cleanup to finish.
+- A stopped conversation must be resumable. If its agent kept nothing to resume
+  from, the task cannot move.
 - Files and branches already created for the task must belong to a local Git
   repository that both workspaces use, on the **Local** or **Worktree**
   executor. A task whose worktree comes from a provider clone, or that ran on a
   container or remote executor, cannot move. A repository that was attached but
   never used can.
-- Branch policies, contributions to another person's pull request, pull-request
-  automation settings, and earlier workspace recovery on the task prevent a move.
+- Branch policies, contributions to another repository, pull-request automation
+  settings, and earlier workspace recovery on the task prevent a move.
 
 After the move, the next session resumes the same conversation and checkout with
 the destination workspace's repositories and credentials.

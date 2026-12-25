@@ -46,6 +46,9 @@ func (r *Repository) ReplaceTaskRepositories(ctx context.Context, taskID string,
 	if err != nil {
 		return nil, err
 	}
+	if err := tx.GetContext(ctx, &snapshot.WorkspaceID, tx.Rebind(`SELECT workspace_id FROM tasks WHERE id = ?`), taskID); err != nil {
+		return nil, err
+	}
 	rows, err := build(snapshot)
 	if err != nil {
 		return nil, err

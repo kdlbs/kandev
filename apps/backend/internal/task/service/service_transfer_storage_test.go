@@ -248,6 +248,34 @@ func runTransferTaskRepositoryStorage(t *testing.T, newService transferServiceFa
 		f.assertRefused(t, f.transfer(t), repoerrors.TaskTransferRepositoryUnsupported, "failed")
 	})
 
+	t.Run("neutral path linked into a source-scoped root", func(t *testing.T) {
+		f := newStorageTransferFixture(t, newService)
+		scoped := filepath.Join(t.TempDir(), "transfer-ws-source", "task")
+		if err := os.MkdirAll(scoped, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		storageTransferGit(t, f.gitDir, "worktree", "move", f.checkout, filepath.Join(scoped, "app"))
+		linked := filepath.Join(t.TempDir(), "linked")
+		if err := os.Symlink(scoped, linked); err != nil {
+			t.Fatal(err)
+		}
+		f.exec(t, `UPDATE task_environments SET workspace_path = ?`, linked)
+		f.exec(t, `UPDATE task_environment_repos SET worktree_path = ? WHERE id = 'slot-active'`, filepath.Join(linked, "app"))
+		f.assertRefused(t, f.transfer(t), repoerrors.TaskTransferRepositoryUnsupported, "failed")
+	})
+
+	t.Run("checkout linked out of the workspace root", func(t *testing.T) {
+		f := newStorageTransferFixture(t, newService)
+		outside := t.TempDir()
+		storageTransferGit(t, f.gitDir, "worktree", "move", f.checkout, filepath.Join(outside, "app"))
+		if err := os.Symlink(outside, filepath.Join(f.taskRoot, "link")); err != nil {
+			t.Fatal(err)
+		}
+		f.exec(t, `UPDATE task_environment_repos SET worktree_path = ? WHERE id = 'slot-active'`,
+			filepath.Join(f.taskRoot, "link", "app"))
+		f.assertRefused(t, f.transfer(t), repoerrors.TaskTransferRepositoryUnsupported, "failed")
+	})
+
 	t.Run("checkout on another branch is unproved", func(t *testing.T) {
 		f := newStorageTransferFixture(t, newService)
 		storageTransferGit(t, f.checkout, "switch", "-q", "-c", "feature/other")

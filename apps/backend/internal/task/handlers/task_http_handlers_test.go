@@ -2213,7 +2213,7 @@ type freshBranchIdentityRepository struct {
 }
 
 func (r *freshBranchIdentityRepository) ReplaceTaskRepositories(_ context.Context, _ string, build func(models.TaskRepositoryReplacementSnapshot) ([]*models.TaskRepository, error)) ([]*models.TaskRepository, error) {
-	rows, err := build(models.TaskRepositoryReplacementSnapshot{Repositories: r.taskRepos})
+	rows, err := build(models.TaskRepositoryReplacementSnapshot{WorkspaceID: r.task.WorkspaceID, Repositories: r.taskRepos})
 	if err != nil {
 		return nil, err
 	}

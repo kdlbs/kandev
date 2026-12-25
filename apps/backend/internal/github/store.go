@@ -3959,9 +3959,12 @@ func (s *Store) advanceTaskCIOptionsVersion(
 	return version, nil
 }
 
+// mutateTaskCIPRState changes the automation state of one linked PR. It refuses
+// a repository that a workspace transfer has already replaced on the task. The
+// repository is empty when the row is found through its attempt instead.
 func (s *Store) mutateTaskCIPRState(
 	ctx context.Context,
-	taskID string,
+	taskID, repositoryID string,
 	mutate func(context.Context, *sqlx.Tx, time.Time) error,
 ) error {
 	writeCtx := context.WithoutCancel(ctx)
@@ -3971,6 +3974,9 @@ func (s *Store) mutateTaskCIPRState(
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	if err := repositoryfence.EnsureRepositoryTx(writeCtx, tx, taskID, repositoryID); err != nil {
+		return err
+	}
 	version, err := s.advanceTaskCIOptionsVersion(writeCtx, tx, taskID, time.Now().UTC())
 	if err != nil {
 		return err
@@ -4261,6 +4267,9 @@ func (s *Store) updateTaskPRAutomationOptionsTx(
 	patch TaskPRAutomationOptionsPatch,
 	reviewerChanged bool,
 ) error {
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, taskID, repositoryID); err != nil {
+		return err
+	}
 	now := time.Now().UTC()
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`
 		INSERT INTO github_task_pr_automation_options (
@@ -4517,7 +4526,7 @@ func (s *Store) RecordTaskCIFixAttempt(ctx context.Context, attempt TaskCIFixAtt
 	if attempt.IncrementRound {
 		roundCount = 1
 	}
-	return s.mutateTaskCIPRState(ctx, attempt.TaskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, attempt.TaskID, attempt.RepositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		_, err := tx.ExecContext(ctx, tx.Rebind(`
 			INSERT INTO github_task_ci_pr_state (
 				task_id, repository_id, pr_number, last_fix_signature, last_fix_checkpoint_json,
@@ -4576,7 +4585,7 @@ func (s *Store) BindTaskCIAutoFixAttemptTurn(ctx context.Context, binding TaskCI
 		strings.TrimSpace(binding.Signature) == "" || strings.TrimSpace(binding.TurnID) == "" {
 		return ErrTaskCIAutoFixAttemptNotFound
 	}
-	return s.mutateTaskCIPRState(ctx, binding.TaskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, binding.TaskID, binding.RepositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		result, err := tx.ExecContext(ctx, tx.Rebind(`
 			UPDATE github_task_ci_pr_state
 			SET auto_fix_attempt_state = ?,
@@ -4622,7 +4631,7 @@ func (s *Store) ReportTaskCIAutoFixOutcome(ctx context.Context, report TaskCIAut
 	if len(summary) > 4096 {
 		return fmt.Errorf("CI auto-fix outcome summary exceeds 4096 bytes")
 	}
-	return s.mutateTaskCIPRState(ctx, report.TaskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, report.TaskID, "", func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		state := TaskCIAutoFixAttemptAcknowledged
 		deadline := (*time.Time)(nil)
 		if report.Outcome == TaskCIAutoFixOutcomeActionTaken {
@@ -4682,7 +4691,7 @@ func validTaskCIAutoFixOutcome(outcome TaskCIAutoFixOutcome) bool {
 // retryable. It is safe to call for every turn completion: non-auto-fix turns
 // and already-dispositioned attempts simply return ErrTaskCIAutoFixAttemptNotFound.
 func (s *Store) ReconcileTaskCIAutoFixTurnCompletion(ctx context.Context, taskID, sessionID, turnID string) error {
-	return s.mutateTaskCIPRState(ctx, taskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, taskID, "", func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		result, err := tx.ExecContext(ctx, tx.Rebind(`
 			UPDATE github_task_ci_pr_state
 			SET auto_fix_attempt_state = ?, updated_at = ?
@@ -4707,7 +4716,7 @@ func (s *Store) ReconcileTaskCIAutoFixTurnCompletion(ctx context.Context, taskID
 // ReconcileTaskCIAutoFixQueuedDispatchFailure releases a queued reservation
 // when the queue worker cannot reach the agent acceptance boundary.
 func (s *Store) ReconcileTaskCIAutoFixQueuedDispatchFailure(ctx context.Context, binding TaskCIAutoFixAttemptBinding) error {
-	return s.mutateTaskCIPRState(ctx, binding.TaskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, binding.TaskID, binding.RepositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		result, err := tx.ExecContext(ctx, tx.Rebind(`
 			UPDATE github_task_ci_pr_state
 			SET auto_fix_attempt_state = ?, updated_at = ?
@@ -4742,7 +4751,7 @@ func (s *Store) ReconcileTaskCIAutoFixProviderProgress(ctx context.Context, prog
 	if observedAt.IsZero() {
 		observedAt = time.Now().UTC()
 	}
-	return s.mutateTaskCIPRState(ctx, progress.TaskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, progress.TaskID, progress.RepositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		result, err := tx.ExecContext(ctx, tx.Rebind(`
 			UPDATE github_task_ci_pr_state
 			SET auto_fix_attempt_state = CASE
@@ -4779,7 +4788,7 @@ func (s *Store) ReconcileTaskCIAutoFixProviderProgress(ctx context.Context, prog
 
 // RefreshTaskCIFixCheckpoint updates the current feedback checkpoint without recording a new prompt dispatch.
 func (s *Store) RefreshTaskCIFixCheckpoint(ctx context.Context, taskID, repositoryID string, prNumber int, signature, checkpointJSON string) error {
-	return s.mutateTaskCIPRState(ctx, taskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, taskID, repositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		_, err := tx.ExecContext(ctx, tx.Rebind(`
 			INSERT INTO github_task_ci_pr_state (
 				task_id, repository_id, pr_number, last_fix_signature, last_fix_checkpoint_json, created_at, updated_at
@@ -4821,7 +4830,7 @@ func (s *Store) AuthorizeTaskCIMergeRetry(
 		requestedAt = time.Now().UTC()
 	}
 	expiredBefore := requestedAt.Add(-taskCIMergeRetryInFlightTTL)
-	return s.mutateTaskCIPRState(ctx, taskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, taskID, repositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		result, err := tx.ExecContext(ctx, tx.Rebind(`
 			UPDATE github_task_ci_pr_state SET
 				merge_retry_pending = TRUE,
@@ -4855,7 +4864,7 @@ func (s *Store) AuthorizeTaskCIMergeRetry(
 func (s *Store) ClearTaskCIMergeRetryAuthorization(
 	ctx context.Context, taskID, repositoryID string, prNumber int,
 ) error {
-	return s.mutateTaskCIPRState(ctx, taskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, taskID, repositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		_, err := tx.ExecContext(ctx, tx.Rebind(`
 			UPDATE github_task_ci_pr_state
 			SET merge_retry_pending = FALSE, updated_at = ?
@@ -4874,7 +4883,7 @@ func (s *Store) RecordTaskCIMergeAttempt(ctx context.Context, attempt TaskCIMerg
 	if when.IsZero() {
 		when = time.Now().UTC()
 	}
-	return s.mutateTaskCIPRState(ctx, attempt.TaskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, attempt.TaskID, attempt.RepositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		result, err := tx.ExecContext(ctx, tx.Rebind(`
 			INSERT INTO github_task_ci_pr_state (
 				task_id, repository_id, pr_number, last_merge_signature, last_merge_attempt_at,
@@ -4923,7 +4932,7 @@ func (s *Store) RecordTaskCIMergeAttemptResult(
 	if result != TaskCIMergeResultFailed && result != TaskCIMergeResultAccepted {
 		return fmt.Errorf("invalid CI auto-merge result %q", result)
 	}
-	return s.mutateTaskCIPRState(ctx, taskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, taskID, repositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		outcome, err := tx.ExecContext(ctx, tx.Rebind(`
 			UPDATE github_task_ci_pr_state SET
 				last_merge_result = ?,
@@ -4965,7 +4974,7 @@ func (s *Store) RecordTaskCIMergeAttemptResult(
 // passive baseline is not auto-fix provenance; queue-removal auto-fix also
 // requires the durable merge-attempt signature.
 func (s *Store) RecordTaskCIMergeQueueObservation(ctx context.Context, observation TaskCIMergeQueueObservation) error {
-	return s.mutateTaskCIPRState(ctx, observation.TaskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, observation.TaskID, observation.RepositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		baselineHead := ""
 		mergeResult := ""
 		if observation.ActiveQueueHeadSHA != "" || observation.Accepted {
@@ -5037,7 +5046,7 @@ func (s *Store) RecordTaskCIAutoMergeError(ctx context.Context, taskID, reposito
 }
 
 func (s *Store) recordTaskCIError(ctx context.Context, taskID, repositoryID string, prNumber int, kind, message string) error {
-	return s.mutateTaskCIPRState(ctx, taskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, taskID, repositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		_, err := tx.ExecContext(ctx, tx.Rebind(`
 			INSERT INTO github_task_ci_pr_state (
 				task_id, repository_id, pr_number, last_error, last_error_kind, created_at, updated_at
@@ -5053,7 +5062,7 @@ func (s *Store) recordTaskCIError(ctx context.Context, taskID, repositoryID stri
 
 // MarkTaskCIAutoFixExhausted records that auto-fix reached its per-PR round cap.
 func (s *Store) MarkTaskCIAutoFixExhausted(ctx context.Context, taskID, repositoryID string, prNumber int, message string) error {
-	return s.mutateTaskCIPRState(ctx, taskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, taskID, repositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		_, err := tx.ExecContext(ctx, tx.Rebind(`
 			INSERT INTO github_task_ci_pr_state (
 				task_id, repository_id, pr_number, auto_fix_exhausted_at, last_error, last_error_kind, created_at, updated_at
@@ -5070,7 +5079,7 @@ func (s *Store) MarkTaskCIAutoFixExhausted(ctx context.Context, taskID, reposito
 
 // ClearTaskCIError clears the latest CI automation error for a task PR.
 func (s *Store) ClearTaskCIError(ctx context.Context, taskID, repositoryID string, prNumber int) error {
-	return s.mutateTaskCIPRState(ctx, taskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, taskID, repositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		_, err := tx.ExecContext(ctx, tx.Rebind(`
 			UPDATE github_task_ci_pr_state SET last_error = NULL, last_error_kind = '', updated_at = ?
 			WHERE task_id = ? AND repository_id = ? AND pr_number = ?`),
@@ -5083,7 +5092,7 @@ func (s *Store) ClearTaskCIError(ctx context.Context, taskID, repositoryID strin
 func (s *Store) SetTaskPRReviewRequestState(
 	ctx context.Context, taskID, repositoryID string, prNumber int, requested bool,
 ) error {
-	return s.mutateTaskCIPRState(ctx, taskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, taskID, repositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		_, err := tx.ExecContext(ctx, tx.Rebind(`
 			INSERT INTO github_task_ci_pr_state (
 				task_id, repository_id, pr_number, review_request_initialized,
@@ -5102,7 +5111,7 @@ func (s *Store) SetTaskPRReviewRequestState(
 func (s *Store) SetTaskPRObservedState(
 	ctx context.Context, taskID, repositoryID string, prNumber int, state string,
 ) error {
-	return s.mutateTaskCIPRState(ctx, taskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, taskID, repositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		_, err := tx.ExecContext(ctx, tx.Rebind(`
 			INSERT INTO github_task_ci_pr_state (
 				task_id, repository_id, pr_number, last_observed_pr_state, created_at, updated_at
@@ -5125,7 +5134,7 @@ func (s *Store) RecordTaskPRLifecyclePrompt(ctx context.Context, prompt TaskPRLi
 	if when.IsZero() {
 		when = time.Now().UTC()
 	}
-	return s.mutateTaskCIPRState(ctx, prompt.TaskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, prompt.TaskID, prompt.RepositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		_, err := tx.ExecContext(ctx, tx.Rebind(`
 			INSERT INTO github_task_ci_pr_state (
 				task_id, repository_id, pr_number, review_request_initialized,

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
+
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 // TaskPROwnershipReconciler moves or detaches an old watch-sourced association
@@ -57,6 +59,9 @@ func (s *Store) ReconcileTaskPROwnershipTx(
 ) (bool, error) {
 	if !validTaskPROwnershipArgs(s, memberTaskID, ownerTaskID, prNumber) {
 		return false, nil
+	}
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, ownerTaskID, repositoryID); err != nil {
+		return false, err
 	}
 
 	memberID, source, found, err := findTaskPRMemberTx(ctx, tx, memberTaskID, repositoryID, prNumber)

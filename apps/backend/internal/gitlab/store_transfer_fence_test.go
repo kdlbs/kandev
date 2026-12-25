@@ -51,6 +51,36 @@ func runTransferFenceMRScenario(t *testing.T, newStore func(*testing.T) *Store) 
 			return store.UpsertTaskMR(ctx, &TaskMR{TaskID: "task-1", RepositoryID: "repo-source", Host: "https://gitlab.com",
 				ProjectPath: "acme/widgets", MRIID: 7, MRTitle: "Change", HeadBranch: "feature", BaseBranch: "main", State: "opened"})
 		},
+		"review request state": func(ctx context.Context, store *Store) error {
+			return store.SetTaskMRReviewRequestState(ctx, "task-1", "repo-source", "acme/widgets", 7, true)
+		},
+		"observed state": func(ctx context.Context, store *Store) error {
+			return store.SetTaskMRObservedState(ctx, "task-1", "repo-source", "acme/widgets", 7, "opened")
+		},
+		"lifecycle prompt": func(ctx context.Context, store *Store) error {
+			return store.RecordTaskMRLifecyclePrompt(ctx, TaskMRLifecyclePrompt{TaskID: "task-1", RepositoryID: "repo-source",
+				ProjectPath: "acme/widgets", MRIID: 7, Event: "merged"})
+		},
+		"automation error": func(ctx context.Context, store *Store) error {
+			return store.RecordTaskMRAutomationError(ctx, "task-1", "repo-source", "acme/widgets", 7, "failed")
+		},
+		"sync error": func(ctx context.Context, store *Store) error {
+			return store.RecordTaskMRSyncError(ctx, "task-1", "repo-source", "acme/widgets", 7, "failed")
+		},
+		"fix attempt": func(ctx context.Context, store *Store) error {
+			return store.RecordTaskMRFixAttempt(ctx, TaskMRFixAttempt{TaskID: "task-1", RepositoryID: "repo-source",
+				ProjectPath: "acme/widgets", MRIID: 7, Signature: "s", CheckpointJSON: "{}"})
+		},
+		"fix checkpoint": func(ctx context.Context, store *Store) error {
+			return store.RefreshTaskMRFixCheckpoint(ctx, "task-1", "repo-source", "acme/widgets", 7, "s", "{}")
+		},
+		"fix exhausted": func(ctx context.Context, store *Store) error {
+			return store.MarkTaskMRAutoFixExhausted(ctx, "task-1", "repo-source", "acme/widgets", 7, "limit")
+		},
+		"merge attempt": func(ctx context.Context, store *Store) error {
+			return store.RecordTaskMRMergeAttempt(ctx, TaskMRMergeAttempt{TaskID: "task-1", RepositoryID: "repo-source",
+				ProjectPath: "acme/widgets", MRIID: 7, Signature: "s"})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx := context.Background()
@@ -64,7 +94,8 @@ func runTransferFenceMRScenario(t *testing.T, newStore func(*testing.T) *Store) 
 				t.Fatalf("stale write error = %v, want ErrTaskRepositoryPlacementChanged", err)
 			}
 			var rows int
-			if err := store.db.Get(&rows, `SELECT (SELECT COUNT(*) FROM gitlab_mr_watches) + (SELECT COUNT(*) FROM gitlab_task_mrs)`); err != nil || rows != 0 {
+			if err := store.db.Get(&rows, `SELECT (SELECT COUNT(*) FROM gitlab_mr_watches) + (SELECT COUNT(*) FROM gitlab_task_mrs)
+				+ (SELECT COUNT(*) FROM gitlab_task_mr_state)`); err != nil || rows != 0 {
 				t.Fatalf("rows after stale write = %d, %v; want none", rows, err)
 			}
 			if _, err := store.db.Exec(`UPDATE tasks SET workspace_id = 'ws-source'`); err != nil {

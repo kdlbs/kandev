@@ -1191,6 +1191,11 @@ func (m *Manager) createExecutionWithMode(
 		return nil, err
 	}
 	defer release()
+	releaseCreation, err := m.admitRuntimeCreation(ctx, taskID, info.SessionID, info.WorkspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseCreation()
 	if agentLaunch {
 		if err := m.ensureLaunchSessionStillActive(ctx, info.SessionID, executionAdmissionAgent); err != nil {
 			return nil, err

@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	"github.com/kandev/kandev/internal/db/dialect"
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 // RetirePRWatch records explicit retirement without changing task-owned PR
@@ -57,10 +58,7 @@ func (s *Store) ResumePRWatch(ctx context.Context, id string, resumedAt time.Tim
 		return nil, fmt.Errorf("begin PR watch resumption: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := lockPRWatchID(ctx, tx, s.db.DriverName(), id); err != nil {
-		return nil, err
-	}
-	watch, err := getPRWatchInTransaction(ctx, tx, id)
+	watch, err := lockPlacedPRWatch(ctx, tx, s.db.DriverName(), id)
 	if err != nil || watch == nil {
 		return watch, commitPRWatchTransaction(tx, err)
 	}
@@ -121,10 +119,7 @@ func (s *Store) ApplyPRWatchResult(
 		return false, fmt.Errorf("begin PR watch result: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := lockPRWatchID(ctx, tx, s.db.DriverName(), id); err != nil {
-		return false, err
-	}
-	watch, err := getPRWatchInTransaction(ctx, tx, id)
+	watch, err := lockPlacedPRWatch(ctx, tx, s.db.DriverName(), id)
 	if err != nil || watch == nil {
 		return false, commitPRWatchTransaction(tx, err)
 	}
@@ -227,6 +222,29 @@ func acquirePRWatchAdvisoryLock(ctx context.Context, tx *sqlx.Tx, key string) er
 		return fmt.Errorf("acquire PR watch identity lock: %w", err)
 	}
 	return nil
+}
+
+// lockPlacedPRWatch locks a watch and the placement of its task, then reads the
+// watch. A workspace transfer rebinds watches in place, so a binding read
+// before the task lock may already be stale.
+func lockPlacedPRWatch(ctx context.Context, tx *sqlx.Tx, driver, id string) (*PRWatch, error) {
+	if err := lockPRWatchID(ctx, tx, driver, id); err != nil {
+		return nil, err
+	}
+	watch, err := getPRWatchInTransaction(ctx, tx, id)
+	if err != nil || watch == nil {
+		return watch, err
+	}
+	if err := repositoryfence.LockTaskTx(ctx, tx, watch.TaskID); err != nil {
+		return nil, err
+	}
+	return getPRWatchInTransaction(ctx, tx, id)
+}
+
+// samePRWatchBinding reports whether a watch still observes the repository
+// registration and workspace whose connection produced a provider result.
+func samePRWatchBinding(current, expected *PRWatch) bool {
+	return current.RepositoryID == expected.RepositoryID && current.WorkspaceID == expected.WorkspaceID
 }
 
 func getPRWatchInTransaction(ctx context.Context, tx *sqlx.Tx, id string) (*PRWatch, error) {

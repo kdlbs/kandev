@@ -98,6 +98,15 @@ type TaskTransferRepositorySnapshot struct {
 	Slots         []TaskTransferRepositorySlot
 	Registrations []TaskTransferRepositoryRegistration
 	Candidates    []TaskTransferRepositoryRegistration
+	// Connections are the provider connections of the destination workspace.
+	Connections []TaskTransferProviderConnection
+}
+
+// TaskTransferProviderConnection is the provider host a workspace is connected
+// to. It never carries a credential.
+type TaskTransferProviderConnection struct {
+	Provider string
+	Host     string
 }
 
 // TaskTransferRepositoryReference is one live row naming a repository.
@@ -105,6 +114,10 @@ type TaskTransferRepositoryReference struct {
 	Relation     string
 	RowID        string
 	RepositoryID string
+	// ProviderHost and ProviderPath name the provider repository an observation
+	// row was read from. Other rows leave them empty.
+	ProviderHost string
+	ProviderPath string
 }
 
 // TaskTransferRepositoryEnvironment is one environment reachable from the task

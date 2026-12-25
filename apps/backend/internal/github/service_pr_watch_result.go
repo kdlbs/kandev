@@ -121,7 +121,7 @@ func (s *Service) applyPRWatchStatusResultTx(
 	terminal, holdTerminal, publishFeedback bool,
 	application *prWatchStatusResultApplication,
 ) error {
-	if current.PRNumber != expected.PRNumber || current.TaskID != expected.TaskID {
+	if current.PRNumber != expected.PRNumber || current.TaskID != expected.TaskID || !samePRWatchBinding(current, expected) {
 		return nil
 	}
 	retiredBranch, err := s.checkEffectiveRetiredBranchTx(ctx, tx, current, effectiveTaskID)
@@ -303,7 +303,7 @@ func (s *Service) applyEmptyPRWatchDiscoveryResult(
 	)
 	applied := false
 	accepted, err := s.store.ApplyPRWatchResult(ctx, watch.ID, func(tx *sqlx.Tx, current *PRWatch) error {
-		if current.PRNumber != watch.PRNumber || current.Branch != watch.Branch {
+		if current.PRNumber != watch.PRNumber || current.Branch != watch.Branch || !samePRWatchBinding(current, watch) {
 			return nil
 		}
 		retiredBranch, err := s.checkEffectiveRetiredBranchTx(ctx, tx, current, effectiveTaskID)
@@ -323,7 +323,7 @@ func (s *Service) applyPRWatchDiscoveryResultTx(
 	ctx context.Context, tx *sqlx.Tx, current, expected *PRWatch, taskID string, pr *PR,
 	checkedAt time.Time, application *prWatchDiscoveryResultApplication,
 ) error {
-	if current.PRNumber != expected.PRNumber || current.Branch != expected.Branch {
+	if current.PRNumber != expected.PRNumber || current.Branch != expected.Branch || !samePRWatchBinding(current, expected) {
 		return nil
 	}
 	retiredBranch, err := s.checkEffectiveRetiredBranchTx(ctx, tx, current, taskID)

@@ -22,7 +22,7 @@ func EnsureRepositoryTx(ctx context.Context, tx *sqlx.Tx, taskID, repositoryID s
 	if taskID == "" || repositoryID == "" {
 		return nil
 	}
-	if err := lockTask(ctx, tx, taskID); err != nil {
+	if err := LockTaskTx(ctx, tx, taskID); err != nil {
 		return err
 	}
 	var foreign bool
@@ -43,19 +43,24 @@ func EnsureRepositoryTx(ctx context.Context, tx *sqlx.Tx, taskID, repositoryID s
 
 // EnsureExecutionTx refuses to register a new execution prepared for another
 // workspace. An execution that is already registered may keep reporting, and a
-// task without repositories holds no repository authority to fence.
+// task without repositories holds no repository authority to fence. A detached
+// repository still counts while a session or checkout is bound to it.
 func EnsureExecutionTx(ctx context.Context, tx *sqlx.Tx, taskID, sessionID, executionID, expectedWorkspaceID string) error {
 	if taskID == "" || expectedWorkspaceID == "" {
 		return nil
 	}
-	if err := lockTask(ctx, tx, taskID); err != nil {
+	if err := LockTaskTx(ctx, tx, taskID); err != nil {
 		return err
 	}
 	var stale bool
 	if err := tx.QueryRowContext(ctx, tx.Rebind(`
 		SELECT EXISTS (
 			SELECT 1 FROM tasks t WHERE t.id = ? AND t.workspace_id <> '' AND t.workspace_id <> ?
-			  AND EXISTS (SELECT 1 FROM task_repositories tr WHERE tr.task_id = t.id)
+			  AND (EXISTS (SELECT 1 FROM task_repositories tr WHERE tr.task_id = t.id)
+				OR EXISTS (SELECT 1 FROM task_sessions s WHERE s.task_id = t.id AND COALESCE(s.repository_id, '') <> '')
+				OR EXISTS (SELECT 1 FROM task_environment_repos ter
+					JOIN task_environments te ON te.id = ter.task_environment_id
+					WHERE te.task_id = t.id OR te.id IN (SELECT s.task_environment_id FROM task_sessions s WHERE s.task_id = t.id)))
 			  AND NOT EXISTS (SELECT 1 FROM executors_running er WHERE er.session_id = ? AND er.agent_execution_id = ?)
 		)`), taskID, expectedWorkspaceID, sessionID, executionID).Scan(&stale); err != nil {
 		return fmt.Errorf("check task execution placement: %w", err)
@@ -67,7 +72,9 @@ func EnsureExecutionTx(ctx context.Context, tx *sqlx.Tx, taskID, sessionID, exec
 	return nil
 }
 
-func lockTask(ctx context.Context, tx *sqlx.Tx, taskID string) error {
+// LockTaskTx holds off a transfer of the task until tx ends, so that rows read
+// afterwards stay bound to the same workspace. A missing task is not an error.
+func LockTaskTx(ctx context.Context, tx *sqlx.Tx, taskID string) error {
 	err := kandevdb.LockTaskRowInTx(ctx, tx, tx.DriverName(), taskID)
 	if errors.Is(err, kandevdb.ErrTaskRowNotFound) {
 		return nil

@@ -2,7 +2,6 @@ package sqlite
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -42,6 +41,9 @@ type transferRepositoryRelation struct {
 	repoColumns    []string
 	reaches        []transferRepositoryReach
 	providerRecord bool
+	// hostColumn and pathExpr name the provider repository a record observes.
+	hostColumn string
+	pathExpr   string
 }
 
 const (
@@ -66,10 +68,14 @@ var transferRepositoryRemapRelations = []transferRepositoryRelation{
 	{table: transferTableTaskSessions, reaches: []transferRepositoryReach{transferReachTask}},
 	{table: tableTaskEnvRepos, reaches: []transferRepositoryReach{transferReachEnvironment}},
 	{table: transferTableDeliveryLedger, reaches: []transferRepositoryReach{transferReachTask}},
-	{table: transferTableGitHubPRWatches, reaches: []transferRepositoryReach{transferReachTask}, providerRecord: true},
-	{table: transferTableGitHubTaskPRs, reaches: []transferRepositoryReach{transferReachTask}, providerRecord: true},
-	{table: "gitlab_mr_watches", reaches: []transferRepositoryReach{transferReachTask}, providerRecord: true},
-	{table: "gitlab_task_mrs", reaches: []transferRepositoryReach{transferReachTask}, providerRecord: true},
+	{table: transferTableGitHubPRWatches, reaches: []transferRepositoryReach{transferReachTask}, providerRecord: true,
+		hostColumn: transferColumnGitHubHost, pathExpr: transferGitHubPathExpr},
+	{table: transferTableGitHubTaskPRs, reaches: []transferRepositoryReach{transferReachTask}, providerRecord: true,
+		hostColumn: transferColumnGitHubHost, pathExpr: transferGitHubPathExpr},
+	{table: "gitlab_mr_watches", reaches: []transferRepositoryReach{transferReachTask}, providerRecord: true,
+		hostColumn: transferColumnGitLabHost, pathExpr: "project_path"},
+	{table: "gitlab_task_mrs", reaches: []transferRepositoryReach{transferReachTask}, providerRecord: true,
+		hostColumn: transferColumnGitLabHost, pathExpr: "project_path"},
 	{table: transferTableTaskReviewFindings, reaches: []transferRepositoryReach{transferReachTask}},
 }
 
@@ -88,7 +94,8 @@ var transferRepositoryAuthorityRelations = map[string]struct{}{
 }
 
 // transferRepositoryHistoryRelations are not operational references and stay
-// unchanged: settled turn provenance, the immutable recovery fence (already
+// unchanged: settled turn provenance (unfinished turn content is refused as live
+// work), the immutable recovery fence (already
 // refused by its unmapped workspace ownership), and the unread legacy
 // task_environments.repository_id column kept by migrated databases.
 var transferRepositoryHistoryRelations = map[string]struct{}{
@@ -104,7 +111,9 @@ type transferRepositoryCatalog struct {
 	authority  []transferRepositoryRelation
 	unknown    []transferRepositoryRelation
 	quiescence []transferQuiescenceGuard
-	changeSets bool
+	// connections hold the provider host each workspace is configured for.
+	connections []transferProviderConnectionRelation
+	changeSets  bool
 }
 
 func (c transferRepositoryCatalog) tables() []string {
@@ -116,6 +125,9 @@ func (c transferRepositoryCatalog) tables() []string {
 	}
 	for _, guard := range c.quiescence {
 		tables = append(tables, guard.relation.table)
+	}
+	for _, connection := range c.connections {
+		tables = append(tables, connection.table)
 	}
 	return tables
 }
@@ -155,21 +167,13 @@ func (r *Repository) inspectTransferRepositoryCatalog(ctx context.Context) (tran
 		return catalog, err
 	}
 	catalog.changeSets = changeSets
-	for _, relation := range transferRepositoryRemapRelations {
-		columns := []string{"id", columnRepositoryID}
-		for _, reach := range relation.reaches {
-			columns = append(columns, string(reach))
-		}
-		present, err := r.relationHasColumns(ctx, relation.table, columns...)
-		if err != nil {
-			return catalog, err
-		}
-		if present {
-			relation.repoColumns = []string{columnRepositoryID}
-			catalog.remap = append(catalog.remap, relation)
-		}
+	if catalog.remap, err = r.presentTransferRemapRelations(ctx); err != nil {
+		return catalog, err
 	}
 	if catalog.quiescence, err = r.presentTransferQuiescenceGuards(ctx); err != nil {
+		return catalog, err
+	}
+	if catalog.connections, err = r.presentTransferProviderConnections(ctx); err != nil {
 		return catalog, err
 	}
 	tables, err := r.transferRelationTableNames(ctx)
@@ -197,6 +201,35 @@ func (r *Repository) inspectTransferRepositoryCatalog(ctx context.Context) (tran
 		}
 	}
 	return catalog, nil
+}
+
+func (r *Repository) presentTransferRemapRelations(ctx context.Context) ([]transferRepositoryRelation, error) {
+	var relations []transferRepositoryRelation
+	for _, relation := range transferRepositoryRemapRelations {
+		columns := []string{"id", columnRepositoryID}
+		for _, reach := range relation.reaches {
+			columns = append(columns, string(reach))
+		}
+		present, err := r.relationHasColumns(ctx, relation.table, columns...)
+		if err != nil {
+			return nil, err
+		}
+		if !present {
+			continue
+		}
+		relation.repoColumns = []string{columnRepositoryID}
+		if relation.hostColumn != "" {
+			hasHost, err := r.relationHasColumns(ctx, relation.table, relation.hostColumn)
+			if err != nil {
+				return nil, err
+			}
+			if !hasHost {
+				relation.hostColumn = ""
+			}
+		}
+		relations = append(relations, relation)
+	}
+	return relations, nil
 }
 
 func transferRepositoryRemapRelation(table string) bool {
@@ -295,6 +328,10 @@ func (r *Repository) readTransferRepositorySnapshot(
 	}
 	snapshot.Candidates, err = r.readTransferRepositoryRegistrations(ctx, q,
 		`workspace_id = ? AND deleted_at IS NULL`, destinationWorkspaceID)
+	if err != nil {
+		return nil, nil, err
+	}
+	snapshot.Connections, err = r.readTransferProviderConnections(ctx, q, catalog.connections, destinationWorkspaceID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -425,8 +462,18 @@ func (r *Repository) readTransferRepositoryReferences(
 	var rows []struct {
 		RowID        string `db:"row_id"`
 		RepositoryID string `db:"repository_id"`
+		ProviderHost string `db:"provider_host"`
+		ProviderPath string `db:"provider_path"`
 	}
-	query := `SELECT CAST(id AS TEXT) AS row_id, repository_id FROM "` + relation.table + `"
+	host, path := `''`, `''`
+	if relation.hostColumn != "" {
+		host = relation.hostColumn
+	}
+	if relation.pathExpr != "" {
+		path = relation.pathExpr
+	}
+	query := `SELECT CAST(id AS TEXT) AS row_id, repository_id, ` + host + ` AS provider_host, ` + path + ` AS provider_path
+		FROM "` + relation.table + `"
 		WHERE ` + predicate + ` AND COALESCE(repository_id, '') <> '' ORDER BY 1`
 	if err := sqlx.SelectContext(ctx, q, &rows, r.db.Rebind(query), args...); err != nil {
 		return nil, err
@@ -435,6 +482,7 @@ func (r *Repository) readTransferRepositoryReferences(
 	for _, row := range rows {
 		references = append(references, models.TaskTransferRepositoryReference{
 			Relation: relation.table, RowID: row.RowID, RepositoryID: row.RepositoryID,
+			ProviderHost: row.ProviderHost, ProviderPath: row.ProviderPath,
 		})
 	}
 	return references, nil
@@ -560,7 +608,8 @@ func validateTransferRepositoryProof(
 		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "repository inventory changed since preflight")
 	}
 	if !sameTransferRegistrations(proof.Snapshot.Registrations, current.Registrations) ||
-		!sameTransferRegistrations(proof.Snapshot.Candidates, current.Candidates) {
+		!sameTransferRegistrations(proof.Snapshot.Candidates, current.Candidates) ||
+		!slices.Equal(proof.Snapshot.Connections, current.Connections) {
 		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryMappingRequired, "repository registrations changed since preflight")
 	}
 	if !slices.Equal(proof.Snapshot.References, current.References) ||
@@ -621,42 +670,6 @@ func (r *Repository) validateTransferRepositorySource(
 	return r.validateTransferRepositoryAttachments(ctx, tx, command.TaskID)
 }
 
-// validateTransferRepositoryAttachments refuses attachments bound to source
-// registration state: a branch policy or a remote contribution. Any non-null
-// contribution value is refused, valid or not, and unreadable metadata cannot
-// prove its absence. Neither is interpreted or copied.
-func (r *Repository) validateTransferRepositoryAttachments(ctx context.Context, tx *sqlx.Tx, taskID string) error {
-	var attachments []struct {
-		BranchPolicyID string `db:"branch_policy_id"`
-		Metadata       string `db:"metadata"`
-	}
-	if err := tx.SelectContext(ctx, &attachments, r.db.Rebind(`SELECT COALESCE(branch_policy_id, '') AS branch_policy_id,
-		COALESCE(CAST(metadata AS TEXT), '') AS metadata FROM task_repositories WHERE task_id = ?`), taskID); err != nil {
-		return err
-	}
-	for _, attachment := range attachments {
-		if attachment.BranchPolicyID != "" {
-			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryUnsupported, "repository branch policy is bound to the source")
-		}
-		if transferAttachmentHasRemoteContribution(attachment.Metadata) {
-			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryUnsupported, "remote contribution is bound to the source")
-		}
-	}
-	return nil
-}
-
-func transferAttachmentHasRemoteContribution(metadata string) bool {
-	if strings.TrimSpace(metadata) == "" {
-		return false
-	}
-	var decoded map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(metadata), &decoded); err != nil {
-		return true
-	}
-	raw, ok := decoded[models.RemoteContributionMetadataKey]
-	return ok && strings.TrimSpace(string(raw)) != jsonNull
-}
-
 // validateTransferRepositoryMapping requires one active destination candidate
 // per referenced registration and no shared target.
 func validateTransferRepositoryMapping(
@@ -680,38 +693,6 @@ func validateTransferRepositoryMapping(
 		mapping[registration.ID] = target
 	}
 	return mapping, nil
-}
-
-// validateTransferProviderRecords requires provider observations to name the
-// same provider resource across the mapping. A confirmed different resource is
-// never remapped; identity that cannot be proved leaves the move retryable.
-func validateTransferProviderRecords(
-	catalog transferRepositoryCatalog, current *models.TaskTransferRepositorySnapshot, mapping map[string]string,
-) error {
-	providerRelations := map[string]struct{}{}
-	for _, relation := range catalog.remap {
-		if relation.providerRecord {
-			providerRelations[relation.table] = struct{}{}
-		}
-	}
-	registrations := map[string]models.TaskTransferRepositoryRegistration{}
-	for _, registration := range append(append([]models.TaskTransferRepositoryRegistration{}, current.Registrations...), current.Candidates...) {
-		registrations[registration.ID] = registration
-	}
-	for _, reference := range current.References {
-		if _, provider := providerRelations[reference.Relation]; !provider {
-			continue
-		}
-		source, destination := registrations[reference.RepositoryID], registrations[mapping[reference.RepositoryID]]
-		switch models.CompareTaskTransferProviderIdentity(source, destination) {
-		case models.TaskTransferIdentityMatch:
-		case models.TaskTransferIdentityMismatch:
-			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryUnsupported, "provider resource identity differs in the destination")
-		default:
-			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryMappingRequired, "provider resource identity is not proved")
-		}
-	}
-	return nil
 }
 
 func sameTransferRegistrations(left, right []models.TaskTransferRepositoryRegistration) bool {

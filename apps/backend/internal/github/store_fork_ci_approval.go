@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
+
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 // TaskCIForkCIApprovalError is localized approval feedback tied to one held
@@ -25,7 +27,7 @@ type TaskCIForkCIApprovalError struct {
 
 // RecordTaskCIForkCIApprovalError stores approval feedback for one held run.
 func (s *Store) RecordTaskCIForkCIApprovalError(ctx context.Context, record TaskCIForkCIApprovalError) error {
-	return s.mutateTaskCIPRState(ctx, record.TaskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	return s.mutateTaskCIPRState(ctx, record.TaskID, record.RepositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		_, err := tx.ExecContext(ctx, tx.Rebind(`
 			INSERT INTO github_task_ci_pr_state (
 				task_id, repository_id, pr_number, fork_ci_approval_run_id,
@@ -50,7 +52,7 @@ func (s *Store) ClearTaskCIForkCIApprovalError(
 	ctx context.Context, taskID, repositoryID string, prNumber int,
 ) (bool, error) {
 	var changed bool
-	err := s.mutateTaskCIPRState(ctx, taskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	err := s.mutateTaskCIPRState(ctx, taskID, repositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		result, err := tx.ExecContext(ctx, tx.Rebind(`
 			UPDATE github_task_ci_pr_state
 			SET fork_ci_approval_run_id = 0,
@@ -79,7 +81,7 @@ func (s *Store) ClearTaskCIForkCIApprovalErrorForRun(
 	ctx context.Context, taskID, repositoryID string, prNumber int, runID int64, runAttempt int, headSHA string,
 ) (bool, error) {
 	var changed bool
-	err := s.mutateTaskCIPRState(ctx, taskID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
+	err := s.mutateTaskCIPRState(ctx, taskID, repositoryID, func(ctx context.Context, tx *sqlx.Tx, now time.Time) error {
 		result, err := tx.ExecContext(ctx, tx.Rebind(`
 			UPDATE github_task_ci_pr_state
 			SET fork_ci_approval_run_id = 0,
@@ -109,8 +111,16 @@ func (s *Store) ClaimForkCIApproval(ctx context.Context, claim ForkCIApprovalCla
 		return false, fmt.Errorf("GitHub store is unavailable")
 	}
 	claim = normalizeForkCIApprovalClaim(claim)
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("claim fork CI approval: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, claim.TaskID, claim.RepositoryID); err != nil {
+		return false, err
+	}
 	now := time.Now().UTC()
-	result, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	result, err := tx.ExecContext(ctx, tx.Rebind(`
 		INSERT INTO github_fork_ci_approval_claims (
 			workspace_id, owner, repo, run_id, run_attempt, head_sha,
 			task_id, repository_id, pr_number, state, error, created_at, updated_at
@@ -124,6 +134,9 @@ func (s *Store) ClaimForkCIApproval(ctx context.Context, claim ForkCIApprovalCla
 	rows, err := result.RowsAffected()
 	if err != nil {
 		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("claim fork CI approval: %w", err)
 	}
 	return rows == 1, nil
 }

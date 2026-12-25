@@ -230,6 +230,16 @@ func (r *Repository) filterResolvedHistoricalAgentDeliverySubmissions(ctx contex
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	return r.filterResolvedHistoricalSubmissionsTx(ctx, tx, sessionID, submissions, allowPair)
+}
+
+func (r *Repository) filterResolvedHistoricalSubmissionsTx(
+	ctx context.Context,
+	tx *sqlx.Tx,
+	sessionID string,
+	submissions []*models.AgentDeliverySubmission,
+	allowPair bool,
+) ([]*models.AgentDeliverySubmission, error) {
 	pinnedCreatedAt, streamID, err := r.settledHistoricalPinTimeTx(ctx, tx, sessionID)
 	if err != nil {
 		return nil, err

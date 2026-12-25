@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	"github.com/stretchr/testify/require"
 )
@@ -251,6 +252,29 @@ type replacementInterleavingStore struct {
 func (r replacementInterleavingStore) ReplaceTaskRepositories(ctx context.Context, id string, build func(models.TaskRepositoryReplacementSnapshot) ([]*models.TaskRepository, error)) ([]*models.TaskRepository, error) {
 	r.before()
 	return r.TaskRepoRepository.ReplaceTaskRepositories(ctx, id, build)
+}
+
+// A replacement prepared before a workspace move must not touch the attachments
+// the move rebound, even when it names no repository itself.
+func TestTaskRepositoryReplacementRefusesMovedTask(t *testing.T) {
+	for name, inputs := range map[string][]TaskRepositoryInput{
+		"empty set": {}, "source repository": {{RepositoryID: "new-a", BaseBranch: "main"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			svc, _, repo, original := replacementFixture(t)
+			require.NoError(t, repo.CreateWorkspace(ctx, &models.Workspace{ID: "ws-moved", Name: "Moved"}))
+			svc.taskRepos = replacementInterleavingStore{TaskRepoRepository: svc.taskRepos, before: func() {
+				_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws-moved' WHERE id = 'task-replacement'`)
+				require.NoError(t, err)
+			}}
+			_, err := svc.UpdateTask(ctx, "task-replacement", &UpdateTaskRequest{Repositories: inputs})
+			require.ErrorIs(t, err, repoerrors.ErrTaskRepositoryPlacementChanged)
+			rows, err := repo.ListTaskRepositories(ctx, "task-replacement")
+			require.NoError(t, err)
+			require.Equal(t, original, rows)
+		})
+	}
 }
 
 func testReplacementCanonicalState(t *testing.T) {

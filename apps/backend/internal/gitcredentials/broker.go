@@ -412,6 +412,10 @@ func (b *Broker) Redeem(ctx context.Context, request Redemption) (Credential, er
 	if err := b.validateBinding(ctx, record); err != nil {
 		return Credential{}, err
 	}
+	// The task can move to another workspace while the provider resolves.
+	if err := b.authorizer.AuthorizeGitCredential(ctx, record.scope); err != nil {
+		return Credential{}, fmt.Errorf("%w: %v", ErrScopeDenied, err)
+	}
 	if !b.renew(request.Lease) {
 		return Credential{}, ErrLeaseRevoked
 	}

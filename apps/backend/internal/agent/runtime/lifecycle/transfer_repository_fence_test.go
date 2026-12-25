@@ -15,6 +15,10 @@ import (
 type placementCheckingWriter struct {
 	launchRegistrationWriter
 	taskWorkspaceID string
+	// moveDuringCreation lets a stale creation past admission, as an expired
+	// reservation would.
+	moveDuringCreation bool
+	admitted           int
 }
 
 func (w *placementCheckingWriter) UpsertExecutorRunning(_ context.Context, running *models.ExecutorRunning) error {
@@ -24,14 +28,25 @@ func (w *placementCheckingWriter) UpsertExecutorRunning(_ context.Context, runni
 	return nil
 }
 
+func (w *placementCheckingWriter) AdmitRuntimeCreation(
+	_ context.Context, _, _, expectedWorkspaceID string,
+) (func(context.Context) error, error) {
+	if !w.moveDuringCreation && expectedWorkspaceID != w.taskWorkspaceID {
+		return nil, fmt.Errorf("%w: prepared for %q", repoerrors.ErrTaskRepositoryPlacementChanged, expectedWorkspaceID)
+	}
+	w.admitted++
+	return func(context.Context) error { w.admitted--; return nil }, nil
+}
+
 // @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.8
 func TestTransferRepositoryFenceStopsWorkspaceExecutionPreparedForSource(t *testing.T) {
 	for _, tc := range []struct {
 		name, taskWorkspaceID string
-		stale                 bool
+		duringCreation, stale bool
 	}{
-		{"task moved during creation", "ws-destination", true},
-		{"task still in place", "ws-source", false},
+		{"task moved before creation", "ws-destination", false, true},
+		{"task moved during creation", "ws-destination", true, true},
+		{"task still in place", "ws-source", false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mgr, backend := newEnvironmentExecutionTestManager(t, &mockWorkspaceInfoProvider{
@@ -44,15 +59,22 @@ func TestTransferRepositoryFenceStopsWorkspaceExecutionPreparedForSource(t *test
 				session: &models.TaskSession{ID: "session", TaskID: "task", State: models.TaskSessionStateWaitingForInput},
 				env:     &models.TaskEnvironment{ID: "env", TaskID: "task", Status: models.TaskEnvironmentStatusStopped},
 			})
-			mgr.SetExecutorRunningWriter(&placementCheckingWriter{taskWorkspaceID: tc.taskWorkspaceID})
+			writer := &placementCheckingWriter{taskWorkspaceID: tc.taskWorkspaceID, moveDuringCreation: tc.duringCreation}
+			mgr.SetExecutorRunningWriter(writer)
 
 			_, err := mgr.GetOrEnsureExecution(context.Background(), "session")
 			if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) != tc.stale {
 				t.Fatalf("GetOrEnsureExecution error = %v, stale = %v", err, tc.stale)
 			}
 			_, registered := mgr.executionStore.GetBySessionID("session")
-			if stopped := backend.stopCount.Load() == 1; stopped != tc.stale || registered == tc.stale {
-				t.Fatalf("instance stopped = %v, registered = %v; want stale = %v", stopped, registered, tc.stale)
+			if stopped := backend.stopCount.Load() == 1; stopped != tc.duringCreation || registered == tc.stale {
+				t.Fatalf("instance stopped = %v, registered = %v; want %+v", stopped, registered, tc)
+			}
+			if created := backend.createCount.Load() > 0; created == (tc.stale && !tc.duringCreation) {
+				t.Fatalf("instance created = %v; want %+v", created, tc)
+			}
+			if writer.admitted != 0 {
+				t.Fatalf("%d runtime creations were not released", writer.admitted)
 			}
 		})
 	}

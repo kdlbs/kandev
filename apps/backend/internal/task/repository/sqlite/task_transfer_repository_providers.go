@@ -1,0 +1,138 @@
+package sqlite
+
+import (
+	"context"
+	"strings"
+
+	"github.com/jmoiron/sqlx"
+
+	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+)
+
+const (
+	transferColumnGitHubHost = "github_host"
+	transferColumnGitLabHost = "host"
+	transferGitHubPathExpr   = "owner || '/' || repo"
+)
+
+// transferProviderConnectionRelation stores the provider host a workspace is
+// connected to, one row per workspace.
+type transferProviderConnectionRelation struct {
+	table      string
+	provider   string
+	hostColumn string
+}
+
+func (r *Repository) presentTransferProviderConnections(ctx context.Context) ([]transferProviderConnectionRelation, error) {
+	var present []transferProviderConnectionRelation
+	for _, connection := range []transferProviderConnectionRelation{
+		{"github_workspace_connections", models.RemoteContributionProviderGitHub, transferColumnGitHubHost},
+		{"gitlab_configs", models.RemoteContributionProviderGitLab, transferColumnGitLabHost},
+	} {
+		ok, err := r.relationHasColumns(ctx, connection.table, "workspace_id", connection.hostColumn)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			present = append(present, connection)
+		}
+	}
+	return present, nil
+}
+
+func (r *Repository) readTransferProviderConnections(
+	ctx context.Context, q sqlx.QueryerContext, relations []transferProviderConnectionRelation, workspaceID string,
+) ([]models.TaskTransferProviderConnection, error) {
+	var connections []models.TaskTransferProviderConnection
+	for _, relation := range relations {
+		var hosts []string
+		if err := sqlx.SelectContext(ctx, q, &hosts, r.db.Rebind(
+			`SELECT `+relation.hostColumn+` FROM `+relation.table+` WHERE workspace_id = ?`), workspaceID); err != nil {
+			return nil, err
+		}
+		for _, host := range hosts {
+			connections = append(connections, models.TaskTransferProviderConnection{Provider: relation.provider, Host: host})
+		}
+	}
+	return connections, nil
+}
+
+// validateTransferProviderRecords requires every provider observation to stay
+// valid under its destination registration and connection. A confirmed
+// different resource is never remapped. Everything else a person can correct in
+// the destination, so it leaves the move retryable.
+func validateTransferProviderRecords(
+	catalog transferRepositoryCatalog, current *models.TaskTransferRepositorySnapshot, mapping map[string]string,
+) error {
+	providerRelations := map[string]struct{}{}
+	for _, relation := range catalog.remap {
+		if relation.providerRecord {
+			providerRelations[relation.table] = struct{}{}
+		}
+	}
+	registrations := map[string]models.TaskTransferRepositoryRegistration{}
+	for _, registration := range append(append([]models.TaskTransferRepositoryRegistration{}, current.Registrations...), current.Candidates...) {
+		registrations[registration.ID] = registration
+	}
+	for _, reference := range current.References {
+		if _, provider := providerRelations[reference.Relation]; !provider {
+			continue
+		}
+		source, destination := registrations[reference.RepositoryID], registrations[mapping[reference.RepositoryID]]
+		switch models.CompareTaskTransferProviderIdentity(source, destination) {
+		case models.TaskTransferIdentityMatch:
+		case models.TaskTransferIdentityMismatch:
+			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryUnsupported, "provider resource identity differs in the destination")
+		default:
+			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryMappingRequired, "provider resource identity is not proved")
+		}
+		if !transferObservationKeepsPath(reference, source, destination) {
+			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryMappingRequired, "provider record names another repository path")
+		}
+		if !transferObservationKeepsHost(reference, destination, current.Connections) {
+			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryMappingRequired, "destination is not connected to the provider host")
+		}
+	}
+	return nil
+}
+
+// transferObservationKeepsPath compares the path a record observes with the
+// destination registration. A GitHub pull request can live in another
+// repository than its registration, such as the parent of a fork; it keeps
+// that relation. GitLab polling requires the registration's own path.
+func transferObservationKeepsPath(
+	reference models.TaskTransferRepositoryReference, source, destination models.TaskTransferRepositoryRegistration,
+) bool {
+	if sameTransferProviderPath(reference.ProviderPath, destination) {
+		return true
+	}
+	return strings.EqualFold(source.Provider, models.RemoteContributionProviderGitHub) &&
+		!sameTransferProviderPath(reference.ProviderPath, source)
+}
+
+func sameTransferProviderPath(path string, registration models.TaskTransferRepositoryRegistration) bool {
+	return registration.ProviderOwner != "" && registration.ProviderName != "" &&
+		strings.EqualFold(strings.Trim(path, "/"), registration.ProviderOwner+"/"+registration.ProviderName)
+}
+
+// transferObservationKeepsHost requires the destination connection to reach the
+// provider host of the record. GitHub works without a workspace connection on
+// its public host; GitLab always needs one.
+func transferObservationKeepsHost(
+	reference models.TaskTransferRepositoryReference,
+	destination models.TaskTransferRepositoryRegistration,
+	connections []models.TaskTransferProviderConnection,
+) bool {
+	host := models.TaskTransferProviderHost(destination.Provider, destination.ProviderHost)
+	if reference.ProviderHost != "" && models.TaskTransferProviderHost(destination.Provider, reference.ProviderHost) != host {
+		return false
+	}
+	for _, connection := range connections {
+		if strings.EqualFold(connection.Provider, destination.Provider) {
+			return models.TaskTransferProviderHost(connection.Provider, connection.Host) == host
+		}
+	}
+	return strings.EqualFold(destination.Provider, models.RemoteContributionProviderGitHub) &&
+		host == models.TaskTransferProviderHost(destination.Provider, "")
+}

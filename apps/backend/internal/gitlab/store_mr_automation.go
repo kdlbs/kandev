@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jmoiron/sqlx"
+
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 const createMRAutomationTablesSQL = `
@@ -679,6 +681,23 @@ func (s *Store) ListTaskMRLifecycleStates(ctx context.Context, taskID string) ([
 	return out, nil
 }
 
+// writeTaskMRState runs one automation-state upsert. It refuses a repository
+// that a workspace transfer has already replaced on the task.
+func (s *Store) writeTaskMRState(ctx context.Context, taskID, repositoryID, query string, args ...any) error {
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, taskID, repositoryID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, tx.Rebind(query), args...); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // SetTaskMRReviewRequestState stamps the review-request baseline/observation
 // used to detect a false→true edge (AC10-AC12). A single upsert that only
 // ever writes its own two columns (plus updated_at) — no read, so it cannot
@@ -686,7 +705,7 @@ func (s *Store) ListTaskMRLifecycleStates(ctx context.Context, taskID string) ([
 // write to this same row.
 func (s *Store) SetTaskMRReviewRequestState(ctx context.Context, taskID, repositoryID, projectPath string, mrIID int, requested bool) error {
 	now := time.Now().UTC()
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	return s.writeTaskMRState(ctx, taskID, repositoryID, `
 		INSERT INTO gitlab_task_mr_state (
 			task_id, repository_id, project_path, mr_iid,
 			review_request_initialized, last_review_requested, created_at, updated_at
@@ -694,9 +713,8 @@ func (s *Store) SetTaskMRReviewRequestState(ctx context.Context, taskID, reposit
 		ON CONFLICT(task_id, repository_id, project_path, mr_iid) DO UPDATE SET
 			review_request_initialized = TRUE,
 			last_review_requested = excluded.last_review_requested,
-			updated_at = excluded.updated_at`),
+			updated_at = excluded.updated_at`,
 		taskID, repositoryID, projectPath, mrIID, requested, now, now)
-	return err
 }
 
 // SetTaskMRObservedState stamps the last-observed MR state, used to detect a
@@ -705,7 +723,7 @@ func (s *Store) SetTaskMRReviewRequestState(ctx context.Context, taskID, reposit
 // fire its prompt again (matches GitHub's SetTaskPRObservedState).
 func (s *Store) SetTaskMRObservedState(ctx context.Context, taskID, repositoryID, projectPath string, mrIID int, state string) error {
 	now := time.Now().UTC()
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	return s.writeTaskMRState(ctx, taskID, repositoryID, `
 		INSERT INTO gitlab_task_mr_state (
 			task_id, repository_id, project_path, mr_iid, last_observed_state, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -715,9 +733,8 @@ func (s *Store) SetTaskMRObservedState(ctx context.Context, taskID, repositoryID
 				WHEN excluded.last_observed_state IN (?, ?)
 				THEN gitlab_task_mr_state.last_lifecycle_event
 				ELSE '' END,
-			updated_at = excluded.updated_at`),
+			updated_at = excluded.updated_at`,
 		taskID, repositoryID, projectPath, mrIID, state, now, now, gitlabStateMerged, gitlabStateClosed)
-	return err
 }
 
 // RecordTaskMRLifecyclePrompt persists an accepted lifecycle prompt
@@ -735,7 +752,7 @@ func (s *Store) RecordTaskMRLifecyclePrompt(ctx context.Context, prompt TaskMRLi
 		sessionID = &prompt.SessionID
 	}
 	isReviewRequested := prompt.Event == mrLifecycleEventReviewRequested
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	return s.writeTaskMRState(ctx, prompt.TaskID, prompt.RepositoryID, `
 		INSERT INTO gitlab_task_mr_state (
 			task_id, repository_id, project_path, mr_iid, review_request_initialized,
 			last_review_requested, last_observed_state, last_lifecycle_event,
@@ -755,11 +772,10 @@ func (s *Store) RecordTaskMRLifecyclePrompt(ctx context.Context, prompt TaskMRLi
 			last_lifecycle_prompt_at = excluded.last_lifecycle_prompt_at,
 			last_lifecycle_session_id = excluded.last_lifecycle_session_id,
 		last_error = NULL,
-			updated_at = excluded.updated_at`),
+			updated_at = excluded.updated_at`,
 		prompt.TaskID, prompt.RepositoryID, prompt.ProjectPath, prompt.MRIID, isReviewRequested,
 		prompt.ReviewRequested, prompt.ObservedState, prompt.Event, promptedAt, sessionID, now, now,
 		mrLifecycleEventReviewRequested, mrLifecycleEventReviewRequested)
-	return err
 }
 
 // RecordTaskMRAutomationError persists a lifecycle *delivery* evaluation
@@ -769,15 +785,14 @@ func (s *Store) RecordTaskMRLifecyclePrompt(ctx context.Context, prompt TaskMRLi
 // from the poller's sync-error column.
 func (s *Store) RecordTaskMRAutomationError(ctx context.Context, taskID, repositoryID, projectPath string, mrIID int, message string) error {
 	now := time.Now().UTC()
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	return s.writeTaskMRState(ctx, taskID, repositoryID, `
 		INSERT INTO gitlab_task_mr_state (
 			task_id, repository_id, project_path, mr_iid, last_error, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(task_id, repository_id, project_path, mr_iid) DO UPDATE SET
 			last_error = excluded.last_error,
-			updated_at = excluded.updated_at`),
+			updated_at = excluded.updated_at`,
 		taskID, repositoryID, projectPath, mrIID, message, now, now)
-	return err
 }
 
 // ClearTaskMRAutomationError clears a previously recorded lifecycle delivery
@@ -800,15 +815,14 @@ func (s *Store) ClearTaskMRAutomationError(ctx context.Context, taskID, reposito
 // error in last_error.
 func (s *Store) RecordTaskMRSyncError(ctx context.Context, taskID, repositoryID, projectPath string, mrIID int, message string) error {
 	now := time.Now().UTC()
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	return s.writeTaskMRState(ctx, taskID, repositoryID, `
 		INSERT INTO gitlab_task_mr_state (
 			task_id, repository_id, project_path, mr_iid, last_sync_error, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(task_id, repository_id, project_path, mr_iid) DO UPDATE SET
 			last_sync_error = excluded.last_sync_error,
-			updated_at = excluded.updated_at`),
+			updated_at = excluded.updated_at`,
 		taskID, repositoryID, projectPath, mrIID, message, now, now)
-	return err
 }
 
 // ClearTaskMRSyncError clears a previously recorded sync error after a sync
@@ -947,7 +961,7 @@ func (s *Store) RecordTaskMRFixAttempt(ctx context.Context, attempt TaskMRFixAtt
 	if attempt.IncrementRound {
 		roundCount = 1
 	}
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	return s.writeTaskMRState(ctx, attempt.TaskID, attempt.RepositoryID, `
 		INSERT INTO gitlab_task_mr_state (
 			task_id, repository_id, project_path, mr_iid, last_fix_signature, last_fix_checkpoint_json,
 			last_fix_enqueued_at, last_fix_session_id, auto_fix_round_count, auto_fix_exhausted_at,
@@ -960,10 +974,9 @@ func (s *Store) RecordTaskMRFixAttempt(ctx context.Context, attempt TaskMRFixAtt
 			last_fix_session_id = excluded.last_fix_session_id,
 			auto_fix_round_count = gitlab_task_mr_state.auto_fix_round_count + excluded.auto_fix_round_count,
 			last_error = NULL,
-			updated_at = excluded.updated_at`),
+			updated_at = excluded.updated_at`,
 		attempt.TaskID, attempt.RepositoryID, attempt.ProjectPath, attempt.MRIID, attempt.Signature,
 		attempt.CheckpointJSON, when, nullableString(attempt.SessionID), roundCount, now, now)
-	return err
 }
 
 // RefreshTaskMRFixCheckpoint updates the current feedback checkpoint
@@ -974,7 +987,7 @@ func (s *Store) RecordTaskMRFixAttempt(ctx context.Context, attempt TaskMRFixAtt
 func (s *Store) RefreshTaskMRFixCheckpoint(ctx context.Context, taskID, repositoryID, projectPath string, mrIID int, signature, checkpointJSON string) error {
 	ctx = context.WithoutCancel(ctx)
 	now := time.Now().UTC()
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	return s.writeTaskMRState(ctx, taskID, repositoryID, `
 		INSERT INTO gitlab_task_mr_state (
 			task_id, repository_id, project_path, mr_iid, last_fix_signature, last_fix_checkpoint_json, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -984,9 +997,8 @@ func (s *Store) RefreshTaskMRFixCheckpoint(ctx context.Context, taskID, reposito
 			last_fix_enqueued_at = NULL,
 			last_fix_session_id = NULL,
 			last_error = NULL,
-			updated_at = excluded.updated_at`),
+			updated_at = excluded.updated_at`,
 		taskID, repositoryID, projectPath, mrIID, signature, checkpointJSON, now, now)
-	return err
 }
 
 // MarkTaskMRAutoFixExhausted records that auto-fix reached its per-MR round
@@ -994,16 +1006,15 @@ func (s *Store) RefreshTaskMRFixCheckpoint(ctx context.Context, taskID, reposito
 func (s *Store) MarkTaskMRAutoFixExhausted(ctx context.Context, taskID, repositoryID, projectPath string, mrIID int, message string) error {
 	ctx = context.WithoutCancel(ctx)
 	now := time.Now().UTC()
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	return s.writeTaskMRState(ctx, taskID, repositoryID, `
 		INSERT INTO gitlab_task_mr_state (
 			task_id, repository_id, project_path, mr_iid, auto_fix_exhausted_at, last_error, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT(task_id, repository_id, project_path, mr_iid) DO UPDATE SET
 			auto_fix_exhausted_at = excluded.auto_fix_exhausted_at,
 			last_error = excluded.last_error,
-			updated_at = excluded.updated_at`),
+			updated_at = excluded.updated_at`,
 		taskID, repositoryID, projectPath, mrIID, now, strings.TrimSpace(message), now, now)
-	return err
 }
 
 // RecordTaskMRMergeAttempt records an auto-merge attempt signature (AC13),
@@ -1016,7 +1027,7 @@ func (s *Store) RecordTaskMRMergeAttempt(ctx context.Context, attempt TaskMRMerg
 		when = time.Now().UTC()
 	}
 	now := time.Now().UTC()
-	_, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	return s.writeTaskMRState(ctx, attempt.TaskID, attempt.RepositoryID, `
 		INSERT INTO gitlab_task_mr_state (
 			task_id, repository_id, project_path, mr_iid, last_merge_signature, last_merge_attempt_at, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -1024,9 +1035,8 @@ func (s *Store) RecordTaskMRMergeAttempt(ctx context.Context, attempt TaskMRMerg
 			last_merge_signature = excluded.last_merge_signature,
 			last_merge_attempt_at = excluded.last_merge_attempt_at,
 			last_error = NULL,
-			updated_at = excluded.updated_at`),
+			updated_at = excluded.updated_at`,
 		attempt.TaskID, attempt.RepositoryID, attempt.ProjectPath, attempt.MRIID, attempt.Signature, when, now, now)
-	return err
 }
 
 // nullableString converts an empty string to a nil driver value so the

@@ -207,8 +207,8 @@ func TestBrokerIssuesExactScopedLeaseAndReresolves(t *testing.T) {
 	if credential.Password != "rotated" || provider.calls != 2 {
 		t.Fatalf("second credential = %#v, provider calls = %d", credential, provider.calls)
 	}
-	if authorizer.calls != 3 {
-		t.Fatalf("authorizer calls = %d, want issue + two redemptions", authorizer.calls)
+	if authorizer.calls != 5 {
+		t.Fatalf("authorizer calls = %d, want issue + two for each redemption", authorizer.calls)
 	}
 }
 

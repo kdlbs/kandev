@@ -2138,7 +2138,10 @@ type WorkspaceSourceBatch struct {
 // during workspace-source validation. PreviousBaseBranch permits compensation
 // if later runtime materialization fails.
 type WorkspaceSourceRepositoryUpdate struct {
-	TaskRepositoryID   string `json:"task_repository_id"`
+	TaskRepositoryID string `json:"task_repository_id"`
+	// RepositoryID is the registration the association named when the update was
+	// prepared. The write skips an association that has since been rebound.
+	RepositoryID       string `json:"repository_id"`
 	BaseBranch         string `json:"base_branch"`
 	PreviousBaseBranch string `json:"previous_base_branch"`
 }

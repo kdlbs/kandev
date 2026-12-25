@@ -16,13 +16,19 @@ import (
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
-type transferCredentialResolver struct{}
+// transferCredentialResolver runs whileResolving once, between the broker's first
+// authorization and the provider's answer.
+type transferCredentialResolver struct{ whileResolving func() }
 
-func (transferCredentialResolver) Supports(string) bool { return true }
-func (transferCredentialResolver) Binding(context.Context, gitcredentials.Scope) (string, error) {
+func (*transferCredentialResolver) Supports(string) bool { return true }
+func (*transferCredentialResolver) Binding(context.Context, gitcredentials.Scope) (string, error) {
 	return "generation", nil
 }
-func (transferCredentialResolver) Resolve(context.Context, gitcredentials.Scope) (gitcredentials.Credential, error) {
+func (r *transferCredentialResolver) Resolve(context.Context, gitcredentials.Scope) (gitcredentials.Credential, error) {
+	if run := r.whileResolving; run != nil {
+		r.whileResolving = nil
+		run()
+	}
 	return gitcredentials.Credential{Username: "x-access-token", Password: "secret", ExpiresAt: time.Now().Add(time.Hour)}, nil
 }
 
@@ -74,7 +80,8 @@ func runTransferCredentialScenario(t *testing.T, db *sqlx.DB) {
 
 	signer, err := gitcredentials.NewReissueCapabilitySigner("transfer-test-key")
 	must(err)
-	broker := gitcredentials.NewBroker(transferCredentialResolver{}, &githubBrokerScopeAuthorizer{repo: repo})
+	resolver := &transferCredentialResolver{}
+	broker := gitcredentials.NewBroker(resolver, &githubBrokerScopeAuthorizer{repo: repo})
 	broker.SetReissueCapabilitySigner(signer)
 	scope := func(side string) gitcredentials.Scope {
 		return gitcredentials.Scope{ProviderID: "github", WorkspaceID: "ws-" + side, TaskID: "task", SessionID: "session",
@@ -97,16 +104,22 @@ func runTransferCredentialScenario(t *testing.T, db *sqlx.DB) {
 	must(err)
 	snapshot, err := repo.ReadTaskTransferRepositorySnapshot(ctx, "task", "ws-destination")
 	must(err)
-	_, err = repo.TransferTask(ctx, taskmodels.TaskTransferCommand{TaskID: "task", ExpectedSourceWorkspaceID: "ws-source",
+	command := taskmodels.TaskTransferCommand{TaskID: "task", ExpectedSourceWorkspaceID: "ws-source",
 		ExpectedSourceWorkflowID: "wf-source", ExpectedSourceStepID: "step-source", ExpectedTaskUpdatedAt: task.UpdatedAt,
 		DestinationWorkspaceID: "ws-destination", DestinationWorkflowID: "wf-destination", DestinationStepID: "step-destination",
 		IdempotencyKey: "credential", PreservationPolicy: taskmodels.TaskTransferPreservationPolicyV1,
 		Actor:             taskmodels.TaskTransferActor{Kind: taskmodels.TaskTransferActorHuman, ID: "owner"},
 		AuthorizedOwnerID: "owner", OwnerPredicateSet: true,
 		RepositoryProof: &taskmodels.TaskTransferRepositoryProof{Snapshot: *snapshot,
-			Mapping: map[string]string{"repo-source": "repo-destination"}, Storage: taskmodels.TaskTransferStorageReusable}})
-	must(err)
+			Mapping: map[string]string{"repo-source": "repo-destination"}, Storage: taskmodels.TaskTransferStorageReusable}}
 
+	resolver.whileResolving = func() {
+		_, err := repo.TransferTask(ctx, command)
+		must(err)
+	}
+	if _, err := broker.Redeem(ctx, redemption("source", lease.Token)); err == nil {
+		t.Error("source credential was released by a redemption that the move overtook")
+	}
 	if _, err := broker.Redeem(ctx, redemption("source", lease.Token)); err == nil {
 		t.Error("source lease still redeems after the move")
 	}

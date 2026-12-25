@@ -624,6 +624,10 @@ func runRepositoryRemoteContributionScenario(t *testing.T, newRepo func(*testing
 		{"malformed binding", func(*testing.T) map[string]interface{} {
 			return map[string]interface{}{models.RemoteContributionMetadataKey: map[string]interface{}{"version": 99}}
 		}},
+		{"managed destination", func(*testing.T) map[string]interface{} {
+			return map[string]interface{}{models.ContributionDestinationMetadataKey: map[string]interface{}{
+				"version": 1, "credential_binding": map[string]interface{}{"source": "pat", "login": "dev", "credential_generation": 1}}}
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()

@@ -40,7 +40,7 @@ do not disappear. Blank optional IDs are not references.
 
 | Relation | Transfer treatment |
 | --- | --- |
-| `task_repositories`, `task_sessions` | Remap live `repository_id` values in place. Keep branch and session identity; reject bound branch policies and source credential bindings. |
+| `task_repositories`, `task_sessions` | Remap live `repository_id` values in place. Keep branch and session identity; reject bound branch policies, remote contributions and managed contribution destinations. |
 | `task_environment_repos` | Remap every slot in an in-scope environment, regardless of status or `deleted_at`: retained rows are still used by reactivation and archived-branch maintenance. Verify exclusive task ownership, stable environment generation and retained branch backing. Keep each slot ID, status and checkout fields; reject key collisions, including with non-active slots. |
 | `task_delivery_ledger`, `github_pr_watches`, `github_task_prs`, `gitlab_mr_watches`, `gitlab_task_mrs` | Rebind observation-only rows under their unchanged identities, with destination repository and workspace IDs where stored. Require exact provider host/resource identity and compatible destination configuration; reject key collisions and configurations with unproven mutation quiescence. |
 | `task_review_findings` | Rebind live checkout anchors only when the checkout is preserved and the review capture has settled. |
@@ -63,7 +63,14 @@ to the moving task do not block it.
   under the same reservation that admits new writers. If an admission needs
   source context before its first persistent write, it must first acquire
   an existing visible launch/environment reservation with the expected task
-  workspace. Where the product cannot prove this, do not admit that shape.
+  workspace. Where the product cannot prove this, do not
+  admit that shape. Runtime creation takes that reservation in
+  `task_runtime_creations`, before it reads secrets or calls a backend. The row
+  carries only task, session and expiry. It is removed when creation ends and
+  expires on its own if the controller stopped, after which execution
+  registration still checks placement. Work without its own run, prompts of
+  unknown outcome, unfinished turn content and refs of expired turns that still
+  have to be removed also count as live.
 - **Storage:** Accept an unmaterialized attachment or a local checkout
   independently usable from both workspaces under existing storage rules.
   Reuse read-only worktree identity checks: actual common directory, branch
@@ -84,12 +91,14 @@ to the moving task do not block it.
   not a match. Refuse unproved backing; a proved different backing is
   `repository_context_unsupported`.
   A source-scoped `.kandev-workspace.json` marker or source-owned path that
-  must change makes a materialized root unsupported. Absent markers are not
+  must change makes a materialized root unsupported. Judge paths, containment
+  and markers where the directory physically is, after resolving symbolic links. Absent markers are not
   ownership proof. Do not rewrite markers, relabel legacy roots, relocate
   storage, materialize a checkout, run setup or run Git hooks as part of a move.
 - **Conversation:** A supported stopped Local/Worktree session must have
   proved teardown and usable native continuation data independent of source
-  compute. An environment without a recorded executor type is the default host
+  compute, read by the same rules a resume uses. A waiting conversation with
+  finished turns and no such data is unsupported. An environment without a recorded executor type is the default host
   executor. Keep its stopped conversation handle, provider/profile and
   transcript. The normal destination resume must load that conversation on
   new compute with destination credentials. Refuse a row that still needs a
@@ -102,6 +111,11 @@ to the moving task do not block it.
   mutation, refuse the move; do not cancel, resend, transfer fork-CI claims
   or introduce a provider settlement protocol. Destination observations
   require only the normal provider configuration, not the source's tokens.
+  That means a destination connection to the record's host (public GitHub works
+  without one) and the repository path the record already observes. A GitHub
+  pull request in a parent repository keeps that relation. The provider hosts
+  the destination is connected to are part of the proof and are read again
+  under the reservation.
 
 The existing repository-free eligibility and preservation path is unchanged.
 
@@ -127,14 +141,22 @@ if transfer wins, an old attempt fails and a fresh destination request resolves
 current bindings. Never silently substitute destination authority into stale
 work. Validate broker issue/redeem/reissue against current task and repository
 ownership, not just the registration's scope; do not carry any previously
-issued usable source credential across an admitted transfer.
+issued usable source credential across an admitted transfer. A redemption checks
+placement again after the provider answered, before it releases the credential.
+
+A row keeps its identity across a move, so a write that names only the row ID
+also names the registration it was prepared for: poll results, watch resume and
+attachment compensation skip or refuse a rebound row. Replacing the attachment
+set checks the workspace even when the new set is empty. Automation options,
+automation state and approval claims use the same fence.
 
 The persisted write checks the registration's workspace against the task's
 under the task-row lock. A foreign registration is accepted only while the task
 still has it attached. A transfer rebinds every attachment, so no stale writer
 can meet that condition; it keeps tasks usable that moved before transfers
 rebound repositories. Registration of a new execution compares the workspace it
-was prepared for, and only for a task with repositories: a repository-free
+was prepared for, and only for a task with repositories, including a detached
+one that a session or checkout still names: a repository-free
 conversation keeps reporting under its original workspace after a move.
 
 A repository-free transfer takes no reservation on the repository catalog or
