@@ -200,9 +200,11 @@ type BackgroundProbeResponse struct {
 
 // CancelResponse is the response from a cancel request.
 type CancelResponse struct {
-	Success         bool   `json:"success"`
-	Error           string `json:"error,omitempty"`
-	NotAcknowledged bool   `json:"not_acknowledged,omitempty"`
+	Success                          bool   `json:"success"`
+	Error                            string `json:"error,omitempty"`
+	NotAcknowledged                  bool   `json:"not_acknowledged,omitempty"`
+	NativeInterruptionConfirmed      bool   `json:"native_interruption_confirmed,omitempty"`
+	ProviderTurnEndEvidenceSupported bool   `json:"provider_turn_end_evidence_supported,omitempty"`
 }
 
 // handleAgentStreamWS streams agent session notifications via WebSocket.
@@ -1701,29 +1703,41 @@ func (s *Server) handleWSCancel(ctx context.Context, msg *ws.Message) *ws.Messag
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 
-	adapter := s.procMgr.GetAdapter()
-	if adapter == nil {
+	agentAdapter := s.procMgr.GetAdapter()
+	if agentAdapter == nil {
 		resp, _ := ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "agent not running", nil)
 		return resp
 	}
 
-	if err := adapter.Cancel(ctx); err != nil {
-		notAck := errors.Is(err, acptransport.ErrTurnCancelNotAcknowledged)
+	response := CancelResponse{}
+	if reporter, ok := agentAdapter.(adapter.ProviderTurnEndEvidenceReporter); ok {
+		response.ProviderTurnEndEvidenceSupported = reporter.SupportsProviderTurnEndEvidence()
+	}
+	var cancelErr error
+	if confirmer, ok := agentAdapter.(adapter.NativeInterruptConfirmer); ok {
+		nativeConfirmed, err := confirmer.CancelWithEvidence(ctx)
+		cancelErr = err
+		response.NativeInterruptionConfirmed = nativeConfirmed && err == nil
+	} else {
+		cancelErr = agentAdapter.Cancel(ctx)
+	}
+	if cancelErr != nil {
+		notAck := errors.Is(cancelErr, acptransport.ErrTurnCancelNotAcknowledged)
 		if notAck {
-			s.logger.Warn("cancel not acknowledged by in-flight prompt", zap.Error(err))
+			s.logger.Warn("cancel not acknowledged by in-flight prompt", zap.Error(cancelErr))
 		} else {
-			s.logger.Error("cancel failed", zap.Error(err))
+			s.logger.Error("cancel failed", zap.Error(cancelErr))
 		}
-		resp, _ := ws.NewResponse(msg.ID, msg.Action, CancelResponse{
-			Success:         false,
-			Error:           err.Error(),
-			NotAcknowledged: notAck,
-		})
+		response.Success = false
+		response.Error = cancelErr.Error()
+		response.NotAcknowledged = notAck
+		resp, _ := ws.NewResponse(msg.ID, msg.Action, response)
 		return resp
 	}
 
 	s.logger.Info("cancel acknowledged")
-	resp, _ := ws.NewResponse(msg.ID, msg.Action, CancelResponse{Success: true})
+	response.Success = true
+	resp, _ := ws.NewResponse(msg.ID, msg.Action, response)
 	return resp
 }
 

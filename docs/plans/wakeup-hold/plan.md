@@ -1,0 +1,209 @@
+---
+created: 2026-12-24
+status: in_progress
+requirements:
+  - REQ-AGENTS-WAKEUP-HOLD-001
+  - REQ-AGENTS-WAKEUP-HOLD-002
+  - REQ-AGENTS-WAKEUP-HOLD-003
+  - REQ-AGENTS-WAKEUP-HOLD-004
+  - REQ-AGENTS-COPILOT-BACKGROUND-EVENTS-001
+  - REQ-TASKS-SESSION-TURN-SETTLEMENT-002
+  - REQ-AGENTS-BACKGROUND-WORK-008
+system_design:
+  - ../../specs/agents/system-design/wakeup-hold.md
+  - ../../specs/agents/system-design/copilot-background-events.md
+  - ../../specs/tasks/system-design/session-turn-settlement.md
+  - ../../specs/agents/system-design/background-work-opencode.md
+legacy_specs: []
+---
+
+# Implementation Plan: Keep agents stopped after Stop
+
+## Overview
+
+Stop will keep every managed agent idle until the user continues. Kandev blocks and
+explains wakeups, and lets the user end commands that Stop left running.
+
+Task 02 first makes the existing Copilot stop path work for all agents. Task 03 uses
+it to enforce the hold, which fixes the reported problem. Task 04 adds the controls
+and task 05 adds command control. Task 01 is independent and is a separate pull
+request on top of #6174.
+
+## Evidence
+
+On 2026-12-24 a Copilot session was stopped at 15:32 UTC while `scripts/pr-await`
+ran in a background shell. The shell ended at 16:08 and restarted the agent. Stop at
+16:27 was acknowledged but ignored, and tool calls continued at 16:28 and 16:29.
+The running build predated #6152, which fixes only that second Stop, and only for
+Copilot. Main still allows the first wakeup.
+
+A probe of Copilot 1.0.129 reproduced both behaviors. The
+[design](../../specs/agents/system-design/wakeup-hold.md#evidence) lists the results.
+
+## Decisions
+
+2026-12-24. The user required one behavior for any ACP client and server, common
+background-job records, no wakeup after Stop even for undetected work, and an alert.
+The user accepted holding by default on every Stop, including OpenCode. This
+supersedes the opt-in choice in
+[the OpenCode plan](../opencode-background-stop/plan.md#decisions).
+
+## Scope
+
+### In scope
+
+- Hold, wakeup guard, restart recovery and confirmed Stop for all managed agents.
+- Shared controls, alert, command listing and command stop.
+- Copilot native shell completion.
+
+### Out of scope
+
+- Terminal passthrough sessions, a setting to disable the hold, and new notifications.
+- Upstream agent or ACP changes.
+- Publication is deferred to the assigned PR step.
+
+## Technical approach
+
+Enforce the rule once, at `recordActivity` in the lifecycle manager, where every
+agent's own turn becomes visible. Persist one session metadata value. Reuse process
+retirement from #6152, event buffering from idle suspension, and the existing
+background-work action route. This needs no new table, service or polling loop, and
+does not depend on detecting work.
+
+| Provider | Hold | Early native block | Stop on its own turn | Resume |
+| --- | --- | --- | --- | --- |
+| OpenCode with plugin | Guard | Model and tool calls | Native confirmation | Native |
+| Claude ACP | Guard | Kandev-scheduled prompts | Reported turn end, else retire | Native |
+| Copilot | Guard | None | Retire | Native |
+| Custom and other ACP | Guard | None | Reported turn end, else retire | Native where supported |
+| Droid | Guard | None | Same | New conversation, stated in the alert |
+| ACP v2, Codex app-server | Guard | None proven | Reported turn end, else retire | Prove in task 02 |
+| Terminal passthrough | Not covered | None | Unchanged | Unchanged |
+
+## ASCII UI preview
+
+UI-01. Composer after Stop, desktop. AC-AGENTS-WAKEUP-HOLD-004.1, .2.
+
+```text
+[2 Background Jobs] [|| Wakeups paused | Allow wakeups]
+                     Jobs keep running, but they cannot restart the
+                     agent. Send a message to continue.
++--------------------------------------------------------------+
+| Message...                                            [Send] |
++--------------------------------------------------------------+
+```
+
+UI-02. Composer after a blocked wakeup, desktop. AC-AGENTS-WAKEUP-HOLD-002.3, .4, .6 and 004.3.
+
+```text
++--------------------------------------------------------------+
+| (!) Background work tried to restart the agent.              |
+|     Kandev stopped it.                                       |
+|     Latest finished job: scripts/pr-await 6171 (exit 0)      |
+|     Started before it stopped: Read PR checks [Resume agent] |
++--------------------------------------------------------------+
+[1 Background Job]
++--------------------------------------------------------------+
+| Message...                                            [Send] |
++--------------------------------------------------------------+
+```
+
+Unknown cause replaces the job line with "Kandev could not identify the job."
+The started line appears only when a tool call began. An agent without resume adds
+"Your next message starts a new agent conversation."
+
+UI-03. Phone, held state after a tap, then blocked. AC-AGENTS-WAKEUP-HOLD-004.2, .3, .5.
+
+```text
+[2 Jobs] [|| Wakeups paused]      | (!) Background work tried  |
+----------------------------      |     to restart the agent.  |
+Wakeups paused           [x]      |     Kandev stopped it.     |
+Jobs keep running, but they       |     Latest finished job:   |
+cannot restart the agent.         |     scripts/pr-await 6171  |
+[      Allow wakeups       ]      | [      Resume agent      ] |
+```
+
+UI-04. Job detail while held. AC-AGENTS-WAKEUP-HOLD-003.1 to .4. Phone uses the
+existing full-height detail with the same action order.
+
+```text
+Running   scripts/pr-await 6171                [Stop command]
+Not reported by the agent. Output unavailable.
+```
+
+When processes cannot be inspected, the overview shows
+"Kandev cannot check for other running commands here."
+
+Order, grouping and actions are requirements. Spacing and icons are illustrative.
+The chat is the only scroll owner. Phone targets are at least 44px.
+
+## Tests
+
+| Criteria | Evidence |
+| --- | --- |
+| Copilot events 001.1 to .4 | `copilot_native_completion_test.go`: `TestCopilotNativeShellCompletion` |
+| Turn settlement 002.12, .13 | `manager_interaction_agent_started_test.go`: `TestAgentStartedCancel`; `TestSendNowAgentStarted` |
+| Hold 001.1 to .7, 002.1, .2, .5 | `manager_wakeup_hold_test.go` and `wakeup_hold_test.go`: `TestWakeupHold_*` |
+| Hold 002.3, .4, .6 and 004 | `TestWakeupHoldActions`; `wakeup-hold.test.tsx` |
+| Hold 003 | `groups_test.go`; `turn_process_group_test.go` |
+
+## E2E tests
+
+| Flow | File | Project |
+| --- | --- | --- |
+| Stop, blocked wakeup, reload, resume, allow | `tests/task/wakeup-hold.spec.ts` | chromium |
+| Same on phone | `tests/task/mobile-wakeup-hold.spec.ts` | mobile-chrome |
+| Stop a surviving command | `tests/task/wakeup-hold-commands.spec.ts`, `mobile-wakeup-hold-commands.spec.ts` | both |
+
+## Work orders
+
+- [ ] [Task 01: Settle Copilot shells from native events](task-01-copilot-completion.md)
+- [x] [Task 02: Confirm Stop for every agent-started turn](task-02-confirm-stop.md)
+- [x] [Task 03: Hold sessions after Stop and block wakeups](task-03-hold-guard.md)
+- [x] [Task 04: Show the hold and resume the agent](task-04-hold-controls.md)
+- [x] [Task 05: List and stop commands left running](task-05-stop-commands.md)
+
+Task 03 has no start dependency and finishes after Task 02; its final evidence
+must follow Task 02 because both change the Stop path. Task 05 also has no start
+dependency and finishes after Task 04. Implement Task 05 after Task 04 for its UI
+and fixture, then refresh both final evidence sets because they share action,
+locale, and public-doc files.
+
+## Verification results
+
+The review corrections restore the configured user-Stop completion path,
+including signal-gate bypass, terminal transitions and destination auto-start.
+The hold gates automatic wakeup completion only; accepting the destination
+auto-start prompt releases the hold. Durable projection regressions cover
+active prompt and Resume output before hold release, stopped-turn history,
+unowned wakeups and the no-hold retained-event controls. A session-read failure
+leaves workflow delivery pending for retry. The process matcher treats
+versioned and aliased npx cache binaries as uncertain, and excludes other
+orphaned npx-cache processes when npx-based MCP servers are configured.
+
+The full backend package sweep exposed 119 failing top-level tests across
+`lifecycle` (34), `orchestrator` (11), `agentctl/server/process` (8),
+`agentctl/server/api` (5), `task/service` (48), and `backendapp` (13), plus
+`TestHTTPCreateTaskRepositoryIDsPresence` in `task/handlers`. Every one was
+rerun by exact anchored test name, one package at a time, on this tree and on a
+clean checkout of `295305842679a9280da25607aec5f21f5e894310`. All 120 failures
+reproduced on both trees; none was feature-only. The full test matrix is in
+`~/.cache/kdev-control/runs/wakeup-hold/review-fix/test-comparison/outcomes.tsv`;
+comparison logs are in the same directory.
+
+Tasks 02 through 05 have fresh passing receipts. Their focused race checks,
+`go vet`, Linux and Windows cross-builds, related web Vitest suites,
+`i18n:check`, changed-file lint, repository typecheck, fresh six-test desktop
+and four-test phone E2E runs, gofmt, diff checks, and specification/document
+validators passed. The broad package failures above are confirmed baseline
+failures, not feature-only regressions. Desktop and phone captures were
+inspected and are referenced in Tasks 04 and 05. Task 01 remains pending on its
+declared #6174 prerequisite, so the complete package remains in progress.
+
+## Risks
+
+- Kandev sees a wakeup at its first output, so one tool call can start.
+- Stopping an agent process can end its remaining jobs.
+- A guard error could block a user's prompt. Task 03 races both paths.
+- A wrong process match could end unrelated work. Task 05 refuses any doubt.
+- #6174 must merge before task 01 can start on main.

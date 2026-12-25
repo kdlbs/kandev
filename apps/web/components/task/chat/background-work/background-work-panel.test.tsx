@@ -39,6 +39,11 @@ const DATA_STATE_ATTR = "data-state";
 let mockWorkloads: WorkloadRunObservation[] = [];
 const mockLoading = false;
 const executeActionMock = vi.fn().mockResolvedValue({ success: true });
+const fetchWorkloadsMock = vi.fn().mockResolvedValue(undefined);
+let mockProcessGroupHandles: Record<string, string> = {};
+let mockUnreportedProcessGroups = new Set<string>();
+let mockProcessGroupStatus: "known" | "unknown" | "not_applicable" | null = null;
+let mockProcessGroupHoldRevision: string | undefined;
 
 vi.mock("@/hooks/domains/session/use-background-work", () => ({
   useBackgroundWork: () => {
@@ -59,7 +64,11 @@ vi.mock("@/hooks/domains/session/use-background-work", () => ({
       isInitialLoading: mockLoading,
       executeAction: executeActionMock,
       setActiveWorkload: vi.fn(),
-      fetchWorkloads: vi.fn(),
+      fetchWorkloads: fetchWorkloadsMock,
+      turnProcessGroupHandlesByWorkId: mockProcessGroupHandles,
+      unreportedTurnProcessGroupWorkIds: mockUnreportedProcessGroups,
+      turnProcessGroupStatus: mockProcessGroupStatus,
+      turnProcessGroupHoldRevision: mockProcessGroupHoldRevision,
     };
   },
 }));
@@ -96,6 +105,10 @@ function workload(overrides: Partial<WorkloadRunObservation> = {}): WorkloadRunO
 function resetPanelTestState() {
   vi.clearAllMocks();
   mockWorkloads = [workload()];
+  mockProcessGroupHandles = {};
+  mockUnreportedProcessGroups = new Set();
+  mockProcessGroupStatus = null;
+  mockProcessGroupHoldRevision = undefined;
 }
 
 describe("BackgroundWorkPanel overview entry", () => {
@@ -128,6 +141,45 @@ describe("BackgroundWorkPanel detail actions", () => {
       action: "stop",
     });
   });
+
+  it("stops a process-group command with its opaque handle and refreshes the snapshot", async () => {
+    const processWorkId = "turn-process-group:opaque-handle";
+    mockWorkloads = [
+      workload({
+        work_id: processWorkId,
+        title: "sleep 32",
+        command: "sleep 32",
+        output: "",
+      }),
+    ];
+    mockProcessGroupHandles = { [processWorkId]: "opaque-handle" };
+    mockProcessGroupHoldRevision = "hold-revision";
+    mockUnreportedProcessGroups = new Set([processWorkId]);
+    render(
+      <BackgroundWorkPanel
+        panelId="background-work:turn-process-group"
+        params={{ workId: processWorkId }}
+      />,
+    );
+
+    expect(screen.getByTestId(STOP_BUTTON_TEST_ID).textContent).toContain("Stop command");
+    fireEvent.click(screen.getByTestId(STOP_BUTTON_TEST_ID));
+
+    await waitFor(() => {
+      expect(executeActionMock).toHaveBeenCalledWith({
+        work_id: processWorkId,
+        action: "stop",
+        run_id: "hold-revision",
+        data: "kandev_process_group:opaque-handle",
+      });
+      expect(fetchWorkloadsMock).toHaveBeenCalledOnce();
+    });
+  });
+});
+
+describe("BackgroundWorkPanel detail input and failures", () => {
+  beforeEach(resetPanelTestState);
+  afterEach(cleanup);
 
   it("keeps write input available without labeling the job read-only", () => {
     mockWorkloads = [
@@ -325,6 +377,24 @@ describe("BackgroundWorkPanel initial overview state", () => {
 describe("BackgroundWorkPanel overview updates", () => {
   beforeEach(resetPanelTestState);
   afterEach(cleanup);
+
+  it("shows the inspection notice only when process-group coverage is unknown", () => {
+    mockProcessGroupStatus = "unknown";
+    const { rerender } = render(<BackgroundWorkPanel panelId="background-work" params={{}} />);
+
+    expect(
+      screen.getByTestId("background-work-overview").getAttribute("data-process-groups-status"),
+    ).toBe("unknown");
+    expect(screen.getByTestId("turn-process-groups-unknown")).toBeTruthy();
+
+    mockProcessGroupStatus = "known";
+    rerender(<BackgroundWorkPanel panelId="background-work" params={{}} />);
+
+    expect(
+      screen.getByTestId("background-work-overview").getAttribute("data-process-groups-status"),
+    ).toBe("known");
+    expect(screen.queryByTestId("turn-process-groups-unknown")).toBeNull();
+  });
 
   it("searches the selected tab and keeps counts independent from the query", () => {
     mockWorkloads = [

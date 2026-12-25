@@ -1733,6 +1733,9 @@ type Service struct {
 	// continuation from that startup.
 	resumeAttemptsMu sync.Mutex
 	resumeAttempts   *resumeAttemptRegistry
+	// wakeupResumeInFlight prevents a concurrent status check from clearing a
+	// claim between prompt admission and persistence of its deterministic row.
+	wakeupResumeInFlight sync.Map
 
 	// Service state
 	mu                      sync.RWMutex

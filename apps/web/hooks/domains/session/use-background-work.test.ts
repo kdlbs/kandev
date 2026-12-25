@@ -48,7 +48,11 @@ const setActiveBackgroundWorkload = vi.fn((sessionId: string, workId: string) =>
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
-    selector({ connection: { status: "disconnected" }, ...storeState }),
+    selector({
+      connection: { status: "disconnected" },
+      taskSessions: { items: {} },
+      ...storeState,
+    }),
   useAppStoreApi: () => ({
     getState: () => ({
       ...storeState,
@@ -173,6 +177,19 @@ describe("useBackgroundWork request generations", () => {
     });
     await waitFor(() => expect(result.current.isInitialLoading).toBe(false));
   });
+});
+
+describe("useBackgroundWork snapshot refresh", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    storeState = {
+      backgroundWork: {
+        workloadsBySessionId: {},
+        activeWorkIdBySessionId: {},
+        loadingBySessionId: {},
+      },
+    };
+  });
 
   it("does not report initial loading without a fetched session", () => {
     const { result } = renderHook(() => useBackgroundWork(null));
@@ -205,6 +222,58 @@ describe("useBackgroundWork request generations", () => {
       expect(listBackgroundWorkloads).toHaveBeenCalledWith(SESSION_ID);
       expect(setBackgroundWorkloads).toHaveBeenCalledWith(SESSION_ID, mockWorkloads);
     });
+  });
+
+  it("refreshes the process-group snapshot when a hold is set", async () => {
+    listBackgroundWorkloads
+      .mockResolvedValueOnce({
+        workloads: [],
+        turn_process_groups: { status: "not_applicable" },
+      })
+      .mockResolvedValueOnce({
+        workloads: [],
+        turn_process_groups: {
+          status: "known",
+          hold_revision: "hold-1",
+          groups: [
+            {
+              handle: "opaque-handle",
+              command: "sleep 31",
+              started_at: "2026-12-24T20:00:00Z",
+              stop_available: true,
+            },
+          ],
+        },
+      });
+
+    const { result, rerender } = renderHook(
+      (_props: { version: number }) => useBackgroundWork(SESSION_ID),
+      { initialProps: { version: 0 } },
+    );
+    await waitFor(() => expect(listBackgroundWorkloads).toHaveBeenCalledTimes(1));
+    expect(result.current.turnProcessGroupStatus).toBeNull();
+
+    storeState.taskSessions = {
+      items: {
+        [SESSION_ID]: {
+          metadata: {
+            wakeup_hold: {
+              revision: "hold-1",
+              state: "held",
+            },
+          },
+        },
+      },
+    };
+    rerender({ version: 1 });
+
+    await waitFor(() => expect(listBackgroundWorkloads).toHaveBeenCalledTimes(2));
+    await waitFor(() => {
+      expect(result.current.turnProcessGroupStatus).toBe("known");
+    });
+    expect(result.current.workloads.map((work) => work.work_id)).toEqual([
+      "turn-process-group:opaque-handle",
+    ]);
   });
 });
 

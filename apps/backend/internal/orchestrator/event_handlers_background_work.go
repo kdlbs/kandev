@@ -74,6 +74,10 @@ func (s *Service) recordBackgroundWorkObservation(
 	obs streams.WorkloadRunObservation,
 	taskID, sessionID string,
 ) (streams.WorkloadRunObservation, bool) {
+	if obs.StartedAt == nil && streams.WorkloadActionableState(obs.State) {
+		startedAt := time.Now().UTC()
+		obs.StartedAt = &startedAt
+	}
 	if s.backgroundWorkObserver == nil {
 		return obs, true
 	}
@@ -175,6 +179,10 @@ func buildObservationFromNormalized(payload *runtime.AgentStreamEventPayload, or
 		SourceCallID: payload.Data.ToolCallID,
 		OriginTurnID: originTurnID,
 		LaunchOnly:   launchOnly,
+	}
+	if bw.StartedAt != nil {
+		startedAt := *bw.StartedAt
+		obs.StartedAt = &startedAt
 	}
 	if bw.Capabilities != nil {
 		obs.Capabilities = *bw.Capabilities

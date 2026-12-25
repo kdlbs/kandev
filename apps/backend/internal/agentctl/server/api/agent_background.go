@@ -22,6 +22,24 @@ func (s *Server) handleBackgroundWorkAction(c *gin.Context) {
 		c.JSON(http.StatusOK, s.procMgr.ControlWakeups(c.Request.Context(), req))
 		return
 	}
+	if req.Action == streams.WorkloadActionStop {
+		if handle, ok := streams.ParseTurnProcessGroupStopData(req.Data); ok {
+			resp := streams.BackgroundWorkActionResponse{
+				WorkID: req.WorkID, RunID: req.RunID, Action: req.Action,
+			}
+			if s.procMgr == nil {
+				resp.Error = "agent process manager unavailable"
+				resp.Uncertain = true
+			} else if err := s.procMgr.StopTurnProcessGroup(c.Request.Context(), handle); err != nil {
+				resp.Error = err.Error()
+				resp.Uncertain = true
+			} else {
+				resp.Success = true
+			}
+			c.JSON(http.StatusOK, resp)
+			return
+		}
+	}
 	adpt := s.procMgr.GetAdapter()
 	if adpt == nil {
 		c.JSON(http.StatusOK, streams.BackgroundWorkActionResponse{
@@ -63,6 +81,19 @@ func (s *Server) handleBackgroundWorkAction(c *gin.Context) {
 			Action:  req.Action,
 		})
 		return
+	}
+	c.JSON(http.StatusOK, resp)
+}
+
+func (s *Server) handleTurnProcessGroupList(c *gin.Context) {
+	var req streams.TurnProcessGroupListRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid request body: " + err.Error()})
+		return
+	}
+	resp := streams.TurnProcessGroupListResponse{Status: streams.TurnProcessGroupListUnknown}
+	if s.procMgr != nil {
+		resp = s.procMgr.ListTurnProcessGroups(c.Request.Context(), req)
 	}
 	c.JSON(http.StatusOK, resp)
 }

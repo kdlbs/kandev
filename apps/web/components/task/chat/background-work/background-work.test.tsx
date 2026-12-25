@@ -1,5 +1,3 @@
-import { TooltipProvider } from "@kandev/ui/tooltip";
-import { ManualStopWakeups, WakeupChip } from "./wakeup-chip";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { WorkloadRunObservation } from "@/lib/types/background-work";
@@ -64,25 +62,6 @@ vi.mock("@/hooks/domains/session/use-background-work", () => ({
       fetchWorkloads: vi.fn(),
     };
   },
-}));
-
-const transcript: Array<{
-  id: string;
-  type: string;
-  author_type: string;
-  metadata?: { cancelled: boolean };
-}> = [];
-const chipState = {
-  tasks: { activeSessionId: SESSION_ID },
-  taskSessions: {
-    items: { [SESSION_ID]: { agent_profile_snapshot: { agent_name: "opencode-acp" } } },
-  },
-  messages: { bySession: { [SESSION_ID]: transcript } },
-  backgroundWork: { workloadsBySessionId: {} },
-  connection: { status: "connected" },
-};
-vi.mock("@/components/state-provider", () => ({
-  useAppStore: (selector: (state: typeof chipState) => unknown) => selector(chipState),
 }));
 
 function workload(overrides: Partial<WorkloadRunObservation> = {}): WorkloadRunObservation {
@@ -559,103 +538,5 @@ describe("BackgroundWorkMobilePanel", () => {
 
     fireEvent.click(screen.getByTestId("background-work-overview-close"));
     expect(onClose).toHaveBeenCalledOnce();
-  });
-});
-
-const wakeupRequest = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/api/domains/background-work-api", () => ({
-  executeBackgroundAction: wakeupRequest,
-}));
-
-const PAUSE_WAKEUPS_LABEL = "Pause wakeups";
-
-describe("manual stop wakeups", () => {
-  afterEach(() => {
-    cleanup();
-    wakeupRequest.mockReset();
-  });
-  const view = (stopId = "stop") => (
-    <TooltipProvider>
-      <WakeupChip key={stopId} sessionId={SESSION_ID} stopId={stopId} />
-    </TooltipProvider>
-  );
-  it("requires a manual stop and drops the offer after exhaustion or a new message", async () => {
-    const composer = () => (
-      <TooltipProvider>
-        <ManualStopWakeups sessionId={SESSION_ID} />
-      </TooltipProvider>
-    );
-    const ui = render(composer());
-    expect(wakeupRequest).not.toHaveBeenCalled();
-    transcript.push({
-      id: "stop",
-      type: "status",
-      author_type: "agent",
-      metadata: { cancelled: true },
-    });
-    wakeupRequest
-      .mockResolvedValueOnce({ success: true, wakeups: "available" })
-      .mockResolvedValueOnce({ success: true, wakeups: "none" });
-    ui.rerender(composer());
-    await screen.findByRole("button", { name: PAUSE_WAKEUPS_LABEL });
-    fireEvent.focus(window);
-    await waitFor(() => expect(screen.queryByRole("button")).toBeNull());
-    transcript.push({ id: "later", type: "message", author_type: "user" });
-    ui.rerender(composer());
-    fireEvent.focus(window);
-    expect(wakeupRequest).toHaveBeenCalledTimes(2);
-    transcript.length = 0;
-  });
-  it("explains the action on focus and changes only after confirmation", async () => {
-    wakeupRequest
-      .mockResolvedValueOnce({ success: true, wakeups: "available" })
-      .mockResolvedValueOnce({ success: false, run_id: "revision" })
-      .mockResolvedValueOnce({ success: true, wakeups: "paused" });
-    render(view());
-    const chip = await screen.findByRole("button", { name: PAUSE_WAKEUPS_LABEL });
-    chip.focus();
-    expect((await screen.findByRole("tooltip")).textContent).toContain(
-      "Keep background jobs running",
-    );
-    fireEvent.keyDown(chip, { key: "Escape" });
-    fireEvent.click(chip);
-    await screen.findByRole("alert");
-    expect(chip.textContent).toContain(PAUSE_WAKEUPS_LABEL);
-    fireEvent.click(chip);
-    await screen.findByRole("button", { name: "Resume wakeups" });
-    expect(wakeupRequest).toHaveBeenLastCalledWith(SESSION_ID, {
-      action: "wakeups",
-      data: "paused",
-      work_id: SESSION_ID,
-      run_id: "revision",
-    });
-  });
-  it("discards replies for a previous stop", async () => {
-    const pending = Promise.withResolvers<unknown>();
-    wakeupRequest
-      .mockReturnValueOnce(pending.promise)
-      .mockResolvedValueOnce({ success: true, wakeups: "none" });
-    const ui = render(view());
-    ui.rerender(view("next"));
-    pending.resolve({ success: true, wakeups: "available" });
-    await waitFor(() => expect(wakeupRequest).toHaveBeenCalledTimes(2));
-    expect(screen.queryByRole("button")).toBeNull();
-  });
-  it("requires a second tap inside the phone drawer", async () => {
-    const width = window.innerWidth;
-    Object.defineProperty(window, "innerWidth", { configurable: true, value: 390 });
-    try {
-      wakeupRequest
-        .mockResolvedValueOnce({ success: true, wakeups: "paused" })
-        .mockResolvedValueOnce({ success: true, wakeups: "available" });
-      render(view());
-      fireEvent.click(await screen.findByRole("button", { name: "Resume wakeups" }));
-      await screen.findByRole("dialog");
-      expect(wakeupRequest).toHaveBeenCalledTimes(1);
-      fireEvent.click(screen.getByRole("button", { name: "Resume wakeups" }));
-      await screen.findByRole("button", { name: PAUSE_WAKEUPS_LABEL });
-    } finally {
-      Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
-    }
   });
 });

@@ -4966,9 +4966,9 @@ func (s *Service) ensureSessionRunningWithAttemptAndBinding(
 	defer releaseLifecycleLock()
 
 	if resumer, ok := s.agentManager.(interface {
-		EnsureCopilotAsyncInterruptResumed(context.Context, string) error
+		EnsureAgentStartedTurnResumed(context.Context, string) error
 	}); ok {
-		if err := resumer.EnsureCopilotAsyncInterruptResumed(ctx, sessionID); err != nil {
+		if err := resumer.EnsureAgentStartedTurnResumed(ctx, sessionID); err != nil {
 			return nil, err
 		}
 	}
@@ -8021,9 +8021,9 @@ func (s *Service) promptTask(ctx context.Context, taskID, sessionID string, prom
 	_, hadExecutionBeforeEnsure := s.executor.GetExecutionBySession(sessionID)
 	resumedForPrompt := options.resumeAttempt != nil || !hadExecutionBeforeEnsure
 	if resumer, ok := s.agentManager.(interface {
-		EnsureCopilotAsyncInterruptResumed(context.Context, string) error
+		EnsureAgentStartedTurnResumed(context.Context, string) error
 	}); ok {
-		if err := resumer.EnsureCopilotAsyncInterruptResumed(ctx, sessionID); err != nil {
+		if err := resumer.EnsureAgentStartedTurnResumed(ctx, sessionID); err != nil {
 			s.releaseForegroundClaimOnFailure(ctx, taskID, sessionID, foregroundClaim)
 			return nil, err
 		}
@@ -8912,6 +8912,7 @@ func (s *Service) preparePromptDispatchAcceptance(
 	resumeAttempt *resumeAttempt,
 ) (*promptDispatchOutcome, string) {
 	outcome := &promptDispatchOutcome{turnID: rollback.turnID}
+	heldRevision := wakeupHoldRevision(session)
 	acceptedExecutionID := session.AgentExecutionID
 	if resumeAttempt != nil && resumeAttempt.execution() != "" {
 		acceptedExecutionID = resumeAttempt.execution()
@@ -8924,13 +8925,18 @@ func (s *Service) preparePromptDispatchAcceptance(
 		ctx, taskID, session, acceptedExecutionID, acceptedAttemptID, rollback.turnID,
 	)
 	if options.onAccepted == nil && !interruptionSnapshot.captured &&
-		!options.retireInitialSubmissionReplay && options.promptAccepted == nil {
+		!options.retireInitialSubmissionReplay && options.promptAccepted == nil && heldRevision == "" {
 		return outcome, acceptedExecutionID
 	}
 	outcome.onAccepted = func(executionID, turnID string) {
 		s.clearLowDiskResumeAfterPromptAcceptance(
 			context.WithoutCancel(ctx), sessionID, options.userInitiatedPrompt,
 		)
+		if heldRevision != "" {
+			releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), promptFailureCleanupTimeout)
+			s.releaseWakeupHoldAfterPromptAccepted(releaseCtx, sessionID, heldRevision)
+			cancel()
+		}
 		if options.onAccepted != nil {
 			options.onAccepted(turnID)
 		}
@@ -11257,7 +11263,7 @@ func (s *Service) DrainQueuedMessage(ctx context.Context, sessionID string) (boo
 	if err := s.messageQueue.SetAutoRun(ctx, sessionID, true); err != nil {
 		return false, fmt.Errorf("resume queue Auto-run: %w", err)
 	}
-	return s.drainQueuedMessageForPromptableSessionLocked(ctx, sessionID), nil
+	return s.drainQueuedMessageForPromptableSessionLockedAsExplicitRequest(ctx, sessionID), nil
 }
 
 // DrainQueuedMessageIfAutoRun dispatches one queued message only when the
@@ -12592,21 +12598,75 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 	if expected, _ := ctx.Value(continuationCancelContextKey{}).(*transientRetryEntry); expected != nil {
 		prepared.completionEligible = false
 	}
+	var wakeupHold *models.WakeupHold
+	if operation.kind == cancellationKindExplicit &&
+		(prepared.completionEligible || prepared.capturedTurnID != "") {
+		wakeupHold, err = s.beginWakeupHold(
+			ctx, prepared.session, prepared.capturedTurnID, prepared.identity.promptGeneration,
+		)
+		if err != nil {
+			return fmt.Errorf("arm wakeup hold before Stop: %w", err)
+		}
+	}
+	discardWakeupHold := func() {
+		if wakeupHold == nil {
+			return
+		}
+		if err := s.updateWakeupHoldWithFreshContext(ctx, sessionID, wakeupHold, nil); err != nil {
+			s.logger.Warn("failed to remove wakeup hold after unsuccessful Stop",
+				zap.String("session_id", sessionID),
+				zap.String("revision", wakeupHold.Revision),
+				zap.Error(err))
+			return
+		}
+		s.publishWakeupHold(sessionID, nil)
+	}
 	s.setCancellationIdentity(sessionID, operation, prepared.identity)
 	s.setCancellationCompletionEligible(sessionID, operation, prepared.completionEligible)
 	stoppedResumeStartup, err := s.stopCancelledResumeStartup(
 		ctx, cancelledResumeAttempt, guard.unlock, guard.relockWithContext,
 	)
 	if err != nil {
+		discardWakeupHold()
 		return err
 	}
 	if !stoppedResumeStartup {
 		if err := s.cancelAgentWhileUnlocked(ctx, sessionID, operation, guard.unlock, guard.relockWithContext); err != nil {
+			discardWakeupHold()
 			return err
 		}
 	}
 	if err := s.finishCancelledAgentTurnWithFreshContext(ctx, sessionID, prepared); err != nil {
+		discardWakeupHold()
 		return err
+	}
+	if wakeupHold != nil {
+		held := *wakeupHold
+		held.State = models.WakeupHoldStateHeld
+		if err := s.updateWakeupHoldWithFreshContext(ctx, sessionID, wakeupHold, &held); err != nil {
+			session, readErr := s.repo.GetTaskSession(context.WithoutCancel(ctx), sessionID)
+			if readErr != nil || session == nil {
+				return err
+			}
+			raw, exists := session.Metadata[models.SessionMetaKeyWakeupHold]
+			if !exists || raw == nil {
+				wakeupHold = nil
+			} else {
+				current, decodeErr := decodeWakeupHoldMetadata(
+					raw,
+				)
+				if decodeErr != nil || (current.Revision == wakeupHold.Revision &&
+					(current.State != models.WakeupHoldStateBlocked || current.Blocked == nil)) {
+					return err
+				}
+				wakeupHold = current
+			}
+		} else {
+			wakeupHold = &held
+		}
+		if wakeupHold != nil {
+			s.publishWakeupHold(sessionID, wakeupHold)
+		}
 	}
 	if continuation != nil {
 		taskID := ""

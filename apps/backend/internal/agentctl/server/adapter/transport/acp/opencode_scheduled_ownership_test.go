@@ -186,6 +186,8 @@ func TestOpenCodeStopInterruptsScheduledOwner(t *testing.T) {
 		require.Equal(t, "interrupt", mode)
 		return "interrupted", nil
 	})
-	require.NoError(t, a.Cancel(t.Context()))
+	confirmed, err := a.CancelWithEvidence(t.Context())
+	require.NoError(t, err)
+	require.True(t, confirmed)
 	require.Equal(t, 1, calls)
 }

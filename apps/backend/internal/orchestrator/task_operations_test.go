@@ -1079,11 +1079,30 @@ func TestCancelAgent_TriggersConfiguredTurnComplete(t *testing.T) {
 	session, err := repo.GetTaskSession(ctx, "session-cancel-enabled")
 	require.NoError(t, err)
 	assert.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+	hold, err := decodeWakeupHoldMetadata(session.Metadata[models.SessionMetaKeyWakeupHold])
+	require.NoError(t, err)
+	assert.Equal(t, models.WakeupHoldStateHeld, hold.State)
 
 	// A retry after the first cancel must not evaluate the destination as a
 	// second completion transition.
 	require.NoError(t, svc.CancelAgent(ctx, "session-cancel-enabled"))
 	task, err = repo.GetTask(ctx, "task-cancel-enabled")
+	require.NoError(t, err)
+	assert.Equal(t, "step2", task.WorkflowStepID)
+}
+
+func TestCancelledAgentWorkflowWithoutHoldTriggersConfiguredTurnComplete(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	taskID, sessionID := "task-cancel-no-hold", "session-cancel-no-hold"
+	seedSession(t, repo, taskID, sessionID, "step1")
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	require.NoError(t, err)
+	svc := createEngineService(t, repo, cancelCompletionStepGetter(true, true), &mockAgentManager{})
+
+	svc.reconcileCancelledAgentWorkflow(ctx, session, true)
+
+	task, err := repo.GetTask(ctx, taskID)
 	require.NoError(t, err)
 	assert.Equal(t, "step2", task.WorkflowStepID)
 }
@@ -1306,6 +1325,9 @@ func TestCancelAgent_SurvivesCallerCancellationDuringWaitingRetry(t *testing.T) 
 	session, err := repo.GetTaskSession(context.Background(), sessionID)
 	require.NoError(t, err)
 	assert.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+	hold, err := decodeWakeupHoldMetadata(session.Metadata[models.SessionMetaKeyWakeupHold])
+	require.NoError(t, err)
+	assert.Equal(t, models.WakeupHoldStateHeld, hold.State)
 	activeTurn, err := turnService.GetActiveTurn(context.Background(), sessionID)
 	require.NoError(t, err)
 	assert.Nil(t, activeTurn)
@@ -1583,6 +1605,9 @@ func TestCancelAgent_SurvivesCallerCancellationAfterAdmission(t *testing.T) {
 	session, err := repo.GetTaskSession(context.Background(), sessionID)
 	require.NoError(t, err)
 	assert.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+	hold, err := decodeWakeupHoldMetadata(session.Metadata[models.SessionMetaKeyWakeupHold])
+	require.NoError(t, err)
+	assert.Equal(t, models.WakeupHoldStateHeld, hold.State)
 }
 
 // TestCancelAgent_DeduplicatesConcurrentCalls covers the impatient-user case:

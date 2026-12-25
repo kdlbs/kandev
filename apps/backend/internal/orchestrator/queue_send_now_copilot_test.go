@@ -14,13 +14,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type copilotQueueManager struct {
+type agentStartedQueueManager struct {
 	*mockAgentManager
 	retired atomic.Bool
 	resumes atomic.Int32
 }
 
-func (m *copilotQueueManager) EnsureCopilotAsyncInterruptResumed(_ context.Context, sessionID string) error {
+func (m *agentStartedQueueManager) EnsureAgentStartedTurnResumed(_ context.Context, sessionID string) error {
 	if sessionID == "session-copilot" && m.retired.Swap(false) {
 		m.resumes.Add(1)
 	}
@@ -31,7 +31,7 @@ type copilotSendNowFixture struct {
 	ctx     context.Context
 	repo    *sqliterepo.Repository
 	service *Service
-	manager *copilotQueueManager
+	manager *agentStartedQueueManager
 	turns   *repoTurnService
 	turn    *models.Turn
 }
@@ -50,7 +50,7 @@ func newCopilotSendNowFixture(t *testing.T, cancelBlock chan struct{}, cancelEnt
 		ctx, "session-copilot", models.TaskSessionStateRunning, "",
 	))
 
-	manager := &copilotQueueManager{mockAgentManager: &mockAgentManager{
+	manager := &agentStartedQueueManager{mockAgentManager: &mockAgentManager{
 		repoForExecutionLookup: repo,
 		cancelAgentBlock:       cancelBlock,
 		cancelAgentEntered:     cancelEntered,
@@ -105,7 +105,7 @@ func (f *copilotSendNowFixture) queueEntry(t *testing.T, content string) message
 	return *entry
 }
 
-func TestSendNowCopilotAsync(t *testing.T) {
+func TestSendNowAgentStarted(t *testing.T) {
 	t.Run("unconfirmed interruption retains all entries", func(t *testing.T) {
 		fixture := newCopilotSendNowFixture(t, nil, nil)
 		first := fixture.queueEntry(t, "first")
@@ -113,7 +113,7 @@ func TestSendNowCopilotAsync(t *testing.T) {
 		last := fixture.queueEntry(t, "last")
 
 		fixture.manager.cancelAgentFunc = func(context.Context, string) error {
-			return lifecycle.ErrCopilotAsyncInterruptUnconfirmed
+			return lifecycle.ErrAgentStartedInterruptUnconfirmed
 		}
 
 		_, err := fixture.service.SendQueuedNow(
@@ -122,7 +122,7 @@ func TestSendNowCopilotAsync(t *testing.T) {
 			QueueSendNowScopeEntry,
 			middle.ID,
 		)
-		require.ErrorIs(t, err, lifecycle.ErrCopilotAsyncInterruptUnconfirmed)
+		require.ErrorIs(t, err, lifecycle.ErrAgentStartedInterruptUnconfirmed)
 		require.Equal(t, int32(1), fixture.manager.cancelAgentCalls.Load())
 
 		status := fixture.service.messageQueue.GetStatus(fixture.ctx, "session-copilot")

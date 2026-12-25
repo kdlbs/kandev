@@ -18,7 +18,11 @@ import (
 
 // StreamCallbacks defines callbacks for stream events
 type StreamCallbacks struct {
-	OnAgentEvent func(execution *AgentExecution, event agentctl.AgentEvent)
+	OnAgentEvent               func(execution *AgentExecution, event agentctl.AgentEvent)
+	PrepareCanonicalAgentEvent func(execution *AgentExecution, event *agentctl.AgentEvent)
+	// BeforeCanonicalAgentEvent can suppress transcript projection after the
+	// lifecycle manager has consumed a held wakeup event.
+	BeforeCanonicalAgentEvent func(execution *AgentExecution, event *agentctl.AgentEvent, startupGeneration uint64) bool
 	// OnDurableTerminalUsage runs before terminal delivery is acknowledged so a
 	// failed terminal's accounting event remains replayable if publication fails.
 	OnDurableTerminalUsage func(execution *AgentExecution, event agentctl.AgentEvent) error

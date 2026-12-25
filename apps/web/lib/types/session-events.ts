@@ -1,5 +1,6 @@
 import type { BackendMessage } from "./backend-message";
 import type { QueuedMessage } from "@/lib/state/slices/session/types";
+import type { SessionMetadataProjection } from "@/lib/types/background-work";
 import type { FileChangeNotificationPayload } from "./workspace-files";
 import type { ForegroundActivity } from "./activity";
 import type {
@@ -70,8 +71,8 @@ export type TaskSessionStateChangedPayload = {
   route_deadline?: string;
   route_pending_outcome?: "skip" | "stop" | string;
   downstream_acp_session_id?: string;
-  metadata?: Record<string, unknown>;
-  session_metadata?: Record<string, unknown>;
+  metadata?: SessionMetadataProjection;
+  session_metadata?: SessionMetadataProjection;
   session_recovery_blocks?: import("./http").SessionRecoveryBlockProjection[];
   is_passthrough?: boolean;
   error_message?: string;

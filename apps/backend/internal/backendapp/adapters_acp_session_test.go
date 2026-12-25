@@ -2,13 +2,22 @@ package backendapp
 
 import (
 	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 
 	runtimeapi "github.com/kandev/kandev/internal/agent/runtime"
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	orchestratorexecutor "github.com/kandev/kandev/internal/orchestrator/executor"
+	"github.com/kandev/kandev/internal/task/models"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 )
 
@@ -54,14 +63,14 @@ type identityAwarePromptStreamRecoverer interface {
 	) lifecycle.DeliveryReconciliationResult
 }
 
-func TestLifecycleAdapter_CopilotAsyncResume(t *testing.T) {
+func TestLifecycleAdapter_AgentStartedResume(t *testing.T) {
 	mgr := lifecycle.NewManager(nil, nil, nil, nil, nil, nil, lifecycle.ExecutorFallbackDeny, t.TempDir(), newTestLogger())
 	var client orchestratorexecutor.AgentManagerClient = newLifecycleAdapter(mgr, nil, newTestLogger())
 	resumer, ok := client.(interface {
-		EnsureCopilotAsyncInterruptResumed(context.Context, string) error
+		EnsureAgentStartedTurnResumed(context.Context, string) error
 	})
 	require.True(t, ok, "prompt admission must reach the retained execution before cold resume")
-	require.NoError(t, resumer.EnsureCopilotAsyncInterruptResumed(t.Context(), "missing-session"))
+	require.NoError(t, resumer.EnsureAgentStartedTurnResumed(t.Context(), "missing-session"))
 }
 
 func TestLifecycleAdapter_SatisfiesIdentityAwareDeliveryRecoverySeam(t *testing.T) {
@@ -305,4 +314,54 @@ func TestLifecycleAdapter_ForwardsAlreadyResumedDeliveryRecovery(t *testing.T) {
 	restored, err := provider.ReconcileAlreadyResumedDelivery(context.Background(), lifecycle.AgentDeliveryRecoveryIdentity{SessionID: "missing"}, "native")
 	require.NoError(t, err)
 	require.False(t, restored)
+}
+
+func TestLifecycleAdapter_ForwardsWakeupHoldToLiveManager(t *testing.T) {
+	requests := make(chan streams.BackgroundWorkActionRequest, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var request streams.BackgroundWorkActionRequest
+		if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+			t.Errorf("decode background action: %v", err)
+			http.Error(w, "invalid request", http.StatusBadRequest)
+			return
+		}
+		requests <- request
+		w.Header().Set("Content-Type", "application/json")
+		if err := json.NewEncoder(w).Encode(streams.BackgroundWorkActionResponse{
+			Success: true,
+			Action:  request.Action,
+		}); err != nil {
+			t.Errorf("encode background action response: %v", err)
+		}
+	}))
+	t.Cleanup(server.Close)
+
+	host, portText, err := net.SplitHostPort(server.Listener.Addr().String())
+	require.NoError(t, err)
+	port, err := strconv.Atoi(portText)
+	require.NoError(t, err)
+	manager := lifecycle.NewManager(nil, nil, nil, nil, nil, nil, lifecycle.ExecutorFallbackDeny, t.TempDir(), newTestLogger())
+	execution := &lifecycle.AgentExecution{
+		ID:            "exec-wakeup-hold-adapter",
+		TaskID:        "task-wakeup-hold-adapter",
+		SessionID:     "session-wakeup-hold-adapter",
+		WorkspacePath: t.TempDir(),
+	}
+	execution.SetAgentCtlClientForTesting(agentctl.NewClient(host, port, newTestLogger()))
+	require.NoError(t, manager.ExecutionStoreForTesting().Add(execution))
+
+	var controller interface {
+		SetWakeupHold(string, *models.WakeupHold)
+	} = newLifecycleAdapter(manager, nil, newTestLogger())
+	controller.SetWakeupHold(execution.SessionID, &models.WakeupHold{
+		Revision: "hold-adapter", State: models.WakeupHoldStateHeld,
+	})
+
+	select {
+	case request := <-requests:
+		require.Equal(t, streams.SessionActionWakeups, request.Action)
+		require.Equal(t, streams.WakeupPaused, request.Data)
+	case <-time.After(time.Second):
+		t.Fatal("production lifecycle adapter did not project the wakeup hold to the live manager")
+	}
 }

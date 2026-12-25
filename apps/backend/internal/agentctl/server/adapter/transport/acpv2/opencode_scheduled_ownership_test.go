@@ -173,7 +173,9 @@ func TestOpenCodeACPv2AutomaticCancel(t *testing.T) {
 	require.Error(t, a.Cancel(f.ctx))
 	require.NoError(t, scope.ctx.Err())
 	modeResult = "interrupted"
-	require.NoError(t, a.Cancel(f.ctx))
+	confirmed, err := a.CancelWithEvidence(f.ctx)
+	require.NoError(t, err)
+	require.True(t, confirmed)
 	require.ErrorIs(t, scope.ctx.Err(), context.Canceled)
 }
 

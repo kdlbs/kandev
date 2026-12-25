@@ -1314,6 +1314,7 @@ func (m *Manager) registerAndPublishCreatedExecution(
 		}
 		return nil, fmt.Errorf("failed to register execution: %w", err)
 	}
+	m.ensureWakeupHoldLoaded(execution)
 	createdRuntimeSecrets, err := m.persistLaunchedRuntimeSecrets(ctx, runtimeInstance, execution)
 	if err != nil {
 		execution.remoteInstanceLifecycleMu.Unlock()

@@ -229,19 +229,24 @@ type Manager struct {
 	runtimeStorageCache   *streams.RuntimeStorageSnapshot
 
 	// Process state
-	cmd                *exec.Cmd
-	processLifecycle   processLifecycleHandle
-	processLifecycleMu sync.Mutex
-	stdin              io.WriteCloser
-	stdout             io.ReadCloser
-	stderr             io.ReadCloser
-	stderrPipeMu       sync.Mutex
-	stderrReader       io.ReadCloser
-	stderrWriter       io.WriteCloser
-	status             atomic.Value // Status
-	stopInProgress     atomic.Int32
-	exitCode           atomic.Int32
-	exitErr            atomic.Value // error
+	cmd                         *exec.Cmd
+	processLifecycle            processLifecycleHandle
+	processLifecycleMu          sync.Mutex
+	turnProcessGroupMu          sync.Mutex
+	turnProcessGroups           map[string]turnProcessGroupIdentity
+	turnProcessGroupHandles     map[turnProcessGroupKey]string
+	turnProcessGroupInventoryMu sync.Mutex
+	turnProcessGroupInventory   turnProcessGroupInventoryState
+	stdin                       io.WriteCloser
+	stdout                      io.ReadCloser
+	stderr                      io.ReadCloser
+	stderrPipeMu                sync.Mutex
+	stderrReader                io.ReadCloser
+	stderrWriter                io.WriteCloser
+	status                      atomic.Value // Status
+	stopInProgress              atomic.Int32
+	exitCode                    atomic.Int32
+	exitErr                     atomic.Value // error
 
 	// Stderr buffering for error context
 	stderrBuffer            []string
@@ -5038,6 +5043,7 @@ func (m *Manager) waitForExitGeneration(stderrDone <-chan stderrReadResult, gene
 	// without closing the reader. The reader drains the pipe concurrently.
 	err := m.cmd.Wait()
 	m.clearAgentProcessIdentity(pid)
+	m.discardTurnProcessGroupTrackingAfterUnexpectedExit(generation)
 	// Wait has observed process exit; now bound the reader drain in case a child
 	// process inherited the stderr writer and kept the pipe open.
 	stderrComplete, stderrPresent := m.waitForStderrDrain(stderrDone)

@@ -686,6 +686,10 @@ func (a *Adapter) fireWakeup(sessionID, prompt string) {
 			zap.String("current", currentSession))
 		return
 	}
+	if a.wakeupHoldPausedForSession(sessionID) {
+		a.reportNativeWakeupHoldBlocked(sessionID)
+		return
+	}
 
 	a.logger.Info("injecting synthetic wakeup prompt",
 		zap.String("session_id", sessionID),
@@ -696,6 +700,10 @@ func (a *Adapter) fireWakeup(sessionID, prompt string) {
 		// prompt instead of letting it run against a dead subprocess.
 		ctx, cancel := context.WithTimeout(a.lifetimeCtx, wakeupPromptTimeout)
 		defer cancel()
+		if a.wakeupHoldPausedForSession(sessionID) {
+			a.reportNativeWakeupHoldBlocked(sessionID)
+			return
+		}
 		// Pin to the scheduled session: if the active session changed while this
 		// wakeup waited on the prompt gate, sendPrompt drops it.
 		// Never a steer: a synthetic wakeup must stay serialized behind the owning
@@ -752,13 +760,18 @@ func (a *Adapter) handleWakeupEvent(sessionID, toolCallID string, meta any, rawI
 // Cancel cancels the current operation.
 // Per ACP spec, the client must immediately mark non-finished tool calls as cancelled.
 func (a *Adapter) Cancel(ctx context.Context) error {
+	_, err := a.CancelWithEvidence(ctx)
+	return err
+}
+
+func (a *Adapter) CancelWithEvidence(ctx context.Context) (bool, error) {
 	if b, ok := a.OpenCodePluginScheduledBinding(); ok && a.currentPromptTurn() == nil {
 		if a.OpenCodePluginScheduledTurnActive() {
 			if handled, err := a.InterruptAutomatic(ctx, b); handled {
-				return err
+				return err == nil, err
 			}
 		} else if handled, err := a.cancelUnpromptedOpenCode(ctx, b); handled {
-			return err
+			return err == nil, err
 		}
 	}
 	a.mu.RLock()
@@ -767,7 +780,7 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 	a.mu.RUnlock()
 
 	if conn == nil {
-		return fmt.Errorf("adapter not initialized")
+		return false, fmt.Errorf("adapter not initialized")
 	}
 
 	ctx, span := shared.TraceProtocolRequest(ctx, shared.ProtocolACP, a.agentID, "cancel")
@@ -799,7 +812,7 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 		// timeout branch in waitForPromptRPCAfterUserCancel will cancel
 		// promptCtx if the agent never acknowledges.
 		a.signalPromptTurnAbort()
-		return cancelErr
+		return false, cancelErr
 	}
 
 	turn := a.signalPromptTurnAbort()
@@ -808,12 +821,12 @@ func (a *Adapter) Cancel(ctx context.Context) error {
 		a.logger.Warn("session/cancel sent but in-flight prompt did not end",
 			zap.String("session_id", sessionID),
 			zap.Error(err))
-		return err
+		return false, err
 	}
 
 	a.logger.Info("cancel acknowledged by in-flight prompt",
 		zap.String("session_id", sessionID))
-	return nil
+	return false, nil
 }
 
 func (a *Adapter) waitForClaudeCancelCleanup(ctx context.Context, sessionID string) {

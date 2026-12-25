@@ -915,7 +915,9 @@ func TestCancel_Success(t *testing.T) {
 			t.Errorf("expected action 'agent.cancel', got %q", msg.Action)
 		}
 		resp, _ := ws.NewResponse(msg.ID, msg.Action, map[string]interface{}{
-			"success": true,
+			"success":                              true,
+			"native_interruption_confirmed":        true,
+			"provider_turn_end_evidence_supported": true,
 		})
 		return resp
 	})
@@ -925,9 +927,15 @@ func TestCancel_Success(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	err := c.Cancel(ctx)
+	evidence, err := c.CancelWithEvidence(ctx)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+	if !evidence.NativeInterruptionConfirmed {
+		t.Fatal("expected native interruption confirmation")
+	}
+	if !evidence.ProviderTurnEndEvidenceSupported {
+		t.Fatal("expected provider turn-end evidence support")
 	}
 }
 

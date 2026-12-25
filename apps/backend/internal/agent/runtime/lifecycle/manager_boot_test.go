@@ -267,6 +267,60 @@ func TestCreateBootMessageSkipsSilentRestoreStatus(t *testing.T) {
 	}
 }
 
+func TestCreateBootMessageSkipsHeldWakeupWithoutPromptTurn(t *testing.T) {
+	tests := []struct {
+		name        string
+		promptTurn  string
+		wantMessage bool
+	}{
+		{name: "unowned wakeup is silent"},
+		{name: "new prompt boot status remains visible", promptTurn: "resumed-turn", wantMessage: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mgr := newTestManager(t)
+			bootSvc := &MockBootMessageService{}
+			mgr.bootMessageService = bootSvc
+			execution := &AgentExecution{
+				ID:        "execution-1",
+				TaskID:    "task-1",
+				SessionID: "session-1",
+				wakeupHold: &models.WakeupHold{
+					Revision: "hold-1", State: models.WakeupHoldStateBlocked, TurnID: "stopped-turn",
+				},
+				wakeupHoldLoaded: true,
+			}
+			execution.setACPSessionID("acp-session-1")
+			if tt.promptTurn != "" {
+				execution.promptLifecycleMu.Lock()
+				execution.promptGeneration = 1
+				execution.dispatchedPromptGeneration = 1
+				execution.promptTurnID = tt.promptTurn
+				execution.promptTurnIDs = map[uint64]string{1: tt.promptTurn}
+				execution.promptLifecycleMu.Unlock()
+			}
+
+			message, stopCh := mgr.createBootMessage(
+				context.Background(), execution, "mock-agent --resume acp-session-1", "Mock",
+			)
+			if stopCh != nil {
+				close(stopCh)
+			}
+			if (message != nil) != tt.wantMessage {
+				t.Fatalf("boot message = %v, want present %t", message, tt.wantMessage)
+			}
+			wantCount := 0
+			if tt.wantMessage {
+				wantCount = 1
+			}
+			if got := len(bootSvc.CreatedMessages); got != wantCount {
+				t.Fatalf("created boot messages = %d, want %d", got, wantCount)
+			}
+		})
+	}
+}
+
 func TestManagedStartupProgress(t *testing.T) {
 	mgr := newTestManager(t)
 	bootSvc := &MockBootMessageService{}

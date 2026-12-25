@@ -24,7 +24,11 @@ vi.mock("@/hooks/domains/features/use-feature", () => ({ useFeature: () => true 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: SessionRuntimeSlice) => unknown) =>
     useStore(store, (state) =>
-      selector({ ...state, connection: { status: "disconnected" } } as SessionRuntimeSlice),
+      selector({
+        ...state,
+        connection: { status: "disconnected" },
+        taskSessions: { items: {} },
+      } as SessionRuntimeSlice),
     ),
   useAppStoreApi: () => store,
 }));

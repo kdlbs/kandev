@@ -32,7 +32,7 @@ REQ-AGENTS-CODEX-BG-003. Related contracts below remain authoritative.
 **Intent:** Make provider differences explicit without separate product surfaces.
 
 - **AC-AGENTS-BACKGROUND-WORK-001.1:** When supported workloads are reported by different adapters, the system shall show the same kinds, lifecycle meanings, and action semantics without requiring users to select a protocol-specific viewer.
-- **AC-AGENTS-BACKGROUND-WORK-001.2:** When a provider cannot supply an operation, output stream, hierarchy, reasoning summary, or usage attribution, the system shall indicate its unavailability and shall not fabricate data or attempt an alternative process-control mechanism.
+- **AC-AGENTS-BACKGROUND-WORK-001.2:** When a provider cannot supply an operation, output stream, hierarchy, reasoning summary, or usage attribution, the system shall indicate its unavailability and shall not fabricate data or attempt an alternative process-control mechanism, except for [verified commands after Stop](wakeup-hold.md).
 - **AC-AGENTS-BACKGROUND-WORK-001.3:** When a peer omits or disables the launch contract, existing chat, inline subagent history, background accounting, and admission behavior shall continue; new controls shall not execute.
 - **AC-AGENTS-BACKGROUND-WORK-001.4:** When Codex native support is enabled, its supported capabilities shall be established against the selected protocol version; enabling this feature shall not enable unrelated provider experiments or override an explicit operator restriction.
 - **AC-AGENTS-BACKGROUND-WORK-001.5:** All shipped profiles shall provide background inspection in managed sessions. The [Platform retirement contract](../../platform/requirements/background-work-graduation.md) governs legacy settings.
@@ -114,9 +114,9 @@ REQ-AGENTS-CODEX-BG-003. Related contracts below remain authoritative.
 - **AC-AGENTS-BACKGROUND-WORK-008.4:** When a connection loses events or changes ownership, the system shall preserve history and disclose uncertain activity until fresh provider evidence resolves it.
 - **AC-AGENTS-BACKGROUND-WORK-008.5:** When an older OpenCode version lacks continuous delivery, existing prompting shall remain available and automatic follow-up delivery shall be reported as unavailable.
 - **AC-AGENTS-BACKGROUND-WORK-008.6:** Repeated Stop on an automatic response shall interrupt it once. Desktop and phone shall confirm only verified termination and allow retry on uncertainty.
-- **AC-AGENTS-BACKGROUND-WORK-008.7:** Only after manual Stop with live jobs or known pending wakes, offer Pause wakeups. Once selected, block automatic model and tool calls across reconnects and restarts. Preserve jobs and results.
-- **AC-AGENTS-BACKGROUND-WORK-008.8:** Resume wakeups or a new message restores future wakes. Hide on send or verified exhaustion. Preserve queue order, deduplication and session isolation.
-- **AC-AGENTS-BACKGROUND-WORK-008.9:** Explain both actions and job continuity on hover, focus and touch. Indicate only confirmed state and allow retry.
+- **AC-AGENTS-BACKGROUND-WORK-008.7:** After manual Stop, the [wakeup hold](wakeup-hold.md) applies. With verified native control, block automatic model and tool calls while held. Preserve jobs and results.
+- **AC-AGENTS-BACKGROUND-WORK-008.8:** Ending the hold restores future wakes. Preserve queue order, deduplication and session isolation.
+- **AC-AGENTS-BACKGROUND-WORK-008.9:** Hold presentation follows the [wakeup hold](wakeup-hold.md).
 
 ### REQ-AGENTS-BACKGROUND-WORK-009: OpenCode background-work experience
 

@@ -6290,6 +6290,15 @@ func (s *Service) drainQueuedMessageForPromptableSessionLockedOutcome(ctx contex
 	return s.drainQueuedMessageForPromptableSessionLockedWithTaskAdmission(ctx, "", sessionID)
 }
 
+func (s *Service) drainQueuedMessageForPromptableSessionLockedAsExplicitRequest(
+	ctx context.Context,
+	sessionID string,
+) bool {
+	return s.drainQueuedMessageForPromptableSessionLockedWithWakeupHoldPolicy(
+		ctx, "", sessionID, nil, nil, "", true,
+	) == queueDrainDispatched
+}
+
 func (s *Service) drainQueuedMessageForPromptableSessionLockedWithTaskAdmission(
 	ctx context.Context,
 	taskID, sessionID string,
@@ -6355,8 +6364,32 @@ func (s *Service) drainQueuedMessageForPromptableSessionLockedWithTaskAdmissionI
 	completionEffect *models.AgentDeliveryEffect,
 	requiredExecutionID string,
 ) queueDrainOutcome {
-	if s.builtinApplicationBlocksQueue(ctx, sessionID) || s.openCodeWakeupsHoldQueue(ctx, sessionID) {
+	return s.drainQueuedMessageForPromptableSessionLockedWithWakeupHoldPolicy(
+		ctx, taskID, sessionID, identity, completionEffect, requiredExecutionID, false,
+	)
+}
+
+func (s *Service) drainQueuedMessageForPromptableSessionLockedWithWakeupHoldPolicy(
+	ctx context.Context,
+	taskID, sessionID string,
+	identity *messagequeue.QueueSessionIdentity,
+	completionEffect *models.AgentDeliveryEffect,
+	requiredExecutionID string,
+	allowWakeupHold bool,
+) queueDrainOutcome {
+	if s.builtinApplicationBlocksQueue(ctx, sessionID) {
 		return queueDrainPaused
+	}
+	if !allowWakeupHold {
+		blocked, err := s.wakeupHoldBlocksAutomaticContinuation(ctx, sessionID)
+		if err != nil {
+			s.logger.Warn("pausing queued prompt drain because the wakeup hold could not be read",
+				zap.String("session_id", sessionID), zap.Error(err))
+			return queueDrainPaused
+		}
+		if blocked {
+			return queueDrainPaused
+		}
 	}
 
 	if s.messageQueue == nil || s.isCancelInFlight(sessionID) ||
@@ -8504,11 +8537,36 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 	if s.settleCarriedTurn(ctx, taskID, session) {
 		return false
 	}
+	effect := workflowEffectFromContext(ctx)
+	if cause != turnCompletionCauseUserCancellation {
+		blocked, holdErr := s.wakeupHoldBlocksAutomaticContinuation(ctx, session.ID)
+		if holdErr != nil {
+			s.logger.Warn("leaving workflow completion pending because the wakeup hold could not be read",
+				zap.String("session_id", session.ID), zap.Error(holdErr))
+			return false
+		}
+		if blocked {
+			var task *models.Task
+			if agentDeliveryEffectCarriesDeliveryIdentity(effect) {
+				var err error
+				task, err = s.repo.GetTask(ctx, taskID)
+				if err != nil || task == nil {
+					s.logger.Warn("leaving held delivery terminal pending because its task is unavailable",
+						zap.String("task_id", taskID), zap.Error(err))
+					return false
+				}
+			}
+			if !s.recordDeliveryWorkflowNoOp(ctx, task, effect, "not_required") {
+				return false
+			}
+			s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
+			return false
+		}
+	}
 	if s.suppressTurnCompletionForWorkflowWait(ctx, taskID, session) {
 		s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
 		return false
 	}
-	effect := workflowEffectFromContext(ctx)
 	if effect != nil && agentDeliveryEffectCarriesDeliveryIdentity(effect) && !isBoundAgentDeliveryWorkflowEffect(effect) &&
 		nativeAsyncStepCompletionTurnID(ctx) == "" {
 		s.logger.Warn("deferring workflow completion with incomplete delivery identity",

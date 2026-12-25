@@ -519,6 +519,9 @@ func (a *Adapter) handleQueuedACPUpdate(
 			// An origin-bearing usage frame is the provider's explicit
 			// end-of-turn boundary for an agent-started turn.
 			if lifecycleEvent != nil {
+				if a.agentID == claudeAgentID {
+					lifecycleEvent.ProviderTurnEndEvidence = true
+				}
 				a.noteAsyncTurnProviderBoundary(sessionID)
 			}
 			// Generation zero identifies synthetic/legacy turns such as

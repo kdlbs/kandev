@@ -283,10 +283,13 @@ type AgentExecution struct {
 	// resulting disconnect is expected teardown and must not replace the
 	// reusable execution with a failed one.
 	cancelEscalatedPromptGeneration atomic.Uint64
-	// copilotAsyncInterruptRetired is set only after a Copilot agent-started
-	// turn has its old provider process and stream owner retired. The next
-	// prompt must resume the native conversation before dispatch.
-	copilotAsyncInterruptRetired atomic.Bool
+	// agentStartedTurnRetired is set only after an agent-started turn has its
+	// old provider process and stream owner retired. The next prompt resumes the
+	// native conversation when supported, or starts a new conversation otherwise.
+	agentStartedTurnRetired atomic.Bool
+	// providerTurnEndSequence advances only for accepted explicit terminal
+	// evidence, never for a completion inferred from silence.
+	providerTurnEndSequence atomic.Uint64
 
 	// recoveryAppliedControlTurnID is the control-server-assigned turn
 	// identifier (streams.AgentEvent.ControlTurnID) of a retained turn
@@ -510,12 +513,24 @@ type AgentExecution struct {
 	// asynchronously, so its transport-level gate alone cannot provide this.
 	promptMu sync.Mutex
 	// initialDispatchMu fences Office wake binding against initial prompt admission and send.
-	initialDispatchMu          sync.Mutex
-	dispatchedPromptPending    atomic.Bool
-	idleSuspensionMu           sync.Mutex
-	idleSuspensionInProgress   atomic.Bool
-	idleSuspensionAgentStopped atomic.Bool
-	idleSuspensionEvents       []idleSuspensionEvent
+	initialDispatchMu                      sync.Mutex
+	dispatchedPromptPending                atomic.Bool
+	idleSuspensionMu                       sync.Mutex
+	idleSuspensionInProgress               atomic.Bool
+	idleSuspensionAgentStopped             atomic.Bool
+	idleSuspensionEvents                   []idleSuspensionEvent
+	wakeupHoldMu                           sync.Mutex
+	wakeupHold                             *models.WakeupHold
+	wakeupHoldLoaded                       bool
+	wakeupHoldRetiring                     bool
+	wakeupHoldRetirementExitConfirmed      bool
+	wakeupHoldRetirementWriteInFlight      bool
+	wakeupHoldRetirementPersistencePending bool
+	wakeupHoldRetireSnapshot               *cancelPromptSnapshot
+	wakeupHoldEvents                       []idleSuspensionEvent
+	wakeupHoldGap                          bool
+	wakeupHoldLatestWork                   *streams.WorkloadRunObservation
+	wakeupHoldNativeBlockedPending         bool
 	// Initial-prompt callbacks are installed before StartAgentProcess for
 	// model-switch launches. Lifecycle sends the initial prompt asynchronously,
 	// so they must be captured before startup begins and consumed once that

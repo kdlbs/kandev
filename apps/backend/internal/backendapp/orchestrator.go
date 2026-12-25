@@ -293,6 +293,7 @@ func provideOrchestrator(
 	orchestratorSvc.SetTaskDependencyReader(taskSvc)
 	orchestratorSvc.SetBackgroundWorkObserver(taskSvc)
 	taskSvc.SetBackgroundWorkActionDispatcher(lifecycleMgr)
+	taskSvc.SetWakeupHoldActionDispatcher(orchestratorSvc)
 
 	// Let the task service read the orchestrator's task-level
 	// parked_on_background_work OR-aggregate and its own monotonic revision so

@@ -60,6 +60,8 @@ type mockAgentServer struct {
 	agentStatus             string
 	stopAgentProcessFails   bool
 	stopAgentProcessRunning bool
+	stopAgentProcessStarted chan struct{}
+	stopAgentProcessGate    chan struct{}
 	statusCalls             int
 	statusGate              chan struct{}
 	instanceID              string
@@ -126,10 +128,18 @@ func newMockAgentServer(t *testing.T) *mockAgentServer {
 		m.httpActionLog = append(m.httpActionLog, "agent-stop")
 		fail := m.stopAgentProcessFails
 		neverExits := m.stopAgentProcessRunning
+		started := m.stopAgentProcessStarted
+		gate := m.stopAgentProcessGate
 		if !fail && !neverExits {
 			m.agentStatus = "stopped"
 		}
 		m.mu.Unlock()
+		if started != nil {
+			close(started)
+		}
+		if gate != nil {
+			<-gate
+		}
 		w.Header().Set("Content-Type", "application/json")
 		if fail {
 			w.WriteHeader(http.StatusInternalServerError)

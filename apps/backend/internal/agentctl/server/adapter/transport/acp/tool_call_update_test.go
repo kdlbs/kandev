@@ -2,10 +2,39 @@ package acp
 
 import (
 	"testing"
+	"time"
 
 	acp "github.com/coder/acp-go-sdk"
 	"github.com/stretchr/testify/require"
+
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
+
+func TestConvertToolCallUpdateCarriesStartedAtIntoBackgroundWork(t *testing.T) {
+	a := newTestAdapter()
+	before := time.Now().Add(-time.Second)
+	event := a.convertToolCallUpdate("session-1", &acp.SessionUpdateToolCall{
+		ToolCallId: acp.ToolCallId("tc-start-time"),
+		Title:      "Run shell",
+		Status:     acp.ToolCallStatus("pending"),
+		Kind:       acp.ToolKind("execute"),
+		RawInput:   map[string]any{"command": "sleep 30"},
+	})
+	require.NotNil(t, event)
+	require.NotNil(t, event.NormalizedPayload)
+
+	event.NormalizedPayload.SetBackgroundWorkIdentity(
+		streams.BackgroundWorkKindShell,
+		"tc-start-time",
+		true,
+		false,
+	)
+	startedAt := event.NormalizedPayload.BackgroundWork().StartedAt
+	require.NotNil(t, startedAt)
+	require.False(t, startedAt.IsZero())
+	require.False(t, startedAt.Before(before))
+	require.False(t, startedAt.After(time.Now()))
+}
 
 // seedExecuteToolCall registers a pending Bash tool_call (Claude-acp pattern: empty
 // rawInput, default "Terminal" title) so subsequent tool_call_update tests have an

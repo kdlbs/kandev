@@ -110,10 +110,15 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		// which can be older than the prompt being cancelled.
 		fencedGeneration = 0
 	}
-	if !s.cancellationOwnsStreamEvent(payload.SessionID, eventExecutionID, fencedGeneration) {
+	if !s.cancellationOwnsStreamEvent(
+		payload.SessionID,
+		eventExecutionID,
+		fencedGeneration,
+	) {
 		if eventType != streams.EventTypeMCPStartupWarning &&
 			eventType != streams.EventTypeBackgroundWorkUpdated &&
-			eventType != streams.EventTypeBackgroundWorkOutput {
+			eventType != streams.EventTypeBackgroundWorkOutput &&
+			eventType != streams.EventTypeWakeupHoldBlockFailed {
 			s.cancelClarificationWatchdogsForSession(payload.SessionID, eventType, payload)
 		}
 		s.logger.Debug("ignoring stream event for execution outside cancellation identity",
@@ -176,6 +181,10 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 	}
 	if eventType == streams.EventTypeMCPStartupWarning {
 		s.handleCodexMCPStartupWarning(ctx, payload, eventExecutionID)
+		return
+	}
+	if eventType == streams.EventTypeWakeupHoldBlockFailed {
+		s.handleWakeupHoldBlockFailed(ctx, payload, eventExecutionID)
 		return
 	}
 	if eventType == agentEventToolUpdate && s.settledToolUpdate(ctx, payload) {

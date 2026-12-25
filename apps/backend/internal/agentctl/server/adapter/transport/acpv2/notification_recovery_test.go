@@ -27,11 +27,12 @@ func requireSyntheticNotificationComplete(t *testing.T, fixture *wireFixture) st
 	require.Equal(t, streams.SyntheticReasonAsyncTurnIdle, event.Data[streams.AgentEventDataSyntheticReason])
 	require.Equal(t, "end_turn", event.Data["stop_reason"])
 	require.Equal(t, streams.ReplyDispositionExcluded, event.ReplyDisposition)
+	require.True(t, event.ProviderTurnEndEvidence)
 	return event
 }
 
 // @covers AC-TASKS-SESSION-TURN-SETTLEMENT-002.8
-func TestWireUnsolicitedNotificationSettlesOnce(t *testing.T) {
+func TestWireUnsolicitedNotificationSettlesOnceWithTurnEndEvidence(t *testing.T) {
 	fixture := backgroundFixture(t)
 	done, request := fixture.prompt()
 	fixture.reply(request, map[string]any{"messageId": "user-message"})

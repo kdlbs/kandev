@@ -139,6 +139,12 @@ func (m *Manager) startManagedProcessWithWorkspace(workspace bool, reservedGener
 	}
 
 	m.recordAgentProcessIdentity(m.cmd.Process.Pid)
+	agentIdentity := m.AgentProcessIdentity()
+	agentPGID := 0
+	if agentIdentity != nil {
+		agentPGID = agentIdentity.GroupID
+	}
+	m.resetTurnProcessGroupTracking(processGeneration, m.ProcessManagerID(), m.cmd.Process.Pid, agentPGID)
 
 	// Start stderr reader and exit waiter. Keep the completion channel local to
 	// this process generation so a delayed reader cannot signal a replacement.
