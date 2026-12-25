@@ -102,17 +102,13 @@ function touchTargetViolations(
 
 function noticeGeometryViolations(sample: TouchGeometry, required: string[]) {
   const violations: string[] = [];
-  if (
-    !sample.banner ||
-    sample.banner.width < sample.bar.width - 1 ||
-    sample.banner.order !== "-9999"
-  ) {
-    violations.push("Notice must span the first status-bar row");
+  if (!sample.banner || sample.banner.order !== "0") {
+    violations.push("Notice must keep its place in the wrapping row");
   }
   for (const id of required) {
     const control = sample.controls.find((target) => target.testId === id);
-    if (sample.banner && control && control.y < sample.banner.y + sample.banner.height) {
-      violations.push(`Required control must follow notice: ${id}`);
+    if (sample.banner && control && control.y > sample.banner.y + 1) {
+      violations.push(`Required control must precede notice: ${id}`);
     }
   }
   return violations;
@@ -346,7 +342,7 @@ async function removeBoardMembership(page: Page, taskId: string) {
 
 // @covers AC-UI-MOBILE-TASK-ACTION-BAR-001.1 through AC-UI-MOBILE-TASK-ACTION-BAR-001.8
 // Geometry proves containment; actual actions prove the controls still work.
-test("gives the terminal notice its own phone row with reachable actions", async ({
+test("keeps the terminal notice inline with reachable actions", async ({
   testPage,
   apiClient,
   seedData,

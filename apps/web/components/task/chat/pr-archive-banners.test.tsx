@@ -139,14 +139,12 @@ afterEach(() => {
 });
 
 describe("PRMergedBanner", () => {
-  it("uses a concise localized terminal message on phones", () => {
-    viewport.isMobile = true;
+  it("uses a concise localized terminal message at desktop width", () => {
     render(<PRMergedBanner taskId="task-1" />);
     expect(screen.getByTestId(MERGED_BANNER).textContent).toContain("PR #42 merged");
   });
 
-  it("uses the count-aware phone message once all PRs are merged", () => {
-    viewport.isMobile = true;
+  it("uses the count-aware message once all PRs are merged", () => {
     taskPRsByTaskId.value = {
       "task-1": [
         { pr_number: 42, state: "merged" },
@@ -334,7 +332,7 @@ describe("pending terminal notice", () => {
     const view = render(<PRMergedBanner taskId="task-1" />);
     const banner = screen.getByTestId(MERGED_BANNER);
     expect(banner.getAttribute(TERMINAL_READONLY)).toBe("true");
-    expect(banner.textContent).toContain("PR #42 has been merged");
+    expect(banner.textContent).toContain("PR #42 merged");
     expect(screen.queryByTestId(MERGED_ARCHIVE_BUTTON)).toBeNull();
     expect(screen.queryByTestId("pr-merged-dismiss-button")).toBeNull();
 
@@ -355,7 +353,7 @@ describe("pending terminal notice", () => {
     const view = render(<PRClosedBanner taskId="task-1" />);
     const banner = screen.getByTestId(CLOSED_BANNER);
     expect(banner.getAttribute(TERMINAL_READONLY)).toBe("true");
-    expect(banner.textContent).toContain("PR #42 was closed without merging");
+    expect(banner.textContent).toContain("PR #42 closed without merging");
     expect(screen.queryByTestId("pr-closed-archive-button")).toBeNull();
     expect(screen.queryByTestId("pr-closed-dismiss-button")).toBeNull();
 

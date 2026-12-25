@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
 import { SessionPage } from "../../pages/session-page";
+import { typeWhileBusy, waitForComposerQueueMode } from "../../helpers/type-while-busy";
 
 test.describe("Chat status bar", () => {
   test("shows todo indicator alone when no PR is associated", async ({
@@ -99,9 +100,7 @@ test.describe("Chat status bar", () => {
     const statusBar = session.chatStatusBar();
     await expect(statusBar).toBeVisible({ timeout: 10_000 });
     await expect(statusBar.getByTestId("pr-merged-banner")).toBeVisible({ timeout: 10_000 });
-    await expect(statusBar.getByTestId("pr-merged-banner")).toContainText(
-      "PR #101 has been merged",
-    );
+    await expect(statusBar.getByTestId("pr-merged-banner")).toContainText("PR #101 merged");
     await expect(statusBar.getByTestId("todo-indicator")).not.toBeVisible();
   });
 
@@ -160,9 +159,7 @@ test.describe("Chat status bar", () => {
     await expect(statusBar).toBeVisible({ timeout: 10_000 });
     await expect(statusBar.getByTestId("todo-indicator")).toBeVisible({ timeout: 10_000 });
     await expect(statusBar.getByTestId("pr-merged-banner")).toBeVisible({ timeout: 10_000 });
-    await expect(statusBar.getByTestId("pr-merged-banner")).toContainText(
-      "PR #202 has been merged",
-    );
+    await expect(statusBar.getByTestId("pr-merged-banner")).toContainText("PR #202 merged");
   });
 
   test("dismissed PR merged banner stays hidden across reload and task switch", async ({
@@ -302,7 +299,7 @@ test.describe("Chat status bar", () => {
     const statusBar = session.chatStatusBar();
     await expect(statusBar).toBeVisible({ timeout: 10_000 });
     await expect(session.prClosedBanner()).toBeVisible({ timeout: 10_000 });
-    await expect(session.prClosedBanner()).toContainText("PR #505 was closed without merging");
+    await expect(session.prClosedBanner()).toContainText("PR #505 closed without merging");
     // The CI chip is redundant once the PR is terminal — the banner conveys it.
     await expect(session.prStatusChip()).not.toBeVisible();
     await expect(session.prMergedBanner()).not.toBeVisible();
@@ -485,5 +482,89 @@ test.describe("Chat status bar", () => {
 
     await expect(testPage).toHaveURL(/\/t\//, { timeout: 10_000 });
     expect(testPage.url()).not.toBe(urlBeforeArchive);
+  });
+
+  // @covers AC-UI-MOBILE-TASK-ACTION-BAR-002.1, .2, .4, .5
+  test("shows status items as one quiet line with an inline PR notice", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    test.setTimeout(120_000);
+    const create = (title: string) =>
+      apiClient.createTaskWithAgent(seedData.workspaceId, title, seedData.agentProfileId, {
+        description:
+          'e2e:plan([{"content":"Review code","status":"in_progress"}])\ne2e:message("quiet row ready")',
+        workflow_id: seedData.workflowId,
+        workflow_step_id: seedData.startStepId,
+        repository_ids: [seedData.repositoryId],
+      });
+    const task = await create("Quiet Status Task");
+    const dependent = await apiClient.createTask(seedData.workspaceId, "Waits on quiet task", {
+      workflow_id: seedData.workflowId,
+      workflow_step_id: seedData.startStepId,
+    });
+    await apiClient.addTaskDependency(dependent.id, task.id);
+    await apiClient.mockGitHubAssociateTaskPR({
+      task_id: task.id,
+      owner: "test-org",
+      repo: "test-repo",
+      pr_number: 606,
+      pr_url: "https://github.com/test-org/test-repo/pull/606",
+      pr_title: "Quiet row",
+      head_branch: "feature/quiet",
+      base_branch: "main",
+      author_login: "test-user",
+      state: "merged",
+    });
+
+    await testPage.setViewportSize({ width: 1600, height: 900 });
+    await testPage.goto(`/t/${task.id}`);
+    const session = new SessionPage(testPage);
+    await session.waitForLoad();
+    await expect(session.chat.getByText("quiet row ready").last()).toBeVisible({
+      timeout: 30_000,
+    });
+    await session.waitForChatIdle({ timeout: 30_000 });
+    await session.sendMessage("/slow 30s");
+    await waitForComposerQueueMode(testPage, 30_000);
+    await typeWhileBusy(testPage, testPage.locator(".tiptap.ProseMirror").first(), "queued note");
+    await testPage.getByTestId("submit-message-button").click();
+
+    const bar = session.chatStatusBar();
+    const items = [
+      bar.getByTestId("todo-indicator"),
+      bar.getByTestId("task-dependency-chip"),
+      bar.getByTestId("queue-chip"),
+    ];
+    const notice = session.prMergedBanner();
+    await expect(items[2]).toHaveText("1 queued");
+    await expect(notice).toContainText("PR #606 merged");
+    const noticeBox = (await notice.boundingBox())!;
+    const barBox = (await bar.boundingBox())!;
+    for (const item of items) {
+      await expect(item).toHaveCSS("height", "24px");
+      await expect(item).toHaveCSS("border-top-width", "0px");
+      await expect(item).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+      const box = (await item.boundingBox())!;
+      expect(box.y + box.height / 2).toBeCloseTo(noticeBox.y + noticeBox.height / 2, 0);
+      expect(box.x + box.width).toBeLessThanOrEqual(noticeBox.x);
+    }
+    expect(noticeBox.height).toBeCloseTo(24, 0);
+    expect(noticeBox.width).toBeLessThan(barBox.width / 2);
+    expect(await notice.evaluate((element) => getComputedStyle(element, "::before").width)).toBe(
+      "1px",
+    );
+    await testInfo.attach("quiet-status-row", {
+      body: await testPage.screenshot({ path: testInfo.outputPath("quiet-status-row.png") }),
+      contentType: "image/png",
+    });
+
+    await items[1].focus();
+    await testPage.keyboard.press("Enter");
+    await expect(testPage.getByTestId("task-dependency-chip-popover")).toBeVisible();
+    await testPage.keyboard.press("Escape");
+    await session.prMergedDismissButton().click();
+    await expect(notice).toBeHidden();
   });
 });
