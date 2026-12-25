@@ -142,7 +142,8 @@ them. The filter applies to actions on the same session, not to a choice that
 opens the New session dialog.
 
 `DynamicRouteRecovery` stays above the recovery card and remains the primary
-control on desktop and phone. An empty card action row renders nothing. Layout,
+control on desktop and phone. The preview's Plan tab replaces the chat, so its
+recovery region renders the route notice itself. An empty card action row renders nothing. Layout,
 copy, scroll ownership and target sizes are unchanged.
 
 ## Scenarios

@@ -98,6 +98,8 @@ and spacing are illustrative.
     "apps/web/components/task/chat/session-recovery-model.test.ts",
     "apps/web/components/task/chat/session-stopped-banner.tsx",
     "apps/web/components/task/chat/session-stopped-banner.test.tsx",
+    "apps/web/components/task/preview-plan-recovery.tsx",
+    "apps/web/components/task/preview-plan-recovery.test.tsx",
     "apps/web/e2e/helpers/dynamic-unclassified-fallback.ts",
     "apps/web/e2e/tests/session/dynamic-unclassified-fallback.spec.ts",
     "apps/web/e2e/tests/session/mobile-dynamic-unclassified-fallback.spec.ts"
@@ -158,7 +160,8 @@ before the fix. If the fixture does not render the recovery card, seed the
 failure so that it does; an absent card cannot prove this fix.
 
 ```bash
-(cd apps/web && pnpm exec vitest run lib/dynamic-route-recovery.test.ts components/task/chat/dynamic-route-recovery.test.tsx components/task/chat/session-recovery-model.test.ts components/task/chat/session-recovery-choice-kinds.test.ts components/task/chat/session-stopped-banner.test.tsx)
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm exec vitest run components/task/preview-plan-recovery.test.tsx lib/dynamic-route-recovery.test.ts components/task/chat/dynamic-route-recovery.test.tsx components/task/chat/session-recovery-model.test.ts components/task/chat/session-recovery-choice-kinds.test.ts components/task/chat/session-stopped-banner.test.tsx)
 (cd apps/web && pnpm run typecheck)
 (cd apps/web && pnpm e2e:run tests/session/dynamic-unclassified-fallback.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-chrome tests/session/mobile-dynamic-unclassified-fallback.spec.ts)
@@ -169,6 +172,7 @@ git diff --check
 
 - `apps/web/lib/dynamic-route-recovery.ts` (new) and its test
 - `apps/web/components/task/chat/dynamic-route-recovery.tsx`
+- `apps/web/components/task/preview-plan-recovery.tsx` and its test
 - `apps/web/components/task/chat/session-recovery-model.ts` and its test
 - `apps/web/components/task/chat/session-recovery-card.tsx`
 - `apps/web/components/task/chat/session-stopped-banner.tsx` and its test
@@ -203,7 +207,7 @@ recovery region, which keeps its scroll owner and touch targets.
     "id": "state-matrix",
     "attempt": 1,
     "revision": "328a38018f with dirty implementation and test inputs",
-    "digest": "3ee651cbe78650eebc47551769d74198428be5b81f009d9324e75266e4af5dfa",
+    "digest": "c8eae35edf9817394a5760c93a0542f31972753b61f119a2b6779501af4d18ac",
     "observed": "Every state matched the table, including missing generations.",
     "evidence": [
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/web.log"
@@ -232,7 +236,7 @@ recovery region, which keeps its scroll owner and touch targets.
     "id": "surface-choices",
     "attempt": 2,
     "revision": "328a38018f with dirty implementation and test inputs",
-    "digest": "3ee651cbe78650eebc47551769d74198428be5b81f009d9324e75266e4af5dfa",
+    "digest": "c8eae35edf9817394a5760c93a0542f31972753b61f119a2b6779501af4d18ac",
     "observed": "Rejected actions were absent on every path and returned when the route became active.",
     "evidence": [
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/web.log"
@@ -261,18 +265,18 @@ recovery region, which keeps its scroll owner and touch targets.
   {
     "id": "rendered-route",
     "attempt": 2,
-    "revision": "328a38018f with dirty implementation and test inputs",
-    "digest": "3ee651cbe78650eebc47551769d74198428be5b81f009d9324e75266e4af5dfa",
+    "revision": "aef2dbd4da with dirty review-fix inputs",
+    "digest": "c8eae35edf9817394a5760c93a0542f31972753b61f119a2b6779501af4d18ac",
     "observed": "Only the route controls were offered. Retry restored the composer. The phone page had no horizontal overflow.",
     "evidence": [
-      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-desktop.log",
-      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-mobile.log"
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-route-desktop-2.log",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-route-mobile-2.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-desktop.log": "03994d122439ce27e3d2389a7fe7bcdc1117949f5ff8b689781baec1c0238783",
-      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-mobile.log": "15fc1c8a437df02c2209df29bfea53fd7b2619e124226834f96cefc98f0b56ff",
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/dynamic-unclassified-fallback--route-recovery-desktop.png": "81cc51932cd57ffaf38e72446b1de82e3185e9400cf198ef880055e8f2482683",
-      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/mobile-dynamic-unclassified-fallback--route-recovery-mobile.png": "828bc9260cb15729860741bce431eff001b61087a54da46ff91451183ce1ba8a"
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/mobile-dynamic-unclassified-fallback--route-recovery-mobile.png": "828bc9260cb15729860741bce431eff001b61087a54da46ff91451183ce1ba8a",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-route-desktop-2.log": "3ef001048fd3c26d2afb907632f629eae4cd39b48fbc957dec73829222a9ed51",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-route-mobile-2.log": "87b72580f24c8c69ead33828dad6294f814fdce90afd541f1a7b1aac706b76e6"
     },
     "verdict": "pass",
     "resolution": "Fixed the cause recorded in the previous attempt and reran the check.",
@@ -292,6 +296,36 @@ recovery region, which keeps its scroll owner and touch targets.
         "visual": "Buttons and text fit the width without clipping."
       }
     }
+  },
+  {
+    "id": "surface-choices",
+    "attempt": 3,
+    "revision": "aef2dbd4da before the review fix",
+    "digest": "Historical failing run before the review fix, input snapshot unavailable",
+    "observed": "The preview Plan tab hid Resume but offered no route controls.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/review-failures.txt"
+    ],
+    "verdict": "fail",
+    "resolution": "Render the route notice in the Plan tab recovery region.",
+    "sha256": {
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/review-failures.txt": "57250e29974de546e30882c9fffbd56cf2d5fb1938af2848f4581f6ef1c3b296"
+    }
+  },
+  {
+    "id": "surface-choices",
+    "attempt": 4,
+    "revision": "aef2dbd4da with dirty review-fix inputs",
+    "digest": "c8eae35edf9817394a5760c93a0542f31972753b61f119a2b6779501af4d18ac",
+    "observed": "The Plan tab offered the route controls, and nothing when no recovery was pending.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/web-2.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/web-2.log": "6a54766f94ca88c247bbf612f2c9c806975dfa8cf0d00057c06c3bfddddc2b2a"
+    },
+    "verdict": "pass",
+    "resolution": "Fixed the cause recorded in the previous attempt and reran the check."
   }
 ]
 ```

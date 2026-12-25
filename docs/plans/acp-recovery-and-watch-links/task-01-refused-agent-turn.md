@@ -47,7 +47,10 @@ Account failover (#6162, #6164), error classification, v1, retry policy and copy
   "version": 1,
   "inputs": [
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go",
-    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/notification_recovery_test.go"
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/notification_recovery_test.go",
+    "apps/backend/internal/agentctl/server/process/manager.go",
+    "apps/backend/internal/agentctl/server/process/delivery_event_identity_test.go",
+    "apps/backend/internal/agentctl/server/api/processes_test.go"
   ],
   "scenarios": [
     {
@@ -85,6 +88,7 @@ Run the first command before the change and record the failure, then run both.
 ```bash
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/agentctl/server/adapter/transport/acpv2 -count=1 -run '^TestWireUnsolicitedNotificationErrorWithoutOutputSettlesFailureOnce$')
 (cd apps/backend && go test -trimpath -tags fts5 -race ./internal/agentctl/server/adapter/transport/acpv2 -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 -race ./internal/agentctl/server/process -count=1 -run 'Submission')
 gofmt -l apps/backend/internal/agentctl/server/adapter/transport/acpv2
 git diff --check
 ```
@@ -93,6 +97,9 @@ git diff --check
 
 - `apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acpv2/notification_recovery_test.go`
+- `apps/backend/internal/agentctl/server/process/manager.go`
+- `apps/backend/internal/agentctl/server/process/delivery_event_identity_test.go`
+- `apps/backend/internal/agentctl/server/api/processes_test.go` (unrelated wait race that also failed on `main`)
 
 ## Dependencies
 
@@ -135,7 +142,7 @@ fixtures in `notification_recovery_test.go`.
     "id": "refused-first-request",
     "attempt": 2,
     "revision": "328a38018f with dirty implementation and test inputs",
-    "digest": "eda23a0b1472593b6d0968231bc6a73ad9d796d0fef045d45cd39d4311945e28",
+    "digest": "c0ec91610d4a082ccdbc0f82032a16333f17d3dc6bf54b13fce59c87b84bae57",
     "observed": "One synthetic error carried the provider message without a maintenance marker. Stale and repeated idle errors emitted nothing.",
     "evidence": [
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/acpv2.log"
@@ -150,7 +157,7 @@ fixtures in `notification_recovery_test.go`.
     "id": "existing-settlement",
     "attempt": 1,
     "revision": "328a38018f with dirty implementation and test inputs",
-    "digest": "eda23a0b1472593b6d0968231bc6a73ad9d796d0fef045d45cd39d4311945e28",
+    "digest": "c0ec91610d4a082ccdbc0f82032a16333f17d3dc6bf54b13fce59c87b84bae57",
     "observed": "The whole acpv2 package passed with the race detector.",
     "evidence": [
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/acpv2.log"
@@ -159,6 +166,38 @@ fixtures in `notification_recovery_test.go`.
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/acpv2.log": "e28d0042bcecc39cbb94b3dcdadeefca1177e4f6820f27f086855a2a1c15e9e0"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "refused-first-request",
+    "attempt": 3,
+    "revision": "aef2dbd4da before the review fix",
+    "digest": "Historical failing run before the review fix, input snapshot unavailable",
+    "observed": "A refusal that arrived while a prompt was pending took that prompt's submission identity.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/review-failures.txt"
+    ],
+    "verdict": "fail",
+    "resolution": "Excluded agent-started errors from submission attribution, as completions already were.",
+    "sha256": {
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/review-failures.txt": "57250e29974de546e30882c9fffbd56cf2d5fb1938af2848f4581f6ef1c3b296"
+    }
+  },
+  {
+    "id": "refused-first-request",
+    "attempt": 4,
+    "revision": "aef2dbd4da with dirty review-fix inputs",
+    "digest": "c0ec91610d4a082ccdbc0f82032a16333f17d3dc6bf54b13fce59c87b84bae57",
+    "observed": "The refusal carried no submission identity, the prompt kept its own, and the wire test still passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/acpv2-2.log",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/process-2.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/acpv2-2.log": "8e8ee087396db7992376b6dc9ae3313113185cfe1188ee05c5ef434176cc1d75",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/process-2.log": "ae9b501b2597b428d5d9f5ed8f449b2e7a50665aad13134c0c0adab413583393"
+    },
+    "verdict": "pass",
+    "resolution": "Fixed the cause recorded in the previous attempt and reran the check."
   }
 ]
 ```

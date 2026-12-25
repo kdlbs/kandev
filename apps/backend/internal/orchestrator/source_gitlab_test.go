@@ -21,8 +21,8 @@ type fakeGitLabWatchService struct {
 	linkErr        error
 }
 
-func (f *fakeGitLabWatchService) LinkWatchedMR(_ context.Context, workspaceID, taskID, repositoryID string, mr *gitlab.MR) error {
-	f.linked = append(f.linked, strings.Join([]string{workspaceID, taskID, repositoryID, mr.WebURL}, "|"))
+func (f *fakeGitLabWatchService) LinkWatchedMR(_ context.Context, e *gitlab.NewReviewMREvent, taskID string) error {
+	f.linked = append(f.linked, strings.Join([]string{e.WorkspaceID, taskID, e.RepositoryID, e.MR.WebURL}, "|"))
 	return f.linkErr
 }
 
@@ -162,6 +162,7 @@ func TestGitLabReviewWatcherSourceLinksMRAfterAssignment(t *testing.T) {
 		{name: "linked", wantLinked: []string{link}},
 		{name: "link failure keeps the task", linkErr: errors.New("store unavailable"), wantLinked: []string{link}},
 		{name: "repository mismatch keeps the task", linkErr: gitlab.ErrTaskMRRepositoryMismatch, wantLinked: []string{link}},
+		{name: "reservation lost while linking", linkErr: gitlab.ErrWatchOwnershipLost, wantLinked: []string{link}},
 		{name: "lost ownership", assignErr: gitlab.ErrWatchOwnershipLost, wantErr: gitlab.ErrWatchOwnershipLost},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

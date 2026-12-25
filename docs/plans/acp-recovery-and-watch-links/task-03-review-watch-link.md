@@ -58,6 +58,7 @@ Provider requests during linking, backfill, issue watches, merge transitions
     "apps/backend/internal/orchestrator/source_gitlab.go",
     "apps/backend/internal/orchestrator/source_gitlab_test.go",
     "apps/backend/internal/gitlab/service_task_mr_link.go",
+    "apps/backend/internal/gitlab/store_watches.go",
     "apps/backend/internal/gitlab/service_review_watch_link_test.go",
     "apps/web/e2e/helpers/api-client.ts",
     "apps/web/e2e/helpers/gitlab.ts",
@@ -121,7 +122,8 @@ stable. The E2E watch helper must accept a repository.
 ```bash
 (cd apps/backend && go test -trimpath -tags fts5 -race ./internal/gitlab -count=1 -run 'TaskMR|AssociateExistingMR|ReviewWatch|ReviewMR|LinkWatchedMR')
 (cd apps/backend && go test -trimpath -tags fts5 -race ./internal/orchestrator -count=1 -run 'GitLab')
-(cd apps/backend && go build -tags fts5 ./...)
+(cd apps/backend && go build -trimpath -tags fts5 ./...)
+(cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm e2e:run tests/gitlab/gitlab-watches.spec.ts)
 (cd apps/web && pnpm e2e:run --project mobile-chrome tests/gitlab/mobile-gitlab-review-watch-link.spec.ts)
 gofmt -l apps/backend/internal/gitlab apps/backend/internal/orchestrator
@@ -133,6 +135,7 @@ git diff --check
 - `apps/backend/internal/orchestrator/source_gitlab.go`
 - `apps/backend/internal/orchestrator/source_gitlab_test.go`
 - `apps/backend/internal/gitlab/service_task_mr_link.go`
+- `apps/backend/internal/gitlab/store_watches.go`
 - `apps/backend/internal/gitlab/service_review_watch_link_test.go`
 - `apps/web/e2e/helpers/api-client.ts`
 - `apps/web/e2e/tests/gitlab/gitlab-watches.spec.ts`
@@ -166,7 +169,7 @@ phone exemplar is `mobile-mr-task-card-badge.spec.ts`.
     "id": "link-after-assignment",
     "attempt": 1,
     "revision": "328a38018f with dirty implementation and test inputs",
-    "digest": "a2483d04bb0893d57394a8e54670720e1e830f4fe26df46c11842f728f014d04",
+    "digest": "ae3471ae0e0b52c183fa31bf38e7f4ba446ea2af5c0d2c811992c2f513ae0c3e",
     "observed": "Linking ran once after assignment. Lost ownership prevented it and link errors kept the task.",
     "evidence": [
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/orchestrator.log"
@@ -180,7 +183,7 @@ phone exemplar is `mobile-mr-task-card-badge.spec.ts`.
     "id": "repository-identity",
     "attempt": 1,
     "revision": "328a38018f with dirty implementation and test inputs",
-    "digest": "a2483d04bb0893d57394a8e54670720e1e830f4fe26df46c11842f728f014d04",
+    "digest": "ae3471ae0e0b52c183fa31bf38e7f4ba446ea2af5c0d2c811992c2f513ae0c3e",
     "observed": "Only a matching repository stored one link after two calls. Other cases stored nothing and no provider read was needed.",
     "evidence": [
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/gitlab.log"
@@ -209,7 +212,7 @@ phone exemplar is `mobile-mr-task-card-badge.spec.ts`.
     "id": "watch-badge",
     "attempt": 2,
     "revision": "328a38018f with dirty implementation and test inputs",
-    "digest": "a2483d04bb0893d57394a8e54670720e1e830f4fe26df46c11842f728f014d04",
+    "digest": "ae3471ae0e0b52c183fa31bf38e7f4ba446ea2af5c0d2c811992c2f513ae0c3e",
     "observed": "Two checks produced one task with one merge request badge. The phone board had no horizontal overflow.",
     "evidence": [
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-desktop.log",
@@ -239,6 +242,42 @@ phone exemplar is `mobile-mr-task-card-badge.spec.ts`.
         "visual": "The badge, status and menu stay separate within the card."
       }
     }
+  },
+  {
+    "id": "link-after-assignment",
+    "attempt": 2,
+    "revision": "aef2dbd4da before the review fix",
+    "digest": "Historical failing run before the review fix, input snapshot unavailable",
+    "observed": "A reset during linking left a link, and the stored link lost the merge status and reviewer count.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/review-failures.txt"
+    ],
+    "verdict": "fail",
+    "resolution": "Withdraw the link when the reservation is lost and copy the status the watch supplied.",
+    "sha256": {
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/review-failures.txt": "57250e29974de546e30882c9fffbd56cf2d5fb1938af2848f4581f6ef1c3b296"
+    }
+  },
+  {
+    "id": "link-after-assignment",
+    "attempt": 3,
+    "revision": "aef2dbd4da with dirty review-fix inputs",
+    "digest": "ae3471ae0e0b52c183fa31bf38e7f4ba446ea2af5c0d2c811992c2f513ae0c3e",
+    "observed": "A lost reservation stored no link and returned ownership lost. A kept link stored the supplied status.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/gitlab-2.log",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/orchestrator-2.log",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-gitlab-desktop-2.log",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-gitlab-mobile-2.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/gitlab-2.log": "0916cc0bf050135aff12ca10c9b8c60aede3bc037952881155881c88a47c3ade",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/orchestrator-2.log": "3f0447a9cb75918d0b99bb3f980ad97b315a5a07b4742c7b3dc2fadd073ebb2b",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-gitlab-desktop-2.log": "b7685793960281480aa3c2f93717e0780a084dc14c935f8bce0c64ae41aa8ca4",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-gitlab-mobile-2.log": "e55e8d37bcbbb26198f8c3fcbea5e8fa3248628bc39dbb4420406b3ea1d0dbfa"
+    },
+    "verdict": "pass",
+    "resolution": "Fixed the cause recorded in the previous attempt and reran the check."
   }
 ]
 ```

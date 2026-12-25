@@ -1222,13 +1222,11 @@ func (m *Manager) deliverySubmissionIDForEvent(update adapter.AgentEvent) string
 	if update.Type == streams.EventTypeMCPStartupWarning || streams.IsSessionNoticeEvent(update.Type) {
 		return ""
 	}
-	if (update.Type == streams.EventTypeComplete || update.Type == streams.EventTypeError) &&
-		update.Data[streams.AgentEventDataSyntheticReason] == streams.SyntheticReasonScheduleWakeup {
-		return ""
-	}
-	if update.Type == streams.EventTypeComplete &&
-		update.Data[streams.AgentEventDataSyntheticReason] == streams.SyntheticReasonAsyncTurnIdle {
-		return ""
+	if update.Type == streams.EventTypeComplete || update.Type == streams.EventTypeError {
+		switch update.Data[streams.AgentEventDataSyntheticReason] {
+		case streams.SyntheticReasonScheduleWakeup, streams.SyntheticReasonAsyncTurnIdle:
+			return ""
+		}
 	}
 	active := m.activeDeliverySubmissionID()
 	m.deliveryPromptMu.Lock()

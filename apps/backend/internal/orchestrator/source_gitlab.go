@@ -25,7 +25,7 @@ type GitLabWatchService interface {
 	ReserveReviewMRTask(context.Context, string, int64, string, int, string) (bool, error)
 	AssignReviewMRTaskID(context.Context, string, int64, string, int, string) error
 	ReleaseReviewMRTask(context.Context, string, int64, string, int) error
-	LinkWatchedMR(ctx context.Context, workspaceID, taskID, repositoryID string, mr *gitlab.MR) error
+	LinkWatchedMR(ctx context.Context, e *gitlab.NewReviewMREvent, taskID string) error
 	DisableReviewWatchWithError(context.Context, string, string) error
 	ReserveIssueWatchTask(context.Context, string, int64, string, int, string) (bool, error)
 	AssignIssueWatchTaskID(context.Context, string, int64, string, int, string) error
@@ -115,7 +115,7 @@ func (s *GitLabReviewWatcherSource) AttachTaskID(ctx context.Context, evt any, t
 // linkWatchedMR is best-effort: the task and its reservation are committed, so
 // a missing link must not fail or repeat the dispatch.
 func (s *GitLabReviewWatcherSource) linkWatchedMR(ctx context.Context, e *gitlab.NewReviewMREvent, taskID string) {
-	err := s.service.LinkWatchedMR(ctx, e.WorkspaceID, taskID, e.RepositoryID, e.MR)
+	err := s.service.LinkWatchedMR(ctx, e, taskID)
 	if err == nil {
 		return
 	}

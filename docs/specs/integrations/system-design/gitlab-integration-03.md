@@ -186,22 +186,28 @@ goes through `t()` in seven languages; zh-hant via `pnpm run i18n:zh-hant`.
 
 `gitlab_review_mr_tasks` owns deduplication and cleanup for a watch match.
 `gitlab_task_mrs` owns the task-to-merge-request link that change-request reads,
-badges and automation use. A successful watch dispatch writes both.
+badges and automation use. A successful watch dispatch writes the first and then
+tries to write the second.
 
 `GitLabReviewWatcherSource.AttachTaskID` assigns the task to the reservation
 first. Only after that succeeds does it ask the GitLab service to link the
 event's merge request. An assignment error, including lost ownership, returns
 before linking.
 
-The service method takes the workspace, task, optional repository and the
-event's `*MR`. It resolves the task repository and validates its workspace, host
+The service method takes the watch event and the task. It resolves the task repository and validates its workspace, host
 and project identity with the same store checks as manual linking, and confirms
 that the merge request URL belongs to the configured host, project and IID. It
 then upserts the link, reconciles the comparison target and publishes the
 task-MR update, as manual linking does. It makes no provider request: the watch
-poll just supplied the merge request. Pipeline and approval fields stay empty
-until the existing refresh paths run. The upsert key keeps a repeated call
+poll just supplied the merge request, including its merge status and reviewer
+count. Pipeline and approval fields stay empty until the existing refresh paths
+run. The upsert key keeps a repeated call
 idempotent.
+
+After the upsert, the store checks that the task still holds the reservation for
+the event's watch generation and otherwise deletes the link and reports lost
+ownership. A reset or delete advances the generation before it deletes tasks, so
+either this check sees the change or the task cleanup runs after the link exists.
 
 The source logs a link failure at Warn with the task, project and IID and
 returns success, because the task and reservation are already committed. A

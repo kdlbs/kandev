@@ -60,7 +60,8 @@ launch settings (#6180), the ACP validator, and repair of failed sessions.
     "apps/backend/internal/agent/runtime/lifecycle/session_model_options.go",
     "apps/backend/internal/agent/runtime/lifecycle/session_model_options_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/session_runtime_layers_test.go",
-    "apps/backend/internal/agent/runtime/lifecycle/manager_interaction_runtime_config_reset_test.go"
+    "apps/backend/internal/agent/runtime/lifecycle/manager_interaction_runtime_config_reset_test.go",
+    "apps/web/e2e/tests/session/managed-runtime-git-restart-helpers.ts"
   ],
   "scenarios": [
     {
@@ -111,6 +112,9 @@ choice, so assert exact outgoing values.
 ```bash
 (cd apps/backend && go test -trimpath -tags fts5 ./internal/agent/runtime/lifecycle -count=1 -run '^(TestLocalACP|TestRetainedACPAdmission|TestStartupOptionValue|TestRestoreRuntimeConfigOptionValue|TestPreparedWorkspace|TestOnOffSelectReplay|TestInitializeAndPromptWithLayersBooleanReplay)')
 (cd apps/backend && go test -trimpath -tags fts5 -race ./internal/agent/runtime/lifecycle -count=1 -run 'ACPV2|LocalACP|Promot|RuntimeConfig|StartupOption|Boolean|ResetAgentContext|RestartAgentProcess')
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm e2e:run tests/session/managed-runtime-git-restart.spec.ts)
+(cd apps/web && pnpm e2e:run --project mobile-chrome tests/session/mobile-managed-runtime-git-restart.spec.ts)
 gofmt -l apps/backend/internal/agent/runtime/lifecycle
 git diff --check
 ```
@@ -123,6 +127,7 @@ git diff --check
 - `apps/backend/internal/agent/runtime/lifecycle/session_model_options_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/session_runtime_layers_test.go`
 - `apps/backend/internal/agent/runtime/lifecycle/manager_interaction_runtime_config_reset_test.go`
+- `apps/web/e2e/tests/session/managed-runtime-git-restart-helpers.ts`
 
 ## Dependencies
 
@@ -165,7 +170,7 @@ replay" and "Context reset replay", and `reset-boolean-replay` as precedent.
     "id": "prepared-workspace-protocol",
     "attempt": 2,
     "revision": "328a38018f with dirty implementation and test inputs",
-    "digest": "2edb14a39fd01c72d7f1f7505aa046c03501c51ea4b2996932ef6a14f25dd846",
+    "digest": "f08a5422d016fb0ba519006163e546498e87eaf8d2f963b6b6f6436142933fbd",
     "observed": "The configure request carried prefer_acp_v2. Every excluded scope stayed excluded.",
     "evidence": [
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/lifecycle-race.log"
@@ -195,7 +200,7 @@ replay" and "Context reset replay", and `reset-boolean-replay` as precedent.
     "id": "startup-select-replay",
     "attempt": 2,
     "revision": "328a38018f with dirty implementation and test inputs",
-    "digest": "2edb14a39fd01c72d7f1f7505aa046c03501c51ea4b2996932ef6a14f25dd846",
+    "digest": "f08a5422d016fb0ba519006163e546498e87eaf8d2f963b6b6f6436142933fbd",
     "observed": "Startup wrote on or off only when needed. Overrides won and rejection still warned.",
     "evidence": [
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/lifecycle-race.log"
@@ -210,7 +215,7 @@ replay" and "Context reset replay", and `reset-boolean-replay` as precedent.
     "id": "reset-select-replay",
     "attempt": 1,
     "revision": "328a38018f with dirty implementation and test inputs",
-    "digest": "2edb14a39fd01c72d7f1f7505aa046c03501c51ea4b2996932ef6a14f25dd846",
+    "digest": "f08a5422d016fb0ba519006163e546498e87eaf8d2f963b6b6f6436142933fbd",
     "observed": "Reset and the restart fallback sent toggle=on for a saved true. Controls kept their values and rejection tests still failed closed.",
     "evidence": [
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/lifecycle-race.log"
@@ -219,6 +224,40 @@ replay" and "Context reset replay", and `reset-boolean-replay` as precedent.
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/lifecycle-race.log": "6f9d29377594b1e8d032cd172805f1e69655bed9bd207bca72b71923f2fc0cbd"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "prepared-workspace-protocol",
+    "attempt": 3,
+    "revision": "aef2dbd4da before the review fix",
+    "digest": "Historical failing run before the review fix, input snapshot unavailable",
+    "observed": "CI started three processes in the prepared restart scenario because its mock agent spoke only v1 and fell back.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/ci-restart-red.log"
+    ],
+    "verdict": "fail",
+    "resolution": "Gave the prepared fixture the v2 mock that direct-start fixtures already use.",
+    "sha256": {
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/ci-restart-red.log": "6507e1dab294d877f4890b0cc7c670211919bef3e2ab72d28af71a985cf103cb"
+    }
+  },
+  {
+    "id": "prepared-workspace-protocol",
+    "attempt": 4,
+    "revision": "aef2dbd4da with dirty review-fix inputs",
+    "digest": "f08a5422d016fb0ba519006163e546498e87eaf8d2f963b6b6f6436142933fbd",
+    "observed": "The restart scenario kept two launches on desktop and phone.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-restart-desktop.log",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-restart-mobile.log",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/lifecycle-race.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-restart-desktop.log": "ce386e3a05efe19991e96651ab6aaef9d695bdcdec8a78855499366c8415e92d",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/e2e-restart-mobile.log": "200280e7a24817083fbfda53452c2aaf4a8e6be017dac2ec8369a57cfcad3222",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/lifecycle-race.log": "6f9d29377594b1e8d032cd172805f1e69655bed9bd207bca72b71923f2fc0cbd"
+    },
+    "verdict": "pass",
+    "resolution": "Fixed the cause recorded in the previous attempt and reran the check."
   }
 ]
 ```

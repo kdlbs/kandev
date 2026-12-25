@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -84,7 +85,10 @@ func awaitProcessRetired(t *testing.T, srv *Server, id string) process.ProcessIn
 			if err := json.Unmarshal(rec.Body.Bytes(), &info); err == nil {
 				switch info.Status {
 				case types.ProcessStatusExited, types.ProcessStatusFailed, types.ProcessStatusStopped:
-					return info
+					// The terminal status is visible before the process leaves the active list.
+					if !processIsActive(t, srv, info) {
+						return info
+					}
 				}
 			}
 		}
@@ -92,6 +96,16 @@ func awaitProcessRetired(t *testing.T, srv *Server, id string) process.ProcessIn
 	}
 	t.Fatalf("process %s never reached a retained terminal result", id)
 	return process.ProcessInfo{}
+}
+
+func processIsActive(t *testing.T, srv *Server, info process.ProcessInfo) bool {
+	t.Helper()
+	rec := processRequest(t, srv, http.MethodGet, "/api/v1/processes?session_id="+info.SessionID, nil)
+	var active []process.ProcessInfo
+	if err := json.Unmarshal(rec.Body.Bytes(), &active); err != nil {
+		t.Fatalf("decode active list: %v", err)
+	}
+	return slices.ContainsFunc(active, func(p process.ProcessInfo) bool { return p.ID == info.ID })
 }
 
 func processOutputText(info process.ProcessInfo) string {

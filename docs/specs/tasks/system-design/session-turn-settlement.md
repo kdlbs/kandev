@@ -153,7 +153,8 @@ cycle, even without armed activity. Settlement clears that running state, so a
 repeated or stale idle error settles nothing. A non-error idle still requires
 armed activity. A refusal is never `maintenance_only`: the marker would hide the
 failure. Prompt ownership, replay suppression and pending-successor checks keep
-their order before this rule.
+their order before this rule. The process manager never attributes an
+agent-started settlement, completed or failed, to a pending user submission.
 
 ### Compaction-only turns (002.11)
 
