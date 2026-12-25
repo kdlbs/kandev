@@ -94,7 +94,8 @@ closed, independent of agent turns and message delivery.
   conversation is in an active turn to a step that admits it immediately, keeps
   that conversation without a context reset, and has
   `on_enter: auto_start_agent`, the active turn shall continue and the step's
-  prompt shall be delivered exactly once after it ends.
+  prompt shall be delivered exactly once after it ends. The end of that turn
+  shall not complete the destination step.
 
 ## Out of scope
 

@@ -33,6 +33,8 @@ once after the turn.
 - The settlement condition in `applyEngineTransitionWithCommitResultMode`.
 - `drainIfTurnEnded` as a `Service` method, also called after an `on_enter`
   auto-start.
+- Recording the kept turn and skipping the destination's `on_turn_complete`
+  when it ends.
 - Correcting the nearby comments that describe the inline flip.
 
 ## Out of scope
@@ -46,8 +48,7 @@ once after the turn.
 1. A mid-turn session moved by any external trigger to an auto-start step stays
    `RUNNING`, is not stopped or prompted, and has one queued prompt.
 2. The prompt is delivered exactly once after the turn, including when the turn
-   ends during queueing. The earlier turn does not complete the destination step
-   once the prompt is queued.
+   ends during queueing. The earlier turn never completes the destination step.
 3. Sessions without an active turn, and the out-of-scope cases, settle as before.
 
 ## Scenarios
@@ -60,6 +61,7 @@ once after the turn.
   "apps/backend/internal/orchestrator/workflow_callbacks.go",
   "apps/backend/internal/orchestrator/service.go",
   ".changelog/pr-6194.json",
+  "apps/web/e2e/tests/plugins/sidebar-plugin-grouping.spec.ts",
   "apps/backend/internal/orchestrator/event_handlers_external_move_busy_test.go",
   "apps/backend/internal/orchestrator/event_handlers_children_completed_busy_test.go"
  ],
@@ -112,6 +114,19 @@ once after the turn.
    "action": "complete the last child",
    "expected": "prompt sent directly, nothing queued",
    "check": "go test TestChildrenCompletedMove_StaleRunningPromptsDirectly",
+   "surfaces": []
+  },
+  {
+   "id": "earlier-turn-cannot-complete",
+   "ac": [
+    "AC-TASKS-SUBTASK-COMPLETION-TRIGGER-005.2",
+    "AC-TASKS-WORKFLOW-PR-EVENTS-001.9"
+   ],
+   "owner": "01-keep-active-turn",
+   "setup": "busy parent with a stamped turn, and a Report step with an on_turn_complete move",
+   "action": "end the turn before on_enter, during queueing, and with queue auto-run off",
+   "expected": "task stays on Report; a later turn that starts on Report completes it",
+   "check": "go test TestExternalTriggerMove_EarlierTurnDoesNotCompleteDestinationStep",
    "surfaces": []
   },
   {
@@ -178,6 +193,13 @@ Red run before the production change: `go test ./internal/orchestrator/ -run
 triggers), once-after-turn and turn-ends-while-queueing tests. After the change
 the Verification block passed (140 passing cases, race detector on), and
 `scripts/lint-go-changed` reported 0 issues on the changed files.
+
+A review then showed that a kept turn ending before `on_enter` recorded the
+destination owner could still complete that step; the carried-turn record closes
+it. The Verification block passed again (144 passing cases, race detector on),
+as did the full `internal/orchestrator/...` tree without it. The
+sidebar grouping browser spec, hardened during PR fixup, passed 8 of 8 with
+retries off.
 
 ```json
 [
@@ -400,6 +422,95 @@ the Verification block passed (140 passing cases, race detector on), and
   },
   "verdict": "pass",
   "resolution": "Added the release highlight to the declared inputs and reran on unchanged code."
+ },
+ {
+  "id": "external-move-keeps-turn",
+  "attempt": 4,
+  "revision": "1dc3afcb88 plus carried-turn fix",
+  "digest": "783f4565f90bbbfdfd4225167d50bed85877bb8738d595d69900ff3bf05a3753",
+  "observed": "All three triggers left the session RUNNING with one queued prompt and no direct prompt or stop.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-5.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-5.log": "473dd76cf47ed1d46b2f6b65f0a31ccdd0b4df32b369cacdc0d19f1946c492e8"
+  },
+  "verdict": "pass",
+  "resolution": "Review found the carried turn could complete the destination step; added the fix and reran."
+ },
+ {
+  "id": "prompt-once-after-turn",
+  "attempt": 4,
+  "revision": "1dc3afcb88 plus carried-turn fix",
+  "digest": "783f4565f90bbbfdfd4225167d50bed85877bb8738d595d69900ff3bf05a3753",
+  "observed": "A duplicate completion and agent.ready delivered one prompt and left the task on Report.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-5.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-5.log": "473dd76cf47ed1d46b2f6b65f0a31ccdd0b4df32b369cacdc0d19f1946c492e8"
+  },
+  "verdict": "pass",
+  "resolution": "Review found the carried turn could complete the destination step; added the fix and reran."
+ },
+ {
+  "id": "turn-ends-while-queueing",
+  "attempt": 4,
+  "revision": "1dc3afcb88 plus carried-turn fix",
+  "digest": "783f4565f90bbbfdfd4225167d50bed85877bb8738d595d69900ff3bf05a3753",
+  "observed": "A turn ending before queue insertion still delivered one prompt and emptied the queue.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-5.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-5.log": "473dd76cf47ed1d46b2f6b65f0a31ccdd0b4df32b369cacdc0d19f1946c492e8"
+  },
+  "verdict": "pass",
+  "resolution": "Review found the carried turn could complete the destination step; added the fix and reran."
+ },
+ {
+  "id": "stale-running",
+  "attempt": 4,
+  "revision": "1dc3afcb88 plus carried-turn fix",
+  "digest": "783f4565f90bbbfdfd4225167d50bed85877bb8738d595d69900ff3bf05a3753",
+  "observed": "A RUNNING row without an active turn was prompted directly with nothing queued.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-5.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-5.log": "473dd76cf47ed1d46b2f6b65f0a31ccdd0b4df32b369cacdc0d19f1946c492e8"
+  },
+  "verdict": "pass",
+  "resolution": "Review found the carried turn could complete the destination step; added the fix and reran."
+ },
+ {
+  "id": "earlier-turn-cannot-complete",
+  "attempt": 1,
+  "revision": "1dc3afcb88 plus carried-turn fix",
+  "digest": "783f4565f90bbbfdfd4225167d50bed85877bb8738d595d69900ff3bf05a3753",
+  "observed": "The carried turn left the task on Report in all three timings; a turn started on Report completed it. The before-on_enter case reached step_done before the fix.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-5.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-5.log": "473dd76cf47ed1d46b2f6b65f0a31ccdd0b4df32b369cacdc0d19f1946c492e8"
+  },
+  "verdict": "pass"
+ },
+ {
+  "id": "unchanged-settlement",
+  "attempt": 4,
+  "revision": "1dc3afcb88 plus carried-turn fix",
+  "digest": "783f4565f90bbbfdfd4225167d50bed85877bb8738d595d69900ff3bf05a3753",
+  "observed": "No auto-start, WIP-full and passthrough cases settled to WAITING_FOR_INPUT.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-5.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-5.log": "473dd76cf47ed1d46b2f6b65f0a31ccdd0b4df32b369cacdc0d19f1946c492e8"
+  },
+  "verdict": "pass",
+  "resolution": "Review found the carried turn could complete the destination step; added the fix and reran."
  }
 ]
 ```

@@ -48,7 +48,11 @@ func newBusyMoveFixture(t *testing.T) *busyMoveFixture {
 	steps.steps["step_report"] = report
 	steps.steps["step_done"] = &wfmodels.WorkflowStep{ID: "step_done", WorkflowID: "wf1", Name: "Done", Position: 2}
 	svc.SetWorkflowStepGetter(steps)
-	svc.activeTurns.Store(busyParentSessionID, "turn-parent")
+	svc.turnService = &repoTurnService{repo: repo}
+	turn := &models.Turn{TaskID: busyParentID, TaskSessionID: busyParentSessionID}
+	_, err := repo.CreateTurnWithStepStamp(context.Background(), turn)
+	require.NoError(t, err)
+	svc.activeTurns.Store(busyParentSessionID, turn.ID)
 	onEntered := make(chan struct{}, 4)
 	svc.onProcessOnEnterComplete = func() { onEntered <- struct{}{} }
 	return &busyMoveFixture{repo: repo, svc: svc, agentMgr: agentMgr, report: report, onEntered: onEntered}
@@ -183,5 +187,67 @@ func TestExternalTriggerMove_SettlesSessionWhenNothingIsQueued(t *testing.T) {
 		f.move(t, engine.TriggerOnChildrenCompleted)
 		f.waitEntered(t)
 		f.requireSession(t, models.TaskSessionStateWaitingForInput, 0)
+	})
+}
+
+// @covers AC-TASKS-SUBTASK-COMPLETION-TRIGGER-005.4
+func TestExternalTriggerMove_EarlierTurnDoesNotCompleteDestinationStep(t *testing.T) {
+	tests := map[string]func(*testing.T, *busyMoveFixture){
+		"turn ends before on_enter runs": func(t *testing.T, f *busyMoveFixture) {
+			f.svc.beforeProcessOnEnter = func() { f.endTurn(t) }
+			f.move(t, engine.TriggerOnChildrenCompleted)
+			f.waitEntered(t)
+		},
+		"turn ends while the prompt is queued": func(t *testing.T, f *busyMoveFixture) {
+			f.svc.afterBusyAutoStartSessionRead = func() { f.endTurn(t) }
+			f.move(t, engine.TriggerOnChildrenCompleted)
+			f.waitEntered(t)
+		},
+		"queue auto-run is off": func(t *testing.T, f *busyMoveFixture) {
+			require.NoError(t, f.svc.messageQueue.SetAutoRun(context.Background(), busyParentSessionID, false))
+			f.move(t, engine.TriggerOnChildrenCompleted)
+			f.waitEntered(t)
+			f.endTurn(t)
+		},
+	}
+	for name, run := range tests {
+		t.Run(name, func(t *testing.T) {
+			f := newBusyMoveFixture(t)
+			run(t, f)
+			task, err := f.repo.GetTask(context.Background(), busyParentID)
+			require.NoError(t, err)
+			require.Equal(t, "step_report", task.WorkflowStepID)
+
+			// A turn that starts on Report owns it and completes it.
+			for {
+				open, err := f.svc.turnService.GetActiveTurn(context.Background(), busyParentSessionID)
+				require.NoError(t, err)
+				if open == nil {
+					break
+				}
+				require.NoError(t, f.svc.turnService.CompleteTurn(context.Background(), open.ID))
+			}
+			session, err := f.repo.GetTaskSession(context.Background(), busyParentSessionID)
+			require.NoError(t, err)
+			next := &models.Turn{TaskID: busyParentID, TaskSessionID: busyParentSessionID}
+			_, err = f.repo.CreateTurnWithStepStamp(context.Background(), next)
+			require.NoError(t, err)
+			f.svc.activeTurns.Store(busyParentSessionID, next.ID)
+			session.State = models.TaskSessionStateRunning
+			require.NoError(t, f.repo.UpdateTaskSessionState(
+				context.Background(), session.ID, session.State, ""))
+			require.NoError(t, f.svc.messageQueue.SetAutoRun(context.Background(), session.ID, false))
+			f.endTurn(t)
+			task, err = f.repo.GetTask(context.Background(), busyParentID)
+			require.NoError(t, err)
+			require.Equal(t, "step_done", task.WorkflowStepID)
+		})
+	}
+}
+
+func (f *busyMoveFixture) endTurn(t *testing.T) {
+	t.Helper()
+	f.svc.handleAgentReady(context.Background(), watcher.AgentEventData{
+		TaskID: busyParentID, SessionID: busyParentSessionID, AgentExecutionID: "exec-parent",
 	})
 }

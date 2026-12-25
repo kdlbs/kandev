@@ -138,8 +138,8 @@ next step's prompt. This addresses
 - **AC-TASKS-SUBTASK-COMPLETION-TRIGGER-005.2:** The destination step's prompt
   shall be delivered exactly once after that turn ends, including when the turn
   ends while the prompt is being queued or the child completion is delivered
-  twice. Once the prompt is queued, the end of the earlier turn shall not
-  complete the destination step.
+  twice. The end of the earlier turn shall not complete the destination step,
+  whether or not the prompt is queued yet and with queue auto-run on or off.
 - **AC-TASKS-SUBTASK-COMPLETION-TRIGGER-005.3:** When the parent has no active
   turn, the destination step's prompt shall be sent without waiting for another
   turn to end, even if the stored session state still reads as running.

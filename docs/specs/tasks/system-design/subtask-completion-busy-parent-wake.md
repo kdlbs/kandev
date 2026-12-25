@@ -127,8 +127,14 @@ these hold:
 
 `processOnEnter` then sees the `RUNNING` session. `flipStaleRunningToWaiting`
 leaves it alone because of the active turn, and `queueAutoStartPromptIfRunning`
-queues the prompt. The ready handler drains the queue before it evaluates
-`on_turn_complete`, so the earlier turn does not complete the destination step.
+queues the prompt.
+
+The kept turn belongs to the source step. The move records it as carried, and
+`processOnTurnCompleteViaEngineWithCause` settles its completion without running
+the destination's `on_turn_complete`. This covers a turn that ends before
+`on_enter` records the destination's owner or queues the prompt, and a queue with
+auto-run off. The record is in memory and matches one turn ID.
+
 Without an active turn the settlement runs as before and the prompt is sent
 directly.
 

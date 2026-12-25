@@ -1129,6 +1129,9 @@ type Service struct {
 	// onProcessOnEnterComplete is a package-test hook for synchronizing with
 	// applyEngineTransition's asynchronous processOnEnter goroutine.
 	onProcessOnEnterComplete func()
+	// beforeProcessOnEnter is a package-test seam for the window between a
+	// committed move and its on_enter work.
+	beforeProcessOnEnter func()
 	// beforeNativeAsyncStepCompletionEvaluation is a package-test hook that
 	// runs after asynchronous completion qualification and before the engine
 	// reloads the task.
@@ -1417,6 +1420,11 @@ type Service struct {
 
 	// Active turns map: sessionID -> turnID
 	activeTurns sync.Map
+
+	// carriedTurns maps a session to the turn that was running when a move kept
+	// it open. That turn belongs to the source step, so its end must not run
+	// the destination's on_turn_complete.
+	carriedTurns sync.Map
 	// scheduledTurnOrder serializes scheduled completion against late start
 	// frames across independent stream and agent-ready subscriptions.
 	scheduledTurnOrderMu sync.Mutex

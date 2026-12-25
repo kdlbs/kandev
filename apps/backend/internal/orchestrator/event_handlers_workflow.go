@@ -7532,7 +7532,7 @@ func (s *Service) recordAutoStartMessage(
 // success. Callers must ensure session.State is fresh — a stale RUNNING flag
 // (no in-flight turn) would queue a prompt that nothing drains. processOnEnter
 // runs flipStaleRunningToWaiting before reaching this path; applyEngineTransition
-// settles the session inline unless keepsActiveTurnForAutoStart holds. New call
+// settles the session inline unless carryActiveTurnForAutoStart holds. New call
 // sites must do the same.
 func (s *Service) queueAutoStartPromptIfRunning(
 	ctx context.Context,
@@ -8501,6 +8501,9 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 		return false
 	}
 	ctx = models.WithWorkflowCompletionCause(ctx, taskID, string(cause))
+	if s.settleCarriedTurn(ctx, taskID, session) {
+		return false
+	}
 	if s.suppressTurnCompletionForWorkflowWait(ctx, taskID, session) {
 		s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
 		return false
@@ -9420,7 +9423,7 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 	// REVIEW write is a safe intermediate when no sibling session is already
 	// working; otherwise the task should remain IN_PROGRESS until all active
 	// agent work has paused.
-	if sessionMidTurn(session) && !s.keepsActiveTurnForAutoStart(ctx, trigger, session.ID, targetStep) {
+	if sessionMidTurn(session) && !s.carryActiveTurnForAutoStart(ctx, trigger, session.ID, targetStep) {
 		s.updateTaskSessionState(ctx, taskID, session.ID, models.TaskSessionStateWaitingForInput, "", false, session)
 		session.State = models.TaskSessionStateWaitingForInput
 		if !terminalTarget {
@@ -9448,10 +9451,11 @@ func (s *Service) applyEngineTransitionWithCommitResultMode(
 	return true
 }
 
-// keepsActiveTurnForAutoStart reports whether a move must leave the session
-// mid-turn: an external trigger fired during an ACP turn and the destination
-// auto-starts the agent, so its prompt is queued until that turn ends.
-func (s *Service) keepsActiveTurnForAutoStart(
+// carryActiveTurnForAutoStart reports whether a move must leave the session
+// mid-turn, and records that turn when it must: an external trigger fired during
+// an ACP turn and the destination auto-starts the agent, so its prompt is queued
+// until that turn ends.
+func (s *Service) carryActiveTurnForAutoStart(
 	ctx context.Context, trigger engine.Trigger, sessionID string, targetStep *wfmodels.WorkflowStep,
 ) bool {
 	switch trigger {
@@ -9462,10 +9466,27 @@ func (s *Service) keepsActiveTurnForAutoStart(
 	if !targetStep.HasOnEnterAction(wfmodels.OnEnterAutoStartAgent) {
 		return false
 	}
-	if _, active := s.activeTurns.Load(sessionID); !active {
+	turnID, active := s.activeTurns.Load(sessionID)
+	if !active || s.agentManager.IsPassthroughSession(ctx, sessionID) {
 		return false
 	}
-	return !s.agentManager.IsPassthroughSession(ctx, sessionID)
+	s.carriedTurns.Store(sessionID, turnID)
+	return true
+}
+
+// settleCarriedTurn settles the end of a turn that a move carried into another
+// step, and reports whether this completion was that turn's.
+func (s *Service) settleCarriedTurn(ctx context.Context, taskID string, session *models.TaskSession) bool {
+	turnID := models.WorkflowCompletionTurnIDFromContext(ctx, taskID, session.ID)
+	if turnID == "" || !s.carriedTurns.CompareAndDelete(session.ID, turnID) {
+		return false
+	}
+	if err := s.recordNotRequiredDeliveryWorkflowOutcome(ctx, taskID, workflowEffectFromContext(ctx)); err != nil {
+		s.logger.Warn("failed to record carried turn completion outcome",
+			zap.String("task_id", taskID), zap.Error(err))
+	}
+	s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
+	return true
 }
 
 func (s *Service) workflowTransitionAdmissionResult(
@@ -9550,6 +9571,9 @@ func (s *Service) launchProcessOnEnter(
 				s.onProcessOnEnterComplete()
 			}
 		}()
+		if s.beforeProcessOnEnter != nil {
+			s.beforeProcessOnEnter()
+		}
 		s.processOnEnterWithCompletion(ctx, taskID, session, targetStep, taskDescription, transitionID, sourceStep, onComplete)
 	}()
 }
