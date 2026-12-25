@@ -169,8 +169,7 @@ The plugin uses SDK 0.4.0, manifest API 2 and PDF.js 6.5.438. It requires
 Kandev 0.103.0. No production host files changed.
 
 Publication checks used systemd with `MemoryMax=4G` and `MemorySwapMax=0`.
-The default web build
-exceeded that limit. The final browser tests used a fresh build of the same
+The default web build exceeded that limit. The final browser tests used a fresh build of the same
 host sources with minification and compressed-size reporting disabled. Both
 managed browser projects passed against the installed Linux x64 package.
 The phone, tablet, two-touch pinch and reduced keyboard viewport were emulated.
@@ -193,6 +192,27 @@ The plugin has no API to invalidate a browser session from another client.
 Keep the local proof in `.tmp/pdf-viewer/`. Check both input lists with
 `sha256sum -c` from the plugin root before reuse. The repository includes
 the tests and build files. Owner review, merge and release remain pending.
+
+### Completion checks
+
+The documentation correction repeated Task 02 with the same host sources
+and the committed plugin. The commands built the web app, backend and
+fixtures inside the 4 GiB scope with swap disabled. Both managed browser
+projects passed with the new host archive. The archived results retain
+the earlier package digests.
+
+| Command or check | Result |
+| --- | --- |
+| `python3 scripts/list-docs.py validate` | Passed catalog validation. |
+| `python3 scripts/lint-spec-files.test.py` | All 36 tests passed. |
+| `python3 scripts/lint-spec-files.py --all` | All specifications passed. |
+| `python3 scripts/list-docs.py specs --system plugins --format paths` | Found the PDF requirements and system design. |
+| `git diff --check -- docs/plans/pdf-viewer` | No whitespace errors. |
+| `git diff --check origin/main -- docs/specs docs/decisions docs/plans/pdf-viewer` | No whitespace errors across the proposed changes. |
+| `git status --short -- docs/plans/pdf-viewer` | Only the plan and Task 02 changed for the correction. No untracked orders. |
+| `validateCoverage` from `.github/scripts/pr-docs.cjs` | The five documentation paths were exempt. Adding a file viewer path in memory returned covered with both orders. |
+| Requirement and design cross-check | Both orders reference existing requirements and the plan's design. All nine criteria and relative file links resolved. |
+| `python3 scripts/plan.py handoff docs/plans/pdf-viewer --phase implement --base origin/main --check-format --summary` | Returned `action=complete`. |
 
 ## Risks
 
