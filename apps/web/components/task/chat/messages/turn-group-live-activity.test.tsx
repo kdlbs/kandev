@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
+import type { AppState } from "@/lib/state/store";
+import { StateProvider } from "@/components/state-provider";
 import { ActivityDisclosures } from "./activity-disclosure";
 import { TurnGroupMessage } from "./turn-group-message";
 
@@ -179,4 +181,36 @@ it("shows a safe command without exposing arbitrary shell arguments", () => {
     expect(header.getAttribute("aria-expanded")).toBe("false");
     view.unmount();
   }
+});
+
+// @covers AC-UI-COMPACT-ACTIVITY-004.1 AC-UI-COMPACT-ACTIVITY-004.5
+it("shows Working and elapsed time between calls", () => {
+  const startedAt = new Date(Date.now() - 65_000).toISOString();
+  const initialState = {
+    turns: {
+      bySession: { s1: [{ id: "turn-1", session_id: "s1", started_at: startedAt }] },
+      activeBySession: { s1: "turn-1" },
+    },
+  } as unknown as Partial<AppState>;
+  const messages = [toolExecute("done", PAIRED_COMMAND)];
+  const view = render(
+    <StateProvider initialState={initialState}>
+      <TurnGroupMessage
+        group={{ type: "turn_group", id: "turn-group-done", turnId: "turn-1", messages }}
+        sessionId="s1"
+        permissionsByToolCallId={new Map()}
+        isTranscriptTailGroup
+        ownsLiveStatus
+        isTurnActive
+      />
+    </StateProvider>,
+  );
+
+  expect(view.getByTestId("activity-description").textContent).toBe("Working...");
+  expect(view.getByTestId("activity-operation-count").textContent).toBe("1");
+  expect(view.queryByText(PAIRED_COMMAND)).toBeNull();
+  const elapsed = view.getByTestId("turn-elapsed-time");
+  expect(elapsed.textContent).toMatch(/^1m \ds$/);
+  expect(elapsed.getAttribute("aria-hidden")).toBe("true");
+  expect(view.getByRole("button", { name: /Working\.\.\.$/ })).toBeTruthy();
 });
