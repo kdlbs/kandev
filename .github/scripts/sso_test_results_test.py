@@ -42,6 +42,32 @@ def unit_grant_events():
     return events
 
 
+def managed_slot_events():
+    package = RESULTS.MANAGED_SLOT_PACKAGE
+    events = [{"Action": "start", "Package": package}]
+    root = "TestSSOManagedSlot06"
+    events.append({"Action": "run", "Package": package, "Test": root})
+    for engine in ("sqlite", "postgres"):
+        engine_root = f"{root}/{engine}"
+        events.append({"Action": "run", "Package": package, "Test": engine_root})
+        for leaf in RESULTS.MANAGED_SLOT_LEAVES:
+            name = f"{engine_root}/{leaf}"
+            events.extend(
+                [
+                    {"Action": "run", "Package": package, "Test": name},
+                    {"Action": "pass", "Package": package, "Test": name},
+                ]
+            )
+        events.append({"Action": "pass", "Package": package, "Test": engine_root})
+    events.extend(
+        [
+            {"Action": "pass", "Package": package, "Test": root},
+            {"Action": "pass", "Package": package},
+        ]
+    )
+    return events
+
+
 def package_test_events(events, package, test):
     return [
         (index, event)
@@ -554,6 +580,95 @@ class SSOTestResultsTests(unittest.TestCase):
             reject(lambda r: r["cells"][cell]["checkpoints"]["auth-post-commit-retry-1"].__setitem__("probe_digest", ""), "probe_digest")
         finally:
             path.unlink(missing_ok=True)
+
+
+class ManagedSlotResultsTests(unittest.TestCase):
+    CANDIDATE = "a" * 40
+
+    def test_exact_engine_and_leaf_set_passes_in_order(self):
+        required = RESULTS.managed_slot_required_tests()
+        self.assertEqual(1 + 2 * (1 + len(RESULTS.MANAGED_SLOT_LEAVES)), len(required))
+        for engine in ("sqlite", "postgres"):
+            for leaf in RESULTS.MANAGED_SLOT_LEAVES:
+                self.assertIn(f"TestSSOManagedSlot06/{engine}/{leaf}", required)
+        RESULTS.verify_managed_slot_06(
+            managed_slot_events(), self.CANDIDATE, self.CANDIDATE, self.CANDIDATE
+        )
+
+    def test_missing_duplicate_skipped_unexpected_or_out_of_order_events_fail(self):
+        events = managed_slot_events()
+        leaf = "TestSSOManagedSlot06/sqlite/matching-slot"
+        for mutated, diagnostic in (
+            ([event for event in events if event.get("Test") != leaf], "missing required tests"),
+            ([*events, dict(next(event for event in events if event.get("Test") == leaf and event.get("Action") == "run"))], "duplicate actions"),
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                with self.assertRaisesRegex(ValueError, diagnostic):
+                    RESULTS.verify_managed_slot_06(
+                        mutated, self.CANDIDATE, self.CANDIDATE, self.CANDIDATE
+                    )
+
+        skipped = [dict(event) for event in events]
+        target = next(
+            event for event in skipped
+            if event.get("Test") == leaf and event.get("Action") == "pass"
+        )
+        target["Action"] = "skip"
+        with self.assertRaisesRegex(ValueError, "unexpected skips"):
+            RESULTS.verify_managed_slot_06(
+                skipped, self.CANDIDATE, self.CANDIDATE, self.CANDIDATE
+            )
+
+        unexpected = [dict(event) for event in events]
+        terminal = next(event for event in unexpected if event.get("Test") == "TestSSOManagedSlot06")
+        unexpected.insert(unexpected.index(terminal), {
+            "Action": "run", "Package": RESULTS.MANAGED_SLOT_PACKAGE,
+            "Test": "TestSSOManagedSlot06/sqlite/unexpected",
+        })
+        with self.assertRaisesRegex(ValueError, "unexpected test names"):
+            RESULTS.verify_managed_slot_06(
+                unexpected, self.CANDIDATE, self.CANDIDATE, self.CANDIDATE
+            )
+
+        reordered = managed_slot_events()
+        run_indexes = [
+            index for index, event in enumerate(reordered)
+            if event.get("Test") == "TestSSOManagedSlot06/sqlite/bulk" and event.get("Action") == "run"
+        ]
+        target_index = run_indexes[0]
+        event = reordered.pop(target_index)
+        reordered.insert(target_index + 1, event)
+        with self.assertRaisesRegex(ValueError, "incomplete or invalid sequence"):
+            RESULTS.verify_managed_slot_06(
+                reordered, self.CANDIDATE, self.CANDIDATE, self.CANDIDATE
+            )
+
+    def test_stale_identity_and_missing_package_pass_fail(self):
+        with self.assertRaisesRegex(ValueError, "stale candidate identity"):
+            RESULTS.verify_managed_slot_06(managed_slot_events(), self.CANDIDATE, "b" * 40, self.CANDIDATE)
+        missing_package_pass = [
+            event for event in managed_slot_events()
+            if not (event.get("Action") == "pass" and event.get("Package") == RESULTS.MANAGED_SLOT_PACKAGE and "Test" not in event)
+        ]
+        with self.assertRaisesRegex(ValueError, "package result"):
+            RESULTS.verify_managed_slot_06(
+                missing_package_pass, self.CANDIDATE, self.CANDIDATE, self.CANDIDATE
+            )
+
+    def test_cli_requires_and_checks_all_three_candidate_identities(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "managed-slot-06.jsonl"
+            path.write_text("".join(json.dumps(event) + "\n" for event in managed_slot_events()), encoding="utf-8")
+            args = ["verify", "managed-slot-06", "--jsonl", str(path)]
+            with self.assertRaises(SystemExit):
+                RESULTS.main(args)
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(0, RESULTS.main(args + [
+                    "--candidate", self.CANDIDATE, "--checkout", self.CANDIDATE,
+                    "--recorded-head", self.CANDIDATE,
+                ]))
+            self.assertIn("managed-slot-06", output.getvalue())
 
 
 class RefreshResultsTests(unittest.TestCase):

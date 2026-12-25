@@ -292,6 +292,13 @@ REFRESH_SCENARIOS = {
     ),
 }
 REFRESH_PACKAGE = "github.com/kandev/kandev/internal/backendapp"
+MANAGED_SLOT_PACKAGE = "github.com/kandev/kandev/internal/backendapp"
+MANAGED_SLOT_LEAVES = (
+    "matching-slot", "single", "bulk", "members", "descendant",
+    "missing-ref", "missing-value", "wrong-existing-slot", "prefixed-ref", "revision-error",
+    "rotation", "manual-preserved", "reapproval-only", "fresh-sign-in", "slot-revision-only",
+    "guarded-reader", "bounded-reads", "inactive", "legacy",
+)
 REFRESH_ALLOWED_EXTRA_ROOTS = frozenset(
     {
         "TestSSOUpgradeComparatorRejectsUnapprovedDifferences",
@@ -944,6 +951,64 @@ def verify_prerequisite_focused(events: list[dict[str, Any]]) -> None:
     verify_package_results(events, PREREQUISITE_FOCUSED_TESTS, "prerequisite-focused")
 
 
+def managed_slot_required_tests() -> frozenset[str]:
+    tests = {"TestSSOManagedSlot06"}
+    for engine in ("sqlite", "postgres"):
+        root = f"TestSSOManagedSlot06/{engine}"
+        tests.add(root)
+        tests.update(f"{root}/{leaf}" for leaf in MANAGED_SLOT_LEAVES)
+    return frozenset(tests)
+
+
+def verify_managed_slot_06(
+    events: list[dict[str, Any]], candidate: str, checkout: str, recorded_head: str
+) -> None:
+    if not all(re.fullmatch(r"[0-9a-f]{40}", value or "") for value in (candidate, checkout, recorded_head)):
+        raise ValueError("managed-slot-06: candidate identity must use full lowercase commit hashes")
+    if candidate != checkout or candidate != recorded_head:
+        raise ValueError(
+            "managed-slot-06: stale candidate identity: "
+            f"expected={candidate} checkout={checkout} recorded_head={recorded_head}"
+        )
+
+    expected = managed_slot_required_tests()
+    verify_package_results(events, {MANAGED_SLOT_PACKAGE: expected}, "managed-slot-06")
+
+    run_order = [
+        "TestSSOManagedSlot06",
+        *(
+            name
+            for engine in ("sqlite", "postgres")
+            for name in (
+                f"TestSSOManagedSlot06/{engine}",
+                *(f"TestSSOManagedSlot06/{engine}/{leaf}" for leaf in MANAGED_SLOT_LEAVES),
+            )
+        ),
+    ]
+    observed_runs = [
+        event["Test"] for event in events
+        if event.get("Package") == MANAGED_SLOT_PACKAGE and event.get("Action") == "run"
+    ]
+    if observed_runs != run_order:
+        raise ValueError("managed-slot-06: run events are missing, duplicated or out of order")
+
+    terminal_order: list[str] = []
+    for engine in ("sqlite", "postgres"):
+        terminal_order.extend(
+            f"TestSSOManagedSlot06/{engine}/{leaf}" for leaf in MANAGED_SLOT_LEAVES
+        )
+        terminal_order.append(f"TestSSOManagedSlot06/{engine}")
+    terminal_order.append("TestSSOManagedSlot06")
+    observed_terminals = [
+        event["Test"] for event in events
+        if event.get("Package") == MANAGED_SLOT_PACKAGE
+        and event.get("Action") in ("pass", "fail", "skip")
+        and isinstance(event.get("Test"), str)
+    ]
+    if observed_terminals != terminal_order:
+        raise ValueError("managed-slot-06: terminal events are missing, duplicated or out of order")
+
+
 def verify_unit_grants(events: list[dict[str, Any]]) -> None:
     verify_package_results(events, UNIT_GRANT_TESTS, "unit-grants")
 
@@ -1593,6 +1658,10 @@ def verify_command(args: argparse.Namespace) -> None:
         verify_prerequisite_focused(events)
     elif args.kind == "unit-grants":
         verify_unit_grants(events)
+    elif args.kind == "managed-slot-06":
+        if any(value is None for value in (args.candidate, args.checkout, args.recorded_head)):
+            raise ValueError("managed-slot-06 verification requires --candidate, --checkout and --recorded-head")
+        verify_managed_slot_06(events, args.candidate, args.checkout, args.recorded_head)
     elif args.kind == "refresh":
         verify_refresh(events)
     elif args.kind == "access-ui":
@@ -1619,6 +1688,7 @@ def main(argv: list[str] | None = None) -> int:
             "usage-history",
             "prerequisite-focused",
             "unit-grants",
+            "managed-slot-06",
             "refresh",
             "access-ui",
             "upgrade-negative-05",
@@ -1630,6 +1700,8 @@ def main(argv: list[str] | None = None) -> int:
     verify.add_argument("--order", choices=("01", "02", "03", "04", "05"))
     verify.add_argument("--prior")
     verify.add_argument("--candidate")
+    verify.add_argument("--checkout")
+    verify.add_argument("--recorded-head")
     verify.add_argument("--desktop", type=Path)
     verify.add_argument("--phone", type=Path)
     args = parser.parse_args(argv)
@@ -1647,6 +1719,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.kind == "upgrade" and any(value is None for value in (args.report, args.order, args.prior, args.candidate)):
             parser.error("upgrade verification requires --report, --order, --prior and --candidate")
+        if args.kind == "managed-slot-06" and any(
+            value is None for value in (args.candidate, args.checkout, args.recorded_head)
+        ):
+            parser.error("managed-slot-06 verification requires --candidate, --checkout and --recorded-head")
         if args.kind == "access-ui-browser":
             if args.desktop is None or args.phone is None:
                 parser.error("access-ui-browser verification requires --desktop and --phone")

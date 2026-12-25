@@ -7,6 +7,8 @@ import (
 	"fmt"
 
 	"github.com/jmoiron/sqlx"
+
+	"github.com/kandev/kandev/internal/db"
 )
 
 // MissingValueRevision is the revision of a secret ID that does not exist.
@@ -41,7 +43,7 @@ func (s *sqliteStore) ValueRevisions(ctx context.Context, ids []string) (map[str
 	if err != nil {
 		return nil, fmt.Errorf("build secret revision query: %w", err)
 	}
-	rows, err := s.ro.QueryContext(ctx, s.ro.Rebind(query), args...)
+	rows, err := db.QueryerFor(ctx, s.ro).QueryContext(ctx, s.ro.Rebind(query), args...)
 	if err != nil {
 		return nil, fmt.Errorf("read secret revisions: %w", err)
 	}

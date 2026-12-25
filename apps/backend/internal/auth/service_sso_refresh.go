@@ -42,7 +42,8 @@ func (s *Service) ssov2LiveApproval(ctx context.Context, binding store.SSOProvid
 // sign-in discovery and reapproval to binding fields already read from the
 // authoritative binding row (including inside a guarded writer transaction).
 func (s *Service) SSOBindingLiveApproved(
-	ctx context.Context, bindingID, pluginID, packageDigest, configSHA256, approvedDigest, slotRevision string, revision int64,
+	ctx context.Context, bindingID, pluginID, clientSecretRef, packageDigest,
+	configSHA256, approvedDigest, slotRevision string, revision int64,
 ) bool {
 	if s.SSOMode() != store.SSOModeActive || bindingID == "" || revision <= 0 {
 		return false
@@ -51,7 +52,7 @@ func (s *Service) SSOBindingLiveApproved(
 		return true
 	}
 	configDigest, liveSlot, livePackage, err := s.ssoLiveConfig(ctx, store.SSOProviderBinding{
-		ID: bindingID, PluginID: pluginID, PackageDigest: packageDigest,
+		ID: bindingID, PluginID: pluginID, ClientSecretRef: clientSecretRef, PackageDigest: packageDigest,
 		ConfigSHA256: configSHA256, ApprovedDigest: approvedDigest,
 		SlotRevision: slotRevision, Revision: revision, Enabled: true,
 	})

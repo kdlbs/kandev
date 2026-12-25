@@ -6,6 +6,8 @@ on:
     paths:
       - .github/scripts/sso-test-results.py
       - .github/scripts/sso_test_results_test.py
+      - .github/scripts/sso_oidc_archive.py
+      - .github/scripts/sso_oidc_archive_test.py
       - .github/scripts/sso_editor_clock_overlay.py
       - .github/scripts/sso_editor_clock_overlay_test.py
       - .github/workflows/e2e-tests.yml
@@ -572,5 +574,120 @@ jobs:
         with:
           name: sso-prerequisite-focused
           path: ${{ runner.temp }}/sso-prerequisite-evidence
+          if-no-files-found: error
+          retention-days: 14
+
+  managed-slot-06:
+    name: 06 managed slot / PostgreSQL ${{ matrix.pg_version }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        pg_version: ["16", "18"]
+    env:
+      GOFLAGS: -trimpath
+      GOMAXPROCS: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      EXPECTED_CANDIDATE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      KANDEV_TEST_POSTGRES_DSN: postgres://postgres:local-ci-only@127.0.0.1:5432/kandev?sslmode=disable
+    services:
+      postgres:
+        image: postgres:${{ matrix.pg_version }}
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: kandev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kandev"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - name: Check out the exact candidate commit
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@5064d95ba18d4a9dda7c4cc67adeb03aea1a2a14 # v7.0.0 + upstream dependency refresh
+        with:
+          go-version-file: apps/backend/go.mod
+          cache-dependency-path: apps/backend/go.sum
+      - name: Prepare evidence directory and checkout identity
+        run: |
+          set -euo pipefail
+          umask 077
+          SSO_EVIDENCE_DIR="$RUNNER_TEMP/sso-managed-slot-06-${{ matrix.pg_version }}"
+          mkdir -m 700 "$SSO_EVIDENCE_DIR"
+          echo "SSO_EVIDENCE_DIR=$SSO_EVIDENCE_DIR" >> "$GITHUB_ENV"
+          CHECKOUT_SHA="$(git rev-parse HEAD)"
+          test "$CHECKOUT_SHA" = "$EXPECTED_CANDIDATE_SHA"
+          {
+            printf 'expected_candidate=%s\n' "$EXPECTED_CANDIDATE_SHA"
+            printf 'checkout_sha=%s\n' "$CHECKOUT_SHA"
+            printf 'recorded_head=%s\n' "$EXPECTED_CANDIDATE_SHA"
+            printf 'event_sha=%s\n' "$GITHUB_SHA"
+            printf 'workflow_ref=%s\n' "$GITHUB_WORKFLOW_REF"
+            printf 'workflow_sha=%s\n' "$GITHUB_WORKFLOW_SHA"
+            printf 'run_id=%s\n' "$GITHUB_RUN_ID"
+            printf 'run_attempt=%s\n' "$GITHUB_RUN_ATTEMPT"
+            printf 'job=%s\n' "$GITHUB_JOB"
+            printf 'postgres_major=%s\n' "${{ matrix.pg_version }}"
+          } > "$SSO_EVIDENCE_DIR/identity.txt"
+      - name: Validate strict checkers and archive handoff controls
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/sso_test_results_test.py -v > "$SSO_EVIDENCE_DIR/checker-tests.log" 2>&1
+          python3 .github/scripts/sso_oidc_archive_test.py -v > "$SSO_EVIDENCE_DIR/archive-checker-tests.log" 2>&1
+      - name: Run exact managed-slot-06 host regression matrix
+        run: |
+          set -euo pipefail
+          test -n "$KANDEV_TEST_POSTGRES_DSN"
+          go_status=0
+          (cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -count=1 -json \
+            -run '^TestSSOManagedSlot06$' ./internal/backendapp) > "$SSO_EVIDENCE_DIR/managed-slot-06.jsonl" || go_status=$?
+          checkout_sha="$(git rev-parse HEAD)"
+          checker_status=0
+          python3 .github/scripts/sso-test-results.py verify managed-slot-06 \
+            --jsonl "$SSO_EVIDENCE_DIR/managed-slot-06.jsonl" \
+            --candidate "$EXPECTED_CANDIDATE_SHA" --checkout "$checkout_sha" \
+            --recorded-head "$EXPECTED_CANDIDATE_SHA" \
+            > "$SSO_EVIDENCE_DIR/managed-slot-06-checker.log" 2>&1 || checker_status=$?
+          printf 'go_test=%s\nchecker=%s\n' "$go_status" "$checker_status" > "$SSO_EVIDENCE_DIR/outcomes.txt"
+          if [ "$go_status" -ne 0 ] || [ "$checker_status" -ne 0 ]; then
+            cat "$SSO_EVIDENCE_DIR/managed-slot-06-checker.log" >&2 || true
+            exit 1
+          fi
+      - name: Prove the managed-slot checker rejects a no-match run
+        run: |
+          set -euo pipefail
+          (cd apps/backend && go test -trimpath -tags fts5 -count=1 -json -run '^$' ./internal/backendapp) \
+            > "$SSO_EVIDENCE_DIR/managed-slot-06-empty.jsonl"
+          status=0
+          python3 .github/scripts/sso-test-results.py verify managed-slot-06 \
+            --jsonl "$SSO_EVIDENCE_DIR/managed-slot-06-empty.jsonl" \
+            --candidate "$EXPECTED_CANDIDATE_SHA" --checkout "$(git rev-parse HEAD)" \
+            --recorded-head "$EXPECTED_CANDIDATE_SHA" \
+            > "$SSO_EVIDENCE_DIR/managed-slot-06-empty-checker.log" 2>&1 || status=$?
+          test "$status" -eq 1
+          grep -Fq 'managed-slot-06: missing required tests:' "$SSO_EVIDENCE_DIR/managed-slot-06-empty-checker.log"
+      - name: Checksum retained evidence
+        if: always()
+        run: |
+          set -euo pipefail
+          SSO_EVIDENCE_DIR="${SSO_EVIDENCE_DIR:-$RUNNER_TEMP/sso-managed-slot-06-${{ matrix.pg_version }}}"
+          mkdir -p "$SSO_EVIDENCE_DIR"
+          cd "$SSO_EVIDENCE_DIR"
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 -r sha256sum > SHA256SUMS
+      - name: Upload managed-slot-06 evidence
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: sso-managed-slot-06-postgres-${{ matrix.pg_version }}
+          path: ${{ runner.temp }}/sso-managed-slot-06-${{ matrix.pg_version }}
           if-no-files-found: error
           retention-days: 14
