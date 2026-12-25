@@ -123,7 +123,14 @@ agent events.
 `handleSessionModelsEvent` handles the report before the ordinary model snapshot
 stale check, then returns. This lets a report for the same generation as the
 stored model snapshot be handled while still fencing older sources and model
-generations. It does not reach the unsettled-startup gate, and does not change
+generations. For a same-attempt report from an older model generation, the
+handler ordinarily ignores it. It may apply the report when the newer stored
+snapshot uniquely identifies the option and its current catalog proves the
+reported value unavailable. If the option is missing or duplicated, its choices
+are empty, the value remains current or offered, or the option type cannot
+establish that the value is unavailable, the older report remains stale. The
+compare-and-delete still preserves any saved value that no longer matches the
+report. The event does not reach the unsettled-startup gate, and does not change
 `acp_model_state` or `runtime_config`.
 
 The handler uses `UpdateTaskSessionRuntimeConfigIfCurrentRoute` and rechecks the

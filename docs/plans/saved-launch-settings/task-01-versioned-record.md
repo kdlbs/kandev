@@ -315,6 +315,51 @@ Design sections "Record format" and "Frozen samples".
     },
     "verdict": "pass",
     "resolution": "Reran unusual-version checks after implementation and review fixes changed shared inputs."
+  },
+  {
+    "id": "frozen-samples",
+    "attempt": 5,
+    "revision": "f647fca0070d052e8306174443f2bf4d30563ba6 (documentation fixup working tree)",
+    "digest": "f9a9d0b2da346223f6e543d26c4377d5aedce9ef60b3201fde70f114bab70430",
+    "observed": "Format 0 and 1 frozen records load, and encoded version 1 JSON matches the pinned sample.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/01-model-repository-service.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/01-model-repository-service.log": "119a6820bff071139f9015ed8176f051e2fb74ccbf239afff8bf1e3ba248e5a7"
+    },
+    "verdict": "pass",
+    "resolution": "Reran task-01 compatibility regressions after the linked specification and plan matrix changed."
+  },
+  {
+    "id": "stored-records",
+    "attempt": 5,
+    "revision": "f647fca0070d052e8306174443f2bf4d30563ba6 (documentation fixup working tree)",
+    "digest": "f9a9d0b2da346223f6e543d26c4377d5aedce9ef60b3201fde70f114bab70430",
+    "observed": "SQLite write/readback and raw legacy digest compare-and-swap behavior pass with version 1 stamping.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/01-model-repository-service.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/01-model-repository-service.log": "119a6820bff071139f9015ed8176f051e2fb74ccbf239afff8bf1e3ba248e5a7"
+    },
+    "verdict": "pass",
+    "resolution": "Reran task-01 compatibility regressions after the linked specification and plan matrix changed."
+  },
+  {
+    "id": "unusual-versions",
+    "attempt": 5,
+    "revision": "f647fca0070d052e8306174443f2bf4d30563ba6 (documentation fixup working tree)",
+    "digest": "f9a9d0b2da346223f6e543d26c4377d5aedce9ef60b3201fde70f114bab70430",
+    "observed": "Newer and invalid versions preserve known settings; version metadata stays out of options, and zero values encode as version 1.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/01-model-repository-service.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/01-model-repository-service.log": "119a6820bff071139f9015ed8176f051e2fb74ccbf239afff8bf1e3ba248e5a7"
+    },
+    "verdict": "pass",
+    "resolution": "Reran task-01 compatibility regressions after the linked specification and plan matrix changed."
   }
 ]
 ```

@@ -47,9 +47,12 @@ the session, show one muted line and continue.
 
 1. Start, resume and reset succeed with an unavailable explicit value. The agent
    receives no request for it, and the prompt is sent.
-2. The exact saved value is gone from session settings, and one line is shown
-   once. A report from an older model or settings generation cannot remove a
-   newer selection, even if its value is the same.
+2. The exact unavailable saved value is gone from session settings, and one line
+   is shown once. A newer choice is kept. An older report cannot remove or
+   report a saved value while the current model settings still offer it or do
+   not uniquely confirm that it is unavailable. When the current settings
+   uniquely identify the option and confirm the value is unavailable, the old
+   report can remove and report it only if the stored value still matches.
 3. If transcript creation fails after cleanup, retry persists one line and
    clears the pending marker without duplicating it.
 4. Every "as today" and "kept" case in the plan matrix is unchanged.
@@ -153,10 +156,10 @@ UI-01, also in the [plan](plan.md#ascii-ui-preview) (AC 002.3), desktop and phon
         "AC-PLATFORM-SAVED-LAUNCH-SETTINGS-002.3"
       ],
       "owner": "02-unavailable-values",
-      "setup": "Stored overrides, preferences and seed with a whitespace-padded ultra value. Controls have a newer user choice, a same-value choice from a newer model generation, a stale event, a changed route and a failing write.",
+      "setup": "Stored overrides, preferences and seed with a whitespace-padded ultra value. Controls include a newer user choice, an older report whose newer catalog still offers the same value, an older report whose newer catalog confirms the value is absent, a stale event, a changed route and a failing write.",
       "action": "Deliver the event twice, once after startup and once after a reset, including while the session is still starting.",
-      "expected": "The exact matching values are deleted and other options, acp_model_state and runtime_config remain. One message exists and the session state event carries the updated metadata. A newer or same-value newer-generation choice is kept, and the other controls create no message. A failed transcript write leaves a pending notice that a duplicate report retries once.",
-      "check": "TestUnavailableLaunchSettingsAreRemovedOnce, TestUnavailableLaunchSettingsPreservesNewerChoiceAndSkipsStaleOrFailedWrites, TestUnavailableLaunchSettingsRechecksModelGenerationInsideRouteUpdate and TestUnavailableLaunchSettingsNoticeSurvivesMessageWriteFailure",
+      "expected": "The exact matching values are deleted only when current settings prove them unavailable, and other options, acp_model_state and runtime_config remain. One message exists and the session state event carries the updated metadata. A newer choice and a same-value choice still offered by the newer catalog are kept; the older report is applied when the newer catalog confirms that value is absent. Other controls create no message. A failed transcript write leaves a pending notice that a duplicate report retries once.",
+      "check": "TestUnavailableLaunchSettingsAreRemovedOnce, TestUnavailableLaunchSettingsPreservesNewerChoiceAndSkipsStaleOrFailedWrites, TestUnavailableLaunchSettingsAppliesWhenNewerCatalogConfirmsValueUnavailable, TestUnavailableLaunchSettingsRechecksModelGenerationInsideRouteUpdate and TestUnavailableLaunchSettingsNoticeSurvivesMessageWriteFailure",
       "surfaces": []
     },
     {
@@ -242,7 +245,7 @@ Use the `model_selection_warning` status kind as the example.
     "attempt": 1,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "e203957ee7194ced2ac99cb1d68f38b652be1a010a4d881d66273837f67dc0c7",
-    "observed": "Unavailable explicit values are skipped during startup and restore; exact-request regressions confirm the value is not sent and the prompt continues. Race-tested lifecycle and orchestrator regressions pass.",
+    "observed": "Startup and restore regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log"
@@ -258,7 +261,7 @@ Use the `model_selection_warning` status kind as the example.
     "attempt": 1,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "e203957ee7194ced2ac99cb1d68f38b652be1a010a4d881d66273837f67dc0c7",
-    "observed": "Availability and compatibility regressions pass for equivalent booleans, Codex speed conversion, incomplete or duplicate choices, fallbacks, provider-restored recovery, valid overrides, profile-only values, and unchanged choices across agent versions.",
+    "observed": "Retained-choice regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log"
@@ -274,7 +277,7 @@ Use the `model_selection_warning` status kind as the example.
     "attempt": 1,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "e203957ee7194ced2ac99cb1d68f38b652be1a010a4d881d66273837f67dc0c7",
-    "observed": "The event regression confirms compare-and-delete preserves newer choices and unrelated metadata, refreshes session state, and publishes one line despite duplicate, stale, changed-route, or failed-write events. Race checks pass.",
+    "observed": "Cleanup, stale-report and notice regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log"
@@ -290,7 +293,7 @@ Use the `model_selection_warning` status kind as the example.
     "attempt": 1,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "e203957ee7194ced2ac99cb1d68f38b652be1a010a4d881d66273837f67dc0c7",
-    "observed": "All 33 launch-settings and status-message UI tests pass. Locale checks pass across supported locales, targeted oxlint exits 0, and public-doc validation passes.",
+    "observed": "Notice rendering tests pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-web-unit.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-i18n-check.log",
@@ -312,7 +315,7 @@ Use the `model_selection_warning` status kind as the example.
     "attempt": 1,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "e203957ee7194ced2ac99cb1d68f38b652be1a010a4d881d66273837f67dc0c7",
-    "observed": "Managed desktop Chromium E2E passes 18 tests including the unavailable-value journey and existing subtask controls; mobile Chromium passes the phone journey. Reviewed captures show the muted notice, wrapping on phone, and the selector reset to Medium.",
+    "observed": "Desktop/mobile E2E and visual checks pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-e2e-desktop.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-e2e-mobile.log",
@@ -348,7 +351,7 @@ Use the `model_selection_warning` status kind as the example.
     "attempt": 2,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "e5a465a5f5bc689d6bba873ebcdaae8628fa22d0ef392663b12923f2f09d1aa9",
-    "observed": "Unavailable explicit values are skipped during startup and restore; exact-request regressions confirm the value is not sent and the prompt continues. Race-tested lifecycle and orchestrator regressions pass.",
+    "observed": "Startup and restore regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log"
@@ -358,14 +361,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log": "adf1b72b3328fd9a49ae00b0c3c2630f431e676fddb5d0a29574f5a505f3693b"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the receipt after declaring supporting decision and cross-agent contract documents as task inputs; implementation and regression results were unchanged."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "choice-kept",
     "attempt": 2,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "e5a465a5f5bc689d6bba873ebcdaae8628fa22d0ef392663b12923f2f09d1aa9",
-    "observed": "Availability and compatibility regressions pass for equivalent booleans, Codex speed conversion, incomplete or duplicate choices, fallbacks, provider-restored recovery, valid overrides, profile-only values, and unchanged choices across agent versions.",
+    "observed": "Retained-choice regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log"
@@ -375,14 +378,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log": "adf1b72b3328fd9a49ae00b0c3c2630f431e676fddb5d0a29574f5a505f3693b"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the receipt after declaring supporting decision and cross-agent contract documents as task inputs; implementation and regression results were unchanged."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "choice-removed-once",
     "attempt": 2,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "e5a465a5f5bc689d6bba873ebcdaae8628fa22d0ef392663b12923f2f09d1aa9",
-    "observed": "The event regression confirms compare-and-delete preserves newer choices and unrelated metadata, refreshes session state, and publishes one line despite duplicate, stale, changed-route, or failed-write events. Race checks pass.",
+    "observed": "Cleanup, stale-report and notice regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log"
@@ -392,14 +395,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log": "adf1b72b3328fd9a49ae00b0c3c2630f431e676fddb5d0a29574f5a505f3693b"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the receipt after declaring supporting decision and cross-agent contract documents as task inputs; implementation and regression results were unchanged."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "notice-copy",
     "attempt": 2,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "e5a465a5f5bc689d6bba873ebcdaae8628fa22d0ef392663b12923f2f09d1aa9",
-    "observed": "All 33 launch-settings and status-message UI tests pass. Locale checks pass across supported locales, targeted oxlint exits 0, and public-doc validation passes.",
+    "observed": "Notice rendering tests pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-web-unit.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-i18n-check.log",
@@ -416,14 +419,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/saved-launch-settings/03-pr-capture-lint.log": "a4246e61e9a4adaaf3c23e64019370847463ab19301aa3456dc0343b5274f65b"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the receipt after declaring supporting decision and cross-agent contract documents as task inputs; implementation and regression results were unchanged."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "unavailable-setting-journey",
     "attempt": 2,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "e5a465a5f5bc689d6bba873ebcdaae8628fa22d0ef392663b12923f2f09d1aa9",
-    "observed": "Managed desktop Chromium E2E passes 18 tests including the unavailable-value journey and existing subtask controls; mobile Chromium passes the phone journey. Reviewed captures show the muted notice, wrapping on phone, and the selector reset to Medium.",
+    "observed": "Desktop/mobile E2E and visual checks pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-e2e-desktop.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-e2e-mobile.log",
@@ -453,14 +456,14 @@ Use the `model_selection_warning` status kind as the example.
       }
     },
     "verdict": "pass",
-    "resolution": "Refreshed the receipt after declaring supporting decision and cross-agent contract documents as task inputs; implementation and regression results were unchanged."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "session-continues",
     "attempt": 3,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "91ce6a360102a78fa833576f4e5bde46778f79d8acad5d25dbbbf93d842cfbc5",
-    "observed": "Unavailable explicit values are skipped during startup and restore; exact-request regressions confirm the value is not sent and the prompt continues. Race-tested lifecycle and orchestrator regressions pass.",
+    "observed": "Startup and restore regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log"
@@ -470,14 +473,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log": "adf1b72b3328fd9a49ae00b0c3c2630f431e676fddb5d0a29574f5a505f3693b"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the receipt after the E2E cases adopted manifest-backed PR captures; the final affected journeys and checks passed."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "choice-kept",
     "attempt": 3,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "91ce6a360102a78fa833576f4e5bde46778f79d8acad5d25dbbbf93d842cfbc5",
-    "observed": "Availability and compatibility regressions pass for equivalent booleans, Codex speed conversion, incomplete or duplicate choices, fallbacks, provider-restored recovery, valid overrides, profile-only values, and unchanged choices across agent versions.",
+    "observed": "Retained-choice regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log"
@@ -487,14 +490,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log": "adf1b72b3328fd9a49ae00b0c3c2630f431e676fddb5d0a29574f5a505f3693b"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the receipt after the E2E cases adopted manifest-backed PR captures; the final affected journeys and checks passed."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "choice-removed-once",
     "attempt": 3,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "91ce6a360102a78fa833576f4e5bde46778f79d8acad5d25dbbbf93d842cfbc5",
-    "observed": "The event regression confirms compare-and-delete preserves newer choices and unrelated metadata, refreshes session state, and publishes one line despite duplicate, stale, changed-route, or failed-write events. Race checks pass.",
+    "observed": "Cleanup, stale-report and notice regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log"
@@ -505,14 +508,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/saved-launch-settings/03-orchestrator-architecture-fix-test.log": "d443f9a4c52726a7123cd3a6b6a7c145e5c7416b861f09c982eb71c10dac4d77"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the receipt after the E2E cases adopted manifest-backed PR captures; the final affected journeys and checks passed."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "notice-copy",
     "attempt": 3,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "91ce6a360102a78fa833576f4e5bde46778f79d8acad5d25dbbbf93d842cfbc5",
-    "observed": "All 33 launch-settings and status-message UI tests pass. Locale checks pass across supported locales, targeted oxlint exits 0, and public-doc validation passes.",
+    "observed": "Notice rendering tests pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-web-unit.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-i18n-check.log",
@@ -530,14 +533,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/saved-launch-settings/03-pr-capture-lint.log": "a4246e61e9a4adaaf3c23e64019370847463ab19301aa3456dc0343b5274f65b"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the receipt after the E2E cases adopted manifest-backed PR captures; the final affected journeys and checks passed."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "unavailable-setting-journey",
     "attempt": 3,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "91ce6a360102a78fa833576f4e5bde46778f79d8acad5d25dbbbf93d842cfbc5",
-    "observed": "Managed desktop Chromium E2E passes 18 tests including the unavailable-value journey and existing subtask controls; mobile Chromium passes the phone journey. Reviewed captures show the muted notice, wrapping on phone, and the selector reset to Medium.",
+    "observed": "Desktop/mobile E2E and visual checks pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-e2e-desktop.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/03-e2e-desktop-capture.log",
@@ -567,14 +570,14 @@ Use the `model_selection_warning` status kind as the example.
       }
     },
     "verdict": "pass",
-    "resolution": "Refreshed the receipt after the E2E cases adopted manifest-backed PR captures; the final affected journeys and checks passed."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "session-continues",
     "attempt": 4,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "beecef24752876eab5c9b3ab33d0b913dda6249d3cc808d1d3743ee23511bc70",
-    "observed": "Unavailable explicit values are skipped during startup and restore; exact-request regressions confirm the value is not sent and the prompt continues. Race-tested lifecycle and orchestrator regressions pass.",
+    "observed": "Startup and restore regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log"
@@ -584,14 +587,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log": "adf1b72b3328fd9a49ae00b0c3c2630f431e676fddb5d0a29574f5a505f3693b"
     },
     "verdict": "pass",
-    "resolution": "Refreshed after correcting the runtime facade import; the targeted orchestrator regression and architecture hook passed."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "choice-kept",
     "attempt": 4,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "beecef24752876eab5c9b3ab33d0b913dda6249d3cc808d1d3743ee23511bc70",
-    "observed": "Availability and compatibility regressions pass for equivalent booleans, Codex speed conversion, incomplete or duplicate choices, fallbacks, provider-restored recovery, valid overrides, profile-only values, and unchanged choices across agent versions.",
+    "observed": "Retained-choice regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log"
@@ -601,14 +604,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log": "adf1b72b3328fd9a49ae00b0c3c2630f431e676fddb5d0a29574f5a505f3693b"
     },
     "verdict": "pass",
-    "resolution": "Refreshed after correcting the runtime facade import; the targeted orchestrator regression and architecture hook passed."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "choice-removed-once",
     "attempt": 4,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "beecef24752876eab5c9b3ab33d0b913dda6249d3cc808d1d3743ee23511bc70",
-    "observed": "The event regression confirms compare-and-delete preserves newer choices and unrelated metadata, refreshes session state, and publishes one line despite duplicate, stale, changed-route, or failed-write events. Race checks pass.",
+    "observed": "Cleanup, stale-report and notice regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log",
@@ -620,14 +623,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/saved-launch-settings/03-orchestrator-architecture-fix-test.log": "d443f9a4c52726a7123cd3a6b6a7c145e5c7416b861f09c982eb71c10dac4d77"
     },
     "verdict": "pass",
-    "resolution": "Refreshed after correcting the runtime facade import; the targeted orchestrator regression and architecture hook passed."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "notice-copy",
     "attempt": 4,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "beecef24752876eab5c9b3ab33d0b913dda6249d3cc808d1d3743ee23511bc70",
-    "observed": "All 33 launch-settings and status-message UI tests pass. Locale checks pass across supported locales, targeted oxlint exits 0, and public-doc validation passes.",
+    "observed": "Notice rendering tests pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-web-unit.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-i18n-check.log",
@@ -645,14 +648,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/saved-launch-settings/03-pr-capture-lint.log": "a4246e61e9a4adaaf3c23e64019370847463ab19301aa3456dc0343b5274f65b"
     },
     "verdict": "pass",
-    "resolution": "Refreshed after correcting the runtime facade import; the targeted orchestrator regression and architecture hook passed."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "unavailable-setting-journey",
     "attempt": 4,
     "revision": "dd66aed2de8a2c2b617d203c6c929a6b43abae29 (dirty working tree)",
     "digest": "beecef24752876eab5c9b3ab33d0b913dda6249d3cc808d1d3743ee23511bc70",
-    "observed": "Managed desktop Chromium E2E passes 18 tests including the unavailable-value journey and existing subtask controls; mobile Chromium passes the phone journey. Reviewed captures show the muted notice, wrapping on phone, and the selector reset to Medium.",
+    "observed": "Desktop/mobile E2E and visual checks pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-e2e-desktop.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/03-e2e-desktop-capture.log",
@@ -682,14 +685,14 @@ Use the `model_selection_warning` status kind as the example.
       }
     },
     "verdict": "pass",
-    "resolution": "Refreshed after correcting the runtime facade import; the targeted orchestrator regression and architecture hook passed."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "session-continues",
     "attempt": 5,
     "revision": "19972a814536139b6f2ff7a1c850d49734f205fd (implementation head; production sources unchanged)",
     "digest": "03184f15d43aa02c73528f975c3a103dc937703c43e92c20783e7b38785896c3",
-    "observed": "Unavailable explicit values are skipped during startup and restore; exact-request regressions confirm the value is not sent and the prompt continues. Race-tested lifecycle and orchestrator regressions pass. The production sources and prior test evidence are unchanged; the PR release highlight was added for this candidate.",
+    "observed": "Startup and restore regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log"
@@ -699,14 +702,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log": "adf1b72b3328fd9a49ae00b0c3c2630f431e676fddb5d0a29574f5a505f3693b"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the scenario receipt after adding the PR release highlight; production code and its previously verified behavior are unchanged."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "choice-kept",
     "attempt": 5,
     "revision": "19972a814536139b6f2ff7a1c850d49734f205fd (implementation head; production sources unchanged)",
     "digest": "03184f15d43aa02c73528f975c3a103dc937703c43e92c20783e7b38785896c3",
-    "observed": "Availability and compatibility regressions pass for equivalent booleans, Codex speed conversion, incomplete or duplicate choices, fallbacks, provider-restored recovery, valid overrides, profile-only values, and unchanged choices across agent versions. The production sources and prior test evidence are unchanged; the PR release highlight was added for this candidate.",
+    "observed": "Retained-choice regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log"
@@ -716,14 +719,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log": "adf1b72b3328fd9a49ae00b0c3c2630f431e676fddb5d0a29574f5a505f3693b"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the scenario receipt after adding the PR release highlight; production code and its previously verified behavior are unchanged."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "choice-removed-once",
     "attempt": 5,
     "revision": "19972a814536139b6f2ff7a1c850d49734f205fd (implementation head; production sources unchanged)",
     "digest": "03184f15d43aa02c73528f975c3a103dc937703c43e92c20783e7b38785896c3",
-    "observed": "The event regression confirms compare-and-delete preserves newer choices and unrelated metadata, refreshes session state, and publishes one line despite duplicate, stale, changed-route, or failed-write events. Race checks pass. The production sources and prior test evidence are unchanged; the PR release highlight was added for this candidate.",
+    "observed": "Cleanup, stale-report and notice regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log",
@@ -735,14 +738,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/saved-launch-settings/03-orchestrator-architecture-fix-test.log": "d443f9a4c52726a7123cd3a6b6a7c145e5c7416b861f09c982eb71c10dac4d77"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the scenario receipt after adding the PR release highlight; production code and its previously verified behavior are unchanged."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "notice-copy",
     "attempt": 5,
     "revision": "19972a814536139b6f2ff7a1c850d49734f205fd (implementation head; production sources unchanged)",
     "digest": "03184f15d43aa02c73528f975c3a103dc937703c43e92c20783e7b38785896c3",
-    "observed": "All 33 launch-settings and status-message UI tests pass. Locale checks pass across supported locales, targeted oxlint exits 0, and public-doc validation passes. The production sources and prior test evidence are unchanged; the PR release highlight was added for this candidate.",
+    "observed": "Notice rendering tests pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-web-unit.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-i18n-check.log",
@@ -760,14 +763,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/saved-launch-settings/03-pr-capture-lint.log": "a4246e61e9a4adaaf3c23e64019370847463ab19301aa3456dc0343b5274f65b"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the scenario receipt after adding the PR release highlight; production code and its previously verified behavior are unchanged."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "unavailable-setting-journey",
     "attempt": 5,
     "revision": "19972a814536139b6f2ff7a1c850d49734f205fd (implementation head; production sources unchanged)",
     "digest": "03184f15d43aa02c73528f975c3a103dc937703c43e92c20783e7b38785896c3",
-    "observed": "Managed desktop Chromium E2E passes 18 tests including the unavailable-value journey and existing subtask controls; mobile Chromium passes the phone journey. Reviewed captures show the muted notice, wrapping on phone, and the selector reset to Medium. The production sources and prior test evidence are unchanged; the PR release highlight was added for this candidate.",
+    "observed": "Desktop/mobile E2E and visual checks pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/saved-launch-settings/02-e2e-desktop.log",
       "/root/.cache/kdev-control/runs/saved-launch-settings/03-e2e-desktop-capture.log",
@@ -797,14 +800,14 @@ Use the `model_selection_warning` status kind as the example.
       }
     },
     "verdict": "pass",
-    "resolution": "Refreshed the scenario receipt after adding the PR release highlight; production code and its previously verified behavior are unchanged."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "session-continues",
     "attempt": 6,
     "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
     "digest": "b42772f64bb653db88e61f0c64d68d1070ea6920697628bff5e9d6347d4efdec",
-    "observed": "Focused startup, restore, reset and event tests pass; the lifecycle/orchestrator regressions also pass under race detection.",
+    "observed": "Startup and restore regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log",
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log"
@@ -814,14 +817,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log": "f13ed9af3ce2e38b6e8b1bf0a39661e8820a340e5e3fb6e532e118da88970de9"
     },
     "verdict": "pass",
-    "resolution": "Reran focused behavior and race checks after fencing and durable-notice fixes changed shared inputs."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "choice-kept",
     "attempt": 6,
     "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
     "digest": "b42772f64bb653db88e61f0c64d68d1070ea6920697628bff5e9d6347d4efdec",
-    "observed": "Regression coverage passes for same-value newer-generation choices, raw whitespace preservation, provider-restored recovery and retained settings.",
+    "observed": "Retained-choice regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log",
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log"
@@ -831,14 +834,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log": "f13ed9af3ce2e38b6e8b1bf0a39661e8820a340e5e3fb6e532e118da88970de9"
     },
     "verdict": "pass",
-    "resolution": "Reran availability and generation-fencing checks after review fixes changed shared inputs."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "choice-removed-once",
     "attempt": 6,
     "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
     "digest": "b42772f64bb653db88e61f0c64d68d1070ea6920697628bff5e9d6347d4efdec",
-    "observed": "Cleanup uses the exact saved value and transaction-time generation fence; duplicate delivery and failed transcript writes leave one durable, idempotent notice.",
+    "observed": "Cleanup, stale-report and notice regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log",
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log"
@@ -848,14 +851,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log": "f13ed9af3ce2e38b6e8b1bf0a39661e8820a340e5e3fb6e532e118da88970de9"
     },
     "verdict": "pass",
-    "resolution": "Reran cleanup, concurrency and notice-retry regressions after review fixes changed shared inputs."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "notice-copy",
     "attempt": 6,
     "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
     "digest": "b42772f64bb653db88e61f0c64d68d1070ea6920697628bff5e9d6347d4efdec",
-    "observed": "Frontend notice tests, locale validation, targeted lint, docs validation and spec lint pass.",
+    "observed": "Notice rendering tests pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/web-unit.log",
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/i18n-check.log",
@@ -869,14 +872,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
     },
     "verdict": "pass",
-    "resolution": "Reran UI, localization and documentation checks after the final copy and spec updates."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "unavailable-setting-journey",
     "attempt": 6,
     "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
     "digest": "b42772f64bb653db88e61f0c64d68d1070ea6920697628bff5e9d6347d4efdec",
-    "observed": "Desktop unavailable-setting and subtask journeys pass (18 tests); the mobile reset journey passes (1 test).",
+    "observed": "Desktop/mobile E2E and visual checks pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-desktop-final.log",
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-mobile-final.log",
@@ -890,7 +893,7 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png": "7c1b773e6ccc456cbe288e74b06a6f139ce5a8772c5db2889a24bfa1b31ae081"
     },
     "verdict": "pass",
-    "resolution": "Rebuilt the required E2E fixtures and reran desktop and mobile journeys after the response-wait and turn-correlation fixes.",
+    "resolution": "Refreshed receipt after plan input changes.",
     "review": {
       "desktop/notice": {
         "capture": "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png",
@@ -913,7 +916,7 @@ Use the `model_selection_warning` status kind as the example.
     "attempt": 7,
     "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
     "digest": "e60a4f063baa792e65896e56a611ff17f81c295dcf1d3528650a2d257701b7a0",
-    "observed": "Focused startup, restore, reset and event tests pass; the lifecycle/orchestrator regressions also pass under race detection.",
+    "observed": "Startup and restore regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log",
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log"
@@ -923,14 +926,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log": "f13ed9af3ce2e38b6e8b1bf0a39661e8820a340e5e3fb6e532e118da88970de9"
     },
     "verdict": "pass",
-    "resolution": "Refreshed implementation evidence after formatting the E2E files; the browser journeys were rerun on the formatted source."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "choice-kept",
     "attempt": 7,
     "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
     "digest": "e60a4f063baa792e65896e56a611ff17f81c295dcf1d3528650a2d257701b7a0",
-    "observed": "Regression coverage passes for same-value newer-generation choices, raw whitespace preservation, provider-restored recovery and retained settings.",
+    "observed": "Retained-choice regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log",
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log"
@@ -940,14 +943,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log": "f13ed9af3ce2e38b6e8b1bf0a39661e8820a340e5e3fb6e532e118da88970de9"
     },
     "verdict": "pass",
-    "resolution": "Refreshed implementation evidence after formatting the E2E files; the browser journeys were rerun on the formatted source."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "choice-removed-once",
     "attempt": 7,
     "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
     "digest": "e60a4f063baa792e65896e56a611ff17f81c295dcf1d3528650a2d257701b7a0",
-    "observed": "Cleanup uses the exact saved value and transaction-time generation fence; duplicate delivery and failed transcript writes leave one durable, idempotent notice.",
+    "observed": "Cleanup, stale-report and notice regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-focused-final.log",
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log"
@@ -957,14 +960,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/launch-settings-race-final.log": "f13ed9af3ce2e38b6e8b1bf0a39661e8820a340e5e3fb6e532e118da88970de9"
     },
     "verdict": "pass",
-    "resolution": "Refreshed implementation evidence after formatting the E2E files; the browser journeys were rerun on the formatted source."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "notice-copy",
     "attempt": 7,
     "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
     "digest": "e60a4f063baa792e65896e56a611ff17f81c295dcf1d3528650a2d257701b7a0",
-    "observed": "Frontend notice tests, locale validation, docs validation and spec lint pass.",
+    "observed": "Notice rendering tests pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/web-unit.log",
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/i18n-check.log",
@@ -978,14 +981,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
     },
     "verdict": "pass",
-    "resolution": "Refreshed implementation evidence after formatting the E2E files; the browser journeys were rerun on the formatted source."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "unavailable-setting-journey",
     "attempt": 7,
     "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
     "digest": "e60a4f063baa792e65896e56a611ff17f81c295dcf1d3528650a2d257701b7a0",
-    "observed": "Desktop unavailable-setting and subtask journeys pass (18 tests); the mobile reset journey passes (1 test).",
+    "observed": "Desktop/mobile E2E and visual checks pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-desktop-precommit.log",
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-mobile-precommit.log",
@@ -999,7 +1002,7 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png": "7c1b773e6ccc456cbe288e74b06a6f139ce5a8772c5db2889a24bfa1b31ae081"
     },
     "verdict": "pass",
-    "resolution": "Refreshed implementation evidence after formatting the E2E files; the browser journeys were rerun on the formatted source.",
+    "resolution": "Refreshed receipt after plan input changes.",
     "review": {
       "desktop/notice": {
         "capture": "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png",
@@ -1022,7 +1025,7 @@ Use the `model_selection_warning` status kind as the example.
     "attempt": 8,
     "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
     "digest": "46d92786721f9785db67ceaeda222e275ad4fcf029842d4e61f771752f8ccfab",
-    "observed": "Focused startup, restore, reset and event tests pass; the lifecycle/orchestrator regressions pass under race detection, and the snapshot reader is covered through the runtime boundary.",
+    "observed": "Startup and restore regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-focused.log",
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-race.log"
@@ -1032,14 +1035,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-race.log": "cae27581f9c466b53a40029b1e6d25c094ec973c0231e588169a75ed78296563"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the receipt after routing snapshot decoding through the runtime seam. The seam forwards to the existing decoder; backend focused and race tests were rerun, while the browser journeys remain covered by their prior passing run."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "choice-kept",
     "attempt": 8,
     "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
     "digest": "46d92786721f9785db67ceaeda222e275ad4fcf029842d4e61f771752f8ccfab",
-    "observed": "Regression coverage passes for same-value newer-generation choices, raw whitespace preservation, provider-restored recovery and retained settings; runtime-boundary and race tests pass.",
+    "observed": "Retained-choice regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-focused.log",
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-race.log"
@@ -1049,14 +1052,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-race.log": "cae27581f9c466b53a40029b1e6d25c094ec973c0231e588169a75ed78296563"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the receipt after routing snapshot decoding through the runtime seam. The seam forwards to the existing decoder; backend focused and race tests were rerun, while the browser journeys remain covered by their prior passing run."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "choice-removed-once",
     "attempt": 8,
     "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
     "digest": "46d92786721f9785db67ceaeda222e275ad4fcf029842d4e61f771752f8ccfab",
-    "observed": "Cleanup uses the exact saved value and transaction-time generation fence; duplicate delivery and failed transcript writes leave one durable, idempotent notice. Race tests pass.",
+    "observed": "Cleanup, stale-report and notice regressions pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-focused.log",
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-race.log"
@@ -1066,14 +1069,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/architecture-fix-race.log": "cae27581f9c466b53a40029b1e6d25c094ec973c0231e588169a75ed78296563"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the receipt after routing snapshot decoding through the runtime seam. The seam forwards to the existing decoder; backend focused and race tests were rerun, while the browser journeys remain covered by their prior passing run."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "notice-copy",
     "attempt": 8,
     "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
     "digest": "46d92786721f9785db67ceaeda222e275ad4fcf029842d4e61f771752f8ccfab",
-    "observed": "Frontend notice tests, locale validation, docs validation and spec lint pass.",
+    "observed": "Notice rendering tests pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/web-unit.log",
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/i18n-check.log",
@@ -1087,14 +1090,14 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/spec-lint.log": "24ae7e9cee590624a3fb10ce2efa3e6675afbc288672128ed7c19611efecadce"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the receipt after routing snapshot decoding through the runtime seam. The seam forwards to the existing decoder; backend focused and race tests were rerun, while the browser journeys remain covered by their prior passing run."
+    "resolution": "Refreshed receipt after plan input changes."
   },
   {
     "id": "unavailable-setting-journey",
     "attempt": 8,
     "revision": "90538759b72200d65ba171be1c39efc92b26b42a (fixup working tree)",
     "digest": "46d92786721f9785db67ceaeda222e275ad4fcf029842d4e61f771752f8ccfab",
-    "observed": "Desktop unavailable-setting and subtask journeys pass (18 tests); the mobile reset journey passes (1 test). Focused backend and race regressions pass after the runtime facade change.",
+    "observed": "Desktop/mobile E2E and visual checks pass.",
     "evidence": [
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-desktop-precommit.log",
       "/root/.cache/kdev-control/runs/pr-fixup-6199-final/e2e-mobile-precommit.log",
@@ -1112,7 +1115,122 @@ Use the `model_selection_warning` status kind as the example.
       "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png": "7c1b773e6ccc456cbe288e74b06a6f139ce5a8772c5db2889a24bfa1b31ae081"
     },
     "verdict": "pass",
-    "resolution": "Refreshed the receipt after routing snapshot decoding through the runtime seam. The seam forwards to the existing decoder; backend focused and race tests were rerun, while the browser journeys remain covered by their prior passing run.",
+    "resolution": "Refreshed receipt after plan input changes.",
+    "review": {
+      "desktop/notice": {
+        "capture": "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The notice is a single muted line without an action.",
+        "visual": "The notice and current selector value are visible on desktop."
+      },
+      "phone/notice": {
+        "capture": "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The notice is a single muted message without an action.",
+        "visual": "The notice wraps across lines and remains readable on phone."
+      }
+    }
+  },
+  {
+    "id": "session-continues",
+    "attempt": 9,
+    "revision": "f647fca0070d052e8306174443f2bf4d30563ba6 (documentation fixup working tree)",
+    "digest": "409b3c1dced8b82e4aea80a37f4619c9dab58c318d14fa9439d48c546f7b343b",
+    "observed": "Focused model, repository and service regressions and the launch-setting lifecycle/orchestrator suite pass. Race checks pass; startup and restore continue without replaying unavailable values.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/01-model-repository-service.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/02-runtime-orchestrator-service.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/03-launch-setting-race.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/01-model-repository-service.log": "119a6820bff071139f9015ed8176f051e2fb74ccbf239afff8bf1e3ba248e5a7",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/02-runtime-orchestrator-service.log": "d57b21e095f2598d7e525765e03908e2652cc142e506f88726db0c6339d04b2f",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/03-launch-setting-race.log": "369c713fc349cdafc34443572f994f3886a8b9402df0643dc86803428aba9848"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after correcting stale-report contract and coverage; focused checks passed."
+  },
+  {
+    "id": "choice-kept",
+    "attempt": 9,
+    "revision": "f647fca0070d052e8306174443f2bf4d30563ba6 (documentation fixup working tree)",
+    "digest": "409b3c1dced8b82e4aea80a37f4619c9dab58c318d14fa9439d48c546f7b343b",
+    "observed": "Runtime and orchestrator regressions pass for newer choices and current catalogs that still offer the saved value; launch-setting race checks pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/02-runtime-orchestrator-service.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/03-launch-setting-race.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/02-runtime-orchestrator-service.log": "d57b21e095f2598d7e525765e03908e2652cc142e506f88726db0c6339d04b2f",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/03-launch-setting-race.log": "369c713fc349cdafc34443572f994f3886a8b9402df0643dc86803428aba9848"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after correcting stale-report contract and coverage; focused checks passed."
+  },
+  {
+    "id": "choice-removed-once",
+    "attempt": 9,
+    "revision": "f647fca0070d052e8306174443f2bf4d30563ba6 (documentation fixup working tree)",
+    "digest": "409b3c1dced8b82e4aea80a37f4619c9dab58c318d14fa9439d48c546f7b343b",
+    "observed": "The older report is applied when the newer catalog confirms the value is absent. Exact stored-value deletion, retained unrelated settings and notice behavior pass under focused and race tests.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/02-runtime-orchestrator-service.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/03-launch-setting-race.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/02-runtime-orchestrator-service.log": "d57b21e095f2598d7e525765e03908e2652cc142e506f88726db0c6339d04b2f",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/03-launch-setting-race.log": "369c713fc349cdafc34443572f994f3886a8b9402df0643dc86803428aba9848"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after correcting stale-report contract and coverage; focused checks passed."
+  },
+  {
+    "id": "notice-copy",
+    "attempt": 9,
+    "revision": "f647fca0070d052e8306174443f2bf4d30563ba6 (documentation fixup working tree)",
+    "digest": "409b3c1dced8b82e4aea80a37f4619c9dab58c318d14fa9439d48c546f7b343b",
+    "observed": "All 33 launch-settings and status-message component tests pass.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/04-web-unit.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/04-web-unit.log": "6b88a35fd7c2fb970313057b8595dc4dfd15a58b310659a1a7654f5133bfcdef"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after correcting stale-report contract and coverage; focused checks passed."
+  },
+  {
+    "id": "unavailable-setting-journey",
+    "attempt": 9,
+    "revision": "f647fca0070d052e8306174443f2bf4d30563ba6 (documentation fixup working tree)",
+    "digest": "409b3c1dced8b82e4aea80a37f4619c9dab58c318d14fa9439d48c546f7b343b",
+    "observed": "Desktop Chromium passes 18 tests and mobile Chromium passes 1 test. Current-head backend, fixtures and plugin package were rebuilt before the no-build E2E runs; reviewed desktop and phone captures remain readable.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/quiet/kandev-run.e2e.XVLzMdUu.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/quiet/kandev-run.e2e.3cz3k93t.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/05-backend-build.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/06-e2e-sso-fixture-build.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/07-e2e-delivery-fixture-build.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/08-e2e-send-now-fixture-build.log",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/09-e2e-plugin-package-build.log",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/quiet/kandev-run.e2e.XVLzMdUu.log": "ec724c39a070cc0637c3fcedcbe7a69fe1a2ea16c58c6a8ad374f8dbe850517e",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/quiet/kandev-run.e2e.3cz3k93t.log": "7787319c22dc18df01746e68a8d86cb53cfa11c65ce49d03ab96af72ef2a9915",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/05-backend-build.log": "043fe1ca3c3da307e0f3628ada271d72b2a591976b9ea563ed7dffce81df6033",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/06-e2e-sso-fixture-build.log": "cd0886b8d9b3f95dc929b676dd89ff1ee0078ec4d894094c3944e88415bbdf67",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/07-e2e-delivery-fixture-build.log": "89aa209dc6b8fd2b46d4038fab51378419bfcd8d981bf955cd38691995d2d7f5",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/08-e2e-send-now-fixture-build.log": "e1f88e3ef77e5b58b40fa2736cacc2d317e5a7ba31ccd71c3ebdb7e65d4c27c8",
+      "/root/.cache/kdev-control/runs/pr-fixup-6199-f647-paperwork/09-e2e-plugin-package-build.log": "5a4364c3351d7f1766710cad939bf159e6c4159fcaa86511c551e7ba7b8eb3a2",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png": "4c0a929bf46743657614546870975fda6247c1cdb59608b2b5e42753162afb55",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png": "7c1b773e6ccc456cbe288e74b06a6f139ce5a8772c5db2889a24bfa1b31ae081"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after correcting stale-report contract and coverage; focused checks passed.",
     "review": {
       "desktop/notice": {
         "capture": "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png",

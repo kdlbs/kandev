@@ -60,6 +60,7 @@ the session state event and the chat status message. No table, endpoint, depende
 | --- | --- | --- |
 | Unique option | Offered or equivalent | Sent as today |
 | Unique option | Not offered, explicit choice | Skipped, removed, one line |
+| Older report | Current unique catalog confirms value absent and saved value still matches | Skipped value is removed and reported; otherwise retained |
 | Unique option | Not offered, from the profile | Skipped, logged only |
 | Requested model not applied exactly, or provider-restored recovery | Not offered | Skipped, kept |
 | Codex speed, at start or reset | Equivalent | Converted and sent |
