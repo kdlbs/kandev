@@ -7,6 +7,7 @@ const PACKAGES: readonly BuiltinMCPPackage[] = [
   "rich-output",
   "walkthroughs",
   "diagnostics",
+  "subscriptions",
 ];
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

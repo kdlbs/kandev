@@ -9,6 +9,7 @@ import (
 	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/gitlab"
 	mcphandlers "github.com/kandev/kandev/internal/mcp/handlers"
+	taskhandlers "github.com/kandev/kandev/internal/task/handlers"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -123,6 +124,48 @@ func TestTaskChangeRequestReaderProjectsBoundedWorkerChangeRequestSummary(t *tes
 	assert.Equal(t, "Improve the worker handoff", got[0].Title)
 	assert.Equal(t, "open", got[0].State)
 	assert.True(t, got[0].Draft)
+}
+
+func TestTaskPRAutomationSummariesOnlyIncludeEnabledSwitches(t *testing.T) {
+	enabled := true
+	disabled := false
+	reader := taskChangeRequestReader{
+		tasks: taskChangeRequestReadTaskLookup{task: &models.Task{ID: "task-1", WorkspaceID: "ws-1"}},
+		providers: []taskChangeRequestProviderAdapter{
+			taskChangeRequestReadProviderFake{
+				name: mcphandlers.TaskChangeRequestProviderGitHub,
+				result: taskChangeRequestProviderResult{
+					Configured: true,
+					Available:  true,
+					ChangeRequests: []mcphandlers.TaskChangeRequest{
+						{
+							Provider: mcphandlers.TaskChangeRequestProviderGitHub,
+							Number:   812, URL: "https://github.test/acme/app/pull/812",
+							Title: "Automation enabled",
+							Automation: &mcphandlers.TaskChangeRequestAutomation{
+								AutoFixEnabled: &enabled, AutoMergeEnabled: &disabled,
+								PromptOnMerged: &enabled, PromptOnClosed: &disabled,
+							},
+						},
+						{
+							Provider: mcphandlers.TaskChangeRequestProviderGitHub,
+							Number:   813, URL: "https://github.test/acme/app/pull/813",
+							Automation: &mcphandlers.TaskChangeRequestAutomation{
+								AutoFixEnabled: &disabled,
+							},
+						},
+					},
+				},
+			},
+		},
+	}
+
+	got, err := reader.ListTaskPRAutomationSummaries(context.Background(), "task-1")
+	require.NoError(t, err)
+	require.Equal(t, []taskhandlers.TaskPRAutomationSummary{{
+		Provider: "github", Number: 812, URL: "https://github.test/acme/app/pull/812",
+		Title: "Automation enabled", Switches: []string{"auto_fix", "prompt_on_merged"},
+	}}, got)
 }
 
 func TestGitHubTaskChangeRequestReadMapsSwitchesAndAutomationStatus(t *testing.T) {

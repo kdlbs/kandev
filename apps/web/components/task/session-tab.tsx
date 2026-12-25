@@ -33,6 +33,8 @@ import {
   SessionRecoveryIndicator,
   useSessionRecoveryIndicator,
 } from "./session-recovery-indicator";
+import { selectAgentSubscriptionWatchCount } from "@/lib/state/slices/agent-subscriptions/agent-subscriptions-slice";
+import { SubscriptionBellCount } from "./subscriptions/subscription-bell-count";
 
 function useSessionTabState(sessionId: string | undefined) {
   const isPrimary = useAppStore((state) => {
@@ -87,6 +89,11 @@ function useSessionTabState(sessionId: string | undefined) {
     sessionId ? state.taskSessions.items[sessionId] : null,
   );
   const recoveryIndicator = useSessionRecoveryIndicator(recoverySession);
+  const subscriptionWatchCount = useAppStore((state) =>
+    taskId && sessionId
+      ? selectAgentSubscriptionWatchCount(state.agentSubscriptions.byTaskId[taskId], sessionId)
+      : 0,
+  );
   return {
     isPrimary,
     sessionState,
@@ -97,6 +104,7 @@ function useSessionTabState(sessionId: string | undefined) {
     sessionNumber,
     sessionCount,
     recoveryIndicator,
+    subscriptionWatchCount,
   };
 }
 
@@ -253,6 +261,7 @@ function SessionTabTriggerContent({
   onRefreshShutdown,
   recoveryIndicator,
   sessionName,
+  subscriptionWatchCount,
 }: {
   props: IDockviewPanelHeaderProps;
   sessionName: string | null;
@@ -271,6 +280,7 @@ function SessionTabTriggerContent({
   onRetryShutdown?: () => void | Promise<unknown>;
   onRefreshShutdown?: () => void | Promise<unknown>;
   recoveryIndicator?: ReturnType<typeof useSessionRecoveryIndicator>;
+  subscriptionWatchCount: number;
 }) {
   const { t } = useTranslation();
   const sessionLabel = sessionName || t("task:sessionFallbackLabel");
@@ -282,6 +292,11 @@ function SessionTabTriggerContent({
         sessionNumber={sessionNumber}
       />
       <SessionTabAgentIcon agentName={agentName} sessionState={sessionState} isActive={isActive} />
+      <SubscriptionBellCount
+        count={subscriptionWatchCount}
+        className="ml-1"
+        testId={sessionId ? `session-tab-subscription-count-${sessionId}` : undefined}
+      />
       <SessionRecoveryIndicator
         indicator={recoveryIndicator ?? null}
         sessionName={sessionLabel}
@@ -381,6 +396,7 @@ function SessionTabBody({
   onRetryShutdown?: () => void | Promise<unknown>;
   onRefreshShutdown?: () => void | Promise<unknown>;
   recoveryIndicator?: ReturnType<typeof useSessionRecoveryIndicator>;
+  subscriptionWatchCount: number;
 }) {
   if (isRenaming) {
     return (
@@ -462,6 +478,31 @@ function SessionTabDialogHost({
  * Custom dockview tab for session panels.
  * Shows agent logo, index badge, and star for primary; right-click for lifecycle actions.
  */
+function useSessionTabCloseControls(
+  closeBehavior: Parameters<typeof shouldShowSessionTabCloseAction>[0],
+  sessionState: Parameters<typeof shouldShowSessionTabCloseAction>[1],
+  sessionCount: number,
+  actions: ReturnType<typeof useSessionTabActions>,
+  dialogs: ReturnType<typeof useSessionTabDialogState>,
+) {
+  const showDeleteOnClose = shouldShowSessionTabCloseAction(closeBehavior, sessionState, {
+    sessionCount,
+    visibleSessionCount: actions.visibleSessionCount,
+    isRestarting: actions.isRestarting,
+    isBlocked: actions.isBlocked,
+  });
+  const deleteControls = useSessionTabDeleteControls(
+    dialogs.setConfirmDelete,
+    actions.handleDelete,
+  );
+  return {
+    showDeleteOnClose,
+    ...deleteControls,
+    handleCloseTab: deleteControls.deleteState.handleCloseTab,
+    isDeletingFromTab: deleteControls.deleteState.isDeletingFromTab,
+  };
+}
+
 export function SessionTab(props: IDockviewPanelHeaderProps) {
   const { api, containerApi } = props;
   const sessionId = api.id.startsWith("session:") ? api.id.slice("session:".length) : undefined;
@@ -475,30 +516,23 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
     sessionNumber,
     sessionCount,
     recoveryIndicator,
+    subscriptionWatchCount,
   } = useSessionTabState(sessionId);
   const actions = useSessionTabActions(sessionId, taskId, api, containerApi);
   const onDoubleClick = useTabMaximizeOnDoubleClick(api);
   const dialogs = useSessionTabDialogState(sessionId, taskId, sessionName);
   const isActive = useDockviewTabActiveState(api);
   const canShare = !!taskId && !!sessionId && shareableSessionStateClient(sessionState);
-
   useSessionTabTitleSync(api, tabTitle);
-
-  const showMultiSessionBadges = sessionCount > 1;
   const agentTabCloseBehavior = useAppStore((state) => state.userSettings.agentTabCloseBehavior);
-  const showDeleteOnClose = shouldShowSessionTabCloseAction(agentTabCloseBehavior, sessionState, {
+  const closeControls = useSessionTabCloseControls(
+    agentTabCloseBehavior,
+    sessionState,
     sessionCount,
-    visibleSessionCount: actions.visibleSessionCount,
-    isRestarting: actions.isRestarting,
-    isBlocked: actions.isBlocked,
-  });
-  const { deleteState, menuDeleteAnchorRef, menuDeleteFocusBoundaryRef, handleMenuDelete } =
-    useSessionTabDeleteControls(dialogs.setConfirmDelete, actions.handleDelete);
-  const { handleCloseTab, isDeletingFromTab } = deleteState;
-  const { handlePointerDownCapture, handleKeyDownCapture } = useSessionTabUserActivationIntent(
-    sessionId,
-    api,
+    actions,
+    dialogs,
   );
+  const userActivationIntent = useSessionTabUserActivationIntent(sessionId, api);
 
   return (
     <>
@@ -506,35 +540,38 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
         <ContextMenuTrigger
           className="flex h-full items-center cursor-pointer select-none"
           data-testid={sessionId ? `session-tab-${sessionId}` : undefined}
-          onPointerDownCapture={handlePointerDownCapture}
-          onKeyDownCapture={handleKeyDownCapture}
+          onPointerDownCapture={userActivationIntent.handlePointerDownCapture}
+          onKeyDownCapture={userActivationIntent.handleKeyDownCapture}
           onDoubleClick={onDoubleClick}
         >
           <SessionTabBody
             props={props}
             isRenaming={dialogs.isRenaming}
             renameInitial={sessionName || tabTitle || ""}
-            renameSeqBadge={showMultiSessionBadges ? sessionNumber : null}
+            renameSeqBadge={sessionCount > 1 ? sessionNumber : null}
             onCommitRename={dialogs.handleCommitRename}
             onCancelRename={() => dialogs.setIsRenaming(false)}
             sessionName={sessionName}
             sessionId={sessionId}
             isPrimary={isPrimary}
-            showMultiSessionBadges={showMultiSessionBadges}
+            showMultiSessionBadges={sessionCount > 1}
             sessionNumber={sessionNumber}
             agentName={agentName}
             sessionState={sessionState}
             isActive={isActive}
-            showDeleteOnClose={showDeleteOnClose}
-            isDeleting={isDeletingFromTab}
+            showDeleteOnClose={closeControls.showDeleteOnClose}
+            isDeleting={closeControls.isDeletingFromTab}
             closeBehavior={agentTabCloseBehavior}
             onCloseTab={
-              agentTabCloseBehavior === "hide_panel" ? actions.handleHide : handleCloseTab
+              agentTabCloseBehavior === "hide_panel"
+                ? actions.handleHide
+                : closeControls.handleCloseTab
             }
             shutdownFeedback={actions.shutdownFeedback}
             onRetryShutdown={actions.handleRetryShutdown}
             onRefreshShutdown={actions.handleRefreshShutdown}
             recoveryIndicator={recoveryIndicator}
+            subscriptionWatchCount={subscriptionWatchCount}
           />
         </ContextMenuTrigger>
         <SessionContextMenuItems
@@ -544,7 +581,7 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
           taskId={taskId}
           sessionId={sessionId}
           actions={actions}
-          onDelete={handleMenuDelete}
+          onDelete={closeControls.handleMenuDelete}
           onShare={() => dialogs.setShareOpen(true)}
           onHandoffProfile={dialogs.handleHandoffProfile}
           onStartRename={() => dialogs.setIsRenaming(true)}
@@ -552,9 +589,9 @@ export function SessionTab(props: IDockviewPanelHeaderProps) {
       </ContextMenu>
       <SessionTabDialogHost
         dialogs={dialogs}
-        deleteState={deleteState}
-        menuDeleteAnchorRef={menuDeleteAnchorRef}
-        menuDeleteFocusBoundaryRef={menuDeleteFocusBoundaryRef}
+        deleteState={closeControls.deleteState}
+        menuDeleteAnchorRef={closeControls.menuDeleteAnchorRef}
+        menuDeleteFocusBoundaryRef={closeControls.menuDeleteFocusBoundaryRef}
         isPrimary={isPrimary}
         sessionCount={sessionCount}
         targetName={tabTitle}

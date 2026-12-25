@@ -3,7 +3,8 @@ export type BuiltinMCPPackage =
   | "configuration"
   | "rich-output"
   | "walkthroughs"
-  | "diagnostics";
+  | "diagnostics"
+  | "subscriptions";
 export type BuiltinMCPSurface = "kanban-task" | "office-task" | "configuration" | "automation";
 export type BuiltinMCPManifest = {
   version: 1 | 2;

@@ -1682,6 +1682,33 @@ func (s *Server) registerDiagnosticBundleTool() {
 	)
 }
 
+func (s *Server) registerSubscriptionTools() {
+	s.mcpServer.AddTool(
+		mcp.NewToolWithRawSchema(
+			"subscribe_kandev",
+			"Get a queued message when a target changes; returns at once. Use instead of polling. target: session:<id>, task:<id>, a linked PR/MR URL, or plugin:<plugin>/<source> with ref. events: session/task settled|needs_input|failed; PR/MR checks_finished|new_feedback; plugin events via list_subscriptions_kandev sources=true. Endings always arrive. Same target again replaces events. Max 20.",
+			json.RawMessage(`{"type":"object","properties":{"target":{"type":"string"},"events":{"type":"array","items":{"type":"string"},"minItems":1},"ref":{"type":"object","description":"Plugin target fields"}},"required":["target","events"],"additionalProperties":false}`),
+		),
+		s.wrapHandler("subscribe_kandev", s.subscriptionToolHandler(ws.ActionMCPSubscribe)),
+	)
+	s.mcpServer.AddTool(
+		mcp.NewToolWithRawSchema(
+			"unsubscribe_kandev",
+			"Stop one of your subscriptions.",
+			json.RawMessage(`{"type":"object","properties":{"subscription_id":{"type":"string"}},"required":["subscription_id"],"additionalProperties":false}`),
+		),
+		s.wrapHandler("unsubscribe_kandev", s.subscriptionToolHandler(ws.ActionMCPUnsubscribe)),
+	)
+	s.mcpServer.AddTool(
+		mcp.NewToolWithRawSchema(
+			"list_subscriptions_kandev",
+			"List your active subscriptions. sources=true adds subscribable plugin sources.",
+			json.RawMessage(`{"type":"object","properties":{"sources":{"type":"boolean"}},"additionalProperties":false}`),
+		),
+		s.wrapHandler("list_subscriptions_kandev", s.subscriptionToolHandler(ws.ActionMCPListSubscriptions)),
+	)
+}
+
 func (s *Server) registerTaskExecutionTools() {
 	s.registerCreateTaskTool()
 	s.registerUpdateTaskTool()

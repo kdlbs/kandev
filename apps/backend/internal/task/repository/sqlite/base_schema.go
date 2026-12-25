@@ -33,6 +33,7 @@ func (r *Repository) initSchemaContext(ctx context.Context) error {
 		r.initWalkthroughsSchema,
 		r.initDocumentsSchema,
 		r.initSessionSchema,
+		r.initAgentSubscriptionsSchema,
 		r.initBuiltinMCPApplicationsSchema,
 		r.initMessageShellOutputSchema,
 		r.initSessionContinuitySchema,
@@ -1274,6 +1275,39 @@ func (r *Repository) initSessionSchema() error {
 		return err
 	}
 	return r.initSubagentContextSchema()
+}
+
+func (r *Repository) initAgentSubscriptionsSchema() error {
+	_, err := r.db.ExecContext(r.migrationContext(), `
+	CREATE TABLE IF NOT EXISTS agent_subscriptions (
+		id TEXT PRIMARY KEY,
+		workspace_id TEXT NOT NULL,
+		subscriber_task_id TEXT NOT NULL,
+		subscriber_session_id TEXT NOT NULL,
+		target_kind TEXT NOT NULL,
+		target_key TEXT NOT NULL,
+		target_task_id TEXT NOT NULL,
+		target_session_id TEXT NOT NULL DEFAULT '',
+		target_url TEXT NOT NULL DEFAULT '',
+		target_label TEXT NOT NULL DEFAULT '',
+		target_ref TEXT NOT NULL DEFAULT '{}',
+		plugin_installation_id TEXT NOT NULL DEFAULT '',
+		events TEXT NOT NULL,
+		status TEXT NOT NULL,
+		end_reason TEXT NOT NULL DEFAULT '',
+		occurrences TEXT NOT NULL DEFAULT '{}',
+		revision BIGINT NOT NULL DEFAULT 1,
+		last_event TEXT NOT NULL DEFAULT '',
+		last_wake_at TIMESTAMP,
+		last_recipient_session_id TEXT NOT NULL DEFAULT '',
+		wake_count BIGINT NOT NULL DEFAULT 0,
+		last_observed_at TIMESTAMP,
+		created_at TIMESTAMP NOT NULL,
+		updated_at TIMESTAMP NOT NULL,
+		ended_at TIMESTAMP
+	);
+	`)
+	return err
 }
 
 // initSubagentContextSchema creates task_session_subagents, the durable

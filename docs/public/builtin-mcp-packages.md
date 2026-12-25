@@ -34,13 +34,14 @@ Core is required. Configuration starts off for regular tasks; choosing **On**
 and saving allows that task to use tools that can change shared Kandev settings
 and resources. Each operation still needs its normal permissions.
 
-| Package | Native server name | Regular-task default | Other eligible contexts |
-| --- | --- | --- | --- |
-| Core | `kandev` | Required | Required in Office tasks, configuration chats, and private automations |
+| Package       | Native server name     | Regular-task default          | Other eligible contexts                                                    |
+| ------------- | ---------------------- | ----------------------------- | -------------------------------------------------------------------------- |
+| Core          | `kandev`               | Required                      | Required in Office tasks, configuration chats, and private automations     |
 | Configuration | `kandev-configuration` | Off; explicit human selection | Required in configuration chats; explicit selection in private automations |
-| Rich Output | `kandev-rich-output` | On | On by default in Office tasks; explicit selection in private automations |
-| Walkthroughs | `kandev-walkthroughs` | On | Explicit selection in private automations |
-| Diagnostics | `kandev-diagnostics` | On | Explicit selection in private automations |
+| Rich Output   | `kandev-rich-output`   | On                            | On by default in Office tasks; explicit selection in private automations   |
+| Walkthroughs  | `kandev-walkthroughs`  | On                            | Explicit selection in private automations                                  |
+| Diagnostics   | `kandev-diagnostics`   | On                            | Explicit selection in private automations                                  |
+| Subscriptions | `kandev-subscriptions` | On                            | Explicit selection in private automations                                  |
 
 Private automations can select every optional package, including Configuration, in their native automation editor. Core remains required. Their choices apply at the next process start, while normal-task templates apply to newly created tasks. See [Choose MCP access](automation-and-mcp.md#choose-mcp-access).
 
@@ -48,6 +49,8 @@ Core supplies shared discovery, lifecycle, plans, questions, and coordination
 tools. Regular tasks can discover visible executors without enabling Configuration.
 Rich Output supplies native charts, comparisons, checks, and file previews. Walkthroughs
 supplies guided explanations of changes. Diagnostics supplies diagnostic bundles.
+Subscriptions let an agent watch sessions and tasks and receive a queued wake
+when their state changes.
 Package detail identifies the package and its task choice. Expand the registered
 tool list or **Package details** for its server name, ownership, and eligible
 contexts. Profile capabilities can restrict the tools further.

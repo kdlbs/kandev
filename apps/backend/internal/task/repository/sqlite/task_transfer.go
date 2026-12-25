@@ -396,6 +396,12 @@ func (r *Repository) applyTaskTransfer(
 	if placement.State == string(v1.TaskStateCompleted) {
 		taskGeneration = placement.UpdatedAt
 	}
+	agentSubscriptions, err := endTaskAgentSubscriptionsForTransfer(
+		ctx, tx, r.db, command.TaskID, transferredAt,
+	)
+	if err != nil {
+		return nil, err
+	}
 	transitionID, err := r.updateTaskTransferPlacement(ctx, tx, command, destinationStepID, queuedStepID,
 		pendingStepIDs, agentProfileMappings, taskGeneration, projections, inventory)
 	if err != nil {
@@ -425,7 +431,7 @@ func (r *Repository) applyTaskTransfer(
 		SourceStepID: command.ExpectedSourceStepID, DestinationWorkspaceID: command.DestinationWorkspaceID,
 		DestinationWorkflowID: command.DestinationWorkflowID, DestinationStepID: destinationStepID,
 		DestinationStepName: destinationStepName, TaskGeneration: taskGeneration, StepTransitionID: transitionID,
-		Sessions:           afterSessions,
+		Sessions: afterSessions, AgentSubscriptions: agentSubscriptions,
 		PreservationCounts: afterCounts, PreservationDigest: afterDigest, IdempotencyKey: command.IdempotencyKey,
 		PreservationPolicy: command.PreservationPolicy, TransferredAt: transferredAt,
 	}

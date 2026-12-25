@@ -12,6 +12,7 @@ import (
 	"github.com/kandev/kandev/internal/gitlab"
 	mcphandlers "github.com/kandev/kandev/internal/mcp/handlers"
 	agentprojects "github.com/kandev/kandev/internal/projects"
+	taskhandlers "github.com/kandev/kandev/internal/task/handlers"
 	"github.com/kandev/kandev/internal/task/models"
 	taskservice "github.com/kandev/kandev/internal/task/service"
 )
@@ -99,6 +100,51 @@ func (r *taskChangeRequestReader) GetTaskChangeRequests(
 		appendTaskChangeRequestProviderRead(ctx, task, provider, &result)
 	}
 	return result, nil
+}
+
+func (r *taskChangeRequestReader) ListTaskPRAutomationSummaries(
+	ctx context.Context,
+	taskID string,
+) ([]taskhandlers.TaskPRAutomationSummary, error) {
+	response, err := r.GetTaskChangeRequests(ctx, taskID)
+	if err != nil {
+		return nil, err
+	}
+	summaries := make([]taskhandlers.TaskPRAutomationSummary, 0)
+	for _, changeRequest := range response.ChangeRequests {
+		switches := enabledTaskChangeRequestAutomationSwitches(changeRequest.Automation)
+		if len(switches) == 0 {
+			continue
+		}
+		summaries = append(summaries, taskhandlers.TaskPRAutomationSummary{
+			Provider: changeRequest.Provider,
+			Number:   changeRequest.Number,
+			URL:      changeRequest.URL,
+			Title:    changeRequest.Title,
+			Switches: switches,
+		})
+	}
+	return summaries, nil
+}
+
+func enabledTaskChangeRequestAutomationSwitches(
+	automation *mcphandlers.TaskChangeRequestAutomation,
+) []string {
+	if automation == nil {
+		return nil
+	}
+	switches := make([]string, 0, 5)
+	appendEnabled := func(key string, enabled *bool) {
+		if enabled != nil && *enabled {
+			switches = append(switches, key)
+		}
+	}
+	appendEnabled("auto_fix", automation.AutoFixEnabled)
+	appendEnabled("auto_merge", automation.AutoMergeEnabled)
+	appendEnabled("prompt_on_review_requested", automation.PromptOnReviewRequested)
+	appendEnabled("prompt_on_merged", automation.PromptOnMerged)
+	appendEnabled("prompt_on_closed", automation.PromptOnClosed)
+	return switches
 }
 
 func (r *taskChangeRequestReader) ListWorkerChangeRequests(

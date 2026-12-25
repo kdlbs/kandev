@@ -153,6 +153,7 @@ func (m *Manifest) Validate() error {
 	errs = append(errs, m.validateExecutorProviders()...)
 	errs = append(errs, m.validateSourceIssueProviders()...)
 	errs = append(errs, m.validateReferenceSources()...)
+	errs = append(errs, m.validateSubscriptionSources()...)
 	errs = append(errs, m.validateAgentTools()...)
 	errs = append(errs, m.validateDistribution()...)
 	if len(m.Themes) > 0 && !m.IsThemeDistribution() {

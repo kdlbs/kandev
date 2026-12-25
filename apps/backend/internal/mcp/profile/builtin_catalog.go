@@ -102,4 +102,7 @@ var builtinToolPackages = map[string]PackageID{
 	"get_walkthrough_kandev":                        PackageWalkthroughs,
 	"delete_walkthrough_kandev":                     PackageWalkthroughs,
 	"get_diagnostic_bundle_kandev":                  PackageDiagnostics,
+	"subscribe_kandev":                              PackageSubscriptions,
+	"unsubscribe_kandev":                            PackageSubscriptions,
+	"list_subscriptions_kandev":                     PackageSubscriptions,
 }

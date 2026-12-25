@@ -545,6 +545,20 @@ func backendToolError(err error) *mcp.CallToolResult {
 	return result
 }
 
+func (s *Server) subscriptionToolHandler(action string) server.ToolHandlerFunc {
+	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		var result map[string]interface{}
+		if err := s.backend.RequestPayload(ctx, action, cloneArguments(req.GetArguments()), &result); err != nil {
+			return backendToolError(err), nil
+		}
+		data, err := json.Marshal(result)
+		if err != nil {
+			return mcp.NewToolResultError("failed to encode subscription response"), nil
+		}
+		return mcp.NewToolResultText(string(data)), nil
+	}
+}
+
 func taskChangeRequestAutomationToolError(err error) *mcp.CallToolResult {
 	return backendToolError(err)
 }

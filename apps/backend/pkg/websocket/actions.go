@@ -282,6 +282,7 @@ const (
 	ActionSessionActivityChanged        = "session.activity_changed"
 	ActionSessionCancellationChanged    = "session.cancellation_changed"
 	ActionTaskStatusSummaryUpdated      = "task.status_summary.updated"
+	ActionAgentSubscriptionChanged      = "agent_subscription.changed"
 	ActionSessionAgentctlStarting       = "session.agentctl_starting"
 	ActionSessionAgentctlReady          = "session.agentctl_ready"
 	ActionSessionAgentctlError          = "session.agentctl_error"
@@ -620,6 +621,9 @@ const (
 	ActionMCPListTaskSessions            = "mcp.list_task_sessions"
 	ActionMCPListPendingAgentPermissions = "mcp.list_pending_agent_permissions"
 	ActionMCPResolveAgentPermission      = "mcp.resolve_agent_permission"
+	ActionMCPSubscribe                   = "mcp.subscribe"
+	ActionMCPUnsubscribe                 = "mcp.unsubscribe"
+	ActionMCPListSubscriptions           = "mcp.list_subscriptions"
 )
 
 const (

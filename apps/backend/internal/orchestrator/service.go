@@ -3838,10 +3838,14 @@ func (s *Service) subscribeStartupEvents() {
 	// Invalidate the compiled-step cache when workflow steps change.
 	s.subscribeWorkflowStepCacheEvents()
 	s.subscribeRuntimeRecoveryEvents()
+	s.subscribeAgentSubscriptionEvents()
 }
 
 func (s *Service) startBackgroundRecovery(ctx context.Context) {
 	s.recoverPendingNativeUsageObservations(ctx)
+	if err := s.reconcileAgentSubscriptions(ctx); err != nil {
+		s.logger.Warn("agent subscription startup reconciliation failed", zap.Error(err))
+	}
 	if lifecycleCtx := s.recoveryLifecycleContext(); lifecycleCtx != nil && s.usageAdmission != nil {
 		s.nativeUsageRetryWG.Add(1)
 		go s.runNativeUsageRecovery(lifecycleCtx)

@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useRef, type ReactNode } from "react";
 import {
   IconChevronRight,
+  IconBell,
   IconKey,
   IconLayoutGrid,
   IconNetwork,
@@ -41,6 +42,8 @@ type PluginPanelPickerProps = {
   pluginContext?: PluginTaskPanelContext | null;
   /** Built-in Background Work entry, available without any plugin panels. */
   backgroundWorkAvailable?: boolean;
+  /** Built-in Subscriptions entry, available for any task. */
+  subscriptionsAvailable?: boolean;
   /** Built-in Environment entry, available for any task session. */
   environmentAvailable?: boolean;
 };
@@ -55,6 +58,7 @@ export function PluginPanelPicker({
   taskId = null,
   pluginContext = null,
   backgroundWorkAvailable = false,
+  subscriptionsAvailable = false,
   environmentAvailable = false,
   activePanel,
   activeCanvasId,
@@ -89,30 +93,16 @@ export function PluginPanelPicker({
           }}
         />
         {otherViews}
-        {backgroundWorkAvailable && (
-          <MobileTaskViewRow
-            label={t("task:panelBackgroundWork")}
-            icon={<IconTerminal2 className="size-5" />}
-            current={activePanel === "background-work"}
-            testId="mobile-background-work-open"
-            onSelect={() => {
-              onSelect("background-work");
-              onOpenChange(false);
-            }}
-          />
-        )}
-        {environmentAvailable && (
-          <MobileTaskViewRow
-            label={t("task:environmentPanel")}
-            icon={<IconKey className="size-5" />}
-            current={activePanel === "environment"}
-            testId="mobile-environment-open"
-            onSelect={() => {
-              onSelect("environment");
-              onOpenChange(false);
-            }}
-          />
-        )}
+        <BuiltInPanelRows
+          activePanel={activePanel}
+          onSelect={(panel) => {
+            onSelect(panel);
+            onOpenChange(false);
+          }}
+          backgroundWorkAvailable={backgroundWorkAvailable}
+          subscriptionsAvailable={subscriptionsAvailable}
+          environmentAvailable={environmentAvailable}
+        />
         {taskId && portForwarding && (
           <PortForwardingPickerAction
             visibility={portForwarding}
@@ -144,6 +134,53 @@ export function PluginPanelPicker({
         />
       </div>
     </MobilePickerSheet>
+  );
+}
+
+function BuiltInPanelRows({
+  activePanel,
+  onSelect,
+  backgroundWorkAvailable,
+  subscriptionsAvailable,
+  environmentAvailable,
+}: {
+  activePanel?: MobileSessionPanel;
+  onSelect: (panel: MobileSessionPanel) => void;
+  backgroundWorkAvailable: boolean;
+  subscriptionsAvailable: boolean;
+  environmentAvailable: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {backgroundWorkAvailable && (
+        <MobileTaskViewRow
+          label={t("task:panelBackgroundWork")}
+          icon={<IconTerminal2 className="size-5" />}
+          current={activePanel === "background-work"}
+          testId="mobile-background-work-open"
+          onSelect={() => onSelect("background-work")}
+        />
+      )}
+      {subscriptionsAvailable && (
+        <MobileTaskViewRow
+          label={t("task:subscriptions.title")}
+          icon={<IconBell className="size-5" />}
+          current={activePanel === "subscriptions"}
+          testId="mobile-subscriptions-open"
+          onSelect={() => onSelect("subscriptions")}
+        />
+      )}
+      {environmentAvailable && (
+        <MobileTaskViewRow
+          label={t("task:environmentPanel")}
+          icon={<IconKey className="size-5" />}
+          current={activePanel === "environment"}
+          testId="mobile-environment-open"
+          onSelect={() => onSelect("environment")}
+        />
+      )}
+    </>
   );
 }
 

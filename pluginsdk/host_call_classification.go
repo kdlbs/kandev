@@ -9,12 +9,14 @@ import pluginv1 "github.com/kdlbs/kandev/pluginsdk/proto/kandev/plugin/v1"
 // Host service is classified exactly once, and an unclassified method defaults
 // to requiring a caller.
 var hostCallCallerExempt = map[string]struct{}{
-	pluginv1.Host_GetCapabilityContext_FullMethodName:            {},
-	pluginv1.Host_GetSourceIssueCapabilitiesExact_FullMethodName: {},
-	pluginv1.Host_CommentSourceIssueExact_FullMethodName:         {},
-	pluginv1.Host_TransitionSourceIssueExact_FullMethodName:      {},
-	pluginv1.Host_LinkTaskSourceIssueExact_FullMethodName:        {},
-	pluginv1.Host_LogSourceIssueWorkExact_FullMethodName:         {},
+	pluginv1.Host_GetCapabilityContext_FullMethodName:              {},
+	pluginv1.Host_GetSourceIssueCapabilitiesExact_FullMethodName:   {},
+	pluginv1.Host_CommentSourceIssueExact_FullMethodName:           {},
+	pluginv1.Host_TransitionSourceIssueExact_FullMethodName:        {},
+	pluginv1.Host_LinkTaskSourceIssueExact_FullMethodName:          {},
+	pluginv1.Host_LogSourceIssueWorkExact_FullMethodName:           {},
+	pluginv1.Host_ReportSubscriptionOccurrenceExact_FullMethodName: {},
+	pluginv1.Host_ListSubscriptionTargetsExact_FullMethodName:      {},
 
 	pluginv1.Host_EnsureManagedAgentConversationExact_FullMethodName:        {},
 	pluginv1.Host_GetManagedAgentConversationStatusExact_FullMethodName:     {},

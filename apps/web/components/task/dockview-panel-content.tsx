@@ -38,6 +38,7 @@ import { TodosContent } from "./todos-panel-content";
 import { EnvironmentPanel } from "./environment/environment-panel";
 import { VscodePanel } from "./vscode-panel";
 import { BackgroundWorkPanel } from "./chat/background-work/background-work-panel";
+import { SubscriptionsPanel } from "./subscriptions/subscriptions-panel";
 import { useRemovalChatBlocked } from "./dockview-session-removal-focus";
 import { useTranslation } from "react-i18next";
 
@@ -262,6 +263,11 @@ function PlanContent() {
   return <TaskPlanPanel taskId={taskId} visible />;
 }
 
+function SubscriptionsContent() {
+  const taskId = useAppStore((state) => state.tasks.activeTaskId);
+  return <SubscriptionsPanel taskId={taskId} />;
+}
+
 function CanvasContent({ params }: { params: Record<string, unknown> }) {
   const enabled = useFeature("canvases");
   if (!enabled) return null;
@@ -316,6 +322,7 @@ const PANEL_RENDERERS: Record<string, PanelRenderer> = {
   plan: () => <PlanContent />,
   todos: () => <TodosContent />,
   environment: (panelId) => <EnvironmentPanel panelId={panelId} />,
+  subscriptions: () => <SubscriptionsContent />,
   canvas: (_panelId, params) => <CanvasContent params={params} />,
   "pr-detail": (panelId, params) => (
     <ReviewDetailPanelComponent panelId={panelId} params={params} />

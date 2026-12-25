@@ -8,8 +8,8 @@ import (
 
 func TestBuiltinDescriptorsOwnNamesDefaultsAndActions(t *testing.T) {
 	catalog := BuiltinPackageCatalog()
-	require.Len(t, catalog, 5)
-	wantNames := map[PackageID]string{PackageCore: "kandev", PackageConfiguration: "kandev-configuration", PackageRichOutput: "kandev-rich-output", PackageWalkthroughs: "kandev-walkthroughs", PackageDiagnostics: "kandev-diagnostics"}
+	require.Len(t, catalog, 6)
+	wantNames := map[PackageID]string{PackageCore: "kandev", PackageConfiguration: "kandev-configuration", PackageRichOutput: "kandev-rich-output", PackageWalkthroughs: "kandev-walkthroughs", PackageDiagnostics: "kandev-diagnostics", PackageSubscriptions: "kandev-subscriptions"}
 	seen := make(map[string]bool)
 	for _, descriptor := range catalog {
 		require.Equal(t, wantNames[descriptor.ID], descriptor.RuntimeName)
@@ -38,4 +38,34 @@ func TestBuiltinDescriptorsOwnNamesDefaultsAndActions(t *testing.T) {
 	require.Len(t, seen, len(builtinToolPackages))
 	catalog[0].Tools[0].Actions[0] = "corrupt"
 	require.NotEqual(t, catalog[0].Tools, BuiltinPackageCatalog()[0].Tools)
+}
+
+func TestSubscriptionsPackageEligibilityAndDescriptor(t *testing.T) {
+	const subscriptions PackageID = "subscriptions"
+	require.True(t, PackageEligible(subscriptions, SurfaceKanbanTask))
+	require.True(t, PackageEligible(subscriptions, SurfaceAutomation))
+	require.False(t, PackageEligible(subscriptions, SurfaceOfficeTask))
+	require.False(t, PackageEligible(subscriptions, SurfaceConfiguration))
+
+	var descriptor *BuiltinPackageDescriptor
+	for _, candidate := range BuiltinPackageCatalog() {
+		if candidate.ID == subscriptions {
+			descriptor = &candidate
+			break
+		}
+	}
+	require.NotNil(t, descriptor)
+	require.Equal(t, "kandev-subscriptions", descriptor.RuntimeName)
+	require.Equal(t, "default", descriptor.DefaultPolicy)
+	require.ElementsMatch(t, []string{
+		"subscribe_kandev", "unsubscribe_kandev", "list_subscriptions_kandev",
+	}, descriptorToolNames(*descriptor))
+}
+
+func descriptorToolNames(descriptor BuiltinPackageDescriptor) []string {
+	names := make([]string, 0, len(descriptor.Tools))
+	for _, tool := range descriptor.Tools {
+		names = append(names, tool.Name)
+	}
+	return names
 }

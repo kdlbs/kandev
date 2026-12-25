@@ -10,8 +10,8 @@ const manifest: BuiltinMCPManifest = {
   surface: "kanban-task",
   workspace_id: "ws",
   task_id: "task",
-  packages: ["core", "configuration"],
-  origins: { core: "required", configuration: "task" },
+  packages: ["core", "configuration", "subscriptions"],
+  origins: { core: "required", configuration: "task", subscriptions: "task" },
 };
 const view: BuiltinMCPSessionView = {
   binding_state: "accepted",
@@ -35,6 +35,7 @@ const view: BuiltinMCPSessionView = {
     catalog: {
       kandev: ["step_complete_kandev"],
       "kandev-configuration": ["get_settings_kandev"],
+      "kandev-subscriptions": ["subscribe_kandev"],
     },
     accepted_at: "2026-11-16T19:00:00Z",
   },
@@ -61,7 +62,12 @@ const project = (v: BuiltinMCPSessionView) =>
 it("shows the accepted provider catalog instead of stale attachment tools", () => {
   expect(model).toHaveProperty("providerAwareServers");
   const servers = project(view);
-  expect(servers.map((s) => s.name)).toEqual(["external", "kandev", "kandev-configuration"]);
+  expect(servers.map((s) => s.name)).toEqual([
+    "external",
+    "kandev",
+    "kandev-configuration",
+    "kandev-subscriptions",
+  ]);
   expect(servers.find((s) => s.builtin_package === "configuration")).toMatchObject({
     status: "active",
     tools: [{ name: "get_settings_kandev" }],

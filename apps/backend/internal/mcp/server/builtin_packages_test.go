@@ -42,6 +42,37 @@ func TestBuiltinCoreDoesNotExposeOptionalTools(t *testing.T) {
 	require.NotContains(t, names, "show_walkthrough_kandev")
 }
 
+func TestSubscriptionsPackageRegistersOnlyWhenSelected(t *testing.T) {
+	const subscriptions mcpprofile.PackageID = "subscriptions"
+	log := newTestLogger(t)
+	backend := NewChannelBackendClient(log)
+	t.Cleanup(backend.Close)
+
+	selected := NewWithProfile(
+		backend, "session", "task", 10005, log, "", false,
+		packageTestProfile(mcpprofile.PackageCore, subscriptions),
+	)
+	t.Cleanup(func() { require.NoError(t, selected.Close(context.Background())) })
+	require.ElementsMatch(t, []string{
+		"subscribe_kandev", "unsubscribe_kandev", "list_subscriptions_kandev",
+	}, selected.BuiltinCatalog()[subscriptions])
+	require.NotContains(t, getRegisteredToolNames(selected), "subscribe_kandev")
+	var definitionBytes int
+	for _, registered := range selected.builtinPackages[subscriptions].registry.ListTools() {
+		serialized, err := json.Marshal(registered.Tool)
+		require.NoError(t, err)
+		definitionBytes += len(serialized)
+	}
+	require.LessOrEqual(t, definitionBytes, 1600)
+
+	unselected := NewWithProfile(
+		backend, "session", "task", 10006, log, "", false,
+		packageTestProfile(mcpprofile.PackageCore),
+	)
+	t.Cleanup(func() { require.NoError(t, unselected.Close(context.Background())) })
+	require.NotContains(t, unselected.BuiltinCatalog(), subscriptions)
+}
+
 func builtinPackageRequest(t *testing.T, router *gin.Engine, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	initRequest := httptest.NewRequest("POST", path, strings.NewReader(`{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"package-test","version":"1"}}}`))
@@ -174,9 +205,10 @@ func TestBuiltinDefaultUnionParity(t *testing.T) {
 				ids = append(ids, mcpprofile.PackageRichOutput)
 				origins[mcpprofile.PackageRichOutput] = "workspace"
 				if surface == mcpprofile.SurfaceKanbanTask {
-					ids = append(ids, mcpprofile.PackageWalkthroughs, mcpprofile.PackageDiagnostics)
+					ids = append(ids, mcpprofile.PackageWalkthroughs, mcpprofile.PackageDiagnostics, mcpprofile.PackageSubscriptions)
 					origins[mcpprofile.PackageWalkthroughs] = "workspace"
 					origins[mcpprofile.PackageDiagnostics] = "workspace"
+					origins[mcpprofile.PackageSubscriptions] = "workspace"
 				}
 			}
 			ctx.BuiltinPackages = &mcpprofile.BuiltinManifest{Version: 1, CatalogVersion: 1, WorkspaceID: "workspace", TaskID: "task", Surface: surface, Packages: ids, Origins: origins}
@@ -239,9 +271,9 @@ func TestBuiltinPackageRejectsForeignTransportSession(t *testing.T) {
 
 // @covers AC-AGENTS-BUILTIN-MCP-002.1
 func TestBuiltinPackageSelectionMatrix(t *testing.T) {
-	optional := []mcpprofile.PackageID{mcpprofile.PackageConfiguration, mcpprofile.PackageRichOutput, mcpprofile.PackageWalkthroughs, mcpprofile.PackageDiagnostics}
-	examples := []string{"create_workflow_kandev", "show_rich_output_kandev", "show_walkthrough_kandev", "get_diagnostic_bundle_kandev"}
-	for mask := 0; mask < 16; mask++ {
+	optional := []mcpprofile.PackageID{mcpprofile.PackageConfiguration, mcpprofile.PackageRichOutput, mcpprofile.PackageWalkthroughs, mcpprofile.PackageDiagnostics, mcpprofile.PackageSubscriptions}
+	examples := []string{"create_workflow_kandev", "show_rich_output_kandev", "show_walkthrough_kandev", "get_diagnostic_bundle_kandev", "subscribe_kandev"}
+	for mask := 0; mask < 32; mask++ {
 		t.Run(fmt.Sprint(mask), func(t *testing.T) {
 			ids := []mcpprofile.PackageID{mcpprofile.PackageCore}
 			for index, id := range optional {

@@ -256,6 +256,9 @@ func (p *fixturePlugin) HandleWebhook(ctx context.Context, req *pluginsdk.Webhoo
 	if req.WebhookKey == writeProbeWebhookKey {
 		p.snapshotWriteProbeBestEffort(ctx)
 	}
+	if req.WebhookKey == fixtureSubscriptionReportWebhookKey {
+		return p.reportSubscriptionOccurrence(ctx, req)
+	}
 	return &pluginsdk.WebhookResponse{Status: 200, Body: []byte("ok")}, nil
 }
 

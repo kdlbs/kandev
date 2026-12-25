@@ -135,7 +135,14 @@ test("saves all native packages and workspace servers, then invokes native tools
       },
       { timeout: 30000 },
     )
-    .toEqual(["configuration", "core", "diagnostics", "rich-output", "walkthroughs"]);
+    .toEqual([
+      "configuration",
+      "core",
+      "diagnostics",
+      "rich-output",
+      "subscriptions",
+      "walkthroughs",
+    ]);
   await testPage.goto(`/automations/${automation.id}?run=${run!.id}`);
   await expect(testPage.getByTestId("run-transcript")).toBeVisible();
   await expect(testPage.getByTestId("automation-mcp-evidence")).toHaveCount(0);
@@ -293,7 +300,7 @@ test("applies a normal-task MCP template before its first process starts", async
   expect(edited.ok).toBe(true);
   const reused = await apiClient.triggerAutomationManual(automation.id);
   expect(reused.run_task_id).toBe(fired.run_task_id);
-  expect((await getChoices()).desired?.packages).toEqual(["core"]);
+  expect((await getChoices()).desired?.packages).toEqual(["core", "subscriptions"]);
 });
 
 test("keeps a running private binding until the next process starts", async ({

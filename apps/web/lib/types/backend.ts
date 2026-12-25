@@ -34,6 +34,7 @@ export type { OfficeEventType, OfficeEventPayload } from "./office-events";
 import type { RunEventAppendedPayload } from "./run-events";
 export type { RunEventAppendedPayload } from "./run-events";
 import type { CoordinatorUpdatedPayload } from "@/lib/api/domains/coordinator-api";
+import type { AgentSubscriptionChangedPayload } from "./agent-subscription-events";
 
 import type {
   Agent,
@@ -471,6 +472,10 @@ export type BackendMessageMap = SessionBackendMessageMap &
     "task.status_summary.updated": BackendMessage<
       "task.status_summary.updated",
       TaskStatusSummaryUpdatedPayload
+    >;
+    "agent_subscription.changed": BackendMessage<
+      "agent_subscription.changed",
+      AgentSubscriptionChangedPayload
     >;
     "agent_project.changed": BackendMessage<"agent_project.changed", AgentProjectChangedPayload>;
     "task.plan.created": BackendMessage<"task.plan.created", TaskPlanEventPayload>;

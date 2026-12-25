@@ -32,6 +32,8 @@ Available tools:
 {step_complete_section}{task_title_section}{canvas_guidance_section}- create_task_plan_kandev: save a new plan.
 {rich_output_section}
 {walkthrough_section}
+{subscriptions_section}
+
 - create_task_kandev: Create explicitly requested persistent work; related follow-up uses parent_id="self".
 - spawn_session_kandev: Start an explicitly requested additional session/tab.
 - message_task_kandev: Send a prompt to an existing task session.{coordinator_task_control_section}

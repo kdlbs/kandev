@@ -1228,6 +1228,8 @@
   "builtinMcp.packages.walkthroughs.description": "変更内容のガイドを作成して読みます。",
   "builtinMcp.packages.diagnostics.label": "診断",
   "builtinMcp.packages.diagnostics.description": "ランタイム情報と診断ログを確認します。",
+  "builtinMcp.packages.subscriptions.label": "サブスクリプション",
+  "builtinMcp.packages.subscriptions.description": "セッションやタスクを購読し、状態が変わったときに通知を受け取ります。",
   "builtinMcp.scopeChanged": "ワークスペースが変更されました。タスクを作成する前にパッケージの選択を開き直してください。",
   "builtinMcp.creationConsent": "これらの選択はタスクの作成時に保存されます。",
   "builtinMcp.packageLabel": "組み込みパッケージ",

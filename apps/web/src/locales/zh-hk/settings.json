@@ -1228,6 +1228,8 @@
   "builtinMcp.packages.walkthroughs.description": "建立和閲讀變更的引導式說明。",
   "builtinMcp.packages.diagnostics.label": "診斷",
   "builtinMcp.packages.diagnostics.description": "檢查執行時資訊和診斷日誌。",
+  "builtinMcp.packages.subscriptions.label": "訂閲",
+  "builtinMcp.packages.subscriptions.description": "關注工作階段和任務，並在狀態變化時收到喚醒訊息。",
   "builtinMcp.scopeChanged": "工作區已更改。建立任務前，請重新開啟工具包選擇。",
   "builtinMcp.creationConsent": "這些選擇將在建立任務時儲存。",
   "builtinMcp.packageLabel": "內置工具包",

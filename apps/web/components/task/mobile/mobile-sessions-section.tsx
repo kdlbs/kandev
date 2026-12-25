@@ -29,6 +29,9 @@ import {
 } from "../session-recovery-indicator";
 
 import type { RecoveryIndicator } from "@/lib/session-recovery-flow";
+import { selectAgentSubscriptionWatchCount } from "@/lib/state/slices/agent-subscriptions/agent-subscriptions-slice";
+import type { TaskAgentSubscriptions } from "@/lib/api/domains/agent-subscriptions-api";
+import { SubscriptionBellCount } from "../subscriptions/subscription-bell-count";
 
 type SessionRow = {
   id: string;
@@ -45,6 +48,7 @@ type SessionRow = {
   index: number;
   startedAt: string;
   session: TaskSession;
+  subscriptionWatchCount: number;
 };
 
 function buildSessionRows(
@@ -52,6 +56,7 @@ function buildSessionRows(
   agentProfiles: AgentProfileOption[],
   primarySessionId: string | null | undefined,
   repositoryLabelsById: ReadonlyMap<string, string>,
+  subscriptionSnapshot: TaskAgentSubscriptions | undefined,
 ): SessionRow[] {
   const sorted = [...sessions].sort(
     (a, b) => new Date(a.started_at).getTime() - new Date(b.started_at).getTime(),
@@ -73,6 +78,7 @@ function buildSessionRows(
       index: idx + 1,
       startedAt: s.started_at,
       session: s,
+      subscriptionWatchCount: selectAgentSubscriptionWatchCount(subscriptionSnapshot, s.id),
     };
   });
 }
@@ -298,6 +304,10 @@ function SessionRowItem({
         )}
         {row.agentName && <AgentLogo agentName={row.agentName} size={16} className="shrink-0" />}
         <SessionIdentity row={row} />
+        <SubscriptionBellCount
+          count={row.subscriptionWatchCount}
+          testId={`mobile-session-subscription-count-${row.id}`}
+        />
         <SessionRowStatus row={row} />
         <SessionRowTrailingActions
           row={row}
@@ -341,6 +351,9 @@ function useSessionRows(taskId: string | null) {
   const { i18n } = useTranslation();
   const agentProfiles = useAppStore((s) => s.agentProfiles.items);
   const repositoriesByWorkspace = useAppStore((s) => s.repositories.itemsByWorkspaceId);
+  const subscriptionSnapshot = useAppStore((state) =>
+    taskId ? state.agentSubscriptions.byTaskId[taskId] : undefined,
+  );
   const primarySessionId = useAppStore((s) => {
     if (!taskId) return null;
     const task = s.kanban.tasks.find((t: { id: string }) => t.id === taskId);
@@ -361,9 +374,23 @@ function useSessionRows(taskId: string | null) {
     return labels;
   }, [repositoriesByWorkspace, sessions]);
   const rows = useMemo(
-    () => buildSessionRows(sessions, agentProfiles, primarySessionId, repositoryLabelsById),
+    () =>
+      buildSessionRows(
+        sessions,
+        agentProfiles,
+        primarySessionId,
+        repositoryLabelsById,
+        subscriptionSnapshot,
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- i18n.language is the locale trigger
-    [sessions, agentProfiles, primarySessionId, repositoryLabelsById, i18n.language],
+    [
+      sessions,
+      agentProfiles,
+      primarySessionId,
+      repositoryLabelsById,
+      subscriptionSnapshot,
+      i18n.language,
+    ],
   );
   return { rows, isLoading, primarySessionId };
 }

@@ -1816,6 +1816,10 @@ func (s *Service) executeQueuedPassthroughMessageWithReservation(
 			return
 		}
 	}
+	if isAgentSubscriptionQueueMessage(queuedMsg) &&
+		!s.guardAgentSubscriptionDispatch(ctx, identity, queuedMsg) {
+		return
+	}
 	turnReservation, refusal := s.admitQueuedPassthroughTurn(ctx, identity)
 	if refusal != nil {
 		state.dispatchErr = refusal
@@ -2128,6 +2132,19 @@ func (s *Service) executeQueuedMessageWithReservation(
 			)
 		}
 		return
+	}
+	if isAgentSubscriptionQueueMessage(queuedMsg) {
+		identity := messagequeue.QueueSessionIdentity{}
+		if reservation != nil {
+			identity = reservation.identity
+		} else if s.messageQueue != nil {
+			identity, _ = s.messageQueue.ResolveSessionIdentity(
+				promptCtx, queuedMsg.TaskID, queuedMsg.SessionID,
+			)
+		}
+		if !s.guardAgentSubscriptionDispatch(promptCtx, identity, queuedMsg) {
+			return
+		}
 	}
 	workflowEntry, entryErr := queuedWorkflowStartPromptEntry(queuedMsg)
 	if entryErr == nil {

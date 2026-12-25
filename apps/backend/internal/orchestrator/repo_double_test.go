@@ -149,6 +149,32 @@ func (r *repoDouble) ClearTaskDeferredLaunchAndReleaseOwnershipIfUnchanged(ctx c
 	return r.Repository.ClearTaskDeferredLaunchAndReleaseOwnershipIfUnchanged(ctx, taskID, prior, value, expectedOwner)
 }
 
+func (r *repoDouble) ClearAgentSubscriptionOccurrence(ctx context.Context, subscriptionID string, event string, occurrenceID string) (bool, error) {
+	if o, ok := r.overrides.(interface {
+		ClearAgentSubscriptionOccurrence(context.Context, string, string, string) (bool, error)
+	}); ok {
+		return o.ClearAgentSubscriptionOccurrence(ctx, subscriptionID, event, occurrenceID)
+	}
+	return r.Repository.ClearAgentSubscriptionOccurrence(ctx, subscriptionID, event, occurrenceID)
+}
+
+func (r *repoDouble) AdmitAgentSubscription(
+	ctx context.Context,
+	candidate *models.AgentSubscription,
+	maxActive int,
+) (*models.AgentSubscription, bool, error) {
+	if o, ok := r.overrides.(interface {
+		AdmitAgentSubscription(
+			context.Context,
+			*models.AgentSubscription,
+			int,
+		) (*models.AgentSubscription, bool, error)
+	}); ok {
+		return o.AdmitAgentSubscription(ctx, candidate, maxActive)
+	}
+	return r.Repository.AdmitAgentSubscription(ctx, candidate, maxActive)
+}
+
 func (r *repoDouble) CommitHarnessSessionGenerationForExecution(ctx context.Context, generation *models.HarnessSessionGeneration, expectedGeneration int64, taskID string, executionID string) (bool, error) {
 	if o, ok := r.overrides.(interface {
 		CommitHarnessSessionGenerationForExecution(context.Context, *models.HarnessSessionGeneration, int64, string, string) (bool, error)

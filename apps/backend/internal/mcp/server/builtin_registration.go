@@ -78,6 +78,8 @@ func (s *Server) registerBuiltinPackage(id mcpprofile.PackageID) {
 		s.registerWalkthroughTools()
 	case mcpprofile.PackageDiagnostics:
 		s.registerDiagnosticBundleTool()
+	case mcpprofile.PackageSubscriptions:
+		s.registerSubscriptionTools()
 	}
 }
 

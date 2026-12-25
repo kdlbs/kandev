@@ -12,7 +12,7 @@ func TestBuiltinGuidanceFollowsBoundManifest(t *testing.T) {
 	for _, selected := range []bool{false, true} {
 		manifest := &p.BuiltinManifest{Version: 1, CatalogVersion: 1, TaskID: "task", WorkspaceID: "workspace", Surface: p.SurfaceKanbanTask, Packages: []p.PackageID{p.PackageCore}, Origins: map[p.PackageID]string{p.PackageCore: "required"}}
 		if selected {
-			for _, id := range []p.PackageID{p.PackageConfiguration, p.PackageRichOutput, p.PackageWalkthroughs, p.PackageDiagnostics} {
+			for _, id := range []p.PackageID{p.PackageConfiguration, p.PackageRichOutput, p.PackageWalkthroughs, p.PackageDiagnostics, p.PackageSubscriptions} {
 				manifest.Packages = append(manifest.Packages, id)
 				manifest.Origins[id] = "task"
 			}
@@ -21,7 +21,7 @@ func TestBuiltinGuidanceFollowsBoundManifest(t *testing.T) {
 		for _, required := range []string{"Kandev Task ID: task", "Kandev Session ID: session", "step_complete_kandev", "set_task_title_kandev", "ask_user_question_kandev", "PLAN EDITING:", "DELEGATION POLICY:"} {
 			require.Contains(t, text, required)
 		}
-		for _, optional := range []string{"call show_rich_output_kandev", "- show_rich_output_kandev:", "- show_walkthrough_kandev", "kandev-configuration", "kandev-diagnostics"} {
+		for _, optional := range []string{"call show_rich_output_kandev", "- show_rich_output_kandev:", "- show_walkthrough_kandev", "- subscribe_kandev:", "kandev-configuration", "kandev-diagnostics", "kandev-subscriptions"} {
 			require.Equal(t, selected, strings.Contains(text, optional), optional)
 		}
 		if selected {
@@ -42,6 +42,10 @@ func TestBuiltinGuidanceFollowsBoundManifest(t *testing.T) {
 			require.Contains(t, text, "cannot change built-in package policy")
 		}
 	}
+}
+
+func TestSubscriptionsPromptSectionStaysWithinBudget(t *testing.T) {
+	require.LessOrEqual(t, len(subscriptionsSection), 160)
 }
 
 func TestBuiltinConfigurationDiscoveryAllowsPackageServers(t *testing.T) {
