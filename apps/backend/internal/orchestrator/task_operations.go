@@ -4835,7 +4835,10 @@ func (s *Service) StartSessionForWorkflowStep(ctx context.Context, taskID, sessi
 	if admission := workflowAutoStartAdmissionFromContext(ctx, taskID, sessionID); admission != nil {
 		cancellationFence, expectedIdentity = &admission.cancellationFence, &admission.identity
 	}
-	_, err = s.promptTask(ctx, taskID, sessionID, effectivePrompt, "", stepPlanMode, nil, false, launchOriginAutomatic, promptTaskOptions{
+	// When invoked from the single ceiling sweep goroutine, dispatch without
+	// waiting for the agent turn so other deferred work is not stalled.
+	dispatchOnly := ceilingEntryKindFromContext(ctx) == models.CeilingLaunchWorkflowStepEnsure
+	_, err = s.promptTask(ctx, taskID, sessionID, effectivePrompt, "", stepPlanMode, nil, dispatchOnly, launchOriginAutomatic, promptTaskOptions{
 		cancellationFence:       cancellationFence,
 		expectedSessionIdentity: expectedIdentity,
 		promptAlreadyComposed:   true,

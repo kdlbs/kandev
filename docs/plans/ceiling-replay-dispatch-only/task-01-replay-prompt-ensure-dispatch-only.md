@@ -23,7 +23,13 @@ The ceiling sweep must not wait for an agent turn when it replays a
 ## In scope
 
 - Pass `dispatchOnly=true` from `replayCeilingLaunchPromptEnsure`.
-- Add a replay test with a stored `dispatch_only=false` payload.
+- Derive `dispatchOnly=true` in `StartSessionForWorkflowStep` when invoked for a
+  `CeilingLaunchWorkflowStepEnsure` replay.
+- Ignore `dispatch_only` in `ceilingDeferralsEquivalentForAdmission` for
+  `prompt_ensure` records so a stored `dispatch_only=false` payload reconciles
+  on repeat refusal instead of raising `ErrCeilingLaunchConflict`.
+- Add replay tests for `prompt_ensure` dispatch-only, `prompt_ensure`
+  re-refusal reconciliation, and `workflow_step_ensure` dispatch-only.
 
 ## Out of scope
 
@@ -31,13 +37,16 @@ Sweep concurrency, retry ordering, and non-deferred prompt callers.
 
 ## Acceptance
 
-- A replayed `prompt_ensure` reaches the provider with dispatch-only set.
+- A replayed `prompt_ensure` or `workflow_step_ensure` reaches the provider
+  with dispatch-only set.
+- A capacity re-refusal of a stored `dispatch_only=false` `prompt_ensure`
+  reconciles without conflict and updates the stored reason and population.
 - The replay reports success and existing ceiling replay tests pass.
 
 ## Verification
 
 ```bash
-(cd apps/backend && go test ./internal/orchestrator -run 'Test(Ceiling|ReplayCeiling|DrainDeferredCeiling|ClaimCeiling|ClearCeiling|PromptTask_|StartSessionForWorkflowStep|TryEnsureExecution|QueueAutoStart|WorkflowEntryDispatch|ValidateCeilingEntry)' -count=1)
+(cd apps/backend && go test -trimpath ./internal/orchestrator -run 'Test(Ceiling|ReplayCeiling|DrainDeferredCeiling|ClaimCeiling|ClearCeiling|PromptTask_|StartSessionForWorkflowStep|TryEnsureExecution|QueueAutoStart|WorkflowEntryDispatch|ValidateCeilingEntry)' -count=1)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 ```
@@ -45,6 +54,8 @@ python3 scripts/lint-spec-files.py --all
 ## Files likely touched
 
 - apps/backend/internal/orchestrator/ceiling_replay.go
+- apps/backend/internal/orchestrator/ceiling_entry.go
+- apps/backend/internal/orchestrator/task_operations.go
 - apps/backend/internal/orchestrator/ceiling_boot_deadlock_test.go
 - docs/specs/agents/requirements/session-concurrency-ceiling.md
 - docs/specs/agents/system-design/session-concurrency-ceiling.md
@@ -71,7 +82,13 @@ of the sweep.
 
 - RED: the new test failed on the original code; the replay reached the
   provider with dispatch-only unset.
-- GREEN: the new test passes. `go vet ./internal/orchestrator` and the
-  verification command above pass (34.8 seconds).
-- `python3 scripts/list-docs.py validate`, `python3 scripts/lint-spec-files.py --all`,
-  and `git diff --check` pass.
+- GREEN:
+  - `go test -C apps/backend -trimpath ./internal/orchestrator -run 'Test(Ceiling|ReplayCeiling|DrainDeferredCeiling|ClaimCeiling|ClearCeiling|PromptTask_|StartSessionForWorkflowStep|TryEnsureExecution|QueueAutoStart|WorkflowEntryDispatch|ValidateCeilingEntry)' -count=1`
+    passed all existing and `prompt_ensure` tests (only the new
+    `TestCeilingReplayWorkflowStepEnsureDispatchesWithoutWaitingForTurn`
+    needed route/binding setup).
+  - After seeding the route/binding fixture,
+    `go test -C apps/backend -trimpath ./internal/orchestrator -run 'TestCeilingReplay(PromptEnsure|WorkflowStepEnsure)' -count=1 -v`
+    passes all three replay regression tests (`0.251s`).
+  - `python3 scripts/list-docs.py validate` and
+    `python3 scripts/lint-spec-files.py --all` pass.

@@ -280,3 +280,93 @@ func TestCeilingReplayPromptEnsureDispatchesWithoutWaitingForTurn(t *testing.T) 
 	require.Len(t, calls, 1)
 	require.True(t, calls[0].DispatchOnly, "the sweep replay must not wait for the agent turn")
 }
+
+// @covers AC-AGENTS-SESSION-CEILING-001.5
+func TestCeilingReplayPromptEnsureReRefusalReconcilesStoredDispatchOnlyFalse(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "replay-task", "replay-session", models.TaskSessionStateWaitingForInput)
+	task, err := repo.GetTask(ctx, "replay-task")
+	require.NoError(t, err)
+	taskRepo := newMockTaskRepo()
+	seedMockTaskState(taskRepo, "replay-task", v1.TaskStateScheduling)
+	agent := &mockAgentManager{repoForExecutionLookup: repo, isAgentRunning: true}
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, agent)
+	svc.sessionCeiling = newSessionCeilingController(1, nil, nil)
+
+	payload := map[string]interface{}{
+		metaKeySessionID:              "replay-session",
+		metaKeyPrompt:                 "start the step",
+		sessionModelConfigKey:         "",
+		metaKeyPlanMode:               false,
+		metaKeyAttachments:            []v1.MessageAttachment(nil),
+		"dispatch_only":               false,
+		"lifecycle_prompt":            false,
+		"preserve_prompt_context":     false,
+		"reserve_turn_until_dispatch": false,
+		"require_nonterminal_session": false,
+		"prompt_already_composed":     false,
+		"fallback_launch_prompt":      "",
+		"fallback_retry_prompt":       "",
+		"prompt_reference_context":    "",
+	}
+	require.NoError(t, svc.deferCeilingRefusal(
+		ctx, "replay-task", "replay-session", models.CeilingLaunchPromptEnsure,
+		payload, ceilingReasonUnknownPopulation, 0, false, 1, launchOriginAutomatic,
+	))
+
+	filler, refusal := svc.sessionCeiling.admitTurn(ctx, turnAdmissionRequest{
+		taskID: "filler-task", sessionID: "filler-session",
+		intent: turnCapacityBounded, seam: "filler",
+	})
+	require.Nil(t, refusal)
+	defer filler.release()
+
+	result := svc.replayCeilingLaunchPromptEnsure(ctx, task, payload, launchOriginAutomatic)
+	require.Equal(t, ceilingReplayStillDeferred, result.outcome)
+
+	raw, _, err := repo.GetTaskDeferredLaunch(ctx, "replay-task")
+	require.NoError(t, err)
+	stored, err := models.ReadCeilingDeferral(raw)
+	require.NoError(t, err)
+	require.Equal(t, ceilingReasonRefused, stored.ReasonCode)
+	require.Equal(t, 1, stored.Population)
+	require.True(t, stored.PopulationKnown)
+	require.Equal(t, 1, stored.Ceiling)
+}
+
+// @covers AC-AGENTS-SESSION-CEILING-001.5
+func TestCeilingReplayWorkflowStepEnsureDispatchesWithoutWaitingForTurn(t *testing.T) {
+	ctx := context.Background()
+	fixture := newInitialPromptDedupFixture(t, true, false)
+	fixture.step.Prompt = "Run the workflow step"
+	entryIdentity := fixture.svc.workflowEntryIdentity(ctx, fixture.taskID)
+	require.NoError(t, fixture.repo.SetTaskMetadataKey(ctx, fixture.taskID, models.MetaKeyWorkflowSessionRoute, models.WorkflowSessionRoute{
+		OperationID:       "route-wf-replay",
+		DestinationStepID: fixture.step.ID,
+		EntryIdentity:     entryIdentity,
+		TargetKind:        "new_session",
+		DestinationID:     fixture.sessionID,
+		Phase:             "committed",
+	}))
+	binding, bound := fixture.svc.workflowEntryBindingForStep(ctx, fixture.taskID, fixture.step, fixture.sessionID)
+	require.True(t, bound)
+
+	result := fixture.svc.replayCeilingDeferral(ctx, &models.Task{ID: fixture.taskID}, models.CeilingDeferral{
+		Kind: models.CeilingLaunchWorkflowStepEnsure,
+		Payload: map[string]interface{}{
+			metaKeySessionID:                    fixture.sessionID,
+			metaKeyWorkflowStepID:               fixture.step.ID,
+			models.CeilingLaunchEntryBindingKey: ceilingEntryBindingValue(*binding),
+		},
+		Origin:   string(launchOriginAutomatic),
+		QueuedAt: time.Now().UTC(),
+	})
+	require.Equal(t, ceilingReplaySucceeded, result.outcome, "detail=%s err=%v", result.detail, result.err)
+
+	fixture.agent.mu.Lock()
+	calls := append([]promptCall(nil), fixture.agent.capturedPromptCalls...)
+	fixture.agent.mu.Unlock()
+	require.Len(t, calls, 1)
+	require.True(t, calls[0].DispatchOnly, "workflow_step_ensure replay must not wait for the agent turn")
+}

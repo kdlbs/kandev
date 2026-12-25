@@ -23,7 +23,10 @@ idle queue drains, and deferral expiry stopped for every other task.
 
 ### In scope
 
-- Replay `prompt_ensure` records dispatch-only.
+- Replay `prompt_ensure` and `workflow_step_ensure` records dispatch-only.
+- Ignore `dispatch_only` in `prompt_ensure` admission equivalence so a stored
+  `dispatch_only=false` record reconciles on repeat refusal instead of
+  conflicting.
 - Record the rule in the ceiling requirement and system design.
 
 ### Out of scope
@@ -32,16 +35,24 @@ idle queue drains, and deferral expiry stopped for every other task.
 
 ## Technical approach
 
-`replayCeilingLaunchPromptEnsure` passes `dispatchOnly=true`. The caller that
-recorded the deferral has already returned, and replay result handling reads
-only the dispatch error. Dispatch-only prompts leave the delivery submission
-for its terminal event, as other dispatch-only callers already do.
+`replayCeilingLaunchPromptEnsure` passes `dispatchOnly=true`, and
+`StartSessionForWorkflowStep` sets `dispatchOnly=true` when invoked for a
+`CeilingLaunchWorkflowStepEnsure` replay. The caller that recorded the deferral
+has already returned, and replay result handling reads only the dispatch error.
+`ceilingDeferralsEquivalentForAdmission` ignores `dispatch_only` for
+`prompt_ensure` records so re-refusal during replay updates the existing record
+instead of returning `ErrCeilingLaunchConflict`. Dispatch-only prompts leave the
+delivery submission for its terminal event, as other dispatch-only callers
+already do.
 
 ## Tests
 
 `ceiling_boot_deadlock_test.go`:
-`TestCeilingReplayPromptEnsureDispatchesWithoutWaitingForTurn` covers
-AC-AGENTS-SESSION-CEILING-001.5.
+- `TestCeilingReplayPromptEnsureDispatchesWithoutWaitingForTurn`
+- `TestCeilingReplayPromptEnsureReRefusalReconcilesStoredDispatchOnlyFalse`
+- `TestCeilingReplayWorkflowStepEnsureDispatchesWithoutWaitingForTurn`
+
+All cover AC-AGENTS-SESSION-CEILING-001.5.
 
 ## E2E tests
 
