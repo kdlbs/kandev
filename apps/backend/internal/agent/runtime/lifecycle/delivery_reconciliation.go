@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	sshDeliveryRecoveryWindow          = 5 * time.Minute
+	SSHDeliveryRecoveryWindow          = 5 * time.Minute
 	deliveryReconciliationWindow       = 10 * time.Second
 	deliveryReconciliationAttemptLimit = 3
 	deliveryReconciliationAttemptCap   = 3 * time.Second
@@ -206,11 +206,22 @@ func (sm *StreamManager) ReconcileAgentDelivery(
 	ctx context.Context,
 	execution *AgentExecution,
 ) DeliveryReconciliationResult {
+	return sm.reconcileAgentDelivery(ctx, execution, nil)
+}
+
+func (sm *StreamManager) reconcileAgentDelivery(
+	ctx context.Context,
+	execution *AgentExecution,
+	requested *AgentDeliveryRecoveryIdentity,
+) DeliveryReconciliationResult {
 	client, release := execution.AcquireAgentCtlClient()
 	identity, err := captureDeliveryReconciliationIdentityWithClient(execution, client)
 	release()
 	if err != nil {
 		return DeliveryReconciliationResult{Outcome: DeliveryReconciliationUncertain, Err: err}
+	}
+	if requested != nil && (identity.SubmissionID != requested.SubmissionID || identity.PromptGeneration != requested.PromptGeneration) {
+		return deliveryRecoveryResult(identity, DeliveryReconciliationOwnerMismatch, "execution_identity_changed", ErrDeliveryOwnerMismatch)
 	}
 	if client == nil {
 		return DeliveryReconciliationResult{Identity: identity, Outcome: DeliveryReconciliationTransportUnavailable, Err: ErrDeliveryTransportUnavailable}
@@ -368,7 +379,7 @@ type deliveryRetryBudget struct {
 
 func (sm *StreamManager) deliveryBudget(execution *AgentExecution, peer deliveryReconciliationPeer, now time.Time) deliveryRetryBudget {
 	if execution.RuntimeName == agentruntime.RuntimeSSH && sm.restoreSSHDelivery != nil && !peer.HasAgentStream() {
-		return deliveryRetryBudget{deadline: now.Add(sshDeliveryRecoveryWindow), restoreSSH: true}
+		return deliveryRetryBudget{deadline: now.Add(SSHDeliveryRecoveryWindow), restoreSSH: true}
 	}
 	return deliveryRetryBudget{deadline: now.Add(deliveryReconciliationWindow)}
 }
@@ -441,6 +452,8 @@ func (sm *StreamManager) reportReconciliationResult(execution *AgentExecution, r
 		result.Reason = pressure.reason
 	}
 	switch result.Outcome {
+	case DeliveryReconciliationOwnerMismatch:
+		result.Reason = "execution_identity_changed"
 	case DeliveryReconciliationRunningAttached:
 		sm.notifyDeliveryReconciliationPhase(execution, result.Identity, DeliveryReconciliationPhaseRecovered)
 	case DeliveryReconciliationBlocked:

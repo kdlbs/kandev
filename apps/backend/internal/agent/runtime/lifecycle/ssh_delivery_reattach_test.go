@@ -190,13 +190,42 @@ func TestSSHDeliveryRecoveryKeepsOwnerAfterReplay(t *testing.T) {
 			HarnessGeneration: 2, Stream: stream,
 		},
 	}
-	check := func() error { return mgr.validatePinnedRemoteRecoveryDelivery(t.Context(), entry, ri) }
+	check := func() error {
+		pinned, err := mgr.verifyReplayedSSHDelivery(t.Context(), entry, ri)
+		if err != nil {
+			return err
+		}
+		return mgr.validatePinnedRemoteRecoveryDelivery(t.Context(), entry, pinned)
+	}
 	require.NoError(t, check())
 	initial.RecoveryPhase = models.AgentDeliveryRecoveryReconnecting
 	require.NoError(t, check())
 	stream.HighWater++
 	require.Error(t, check(), "SQL must prove projection through the authenticated high-water")
+	pending := mgr.queueRemoteRecovery(f.row, &initial)
+	require.True(t, mgr.beginRemoteRecovery(pending))
+	candidate := &AgentExecution{ID: f.executionID, SessionID: f.sessionID, TaskID: f.row.TaskID}
+	require.NoError(t, mgr.registerRecoveredRemoteExecution(pending, candidate))
+	mgr.removeFailedRemoteReplay(pending, candidate)
+	mgr.finishRemoteRecoveryAttempt(pending)
+	_, err := mgr.pinForegroundRemoteRecoveryOwner(t.Context(), pending)
+	require.NoError(t, err)
+	require.NoError(t, mgr.validatePendingRemoteStopOwner(t.Context(), pending))
+	require.True(t, mgr.beginRemoteRecovery(pending))
+	defer mgr.finishRemoteRecoveryAttempt(pending)
+	current, ready := mgr.currentRemoteRecoveryOwner(t.Context(), pending)
+	require.True(t, ready)
+	require.Same(t, pending, mgr.pendingRemoteRecoveryForSession(f.sessionID))
+	require.ErrorIs(t, mgr.recoveryGuard.CheckLaunchAllowed(f.sessionID), ErrSessionRecoveryGuarded)
+	require.Equal(t, current, pending.snapshot)
+	require.Error(t, mgr.settledRemoteRecoveryDeliveryEvidence(t.Context(), pending.snapshot, ri))
 	stream.HighWater--
+	require.NoError(t, mgr.settledRemoteRecoveryDeliveryEvidence(t.Context(), pending.snapshot, ri))
+	require.NoError(t, mgr.registerRecoveredRemoteExecution(pending, candidate))
+	cycle, _ := mgr.streamManager.beginDeliveryReconciliation(t.Context(), DeliveryReconciliationIdentity{ExecutionID: f.executionID})
+	require.NotNil(t, cycle)
+	mgr.streamManager.finishDeliveryReconciliation(cycle, DeliveryReconciliationResult{})
+	mgr.removeFailedRemoteReplay(pending, candidate)
 	initial.RecoveryRevision--
 	require.ErrorIs(t, check(), errRemoteRecoveryFenced)
 	initial.RecoveryRevision++
@@ -205,4 +234,45 @@ func TestSSHDeliveryRecoveryKeepsOwnerAfterReplay(t *testing.T) {
 	initial.RecoverySubmissionID = f.submissionID
 	initial.RouteGeneration++
 	require.ErrorIs(t, check(), errRemoteRecoveryFenced)
+}
+
+func TestSSHDeliveryRecoveryRetryWaitsForTransport(t *testing.T) {
+	mgr, rt, execution, old, writer := newSSHDeliveryManager(t)
+	rt.transportTeardown(execution.ID, old, "test_disconnect", 0)
+	sm := mgr.streamManager
+	rt.mu.Lock()
+	delete(rt.sessions, execution.ID)
+	rt.mu.Unlock()
+	clock := newReconciliationTestClock()
+	start := clock.Now()
+	sm.reconciliationNow = clock.Now
+	sm.reconciliationWait = func(ctx context.Context, delay time.Duration) error {
+		require.NoError(t, clock.Wait(ctx, delay))
+		if clock.Now().Sub(start) >= 90*time.Second {
+			rt.mu.Lock()
+			rt.sessions[execution.ID] = old
+			rt.mu.Unlock()
+		}
+		return nil
+	}
+	result := mgr.RecoverAgentPromptStreamWithIdentity(t.Context(), sshDeliveryRecoveryIdentity(writer.prior))
+	require.Equal(t, DeliveryReconciliationTerminalSettled, result.Outcome)
+	require.GreaterOrEqual(t, clock.Now().Sub(start), 90*time.Second)
+	require.Equal(t, "prompt-ssh", result.Identity.SubmissionID)
+}
+
+func TestSSHDeliveryRecoveryCancelsWhileStopHoldsLock(t *testing.T) {
+	mgr, _, execution, _, _ := newSSHDeliveryManager(t)
+	execution.remoteInstanceLifecycleMu.Lock()
+	defer execution.remoteInstanceLifecycleMu.Unlock()
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- mgr.reconnectSSHDelivery(ctx, execution) }()
+	cancel()
+	select {
+	case err := <-done:
+		require.ErrorIs(t, err, context.Canceled)
+	case <-time.After(time.Second):
+		t.Fatal("canceled reconnect waited for Stop to release the lifecycle lock")
+	}
 }

@@ -136,3 +136,20 @@ go test -trimpath -p 1 -race -gcflags='github.com/kandev/kandev/internal/agent/r
 In the isolated SSH reruns, both protocols completed the second prompt on the same connection
 after a backend-only restart. Concurrent retries during a 30-second ACP v1 outage and a
 90-second ACP v2 outage also preserved the session. Each run saved both distinct answers once.
+
+### Retry during the outage
+
+The focused lifecycle race tests also cover Retry during a 90-second outage, cancellation
+while Stop holds the lifecycle lock and a failed attachment after replay. Retry retains the
+launch guard and must prove settlement before it can attach. The orchestrator tests check
+the SSH deadline, cancellation and the unchanged timeout for other executors.
+
+```bash
+go test -trimpath -p 1 -race -gcflags='github.com/kandev/kandev/internal/agent/runtime/lifecycle=-l -dwarf=false' -gcflags='github.com/kandev/kandev/internal/orchestrator=-l -dwarf=false' -run '^TestRetry(Session|LegacySession)Delivery' -count=1 ./internal/orchestrator
+```
+
+On both the standard SSH executor and the ACP v2 test build, two Retry requests started
+five seconds into a 90-second socket outage. Each request returned `settled` after recovery.
+Each session saved the answer once and continued on the same connection. The first turn
+had one terminal event. All 35 ACP v1 events and all 31 ACP v2 events had distinct sequence
+numbers and reached projection. Both backend-only restart cases also passed again.

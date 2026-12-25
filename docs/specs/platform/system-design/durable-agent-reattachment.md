@@ -69,27 +69,24 @@ It accepts immutable session, execution/owner, incarnation, harness generation, 
 It returns a typed outcome: running_attached, terminal_settled, uncertain, owner_mismatch, or transport_unavailable.
 A socket becoming connected is not terminal settlement.
 
-By default, disconnect initiates up to three attempts in ten seconds, with cancellable waits of one and two seconds.
+Default to three attempts in ten seconds with cancellable waits of one and two seconds.
 A disconnected SSH stream permits up to five minutes for transport recovery.
-The watchdog declares transport loss. Lifecycle serializes tunnel replacement and checks the current client on each attempt.
-Transport failures use increasing delays capped at ten seconds and preserve three attempts for projection and settlement.
-A replacement client must prove the original owner, stream and submission. A different owner ends reconciliation.
-The first caller owns the cycle. Its cancellation ends the cycle for all waiters. Other callers can cancel their own waits.
+Manual Retry joins the same cycle from the first attempt and allows 30 more seconds for settlement.
+The watchdog detects loss. Lifecycle serializes tunnel replacement. Cancellation interrupts lock waits.
+Transport backoff caps at ten seconds and preserves three projection and settlement attempts.
+Require the original owner, stream and submission on each client. Stop on mismatch.
+The first caller can cancel the cycle. Other callers can cancel only their wait.
 `TestSSHStreamDropSharesReconnectAndCancelsOnStop` checks shared cancellation.
-Each query is bounded by the remaining window; no request can extend the overall deadline.
-Persist reconnecting state and fence new admission before the first attempt.
-At exhaustion, persist uncertain state rather than declaring the prompt failed or completing its turn.
-A later explicit retry or caller-provided reachability trigger can invoke a new bounded cycle for the same identity.
-Only one cycle owns that execution at once; duplicate callers join or receive its current state.
-Shutdown, Stop, successor ownership, and local runtime retirement cancel the obsolete cycle.
-A late old result cannot clear state belonging to a successor.
+Bound queries by the remaining time. Persist reconnecting state and block new admission before trying.
+On exhaustion, persist uncertainty and keep the turn open. Retry or a reachability signal can start
+another bounded cycle for that identity. Concurrent callers join or receive the current state.
+Shutdown, Stop, successor ownership and local runtime retirement cancel obsolete cycles.
+Late results cannot clear successor state.
 
-Reuse RecoverAgentPromptStream and RetrySessionDelivery as entry points where practical.
-Both disconnect-triggered and user-triggered paths must use the same reconciler.
-Re-read status and durable evidence through the current authenticated client; do not trust cached transient state.
-Pin the exact client for each bounded network request, then release its lease.
-Do not hold a client read lease across identity capture, callbacks, or asynchronous stream attachment.
-Check that the client still owns the execution before and after each reconciliation attempt.
+RecoverAgentPromptStream and RetrySessionDelivery share the reconciler.
+Read fresh status and durable evidence from the current authenticated client.
+Pin the client only for bounded network requests. Release the lease before identity capture,
+callbacks or asynchronous stream attachment. Check ownership before and after each attempt.
 A running peer permits reattachment while existing turn admission continues to block a second prompt.
 A complete peer record still requires ordered canonical replay and terminal effect settlement.
 
@@ -98,11 +95,13 @@ An authenticated SSH descriptor can omit a submission that completed offline.
 For a reconnecting or uncertain submission, require a complete, empty inventory before querying its exact ID.
 Verify the owner and an unacknowledged terminal event within the retained stream range.
 Normal adoption still checks SQL evidence and replays from the projected cursor.
-When SSH replay settles the pinned submission, the final ownership check can accept one recovery
+When SSH replay settles the pinned submission, the owner check can accept one recovery
 revision increment from reconnecting or uncertain to settled. The original owner, route and
 submission must still match. The controller must report a running agent and a complete empty
 inventory. SQL must confirm the terminal submission and full projection through the authenticated
-high-water mark before the same session can accept another prompt.
+high-water mark before live updates can advance the cursor. Check ownership again before publication.
+If attachment fails after settlement, retain the launch guard. Retry and Stop can recognize the
+same transition. Retry must verify the new descriptor before it can attach the session.
 Remote startup adoption uses the lifecycle retry path below to supply an authenticated replacement connection.
 The initial window does not define a maximum lifetime for recoverable uncertainty.
 

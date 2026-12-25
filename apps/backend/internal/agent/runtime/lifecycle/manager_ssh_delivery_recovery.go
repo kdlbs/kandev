@@ -14,7 +14,9 @@ type deliveryInstanceReconnector interface {
 }
 
 func (m *Manager) reconnectSSHDelivery(ctx context.Context, execution *AgentExecution) error {
-	execution.remoteInstanceLifecycleMu.Lock()
+	if err := execution.remoteInstanceLifecycleMu.LockContext(ctx); err != nil {
+		return err
+	}
 	defer execution.remoteInstanceLifecycleMu.Unlock()
 	if current, ok := m.executionStore.Get(execution.ID); !ok || current != execution {
 		return ErrDeliveryOwnerMismatch
