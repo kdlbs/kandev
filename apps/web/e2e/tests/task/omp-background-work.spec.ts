@@ -77,9 +77,10 @@ test.describe("OMP background jobs", () => {
       await expectOutcomes();
 
       // The rows, outcomes and output below come from the reloaded page, which
-      // keeps Background Work in front of the chat.
+      // keeps Background Work in front of the chat. The first check includes the
+      // page load.
       await testPage.reload();
-      await expect(history).toHaveText("History (3)");
+      await expect(history).toHaveText("History (3)", { timeout: 15_000 });
       await expect(history).toHaveAttribute("data-state", "active");
       await expectOutcomes();
       await prCapture.screenshot("omp-job-kinds", {
