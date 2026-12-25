@@ -121,20 +121,12 @@ func (e *AgentExecution) finishContextReset(newSessionID string) ([]agentctl.Age
 	return accepted, true
 }
 
+// finishContextReset publishes each batch before it asks for the next one, until
+// the boundary is closed.
 func (m *Manager) finishContextReset(execution *AgentExecution, newSessionID string) {
-	m.publishUntilContextResetCloses(execution, func() ([]agentctl.AgentEvent, bool) {
-		return execution.finishContextReset(newSessionID)
-	})
-}
-
-// publishUntilContextResetCloses publishes each batch before it asks for the
-// next one, until the boundary is closed.
-func (m *Manager) publishUntilContextResetCloses(
-	execution *AgentExecution, next func() ([]agentctl.AgentEvent, bool),
-) {
 	for closed := false; !closed; {
 		var batch []agentctl.AgentEvent
-		batch, closed = next()
+		batch, closed = execution.finishContextReset(newSessionID)
 		for _, event := range batch {
 			m.handleAgentEventAfterContextReset(execution, event)
 		}
@@ -154,33 +146,17 @@ func acceptedContextResetEvents(buffered []agentctl.AgentEvent, newSessionID str
 	return accepted
 }
 
-// failContextReset drops buffered setup events. It returns the buffered work
-// reports, which stay true whatever becomes of the reset, or closes the boundary
-// when there are none.
-func (e *AgentExecution) failContextReset(fence bool, reason string) ([]agentctl.AgentEvent, bool) {
+func (e *AgentExecution) failContextReset(fence bool, reason string) {
 	e.contextResetMu.Lock()
 	defer e.contextResetMu.Unlock()
-	reports := slices.DeleteFunc(e.contextResetEvents, func(event agentctl.AgentEvent) bool {
-		return !isWorkProjection(event)
-	})
-	e.contextResetEvents = nil
-	e.contextResetSetupEventCount = 0
-	if len(reports) > 0 {
-		return reports, false
-	}
 	e.contextResetInFlight = false
 	e.contextResetRecoveryInFlight = false
+	e.contextResetEvents = nil
+	e.contextResetSetupEventCount = 0
 	if fence {
 		e.contextResetFenced = true
 		e.contextResetFenceReason = reason
 	}
-	return nil, true
-}
-
-func (m *Manager) failContextReset(execution *AgentExecution, fence bool, reason string) {
-	m.publishUntilContextResetCloses(execution, func() ([]agentctl.AgentEvent, bool) {
-		return execution.failContextReset(fence, reason)
-	})
 }
 
 func (e *AgentExecution) beginContextResetRecovery() {

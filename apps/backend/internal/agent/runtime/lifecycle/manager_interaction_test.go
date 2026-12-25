@@ -95,7 +95,6 @@ type restartMockAgentctlServer struct {
 	loadedSessionIDs                  []string
 	promptCalls                       int
 	onReset                           func()
-	onSetConfigOption                 func()
 	onSessionNew                      func()
 	onCacheRepair                     func()
 }
@@ -473,9 +472,6 @@ func newRestartMockAgentctlServer(t *testing.T, failStop, failSessionNew bool) *
 					Value    string `json:"value"`
 				}
 				_ = json.Unmarshal(msg.Payload, &payload)
-				if m.onSetConfigOption != nil {
-					m.onSetConfigOption()
-				}
 				if payload.ConfigID == m.failConfigOptionID {
 					resp, _ = ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "config option rejected", nil)
 				} else {

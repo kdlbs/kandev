@@ -57,12 +57,13 @@ system owns OMP job identity and state. The
   been open for 10 seconds, the workload shall become unknown. A cancelled
   prompt alone shall not end a job. Later live evidence from the same process
   and session can return the workload to running or settle it.
+  [Known limits](#known-limits) lists the exception for a failed context reset.
 - **AC-AGENTS-BACKGROUND-WORK-012.6:** When the OMP process ends or a context reset
   replaces the session handle, unfinished workloads shall not stay running, and
-  earlier jobs shall not match later calls. A final state received while the
-  reset replaces the handle shall still settle its workload. Replayed history shall not create or
-  change workloads. A session that resumes the same handle in the same process
-  shall keep its workloads.
+  earlier jobs shall not match later calls. A final state received while a
+  successful reset replaces the handle shall still settle its workload. Replayed
+  history shall not create or change workloads. A session that resumes the same
+  handle in the same process shall keep its workloads.
 - **AC-AGENTS-BACKGROUND-WORK-012.7:** OMP workloads shall offer inspection only,
   without stop, input, or live output. They shall not change prompt admission or
   message queueing. A shell workload's final output shall be marked as truncated
@@ -81,6 +82,9 @@ system owns OMP job identity and state. The
   its error text, as for any other agent. Its workload is not affected. A task card
   that stays open defers changes to the task's MCP packages until the session is
   restarted.
+- When a context reset fails, a job state received while it ran is lost, as for any
+  other agent. The workload can miss its result, or keep showing running after the
+  10 seconds, until OMP reports the job again or its process ends.
 
 ## Out of scope
 
