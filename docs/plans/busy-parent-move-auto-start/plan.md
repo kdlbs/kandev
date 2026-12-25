@@ -81,7 +81,7 @@ New file: `apps/backend/internal/orchestrator/event_handlers_external_move_busy_
 
 | Criterion | Test |
 | --- | --- |
-| `005.1`, `PR-EVENTS-001.9` | `TestExternalTriggerMove_KeepsActiveTurnAndQueuesPrompt` (one case per trigger) |
+| `005.1`, `PR-EVENTS-001.10` | `TestExternalTriggerMove_KeepsActiveTurnAndQueuesPrompt` (one case per trigger) |
 | `005.2` | `TestChildrenCompletedMove_DeliversPromptOnceAfterTurn`, `TestChildrenCompletedMove_DeliversPromptWhenTurnEndsWhileQueueing` |
 | `005.3` | `TestChildrenCompletedMove_StaleRunningPromptsDirectly` |
 | `005.2` (carried turn) | `TestExternalTriggerMove_EarlierTurnDoesNotCompleteDestinationStep` |

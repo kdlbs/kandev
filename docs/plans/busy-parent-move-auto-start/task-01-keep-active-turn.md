@@ -14,7 +14,7 @@ acceptance_criteria:
   - AC-TASKS-SUBTASK-COMPLETION-TRIGGER-005.1
   - AC-TASKS-SUBTASK-COMPLETION-TRIGGER-005.2
   - AC-TASKS-SUBTASK-COMPLETION-TRIGGER-005.3
-  - AC-TASKS-WORKFLOW-PR-EVENTS-001.9
+  - AC-TASKS-WORKFLOW-PR-EVENTS-001.10
 system_design:
   - ../../specs/tasks/system-design/subtask-completion-busy-parent-wake.md
   - ../../specs/tasks/system-design/workflow-pr-lifecycle-events.md
@@ -70,7 +70,7 @@ once after the turn.
    "id": "external-move-keeps-turn",
    "ac": [
     "AC-TASKS-SUBTASK-COMPLETION-TRIGGER-005.1",
-    "AC-TASKS-WORKFLOW-PR-EVENTS-001.9"
+    "AC-TASKS-WORKFLOW-PR-EVENTS-001.10"
    ],
    "owner": "01-keep-active-turn",
    "setup": "running session with an active turn and an auto-start destination",
@@ -83,7 +83,7 @@ once after the turn.
    "id": "prompt-once-after-turn",
    "ac": [
     "AC-TASKS-SUBTASK-COMPLETION-TRIGGER-005.2",
-    "AC-TASKS-WORKFLOW-PR-EVENTS-001.9"
+    "AC-TASKS-WORKFLOW-PR-EVENTS-001.10"
    ],
    "owner": "01-keep-active-turn",
    "setup": "busy parent, and a Report step with an on_turn_complete move",
@@ -120,7 +120,7 @@ once after the turn.
    "id": "earlier-turn-cannot-complete",
    "ac": [
     "AC-TASKS-SUBTASK-COMPLETION-TRIGGER-005.2",
-    "AC-TASKS-WORKFLOW-PR-EVENTS-001.9"
+    "AC-TASKS-WORKFLOW-PR-EVENTS-001.10"
    ],
    "owner": "01-keep-active-turn",
    "setup": "busy parent with a stamped turn, and a Report step with an on_turn_complete move",
@@ -511,6 +511,96 @@ retries off.
   },
   "verdict": "pass",
   "resolution": "Review found the carried turn could complete the destination step; added the fix and reran."
+ },
+ {
+  "id": "external-move-keeps-turn",
+  "attempt": 5,
+  "revision": "rebased onto a259c5fe30",
+  "digest": "e668f1339ced86dbaf62b4f48ef932e80956d791cdb272199d11fbe91aa93854",
+  "observed": "All three triggers left the session RUNNING with one queued prompt and no direct prompt or stop.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-6.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-6.log": "dfa2d36b447af609a7a47b0f8985c8fbea286b004c2c4c705ffbf3a943a59d89"
+  },
+  "verdict": "pass",
+  "resolution": "Rebased onto main, renumbered the PR-events criterion to 001.10, and reran."
+ },
+ {
+  "id": "prompt-once-after-turn",
+  "attempt": 5,
+  "revision": "rebased onto a259c5fe30",
+  "digest": "e668f1339ced86dbaf62b4f48ef932e80956d791cdb272199d11fbe91aa93854",
+  "observed": "A duplicate completion and agent.ready delivered one prompt and left the task on Report.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-6.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-6.log": "dfa2d36b447af609a7a47b0f8985c8fbea286b004c2c4c705ffbf3a943a59d89"
+  },
+  "verdict": "pass",
+  "resolution": "Rebased onto main, renumbered the PR-events criterion to 001.10, and reran."
+ },
+ {
+  "id": "turn-ends-while-queueing",
+  "attempt": 5,
+  "revision": "rebased onto a259c5fe30",
+  "digest": "e668f1339ced86dbaf62b4f48ef932e80956d791cdb272199d11fbe91aa93854",
+  "observed": "A turn ending before queue insertion still delivered one prompt and emptied the queue.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-6.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-6.log": "dfa2d36b447af609a7a47b0f8985c8fbea286b004c2c4c705ffbf3a943a59d89"
+  },
+  "verdict": "pass",
+  "resolution": "Rebased onto main, renumbered the PR-events criterion to 001.10, and reran."
+ },
+ {
+  "id": "stale-running",
+  "attempt": 5,
+  "revision": "rebased onto a259c5fe30",
+  "digest": "e668f1339ced86dbaf62b4f48ef932e80956d791cdb272199d11fbe91aa93854",
+  "observed": "A RUNNING row without an active turn was prompted directly with nothing queued.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-6.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-6.log": "dfa2d36b447af609a7a47b0f8985c8fbea286b004c2c4c705ffbf3a943a59d89"
+  },
+  "verdict": "pass",
+  "resolution": "Rebased onto main, renumbered the PR-events criterion to 001.10, and reran."
+ },
+ {
+  "id": "unchanged-settlement",
+  "attempt": 5,
+  "revision": "rebased onto a259c5fe30",
+  "digest": "e668f1339ced86dbaf62b4f48ef932e80956d791cdb272199d11fbe91aa93854",
+  "observed": "No auto-start, WIP-full and passthrough cases settled to WAITING_FOR_INPUT.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-6.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-6.log": "dfa2d36b447af609a7a47b0f8985c8fbea286b004c2c4c705ffbf3a943a59d89"
+  },
+  "verdict": "pass",
+  "resolution": "Rebased onto main, renumbered the PR-events criterion to 001.10, and reran."
+ },
+ {
+  "id": "earlier-turn-cannot-complete",
+  "attempt": 2,
+  "revision": "rebased onto a259c5fe30",
+  "digest": "e668f1339ced86dbaf62b4f48ef932e80956d791cdb272199d11fbe91aa93854",
+  "observed": "The carried turn left the task on Report in all three timings; a turn started on Report completed it. The before-on_enter case reached step_done before the fix.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-6.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-6.log": "dfa2d36b447af609a7a47b0f8985c8fbea286b004c2c4c705ffbf3a943a59d89"
+  },
+  "verdict": "pass",
+  "resolution": "Rebased onto main, renumbered the PR-events criterion to 001.10, and reran."
  }
 ]
 ```

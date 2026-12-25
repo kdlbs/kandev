@@ -87,7 +87,7 @@ func (f *busyMoveFixture) requireSession(t *testing.T, state models.TaskSessionS
 }
 
 // @covers AC-TASKS-SUBTASK-COMPLETION-TRIGGER-005.1
-// @covers AC-TASKS-WORKFLOW-PR-EVENTS-001.9
+// @covers AC-TASKS-WORKFLOW-PR-EVENTS-001.10
 func TestExternalTriggerMove_KeepsActiveTurnAndQueuesPrompt(t *testing.T) {
 	for _, trigger := range []engine.Trigger{
 		engine.TriggerOnChildrenCompleted, engine.TriggerOnPRMerged, engine.TriggerOnPRClosed,
