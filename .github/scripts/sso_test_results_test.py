@@ -1049,6 +1049,10 @@ class AccessUiCheckerProfileTests(unittest.TestCase):
     def test_upgrade_negative_05_profile_is_pinned_and_rejects_bad_results(self):
         required = RESULTS.upgrade_negative_05_tests()
         self.assertIn("TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order05/wrong-backfill", required)
+        self.assertIn(
+            "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order05/environment-setup-additions",
+            required,
+        )
         self.assertIn("TestSSOUpgradeManifestPinsHistoricalRevision/05", required)
         events = self.events(required)
         RESULTS.verify_upgrade_negative_05(events)
