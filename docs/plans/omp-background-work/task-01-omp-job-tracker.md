@@ -271,6 +271,12 @@ change failed in the adapter package. It also fails on unmodified main. The pack
 passed as attempt 8. The 308 recorded live messages gave the same 209 events as on
 `871fd6fdee`, the version of the live run.
 
+Upstream main `328a38018f` was then merged, without conflicts and without a change to
+the product code of this branch. All checks passed again as the last attempts. In the
+full lifecycle packages, the same eight tests failed on this branch and on
+`328a38018f`. Main had four more failures, only because its scratch copy lacked the
+`k8s` scripts.
+
 ```json
 [
   {
@@ -811,6 +817,81 @@ passed as attempt 8. The 308 recorded live messages gave the same 209 events as 
       "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/client-state.txt": "0c29731f0a7286672438f16970b2429edcc3a8a190d0c2525c0de59e40e86848"
     },
     "resolution": "Repeated on the final version after the review rounds and the merge of upstream main fce2bb6e31. Attempt 6 had passed."
+  },
+  {
+    "id": "tracker",
+    "attempt": 9,
+    "revision": "1c9099d6fa3c46a8a837e1cf702a02429b5f4aa6",
+    "digest": "10218e47ef4133eed1b376b89ea81ef5ae02fa92f3dd1448b5707c1d207c451d",
+    "observed": "The complete ACP adapter package passed with the race detector.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/tracker.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/tracker.txt": "d6bcaea598d65450c478c415aca0c7bdf03a0a93c7ee8da2518156b99d3f74f6"
+    },
+    "resolution": "Repeated after upstream main 328a38018f was merged and the limit for jobs that end between prompts was documented. Attempt 8 had passed."
+  },
+  {
+    "id": "endings",
+    "attempt": 8,
+    "revision": "1c9099d6fa3c46a8a837e1cf702a02429b5f4aa6",
+    "digest": "10218e47ef4133eed1b376b89ea81ef5ae02fa92f3dd1448b5707c1d207c451d",
+    "observed": "Every ending test and the existing cancellation tests passed with the race detector.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/orchestrator-focused.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/orchestrator-focused.txt": "d9e40145d7a19f8348d6e88a2ee7b494e5bbaf25257c376901abc509c2fc7656"
+    },
+    "resolution": "Repeated after upstream main 328a38018f was merged and the limit for jobs that end between prompts was documented. Attempt 7 had passed."
+  },
+  {
+    "id": "late-results",
+    "attempt": 8,
+    "revision": "1c9099d6fa3c46a8a837e1cf702a02429b5f4aa6",
+    "digest": "10218e47ef4133eed1b376b89ea81ef5ae02fa92f3dd1448b5707c1d207c451d",
+    "observed": "The stored row kept its outcome and first turn, and the stored card showed the failure and its text.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/orchestrator-focused.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/orchestrator-focused.txt": "d9e40145d7a19f8348d6e88a2ee7b494e5bbaf25257c376901abc509c2fc7656"
+    },
+    "resolution": "Repeated after upstream main 328a38018f was merged and the limit for jobs that end between prompts was documented. Attempt 7 had passed."
+  },
+  {
+    "id": "reset-fence",
+    "attempt": 8,
+    "revision": "1c9099d6fa3c46a8a837e1cf702a02429b5f4aa6",
+    "digest": "10218e47ef4133eed1b376b89ea81ef5ae02fa92f3dd1448b5707c1d207c451d",
+    "observed": "A completed reset delivered unknown reports, the newest final state of each job, and reports that arrive as it completes. A failed reset kept what it had delivered before.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/reset-fence.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/reset-fence.txt": "314a49206af2aa22e6dd479e4d4e3b154a3068af7f6bf7119ecfb31b9ca010fd"
+    },
+    "resolution": "Repeated after upstream main 328a38018f was merged and the limit for jobs that end between prompts was documented. Attempt 7 had passed."
+  },
+  {
+    "id": "client-state",
+    "attempt": 8,
+    "revision": "1c9099d6fa3c46a8a837e1cf702a02429b5f4aa6",
+    "digest": "10218e47ef4133eed1b376b89ea81ef5ae02fa92f3dd1448b5707c1d207c451d",
+    "observed": "All 16 tests in the file passed, including unknown to running and unknown to completed.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/client-state.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/client-state.txt": "f2159de97cfaa74f14f4b54e1d650b8192b4f5184f9f6b444cfc7d4a2464dc50"
+    },
+    "resolution": "Repeated after upstream main 328a38018f was merged and the limit for jobs that end between prompts was documented. Attempt 7 had passed."
   }
 ]
 ```

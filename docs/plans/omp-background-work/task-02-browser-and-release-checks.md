@@ -185,6 +185,10 @@ while the page was still loading. It now waits as long as for any page load. Att
 passed on desktop and phone, and the captures did not change. The other Background
 Work specs passed again: 23 on desktop and 12 on phone.
 
+Attempt 8 repeats the browser tests after upstream main `328a38018f` was merged. The
+captures did not change. The other Background Work specs passed: 25 on desktop and 13
+on phone, now with those for Claude background shells.
+
 The live run used the real OMP 19.8.11 with `anthropic/claude-sonnet-5-5`, through
 a disposable Kandev built from `871fd6fdee`. Each case ran once, with exact
 instructions.
@@ -659,6 +663,70 @@ The live run does not cover:
     "review": {
       "desktop": {
         "capture": "~/.cache/kdev-control/runs/omp-background-work/final-209a2b1/shots/omp-background-work--omp-job-kinds.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One row represents the whole call beside the other jobs",
+        "visual_verdict": "pass",
+        "visual": "Titles, kinds, and states align and do not overlap"
+      }
+    }
+  },
+  {
+    "id": "viewer",
+    "attempt": 8,
+    "revision": "1c9099d6fa3c46a8a837e1cf702a02429b5f4aa6",
+    "digest": "b87ea3f6ca3ee3862ea4abb63bb4b6d347162760ffb199f505bbf27c1d803c17",
+    "observed": "Desktop and phone showed one row for the bash job, running and then completed, with its exact two-line command and its output and no controls. The agent received the queued message only after it sent the wake. On desktop, a failed bash job and an eval job kept their rows, outcomes, and output after a reload.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/browser-omp-desktop.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/browser-omp-phone.txt",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/shots/omp-background-work--omp-job-running.png",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/shots/mobile-omp-background-work--omp-job-running.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/browser-omp-desktop.txt": "62c70cda11848b14911f69523638dad81485ad798c20dafa650560a884c4fe38",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/browser-omp-phone.txt": "96340cec1ef398eb10b9e904a95332c70e98246c3b5b27ed7b6d994b395f7255",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/shots/omp-background-work--omp-job-running.png": "2bd013f4d1fc6ec349825f63cac4485b2f42d641c3344c6835c2de0c00744ea8",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/shots/mobile-omp-background-work--omp-job-running.png": "51f39c304b3a179e2f317a3dc994e36ed90755298e905ee443e26bebc4477687",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/shots/omp-background-work--omp-job-finished.png": "b3fb193d1b0d2a00a8dda17be48ab7b78e227d544eb4a39d3d508f3c81cce3d9",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/shots/mobile-omp-background-work--omp-job-finished.png": "b16341b99c5b44a28ba97664479a1bde03bf6ce1b006d4b19b274c780a73cbfc"
+    },
+    "resolution": "Repeated after upstream main 328a38018f was merged and the limit for jobs that end between prompts was documented. Attempt 7 had passed.",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/shots/omp-background-work--omp-job-finished.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The job opens in the existing detail view, with the command and result in one place",
+        "visual_verdict": "pass",
+        "visual": "State, command, and output are readable without clipping"
+      },
+      "phone": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/shots/mobile-omp-background-work--omp-job-finished.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The job opens in the existing full-height view, from the running list or the overview",
+        "visual_verdict": "pass",
+        "visual": "The title, command, and output fit the width without horizontal scrolling"
+      }
+    }
+  },
+  {
+    "id": "task-batch",
+    "attempt": 8,
+    "revision": "1c9099d6fa3c46a8a837e1cf702a02429b5f4aa6",
+    "digest": "b87ea3f6ca3ee3862ea4abb63bb4b6d347162760ffb199f505bbf27c1d803c17",
+    "observed": "A batch of two agents showed one Subagent row, running and then completed. The row and outcome stayed after a reload.",
+    "verdict": "pass",
+    "evidence": [
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/browser-omp-desktop.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/browser-omp-desktop.txt": "62c70cda11848b14911f69523638dad81485ad798c20dafa650560a884c4fe38",
+      "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/shots/omp-background-work--omp-job-kinds.png": "3cf07d5aa3b68c395604467521e040b03788710f1b370ef73d1ac7462ac3c4ef"
+    },
+    "resolution": "Repeated after upstream main 328a38018f was merged and the limit for jobs that end between prompts was documented. Attempt 7 had passed.",
+    "review": {
+      "desktop": {
+        "capture": "~/.cache/kdev-control/runs/omp-background-work/merge-328a380/shots/omp-background-work--omp-job-kinds.png",
         "simplicity_verdict": "pass",
         "simplicity": "One row represents the whole call beside the other jobs",
         "visual_verdict": "pass",
