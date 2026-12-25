@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"When an agent no longer offers a saved launch setting, Kandev removes that stale choice, continues the session, and explains the change."}

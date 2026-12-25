@@ -88,6 +88,7 @@ UI-01, also in the [plan](plan.md#ascii-ui-preview) (AC 002.3), desktop and phon
     "apps/web/e2e/tests/session/mobile-unavailable-launch-setting.spec.ts",
     "apps/web/e2e/tests/session/unavailable-launch-setting-helpers.ts",
     "apps/web/e2e/tests/session/unavailable-launch-setting.spec.ts",
+    ".changelog/pr-6199.json",
     "apps/web/src/locales/en/task.json",
     "apps/web/src/locales/fr/task.json",
     "apps/web/src/locales/ja/task.json",
@@ -669,6 +670,121 @@ Use the `model_selection_warning` status kind as the example.
     },
     "verdict": "pass",
     "resolution": "Refreshed after correcting the runtime facade import; the targeted orchestrator regression and architecture hook passed."
+  },
+  {
+    "id": "session-continues",
+    "attempt": 5,
+    "revision": "19972a814536139b6f2ff7a1c850d49734f205fd (implementation head; production sources unchanged)",
+    "digest": "03184f15d43aa02c73528f975c3a103dc937703c43e92c20783e7b38785896c3",
+    "observed": "Unavailable explicit values are skipped during startup and restore; exact-request regressions confirm the value is not sent and the prompt continues. Race-tested lifecycle and orchestrator regressions pass. The production sources and prior test evidence are unchanged; the PR release highlight was added for this candidate.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log": "8b5a609c2c27c3d5dc07cb3ca5de744e82284f6f55bcfbc4fbe4d729636597fa",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log": "adf1b72b3328fd9a49ae00b0c3c2630f431e676fddb5d0a29574f5a505f3693b"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the scenario receipt after adding the PR release highlight; production code and its previously verified behavior are unchanged."
+  },
+  {
+    "id": "choice-kept",
+    "attempt": 5,
+    "revision": "19972a814536139b6f2ff7a1c850d49734f205fd (implementation head; production sources unchanged)",
+    "digest": "03184f15d43aa02c73528f975c3a103dc937703c43e92c20783e7b38785896c3",
+    "observed": "Availability and compatibility regressions pass for equivalent booleans, Codex speed conversion, incomplete or duplicate choices, fallbacks, provider-restored recovery, valid overrides, profile-only values, and unchanged choices across agent versions. The production sources and prior test evidence are unchanged; the PR release highlight was added for this candidate.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log": "8b5a609c2c27c3d5dc07cb3ca5de744e82284f6f55bcfbc4fbe4d729636597fa",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log": "adf1b72b3328fd9a49ae00b0c3c2630f431e676fddb5d0a29574f5a505f3693b"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the scenario receipt after adding the PR release highlight; production code and its previously verified behavior are unchanged."
+  },
+  {
+    "id": "choice-removed-once",
+    "attempt": 5,
+    "revision": "19972a814536139b6f2ff7a1c850d49734f205fd (implementation head; production sources unchanged)",
+    "digest": "03184f15d43aa02c73528f975c3a103dc937703c43e92c20783e7b38785896c3",
+    "observed": "The event regression confirms compare-and-delete preserves newer choices and unrelated metadata, refreshes session state, and publishes one line despite duplicate, stale, changed-route, or failed-write events. Race checks pass. The production sources and prior test evidence are unchanged; the PR release highlight was added for this candidate.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/03-orchestrator-architecture-fix-test.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-backend.log": "8b5a609c2c27c3d5dc07cb3ca5de744e82284f6f55bcfbc4fbe4d729636597fa",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-focused-race.log": "adf1b72b3328fd9a49ae00b0c3c2630f431e676fddb5d0a29574f5a505f3693b",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/03-orchestrator-architecture-fix-test.log": "d443f9a4c52726a7123cd3a6b6a7c145e5c7416b861f09c982eb71c10dac4d77"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the scenario receipt after adding the PR release highlight; production code and its previously verified behavior are unchanged."
+  },
+  {
+    "id": "notice-copy",
+    "attempt": 5,
+    "revision": "19972a814536139b6f2ff7a1c850d49734f205fd (implementation head; production sources unchanged)",
+    "digest": "03184f15d43aa02c73528f975c3a103dc937703c43e92c20783e7b38785896c3",
+    "observed": "All 33 launch-settings and status-message UI tests pass. Locale checks pass across supported locales, targeted oxlint exits 0, and public-doc validation passes. The production sources and prior test evidence are unchanged; the PR release highlight was added for this candidate.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-web-unit.log",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-i18n-check.log",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-targeted-lint.log",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-public-docs-test.log",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-public-docs-validation.log",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/03-pr-capture-lint.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-web-unit.log": "5ebe5c7e4d7666e58330f902ac8fe43918bfde2da566fa96dc51b7725093e59e",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-i18n-check.log": "a6b4095543e0d4aea603e1fd1f992b850205c3b89413a20c6037f5acf4550424",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-targeted-lint.log": "1a4e58f9c50566ce2d5c2bb3ac5fe02ab5870e89d67a619c7387067fa17c3dc6",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-public-docs-test.log": "35e14818c86b85d1d316ae1b2a1a77ff6f2a29bd59e25865fea8c7f646f35b71",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-public-docs-validation.log": "ced9fe1bbd2692ad89ac17af81003d94a645fda32d01040f4e27df119ae9b968",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/03-pr-capture-lint.log": "a4246e61e9a4adaaf3c23e64019370847463ab19301aa3456dc0343b5274f65b"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the scenario receipt after adding the PR release highlight; production code and its previously verified behavior are unchanged."
+  },
+  {
+    "id": "unavailable-setting-journey",
+    "attempt": 5,
+    "revision": "19972a814536139b6f2ff7a1c850d49734f205fd (implementation head; production sources unchanged)",
+    "digest": "03184f15d43aa02c73528f975c3a103dc937703c43e92c20783e7b38785896c3",
+    "observed": "Managed desktop Chromium E2E passes 18 tests including the unavailable-value journey and existing subtask controls; mobile Chromium passes the phone journey. Reviewed captures show the muted notice, wrapping on phone, and the selector reset to Medium. The production sources and prior test evidence are unchanged; the PR release highlight was added for this candidate.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-e2e-desktop.log",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/03-e2e-desktop-capture.log",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/03-e2e-mobile-capture.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/saved-launch-settings/02-e2e-desktop.log": "5279b2197880a58d35fd48e9bb54a8b737ae4e9f278e73bd424be78be03e96b6",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/03-e2e-desktop-capture.log": "7029bff86c12456217113fec6be9e058f6745db6362bd0b5a503b45bb94d76bb",
+      "/root/.cache/kdev-control/runs/saved-launch-settings/03-e2e-mobile-capture.log": "af6357d99a2ea2c4250be09d1b885790aa7f3ae7c80ff0be3979e03eae198ad8",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png": "4c0a929bf46743657614546870975fda6247c1cdb59608b2b5e42753162afb55",
+      "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png": "7c1b773e6ccc456cbe288e74b06a6f139ce5a8772c5db2889a24bfa1b31ae081"
+    },
+    "review": {
+      "desktop/notice": {
+        "capture": "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/unavailable-launch-setting--desktop-reset-unavailable-effort.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The notice is a single muted line without an action.",
+        "visual": "The notice and current selector value are visible on desktop."
+      },
+      "phone/notice": {
+        "capture": "/root/.kandev/tasks/https-github-com-kdl_7fd7a1iv/kdlbs-kandev/apps/web/.pr-assets/mobile-unavailable-launch-setting--phone-unavailable-effort.png",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass",
+        "simplicity": "The notice is a single muted message without an action.",
+        "visual": "The notice wraps across lines and remains readable on phone."
+      }
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the scenario receipt after adding the PR release highlight; production code and its previously verified behavior are unchanged."
   }
 ]
 ```
