@@ -98,6 +98,11 @@ An authenticated SSH descriptor can omit a submission that completed offline.
 For a reconnecting or uncertain submission, require a complete, empty inventory before querying its exact ID.
 Verify the owner and an unacknowledged terminal event within the retained stream range.
 Normal adoption still checks SQL evidence and replays from the projected cursor.
+When SSH replay settles the pinned submission, the final ownership check can accept one recovery
+revision increment from reconnecting or uncertain to settled. The original owner, route and
+submission must still match. The controller must report a running agent and a complete empty
+inventory. SQL must confirm the terminal submission and full projection through the authenticated
+high-water mark before the same session can accept another prompt.
 Remote startup adoption uses the lifecycle retry path below to supply an authenticated replacement connection.
 The initial window does not define a maximum lifetime for recoverable uncertainty.
 

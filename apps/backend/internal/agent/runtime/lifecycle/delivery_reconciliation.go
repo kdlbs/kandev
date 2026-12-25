@@ -416,8 +416,8 @@ func (sm *StreamManager) runDeliveryReconciliation(
 		if !retry {
 			break
 		}
-		delay := budget.nextDelay(attempt, err)
-		if delay <= 0 || delay >= budget.deadline.Sub(now()) {
+		delay := min(budget.nextDelay(attempt, err), budget.deadline.Sub(now()))
+		if delay <= 0 {
 			break
 		}
 		if err := wait(ctx, delay); err != nil {
@@ -462,6 +462,9 @@ func (sm *StreamManager) runDeliveryReconciliationAttempt(
 	}
 	if !sm.deliveryReconciliationCurrent(execution, identity) {
 		return DeliveryReconciliationOwnerMismatch, false, false, ErrDeliveryOwnerMismatch
+	}
+	if !now().Before(budget.deadline) {
+		return "", false, false, nil
 	}
 	if budget.restoreSSH {
 		restored, err := sm.restoreSSHDeliveryPeer(ctx, execution, identity, budget.deadline.Sub(now()))

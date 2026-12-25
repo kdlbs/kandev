@@ -769,7 +769,7 @@ func (m *Manager) trackRecoveredRemoteExecution(
 			return fmt.Errorf("connect recovered remote updates stream: %w", err)
 		}
 	}
-	if err := m.validatePinnedRemoteRecoveryDelivery(ctx, entry); err != nil {
+	if err := m.validatePinnedRemoteRecoveryDelivery(ctx, entry, ri); err != nil {
 		m.removeFencedTrackedRemoteExecution(entry, execution)
 		return err
 	}
@@ -817,12 +817,18 @@ func (m *Manager) validateCurrentRemoteRecoveryOwner(ctx context.Context, entry 
 	return validateRemoteRecoverySnapshot(current, entry.record)
 }
 
-func (m *Manager) validatePinnedRemoteRecoveryDelivery(ctx context.Context, entry *remoteRecoveryRetry) error {
+func (m *Manager) validatePinnedRemoteRecoveryDelivery(ctx context.Context, entry *remoteRecoveryRetry, ri *ExecutorInstance) error {
 	current, err := m.remoteRecoverySnapshot(ctx, entry.record.SessionID)
 	if err != nil {
 		return fmt.Errorf("re-read remote owner before publishing attachment: %w", err)
 	}
 	if !sameRemoteRecoveryPinnedOwnership(entry.snapshot, current, entry.record) {
+		if sshReplaySettledPinnedOwner(entry, current) {
+			if err := validateRemoteRecoverySnapshot(current, entry.record); err != nil {
+				return err
+			}
+			return m.settledRemoteOmissionAllowed(ctx, current, ri.DeliveryStatus, ri)
+		}
 		m.removeRemoteRecovery(entry, true)
 		return errRemoteRecoveryFenced
 	}

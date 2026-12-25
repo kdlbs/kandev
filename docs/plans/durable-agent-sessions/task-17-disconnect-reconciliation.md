@@ -116,4 +116,23 @@ SSH now allows up to five minutes for transport recovery. Each attempt checks th
 against the original submission. The focused lifecycle race tests cover client replacement,
 concurrent retries, cancellation and retained terminal evidence in `ssh_delivery_reattach_test.go`.
 All eight SSH cases produced one answer and one terminal event from a single prompt. These runs
-used a scripted ACP agent with durable delivery v1. They did not exercise ACP v2.
+used a scripted ACP agent with durable delivery v1. A separate test build allowed ACP v2
+negotiation on SSH and passed the same eight cases. Standard SSH still uses ACP v1.
+
+### Keeping the session usable after replay
+
+After a backend-only restart during a 90-second outage, the first answer appeared but the
+next prompt failed on both protocols. The final owner check rejected the revision change
+caused by replay. It now verifies the same submission and its complete SQL projection before
+keeping the connection. The check still rejects a changed route, submission or extra revision.
+
+The focused lifecycle race tests passed, including `TestSSHDeliveryRecoveryKeepsOwnerAfterReplay`
+and `TestDeliveryReconcileWaitsOnlyForRemainingWindow`. Run the following in `apps/backend`.
+
+```bash
+go test -trimpath -p 1 -race -gcflags='github.com/kandev/kandev/internal/agent/runtime/lifecycle=-l -dwarf=false' -run '^Test(SSH(StreamDrop|RecoveryOmitted|LiveDeliveryRecovery|DeliveryRecovery)|DeliveryReconcil|RemoteSettledReattach|DurableAckReplacement|DurableAdoptionReplay|DeliveryReplayCursor|DeliveryAck|QuietRecoveredStream|StreamDropReattach|RemoteRecoverySettlesStoppedRetainedAgent)' -count=1 ./internal/agent/runtime/lifecycle
+```
+
+In the isolated SSH reruns, both protocols completed the second prompt on the same connection
+after a backend-only restart. Concurrent retries during a 30-second ACP v1 outage and a
+90-second ACP v2 outage also preserved the session. Each run saved both distinct answers once.

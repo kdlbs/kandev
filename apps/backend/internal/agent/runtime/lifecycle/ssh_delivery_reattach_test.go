@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	"github.com/kandev/kandev/internal/agentctl/journal"
+	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
@@ -160,4 +162,47 @@ func TestSSHStreamDropSharesReconnectAndCancelsOnStop(t *testing.T) {
 		}
 	}
 	require.Empty(t, entered)
+}
+
+func TestSSHDeliveryRecoveryKeepsOwnerAfterReplay(t *testing.T) {
+	f := newSettledHistoricalFixture(t)
+	f.row.Runtime = agentruntime.RuntimeSSH
+	f.snapshot.Runtime = string(agentruntime.RuntimeSSH)
+	f.snapshot.EnvironmentExecutorType = string(models.ExecutorTypeSSH)
+	f.snapshot.SessionState = models.TaskSessionStateWaitingForInput
+	mgr := f.manager(t)
+	initial := *f.snapshot
+	initial.SessionState = models.TaskSessionStateRunning
+	initial.RecoveryPhase = models.AgentDeliveryRecoveryUncertain
+	initial.RecoveryRevision--
+	initial.RecoverableDeliveryPending = true
+	entry := &remoteRecoveryRetry{record: f.row, snapshot: &initial}
+	stream := &journal.Stream{
+		SessionID: f.sessionID, StreamID: f.streamID, IncarnationID: f.incarnationID,
+		HarnessGeneration: 2, HighWater: 1, FirstRetained: 1,
+	}
+	ri := &ExecutorInstance{
+		RuntimeName:             agentruntime.RuntimeSSH,
+		agentSessionAssociation: &agentctl.AgentSessionAssociation{AgentStatus: agentProcessStatusRunning},
+		DeliveryStatus: &agentctl.DeliveryStatus{
+			StorageCapability: journal.StorageCapability{Version: journal.CurrentVersion, Durable: true},
+			SessionID:         f.sessionID, StreamID: f.streamID, IncarnationID: f.incarnationID,
+			HarnessGeneration: 2, Stream: stream,
+		},
+	}
+	check := func() error { return mgr.validatePinnedRemoteRecoveryDelivery(t.Context(), entry, ri) }
+	require.NoError(t, check())
+	initial.RecoveryPhase = models.AgentDeliveryRecoveryReconnecting
+	require.NoError(t, check())
+	stream.HighWater++
+	require.Error(t, check(), "SQL must prove projection through the authenticated high-water")
+	stream.HighWater--
+	initial.RecoveryRevision--
+	require.ErrorIs(t, check(), errRemoteRecoveryFenced)
+	initial.RecoveryRevision++
+	initial.RecoverySubmissionID = "prior"
+	require.ErrorIs(t, check(), errRemoteRecoveryFenced)
+	initial.RecoverySubmissionID = f.submissionID
+	initial.RouteGeneration++
+	require.ErrorIs(t, check(), errRemoteRecoveryFenced)
 }
