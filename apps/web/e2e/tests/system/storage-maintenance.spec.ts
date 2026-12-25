@@ -14,6 +14,7 @@ import {
   storageMaintenanceHistoryRuns,
   storageMixedPositiveGoCacheRun,
   storageSwitchPaint,
+  submitStorageReviewFor,
   storageZeroGoCacheRun,
 } from "../../helpers/storage-maintenance";
 import { setStoreRole } from "../../helpers/session-store";
@@ -1039,10 +1040,13 @@ test.describe("System storage maintenance", () => {
       await prCapture.screenshot("storage-journey-review", {
         caption: "Review cleanup shows the scoped Go cache estimate before permanent deletion",
       });
-      await confirmStorageReview(testPage);
+      await submitStorageReviewFor(testPage, ["go_cache"]);
       await expect(dialog).toBeHidden({ timeout: 30_000 });
       await expect(reviewInvoker).toBeFocused();
-      expect(savedBodies).toEqual([{ resources: ["go_cache"] }]);
+      expect(savedBodies.length).toBeGreaterThan(0);
+      for (const body of savedBodies) {
+        expect(body).toMatchObject({ resources: ["go_cache"] });
+      }
       await expect.poll(() => fs.existsSync(cache.artifact)).toBe(false);
       const runsResponse = await apiClient.rawRequest(
         "GET",

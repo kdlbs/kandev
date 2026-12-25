@@ -138,6 +138,11 @@ func TestExplicitCancellationOnIdleTargetIsNoop(t *testing.T) {
 	svc.turnService = &inactiveTurnService{}
 	messageCreator := &mockMessageCreator{}
 	svc.messageCreator = messageCreator
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, "session-idle-cancel", models.SessionMetaKeyLowDiskResume,
+		models.LowDiskResumeRecord{
+			SubmissionID: "submission-idle-cancel", ExecutionID: "execution-idle-cancel",
+			StorageReason: models.AgentStorageReasonDiskSpaceLow, DispatchState: models.LowDiskResumeWaiting,
+		}))
 
 	svc.messageQueue.SetMergeEnabled(false)
 	svc.messageQueue.SetAutoMergeEnabled(false)
@@ -168,4 +173,8 @@ func TestExplicitCancellationOnIdleTargetIsNoop(t *testing.T) {
 	require.Equal(t, 1, status.Count, "idle cancel must not deliver or drop queued entries")
 	require.False(t, svc.CancellationPending("session-idle-cancel"),
 		"accepted progress must clear after the no-op")
+	session, err := repo.GetTaskSession(ctx, "session-idle-cancel")
+	require.NoError(t, err)
+	_, hasResume := models.LoadLowDiskResumeRecord(session.Metadata)
+	require.False(t, hasResume, "an explicit stop must clear a pending low-disk continuation")
 }

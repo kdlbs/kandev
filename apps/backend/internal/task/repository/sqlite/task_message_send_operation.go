@@ -48,7 +48,7 @@ const SendOperationPruneBatch = 200
 
 const sendOperationColumns = `id, operation_id, sender_task_id, sender_session_id,
 	target_task_id, target_session_id, requested_prompt, requested_delivery_mode,
-	requested_session_id, requested_question_id, state, delivery_status, message_id, queued_entry_id,
+	requested_session_id, requested_question_id, requested_workflow_message, state, delivery_status, message_id, queued_entry_id,
 	failure_code, created_at, updated_at, settled_at`
 
 // sendOperationIdentityColumn matches the byte-wise identity-index comparison.
@@ -98,9 +98,10 @@ func (r *Repository) ClaimSendOperation(ctx context.Context, operation *models.T
 			id, operation_id, sender_task_id, sender_session_id,
 			target_task_id, target_session_id,
 			requested_prompt, requested_delivery_mode, requested_session_id, requested_question_id,
+			requested_workflow_message,
 			state, delivery_status, message_id, queued_entry_id, failure_code,
 			created_at, updated_at, settled_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', '', ?, ?, NULL)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', '', '', ?, ?, NULL)
 	`),
 		operation.ID,
 		operation.OperationID,
@@ -112,6 +113,7 @@ func (r *Repository) ClaimSendOperation(ctx context.Context, operation *models.T
 		operation.RequestedDeliveryMode,
 		operation.RequestedSessionID,
 		operation.RequestedQuestionID,
+		operation.RequestedWorkflowMessage,
 		operation.State,
 		now,
 		now,
@@ -141,7 +143,7 @@ func (r *Repository) GetSendOperation(
 		&operation.ID, &operation.OperationID, &operation.SenderTaskID, &operation.SenderSessionID,
 		&operation.TargetTaskID, &operation.TargetSessionID,
 		&operation.RequestedPrompt, &operation.RequestedDeliveryMode, &operation.RequestedSessionID, &operation.RequestedQuestionID,
-		&operation.State, &operation.DeliveryStatus, &operation.MessageID, &operation.QueuedEntryID,
+		&operation.RequestedWorkflowMessage, &operation.State, &operation.DeliveryStatus, &operation.MessageID, &operation.QueuedEntryID,
 		&operation.FailureCode, &operation.CreatedAt, &operation.UpdatedAt, &settledAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {

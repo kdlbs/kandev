@@ -332,6 +332,9 @@ func (p *Projector) restorePersistedState(ctx context.Context, taskID string, st
 	if err := p.restoreCompletionGate(ctx, taskID, state); err != nil {
 		return err
 	}
+	if err := p.restoreWorkflowCompletion(ctx, taskID, state); err != nil {
+		return err
+	}
 	if err := p.restoreQuotaWait(ctx, taskID, state); err != nil {
 		return err
 	}
@@ -344,6 +347,8 @@ func applySummaryBaseline(state *projectionState, summary *TaskStatusSummary) {
 	state.launchQueueObserved = summary.LaunchQueue != nil
 	state.completionGate = cloneCompletionGate(summary.CompletionGate)
 	state.completionGateObserved = summary.CompletionGate != nil
+	state.workflowCompletion = cloneWorkflowCompletion(summary.WorkflowCompletion)
+	state.workflowCompletionObserved = summary.WorkflowCompletion != nil
 	state.unreadBaseline = slices.Clone(summary.UnreadSessionIDs)
 	state.quotaWait = cloneQuotaWait(summary.QuotaWait)
 	state.quotaWaitObserved = summary.QuotaWait != nil
@@ -381,6 +386,30 @@ func applySummaryBaseline(state *projectionState, summary *TaskStatusSummary) {
 	if summary.PullRequest != nil {
 		copy := *summary.PullRequest
 		state.prBaseline = &copy
+	}
+}
+
+func (p *Projector) restoreWorkflowCompletion(ctx context.Context, taskID string, state *projectionState) error {
+	if p.loadWorkflowCompletion == nil {
+		return nil
+	}
+	completion, err := p.loadWorkflowCompletion(ctx, taskID)
+	if err != nil {
+		return fmt.Errorf("load workflow completion status for task status summary %q: %w", taskID, err)
+	}
+	state.workflowCompletion = cloneWorkflowCompletion(completion)
+	state.workflowCompletionObserved = true
+	return nil
+}
+
+func isWorkflowCompletionRefreshEvent(eventType string) bool {
+	switch eventType {
+	case events.TaskCreated, events.TaskUpdated, events.TaskStateChanged,
+		events.GitHubTaskPRUpdated, events.GitHubTaskPRDeleted, events.MessageAdded,
+		events.MessageUpdated, events.MessageDeleted, events.WorkflowCompletionUpdated:
+		return true
+	default:
+		return false
 	}
 }
 

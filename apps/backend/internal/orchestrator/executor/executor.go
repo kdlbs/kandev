@@ -54,6 +54,7 @@ type executorStore interface {
 	// Session
 	CreateTaskSession(ctx context.Context, session *models.TaskSession) error
 	GetTaskSession(ctx context.Context, id string) (*models.TaskSession, error)
+	GetTurn(ctx context.Context, id string) (*models.Turn, error)
 	SetSessionMetadataKey(ctx context.Context, sessionID, key string, value interface{}) error
 	UpdateTaskSession(ctx context.Context, session *models.TaskSession) error
 	UpdateTaskSessionIfCurrentState(ctx context.Context, session *models.TaskSession, expected models.TaskSessionState) (bool, error)
@@ -533,6 +534,12 @@ type PromptTurnIDSetter interface {
 	SetPromptTurnID(ctx context.Context, agentExecutionID, turnID string) error
 }
 
+// WorkflowInvocationSetter binds a workflow-stamped turn to a dedicated MCP
+// endpoint before its prompt is dispatched.
+type WorkflowInvocationSetter interface {
+	SetWorkflowInvocationID(ctx context.Context, agentExecutionID, turnID string) error
+}
+
 // OfficeWakeBinder transfers the winning scheduler launch to a retained workspace.
 type OfficeWakeBinder interface {
 	BindOfficeWake(ctx context.Context, executionID, runID, turnID, prompt string) error
@@ -609,6 +616,7 @@ type LaunchAgentRequest struct {
 	SessionSettingsPolicy ResumeSettingsPolicy
 	WorkspaceID           string // Kandev workspace ID — used to build scratch dir for repo-less tasks
 	SessionID             string
+	scratchCLIExecutorID  string
 	TaskEnvironmentID     string // Env owning this session (shared across sessions in the same task)
 	// CausingRunID is the trusted Office run that initiated this task-owned
 	// launch. It is lifecycle metadata, not runtime ownership identity.
@@ -644,6 +652,8 @@ type LaunchAgentRequest struct {
 	Branch               string
 	TaskDescription      string                 // Task description to send via ACP prompt
 	Attachments          []v1.MessageAttachment // Attachments for the initial prompt (images/files)
+	ModelSwitchInput     bool                   // Keep this prompt transient across replacement startup
+	ModelSwitchAttemptID string
 	Priority             string
 	Metadata             map[string]interface{}
 	Env                  map[string]string
@@ -899,7 +909,11 @@ type LaunchOptions struct {
 	// OnInitialPromptAccepted transfers startup ownership after lifecycle reports
 	// that the initial prompt was accepted by the provider. OnInitialPromptFailed
 	// closes that ownership when delivery fails before acceptance.
-	OnInitialPromptAccepted     func(executionID string)
+	OnInitialPromptAccepted func(executionID string)
+	// OnInitialPromptCompleted confirms a saved initial prompt after its first
+	// attributable provider output or effect. A successful terminal completion
+	// is the fallback when the prompt produced no output or effects.
+	OnInitialPromptCompleted    func(executionID string)
 	OnInitialPromptFailed       func()
 	BeforeInitialPromptDispatch func(context.Context, string, string, []v1.MessageAttachment) error
 	Prompt                      string
@@ -1261,6 +1275,7 @@ type Executor struct {
 	secretStore                          secrets.SecretStore
 	shellPrefs                           ShellPreferenceProvider
 	managedRuntimeSingleUserOwner        func() (string, bool)
+	spriteGitHubLogin                    func(context.Context, string) (string, error)
 	capabilities                         ExecutorTypeCapabilities
 	gitlabCredentials                    GitLabCredentialResolver
 	logger                               *logger.Logger

@@ -78,6 +78,7 @@ export const TaskLayout = memo(function TaskLayout(props: TaskLayoutProps) {
   return (
     <TaskCloudAvailabilityProvider
       available={!props.isArchived && hasTaskCloudDisclosure(props.remoteExecutorType)}
+      sessionId={props.sessionId}
     >
       <TaskPanelLayoutProvider taskId={props.taskId ?? null} workspaceId={props.workspaceId}>
         <TaskSheetSelectionProvider workspaceId={props.workspaceId}>

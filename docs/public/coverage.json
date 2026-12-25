@@ -116,7 +116,8 @@
         "list_workflows_kandev",
         "reorder_workflow_steps_kandev",
         "update_workflow_kandev",
-        "update_workflow_step_kandev"
+        "update_workflow_step_kandev",
+        "wait_for_event_kandev"
       ]
     },
     {
@@ -757,7 +758,11 @@
         "apps/backend/internal/auth/httpmw/middleware_test.go",
         "apps/web/lib/state/slices/auth/auth-slice.test.ts"
       ],
-      "settingsRoutes": ["/settings/system/users", "/settings/account/security"]
+      "settingsRoutes": [
+        "/settings/system/users",
+        "/settings/sso",
+        "/settings/account/security"
+      ]
     },
     {
       "id": "external-agent-access",

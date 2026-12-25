@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 
-	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 	"github.com/kdlbs/kandev/pluginsdk"
 )
@@ -40,18 +39,10 @@ func (r *Repository) usageOwnershipNamespaceKeyTx(ctx context.Context, tx *sqlx.
 func (r *Repository) attachUsageOwnershipSourceHandleTx(ctx context.Context, tx *sqlx.Tx, collector string, target *retainedTarget) error {
 	target.OwnershipSourceHandle = nil
 	target.PriorOwnershipSource = nil
-	if validOwnershipTranscriptID(target.ExternalSessionID) {
+	if pluginsdk.ValidUsageTranscriptID(target.ExternalSessionID) {
 		return r.attachReadableUsageOwnershipSourceTx(ctx, tx, collector, target)
 	}
 	return r.attachPriorUsageOwnershipSourceByBindingTx(ctx, tx, collector, target)
-}
-
-func validOwnershipTranscriptID(transcriptID string) bool {
-	if transcriptID == "" {
-		return false
-	}
-	_, err := uuid.Parse(transcriptID)
-	return err == nil
 }
 
 func (r *Repository) attachReadableUsageOwnershipSourceTx(ctx context.Context, tx *sqlx.Tx, collector string, target *retainedTarget) error {
@@ -59,7 +50,7 @@ func (r *Repository) attachReadableUsageOwnershipSourceTx(ctx context.Context, t
 	if err != nil {
 		return err
 	}
-	target.OwnershipSourceHandle, err = pluginsdk.ComputeUsageOwnershipSourceHandleV1(key, target.ExternalSessionID)
+	target.OwnershipSourceHandle, err = pluginsdk.ComputeUsageTranscriptHandle(key, target.ExternalSessionID)
 	if err != nil {
 		return err
 	}

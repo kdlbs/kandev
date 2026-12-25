@@ -23,6 +23,7 @@ import { useEmbeddedVscodeSupport } from "@/components/task/task-page-editor-cap
 import { VcsDialogsProvider } from "@/components/vcs/vcs-dialogs";
 import { PortForwardingVisibilityProvider } from "@/components/task/port-forwarding-visibility-provider";
 import { TaskLaunchErrorProvider } from "@/components/task/task-launch-error-context";
+import { SpriteFocusContext, type SpriteFocus } from "./sprite-focus-context";
 import { TaskPageRecoveryFeedback, spriteFeedbackKind } from "@/components/task/task-page-feedback";
 import { TaskSharedError } from "@/components/task/task-shared-error";
 import {
@@ -282,10 +283,9 @@ function useTaskPageRecoveryFeedback(
     hasTaskReadRecovery: Boolean(taskReadRecovery?.exhausted),
     hasComposerRecoveryOwner: automaticRecoveryOwnedByChat,
     hasResumptionError: Boolean(resumption.error),
-    hasResumptionNotice: Boolean(resumption.notice),
-    hasSpriteFeedback: Boolean(
-      spriteFeedbackKind(resumption, effectiveSessionId, bootstrapRecoveryError),
-    ),
+    hasResumptionNotice: Boolean(resumption.notice) && resumption.noticeKind !== "sprite_pending",
+    hasSpriteFeedback:
+      spriteFeedbackKind(resumption, effectiveSessionId, bootstrapRecoveryError) === "unknown",
     hasStatusUnavailable: resumption.recoveryFailure?.outcome === "status_unavailable",
   });
   return {
@@ -433,7 +433,8 @@ export function TaskPageInner(props: TaskPageInnerProps) {
   } = useTaskPageDerivedProps(props, taskMoveError);
   if (!task) return null;
 
-  return (
+  const focus = resolveSpriteFocus(props, bootstrapRecoveryError);
+  const content = (
     <TooltipProvider>
       <PortForwardingVisibilityProvider
         taskId={taskProps.taskId}
@@ -515,4 +516,15 @@ export function TaskPageInner(props: TaskPageInnerProps) {
       </PortForwardingVisibilityProvider>
     </TooltipProvider>
   );
+  return <SpriteFocusContext.Provider value={focus}>{content}</SpriteFocusContext.Provider>;
+}
+
+function resolveSpriteFocus(
+  { effectiveSessionId, resumption }: TaskPageInnerProps,
+  error: Parameters<typeof spriteFeedbackKind>[2],
+): SpriteFocus | null {
+  const phase = spriteFeedbackKind(resumption, effectiveSessionId, error);
+  return effectiveSessionId && phase && phase !== "unknown"
+    ? { sessionId: effectiveSessionId, phase, retry: resumption.retrySessionStatus }
+    : null;
 }

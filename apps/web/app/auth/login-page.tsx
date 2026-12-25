@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@kandev/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@kandev/ui/card";
 import { Input } from "@kandev/ui/input";
@@ -42,13 +42,58 @@ function LoginSsoButtons({ providers }: { providers: SsoProvider[] }) {
   );
 }
 
+const SSO_LOGIN_OUTCOME_KEYS: Record<string, string> = {
+  cancelled: "auth:ssoOutcomeCancelled",
+  denied: "auth:ssoOutcomeDenied",
+  unavailable: "auth:ssoOutcomeUnavailable",
+  invalid: "auth:ssoOutcomeInvalid",
+};
+
+function LoginSsoOutcome({
+  outcome,
+  providers,
+}: {
+  outcome: string | null;
+  providers: SsoProvider[];
+}) {
+  const { t } = useTranslation();
+  const key = outcome ? SSO_LOGIN_OUTCOME_KEYS[outcome] : undefined;
+  if (!key) return null;
+  return (
+    <div
+      role="status"
+      data-testid="login-sso-status"
+      className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-border px-3 py-2 text-xs text-muted-foreground"
+    >
+      <span>{t(key)}</span>
+      {outcome === "unavailable" && providers[0] && (
+        <Button asChild variant="outline" size="sm" className="min-h-11 cursor-pointer">
+          <a href={providers[0].initiateUrl} data-testid="login-sso-retry">
+            {t("auth:tryAgain")}
+          </a>
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function LoginPage() {
   const { t } = useTranslation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [ssoOutcome, setSsoOutcome] = useState<string | null>(null);
   const ssoProviders = useAppStore((s) => s.auth.ssoProviders) ?? [];
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const outcome = url.searchParams.get("sso");
+    if (!outcome) return;
+    setSsoOutcome(outcome);
+    url.searchParams.delete("sso");
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+  }, []);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -122,7 +167,13 @@ export function LoginPage() {
               {submitting ? t("auth:signingIn") : t("auth:signIn")}
             </Button>
           </form>
+          <LoginSsoOutcome outcome={ssoOutcome} providers={ssoProviders} />
           <LoginSsoButtons providers={ssoProviders} />
+          {ssoProviders.length > 0 && (
+            <p className="mt-3 text-xs text-muted-foreground" data-testid="login-password-help">
+              {t("auth:ssoPasswordRecoveryHelp")}
+            </p>
+          )}
         </CardContent>
       </Card>
     </div>

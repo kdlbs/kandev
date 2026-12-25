@@ -8,6 +8,7 @@ import (
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 // ErrAgentctlClientUnavailable indicates that the execution has no agentctl
@@ -185,12 +186,147 @@ func (m *Manager) GetProcess(ctx context.Context, processID string, includeOutpu
 			continue
 		}
 		proc, err := client.GetProcess(ctx, processID, includeOutput)
+		if err == nil {
+			err = validateObservedProcess(proc, client.InstanceID(), "")
+		}
 		releaseClient()
 		if err == nil {
 			return proc, nil
 		}
 	}
 	return nil, fmt.Errorf("process not found: %s", processID)
+}
+
+// GetProcessForSession binds a process read to the execution that owns the
+// session and verifies the returned instance identity.
+func (m *Manager) GetProcessForSession(
+	ctx context.Context,
+	sessionID, processID string,
+	includeOutput bool,
+) (*agentctl.ProcessInfo, error) {
+	if sessionID == "" {
+		return nil, fmt.Errorf("session_id is required")
+	}
+	if processID == "" {
+		return nil, fmt.Errorf("process_id is required")
+	}
+	client, release, err := m.processClientForSession(sessionID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	proc, err := client.GetProcess(ctx, processID, includeOutput)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateObservedProcess(proc, client.InstanceID(), sessionID); err != nil {
+		return nil, err
+	}
+	return proc, nil
+}
+
+// ListWorkflowProcesses discovers observable process handles for a session.
+func (m *Manager) ListWorkflowProcesses(
+	ctx context.Context,
+	sessionID string,
+) ([]models.WorkflowProcessObservation, error) {
+	client, release, err := m.processClientForSession(sessionID)
+	if err != nil {
+		return nil, models.ErrWorkflowProcessLost
+	}
+	defer release()
+	if err := client.RequireCapability(ctx, agentctltypes.ProcessObservationCapability); err != nil {
+		if errors.Is(err, agentctl.ErrCapabilityUnsupported) {
+			return nil, models.ErrWorkflowProcessUnsupported
+		}
+		return nil, err
+	}
+	processes, err := client.ListProcessObservations(ctx, sessionID)
+	if err != nil {
+		return nil, mapWorkflowProcessReadError(err)
+	}
+	observations := make([]models.WorkflowProcessObservation, 0, len(processes))
+	for i := range processes {
+		if err := validateObservedProcess(&processes[i], client.InstanceID(), sessionID); err != nil {
+			return nil, models.ErrWorkflowProcessLost
+		}
+		observations = append(observations, workflowProcessObservation(processes[i]))
+	}
+	return observations, nil
+}
+
+// GetWorkflowProcess revalidates one process handle against its exact
+// lifecycle instance.
+func (m *Manager) GetWorkflowProcess(
+	ctx context.Context,
+	sessionID, processID string,
+) (models.WorkflowProcessObservation, error) {
+	proc, err := m.GetProcessForSession(ctx, sessionID, processID, false)
+	if err != nil {
+		if errors.Is(err, agentctl.ErrProcessNotFound) || errors.Is(err, agentctl.ErrProcessIdentityRejected) ||
+			errors.Is(err, agentctl.ErrCapabilityUnsupported) || errors.Is(err, ErrAgentctlClientUnavailable) {
+			return models.WorkflowProcessObservation{}, models.ErrWorkflowProcessLost
+		}
+		if errors.Is(err, models.ErrWorkflowProcessLost) || errors.Is(err, models.ErrWorkflowProcessUnsupported) {
+			return models.WorkflowProcessObservation{}, err
+		}
+		return models.WorkflowProcessObservation{}, err
+	}
+	return workflowProcessObservation(*proc), nil
+}
+
+func (m *Manager) processClientForSession(sessionID string) (*agentctl.Client, func(), error) {
+	execution, ok := m.executionStore.GetBySessionID(sessionID)
+	if !ok || execution == nil {
+		return nil, func() {}, ErrAgentctlClientUnavailable
+	}
+	client, release := execution.AcquireAgentCtlClient()
+	if client == nil {
+		release()
+		return nil, func() {}, ErrAgentctlClientUnavailable
+	}
+	return client, release, nil
+}
+
+func validateObservedProcess(proc *agentctl.ProcessInfo, expectedInstanceID, sessionID string) error {
+	if proc == nil {
+		return models.ErrWorkflowProcessLost
+	}
+	if sessionID != "" && proc.SessionID != sessionID {
+		return models.ErrWorkflowProcessLost
+	}
+	if expectedInstanceID != "" && proc.InstanceID != expectedInstanceID {
+		return models.ErrWorkflowProcessLost
+	}
+	return nil
+}
+
+func mapWorkflowProcessReadError(err error) error {
+	switch {
+	case errors.Is(err, agentctl.ErrCapabilityUnsupported):
+		return models.ErrWorkflowProcessUnsupported
+	case errors.Is(err, agentctl.ErrProcessNotFound), errors.Is(err, agentctl.ErrProcessIdentityRejected):
+		return models.ErrWorkflowProcessLost
+	default:
+		return err
+	}
+}
+
+func workflowProcessObservation(proc agentctl.ProcessInfo) models.WorkflowProcessObservation {
+	observation := models.WorkflowProcessObservation{
+		ProcessID:  proc.ID,
+		SessionID:  proc.SessionID,
+		InstanceID: proc.InstanceID,
+		Kind:       string(proc.Kind),
+		ScriptName: proc.ScriptName,
+		Status:     string(proc.Status),
+		ExitCode:   proc.ExitCode,
+		Cursor:     models.WorkflowProcessCursor(string(proc.Status), proc.ExitCode),
+		LogRef:     proc.LogRef,
+		UpdatedAt:  proc.UpdatedAt,
+	}
+	observation.ResultRef = models.WorkflowProcessResultRef(observation)
+	return observation
 }
 
 // StopAllProcesses attempts to stop all running processes across all executions.

@@ -241,8 +241,13 @@ path on desktop hover or focus and in a touch-accessible drawer on mobile.
   GitHub** when it does not. Both entry points show **Task Git access**.
 - **Managed workspace credentials** use the selected PAT, named GitHub CLI account, or GitHub App
   through Kandev's task/repository-scoped broker. Kandev provides a short-lived Git helper and `gh`
-  shim; stored PATs and App private keys are not exposed to the task. An executor-profile
+  shim. An executor-profile
   `GH_TOKEN` or `GITHUB_TOKEN` takes precedence.
+- In tasks without repositories, authorized users can run `gh` as the workspace's
+  named CLI account or PAT. The CLI receives the account's full permissions,
+  including writes to accessible repositories. Use only trusted executors.
+  Attach a repository for GitHub App access. If managed access is unavailable,
+  `gh` reports an error instead of using the computer's active login.
 - Managed leases expire after 12 hours without use. Eligible launches receive a 30-day bearer
   capability for automatic lease recovery by default. The signer is derived from the installation's
   `master.key`; configuration, backup, and retained-process recovery guidance is in

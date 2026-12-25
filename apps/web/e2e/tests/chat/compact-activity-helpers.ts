@@ -1,8 +1,10 @@
+import type { AppState } from "@/lib/state/store";
 import { completedTurnCases } from "./completed-turn-helpers";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { writeFile } from "node:fs/promises";
-import type { Locator } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
+import type { PrAssetCapture } from "../../helpers/pr-asset-capture";
 import { test, expect } from "../../fixtures/test-base";
 import { watchWs, type WsFrame } from "../../helpers/causal-waits";
 import { waitForStableActiveSession } from "../../helpers/session-store";
@@ -44,6 +46,60 @@ async function activateAtViewport(locator: Locator, phone: boolean, desktopKey?:
   if (phone) await locator.tap();
   else if (desktopKey) await locator.press(desktopKey);
   else await locator.click();
+}
+
+async function checkHeaderAlignment(group: Locator, state: string) {
+  const label = group.getByTestId("activity-description");
+  const glyph = group.locator(":scope > span:first-child svg").filter({ visible: true });
+  const offset = await glyph.evaluateAll(
+    (icons, text) => {
+      const visible = icons.find((icon) =>
+        [icon, icon.parentElement!].every((node) => getComputedStyle(node).opacity === "1"),
+      );
+      if (!visible || !text) throw new Error("Missing activity glyph or description");
+      const center = (node: Element) => {
+        const box = node.getBoundingClientRect();
+        return box.y + box.height / 2;
+      };
+      return center(visible) - center(text);
+    },
+    await label.elementHandle(),
+  );
+  await group.screenshot({ path: test.info().outputPath(state + ".png") });
+  await writeFile(test.info().outputPath(state + ".json"), JSON.stringify({ offset }));
+  expect(Math.abs(offset)).toBeLessThanOrEqual(1);
+}
+
+async function verifyLiveHeaderStates(
+  group: Locator,
+  phone: boolean,
+  page: Page,
+  prCapture: PrAssetCapture,
+) {
+  const label = group.getByTestId("activity-description");
+  const prefix = phone ? "phone" : "desktop";
+  await expect(label).toHaveText("Running command");
+  await prCapture.screenshot(prefix + "-command-running", {
+    locator: group,
+    caption: `${prefix === "phone" ? "Phone" : "Desktop"} running command header`,
+  });
+  if (phone) {
+    expect((await group.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await checkHeaderAlignment(group, "phone-running");
+    return { label, prefix };
+  }
+
+  const before = await label.boundingBox();
+  await checkHeaderAlignment(group, "desktop-rest");
+  await group.hover();
+  await expect(group.locator(".tabler-icon-chevron-right")).toHaveCSS("opacity", "1");
+  await checkHeaderAlignment(group, "desktop-hover");
+  expect(await label.boundingBox()).toEqual(before);
+  await page.mouse.move(0, 0);
+  await group.focus();
+  await expect(group.locator(".tabler-icon-chevron-right")).toHaveCSS("opacity", "1");
+  await checkHeaderAlignment(group, "desktop-focus");
+  return { label, prefix };
 }
 
 export function activityCases(phone: boolean) {
@@ -311,6 +367,7 @@ function liveActivity(phone: boolean) {
     if (!phone) await page.setViewportSize({ width: 1280, height: 1000 });
     const ws = watchWs(page);
     const start = path.join(backend.tmpDir, randomUUID());
+    const secondCall = path.join(backend.tmpDir, randomUUID());
     const baseCalls = path.join(backend.tmpDir, randomUUID());
     const thoughts = path.join(backend.tmpDir, randomUUID());
     const streamedThought = path.join(backend.tmpDir, randomUUID());
@@ -322,9 +379,11 @@ function liveActivity(phone: boolean) {
     const script = [
       'e2e:message("Checking toolbar references")',
       `e2e:await_file(${JSON.stringify(start)})`,
-      'e2e:shell_result("ls docs","guides")',
-      `e2e:await_file(${JSON.stringify(baseCalls)})`,
+      'e2e:shell_stream({"action":"start","id":"docs","command":"ls docs"})',
+      `e2e:await_file(${JSON.stringify(secondCall)})`,
+      'e2e:shell_stream({"action":"finish","id":"docs","stdout":"guides","exit_code":0})',
       'e2e:shell_result("ls src","toolbar")',
+      `e2e:await_file(${JSON.stringify(baseCalls)})`,
       'e2e:shell_result("git status --short","clean")',
       'e2e:shell_result("rg QuickChat apps/web","matches")',
       'e2e:shell_result("git diff --stat","changed files")',
@@ -374,8 +433,37 @@ function liveActivity(phone: boolean) {
       const group = chat.getByTestId("activity-toggle");
       await expect(group).toHaveAttribute("aria-expanded", "false");
       const initial = await group.elementHandle();
-      await activateAtViewport(group, phone);
+      const { label, prefix } = await verifyLiveHeaderStates(group, phone, page, prCapture);
+      await activateAtViewport(group, phone, "Enter");
       await expect(chat.getByTestId("tool-execute-command")).toHaveText("ls docs");
+      await checkHeaderAlignment(group, prefix + "-open");
+      await activateAtViewport(group, phone, "Enter");
+      await writeFile(secondCall, "finish first command");
+      await expect(label).toContainText("Ran 2 commands");
+      // Replay a long interval through the same message update as live chat.
+      await page.evaluate((sid) => {
+        const store = (window as Window & { __KANDEV_E2E_STORE__: { getState(): AppState } })
+          .__KANDEV_E2E_STORE__;
+        const state = store.getState();
+        const [first, last] = state.messages.bySession[sid].filter(
+          (m) => m.type === "tool_execute",
+        );
+        state.updateMessage({
+          ...last,
+          updated_at: new Date(Date.parse(first.created_at) + 1737000).toISOString(),
+        });
+      }, task.session_id);
+      await expect(label).toHaveText("Ran 2 commands · 28m 57s");
+      await prCapture.screenshot(prefix + "-command-summary", {
+        locator: group,
+        caption: `${prefix === "phone" ? "Phone" : "Desktop"} readable command duration`,
+      });
+      await checkHeaderAlignment(group, prefix + "-settled");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      await activateAtViewport(group, phone, "Enter");
+      await expect(chat.getByTestId("activity-command")).toHaveCount(2);
       await writeFile(baseCalls, "start remaining calls");
       await expect(chat.getByTestId("activity-command")).toHaveCount(7);
       await expect(group).toContainText("Ran 7 commands");
@@ -649,6 +737,7 @@ function liveActivity(phone: boolean) {
     } finally {
       await Promise.all([
         writeFile(start, "start first call"),
+        writeFile(secondCall, "finish first command"),
         writeFile(baseCalls, "start remaining calls"),
         writeFile(thoughts, "start thoughts"),
         writeFile(next, "next"),

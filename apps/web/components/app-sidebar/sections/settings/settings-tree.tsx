@@ -192,6 +192,8 @@ export function SettingsTree({
   // turns a non-operator away. Before this it was rendered even on installs
   // with Organizations switched off.
   const showOrganizationsItem = authEnabled && multiTenancyEnabled;
+  const ssoAdmin = useAppStore((s) => s.auth.sso?.admin === true);
+  const showSSOItem = authEnabled && ssoAdmin;
   const discoveryItems = useSettingsDiscovery();
   const counts = useSettingsMenuCounts();
   const [query, setQuery] = useState("");
@@ -205,6 +207,7 @@ export function SettingsTree({
     if (item.requires === "users") return showUsersItem;
     if (item.requires === "sshConnections") return sshEnabled && isAdmin;
     if (item.requires === "organizations") return showOrganizationsItem;
+    if (item.requires === "sso") return showSSOItem;
     return true;
   };
 

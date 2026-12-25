@@ -5988,6 +5988,19 @@
           "validator": "workflow.workflow_step",
           "authority": "workspace.configure",
           "settings_href": "/settings"
+        },
+        {
+          "key": "workflow_step.completion_conditions",
+          "field_path": "completion_conditions",
+          "label": "Completion conditions",
+          "description": "Completion conditions are edited only through the authenticated workflow settings API.",
+          "json_type": "object",
+          "support": "exception",
+          "classification": "exception",
+          "owner": "workflow",
+          "settings_href": "/settings",
+          "exception_reason": "Completion conditions are edited only through the authenticated workflow settings API.",
+          "recovery": "Use the workflow settings API to edit completion conditions."
         }
       ],
       "operations": [

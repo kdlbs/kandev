@@ -3,7 +3,9 @@ package cleanup
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -43,6 +45,10 @@ func TestAccountingParity(t *testing.T) {
 	f.seedNativeUsage("task-parity", sessionParity, "turn-task-parity", "native-evt-2", "gpt-5.2", "provider_reported", 42, true)
 	f.seedNativeUsage("task-other", sessionOther, "turn-task-other", "native-evt-3", "gemini-3", "unpriced", 0, false)
 	f.seedImportedUsage()
+	_, setupErr := f.pool.Writer().Exec(f.pool.Writer().Rebind(`
+		UPDATE task_sessions SET tokens_in=711, tokens_out=144, tokens_cached_in=233, cost_subcents=987
+		WHERE id=?`), sessionNoCopy)
+	require.NoError(t, setupErr)
 
 	before := f.captureAccounting(t)
 	now := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
@@ -56,6 +62,8 @@ func TestAccountingParity(t *testing.T) {
 	require.Contains(t, f.cleanupJobSnapshot("job-safe"), "snapshot_reduced")
 	require.Equal(t, protectedSnapshot, f.cleanupJobSnapshot("job-protected"))
 	require.Equal(t, before, f.captureAccounting(t))
+
+	testRecoveredOneTimeAccountingParity(t, f, ctx, now, sessionNoCopy)
 
 	// History disabled: recorded native events remain the sole accounting
 	// source and are never removed by either reducer.
@@ -105,6 +113,98 @@ func TestAccountingParity(t *testing.T) {
 	require.Contains(t, restarted.messageMetadata("restart-tool"), "payload_retention")
 	require.Contains(t, restarted.cleanupJobSnapshot("job-restart"), "snapshot_reduced")
 	require.Equal(t, beforeRestart, restarted.captureAccounting(t))
+}
+
+func testRecoveredOneTimeAccountingParity(t *testing.T, f *cleanupFixture, ctx context.Context, now time.Time, legacySessionID string) {
+	t.Helper()
+	payload := shellPayload("unified one-time cleanup")
+	f.seedMessage("one-time-cleanup-tool", "task-parity", "session-task-parity", "turn-task-parity", "tool_execute", payload)
+	beforePayload := f.messageMetadata("one-time-cleanup-tool")
+	beforeAccounting := f.captureAccounting(t)
+	var legacyEventCount int
+	require.NoError(t, f.pool.Reader().Get(&legacyEventCount,
+		`SELECT COUNT(*) FROM task_usage_events WHERE session_id=?`, legacySessionID))
+	require.Zero(t, legacyEventCount)
+
+	ctrl := newRunTestController()
+	adapter := &oneTimeoutRepoPreviewAdapter{
+		repoPreviewAdapter: repoPreviewAdapter{repo: f.tasks},
+		onTimeout: func() {
+			f.seedMessage("one-time-late-tool", "task-parity", "session-task-parity", "turn-task-parity", "tool_execute", shellPayload("arrived after frozen upper bound"))
+		},
+	}
+	options := ctrl.options()
+	options.Candidates = adapter
+	options.DatabasePath = f.path
+	options.HomeDir = filepath.Dir(f.path)
+	options.Now = func() time.Time { return now }
+	options.PageRows = 2
+	svc := New(f.pool, options)
+	svc.Start(ctx)
+	t.Cleanup(svc.Stop)
+	previewID, err := svc.Analyze(ctx, Selection{
+		Scope: ScopeFinishedOrArchived, Age: Age{Value: 30, Unit: AgeUnitDays},
+		Categories: []CategorySelection{{ID: CategoryToolPayloads, Enabled: true}},
+	})
+	require.NoError(t, err)
+	preview := waitAnalysis(t, svc, previewID, 10*time.Second)
+	require.Equal(t, "succeeded", preview.Last.State)
+	created, err := svc.Run(ctx, RunRequest{
+		PreviewID: previewID, RequestID: "session-cost-preservation", BackupChoice: "skip",
+	}, "admin-1")
+	require.NoError(t, err)
+	run := waitRun(t, svc, created.ID, 10*time.Second)
+	require.Equal(t, "succeeded", run.State)
+	require.Equal(t, "succeeded", run.Cleanup.State)
+	require.Greater(t, run.Cleanup.AppliedRows, int64(0))
+
+	afterPayload := f.messageMetadata("one-time-cleanup-tool")
+	require.Less(t, len(afterPayload), len(beforePayload))
+	require.Contains(t, afterPayload, "payload_retention")
+	require.NotContains(t, f.messageMetadata("one-time-late-tool"), "payload_retention")
+	require.Equal(t, beforeAccounting, f.captureAccounting(t))
+	require.NoError(t, f.pool.Reader().Get(&legacyEventCount,
+		`SELECT COUNT(*) FROM task_usage_events WHERE session_id=?`, legacySessionID))
+	require.Zero(t, legacyEventCount)
+	require.Equal(t, 1, adapter.timeoutCalls())
+}
+
+type oneTimeoutRepoPreviewAdapter struct {
+	repoPreviewAdapter
+	mu        sync.Mutex
+	calls     int
+	timeouts  int
+	onTimeout func()
+}
+
+func (a *oneTimeoutRepoPreviewAdapter) PreviewPage(
+	ctx context.Context,
+	selection NormalizedSelection,
+	cursor Cursor,
+	upper UpperBounds,
+	limits PageLimits,
+) (CandidatePage, error) {
+	a.mu.Lock()
+	a.calls++
+	call := a.calls
+	a.mu.Unlock()
+	page, err := a.repoPreviewAdapter.PreviewPage(ctx, selection, cursor, upper, limits)
+	if err != nil || call != 1 {
+		return page, err
+	}
+	if a.onTimeout != nil {
+		a.onTimeout()
+	}
+	a.mu.Lock()
+	a.timeouts++
+	a.mu.Unlock()
+	return CandidatePage{Next: cursor, Upper: page.Upper, Partial: true, LimitReached: true}, nil
+}
+
+func (a *oneTimeoutRepoPreviewAdapter) timeoutCalls() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.timeouts
 }
 
 func shellPayload(output string) map[string]any {

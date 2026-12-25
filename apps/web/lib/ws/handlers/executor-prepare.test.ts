@@ -10,6 +10,12 @@ const EXECUTION_ID = "execution-1";
 const TASK_ID = "task-1";
 const SESSION_ID = "session-1";
 const PREPARATION_TIMESTAMP = "2026-09-25T10:00:00Z";
+const OLD_ATTEMPT_ID = "attempt-old";
+const NEW_ATTEMPT_ID = "attempt-new";
+const BASE_ATTEMPT_STARTED_AT = "2026-09-28T18:00:00Z";
+const OLD_PRECISE_ATTEMPT_STARTED_AT = "2026-09-28T18:00:00.123456788Z";
+const NEW_PRECISE_ATTEMPT_STARTED_AT = "2026-09-28T18:00:00.123456789Z";
+const STALE_ATTEMPT_STARTED_AT = "2026-09-28T18:00:00.123456787Z";
 
 function makePrepareStore() {
   let state = {
@@ -28,6 +34,35 @@ function makePrepareStore() {
 }
 
 describe("executor.prepare progress mapping", () => {
+  it("retains the newest transfer sample when delivery is reordered", () => {
+    const fixture = makePrepareStore();
+    const handlers = registerExecutorPrepareHandlers(fixture.store);
+    for (const sequence of [2, 1]) {
+      handlers[ACTION_PROGRESS]?.({
+        id: "clone",
+        type: "notification",
+        action: ACTION_PROGRESS,
+        payload: {
+          task_id: TASK_ID,
+          session_id: SESSION_ID,
+          execution_id: EXECUTION_ID,
+          preparation_id: "clone",
+          preparation_started_at: PREPARATION_TIMESTAMP,
+          step_name: "Clone",
+          step_kind: "repository_clone",
+          step_index: 0,
+          total_steps: 1,
+          status: "running",
+          timestamp: PREPARATION_TIMESTAMP,
+          sequence,
+          transfer: { percent: sequence * 20, bytes: sequence * 1024 },
+        },
+      } as never);
+    }
+    expect(fixture.getState().prepareProgress.bySessionId[SESSION_ID]?.steps[0]).toMatchObject({
+      transfer: { percent: 40, bytes: 2048 },
+    });
+  });
   it("maps live progress and completion fields into PrepareStepInfo", () => {
     const fixture = makePrepareStore();
     const handlers = registerExecutorPrepareHandlers(fixture.store);
@@ -222,7 +257,75 @@ describe("executor.prepare malformed MCP diagnostics", () => {
   });
 });
 
-describe("executor.prepare attempt ordering", () => {
+describe("executor.prepare retry stage reset", () => {
+  it("clears stale checkout rows when a retry starts with worktree creation", () => {
+    const fixture = makePrepareStore();
+    const handlers = registerExecutorPrepareHandlers(fixture.store);
+    const base = {
+      task_id: TASK_ID,
+      session_id: SESSION_ID,
+      execution_id: EXECUTION_ID,
+      total_steps: 2,
+      timestamp: PREPARATION_TIMESTAMP,
+    };
+
+    handlers[ACTION_PROGRESS]?.({
+      id: "old-clone",
+      type: "notification",
+      action: ACTION_PROGRESS,
+      payload: {
+        ...base,
+        preparation_id: OLD_ATTEMPT_ID,
+        preparation_started_at: BASE_ATTEMPT_STARTED_AT,
+        step_name: "Clone repository",
+        step_kind: "repository_clone",
+        step_index: 0,
+        status: "completed",
+        sequence: 1,
+      },
+    } as never);
+    handlers[ACTION_PROGRESS]?.({
+      id: "old-fetch",
+      type: "notification",
+      action: ACTION_PROGRESS,
+      payload: {
+        ...base,
+        preparation_id: OLD_ATTEMPT_ID,
+        preparation_started_at: BASE_ATTEMPT_STARTED_AT,
+        step_name: "Fetch repository",
+        step_kind: "repository_fetch",
+        step_index: 1,
+        status: "failed",
+        failure_code: "authentication",
+        sequence: 2,
+      },
+    } as never);
+    handlers[ACTION_PROGRESS]?.({
+      id: "new-worktree",
+      type: "notification",
+      action: ACTION_PROGRESS,
+      payload: {
+        ...base,
+        preparation_id: NEW_ATTEMPT_ID,
+        preparation_started_at: "2026-09-28T18:00:01Z",
+        step_name: "Create worktree",
+        step_kind: "worktree_create",
+        step_index: 0,
+        status: "running",
+      },
+    } as never);
+
+    expect(fixture.getState().prepareProgress.bySessionId[SESSION_ID]?.steps).toEqual([
+      expect.objectContaining({
+        name: "Create worktree",
+        kind: "worktree_create",
+        status: "running",
+      }),
+    ]);
+  });
+});
+
+describe("executor.prepare newer attempt MCP replacement", () => {
   it("replaces only MCP rows for a newer attempt and rejects unseen stale completions", () => {
     const fixture = makePrepareStore();
     const handlers = registerExecutorPrepareHandlers(fixture.store);
@@ -257,9 +360,9 @@ describe("executor.prepare attempt ordering", () => {
         },
       } as never);
 
-    progress("attempt-old", "2026-09-28T18:00:00.123456788Z", "Environment");
-    progress("attempt-old", "2026-09-28T18:00:00.123456788Z", "Old verification");
-    progress("attempt-new", "2026-09-28T18:00:00.123456789Z", "New verification", {
+    progress(OLD_ATTEMPT_ID, OLD_PRECISE_ATTEMPT_STARTED_AT, "Environment");
+    progress(OLD_ATTEMPT_ID, OLD_PRECISE_ATTEMPT_STARTED_AT, "Old verification");
+    progress(NEW_ATTEMPT_ID, NEW_PRECISE_ATTEMPT_STARTED_AT, "New verification", {
       operation: "list_tools",
       stage: "wait",
       kind: "wait_failed",
@@ -275,7 +378,7 @@ describe("executor.prepare attempt ordering", () => {
         session_id: SESSION_ID,
         execution_id: EXECUTION_ID,
         preparation_id: "attempt-unseen-old",
-        preparation_started_at: "2026-09-28T18:00:00.123456787Z",
+        preparation_started_at: STALE_ATTEMPT_STARTED_AT,
         success: false,
         duration_ms: 100,
         steps: [
@@ -291,14 +394,14 @@ describe("executor.prepare attempt ordering", () => {
             },
           },
         ],
-        timestamp: "2026-09-28T18:00:00.123456787Z",
+        timestamp: STALE_ATTEMPT_STARTED_AT,
       },
     } as never);
 
     const prepare = fixture.getState().prepareProgress.bySessionId[SESSION_ID];
     expect(prepare).toMatchObject({
-      preparationId: "attempt-new",
-      preparationStartedAt: "2026-09-28T18:00:00.123456789Z",
+      preparationId: NEW_ATTEMPT_ID,
+      preparationStartedAt: NEW_PRECISE_ATTEMPT_STARTED_AT,
       status: "preparing",
     });
     expect(prepare?.steps).toMatchObject([
@@ -315,6 +418,72 @@ describe("executor.prepare attempt ordering", () => {
     expect(prepare?.steps[1]?.command).toBeUndefined();
     expect(prepare?.steps[1]?.output).toBeUndefined();
     expect(prepare?.steps[1]?.error).toBeUndefined();
+  });
+});
+
+describe("executor.prepare retry sequence reset", () => {
+  it("accepts a retry event when its sequence restarts at an inherited step index", () => {
+    const fixture = makePrepareStore();
+    const handlers = registerExecutorPrepareHandlers(fixture.store);
+    const progress = (attempt: {
+      id: string;
+      startedAt: string;
+      stepName: string;
+      stepKind: string;
+      stepIndex: number;
+      sequence: number;
+    }) =>
+      handlers[ACTION_PROGRESS]?.({
+        id: `${attempt.id}-${attempt.stepIndex}-${attempt.sequence}`,
+        type: "notification",
+        action: ACTION_PROGRESS,
+        payload: {
+          task_id: TASK_ID,
+          session_id: SESSION_ID,
+          execution_id: EXECUTION_ID,
+          step_name: attempt.stepName,
+          step_kind: attempt.stepKind,
+          step_index: attempt.stepIndex,
+          total_steps: 2,
+          status: "running",
+          preparation_id: attempt.id,
+          preparation_started_at: attempt.startedAt,
+          sequence: attempt.sequence,
+          timestamp: attempt.startedAt,
+        },
+      } as never);
+
+    progress({
+      id: OLD_ATTEMPT_ID,
+      startedAt: BASE_ATTEMPT_STARTED_AT,
+      stepName: "Old step",
+      stepKind: "executor_environment",
+      stepIndex: 0,
+      sequence: 10,
+    });
+    progress({
+      id: NEW_ATTEMPT_ID,
+      startedAt: "2026-09-28T18:00:01Z",
+      stepName: "Retry step one",
+      stepKind: "executor_environment",
+      stepIndex: 1,
+      sequence: 1,
+    });
+    progress({
+      id: NEW_ATTEMPT_ID,
+      startedAt: "2026-09-28T18:00:01Z",
+      stepName: "Retry fetch",
+      stepKind: "repository_fetch",
+      stepIndex: 0,
+      sequence: 2,
+    });
+
+    expect(fixture.getState().prepareProgress.bySessionId[SESSION_ID]?.steps[0]).toMatchObject({
+      name: "Retry fetch",
+      kind: "repository_fetch",
+      sequence: 2,
+      status: "running",
+    });
   });
 });
 
@@ -338,8 +507,8 @@ describe("executor.prepare in-flight readiness and late progress", () => {
         total_steps: 1,
         status: "running",
         preparation_id: "attempt-current",
-        preparation_started_at: "2026-09-28T18:00:00Z",
-        timestamp: "2026-09-28T18:00:00Z",
+        preparation_started_at: BASE_ATTEMPT_STARTED_AT,
+        timestamp: BASE_ATTEMPT_STARTED_AT,
       },
     } as never);
 
@@ -352,7 +521,7 @@ describe("executor.prepare in-flight readiness and late progress", () => {
     const handlers = registerExecutorPrepareHandlers(fixture.store);
     const attempt = {
       preparation_id: "attempt-current",
-      preparation_started_at: "2026-09-28T18:00:00Z",
+      preparation_started_at: BASE_ATTEMPT_STARTED_AT,
     };
     handlers[ACTION_COMPLETED]?.({
       id: "completed-current",

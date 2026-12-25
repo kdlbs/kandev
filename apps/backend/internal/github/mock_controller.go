@@ -106,7 +106,7 @@ func (c *MockController) setWorkspaceConnection(ctx *gin.Context) {
 		ctx.JSON(http.StatusBadRequest, gin.H{errKey: err.Error()})
 		return
 	}
-	existing, err := c.store.GetWorkspaceConnection(ctx.Request.Context(), workspaceID)
+	generation, err := c.store.GetWorkspaceConnectionCredentialGeneration(ctx.Request.Context(), workspaceID)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{errKey: err.Error()})
 		return
@@ -117,7 +117,7 @@ func (c *MockController) setWorkspaceConnection(ctx *gin.Context) {
 		InstallationAccountLogin: req.InstallationAccountLogin,
 		InstallationAccountType:  req.InstallationAccountType,
 		AppRegistrationID:        req.AppRegistrationID,
-		Status:                   req.Status, CredentialGeneration: nextCredentialGeneration(existing),
+		Status:                   req.Status, CredentialGeneration: generation + 1,
 	}
 	if err := c.store.UpsertWorkspaceConnection(ctx.Request.Context(), connection); err != nil {
 		ctx.JSON(http.StatusInternalServerError, gin.H{errKey: err.Error()})

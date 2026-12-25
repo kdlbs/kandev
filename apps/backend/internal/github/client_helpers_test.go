@@ -502,13 +502,16 @@ func TestConvertRawStatusContextsAndMergeChecks(t *testing.T) {
 			TargetURL: "https://github.com/owner/repo/runs/1",
 		},
 		{
+			ID:        512,
 			Context:   "license/snyk",
 			State:     "success",
 			TargetURL: "https://app.snyk.io/check/2",
+			CreatedAt: "2026-12-20T11:00:00Z",
+			UpdatedAt: "2026-12-20T11:10:00Z",
 		},
 	}
 
-	merged := mergeChecks(convertRawCheckRuns(checkRuns), convertRawStatusContexts(statuses))
+	merged := mergeChecks(convertRawCheckRuns(checkRuns), convertRawStatusContexts(statuses, "head-sha"))
 	if len(merged) != 2 {
 		t.Fatalf("expected 2 checks after dedupe, got %d", len(merged))
 	}
@@ -520,6 +523,9 @@ func TestConvertRawStatusContextsAndMergeChecks(t *testing.T) {
 	}
 	if merged[1].Conclusion != checkStatusSuccess {
 		t.Errorf("expected success conclusion, got %q", merged[1].Conclusion)
+	}
+	if merged[1].ID != 512 || merged[1].CommitRef != "head-sha" || merged[1].StartedAt == nil || merged[1].CompletedAt == nil {
+		t.Errorf("expected status identity and timestamps, got %#v", merged[1])
 	}
 }
 

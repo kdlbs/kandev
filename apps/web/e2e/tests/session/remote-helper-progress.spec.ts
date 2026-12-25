@@ -14,7 +14,7 @@ async function seedRemoteHelperProgress(
   });
   const failed = status === "failed";
   await apiClient.seedTaskSession(task.id, {
-    state: failed ? "FAILED" : "RUNNING",
+    state: failed ? "FAILED" : "STARTING",
     startedAt: "2026-09-25T10:00:00Z",
     completedAt: failed ? "2026-09-25T10:01:30Z" : undefined,
     metadata: {

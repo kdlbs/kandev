@@ -243,6 +243,7 @@ const (
 	MetadataKeyDockerLogMaxSize         = "docker_log_max_size"
 	MetadataKeyDockerLogMaxFiles        = "docker_log_max_files"
 	MetadataKeyContainerID              = "container_id"
+	MetadataKeySpriteHostLoginUsed      = "sprite_host_login_used"
 	MetadataKeySpriteName               = "sprite_name"
 	MetadataKeySpriteBackend            = "sprite_backend"
 	MetadataKeySpriteState              = "sprite_state"
@@ -413,11 +414,12 @@ var persistentMetadataKeys = map[string]bool{
 	MetadataKeyLLMProxyIntent:               true,
 	"kandev.builtin_mcp_binding":            true,
 	// Sprites runtime
-	MetadataKeySpriteName:      true,
-	MetadataKeySpriteBackend:   true,
-	MetadataKeySpriteState:     true,
-	MetadataKeySpriteCreatedAt: true,
-	MetadataKeyLocalPort:       true,
+	MetadataKeySpriteHostLoginUsed: true,
+	MetadataKeySpriteName:          true,
+	MetadataKeySpriteBackend:       true,
+	MetadataKeySpriteState:         true,
+	MetadataKeySpriteCreatedAt:     true,
+	MetadataKeyLocalPort:           true,
 
 	// SSH runtime
 	MetadataKeySSHHost:                 true,
@@ -556,6 +558,7 @@ var persistentMetadataPrefixes = []string{
 // the second session would try to attach to the first session's agentctl
 // process and end up sharing its ACP session and instance port.
 var sessionScopedMetadataKeys = map[string]bool{
+	MetadataKeySpriteHostLoginUsed:       true,
 	MetadataKeyResourceCircuitIdentity:   true,
 	MetadataKeyLLMProxyIntent:            true,
 	"kandev.builtin_mcp_binding":         true,

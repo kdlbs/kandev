@@ -52,6 +52,7 @@ test("streams, cancels, and restores an ACP v2 chat", async ({
     );
     expect(started.session_id).toBeTruthy();
 
+    const beforeRestart = (await readFile(trace, "utf8")).length;
     await backend.restart({ KANDEV_FEATURES_ACP_V2: "false" });
     const restored = await openTaskSession(testPage, task.id);
     await restored.composerReady();
@@ -68,6 +69,7 @@ test("streams, cancels, and restores an ACP v2 chat", async ({
       trace,
       "session_load",
       (entry) => entry.session_id === started.session_id,
+      beforeRestart,
     );
     expect(resumed.session_id).toBe(started.session_id);
     expect(resumed.process_id).not.toBe(started.process_id);
@@ -84,10 +86,12 @@ test("streams, cancels, and restores an ACP v2 chat", async ({
 async function firstTraceEntry(
   path: string,
   event: string,
-  predicate: (entry: TraceEntry) => boolean = () => true,
+  predicate: (entry: TraceEntry) => boolean,
+  offset = 0,
 ): Promise<TraceEntry> {
-  const lines = (await readFile(path, "utf8")).trim().split("\n");
+  const lines = (await readFile(path, "utf8")).slice(offset).trim().split("\n");
   const match = lines
+    .filter(Boolean)
     .map((line) => JSON.parse(line) as TraceEntry)
     .find((entry) => entry.event === event && predicate(entry));
   if (!match) throw new Error(`ACP fixture trace has no ${event} event`);

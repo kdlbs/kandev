@@ -12,7 +12,7 @@ import (
 
 const (
 	agentSubscriptionStateWaiting = dynamicRouteStatusWaiting
-	agentSubscriptionStateRunning = actionVisibilityRunning
+	agentSubscriptionStateRunning = "running"
 )
 
 func (s *Service) seedAgentSubscriptionAdmissionBaselines(

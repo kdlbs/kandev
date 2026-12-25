@@ -22,6 +22,39 @@ func (h *orderRecordingScriptHandler) ExecuteCleanupScript(_ context.Context, _ 
 	return nil
 }
 
+func TestManagerCreate_WorktreeCreationStartFollowsRefreshAndSkipsReuse(t *testing.T) {
+	repoPath := initGitRepoForWorktreeTest(t)
+	mgr := newManagerForCopyTest(t, nil)
+	var order []string
+	req := createReqForCopyTest(repoPath, "creation-start")
+	req.RefreshRepository = func(context.Context) error {
+		order = append(order, "refresh")
+		return nil
+	}
+	req.OnWorktreeCreationStarted = func() {
+		order = append(order, "start")
+	}
+	req.OnWorktreeCreated = func(*Worktree) {
+		order = append(order, "created")
+	}
+
+	if _, err := mgr.Create(context.Background(), req); err != nil {
+		t.Fatalf("Create() unexpected error: %v", err)
+	}
+	want := []string{"refresh", "start", "created"}
+	if len(order) != len(want) || order[0] != want[0] || order[1] != want[1] || order[2] != want[2] {
+		t.Fatalf("creation order = %v, want %v", order, want)
+	}
+
+	order = nil
+	if _, err := mgr.Create(context.Background(), req); err != nil {
+		t.Fatalf("reuse Create() unexpected error: %v", err)
+	}
+	if len(order) != 0 {
+		t.Fatalf("reused worktree emitted materialization callbacks: %v", order)
+	}
+}
+
 // TestManagerCreate_OnWorktreeCreatedFiresBeforeSetupScript guards the prepare
 // UI ordering. The worktree-ready signal (used by the env preparer to complete
 // the "Create worktree" step) must fire AFTER the worktree directory exists but

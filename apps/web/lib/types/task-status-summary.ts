@@ -91,6 +91,19 @@ export type TaskStatusSummaryCompletionGate = {
   blocked: boolean;
 };
 
+export type TaskStatusSummaryWorkflowCompletion = {
+  kind: "condition" | "wait";
+  state: string;
+  reason?: string;
+  expected?: string;
+  observed?: string;
+  action?: string;
+  version: string;
+  deadline?: string;
+  retry_at?: string;
+  url?: string;
+};
+
 export type TaskStatusSummary = {
   revision: number;
   updated_at: string;
@@ -111,6 +124,7 @@ export type TaskStatusSummary = {
   /** Automatic session launch waiting for admission, independent of the selected session. */
   launch_queue?: TaskStatusSummaryLaunchQueue | null;
   completion_gate?: TaskStatusSummaryCompletionGate | null;
+  workflow_completion?: TaskStatusSummaryWorkflowCompletion | null;
   /** Sorted IDs of sessions with an unread transcript-visible message. */
   unread_session_ids?: string[];
   /** A session parked on an exhausted provider limit, until it lifts. */

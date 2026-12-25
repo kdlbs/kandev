@@ -112,6 +112,61 @@ function mergeSavedWorkflow(current: Workflow, submitted: Workflow, saved: Workf
   };
 }
 
+type WorkflowMetadataUpdates = {
+  name?: string;
+  description?: string;
+  prompt?: string;
+  agent_profile_id?: string;
+  auto_approve_fork_ci?: boolean;
+  auto_approve_fork_ci_touched?: boolean;
+};
+
+function updateWorkflowDraftMetadata(
+  setWorkflowItems: React.Dispatch<React.SetStateAction<Workflow[]>>,
+  workflowId: string,
+  updates: WorkflowMetadataUpdates,
+) {
+  setWorkflowItems((prev) =>
+    prev.map((wf) =>
+      wf.id === workflowId
+        ? {
+            ...wf,
+            ...updates,
+            agent_profile_id:
+              updates.agent_profile_id !== undefined
+                ? toAgentProfileId(updates.agent_profile_id)
+                : wf.agent_profile_id,
+          }
+        : wf,
+    ),
+  );
+}
+
+function restoreDiscardedWorkflowBaseline({
+  workflowId,
+  latestSavedWorkflow,
+  savedWorkflowItemsRef,
+  setSavedWorkflowItems,
+  setWorkflowItems,
+}: {
+  workflowId: string;
+  latestSavedWorkflow?: Workflow;
+  savedWorkflowItemsRef: { current: Workflow[] };
+  setSavedWorkflowItems: React.Dispatch<React.SetStateAction<Workflow[]>>;
+  setWorkflowItems: React.Dispatch<React.SetStateAction<Workflow[]>>;
+}) {
+  const saved =
+    latestSavedWorkflow ?? savedWorkflowItemsRef.current.find((item) => item.id === workflowId);
+  if (!saved) return;
+  savedWorkflowItemsRef.current = savedWorkflowItemsRef.current.map((item) =>
+    item.id === workflowId ? saved : item,
+  );
+  setSavedWorkflowItems((previous) =>
+    previous.map((item) => (item.id === workflowId ? saved : item)),
+  );
+  setWorkflowItems((previous) => previous.map((item) => (item.id === workflowId ? saved : item)));
+}
+
 function useWorkflowActions({
   workspace,
   workflowItems,
@@ -121,39 +176,16 @@ function useWorkflowActions({
   setSavedWorkflowItems,
 }: WorkflowActionsArgs) {
   const finalizedWorkflowIdsRef = useRef(new Map<string, string>());
+  const workflowItemsRef = useRef(workflowItems);
+  workflowItemsRef.current = workflowItems;
+  const savedWorkflowItemsRef = useRef(savedWorkflowItems);
+  savedWorkflowItemsRef.current = savedWorkflowItems;
   const creation = useWorkflowCreation({
     workspace,
     workflowItems,
     workflowTemplates,
     setWorkflowItems,
   });
-
-  const handleUpdateWorkflow = (
-    workflowId: string,
-    updates: {
-      name?: string;
-      description?: string;
-      prompt?: string;
-      agent_profile_id?: string;
-      auto_approve_fork_ci?: boolean;
-      auto_approve_fork_ci_touched?: boolean;
-    },
-  ) => {
-    setWorkflowItems((prev) =>
-      prev.map((wf) =>
-        wf.id === workflowId
-          ? {
-              ...wf,
-              ...updates,
-              agent_profile_id:
-                updates.agent_profile_id !== undefined
-                  ? toAgentProfileId(updates.agent_profile_id)
-                  : wf.agent_profile_id,
-            }
-          : wf,
-      ),
-    );
-  };
 
   const handleDeleteWorkflow = async (workflowId: string) => {
     if (!workflowId.startsWith(TEMP_WORKFLOW_PREFIX)) await deleteWorkflowAction(workflowId);
@@ -182,7 +214,7 @@ function useWorkflowActions({
     );
     setSavedWorkflowItems((previous) =>
       alignSavedWorkflowsToDraftOrder(
-        workflowItems,
+        workflowItemsRef.current,
         [...previous.filter((item) => item.id !== savedWorkflow.id), savedWorkflow],
         finalizedWorkflowIdsRef.current,
       ),
@@ -192,25 +224,27 @@ function useWorkflowActions({
     }
   };
 
-  const handleDiscardWorkflow = (workflowId: string) => {
+  const handleDiscardWorkflow = (workflowId: string, latestSavedWorkflow?: Workflow) => {
     creation.forgetInitialSteps(workflowId);
     finalizedWorkflowIdsRef.current.delete(workflowId);
     if (workflowId.startsWith(TEMP_WORKFLOW_PREFIX)) {
       setWorkflowItems((previous) => previous.filter((item) => item.id !== workflowId));
       return;
     }
-    const saved = savedWorkflowItems.find((item) => item.id === workflowId);
-    if (saved) {
-      setWorkflowItems((previous) =>
-        previous.map((item) => (item.id === workflowId ? saved : item)),
-      );
-    }
+    restoreDiscardedWorkflowBaseline({
+      workflowId,
+      latestSavedWorkflow,
+      savedWorkflowItemsRef,
+      setSavedWorkflowItems,
+      setWorkflowItems,
+    });
   };
 
   return {
     ...creation,
     locallyFinalizedWorkflowIds: new Set(finalizedWorkflowIdsRef.current.values()),
-    handleUpdateWorkflow,
+    handleUpdateWorkflow: (workflowId: string, updates: WorkflowMetadataUpdates) =>
+      updateWorkflowDraftMetadata(setWorkflowItems, workflowId, updates),
     handleDeleteWorkflow,
     handleWorkflowSaved,
     handleDiscardWorkflow,

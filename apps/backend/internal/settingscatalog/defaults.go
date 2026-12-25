@@ -349,6 +349,7 @@ func workflowStepDomain() DomainDescriptor {
 		domainWritable("workflow_step", "stage_type", "Stage type", "Workflow stage type.", "string", owner, "workspace.configure"),
 		domainWritable("workflow_step", "auto_advance_requires_signal", "Completion signal", "Require an explicit completion signal before advancing.", "boolean", owner, "workspace.configure"),
 		domainWritable("workflow_step", "cancel_triggers_turn_complete", "Cancel transition", "Whether cancellation runs turn-complete actions.", "boolean", owner, "workspace.configure"),
+		exceptionField("workflow_step", "completion_conditions", "Completion conditions", "Completion conditions are edited only through the authenticated workflow settings API.", "object", owner, "Use the workflow settings API to edit completion conditions."),
 	}
 	return supportedDomain("workflows", "workflow_step", "Workflow steps", "Editable steps in a saved workflow.", owner, ScopeResource, targetRulesResourceWorkspace(), fields...)
 }

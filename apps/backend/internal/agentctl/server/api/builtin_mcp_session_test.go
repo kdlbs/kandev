@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -22,7 +23,8 @@ func TestBuiltinPackagesReachEverySessionRequestFamily(t *testing.T) {
 		t.Run(action, func(t *testing.T) {
 			s, capture := newBuiltinSessionServer(t)
 			request, err := ws.NewRequest("request", "agent.session."+action, map[string]any{
-				"session_id": "native-session", "mcp_servers": []types.McpServer{{Name: "third-party", Type: "http", URL: "https://example.test/mcp"}},
+				"session_id": "native-session", "workflow_invocation_id": "turn-owner",
+				"mcp_servers": []types.McpServer{{Name: "third-party", Type: "http", URL: "https://example.test/mcp"}},
 			})
 			require.NoError(t, err)
 			response := s.handleAgentStreamRequest(context.Background(), request)
@@ -30,6 +32,12 @@ func TestBuiltinPackagesReachEverySessionRequestFamily(t *testing.T) {
 			servers := append([]types.McpServer(nil), capture.newSessionServers...)
 			servers = append(servers, capture.loadSessionServers...)
 			require.Len(t, servers, 5)
+			endpoint, err := url.Parse(servers[0].URL)
+			require.NoError(t, err)
+			require.Equal(t, "/mcp", endpoint.Path)
+			invocationToken := endpoint.Query().Get("workflow_invocation_token")
+			require.NotEmpty(t, invocationToken)
+			require.NotEqual(t, "turn-owner", invocationToken)
 			require.Equal(t, "kandev-configuration", servers[2].Name)
 			require.Equal(t, "http://127.0.0.1:12345/mcp/packages/configuration", servers[2].URL)
 			require.Equal(t, "third-party", servers[4].Name)
@@ -95,7 +103,7 @@ func newBuiltinSessionServer(t *testing.T, tokens ...string) (*Server, *resoluti
 
 func TestBuiltinSessionEvidenceUsesInjectedProvenance(t *testing.T) {
 	s, _ := newBuiltinSessionServer(t)
-	servers, err := s.sessionMCPServers(nil)
+	servers, err := s.sessionMCPServers(nil, "")
 	require.NoError(t, err)
 	for _, server := range servers {
 		if server.Name != "kandev-configuration" {
@@ -133,9 +141,14 @@ func TestBuiltinMCPInstanceScopedSessionDeliveryAndRoute(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, boundMCP.Close(context.Background())) })
 	s := NewServer(cfg, manager, boundMCP, nil, log)
 
-	servers, err := s.sessionMCPServers(nil)
+	servers, err := s.sessionMCPServers(nil, "turn-owner")
 	require.NoError(t, err)
-	require.Equal(t, "http://localhost:12345/i/exec-1/mcp", servers[0].URL)
+	endpoint, err := url.Parse(servers[0].URL)
+	require.NoError(t, err)
+	require.Equal(t, "/i/exec-1/mcp", endpoint.Path)
+	invocationToken := endpoint.Query().Get("workflow_invocation_token")
+	require.NotEmpty(t, invocationToken)
+	require.NotEqual(t, "turn-owner", invocationToken)
 	require.Equal(t, "http://localhost:12345/i/exec-1/mcp/packages/configuration", servers[2].URL)
 
 	request := httptest.NewRequest(http.MethodPost, "/i/exec-1/mcp/packages/configuration", strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}`))

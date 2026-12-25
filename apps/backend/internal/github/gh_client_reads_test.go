@@ -63,8 +63,8 @@ func TestGHClient_ListWorkflowRunsAndJobs(t *testing.T) {
 		},
 		ghResponse{
 			Prefix: "api --paginate repos/acme/widget/actions/runs/7/attempts/2/jobs?per_page=100",
-			Stdout: `{"id":70,"name":"approval gate","status":"completed","conclusion":null}
-{"id":71,"name":"test","status":"completed","conclusion":"success"}`,
+			Stdout: `{"id":70,"check_run_url":"https://api.github.com/repos/acme/widget/check-runs/170","name":"approval gate","status":"completed","conclusion":null}
+{"id":71,"check_run_url":"https://api.github.com/repos/acme/widget/jobs/71","name":"test","status":"completed","conclusion":"success"}`,
 		},
 	)
 
@@ -89,7 +89,7 @@ func TestGHClient_ListWorkflowRunsAndJobs(t *testing.T) {
 	assertGHArgv(t, calls(t), 1, []string{
 		"api", "--paginate", "repos/acme/widget/actions/runs/7/attempts/2/jobs?per_page=100", "--jq", ".jobs[]",
 	})
-	if len(jobs) != 2 || jobs[0].Name != "approval gate" || jobs[0].Conclusion != "" {
+	if len(jobs) != 2 || jobs[0].Name != "approval gate" || jobs[0].Conclusion != "" || jobs[0].CheckRunID != 170 || jobs[1].CheckRunID != 0 {
 		t.Fatalf("jobs = %#v", jobs)
 	}
 }

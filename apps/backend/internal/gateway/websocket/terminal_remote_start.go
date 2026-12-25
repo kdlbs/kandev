@@ -122,7 +122,8 @@ func (h *TerminalHandler) checkRemoteShellCapability(
 		if oneShot {
 			h.terminalSvc.MarkCursorMCPAuthenticationAttemptFailed(settings.TerminalID)
 		}
-		closeUnavailableTerminal(c, http.StatusConflict, "terminal runtime upgrade required", "terminal_runtime_upgrade_required")
+		closeUnavailableTerminal(c, http.StatusConflict, "terminal runtime upgrade required",
+			gorillaws.CloseNormalClosure, "terminal_runtime_upgrade_required")
 	default:
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": err.Error()})
 	}
@@ -138,7 +139,8 @@ func (h *TerminalHandler) reportRemoteShellStartFailure(
 			h.terminalSvc.MarkCursorMCPAuthenticationAttemptFailed(settings.TerminalID)
 		}
 		if settings.AttachOnly && rejected.StatusCode == http.StatusNotFound {
-			closeUnavailableTerminal(c, http.StatusGone, errTerminalNotFound, "initial_command_completed")
+			closeUnavailableTerminal(c, http.StatusGone, errTerminalNotFound,
+				gorillaws.CloseNormalClosure, "initial_command_completed")
 			return
 		}
 	}

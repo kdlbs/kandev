@@ -15,14 +15,18 @@ import (
 
 func newTestRouter(t *testing.T, role authn.Role) (*gin.Engine, *Service) {
 	t.Helper()
+	return newTestRouterWithIdentity(t, authn.Identity{UserID: "user-ana", Role: role})
+}
+
+func newTestRouterWithIdentity(t *testing.T, identity authn.Identity) (*gin.Engine, *Service) {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	svc := newTestService(t)
 	log, _ := logger.NewLogger(logger.LoggingConfig{Level: "error", Format: "json", OutputPath: "stdout"})
 	router := gin.New()
 	router.Use(func(c *gin.Context) {
-		c.Request = c.Request.WithContext(authn.WithIdentity(c.Request.Context(),
-			authn.Identity{UserID: "user-ana", Role: role}))
-		c.Set(authn.GinContextKey, authn.Identity{UserID: "user-ana", Role: role})
+		c.Request = c.Request.WithContext(authn.WithIdentity(c.Request.Context(), identity))
+		c.Set(authn.GinContextKey, identity)
 		c.Next()
 	})
 	NewController(svc, log).RegisterRoutes(router)
@@ -162,5 +166,93 @@ func TestListMembersRefusesAnotherTenantsUnit(t *testing.T) {
 	}
 	if strings.Contains(w.Body.String(), "user-elsewhere") {
 		t.Fatal("another tenant's membership leaked in the response body")
+	}
+}
+
+func TestUnitMembersHideSourceDetailsFromNonManagers(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		role       authn.Role
+		unitManage bool
+	}{
+		{name: "member", role: authn.RoleMember, unitManage: false},
+		{name: "admin", role: authn.RoleAdmin, unitManage: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			router, svc := newTestRouter(t, tc.role)
+			ctx := t.Context()
+			root, err := svc.EnsureRoot(ctx, "", "Acme")
+			if err != nil {
+				t.Fatalf("ensure root: %v", err)
+			}
+			unit, err := svc.Create(ctx, root.ID, "Shared")
+			if err != nil {
+				t.Fatalf("create unit: %v", err)
+			}
+			if err := svc.SetMember(ctx, unit.ID, "user-bruno", "viewer", "admin"); err != nil {
+				t.Fatalf("seed member: %v", err)
+			}
+			rec := do(t, router, http.MethodGet, "/api/v1/units/"+unit.ID+"/members", "")
+			if rec.Code != http.StatusOK {
+				t.Fatalf("members = %d body=%s, want 200", rec.Code, rec.Body.String())
+			}
+			var body map[string]json.RawMessage
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("decode members body: %v", err)
+			}
+			_, hasAccess := body["member_access"]
+			if hasAccess != tc.unitManage {
+				t.Fatalf("member_access present = %v, want %v; body=%s", hasAccess, tc.unitManage, rec.Body.String())
+			}
+			var members []map[string]any
+			if err := json.Unmarshal(body["members"], &members); err != nil || len(members) != 1 {
+				t.Fatalf("decode members = %+v err=%v", members, err)
+			}
+			if !tc.unitManage {
+				for _, key := range []string{"managed", "manual_role", "effective_role", "effective_source"} {
+					if _, exists := members[0][key]; exists {
+						t.Fatalf("member response leaked %q to ordinary member: %s", key, rec.Body.String())
+					}
+				}
+				return
+			}
+			if members[0]["manual_role"] != "viewer" || members[0]["effective_role"] != "viewer" {
+				t.Fatalf("manager source projection = %+v", members[0])
+			}
+		})
+	}
+}
+
+func TestUnitListAllowsOperatorTargetOrganization(t *testing.T) {
+	ctx := t.Context()
+	operatorRouter, operatorSvc := newTestRouterWithIdentity(t, authn.Identity{
+		UserID: "operator", Role: authn.RoleAdmin, OrgID: "org-own", Instance: true,
+	})
+	if _, err := operatorSvc.Store().Insert(ctx, &Unit{OrgID: "org-own", Kind: KindRoot, Name: "Own Root"}); err != nil {
+		t.Fatalf("seed own root: %v", err)
+	}
+	if _, err := operatorSvc.Store().Insert(ctx, &Unit{OrgID: "org-other", Kind: KindRoot, Name: "Other Root"}); err != nil {
+		t.Fatalf("seed other root: %v", err)
+	}
+	other := do(t, operatorRouter, http.MethodGet, "/api/v1/units?org_id=org-other", "")
+	if other.Code != http.StatusOK || !strings.Contains(other.Body.String(), "Other Root") ||
+		strings.Contains(other.Body.String(), "Own Root") {
+		t.Fatalf("operator scoped unit list = %d body=%s", other.Code, other.Body.String())
+	}
+	own := do(t, operatorRouter, http.MethodGet, "/api/v1/units", "")
+	if own.Code != http.StatusOK || !strings.Contains(own.Body.String(), "Own Root") ||
+		strings.Contains(own.Body.String(), "Other Root") {
+		t.Fatalf("operator default unit list = %d body=%s", own.Code, own.Body.String())
+	}
+
+	memberRouter, memberSvc := newTestRouterWithIdentity(t, authn.Identity{
+		UserID: "member", Role: authn.RoleMember, OrgID: "org-own",
+	})
+	if _, err := memberSvc.Store().Insert(ctx, &Unit{OrgID: "org-other", Kind: KindRoot, Name: "Other Secret"}); err != nil {
+		t.Fatalf("seed foreign root: %v", err)
+	}
+	foreign := do(t, memberRouter, http.MethodGet, "/api/v1/units?org_id=org-other", "")
+	if foreign.Code != http.StatusNotFound || strings.Contains(foreign.Body.String(), "Other Secret") {
+		t.Fatalf("non-operator foreign unit list = %d body=%s, want private 404", foreign.Code, foreign.Body.String())
 	}
 }

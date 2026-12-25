@@ -4,6 +4,7 @@ import (
 	"errors"
 	"maps"
 	"strings"
+	"time"
 
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
@@ -33,6 +34,7 @@ func deriveSummary(state *projectionState) TaskStatusSummary {
 		LastActivityAt:      cloneTimePtr(state.lastActivityAt),
 		LaunchQueue:         cloneLaunchQueue(state.launchQueue),
 		CompletionGate:      cloneCompletionGate(state.completionGate),
+		WorkflowCompletion:  cloneWorkflowCompletion(state.workflowCompletion),
 		UnreadSessionIDs:    deriveUnreadSessionIDs(state),
 		QuotaWait:           cloneQuotaWait(state.quotaWait),
 	}
@@ -98,6 +100,33 @@ func equalCompletionGate(left, right *CompletionGateSummary) bool {
 		return left == right
 	}
 	return *left == *right
+}
+
+func cloneWorkflowCompletion(value *WorkflowCompletionSummary) *WorkflowCompletionSummary {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	copy.Deadline = cloneTimePtr(value.Deadline)
+	copy.RetryAt = cloneTimePtr(value.RetryAt)
+	return &copy
+}
+
+func equalWorkflowCompletion(left, right *WorkflowCompletionSummary) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+	return left.Kind == right.Kind && left.State == right.State && left.Reason == right.Reason &&
+		left.Expected == right.Expected && left.Observed == right.Observed && left.Action == right.Action &&
+		left.Version == right.Version && equalTimePtr(left.Deadline, right.Deadline) &&
+		equalTimePtr(left.RetryAt, right.RetryAt) && left.URL == right.URL
+}
+
+func equalTimePtr(left, right *time.Time) bool {
+	if left == nil || right == nil {
+		return left == right
+	}
+	return left.Equal(*right)
 }
 
 func cloneLaunchQueue(queue *LaunchQueueSummary) *LaunchQueueSummary {

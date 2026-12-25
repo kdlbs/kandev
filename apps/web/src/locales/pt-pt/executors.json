@@ -652,5 +652,11 @@
   "llmProxyEditorConflictDescription": "O vínculo do proxy guardado de {{agent}} foi alterado enquanto este editor estava aberto. Aplicar este rascunho substitui-o.",
   "llmProxyError_reference_unknown": "A aguardar metadados de segredos e identificadores. Tente novamente antes de criar o perfil.",
   "llmProxyLoadingSecrets": "A carregar segredos guardados...",
-  "llmProxySecretsUnavailable": "Não foi possível carregar os segredos guardados. Reabra o editor para tentar novamente."
+  "llmProxySecretsUnavailable": "Não foi possível carregar os segredos guardados. Reabra o editor para tentar novamente.",
+  "spriteLogin": "Conta do GitHub CLI no anfitrião",
+  "spriteLoginConflict": "Remova o segredo do token do GitHub antes de escolher uma conta do anfitrião.",
+  "spriteLoginMissing": "Conta indisponível. Inicie sessão com gh no anfitrião do Kandev.",
+  "spriteLoginRetired": "O método de início de sessão anterior foi descontinuado. Escolha uma conta para ativar o acesso.",
+  "spriteLoginRetry": "Tentar novamente",
+  "spriteLoginWarning": "O código neste Sprite pode usar todas as permissões do token desta conta. Execute apenas código de confiança."
 }

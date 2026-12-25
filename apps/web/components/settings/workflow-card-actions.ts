@@ -345,6 +345,7 @@ async function createMissingSteps(
       color: step.color,
       stage_type: step.stage_type ?? "custom",
       complete_task_on_enter: step.complete_task_on_enter ?? false,
+      completion_conditions: step.completion_conditions ?? null,
       cancel_triggers_turn_complete: step.cancel_triggers_turn_complete ?? false,
       agent_profile_id: step.agent_profile_id,
       profile_session_start_policy: normalizeWorkflowProfileSessionStartPolicy(

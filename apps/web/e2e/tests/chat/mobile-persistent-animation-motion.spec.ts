@@ -72,11 +72,12 @@ test("shows phone activity and stop without a composer glow", async ({
 });
 
 test("keeps static status visible with reduced motion in the CSS fallback", async ({
+  backend,
   testPage,
   apiClient,
   seedData,
   prCapture,
 }) => {
   test.setTimeout(60_000);
-  await verifyReducedMotionFallback(testPage, apiClient, seedData, prCapture);
+  await verifyReducedMotionFallback(testPage, apiClient, seedData, prCapture, backend.tmpDir);
 });

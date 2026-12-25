@@ -133,7 +133,9 @@ On that outcome alone, publish the stable generic foreground failure text in
 `Error` and `ReportedPromptFailure`, with the sanitized `ProviderError`
 alongside it. The stable text lets the retained Codex policy warning pair with
 its recognized notice; routing uses the typed provider error. Retain the
-runtime. A qualifying unsolicited idle uses the same projection on its
+runtime. A validated high-confidence quota classification may populate the
+existing localized quota-recovery metadata without changing this adapter
+contract. A qualifying unsolicited idle uses the same projection on its
 synthetic event without acquiring a prompt generation. Missing or unusable
 errors keep the generic foreground failure with no provider diagnostic.
 Never attach raw error data or carry evidence into another outcome, including

@@ -423,6 +423,7 @@ func TestOnStepCompletionSignaled(t *testing.T) {
 		stepGetter.steps["step2"] = &wfmodels.WorkflowStep{
 			ID: "step2", WorkflowID: "wf1", Name: "Step 2", Position: 1,
 		}
+		persistTestWorkflowSteps(t, repo, stepGetter.steps["step1"], stepGetter.steps["step2"])
 		svc := createTestService(repo, stepGetter, newMockTaskRepo())
 
 		svc.onStepCompletionSignaled(ctx, buildEvent("t1", "s1", "step1"))
@@ -466,6 +467,7 @@ func TestOnStepCompletionSignaled(t *testing.T) {
 		stepGetter.steps["step2"] = &wfmodels.WorkflowStep{
 			ID: "step2", WorkflowID: "wf1", Name: "Step 2", Position: 1,
 		}
+		persistTestWorkflowSteps(t, repo, stepGetter.steps["step1"], stepGetter.steps["step2"])
 		svc := createTestService(repo, stepGetter, newMockTaskRepo())
 
 		svc.onStepCompletionSignaled(ctx, buildEvent("t1", "s1", "step1"))

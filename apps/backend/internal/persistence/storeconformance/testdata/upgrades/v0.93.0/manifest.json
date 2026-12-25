@@ -60,6 +60,7 @@
     "harness_session_generations": ["history_continuation_snapshot_id"],
     "session_continuation_snapshots": ["authorized_blocks_json"],
     "workflow_sync_configs": ["last_blocked_workflows"],
+    "workflow_waits": ["restart_evaluations", "last_probe_at", "hint_key", "hint_attempts", "hint_at", "pending_terminal_refresh"],
     "auth_sessions": ["sso_browser_sha256", "sso_generation", "credential_provenance"]
   },
   "fixtures": [
@@ -803,7 +804,12 @@
       "turn_change_sets",
       "turn_file_changes",
       "turn_repository_changes",
-      "workspace_collaboration_grants"
+      "workspace_collaboration_grants",
+      "workflow_waits",
+      "workflow_wait_sources",
+      "workflow_review_candidates",
+      "workflow_review_findings",
+      "workflow_review_input_generations"
     ],
     "user": ["user_repository_recent_use"],
     "secrets": ["shared_secret_uses", "llm_proxy_secret_handles", "org_secret_workspaces"]

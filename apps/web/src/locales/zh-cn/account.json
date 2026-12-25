@@ -110,5 +110,21 @@
   "selectedWorkspaceCount_other": "已选择 {{count}} 个",
   "unavailableWorkspaceCount_one": "不可用的工作区：{{count}}",
   "unavailableWorkspaceCount_other": "不可用的工作区：{{count}}",
-  "workspaceUnavailable": "工作区不可用"
+  "workspaceUnavailable": "工作区不可用",
+  "ssoTitle": "单点登录",
+  "ssoEligible": "将此账户连接到团队身份提供商。",
+  "ssoConnected": "已连接",
+  "ssoConnectedHelp": "再次使用 SSO 登录以刷新受管访问权限。密码登录绝不会延长受管访问权限。",
+  "ssoRefreshAccess": "使用 SSO 登录",
+  "ssoConnect": "连接",
+  "ssoConfirmPassword": "确认本地密码",
+  "ssoContinue": "继续前往提供商",
+  "ssoConnectHelp": "成功连接会保留此账户和会话。需要新的 SSO 登录才能获得受管访问权限。",
+  "ssoCancelHandoff": "取消待处理的连接",
+  "ssoCancelHandoffFailed": "无法取消待处理的连接。请重试。",
+  "ssoOutcomeConnected": "已连接。再次使用 SSO 登录以刷新受管访问权限。",
+  "ssoOutcomeCancelled": "连接已取消。未更改任何账户。",
+  "ssoOutcomeDenied": "连接未获批准。请检查密码和提供商账户。",
+  "ssoOutcomeUnavailable": "提供商不可用。您当前的登录保持不变。请重试或使用本地密码。",
+  "ssoOutcomeInvalid": "连接尝试已过期或已使用。请重新开始。"
 }

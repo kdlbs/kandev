@@ -279,6 +279,13 @@ func (sm *StreamManager) processPreparedAgentEvent(
 	prepared preparedAgentEvent,
 	startupGeneration uint64,
 ) error {
+	if prepared.durableEvent != nil && prepared.durableEvent.Terminal && !prepared.staleTerminal {
+		event, err := sm.handoffFailedTerminalUsage(execution, prepared.event)
+		if err != nil {
+			return fmt.Errorf("handoff durable terminal usage: %w", err)
+		}
+		prepared.event = event
+	}
 	if prepared.duplicate {
 		if !prepared.skipAcknowledgement {
 			sm.scheduleDurableDeliveryAck(execution, client, prepared.event)
@@ -339,6 +346,23 @@ func (sm *StreamManager) processPreparedAgentEvent(
 		sm.scheduleDurableDeliveryAck(execution, client, event)
 	}
 	return nil
+}
+
+func (sm *StreamManager) handoffFailedTerminalUsage(
+	execution *AgentExecution,
+	event agentctl.AgentEvent,
+) (agentctl.AgentEvent, error) {
+	if sm.callbacks.OnDurableTerminalUsage == nil {
+		return event, nil
+	}
+	if _, ok := failedTerminalPromptUsage(event); !ok {
+		return event, nil
+	}
+	if err := sm.callbacks.OnDurableTerminalUsage(execution, event); err != nil {
+		return event, err
+	}
+	event.Usage = nil
+	return event, nil
 }
 
 func (sm *StreamManager) processCopilotManagedPluginsWarning(

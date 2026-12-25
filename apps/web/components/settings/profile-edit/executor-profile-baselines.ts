@@ -89,8 +89,25 @@ export function parseNetworkPolicyRules(config?: Record<string, string>): Networ
   return parseJsonSetting(config?.sprites_network_policy_rules, []);
 }
 
+// Keep the account in the editor selection for dirty tracking only. Stored
+// credential IDs can never opt into sharing the host login.
+export const spriteLoginPrefix = "sprites-host:";
+
+export function splitSpriteLogin(ids: string[]) {
+  const account = ids.find((id) => id.startsWith(spriteLoginPrefix));
+  return {
+    login: account?.slice(spriteLoginPrefix.length),
+    methods: ids.filter((id) => !id.startsWith(spriteLoginPrefix)),
+  };
+}
+
 export function parseRemoteCredentials(config?: Record<string, string>): string[] {
-  return parseJsonSetting(config?.remote_credentials, []);
+  const ids = parseJsonSetting<string[]>(config?.remote_credentials, []);
+  const { methods } = splitSpriteLogin(
+    Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [],
+  );
+  if (config?.sprites_github_login) methods.push(spriteLoginPrefix + config.sprites_github_login);
+  return methods;
 }
 
 export function parseAgentConfigBundles(config?: Record<string, string>): string[] {
@@ -133,4 +150,8 @@ function parseJsonSetting<T>(raw: string | undefined, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+export function hasSpriteGitHubToken(rows: { key: string }[]) {
+  return rows.some(({ key }) => ["GH_TOKEN", "GITHUB_TOKEN"].includes(key.trim().toUpperCase()));
 }

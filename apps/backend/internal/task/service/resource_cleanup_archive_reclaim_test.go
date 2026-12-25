@@ -644,6 +644,7 @@ func (*lateDirtyCleanupScriptHandler) ExecuteCleanupScript(_ context.Context, re
 	return os.WriteFile(filepath.Join(req.WorkingDir, "late-dirty-work.txt"), []byte("preserve after script\n"), 0o600)
 }
 
+// @covers AC-TASKS-DIRTY-WORKTREE-ARCHIVE-004.4
 func TestArchiveCleanupRemovesCheckoutDirtiedByCleanupScript(t *testing.T) {
 	ctx := context.Background()
 	svc, _, repo, manager, _, wt := createArchiveReclaimFixture(t)

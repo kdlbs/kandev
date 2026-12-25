@@ -465,7 +465,24 @@ func (r *Repository) advanceExistingUsageCounterTx(
 	}
 	if observed == 0 {
 		decision.gapReason = "unknown_counter_interval"
+	} else if isRestoredCounterStart(event.CounterStartMode) && !event.CounterBaselinePresent {
+		hasCandidate, err := r.interruptedUsageHasCandidateTx(ctx, tx, event)
+		if err != nil {
+			return decision, err
+		}
+		if hasCandidate {
+			decision.gapReason = "unknown_counter_interval"
+		} else {
+			decision.amount = cumulative - effectiveHighWater
+		}
 	} else {
+		if event.CounterBaselinePresent && event.CounterBaselineSubcents > highWater {
+			if err := r.recoverRestoredUsageIntervalTx(
+				ctx, tx, event, highWater, event.CounterBaselineSubcents,
+			); err != nil {
+				return decision, err
+			}
+		}
 		decision.amount = cumulative - effectiveHighWater
 	}
 	if err := r.updateUsageCounterTx(ctx, tx, event, cumulative, revision, revision+1); err != nil {
@@ -490,6 +507,11 @@ func (r *Repository) insertUsageCounterTx(
 	}
 	if !inserted {
 		return r.advanceExistingUsageCounterTx(ctx, tx, event, cumulative)
+	}
+	if event.CounterBaselinePresent && event.CounterBaselineSubcents > 0 {
+		if err := r.recordUnattributedCounterIntervalGapTx(ctx, tx, event, event.CounterBaselineSubcents); err != nil {
+			return decision, err
+		}
 	}
 	if event.CounterBaselinePresent {
 		if event.CounterBaselineSubcents > cumulative {

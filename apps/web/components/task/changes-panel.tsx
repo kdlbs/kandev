@@ -122,9 +122,11 @@ const ChangesPanel = memo(function ChangesPanel(props: ChangesPanelProps) {
         <div
           role="status"
           data-testid="changes-recovery-paused"
-          className="mx-3 mt-2 rounded-md border border-border bg-muted/50 px-2.5 py-2 text-xs text-muted-foreground break-words [overflow-wrap:anywhere]"
+          title={t("task:changesRecoveryPaused")}
+          className="mx-3 mt-1 text-xs text-muted-foreground"
         >
-          {t("task:changesRecoveryPaused")}
+          {t("task:changesCached")}
+          <span className="sr-only"> {t("task:changesRecoveryPaused")}</span>
         </div>
       )}
       <ChangesPanelBody

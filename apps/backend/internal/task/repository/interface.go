@@ -298,6 +298,14 @@ type TaskCompletionGateRepository interface {
 	ListTaskCompletionGateHistory(ctx context.Context, taskID string) ([]*models.TaskCompletionGateHistory, error)
 }
 
+// WorkflowCompletionRepository owns durable evidence status and scoped retry
+// or linked-candidate selection receipts for protected automatic exits.
+type WorkflowCompletionRepository interface {
+	GetWorkflowCompletionEvaluation(ctx context.Context, taskID string) (*models.WorkflowCompletionEvaluation, error)
+	ListWorkflowCompletionLinks(ctx context.Context, taskID, workspaceID string) ([]models.WorkflowCompletionLinkChoice, error)
+	RequestWorkflowCompletion(ctx context.Context, request models.WorkflowCompletionRequest) (*models.WorkflowCompletionRequestResult, error)
+}
+
 // TaskCompletionGateSummaryReader batches compact gate observations for
 // navigation and status-summary repair. It does not return criterion text or
 // audit history.

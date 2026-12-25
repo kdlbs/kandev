@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useContext } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import {
   IconChevronDown,
@@ -14,6 +15,7 @@ import {
 } from "@tabler/icons-react";
 import { GridSpinner } from "@/components/grid-spinner";
 import { cn, transformPathsInText } from "@/lib/utils";
+import { formatPromptDuration } from "@/lib/turn-duration";
 import type { Message } from "@/lib/types/http";
 import type { TurnGroup } from "@/hooks/use-processed-messages";
 import { hasProjectedShellOutput, type ToolCallMetadata } from "@/components/task/chat/types";
@@ -97,7 +99,7 @@ function TurnGroupHeader({
       onClick={onToggle}
       className="group/activity flex w-full min-w-0 items-center gap-2 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 text-left py-1.5 rounded cursor-pointer text-muted-foreground hover:text-foreground focus-visible:text-foreground motion-safe:transition-colors"
     >
-      <ActivityIcon expanded={isExpanded} className="-translate-y-0.5">
+      <ActivityIcon expanded={isExpanded}>
         <Icon className="size-4" />
       </ActivityIcon>
       {count !== undefined && (
@@ -488,7 +490,7 @@ function useActivityPresentation(
   else if (isGroupRunning || background) description = action;
   else {
     description = activitySummary(t, kind, count);
-    description += durationSuffix(group.messages, t("task:durationUnitSeconds"));
+    description += durationSuffix(group.messages, t);
   }
   return {
     kind,
@@ -552,10 +554,16 @@ function hasActiveSubagent(latest: Message | undefined, isTurnActive: boolean) {
   );
 }
 
-function durationSuffix(messages: Message[], unit: string) {
+function durationSuffix(messages: Message[], t: TFunction) {
   const first = parseTurnTimestamp(messages[0]?.created_at);
   const last = parseTurnTimestamp(messages.at(-1)?.updated_at);
   if (first === null || last === null) return "";
   const seconds = Math.round(Number(last - first) / 1_000_000_000);
-  return seconds > 0 ? " · " + seconds + unit : "";
+  if (seconds <= 0) return "";
+  const duration = formatPromptDuration(seconds, {
+    s: t("task:durationUnitSeconds"),
+    m: t("task:durationUnitMinutes"),
+    h: t("task:durationUnitHours"),
+  });
+  return " · " + duration;
 }

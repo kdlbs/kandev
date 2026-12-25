@@ -166,7 +166,7 @@ func (s *Service) RetireSSOBinding(
 		return SSOControlBinding{}, err
 	}
 	s.notifyRevocation(ctx, affectedUsers...)
-	return redactSSOControlBinding(updated), nil
+	return s.ssoControlBindingResponse(ctx, updated), nil
 }
 
 // RecoverSSOBindingWrite clears an abandoned pending write marker only after
@@ -180,9 +180,11 @@ func (s *Service) RecoverSSOBindingWrite(
 	}
 	var updated store.SSOProviderBinding
 	err = s.withSSOBindingConfigFence(ctx, current.PluginID, func() error {
+		configDigest, slotRevision, packageDigest := s.currentSSOBindingWriteInputs(ctx, bindingID)
 		return s.WithSSOControlMutation(ctx, actor, freshPassword, func(tx *sqlx.Tx) error {
 			var err error
-			updated, err = store.RecoverSSOBindingWriteInTransaction(ctx, tx, bindingID, expectedRevision, s.nowTime())
+			updated, err = store.RecoverSSOBindingWriteInTransaction(ctx, tx, bindingID, expectedRevision,
+				configDigest, packageDigest, slotRevision, s.nowTime())
 			if errors.Is(err, store.ErrSSOProviderBindingChanged) {
 				return ErrSSOControlConflict
 			}
@@ -203,13 +205,42 @@ func (s *Service) RecoverSSOBindingWrite(
 	if err != nil {
 		return SSOControlBinding{}, err
 	}
-	return redactSSOControlBinding(updated), nil
+	return s.ssoControlBindingResponse(ctx, updated), nil
 }
 
 // ReapproveSSOBinding requires fresh local operator proof and live readback
 // before clearing suspension and advancing the approved binding revision.
+// Trusted host callers use this form; HTTP clients must confirm the exact
+// emitted group set through ReapproveSSOBindingConfirmed.
 func (s *Service) ReapproveSSOBinding(
 	ctx context.Context, actor authn.Identity, freshPassword, bindingID string, expectedRevision int64,
+) (SSOControlBinding, error) {
+	response, err := s.reapproveSSOBinding(ctx, actor, freshPassword, bindingID, expectedRevision, nil)
+	if err != nil {
+		return SSOControlBinding{}, err
+	}
+	return response, nil
+}
+
+// SSOCoverageConfirmation is the operator's acknowledgement of the exact group
+// set and revision emitted by the binding readback.
+type SSOCoverageConfirmation struct {
+	CoverageSHA256    string
+	CoverageConfirmed bool
+}
+
+// ReapproveSSOBindingConfirmed requires an explicit acknowledgement of the
+// exact displayed group union in addition to fresh password proof.
+func (s *Service) ReapproveSSOBindingConfirmed(
+	ctx context.Context, actor authn.Identity, freshPassword, bindingID string, expectedRevision int64,
+	confirmation SSOCoverageConfirmation,
+) (SSOControlBinding, error) {
+	return s.reapproveSSOBinding(ctx, actor, freshPassword, bindingID, expectedRevision, &confirmation)
+}
+
+func (s *Service) reapproveSSOBinding(
+	ctx context.Context, actor authn.Identity, freshPassword, bindingID string, expectedRevision int64,
+	confirmation *SSOCoverageConfirmation,
 ) (SSOControlBinding, error) {
 	if s.ssoLiveConfig == nil {
 		return SSOControlBinding{}, ErrSSODenied
@@ -220,48 +251,142 @@ func (s *Service) ReapproveSSOBinding(
 	}
 	var updated store.SSOProviderBinding
 	err = s.withSSOBindingConfigFence(ctx, current.PluginID, func() error {
-		live, err := s.store.GetSSOProviderBinding(ctx, bindingID)
+		live, input, err := s.reapprovalLiveInputs(ctx, actor, bindingID, confirmation)
 		if err != nil {
 			return err
-		}
-		configDigest, slotRevision, packageDigest, err := s.ssoLiveConfig(ctx, live)
-		if err != nil || packageDigest != live.PackageDigest {
-			return ErrSSODenied
 		}
 		return s.WithSSOControlMutation(ctx, actor, freshPassword, func(tx *sqlx.Tx) error {
 			locked, err := store.GetSSOProviderBindingInTransaction(ctx, tx, bindingID)
 			if err != nil {
 				return err
 			}
-			if locked.Revision != expectedRevision || locked.PendingWriteID != "" {
-				return ErrSSOControlConflict
+			if err := s.validateReapprovalLocked(ctx, tx, locked, live, expectedRevision, input); err != nil {
+				return err
 			}
 			updated, err = store.ReapproveSSOBindingInTransaction(ctx, tx, bindingID, expectedRevision,
-				configDigest, locked.ApprovedDigest, slotRevision, s.nowTime())
+				input.configDigest, locked.ApprovedDigest, input.slotRevision, input.coverage, s.nowTime())
 			if errors.Is(err, store.ErrSSOProviderBindingChanged) {
 				return ErrSSOControlConflict
 			}
 			if err != nil {
 				return err
 			}
-			if err := orgunit.UpdateBindingRuleTargetRevisionInTransaction(ctx, tx, bindingID, updated.Revision); err != nil {
-				return err
-			}
-			sequence, err := store.AllocateSSOSequenceInTransaction(ctx, tx)
-			if err != nil {
-				return err
-			}
-			return store.InsertSSOAuditEventInTransaction(ctx, tx, &store.SSOAuditEvent{
-				OperationID: store.NewAuditOperationID(), ActorUserID: actor.UserID, Kind: "binding_reapprove",
-				BindingID: bindingID, Outcome: "success", CreatedAt: s.nowTime(),
-				BindingRevision: updated.Revision, Sequence: sequence, TenantID: updated.OrgID,
-			})
+			return s.finishReapproval(ctx, tx, actor, bindingID, updated)
 		})
 	})
 	if err != nil {
 		return SSOControlBinding{}, err
 	}
-	return redactSSOControlBinding(updated), nil
+	return s.ssoControlBindingResponse(ctx, updated), nil
+}
+
+type ssoReapprovalInput struct {
+	configDigest  string
+	slotRevision  string
+	packageDigest string
+	coverage      string
+}
+
+func (s *Service) reapprovalLiveInputs(
+	ctx context.Context, actor authn.Identity, bindingID string, confirmation *SSOCoverageConfirmation,
+) (store.SSOProviderBinding, ssoReapprovalInput, error) {
+	live, err := s.store.GetSSOProviderBinding(ctx, bindingID)
+	if err != nil {
+		return store.SSOProviderBinding{}, ssoReapprovalInput{}, err
+	}
+	if err := s.validateSSOBindingForControl(ctx, nil, live, actor); err != nil {
+		return store.SSOProviderBinding{}, ssoReapprovalInput{}, err
+	}
+	configDigest, slotRevision, packageDigest, err := s.ssoLiveConfig(ctx, live)
+	if err != nil {
+		return store.SSOProviderBinding{}, ssoReapprovalInput{}, ErrSSODenied
+	}
+	if !s.reapprovalLiveMatches(live, configDigest, slotRevision, packageDigest) {
+		return store.SSOProviderBinding{}, ssoReapprovalInput{}, ErrSSODenied
+	}
+	coverage := store.SSOCoverageSHA256(live.AdmissionGroups, live.RoleRules)
+	if err := validateCoverageConfirmation(confirmation, coverage); err != nil {
+		return store.SSOProviderBinding{}, ssoReapprovalInput{}, err
+	}
+	return live, ssoReapprovalInput{
+		configDigest: configDigest, slotRevision: slotRevision,
+		packageDigest: packageDigest, coverage: coverage,
+	}, nil
+}
+
+func (s *Service) reapprovalLiveMatches(
+	live store.SSOProviderBinding, configDigest, slotRevision, packageDigest string,
+) bool {
+	if packageDigest == "" || configDigest == "" || slotRevision == "" ||
+		packageDigest != live.PackageDigest {
+		return false
+	}
+	// Disabled drafts and inactive bindings have no live authority. Completing
+	// their adapter settings may update the live config before first approval.
+	return !live.Enabled || configDigest == live.ConfigSHA256
+}
+
+func validateCoverageConfirmation(confirmation *SSOCoverageConfirmation, coverage string) error {
+	if confirmation == nil {
+		return nil
+	}
+	if !confirmation.CoverageConfirmed || confirmation.CoverageSHA256 == "" {
+		return ErrSSODenied
+	}
+	if confirmation.CoverageSHA256 != coverage {
+		return ErrSSOControlConflict
+	}
+	return nil
+}
+
+func (s *Service) validateReapprovalLocked(
+	ctx context.Context, tx *sqlx.Tx, locked, live store.SSOProviderBinding,
+	expectedRevision int64, input ssoReapprovalInput,
+) error {
+	if locked.Revision != expectedRevision || locked.PendingWriteID != "" {
+		return ErrSSOControlConflict
+	}
+	if err := s.validateSSOBindingScopeInTransaction(ctx, tx, locked); err != nil {
+		return err
+	}
+	if err := s.checkTenantDeletionFenceInTransaction(ctx, tx, locked.OrgID); err != nil {
+		return err
+	}
+	if locked.Enabled {
+		if err := validateSSOBindingRuleTargetsInTransaction(ctx, tx, locked); err != nil {
+			return err
+		}
+	} else if err := validateSSOPolicyTargetsInTransaction(ctx, tx, locked.ID, locked.RoleRules); err != nil {
+		return err
+	}
+	if store.SSOCoverageSHA256(locked.AdmissionGroups, locked.RoleRules) != input.coverage ||
+		locked.PackageDigest != live.PackageDigest {
+		return ErrSSOControlConflict
+	}
+	return nil
+}
+
+func (s *Service) finishReapproval(
+	ctx context.Context, tx *sqlx.Tx, actor authn.Identity, bindingID string, updated store.SSOProviderBinding,
+) error {
+	if err := orgunit.UpdateBindingRuleTargetRevisionInTransaction(ctx, tx, bindingID, updated.Revision); err != nil {
+		return err
+	}
+	if _, err := s.syncRuleTargetsInTransaction(ctx, tx, updated, updated.RoleRules); err != nil {
+		return err
+	}
+	if err := store.ExpireSSOAttemptsForBindingInTransaction(ctx, tx, bindingID); err != nil {
+		return err
+	}
+	sequence, err := store.AllocateSSOSequenceInTransaction(ctx, tx)
+	if err != nil {
+		return err
+	}
+	return store.InsertSSOAuditEventInTransaction(ctx, tx, &store.SSOAuditEvent{
+		OperationID: store.NewAuditOperationID(), ActorUserID: actor.UserID, Kind: "binding_reapprove",
+		BindingID: bindingID, Outcome: "success", CreatedAt: s.nowTime(),
+		BindingRevision: updated.Revision, Sequence: sequence, TenantID: updated.OrgID,
+	})
 }
 
 // SuspendSSOBindingsForPluginWrite commits durable suspension, advanced
@@ -375,15 +500,38 @@ func (s *Service) CompleteSSOBindingPluginWrite(ctx context.Context, fences []SS
 	if len(fences) == 0 {
 		return nil
 	}
+	inputs := make(map[string][3]string, len(fences))
+	for _, fence := range fences {
+		if configDigest, slotRevision, packageDigest := s.currentSSOBindingWriteInputs(ctx, fence.BindingID); configDigest != "" {
+			inputs[fence.BindingID] = [3]string{configDigest, packageDigest, slotRevision}
+		}
+	}
 	return s.store.WithAuthMutation(ctx, func(tx *sqlx.Tx) error {
 		for _, fence := range fences {
+			live := inputs[fence.BindingID]
 			if err := store.CompleteSSOBindingPluginWriteInTransaction(ctx, tx,
-				fence.BindingID, fence.Revision, fence.WriteID, s.nowTime()); err != nil {
+				fence.BindingID, fence.Revision, fence.WriteID,
+				live[0], live[1], live[2], s.nowTime()); err != nil {
 				return err
 			}
 		}
 		return nil
 	})
+}
+
+func (s *Service) currentSSOBindingWriteInputs(ctx context.Context, bindingID string) (string, string, string) {
+	if s.ssoLiveConfig == nil {
+		return "", "", ""
+	}
+	binding, err := s.store.GetSSOProviderBinding(ctx, bindingID)
+	if err != nil {
+		return "", "", ""
+	}
+	configDigest, slotRevision, packageDigest, err := s.ssoLiveConfig(ctx, binding)
+	if err != nil || configDigest == "" || slotRevision == "" || packageDigest == "" {
+		return "", "", ""
+	}
+	return configDigest, slotRevision, packageDigest
 }
 
 // SuspendSSOBindingsForPluginSecretWrite fences only bindings whose approved

@@ -150,6 +150,8 @@ type Server struct {
 	attachmentMu               sync.RWMutex
 	attachmentAttempt          streams.MCPAttachmentAttempt
 	attachmentAttempts         map[string]streams.MCPAttachmentAttempt
+	workflowInvocationMu       sync.RWMutex
+	workflowInvocationTokens   map[string]string
 	attachmentReporter         func(streams.MCPAttachmentEvidence)
 	pendingAttachmentEvidence  map[string][]streams.MCPAttachmentEvidence
 	discardedAttachmentAttempt map[string]struct{}
@@ -219,6 +221,8 @@ func New(backend BackendClient, sessionID, taskID string, port int, log *logger.
 	// (e.g. http://localhost:10005/message?sessionId=xxx) so MCP clients can POST back.
 	s.sseServer = server.NewSSEServer(s.mcpServer,
 		server.WithBaseURL(s.sseBaseURLForPort(port)),
+		server.WithSSEContextFunc(s.mcpSSEContext),
+		server.WithAppendQueryToMessageEndpoint(),
 	)
 
 	// Create Streamable HTTP server for Codex
@@ -244,6 +248,10 @@ func NewWithProfile(backend BackendClient, sessionID, taskID string, port int, l
 	if s.nativeRoutePrefix != "" {
 		sseOptions = append(sseOptions, server.WithStaticBasePath(s.nativeRoutePrefix))
 	}
+	sseOptions = append(sseOptions,
+		server.WithSSEContextFunc(s.mcpSSEContext),
+		server.WithAppendQueryToMessageEndpoint(),
+	)
 	s.sseServer = server.NewSSEServer(s.mcpServer, sseOptions...)
 	s.httpServer = server.NewStreamableHTTPServer(s.mcpServer,
 		server.WithEndpointPath(s.nativeRoutePath("/mcp")),
@@ -310,6 +318,7 @@ func newServerWithProfile(backend BackendClient, sessionID, taskID string, log *
 		legacyModeCapabilities:     slices.Clone(profileContext.Capabilities),
 		logger:                     log.WithFields(zap.String("component", "mcp-server")),
 		attachmentAttempts:         make(map[string]streams.MCPAttachmentAttempt),
+		workflowInvocationTokens:   make(map[string]string),
 		pendingAttachmentEvidence:  make(map[string][]streams.MCPAttachmentEvidence),
 		discardedAttachmentAttempt: make(map[string]struct{}),
 	}
@@ -529,11 +538,17 @@ func (s *Server) rememberDiscardedAttachmentAttemptLocked(attemptID string) {
 // transport dispatches a request. Modern requests are stateless, so their
 // hooks must retain the attempt that accepted the request even if a later
 // lifecycle operation rolls the server over to a new attempt.
-func (s *Server) mcpHTTPContext(ctx context.Context, _ *http.Request) context.Context {
+func (s *Server) mcpHTTPContext(ctx context.Context, request *http.Request) context.Context {
 	s.attachmentMu.RLock()
 	attempt := s.attachmentAttempt
 	s.attachmentMu.RUnlock()
-	return s.generationContext(context.WithValue(ctx, mcpAttachmentAttemptContextKey{}, attempt))
+	ctx = context.WithValue(ctx, mcpAttachmentAttemptContextKey{}, attempt)
+	ctx = s.bindWorkflowInvocationFromRequest(ctx, request)
+	return s.generationContext(ctx)
+}
+
+func (s *Server) mcpSSEContext(ctx context.Context, request *http.Request) context.Context {
+	return s.mcpHTTPContext(ctx, request)
 }
 
 func mcpAttachmentAttemptFromContext(ctx context.Context) (streams.MCPAttachmentAttempt, bool) {
@@ -1732,6 +1747,19 @@ func (s *Server) registerTaskExecutionTools() {
 			),
 			mcp.WithString("reply_to_question_id", mcp.Description("Records the direct parent's answer idempotently.")),
 			mcp.WithString("operation_id", mcp.Description(`Kanban send ID. Use 1-128 letters, digits, dots, underscores, colons or hyphens. After timeout, check get_task_message_operation_kandev. Identical replay returns the prior outcome. Changed arguments return operation_id_conflict. Omit for "report".`)),
+			mcp.WithObject("workflow_message",
+				mcp.AdditionalProperties(false),
+				mcp.Description("Optional bounded review metadata. Version 1 requires kind, request_id and candidate_ref. Use it for correction, evidence, verdict or reply messages on a known review candidate. It records judgement only and never advances a workflow step."),
+				mcp.Properties(map[string]any{
+					"version":             map[string]any{"type": "integer", "enum": []int{1}},
+					"kind":                map[string]any{"type": "string", "enum": []string{"correction", "evidence", "verdict", "reply"}},
+					"request_id":          map[string]any{"type": "string", "minLength": 1, "maxLength": 128},
+					"candidate_ref":       map[string]any{"type": "string", "minLength": 1, "maxLength": 128},
+					"related_finding_ids": map[string]any{"type": "array", "maxItems": 32, "items": map[string]any{"type": "string", "minLength": 1, "maxLength": 128}},
+					"evidence_version":    map[string]any{"type": "integer", "minimum": 1},
+					"disposition":         map[string]any{"type": "string", "enum": []string{"pass", "changes_requested", "blocked"}},
+				}),
+			),
 		),
 		s.wrapHandler("message_task_kandev", s.messageTaskHandler()),
 	)
@@ -2173,6 +2201,8 @@ func (s *Server) registerStepCompleteTool() {
 			mcp.WithString("summary", mcp.Required(), mcp.Description("One-paragraph plain-text summary of what was done in this step. Shown to the user.")),
 			mcp.WithString("handoff", mcp.Description("Optional context for the immediately-following step's agent, delivered once in that step's first prompt and not carried beyond it. Up to 8,192 bytes; longer values are truncated.")),
 			mcp.WithString("blockers", mcp.Description("Optional list of known unresolved issues. Recorded on this step's transition history, not delivered to the next step's agent — do not use it to pass context forward. Use sparingly, only when you cannot make further progress without input. Up to 8,192 bytes; longer values are truncated.")),
+			mcp.WithBoolean("review_request", mcp.Description("Offer this candidate for independent review by the destination of the automatic move. Default false. A verdict alone never advances the step.")),
+			mcp.WithArray("acknowledged_message_ids", mcp.Description("Exact delivered legacy peer message IDs acknowledged by this owner decision. Typed review findings are never resolved by this field."), mcp.Items(map[string]any{"type": "string"})),
 		),
 		s.wrapHandler("step_complete_kandev", s.stepCompleteHandler()),
 	)
@@ -2214,6 +2244,24 @@ func (s *Server) setTaskTitleHandler() server.ToolHandlerFunc {
 	}
 }
 
+func stepCompleteAcknowledgedMessageIDs(req mcp.CallToolRequest) []string {
+	args := req.GetArguments()
+	if args == nil {
+		return nil
+	}
+	raw, ok := args["acknowledged_message_ids"].([]any)
+	if !ok || len(raw) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(raw))
+	for _, item := range raw {
+		if id, ok := item.(string); ok && id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
 func (s *Server) stepCompleteHandler() server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		if s.taskID == "" || s.sessionID == "" {
@@ -2229,6 +2277,15 @@ func (s *Server) stepCompleteHandler() server.ToolHandlerFunc {
 			"summary":    summary,
 			"handoff":    req.GetString("handoff", ""),
 			"blockers":   req.GetString("blockers", ""),
+		}
+		if req.GetBool("review_request", false) {
+			payload["review_request"] = true
+		}
+		if ids := stepCompleteAcknowledgedMessageIDs(req); len(ids) > 0 {
+			payload["acknowledged_message_ids"] = ids
+		}
+		if turnID := workflowInvocationIDFromContext(ctx); turnID != "" {
+			payload["workflow_invocation_id"] = turnID
 		}
 		var result map[string]interface{}
 		if err := s.backend.RequestPayload(ctx, ws.ActionMCPStepComplete, payload, &result); err != nil {

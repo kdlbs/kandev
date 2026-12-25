@@ -75,6 +75,13 @@ func (s *Store) GetWorkspaceConnection(ctx context.Context, workspaceID string) 
 	return &connection, err
 }
 
+// GetWorkspaceConnectionCredentialGeneration returns the high-water mark for
+// a workspace connection, including generations retained after disconnect.
+func (s *Store) GetWorkspaceConnectionCredentialGeneration(ctx context.Context, workspaceID string) (int64, error) {
+	generation, _, err := s.workspaceConnectionGeneration(ctx, s.ro, workspaceID)
+	return generation, err
+}
+
 // ListWorkspaceConnectionsByInstallation returns every workspace bound to an installation.
 func (s *Store) ListWorkspaceConnectionsByInstallation(
 	ctx context.Context,
@@ -102,10 +109,19 @@ func (s *Store) ListWorkspaceConnectionsByAppInstallation(
 // UpsertWorkspaceConnection creates or replaces workspace automation metadata.
 type connectionSQLExecutor interface {
 	ExecContext(context.Context, string, ...any) (sql.Result, error)
+	GetContext(context.Context, any, string, ...any) error
 }
 
 func (s *Store) UpsertWorkspaceConnection(ctx context.Context, connection *WorkspaceConnection) error {
-	return s.upsertWorkspaceConnection(ctx, s.db, connection)
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := s.upsertWorkspaceConnection(ctx, tx, connection); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func (s *Store) upsertWorkspaceConnection(ctx context.Context, executor connectionSQLExecutor, connection *WorkspaceConnection) error {
@@ -119,8 +135,16 @@ func (s *Store) upsertWorkspaceConnection(ctx context.Context, executor connecti
 	if connection.CredentialGeneration < 1 {
 		connection.CredentialGeneration = 1
 	}
+	currentGeneration, active, err := s.workspaceConnectionGeneration(ctx, executor, connection.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	if (active && connection.CredentialGeneration < currentGeneration) ||
+		(!active && connection.CredentialGeneration <= currentGeneration) {
+		return ErrWorkspaceConnectionStale
+	}
 	connection.UpdatedAt = now
-	_, err := executor.ExecContext(ctx, s.db.Rebind(`
+	_, err = executor.ExecContext(ctx, s.db.Rebind(`
 		INSERT INTO github_workspace_connections (
 			team_managed, workspace_id, source, github_host, login, installation_id,
 			installation_account_login, installation_account_type, app_registration_id, status,
@@ -142,6 +166,58 @@ func (s *Store) upsertWorkspaceConnection(ctx context.Context, executor connecti
 		connection.InstallationID, nullString(connection.InstallationAccountLogin),
 		nullString(connection.InstallationAccountType), nullString(connection.AppRegistrationID), connection.Status,
 		connection.CredentialGeneration, nullString(connection.LastError), connection.CreatedAt, connection.UpdatedAt)
+	if err != nil {
+		return err
+	}
+	return s.upsertWorkspaceConnectionVersion(ctx, executor, connection.WorkspaceID, connection.CredentialGeneration)
+}
+
+func (s *Store) workspaceConnectionGeneration(
+	ctx context.Context,
+	executor connectionSQLExecutor,
+	workspaceID string,
+) (int64, bool, error) {
+	var versionGeneration int64
+	err := executor.GetContext(ctx, &versionGeneration, s.db.Rebind(`
+		SELECT credential_generation FROM github_workspace_connection_versions WHERE workspace_id = ?`),
+		workspaceID)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, false, err
+	}
+	var activeGeneration int64
+	err = executor.GetContext(ctx, &activeGeneration, s.db.Rebind(`
+		SELECT credential_generation FROM github_workspace_connections WHERE workspace_id = ?`),
+		workspaceID)
+	active := err == nil
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, false, err
+	}
+	if activeGeneration > versionGeneration {
+		versionGeneration = activeGeneration
+	}
+	return versionGeneration, active, nil
+}
+
+func (s *Store) upsertWorkspaceConnectionVersion(
+	ctx context.Context,
+	executor connectionSQLExecutor,
+	workspaceID string,
+	generation int64,
+) error {
+	if workspaceID == "" || generation < 1 {
+		return fmt.Errorf("workspace connection version requires a workspace and positive generation")
+	}
+	now := time.Now().UTC()
+	_, err := executor.ExecContext(ctx, s.db.Rebind(`
+		INSERT INTO github_workspace_connection_versions (workspace_id, credential_generation, updated_at)
+		VALUES (?, ?, ?)
+		ON CONFLICT(workspace_id) DO UPDATE SET
+			credential_generation = CASE
+				WHEN excluded.credential_generation > github_workspace_connection_versions.credential_generation
+				THEN excluded.credential_generation
+				ELSE github_workspace_connection_versions.credential_generation
+			END,
+			updated_at = excluded.updated_at`), workspaceID, generation, now)
 	return err
 }
 
@@ -156,8 +232,16 @@ func (s *Store) TransitionWorkspaceInstallationConnection(
 		next.WorkspaceID != expected.WorkspaceID {
 		return false, fmt.Errorf("expected and next installation connections are required")
 	}
+	if next.CredentialGeneration <= expected.CredentialGeneration {
+		return false, ErrWorkspaceConnectionStale
+	}
 	now := time.Now().UTC()
-	result, err := s.db.ExecContext(ctx, s.db.Rebind(`
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	result, err := tx.ExecContext(ctx, tx.Rebind(`
 		UPDATE github_workspace_connections
 		SET installation_account_login = ?, installation_account_type = ?, status = ?,
 			credential_generation = ?, last_error = ?, updated_at = ?
@@ -172,10 +256,17 @@ func (s *Store) TransitionWorkspaceInstallationConnection(
 		return false, err
 	}
 	count, err := result.RowsAffected()
-	if count == 1 {
-		next.UpdatedAt = now
+	if err != nil || count != 1 {
+		return false, err
 	}
-	return count == 1, err
+	if err := s.upsertWorkspaceConnectionVersion(ctx, tx, next.WorkspaceID, next.CredentialGeneration); err != nil {
+		return false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return false, err
+	}
+	next.UpdatedAt = now
+	return true, nil
 }
 
 // DeleteWorkspaceConnection removes workspace automation metadata.
@@ -185,6 +276,16 @@ func (s *Store) DeleteWorkspaceConnection(ctx context.Context, workspaceID strin
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	var generation int64
+	err = tx.GetContext(ctx, &generation, tx.Rebind(`
+		SELECT credential_generation FROM github_workspace_connections WHERE workspace_id = ?`), workspaceID)
+	if err == nil {
+		if err := s.upsertWorkspaceConnectionVersion(ctx, tx, workspaceID, generation); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
 	// A consumed callback may still be verifying with GitHub. Removing its
 	// target-bound flow fences that callback even if connection generations reset.
 	// Any future auth-flow pruning must retain recently consumed target-bound rows
