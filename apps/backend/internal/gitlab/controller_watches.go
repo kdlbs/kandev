@@ -341,7 +341,7 @@ func (c *Controller) httpSearchProjects(ctx *gin.Context) {
 	if !ok {
 		return
 	}
-	projects, err := client.SearchProjects(ctx.Request.Context(), query, 50)
+	projects, err := client.SearchProjects(ctx.Request.Context(), query, projectSearchMaxLimit)
 	if err != nil {
 		writeWorkspaceClientActionError(ctx, err, "project search")
 		return

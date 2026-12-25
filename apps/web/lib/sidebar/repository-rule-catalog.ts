@@ -20,6 +20,8 @@ export type RepositoryRuleCatalogOption = {
   key: string;
   label: string;
   secondaryLabel?: string;
+  /** Extra text that a search matches, such as a provider's display name. */
+  searchAliases?: string[];
   group: RepositoryRuleCatalogGroup;
   target: RepositoryRuleTarget;
   available: boolean;
@@ -72,6 +74,7 @@ export function buildRepositoryRuleCatalog(
     add({
       label: repository.fullName || `${repository.owner}/${repository.name}`,
       secondaryLabel: repository.providerHost || repository.url,
+      ...remoteSearchAliases(repository),
       group: isBuiltInProvider(repository.provider) ? "remote" : "plugin",
       target: repositoryIdentityForRemoteRepository(repository),
     });
@@ -92,9 +95,18 @@ export function buildRepositoryRuleCatalog(
 
   const needle = input.query?.trim().toLowerCase();
   if (!needle) return options;
-  return options.filter((option) =>
-    [option.label, option.secondaryLabel].some((value) => value?.toLowerCase().includes(needle)),
-  );
+  return options.filter((option) => optionMatchesNeedle(option, needle));
+}
+
+function remoteSearchAliases(
+  repository: RemoteRepository,
+): Pick<RepositoryRuleCatalogOption, "searchAliases"> {
+  return repository.displayName ? { searchAliases: [repository.displayName] } : {};
+}
+
+function optionMatchesNeedle(option: RepositoryRuleCatalogOption, needle: string): boolean {
+  const values = [option.label, option.secondaryLabel, ...(option.searchAliases ?? [])];
+  return values.some((value) => value?.toLowerCase().includes(needle));
 }
 
 export function repositoryRuleTargetKey(target: RepositoryRuleTarget): string {

@@ -178,17 +178,6 @@ function PickerList({
         </div>
       ) : null}
       {accessible.unavailable ? <ConnectProvidersBanner /> : null}
-      {!accessible.unavailable && loading && repos.length === 0 ? (
-        <PickerLoadingStatus
-          label={t("task:loadingRepositories")}
-          testId="remote-repo-picker-loading"
-        />
-      ) : null}
-      {!accessible.unavailable && !loading && repos.length === 0 && !error ? (
-        <div className="px-2 py-3 text-xs text-muted-foreground">
-          {t("task:noRepositoriesFound")}
-        </div>
-      ) : null}
       {error ? (
         <div className="px-2 py-3 text-xs text-destructive">
           {t("task:couldNotLoadRepositories", { message: error.message })}
@@ -202,6 +191,17 @@ function PickerList({
           onPick={onPick}
         />
       ))}
+      {!accessible.unavailable && loading ? (
+        <PickerLoadingStatus
+          label={t("task:loadingRepositories")}
+          testId="remote-repo-picker-loading"
+        />
+      ) : null}
+      {!accessible.unavailable && !loading && repos.length === 0 && !error ? (
+        <div className="px-2 py-3 text-xs text-muted-foreground">
+          {t("task:noRepositoriesFound")}
+        </div>
+      ) : null}
     </RepositoryPickerResultsViewport>
   );
 }

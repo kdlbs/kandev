@@ -148,12 +148,16 @@ type Client interface {
 	// (clamped to GitHub's 100 max by implementations).
 	ListUserRepos(ctx context.Context, query string, limit int) ([]GitHubRepo, error)
 
-	// ListAccessibleRepos lists every repo the authenticated user can access —
-	// their own repos plus collaborator and org-member repos — in a single
-	// GET /user/repos call on the core REST quota (no per-org search fan-out).
-	// query is applied as a case-insensitive substring filter on full_name
-	// after fetching; limit bounds the page size (clamped to GitHub's 100 max).
-	ListAccessibleRepos(ctx context.Context, query string, limit int) ([]GitHubRepo, error)
+	// ListAccessibleRepos returns the first page of the repos the authenticated
+	// user can access, most recently pushed first, bounded by limit (clamped to
+	// GitHub's 100 max). It backs the recent list and never filters by text.
+	ListAccessibleRepos(ctx context.Context, limit int) ([]GitHubRepo, error)
+
+	// ListAccessibleReposPage returns one 100-item page (1-based) of the
+	// complete accessible inventory, ordered by full name so that pushes during
+	// a read cannot move a repository between pages. An empty page means the
+	// inventory has ended.
+	ListAccessibleReposPage(ctx context.Context, page int) ([]GitHubRepo, error)
 
 	// ListPRReviews lists reviews on a pull request.
 	ListPRReviews(ctx context.Context, owner, repo string, number int) ([]PRReview, error)

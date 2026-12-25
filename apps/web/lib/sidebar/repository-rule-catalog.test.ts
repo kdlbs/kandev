@@ -95,3 +95,26 @@ describe("buildRepositoryRuleCatalog", () => {
     ]);
   });
 });
+
+describe("buildRepositoryRuleCatalog GitLab display name", () => {
+  it("matches a GitLab project by its display name when the path lacks the text", () => {
+    const options = buildRepositoryRuleCatalog({
+      workspaceRepositories: [],
+      localRepositories: [],
+      remoteRepositories: [
+        remoteRepository({
+          provider: "gitlab",
+          id: "7",
+          owner: "acme",
+          name: "portal",
+          fullName: "acme/portal",
+          displayName: "Billing Portal",
+        }),
+      ],
+      query: "billing",
+    });
+
+    expect(options.map((option) => option.label)).toEqual(["acme/portal"]);
+    expect(options[0]?.searchAliases).toEqual(["Billing Portal"]);
+  });
+});

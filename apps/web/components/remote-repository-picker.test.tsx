@@ -12,6 +12,7 @@ import {
 } from "./task-create-dialog-remote-repo-chip-test-support";
 
 const REPO_INPUT = "remote-repo-input";
+const REPO_OPTION = "remote-repo-option";
 
 afterEach(cleanup);
 
@@ -35,7 +36,7 @@ function renderPanel(overrides: Partial<RemoteRepositoryPickerPanelProps> = {}) 
 }
 
 function optionNames() {
-  return screen.getAllByTestId("remote-repo-option").map((option) => option.textContent);
+  return screen.getAllByTestId(REPO_OPTION).map((option) => option.textContent);
 }
 
 describe("RemoteRepositoryPickerPanel", () => {
@@ -79,7 +80,7 @@ describe("RemoteRepositoryPickerPanel", () => {
   it("marks selected repositories and reports a pick", () => {
     const props = renderPanel({ isRepoSelected: (repo) => repo.owner === "kdlbs" });
     expect(screen.getAllByTestId("already-added-repository-marker")).toHaveLength(1);
-    fireEvent.click(screen.getAllByTestId("remote-repo-option")[1]!);
+    fireEvent.click(screen.getAllByTestId(REPO_OPTION)[1]!);
     expect(props.onPick).toHaveBeenCalledWith(expect.objectContaining({ fullName: "acme/api" }));
   });
 
@@ -104,7 +105,7 @@ describe("RemoteRepositoryPickerPanel", () => {
   it("moves focus between the search input and options with the arrow keys", () => {
     renderPanel();
     const input = screen.getByTestId(REPO_INPUT);
-    const options = screen.getAllByTestId("remote-repo-option");
+    const options = screen.getAllByTestId(REPO_OPTION);
     input.focus();
     fireEvent.keyDown(input, { key: "ArrowDown" });
     expect(document.activeElement).toBe(options[0]);
@@ -154,4 +155,62 @@ it("orders remote chips by relevance before the selected order", () => {
   expect(optionNames()[0]).toContain("aaa/api-tools");
   fireEvent.change(screen.getByTestId(REPO_INPUT), { target: { value: "api" } });
   expect(optionNames()[0]).toContain("acme/api");
+});
+
+describe("RemoteRepositoryPickerPanel result states", () => {
+  const EMPTY_MESSAGE = /no repositories found/i;
+  const LOADING_MESSAGE = /loading repositories/i;
+  const ERROR_MESSAGE = /could not load repositories/i;
+
+  it("shows only the loading row when a search has no matches yet", () => {
+    renderPanel({ accessible: makeAccessible({ repos: [], loading: true }) });
+    expect(screen.getByRole("status").textContent).toMatch(LOADING_MESSAGE);
+    expect(screen.queryAllByTestId(REPO_OPTION)).toHaveLength(0);
+    expect(screen.queryByText(EMPTY_MESSAGE)).toBeNull();
+  });
+
+  it("lists matches before the loading row while a search is still running", () => {
+    renderPanel({ accessible: makeAccessible({ repos, loading: true }) });
+    const status = screen.getByRole("status");
+    const options = screen.getAllByTestId(REPO_OPTION);
+    expect(options).toHaveLength(repos.length);
+    for (const option of options) {
+      expect(
+        option.compareDocumentPosition(status) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+    expect(screen.queryByText(EMPTY_MESSAGE)).toBeNull();
+  });
+
+  it("shows the failure before matches and keeps the matches selectable", () => {
+    const onPick = vi.fn();
+    renderPanel({
+      accessible: makeAccessible({ repos, error: new Error("GitLab is down") }),
+      onPick,
+    });
+    const alert = screen.getByText(ERROR_MESSAGE);
+    const options = screen.getAllByTestId(REPO_OPTION);
+    expect(options).toHaveLength(repos.length);
+    for (const option of options) {
+      expect(alert.compareDocumentPosition(option) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.queryByText(EMPTY_MESSAGE)).toBeNull();
+    fireEvent.click(options[0]!);
+    expect(onPick).toHaveBeenCalledWith(expect.objectContaining({ fullName: repos[0]!.full_name }));
+  });
+
+  it("shows the failure without the empty message when nothing matched", () => {
+    renderPanel({ accessible: makeAccessible({ repos: [], error: new Error("GitLab is down") }) });
+    expect(screen.getByText(ERROR_MESSAGE)).toBeTruthy();
+    expect(screen.queryAllByTestId(REPO_OPTION)).toHaveLength(0);
+    expect(screen.queryByText(EMPTY_MESSAGE)).toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("shows the empty message only after a settled search with no match and no failure", () => {
+    renderPanel({ accessible: makeAccessible({ repos: [], loading: false, error: null }) });
+    expect(screen.getByText(EMPTY_MESSAGE)).toBeTruthy();
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.queryByText(ERROR_MESSAGE)).toBeNull();
+  });
 });

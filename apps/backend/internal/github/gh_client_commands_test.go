@@ -134,22 +134,22 @@ func TestGHClient_ListAccessibleRepos(t *testing.T) {
 		]`,
 	})
 
-	repos, err := NewGHClient().ListAccessibleRepos(context.Background(), "WIDGET", 5000)
+	repos, err := NewGHClient().ListAccessibleRepos(context.Background(), 5000)
 	if err != nil {
 		t.Fatalf("ListAccessibleRepos: %v", err)
 	}
 	assertGHArgv(t, calls(t), 0, []string{
 		"api", "/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100",
 	})
-	if len(repos) != 1 || repos[0].FullName != "acme/widget" {
-		t.Fatalf("repos = %#v, want the case-insensitive full_name match only", repos)
+	if len(repos) != 2 {
+		t.Fatalf("repos = %#v, want both repositories of the page", repos)
 	}
 }
 
 func TestGHClient_ListAccessibleRepos_Errors(t *testing.T) {
 	t.Run("command failure", func(t *testing.T) {
 		newFakeGH(t, ghResponse{Prefix: "api /user/repos", Stderr: "boom", Exit: 1})
-		repos, err := NewGHClient().ListAccessibleRepos(context.Background(), "", 20)
+		repos, err := NewGHClient().ListAccessibleRepos(context.Background(), 20)
 		if repos != nil {
 			t.Errorf("repos = %#v, want nil", repos)
 		}
@@ -159,7 +159,7 @@ func TestGHClient_ListAccessibleRepos_Errors(t *testing.T) {
 	})
 	t.Run("unparseable output", func(t *testing.T) {
 		newFakeGH(t, ghResponse{Prefix: "api /user/repos", Stdout: "nope"})
-		_, err := NewGHClient().ListAccessibleRepos(context.Background(), "", 20)
+		_, err := NewGHClient().ListAccessibleRepos(context.Background(), 20)
 		if err == nil || !strings.Contains(err.Error(), "parse search repos") {
 			t.Fatalf("err = %v, want a parse failure", err)
 		}
@@ -943,4 +943,19 @@ func TestGHClient_DeleteGist(t *testing.T) {
 			t.Errorf("a 500 must not become *GitHubAPIError, got %#v", apiErr)
 		}
 	})
+}
+
+func TestGHClient_ListAccessibleReposPageArgv(t *testing.T) {
+	calls := newFakeGH(t, ghResponse{Prefix: "api /user/repos", Stdout: `[]`})
+
+	repos, err := NewGHClient().ListAccessibleReposPage(context.Background(), 4)
+	if err != nil {
+		t.Fatalf("ListAccessibleReposPage: %v", err)
+	}
+	assertGHArgv(t, calls(t), 0, []string{
+		"api", "/user/repos?affiliation=owner,collaborator,organization_member&sort=full_name&per_page=100&page=4",
+	})
+	if len(repos) != 0 {
+		t.Fatalf("repos = %#v, want the empty page", repos)
+	}
 }

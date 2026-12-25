@@ -21,12 +21,15 @@ const mockDefaultUsername = "kandev-tester"
 type MockClient struct {
 	host string
 
-	mu          sync.Mutex
-	username    string
-	mrs         map[mockMRKey]*MR
-	discussions map[mockMRKey][]MRDiscussion
-	files       map[mockMRKey][]MRFile
-	commits     map[mockMRKey][]MRCommitInfo
+	mu       sync.Mutex
+	username string
+	// seededProjects are ordered most recently active first. When empty, the
+	// mock serves the built-in kandev/sample project.
+	seededProjects []Project
+	mrs            map[mockMRKey]*MR
+	discussions    map[mockMRKey][]MRDiscussion
+	files          map[mockMRKey][]MRFile
+	commits        map[mockMRKey][]MRCommitInfo
 	// pipelines is keyed by project — ListPipelines below returns the
 	// project's seeded set regardless of branch or iid, matching the
 	// real PATClient.ListPipelines flow (one MR head ref → all
@@ -99,6 +102,7 @@ func (c *MockClient) Reset() {
 
 func (c *MockClient) resetLocked() {
 	c.username = mockDefaultUsername
+	c.seededProjects = nil
 	c.mrs = make(map[mockMRKey]*MR)
 	c.discussions = make(map[mockMRKey][]MRDiscussion)
 	c.files = make(map[mockMRKey][]MRFile)
@@ -661,18 +665,44 @@ func (c *MockClient) GetProtectedBranch(context.Context, string, string) (*Prote
 	return nil, nil
 }
 
-// ListUserProjects returns one fake project for the mock.
+// mockRecentProjectLimit is the size of the mock's recent project list, the
+// same 100 the real membership list is capped at.
+const mockRecentProjectLimit = 100
+
+// ListUserProjects returns the mock's recent project list: the 100 most
+// recently active seeded projects, or the built-in kandev/sample project when
+// nothing is seeded.
 func (c *MockClient) ListUserProjects(context.Context) ([]Project, error) {
+	projects := c.allProjects()
+	if len(projects) > mockRecentProjectLimit {
+		projects = projects[:mockRecentProjectLimit]
+	}
+	return projects, nil
+}
+
+// allProjects returns every seeded project in activity order, or the built-in
+// project when none are seeded.
+func (c *MockClient) allProjects() []Project {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(c.seededProjects) > 0 {
+		return append([]Project(nil), c.seededProjects...)
+	}
 	return []Project{
 		{ID: 1, PathWithNamespace: "kandev/sample", Namespace: "kandev", Path: "sample", Name: "sample", WebURL: strings.TrimRight(c.host, "/") + "/kandev/sample", HTTPURLToRepo: strings.TrimRight(c.host, "/") + "/kandev/sample.git", DefaultBranch: "main"},
-	}, nil
+	}
+}
+
+// SeedProjects makes projects available to the recent list and to search. The
+// slice must be ordered most recently active first.
+func (c *MockClient) SeedProjects(projects []Project) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.seededProjects = append(c.seededProjects, projects...)
 }
 
 func (c *MockClient) GetProjectByPath(ctx context.Context, projectPath string) (*Project, error) {
-	projects, err := c.ListUserProjects(ctx)
-	if err != nil {
-		return nil, err
-	}
+	projects := c.allProjects()
 	for i := range projects {
 		if projects[i].PathWithNamespace == projectPath {
 			return &projects[i], nil
@@ -681,9 +711,11 @@ func (c *MockClient) GetProjectByPath(ctx context.Context, projectPath string) (
 	return nil, nil
 }
 
-// SearchProjects returns the same fake project filtered by query substring.
+// SearchProjects returns the seeded projects whose path or name contains
+// query, ignoring case. Search covers every seeded project, not only the recent
+// list.
 func (c *MockClient) SearchProjects(ctx context.Context, query string, _ int) ([]Project, error) {
-	projects, _ := c.ListUserProjects(ctx)
+	projects := c.allProjects()
 	if query == "" {
 		return projects, nil
 	}

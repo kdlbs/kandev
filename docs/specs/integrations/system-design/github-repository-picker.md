@@ -78,9 +78,9 @@ unavailable; task creation opts out with `hideSubmitErrorWhenUnavailable`.
 Loading rows use `PickerLoadingStatus`, a translated `role="status"` region
 with the spinner hidden from assistive technology.
 
-The panel drives `accessible.search` from its input, so filtering stays the
-hook's existing case-insensitive substring match over `fullName`, host, and
-URL. Task creation's `RemoteRepoPill` renders this panel without visible
+The panel drives `accessible.search` from its input. The hook filters loaded
+repositories by a case-insensitive substring of `fullName`, host, and URL, and
+adds matches from [remote repository search](remote-repository-search.md). Task creation's `RemoteRepoPill` renders this panel without visible
 behavior change.
 
 ### Provider restriction
@@ -239,7 +239,7 @@ Scope editor -> useRemoteRepositories(ws, github, scope-editor)
   -> GET /api/v1/github/workspace-settings/repositories?workspace_id=..&limit=100
   -> backend filters by personal and automation visibility, not saved scope
 
-Both lists -> client search -> select -> update local draft
+Both lists -> client filter + remote search -> select -> update local draft
   -> Save -> PUT /api/v1/github/workspace-settings
 ```
 
