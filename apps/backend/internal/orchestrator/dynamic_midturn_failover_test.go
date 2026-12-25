@@ -214,6 +214,7 @@ func (f *midTurnFixture) handleRouteAction(ctx context.Context, request RouteAct
 	session.ExecutionProfileID = decision.ExecutionProfileID
 	session.RouteGeneration = decision.Generation
 	session.RouteState = decision.Status
+	session.RouteReason = decision.Reason
 	if err := f.repo.UpdateTaskSession(ctx, session); err != nil {
 		return nil, err
 	}
