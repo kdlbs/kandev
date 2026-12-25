@@ -5697,6 +5697,11 @@ func (s *Service) handleSessionModelsEvent(ctx context.Context, payload *lifecyc
 		SourceGeneration:   payload.SessionSettingsSourceGeneration,
 		SettingsGeneration: payload.Data.SessionSettingsGeneration,
 	}
+	if settings, present := unavailableLaunchSettings(payload.Data.Data); present {
+		s.handleUnavailableLaunchSettingsEvent(ctx, payload, settings)
+		return
+	}
+	s.retryPendingUnavailableLaunchSettingsNotices(ctx, payload)
 	if sessionSettingsEventIsStale(ctx, s.repo, sessionID, identity, false) {
 		return
 	}
