@@ -27,6 +27,7 @@ Local task chat negotiates the highest supported ACP version automatically.
 - **AC-AGENTS-ACP-V2-002.2:** A user can cancel the foreground turn and answer supported permission requests and questions through Kandev, including those raised by a live agent notification after the foreground turn settles. Replies go only to the originating request and follow the session's existing approval policy.
 - **AC-AGENTS-ACP-V2-002.3:** When the agent accepts a prompt and later reports a failure, Kandev shows the failure on that turn. If acceptance is uncertain, Kandev reports that state and avoids an automatic duplicate submission.
 - **AC-AGENTS-ACP-V2-002.4:** Kandev attaches configured MCP servers that use an advertised transport. The session reports attachment evidence through the existing MCP diagnostics.
+- **AC-AGENTS-ACP-V2-002.5:** Each ACP v2 prompt dispatch, including synthetic scheduled wake prompts, shall record a fresh turn-start baseline and emit one `turn_started` event for that session before provider prompt dispatch, clearing background-parking attestation from the prior turn. An admitted-but-aborted prompt and a provider-initiated continuation without prompt dispatch shall not advance the baseline; a native session change shall clear it.
 
 ### REQ-AGENTS-ACP-V2-003: Restore the same conversation
 

@@ -1,6 +1,6 @@
 ---
 status: current
-updated: 2026-12-23
+updated: 2026-12-25
 system: agents
 requirements:
   - REQ-AGENTS-ACP-V2-001
@@ -245,6 +245,22 @@ observed so the first terminal frame remains a tool-call announcement.
 - A matching terminal exit records its outcome and any exit code after
   foreground idle or delisting. Reuse the terminal's bounded retained output
   when publishing the observation.
+
+### Turn-boundary baseline
+
+For `AC-AGENTS-ACP-V2-002.5`, an actually dispatched `promptTurn.run` records
+a fresh per-session turn start immediately before `client.Prompt`. Emit
+`turn_started` with the session ID through the same ordered projection gate
+before the provider request. This applies to human prompts and synthetic
+`AdmitPrompt` wake prompts. An admitted-but-aborted request and a
+provider-initiated root-state continuation without prompt dispatch neither
+emit the boundary nor advance the baseline.
+
+`RecordedTurnStart` returns that per-turn baseline rather than
+`sessionStarted`. A native session change clears it; provider-MCP resume may
+seed a fallback baseline before the first prompt, matching v1. Keep
+`sessionStarted` for provider-MCP replacement readiness. The v1 adapter
+already emits this boundary unchanged.
 
 Keep the projection read-only except for
 [targeted Claude Stop](claude-background-shell-terminal-evidence.md#targeted-stop).
