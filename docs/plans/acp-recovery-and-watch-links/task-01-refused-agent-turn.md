@@ -50,7 +50,10 @@ Account failover (#6162, #6164), error classification, v1, retry policy and copy
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/notification_recovery_test.go",
     "apps/backend/internal/agentctl/server/process/manager.go",
     "apps/backend/internal/agentctl/server/process/delivery_event_identity_test.go",
-    "apps/backend/internal/agentctl/server/api/processes_test.go"
+    "apps/backend/internal/agentctl/server/api/processes_test.go",
+    "apps/backend/internal/agentctl/server/process/runner.go",
+    "apps/backend/internal/agentctl/server/process/runner_piped.go",
+    "apps/backend/internal/agentctl/server/process/runner_output_unix_test.go"
   ],
   "scenarios": [
     {
@@ -100,6 +103,13 @@ git diff --check
 - `apps/backend/internal/agentctl/server/process/manager.go`
 - `apps/backend/internal/agentctl/server/process/delivery_event_identity_test.go`
 - `apps/backend/internal/agentctl/server/api/processes_test.go` (unrelated wait race that also failed on `main`)
+- `apps/backend/internal/agentctl/server/process/runner.go`
+- `apps/backend/internal/agentctl/server/process/runner_piped.go`
+- `apps/backend/internal/agentctl/server/process/runner_output_unix_test.go`
+
+The runner files fix lost output of fast-exiting commands. That defect is on
+`main` and made a required backend check fail. It is not part of the refused-turn
+requirement.
 
 ## Dependencies
 
@@ -142,7 +152,7 @@ fixtures in `notification_recovery_test.go`.
     "id": "refused-first-request",
     "attempt": 2,
     "revision": "328a38018f with dirty implementation and test inputs",
-    "digest": "c0ec91610d4a082ccdbc0f82032a16333f17d3dc6bf54b13fce59c87b84bae57",
+    "digest": "0cdda913fd61e6538660508268b9147425ebc7656672154b8a12fe3ddd0401ef",
     "observed": "One synthetic error carried the provider message without a maintenance marker. Stale and repeated idle errors emitted nothing.",
     "evidence": [
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/acpv2.log"
@@ -157,7 +167,7 @@ fixtures in `notification_recovery_test.go`.
     "id": "existing-settlement",
     "attempt": 1,
     "revision": "328a38018f with dirty implementation and test inputs",
-    "digest": "c0ec91610d4a082ccdbc0f82032a16333f17d3dc6bf54b13fce59c87b84bae57",
+    "digest": "0cdda913fd61e6538660508268b9147425ebc7656672154b8a12fe3ddd0401ef",
     "observed": "The whole acpv2 package passed with the race detector.",
     "evidence": [
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/acpv2.log"
@@ -186,7 +196,7 @@ fixtures in `notification_recovery_test.go`.
     "id": "refused-first-request",
     "attempt": 4,
     "revision": "aef2dbd4da with dirty review-fix inputs",
-    "digest": "c0ec91610d4a082ccdbc0f82032a16333f17d3dc6bf54b13fce59c87b84bae57",
+    "digest": "0cdda913fd61e6538660508268b9147425ebc7656672154b8a12fe3ddd0401ef",
     "observed": "The refusal carried no submission identity, the prompt kept its own, and the wire test still passed.",
     "evidence": [
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/acpv2-2.log",
@@ -195,6 +205,38 @@ fixtures in `notification_recovery_test.go`.
     "sha256": {
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/acpv2-2.log": "8e8ee087396db7992376b6dc9ae3313113185cfe1188ee05c5ef434176cc1d75",
       "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/process-2.log": "ae9b501b2597b428d5d9f5ed8f449b2e7a50665aad13134c0c0adab413583393"
+    },
+    "verdict": "pass",
+    "resolution": "Fixed the cause recorded in the previous attempt and reran the check."
+  },
+  {
+    "id": "existing-settlement",
+    "attempt": 2,
+    "revision": "aef2dbd4da before the review fix",
+    "digest": "Historical failing run before the review fix, input snapshot unavailable",
+    "observed": "CI failed in the agentctl API package. The runner closed output pipes before its readers finished, so a fast command lost its output.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/fast-exit-output-red.log"
+    ],
+    "verdict": "fail",
+    "resolution": "Own the output pipes, drain them before the terminal status and close them after a bounded wait.",
+    "sha256": {
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/fast-exit-output-red.log": "4574383cf1f31306ab3dbeb56e2c0b78db08a6b0206c066b5228f6e900616ad8"
+    }
+  },
+  {
+    "id": "existing-settlement",
+    "attempt": 3,
+    "revision": "aef2dbd4da with dirty review-fix inputs",
+    "digest": "0cdda913fd61e6538660508268b9147425ebc7656672154b8a12fe3ddd0401ef",
+    "observed": "The process and API packages passed with the race detector, and the failing tests passed 1,440 runs under CPU contention.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/runner-output.log",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/acpv2-2.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/runner-output.log": "6b7bc6aab958847acb6290f3c1e81f692908443ed1b47c4c4ffb0bf88862f6ee",
+      "~/.cache/kdev-control/runs/acp-recovery-and-watch-links-20261225/acpv2-2.log": "8e8ee087396db7992376b6dc9ae3313113185cfe1188ee05c5ef434176cc1d75"
     },
     "verdict": "pass",
     "resolution": "Fixed the cause recorded in the previous attempt and reran the check."
