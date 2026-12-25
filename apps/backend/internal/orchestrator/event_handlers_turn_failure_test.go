@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/automation"
 	"github.com/kandev/kandev/internal/events"
@@ -684,6 +685,112 @@ func TestRetainedACPForegroundFailureKeepsCodexWarningPairingText(t *testing.T) 
 	data.ProviderError.OccurredAt = time.Now()
 
 	require.Equal(t, streams.ACPForegroundFailureMessage, retainedTurnFailureMessage(data))
+}
+
+const claudeQuotaRecoveryMessage = "You've hit your 5-hour limit · resets 8pm (Europe/Prague) · out of usage credits"
+
+func claudeQuotaTurnFailureData() watcher.AgentEventData {
+	data := retainedTurnFailureData()
+	data.AgentID = "claude-acp"
+	data.AgentProfileID = "profile-claude"
+	data.ErrorMessage = streams.ACPForegroundFailureMessage
+	data.ProviderError = &streams.ProviderError{
+		Source:     streams.ProviderErrorSourceACPPrompt,
+		ProviderID: "claude-acp",
+		ModelID:    "claude-opus-5-6",
+		RPCCode:    -32003,
+		ErrorKind:  "rate_limit",
+		Message:    claudeQuotaRecoveryMessage,
+		OccurredAt: time.Date(2026, 12, 24, 17, 22, 15, 0, time.UTC),
+	}
+	return data
+}
+
+// @covers AC-AGENTS-CLAUDE-SESSION-LIMIT-001.12
+func TestAgentTurnFailedPersistsClaudeQuotaRecoveryMetadata(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "t1", "s1", "step1")
+	agentMgr := &mockAgentManager{repoForExecutionLookup: repo}
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
+	t.Cleanup(svc.cancelAllTransientRetries)
+	mc := &mockMessageCreator{}
+	svc.messageCreator = mc
+	recorder := &testTurnErrorRecorder{}
+	svc.SetTaskTurnErrorRecorder(recorder)
+	svc.beginPromptAttempt("s1", "execution-1", 7, false)
+
+	data := claudeQuotaTurnFailureData()
+	svc.handleAgentTurnFailed(ctx, data)
+
+	session, err := repo.GetTaskSession(ctx, "s1")
+	require.NoError(t, err)
+	require.Equal(t, models.TaskSessionStateWaitingForInput, session.State)
+	require.Len(t, mc.sessionMessages, 1)
+	message := mc.sessionMessages[0]
+	require.Equal(t, streams.ACPForegroundFailureMessage, message.content,
+		"the retained transcript keeps its Codex-pairing-stable generic content")
+	require.Equal(t, "error", message.metadata["variant"])
+	require.Equal(t, "turn", message.metadata["failure_scope"])
+	require.Equal(t, true, message.metadata["runtime_retained"])
+	require.Equal(t, "quota_limited", message.metadata["failure_code"])
+	require.Equal(t, "provider_quota_limited", message.metadata["failure_kind"])
+	require.Equal(t, "Claude", message.metadata["provider_name"])
+	require.Equal(t, "claude-opus-5-6", message.metadata["model_id"])
+	require.Equal(t, "2026-12-24T19:00:00Z", message.metadata["reset_at"],
+		"the reset is derived from Claude's zoned clock notice")
+	require.Equal(t, claudeQuotaRecoveryMessage, message.metadata["error_output"])
+	require.Same(t, data.ProviderError, message.metadata["provider_error"])
+	require.Equal(t, claudeQuotaRecoveryMessage, recorder.current(t).Message,
+		"the task attention preview uses the sanitized provider explanation")
+	_, retryOwned := svc.transientRetries.Load("s1")
+	require.False(t, retryOwned, "a fixed-profile quota failure must remain manual recovery")
+	agentMgr.mu.Lock()
+	require.Empty(t, agentMgr.stopAgentWithReasonArgs)
+	agentMgr.mu.Unlock()
+
+	svc.handleAgentTurnFailed(ctx, data)
+	require.Len(t, mc.sessionMessages, 1, "duplicate delivery must not create another quota card")
+}
+
+// @covers AC-AGENTS-CLAUDE-SESSION-LIMIT-001.12
+func TestApplyProviderQuotaMetadataRequiresApprovedTypedClaudeQuota(t *testing.T) {
+	data := claudeQuotaTurnFailureData()
+	classified := classifyKanbanFailure(data)
+	require.Equal(t, routingerr.CodeQuotaLimited, classified.Code)
+	require.Equal(t, routingerr.ConfHigh, classified.Confidence)
+	require.NotNil(t, classified.ResetHint)
+	require.Equal(t, "2026-12-24T19:00:00Z", classified.ResetHint.UTC().Format(time.RFC3339))
+
+	meta := map[string]interface{}{}
+	require.True(t, applyProviderQuotaMetadata(meta, data, classified))
+	require.Equal(t, failureKindProviderQuotaLimited, meta["failure_kind"])
+	require.Equal(t, "Claude", meta["provider_name"])
+	require.Equal(t, "claude-opus-5-6", meta["model_id"])
+	require.Equal(t, "2026-12-24T19:00:00Z", meta["reset_at"])
+	require.Equal(t, claudeQuotaRecoveryMessage, meta["error_output"])
+
+	invalid := data
+	invalidProvider := *data.ProviderError
+	invalidProvider.OccurredAt = time.Time{}
+	invalid.ProviderError = &invalidProvider
+	meta = map[string]interface{}{}
+	require.False(t, applyProviderQuotaMetadata(meta, invalid, classifyKanbanFailure(invalid)))
+	require.Empty(t, meta)
+
+	unapproved := data
+	unapprovedProvider := *data.ProviderError
+	unapprovedProvider.Source = streams.ProviderErrorSourceCodexACP
+	unapproved.ProviderError = &unapprovedProvider
+	meta = map[string]interface{}{}
+	require.False(t, applyProviderQuotaMetadata(meta, unapproved, classified))
+	require.Empty(t, meta)
+
+	nonQuota := *classified
+	nonQuota.Code = routingerr.CodeRateLimited
+	meta = map[string]interface{}{}
+	require.False(t, applyProviderQuotaMetadata(meta, data, &nonQuota))
+	require.Empty(t, meta)
 }
 
 // testTurnErrorRecorder applies the real metadata ordering rules so tests can
