@@ -54,7 +54,7 @@ func resolveServer(name string, server ServerDef, policy Policy) (*ResolvedServe
 	}
 
 	if !policyAllowsServerName(policy, name) {
-		return nil, serverExclusion{reason: "server_policy", warning: fmt.Sprintf("mcp server %q skipped: server not allowed by policy", name)}, nil
+		return nil, serverExclusion{reason: "executor_server_policy", warning: fmt.Sprintf("mcp server %q skipped: server not allowed by policy", name)}, nil
 	}
 
 	serverType := normalizeServerType(server)
@@ -77,7 +77,7 @@ func resolveServer(name string, server ServerDef, policy Policy) (*ResolvedServe
 		return nil, serverExclusion{reason: reasonInvalidTransport, warning: fmt.Sprintf("mcp server %q skipped: unknown transport", name)}, nil
 	}
 	if !allowed {
-		return nil, serverExclusion{reason: "transport_policy", warning: fmt.Sprintf("mcp server %q skipped: transport %q not allowed", name, serverType)}, nil
+		return nil, serverExclusion{reason: "executor_transport_policy", warning: fmt.Sprintf("mcp server %q skipped: transport %q not allowed", name, serverType)}, nil
 	}
 
 	rs := buildResolvedServer(name, server, policy, serverType, mode)

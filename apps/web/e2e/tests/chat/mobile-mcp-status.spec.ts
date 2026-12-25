@@ -131,7 +131,7 @@ for (const width of [320, 393, 767]) {
   });
 }
 
-test("shows one executor policy notice above the composer", async ({
+test("shows one executor policy notice in the MCP menu", async ({
   testPage,
   apiClient,
   seedData,

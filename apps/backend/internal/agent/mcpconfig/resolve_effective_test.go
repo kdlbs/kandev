@@ -107,7 +107,7 @@ func TestResolverFiltersDisabledAndReportsPolicyDecisions(t *testing.T) {
 	if len(result.Servers) != 1 || result.Servers[0].Name != "allowed" {
 		t.Fatal("only the allowed server should reach the agent")
 	}
-	want := map[string]string{"disabled": "definition_disabled", "transport-tools": "server_policy", "docs": "transport_policy", "allow-invalid": "invalid_transport", "unknown": "invalid_transport"}
+	want := map[string]string{"disabled": "definition_disabled", "transport-tools": "executor_server_policy", "docs": "executor_transport_policy", "allow-invalid": "invalid_transport", "unknown": "invalid_transport"}
 	for _, decision := range result.Decisions {
 		if decision.ReasonCode != want[decision.RuntimeName] {
 			t.Errorf("%s: got %q, want %q", decision.RuntimeName, decision.ReasonCode, want[decision.RuntimeName])

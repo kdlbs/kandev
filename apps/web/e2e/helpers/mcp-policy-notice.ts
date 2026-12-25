@@ -4,6 +4,25 @@ import { SessionPage } from "../pages/session-page";
 import type { ApiClient } from "./api-client";
 import { assertNoDocumentHorizontalOverflow } from "./layout-assertions";
 
+async function openPolicyNotice(page: Page) {
+  const more = page.getByTestId("phone-composer-more");
+  const trigger = page.getByTestId("mcp-status-trigger");
+  const badge = page.getByTestId("mcp-policy-badge");
+  await expect(badge).toBeVisible();
+  await expect(page.getByTestId("mcp-policy-notice")).toHaveCount(0);
+  if (await more.isVisible()) {
+    await expect(more).toHaveAccessibleDescription(/MCP Policy/);
+    await more.tap();
+    await expect(trigger.getByTestId("mcp-policy-row-warning")).toBeVisible();
+  } else {
+    await expect(trigger).toHaveAccessibleDescription(/MCP Policy/);
+  }
+  await trigger.click();
+  const notice = page.getByTestId("mcp-server-explorer").getByTestId("mcp-policy-notice");
+  await expect(notice).toBeVisible();
+  return notice;
+}
+
 export async function checkMcpPolicyNotice(page: Page, api: ApiClient, seed: SeedData) {
   const { executors } = await api.listExecutors();
   const local = executors.find(({ type }) => type === "local" || type === "local_pc");
@@ -53,8 +72,7 @@ export async function checkMcpPolicyNotice(page: Page, api: ApiClient, seed: See
     const chat = new SessionPage(page);
     await chat.waitForLoad();
     await chat.waitForChatIdle({ timeout: 30_000 });
-    const notice = page.getByTestId("mcp-policy-notice");
-    await expect(notice).toBeVisible();
+    const notice = await openPolicyNotice(page);
     await expect(notice.getByRole("listitem").filter({ hasText: denied })).toContainText(
       "Blocked server name",
     );
@@ -65,13 +83,16 @@ export async function checkMcpPolicyNotice(page: Page, api: ApiClient, seed: See
     await expect(notice).not.toContainText(/provider-http|private.invalid|header-canary/);
     await assertNoDocumentHorizontalOverflow(page);
     expect(await notice.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await page.getByTestId("mcp-explorer-close").click();
+    await expect(notice).toHaveCount(0);
     await chat.sendMessageViaButton("/e2e:simple-message");
     await expect(
       page.getByText("This is a simple mock response for e2e testing.", { exact: true }),
     ).toHaveCount(2);
-    await expect(notice).toHaveCount(1);
+    await expect(page.getByTestId("mcp-policy-badge")).toHaveCount(1);
     await page.reload();
     await chat.waitForLoad();
+    await openPolicyNotice(page);
     await expect(notice).toHaveCount(1);
     await expect(notice).toContainText("atlas-docs");
   } finally {

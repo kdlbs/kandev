@@ -198,7 +198,7 @@ test("tablet MCP connections contain multiline rows and center the touch header"
   await checkMCPStatusClarity({ page: tabletTestPage, apiClient, seedData, mobile: true });
 });
 
-test("shows one executor policy notice above the composer", async ({
+test("shows one executor policy notice in the MCP menu", async ({
   testPage,
   apiClient,
   seedData,

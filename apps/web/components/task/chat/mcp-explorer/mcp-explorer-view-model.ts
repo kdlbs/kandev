@@ -51,14 +51,18 @@ export function buildMcpExplorerServers(
   return configuredNames.map((name) => ({ name, status: "unknown" }));
 }
 
-type PolicyExclusion = { name: string | null; reason: "server_policy" | "transport_policy" };
+export type PolicyExclusion = {
+  name: string | null;
+  reason: "executor_server_policy" | "executor_transport_policy";
+};
 
+// Older sessions used the same policy codes for provider and executor restrictions.
 export function mcpPolicyExclusions(history?: MCPAttachmentHistory): PolicyExclusion[] {
   const exclusions = new Map<string, PolicyExclusion>();
   for (const server of history?.current.servers ?? []) {
     const { name, reason_code: reason } = server;
     if (server.status !== "filtered" || server.source !== "profile") continue;
-    if (reason !== "server_policy" && reason !== "transport_policy") continue;
+    if (reason !== "executor_server_policy" && reason !== "executor_transport_policy") continue;
     // Legacy profiles can use URLs or assignments as names.
     const safeName = /^[\p{L}\p{N}\p{M}._@-]+$/u.test(name) ? name : null;
     exclusions.set(name, { name: safeName, reason });
@@ -86,8 +90,8 @@ const FILTER_REASON_KEYS: Record<string, string> = {
   http_unsupported: "task:mcpReasonHttpUnsupported",
   sse_unsupported: "task:mcpReasonSseUnsupported",
   duplicate_name: "task:mcpReasonDuplicateName",
-  transport_policy: "task:mcpReasonTransportPolicy",
-  server_policy: "task:mcpReasonServerPolicy",
+  executor_transport_policy: "task:mcpReasonTransportPolicy",
+  executor_server_policy: "task:mcpReasonServerPolicy",
   provider_policy: "task:mcpReasonProviderPolicy",
   invalid_transport: "task:mcpReasonInvalidTransport",
   definition_disabled: "task:mcpReasonDefinitionDisabled",

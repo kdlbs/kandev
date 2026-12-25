@@ -53,6 +53,7 @@ func NormalizeMCPResolution(entries []MCPResolutionEntry) []MCPResolutionEntry {
 			continue
 		}
 		switch entry.ReasonCode {
+		case "executor_server_policy", "executor_transport_policy":
 		case "", "definition_missing", "definition_disabled", "session_excluded", "secret_resolution_failed", "transport_policy", "server_policy", MCPReasonProviderPolicy, "invalid_transport", "filtered":
 		default:
 			continue
