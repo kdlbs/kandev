@@ -170,9 +170,7 @@ describe("read-only workflow selector", () => {
     );
     expect((trigger as HTMLButtonElement).disabled).toBe(false);
     expect(trigger.textContent).toContain("Codex • Fast");
-    expect(trigger.textContent).toContain("New on start");
-    expect(trigger.textContent).toContain("Park on end");
-    expect(screen.getByTestId("agent-logo-codex")).toBeTruthy();
+    expect(trigger.textContent).not.toContain("Park on end");
   });
 
   it("allows inspection while disabling selector mutations", () => {

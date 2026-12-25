@@ -333,6 +333,7 @@ func (m *Manager) applyTerminalStamp(update adapter.AgentEvent) adapter.AgentEve
 	if streams.IsOpencodeScheduledTurnData(update.Data) {
 		return update
 	}
+	update = m.attachDeliveryPressureStorage(update)
 	stamp := m.stampTerminal(update.DeliverySubmissionID)
 	update.DetachedAtCommit = stamp.detached
 	committed := stamp.committedAt

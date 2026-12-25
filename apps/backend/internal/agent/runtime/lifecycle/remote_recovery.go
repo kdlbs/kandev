@@ -558,7 +558,7 @@ func (m *Manager) processRemoteRecoveryInstances(
 		)
 		if err != nil {
 			m.recordRemoteRecoveryFailure(entry, remoteRecoveryStageProofOrRegistration, err)
-			m.logger.Debug("confirmed remote absence remains guarded until its runtime row is repaired",
+			m.logger.Debug("confirmed remote absence remains guarded until settlement succeeds",
 				zap.String("session_id", entry.record.SessionID), zap.Error(err))
 			return
 		}

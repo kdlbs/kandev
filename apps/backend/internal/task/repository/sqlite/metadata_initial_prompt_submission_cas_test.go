@@ -199,3 +199,49 @@ func TestSetSessionMetadataKeyIfJSONValueIgnoresObjectSerializationOrder(t *test
 	require.NoError(t, err)
 	require.True(t, stored, "JSON object member order must not affect structural equality")
 }
+
+func TestRemoveSessionMetadataKeyIfJSONValueIgnoresObjectSerializationOrder(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	seedForMsgTest(t, repo, "task-metadata-remove-order", "session-metadata-remove-order", "turn-metadata-remove-order")
+	ctx := context.Background()
+	actual := json.RawMessage(`{"attempt_id":"attempt-1","execution_id":"execution-1"}`)
+	expected := map[string]interface{}{"execution_id": "execution-1", "attempt_id": "attempt-1"}
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, "session-metadata-remove-order", "submission", actual))
+
+	removed, err := repo.RemoveSessionMetadataKeyIfJSONValue(
+		ctx, "session-metadata-remove-order", "submission", expected,
+	)
+	require.NoError(t, err)
+	require.True(t, removed, "JSON object member order must not affect removal")
+}
+
+func TestRemoveSessionMetadataKeyIfJSONValueSupportsStrings(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		expected  string
+		wantMatch bool
+	}{
+		{name: "matching", expected: "continuation:execution-1:4", wantMatch: true},
+		{name: "mismatching", expected: "continuation:execution-1:5", wantMatch: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := newRepoForSessionTests(t)
+			seedForMsgTest(t, repo, "task-metadata-remove-string", "session-metadata-remove-string", "turn-metadata-remove-string")
+			ctx := context.Background()
+			const stored = "continuation:execution-1:4"
+			require.NoError(t, repo.SetSessionMetadataKey(
+				ctx, "session-metadata-remove-string", models.SessionMetaKeyInterruptedRecoveryPending, stored,
+			))
+
+			removed, err := repo.RemoveSessionMetadataKeyIfJSONValue(
+				ctx, "session-metadata-remove-string", models.SessionMetaKeyInterruptedRecoveryPending, tc.expected,
+			)
+			require.NoError(t, err)
+			require.Equal(t, tc.wantMatch, removed)
+			session, err := repo.GetTaskSession(ctx, "session-metadata-remove-string")
+			require.NoError(t, err)
+			_, exists := session.Metadata[models.SessionMetaKeyInterruptedRecoveryPending]
+			require.Equal(t, !tc.wantMatch, exists)
+		})
+	}
+}

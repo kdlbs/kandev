@@ -131,3 +131,41 @@ func TestManagerStartRefusesRecoveredExecutionWhenTaskEnvironmentIdentityCannotB
 		t.Fatalf("stopInstanceCalls = %+v, want the unreconstructable instance stopped", mockExec.stopInstanceCalls)
 	}
 }
+
+func TestHydrateRecoveredTaskEnvironmentIDRestoresMissingWorkspacePath(t *testing.T) {
+	for _, tc := range []struct {
+		name, workspace, original, wantWorkspace, wantOriginal string
+		info                                                   WorkspaceInfo
+	}{
+		{name: "no recorded worktree", info: WorkspaceInfo{WorkspacePath: "/env/root"},
+			wantWorkspace: "/env/root", wantOriginal: "/env/root"},
+		{name: "original path differs", original: "/env/first", info: WorkspaceInfo{WorkspacePath: "/env/root"},
+			wantWorkspace: "/env/root", wantOriginal: "/env/first"},
+		{name: "recorded worktree wins", workspace: "/recorded", original: "/recorded", info: WorkspaceInfo{WorkspacePath: "/env/root"},
+			wantWorkspace: "/recorded", wantOriginal: "/recorded"},
+		{name: "single folder", info: WorkspaceInfo{ExecutorType: "local", WorkspaceFolders: []WorkspaceFolderSpec{{Name: "docs", LocalPath: "/folder"}}},
+			wantWorkspace: "/folder", wantOriginal: "/folder"},
+		{name: "detached local environment wins over snapshot path", info: WorkspaceInfo{WorkspacePath: "/removed/checkout", DetachedLocalWorkspacePath: "/env/root"},
+			wantWorkspace: "/env/root", wantOriginal: "/env/root"},
+		{name: "original path fallback when provider path is empty", original: "/env/original", info: WorkspaceInfo{},
+			wantWorkspace: "/env/original", wantOriginal: "/env/original"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mgr := newTestManager(t)
+			info := tc.info
+			info.TaskEnvironmentID = "env-1"
+			mgr.SetWorkspaceInfoProvider(&fakeTaskEnvironmentProvider{info: &info})
+			execution := &AgentExecution{
+				TaskID: "task-1", SessionID: "session-1",
+				WorkspacePath: tc.workspace, OriginalWorkspacePath: tc.original,
+			}
+			if err := mgr.hydrateRecoveredTaskEnvironmentID(context.Background(), execution); err != nil {
+				t.Fatalf("hydrateRecoveredTaskEnvironmentID: %v", err)
+			}
+			if execution.WorkspacePath != tc.wantWorkspace || execution.OriginalWorkspacePath != tc.wantOriginal {
+				t.Fatalf("paths = %q (original %q), want %q (original %q)",
+					execution.WorkspacePath, execution.OriginalWorkspacePath, tc.wantWorkspace, tc.wantOriginal)
+			}
+		})
+	}
+}

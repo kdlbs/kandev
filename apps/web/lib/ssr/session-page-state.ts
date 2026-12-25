@@ -598,13 +598,15 @@ async function fetchSessionDataFromTask(
     optionalHydration.load("terminals", () =>
       sessionEnvId ? fetchTerminals(task.id, sessionEnvId) : Promise.resolve([]),
     ),
-    optionalHydration.load("messages", () =>
-      listTaskSessionMessages(
-        sessionId,
-        { limit: 50, sort: "desc", include_turns: true },
-        { cache: "no-store" },
-      ),
-    ),
+    store
+      ? undefined
+      : optionalHydration.load("messages", () =>
+          listTaskSessionMessages(
+            sessionId,
+            { limit: 50, sort: "desc", include_turns: true },
+            { cache: "no-store" },
+          ),
+        ),
     activeSessionResponse,
   ]);
   const [
@@ -626,13 +628,8 @@ async function fetchSessionDataFromTask(
   const workspaces = optionalValue(workspacesResponse)?.workspaces;
   const workflows = optionalValue(workflowsResponse)?.workflows;
   const terminals = optionalValue(terminalsResponse) ?? [];
-  const messages = optionalValue(messagesResponse);
+  const history = await resolveBootHistory(sessionId, messagesResponse, optionalHydration);
   const activeSession = optionalValue(activeSessionResult)?.session ?? null;
-  const { turns, turnCoverage } = await resolveMessageTurnWindow(
-    sessionId,
-    messages,
-    optionalHydration,
-  );
   optionalHydration.complete();
 
   const initialTerminals: Terminal[] = hydrateSessionTerminals(terminals);
@@ -648,30 +645,32 @@ async function fetchSessionDataFromTask(
     activeSession,
     workspaces,
     workflows,
-    turns,
-    turnCoverage,
+    ...history,
     userSettingsResponse: optionalValue(userSettingsResponse),
-    messagesResponse: messages,
   });
 
   return { task, sessionId, initialState, initialTerminals };
 }
 
-async function resolveMessageTurnWindow(
+async function resolveBootHistory(
   sessionId: string,
-  messages: ListMessagesResponse | undefined,
+  response: OptionalHydrationResult<ListMessagesResponse> | undefined,
   optionalHydration: ReturnType<typeof beginOptionalHydration>,
-): Promise<{
-  turns?: ListMessagesResponse["turns"];
-  turnCoverage?: MessageTurnCoverage;
-}> {
+): Promise<Pick<BuildSessionPageStateParams, "messagesResponse" | "turns" | "turnCoverage">> {
+  if (!response) return {};
+  const messages = optionalValue(response);
+  if (messages?.has_more) return {};
   if (messages?.turn_coverage) {
-    return { turns: messages.turns, turnCoverage: messages.turn_coverage };
+    return {
+      messagesResponse: messages,
+      turns: messages.turns,
+      turnCoverage: messages.turn_coverage,
+    };
   }
   const turnsResponse = await optionalHydration.load("session turns", () =>
     listSessionTurns(sessionId, { cache: "no-store" }),
   );
-  return { turns: optionalValue(turnsResponse)?.turns };
+  return { messagesResponse: messages, turns: optionalValue(turnsResponse)?.turns };
 }
 
 /** Returns the repositories seeded for a task's workspace, or [] when absent. */

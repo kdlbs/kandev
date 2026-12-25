@@ -36,6 +36,9 @@ const TASK_ID = "task-1";
 const CONTINUE_TEST_ID = "turn-error-continue-button";
 const DISMISS_TEST_ID = "turn-error-dismiss-button";
 const TURN_ERROR_ACTIONS_TEST_ID = "turn-error-actions";
+const PROVIDER_QUOTA_RECOVERY_TEST_ID = "provider-quota-recovery";
+const CLAUDE_QUOTA_MESSAGE =
+  "You've hit your 5-hour limit · resets 8pm (Europe/Prague) · out of usage credits";
 
 const SESSION_ID = "session-1";
 const STAMP = "failure-current";
@@ -72,6 +75,30 @@ function turnError(message: Message, overrides: Partial<TaskStatusSummary> = {})
     },
     ...overrides,
   } as unknown as TaskStatusSummary;
+}
+
+function claudeQuotaError(overrides: Partial<Message> = {}): Message {
+  return errorMessage({
+    content: "ACP v2 agent reported a foreground error",
+    metadata: {
+      variant: "error",
+      failure_scope: "turn",
+      runtime_retained: true,
+      recovery_actions: false,
+      failure_kind: "provider_quota_limited",
+      provider_name: "Claude",
+      model_id: "claude-opus-5-6",
+      reset_at: "2026-12-24T19:00:00Z",
+      error_output: CLAUDE_QUOTA_MESSAGE,
+      provider_error: {
+        source: "acp_prompt",
+        provider_id: "claude-acp",
+        error_kind: "rate_limit",
+        rpc_code: -32003,
+      },
+    },
+    ...overrides,
+  });
 }
 
 function session(overrides: Partial<TaskSession> = {}): TaskSession {
@@ -203,6 +230,36 @@ describe("ActionMessage Dismiss and continue", () => {
     });
     expect(screen.queryByTestId(CONTINUE_TEST_ID)).toBeNull();
     expect(screen.getByTestId(DISMISS_TEST_ID)).toBeTruthy();
+  });
+});
+
+describe("ActionMessage Claude quota card recovery controls", () => {
+  it("keeps continuation and dismissal inside the current typed quota card", () => {
+    renderMessage(claudeQuotaError());
+
+    const card = screen.getByTestId(PROVIDER_QUOTA_RECOVERY_TEST_ID);
+    expect(card.textContent).toContain("Claude usage limit reached");
+    const actionGroup = screen.getByTestId(TURN_ERROR_ACTIONS_TEST_ID);
+    expect(card.contains(actionGroup)).toBe(true);
+    const buttons = Array.from(actionGroup.querySelectorAll("button"));
+    expect(buttons.map((button) => button.dataset.testid)).toEqual([
+      CONTINUE_TEST_ID,
+      DISMISS_TEST_ID,
+    ]);
+  });
+
+  it("keeps historical typed quota cards without live recovery controls", () => {
+    const historical = claudeQuotaError({ id: "failure-old" });
+    renderMessage(historical, {
+      summary: turnError(claudeQuotaError(), { turn_error: undefined }),
+    });
+
+    const card = screen.getByTestId(PROVIDER_QUOTA_RECOVERY_TEST_ID);
+    expect(card.className).toContain("border-border/60");
+    expect(card.className).not.toContain("border-amber-500/25");
+    expect(screen.queryByTestId(TURN_ERROR_ACTIONS_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(CONTINUE_TEST_ID)).toBeNull();
+    expect(screen.queryByTestId(DISMISS_TEST_ID)).toBeNull();
   });
 });
 

@@ -193,6 +193,8 @@ type Manager struct {
 	deliveryBlocked             bool
 	deliveryPressureCancelledID string
 	deliveryPressureTerminalID  string
+	deliveryPressureCauses      map[string]*streams.DeliveryStorageDiagnostic
+	deliveryUserCancelledID     string
 	deliveryCancellationFailed  bool
 	deliveryPromptMu            sync.Mutex
 	deliveryPromptByGeneration  map[uint64]string
@@ -664,6 +666,7 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		lifetimeCancel:             lifetimeCancel,
 		deliveryPromptByGeneration: make(map[uint64]string),
 		deliverySubmissionHistory:  make(map[uint64]string),
+		deliveryPressureCauses:     make(map[string]*streams.DeliveryStorageDiagnostic),
 		workspaceSourceRoots:       canonicalWorkspaceSourceRoots(cfg.WorkspaceSourceRoots),
 		workspaceExcludedRoots:     canonicalWorkspaceSourceRoots(cfg.WorkspaceExcludedRoots),
 		trackerGitEnv:              append([]string(nil), cfg.AgentEnv...),
@@ -691,6 +694,9 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		}
 		if m.deliveryJournalErr == nil {
 			openConfig := journal.Config{Path: cfg.DurableJournalPath}
+			if capacityReader := e2eDiskCapacityReader(cfg.AgentEnv); capacityReader != nil {
+				openConfig.DiskCapacityReader = capacityReader
+			}
 			switch {
 			case cfg.DurableJournalInitialize != nil && !*cfg.DurableJournalInitialize:
 				openConfig.LegacySessionID = cfg.SessionID
@@ -726,6 +732,7 @@ func NewManager(cfg *config.InstanceConfig, log *logger.Logger) *Manager {
 		false,
 	)
 	m.processRunner = NewProcessRunner(m.workspaceTracker, log, cfg.ProcessBufferMaxBytes)
+	m.processRunner.SetInstanceID(cfg.InstanceID)
 	m.workspacePreview = NewWorkspacePreviewManager(log)
 	m.shellMgr = shell.NewManager(cfg.WorkDir, log)
 	m.status.Store(StatusStopped)
@@ -1215,13 +1222,11 @@ func (m *Manager) deliverySubmissionIDForEvent(update adapter.AgentEvent) string
 	if update.Type == streams.EventTypeMCPStartupWarning || streams.IsSessionNoticeEvent(update.Type) {
 		return ""
 	}
-	if (update.Type == streams.EventTypeComplete || update.Type == streams.EventTypeError) &&
-		update.Data[streams.AgentEventDataSyntheticReason] == streams.SyntheticReasonScheduleWakeup {
-		return ""
-	}
-	if update.Type == streams.EventTypeComplete &&
-		update.Data[streams.AgentEventDataSyntheticReason] == streams.SyntheticReasonAsyncTurnIdle {
-		return ""
+	if update.Type == streams.EventTypeComplete || update.Type == streams.EventTypeError {
+		switch update.Data[streams.AgentEventDataSyntheticReason] {
+		case streams.SyntheticReasonScheduleWakeup, streams.SyntheticReasonAsyncTurnIdle:
+			return ""
+		}
 	}
 	active := m.activeDeliverySubmissionID()
 	m.deliveryPromptMu.Lock()
@@ -1362,6 +1367,10 @@ func (m *Manager) CancelDeliverySubmission(ctx context.Context, id string) error
 	if err != nil {
 		return err
 	}
+	m.deliveryActiveMu.Lock()
+	m.deliveryUserCancelledID = id
+	delete(m.deliveryPressureCauses, id)
+	m.deliveryActiveMu.Unlock()
 	payload, err := json.Marshal(adapter.AgentEvent{
 		Type:                 adapter.EventTypeComplete,
 		SessionID:            submission.SessionID,
@@ -1990,20 +1999,29 @@ func (m *Manager) StopProcess(ctx context.Context, req StopProcessRequest) error
 	return m.processRunner.Stop(ctx, req)
 }
 
-// GetProcess returns a process by ID.
+// GetProcess returns an active or retained terminal process by ID.
 func (m *Manager) GetProcess(id string, includeOutput bool) (*ProcessInfo, bool) {
 	if m.processRunner == nil {
 		return nil, false
 	}
-	return m.processRunner.Get(id, includeOutput)
+	return m.processRunner.Observe(id, includeOutput)
 }
 
-// ListProcesses returns processes for a session (or all if sessionID empty).
+// ListProcesses returns active processes for a session (or all if sessionID empty).
 func (m *Manager) ListProcesses(sessionID string) []ProcessInfo {
 	if m.processRunner == nil {
 		return nil
 	}
 	return m.processRunner.List(sessionID)
+}
+
+// ListProcessObservations returns active and retained terminal processes for
+// session-scoped observation.
+func (m *Manager) ListProcessObservations(sessionID string) []ProcessInfo {
+	if m.processRunner == nil {
+		return nil
+	}
+	return m.processRunner.ListObservations(sessionID)
 }
 
 // RepoSubpaths returns the subpath name (relative to cfg.WorkDir) for every
@@ -3652,6 +3670,9 @@ func composeConfiguredAgentEnvironmentWithManagedGitTools(current []string, over
 		return nil, err
 	}
 	activateManagedGitToolsForCurrentAuthorization(merged, tools)
+	if merged[githubauth.CredentialCLIShimDirEnv] == "" && (merged[githubauth.CredentialScratchDeniedEnv] == "1" || githubauth.HasScratchCLIScope(merged)) {
+		return nil, fmt.Errorf("managed workspace GitHub CLI is unavailable: restart agentctl")
+	}
 	keys := make([]string, 0, len(merged))
 	for key := range merged {
 		keys = append(keys, key)
@@ -3665,7 +3686,7 @@ func composeConfiguredAgentEnvironmentWithManagedGitTools(current []string, over
 }
 
 func activateManagedGitToolsForCurrentAuthorization(env map[string]string, tools installedManagedGitTools) {
-	if env[githubauth.CredentialBrokerURLEnv] == "" || env[githubauth.CredentialLeaseEnv] == "" {
+	if env[githubauth.CredentialScratchDeniedEnv] != "1" && (env[githubauth.CredentialBrokerURLEnv] == "" || env[githubauth.CredentialLeaseEnv] == "") {
 		return
 	}
 	if env[githubauth.CredentialHelperPathEnv] == "" {
@@ -3810,7 +3831,9 @@ func (m *Manager) forwardUpdates(agentAdapter adapter.AgentAdapter, stopCh <-cha
 			suppressedSubmissionID = update.DeliverySubmissionID
 			suppressOrdinaryOutput = true
 			fenceUncertifiable = true
-			m.cancelDeliveryAfterStorageFailure(update.DeliverySubmissionID)
+			m.cancelDeliveryAfterStorageFailure(
+				update.DeliverySubmissionID, streams.DeliveryStorageDiagnosticFromError(err),
+			)
 			cont, terminalCommitted, carried := m.drainAfterDeliveryFailure(updatesCh, stopCh, suppressedSubmissionID)
 			if !cont {
 				return

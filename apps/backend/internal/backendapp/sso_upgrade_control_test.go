@@ -22,6 +22,7 @@ func TestSSOUpgradeManifestPinsHistoricalRevision(t *testing.T) {
 		{name: "02", priorRevision: ssoUpgradeOrder02PriorRevision, fixtureRevision: "upgrade-02-prior-1"},
 		{name: "03", priorRevision: ssoUpgradeOrder03PriorRevision, fixtureRevision: "upgrade-03-prior-1"},
 		{name: "04", priorRevision: ssoUpgradeOrder04PriorRevision, fixtureRevision: "upgrade-04-prior-1"},
+		{name: "05", priorRevision: ssoUpgradeOrder05PriorRevision, fixtureRevision: "upgrade-05-prior-1"},
 	}
 	for _, testCase := range cases {
 		t.Run(testCase.name, func(t *testing.T) {
@@ -65,10 +66,12 @@ func (h *ssoUpgradeHarness) prepareControlBinary(t *testing.T) {
 	require.NoError(t, err)
 	sourcePackageDir := filepath.Join(sourceDir, "apps/backend/internal/backendapp")
 	testFiles := []string{
-		"sso_upgrade_access_test.go", "sso_upgrade_cells_test.go", "sso_upgrade_comparison_test.go",
+		"sso_upgrade_access_test.go", "sso_upgrade_candidate_schema_test.go",
+		"sso_upgrade_cells_test.go", "sso_upgrade_comparison_test.go",
 		"sso_upgrade_control_test.go", "sso_upgrade_harness_test.go", "sso_upgrade_legacy_test.go",
 		"sso_upgrade_order02_test.go", "sso_upgrade_order03_fullstartup_test.go", "sso_upgrade_order03_test.go",
 		"sso_upgrade_order04_runner_test.go", "sso_upgrade_order04_test.go", "sso_upgrade_precommit_test.go",
+		"sso_upgrade_order05_runner_test.go", "sso_upgrade_order05_test.go",
 		"sso_upgrade_prior_runner_test.go", "sso_upgrade_seed_test.go", "sso_upgrade_snapshot_test.go",
 	}
 	replace := make(map[string]string, len(testFiles))
@@ -124,6 +127,10 @@ func (h *ssoUpgradeHarness) captureMainlineControls(
 			compare = compareSSOOrder04HistoricalToControl
 			comparison = "strict rows and schema after matching historical and control startup counts; the order 04 control baseline adds no schema"
 		}
+		if h.order == "05" {
+			compare = compareSSOOrder05HistoricalToControl
+			comparison = "strict rows and schema after matching historical and control startup counts; the order 05 control baseline adds no schema"
+		}
 		require.NoError(t, compare(
 			historicalAtBoot, control, h.prior.Revision, h.control.Revision,
 		))
@@ -137,7 +144,7 @@ func (h *ssoUpgradeHarness) captureMainlineControls(
 			"comparison":       comparison,
 			"matched_startups": fmt.Sprint(count),
 		}
-		if h.order != "03" && h.order != "04" {
+		if h.order != "03" && h.order != "04" && h.order != "05" {
 			details["empty_added_tables"] = strings.Join(sortedSSOKeys(ssoMainlineAddedTables), ",")
 		}
 		h.recordCheckpoint(t, report, checkpoint, h.control, controlTarget, control, nil, true, details)

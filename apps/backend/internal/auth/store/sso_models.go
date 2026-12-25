@@ -1,6 +1,12 @@
 package store
 
-import "time"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"sort"
+	"time"
+)
 
 type SSOProviderBinding struct {
 	ID                    string        `db:"id"`
@@ -28,7 +34,69 @@ type SSOProviderBinding struct {
 	PendingWriteRevision  int64         `db:"pending_write_revision"`
 	ConfigSHA256          string        `db:"config_sha256"`
 	ApprovedDigest        string        `db:"approved_digest"`
+	CoverageSHA256        string        `db:"coverage_sha256"`
 	SlotRevision          string        `db:"slot_revision"`
+}
+
+// SSORequiredGroups returns the exact sorted group union that coverage
+// approval binds: admission groups plus every administrator and unit rule.
+func SSORequiredGroups(admissionGroups []string, rules []SSORoleRule) []string {
+	seen := make(map[string]struct{}, len(admissionGroups)+len(rules))
+	out := make([]string, 0, len(admissionGroups)+len(rules))
+	add := func(group string) {
+		if group == "" {
+			return
+		}
+		if _, ok := seen[group]; ok {
+			return
+		}
+		seen[group] = struct{}{}
+		out = append(out, group)
+	}
+	for _, group := range admissionGroups {
+		add(group)
+	}
+	for _, rule := range rules {
+		add(rule.Group)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// SSOCoverageSHA256 hashes the canonical JSON group array. Empty approval is
+// represented by an empty stored string, never by a digest of an empty array.
+func SSOCoverageSHA256(admissionGroups []string, rules []SSORoleRule) string {
+	encoded, err := json.Marshal(SSORequiredGroups(admissionGroups, rules))
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(encoded)
+	return hex.EncodeToString(sum[:])
+}
+
+// SSOCoverageApproved reports whether the stored approval digest equals the
+// exact group union currently selected by the binding policy.
+func SSOCoverageApproved(binding SSOProviderBinding) bool {
+	if binding.CoverageSHA256 == "" {
+		return false
+	}
+	return binding.CoverageSHA256 == SSOCoverageSHA256(binding.AdmissionGroups, binding.RoleRules)
+}
+
+// SSOCoverageMatchesJSON checks approval against raw persisted binding JSON.
+func SSOCoverageMatchesJSON(groupsJSON, rulesJSON, coverage string) bool {
+	if coverage == "" {
+		return false
+	}
+	var groups []string
+	var rules []SSORoleRule
+	if err := json.Unmarshal([]byte(groupsJSON), &groups); err != nil {
+		return false
+	}
+	if err := json.Unmarshal([]byte(rulesJSON), &rules); err != nil {
+		return false
+	}
+	return coverage == SSOCoverageSHA256(groups, rules)
 }
 
 type SSORoleRule struct {

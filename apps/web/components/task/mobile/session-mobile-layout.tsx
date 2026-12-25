@@ -63,6 +63,7 @@ import { previewFileState } from "@/lib/plugins/file-viewer-selection";
 import { useTaskStatusSummary } from "@/hooks/domains/task/use-task-status-summary";
 import { LaunchQueueStatus } from "../launch-queue-status";
 import { WipQueueStatus } from "../wip-queue-status";
+import { WorkflowCompletionStatus } from "../workflow-completion-status";
 import type { TaskTopbarRepository } from "../task-page-content-helpers";
 
 export { resolveMobileCorePanel, resolveMobilePluginPanel } from "./mobile-plugin-panel-lifecycle";
@@ -204,6 +205,10 @@ function MobileChatPanelContent({
   }
   return (
     <div className="flex-1 min-h-0 flex flex-col">
+      <WorkflowCompletionStatus
+        taskId={activeTaskId}
+        summary={launchStatusSummary?.workflow_completion}
+      />
       <LaunchQueueStatus queue={launchStatusSummary?.launch_queue} />
       <WipQueueStatus taskId={activeTaskId} />
       <div className="flex items-center px-1 py-2">

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -14,6 +15,7 @@ import (
 const (
 	workflowConclusionActionRequired      = "action_required"
 	workflowEventPullRequest              = "pull_request"
+	workflowEventPullRequestTarget        = "pull_request_target"
 	workflowEventPullRequestReview        = "pull_request_review"
 	workflowEventPullRequestReviewComment = "pull_request_review_comment"
 	workflowStatusCompleted               = "completed"
@@ -57,6 +59,7 @@ type ghWorkflowRun struct {
 	CheckSuiteID   int64                     `json:"check_suite_id"`
 	RunAttempt     int                       `json:"run_attempt"`
 	WorkflowID     int64                     `json:"workflow_id"`
+	Path           string                    `json:"path"`
 	Name           string                    `json:"name"`
 	Event          string                    `json:"event"`
 	Status         string                    `json:"status"`
@@ -92,10 +95,11 @@ type ghWorkflowPRAssociation struct {
 }
 
 type ghWorkflowJob struct {
-	ID         int64   `json:"id"`
-	Name       string  `json:"name"`
-	Status     string  `json:"status"`
-	Conclusion *string `json:"conclusion"`
+	ID          int64   `json:"id"`
+	CheckRunURL string  `json:"check_run_url"`
+	Name        string  `json:"name"`
+	Status      string  `json:"status"`
+	Conclusion  *string `json:"conclusion"`
 }
 
 func convertRawWorkflowRun(raw ghWorkflowRun) WorkflowRun {
@@ -104,6 +108,7 @@ func convertRawWorkflowRun(raw ghWorkflowRun) WorkflowRun {
 		CheckSuiteID: raw.CheckSuiteID,
 		RunAttempt:   raw.RunAttempt,
 		WorkflowID:   raw.WorkflowID,
+		Path:         raw.Path,
 		Name:         raw.Name,
 		Event:        raw.Event,
 		Status:       raw.Status,
@@ -144,13 +149,34 @@ func convertRawWorkflowRun(raw ghWorkflowRun) WorkflowRun {
 func convertRawWorkflowJobs(raw []ghWorkflowJob) []WorkflowJob {
 	jobs := make([]WorkflowJob, 0, len(raw))
 	for _, job := range raw {
-		converted := WorkflowJob{ID: job.ID, Name: job.Name, Status: job.Status}
+		converted := WorkflowJob{ID: job.ID, CheckRunID: workflowJobCheckRunID(job.CheckRunURL), Name: job.Name, Status: job.Status}
 		if job.Conclusion != nil {
 			converted.Conclusion = *job.Conclusion
 		}
 		jobs = append(jobs, converted)
 	}
 	return jobs
+}
+
+func workflowJobCheckRunID(rawURL string) int64 {
+	parsed, err := url.Parse(rawURL)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return 0
+	}
+	const checkRunPath = "/check-runs/"
+	index := strings.LastIndex(parsed.Path, checkRunPath)
+	if index < 0 {
+		return 0
+	}
+	value := strings.Trim(parsed.Path[index+len(checkRunPath):], "/")
+	if value == "" || strings.Contains(value, "/") {
+		return 0
+	}
+	id, err := strconv.ParseInt(value, 10, 64)
+	if err != nil || id <= 0 {
+		return 0
+	}
+	return id
 }
 
 func decodeGHWorkflowRuns(out string) ([]ghWorkflowRun, error) {

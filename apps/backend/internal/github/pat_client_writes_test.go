@@ -309,8 +309,8 @@ func TestPATClient_DeleteGist(t *testing.T) {
 func TestPATClient_ListPRReviews(t *testing.T) {
 	c, requests := newRecordingPATServer(t, map[string]string{
 		"/repos/acme/widget/pulls/42/reviews": `[
-			{"id":1,"state":"APPROVED","body":"lgtm","submitted_at":"2026-01-05T10:00:00Z",
-			 "user":{"login":"alice","avatar_url":"https://avatars/alice"}},
+			{"id":1,"state":"APPROVED","body":"lgtm","submitted_at":"2026-01-05T10:00:00Z","commit_id":"head-current","author_association":"MEMBER",
+			 "user":{"node_id":"U_101","login":"alice","avatar_url":"https://avatars/alice","type":"User"}},
 			{"id":2,"state":"CHANGES_REQUESTED","body":"nope","submitted_at":"2026-01-06T10:00:00Z",
 			 "user":{"login":"bob","avatar_url":""}}
 		]`,
@@ -324,8 +324,8 @@ func TestPATClient_ListPRReviews(t *testing.T) {
 		t.Fatalf("reviews = %d, want 2", len(reviews))
 	}
 	want := PRReview{
-		ID: 1, Author: "alice", AuthorAvatar: "https://avatars/alice",
-		State: "APPROVED", Body: "lgtm",
+		ID: 1, AuthorID: "U_101", Author: "alice", AuthorAvatar: "https://avatars/alice", AuthorAssociation: "MEMBER",
+		State: "APPROVED", HeadSHA: "head-current", Body: "lgtm",
 		CreatedAt: time.Date(2026, 1, 5, 10, 0, 0, 0, time.UTC),
 	}
 	if reviews[0] != want {

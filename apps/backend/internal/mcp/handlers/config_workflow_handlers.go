@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/task/service"
@@ -151,6 +152,9 @@ func (h *Handlers) handleImportWorkflow(ctx context.Context, msg *ws.Message) (*
 }
 
 func (h *Handlers) handleCreateWorkflowStep(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	if workflowCompletionConditionsRequested(msg.Payload) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "completion_conditions must be edited with the workflow settings API", nil)
+	}
 	var req struct {
 		WorkflowID                 string                          `json:"workflow_id"`
 		Name                       string                          `json:"name"`
@@ -232,7 +236,23 @@ func optionalCompleteTaskOnEnter(raw json.RawMessage) (*bool, error) {
 	return &value, nil
 }
 
+func workflowCompletionConditionsRequested(payload []byte) bool {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &fields); err != nil {
+		return false
+	}
+	for key := range fields {
+		if strings.EqualFold(key, "completion_conditions") {
+			return true
+		}
+	}
+	return false
+}
+
 func (h *Handlers) handleUpdateWorkflowStep(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
+	if workflowCompletionConditionsRequested(msg.Payload) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, "completion_conditions must be edited with the workflow settings API", nil)
+	}
 	var req struct {
 		StepID                     string                          `json:"step_id"`
 		Name                       *string                         `json:"name"`

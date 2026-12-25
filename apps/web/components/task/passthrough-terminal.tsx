@@ -38,6 +38,7 @@ import {
 } from "@/hooks/domains/session/use-workspace-restoration";
 import { WorkspaceUnavailable } from "./workspace-unavailable";
 import { isUnavailableTerminalTarget } from "./ws-reconnect";
+import { useTerminalWaitingState, useWakeOnWorkspaceReady } from "./use-terminal-waiting-state";
 import { TerminalJumpToLatest } from "./terminal-jump-to-latest";
 
 type BaseProps = {
@@ -274,9 +275,11 @@ function useEnvironmentEnded(environmentId: string | null | undefined): boolean 
 }
 
 type PassthroughConnectionOptions = {
+  mode: "agent" | "shell";
   connectionID: string | null | undefined;
   autoFocus?: boolean;
   onXtermReady?: (xterm: Terminal) => void;
+  onWsReady?: (ws: WebSocket) => void;
   xtermRef: React.MutableRefObject<Terminal | null>;
   attachAddonRef: React.MutableRefObject<AttachAddon | null>;
   wsRef: React.MutableRefObject<WebSocket | null>;
@@ -287,21 +290,28 @@ type PassthroughConnectionState = {
   terminal: Terminal | null;
   isConnected: boolean;
   isUnavailable: boolean;
+  isWaiting: boolean;
   onTerminalReady: () => void;
   onConnected: () => void;
   onDisconnected: (event: CloseEvent) => void;
 };
 
 function usePassthroughConnection({
+  mode,
   connectionID,
   autoFocus,
   onXtermReady,
+  onWsReady,
   xtermRef,
   attachAddonRef,
   wsRef,
 }: PassthroughConnectionOptions): PassthroughConnectionState {
   const [isTerminalReady, setIsTerminalReady] = useState(false);
   const [terminal, setTerminal] = useState<Terminal | null>(null);
+  const onWsReadyRef = useRef(onWsReady);
+  useEffect(() => {
+    onWsReadyRef.current = onWsReady;
+  }, [onWsReady]);
   const onTerminalReady = useCallback(() => {
     setIsTerminalReady(true);
     setTerminal(xtermRef.current);
@@ -314,6 +324,11 @@ function usePassthroughConnection({
   const [unavailableTargetId, setUnavailableTargetId] = useState<string | null>(null);
   const isConnected = connectionID != null && connectedTargetId === connectionID;
   const isUnavailable = connectionID != null && unavailableTargetId === connectionID;
+  const { isWaiting, confirmConnected, recordClose } = useTerminalWaitingState(
+    connectionID ?? null,
+    wsRef,
+    mode === "shell",
+  );
   const passthroughEscapeGuard = useCallback(
     (event: KeyboardEvent) =>
       shouldGuardPassthroughEscape(
@@ -328,16 +343,21 @@ function usePassthroughConnection({
   useClarificationEscapeGuard(passthroughEscapeGuard);
 
   const onConnected = useCallback(() => {
-    setConnectedTargetId(connectionID ?? null);
-    if (autoFocus) xtermRef.current?.textarea?.focus({ preventScroll: true });
-  }, [connectionID, autoFocus, xtermRef]);
+    confirmConnected(() => {
+      const ws = wsRef.current;
+      if (ws && ws.readyState === WebSocket.OPEN) onWsReadyRef.current?.(ws);
+      setConnectedTargetId(connectionID ?? null);
+      if (autoFocus) xtermRef.current?.textarea?.focus({ preventScroll: true });
+    });
+  }, [connectionID, autoFocus, confirmConnected, wsRef, xtermRef]);
   const onDisconnected = useCallback(
     (event: CloseEvent) => {
       const disconnectedTargetId = connectionID ?? null;
       setConnectedTargetId((current) => (current === disconnectedTargetId ? null : current));
+      recordClose(event);
       if (isUnavailableTerminalTarget(event)) setUnavailableTargetId(disconnectedTargetId);
     },
-    [connectionID],
+    [connectionID, recordClose],
   );
 
   return {
@@ -345,6 +365,7 @@ function usePassthroughConnection({
     terminal,
     isConnected,
     isUnavailable,
+    isWaiting,
     onTerminalReady,
     onConnected,
     onDisconnected,
@@ -383,7 +404,6 @@ function usePassthroughEffects({
     onCommandSent,
     disableWebgl,
     manualInputRouting,
-    onWsReady,
     enableTouchScroll,
   } = props;
   const { terminalRef, xtermRef, fitAddonRef, wsRef, attachAddonRef } = refs;
@@ -440,7 +460,7 @@ function usePassthroughEffects({
   });
   useTerminalBusyTracking(terminalId, xtermRef, mode === "shell", isTerminalReady);
   useTouchScroll({ terminalRef, xtermRef, enabled: !!enableTouchScroll, isTerminalReady });
-  useWebSocketConnection({
+  const wake = useWebSocketConnection({
     taskId,
     sessionId: mode === "agent" ? sessionId : null,
     environmentId,
@@ -458,8 +478,8 @@ function usePassthroughEffects({
     onConnected,
     onDisconnected,
     manualInputRouting,
-    onWsReady,
   });
+  useWakeOnWorkspaceReady(environmentId, wake);
   usePendingCommand(pendingCommand, isConnected, wsRef, onCommandSent);
   return { containerRef, search, isConnected };
 }
@@ -491,9 +511,11 @@ export function PassthroughTerminal(props: PassthroughTerminalProps) {
     (mode !== "shell" || !workspaceRestoration.status || workspaceRestoration.status === "ready");
   const wsBaseUrl = useWsBaseUrl();
   const connection = usePassthroughConnection({
+    mode,
     connectionID,
     autoFocus,
     onXtermReady,
+    onWsReady: props.onWsReady,
     xtermRef,
     attachAddonRef,
     wsRef,
@@ -547,6 +569,7 @@ export function PassthroughTerminal(props: PassthroughTerminalProps) {
         mode={mode}
         workspaceRestoration={workspaceRestoration}
         isUnavailable={connection.isUnavailable}
+        isWaiting={connection.isWaiting}
       />
     </div>
   );
@@ -561,11 +584,13 @@ function TerminalPaneOverlay({
   mode,
   workspaceRestoration,
   isUnavailable,
+  isWaiting,
 }: {
   paneState: ReturnType<typeof computeTerminalPaneState>;
   mode: "agent" | "shell";
   workspaceRestoration?: WorkspaceRestorationResult;
   isUnavailable: boolean;
+  isWaiting: boolean;
 }) {
   const { t } = useTranslation();
   if (
@@ -595,11 +620,12 @@ function TerminalPaneOverlay({
       </div>
     );
   }
+  const shellLabel = isWaiting ? t("task:startingWorkspace") : t("task:connectingTerminal");
   return (
     <PanelLoadingState
       testId="passthrough-loading"
       className="absolute inset-0 bg-background"
-      label={mode === "agent" ? t("task:preparingWorkspace") : t("task:connectingTerminal")}
+      label={mode === "agent" ? t("task:preparingWorkspace") : shellLabel}
     />
   );
 }

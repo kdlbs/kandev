@@ -42,6 +42,7 @@ type Adapter struct {
 	info                   *wire.InitializeResponse
 	session                wire.SessionID
 	sessionStarted         time.Time
+	turnStartedAt          time.Time
 	attach                 *sessionAttachment
 	state                  projection
 	blocked                bool

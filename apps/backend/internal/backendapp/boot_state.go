@@ -141,7 +141,8 @@ func bootRouteData(
 	route webapp.RouteClassification,
 	options ...webapp.BootPayloadOptions,
 ) map[string]any {
-	builder := bootStateBuilder{p: p, taskSummary: resolveBootPayloadOptions(options).TaskSummary}
+	opts := resolveBootPayloadOptions(options)
+	builder := bootStateBuilder{p: p, taskSummary: opts.TaskSummary, timeline: opts.Timeline}
 	switch route.Route {
 	case webapp.RouteTaskDetail:
 		return builder.taskDetailRouteData(ctx, req, route.Params["taskId"], queryValue(req, "sessionId"))
@@ -180,6 +181,7 @@ const (
 type bootStateBuilder struct {
 	p           routeParams
 	taskSummary bool
+	timeline    bool
 }
 
 func (b bootStateBuilder) addWorkspaceState(ctx context.Context, state map[string]any, activeID *string) {

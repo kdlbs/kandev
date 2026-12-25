@@ -69,6 +69,21 @@ function snapshotWithExecutor(): WorkflowSnapshot {
 
 // eslint-disable-next-line max-lines-per-function -- test describe block, splitting hurts readability
 describe("snapshotToState", () => {
+  it("hydrates completion conditions into the initial kanban state", () => {
+    const snapshot = snapshotWithPendingAction(undefined);
+    snapshot.steps[0]!.completion_conditions = {
+      version: 1,
+      state: "ready",
+      required_ci: true,
+      resolved_threads: false,
+      human_approval: true,
+    };
+
+    expect(snapshotToState(snapshot).kanban?.steps[0]?.completion_conditions).toEqual(
+      snapshot.steps[0]!.completion_conditions,
+    );
+  });
+
   it("keeps known primary session pending action values", () => {
     const state = snapshotToState(snapshotWithPendingAction("permission"));
 

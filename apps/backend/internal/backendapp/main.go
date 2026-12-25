@@ -967,6 +967,7 @@ func startAgentInfrastructure(
 	// owners whose guarded retry is still pending during startup reconciliation.
 	orchestratorSvc.SetRetrackedSessionChecker(lifecycleMgr.WasSessionRetracked)
 	orchestratorSvc.SetPendingRemoteRecoveryChecker(lifecycleMgr.HasPendingRemoteRecovery)
+	lifecycleMgr.SetAbsentRemoteOwnerHandler(orchestratorSvc.SettleAbsentRemoteOwner)
 	lifecycleMgr.SetRemoteRecoveryProgressListener(orchestratorSvc.RefreshRecoverySummary)
 	orchestratorSvc.SetRouteActionHandler(dynamicRouteActionHandler(
 		repos.Task,

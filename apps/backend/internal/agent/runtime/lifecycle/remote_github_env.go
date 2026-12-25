@@ -10,6 +10,7 @@ import (
 // contract while carrying provider-neutral opaque leases and helper scopes.
 // None of these values is a Git access token.
 var managedGitCredentialBrokerEnvKeys = []string{
+	githubauth.CredentialScratchDeniedEnv,
 	githubauth.CredentialBrokerURLEnv,
 	githubauth.CredentialLeaseEnv,
 	githubauth.CredentialReissueCapabilityEnv,
@@ -28,6 +29,9 @@ var managedGitCredentialBrokerEnvKeys = []string{
 // broker-backed git helper and gh shim. It deliberately excludes unrelated
 // profile and control-plane secrets from the long-lived agentctl process.
 func managedGitCredentialBrokerEnv(env map[string]string) map[string]string {
+	if env[githubauth.CredentialScratchDeniedEnv] == "1" {
+		return map[string]string{githubauth.CredentialScratchDeniedEnv: "1"}
+	}
 	if env[githubauth.CredentialBrokerURLEnv] == "" {
 		return nil
 	}

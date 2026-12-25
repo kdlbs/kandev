@@ -96,7 +96,7 @@ func (f *entryPromptFixture) advances(t *testing.T, cause turnCompletionCause) b
 	t.Helper()
 	session, err := f.repo.GetTaskSession(f.ctx, f.session)
 	require.NoError(t, err)
-	_, advances := f.svc.prepareEngineTurnCompletion(f.ctx, f.taskID, f.task(t), session, cause)
+	_, advances, _ := f.svc.prepareEngineTurnCompletion(f.ctx, f.taskID, f.task(t), session, cause)
 	return advances
 }
 

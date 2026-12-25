@@ -365,6 +365,11 @@ test.describe("Agent MCP preparation recovery", () => {
     );
 
     try {
+      await apiClient.seedTaskSession(fixture.taskId, {
+        state: "STARTING",
+        sessionId: fixture.sessionId,
+        agentProfileId: seedData.agentProfileId,
+      });
       await testPage.goto(`/t/${fixture.taskId}`);
       const session = new SessionPage(testPage);
       await session.waitForLoad();

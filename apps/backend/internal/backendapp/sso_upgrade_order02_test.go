@@ -75,7 +75,7 @@ func (h *ssoUpgradeHarness) runSSONormalBoots(
 		h.assertSSOUpgradeMatches(t, baseline, controls[index+1], target, baselineProbes, runtime, cell, nil)
 		require.NoError(t, runtime.close())
 		h.recordCheckpoint(t, report, label, h.candidate, target, target.snapshot(t), baselineProbes, true,
-			map[string]string{"sso_schema_version": "2", "sso_mode": "legacy"})
+			map[string]string{"sso_schema_version": "3", "sso_mode": "legacy"})
 	}
 }
 
@@ -137,13 +137,13 @@ func (h *ssoUpgradeHarness) runSSOSchemaFaults(
 	interrupted.assertSSOExpansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder02Tables, nil)
 	interrupted.assertSchemaVersion(t, h.prior.Revision)
 	h.recordCheckpoint(t, report, "interrupt-retry-1", h.candidate, interrupted,
-		interrupted.snapshot(t), nil, true, map[string]string{"sso_schema_version": "2", "outer_version": h.prior.Revision})
+		interrupted.snapshot(t), nil, true, map[string]string{"sso_schema_version": "3", "outer_version": h.prior.Revision})
 	second, err := authstore.New(interrupted.rawDB(t), interrupted.rawDB(t))
 	require.NoError(t, err)
 	require.NotNil(t, second)
 	interrupted.assertSSOExpansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder02Tables, nil)
 	h.recordCheckpoint(t, report, "interrupt-retry-2", h.candidate, interrupted,
-		interrupted.snapshot(t), nil, true, map[string]string{"sso_schema_version": "2", "duplicate_rows": "0"})
+		interrupted.snapshot(t), nil, true, map[string]string{"sso_schema_version": "3", "duplicate_rows": "0"})
 	retryRuntime, err := h.boot(t.Context(), h.candidate, interrupted, cell)
 	require.NoError(t, err)
 	require.NoError(t, retryRuntime.close())
@@ -164,7 +164,7 @@ func (h *ssoUpgradeHarness) runSSOPostCommitRetries(
 	target.assertSSOExpansion(t, baseline.snapshot(t), h.prior.Revision, ssoOrder02Tables, nil)
 	target.assertSchemaVersion(t, h.prior.Revision)
 	h.recordCheckpoint(t, report, "interrupt-after-commit-before-version-ack", h.candidate, target,
-		target.snapshot(t), nil, true, map[string]string{"sso_schema_version": "2", "outer_version": h.prior.Revision})
+		target.snapshot(t), nil, true, map[string]string{"sso_schema_version": "3", "outer_version": h.prior.Revision})
 	for index, name := range []string{"post-commit-retry-1", "post-commit-retry-2"} {
 		runtime, err := h.boot(t.Context(), h.candidate, target, cell)
 		require.NoError(t, err)
@@ -176,7 +176,7 @@ func (h *ssoUpgradeHarness) runSSOPostCommitRetries(
 		}
 		require.NoError(t, runtime.close())
 		h.recordCheckpoint(t, report, name, h.candidate, target, target.snapshot(t), baselineProbes, true,
-			map[string]string{"sso_schema_version": "2", "outer_version": h.candidate.Revision})
+			map[string]string{"sso_schema_version": "3", "outer_version": h.candidate.Revision})
 	}
 }
 
@@ -212,6 +212,9 @@ func (target *ssoUpgradeTarget) assertSSOExpansion(
 		combined["auth_sso_user_watermarks"] = true
 		combined["auth_sso_retired_subjects"] = true
 		addedTables = combined
+	}
+	if ssoSnapshotHasCoverageColumn(current) {
+		addedColumns = ssoWithCoverageColumns(addedColumns)
 	}
 	require.NoError(t, compareSSOUpgradeSnapshots(expected, current, expectedRevision, target.schemaVersion(t),
 		addedTables, addedColumns, allowedExtraFiles))
@@ -262,7 +265,7 @@ func assertSSOTablesComplete(t *testing.T, target *ssoUpgradeTarget) {
 	require.NoError(t, raw.Get(&count, `SELECT COUNT(*) FROM auth_sso_schema_version`))
 	require.Equal(t, 1, count)
 	require.NoError(t, raw.Get(&version, `SELECT version FROM auth_sso_schema_version WHERE id = 1`))
-	require.Equal(t, 2, version)
+	require.Equal(t, 3, version)
 	var mode string
 	var revision, modeRows, guardRows int
 	require.NoError(t, raw.Get(&modeRows, `SELECT COUNT(*) FROM auth_sso_mode`))

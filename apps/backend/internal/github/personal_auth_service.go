@@ -84,7 +84,7 @@ type PersonalAuthService struct {
 	now                   func() time.Time
 	refresh               *credentialrefresh.Coordinator
 	pendingStore          *personalPendingStore
-	workspaceMutationLock func(string) *sync.Mutex
+	workspaceMutationLock func(string) *sync.RWMutex
 }
 
 type personalPendingStore struct {
@@ -137,7 +137,7 @@ func (s *PersonalAuthService) SetCredentialRefreshCoordinator(coordinator *crede
 	}
 }
 
-func (s *PersonalAuthService) SetWorkspaceMutationLock(lock func(string) *sync.Mutex) {
+func (s *PersonalAuthService) SetWorkspaceMutationLock(lock func(string) *sync.RWMutex) {
 	if s != nil {
 		s.workspaceMutationLock = lock
 	}

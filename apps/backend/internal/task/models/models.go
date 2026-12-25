@@ -544,6 +544,14 @@ type WorkflowSessionRoute struct {
 	AgentProfileID  string `json:"agent_profile_id,omitempty"`
 	SourceSessionID string `json:"source_session_id,omitempty"`
 	DestinationID   string `json:"destination_session_id,omitempty"`
+	// OwnerEpoch changes when a route is committed for a new entry or a new
+	// recipient. Completion claims use it to distinguish a committed owner from
+	// a prepared route left by an interrupted launch.
+	OwnerEpoch uint64 `json:"owner_epoch,omitempty"`
+	// OwnerEntryIDSet distinguishes an explicitly bound initial entry (id 0)
+	// from route metadata created before entry ownership was recorded.
+	OwnerEntryID    int64  `json:"owner_entry_id,omitempty"`
+	OwnerEntryIDSet bool   `json:"owner_entry_id_set,omitempty"`
 	Phase           string `json:"phase"`
 }
 
@@ -608,9 +616,10 @@ func LoadWorkflowInitialSessionSnapshot(metadata map[string]interface{}) (Workfl
 // (uuid.NewString()) minted on every write, compared by the claim's
 // compare-and-swap alongside StepID; it must never be content-derived.
 type StepHandoffCarryToken struct {
-	Handoff string `json:"handoff"`
-	StepID  string `json:"step_id"`
-	Stamp   string `json:"stamp"`
+	Handoff string                   `json:"handoff"`
+	StepID  string                   `json:"step_id"`
+	Stamp   string                   `json:"stamp"`
+	Review  *WorkflowReviewReference `json:"review,omitempty"`
 }
 
 // IsAgentTitlePending reports whether task metadata contains the durable
@@ -689,9 +698,13 @@ const (
 	// SessionMetaKeyWorkflowReplacement marks a session created as a fresh
 	// workflow destination. It is a display-only hint and is never inherited
 	// from task metadata.
-	SessionMetaKeyWorkflowReplacement    = "workflow_replacement"
-	SessionMetaKeyContextWindow          = "context_window"
-	SessionMetaKeyContextCompactionCount = "context_compaction_count"
+	SessionMetaKeyWorkflowReplacement = "workflow_replacement"
+	// SessionMetaKeyWorkflowAcknowledgedMessages stores the bounded list of
+	// delivered legacy peer message IDs acknowledged by an explicit owner
+	// decision. It never resolves typed workflow review findings.
+	SessionMetaKeyWorkflowAcknowledgedMessages = "workflow_acknowledged_message_ids"
+	SessionMetaKeyContextWindow                = "context_window"
+	SessionMetaKeyContextCompactionCount       = "context_compaction_count"
 	// SessionMetaKeyContextCompactionReporting holds provider-derived collection
 	// availability, coverage, and a monotonic revision next to the lifetime count.
 	SessionMetaKeyContextCompactionReporting = "context_compaction_reporting"
@@ -699,6 +712,9 @@ const (
 	// latest successful agent boot. Recovery cards compare this timestamp with
 	// their own creation time, so the result survives transcript write failures.
 	SessionMetaKeyRecoveryResolvedAt = "recovery_resolved_at"
+	// SessionMetaKeyLowDiskResume records the durable, at-most-once automatic
+	// continuation intent for an interactive turn stopped by storage pressure.
+	SessionMetaKeyLowDiskResume = "low_disk_resume"
 	// SessionMetaKeyRecoveryResolutions stores bounded success records tied to
 	// the exact failure stamp each owned resume resolved.
 	SessionMetaKeyRecoveryResolutions = "recovery_resolutions"
@@ -985,6 +1001,10 @@ const TurnMetaKeyWorkflowStepIDAtStart = "workflow_step_id_at_start"
 // TurnMetaKeyWorkflowStepTransitionIDAtStart identifies the accepted entry
 // observed under the same task lock as the turn's workflow-step stamp.
 const TurnMetaKeyWorkflowStepTransitionIDAtStart = "workflow_step_transition_id_at_start"
+
+// TurnMetaKeyWorkflowSessionOwnerEpochAtStart records the committed route
+// generation observed with the turn's workflow-entry stamp.
+const TurnMetaKeyWorkflowSessionOwnerEpochAtStart = "workflow_session_owner_epoch_at_start"
 
 // TurnMetaKeyDeliveryStreamIDAtStart and TurnMetaKeyDeliverySequenceAtStart
 // record the durable stream position that started a lazily created ordinary
@@ -1554,14 +1574,16 @@ type PendingStepCompletionSignal struct {
 	SignalID string `json:"signal_id,omitempty"`
 	// SourceTurnID is the persisted turn the backend resolved at admission.
 	// Empty means the legacy no-turn compatibility identity.
-	SourceTurnID             string    `json:"source_turn_id,omitempty"`
-	WorkflowStepTransitionID *int64    `json:"workflow_step_transition_id,omitempty"`
-	StepID                   string    `json:"step_id"`
-	Source                   string    `json:"source"`
-	Summary                  string    `json:"summary"`
-	Handoff                  string    `json:"handoff,omitempty"`
-	Blockers                 string    `json:"blockers,omitempty"`
-	SignaledAt               time.Time `json:"signaled_at"`
+	SourceTurnID              string    `json:"source_turn_id,omitempty"`
+	WorkflowSessionOwnerEpoch uint64    `json:"workflow_session_owner_epoch,omitempty"`
+	WorkflowStepTransitionID  *int64    `json:"workflow_step_transition_id,omitempty"`
+	StepID                    string    `json:"step_id"`
+	Source                    string    `json:"source"`
+	Summary                   string    `json:"summary"`
+	Handoff                   string    `json:"handoff,omitempty"`
+	Blockers                  string    `json:"blockers,omitempty"`
+	SignaledAt                time.Time `json:"signaled_at"`
+	ReviewRequest             bool      `json:"review_request,omitempty"`
 }
 
 // LoadSessionRuntimeConfig decodes the runtime-config bag entry from session
@@ -1707,14 +1729,23 @@ func LoadPendingStepSignal(metadata map[string]interface{}) (PendingStepCompleti
 	case PendingStepCompletionSignal:
 		return v, v.StepID != "" && (v.WorkflowStepTransitionID == nil || *v.WorkflowStepTransitionID >= 0)
 	case map[string]interface{}:
+		reviewRequest, _ := v["review_request"].(bool)
 		out := PendingStepCompletionSignal{
-			SignalID:     StringFromAny(v["signal_id"]),
-			SourceTurnID: StringFromAny(v["source_turn_id"]),
-			StepID:       StringFromAny(v["step_id"]),
-			Source:       StringFromAny(v["source"]),
-			Summary:      StringFromAny(v["summary"]),
-			Handoff:      StringFromAny(v["handoff"]),
-			Blockers:     StringFromAny(v["blockers"]),
+			SignalID:      StringFromAny(v["signal_id"]),
+			SourceTurnID:  StringFromAny(v["source_turn_id"]),
+			StepID:        StringFromAny(v["step_id"]),
+			Source:        StringFromAny(v["source"]),
+			Summary:       StringFromAny(v["summary"]),
+			Handoff:       StringFromAny(v["handoff"]),
+			Blockers:      StringFromAny(v["blockers"]),
+			ReviewRequest: reviewRequest,
+		}
+		if raw, present := v["workflow_session_owner_epoch"]; present {
+			epoch, valid := WorkflowSessionOwnerEpochFromAny(raw)
+			if !valid {
+				return PendingStepCompletionSignal{}, false
+			}
+			out.WorkflowSessionOwnerEpoch = epoch
 		}
 		if raw, present := v["workflow_step_transition_id"]; present {
 			entry, valid := WorkflowEntryIDFromAny(raw)

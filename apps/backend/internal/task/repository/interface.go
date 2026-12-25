@@ -298,6 +298,14 @@ type TaskCompletionGateRepository interface {
 	ListTaskCompletionGateHistory(ctx context.Context, taskID string) ([]*models.TaskCompletionGateHistory, error)
 }
 
+// WorkflowCompletionRepository owns durable evidence status and scoped retry
+// or linked-candidate selection receipts for protected automatic exits.
+type WorkflowCompletionRepository interface {
+	GetWorkflowCompletionEvaluation(ctx context.Context, taskID string) (*models.WorkflowCompletionEvaluation, error)
+	ListWorkflowCompletionLinks(ctx context.Context, taskID, workspaceID string) ([]models.WorkflowCompletionLinkChoice, error)
+	RequestWorkflowCompletion(ctx context.Context, request models.WorkflowCompletionRequest) (*models.WorkflowCompletionRequestResult, error)
+}
+
 // TaskCompletionGateSummaryReader batches compact gate observations for
 // navigation and status-summary repair. It does not return criterion text or
 // audit history.
@@ -503,6 +511,13 @@ type ConversationSourceRepository interface {
 // so older implementations can retain the message-only path.
 type MessageTurnWindowReader interface {
 	ReadMessageTurnWindow(context.Context, string, models.ListMessagesOptions) (models.MessageTurnWindow, error)
+}
+
+// TimelineReader selects turn coverage inside the same snapshot as the projected rows.
+// TimelineReader scans one session in a single snapshot. facts adds the latest
+// todo and the setup scripts, which can precede the selected window.
+type TimelineReader interface {
+	ReadTimelineSource(ctx context.Context, sessionID string, facts bool, selectRows func([]*models.Message, bool) ([]*models.Message, error)) (models.MessageTurnWindow, error)
 }
 
 // ConversationMutationWriter returns a transient receipt from the same

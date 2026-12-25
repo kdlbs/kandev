@@ -54,6 +54,7 @@ type executorStore interface {
 	// Session
 	CreateTaskSession(ctx context.Context, session *models.TaskSession) error
 	GetTaskSession(ctx context.Context, id string) (*models.TaskSession, error)
+	GetTurn(ctx context.Context, id string) (*models.Turn, error)
 	SetSessionMetadataKey(ctx context.Context, sessionID, key string, value interface{}) error
 	UpdateTaskSession(ctx context.Context, session *models.TaskSession) error
 	UpdateTaskSessionIfCurrentState(ctx context.Context, session *models.TaskSession, expected models.TaskSessionState) (bool, error)
@@ -533,6 +534,12 @@ type PromptTurnIDSetter interface {
 	SetPromptTurnID(ctx context.Context, agentExecutionID, turnID string) error
 }
 
+// WorkflowInvocationSetter binds a workflow-stamped turn to a dedicated MCP
+// endpoint before its prompt is dispatched.
+type WorkflowInvocationSetter interface {
+	SetWorkflowInvocationID(ctx context.Context, agentExecutionID, turnID string) error
+}
+
 // OfficeWakeBinder transfers the winning scheduler launch to a retained workspace.
 type OfficeWakeBinder interface {
 	BindOfficeWake(ctx context.Context, executionID, runID, turnID, prompt string) error
@@ -609,6 +616,7 @@ type LaunchAgentRequest struct {
 	SessionSettingsPolicy ResumeSettingsPolicy
 	WorkspaceID           string // Kandev workspace ID — used to build scratch dir for repo-less tasks
 	SessionID             string
+	scratchCLIExecutorID  string
 	TaskEnvironmentID     string // Env owning this session (shared across sessions in the same task)
 	// CausingRunID is the trusted Office run that initiated this task-owned
 	// launch. It is lifecycle metadata, not runtime ownership identity.

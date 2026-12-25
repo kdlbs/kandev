@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/google/uuid"
@@ -1407,8 +1408,10 @@ func (m *Manager) newProgressCallback(taskID, sessionID string) PrepareProgressC
 }
 
 func (m *Manager) newProgressCallbackForPreparation(taskID, sessionID, preparationID string, preparationStartedAt time.Time) PrepareProgressCallback {
+	var sequence atomic.Uint64
 	return func(step PrepareStep, stepIndex int, totalSteps int) {
 		m.eventPublisher.PublishPrepareProgress(sessionID, &PrepareProgressEventPayload{
+			Transfer: step.Transfer, Sequence: sequence.Add(1),
 			TaskID:               taskID,
 			SessionID:            sessionID,
 			PreparationID:        preparationID,
@@ -1586,9 +1589,14 @@ func (r *prepareProgressRecorder) UpdateStep(index int, step PrepareStep) {
 }
 
 func (r *prepareProgressRecorder) Merge(steps []PrepareStep) {
+	r.mergeAt(0, steps)
+}
+
+func (r *prepareProgressRecorder) mergeAt(offset int, steps []PrepareStep) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	for i, step := range steps {
+	for index, step := range steps {
+		i := offset + index
 		if i >= len(r.steps) {
 			r.steps = append(r.steps, step)
 			continue
@@ -2667,22 +2675,17 @@ func launchRequestCarriesRetainedEvidence(req *LaunchRequest) bool {
 
 // launchInternal is the body of Launch run inside the per-session singleflight
 // slot. Callers must not invoke this directly except via Launch.
-func (m *Manager) prepareProjectWorkspaceForLaunch(
-	original, prepared *LaunchRequest,
+func prepareProjectWorkspaceForLaunch(
+	prepared *LaunchRequest,
 	result *EnvPrepareResult,
-	recorder *prepareProgressRecorder,
 	workspacePath *string,
 ) error {
-	fail := func(err error) error {
-		m.publishLaunchPrepareCompleted(original, result, recorder, *workspacePath, false, err)
-		return err
-	}
 	if !prepared.UseWorktree || result == nil || !result.Success {
-		return fail(fmt.Errorf("agent project requires a prepared local worktree"))
+		return fmt.Errorf("agent project requires a prepared local worktree")
 	}
 	repositoryWorktreePaths, primaryWorktreePath := projectPreparedWorktrees(result, prepared.RepositoryID)
 	if primaryWorktreePath == "" || len(repositoryWorktreePaths) == 0 {
-		return fail(fmt.Errorf("agent project primary repository worktree is unavailable"))
+		return fmt.Errorf("agent project primary repository worktree is unavailable")
 	}
 	prepared.ProjectWorkspace.RepositoryWorktreePaths = repositoryWorktreePaths
 	*workspacePath = primaryWorktreePath
@@ -2691,10 +2694,10 @@ func (m *Manager) prepareProjectWorkspaceForLaunch(
 		*workspacePath, prepared.ProjectWorkspace.ContextPath,
 		prepared.TaskID, prepared.WorkspaceID, prepared.TaskDirName,
 	); err != nil {
-		return fail(err)
+		return err
 	}
 	if err := applyAgentProjectInstructions(prepared, primaryWorktreePath); err != nil {
-		return fail(err)
+		return err
 	}
 	return nil
 }
@@ -2862,7 +2865,18 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 			return nil, err
 		}
 	}
-	progressRecorder := m.newPreparationAttemptRecorder(req.TaskID, req.SessionID)
+	progressRecorder := m.launchPreparationRecorder(ctx, req)
+	var prepResult *EnvPrepareResult
+	completionPublished := false
+	completionFailed := false
+	publishPrepareCompletion := func(success bool, cause error) {
+		if !success && completionPublished && completionFailed {
+			return
+		}
+		m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, success, cause)
+		completionPublished = true
+		completionFailed = !success || cause != nil
+	}
 	if req.ACPSessionID != "" && !shouldPrepareEnvironment(req) {
 		progressRecorder.SeedSteps(persistedEnvironmentPrepareSteps(req.Metadata))
 	}
@@ -2871,24 +2885,24 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	// final snapshot that the runtime, agent, shell, and terminal will use.
 	reqWithWorktree, executionID, err := m.launchPrepareRequest(ctx, req, profileInfo, workspacePath)
 	if err != nil {
-		m.publishLaunchPrepareCompleted(req, nil, progressRecorder, workspacePath, false, err)
+		publishPrepareCompletion(false, err)
 		return nil, err
 	}
 	if err := m.resolveLLMProxyIntent(&reqWithWorktree, executionID); err != nil {
-		m.publishLaunchPrepareCompleted(req, nil, progressRecorder, workspacePath, false, err)
+		publishPrepareCompletion(false, err)
 		return nil, err
 	}
 	if err := m.preflightWorkspaceProviderSlot(ctx, &reqWithWorktree, profileInfo); err != nil {
-		m.publishLaunchPrepareCompleted(req, nil, progressRecorder, workspacePath, false, err)
+		publishPrepareCompletion(false, err)
 		return nil, err
 	}
 	finalEnv, err := m.buildEnvForExecution(ctx, executionID, &reqWithWorktree, agentConfig, profileInfo)
 	if err != nil {
-		m.publishLaunchPrepareCompleted(req, nil, progressRecorder, workspacePath, false, err)
+		publishPrepareCompletion(false, err)
 		return nil, err
 	}
 	if err := applyToolTimeoutFloor(finalEnv, agentConfig, reqWithWorktree.Metadata); err != nil {
-		m.publishLaunchPrepareCompleted(req, nil, progressRecorder, workspacePath, false, err)
+		publishPrepareCompletion(false, err)
 		return nil, err
 	}
 	reqWithWorktree.Env = finalEnv
@@ -2900,9 +2914,9 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	// Native ACP resume normally reuses the already-prepared workspace, but a
 	// worktree resume must re-enter preparation so a missing branch can be
 	// reported and an explicit replacement action can materialize it.
-	var prepResult *EnvPrepareResult
+	offset := progressRecorder.Len()
 	if shouldPrepareEnvironment(req) {
-		prepResult = m.runEnvironmentPreparerWithProgress(ctx, &reqWithWorktree, workspacePath, progressRecorder.Callback(0))
+		prepResult = m.runEnvironmentPreparerWithProgress(ctx, &reqWithWorktree, workspacePath, progressRecorder.Callback(offset))
 	} else {
 		m.logger.Debug("skipping environment preparation for resumed session",
 			zap.String("task_id", req.TaskID),
@@ -2911,8 +2925,10 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	if prepResult != nil {
 		prepResult.PreparationID = progressRecorder.preparationID
 		prepResult.PreparationStartedAt = progressRecorder.preparationStartedAt
-		progressRecorder.Merge(prepResult.Steps)
+		progressRecorder.mergeAt(offset, prepResult.Steps)
+		prepResult.Steps = progressRecorder.Steps()
 		if err := m.launchApplyPrepareResult(&reqWithWorktree, prepResult, &workspacePath, &mainRepoGitDir, &worktreeID, &worktreeBranch); err != nil {
+			publishPrepareCompletion(false, err)
 			return nil, err
 		}
 		// The preparer owns the final workspace location for worktree-backed
@@ -2930,11 +2946,13 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	if managedSources {
 		workspacePath, err = m.prepareManagedWorkspaceSources(ctx, &reqWithWorktree, prepResult, workspacePath)
 		if err != nil {
+			publishPrepareCompletion(false, err)
 			return nil, err
 		}
 	}
 	if reqWithWorktree.ProjectWorkspace != nil {
-		if err := m.prepareProjectWorkspaceForLaunch(req, &reqWithWorktree, prepResult, progressRecorder, &workspacePath); err != nil {
+		if err := prepareProjectWorkspaceForLaunch(&reqWithWorktree, prepResult, &workspacePath); err != nil {
+			publishPrepareCompletion(false, err)
 			return nil, err
 		}
 	}
@@ -2950,6 +2968,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		reqWithWorktree.RuntimeAdapterVersion,
 		reqWithWorktree.RequiredNativeConversationID != "" || reqWithWorktree.ACPSessionID != "",
 	); err != nil {
+		publishPrepareCompletion(false, err)
 		return nil, err
 	} else {
 		reqWithWorktree.AuthPolicy = policy
@@ -2963,7 +2982,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	reqWithWorktree.generatedSSHBranchCandidate = generatedSSHBranch
 	execReq, execInstance, rt, err := m.launchBuildExecutorRequest(ctx, executionID, &reqWithWorktree, agentConfig, profileInfo, mainRepoGitDir, worktreeID, worktreeBranch, runtimeProgress)
 	if err != nil {
-		m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, false, err)
+		publishPrepareCompletion(false, err)
 		return nil, err
 	}
 	var proxyClient *agentctlclient.Client
@@ -2976,19 +2995,19 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 			execInstance.Client.Close()
 		}
 		err = errors.Join(proxyErr, rollbackErr)
-		m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, false, err)
+		publishPrepareCompletion(false, err)
 		return nil, err
 	}
 	if identityErr := validateCreatedExecutionIdentity(reqWithWorktree.ExecutorType, rt, execInstance); identityErr != nil {
 		rollbackErr := m.stopLaunchRuntimeOnRollback(context.WithoutCancel(ctx), rt, execInstance, nil)
 		err = errors.Join(identityErr, rollbackErr)
-		m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, false, err)
+		publishPrepareCompletion(false, err)
 		return nil, err
 	}
 	if projectionErr := reconcileLaunchWorkspace(ctx, rt, &reqWithWorktree, execInstance); projectionErr != nil {
 		rollbackErr := m.stopLaunchRuntimeOnRollback(context.WithoutCancel(ctx), rt, execInstance, nil)
 		err = errors.Join(fmt.Errorf("reconstruct remote workspace repositories: %w", projectionErr), rollbackErr)
-		m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, false, err)
+		publishPrepareCompletion(false, err)
 		return nil, err
 	}
 
@@ -3020,12 +3039,12 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		if execInstance != nil && execInstance.Client != nil {
 			execInstance.Client.Close()
 		}
-		m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, false, err)
+		publishPrepareCompletion(false, err)
 		return nil, err
 	}
 	if !reqWithWorktree.IsPassthrough && !adoptionPreservesPeer(execInstance, execution) {
 		if err := m.materializeRuntimeProjectMCPWithPreparation(ctx, execution, agentConfig, profileInfo, reqWithWorktree.ExecutorType, progressRecorder); err != nil {
-			m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, false, err)
+			publishPrepareCompletion(false, err)
 			m.rollbackLaunchExecution(ctx, rt, execInstance, execution, "project MCP materialization failed")
 			return nil, err
 		}
@@ -3035,11 +3054,12 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	if reqWithWorktree.IsPassthrough {
 		execution.prepareProgressRecorder = progressRecorder
 	} else {
-		m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, prepResult == nil || prepResult.Success, nil)
+		publishPrepareCompletion(prepResult == nil || prepResult.Success, nil)
 	}
 
 	// Track + persist + publish. Returns the rollback error if Add lost a race.
 	if err := m.registerAndPublishExecution(ctx, execution, rt, execInstance, req.SessionID); err != nil {
+		publishPrepareCompletion(false, err)
 		return nil, err
 	}
 	m.persistLaunchEnvironmentRecord(ctx, execution, reqWithWorktree.launchEnvironmentRecord)
@@ -3051,7 +3071,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 			if failure := bootstrapFailureFor(execution, err); failure != nil {
 				err = failure
 			}
-			m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, false, err)
+			publishPrepareCompletion(false, err)
 			m.revokeLLMProxyBinding(context.WithoutCancel(ctx), execution)
 			m.rollbackRegisteredLaunch(rt, execInstance, execution, "llm proxy provisioning failed")
 			return nil, err
@@ -3955,6 +3975,37 @@ func (m *Manager) SetPromptTurnID(_ context.Context, executionID, turnID string)
 		return fmt.Errorf("execution %q not found", executionID)
 	}
 	execution.setPromptTurnID(turnID)
+	return nil
+}
+
+// SetWorkflowInvocationID binds the current MCP endpoint to a persisted
+// workflow-stamped turn. Existing conversations are reattached before the
+// prompt so a retained endpoint keeps its original source identity.
+func (m *Manager) SetWorkflowInvocationID(ctx context.Context, executionID, turnID string) error {
+	execution, exists := m.executionStore.Get(executionID)
+	if !exists {
+		return fmt.Errorf("execution %q not found", executionID)
+	}
+	previous := execution.workflowInvocationIDValue()
+	if execution.workflowInvocationAttachedID() == turnID {
+		return nil
+	}
+	execution.setWorkflowInvocationID(turnID)
+	if turnID == "" || !execution.isSessionInitialized() || execution.ACPSessionID() == "" || execution.Status != v1.AgentStatusReady {
+		return nil
+	}
+	if err := m.rebindWorkflowInvocation(ctx, execution, turnID); err != nil {
+		if errors.Is(err, errWorkflowReattachmentUnsupported) {
+			// A conversation may continue without a completion endpoint. Its retained
+			// endpoint still identifies the older turn, which the owner guard rejects.
+			execution.setWorkflowInvocationID("")
+			m.logger.Debug("workflow completion endpoint unavailable for retained conversation",
+				zap.String("session_id", execution.SessionID))
+			return nil
+		}
+		execution.setWorkflowInvocationID(previous)
+		return err
+	}
 	return nil
 }
 

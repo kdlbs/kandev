@@ -59,10 +59,16 @@ func TestCeilingReplay_PreservesAdditionalSpawnBinding(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, f.current.ID, resolved.session.ID, "downstream target must resolve the original conversation, not the new primary/profile candidate")
 				require.Equal(t, f.current.AgentProfileID, resolved.profileID)
-				route := &models.WorkflowSessionRoute{OperationID: "downstream-reuse", DestinationStepID: target.ID, TargetKind: "step", TargetStepID: source.ID, AgentProfileID: resolved.profileID}
-				reused, created, err := f.svc.reuseResolvedWorkflowSession(ctx, "t1", f.current, resolved.session, route, models.WorkflowProfileSessionEndPolicyPark)
+				task.WorkflowStepID = target.ID
+				require.NoError(t, f.repo.UpdateTask(ctx, task))
+				entryID, err := f.repo.GetLatestTaskStepTransitionID(ctx, "t1")
 				require.NoError(t, err)
-				require.False(t, created)
+				require.Positive(t, entryID)
+				current, err := f.repo.GetTaskSession(ctx, launched.SessionID)
+				require.NoError(t, err)
+				reused, switched, err := f.svc.prepareExplicitWorkflowSession(ctx, task.ID, current, target, source, entryID)
+				require.NoError(t, err)
+				require.True(t, switched)
 				require.Equal(t, f.current.ID, reused.ID)
 			} else {
 				require.NotEqual(t, before.SessionID, after.SessionID, "ordinary selector still records its new workflow source")

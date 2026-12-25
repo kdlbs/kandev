@@ -109,9 +109,15 @@ steps:
       - Run `git status` to see what changed.
       - Stage and commit every file YOU created or modified for this task, using explicit paths (see GIT SAFETY). Use descriptive messages.
       - Any uncommitted or untracked changes you did not make are intentional user work — leave them as-is. Do not aim for an absolutely clean tree; aim for none of YOUR task-related edits to be uncommitted.
+
+      Finish once the approved plan is implemented and verification passes.
+      Only after success, call step_complete_kandev as your final action. If blocked or waiting for feedback, stop without signaling.
+    auto_advance_requires_signal: true
     events:
       on_enter:
         - type: auto_start_agent
+      on_turn_complete:
+        - type: move_to_next
 
   - id: done
     name: Done

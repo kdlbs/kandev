@@ -1,6 +1,10 @@
 import { test, expect } from "../../fixtures/test-base";
 import { openTaskSession } from "../../helpers/session";
-import { isScrolledIntoView, seedScrollTestConversation } from "../../helpers/unread-divider";
+import {
+  isScrolledIntoView,
+  seedScrollTestConversation,
+  waitForExchange,
+} from "../../helpers/unread-divider";
 import { routeMarkReadResponseHold } from "../../helpers/mark-read-response-hold";
 import { waitForStableActiveSession } from "../../helpers/session-store";
 
@@ -33,6 +37,7 @@ test.describe("Unread divider", () => {
     const sessionId = task.session_id;
 
     let session = await openTaskSession(testPage, task.id);
+    await waitForExchange(apiClient, task.id, sessionId, 1);
     await session.waitForChatIdle({ timeout: 60_000 });
 
     // First-ever visit: there is no prior read cursor, so nothing renders as
@@ -51,6 +56,7 @@ test.describe("Unread divider", () => {
     // cursor keeps advancing live while the session stays in view, so this
     // alone must not produce a divider either.
     await session.sendMessageViaButton("second question");
+    await waitForExchange(apiClient, task.id, sessionId, 2);
     await session.waitForChatIdle({ timeout: 60_000 });
     await expect(session.activeChat().getByTestId("unread-divider")).toHaveCount(0);
 
@@ -131,6 +137,7 @@ test.describe("Unread divider", () => {
     // No live-tail observation has happened yet, so the normal reload recovery
     // is safe here. The post-send wait below stays reload-free because that
     // interval is the continuously-visible behavior under test.
+    await waitForExchange(apiClient, task.id, task.session_id, 1);
     await session.waitForChatIdle({ timeout: 60_000 });
     const initialMessages = await apiClient.listSessionMessages(task.session_id);
     const initialTail = initialMessages.messages[initialMessages.messages.length - 1];
@@ -146,9 +153,11 @@ test.describe("Unread divider", () => {
     await testPage.goto("/");
     await testPage.waitForLoadState("networkidle");
     session = await openTaskSession(testPage, task.id);
+    await expect(session.activeChat().locator(`[id="msg-${initialTail.id}"]`)).toBeInViewport();
     await expect(session.activeChat().getByTestId("unread-divider")).toHaveCount(0);
 
     await session.sendMessageViaButton("prompt while actively reading");
+    await waitForExchange(apiClient, task.id, task.session_id, 2);
     await session.waitForChatIdle({ timeout: 60_000 });
     await expect(session.activeChat().getByTestId("unread-divider")).toHaveCount(0);
   });

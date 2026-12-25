@@ -13,9 +13,9 @@ test.describe("Workflow cycle guardrails on mobile", () => {
     const card = await settings.findWorkflowCard("Mobile blocked draft");
 
     await settings.setAutoStart(card, "Todo", true, true);
-    await settings.setTurnCompleteTransition(card, "Todo", "Move to next step", true);
+    await settings.setTurnCompleteTransition(card, "Todo", "next step", true);
     await settings.setAutoStart(card, "In Progress", true, true);
-    await settings.setTurnCompleteTransition(card, "In Progress", "Move to previous step", true);
+    await settings.setTurnCompleteTransition(card, "In Progress", "previous step", true);
     await settings.submitSaveChanges(true);
 
     const dialog = settings.cycleGuardDialog;
@@ -61,8 +61,8 @@ test.describe("Workflow cycle guardrails on mobile", () => {
     const card = await settings.findWorkflowCard(workflowName);
 
     await settings.setAutoStart(card, "Todo", true, true);
-    await settings.setTurnCompleteTransition(card, "Todo", "Move to next step", true);
-    await settings.setTurnCompleteTransition(card, "In Progress", "Move to previous step", true);
+    await settings.setTurnCompleteTransition(card, "Todo", "next step", true);
+    await settings.setTurnCompleteTransition(card, "In Progress", "previous step", true);
     await settings.submitSaveChanges(true);
 
     const dialog = settings.cycleGuardDialog;

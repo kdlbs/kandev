@@ -47,7 +47,7 @@ func (h *ssoUpgradeHarness) runSSOOrder04NormalBoots(
 		require.NoError(t, runtime.close())
 		h.recordCheckpoint(t, report, label, h.candidate, target, target.snapshot(t), baselineProbes, true,
 			map[string]string{
-				"auth_sso_schema_version":       "2",
+				"auth_sso_schema_version":       "3",
 				"sso_unit_grant_schema_version": "2",
 				"sso_mode":                      "legacy",
 			})
@@ -70,7 +70,7 @@ func (h *ssoUpgradeHarness) runSSOOrder04UnsupportedOptIn(
 		map[string]string{
 			"declared_v2_files":             "1",
 			"legacy_login_unchanged":        "true",
-			"auth_sso_schema_version":       "2",
+			"auth_sso_schema_version":       "3",
 			"sso_unit_grant_schema_version": "2",
 		})
 	require.NotEmpty(t, extraFiles)
@@ -93,7 +93,7 @@ func assertSSOOrder04TablesComplete(t *testing.T, target *ssoUpgradeTarget) {
 	t.Helper()
 	raw := target.rawDB(t)
 	for table, want := range map[string]int{
-		"auth_sso_schema_version": 2, "sso_unit_grant_schema_version": 2,
+		"auth_sso_schema_version": 3, "sso_unit_grant_schema_version": 2,
 	} {
 		var count, version int
 		require.NoError(t, raw.Get(&count, `SELECT COUNT(*) FROM `+table), table)
@@ -170,14 +170,14 @@ func (h *ssoUpgradeHarness) runSSOOrder04AuthFaults(
 	interrupted.assertSchemaVersion(t, h.prior.Revision)
 	h.recordCheckpoint(t, report, "auth-interrupt-retry-1", h.candidate, interrupted,
 		interrupted.snapshot(t), nil, true,
-		map[string]string{"auth_sso_schema_version": "2", "outer_version": h.prior.Revision})
+		map[string]string{"auth_sso_schema_version": "3", "outer_version": h.prior.Revision})
 	second, err := authstore.New(raw, raw)
 	require.NoError(t, err)
 	require.NotNil(t, second)
 	assertSSOOrder04AuthCommitted(t, interrupted)
 	h.recordCheckpoint(t, report, "auth-interrupt-retry-2", h.candidate, interrupted,
 		interrupted.snapshot(t), nil, true,
-		map[string]string{"auth_sso_schema_version": "2", "outer_version": h.prior.Revision, "duplicate_rows": "0"})
+		map[string]string{"auth_sso_schema_version": "3", "outer_version": h.prior.Revision, "duplicate_rows": "0"})
 
 	// Commit the auth migration before the outer startup marker acknowledgement.
 	for index, name := range []string{"auth-post-commit-retry-1", "auth-post-commit-retry-2"} {
@@ -191,7 +191,7 @@ func (h *ssoUpgradeHarness) runSSOOrder04AuthFaults(
 		if index == 0 {
 			h.recordCheckpoint(t, report, "auth-interrupt-after-commit-before-version-ack", h.candidate, committed,
 				committed.snapshot(t), nil, true,
-				map[string]string{"auth_sso_schema_version": "2", "outer_version": h.prior.Revision, "table_present": "true"})
+				map[string]string{"auth_sso_schema_version": "3", "outer_version": h.prior.Revision, "table_present": "true"})
 		}
 		for range index {
 			runtime, err := h.boot(t.Context(), h.candidate, committed, cell)
@@ -204,7 +204,7 @@ func (h *ssoUpgradeHarness) runSSOOrder04AuthFaults(
 		require.NoError(t, runtime.close())
 		h.recordCheckpoint(t, report, name, h.candidate, committed, committed.snapshot(t), baselineProbes, true,
 			map[string]string{
-				"auth_sso_schema_version":       "2",
+				"auth_sso_schema_version":       "3",
 				"sso_unit_grant_schema_version": "2",
 				"outer_version":                 h.candidate.Revision,
 				"duplicate_rows":                "0",
@@ -281,7 +281,7 @@ func (h *ssoUpgradeHarness) runSSOOrder04OrgunitFaults(
 		require.NoError(t, runtime.close())
 		h.recordCheckpoint(t, report, name, h.candidate, committed, committed.snapshot(t), baselineProbes, true,
 			map[string]string{
-				"auth_sso_schema_version":       "2",
+				"auth_sso_schema_version":       "3",
 				"sso_unit_grant_schema_version": "2",
 				"outer_version":                 h.candidate.Revision,
 				"duplicate_rows":                "0",
@@ -338,7 +338,8 @@ func assertSSOOrder04MigrationRolledBack(t *testing.T, target *ssoUpgradeTarget,
 func assertSSOOrder04AuthCommitted(t *testing.T, target *ssoUpgradeTarget) {
 	t.Helper()
 	snapshot := target.snapshot(t)
-	require.NoError(t, validateSSOOrder04Marker(snapshot, "auth_sso_schema_version", 2))
+	require.NoError(t, validateSSOOrder04Marker(snapshot, "auth_sso_schema_version", 3))
+	require.Contains(t, snapshot.Tables["auth_sso_binding_revisions"].Columns, "coverage_sha256")
 	for _, table := range []string{"auth_sso_user_watermarks", "auth_sso_retired_subjects"} {
 		require.NoError(t, validateSSOOrder04AddedTable(table, snapshot.Tables[table], snapshot.Engine))
 	}

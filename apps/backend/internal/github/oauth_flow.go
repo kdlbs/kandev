@@ -65,8 +65,7 @@ func matchesWorkspaceConnectionExpectation(
 	expected WorkspaceConnectionExpectation,
 ) bool {
 	if connection == nil {
-		return expected.Source == "" && expected.CredentialGeneration == 0 &&
-			expected.InstallationID == nil && expected.AppRegistrationID == ""
+		return expected.Source == "" && expected.InstallationID == nil && expected.AppRegistrationID == ""
 	}
 	return connection.Source == expected.Source &&
 		connection.CredentialGeneration == expected.CredentialGeneration &&

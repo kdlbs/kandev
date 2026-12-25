@@ -223,6 +223,7 @@ func (s *Service) handleTaskPRUpdated(ctx context.Context, event *bus.Event) err
 	if github.IsObservationTaskPR(pr) {
 		return nil
 	}
+	s.handleWorkflowWaitPRUpdate(ctx, pr)
 	s.startTaskPRCIAutomation(ctx, pr)
 	s.handleTaskPRWorkflowEvent(ctx, pr)
 	return nil

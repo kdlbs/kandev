@@ -587,14 +587,27 @@ func TestPrepareWorkflowStepSession_ProfileOnlyReuseCommitsEntryCorrelatedRecipi
 		ProfileSessionEndPolicy: models.WorkflowProfileSessionEndPolicyPark,
 	}
 
-	selected, switched, err := fixture.svc.prepareWorkflowStepSession(ctx, "t1", fixture.current, target, source, 42)
+	task, err := fixture.repo.GetTask(ctx, "t1")
+	if err != nil {
+		t.Fatalf("load task: %v", err)
+	}
+	task.WorkflowStepID = target.ID
+	if err := fixture.repo.UpdateTask(ctx, task); err != nil {
+		t.Fatalf("enter target step: %v", err)
+	}
+	entryID, err := fixture.repo.GetLatestTaskStepTransitionID(ctx, "t1")
+	if err != nil || entryID <= 0 {
+		t.Fatalf("persisted step entry = %d, %v", entryID, err)
+	}
+	entryIdentity := fixture.svc.workflowEntryIdentity(ctx, "t1", entryID)
+	selected, switched, err := fixture.svc.prepareWorkflowStepSession(ctx, "t1", fixture.current, target, source, entryID)
 	if err != nil {
 		t.Fatalf("prepare profile-only reuse: %v", err)
 	}
 	if !switched || selected.ID != existing.ID {
 		t.Fatalf("selected profile-only reuse = %v, switched=%t", selected.ID, switched)
 	}
-	task, err := fixture.repo.GetTask(ctx, "t1")
+	task, err = fixture.repo.GetTask(ctx, "t1")
 	if err != nil {
 		t.Fatalf("reload task: %v", err)
 	}
@@ -603,7 +616,7 @@ func TestPrepareWorkflowStepSession_ProfileOnlyReuseCommitsEntryCorrelatedRecipi
 		t.Fatal("profile-only reuse must record a workflow session route")
 	}
 	if route.Phase != workflowSessionRouteCommitted || route.DestinationID != existing.ID ||
-		route.EntryIdentity != "entry:00000000000000000042" || route.DestinationStepID != target.ID {
+		route.EntryIdentity != entryIdentity || !route.OwnerEntryIDSet || route.OwnerEntryID != entryID || route.DestinationStepID != target.ID {
 		t.Fatalf("profile-only reuse route = %+v", route)
 	}
 }

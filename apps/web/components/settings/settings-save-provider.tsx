@@ -39,6 +39,8 @@ export type SettingsSaveContributor = {
   order?: number;
   revision: SettingsSaveRevision;
   isDirty: boolean;
+  /** True when a background autosave already persisted the exact revision. */
+  autoSaved?: boolean;
   canSave?: boolean;
   invalidReason?: string;
   save: (revision: SettingsSaveRevision) => Promise<void> | void;
@@ -116,6 +118,7 @@ export function SettingsSaveProvider({
     runExclusive,
   } = useSaveCoordinator(contributors, refreshRegistry);
   const hasDirty = dirtyContributors.length > 0;
+  const hasNavigationRisk = dirtyContributors.some(({ contributor }) => !contributor.autoSaved);
   const hasInvalid = dirtyContributors.some(({ contributor }) => contributor.canSave === false);
   const invalidReason = dirtyContributors.find(({ contributor }) => contributor.canSave === false)
     ?.contributor.invalidReason;
@@ -140,10 +143,10 @@ export function SettingsSaveProvider({
     markError,
     clearSavedStatus,
     refreshRegistry,
-    hasDirty,
+    hasDirty: hasNavigationRisk,
   });
 
-  useSettingsBeforeUnloadGuard(hasDirty);
+  useSettingsBeforeUnloadGuard(hasNavigationRisk);
 
   return (
     <SettingsSaveProviderBody
@@ -611,6 +614,7 @@ function hasObservableChange(
 ): boolean {
   return (
     previous.isDirty !== current.isDirty ||
+    previous.autoSaved !== current.autoSaved ||
     previous.canSave !== current.canSave ||
     previous.invalidReason !== current.invalidReason ||
     previous.order !== current.order ||

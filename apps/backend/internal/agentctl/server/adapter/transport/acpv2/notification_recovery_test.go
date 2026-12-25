@@ -87,6 +87,25 @@ func TestWireUnsolicitedNotificationRequiresLiveActivity(t *testing.T) {
 	requireSyntheticNotificationComplete(t, fixture)
 }
 
+// @covers AC-TASKS-SESSION-TURN-SETTLEMENT-002.8
+func TestWireUnsolicitedNotificationErrorWithoutOutputSettlesFailureOnce(t *testing.T) {
+	fixture := backgroundFixture(t)
+	fixture.state("idle", "error")
+	requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+
+	fixture.state("running", "")
+	fixture.state("idle", "error")
+	failure := fixture.event(streams.EventTypeError)
+	require.Zero(t, failure.PromptGeneration)
+	require.Equal(t, true, failure.Data[streams.AgentEventDataSynthetic])
+	require.NotContains(t, failure.Data, streams.AgentEventDataMaintenanceOnly)
+	require.NotNil(t, failure.ProviderError)
+	require.Equal(t, "failure fixture", failure.ProviderError.Message)
+
+	fixture.state("idle", "error")
+	requireNoAdapterEvent(t, fixture, 120*time.Millisecond)
+}
+
 // @covers AC-TASKS-SESSION-TURN-SETTLEMENT-002.2
 // @covers AC-TASKS-SESSION-TURN-SETTLEMENT-002.8
 func TestWireUnsolicitedNotificationCannotClosePendingSuccessor(t *testing.T) {

@@ -103,19 +103,32 @@ function focusMessageElement(id: string, navigate?: (id: string) => HTMLElement 
   return true;
 }
 
+type HitRefs = {
+  generation: React.RefObject<number>;
+  locating: React.RefObject<AbortController | null>;
+};
+
 /** setActiveHit + backfill loop with generation-based cancellation. */
 function useSetActiveHit(
   loadOlder: (() => Promise<number>) | undefined,
   setActiveHitIdState: (id: string | null) => void,
-  genRef: React.RefObject<number>,
+  { generation: genRef, locating }: HitRefs,
   navigate?: (id: string) => HTMLElement | null,
+  locate?: (id: string, signal: AbortSignal) => Promise<unknown>,
 ) {
   return useCallback(
     async (id: string | null) => {
       setActiveHitIdState(id);
       if (!id) return;
       const myGen = ++genRef.current;
+      locating.current?.abort();
       if (focusMessageElement(id, navigate)) return;
+      if (locate) {
+        locating.current = new AbortController();
+        await locate(id, locating.current.signal);
+        if (genRef.current === myGen) focusMessageElement(id, navigate);
+        return;
+      }
       if (!loadOlder) return;
       for (let i = 0; i < MAX_BACKFILL_ITERATIONS; i++) {
         const loaded = await loadOlder();
@@ -125,7 +138,7 @@ function useSetActiveHit(
         if (focusMessageElement(id, navigate)) return;
       }
     },
-    [loadOlder, setActiveHitIdState, genRef, navigate],
+    [loadOlder, setActiveHitIdState, genRef, locating, navigate, locate],
   );
 }
 
@@ -133,6 +146,7 @@ export function useSessionSearch(
   sessionId: string | null | undefined,
   loadOlder?: () => Promise<number>,
   navigate?: (id: string) => HTMLElement | null,
+  locate?: (id: string, signal: AbortSignal) => Promise<unknown>,
 ): SessionSearchHook {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQueryState] = useState("");
@@ -145,12 +159,14 @@ export function useSessionSearch(
   // Generation counter for setActiveHit — bumping it aborts any in-flight
   // backfill loop (new click, search bar close, or component unmount).
   const activeHitGenRef = useRef(0);
+  const locatingRef = useRef<AbortController | null>(null);
 
   const cancelSearch = useCallback(() => {
     requestIdRef.current++;
     if (timeoutRef.current) clearTimeout(timeoutRef.current);
     timeoutRef.current = null;
     activeHitGenRef.current++;
+    locatingRef.current?.abort();
   }, []);
   const resetSearch = useCallback(() => {
     cancelSearch();
@@ -191,7 +207,13 @@ export function useSessionSearch(
     retireQuery();
     setIsOpen(false);
   }, [isCurrentSession, resetSearch, retireQuery]);
-  const selectHit = useSetActiveHit(loadOlder, setActiveHitIdState, activeHitGenRef, navigate);
+  const selectHit = useSetActiveHit(
+    loadOlder,
+    setActiveHitIdState,
+    { generation: activeHitGenRef, locating: locatingRef },
+    navigate,
+    locate,
+  );
   const setActiveHit = useCallback(
     (id: string | null) => {
       if (isCurrentSession()) return selectHit(id);

@@ -20,6 +20,8 @@ In apps/backend/internal/agentctl/server/process/manager.go, reuse the existing 
 
 Require worker completion, group absence and successful auxiliary cleanup before releasing private runtime owners. Preserve mainReapPending on unresolved main cleanup and the existing retry path for stopped managers. Never override joined cleanup errors. Retry local observations only. Replaying a whole stop, agent launch or delete could target a replacement. No new daemon, configuration, migration or provider RPC.
 
+A process-group signal error is not evidence of live work. On macOS, signaling a group whose only remaining members are already exiting returns EPERM until they are reaped. Every auxiliary owner that signals a group, including embedded and terminal shells and owned interactive processes, must observe group absence within its existing bounded grace after a signal error. Confirmed absence is success. If the group remains present at the deadline, fail and preserve the signal error as the cause.
+
 ## Identity and concurrency (.2, .3, .4)
 
 1. Authorize every request. In orchestrator/task_operations.go retain DeleteSession's existing cancel guard, reset check and running/starting refusal. Coordinate a short-lived per-session deletion claim with launch admission before taking the execution snapshot. Use the same synchronization for checking and reserving admission. A launch already admitted wins and deletion must revalidate or refuse. Do not hold a global lock through I/O.

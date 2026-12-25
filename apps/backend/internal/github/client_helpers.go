@@ -453,6 +453,7 @@ func isGitHubBot(userType string) bool {
 
 // ghStatusContext is the JSON shape from /commits/:ref/status.
 type ghStatusContext struct {
+	ID          int64  `json:"id"`
 	Context     string `json:"context"`
 	State       string `json:"state"` // error, failure, pending, success
 	TargetURL   string `json:"target_url"`
@@ -462,7 +463,7 @@ type ghStatusContext struct {
 }
 
 // convertRawStatusContexts converts commit status contexts into CheckRun rows.
-func convertRawStatusContexts(raw []ghStatusContext) []CheckRun {
+func convertRawStatusContexts(raw []ghStatusContext, commitRef string) []CheckRun {
 	checks := make([]CheckRun, len(raw))
 	for i, st := range raw {
 		status := checkStatusCompleted
@@ -477,6 +478,8 @@ func convertRawStatusContexts(raw []ghStatusContext) []CheckRun {
 			conclusion = ""
 		}
 		checks[i] = CheckRun{
+			ID:         st.ID,
+			CommitRef:  commitRef,
 			Name:       st.Context,
 			Source:     checkSourceStatusContext,
 			Status:     status,

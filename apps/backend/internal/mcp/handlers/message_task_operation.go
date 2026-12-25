@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/common/constants"
+	"github.com/kandev/kandev/internal/steptelemetry"
 	"github.com/kandev/kandev/internal/task/models"
 	ws "github.com/kandev/kandev/pkg/websocket"
 )
@@ -90,6 +91,7 @@ type sendOperationClaimRequest struct {
 	Prompt            string
 	DeliveryMode      string
 	OperationID       string
+	WorkflowMessage   string
 }
 
 // claimOutcome is what the pre-dispatch seam decided: either this call owns the
@@ -133,16 +135,17 @@ func (h *Handlers) claimSendOperation(
 	}
 
 	operation := &models.TaskMessageSendOperation{
-		ID:                    newSendOperationID(),
-		OperationID:           req.OperationID,
-		SenderTaskID:          req.SenderTaskID,
-		SenderSessionID:       req.SenderSessionID,
-		TargetTaskID:          req.TargetTaskID,
-		TargetSessionID:       req.RequestedSession,
-		RequestedPrompt:       req.Prompt,
-		RequestedDeliveryMode: req.DeliveryMode,
-		RequestedSessionID:    req.RequestedSession,
-		RequestedQuestionID:   req.RequestedQuestion,
+		ID:                       newSendOperationID(),
+		OperationID:              req.OperationID,
+		SenderTaskID:             req.SenderTaskID,
+		SenderSessionID:          req.SenderSessionID,
+		TargetTaskID:             req.TargetTaskID,
+		TargetSessionID:          req.RequestedSession,
+		RequestedPrompt:          req.Prompt,
+		RequestedDeliveryMode:    req.DeliveryMode,
+		RequestedSessionID:       req.RequestedSession,
+		RequestedQuestionID:      req.RequestedQuestion,
+		RequestedWorkflowMessage: req.WorkflowMessage,
 	}
 	if err := store.ClaimSendOperation(ctx, operation); err != nil {
 		if !errors.Is(err, models.ErrSendOperationNotClaimed) {
@@ -209,8 +212,9 @@ func (h *Handlers) readExistingSendOperation(ctx context.Context, msg *ws.Messag
 }
 
 func (h *Handlers) replayRecordedSendOperation(msg *ws.Message, req sendOperationClaimRequest, existing *models.TaskMessageSendOperation) *ws.Message {
-	if !existing.MatchesRequest(req.TargetTaskID, req.Prompt, req.DeliveryMode, req.RequestedSession, req.RequestedQuestion) {
+	if !existing.MatchesRequest(req.TargetTaskID, req.Prompt, req.DeliveryMode, req.RequestedSession, req.RequestedQuestion, req.WorkflowMessage) {
 		recordSendOperationMetric(sendOperationOutcomeConflictRejected, "")
+		steptelemetry.RecordWorkflowDuplicateRequest("operation", "conflict")
 		h.logger.Warn("rejected send-operation replay whose request differs from the claim",
 			zap.String("operation_id", req.OperationID),
 			zap.String("claimed_state", existing.State))
@@ -219,6 +223,7 @@ func (h *Handlers) replayRecordedSendOperation(msg *ws.Message, req sendOperatio
 	}
 
 	recordSendOperationMetric(sendOperationOutcomeReplayed, existing.DeliveryStatus)
+	steptelemetry.RecordWorkflowDuplicateRequest("operation", "replayed")
 	h.logger.Info("replayed send operation as a read",
 		zap.String("operation_id", req.OperationID),
 		zap.String("claimed_state", existing.State))

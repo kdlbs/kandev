@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Deleting an agent session on macOS now succeeds when the OS briefly refuses to signal an already-exiting process group; sessions with live or unconfirmed work are still kept."}

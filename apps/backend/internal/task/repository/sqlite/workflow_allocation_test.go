@@ -131,6 +131,89 @@ func TestWorkflowAllocationRejectsZeroEntryIdentityWithoutTransition(t *testing.
 	require.Empty(t, rows)
 }
 
+func TestWorkflowSessionRouteCommitBindsMonotonicOwner(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	ctx := t.Context()
+	firstRoute := allocationRouteFixture(t, repo)
+	require.NoError(t, repo.CreateTaskSessionWithWorkflowSessionRoute(ctx, &models.TaskSession{
+		ID: "owner-a", TaskID: "allocation-task", AgentProfileID: "profile-a", State: models.TaskSessionStateCreated,
+	}, &firstRoute))
+	promoted, err := repo.SetSessionPrimaryWithWorkflowSessionRouteIfNonterminal(ctx, "owner-a", firstRoute)
+	require.NoError(t, err)
+	require.True(t, promoted)
+
+	task, err := repo.GetTask(ctx, "allocation-task")
+	require.NoError(t, err)
+	first, ok := models.LoadWorkflowSessionRoute(task.Metadata)
+	require.True(t, ok)
+	require.Equal(t, "committed", first.Phase)
+	require.EqualValues(t, 1, first.OwnerEpoch)
+	require.True(t, first.OwnerEntryIDSet)
+	entryID, err := repo.GetLatestTaskStepTransitionID(ctx, task.ID)
+	require.NoError(t, err)
+	require.Equal(t, entryID, first.OwnerEntryID)
+
+	// Replaying a committed route is idempotent and keeps its owner epoch.
+	promoted, err = repo.SetSessionPrimaryWithWorkflowSessionRouteIfNonterminal(ctx, "owner-a", firstRoute)
+	require.NoError(t, err)
+	require.True(t, promoted)
+	task, err = repo.GetTask(ctx, "allocation-task")
+	require.NoError(t, err)
+	replayed, ok := models.LoadWorkflowSessionRoute(task.Metadata)
+	require.True(t, ok)
+	require.EqualValues(t, first.OwnerEpoch, replayed.OwnerEpoch)
+
+	// A deliberate later entry gets a distinct monotonically increasing epoch.
+	task.WorkflowStepID = "step-b"
+	require.NoError(t, repo.UpdateTask(ctx, task))
+	nextEntry, err := repo.GetLatestTaskStepTransitionID(ctx, task.ID)
+	require.NoError(t, err)
+	nextRoute := models.WorkflowSessionRoute{
+		OperationID: "accepted-allocation-next", EntryIdentity: fmt.Sprintf("entry:%020d", nextEntry),
+		DestinationStepID: "step-b", TargetKind: "profile", AgentProfileID: "profile-a", Phase: "prepared",
+	}
+	require.NoError(t, repo.CreateTaskSessionWithWorkflowSessionRoute(ctx, &models.TaskSession{
+		ID: "owner-b", TaskID: "allocation-task", AgentProfileID: "profile-a", State: models.TaskSessionStateCreated,
+	}, &nextRoute))
+	promoted, err = repo.SetSessionPrimaryWithWorkflowSessionRouteIfNonterminal(ctx, "owner-b", nextRoute)
+	require.NoError(t, err)
+	require.True(t, promoted)
+	task, err = repo.GetTask(ctx, "allocation-task")
+	require.NoError(t, err)
+	next, ok := models.LoadWorkflowSessionRoute(task.Metadata)
+	require.True(t, ok)
+	require.EqualValues(t, first.OwnerEpoch+1, next.OwnerEpoch)
+	require.Equal(t, nextEntry, next.OwnerEntryID)
+	require.True(t, next.OwnerEntryIDSet)
+}
+
+func TestWorkflowSessionRouteCommitRejectsMissingTransitionIdentity(t *testing.T) {
+	repo := newRepoForSessionTests(t)
+	ctx := t.Context()
+	route := allocationRouteFixture(t, repo)
+	destination := &models.TaskSession{
+		ID: "owner-a", TaskID: "allocation-task", AgentProfileID: "profile-a", State: models.TaskSessionStateCreated,
+	}
+	require.NoError(t, repo.CreateTaskSessionWithWorkflowSessionRoute(ctx, destination, &route))
+
+	_, err := repo.db.ExecContext(ctx, repo.db.Rebind(`DELETE FROM task_step_transitions WHERE task_id = ?`), destination.TaskID)
+	require.NoError(t, err)
+
+	promoted, err := repo.SetSessionPrimaryWithWorkflowSessionRouteIfNonterminal(ctx, destination.ID, route)
+	require.ErrorContains(t, err, "workflow session route entry was superseded before promotion")
+	require.False(t, promoted)
+
+	updatedDestination, err := repo.GetTaskSession(ctx, destination.ID)
+	require.NoError(t, err)
+	require.False(t, updatedDestination.IsPrimary)
+	updatedTask, err := repo.GetTask(ctx, destination.TaskID)
+	require.NoError(t, err)
+	updatedRoute, ok := models.LoadWorkflowSessionRoute(updatedTask.Metadata)
+	require.True(t, ok)
+	require.Equal(t, "prepared", updatedRoute.Phase)
+	require.False(t, updatedRoute.OwnerEntryIDSet)
+}
+
 func TestWorkflowAllocationConcurrentTransactions(t *testing.T) {
 	verifyWorkflowAllocationConcurrentTransactions(t, newRepoForSessionTests(t))
 }

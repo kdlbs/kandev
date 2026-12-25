@@ -264,9 +264,12 @@ type AgentExecution struct {
 	// dispatched prompt. It is snapshotted onto terminal AgentEvents before
 	// AgentReady is published, so a queued successor cannot overwrite the
 	// completion's attribution while its stream frame is in flight.
-	promptTurnID      string
-	promptTurnIDs     map[uint64]string
-	promptLifecycleMu ctxmutex.Mutex
+	promptTurnID                 string
+	promptTurnIDs                map[uint64]string
+	promptLifecycleMu            ctxmutex.Mutex
+	workflowInvocationMu         sync.RWMutex
+	workflowInvocationID         string
+	attachedWorkflowInvocationID string
 	// scheduledTurnID names the active OpenCode scheduled root run that owns
 	// automatic-turn settlement. It is independent of prompt generations so a
 	// pending foreground admission cannot be mistaken for the automatic owner.
@@ -1499,6 +1502,42 @@ func (e *AgentExecution) setPromptTurnID(turnID string) {
 	e.promptLifecycleMu.Unlock()
 }
 
+func (e *AgentExecution) setWorkflowInvocationID(turnID string) {
+	if e == nil {
+		return
+	}
+	e.workflowInvocationMu.Lock()
+	e.workflowInvocationID = turnID
+	e.workflowInvocationMu.Unlock()
+}
+
+func (e *AgentExecution) workflowInvocationIDValue() string {
+	if e == nil {
+		return ""
+	}
+	e.workflowInvocationMu.RLock()
+	defer e.workflowInvocationMu.RUnlock()
+	return e.workflowInvocationID
+}
+
+func (e *AgentExecution) markWorkflowInvocationAttached(turnID string) {
+	if e == nil {
+		return
+	}
+	e.workflowInvocationMu.Lock()
+	e.attachedWorkflowInvocationID = turnID
+	e.workflowInvocationMu.Unlock()
+}
+
+func (e *AgentExecution) workflowInvocationAttachedID() string {
+	if e == nil {
+		return ""
+	}
+	e.workflowInvocationMu.RLock()
+	defer e.workflowInvocationMu.RUnlock()
+	return e.attachedWorkflowInvocationID
+}
+
 // currentAgentCtlClient returns the unpinned client snapshot. Callers must
 // already hold agentctlLifecycleMu, agentctlSourceMu (at least a TryRLock),
 // or be implementing the scoped lease.
@@ -2428,6 +2467,11 @@ type WorkspaceInfo struct {
 	TaskArchived           bool
 	WorkspaceOwnerArchived bool
 	WorkspacePath          string // Path to the effective workspace root or repository
+	// DetachedLocalWorkspacePath carries the durable task-environment path when
+	// a detached local session still has a live executors_running row, so
+	// restart recovery can avoid caching a removed repository snapshot path
+	// without changing WorkspacePath for non-recovery callers.
+	DetachedLocalWorkspacePath string
 	// WorkspaceLayout classifies WorkspacePath so repository-relative source
 	// destinations can be resolved after a restart. Empty is legacy data.
 	WorkspaceLayout        string

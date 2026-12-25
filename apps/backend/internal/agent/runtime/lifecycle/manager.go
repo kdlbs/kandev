@@ -76,6 +76,10 @@ type Manager struct {
 	// boundary. Production always resolves the executor-backed runner.
 	passthroughRunnerOverride executionPassthroughRunner
 	logger                    *logger.Logger
+	// Optional executor capability for observing an owned lock ticket. Nil
+	// means the unsupported default; no lock queue is created here.
+	lockObserverMu sync.RWMutex
+	lockObserver   LockTicketObserver
 	// dataDir is the kandev root directory. Misnamed for historical reasons:
 	// cmd/kandev/agents.go passes cfg.ResolvedHomeDir() (the kandev root —
 	// typically ~/.kandev) here, not ResolvedDataDir(). Used for:
@@ -108,6 +112,7 @@ type Manager struct {
 	workspaceInfoProvider          WorkspaceInfoProvider
 	workspaceRecoveryErrorReporter WorkspaceRecoveryErrorReporter
 	turnChangeCaptureHandler       TurnChangeCaptureHandler
+	absentRemoteOwnerHandler       func(context.Context, *models.ExecutorRunning) error
 	// beforeUnnumberedCompletionStoreLock pauses the unowned completion claim
 	// before it reads execution state under the store lock. Tests use it to order
 	// a recovery generation change against a live completion callback.
@@ -658,6 +663,15 @@ func NewManager(
 // accepted.
 func (m *Manager) SetTurnChangeCaptureHandler(handler TurnChangeCaptureHandler) {
 	m.turnChangeCaptureHandler = handler
+}
+
+// SetAbsentRemoteOwnerHandler installs the orchestrator's settlement for a
+// session whose remote owner is proven absent. Deferred recovery finishes after
+// startup reconciliation has already skipped the session. The handler runs while
+// the launch guard is still held. An error keeps recovery pending for retry.
+// Set it during backend composition.
+func (m *Manager) SetAbsentRemoteOwnerHandler(handler func(context.Context, *models.ExecutorRunning) error) {
+	m.absentRemoteOwnerHandler = handler
 }
 
 func (m *Manager) handleInitialPromptFailure(failure InitialPromptFailure) {

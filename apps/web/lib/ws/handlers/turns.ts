@@ -1,4 +1,5 @@
 import type { StoreApi } from "zustand";
+import { timelineListener } from "@/lib/state/slices/session/timeline";
 import { createDebugLogger } from "@/lib/debug/log";
 import { isTerminalToolCallStatus } from "@/lib/utils/tool-call-status";
 import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
@@ -143,6 +144,7 @@ export function registerTurnsHandlers(
       // ends. Active detached background-work cards keep their provider-tracked
       // status, and permission_request messages keep the user's decision status.
       completePendingToolCalls(store, payload.session_id);
+      timelineListener(store, payload.session_id)?.settled();
     },
   };
 }

@@ -443,6 +443,7 @@ func (s *Service) PromptTaskWithDeliverySubmissionID(
 	options := promptTaskOptions{
 		deliverySubmissionID: submissionID,
 		deliveryMessageID:    submissionID,
+		userInitiatedPrompt:  true,
 	}
 	if len(accepted) > 0 {
 		options.promptAlreadyComposed = true

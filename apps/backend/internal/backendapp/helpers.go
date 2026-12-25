@@ -2845,17 +2845,19 @@ func (a mcpTaskPRListerAdapter) ListTaskPRsByTaskIDs(
 				continue
 			}
 			infos = append(infos, mcphandlers.TaskPRInfo{
-				RepositoryID: pr.RepositoryID,
-				Number:       pr.PRNumber,
-				URL:          pr.PRURL,
-				Title:        pr.PRTitle,
-				State:        pr.State,
-				Draft:        pr.IsDraft,
-				BaseRef:      pr.BaseBranch,
-				HeadRef:      pr.HeadBranch,
-				HeadSHA:      pr.HeadSHA,
-				MergedAt:     pr.MergedAt,
-				ClosedAt:     pr.ClosedAt,
+				CandidateID:        pr.ID,
+				RepositoryID:       pr.RepositoryID,
+				Number:             pr.PRNumber,
+				URL:                pr.PRURL,
+				Title:              pr.PRTitle,
+				State:              pr.State,
+				Draft:              pr.IsDraft,
+				BaseRef:            pr.BaseBranch,
+				HeadRef:            pr.HeadBranch,
+				HeadSHA:            pr.HeadSHA,
+				WorkflowWaitCursor: github.TaskPRWorkflowWaitCursor(pr),
+				MergedAt:           pr.MergedAt,
+				ClosedAt:           pr.ClosedAt,
 			})
 		}
 		if len(infos) > 0 {
@@ -2936,6 +2938,10 @@ func registerMCPAndDebugRoutes(
 		))
 	}
 	mcpHandlers.SetRemoteContributionService(newRemoteContributionCoordinator(p.services.GitHub, p.services.GitLab))
+	if p.lifecycleMgr != nil {
+		mcpHandlers.SetWorkflowProcessObserver(p.lifecycleMgr)
+	}
+	mcpHandlers.SetWorkflowCompletionGateReader(p.taskRepo)
 	// Wire config-mode dependencies for agent-native configuration
 	mcpHandlers.SetConfigDeps(p.services.Workflow, p.agentSettingsController, p.mcpConfigSvc)
 	if p.agentSettingsController != nil {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -130,8 +131,21 @@ func newGitHubCLIShimCredentialBrokerClient(
 	getenv func(string) string,
 	httpClient *http.Client,
 ) (*githubCredentialBrokerClient, error) {
+	if getenv(githubauth.CredentialScratchDeniedEnv) == "1" {
+		return nil, fmt.Errorf("workspace GitHub CLI unavailable: reconnect the workspace account or attach a GitHub repository")
+	}
 	if strings.TrimSpace(getenv(githubauth.CredentialScopesEnv)) == "" {
 		return newGitHubCredentialBrokerClient(getenv, httpClient)
+	}
+	var scopes []githubBrokerResolveRequest
+	if err := json.Unmarshal([]byte(getenv(githubauth.CredentialScopesEnv)), &scopes); err != nil {
+		return nil, fmt.Errorf("invalid GitHub CLI credential scopes")
+	}
+	if len(scopes) == 1 && scopes[0].ScratchCLI {
+		if scopes[0].Lease == "" {
+			return nil, fmt.Errorf("workspace GitHub CLI unavailable: reconnect the workspace account or attach a GitHub repository")
+		}
+		return newGitHubCredentialBrokerClientForRequest(getenv, httpClient, scopes[0])
 	}
 	target, err := resolveGitHubCLIRepository(ctx, args, getenv)
 	if err != nil {
