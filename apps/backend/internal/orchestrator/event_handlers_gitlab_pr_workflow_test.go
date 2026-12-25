@@ -209,3 +209,131 @@ func (m *flakyMRList) ListTaskMRsByTask(ctx context.Context, taskID string) ([]*
 	}
 	return m.mockGitLabMRAutomationService.ListTaskMRsByTask(ctx, taskID)
 }
+
+func TestGitLabMRWorkflow_GitHubMergeRetriesOnGitLabListError(t *testing.T) {
+	f, mrs := newMRWorkflowFixture(t)
+	f.svc.taskPRWorkflowRetryDelays = []time.Duration{10 * time.Millisecond}
+	pr := linkedTaskPR(1, "merged")
+	f.github.taskPRs = []*github.TaskPR{pr}
+	flaky := &flakyMRList{
+		mockGitLabMRAutomationService: mrs, err: errors.New("database is locked"),
+	}
+	f.svc.SetGitLabMRAutomationService(flaky)
+	mrs.taskMRs = []*gitlab.TaskMR{linkedTaskMR(1, "open")}
+
+	updated := bus.NewEvent(events.GitHubTaskPRUpdated, "test", pr)
+	require.NoError(t, f.svc.handleTaskPRUpdated(context.Background(), updated))
+	f.svc.ciAutomationWorkers.Wait()
+
+	require.GreaterOrEqual(t, flaky.calls.Load(), int32(2))
+	require.Equal(t, "step_accept", f.taskStep(t))
+	require.Empty(t, f.recorder.Calls())
+
+	mrs.taskMRs = []*gitlab.TaskMR{linkedTaskMR(1, "merged")}
+	require.NoError(t, f.svc.handleTaskPRUpdated(context.Background(), updated))
+	f.requireMovedBy(t, "step_done", wfmodels.StepTransitionTriggerPRMerged)
+}
+
+func TestGitLabMRWorkflow_GitLabMergeRetriesOnGitHubListError(t *testing.T) {
+	f, mrs := newMRWorkflowFixture(t)
+	f.svc.taskPRWorkflowRetryDelays = []time.Duration{10 * time.Millisecond}
+	merged := linkedTaskMR(1, "merged")
+	mrs.taskMRs = []*gitlab.TaskMR{merged}
+	var calls atomic.Int32
+	f.github.taskPRListFunc = func(context.Context, []string) (map[string][]*github.TaskPR, error) {
+		if calls.Add(1) == 1 {
+			return nil, errors.New("database is locked")
+		}
+		return map[string][]*github.TaskPR{prWorkflowTaskID: {linkedTaskPR(1, "merged")}}, nil
+	}
+
+	f.publishMR(t, merged)
+	f.svc.ciAutomationWorkers.Wait()
+
+	require.GreaterOrEqual(t, calls.Load(), int32(2))
+	f.requireMovedBy(t, "step_done", wfmodels.StepTransitionTriggerPRMerged)
+}
+
+func TestGitLabMRWorkflow_GitLabOnlyWiringMovesTask(t *testing.T) {
+	t.Run("merged", func(t *testing.T) {
+		f, mrs := newMRWorkflowFixture(t)
+		f.svc.SetGitHubService(nil)
+		merged := linkedTaskMR(1, "merged")
+		mrs.taskMRs = []*gitlab.TaskMR{merged}
+
+		f.publishMR(t, merged)
+
+		f.requireMovedBy(t, "step_done", wfmodels.StepTransitionTriggerPRMerged)
+	})
+
+	t.Run("closed", func(t *testing.T) {
+		f, mrs := newMRWorkflowFixture(t)
+		f.svc.SetGitHubService(nil)
+		closedAt := time.Now().UTC()
+		closed := linkedTaskMR(1, "closed")
+		closed.ClosedAt = &closedAt
+		mrs.taskMRs = []*gitlab.TaskMR{closed}
+
+		f.publishMR(t, closed)
+
+		f.requireMovedBy(t, "step_exec", wfmodels.StepTransitionTriggerPRClosed)
+	})
+}
+
+func TestGitLabMRWorkflow_IsolatesKeysAcrossProvidersAndHosts(t *testing.T) {
+	f, mrs := newMRWorkflowFixture(t)
+	ghPR := linkedTaskPR(1, "merged")
+	mrHostA := &gitlab.TaskMR{
+		TaskID: prWorkflowTaskID, Host: "https://gitlab-a.example.com",
+		ProjectPath: "acme/widgets", MRIID: 1, State: "merged",
+		MRURL: "https://gitlab-a.example.com/acme/widgets/-/merge_requests/1",
+	}
+	mrHostB := &gitlab.TaskMR{
+		TaskID: prWorkflowTaskID, Host: "https://gitlab-b.example.com",
+		ProjectPath: "acme/widgets", MRIID: 1, State: "open",
+		MRURL: "https://gitlab-b.example.com/acme/widgets/-/merge_requests/1",
+	}
+	f.github.taskPRs = []*github.TaskPR{ghPR}
+	mrs.taskMRs = []*gitlab.TaskMR{mrHostA, mrHostB}
+
+	require.NotEqual(t, githubTaskChange(ghPR).key(), gitlabTaskChange(mrHostA).key())
+	require.NotEqual(t, gitlabTaskChange(mrHostA).key(), gitlabTaskChange(mrHostB).key())
+
+	f.publishMR(t, mrHostA)
+	require.Equal(t, "step_accept", f.taskStep(t))
+
+	mrHostB.State = "merged"
+	f.publishMR(t, mrHostB)
+	f.requireMovedBy(t, "step_done", wfmodels.StepTransitionTriggerPRMerged)
+}
+
+func TestGitLabTaskChange_NormalizesHostAndRejectsMalformedPaths(t *testing.T) {
+	mr := linkedTaskMR(42, "merged")
+	mr.Host = "  https://gitlab.example.com/  "
+	mr.ProjectPath = " acme/platform/widgets "
+
+	got := gitlabTaskChange(mr)
+	require.Equal(t, "https://gitlab.example.com", got.gitlabHost)
+	require.Equal(t, "acme/platform", got.owner)
+	require.Equal(t, "widgets", got.repo)
+	require.Equal(t, "gitlab:https://gitlab.example.com/acme/platform/widgets!42", got.key())
+
+	for _, tc := range []struct {
+		name string
+		host string
+		path string
+	}{
+		{name: "empty host", host: "  ", path: "acme/widgets"},
+		{name: "slash-only host", host: "///", path: "acme/widgets"},
+		{name: "no slash", host: "https://gitlab.example.com", path: "widgets"},
+		{name: "leading slash", host: "https://gitlab.example.com", path: "/widgets"},
+		{name: "trailing slash", host: "https://gitlab.example.com", path: "acme/"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			invalid := linkedTaskMR(1, "merged")
+			invalid.Host = tc.host
+			invalid.ProjectPath = tc.path
+			require.Equal(t, taskChange{}, gitlabTaskChange(invalid))
+		})
+	}
+}

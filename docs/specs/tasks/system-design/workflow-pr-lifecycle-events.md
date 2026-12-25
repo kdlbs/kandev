@@ -11,10 +11,12 @@ requirements:
 
 The orchestrator owns the reaction to linked PR state changes. The GitHub PR
 poller already publishes `github.task_pr.updated` (`events.GitHubTaskPRUpdated`)
-after it stores changed PR data. The orchestrator already subscribes to that
-event for CI and lifecycle-prompt automation. This design adds one more
-consumer in the same handler and reuses the `on_children_completed` transition
-path. No new table, route, WebSocket action, or MCP tool is introduced.
+and the GitLab MR poller publishes `gitlab.task_mr.updated`
+(`events.GitLabTaskMRUpdated`) after storing changed data. The orchestrator
+already subscribes to both events for CI and lifecycle-prompt automation. This
+design adds one more consumer in each handler and reuses the
+`on_children_completed` transition path. No new table, route, WebSocket action,
+or MCP tool is introduced.
 
 ## Requirement mapping
 
@@ -28,6 +30,7 @@ path. No new table, route, WebSocket action, or MCP tool is introduced.
 | `AC-TASKS-WORKFLOW-PR-EVENTS-001.6` | Transition and history |
 | `AC-TASKS-WORKFLOW-PR-EVENTS-001.7` | Step editor |
 | `AC-TASKS-WORKFLOW-PR-EVENTS-001.8` | Compatibility |
+| `AC-TASKS-WORKFLOW-PR-EVENTS-001.9` | GitLab merge requests |
 
 ## Step event model
 

@@ -44,19 +44,21 @@ func githubTaskChange(pr *github.TaskPR) taskChange {
 }
 
 // gitlabTaskChange splits the project path at its last slash, so nested
-// groups stay in owner. A row without a host or project path has no identity
-// and maps to the zero value.
+// groups stay in owner. A row without a host or valid owner/repo project path
+// has no identity and maps to the zero value.
 func gitlabTaskChange(mr *gitlab.TaskMR) taskChange {
-	if mr == nil || mr.Host == "" {
+	if mr == nil {
 		return taskChange{}
 	}
-	slash := strings.LastIndex(mr.ProjectPath, "/")
-	if slash < 0 {
+	host := strings.TrimRight(strings.TrimSpace(mr.Host), "/")
+	path := strings.TrimSpace(mr.ProjectPath)
+	slash := strings.LastIndex(path, "/")
+	if host == "" || slash <= 0 || slash == len(path)-1 {
 		return taskChange{}
 	}
 	return taskChange{
-		gitlabHost: mr.Host, taskID: mr.TaskID,
-		owner: mr.ProjectPath[:slash], repo: mr.ProjectPath[slash+1:], number: mr.MRIID,
+		gitlabHost: host, taskID: mr.TaskID,
+		owner: path[:slash], repo: path[slash+1:], number: mr.MRIID,
 		url: mr.MRURL, state: mr.State, mergedAt: mr.MergedAt, closedAt: mr.ClosedAt,
 	}
 }
