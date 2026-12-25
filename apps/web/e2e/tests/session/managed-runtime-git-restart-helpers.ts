@@ -318,6 +318,7 @@ export async function runManagedRuntimeGitRestart(options: {
       startupMode: "silent-exit",
       launchId,
       hostSubprocess: true,
+      mockAgentACPV2: true,
       retryReleaseFile,
     });
     profileId = prepared.profile.id;

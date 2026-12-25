@@ -596,6 +596,7 @@
   "promptEditorBothHint": "Saisissez {{placeholder}} pour les espaces réservés disponibles ou {{mention}} pour les prompts enregistrés.",
   "promptEditorPlaceholderHint": "Saisissez {{placeholder}} pour voir les espaces réservés disponibles.",
   "promptEditorPromptReferenceHint": "Saisissez {{mention}} pour voir les prompts enregistrés.",
+  "promptEditorResize": "Redimensionner l'éditeur",
   "promptCreateFailed": "Impossible de créer le prompt",
   "promptDelete": "Supprimer le prompt",
   "promptDeleteDescription": "Cela supprimera définitivement <2>{{name}}</2>. Cette action est irréversible.",

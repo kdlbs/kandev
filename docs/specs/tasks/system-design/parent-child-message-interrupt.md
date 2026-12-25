@@ -70,6 +70,34 @@ Keep genuine owned failures and explicit cancellation behavior intact.
 This correction applies the existing lifecycle ownership and queue contracts.
 It adds no public parameter, schema, timer, or parent-side retry requirement.
 
+## Idle-session prompt races
+
+A direct peer message and a queue drain can both observe an idle session. The
+direct path records its message first, which can open a provisional turn. The
+drain can then claim the session as `RUNNING` and adopt that open turn. Creating
+a turn therefore does not prove exclusive ownership of it.
+
+When the direct prompt fails, the handler releases only the turn that its own
+message opened. The repository decides in one transaction that holds the turn
+write lock and the session row. It keeps the turn when the session is `STARTING`
+or `RUNNING`, or when the turn is already complete. Otherwise it removes an
+unreferenced turn, and closes a referenced turn with zero duration. A claim
+commits `RUNNING` before it looks up a turn, so it either protects the turn or
+finds that the turn is gone and starts its own.
+
+A refusal with `ErrAgentPromptInProgress` is contention, not a delivery failure.
+The handler releases its provisional records and uses the existing
+identity-aware queue admission. It does not restore the earlier task or session
+snapshot, because the winning prompt owns that state.
+
+`rollbackPromptClaim` must also handle an owned turn that disappeared before
+provider acceptance. A different active turn still means that a successor owns
+the session, and rollback stays a no-op. With no active turn, rollback restores
+the previous state only while it holds the dispatch guard and only through the
+existing session snapshot compare-and-set. The comparison uses the session
+incarnation, the execution, and the session revision captured with the claim.
+Accepted prompts and any mismatch leave the session unchanged.
+
 ## Readiness after queue insertion
 
 The session snapshot used for routing can become stale before queue insertion.

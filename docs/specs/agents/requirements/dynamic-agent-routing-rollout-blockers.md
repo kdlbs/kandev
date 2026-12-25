@@ -48,6 +48,8 @@ repair.
   `provider_overloaded`, or `model_capacity`, with fallback allowed) performs
   one automatic Try next per failed route generation. The successor receives
   the bounded continuation package, never the failed prompt or replayed tools.
+  A turn that the agent started itself follows the same exception under
+  `AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.5`.
   Missing or stale evidence, every other code, and a repeated same-code failure
   on a candidate already tried in that chain still fail closed into manual
   recovery. See [the dynamic profile recovery requirement](dynamic-profile-route-recovery.md#req-agents-dynamic-profile-recovery-001-opt-in-provider-capacity-recovery), especially `AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-001.1`.

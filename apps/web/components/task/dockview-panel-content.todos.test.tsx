@@ -29,9 +29,17 @@ const mockAppState = vi.hoisted(() => ({
 // smoke test caught (the chat status bar's todo chip showed "2/5" while this
 // panel showed "No todos yet." for the identical session).
 const mockMessages = vi.hoisted(() => ({ items: [] as Array<Record<string, unknown>> }));
+const mockNativeHistory = vi.hoisted(() => vi.fn());
 
 vi.mock("@/hooks/domains/session/use-session-messages", () => ({
   useSessionMessages: () => ({ messages: mockMessages.items }),
+}));
+
+vi.mock("./chat/projected-chat", () => ({
+  useNativeHistory: (...args: unknown[]) => {
+    mockNativeHistory(...args);
+    return { messages: mockMessages.items };
+  },
 }));
 
 vi.mock("./task-changes-panel", () => ({
@@ -118,6 +126,7 @@ describe("dockview-panel-content todos panel (desktop task workbench)", () => {
 
     render(<>{renderPanel(TODOS_PANEL_ID, "todos", {})}</>);
 
+    expect(mockNativeHistory).toHaveBeenCalledWith("session-1", true, undefined);
     const rows = screen.getAllByText(new RegExp(`${WRITE_TESTS}|${IMPLEMENT_FEATURE}`));
     expect(rows.map((row) => row.textContent)).toEqual([WRITE_TESTS, IMPLEMENT_FEATURE]);
     expect(screen.getByText("1/2 completed")).toBeTruthy();

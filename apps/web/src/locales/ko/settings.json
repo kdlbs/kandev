@@ -591,6 +591,7 @@
   "promptEditorBothHint": "사용 가능한 자리 표시자에는 {{placeholder}}를, 저장된 프롬프트에는 {{mention}}을 입력하세요.",
   "promptEditorPlaceholderHint": "사용 가능한 자리 표시자를 보려면 {{placeholder}}를 입력하세요.",
   "promptEditorPromptReferenceHint": "저장된 프롬프트를 보려면 {{mention}}을 입력하세요.",
+  "promptEditorResize": "편집기 크기 조절",
   "promptCreateFailed": "프롬프트를 만들지 못했습니다",
   "promptDelete": "프롬프트 삭제",
   "promptDeleteDescription": "<2>{{name}}</2>을 영구적으로 제거합니다. 이 작업은 되돌릴 수 없습니다.",

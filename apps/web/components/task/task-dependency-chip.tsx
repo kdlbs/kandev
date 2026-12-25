@@ -34,6 +34,7 @@ import {
 } from "@kandev/ui/drawer";
 import { Popover, PopoverContent, PopoverTrigger } from "@kandev/ui/popover";
 import { cn } from "@kandev/ui/lib/utils";
+import { COMPOSER_STATUS_ACTION_CLASS } from "@/components/task/chat/composer-status-item";
 import TaskLink from "@/components/routing/task-link";
 import { useOpenTaskGraph } from "@/hooks/domains/task/use-open-task-graph";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
@@ -196,31 +197,13 @@ function ChipTriggerContent({ data }: { data: DependencyChipData }) {
 }
 
 /**
- * Pill styling follows the house formula for status chips: a fully rounded
- * outline, a 10%-opacity tint of the state colour, a 35%-opacity border of the
- * same colour, and the colour itself as the text — see the workspace badge in
- * `app-sidebar/sections/settings/workspaces-group.tsx`. A solid fill with muted
- * text reads as a disabled button next to the sibling chips in this row.
- *
- * Reds use the repo's soft pair `text-red-600 dark:text-red-400` (see
- * `settings/plugins/plugin-status-badge.tsx`): a flat red-500 is harsh against a
- * dark surface.
- *
- * Colour carries the state: red when the chain has halted on a failed
- * predecessor (needs a human), primary while merely waiting or purely
- * informational. Deliberately not amber — that is the Autopilot chip's colour and
- * both can sit in this row at once.
+ * Red marks a chain halted on a failed predecessor, which needs a human.
+ * Waiting and informational states stay neutral.
  */
-const TRIGGER_BASE =
-  "inline-flex h-[26px] shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium leading-none transition-colors";
+const FAILED_TONE = "text-red-600 hover:text-red-600 dark:text-red-400 dark:hover:text-red-400";
 
-const TRIGGER_TONES = {
-  failed: "border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-400 hover:bg-red-500/15",
-  waiting: "border-primary/35 bg-primary/10 text-primary hover:bg-primary/15",
-} as const;
-
-function triggerTone(data: DependencyChipData): string {
-  return data.blockedReason === "failed" ? TRIGGER_TONES.failed : TRIGGER_TONES.waiting;
+function triggerClass(data: DependencyChipData): string {
+  return cn(COMPOSER_STATUS_ACTION_CLASS, data.blockedReason === "failed" && FAILED_TONE);
 }
 
 type ChipSurfaceProps = {
@@ -242,7 +225,7 @@ function ChipDrawer({ data, open, setOpen, triggerRef, onViewGraph }: ChipSurfac
         aria-expanded={open}
         aria-label={t("task:dependencyChipLabel")}
         onClick={() => setOpen(true)}
-        className={cn(TRIGGER_BASE, triggerTone(data))}
+        className={triggerClass(data)}
         data-testid="task-dependency-chip"
       >
         <ChipTriggerContent data={data} />
@@ -279,7 +262,7 @@ function ChipPopover({ data, open, setOpen, triggerRef, onViewGraph }: ChipSurfa
           ref={triggerRef}
           type="button"
           aria-label={t("task:dependencyChipLabel")}
-          className={cn(TRIGGER_BASE, triggerTone(data))}
+          className={triggerClass(data)}
           data-testid="task-dependency-chip"
         >
           <ChipTriggerContent data={data} />

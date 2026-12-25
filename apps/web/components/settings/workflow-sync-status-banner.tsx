@@ -18,6 +18,7 @@ import { ChangeWorkflowDialog } from "@/components/task/change-workflow-dialog";
 import { useTick } from "@/components/integrations/auth-status-banner";
 import type { TFunction } from "i18next";
 import { formatRelative } from "@/lib/i18n/formats";
+import { isBuiltInSyncProvider } from "@/lib/settings/repo-sync-form";
 import type { ReactNode } from "react";
 import type {
   WorkflowSyncBlockerGroup,
@@ -32,6 +33,7 @@ type RepoSyncStatus = Pick<
   | "repo_owner"
   | "repo_name"
   | "project_path"
+  | "git_remote"
   | "branch"
   | "path"
   | "interval_seconds"
@@ -51,8 +53,10 @@ function syncState(config: RepoSyncStatus): SyncState {
 }
 
 // syncSourceLabel is the human-readable sync source: "owner/repo" for GitHub,
-// the namespace path (already "group/project" shaped) for GitLab.
+// the namespace path (already "group/project" shaped) for GitLab, the Git
+// remote for a plugin-contributed source.
 function syncSourceLabel(config: RepoSyncStatus): string {
+  if (!isBuiltInSyncProvider(config.provider)) return config.git_remote ?? "";
   return config.provider === "gitlab"
     ? config.project_path
     : `${config.repo_owner}/${config.repo_name}`;

@@ -387,7 +387,7 @@ and fresh evidence can return it to Active.
 to the session. Focus Close on opening. Close or Escape inside restores
 the pill and focus. Typing preserves expansion.
 
-Use a transparent pill with muted count and localized plural accessible name.
+Use the shared quiet status item with a localized plural accessible name.
 Put View all beside Close. Bound the scrolling list to available height.
 Each button combines GridSpinner, compact title and optional muted elapsed
 time. Retain accessible action, full title and kind plus visible Monitor.

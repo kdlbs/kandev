@@ -1,6 +1,6 @@
 ---
 status: current
-updated: 2026-12-23
+updated: 2026-12-25
 system: agents
 requirements:
   - REQ-AGENTS-ACP-V2-001
@@ -51,6 +51,14 @@ The authenticated agent configuration carries the preference to agentctl, includ
 when a task starts an agent on a helper that already serves its workspace.
 An absent field means v1. Workspace-only operations, utilities, profile probes,
 gateway launches, and other executors use their existing paths.
+
+Preparing a workspace without an agent records whether the execution is eligible
+for v2; it does not start a connection or select a version. The preference
+describes the execution's connection scope, not whether this launch starts an
+agent. A later agent start on that execution sends the recorded preference in
+its agent configuration, both when it reuses the configured command and when it
+promotes the workspace. Every other admission condition is unchanged, and
+agentctl still applies its own gateway and auth-policy checks.
 
 Agentctl owns the protocol selection for the lifetime of each connection.
 The existing v1 adapter sends the usual v1 initialize request for a v1 launch.
@@ -245,6 +253,29 @@ observed so the first terminal frame remains a tool-call announcement.
 - A matching terminal exit records its outcome and any exit code after
   foreground idle or delisting. Reuse the terminal's bounded retained output
   when publishing the observation.
+
+### Turn-boundary baseline
+
+For `AC-AGENTS-ACP-V2-002.5`, an actually dispatched `admittedPrompt.run` records
+a fresh per-session turn start immediately before `client.Prompt`. Emit
+`turn_started` with the session ID through the same ordered projection gate
+before the provider request. This applies to human prompts and synthetic
+`AdmitPrompt` wake prompts. An admitted-but-aborted request and a
+provider-initiated root-state continuation without prompt dispatch neither
+emit the boundary nor advance the baseline.
+
+`RecordedTurnStart` returns that per-turn baseline. A native session change
+clears it, and provider-MCP resume does not fabricate one before the first
+prompt. The v1 adapter already emits this boundary unchanged.
+
+Replacement safety is a separate contract for `AC-AGENTS-ACP-V2-002.6`.
+`RecordedProviderSettlementStart` returns `sessionStarted` for the attached
+native session, and agentctl's replacement settlement check consumes it through
+`ProviderSettlementRecorder` before falling back to `RecordedTurnStart` for
+older adapters. A restored idle session therefore has generation evidence
+without a prompt, while every provider-owned process since attachment remains
+visible to replacement even after a newer prompt advances the parking
+baseline.
 
 Keep the projection read-only except for
 [targeted Claude Stop](claude-background-shell-terminal-evidence.md#targeted-stop).

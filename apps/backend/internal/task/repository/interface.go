@@ -513,6 +513,13 @@ type MessageTurnWindowReader interface {
 	ReadMessageTurnWindow(context.Context, string, models.ListMessagesOptions) (models.MessageTurnWindow, error)
 }
 
+// TimelineReader selects turn coverage inside the same snapshot as the projected rows.
+// TimelineReader scans one session in a single snapshot. facts adds the latest
+// todo and the setup scripts, which can precede the selected window.
+type TimelineReader interface {
+	ReadTimelineSource(ctx context.Context, sessionID string, facts bool, selectRows func([]*models.Message, bool) ([]*models.Message, error)) (models.MessageTurnWindow, error)
+}
+
 // ConversationMutationWriter returns a transient receipt from the same
 // transaction as a source mutation. It is optional during the migration so
 // existing repository fakes and exceptional bulk writers remain operational.
@@ -608,6 +615,9 @@ type QueueAttachmentAdmissionRepository interface {
 type TurnRepository interface {
 	CreateTurn(ctx context.Context, turn *models.Turn) error
 	DeleteTurnIfUnreferenced(ctx context.Context, sessionID, turnID string) (bool, error)
+	// ReleaseProvisionalTurn removes or closes a refused message's turn unless
+	// another prompt can own it.
+	ReleaseProvisionalTurn(ctx context.Context, sessionID, turnID string) (models.ProvisionalTurnRelease, error)
 	// ReconcileUnpublishedPromptTurns repairs or accepts durable prompt
 	// reservations and response-delivery claims before startup admits new work.
 	// Accepted reservations retain a durable start-event outbox marker for the

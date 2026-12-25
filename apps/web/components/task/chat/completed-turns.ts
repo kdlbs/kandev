@@ -45,6 +45,7 @@ function routine(item: RenderItem, protectedCalls: Set<string>) {
       isSuccessfulAgentBootMessage(item.message)
     );
   if (item.type !== "turn_group" || item.activityChip) return false;
+  if (item.projected) return item.completeCoverage === true && item.projected.fold_eligible;
   if (
     item.messages.some(
       (m) =>

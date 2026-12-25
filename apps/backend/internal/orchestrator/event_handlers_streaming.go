@@ -104,12 +104,16 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 			zap.String("attempt_id", payload.AttemptID))
 		return
 	}
-	if !s.cancellationOwnsStreamEvent(
-		payload.SessionID,
-		eventExecutionID,
-		payload.Data.PromptGeneration,
-	) {
-		if eventType != streams.EventTypeMCPStartupWarning {
+	fencedGeneration := payload.Data.PromptGeneration
+	if eventType == streams.EventTypeBackgroundWorkUpdated {
+		// Background work keeps the generation of the prompt that launched it,
+		// which can be older than the prompt being cancelled.
+		fencedGeneration = 0
+	}
+	if !s.cancellationOwnsStreamEvent(payload.SessionID, eventExecutionID, fencedGeneration) {
+		if eventType != streams.EventTypeMCPStartupWarning &&
+			eventType != streams.EventTypeBackgroundWorkUpdated &&
+			eventType != streams.EventTypeBackgroundWorkOutput {
 			s.cancelClarificationWatchdogsForSession(payload.SessionID, eventType, payload)
 		}
 		s.logger.Debug("ignoring stream event for execution outside cancellation identity",
@@ -247,8 +251,11 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		)
 	}
 
-	if !terminalCompleteStream {
-		// Any live agent stream activity means the agent resumed after clarification.
+	if !terminalCompleteStream &&
+		eventType != streams.EventTypeBackgroundWorkUpdated &&
+		eventType != streams.EventTypeBackgroundWorkOutput {
+		// Live foreground activity means the agent resumed after clarification. A
+		// background job can report while the agent is still waiting.
 		// Cancel primary-path clarification watchdogs for this session. Late terminal
 		// completes are excluded because they belong to an already-finished execution.
 		s.cancelClarificationWatchdogsForSession(sessionID, eventType, payload)
@@ -2825,6 +2832,8 @@ func (s *Service) storedBootstrapFailureTurnID(
 	return "", false, nil
 }
 
+const bootstrapFailureTurnRecordAttempts = 8
+
 func (s *Service) recordBootstrapFailureTurnID(
 	ctx context.Context,
 	sessionID string,
@@ -2837,7 +2846,7 @@ func (s *Service) recordBootstrapFailureTurnID(
 	if !ok {
 		return nil
 	}
-	for attempt := 0; attempt < 3; attempt++ {
+	for attempt := 0; attempt < bootstrapFailureTurnRecordAttempts; attempt++ {
 		session, err := s.repo.GetTaskSession(ctx, sessionID)
 		if err != nil {
 			return fmt.Errorf("load failed bootstrap turn owner: %w", err)
@@ -2867,6 +2876,16 @@ func (s *Service) recordBootstrapFailureTurnID(
 		}
 		if changed {
 			return nil
+		}
+		if attempt+1 < bootstrapFailureTurnRecordAttempts {
+			delay := min(time.Duration(1<<attempt)*5*time.Millisecond, 40*time.Millisecond)
+			timer := time.NewTimer(delay)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return fmt.Errorf("record failed bootstrap turn owner: %w", ctx.Err())
+			case <-timer.C:
+			}
 		}
 	}
 	return fmt.Errorf("bootstrap failure changed while recording its turn owner")
@@ -5678,6 +5697,11 @@ func (s *Service) handleSessionModelsEvent(ctx context.Context, payload *lifecyc
 		SourceGeneration:   payload.SessionSettingsSourceGeneration,
 		SettingsGeneration: payload.Data.SessionSettingsGeneration,
 	}
+	if settings, present := unavailableLaunchSettings(payload.Data.Data); present {
+		s.handleUnavailableLaunchSettingsEvent(ctx, payload, settings)
+		return
+	}
+	s.retryPendingUnavailableLaunchSettingsNotices(ctx, payload)
 	if sessionSettingsEventIsStale(ctx, s.repo, sessionID, identity, false) {
 		return
 	}

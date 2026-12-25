@@ -60,6 +60,25 @@ export function PanelPortalHost({ renderPanel }: PanelPortalHostProps) {
 // usePortalSlot — hook for dockview panel wrappers (slot components)
 // ---------------------------------------------------------------------------
 
+// Dockview positions always-rendered panels on its next animation frame.
+// A booted transcript can paint before then, while the overlay still fills the grid.
+function positionInitialChatOverlay(container: HTMLElement, api: IDockviewPanelProps["api"]) {
+  if (api.component !== "chat" || !api.isVisible) return;
+  const overlay = container.closest<HTMLElement>(".dv-render-overlay");
+  if (!overlay?.parentElement || overlay.style.top) return;
+  const slot = api.group.element.querySelector<HTMLElement>(".dv-content-container");
+  if (!slot) return;
+  const bounds = slot.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return;
+  const origin = overlay.parentElement.getBoundingClientRect();
+  Object.assign(overlay.style, {
+    top: `${bounds.top - origin.top}px`,
+    left: `${bounds.left - origin.left}px`,
+    width: `${bounds.width}px`,
+    height: `${bounds.height}px`,
+  });
+}
+
 /**
  * Attaches the persistent portal element for `panelId` into the dockview
  * panel's container on mount, and detaches it on unmount (without destroying).
@@ -83,6 +102,7 @@ export function usePortalSlot(
     const container = containerRef.current;
     if (!container) return;
 
+    positionInitialChatOverlay(container, props.api);
     const entry = panelPortalManager.acquire(panelId, component, params, props.api, envId);
 
     // Reparent the portal element into this panel's DOM slot, then restore any

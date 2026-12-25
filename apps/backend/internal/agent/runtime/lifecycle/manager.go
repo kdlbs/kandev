@@ -112,6 +112,7 @@ type Manager struct {
 	workspaceInfoProvider          WorkspaceInfoProvider
 	workspaceRecoveryErrorReporter WorkspaceRecoveryErrorReporter
 	turnChangeCaptureHandler       TurnChangeCaptureHandler
+	absentRemoteOwnerHandler       func(context.Context, *models.ExecutorRunning) error
 	// beforeUnnumberedCompletionStoreLock pauses the unowned completion claim
 	// before it reads execution state under the store lock. Tests use it to order
 	// a recovery generation change against a live completion callback.
@@ -149,8 +150,9 @@ type Manager struct {
 	// the caller a shell, a file write, or a port preview. Reading a
 	// transcript and running a command in the worktree are different
 	// permissions, so they get different checks.
-	sessionExecCheck  func(ctx context.Context, sessionID string) error
-	executorAdmission func(context.Context, string, string, string) (context.Context, error)
+	sessionExecCheck   func(ctx context.Context, sessionID string) error
+	launchPendingCheck func(sessionID string) bool
+	executorAdmission  func(context.Context, string, string, string) (context.Context, error)
 
 	// mistralVibeLogin resolves the read-only Vibe login for the launch
 	// guard. Wired to the process-environment resolver in NewManager; tests
@@ -636,6 +638,7 @@ func NewManager(
 		return exists && current == execution && mgr.runtimeExecutionCurrent(execution)
 	}
 	mgr.streamManager.onDeliveryReconciliationPhase = mgr.recordDeliveryReconciliationPhase
+	mgr.streamManager.restoreSSHDelivery = mgr.reconnectSSHDelivery
 	mgr.streamManager.onRuntimeStorageProbe = mgr.applyRuntimeStorageProbe
 	mgr.streamManager.onRuntimeStoragePressure = mgr.applyRuntimeStoragePressure
 	mgr.streamManager.onRuntimeStorageDetached = mgr.retireRuntimeStorageObservation
@@ -662,6 +665,15 @@ func NewManager(
 // accepted.
 func (m *Manager) SetTurnChangeCaptureHandler(handler TurnChangeCaptureHandler) {
 	m.turnChangeCaptureHandler = handler
+}
+
+// SetAbsentRemoteOwnerHandler installs the orchestrator's settlement for a
+// session whose remote owner is proven absent. Deferred recovery finishes after
+// startup reconciliation has already skipped the session. The handler runs while
+// the launch guard is still held. An error keeps recovery pending for retry.
+// Set it during backend composition.
+func (m *Manager) SetAbsentRemoteOwnerHandler(handler func(context.Context, *models.ExecutorRunning) error) {
+	m.absentRemoteOwnerHandler = handler
 }
 
 func (m *Manager) handleInitialPromptFailure(failure InitialPromptFailure) {
@@ -817,6 +829,13 @@ func (m *Manager) SetSessionAccessChecker(check func(ctx context.Context, sessio
 // terminal, shell, file-write, VS Code and port-preview surfaces.
 func (m *Manager) SetSessionExecAccessChecker(check func(ctx context.Context, sessionID string) error) {
 	m.sessionExecCheck = check
+}
+
+// SetLaunchPendingCheck installs the read that reports whether a session has an
+// accepted launch still in progress. Set once during startup wiring, before the
+// HTTP server accepts connections.
+func (m *Manager) SetLaunchPendingCheck(check func(sessionID string) bool) {
+	m.launchPendingCheck = check
 }
 
 // CheckSessionExecAccess authorizes an execution-capable session operation.

@@ -3,9 +3,10 @@ status: current
 system: agents
 requirements:
   - REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-001
+  - REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-002
   - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
 created: 2026-12-02
-updated: 2026-12-19
+updated: 2026-12-25
 owners:
   - kandev
 ---
@@ -73,6 +74,33 @@ replays a prompt or a tool call.
   handoffs until the next successful turn. The chain is process-local: a
   restart forgets it, which can allow at most one further handoff per remaining
   candidate and never replays a turn.
+- A turn that the agent starts by itself has no prompt attempt record, because
+  that record is cleared when the dispatched prompt settles. The lifecycle
+  manager marks the failure event `native_async_failure` when a live native
+  error terminal ends such a turn. Recovered terminals, numbered prompts,
+  submission-bound terminals and maintenance-only turns are not marked. A marked
+  failure passes the attempt fence only while no prompt attempt record exists;
+  a record means that a newer prompt owns the session. Every other check stays
+  the same, and the generation and execution claim still admits one handoff.
+- The failed turn's cleanup and the successor launch can both own the failed
+  execution's teardown, in either order. The cleanup marks its teardown claim as
+  failure cleanup under the session guard that creates the claim and retains
+  that marked token for completion and rollback. A replacement launch can take
+  over only a claim with that mark, and it then preserves the incoming turn. A
+  claim from a requested stop still rejects the replacement, and a requested
+  stop that joins a live failure-cleanup claim clears `failureCleanup` under the
+  session guard. Recording cleanup completion preserves `preserveActiveTurn` and
+  `failureCleanup`, while rollback deletes only the cleanup's exact token so it
+  cannot drop a replacement's protection. A rejected launch logs its cause
+  before the route returns to manual recovery.
+- For an `auto_provider_failover` generation the launch prompt is a fixed
+  instruction to inspect durable state and continue the unfinished work. The
+  user's requests reach the successor only through the continuation package. The
+  durable route reason selects this prompt, so a launch deferred by the session
+  ceiling uses it too. Manual actions and other relaunches keep their prompt.
+  Before rolling back to a backend without this continuation-prompt selection,
+  drain or cancel deferred `auto_provider_failover` ceiling launches so an older
+  replay worker does not send the captured user prompt as the instruction.
 - If the session ceiling defers a selected successor, the session keeps its
   current lifecycle state and the route remains `starting`. The durable deferred
   launch record owns the selected generation until admission becomes available.
@@ -124,6 +152,27 @@ replays a prompt or a tool call.
   recovery. A manual Retry also starts a fresh candidate traversal when a
   stopped route has no selected candidate.
 
+## Recovery actions while a route is pending (002)
+
+The backend resume path rejects a session whose route is neither empty nor
+`active`, except for an explicit recovery of a stranded `starting` or `retrying`
+claim, and a history continuation that claims an `action_required` route. That
+gate stays authoritative and unchanged.
+
+One module in `apps/web/lib/` owns the web view of these states. It answers two
+questions from `route_state` and `route_generation`: whether the route notice is
+visible, and whether the route owns a given recovery action. `DynamicRouteRecovery`
+uses the first. `useRecoveryChoices` and the stopped banner use the second to
+filter their final choices, so early-return and authentication branches cannot
+bypass it. Both read the live session from the store; a route update rerenders
+them. The filter applies to actions on the same session, not to a choice that
+opens the New session dialog.
+
+`DynamicRouteRecovery` stays above the recovery card and remains the primary
+control on desktop and phone. The preview's Plan tab replaces the chat, so its
+recovery region renders the route notice itself. An empty card action row renders nothing. Layout,
+copy, scroll ownership and target sizes are unchanged.
+
 ## Scenarios
 
 - **GIVEN** a dynamic profile with mid-turn provider failover enabled and a
@@ -133,6 +182,11 @@ replays a prompt or a tool call.
   not resent. **WHEN** that chain returns to Fable and it hits the same rate
   limit again, **THEN** no further automatic handoff runs and the session keeps
   its recovery controls.
+
+- **GIVEN** the same profile and an agent whose prompt completed while a
+  background job was running, **WHEN** the job wakes the agent and that turn hits
+  the rate limit, **THEN** Kandev submits one automatic Try next and does not
+  send the completed prompt again.
 
 - **GIVEN** a dynamic profile with automatic failed-route retry enabled and a
   task routed by it whose two candidates are both rate limited before any

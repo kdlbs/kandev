@@ -1,4 +1,5 @@
 import { mapSidebarWorkspaces } from "../slices/ui/sidebar-workspace-state";
+import { timelineState } from "../slices/session/timeline";
 /* eslint-disable max-lines -- Hydration owns the cross-slice merge boundary. */
 import type { Draft } from "immer";
 import type { AppState, HydrationState } from "../store";
@@ -835,10 +836,48 @@ function applyHydratedSessionAcceptance(
   draft: Draft<AppState>,
   acceptance: HydrationSessionAcceptance,
 ): void {
-  const authoritative = { ...(draft.taskSessions.authoritativeBySessionId ?? {}) };
+  const authoritative = { ...draft.taskSessions.authoritativeBySessionId };
   for (const sessionId of acceptance.removed) delete authoritative[sessionId];
   for (const sessionId of acceptance.accepted) authoritative[sessionId] = true;
   draft.taskSessions.authoritativeBySessionId = authoritative;
+}
+
+function seedBootTimeline(draft: Draft<AppState>, state: HydrationState) {
+  const seed = state.timelineBoot;
+  const id = state.tasks?.activeSessionId;
+  if (!id || seed?.sessionId !== id || seed.window?.projection !== "timeline_v1") return;
+  if (!canSeedTimeline(draft, id, state.tasks?.activeTaskId)) return;
+  const data = timelineState({ ...seed.window, turns: state.turns?.bySession[id] ?? [] });
+  if (data.readerMessages.some((message) => message.session_id !== id)) return;
+  (draft.messages.timelineBySession ??= {})[id] = data;
+}
+
+function canSeedTimeline(draft: Draft<AppState>, id: string, taskId: string | null | undefined) {
+  const session = draft.taskSessions.items[id];
+  return (
+    session &&
+    session.task_id === taskId &&
+    !session.is_passthrough &&
+    !draft.messages.timelineBySession?.[id] &&
+    !draft.messages.metaBySession[id]?.historyInitialized
+  );
+}
+
+function bootMessageMeta({ bySession, metaBySession }: AppState["messages"]) {
+  let result = metaBySession;
+  for (const [id, meta] of Object.entries(metaBySession)) {
+    // Older task documents sent pagination metadata without the initialization bit.
+    if (
+      meta.historyInitialized === undefined &&
+      meta.isLoading === false &&
+      typeof meta.hasMore === "boolean" &&
+      Array.isArray(bySession?.[id])
+    ) {
+      if (result === metaBySession) result = { ...metaBySession };
+      result[id] = { ...meta, isLoadingMore: false, historyInitialized: true };
+    }
+  }
+  return result;
 }
 
 /** Hydrate session slices, protecting active sessions. */
@@ -865,7 +904,7 @@ function hydrateSession(
     if (state.messages.metaBySession)
       mergeSessionMap(
         draft.messages.metaBySession,
-        state.messages.metaBySession,
+        bootMessageMeta(state.messages),
         activeSessionId,
         forceMergeSessionId,
       );
@@ -907,6 +946,7 @@ function hydrateSession(
   if (state.taskSessions || state.taskSessionsByTask) {
     applyHydratedSessionAcceptance(draft, sessionAcceptance);
   }
+  seedBootTimeline(draft, state);
   if (state.sessionAgentctl)
     hydrateSessionAgentctlStatuses(
       draft,

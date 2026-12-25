@@ -592,6 +592,7 @@
   "promptEditorBothHint": "输入 {{placeholder}} 查看可用占位符，或输入 {{mention}} 查看已保存的提示词。",
   "promptEditorPlaceholderHint": "输入 {{placeholder}} 查看可用占位符。",
   "promptEditorPromptReferenceHint": "输入 {{mention}} 查看已保存的提示词。",
+  "promptEditorResize": "调整编辑器大小",
   "promptCreateFailed": "无法创建提示词",
   "promptDelete": "删除提示词",
   "promptDeleteDescription": "这将永久移除 <2>{{name}}</2>。此操作无法撤销。",

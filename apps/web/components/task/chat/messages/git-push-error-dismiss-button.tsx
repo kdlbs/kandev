@@ -5,6 +5,7 @@ import { Button } from "@kandev/ui/button";
 import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { useTranslation } from "react-i18next";
 import { useAppStoreApi } from "@/components/state-provider";
+import { timelineListener, timelineMessages } from "@/lib/state/slices/session/timeline";
 import { toast } from "@/lib/toast/sonner";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { isGitPushErrorMessage } from "@/lib/utils/git-push-error-message";
@@ -41,17 +42,20 @@ export function GitPushErrorDismissButton({ message }: { message: Message }) {
       if (response.message_id !== message.id || !response.dismissed_at) {
         throw new Error();
       }
-      const current = store
-        .getState()
-        .messages.bySession[message.session_id]?.find((entry) => entry.id === message.id);
+      const current = timelineMessages(store.getState().messages, message.session_id)?.find(
+        (entry) => entry.id === message.id,
+      );
       if (current) {
-        store.getState().updateMessage({
+        const dismissed = {
           ...current,
           metadata: {
             ...current.metadata,
             git_operation_error_dismissed_at: response.dismissed_at,
           },
-        });
+        };
+        // Updates the row in place in both caches; removing it would move the transcript.
+        store.getState().updateMessage(dismissed);
+        timelineListener(store, message.session_id)?.changed(dismissed);
       }
     } catch {
       toast.error(t("common:requestFailed"));

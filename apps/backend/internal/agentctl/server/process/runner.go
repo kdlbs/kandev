@@ -134,6 +134,9 @@ func (b *ringBuffer) snapshot() []ProcessOutputChunk {
 	return out
 }
 
+// processOutputDrainGrace bounds how long an exited process waits for output.
+const processOutputDrainGrace = 500 * time.Millisecond
+
 // commandProcess represents a single running background process and its state.
 type commandProcess struct {
 	info          ProcessInfo // Process metadata and current status
@@ -145,6 +148,7 @@ type commandProcess struct {
 	exited        chan struct{}  // Closed when cmd.Wait observes direct process exit
 	done          chan struct{}  // Closed after cmd.Wait returns and lifecycle cleanup finishes
 	outputReaders sync.WaitGroup // Read loops whose buffered output must drain before retention
+	outputPipes   []io.Closer    // Pipes owned by outputReaders, closed when an escaped child holds them
 	pgid          int
 	lifecycle     processLifecycleHandle
 	waitErr       error
@@ -306,15 +310,11 @@ func (r *ProcessRunner) Start(ctx context.Context, req StartProcessRequest) (*Pr
 	// Create new process group for clean shutdown (allows killing entire subprocess tree)
 	setManagedProcGroup(cmd)
 
-	stdout, err := cmd.StdoutPipe()
+	stdout, stderr, childEnds, err := newCommandOutputPipes(cmd)
 	if err != nil {
-		return nil, fmt.Errorf("failed to attach stdout: %w", err)
+		return nil, err
 	}
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		_ = stdout.Close()
-		return nil, fmt.Errorf("failed to attach stderr: %w", err)
-	}
+	defer closePipedFiles(childEnds...)
 
 	bufferMaxBytes := req.BufferMaxBytes
 	if bufferMaxBytes <= 0 {
@@ -416,10 +416,12 @@ func (r *ProcessRunner) startAndActivate(
 	proc.mu.Unlock()
 	r.publishStatus(proc)
 	if consumeStdout {
+		proc.outputPipes = append(proc.outputPipes, stdout)
 		proc.outputReaders.Add(1)
 		go r.readOutput(proc, stdout, "stdout")
 	}
 	if consumeStderr {
+		proc.outputPipes = append(proc.outputPipes, stderr)
 		proc.outputReaders.Add(1)
 		go r.readOutput(proc, stderr, "stderr")
 	}
@@ -659,6 +661,35 @@ func (r *ProcessRunner) readOutput(proc *commandProcess, reader io.ReadCloser, s
 	}
 }
 
+// awaitOutputReaders reports whether the read loops reached the end of their
+// pipes in time. A descendant that inherited a pipe can hold it open.
+func (p *commandProcess) awaitOutputReaders(grace time.Duration) bool {
+	drained := make(chan struct{})
+	go func() {
+		p.outputReaders.Wait()
+		close(drained)
+	}()
+	timer := time.NewTimer(grace)
+	defer timer.Stop()
+	select {
+	case <-drained:
+		return true
+	case <-timer.C:
+		return false
+	}
+}
+
+// finishOutput drains the pipes after the process group is gone. Closing them
+// releases read loops that a descendant outside the group still holds open.
+func (p *commandProcess) finishOutput() {
+	if !p.awaitOutputReaders(processOutputDrainGrace) {
+		for _, pipe := range p.outputPipes {
+			_ = pipe.Close()
+		}
+	}
+	p.outputReaders.Wait()
+}
+
 // wait blocks until the process exits, then updates final status and cleans up.
 //
 // This runs in a background goroutine spawned by Start(). Responsibilities:
@@ -689,6 +720,8 @@ func (r *ProcessRunner) wait(proc *commandProcess) {
 	if proc.exited != nil {
 		close(proc.exited)
 	}
+	// Observers read the output once they see a terminal status.
+	proc.awaitOutputReaders(processOutputDrainGrace)
 	exitCode := 0
 	status := types.ProcessStatusExited
 	if err != nil {
@@ -753,7 +786,7 @@ func (r *ProcessRunner) ensureProcessGroupReaped(ctx context.Context, proc *comm
 	proc.mu.Lock()
 	proc.reapErr = nil
 	proc.mu.Unlock()
-	proc.outputReaders.Wait()
+	proc.finishOutput()
 	snapshot := proc.snapshot(true)
 	r.mu.Lock()
 	if r.processes[proc.info.ID] == proc {

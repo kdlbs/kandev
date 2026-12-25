@@ -5,6 +5,7 @@ import {
   cleanupDynamicFallbackProfiles,
   createDynamicFallbackProfile,
   expectCurrentCandidate,
+  expectRouteOwnsRecoveryActions,
   retryCurrentDynamicCandidate,
   startDynamicFallbackSession,
   waitForDynamicRouteRecoveryControls,
@@ -21,6 +22,7 @@ test.describe("dynamic unclassified fallback", () => {
     apiClient,
     seedData,
     backend,
+    prCapture,
   }, testInfo) => {
     test.setTimeout(360_000);
     const { frames } = attachGatewayTrafficCapture(testPage);
@@ -52,6 +54,11 @@ test.describe("dynamic unclassified fallback", () => {
       });
       const firstFailure = await waitForRouteActionRequired(apiClient, core.taskId, core.sessionId);
       await waitForDynamicRouteRecoveryControls(testPage, core.sessionId);
+      // @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-002.1, AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-002.3
+      await expectRouteOwnsRecoveryActions(testPage);
+      await prCapture.screenshot("route-recovery-desktop", {
+        caption: "Desktop recovery with a pending route",
+      });
       await expectCurrentCandidate(
         apiClient,
         core.taskId,

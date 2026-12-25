@@ -254,6 +254,7 @@ function SessionRowItem({
   onAskDelete,
   onCancelDelete,
   onSelect,
+  onLaunched,
 }: {
   row: SessionRow;
   taskId: string;
@@ -263,6 +264,7 @@ function SessionRowItem({
   onAskDelete: () => void;
   onCancelDelete: () => void;
   onSelect: (sessionId: string) => void;
+  onLaunched: () => void;
 }) {
   const [handoffOpen, setHandoffOpen] = useState(false);
   const [handoffPreset, setHandoffPreset] = useState<HandoffPreset | null>(null);
@@ -336,6 +338,7 @@ function SessionRowItem({
             setHandoffOpen(open);
             if (!open) setHandoffPreset(null);
           }}
+          onLaunched={onLaunched}
           taskId={taskId}
           handoff={handoffPreset}
         />
@@ -473,11 +476,17 @@ const MobileSessionsList = memo(function MobileSessionsList({
             onAskDelete={() => setConfirmDeleteSessionId(row.id)}
             onCancelDelete={() => setConfirmDeleteSessionId(null)}
             onSelect={handleSelect}
+            onLaunched={onClose}
           />
         ))}
       </div>
       {launchOpen && (
-        <NewSessionDialog open={launchOpen} onOpenChange={setLaunchOpen} taskId={taskId} />
+        <NewSessionDialog
+          open={launchOpen}
+          onOpenChange={setLaunchOpen}
+          onLaunched={onClose}
+          taskId={taskId}
+        />
       )}
     </div>
   );

@@ -586,6 +586,8 @@ func handlePrompt(e *emitter, prompt, model string) {
 		emitParkedFixture(e, cmd)
 	case strings.EqualFold(cmd, "/opencode-background-fixture") || strings.HasPrefix(strings.ToLower(cmd), "/opencode-background-fixture "):
 		emitOpenCodeBackgroundFixture(e, cmd)
+	case strings.EqualFold(cmd, "/omp-background-fixture") || strings.HasPrefix(strings.ToLower(cmd), "/omp-background-fixture "):
+		emitOMPBackgroundFixture(e, cmd)
 	case strings.EqualFold(cmd, "/claude-background-terminal") || strings.HasPrefix(strings.ToLower(cmd), "/claude-background-terminal "):
 		emitClaudeBackgroundTerminalFixture(e, cmd)
 	case strings.EqualFold(cmd, "/claude-notification-recovery") ||

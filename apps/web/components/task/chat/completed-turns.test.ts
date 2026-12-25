@@ -47,6 +47,41 @@ const group: RenderItem = {
   ],
 };
 const items = [prompt, progress, group, reply];
+it("requires both complete turn coverage and affirmative fold eligibility for summaries", () => {
+  const projected = {
+    type: "activity_group" as const,
+    id: "group",
+    turn_id: "t",
+    count: 300,
+    running: false,
+    failed: false,
+    cancelled: false,
+    fold_eligible: true,
+    latest_action: "tool_read",
+    last_id: "last",
+    epoch: "epoch",
+    revision: "1",
+  };
+  const summary = { ...group, projected, messages: [], completeCoverage: true };
+  expect(completedTurns([prompt, summary, reply], [turn], null).size).toBe(1);
+  expect(
+    completedTurns([prompt, { ...summary, completeCoverage: false }, reply], [turn], null).size,
+  ).toBe(0);
+  expect(
+    completedTurns(
+      [
+        prompt,
+        {
+          ...summary,
+          projected: { ...projected, fold_eligible: false, failed: true, cancelled: true },
+        },
+        reply,
+      ],
+      [turn],
+      null,
+    ).size,
+  ).toBe(0);
+});
 it("folds only intermediate work of a complete, unambiguous response", () => {
   expect(completedTurns(items, [turn], null).get(1)).toMatchObject({ end: 3, seconds: 125 });
   expect(completedTurns(items, [turn], "t").size).toBe(0);

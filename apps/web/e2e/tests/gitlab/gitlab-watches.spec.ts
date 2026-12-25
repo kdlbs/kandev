@@ -1,5 +1,5 @@
 import { test, expect } from "../../fixtures/test-base";
-import { GITLAB_PROJECT, seedGitLabReview } from "../../helpers/gitlab";
+import { GITLAB_PROJECT, seedGitLabReview, tagRepositoryAsGitLab } from "../../helpers/gitlab";
 import {
   assertLocatorWithinViewportX,
   assertNoDocumentHorizontalOverflow,
@@ -12,15 +12,18 @@ test.describe("GitLab watch controls", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     test.setTimeout(120_000);
     await apiClient.configureGitLab(seedData.workspaceId);
+    await tagRepositoryAsGitLab(apiClient, seedData.repositoryId);
     const watch = await apiClient.createGitLabReviewWatch({
       workspace_id: seedData.workspaceId,
       workflow_id: seedData.workflowId,
       workflow_step_id: seedData.startStepId,
       agent_profile_id: seedData.agentProfileId,
       executor_profile_id: seedData.worktreeExecutorProfileId,
+      repository_id: seedData.repositoryId,
       projects: [{ path: GITLAB_PROJECT }],
     });
     await expect
@@ -55,6 +58,11 @@ test.describe("GitLab watch controls", () => {
     await expect(kanban.taskCardByTitle(taskTitle)).toHaveCount(1, {
       timeout: 20_000,
     });
+    // @covers AC-INTEGRATIONS-GITLAB-WATCH-LINK-001.1
+    const badge = kanban.taskCardByTitle(taskTitle).getByTestId(/^mr-task-icon-/);
+    await expect(badge).toBeVisible();
+    await expect(badge).toHaveAttribute("data-mr-count", "1");
+    await prCapture.screenshot("watch-link-desktop", { caption: "Watch task with its MR badge" });
 
     await settings.goto(seedData.workspaceId);
     await table.getByRole("button", { name: "Check now" }).click();
@@ -63,6 +71,8 @@ test.describe("GitLab watch controls", () => {
     ).toBeVisible();
     await kanban.goto();
     await expect(kanban.taskCardByTitle(taskTitle)).toHaveCount(1);
+    // @covers AC-INTEGRATIONS-GITLAB-WATCH-LINK-001.4
+    await expect(badge).toHaveAttribute("data-mr-count", "1");
 
     await settings.goto(seedData.workspaceId);
     await table.getByRole("button", { name: "Pause watch" }).click();

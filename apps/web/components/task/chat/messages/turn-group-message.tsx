@@ -3,20 +3,11 @@
 import { memo, useContext } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import {
-  IconChevronDown,
-  IconChevronRight,
-  IconTerminal2,
-  IconFolderOpen,
-  IconPencil,
-  IconSearch,
-  IconTools,
-  IconBrain,
-} from "@tabler/icons-react";
-import { GridSpinner } from "@/components/grid-spinner";
+import { IconChevronDown, IconChevronRight, IconTerminal2 } from "@tabler/icons-react";
 import { cn, transformPathsInText } from "@/lib/utils";
 import { formatPromptDuration } from "@/lib/turn-duration";
 import type { Message } from "@/lib/types/http";
+import type { ActivitySummary } from "@/lib/types/session-timeline";
 import type { TurnGroup } from "@/hooks/use-processed-messages";
 import { hasProjectedShellOutput, type ToolCallMetadata } from "@/components/task/chat/types";
 import { MessageRenderer } from "@/components/task/chat/message-renderer";
@@ -29,13 +20,17 @@ import {
   type ActivityOperation,
 } from "@/hooks/chat-activity";
 import { ActivityIcon } from "./expandable-row";
+import { TurnElapsedTime } from "./turn-elapsed-time";
+import { TurnGroupHeader } from "./turn-group-header";
 import {
   useActivityLabel,
   activityDetail,
   activitySummary,
+  summaryAction,
   commandPreview,
 } from "./activity-label";
 import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
+import { TimelineMembers, useInspectedOwner } from "../timeline-inspection";
 import {
   ActivityGroup,
   ActivityEntryId,
@@ -53,80 +48,13 @@ type TurnGroupMessageProps = {
   onOpenFile?: (path: string, repo?: string) => void;
   /** Whether this group is the last rendered transcript item */
   isTranscriptTailGroup?: boolean;
+  /** Whether this group shows the session's live status in place of AgentStatus */
+  ownsLiveStatus?: boolean;
   /** Whether the turn is still active (agent is running) */
   isTurnActive?: boolean;
   streamingMessageId?: string | null;
   onScrollToMessage?: (messageId: string) => void;
 };
-
-const activityIcons = {
-  tool_execute: IconTerminal2,
-  tool_read: IconFolderOpen,
-  tool_search: IconSearch,
-  tool_edit: IconPencil,
-  thinking: IconBrain,
-};
-
-function TurnGroupHeader({
-  isExpanded,
-  count,
-  kind,
-  cancelled,
-  description,
-  detail,
-  showIndicator,
-  onToggle,
-}: {
-  isExpanded: boolean;
-  count?: number;
-  kind?: Message["type"];
-  cancelled: boolean;
-  description: string;
-  detail?: string;
-  showIndicator: boolean;
-  onToggle: (event: React.MouseEvent<HTMLButtonElement>) => void;
-}) {
-  const { t } = useTranslation();
-  const Icon =
-    kind && Object.hasOwn(activityIcons, kind)
-      ? activityIcons[kind as keyof typeof activityIcons]
-      : IconTools;
-  return (
-    <button
-      type="button"
-      data-testid="activity-toggle"
-      aria-expanded={isExpanded}
-      onClick={onToggle}
-      className="group/activity flex w-full min-w-0 items-center gap-2 max-md:min-h-11 [@media(pointer:coarse)]:min-h-11 text-left py-1.5 rounded cursor-pointer text-muted-foreground hover:text-foreground focus-visible:text-foreground motion-safe:transition-colors"
-    >
-      <ActivityIcon expanded={isExpanded}>
-        <Icon className="size-4" />
-      </ActivityIcon>
-      {count !== undefined && (
-        <span data-testid="activity-operation-count" className="shrink-0 tabular-nums text-xs">
-          {count}
-        </span>
-      )}
-      {showIndicator && (
-        <span
-          data-testid="activity-active-indicator"
-          className="flex size-4 shrink-0 items-center justify-center"
-        >
-          <GridSpinner className="text-muted-foreground" />
-        </span>
-      )}
-      <span data-testid="activity-description" className="min-w-0 truncate" title={description}>
-        {description}
-      </span>
-      {detail && (
-        <code className="min-w-0 truncate text-xs text-muted-foreground/80">{detail}</code>
-      )}
-      {cancelled && (
-        <span className="shrink-0 whitespace-nowrap text-xs">{t("task:statusCancelled")}</span>
-      )}
-    </button>
-  );
-}
 
 export type TurnGroupContentProps = {
   group: TurnGroup;
@@ -472,6 +400,7 @@ function useActivityPresentation(
   group: TurnGroup,
   isTurnActive: boolean,
   isTranscriptTailGroup: boolean,
+  ownsLiveStatus: boolean,
 ) {
   const { t } = useTranslation();
   const { activity, displayedMessage, background, activeSubagent, isGroupRunning } =
@@ -480,25 +409,25 @@ function useActivityPresentation(
   const action = useActivityLabel(displayedMessage, !background);
   const sameKind = activity.operations.every((op) => op.action.type === latest?.type);
   const commonKind = sameKind ? latest?.type : undefined;
-  const kind = isGroupRunning ? displayedMessage?.type : commonKind;
+  const isLive = isGroupRunning || ownsLiveStatus;
+  const kind = isLive ? displayedMessage?.type : commonKind;
+  const isIdleTail = isTurnActive && isTranscriptTailGroup && !ownsLiveStatus;
   const detail =
-    !background && (isGroupRunning || (isTurnActive && isTranscriptTailGroup))
-      ? activityDetail(displayedMessage)
-      : undefined;
-  let description: string;
-  if (activeSubagent) description = t("task:working");
-  else if (isGroupRunning || background) description = action;
-  else {
-    description = activitySummary(t, kind, count);
-    description += durationSuffix(group.messages, t);
-  }
+    !background && (isGroupRunning || isIdleTail) ? activityDetail(displayedMessage) : undefined;
+  const describe = () => {
+    if (activeSubagent) return t("task:working");
+    if (isGroupRunning || background) return action;
+    if (ownsLiveStatus) return t("task:working");
+    return activitySummary(t, kind, count) + durationSuffix(group.messages, t);
+  };
+  const description = describe();
   return {
     kind,
     detail: detail === description ? undefined : detail,
-    count: isGroupRunning && !background ? count : undefined,
+    count: isLive && !background ? count : undefined,
     cancelled,
     description,
-    showIndicator: isGroupRunning,
+    showIndicator: isLive,
   };
 }
 
@@ -511,18 +440,72 @@ export const TurnGroupMessage = memo(function TurnGroupMessage({
   worktreePath,
   onOpenFile,
   isTranscriptTailGroup = false,
+  ownsLiveStatus = false,
   isTurnActive = false,
   streamingMessageId,
   onScrollToMessage,
 }: TurnGroupMessageProps) {
-  const [isExpanded, handleToggle] = useActivityDisclosure("group", group.id, group.messages);
-  const header = useActivityPresentation(group, isTurnActive, isTranscriptTailGroup);
+  const { t } = useTranslation();
+  const [isExpanded, handleToggle] = useActivityDisclosure(
+    "group",
+    group.id,
+    group.messages.length ? group.messages : undefined,
+  );
+  const owner = useInspectedOwner(group.id, isExpanded, handleToggle);
+  const summary = group.projected ?? owner;
+  const header = useActivityPresentation(
+    group,
+    isTurnActive,
+    isTranscriptTailGroup,
+    ownsLiveStatus,
+  );
+  const elapsed = ownsLiveStatus && <TurnElapsedTime sessionId={sessionId} />;
+  if (summary) {
+    const running = summary.running && isTurnActive;
+    const isLive = running || ownsLiveStatus;
+    return (
+      <div className="w-full">
+        <TurnGroupHeader
+          isExpanded={isExpanded}
+          cancelled={summary.cancelled}
+          count={isLive ? summary.count : undefined}
+          description={projectedDescription(t, summary, running, ownsLiveStatus)}
+          showIndicator={isLive}
+          elapsed={elapsed}
+          onToggle={handleToggle}
+        />
+        {isExpanded && (
+          <TimelineMembers kind="activity" owner={group.id} summary={summary}>
+            {(messages) => (
+              <ActivityGroup.Provider value={messages}>
+                <CompactHistory.Provider value={true}>
+                  <TurnGroupContent
+                    group={{ ...group, messages }}
+                    sessionId={sessionId}
+                    permissionsByToolCallId={permissionsByToolCallId}
+                    childrenByParentToolCallId={childrenByParentToolCallId}
+                    taskId={taskId}
+                    worktreePath={worktreePath}
+                    onOpenFile={onOpenFile}
+                    isTurnActive={isTurnActive}
+                    streamingMessageId={streamingMessageId}
+                    onScrollToMessage={onScrollToMessage}
+                  />
+                </CompactHistory.Provider>
+              </ActivityGroup.Provider>
+            )}
+          </TimelineMembers>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="w-full">
       <TurnGroupHeader
         isExpanded={isExpanded}
         {...header}
         description={transformPathsInText(header.description, worktreePath)}
+        elapsed={elapsed}
         onToggle={handleToggle}
       />
       {isExpanded && (
@@ -546,6 +529,19 @@ export const TurnGroupMessage = memo(function TurnGroupMessage({
     </div>
   );
 });
+
+function projectedDescription(
+  t: TFunction,
+  summary: ActivitySummary,
+  running: boolean,
+  ownsLiveStatus: boolean,
+) {
+  if (running) return summaryAction(t, summary.latest_action);
+  if (ownsLiveStatus) return t("task:working");
+  const seconds = Math.round((summary.duration_ms ?? 0) / 1000);
+  const suffix = seconds > 0 ? " · " + seconds + t("task:durationUnitSeconds") : "";
+  return activitySummary(t, undefined, summary.count) + suffix;
+}
 
 function hasActiveSubagent(latest: Message | undefined, isTurnActive: boolean) {
   const meta = latest?.metadata as ToolCallMetadata | undefined;

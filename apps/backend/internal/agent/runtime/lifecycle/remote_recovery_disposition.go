@@ -56,9 +56,16 @@ func (m *Manager) settleRemoteRecoveryAbsence(
 		return false, fmt.Errorf("confirm absent remote executor row: %w", err)
 	}
 
+	if !m.remoteRecoveryAbsenceDispositionAllowed(ctx, entry) {
+		return false, nil
+	}
+	if m.absentRemoteOwnerHandler != nil {
+		if err := m.absentRemoteOwnerHandler(ctx, entry.record); err != nil {
+			return false, fmt.Errorf("settle session after confirmed remote absence: %w", err)
+		}
+	}
 	m.recordRemoteResourceAbsence(ctx, entry, outcome)
-	m.completeRemoteRecoveryAbsence(entry, ctx)
-	return true, nil
+	return m.completeStoppedRemoteRecovery(entry, ctx), nil
 }
 
 // recordRemoteResourceAbsence preserves the exact execution whose remote
@@ -132,15 +139,20 @@ func remoteRecoveryOutcomeProvesAbsence(runtime agentruntime.Runtime, outcome Re
 	if runtime == agentruntime.RuntimePluginRemote && outcome == RecoveryOutcomeAgentStopped {
 		return true
 	}
-	return runtime == agentruntime.RuntimeRemoteDocker && outcome == RecoveryOutcomeRecordedResourceAbsent
+	return outcome == RecoveryOutcomeRecordedResourceAbsent &&
+		(runtime == agentruntime.RuntimeRemoteDocker || runtime == agentruntime.RuntimeSSH)
 }
 
 // remoteRecoveryOutcomeProvesStopped reports whether outcome proves that no
 // agent process for runtime can still be running: either the runtime's
-// no-match result already proves it, or a plugin provider reported the
+// no-match result already proves it, the SSH launch receipt proved the
+// controller and its session children gone, or a plugin provider reported the
 // recorded resource parked or stopped.
 func remoteRecoveryOutcomeProvesStopped(runtime agentruntime.Runtime, outcome RecoveryCandidateOutcome) bool {
 	if remoteRecoveryNoMatchProvesStopped(runtime) {
+		return true
+	}
+	if runtime == agentruntime.RuntimeSSH && outcome == RecoveryOutcomeRecordedResourceAbsent {
 		return true
 	}
 	return runtime == agentruntime.RuntimePluginRemote && outcome == RecoveryOutcomeAgentStopped
@@ -202,18 +214,6 @@ func remoteRecoveryOwnerLockIDs(snapshot *RemoteRecoverySnapshot) models.RemoteR
 		TaskID: snapshot.TaskID, SessionID: snapshot.SessionID, WorkspaceID: snapshot.TaskWorkspaceID,
 		EnvironmentID: snapshot.TaskEnvironmentID, EnvironmentOwnerTaskID: snapshot.EnvironmentOwnerTaskID,
 	}
-}
-
-func (m *Manager) completeRemoteRecoveryAbsence(entry *remoteRecoveryRetry, ctx context.Context) {
-	m.remoteRecoveryMu.Lock()
-	if !m.completeRemoteRecoveryDispositionLocked(entry, ctx) {
-		m.remoteRecoveryMu.Unlock()
-		return
-	}
-	delete(m.remoteRecoveryPending, entry.record.SessionID)
-	m.recoveryGuard.Release(entry.record.SessionID)
-	m.remoteRecoveryMu.Unlock()
-	m.clearRemoteRecoveryProgress(entry.record.SessionID, entry.record.AgentExecutionID)
 }
 
 func (m *Manager) completeStoppedRemoteRecovery(entry *remoteRecoveryRetry, ctx context.Context) bool {

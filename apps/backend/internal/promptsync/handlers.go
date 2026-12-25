@@ -29,12 +29,19 @@ func RegisterRoutes(router *gin.Engine, svc *Service, log *logger.Logger) {
 	api := router.Group("/api/v1/prompt-sync")
 	manageConfig := authz.RequireOrgScope(authz.ScopeOrgConfigManage)
 	api.GET("/config", ctrl.httpGetConfig)
+	api.GET("/providers", ctrl.httpGetProviders)
 	api.GET("/kept-versions", ctrl.httpRemovalReview)
 	api.POST("/config", manageConfig, ctrl.httpSetConfig)
 	api.DELETE("/config", manageConfig, ctrl.httpDeleteConfig)
 	api.POST("/check", manageConfig, ctrl.httpCheck)
 	api.POST("/sync", manageConfig, ctrl.httpSync)
 	api.PUT("/prompts/:id/versions", manageConfig, ctrl.httpSaveVersions)
+}
+
+// httpGetProviders serves the sync provider catalog: the built-in providers
+// plus the ones contributed by installed, active plugins, each flagged.
+func (c *controller) httpGetProviders(ctx *gin.Context) {
+	ctx.JSON(http.StatusOK, gin.H{"providers": c.service.ProviderCatalog()})
 }
 
 // versionsRequest is the operator's saved Local | Repository choice and edited

@@ -344,6 +344,11 @@ type Adapter struct {
 	cursorChildLaunches   map[cursorLaunchKey]cursorLaunch
 	cursorChildren        map[string]cursorChild
 	cursorShellWatches    map[string]cursorShellWatch
+	// OMP reports background jobs on the tool call that launched them. Calls are
+	// forgotten when the native session changes or the adapter closes.
+	ompCalls         map[string]*ompCall
+	ompGraceTimer    *time.Timer
+	ompGraceDeadline time.Time
 	// toolCallParents preserves nested tool lineage while a handed-off
 	// predecessor continues streaming beside its human successor.
 	toolCallParents map[string]string
@@ -365,6 +370,9 @@ type Adapter struct {
 	codexControlToolCalls map[string]map[string]streams.SubagentControl
 	// copilotSubagents correlates Copilot child tool calls with safe parent cards.
 	copilotSubagents map[string]*copilotSubagentSessionState
+
+	// copilotShells maps a native session and shell ID to its confirmed launch.
+	copilotShells map[copilotShellKey]copilotShellLaunch
 	// claudeSubagents tracks Claude background cards across prompt completion and resume.
 	claudeSubagents map[string]*claudeSubagentSessionState
 
@@ -723,6 +731,7 @@ func NewAdapter(cfg *shared.Config, log *logger.Logger) *Adapter {
 		contextWindowOwnership:            shared.NewContextWindowOwnership(),
 		cursorTaskMetaBySession:           make(map[string]map[string]cursorTaskMeta),
 		cursorShellWatches:                make(map[string]cursorShellWatch),
+		ompCalls:                          make(map[string]*ompCall),
 		toolCallParents:                   make(map[string]string),
 		handoffProtectedToolCalls:         make(map[string]struct{}),
 		activeMonitors:                    make(map[string]map[string]string),
@@ -1188,6 +1197,7 @@ func (a *Adapter) Close() error {
 		a.waitForSessionCleanup()
 		return nil
 	}
+	a.closeOMPJobsLocked()
 	a.closed = true
 	clear(a.builtinMCPServersBySession)
 	clear(a.retiredToolCalls)
