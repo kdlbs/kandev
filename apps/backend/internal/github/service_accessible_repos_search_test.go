@@ -346,3 +346,18 @@ func TestSearchAccessibleRepos_ClearDuringReadDropsInventory(t *testing.T) {
 		t.Fatalf("quiet repository missing after clear: %v", repos)
 	}
 }
+
+func TestSearchAccessibleRepos_NoMatchesReturnsNonNilEmptySlice(t *testing.T) {
+	svc := newInventoryTestService(&inventoryClient{all: quietAndNoisyRepos()})
+
+	got, err := svc.ListAccessibleRepos(context.Background(), "no-such-repository-zzz", 50)
+	if err != nil {
+		t.Fatalf("ListAccessibleRepos: %v", err)
+	}
+	if got == nil {
+		t.Fatal("search with no matches returned nil slice, want non-nil empty slice for JSON []")
+	}
+	if len(got) != 0 {
+		t.Fatalf("search with no matches = %v, want empty slice", fullNames(got))
+	}
+}

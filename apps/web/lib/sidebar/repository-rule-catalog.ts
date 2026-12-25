@@ -45,13 +45,22 @@ export function buildRepositoryRuleCatalog(
   input: RepositoryRuleCatalogInput,
 ): RepositoryRuleCatalogOption[] {
   const options: RepositoryRuleCatalogOption[] = [];
-  const seen = new Set<string>();
+  const byKey = new Map<string, RepositoryRuleCatalogOption>();
 
   const add = (option: Omit<RepositoryRuleCatalogOption, "key" | "available">) => {
     const key = repositoryRuleTargetKey(option.target);
-    if (seen.has(key)) return;
-    seen.add(key);
-    options.push({ ...option, key, available: true });
+    const existing = byKey.get(key);
+    if (existing) {
+      if (option.searchAliases?.length) {
+        existing.searchAliases = [
+          ...new Set([...(existing.searchAliases ?? []), ...option.searchAliases]),
+        ];
+      }
+      return;
+    }
+    const entry: RepositoryRuleCatalogOption = { ...option, key, available: true };
+    byKey.set(key, entry);
+    options.push(entry);
   };
 
   for (const repository of input.workspaceRepositories) {
@@ -82,15 +91,16 @@ export function buildRepositoryRuleCatalog(
 
   for (const unavailable of input.unavailableTargets ?? []) {
     const key = repositoryRuleTargetKey(unavailable.target);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    options.push({
+    if (byKey.has(key)) continue;
+    const entry: RepositoryRuleCatalogOption = {
       key,
       label: unavailable.label || key,
       group: "unavailable",
       target: unavailable.target,
       available: false,
-    });
+    };
+    byKey.set(key, entry);
+    options.push(entry);
   }
 
   const needle = input.query?.trim().toLowerCase();

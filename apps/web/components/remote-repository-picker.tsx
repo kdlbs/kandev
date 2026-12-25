@@ -126,7 +126,11 @@ export function RemoteRepositoryPickerPanel({
       />
       {stagedHint && isTextSubmittable(value.trim()) ? stagedHint : null}
       <PickerList
-        accessible={{ ...accessible, repos }}
+        accessible={{
+          ...accessible,
+          repos,
+          error: errorForProvider(accessible, showProviderTabs ? selectedProvider : undefined),
+        }}
         isRepoSelected={isRepoSelected}
         onPick={onPick}
         submitError={visibleError}
@@ -139,6 +143,16 @@ export function RemoteRepositoryPickerPanel({
         />
       ) : null}
     </div>
+  );
+}
+
+function errorForProvider(
+  accessible: UseRemoteRepositoriesResult,
+  selectedProvider: RemoteRepositoryProvider | undefined,
+): Error | null {
+  if (!selectedProvider || !accessible.sourceErrors?.length) return accessible.error;
+  return (
+    accessible.sourceErrors.find((entry) => entry.provider === selectedProvider)?.error ?? null
   );
 }
 

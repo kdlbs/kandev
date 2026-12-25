@@ -161,6 +161,7 @@ describe("RemoteRepositoryPickerPanel result states", () => {
   const EMPTY_MESSAGE = /no repositories found/i;
   const LOADING_MESSAGE = /loading repositories/i;
   const ERROR_MESSAGE = /could not load repositories/i;
+  const GITLAB_DOWN = "GitLab is down";
 
   it("shows only the loading row when a search has no matches yet", () => {
     renderPanel({ accessible: makeAccessible({ repos: [], loading: true }) });
@@ -185,7 +186,7 @@ describe("RemoteRepositoryPickerPanel result states", () => {
   it("shows the failure before matches and keeps the matches selectable", () => {
     const onPick = vi.fn();
     renderPanel({
-      accessible: makeAccessible({ repos, error: new Error("GitLab is down") }),
+      accessible: makeAccessible({ repos, error: new Error(GITLAB_DOWN) }),
       onPick,
     });
     const alert = screen.getByText(ERROR_MESSAGE);
@@ -200,7 +201,7 @@ describe("RemoteRepositoryPickerPanel result states", () => {
   });
 
   it("shows the failure without the empty message when nothing matched", () => {
-    renderPanel({ accessible: makeAccessible({ repos: [], error: new Error("GitLab is down") }) });
+    renderPanel({ accessible: makeAccessible({ repos: [], error: new Error(GITLAB_DOWN) }) });
     expect(screen.getByText(ERROR_MESSAGE)).toBeTruthy();
     expect(screen.queryAllByTestId(REPO_OPTION)).toHaveLength(0);
     expect(screen.queryByText(EMPTY_MESSAGE)).toBeNull();
@@ -212,5 +213,19 @@ describe("RemoteRepositoryPickerPanel result states", () => {
     expect(screen.getByText(EMPTY_MESSAGE)).toBeTruthy();
     expect(screen.queryByRole("status")).toBeNull();
     expect(screen.queryByText(ERROR_MESSAGE)).toBeNull();
+  });
+
+  it("scopes provider-tab errors to the selected provider", () => {
+    renderPanel({
+      accessible: makeAccessible({
+        repos: [],
+        availableProviders: ["github", "gitlab"],
+        loading: false,
+        error: new Error(GITLAB_DOWN),
+        sourceErrors: [{ provider: "gitlab", error: new Error(GITLAB_DOWN) }],
+      }),
+    });
+    expect(screen.queryByText(ERROR_MESSAGE)).toBeNull();
+    expect(screen.getByText(EMPTY_MESSAGE)).toBeTruthy();
   });
 });

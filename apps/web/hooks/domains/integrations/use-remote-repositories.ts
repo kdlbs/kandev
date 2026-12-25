@@ -279,39 +279,27 @@ export function useRemoteRepositories(
     workspaceId,
     query,
     debouncedQuery,
-    matchesURL,
+    githubHost,
+    gitlabHost,
     refreshVersion,
     eligibility,
     githubRepositorySource,
   });
 
-  const allRepos = useMemo(
-    () =>
-      dedupeRepositories([
-        ...repositorySearch.repos,
-        ...builtInSource.repos,
-        ...pluginSource.repos,
-      ]),
-    [builtInSource.repos, pluginSource.repos, repositorySearch.repos],
-  );
-  const repos = useMemo(() => filterRepositoryResults(allRepos, query), [allRepos, query]);
   const providerCatalog = useMemo(
     () => (requireReadiness ? [...builtInCatalog, ...pluginAvailability.catalog] : undefined),
     [builtInCatalog, pluginAvailability.catalog, requireReadiness],
   );
-  const availableProviders = availableProvidersFor(providerCatalog, builtInSource, pluginSource);
-  const loading =
-    builtInSource.loading ||
-    pluginSource.loading ||
-    pluginAvailability.loading ||
-    repositorySearch.loading ||
-    searchPending;
-  const sourceErrors = mergeSourceErrors(repositorySearch.sourceErrors, [
-    ...builtInSource.sourceErrors,
-    ...pluginAvailability.sourceErrors,
-    ...pluginSource.sourceErrors,
-  ]);
-  const error = sourceErrors[0]?.error ?? null;
+  const { allRepos, repos, availableProviders, loading, sourceErrors, error } =
+    useMergedRepositorySources({
+      builtInSource,
+      pluginSource,
+      pluginAvailability,
+      repositorySearch,
+      searchPending,
+      query,
+      providerCatalog,
+    });
   const search = useCallback((value: string) => setQuery(value), []);
   const refresh = useCallback(() => {
     refreshBuiltIns();
@@ -335,13 +323,102 @@ export function useRemoteRepositories(
   };
 }
 
+function useMergedRepositorySources({
+  builtInSource,
+  pluginSource,
+  pluginAvailability,
+  repositorySearch,
+  searchPending,
+  query,
+  providerCatalog,
+}: {
+  builtInSource: {
+    repos: RemoteRepository[];
+    availableProviders: RemoteRepositoryProvider[];
+    sourceErrors: RemoteRepositorySourceError[];
+    loading: boolean;
+  };
+  pluginSource: {
+    repos: RemoteRepository[];
+    availableProviders: RemoteRepositoryProvider[];
+    sourceErrors: RemoteRepositorySourceError[];
+    loading: boolean;
+  };
+  pluginAvailability: { sourceErrors: RemoteRepositorySourceError[]; loading: boolean };
+  repositorySearch: RepositorySearchState;
+  searchPending: boolean;
+  query: string;
+  providerCatalog: RemoteRepositoryProviderCatalogEntry[] | undefined;
+}) {
+  const allRepos = useMemo(
+    () =>
+      dedupeRepositories([
+        ...repositorySearch.repos,
+        ...builtInSource.repos,
+        ...pluginSource.repos,
+      ]),
+    [builtInSource.repos, pluginSource.repos, repositorySearch.repos],
+  );
+  const repos = useMemo(() => filterRepositoryResults(allRepos, query), [allRepos, query]);
+  const availableProviders = availableProvidersFor(
+    providerCatalog,
+    builtInSource,
+    repositorySearch,
+    pluginSource,
+  );
+  const loading = anySourceLoading(
+    builtInSource,
+    pluginSource,
+    pluginAvailability,
+    repositorySearch,
+    searchPending,
+  );
+  const sourceErrors = mergeSourceErrors(repositorySearch.sourceErrors, [
+    ...builtInSource.sourceErrors,
+    ...pluginAvailability.sourceErrors,
+    ...pluginSource.sourceErrors,
+  ]);
+  return {
+    allRepos,
+    repos,
+    availableProviders,
+    loading,
+    sourceErrors,
+    error: sourceErrors[0]?.error ?? null,
+  };
+}
+
+function anySourceLoading(
+  builtInSource: { loading: boolean },
+  pluginSource: { loading: boolean },
+  pluginAvailability: { loading: boolean },
+  repositorySearch: { loading: boolean },
+  searchPending: boolean,
+): boolean {
+  return (
+    builtInSource.loading ||
+    pluginSource.loading ||
+    pluginAvailability.loading ||
+    repositorySearch.loading ||
+    searchPending
+  );
+}
+
 function availableProvidersFor(
   providerCatalog: RemoteRepositoryProviderCatalogEntry[] | undefined,
   builtInSource: { availableProviders: RemoteRepositoryProvider[] },
+  repositorySearch: { availableProviders: RemoteRepositoryProvider[] },
   pluginSource: { availableProviders: RemoteRepositoryProvider[] },
 ): RemoteRepositoryProvider[] {
-  if (!providerCatalog)
-    return [...builtInSource.availableProviders, ...pluginSource.availableProviders];
+  if (!providerCatalog) {
+    return [
+      ...new Set([
+        ...builtInSource.availableProviders,
+        ...repositorySearch.availableProviders,
+        ...pluginSource.availableProviders,
+      ]),
+    ];
+  }
   return providerCatalog
     .filter((entry) => entry.readiness === "ready")
     .map((entry) => entry.provider);
@@ -362,6 +439,21 @@ function useRepositoryURLMatcher(
   );
 }
 
+const EXPLICIT_REMOTE_URL_RE = /^(?:[a-z][a-z\d+.-]*:\/\/\S+|git@[^:\s]+:\S+)$/i;
+
+function isRepositorySearchURL(
+  value: string,
+  githubHost: string | undefined,
+  gitlabHost: string | undefined,
+): boolean {
+  return (
+    Boolean(parseGitHubAnyUrl(value, githubHost)) ||
+    looksLikeSupportedRemoteURL(value) ||
+    Boolean(matchGitLabProjectURL(value, gitlabHost)) ||
+    EXPLICIT_REMOTE_URL_RE.test(value)
+  );
+}
+
 /**
  * Searches GitHub and GitLab for the debounced text. A search is pending from
  * the first keystroke until its text settles; pasted repository URLs never search.
@@ -370,7 +462,8 @@ function useRepositorySearchResults({
   workspaceId,
   query,
   debouncedQuery,
-  matchesURL,
+  githubHost,
+  gitlabHost,
   refreshVersion,
   eligibility,
   githubRepositorySource,
@@ -378,13 +471,18 @@ function useRepositorySearchResults({
   workspaceId: string;
   query: string;
   debouncedQuery: string;
-  matchesURL: (url: string) => boolean;
+  githubHost: string | undefined;
+  gitlabHost: string | undefined;
   refreshVersion: number;
   eligibility: BuiltInRepositoryEligibility;
   githubRepositorySource: GitHubRepositorySource;
 }) {
-  const searchText = normalizedSearchText(debouncedQuery, matchesURL);
-  const liveSearchText = normalizedSearchText(query, matchesURL);
+  const isURL = useCallback(
+    (value: string) => isRepositorySearchURL(value, githubHost, gitlabHost),
+    [githubHost, gitlabHost],
+  );
+  const liveSearchText = normalizedSearchText(query, isURL);
+  const searchText = liveSearchText === "" ? "" : normalizedSearchText(debouncedQuery, isURL);
   const search = useBuiltInRepositorySearch(
     workspaceId,
     searchText,
@@ -392,13 +490,25 @@ function useRepositorySearchResults({
     eligibility,
     githubRepositorySource,
   );
-  // A cleared input drops search rows, errors and loading before the debounce ends.
-  const repositorySearch: RepositorySearchState =
-    liveSearchText === "" ? { repos: [], sourceErrors: [], loading: false } : search;
+  const searchPending = liveSearchText !== "" && liveSearchText !== searchText;
+  // A cleared input drops search rows, errors and loading immediately; a new
+  // pending query hides the previous query's errors during the debounce window.
   return {
-    repositorySearch,
-    searchPending: liveSearchText !== "" && liveSearchText !== searchText,
+    repositorySearch: resolveSearchState(liveSearchText, searchPending, search),
+    searchPending,
   };
+}
+
+function resolveSearchState(
+  liveSearchText: string,
+  searchPending: boolean,
+  search: RepositorySearchState,
+): RepositorySearchState {
+  if (liveSearchText === "") {
+    return { repos: [], availableProviders: [], sourceErrors: [], loading: false };
+  }
+  if (searchPending) return { ...search, sourceErrors: [], loading: true };
+  return search;
 }
 
 function filterRepositoryResults(repositories: RemoteRepository[], query: string) {

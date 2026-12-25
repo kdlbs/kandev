@@ -346,6 +346,7 @@ export async function runFailedSearchJourney(options: RemoteSearchJourneyOptions
   const gitHubMatch = remoteOption(page, QUIET_REPOSITORY_FULL_NAME.github);
   const gitLabMatch = remoteOption(page, QUIET_REPOSITORY_FULL_NAME.gitlab);
   await expect(gitLabError).toBeVisible({ timeout: 15_000 });
+  await expect(gitLabError).toContainText("GitLab search is unavailable");
   await expect(gitHubMatch).toBeVisible({ timeout: 15_000 });
   await expect(results.getByText("No repositories found.")).toHaveCount(0);
   await expect(gitLabMatch).toHaveCount(0);

@@ -71,7 +71,7 @@ expose these. The two `Test...` regressions named in the plan must fail before
 the change.
 
 ```bash
-(cd apps/backend && go test -race -tags fts5 ./internal/github -run 'AccessibleRepo|ScopeEditorRepos' -count=1)
+(cd apps/backend && go test -trimpath -race -tags fts5 ./internal/github -run 'AccessibleRepo|ScopeEditorRepos' -count=1)
 (cd apps/backend && go vet -tags fts5 ./internal/github)
 git diff --check
 ```

@@ -713,19 +713,31 @@ func (c *MockClient) GetProjectByPath(ctx context.Context, projectPath string) (
 
 // SearchProjects returns the seeded projects whose path or name contains
 // query, ignoring case. Search covers every seeded project, not only the recent
-// list.
-func (c *MockClient) SearchProjects(ctx context.Context, query string, _ int) ([]Project, error) {
+// list, and applies the same default and maximum limits as PATClient.
+func (c *MockClient) SearchProjects(ctx context.Context, query string, limit int) ([]Project, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > projectSearchMaxLimit {
+		limit = projectSearchMaxLimit
+	}
 	projects := c.allProjects()
 	if query == "" {
+		if len(projects) > limit {
+			return projects[:limit], nil
+		}
 		return projects, nil
 	}
 	needle := strings.ToLower(query)
-	out := make([]Project, 0, len(projects))
+	out := make([]Project, 0, min(len(projects), limit))
 	for _, p := range projects {
 		if strings.Contains(strings.ToLower(p.PathWithNamespace), needle) ||
 			strings.Contains(strings.ToLower(p.Name), needle) ||
 			strings.Contains(strings.ToLower(p.Path), needle) {
 			out = append(out, p)
+			if len(out) == limit {
+				break
+			}
 		}
 	}
 	return out, nil

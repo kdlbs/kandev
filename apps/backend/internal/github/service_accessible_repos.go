@@ -294,6 +294,9 @@ func dedupeReposByFullName(repos []GitHubRepo) []GitHubRepo {
 // slice they own or a slice that was already copied by filtering.
 func rankAccessibleRepoMatches(repos []GitHubRepo, query string, limit int) []GitHubRepo {
 	limit = clampAccessibleReposLimit(limit)
+	if len(repos) == 0 {
+		return []GitHubRepo{}
+	}
 	if needle := strings.ToLower(strings.TrimSpace(query)); needle != "" {
 		repos = append([]GitHubRepo(nil), repos...)
 		sortReposByRelevance(repos, needle)

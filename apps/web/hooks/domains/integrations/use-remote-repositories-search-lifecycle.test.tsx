@@ -430,4 +430,75 @@ describe("useRemoteRepositories search ordering", () => {
     expect(names(result.current.repos)).not.toContain(QUIET_NAME);
     expect(result.current.loading).toBe(false);
   });
+
+  it("clears an earlier search error as soon as the user types a different query", async () => {
+    mocks.fetchAccessibleRepos.mockImplementation(async ({ q }: SearchArgs) => {
+      if (q === "billing") throw new Error(SEARCH_DOWN);
+      return q ? [QUIET] : RECENT;
+    });
+    const { result } = renderHook(() => useRemoteRepositories(WS_A, { providers: ["github"] }));
+    await flush();
+    act(() => result.current.search("billing"));
+    await flush(DEBOUNCE_MS);
+    expect(result.current.error?.message).toBe(SEARCH_DOWN);
+
+    const pending = deferred<(typeof RECENT)[number][]>();
+    mocks.fetchAccessibleRepos.mockImplementation(async ({ q }: SearchArgs) => {
+      if (q === "portal") return pending.promise;
+      return q ? [QUIET] : RECENT;
+    });
+    act(() => result.current.search("portal"));
+
+    // During debounce
+    expect(result.current.sourceErrors ?? []).toEqual([]);
+    expect(result.current.error).toBeNull();
+
+    // While the new search is in flight
+    await flush(DEBOUNCE_MS);
+    expect(result.current.loading).toBe(true);
+    expect(result.current.sourceErrors ?? []).toEqual([]);
+    expect(result.current.error).toBeNull();
+
+    await act(async () => pending.resolve([QUIET]));
+  });
+
+  it("retries a failed search after the input is cleared and retyped", async () => {
+    let attempts = 0;
+    mocks.fetchAccessibleRepos.mockImplementation(async ({ q }: SearchArgs) => {
+      if (!q) return RECENT;
+      attempts += 1;
+      if (attempts === 1) throw new Error(SEARCH_DOWN);
+      return [QUIET];
+    });
+    const { result } = renderHook(() => useRemoteRepositories(WS_A, { providers: ["github"] }));
+    await flush();
+    act(() => result.current.search("quiet"));
+    await flush(DEBOUNCE_MS);
+    expect(result.current.error?.message).toBe(SEARCH_DOWN);
+
+    act(() => result.current.search(""));
+    await flush();
+    act(() => result.current.search("quiet"));
+    await flush(DEBOUNCE_MS);
+
+    expect(attempts).toBe(2);
+    expect(result.current.error).toBeNull();
+    expect(names(result.current.repos)).toContain(QUIET_NAME);
+  });
+
+  it("marks a provider available when its search succeeds despite a failed recent list", async () => {
+    mocks.fetchAccessibleRepos.mockImplementation(async ({ q }: SearchArgs) => {
+      if (!q) throw new Error("recent down");
+      return [QUIET];
+    });
+    const { result } = renderHook(() => useRemoteRepositories(WS_A));
+    await flush();
+    expect(result.current.availableProviders).not.toContain("github");
+
+    act(() => result.current.search("quiet"));
+    await flush(DEBOUNCE_MS);
+
+    expect(result.current.availableProviders).toContain("github");
+    expect(names(result.current.repos)).toContain(QUIET_NAME);
+  });
 });

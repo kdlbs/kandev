@@ -60,7 +60,7 @@ Highest risk: the request is accepted but matches only short names. The
 namespaced path assertion exposes a missing `search_namespaces`.
 
 ```bash
-(cd apps/backend && go test -tags fts5 ./internal/gitlab -run 'SearchProjects|UserProjects|MockClient|MockController|HTTP' -count=1)
+(cd apps/backend && go test -trimpath -tags fts5 ./internal/gitlab -run 'SearchProjects|UserProjects|MockClient|MockController|HTTP' -count=1)
 (cd apps/backend && go vet -tags fts5 ./internal/gitlab)
 git diff --check
 ```

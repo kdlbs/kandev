@@ -19,6 +19,7 @@ import type {
 
 export type RepositorySearchState = {
   repos: RemoteRepository[];
+  availableProviders: RemoteRepositoryProvider[];
   sourceErrors: RemoteRepositorySourceError[];
   loading: boolean;
 };
@@ -89,6 +90,7 @@ type SettledSearch = {
   requestKey: string;
   scopeKey: string;
   repos: RemoteRepository[];
+  availableProviders: RemoteRepositoryProvider[];
   sourceErrors: RemoteRepositorySourceError[];
 };
 
@@ -130,6 +132,11 @@ export function useBuiltInRepositorySearch(
   );
 
   useEffect(() => {
+    if (!active) {
+      settledKeyRef.current = null;
+      setSettled((prev) => (prev === null ? prev : null));
+      return;
+    }
     if (!ready || settledKeyRef.current === requestKey) return;
     if (inflightRef.current?.key === requestKey) return;
     const controller = new AbortController();
@@ -153,13 +160,18 @@ export function useBuiltInRepositorySearch(
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
-          settle({ repos: [], sourceErrors: [{ provider: "built-in", error: toError(cause) }] });
+          settle({
+            repos: [],
+            availableProviders: [],
+            sourceErrors: [{ provider: "built-in", error: toError(cause) }],
+          });
         }
       })
       .finally(() => {
         if (inflightRef.current?.controller === controller) inflightRef.current = null;
       });
   }, [
+    active,
     githubRepositorySource,
     providerKey,
     ready,
@@ -171,11 +183,24 @@ export function useBuiltInRepositorySearch(
   ]);
 
   // Derived in this render, so no render can report settled and empty before the search starts.
+  // Errors are tied to the exact request key so an earlier failure never outlasts its query.
+  return projectSearchState(active, eligibility.loading, scopeKey, requestKey, settled);
+}
+
+function projectSearchState(
+  active: boolean,
+  eligibilityLoading: boolean,
+  scopeKey: string,
+  requestKey: string,
+  settled: SettledSearch | null,
+): RepositorySearchState {
+  if (!active) return { repos: [], availableProviders: [], sourceErrors: [], loading: false };
   const current = settled?.scopeKey === scopeKey ? settled : null;
-  const loading = active && (eligibility.loading || settled?.requestKey !== requestKey);
+  const currentExact = settled?.requestKey === requestKey ? settled : null;
   return {
-    repos: active && current ? current.repos : [],
-    sourceErrors: active && current ? current.sourceErrors : [],
-    loading,
+    repos: current ? current.repos : [],
+    availableProviders: current ? current.availableProviders : [],
+    sourceErrors: currentExact ? currentExact.sourceErrors : [],
+    loading: eligibilityLoading || settled?.requestKey !== requestKey,
   };
 }
