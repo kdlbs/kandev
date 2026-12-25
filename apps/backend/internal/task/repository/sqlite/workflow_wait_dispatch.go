@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/jmoiron/sqlx"
@@ -138,4 +139,33 @@ func (r *Repository) AbandonWorkflowWaitDispatch(ctx context.Context, waitID str
 		return false, err
 	}
 	return changed == 1, nil
+}
+
+// The transcript and its settlement commit together. Until then a user
+// correction may cancel an admitted wake.
+func (r *Repository) recordWorkflowWaitDeliveryTx(ctx context.Context, tx taskSessionExecutor, message *models.Message, queueID string) error {
+	waitID, _ := message.Metadata["workflow_wait_id"].(string)
+	settlementID, _ := message.Metadata["workflow_wait_settlement_id"].(string)
+	if waitID == "" || settlementID == "" || queueID != "wfwait_wake_"+waitID ||
+		message.ID != models.QueuedTranscriptMessageID(message.TaskID, message.TaskSessionID, []string{queueID}) {
+		return errors.New("invalid workflow wait delivery identity")
+	}
+	result, err := tx.ExecContext(ctx, r.db.Rebind(`UPDATE workflow_waits
+        SET state = ?, lease_expires_at = NULL, version = version + 1, updated_at = ?
+        WHERE task_id = ? AND session_id = ? AND wait_id = ? AND settlement_id = ? AND queue_message_id = ?
+          AND state IN (?, ?)
+          AND session_incarnation_id = (SELECT queue_incarnation_id FROM task_sessions WHERE id = ? AND task_id = ?)`),
+		models.WorkflowWaitStateDelivered, r.nowUTC(), message.TaskID, message.TaskSessionID, waitID, settlementID, queueID,
+		models.WorkflowWaitStateDispatching, models.WorkflowWaitStateDispatched, message.TaskSessionID, message.TaskID)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return errors.New("workflow wait delivery no longer current")
+	}
+	return nil
 }

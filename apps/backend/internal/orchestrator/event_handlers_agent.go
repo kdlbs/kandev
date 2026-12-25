@@ -1723,8 +1723,8 @@ func (s *Service) recordQueuedUserMessageWithPromptContent(
 		return nil
 	}
 	if s.messageCreator == nil {
-		if queuedMsg.IsDurablePlanComment() {
-			return errors.New("message creator is unavailable for durable plan-comment delivery")
+		if queuedMsg.IsDurablePlanComment() || isServerWorkflowWaitWake(queuedMsg) {
+			return errors.New("message creator is unavailable for durable queue delivery")
 		}
 		return nil
 	}
@@ -1736,6 +1736,9 @@ func (s *Service) recordQueuedUserMessageWithPromptContent(
 	record, err := queuedUserMessageRecordFor(queuedMsg, attachments, preparedPromptContent, sourceIDs)
 	if err != nil {
 		return err
+	}
+	if isServerWorkflowWaitWake(queuedMsg) {
+		ctx = models.WithWorkflowWaitDelivery(ctx, queuedMsg.ID)
 	}
 	if err := s.messageCreator.CreateUserMessageIdempotent(
 		ctx, record.messageID, queuedMsg.TaskID, record.content, queuedMsg.SessionID, turnID, record.metadata,
@@ -1797,10 +1800,7 @@ type queuedUserMessageRecord struct {
 }
 
 func queuedTranscriptMessageID(queuedMsg *messagequeue.QueuedMessage, sourceIDs []string) string {
-	return uuid.NewSHA1(
-		uuid.NameSpaceOID,
-		[]byte("kandev:queued-transcript:"+queuedMsg.TaskID+":"+queuedMsg.SessionID+":"+strings.Join(sourceIDs, ",")),
-	).String()
+	return models.QueuedTranscriptMessageID(queuedMsg.TaskID, queuedMsg.SessionID, sourceIDs)
 }
 
 func (s *Service) executeQueuedMessage(callerSessionID string, queuedMsg *messagequeue.QueuedMessage) {
@@ -2457,7 +2457,7 @@ func (s *Service) queuedMessageAfterClaim(
 			if err := s.recordQueuedUserMessageWithPromptContent(
 				ctx, queuedMsg, attachments, preparedPromptContent,
 			); err != nil {
-				if lifecyclePrompt || queuedMsg.IsDurablePlanComment() {
+				if lifecyclePrompt || isServerWorkflowWaitWake(queuedMsg) {
 					return err
 				}
 			} else if userMessageRecorded != nil && s.messageCreator != nil {
