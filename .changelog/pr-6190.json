@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Sessions no longer stay stuck showing as working after a queued message races a refused message; they return to idle when the agent finishes."
+}
