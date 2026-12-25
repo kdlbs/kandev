@@ -111,8 +111,10 @@ func (r *SSHExecutor) prepareSSHRecovery(
 		case sshlaunch.OutcomeVerified:
 		case sshlaunch.OutcomeAbsent:
 			// The recorded controller and its session children are gone; a
-			// resumable session may start a fresh controller.
-			return nil, nil, RecoveryOutcomeNoMatchingInstance
+			// resumable session may start a fresh controller. The legacy PID
+			// check below cannot prove that children are gone, so it keeps the
+			// weaker no-match outcome.
+			return nil, nil, RecoveryOutcomeRecordedResourceAbsent
 		default:
 			r.logger.Debug("ssh recovery could not verify controller launch proof",
 				zap.String("session_id", record.SessionID), zap.String("reason", string(result.Reason)))
@@ -210,13 +212,8 @@ func sshRecoveryIdentity(record *models.ExecutorRunning) (sshRecoveryProcessIden
 	// Recovery may only reattach to a record whose own launch proof still
 	// describes it. A present but foreign or malformed receipt fails closed;
 	// a legacy record without one keeps the existing guarded path.
-	receipt, ok := sshLaunchReceiptForRecord(record.Metadata, record.TaskID, record.SessionID)
+	receipt, ok := sshLaunchReceiptForRecord(record)
 	if !ok {
-		return sshRecoveryProcessIdentity{}, false
-	}
-	if receipt != nil && receipt.Process.PID != identity.pid {
-		// Durable proof names a different process than the record. Recovery
-		// must not adopt either one on this contradiction.
 		return sshRecoveryProcessIdentity{}, false
 	}
 	identity.launchReceipt = receipt

@@ -26,8 +26,7 @@ import { SenderTaskBadge } from "@/components/task/chat/messages/sender-task-bad
 import type { SenderTaskInfo } from "@/hooks/domains/session/use-sender-task-badge-model";
 import {
   WorkflowStepMessageBadge,
-  workflowMessageInfoFromMetadata,
-  type WorkflowStepMessageInfo,
+  workflowMessageInfoFromQueue,
 } from "@/components/task/chat/messages/workflow-step-message-badge";
 import { rehypePlugins, remarkPlugins } from "@/components/shared/markdown-components";
 import type { QueuedMessage } from "@/lib/state/slices/session/types";
@@ -58,11 +57,7 @@ export type QueuedGhostMessageHandle = {
 type SenderKind = "user" | "agent" | "workflow" | "system";
 
 export function isWorkflowQueuedMessage(entry: QueuedMessage): boolean {
-  return (
-    entry.queued_by === "workflow" ||
-    entry.queued_by === "workflow-auto-start" ||
-    workflowMessageInfoFromMetadata(entry.metadata) !== null
-  );
+  return workflowMessageInfoFromQueue(entry) !== null;
 }
 
 function senderKindOf(entry: QueuedMessage): SenderKind {
@@ -178,12 +173,6 @@ function getSenderTaskInfo(entry: QueuedMessage): SenderTaskInfo | null {
   };
 }
 
-function getWorkflowMessageInfo(entry: QueuedMessage): WorkflowStepMessageInfo | null {
-  const info = workflowMessageInfoFromMetadata(entry.metadata);
-  if (info) return info;
-  return entry.queued_by === "workflow" || entry.queued_by === "workflow-auto-start" ? {} : null;
-}
-
 type DisplayViewProps = {
   entry: QueuedMessage;
   entityReferences: readonly EntityReference[];
@@ -219,7 +208,7 @@ function DisplayView({
   const visible = stripSystemTags(entry.content);
   const attachments = (entry.attachments ?? []) as QueuedAttachment[];
   const senderTask = getSenderTaskInfo(entry);
-  const workflowMessage = getWorkflowMessageInfo(entry);
+  const workflowMessage = workflowMessageInfoFromQueue(entry);
   const [expanded, setExpanded] = useState(false);
   const { previewRef, disclosureButtonRef, canExpand } = useQueuedMessageOverflow(
     visible,

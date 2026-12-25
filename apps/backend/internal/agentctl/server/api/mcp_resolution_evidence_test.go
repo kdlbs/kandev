@@ -122,7 +122,7 @@ func TestMCPRemovedByAgentctlPolicyRemainsVisible(t *testing.T) {
 	ctx := server.startMCPAttachmentAttempt(context.Background(), nil, []streams.MCPResolutionEntry{{RuntimeName: "external", DefinitionID: "definition"}})
 	server.publishMCPAttachmentStart(ctx)
 	history := drainResolutionHistory(server.procMgr)
-	if len(history.Current.Servers) != 1 || history.Current.Servers[0].Status != streams.MCPAttachmentStatusFiltered || history.Current.Servers[0].ReasonCode != "server_policy" {
+	if len(history.Current.Servers) != 1 || history.Current.Servers[0].Status != streams.MCPAttachmentStatusFiltered || history.Current.Servers[0].ReasonCode != "provider_policy" {
 		t.Fatalf("silent helper policy exclusion: %+v", history.Current.Servers)
 	}
 }

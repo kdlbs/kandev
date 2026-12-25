@@ -15,7 +15,10 @@ const EMPTY_KEY = "";
  */
 export function useUserMessageNavigation(sessionId: string | null, currentMessageId: string) {
   const userIdsKey = useAppStore((state) => {
-    const messages = sessionId ? state.messages.bySession[sessionId] : undefined;
+    const messages = sessionId
+      ? (state.messages.timelineBySession?.[sessionId]?.messages ??
+        state.messages.bySession[sessionId])
+      : undefined;
     if (!messages) return EMPTY_KEY;
     let key = EMPTY_KEY;
     for (const message of messages) {

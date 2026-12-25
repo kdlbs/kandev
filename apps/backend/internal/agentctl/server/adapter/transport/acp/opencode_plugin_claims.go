@@ -476,6 +476,7 @@ func (a *Adapter) advanceNativeGenerationLocked(replacementSessionID string) []A
 	clear(a.retiredToolCalls)
 	clear(a.openCodePluginClaims)
 	clear(a.cursorShellWatches)
+	clear(a.copilotShells)
 	if a.contextWindowOwnership != nil {
 		a.contextWindowOwnership.DetachSession()
 	}

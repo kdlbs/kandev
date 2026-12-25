@@ -72,6 +72,7 @@ func TestPrepareWorkflowStepSession_SameProfileReusePreservesOverrides(t *testin
 			ctx := context.Background()
 			fixture := newProfileSwitchFixture(t, models.WorkflowProfileSessionStartPolicyReuse, models.WorkflowProfileSessionEndPolicyPark)
 			overrides := models.SessionRuntimeConfig{
+				Version:       1,
 				Model:         "astra",
 				ConfigOptions: map[string]string{"reasoning_effort": "medium"},
 			}

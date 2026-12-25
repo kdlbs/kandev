@@ -32,9 +32,11 @@ func TestProviderReplacementV2(t *testing.T) {
 		f.event(streams.EventTypeSessionStatus)
 		f.event(streams.EventTypeSessionModels)
 		require.NoError(t, a.ProviderMCPReplacementReady(f.ctx))
-		_, ok := a.RecordedTurnStart(fixtureSession)
+		_, ok := a.RecordedProviderSettlementStart(fixtureSession)
 		require.True(t, ok)
-		_, ok = a.RecordedTurnStart("wrong-session")
+		_, ok = a.RecordedProviderSettlementStart("wrong-session")
+		require.False(t, ok)
+		_, ok = a.RecordedTurnStart(fixtureSession)
 		require.False(t, ok)
 	}
 	addBackgroundTerminal(f, "terminal")

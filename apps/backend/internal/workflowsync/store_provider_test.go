@@ -16,7 +16,7 @@ func TestStore_GitLabConfigRoundtrip(t *testing.T) {
 	ctx := context.Background()
 
 	req := &SetConfigRequest{Provider: ProviderGitLab, ProjectPath: "acme/team/project"}
-	require.NoError(t, req.Normalize())
+	require.NoError(t, req.Normalize(nil))
 
 	cfg, err := store.UpsertConfigForWorkspace(ctx, "ws-1", req)
 	require.NoError(t, err)
@@ -49,7 +49,7 @@ func TestStore_SwitchingProviderClearsPriorFields(t *testing.T) {
 	require.NoError(t, err)
 
 	gitlabReq := &SetConfigRequest{Provider: ProviderGitLab, ProjectPath: "acme/project"}
-	require.NoError(t, gitlabReq.Normalize())
+	require.NoError(t, gitlabReq.Normalize(nil))
 	cfg, err := store.UpsertConfigForWorkspace(ctx, "ws-1", gitlabReq)
 	require.NoError(t, err)
 
@@ -64,7 +64,7 @@ func TestStore_ListConfigsCarriesProvider(t *testing.T) {
 	ctx := context.Background()
 
 	gitlabReq := &SetConfigRequest{Provider: ProviderGitLab, ProjectPath: "acme/project"}
-	require.NoError(t, gitlabReq.Normalize())
+	require.NoError(t, gitlabReq.Normalize(nil))
 	_, err := store.UpsertConfigForWorkspace(ctx, "ws-gitlab", gitlabReq)
 	require.NoError(t, err)
 	_, err = store.UpsertConfigForWorkspace(ctx, "ws-github", testRequest())
@@ -143,7 +143,7 @@ func TestStore_SchemaReplayIsIdempotent(t *testing.T) {
 	store, err := NewStore(db, db)
 	require.NoError(t, err)
 	req := &SetConfigRequest{Provider: ProviderGitLab, ProjectPath: "acme/project"}
-	require.NoError(t, req.Normalize())
+	require.NoError(t, req.Normalize(nil))
 	_, err = store.UpsertConfigForWorkspace(context.Background(), "ws-1", req)
 	require.NoError(t, err)
 

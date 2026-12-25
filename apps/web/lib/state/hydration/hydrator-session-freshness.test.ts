@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { produce } from "immer";
 import { defaultState } from "@/lib/state/default-state";
-import type { AppState } from "@/lib/state/store";
+import type { AppState, HydrationState } from "@/lib/state/store";
 import type { TaskSession } from "@/lib/types/http";
 import { getBackendConfig } from "@/lib/config";
 import { hydrateState } from "./hydrator";
@@ -24,6 +24,60 @@ function hydrate(live: TaskSession, incoming: TaskSession) {
     } as Partial<AppState>);
   });
 }
+
+it("recognizes a legacy boot window but not a live-only message cache", () => {
+  const state = structuredClone(defaultState) as AppState;
+  const live = {
+    isLoading: false,
+    hasMore: true,
+    oldestCursor: "oldest",
+    isLoadingMore: false,
+    historyInitialized: false,
+  };
+  const legacy = { ...live };
+  Reflect.deleteProperty(legacy, "historyInitialized");
+  Reflect.deleteProperty(legacy, "isLoadingMore");
+  const result = produce(state, (draft) => {
+    hydrateState(draft, {
+      messages: {
+        bySession: { session: [], live: [] },
+        metaBySession: { session: legacy, live },
+      },
+    });
+  });
+  expect(result.messages.metaBySession.session.historyInitialized).toBe(true);
+  expect(result.messages.metaBySession.live.historyInitialized).toBe(false);
+});
+
+it("only seeds matching boot history once and keeps the raw cache uninitialized", () => {
+  const state = structuredClone(defaultState) as AppState;
+  const live = session("RUNNING");
+  state.taskSessions.items[live.id] = live;
+  const seed = (id: string, before: string): HydrationState => ({
+    tasks: { ...state.tasks, activeSessionId: live.id, activeTaskId: live.task_id },
+    timelineBoot: {
+      sessionId: id,
+      window: {
+        projection: "timeline_v1",
+        before,
+        has_more: true,
+        rows: [],
+        pending_actions: [],
+        context: {},
+      },
+    },
+  });
+  const apply = (source: AppState, id: string, before: string) =>
+    produce(source, (draft) => hydrateState(draft, seed(id, before)));
+  const foreign = apply(state, "foreign", "wrong");
+  expect(foreign.messages.timelineBySession?.session).toBeUndefined();
+  const hydrated = apply(foreign, live.id, "current");
+  expect(hydrated.messages.timelineBySession?.session.before).toBe("current");
+  expect(hydrated.messages.bySession.session).toBeUndefined();
+  expect(apply(hydrated, live.id, "stale").messages.timelineBySession?.session.before).toBe(
+    "current",
+  );
+});
 
 // @covers AC-UI-SESSION-REFRESH-EFFICIENCY-001.2
 describe("session hydration freshness", () => {

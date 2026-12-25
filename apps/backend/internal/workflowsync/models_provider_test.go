@@ -12,14 +12,14 @@ import (
 // already-stored rows behave exactly as before.
 func TestNormalize_DefaultsProviderToGitHub(t *testing.T) {
 	req := &SetConfigRequest{RepoOwner: "acme", RepoName: "flows"}
-	require.NoError(t, req.Normalize())
+	require.NoError(t, req.Normalize(nil))
 	assert.Equal(t, ProviderGitHub, req.Provider)
 	assert.Empty(t, req.ProjectPath)
 }
 
 func TestNormalize_RejectsUnknownProvider(t *testing.T) {
 	req := &SetConfigRequest{Provider: "bitbucket", RepoOwner: "acme", RepoName: "flows"}
-	err := req.Normalize()
+	err := req.Normalize(nil)
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrInvalidConfig))
 }
@@ -31,14 +31,14 @@ func TestNormalize_GitHubRejectsProjectPath(t *testing.T) {
 		RepoName:    "flows",
 		ProjectPath: "acme/flows",
 	}
-	err := req.Normalize()
+	err := req.Normalize(nil)
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrInvalidConfig))
 }
 
 func TestNormalize_GitLabAcceptsNestedProjectPath(t *testing.T) {
 	req := &SetConfigRequest{Provider: ProviderGitLab, ProjectPath: " acme/team/project "}
-	require.NoError(t, req.Normalize())
+	require.NoError(t, req.Normalize(nil))
 	assert.Equal(t, "acme/team/project", req.ProjectPath)
 	assert.Empty(t, req.RepoOwner)
 	assert.Empty(t, req.RepoName)
@@ -54,7 +54,7 @@ func TestNormalize_GitLabRejectsOwnerAndName(t *testing.T) {
 		ProjectPath: "acme/project",
 		RepoOwner:   "acme",
 	}
-	err := req.Normalize()
+	err := req.Normalize(nil)
 	require.Error(t, err)
 	assert.True(t, errors.Is(err, ErrInvalidConfig))
 }
@@ -74,7 +74,7 @@ func TestNormalize_GitLabProjectPathValidation(t *testing.T) {
 	for name, path := range cases {
 		t.Run(name, func(t *testing.T) {
 			req := &SetConfigRequest{Provider: ProviderGitLab, ProjectPath: path}
-			err := req.Normalize()
+			err := req.Normalize(nil)
 			require.Error(t, err, "expected %q to be rejected", path)
 			assert.True(t, errors.Is(err, ErrInvalidConfig))
 		})
@@ -90,7 +90,7 @@ func TestNormalize_GitHubOwnerNameRulesUnchanged(t *testing.T) {
 		"name has space":  {RepoOwner: "acme", RepoName: "my flows"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			err := req.Normalize()
+			err := req.Normalize(nil)
 			require.Error(t, err)
 			assert.True(t, errors.Is(err, ErrInvalidConfig))
 		})

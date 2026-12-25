@@ -1412,17 +1412,34 @@ func (m *Manager) restoreSessionRuntimeConfigWithClient(ctx context.Context, exe
 		ctx, execution, client, sessionID, effectiveModel, selection,
 	)
 	options := sanitizeRuntimeConfigOptionsForReset(config.ConfigOptions, catalog.filter)
+	reportableConfigOptions := unavailableLaunchSettingsCandidates(m.sessionWorkspaceInfo(ctx, execution))
+	var unavailableSettings []unavailableLaunchSetting
 	optionIDs := make([]string, 0, len(options))
 	for id := range options {
 		optionIDs = append(optionIDs, id)
 	}
 	sort.Strings(optionIDs)
 	for _, id := range optionIDs {
-		value := restoreRuntimeConfigOptionValue(catalog.typeEvidence, id, options[id])
+		value, _, unavailable, option := launchSettingAvailability(
+			execution.AgentID, catalog.typeEvidence, id, options[id],
+		)
+		if unavailable {
+			if savedValue, reportable := savedLaunchSettingValueForReport(reportableConfigOptions[id], options[id]); reportable {
+				unavailableSettings = append(unavailableSettings,
+					unavailableLaunchSettingFromOption(id, savedValue, option))
+			}
+			continue
+		}
 		err := client.SetConfigOption(ctx, id, value)
 		if err != nil {
 			return fmt.Errorf("restore session runtime option %q: %w", id, err)
 		}
+	}
+	if execution.sessionSettingsStartupPolicy() != SessionSettingsPolicyProviderRestored &&
+		unavailableLaunchSettingsAllowedForModel(selection.decision) {
+		m.sessionManager.publishUnavailableLaunchSettingsEvent(
+			execution, sessionID, mergeUnavailableLaunchSettings(unavailableSettings), catalog.typeEvidence,
+		)
 	}
 	return nil
 }

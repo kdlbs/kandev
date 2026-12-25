@@ -1210,9 +1210,20 @@ If a settled session’s remote controller dies while its SSH connection still a
 Backend shutdown closes forwarding and SSH without killing remote processes or running cleanup.
 Startup recovery reconnects to the recorded controller and verifies its authenticated session identity before replay.
 
-For an interrupted ACP prompt, **Retry connection** restores SSH forwarding to the same verified remote controller before checking its saved output. It preserves the conversation and does not resend the interrupted instruction. Missing authentication, conflicting ownership, or unavailable saved evidence keeps recovery blocked. A local Stop after transport loss may leave the remote controller running; verify remote processes before cleanup.
+If the SSH host restarted, Kandev can verify that the recorded controller and
+its child processes are gone. It preserves the conversation, and the next
+message can start a new controller. An unreachable host does not count as proof
+that the controller stopped.
 
-An unavailable connection stays pending for retry; recovery does not start a replacement controller.
+If SSH disconnects during a durable ACP prompt, Kandev tries to reconnect for up to five minutes.
+It verifies the same remote controller and checks the saved output.
+If the agent finished while offline, Kandev can recover the answer from the remote journal.
+Kandev does not resend the prompt or start a replacement controller.
+
+If automatic recovery stops, select **Retry connection** to check again.
+Missing authentication, conflicting ownership, or unavailable evidence keeps recovery blocked.
+A local Stop after transport loss can leave the remote controller running.
+Check the remote processes before cleanup.
 
 </details>
 

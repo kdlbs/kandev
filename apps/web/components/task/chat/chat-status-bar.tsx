@@ -228,7 +228,8 @@ function ChatStatusBarRightControls({
   return (
     <div
       data-testid="chat-status-bar-right-controls"
-      className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 empty:hidden"
+      // Scroll controls come and go; on phones their own row below a notice keeps the transcript still.
+      className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5 empty:hidden max-md:[*:has([data-terminal-notice])~&]:basis-full"
     >
       {showThreadsLink && <OpenInThreadsButton taskId={taskId} sessionId={sessionId} />}
       {showAutoScrollControl && sessionId && <AutoScrollToggleButton sessionId={sessionId} />}
@@ -286,12 +287,12 @@ function ChatStatusBarActions({
   const status = (
     <div
       key="status"
-      className="mr-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5 has-[[data-background-summary]]:contents [&:not(:has(>_:not(:empty)))]:hidden"
+      className="mr-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5 max-md:contents has-[[data-background-summary]]:contents [&:not(:has(>_:not(:empty)))]:hidden"
     >
       {children}
+      <ChatStatusBarArchiveBanners taskId={taskId} />
     </div>
   );
-  const banners = <ChatStatusBarArchiveBanners key="banners" taskId={taskId} />;
   const controls = showRightControls ? (
     <ChatStatusBarRightControls key="controls" {...rightControlProps} />
   ) : null;
@@ -313,7 +314,7 @@ function ChatStatusBarActions({
       data-testid="chat-status-bar-actions"
       className="ml-auto flex w-full min-w-0 flex-wrap items-center gap-1.5 md:justify-end"
     >
-      {isMobile ? [banners, proceed, status, controls] : [status, banners, controls, proceed]}
+      {isMobile ? [proceed, status, controls] : [status, controls, proceed]}
     </div>
   );
 }

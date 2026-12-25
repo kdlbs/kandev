@@ -65,11 +65,13 @@ export async function seedRestoredInactiveSessionHistory(
     content: INITIAL_PROMPT_MARKER,
     authorType: "user",
   });
+  // Keep the session beyond boot capacity, with the marker on projected page two.
+  await apiClient.seedAgentMessages(targetSessionId, 80, "RESTORED-SESSION-EARLIER");
   await apiClient.seedSessionMessage(targetSessionId, {
     type: "message",
     content: RESTORED_SESSION_OLDER_MARKER,
   });
-  await apiClient.seedAgentMessages(targetSessionId, 110, RESTORED_SESSION_TAIL_MARKER);
+  await apiClient.seedAgentMessages(targetSessionId, 30, RESTORED_SESSION_TAIL_MARKER);
   return { taskId: task.id, primarySessionId, targetSessionId };
 }
 
@@ -102,9 +104,7 @@ export async function seedToolHeavyOpeningHistory(
   return { taskId: task.id, sessionId };
 }
 
-/** Seeds a prompt more than twenty older pages behind a bounded tool-only
- * newest window. All newer activity shares one turn so collapsed rendering
- * keeps the sentinel in preload while the cursor pages are committed. */
+/** A full visible page with a 520-operation run just beyond its oldest edge. */
 export async function seedLongMessageHistory(
   apiClient: ApiClient,
   seedData: SeedData,
@@ -138,7 +138,7 @@ export async function seedLongMessageHistory(
   });
   // Keep the initial bounded window taller than the sentinel preload margin
   // so opening the task does not start pagination before the test scrolls up.
-  await apiClient.seedAgentMessages(sessionId, 40, "LONG-HISTORY-VISIBLE-TAIL");
+  await apiClient.seedAgentMessages(sessionId, 19, "LONG-HISTORY-VISIBLE-TAIL");
 
   return { taskId: task.id, sessionId };
 }
@@ -211,7 +211,7 @@ export async function seedCollapsedMessageHistory(
     content: RECENT_AGENT_MARKER,
   });
   if (options?.promptOutsideInitialWindow) {
-    await apiClient.seedAgentMessages(sessionId, 20, "RECENT-VISIBLE-TAIL");
+    await apiClient.seedAgentMessages(sessionId, 19, "RECENT-VISIBLE-TAIL");
   }
 
   return { taskId: task.id, sessionId };
@@ -272,7 +272,7 @@ export async function seedShortBoundaryPageHistory(
       metadata: { status: "complete" },
     });
   }
-  await apiClient.seedAgentMessages(sessionId, 100, VISIBLE_PAGE_MARKER);
+  await apiClient.seedAgentMessages(sessionId, 20, VISIBLE_PAGE_MARKER);
   return { taskId: task.id, sessionId };
 }
 
@@ -318,7 +318,7 @@ export async function seedTextSparseMessageHistory(
     content: TEXT_BATCH_ANCHOR_MARKER,
     newTurn: true,
   });
-  await apiClient.seedAgentMessages(sessionId, 99, "TEXT-BATCH-VISIBLE-TAIL");
+  await apiClient.seedAgentMessages(sessionId, 19, "TEXT-BATCH-VISIBLE-TAIL");
 
   return { taskId: task.id, sessionId };
 }

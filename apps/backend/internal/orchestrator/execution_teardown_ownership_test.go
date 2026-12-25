@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	orchestratorexec "github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
@@ -422,5 +423,90 @@ func TestSessionShutdownStopOwnerRollbackRemovesOnlyOwnClaim(t *testing.T) {
 		restored, ok := value.(executionTeardownClaim)
 		require.True(t, ok)
 		require.Equal(t, existing, restored)
+	})
+}
+
+func TestRegisterExecutionReplacementStopOwner_TakesOverOnlyFailureCleanup(t *testing.T) {
+	const sessionID, executionID = "session-takeover", "execution-takeover"
+	ctx := context.Background()
+	cleanup := func(svc *Service, reason string) bool {
+		return svc.cleanupAgentExecutionWithReason(ctx, executionID, "task-takeover", sessionID, reason)
+	}
+	t.Run("finished failure cleanup", func(t *testing.T) {
+		svc := newCoordinatorStopTestService(setupTestRepo(t), newMockTaskRepo(), &mockAgentManager{})
+		require.True(t, cleanup(svc, agentruntime.StopReasonRecoverableAgentFailure))
+		require.True(t, svc.RegisterExecutionReplacementStopOwner(ctx, sessionID, executionID))
+		require.True(t, svc.executionTeardownPreservesActiveTurn(sessionID, executionID))
+	})
+	t.Run("failure cleanup still stopping", func(t *testing.T) {
+		manager := &mockAgentManager{}
+		svc := newCoordinatorStopTestService(setupTestRepo(t), newMockTaskRepo(), manager)
+		var registered bool
+		manager.stopAgentWithReasonFunc = func(context.Context, string, string, bool) error {
+			registered = svc.RegisterExecutionReplacementStopOwner(ctx, sessionID, executionID)
+			return errors.New("stop acknowledgment unavailable")
+		}
+		require.False(t, cleanup(svc, agentruntime.StopReasonRecoverableAgentFailure))
+		require.True(t, registered)
+		require.True(t, svc.executionTeardownPreservesActiveTurn(sessionID, executionID),
+			"a failed cleanup must not release the replacement's claim")
+	})
+	t.Run("other cleanup", func(t *testing.T) {
+		svc := newCoordinatorStopTestService(setupTestRepo(t), newMockTaskRepo(), &mockAgentManager{})
+		require.True(t, cleanup(svc, "task stopped"))
+		require.False(t, svc.RegisterExecutionReplacementStopOwner(ctx, sessionID, executionID))
+	})
+	t.Run("requested stop", func(t *testing.T) {
+		svc := newCoordinatorStopTestService(setupTestRepo(t), newMockTaskRepo(), &mockAgentManager{})
+		svc.RegisterExecutionStopOwner(sessionID, executionID, true)
+		require.False(t, svc.RegisterExecutionReplacementStopOwner(ctx, sessionID, executionID))
+		require.False(t, svc.executionTeardownPreservesActiveTurn(sessionID, executionID))
+	})
+	t.Run("requested stop joining failure cleanup blocks takeover", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			force bool
+		}{
+			{name: "graceful", force: false},
+			{name: "forced", force: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				svc := newCoordinatorStopTestService(setupTestRepo(t), newMockTaskRepo(), &mockAgentManager{})
+				claim, claimed := svc.claimExecutionCleanup(sessionID, executionID, agentruntime.StopReasonRecoverableAgentFailure)
+				require.True(t, claimed)
+				require.True(t, claim.failureCleanup)
+
+				rollback := svc.registerExecutionStopOwnerWithRollback(sessionID, executionID, tc.force)
+				require.NotNil(t, rollback)
+				require.False(t, svc.RegisterExecutionReplacementStopOwner(ctx, sessionID, executionID))
+				require.False(t, svc.executionTeardownPreservesActiveTurn(sessionID, executionID))
+
+				// Rolling back the stop registration restores takeover eligibility only when unmodified.
+				rollback()
+				require.True(t, svc.RegisterExecutionReplacementStopOwner(ctx, sessionID, executionID))
+				require.True(t, svc.executionTeardownPreservesActiveTurn(sessionID, executionID))
+			})
+		}
+	})
+	t.Run("claim token prevents rollback from deleting takeover and preserves completion", func(t *testing.T) {
+		svc := newCoordinatorStopTestService(setupTestRepo(t), newMockTaskRepo(), &mockAgentManager{})
+		claim, claimed := svc.claimExecutionCleanup(sessionID, executionID, agentruntime.StopReasonRecoverableAgentFailure)
+		require.True(t, claimed)
+		require.True(t, claim.failureCleanup)
+		require.False(t, claim.preserveActiveTurn)
+
+		// Replacement takes over before cleanup completes or rolls back.
+		require.True(t, svc.RegisterExecutionReplacementStopOwner(ctx, sessionID, executionID))
+
+		// Rollback with the returned marked token leaves the replacement claim intact.
+		svc.executionTeardownClaims.CompareAndDelete(terminalExecutionKey(sessionID, executionID), claim)
+		require.True(t, svc.executionTeardownPreservesActiveTurn(sessionID, executionID))
+
+		// Successful stop completion records cleanupCompleted without clearing preserveActiveTurn.
+		svc.completeExecutionTeardownClaim(sessionID, executionID, claim)
+		after, ok := svc.executionTeardownClaimFor(sessionID, executionID)
+		require.True(t, ok)
+		require.True(t, after.preserveActiveTurn)
+		require.True(t, after.cleanupCompleted)
 	})
 }

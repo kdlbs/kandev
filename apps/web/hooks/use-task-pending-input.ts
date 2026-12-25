@@ -7,6 +7,7 @@ import {
   type PendingClarificationScope,
 } from "@/lib/utils/pending-clarification";
 import { aggregateTaskPendingInput } from "@/lib/utils/task-pending-input";
+import { pendingReaderMessages } from "@/lib/state/slices/session/timeline";
 
 export type PendingInput = { clarification: boolean; permission: boolean };
 
@@ -92,7 +93,7 @@ export function useTaskPendingInput(
   const flags = useAppStore((state) =>
     toBitmask(
       selectTaskPendingFlags(
-        state.messages.bySession,
+        pendingReaderMessages(state.messages),
         state.turns.bySession,
         fallback?.taskId ? state.taskSessionsByTask.itemsByTaskId[fallback.taskId] : undefined,
         {
@@ -194,10 +195,11 @@ function selectTaskPendingFlags(
 export function useSessionPendingInput(sessionId: string | null | undefined): PendingInput {
   const flags = useAppStore((state) => {
     if (!sessionId) return 0;
-    if (state.messages.bySession[sessionId] !== undefined) {
+    const messages = pendingReaderMessages(state.messages);
+    if (messages[sessionId] !== undefined) {
       return toBitmask(
         loadedSessionFlags(
-          state.messages.bySession,
+          messages,
           state.turns.bySession,
           sessionId,
           state.taskSessions?.items?.[sessionId]?.state,

@@ -850,4 +850,8 @@ export type HydrationState = Omit<
   // useNeedsYouInboxController's boot-seed effect, the only consumer.
   needsYouInboxBoot?: NeedsYouInboxBootSeed;
   prAttentionBoot?: PRAttentionBootSeed;
+  timelineBoot?: {
+    sessionId: string;
+    window: Omit<import("@/lib/types/session-timeline").TimelineWindow, "turns">;
+  };
 };

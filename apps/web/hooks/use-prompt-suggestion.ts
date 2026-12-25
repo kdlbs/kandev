@@ -77,7 +77,10 @@ export function usePromptSuggestion({ sessionId, blocked }: UsePromptSuggestionO
     sessionId ? state.turns.activeBySession[sessionId] : null,
   );
   const messages = useAppStore((state) =>
-    sessionId ? state.messages.bySession[sessionId] : undefined,
+    sessionId
+      ? (state.messages.timelineBySession?.[sessionId]?.readerMessages ??
+        state.messages.bySession[sessionId])
+      : undefined,
   );
   const queued = useAppStore((state) =>
     sessionId ? (state.queue.bySessionId[sessionId]?.length ?? 0) > 0 : false,

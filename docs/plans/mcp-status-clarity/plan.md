@@ -288,6 +288,7 @@ Do not add an enabled-looking inherited toggle before this contract exists.
 
 - [x] [Task 01: Explain saved changes and current evidence](task-01-explain-status.md)
 - [x] [Task 02: Prove and deliver the desktop and phone journeys](task-02-prove-and-deliver.md)
+- [x] [Task 03: Match MCP selection to Advanced settings](task-03-advanced-mcp-row.md)
 
 ## Verification results
 
@@ -603,3 +604,14 @@ choice rows. This record's delivered status, historical previews and checks
 remain unchanged. The continuation is not implemented; its work order owns the
 new composition and regression evidence. Application and pending-change
 semantics from this delivery remain in force.
+
+## Executor policy in Connections
+
+The [status presenter](task-01-explain-status.md#executor-policy-evidence)
+and [browser journeys](task-02-prove-and-deliver.md#executor-policy-on-desktop-and-phone)
+cover AC-PLATFORM-MCP-SESSION-OBSERVABILITY-001.13, .15 and .16.
+When the executor excludes a server, the desktop MCP button shows a warning.
+On phones, the warning appears on More actions and its MCP row. Both routes
+open the same notice in Connections. It identifies the server, explains
+whether the policy blocked its name or transport, and directs the user to
+MCP Policy in the executor profile. The SSH defaults stay unchanged.

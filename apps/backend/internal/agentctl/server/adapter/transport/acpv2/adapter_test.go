@@ -152,6 +152,8 @@ func (f *wireFixture) prompt() (<-chan error, peerFrame) {
 	ctx := streams.WithPromptSubmissionID(f.ctx, "prompt:stable")
 	done := asyncCall(func() error { return f.adapter.Prompt(ctx, "prompt text", nil, 27) })
 	request := f.read("session/prompt")
+	started := f.event(streams.EventTypeTurnStarted)
+	require.Equal(f.t, string(fixtureSession), started.SessionID)
 	require.Equal(f.t, "prompt:stable", request.Params["idempotencyKey"])
 	require.Equal(f.t, fixtureSession, request.Params["sessionId"])
 	return done, request

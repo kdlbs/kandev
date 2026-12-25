@@ -93,13 +93,17 @@ func (s *Server) verifyProviderReplacementSource(ctx context.Context, expected t
 }
 
 func (s *Server) verifyProviderSettlement(ctx context.Context, provider adapter.AgentAdapter, expected types.ProviderReplacementSource) error {
-	recorder, ok := provider.(adapter.TurnStartRecorder)
-	if !ok {
+	var start time.Time
+	var ok bool
+	if recorder, supported := provider.(adapter.ProviderSettlementRecorder); supported {
+		start, ok = recorder.RecordedProviderSettlementStart(expected.NativeSessionID)
+	} else if recorder, supported := provider.(adapter.TurnStartRecorder); supported {
+		start, ok = recorder.RecordedTurnStart(expected.NativeSessionID)
+	} else {
 		return errors.New("provider background evidence is unavailable")
 	}
-	start, ok := recorder.RecordedTurnStart(expected.NativeSessionID)
 	if !ok {
-		return errors.New("provider turn evidence is unavailable")
+		return errors.New("provider settlement evidence is unavailable")
 	}
 	result, err := s.procMgr.ProviderBackgroundWorkloads(start)
 	if err != nil {

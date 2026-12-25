@@ -14,6 +14,8 @@ type OpenEditorOptions = {
   editorId?: string;
   editorType?: string;
   worktreeId?: string;
+  /** Worktree directory below the workspace root that embedded VS Code opens paths from. */
+  worktreeDir?: string;
   /** `filePath` points at a folder, so the embedded editor has nothing to goto. */
   isDirectory?: boolean;
 };
@@ -45,7 +47,8 @@ function openInternalVscode(sessionId: string, url: string, options?: OpenEditor
   const goto_ = parseInternalVscodeURL(url);
   useDockviewStore.getState().openInternalVscode(null);
   if (goto_ && !options?.isDirectory) {
-    openFileInVscode(sessionId, goto_.file, goto_.line, goto_.col);
+    const file = options?.worktreeDir ? `${options.worktreeDir}/${goto_.file}` : goto_.file;
+    openFileInVscode(sessionId, file, goto_.line, goto_.col);
   }
 }
 

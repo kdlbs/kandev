@@ -9,6 +9,7 @@ import { getBackendConfig } from "@/lib/config";
 import { useAppStoreApi } from "@/components/state-provider";
 import { isPendingClarificationMessage } from "@/lib/utils/pending-clarification";
 import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
+import { timelineListener } from "@/lib/state/slices/session/timeline";
 import type { LateClarificationSnapshot } from "@/lib/clarification/late-clarification-message";
 
 export type SubmitState = "idle" | "submitting" | "ok" | "error" | "expired";
@@ -765,6 +766,14 @@ export function useClarificationGroup(
 ): ClarificationGroupApi {
   const { t } = useTranslation();
   const storeApi = useAppStoreApi();
+  // A projected request is absent from the raw cache, so the timeline is told too.
+  const updateMessage = useCallback(
+    (message: Message) => {
+      storeApi.getState().updateMessage(message);
+      timelineListener(storeApi, message.session_id)?.changed(message);
+    },
+    [storeApi],
+  );
   const [answers, setAnswers] = useState<Record<string, ClarificationAnswer>>({});
   const answersRef = useRef(answers);
   useEffect(() => {
@@ -826,7 +835,10 @@ export function useClarificationGroup(
 
   const getLatestMessage = useCallback(
     (sessionId: string, messageId: string) => {
-      const messages = storeApi.getState().messages?.bySession?.[sessionId];
+      const state = storeApi.getState();
+      const messages =
+        state.messages?.timelineBySession?.[sessionId]?.readerMessages ??
+        state.messages?.bySession?.[sessionId];
       return messages?.find((message) => message.id === messageId);
     },
     [storeApi],
@@ -851,7 +863,7 @@ export function useClarificationGroup(
     onOutcome,
     inactivePendingIdRef,
     getLatestMessage,
-    updateMessage: storeApi.getState().updateMessage,
+    updateMessage,
     defaultSkipReason: t("task:userSkippedClarification"),
   });
 
@@ -884,7 +896,7 @@ export function useClarificationGroup(
           activePendingIdRef,
           requestGenerationRef,
           getLatestMessage,
-          update: storeApi.getState().updateMessage,
+          update: updateMessage,
         });
         if (!ownsRetry()) return;
         onOutcome?.({ kind: "late_message_admitted", delivery });

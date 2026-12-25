@@ -4,6 +4,8 @@ import { IconRobot } from "@tabler/icons-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
+import { cn } from "@/lib/utils";
+import { COMPOSER_STATUS_ITEM_CLASS } from "./composer-status-item";
 
 export function useTaskAutopilot(taskId: string | null): boolean {
   return useAppStore((state) => {
@@ -24,10 +26,10 @@ export function AutopilotChatChip() {
       <TooltipTrigger asChild>
         <span
           data-testid="chat-autopilot-chip"
-          className="inline-flex items-center gap-1 rounded-full border border-yellow-500/40 bg-yellow-500/10 px-2 py-0.5 text-[11px] font-medium text-yellow-600 dark:text-yellow-400"
+          className={cn(COMPOSER_STATUS_ITEM_CLASS, "text-yellow-600 dark:text-yellow-400")}
           aria-label={t("task:autopilotChatDescription")}
         >
-          <IconRobot className="h-3 w-3" aria-hidden="true" />
+          <IconRobot aria-hidden="true" />
           {t("task:autopilot")}
         </span>
       </TooltipTrigger>

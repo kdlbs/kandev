@@ -221,6 +221,21 @@ export function computeEmptyTurnNotice(input: EmptyTurnNoticeInput): Message | n
  * Reads the store, computes the empty-turn notice for a completed turn, and
  * injects it into the chat when warranted.
  */
+function turnHasProjectedActivity(state: AppState, sid: string, turn: string) {
+  return state.messages.timelineBySession?.[sid]?.rows.some(
+    (row) => row.turn_id === turn && row.type === "activity_group",
+  );
+}
+
+// Live rows can precede the projected read, so both sources count.
+function noticeMessages(state: AppState, id: string) {
+  const raw = state.messages.bySession[id] ?? [];
+  const projected = state.messages.timelineBySession?.[id]?.readerMessages;
+  if (!projected) return raw;
+  const known = new Set(projected.map((message) => message.id));
+  return [...projected, ...raw.filter((message) => !known.has(message.id))];
+}
+
 export function maybeEmitEmptyTurnNotice(
   store: StoreApi<AppState>,
   payload: TurnEventPayload,
@@ -229,7 +244,11 @@ export function maybeEmitEmptyTurnNotice(
   const state = store.getState();
   const sid = payload.session_id;
   const id = noticeId(payload.id);
-  const messages = state.messages.bySession[sid] ?? [];
+  // Projected activity is output, unless the backend reported an empty or filtered reply.
+  const outcome = readReplyOutcome(payload.metadata);
+  const reported = outcome === "empty" || outcome === "content_filtered";
+  if (!reported && turnHasProjectedActivity(state, sid, payload.id)) return;
+  const messages = noticeMessages(state, sid);
   const existing = messages.find((message) => message.id === id);
   const isEphemeralSurface = state.quickChat.sessions.some((s) => s.sessionId === sid);
 

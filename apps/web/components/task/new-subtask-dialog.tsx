@@ -144,7 +144,20 @@ function useSubtaskDialogState(
   const sessionsByTaskId = useAppStore((s) => s.taskSessionsByTask.itemsByTaskId);
   const worktreeIdsBySessionId = useAppStore((s) => s.sessionWorktreesBySessionId.itemsBySessionId);
   const worktrees = useAppStore((s) => s.worktrees.items);
-  const messagesBySession = useAppStore((s) => s.messages.bySession);
+  const rawMessages = useAppStore((s) => s.messages.bySession);
+  const timelines = useAppStore((s) => s.messages.timelineBySession);
+  const messagesBySession = useMemo(
+    () =>
+      timelines
+        ? {
+            ...rawMessages,
+            ...Object.fromEntries(
+              Object.entries(timelines).map(([id, view]) => [id, view.readerMessages]),
+            ),
+          }
+        : rawMessages,
+    [rawMessages, timelines],
+  );
   const parentContext = useMemo(
     () =>
       resolveSubtaskParentContext({

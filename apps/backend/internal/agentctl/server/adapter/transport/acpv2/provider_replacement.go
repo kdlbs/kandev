@@ -37,13 +37,24 @@ func (a *Adapter) ProviderMCPReplacementReady(context.Context) error {
 	return nil
 }
 
+// RecordedTurnStart reports the latest prompt-dispatch baseline for the
+// attached native session. It remains absent until a prompt is dispatched.
 func (a *Adapter) RecordedTurnStart(id string) (time.Time, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.turnStartedAt, string(a.session) == id && !a.turnStartedAt.IsZero()
+}
+
+// RecordedProviderSettlementStart retains the provider generation boundary for
+// replacement safety. It deliberately remains independent from the later
+// prompt-dispatch baseline used by parking liveness probes.
+func (a *Adapter) RecordedProviderSettlementStart(id string) (time.Time, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.sessionStarted, string(a.session) == id && !a.sessionStarted.IsZero()
 }
 
-// ResumeSession returns only after replay is complete for the requested ID.
+// ResumeWithMCPConfig returns only after replay is complete for the requested ID.
 func (a *Adapter) ResumeWithMCPConfig(ctx context.Context, id string, servers []types.McpServer) error {
 	return a.ResumeSession(ctx, id, servers)
 }

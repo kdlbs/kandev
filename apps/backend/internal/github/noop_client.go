@@ -61,7 +61,11 @@ func (c *NoopClient) ListUserRepos(context.Context, string, int) ([]GitHubRepo, 
 	return nil, ErrNoClient
 }
 
-func (c *NoopClient) ListAccessibleRepos(context.Context, string, int) ([]GitHubRepo, error) {
+func (c *NoopClient) ListAccessibleRepos(context.Context, int) ([]GitHubRepo, error) {
+	return nil, ErrNoClient
+}
+
+func (c *NoopClient) ListAccessibleReposPage(context.Context, int) ([]GitHubRepo, error) {
 	return nil, ErrNoClient
 }
 
