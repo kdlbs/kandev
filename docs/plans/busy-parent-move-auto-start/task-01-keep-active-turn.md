@@ -59,6 +59,7 @@ once after the turn.
   "apps/backend/internal/orchestrator/event_handlers_workflow.go",
   "apps/backend/internal/orchestrator/workflow_callbacks.go",
   "apps/backend/internal/orchestrator/service.go",
+  ".changelog/pr-6194.json",
   "apps/backend/internal/orchestrator/event_handlers_external_move_busy_test.go",
   "apps/backend/internal/orchestrator/event_handlers_children_completed_busy_test.go"
  ],
@@ -324,6 +325,81 @@ the Verification block passed (140 passing cases, race detector on), and
   },
   "verdict": "pass",
   "resolution": "Added service.go to the declared inputs and reran on unchanged code."
+ },
+ {
+  "id": "external-move-keeps-turn",
+  "attempt": 3,
+  "revision": "d1638058c2 plus release highlight",
+  "digest": "a03a0de242606ae1e54116fc109e3f673a468c77ef2dbc97f7aae1d18c413eb6",
+  "observed": "All three triggers left the session RUNNING with one queued prompt and no direct prompt or stop. Failed before the fix.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-3.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-3.log": "f5ace513889f420f105da6c7bb6cf0d3d0852d16f3cd2886987fe944e497a88e"
+  },
+  "verdict": "pass",
+  "resolution": "Added the release highlight to the declared inputs and reran on unchanged code."
+ },
+ {
+  "id": "prompt-once-after-turn",
+  "attempt": 3,
+  "revision": "d1638058c2 plus release highlight",
+  "digest": "a03a0de242606ae1e54116fc109e3f673a468c77ef2dbc97f7aae1d18c413eb6",
+  "observed": "A duplicate completion and agent.ready delivered one prompt and left the task on Report. Failed before the fix.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-3.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-3.log": "f5ace513889f420f105da6c7bb6cf0d3d0852d16f3cd2886987fe944e497a88e"
+  },
+  "verdict": "pass",
+  "resolution": "Added the release highlight to the declared inputs and reran on unchanged code."
+ },
+ {
+  "id": "turn-ends-while-queueing",
+  "attempt": 3,
+  "revision": "d1638058c2 plus release highlight",
+  "digest": "a03a0de242606ae1e54116fc109e3f673a468c77ef2dbc97f7aae1d18c413eb6",
+  "observed": "A turn ending before queue insertion still delivered one prompt and emptied the queue. Failed before the fix.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-3.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-3.log": "f5ace513889f420f105da6c7bb6cf0d3d0852d16f3cd2886987fe944e497a88e"
+  },
+  "verdict": "pass",
+  "resolution": "Added the release highlight to the declared inputs and reran on unchanged code."
+ },
+ {
+  "id": "stale-running",
+  "attempt": 3,
+  "revision": "d1638058c2 plus release highlight",
+  "digest": "a03a0de242606ae1e54116fc109e3f673a468c77ef2dbc97f7aae1d18c413eb6",
+  "observed": "A RUNNING row without an active turn was prompted directly with nothing queued.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-3.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-3.log": "f5ace513889f420f105da6c7bb6cf0d3d0852d16f3cd2886987fe944e497a88e"
+  },
+  "verdict": "pass",
+  "resolution": "Added the release highlight to the declared inputs and reran on unchanged code."
+ },
+ {
+  "id": "unchanged-settlement",
+  "attempt": 3,
+  "revision": "d1638058c2 plus release highlight",
+  "digest": "a03a0de242606ae1e54116fc109e3f673a468c77ef2dbc97f7aae1d18c413eb6",
+  "observed": "No auto-start, WIP-full and passthrough cases settled to WAITING_FOR_INPUT.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-3.log"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/issue-6189/focused-race-3.log": "f5ace513889f420f105da6c7bb6cf0d3d0852d16f3cd2886987fe944e497a88e"
+  },
+  "verdict": "pass",
+  "resolution": "Added the release highlight to the declared inputs and reran on unchanged code."
  }
 ]
 ```
