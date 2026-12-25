@@ -215,11 +215,8 @@ func TestManager_ResetAgentContext_DelayedProviderSessionIsFenced(t *testing.T) 
 	require.ErrorIs(t, err, ErrContextResetFenced)
 }
 
-// The provider may send a job report only once. One that arrives while the reset
-// publishes the reports it held must not be dropped.
-//
-// @covers AC-AGENTS-BACKGROUND-WORK-012.6
-func TestManager_ResetAgentContext_KeepsJobReportsThatArriveDuringReplay(t *testing.T) {
+func newJobReportResetExecution(t *testing.T) (*Manager, *restartMockAgentctlServer, *AgentExecution) {
+	t.Helper()
 	mgr := newTestManager(t)
 	mgr.workspaceInfoProvider = runtimeConfigResetWorkspaceInfo()
 	mock := newRestartMockAgentctlServer(t, false, false)
@@ -233,6 +230,43 @@ func TestManager_ResetAgentContext_KeepsJobReportsThatArriveDuringReplay(t *test
 	require.NoError(t, client.StreamUpdates(ctx, func(event agentctl.AgentEvent) {
 		mgr.handleAgentEvent(execution, event)
 	}, nil, nil))
+	return mgr, mock, execution
+}
+
+// The held reports are published once the new session is bound. A later failure
+// of the reset does not take them back.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.6
+func TestManager_ResetAgentContext_KeepsAJobResultWhenSettingsAreRejected(t *testing.T) {
+	mgr, mock, execution := newJobReportResetExecution(t)
+	mock.failConfigOptionID = "alpha"
+	mock.onReset = func() {
+		mgr.handleAgentEvent(execution, agentctl.AgentEvent{
+			Type: streams.EventTypeBackgroundWorkUpdated, SessionID: "old-session",
+			BackgroundWork: &streams.WorkloadRunObservation{
+				Kind: streams.WorkloadKindShell, WorkID: "job", RunID: "job",
+				State: streams.RunStateCompleted, SourceCallID: "launch", Output: "result",
+			},
+		})
+	}
+	var outputs []string
+	mgr.eventBus.(*MockEventBus).OnPublish = func(_ string, event *bus.Event) {
+		if payload, ok := event.Data.(AgentStreamEventPayload); ok && payload.Data.BackgroundWork != nil {
+			outputs = append(outputs, payload.Data.BackgroundWork.Output)
+		}
+	}
+
+	require.Error(t, mgr.ResetAgentContext(context.Background(), execution.ID))
+	require.ErrorIs(t, execution.contextResetAdmissionError(), ErrContextResetFenced)
+	require.Equal(t, []string{"result"}, outputs)
+}
+
+// The provider may send a job report only once. One that arrives while the reset
+// publishes the reports it held must not be dropped.
+//
+// @covers AC-AGENTS-BACKGROUND-WORK-012.6
+func TestManager_ResetAgentContext_KeepsJobReportsThatArriveDuringReplay(t *testing.T) {
+	mgr, _, execution := newJobReportResetExecution(t)
 
 	const oldSession = "old-session"
 	report := func(session, work, run string, state streams.RunState) {

@@ -117,9 +117,11 @@ shared gates treat Background Work events separately, for every agent:
   The generation still determines the origin turn.
 - The context-reset fence drops events from the replaced session. It keeps final
   states sent as standalone `background_work_updated` events, for every agent and
-  kind of work, and delivers them when the reset commits. A failed reset delivers
-  nothing, as described under [Limits](#limits). The fence does not keep final
-  states sent as `tool_update`, such as those of Claude subagents and shells.
+  kind of work. It delivers them when the new session is bound, again after the
+  session settings are restored, and when the reset completes. A reset that fails
+  drops what is still waiting, as described under [Limits](#limits). The fence does
+  not keep final states sent as `tool_update`, such as those of Claude subagents
+  and shells.
 
 Some providers can repeat a final state. ACP v2 does so when output arrives after
 the exit. The fence therefore keeps only the newest final state for each session,
@@ -218,16 +220,18 @@ Eval exit codes belong to cells, and a task has no single code.
   can stay unknown or show Ended.
 - While a reset runs, a report that a job is running is dropped, for every agent.
   A job that starts then appears with its next kept state.
-- The fence opens before it delivers the final states it kept, so that no live
-  report is dropped in between. If a provider repeats a final state at that moment,
-  the older kept one can be stored last, and the end of the output is lost. This is
-  an effect of keeping final states: without it, the older state would be dropped,
-  and so would a result that is sent only once. OMP sends each final state once.
-- When a reset fails, the states received while it ran are dropped, for every
-  agent. This includes final states. If the session then needs a restart, later
-  states are dropped too. The row keeps its last state until the provider reports
-  the job again or the process ends. An OMP job whose grace period ends during a
-  failing reset can therefore keep showing Running.
+- When a reset completes, the fence opens before it delivers the last final states
+  it kept, so that no live report is dropped in between. If a provider repeats a
+  final state at that moment, the older kept one can be stored last, and the end of
+  the output is lost. This is an effect of keeping final states: without it, the
+  older state would be dropped, and so would a result that is sent only once. OMP
+  sends each final state once.
+- When a reset fails, the states that still wait for delivery are dropped, for every
+  agent. This includes final states. States delivered before the failure stay. If
+  the session then needs a restart, later states are dropped too. The row keeps its
+  last state until the provider reports the job again or the process ends. An OMP
+  job whose grace period ends during a failing reset can therefore keep showing
+  Running.
 - An agent that exits with code 0 while idle sends no exit event. Its running
   jobs become unknown after the grace period.
 - A repeated call ID can defer changes to the task's MCP packages after all jobs

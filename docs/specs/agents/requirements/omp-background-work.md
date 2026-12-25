@@ -82,9 +82,9 @@ system owns OMP job identity and state. The
   its error text, as for any other agent. Its workload is not affected. A task card
   that stays open defers changes to the task's MCP packages until the session is
   restarted.
-- When a context reset fails, a job state received while it ran is lost, as for any
-  other agent. The workload can miss its result, or keep showing running after the
-  10 seconds, until OMP reports the job again or its process ends.
+- When a context reset fails, a job state received while it ran can be lost, as for
+  any other agent. The workload can miss its result, or keep showing running after
+  the 10 seconds, until OMP reports the job again or its process ends.
 
 ## Out of scope
 
