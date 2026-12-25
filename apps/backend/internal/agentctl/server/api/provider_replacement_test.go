@@ -511,6 +511,26 @@ type unsupportedReplacementAdapter struct{ *replacementReadyAdapter }
 
 func (*unsupportedReplacementAdapter) ProviderMCPReplacementSupported() bool { return false }
 
+type missingSettlementBaselineAdapter struct{ *replacementReadyAdapter }
+
+func (*missingSettlementBaselineAdapter) RecordedTurnStart(string) (time.Time, bool) {
+	return time.Now(), true
+}
+
+func (*missingSettlementBaselineAdapter) RecordedProviderSettlementStart(string) (time.Time, bool) {
+	return time.Time{}, false
+}
+
+func TestProviderReplacementSettlementFailsClosedWithoutGenerationBaseline(t *testing.T) {
+	s := newProviderReplacementServer(t)
+	source, err := s.procMgr.ProviderReplacementSource()
+	require.NoError(t, err)
+	adapter := &missingSettlementBaselineAdapter{&replacementReadyAdapter{AgentAdapter: s.procMgr.GetAdapter()}}
+	s.procMgr.SetAdapterForTest(adapter)
+	err = s.verifyProviderSettlement(context.Background(), adapter, source)
+	require.EqualError(t, err, "provider settlement evidence is unavailable")
+}
+
 func TestProviderReplacementReadinessCannotOverrideUnsupportedProvider(t *testing.T) {
 	s := newProviderReplacementServer(t)
 	s.procMgr.SetAdapterForTest(&unsupportedReplacementAdapter{&replacementReadyAdapter{AgentAdapter: s.procMgr.GetAdapter()}})

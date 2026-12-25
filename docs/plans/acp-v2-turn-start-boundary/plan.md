@@ -23,12 +23,11 @@ had already ended and an automatic wake turn had reached `WAITING_FOR_INPUT`.
 
 Record a fresh turn-start baseline at every ACP v2 prompt dispatch and emit
 the existing `turn_started` event through the ordered projection gate before
-the provider request. Preserve the provider-MCP resume baseline fallback and
-the existing deliberate behavior for a provider-initiated continuation with
-no prompt dispatch. Keep a separate provider-generation baseline for
-task-MCP replacement safety so restored sessions remain eligible before their
-first prompt and older provider-owned work still blocks retirement. No
-orchestrator or frontend behavior changes.
+the provider request. Preserve the existing deliberate behavior for a
+provider-initiated continuation with no prompt dispatch. Keep a separate
+provider-generation baseline for task-MCP replacement safety so restored
+sessions remain eligible before their first prompt and older provider-owned
+work still blocks retirement. No orchestrator or frontend behavior changes.
 
 ## Technical approach
 
@@ -39,12 +38,12 @@ before `client.Prompt` in `admittedPrompt.run` and add a session-only
 admitted-but-aborted prompt or an unsolicited root-state transition.
 
 Return the per-turn baseline from `RecordedTurnStart`. Clear it on a native
-session change; provider-MCP resume seeds a fallback only when no baseline is
-present, matching the v1 adapter. Keep `RecordedProviderSettlementStart`
-returning the provider-generation attach time and have agentctl replacement
-settlement prefer that accessor while retaining the old fallback for other
-adapters. Update the adapter fixtures to consume the new event explicitly and
-add focused boundary tests.
+session change and leave it absent after provider-MCP resume until the first
+prompt dispatch. Keep `RecordedProviderSettlementStart` returning the
+provider-generation attach time and have agentctl replacement settlement
+prefer that accessor while retaining the old fallback for other adapters.
+Update the adapter fixtures to consume the new event explicitly and add
+focused boundary tests.
 
 ## Tests
 

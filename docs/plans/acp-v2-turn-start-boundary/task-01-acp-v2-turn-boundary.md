@@ -28,8 +28,8 @@ adapter so background parking attestation cannot outlive its turn.
 - Record a fresh per-episode turn start immediately before ACP v2 provider
   prompt dispatch and emit one ordered `turn_started` event carrying the
   session ID.
-- Return the recorded turn start from `RecordedTurnStart`, clear it on a
-  native session change, and preserve the provider-MCP resume fallback.
+- Return the recorded turn start from `RecordedTurnStart` and clear it on a
+  native session change without fabricating a baseline on provider-MCP resume.
 - Keep replacement settlement on the provider-generation baseline through a
   separate accessor so idle restored sessions remain eligible and older
   provider-owned processes still block retirement.
@@ -50,8 +50,8 @@ adapter so background parking attestation cannot outlive its turn.
    `turn_started` event before the provider request; each later prompt
    advances the baseline while the session attach time remains unchanged.
 2. Aborted admission and unsolicited wake transitions do not establish or
-   advance the prompt boundary; a native session change clears it and MCP
-   resume keeps its existing fallback.
+   advance the prompt boundary; a native session change clears it and
+   provider-MCP resume leaves it absent until the first prompt.
 3. The full adapter suite and existing orchestrator turn-boundary/parking
    consumers remain green.
 4. Replacement settlement uses the generation baseline before and after the

@@ -257,8 +257,8 @@ provider-initiated root-state continuation without prompt dispatch neither
 emit the boundary nor advance the baseline.
 
 `RecordedTurnStart` returns that per-turn baseline. A native session change
-clears it; provider-MCP resume may seed a fallback baseline before the first
-prompt, matching v1. The v1 adapter already emits this boundary unchanged.
+clears it, and provider-MCP resume does not fabricate one before the first
+prompt. The v1 adapter already emits this boundary unchanged.
 
 Replacement safety is a separate contract for `AC-AGENTS-ACP-V2-002.6`.
 `RecordedProviderSettlementStart` returns `sessionStarted` for the attached

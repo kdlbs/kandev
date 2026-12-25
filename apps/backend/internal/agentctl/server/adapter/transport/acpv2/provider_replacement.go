@@ -38,8 +38,7 @@ func (a *Adapter) ProviderMCPReplacementReady(context.Context) error {
 }
 
 // RecordedTurnStart reports the latest prompt-dispatch baseline for the
-// attached native session. Provider-MCP resume may seed a fallback baseline
-// before the first prompt, matching the v1 adapter.
+// attached native session. It remains absent until a prompt is dispatched.
 func (a *Adapter) RecordedTurnStart(id string) (time.Time, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -55,17 +54,9 @@ func (a *Adapter) RecordedProviderSettlementStart(id string) (time.Time, bool) {
 	return a.sessionStarted, string(a.session) == id && !a.sessionStarted.IsZero()
 }
 
-// ResumeSession returns only after replay is complete for the requested ID.
+// ResumeWithMCPConfig returns only after replay is complete for the requested ID.
 func (a *Adapter) ResumeWithMCPConfig(ctx context.Context, id string, servers []types.McpServer) error {
-	if err := a.ResumeSession(ctx, id, servers); err != nil {
-		return err
-	}
-	a.mu.Lock()
-	if string(a.session) == id && a.turnStartedAt.IsZero() {
-		a.turnStartedAt = time.Now()
-	}
-	a.mu.Unlock()
-	return nil
+	return a.ResumeSession(ctx, id, servers)
 }
 
 // Keep the activity guard independent of background work display settings.

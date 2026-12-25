@@ -103,7 +103,7 @@ func (s *Server) verifyProviderSettlement(ctx context.Context, provider adapter.
 		return errors.New("provider background evidence is unavailable")
 	}
 	if !ok {
-		return errors.New("provider turn evidence is unavailable")
+		return errors.New("provider settlement evidence is unavailable")
 	}
 	result, err := s.procMgr.ProviderBackgroundWorkloads(start)
 	if err != nil {
