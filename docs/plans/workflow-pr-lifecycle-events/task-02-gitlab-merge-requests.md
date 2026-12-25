@@ -28,5 +28,11 @@ system_design:
 
 ## Verification
 
-- `go test ./internal/orchestrator/...`
-- `python3 scripts/lint-spec-files.py --all` and `python3 scripts/list-docs.py validate`
+- `go build ./...`, `go vet` and `golangci-lint` on the orchestrator: passed.
+- `go test -race -run 'PRWorkflow|MRWorkflow' ./internal/orchestrator/`: passed.
+- `go test ./internal/orchestrator/...`: exit 1. The failing tests in the
+  root package (11) and `executor` also fail on the base commit; none is a PR
+  or MR workflow test.
+- `python3 scripts/lint-spec-files.py --all`: passed.
+- `python3 scripts/list-docs.py validate`: passed.
+- Not run: Playwright E2E and a live GitLab instance.
