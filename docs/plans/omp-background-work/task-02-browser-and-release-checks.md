@@ -55,6 +55,7 @@ synthetic frames with OMP 19.8.11 traffic.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6141.json",
     "apps/backend/cmd/mock-agent/SCENARIOS.md",
     "apps/backend/cmd/mock-agent/handler.go",
     "apps/backend/cmd/mock-agent/omp_background_fixture.go",
@@ -65,6 +66,7 @@ synthetic frames with OMP 19.8.11 traffic.
     "apps/web/e2e/tests/task/mobile-omp-background-work.spec.ts",
     "apps/web/e2e/tests/task/omp-background-work.helpers.ts",
     "apps/web/e2e/tests/task/omp-background-work.spec.ts",
+    "docs/plans/omp-background-work/protocol-evidence.md",
     "docs/public/agents-and-profiles.md"
   ],
   "scenarios": [
