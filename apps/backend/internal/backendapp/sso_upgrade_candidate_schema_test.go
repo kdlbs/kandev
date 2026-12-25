@@ -12,10 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// ssoCandidateFeatureTables are the additive workflow-completion tables created
-// by the full candidate startup. Historical controls and auth-only fault probes
-// do not create them, so comparisons allow them only when present.
+// ssoCandidateFeatureTables are additive candidate tables that historical
+// controls and auth-only fault probes do not create.
 var ssoCandidateFeatureTables = map[string]bool{
+	"agent_subscriptions":                 true,
 	"task_workflow_completion_operations": true,
 	"task_workflow_completions":           true,
 	"workflow_review_candidates":          true,
@@ -116,6 +116,24 @@ func ssoExpectedCandidateTemplateSnapshot(
 	snapshot.Tables = maps.Clone(expected.Tables)
 	snapshot.Tables["workflow_templates"] = refreshed
 	return &snapshot, nil
+}
+
+func TestSSOCandidateFeatureAdditionRequiresEmptyAgentSubscriptionsTable(t *testing.T) {
+	expected := &ssoSnapshot{Tables: map[string]ssoTableData{}}
+	current := &ssoSnapshot{Tables: map[string]ssoTableData{
+		"agent_subscriptions": {},
+	}}
+
+	tables, columns, err := ssoCandidateFeatureAdditions(expected, current)
+	require.NoError(t, err)
+	require.True(t, tables["agent_subscriptions"])
+	require.Empty(t, columns)
+
+	current.Tables["agent_subscriptions"] = ssoTableData{
+		Rows: [][]ssoCellValue{{{Kind: "string", Value: "existing-subscription"}}},
+	}
+	_, _, err = ssoCandidateFeatureAdditions(expected, current)
+	require.ErrorContains(t, err, "new candidate feature table agent_subscriptions must be empty")
 }
 
 // expectedStarterTemplateRefresh allows only the bundled starter content and

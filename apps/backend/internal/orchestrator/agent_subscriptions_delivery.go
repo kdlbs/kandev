@@ -242,7 +242,7 @@ func agentSubscriptionEventDetail(
 		return "failed: " + detail + "."
 	case agentSubscriptionEventEnded:
 		switch strings.ToLower(occurrenceKey) {
-		case "completed", "cancelled", agentSubscriptionTerminalArchived, "deleted":
+		case "completed", stopReasonCancelled, agentSubscriptionTerminalArchived, "deleted":
 			return "ended: " + strings.ToLower(occurrenceKey) + "."
 		}
 		if reason == "" {
@@ -415,11 +415,11 @@ func agentSubscriptionDispatchPendingMatches(
 		pending.Terminal == terminal
 	alreadyAdmitted := pending == nil
 	if !terminal && subscription.Status != models.AgentSubscriptionStatusActive {
-		return false, "ended"
+		return false, agentSubscriptionEventEnded
 	}
 	if terminal && (subscription.Status != models.AgentSubscriptionStatusEnded ||
 		!agentSubscriptionTerminalReason(subscription.EndReason)) {
-		return false, "ended"
+		return false, agentSubscriptionEventEnded
 	}
 	if !pendingMatches && !alreadyAdmitted {
 		return false, "superseded"

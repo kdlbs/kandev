@@ -51,8 +51,12 @@ test.describe("Mobile workspace repository sets", () => {
     try {
       await testPage.goto(`/settings/workspaces/${seedData.workspaceId}/repositories`);
       await testPage.getByTestId(`repository-set-edit-${set.id}`).tap();
+      const editorSurface = testPage.getByTestId("repository-set-editor-surface");
+      await expect(editorSurface).toBeVisible();
+      await waitForFiniteAnimations(editorSurface);
       await testPage.getByTestId(`repository-set-base-${repository.id}`).tap();
       const dropdown = testPage.getByTestId(`repository-set-base-dropdown-${repository.id}`);
+      await expect(dropdown).toBeVisible();
       await waitForFiniteAnimations(
         testPage.locator('[data-slot="drawer-content"]:visible').last(),
       );

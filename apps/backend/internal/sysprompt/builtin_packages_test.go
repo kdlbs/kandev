@@ -46,6 +46,9 @@ func TestBuiltinGuidanceFollowsBoundManifest(t *testing.T) {
 
 func TestSubscriptionsPromptSectionStaysWithinBudget(t *testing.T) {
 	require.LessOrEqual(t, len(subscriptionsSection), 160)
+	require.Contains(t, subscriptionsSection, "session/task")
+	require.NotContains(t, subscriptionsSection, "PR/MR")
+	require.NotContains(t, subscriptionsSection, "plugin")
 }
 
 func TestBuiltinConfigurationDiscoveryAllowsPackageServers(t *testing.T) {

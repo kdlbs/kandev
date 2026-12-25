@@ -17,7 +17,7 @@ Use create_task_kandev only when the user explicitly wants a persistent Kandev t
 MCP DISCOVERY:
 These instructions list selected Kandev tools, not the complete MCP catalog.
 {builtin_discovery_instruction}
-An omitted entry here does not mean that the tool is unavailable. If discovery fails, report the limitation before substituting.
+An omitted tool may still be available. If discovery fails, report the limitation before substituting.
 
 ESSENTIAL WORKFLOW:
 Preserve task/session identity and the system marker, question barriers, title ownership, completion gates, autopilot behavior, delegation boundaries, final-action rules, and user edits in task plans. {rich_output_instruction}

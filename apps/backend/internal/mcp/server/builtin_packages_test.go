@@ -73,6 +73,51 @@ func TestSubscriptionsPackageRegistersOnlyWhenSelected(t *testing.T) {
 	require.NotContains(t, unselected.BuiltinCatalog(), subscriptions)
 }
 
+func TestSubscriptionToolDefinitionsMatchSupportedTargets(t *testing.T) {
+	const subscriptions mcpprofile.PackageID = "subscriptions"
+	log := newTestLogger(t)
+	backend := NewChannelBackendClient(log)
+	t.Cleanup(backend.Close)
+	s := NewWithProfile(
+		backend, "session", "task", 10005, log, "", false,
+		packageTestProfile(mcpprofile.PackageCore, subscriptions),
+	)
+	t.Cleanup(func() { require.NoError(t, s.Close(context.Background())) })
+
+	tools := s.builtinPackages[subscriptions].registry.ListTools()
+	subscribe, ok := tools["subscribe_kandev"]
+	require.True(t, ok)
+	require.Contains(t, subscribe.Tool.Description, "session:<id>")
+	require.Contains(t, subscribe.Tool.Description, "task:<id>")
+	require.NotContains(t, subscribe.Tool.Description, "PR/MR")
+	require.NotContains(t, subscribe.Tool.Description, "plugin")
+
+	subscribeJSON, err := json.Marshal(subscribe.Tool)
+	require.NoError(t, err)
+	var subscribeDefinition struct {
+		InputSchema struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		} `json:"inputSchema"`
+	}
+	require.NoError(t, json.Unmarshal(subscribeJSON, &subscribeDefinition))
+	require.Contains(t, subscribeDefinition.InputSchema.Properties, "target")
+	require.Contains(t, subscribeDefinition.InputSchema.Properties, "events")
+	require.NotContains(t, subscribeDefinition.InputSchema.Properties, "ref")
+
+	list, ok := tools["list_subscriptions_kandev"]
+	require.True(t, ok)
+	require.NotContains(t, list.Tool.Description, "sources")
+	listJSON, err := json.Marshal(list.Tool)
+	require.NoError(t, err)
+	var listDefinition struct {
+		InputSchema struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		} `json:"inputSchema"`
+	}
+	require.NoError(t, json.Unmarshal(listJSON, &listDefinition))
+	require.NotContains(t, listDefinition.InputSchema.Properties, "sources")
+}
+
 func builtinPackageRequest(t *testing.T, router *gin.Engine, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	initRequest := httptest.NewRequest("POST", path, strings.NewReader(`{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"package-test","version":"1"}}}`))
