@@ -325,15 +325,10 @@ func containsAny(message string, markers []string) bool {
 	return false
 }
 
-// resolveContainedDir verifies that no path component of syncPath under
-// checkoutDir is a symlink and that the resolved target directory stays within
-// the resolved checkout root.
-func resolveContainedDir(checkoutDir, syncPath string) (string, error) {
-	cleaned := path.Clean(strings.Trim(strings.TrimSpace(syncPath), "/"))
-	if cleaned == "." || cleaned == "" {
-		return filepath.Clean(checkoutDir), nil
-	}
-	current := filepath.Clean(checkoutDir)
+// walkNoSymlinkComponents advances from root through each slash-separated
+// segment of cleaned, rejecting parent traversals and symlink components.
+func walkNoSymlinkComponents(root, cleaned string) (string, error) {
+	current := root
 	for _, segment := range strings.Split(cleaned, "/") {
 		if segment == "" || segment == "." {
 			continue
@@ -352,6 +347,21 @@ func resolveContainedDir(checkoutDir, syncPath string) (string, error) {
 		if info.Mode()&os.ModeSymlink != 0 {
 			return "", errors.New("sync directory cannot contain symlinks")
 		}
+	}
+	return current, nil
+}
+
+// resolveContainedDir verifies that no path component of syncPath under
+// checkoutDir is a symlink and that the resolved target directory stays within
+// the resolved checkout root.
+func resolveContainedDir(checkoutDir, syncPath string) (string, error) {
+	cleaned := path.Clean(strings.Trim(strings.TrimSpace(syncPath), "/"))
+	if cleaned == "." || cleaned == "" {
+		return filepath.Clean(checkoutDir), nil
+	}
+	current, err := walkNoSymlinkComponents(filepath.Clean(checkoutDir), cleaned)
+	if err != nil {
+		return "", err
 	}
 	rootReal, err := filepath.EvalSymlinks(checkoutDir)
 	if err != nil {
