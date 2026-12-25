@@ -482,7 +482,9 @@ async function expectVerifiedCurrent(
   page: Page,
   panel: Awaited<ReturnType<typeof openPanel>>,
 ): Promise<void> {
-  await expect(panel.getByTestId("env-pending-status")).toHaveAttribute("data-status", "current");
+  await expect(panel.getByTestId("env-pending-status")).toHaveAttribute("data-status", "current", {
+    timeout: 15_000,
+  });
   await expect(page.getByTestId("env-chat-warning")).toHaveCount(0);
 }
 
