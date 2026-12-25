@@ -111,16 +111,32 @@ covers failure event, cleanup, selection and launch.
 
 ## Verification results
 
-Run on `53e9dccbfb` plus this change:
+Initial run on `53e9dccbfb` plus the implementation change:
 
 - Every regression failed before its correction for the expected reason.
-- Focused race tests pass: 66 orchestrator tests and 9 lifecycle tests.
-- The full `internal/orchestrator`, `lifecycle` and `watcher` suites and the
-  backend build pass. Changed-file Go lint reports no issues.
+- Focused race tests passed (66 orchestrator tests and 9 lifecycle tests):
+  - `(cd apps/backend && go test -trimpath -race ./internal/orchestrator -run 'MidTurn|NativeAsync|RegisterExecutionReplacementStopOwner|ExecutionTeardown|FailedRoute|DynamicRelaunch|LaunchDynamicRouteAction' -count=1)`
+  - `(cd apps/backend && go test -trimpath -race ./internal/agent/runtime/lifecycle -run 'NativeAsync' -count=1)`
+- Full package suites and build passed:
+  - `(cd apps/backend && go test ./internal/orchestrator ./internal/agent/runtime/lifecycle ./internal/orchestrator/watcher)`
+  - `(cd apps/backend && go build ./...)`
+- Changed-file Go lint reported `0 issues.`:
+  - `bash scripts/lint-go-changed <changed-go-files>`
 - In `internal/backendapp` only `TestUsageHistoryToggleOffStopsWritesAndKeepsErasure`
-  and `TestUsageHistoryToggleReenableCatchesUpOffPeriodWork` fail. Both fail the
-  same way on the untouched base commit.
-- Specification validation, specification lint and `git diff --check` pass.
+  and `TestUsageHistoryToggleReenableCatchesUpOffPeriodWork` failed; both failed
+  the same way on the untouched base commit `53e9dccbfb`.
+- Spec and formatting checks passed:
+  - `python3 scripts/list-docs.py validate`
+  - `python3 scripts/lint-spec-files.py --all`
+  - `git diff --check`
+
+PR #6201 fixup verification (teardown claim token retention, requested-stop
+join clearing `failureCleanup`, and completion preservation across takeover):
+
+- `(cd apps/backend && go test -trimpath -race ./internal/orchestrator -run 'MidTurn|NativeAsync|RegisterExecutionReplacementStopOwner|RegisterExecutionStopOwner|SessionShutdownStopOwnerRollback|ExecutionTeardown|FailedRoute|DynamicRelaunch|LaunchDynamicRouteAction|CleanupAgentExecution' -count=1)` — passed (`ok github.com/kandev/kandev/internal/orchestrator 7.404s`).
+- `bash scripts/lint-go-changed apps/backend/internal/orchestrator/execution_failure_cleanup.go apps/backend/internal/orchestrator/event_handlers_agent.go apps/backend/internal/orchestrator/execution_teardown_ownership_test.go` — passed (`0 issues.`).
+- `python3 scripts/list-docs.py validate` — passed (`Validated 522 decisions and 2443 specifications.`).
+- `python3 scripts/lint-spec-files.py --all` — passed (`All specification files passed.`).
 
 ## Risks
 

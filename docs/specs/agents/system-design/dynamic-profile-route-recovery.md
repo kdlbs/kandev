@@ -84,15 +84,23 @@ replays a prompt or a tool call.
   the same, and the generation and execution claim still admits one handoff.
 - The failed turn's cleanup and the successor launch can both own the failed
   execution's teardown, in either order. The cleanup marks its teardown claim as
-  failure cleanup under the session guard that creates the claim. A replacement
-  launch can take over only a claim with that mark, and it then preserves the
-  incoming turn. A claim from a requested stop still rejects the replacement.
-  A rejected launch logs its cause before the route returns to manual recovery.
+  failure cleanup under the session guard that creates the claim and retains
+  that marked token for completion and rollback. A replacement launch can take
+  over only a claim with that mark, and it then preserves the incoming turn. A
+  claim from a requested stop still rejects the replacement, and a requested
+  stop that joins a live failure-cleanup claim clears `failureCleanup` under the
+  session guard. Recording cleanup completion preserves `preserveActiveTurn` and
+  `failureCleanup`, while rollback deletes only the cleanup's exact token so it
+  cannot drop a replacement's protection. A rejected launch logs its cause
+  before the route returns to manual recovery.
 - For an `auto_provider_failover` generation the launch prompt is a fixed
   instruction to inspect durable state and continue the unfinished work. The
   user's requests reach the successor only through the continuation package. The
   durable route reason selects this prompt, so a launch deferred by the session
   ceiling uses it too. Manual actions and other relaunches keep their prompt.
+  Before rolling back to a backend without this continuation-prompt selection,
+  drain or cancel deferred `auto_provider_failover` ceiling launches so an older
+  replay worker does not send the captured user prompt as the instruction.
 - If the session ceiling defers a selected successor, the session keeps its
   current lifecycle state and the route remains `starting`. The durable deferred
   launch record owns the selected generation until admission becomes available.

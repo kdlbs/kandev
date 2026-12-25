@@ -462,4 +462,51 @@ func TestRegisterExecutionReplacementStopOwner_TakesOverOnlyFailureCleanup(t *te
 		require.False(t, svc.RegisterExecutionReplacementStopOwner(ctx, sessionID, executionID))
 		require.False(t, svc.executionTeardownPreservesActiveTurn(sessionID, executionID))
 	})
+	t.Run("requested stop joining failure cleanup blocks takeover", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			force bool
+		}{
+			{name: "graceful", force: false},
+			{name: "forced", force: true},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				svc := newCoordinatorStopTestService(setupTestRepo(t), newMockTaskRepo(), &mockAgentManager{})
+				claim, claimed := svc.claimExecutionCleanup(sessionID, executionID, agentruntime.StopReasonRecoverableAgentFailure)
+				require.True(t, claimed)
+				require.True(t, claim.failureCleanup)
+
+				rollback := svc.registerExecutionStopOwnerWithRollback(sessionID, executionID, tc.force)
+				require.NotNil(t, rollback)
+				require.False(t, svc.RegisterExecutionReplacementStopOwner(ctx, sessionID, executionID))
+				require.False(t, svc.executionTeardownPreservesActiveTurn(sessionID, executionID))
+
+				// Rolling back the stop registration restores takeover eligibility only when unmodified.
+				rollback()
+				require.True(t, svc.RegisterExecutionReplacementStopOwner(ctx, sessionID, executionID))
+				require.True(t, svc.executionTeardownPreservesActiveTurn(sessionID, executionID))
+			})
+		}
+	})
+	t.Run("claim token prevents rollback from deleting takeover and preserves completion", func(t *testing.T) {
+		svc := newCoordinatorStopTestService(setupTestRepo(t), newMockTaskRepo(), &mockAgentManager{})
+		claim, claimed := svc.claimExecutionCleanup(sessionID, executionID, agentruntime.StopReasonRecoverableAgentFailure)
+		require.True(t, claimed)
+		require.True(t, claim.failureCleanup)
+		require.False(t, claim.preserveActiveTurn)
+
+		// Replacement takes over before cleanup completes or rolls back.
+		require.True(t, svc.RegisterExecutionReplacementStopOwner(ctx, sessionID, executionID))
+
+		// Rollback with the returned marked token leaves the replacement claim intact.
+		svc.executionTeardownClaims.CompareAndDelete(terminalExecutionKey(sessionID, executionID), claim)
+		require.True(t, svc.executionTeardownPreservesActiveTurn(sessionID, executionID))
+
+		// Successful stop completion records cleanupCompleted without clearing preserveActiveTurn.
+		svc.completeExecutionTeardownClaim(sessionID, executionID, claim)
+		after, ok := svc.executionTeardownClaimFor(sessionID, executionID)
+		require.True(t, ok)
+		require.True(t, after.preserveActiveTurn)
+		require.True(t, after.cleanupCompleted)
+	})
 }
