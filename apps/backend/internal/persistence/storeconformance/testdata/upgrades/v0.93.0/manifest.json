@@ -961,6 +961,7 @@
       "auth_sso_audit_events"
     ],
     "task": [
+      "agent_subscriptions",
       "agent_delivery_cleanup_jobs",
       "agent_delivery_cursors",
       "agent_delivery_effects",

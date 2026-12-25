@@ -14,6 +14,8 @@
 
 - Retained usage history exposes `usage_source_adoption_total` (`internal/analytics/repository/sqlite/`), labelled by the closed set `adopted`, `no_transcript`, `forked`, `unsafe`, and `transferred`. No task, session, or workspace identifier is a label. The restart-required `features.usageHistory` toggle gates native admission, preservation, the migration worker, the Token Usage route, and the retained usage Host APIs; erasure and task/session completion remain active while it is off.
 
+- Agent subscriptions expose `agent_subscriptions_active` (current active rows by target kind), `agent_subscription_wakes_total` (queued wakes by event), and `agent_subscription_wakes_discarded_total` (dispatch-fenced wakes by reason). The label sets are bounded to target kinds, subscription event kinds, and discard reasons; subscription, task, session, workspace, target, occurrence, and prompt identifiers are never labels.
+
 ## Durable delivery acknowledgment stalls
 
 A worker logs `durable delivery acknowledgment stalled` after five minutes

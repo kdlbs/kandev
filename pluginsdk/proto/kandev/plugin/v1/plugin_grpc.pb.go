@@ -25,6 +25,7 @@ const (
 	Plugin_HandleWebhook_FullMethodName                      = "/kandev.plugin.v1.Plugin/HandleWebhook"
 	Plugin_DescribeAutomationCondition_FullMethodName        = "/kandev.plugin.v1.Plugin/DescribeAutomationCondition"
 	Plugin_VerifyAutomationWebhook_FullMethodName            = "/kandev.plugin.v1.Plugin/VerifyAutomationWebhook"
+	Plugin_DescribeSubscriptionTarget_FullMethodName         = "/kandev.plugin.v1.Plugin/DescribeSubscriptionTarget"
 	Plugin_HandleAction_FullMethodName                       = "/kandev.plugin.v1.Plugin/HandleAction"
 	Plugin_SearchEntityReferences_FullMethodName             = "/kandev.plugin.v1.Plugin/SearchEntityReferences"
 	Plugin_AuthorizeEntityReference_FullMethodName           = "/kandev.plugin.v1.Plugin/AuthorizeEntityReference"
@@ -59,6 +60,8 @@ type PluginClient interface {
 	// Optional automation adapter extension. Old plugins return Unimplemented.
 	DescribeAutomationCondition(ctx context.Context, in *AutomationConditionRequest, opts ...grpc.CallOption) (*AutomationConditionResponse, error)
 	VerifyAutomationWebhook(ctx context.Context, in *AutomationWebhookRequest, opts ...grpc.CallOption) (*AutomationWebhookResponse, error)
+	// Optional target description for plugin-owned agent subscription sources.
+	DescribeSubscriptionTarget(ctx context.Context, in *SubscriptionTargetRequest, opts ...grpc.CallOption) (*SubscriptionTargetResponse, error)
 	// Browser-originated calls reach this method only through Kandev's
 	// authenticated declared-action route. Context is host-verified; body is
 	// bounded untrusted JSON.
@@ -157,6 +160,16 @@ func (c *pluginClient) VerifyAutomationWebhook(ctx context.Context, in *Automati
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(AutomationWebhookResponse)
 	err := c.cc.Invoke(ctx, Plugin_VerifyAutomationWebhook_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *pluginClient) DescribeSubscriptionTarget(ctx context.Context, in *SubscriptionTargetRequest, opts ...grpc.CallOption) (*SubscriptionTargetResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(SubscriptionTargetResponse)
+	err := c.cc.Invoke(ctx, Plugin_DescribeSubscriptionTarget_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -348,6 +361,8 @@ type PluginServer interface {
 	// Optional automation adapter extension. Old plugins return Unimplemented.
 	DescribeAutomationCondition(context.Context, *AutomationConditionRequest) (*AutomationConditionResponse, error)
 	VerifyAutomationWebhook(context.Context, *AutomationWebhookRequest) (*AutomationWebhookResponse, error)
+	// Optional target description for plugin-owned agent subscription sources.
+	DescribeSubscriptionTarget(context.Context, *SubscriptionTargetRequest) (*SubscriptionTargetResponse, error)
 	// Browser-originated calls reach this method only through Kandev's
 	// authenticated declared-action route. Context is host-verified; body is
 	// bounded untrusted JSON.
@@ -409,6 +424,9 @@ func (UnimplementedPluginServer) DescribeAutomationCondition(context.Context, *A
 }
 func (UnimplementedPluginServer) VerifyAutomationWebhook(context.Context, *AutomationWebhookRequest) (*AutomationWebhookResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method VerifyAutomationWebhook not implemented")
+}
+func (UnimplementedPluginServer) DescribeSubscriptionTarget(context.Context, *SubscriptionTargetRequest) (*SubscriptionTargetResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method DescribeSubscriptionTarget not implemented")
 }
 func (UnimplementedPluginServer) HandleAction(context.Context, *PluginActionRequest) (*PluginActionResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method HandleAction not implemented")
@@ -586,6 +604,24 @@ func _Plugin_VerifyAutomationWebhook_Handler(srv interface{}, ctx context.Contex
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(PluginServer).VerifyAutomationWebhook(ctx, req.(*AutomationWebhookRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Plugin_DescribeSubscriptionTarget_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(SubscriptionTargetRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(PluginServer).DescribeSubscriptionTarget(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Plugin_DescribeSubscriptionTarget_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(PluginServer).DescribeSubscriptionTarget(ctx, req.(*SubscriptionTargetRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -928,6 +964,10 @@ var Plugin_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Plugin_VerifyAutomationWebhook_Handler,
 		},
 		{
+			MethodName: "DescribeSubscriptionTarget",
+			Handler:    _Plugin_DescribeSubscriptionTarget_Handler,
+		},
+		{
 			MethodName: "HandleAction",
 			Handler:    _Plugin_HandleAction_Handler,
 		},
@@ -1073,6 +1113,8 @@ const (
 	Host_ListAutomationRunsExact_FullMethodName                    = "/kandev.plugin.v1.Host/ListAutomationRunsExact"
 	Host_GetAutomationRunExact_FullMethodName                      = "/kandev.plugin.v1.Host/GetAutomationRunExact"
 	Host_ListSessionTurnsExact_FullMethodName                      = "/kandev.plugin.v1.Host/ListSessionTurnsExact"
+	Host_ReportSubscriptionOccurrenceExact_FullMethodName          = "/kandev.plugin.v1.Host/ReportSubscriptionOccurrenceExact"
+	Host_ListSubscriptionTargetsExact_FullMethodName               = "/kandev.plugin.v1.Host/ListSubscriptionTargetsExact"
 	Host_GetState_FullMethodName                                   = "/kandev.plugin.v1.Host/GetState"
 	Host_SetState_FullMethodName                                   = "/kandev.plugin.v1.Host/SetState"
 	Host_DeleteState_FullMethodName                                = "/kandev.plugin.v1.Host/DeleteState"
@@ -1092,7 +1134,6 @@ const (
 	Host_ListWorkflowSteps_FullMethodName                          = "/kandev.plugin.v1.Host/ListWorkflowSteps"
 	Host_ListWorkflowTransitionGroups_FullMethodName               = "/kandev.plugin.v1.Host/ListWorkflowTransitionGroups"
 	Host_ListAgentProfiles_FullMethodName                          = "/kandev.plugin.v1.Host/ListAgentProfiles"
-	Host_ReplaceAgentProfileModel_FullMethodName                   = "/kandev.plugin.v1.Host/ReplaceAgentProfileModel"
 	Host_ListExecutorProfiles_FullMethodName                       = "/kandev.plugin.v1.Host/ListExecutorProfiles"
 	Host_CheckpointExecutorResource_FullMethodName                 = "/kandev.plugin.v1.Host/CheckpointExecutorResource"
 	Host_ReportExecutorProgress_FullMethodName                     = "/kandev.plugin.v1.Host/ReportExecutorProgress"
@@ -1250,6 +1291,8 @@ type HostClient interface {
 	// Workspace-authorized retained agent turn timing. The request selects exactly
 	// one task or session and uses the shared bounded exact-read snapshot.
 	ListSessionTurnsExact(ctx context.Context, in *ListSessionTurnsExactRequest, opts ...grpc.CallOption) (*ListSessionTurnsExactResponse, error)
+	ReportSubscriptionOccurrenceExact(ctx context.Context, in *ReportSubscriptionOccurrenceExactRequest, opts ...grpc.CallOption) (*ReportSubscriptionOccurrenceExactResponse, error)
+	ListSubscriptionTargetsExact(ctx context.Context, in *ListSubscriptionTargetsExactRequest, opts ...grpc.CallOption) (*ListSubscriptionTargetsExactResponse, error)
 	GetState(ctx context.Context, in *GetStateRequest, opts ...grpc.CallOption) (*GetStateResponse, error)
 	SetState(ctx context.Context, in *SetStateRequest, opts ...grpc.CallOption) (*SetStateResponse, error)
 	DeleteState(ctx context.Context, in *DeleteStateRequest, opts ...grpc.CallOption) (*DeleteStateResponse, error)
@@ -1283,10 +1326,6 @@ type HostClient interface {
 	ListWorkflowSteps(ctx context.Context, in *ListWorkflowStepsRequest, opts ...grpc.CallOption) (*ListWorkflowStepsResponse, error)
 	ListWorkflowTransitionGroups(ctx context.Context, in *ListWorkflowTransitionGroupsRequest, opts ...grpc.CallOption) (*ListWorkflowTransitionGroupsResponse, error)
 	ListAgentProfiles(ctx context.Context, in *ListAgentProfilesRequest, opts ...grpc.CallOption) (*ListAgentProfilesResponse, error)
-	// Conditional write — capability api_write:agent_profiles. Replaces one model
-	// field of an instance-wide profile only while it holds expected_model and
-	// the profile itself offers the new model.
-	ReplaceAgentProfileModel(ctx context.Context, in *ReplaceAgentProfileModelRequest, opts ...grpc.CallOption) (*ReplaceAgentProfileModelResponse, error)
 	ListExecutorProfiles(ctx context.Context, in *ListExecutorProfilesRequest, opts ...grpc.CallOption) (*ListExecutorProfilesResponse, error)
 	// Operation-bound callbacks available only to executor-provider plugins.
 	CheckpointExecutorResource(ctx context.Context, in *CheckpointExecutorResourceRequest, opts ...grpc.CallOption) (*CheckpointExecutorResourceResponse, error)
@@ -2108,6 +2147,26 @@ func (c *hostClient) ListSessionTurnsExact(ctx context.Context, in *ListSessionT
 	return out, nil
 }
 
+func (c *hostClient) ReportSubscriptionOccurrenceExact(ctx context.Context, in *ReportSubscriptionOccurrenceExactRequest, opts ...grpc.CallOption) (*ReportSubscriptionOccurrenceExactResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ReportSubscriptionOccurrenceExactResponse)
+	err := c.cc.Invoke(ctx, Host_ReportSubscriptionOccurrenceExact_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *hostClient) ListSubscriptionTargetsExact(ctx context.Context, in *ListSubscriptionTargetsExactRequest, opts ...grpc.CallOption) (*ListSubscriptionTargetsExactResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListSubscriptionTargetsExactResponse)
+	err := c.cc.Invoke(ctx, Host_ListSubscriptionTargetsExact_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *hostClient) GetState(ctx context.Context, in *GetStateRequest, opts ...grpc.CallOption) (*GetStateResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(GetStateResponse)
@@ -2292,16 +2351,6 @@ func (c *hostClient) ListAgentProfiles(ctx context.Context, in *ListAgentProfile
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(ListAgentProfilesResponse)
 	err := c.cc.Invoke(ctx, Host_ListAgentProfiles_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
-func (c *hostClient) ReplaceAgentProfileModel(ctx context.Context, in *ReplaceAgentProfileModelRequest, opts ...grpc.CallOption) (*ReplaceAgentProfileModelResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ReplaceAgentProfileModelResponse)
-	err := c.cc.Invoke(ctx, Host_ReplaceAgentProfileModel_FullMethodName, in, out, cOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -2769,6 +2818,8 @@ type HostServer interface {
 	// Workspace-authorized retained agent turn timing. The request selects exactly
 	// one task or session and uses the shared bounded exact-read snapshot.
 	ListSessionTurnsExact(context.Context, *ListSessionTurnsExactRequest) (*ListSessionTurnsExactResponse, error)
+	ReportSubscriptionOccurrenceExact(context.Context, *ReportSubscriptionOccurrenceExactRequest) (*ReportSubscriptionOccurrenceExactResponse, error)
+	ListSubscriptionTargetsExact(context.Context, *ListSubscriptionTargetsExactRequest) (*ListSubscriptionTargetsExactResponse, error)
 	GetState(context.Context, *GetStateRequest) (*GetStateResponse, error)
 	SetState(context.Context, *SetStateRequest) (*SetStateResponse, error)
 	DeleteState(context.Context, *DeleteStateRequest) (*DeleteStateResponse, error)
@@ -2802,10 +2853,6 @@ type HostServer interface {
 	ListWorkflowSteps(context.Context, *ListWorkflowStepsRequest) (*ListWorkflowStepsResponse, error)
 	ListWorkflowTransitionGroups(context.Context, *ListWorkflowTransitionGroupsRequest) (*ListWorkflowTransitionGroupsResponse, error)
 	ListAgentProfiles(context.Context, *ListAgentProfilesRequest) (*ListAgentProfilesResponse, error)
-	// Conditional write — capability api_write:agent_profiles. Replaces one model
-	// field of an instance-wide profile only while it holds expected_model and
-	// the profile itself offers the new model.
-	ReplaceAgentProfileModel(context.Context, *ReplaceAgentProfileModelRequest) (*ReplaceAgentProfileModelResponse, error)
 	ListExecutorProfiles(context.Context, *ListExecutorProfilesRequest) (*ListExecutorProfilesResponse, error)
 	// Operation-bound callbacks available only to executor-provider plugins.
 	CheckpointExecutorResource(context.Context, *CheckpointExecutorResourceRequest) (*CheckpointExecutorResourceResponse, error)
@@ -3123,6 +3170,12 @@ func (UnimplementedHostServer) GetAutomationRunExact(context.Context, *GetAutoma
 func (UnimplementedHostServer) ListSessionTurnsExact(context.Context, *ListSessionTurnsExactRequest) (*ListSessionTurnsExactResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListSessionTurnsExact not implemented")
 }
+func (UnimplementedHostServer) ReportSubscriptionOccurrenceExact(context.Context, *ReportSubscriptionOccurrenceExactRequest) (*ReportSubscriptionOccurrenceExactResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ReportSubscriptionOccurrenceExact not implemented")
+}
+func (UnimplementedHostServer) ListSubscriptionTargetsExact(context.Context, *ListSubscriptionTargetsExactRequest) (*ListSubscriptionTargetsExactResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method ListSubscriptionTargetsExact not implemented")
+}
 func (UnimplementedHostServer) GetState(context.Context, *GetStateRequest) (*GetStateResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetState not implemented")
 }
@@ -3179,9 +3232,6 @@ func (UnimplementedHostServer) ListWorkflowTransitionGroups(context.Context, *Li
 }
 func (UnimplementedHostServer) ListAgentProfiles(context.Context, *ListAgentProfilesRequest) (*ListAgentProfilesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListAgentProfiles not implemented")
-}
-func (UnimplementedHostServer) ReplaceAgentProfileModel(context.Context, *ReplaceAgentProfileModelRequest) (*ReplaceAgentProfileModelResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method ReplaceAgentProfileModel not implemented")
 }
 func (UnimplementedHostServer) ListExecutorProfiles(context.Context, *ListExecutorProfilesRequest) (*ListExecutorProfilesResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method ListExecutorProfiles not implemented")
@@ -4599,6 +4649,42 @@ func _Host_ListSessionTurnsExact_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Host_ReportSubscriptionOccurrenceExact_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReportSubscriptionOccurrenceExactRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostServer).ReportSubscriptionOccurrenceExact(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Host_ReportSubscriptionOccurrenceExact_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostServer).ReportSubscriptionOccurrenceExact(ctx, req.(*ReportSubscriptionOccurrenceExactRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _Host_ListSubscriptionTargetsExact_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListSubscriptionTargetsExactRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(HostServer).ListSubscriptionTargetsExact(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Host_ListSubscriptionTargetsExact_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(HostServer).ListSubscriptionTargetsExact(ctx, req.(*ListSubscriptionTargetsExactRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _Host_GetState_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(GetStateRequest)
 	if err := dec(in); err != nil {
@@ -4937,24 +5023,6 @@ func _Host_ListAgentProfiles_Handler(srv interface{}, ctx context.Context, dec f
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
 		return srv.(HostServer).ListAgentProfiles(ctx, req.(*ListAgentProfilesRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
-func _Host_ReplaceAgentProfileModel_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(ReplaceAgentProfileModelRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(HostServer).ReplaceAgentProfileModel(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: Host_ReplaceAgentProfileModel_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(HostServer).ReplaceAgentProfileModel(ctx, req.(*ReplaceAgentProfileModelRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -5842,6 +5910,14 @@ var Host_ServiceDesc = grpc.ServiceDesc{
 			Handler:    _Host_ListSessionTurnsExact_Handler,
 		},
 		{
+			MethodName: "ReportSubscriptionOccurrenceExact",
+			Handler:    _Host_ReportSubscriptionOccurrenceExact_Handler,
+		},
+		{
+			MethodName: "ListSubscriptionTargetsExact",
+			Handler:    _Host_ListSubscriptionTargetsExact_Handler,
+		},
+		{
 			MethodName: "GetState",
 			Handler:    _Host_GetState_Handler,
 		},
@@ -5916,10 +5992,6 @@ var Host_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ListAgentProfiles",
 			Handler:    _Host_ListAgentProfiles_Handler,
-		},
-		{
-			MethodName: "ReplaceAgentProfileModel",
-			Handler:    _Host_ReplaceAgentProfileModel_Handler,
 		},
 		{
 			MethodName: "ListExecutorProfiles",

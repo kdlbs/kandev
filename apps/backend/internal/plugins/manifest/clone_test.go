@@ -49,3 +49,26 @@ func TestManifestCloneDoesNotAliasNestedValues(t *testing.T) {
 	require.Equal(t, "task-canvas", manifest.UI.WebApps[0].Placements[0])
 	require.Equal(t, "server/plugin", manifest.Runtime.Executables["linux-amd64"])
 }
+
+func TestManifestCloneDeepCopiesSubscriptionSources(t *testing.T) {
+	manifest := Manifest{SubscriptionSources: []SubscriptionSource{{
+		Key: "deploy", Label: "Deployment", Description: "Service deployment.",
+		Events:         []SubscriptionSourceEvent{{Name: "succeeded", Label: "Succeeded"}},
+		TerminalEvents: []SubscriptionSourceEvent{{Name: "decommissioned", Label: "Decommissioned"}},
+		RefSchema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"env": map[string]any{"type": "string"},
+			},
+		},
+	}}}
+
+	clone := manifest.Clone()
+	clone.SubscriptionSources[0].Events[0].Name = "changed"
+	clone.SubscriptionSources[0].TerminalEvents[0].Label = "Changed"
+	clone.SubscriptionSources[0].RefSchema["properties"].(map[string]any)["env"].(map[string]any)["type"] = "boolean"
+
+	require.Equal(t, "succeeded", manifest.SubscriptionSources[0].Events[0].Name)
+	require.Equal(t, "Decommissioned", manifest.SubscriptionSources[0].TerminalEvents[0].Label)
+	require.Equal(t, "string", manifest.SubscriptionSources[0].RefSchema["properties"].(map[string]any)["env"].(map[string]any)["type"])
+}

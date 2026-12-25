@@ -200,6 +200,7 @@ export function MobileTaskViewSwitcher(props: MobileTaskViewSwitcherProps) {
         backgroundWorkAvailable={Boolean(
           props.taskId && props.sessionId && props.sessionKind === "managed",
         )}
+        subscriptionsAvailable={Boolean(props.taskId)}
         environmentAvailable={Boolean(props.taskId && props.sessionId)}
         environmentSetupAvailable={props.environmentSetupAvailable}
         onOpenPorts={props.onOpenPorts}

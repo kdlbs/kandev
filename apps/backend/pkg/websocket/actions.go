@@ -340,6 +340,7 @@ const (
 	ActionExecutorPrepareCompleted        = "executor.prepare.completed"
 	ActionSystemMetricsUpdated            = "system.metrics.updated"
 	ActionUpdateAvailable                 = "system.update_available"
+	ActionAgentSubscriptionChanged        = "agent_subscription.changed"
 
 	ActionAgentProfileDeleted    = "agent.profile.deleted"
 	ActionAgentProfileCreated    = "agent.profile.created"
@@ -626,6 +627,9 @@ const (
 	ActionMCPListTaskSessions            = "mcp.list_task_sessions"
 	ActionMCPListPendingAgentPermissions = "mcp.list_pending_agent_permissions"
 	ActionMCPResolveAgentPermission      = "mcp.resolve_agent_permission"
+	ActionMCPSubscribe                   = "mcp.subscribe"
+	ActionMCPUnsubscribe                 = "mcp.unsubscribe"
+	ActionMCPListSubscriptions           = "mcp.list_subscriptions"
 )
 
 const (

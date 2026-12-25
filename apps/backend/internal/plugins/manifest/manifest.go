@@ -77,6 +77,8 @@ type Manifest struct {
 	SourceIssueProviders []string `yaml:"source_issue_providers,omitempty" json:"source_issue_providers,omitempty"`
 	// ReferenceSources declares composer sources this plugin owns while active.
 	ReferenceSources []ReferenceSource `yaml:"reference_sources,omitempty" json:"reference_sources,omitempty"`
+	// SubscriptionSources declares plugin-owned targets agents may watch.
+	SubscriptionSources []SubscriptionSource `yaml:"subscription_sources,omitempty" json:"subscription_sources,omitempty"`
 
 	// AuthProviders declares external login options (OIDC/SAML) this plugin
 	// contributes to the pre-auth login screen. Only meaningful alongside

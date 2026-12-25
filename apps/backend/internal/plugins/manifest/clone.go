@@ -22,6 +22,7 @@ func (m Manifest) Clone() Manifest {
 	clone.ExecutorProviders = cloneExecutorProviders(m.ExecutorProviders)
 	clone.SourceIssueProviders = cloneStrings(m.SourceIssueProviders)
 	clone.ReferenceSources = cloneReferenceSources(m.ReferenceSources)
+	clone.SubscriptionSources = cloneSubscriptionSources(m.SubscriptionSources)
 	clone.AuthProviders = cloneAuthProviders(m.AuthProviders)
 	clone.ConfigSchema = cloneMap(m.ConfigSchema)
 	clone.AgentTools = cloneAgentTools(m.AgentTools)
@@ -99,6 +100,20 @@ func cloneReferenceSources(values []ReferenceSource) []ReferenceSource {
 		return nil
 	}
 	return append([]ReferenceSource(nil), values...)
+}
+
+func cloneSubscriptionSources(values []SubscriptionSource) []SubscriptionSource {
+	if values == nil {
+		return nil
+	}
+	clone := make([]SubscriptionSource, len(values))
+	for index, value := range values {
+		clone[index] = value
+		clone[index].Events = append([]SubscriptionSourceEvent(nil), value.Events...)
+		clone[index].TerminalEvents = append([]SubscriptionSourceEvent(nil), value.TerminalEvents...)
+		clone[index].RefSchema = cloneMap(value.RefSchema)
+	}
+	return clone
 }
 
 func cloneAuthProviders(values []AuthProvider) []AuthProvider {

@@ -37,6 +37,7 @@ export const REUSABLE_PANEL_IDS = [
   "vscode",
   "todos",
   "environment",
+  "subscriptions",
 ] as const;
 export type ReusablePanelId = (typeof REUSABLE_PANEL_IDS)[number];
 
@@ -55,6 +56,7 @@ export const KNOWN_PANEL_IDS = new Set([
   "environment",
   "environment-setup",
   "background-work",
+  "subscriptions",
   "task-graph",
   "workflow-usage",
   DEV_SERVER_PANEL_ID,
@@ -73,6 +75,7 @@ export const STRUCTURAL_COMPONENTS = new Set([
   "pr-detail",
   "mr-detail",
   "background-work",
+  "subscriptions",
   // Every plugin-contributed task panel shares this one generic component
   // name (see lib/state/layout-manager/plugin-panels.ts) — structural
   // regardless of which plugin registered it.
@@ -163,6 +166,11 @@ export const PANEL_REGISTRY: Record<string, Omit<LayoutPanel, "id"> & { titleKey
     component: "background-work",
     title: "Background Work",
     titleKey: "task:panelBackgroundWork",
+  },
+  subscriptions: {
+    component: "subscriptions",
+    title: "Subscriptions",
+    titleKey: "task:subscriptions.title",
   },
   "task-graph": { component: "task-graph", title: "Task graph", titleKey: "task:panelTaskGraph" },
   "workflow-usage": {

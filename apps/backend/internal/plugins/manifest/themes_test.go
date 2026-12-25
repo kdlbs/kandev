@@ -89,7 +89,8 @@ func TestThemeProfileFieldDecisions(t *testing.T) {
 		"Icon": true, "BaseURL": true, "Endpoints": true, "Capabilities": true,
 		"AutomationConditions": true, "Webhooks": true, "Actions": true,
 		"SourceIssueProviders": true, "RepositoryProviders": true, "ExecutorProviders": true, "ReferenceSources": true,
-		"AuthProviders": true, "AuthContract": true, "ConfigSchema": true, "AgentTools": true, "UI": true,
+		"SubscriptionSources": true,
+		"AuthProviders":       true, "AuthContract": true, "ConfigSchema": true, "AgentTools": true, "UI": true,
 		"Runtime": true, "NotificationFormatters": true, "SidebarGroupings": true,
 	}
 	typ := reflect.TypeOf(Manifest{})
