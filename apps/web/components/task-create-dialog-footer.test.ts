@@ -41,6 +41,7 @@ function makeProps(
     workspaceId: "ws-1",
     effectiveWorkflowId: "wf-1",
     executorHint: null,
+    isScratchWorkspace: false,
     noCompatibleAgent: false,
     agentCompatState: "compatible",
     selectedAgentProfileName: null,

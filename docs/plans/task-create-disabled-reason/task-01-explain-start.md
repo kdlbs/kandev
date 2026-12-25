@@ -130,6 +130,7 @@ Ready and busy are annotations. Remove empty spacing when the reason clears.
     "apps/web/e2e/tests/task/task-create-composition.spec.ts",
     "apps/web/e2e/tests/task/task-create-composition-helpers.ts",
     "apps/web/e2e/tests/task/mobile-task-create-composition.spec.ts",
+    "apps/web/e2e/tests/task/mobile-create-task-repository-selection.spec.ts",
     "apps/web/e2e/tests/task/mobile-create-task-agent-compatibility.spec.ts",
     "apps/web/e2e/tests/task/agent-compatibility-helpers.ts",
     "apps/web/e2e/tests/task/mobile-list-helpers.ts",
@@ -227,6 +228,7 @@ Ready and busy are annotations. Remove empty spacing when the reason clears.
       "surfaces": [
         "phone/empty",
         "phone/blocked",
+        "phone/scratch",
         "phone/keyboard",
         "phone/landscape",
         "phone/ready",
@@ -276,7 +278,7 @@ run_limited_task_check() {
 run_limited_task_check pnpm --dir apps install --frozen-lockfile
 run_limited_task_check pnpm --dir apps/web exec playwright install chromium
 run_limited_task_check pnpm --dir apps/web exec vitest run components/task-create-dialog-footer.test.ts components/task-create-dialog-prop-builders.test.ts components/task-create-dialog-submit.test.tsx components/task-create-dialog-composition.test.tsx components/task-create-dialog-selectors.test.tsx components/task-create-dialog-selectors-attachment-lifecycle.test.tsx
-run_limited_task_check pnpm --dir apps/web exec oxlint -c oxlint.config.mjs --deny-warnings components/task-create-dialog-footer.tsx components/task-create-dialog-footer-state.ts components/task-create-dialog-footer-slot.tsx components/task-create-dialog-selectors.tsx components/task-create-dialog-types.ts components/task-create-dialog-prop-builders.ts components/improve-kandev-dialog-create.tsx components/task-create-dialog-footer.test.ts components/task-create-dialog-prop-builders.test.ts e2e/tests/improve-kandev.spec.ts e2e/tests/task/create-task-disabled-tooltip.spec.ts e2e/tests/task/agent-generated-task-titles.spec.ts e2e/tests/task/plugin-repository-task-create.spec.ts e2e/tests/task/mobile-task-create-composition.spec.ts e2e/tests/task/mobile-create-task-agent-compatibility.spec.ts
+run_limited_task_check pnpm --dir apps/web exec oxlint -c oxlint.config.mjs --deny-warnings components/task-create-dialog-footer.tsx components/task-create-dialog-footer-state.ts components/task-create-dialog-footer-slot.tsx components/task-create-dialog-selectors.tsx components/task-create-dialog-types.ts components/task-create-dialog-prop-builders.ts components/improve-kandev-dialog-create.tsx components/task-create-dialog-footer.test.ts components/task-create-dialog-prop-builders.test.ts e2e/tests/improve-kandev.spec.ts e2e/tests/task/create-task-disabled-tooltip.spec.ts e2e/tests/task/agent-generated-task-titles.spec.ts e2e/tests/task/plugin-repository-task-create.spec.ts e2e/tests/task/mobile-task-create-composition.spec.ts e2e/tests/task/mobile-create-task-repository-selection.spec.ts e2e/tests/task/mobile-create-task-agent-compatibility.spec.ts
 run_limited_task_check pnpm --dir apps/web run typecheck
 run_limited_task_check pnpm --dir apps/web run i18n:check
 # Use the same backend targets as the host runner.
@@ -343,7 +345,7 @@ JS
 run_limited_task_check scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project chromium tests/task/create-task-disabled-tooltip.spec.ts tests/task/agent-generated-task-titles.spec.ts tests/task/task-create-composition.spec.ts tests/task/plugin-repository-task-create.spec.ts tests/task/remote-01-estimates.spec.ts tests/improve-kandev.spec.ts -- --grep 'bootstrap|blocks implementation|Create task button guidance|Agent-generated task titles|plugin repository task creation|recovery estimates follow|Create Task|task create' --retries=0
 capture_dir=$(mktemp -d "$HOME/.cache/kdev-control/runs/start-hints.XXXXXX")
 cp -r apps/web/.pr-assets "$capture_dir/desktop"
-run_limited_task_check scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/task/mobile-task-create-composition.spec.ts tests/task/mobile-create-task-agent-compatibility.spec.ts tests/task/mobile-remote-01-estimates.spec.ts -- --retries=0
+run_limited_task_check scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --no-build --shards 1 --project mobile-chrome tests/task/mobile-task-create-composition.spec.ts tests/task/mobile-create-task-repository-selection.spec.ts tests/task/mobile-create-task-agent-compatibility.spec.ts tests/task/mobile-remote-01-estimates.spec.ts -- --retries=0
 cp -r apps/web/.pr-assets "$capture_dir/phone"
 run_limited_task_check python3 scripts/list-docs.py validate
 run_limited_task_check python3 scripts/lint-spec-files.test.py
@@ -391,6 +393,8 @@ git diff --check
   elsewhere cannot prove the footer. Record zero blocked shortcut requests.
 - **phone**. Replace the simulated hover in the touch test. Inspect before
   tapping, after cancellation and after reopening. Tap the hint and verify title focus and draft retention. Compare controls and status bounds with the unobscured viewport.
+  Remove the last repository from an untitled draft. Check that the scratch
+  workspace notice and title guidance are both visible.
   Check the configured Pixel 5 size and 568 x 320 landscape.
   Simulate 520, 519 and 330 px visual heights. Check a
   panned keyboard, visible caret, body scrolling, alternate actions and
@@ -473,6 +477,13 @@ check returned `covered` for this work order with no errors. The package
 status listed only the staged work order. The block passed 137 unit tests,
 14 desktop cases and 10 mobile Chromium cases. No application files changed
 since the French virtual screen reader check in attempt 3.
+
+PR 6193 failed the mobile repository picker case on E2E shard 14. Removing
+the last repository hid the scratch workspace notice when Start needed a
+title. The same test failed locally before the fix. Attempt 5 uses the
+updated Bash block and checks both messages. All 137 unit tests, 14 desktop
+cases and 14 emulated phone cases passed. The coverage check returned
+`covered` without errors. Only this work order appeared in the package status.
 
 ```json
 [
@@ -1027,6 +1038,278 @@ since the French virtual screen reader check in attempt 3.
       },
       "phone/compact-long-reason": {
         "capture": "~/.cache/kdev-control/runs/start-hints.e1QQtA/phone/mobile-create-task-agent-compatibility--compact-long-reason.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The credential link remains reachable in the scrollable form.",
+        "visual_verdict": "pass",
+        "visual": "The compact actions and wrapped explanation fit within 360 px of height."
+      }
+    }
+  },
+  {
+    "id": "causes",
+    "attempt": 5,
+    "resolution": "Retested after preserving the scratch workspace notice on phones.",
+    "revision": "5fed3af4013d6b1ca98b23b67f13dde95799b643",
+    "digest": "90bd0fc54795cbc3e513ad2bb4374b969d5484881e2432310b15ca1fb2326540",
+    "observed": "Before the change the provider cases returned the branch prompt. The six Vitest suites now pass 137 checks including readiness, priorities, busy state, native submit and composition.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/scratch-recipe.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/scratch-recipe.log": "75eebb6c33172f0e946caa67831a8bcca7ba185d0b2275ec837914676455e939"
+    }
+  },
+  {
+    "id": "desktop",
+    "attempt": 5,
+    "resolution": "Retested after preserving the scratch workspace notice on phones.",
+    "revision": "5fed3af4013d6b1ca98b23b67f13dde95799b643",
+    "digest": "90bd0fc54795cbc3e513ad2bb4374b969d5484881e2432310b15ca1fb2326540",
+    "observed": "The missing title and prompt actions focus the correct fields. The submit button, menu and worktree notice align when ready. Blocked starts send no request. One corrected start persists.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/scratch-recipe.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.cocsjEWI.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/scratch-recipe.log": "75eebb6c33172f0e946caa67831a8bcca7ba185d0b2275ec837914676455e939",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.cocsjEWI.log": "68f071e7db429f8cc30518f6d4f332d52fea7a8b9ce58318dcfd24256f873041",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/create-task-disabled-tooltip--empty.png": "0d39e8b35f6c7e1ce3bd14ddf3a76605e49f9cc5892d77bb62929d06b968cc4e",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/create-task-disabled-tooltip--blocked.png": "3309483c72f91b2aa3df0e6d663a3bd9766f6b9e32b8d5a9b83016acb3b9151a",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/agent-generated-task-titles--auto-title.png": "356ac05521c78db93e20e97ac20b10ad858db82bafae23901e38bb84ff848200",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/create-task-disabled-tooltip--ready.png": "043e65c72dc50d97e6af6dba65774df405a6c14b4ff4683badd917ff498cba12",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/create-task-disabled-tooltip--starting.png": "39a803c7ae043f0ac4da58b0262e2613ef62f5674c8f6cd55707262aabc5d99e"
+    },
+    "proof_environment": "Local Chromium with the host E2E backend and a memory-limited test bundle",
+    "simulated_provider": true,
+    "review": {
+      "desktop/empty": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/create-task-disabled-tooltip--empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A new manual draft immediately asks for its title.",
+        "visual_verdict": "pass",
+        "visual": "The instruction stands out above the muted workspace hint."
+      },
+      "desktop/blocked": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/create-task-disabled-tooltip--blocked.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Adding a prompt keeps the same next step.",
+        "visual_verdict": "pass",
+        "visual": "The focused prompt and disabled Start task are both in view."
+      },
+      "desktop/auto-title": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/agent-generated-task-titles--auto-title.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Activating the hint moved focus into the prompt with automatic titles enabled.",
+        "visual_verdict": "pass",
+        "visual": "The hint and Start Plan Mode fit the footer."
+      },
+      "desktop/ready": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/create-task-disabled-tooltip--ready.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Completing the draft clears the description and restores the shortcut.",
+        "visual_verdict": "pass",
+        "visual": "The enabled action stays right aligned."
+      },
+      "desktop/starting": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/create-task-disabled-tooltip--starting.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The in-flight button shows progress without old advice.",
+        "visual_verdict": "pass",
+        "visual": "The spinner and progress label fit the group."
+      }
+    }
+  },
+  {
+    "id": "provider",
+    "attempt": 5,
+    "resolution": "Retested after preserving the scratch workspace notice on phones.",
+    "revision": "5fed3af4013d6b1ca98b23b67f13dde95799b643",
+    "digest": "90bd0fc54795cbc3e513ad2bb4374b969d5484881e2432310b15ca1fb2326540",
+    "observed": "Disabling the fixture plugin retained the repository and branch. The action described the provider failure and the server rejected creation. No task persisted.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/scratch-recipe.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.cocsjEWI.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/scratch-recipe.log": "75eebb6c33172f0e946caa67831a8bcca7ba185d0b2275ec837914676455e939",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.cocsjEWI.log": "68f071e7db429f8cc30518f6d4f332d52fea7a8b9ce58318dcfd24256f873041",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/plugin-repository-task-create--provider-unavailable.png": "795497be6f850db4a7b127e7149152c717e5399b099815e813d9063d9dd879df"
+    },
+    "proof_environment": "Local Chromium with the host E2E backend and a memory-limited test bundle",
+    "simulated_provider": true,
+    "review": {
+      "desktop/provider-unavailable": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/plugin-repository-task-create--provider-unavailable.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The reason directs users to the connection. Retry and Settings stay with the source.",
+        "visual_verdict": "pass",
+        "visual": "The footer fits the whole message and separates it from the workspace hint."
+      }
+    }
+  },
+  {
+    "id": "preparation",
+    "attempt": 5,
+    "resolution": "Retested after preserving the scratch workspace notice on phones.",
+    "revision": "5fed3af4013d6b1ca98b23b67f13dde95799b643",
+    "digest": "90bd0fc54795cbc3e513ad2bb4374b969d5484881e2432310b15ca1fb2326540",
+    "observed": "Setup and failure reasons stayed visible. Retry preserved both fields and cleared the description. The blocked shortcut sent no request.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/scratch-recipe.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.cocsjEWI.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/scratch-recipe.log": "75eebb6c33172f0e946caa67831a8bcca7ba185d0b2275ec837914676455e939",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.cocsjEWI.log": "68f071e7db429f8cc30518f6d4f332d52fea7a8b9ce58318dcfd24256f873041",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/improve-kandev--preparing.png": "58b017f95b3e406a951a9fd471e7541714b1bd84b560ed9777f017406ac45fb8",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/improve-kandev--desktop-bootstrap-retry.png": "0da717d04011623c1cc2f20681a53384bf7ddb5bcb238c82d813f002c05924ba",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/improve-kandev--recovered.png": "22804e2c630814b7728692e8b03f6c6a655170294a222e2b98791ce0608a092d"
+    },
+    "proof_environment": "Local Chromium with the host E2E backend and a memory-limited test bundle",
+    "simulated_provider": true,
+    "review": {
+      "desktop/preparing": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/improve-kandev--preparing.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The footer names the operation while the user can type.",
+        "visual_verdict": "pass",
+        "visual": "The waiting message fits beside the actions."
+      },
+      "desktop/setup-failed": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/improve-kandev--desktop-bootstrap-retry.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The summary explains the failure and the form offers one Retry action.",
+        "visual_verdict": "pass",
+        "visual": "The failure panel and footer remain legible with the draft visible."
+      },
+      "desktop/recovered": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/desktop/improve-kandev--recovered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry keeps the draft and restores submission.",
+        "visual_verdict": "pass",
+        "visual": "The enabled button has no stale failure text."
+      }
+    }
+  },
+  {
+    "id": "phone",
+    "attempt": 5,
+    "resolution": "Retested after preserving the scratch workspace notice on phones.",
+    "revision": "5fed3af4013d6b1ca98b23b67f13dde95799b643",
+    "digest": "90bd0fc54795cbc3e513ad2bb4374b969d5484881e2432310b15ca1fb2326540",
+    "observed": "Removing the last repository preserved the prompt. The empty workspace notice appeared above the title action. Tapping the action moved focus to the title. The other keyboard, landscape, persistence and cancellation checks passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/scratch-recipe.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.GmZgVVTE.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/red-scratch.txt",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/fix-scratch.txt"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/scratch-recipe.log": "75eebb6c33172f0e946caa67831a8bcca7ba185d0b2275ec837914676455e939",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.GmZgVVTE.log": "c761c3d62f1b334eb5c51c95bed4e8f0be9ab9d304b05bfa62506ce21d4be5de",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/red-scratch.txt": "f22d9ad84b067f79b29bcf60e388ea236e52ee1a0ec3b4588acca35293606c8c",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/fix-scratch.txt": "bb11050a379ffda89038c96733a71f175e8a63ea8a37966cae07d9d8ca44e7bb",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-task-create-composition--mobile-create-empty.png": "4e380595657bfaf5926fd27a0f8f92fd9fe2f8bebeab86a7b780fd45d486f058",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-task-create-composition--mobile-create-disabled-reason.png": "7cf27ec6010247c713dac48ca71914b919b7ca804729237a22061884692c9dde",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-task-create-composition--keyboard-blocked.png": "4bde7228f69732a41855a2074334a452f4b7b4e6d86ea2b3adccf8974648cedf",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-task-create-composition--blocked-landscape.png": "7444fbf17401c873df75445186eb3b5e425995acf51fd10eb5e9ef46851185fa",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-task-create-composition--mobile-create-expanded.png": "25aca1b70621ad4dd2d73c47f44ee8cc3cb7c432089ce14c4231078e980d4c41",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-task-create-composition--mobile-create-reloaded.png": "ae9a3084756e376e589e7af7cb3c60f9883946950be20d02b65368d7287d50ab",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-create-task-repository-selection--picker-empty.png": "d135341a1628f6f19560a53c462fd3e328ec5f22b0378b37c35343937320b730"
+    },
+    "proof_environment": "Local Chromium with the host E2E backend and a memory-limited test bundle",
+    "simulated_provider": true,
+    "review": {
+      "phone/empty": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-task-create-composition--mobile-create-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Users can see the missing title before tapping.",
+        "visual_verdict": "pass",
+        "visual": "The tinted instruction sits above the shared Cancel and start row."
+      },
+      "phone/blocked": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-task-create-composition--mobile-create-disabled-reason.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The instruction remains after entering the prompt.",
+        "visual_verdict": "pass",
+        "visual": "The two short rows keep the primary and secondary actions together."
+      },
+      "phone/keyboard": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-task-create-composition--keyboard-blocked.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Users can keep typing while reading the hint.",
+        "visual_verdict": "pass",
+        "visual": "The compact row stays above the simulated keyboard boundary."
+      },
+      "phone/landscape": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-task-create-composition--blocked-landscape.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Users can cancel or open the compact options when enabled.",
+        "visual_verdict": "pass",
+        "visual": "At 568 by 320 the instruction fits above the controls."
+      },
+      "phone/ready": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-task-create-composition--mobile-create-expanded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Filling the title clears the hint and enables submission.",
+        "visual_verdict": "pass",
+        "visual": "Opening advanced settings keeps the actions in view."
+      },
+      "phone/reloaded": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-task-create-composition--mobile-create-reloaded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The created task is visible after reload.",
+        "visual_verdict": "pass",
+        "visual": "The list shows the new task without a dialog covering it."
+      },
+      "phone/scratch": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-create-task-repository-selection--picker-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Removing the last repository explains where the task will start without losing the draft.",
+        "visual_verdict": "pass",
+        "visual": "The muted workspace notice sits above the highlighted title action. Both fit above the buttons."
+      }
+    }
+  },
+  {
+    "id": "long-reason",
+    "attempt": 5,
+    "resolution": "Retested after preserving the scratch workspace notice on phones.",
+    "revision": "5fed3af4013d6b1ca98b23b67f13dde95799b643",
+    "digest": "90bd0fc54795cbc3e513ad2bb4374b969d5484881e2432310b15ca1fb2326540",
+    "observed": "The credentials message fit in five lines at 125% with French copy. A virtual screen reader announced the title instruction once. The credentials link opened settings.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/scratch-recipe.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.GmZgVVTE.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.Cy5T3gHn.log",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/scratch-reader-dark-fr-125.png"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/PR6193/scratch-recipe.log": "75eebb6c33172f0e946caa67831a8bcca7ba185d0b2275ec837914676455e939",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.GmZgVVTE.log": "c761c3d62f1b334eb5c51c95bed4e8f0be9ab9d304b05bfa62506ce21d4be5de",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/kandev-run.e2e.Cy5T3gHn.log": "8dc222c28fff35b1b1298f1fee76eda0eab8893252d0a179693e1d0ad6371520",
+      "~/.cache/kdev-control/runs/task-create-disabled-dfb179f1/scratch-reader-dark-fr-125.png": "019a7b48b464648f0343380a9db08b0d5e27edb0c8f4df2561147c4527e39f0b",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-create-task-agent-compatibility--long-reason.png": "bcb7621a21b63ce782282dfbc723b4c40a2a130428f0b983eb9fe618c42def1a",
+      "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-create-task-agent-compatibility--compact-long-reason.png": "c102f4afad0c7fb42058ade8ee6ae9353b7748c36986fba9386c88de6f161dd2"
+    },
+    "proof_environment": "Local Chromium with the host E2E backend and a memory-limited test bundle",
+    "simulated_provider": true,
+    "review": {
+      "phone/long-reason": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-create-task-agent-compatibility--long-reason.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The instruction names the affected profile and where to configure credentials.",
+        "visual_verdict": "pass",
+        "visual": "The message wraps above Start task without widening the page."
+      },
+      "phone/compact-long-reason": {
+        "capture": "~/.cache/kdev-control/runs/start-hints.1251Bv/phone/mobile-create-task-agent-compatibility--compact-long-reason.png",
         "simplicity_verdict": "pass",
         "simplicity": "The credential link remains reachable in the scrollable form.",
         "visual_verdict": "pass",

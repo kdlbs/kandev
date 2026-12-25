@@ -131,6 +131,9 @@ test.describe("Create task workspace repository picker on mobile", () => {
     await expect(manager).toBeFocused();
     await expect(manager).toHaveText("Add repository or folder");
     await expect(dialog.getByText("An empty scratch workspace will be created.")).toBeVisible();
+    await expect(dialog.getByTestId("submit-start-agent")).toHaveAccessibleDescription(
+      "Add a task title",
+    );
     await prCapture.screenshot("picker-empty");
     await manager.tap();
     await expect(sourceOptions).toBeVisible();

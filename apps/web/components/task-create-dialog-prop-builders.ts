@@ -35,8 +35,12 @@ export function computeHasAllBranches(fs: DialogFormState): boolean {
   return computeBranchBlockedReason(fs) === null;
 }
 
+function isScratchWorkspace(fs: DialogFormState): boolean {
+  return fs.noRepository || fs.repositorySelections?.length === 0;
+}
+
 export function computeBranchBlockedReason(fs: DialogFormState): BranchBlockedReason | null {
-  if (fs.noRepository || fs.repositorySelections?.length === 0) return null;
+  if (isScratchWorkspace(fs)) return null;
   if (fs.repositorySelections)
     return selectedSourceBlockedReason(fs.repositorySelections, fs.remoteProviderReadiness);
   if (fs.useRemote) {
@@ -245,6 +249,7 @@ export function buildDialogFooterProps(
     workspaceId: props.workspaceId,
     effectiveWorkflowId: computed.effectiveWorkflowId ?? null,
     executorHint: computed.executorHint,
+    isScratchWorkspace: isScratchWorkspace(fs),
     executorSourceNotice: computed.executorSourceNotice,
     noCompatibleAgent: computed.noCompatibleAgent,
     agentCompatState: computed.agentCompatState,

@@ -91,6 +91,7 @@ and on phones. Preserve existing behavior for edit and session modes.
   Place one full-width instruction directly above a row with Cancel and
   the primary action. Give the primary action the remaining width.
   While blocked, suppress the routine executor hint in the phone footer.
+  Keep the empty scratch workspace notice when the last source is removed.
   Keep source notices and field recovery links. Put Plan mode and Create
   only together below the main row when available. On phones below 520 CSS
   pixels in height, retain the compact menu for those options.

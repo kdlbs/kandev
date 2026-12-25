@@ -440,6 +440,7 @@ export const InlineTaskName = memo(function InlineTaskName({
       value={value}
       onChange={(e) => onChange(clampChange(e))}
       placeholder={t("task:taskName")}
+      // The footer uses this form control name to focus the title.
       name="taskTitle"
       data-testid="task-title-input"
       className="w-full min-w-0 max-w-full border border-input bg-input/20 dark:bg-input/30 text-sm font-medium rounded-md px-3 py-2 placeholder:text-muted-foreground/70 outline-none focus-visible:border-ring transition-colors"

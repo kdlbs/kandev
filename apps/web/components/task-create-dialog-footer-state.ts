@@ -16,6 +16,7 @@ export type TaskCreateDialogFooterProps = {
   workspaceId: string | null;
   effectiveWorkflowId: string | null;
   executorHint: string | null;
+  isScratchWorkspace: boolean;
   executorSourceNotice?: string | null;
   compactPhone?: boolean;
   isMobileViewport?: boolean;
