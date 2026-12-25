@@ -2,6 +2,7 @@ package syncclone
 
 import (
 	"context"
+	"errors"
 	"net/url"
 	"os"
 	"os/exec"
@@ -54,10 +55,18 @@ func commitFixture(t *testing.T, repo, message string) {
 	git(t, repo, "commit", "-m", message)
 }
 
+func fileRemoteURL(dir string) string {
+	slash := filepath.ToSlash(dir)
+	if !strings.HasPrefix(slash, "/") {
+		slash = "/" + slash
+	}
+	return (&url.URL{Scheme: "file", Path: slash}).String()
+}
+
 func fixtureSource(repoDir string) reposync.Source {
 	return reposync.Source{
 		WorkspaceID: "ws-1", Provider: "azure_devops",
-		GitRemote: "file://" + repoDir, Branch: "main", Path: ".kandev/workflows",
+		GitRemote: fileRemoteURL(repoDir), Branch: "main", Path: ".kandev/workflows",
 	}
 }
 
@@ -77,7 +86,7 @@ func TestFetchClonesAndReadsDefinitionFiles(t *testing.T) {
 	commitFixture(t, repo, "add beta")
 
 	cred, calls := fakeCredential(t)
-	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: *cred})
+	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: *cred, AllowLocalFile: true})
 	files, err := fetcher.Fetch(context.Background(), fixtureSource(repo))
 	require.NoError(t, err)
 	require.Len(t, files, 2)
@@ -85,14 +94,15 @@ func TestFetchClonesAndReadsDefinitionFiles(t *testing.T) {
 		[]string{files[0].Path, files[1].Path})
 	assert.Equal(t, "name: alpha\n", string(files[0].Content))
 	require.Len(t, *calls, 1)
-	// A file remote carries no host; the path is the remote's local path.
-	assert.Equal(t, "azure_devops|ws-1||"+repo, (*calls)[0])
+	// A file remote carries no host; the path is the remote's URL path.
+	wantPath := mustParse(t, fixtureSource(repo).GitRemote).Path
+	assert.Equal(t, "azure_devops|ws-1||"+wantPath, (*calls)[0])
 }
 
 func TestFetchRefreshesCachedClone(t *testing.T) {
 	repo := fixtureRepo(t)
 	cred, _ := fakeCredential(t)
-	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: *cred})
+	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: *cred, AllowLocalFile: true})
 	src := fixtureSource(repo)
 
 	first, err := fetcher.Fetch(context.Background(), src)
@@ -112,7 +122,7 @@ func TestFetchRefreshesCachedClone(t *testing.T) {
 func TestFetchRecoversFromCorruptedCache(t *testing.T) {
 	repo := fixtureRepo(t)
 	cred, _ := fakeCredential(t)
-	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: *cred})
+	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: *cred, AllowLocalFile: true})
 	src := fixtureSource(repo)
 
 	_, err := fetcher.Fetch(context.Background(), src)
@@ -130,7 +140,7 @@ func TestFetchRecoversFromCorruptedCache(t *testing.T) {
 func TestFetchMissingDirectoryFailsActionably(t *testing.T) {
 	repo := fixtureRepo(t)
 	cred, _ := fakeCredential(t)
-	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: *cred})
+	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: *cred, AllowLocalFile: true})
 	src := fixtureSource(repo)
 	src.Path = ".kandev/missing"
 	_, err := fetcher.Fetch(context.Background(), src)
@@ -144,7 +154,7 @@ func TestFetchMissingDirectoryFailsActionably(t *testing.T) {
 func TestFetchExistingDirectoryIsNotMissing(t *testing.T) {
 	repo := fixtureRepo(t)
 	cred, _ := fakeCredential(t)
-	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: *cred})
+	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: *cred, AllowLocalFile: true})
 	src := fixtureSource(repo)
 	src.Path = ".kandev/empty"
 	writeFixtureFile(t, repo, ".kandev/empty/.gitkeep", "")
@@ -158,7 +168,7 @@ func TestFetchExistingDirectoryIsNotMissing(t *testing.T) {
 func TestFetchMissingBranchFailsActionably(t *testing.T) {
 	repo := fixtureRepo(t)
 	cred, _ := fakeCredential(t)
-	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: *cred})
+	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: *cred, AllowLocalFile: true})
 	src := fixtureSource(repo)
 	src.Branch = "does-not-exist"
 	_, err := fetcher.Fetch(context.Background(), src)
@@ -167,7 +177,7 @@ func TestFetchMissingBranchFailsActionably(t *testing.T) {
 
 func TestFetchCredentialErrorPropagates(t *testing.T) {
 	repo := fixtureRepo(t)
-	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: func(context.Context, string, string, string, string) (string, string, error) {
+	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), AllowLocalFile: true, Credential: func(context.Context, string, string, string, string) (string, string, error) {
 		return "", "", reposync.ErrConnectionRequired
 	}})
 	_, err := fetcher.Fetch(context.Background(), fixtureSource(repo))
@@ -190,7 +200,7 @@ func TestFetchRejectsRemoteWithCredentials(t *testing.T) {
 func TestFetchNeverPersistsCredential(t *testing.T) {
 	repo := fixtureRepo(t)
 	const secret = "s3cr3t-credential-value"
-	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: func(context.Context, string, string, string, string) (string, string, error) {
+	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), AllowLocalFile: true, Credential: func(context.Context, string, string, string, string) (string, string, error) {
 		return "kandev", secret, nil
 	}})
 	src := fixtureSource(repo)
@@ -222,16 +232,54 @@ func TestFetchSkipsDirectoriesAndSymlinks(t *testing.T) {
 	}
 
 	cred, _ := fakeCredential(t)
-	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: *cred})
+	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: *cred, AllowLocalFile: true})
 	files, err := fetcher.Fetch(context.Background(), fixtureSource(repo))
 	require.NoError(t, err)
 	require.Len(t, files, 1)
 	assert.Equal(t, ".kandev/workflows/alpha.yml", files[0].Path)
 }
 
+func TestReadSourceFilesRejectsSymlinkedDirectory(t *testing.T) {
+	outside := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(outside, "secret.md"), []byte("host secret"), 0o600))
+	checkout := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(checkout, ".kandev"), 0o755))
+	if err := os.Symlink(outside, filepath.Join(checkout, ".kandev/prompts")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+	_, err := readSourceFiles(checkout, ".kandev/prompts")
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "symlink")
+}
+
+func TestFetchRejectsLocalFileRemoteByDefault(t *testing.T) {
+	cred, _ := fakeCredential(t)
+	fetcher := NewFetcher(Config{BaseDir: t.TempDir(), Credential: *cred})
+	_, err := fetcher.Fetch(context.Background(), fixtureSource(t.TempDir()))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "https")
+}
+
+func TestClassifySyncGitErrorIgnoresURLDigits(t *testing.T) {
+	err := &syncGitError{
+		args:   "clone https://example.com/project-4031/workflows-401.git",
+		output: "fatal: couldn't find remote ref refs/heads/missing",
+		err:    errors.New("exit status 128"),
+	}
+	assert.ErrorIs(t, classifySyncGitError(err), reposync.ErrBranchNotFound)
+	assert.NotErrorIs(t, classifySyncGitError(err), reposync.ErrCredentialRejected)
+
+	authErr := &syncGitError{
+		args:   "clone https://example.com/org/repo.git",
+		output: "fatal: unable to access 'https://example.com/org/repo.git/': The requested URL returned error: 403",
+		err:    errors.New("exit status 128"),
+	}
+	assert.ErrorIs(t, classifySyncGitError(authErr), reposync.ErrCredentialRejected)
+}
+
 func mustParse(t *testing.T, raw string) *url.URL {
 	t.Helper()
-	parsed, err := parseSyncRemote(raw)
+	parsed, err := parseSyncRemote(raw, true)
 	require.NoError(t, err)
 	return parsed
 }

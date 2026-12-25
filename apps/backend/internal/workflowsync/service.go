@@ -1103,16 +1103,20 @@ func (s *Service) refreshCredentialFingerprint(ctx context.Context, cfg *Config,
 }
 
 func (s *Service) credentialFingerprintProvider(provider string) CredentialFingerprintProvider {
-	if provider == ProviderGitLab {
+	switch provider {
+	case ProviderGitHub:
+		if p, ok := s.githubClients.(CredentialFingerprintProvider); ok {
+			return p
+		}
+		return nil
+	case ProviderGitLab:
 		if p, ok := s.gitlabClients.(CredentialFingerprintProvider); ok {
 			return p
 		}
 		return nil
+	default:
+		return nil
 	}
-	if p, ok := s.githubClients.(CredentialFingerprintProvider); ok {
-		return p
-	}
-	return nil
 }
 
 // WorkflowSyncCircuitSummary aggregates the current circuit-breaker state

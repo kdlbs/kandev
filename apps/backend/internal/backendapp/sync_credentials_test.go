@@ -110,19 +110,38 @@ func TestSyncCredentialMissingPluginAndUnreachableRuntime(t *testing.T) {
 	assert.ErrorIs(t, err, reposync.ErrProviderUnavailable)
 }
 
-// An empty or incomplete credential response is a missing connection, not a
-// credential to hand to Git.
+// An empty response or missing secret is a missing connection, not a
+// credential to hand to Git. A blank username is allowed because
+// repoclone.ConfigureGitAuthCommand supplies the x-access-token fallback.
 func TestSyncCredentialEmptyResponseIsConnectionRequired(t *testing.T) {
 	responses := []*pluginsdk.ResolveGitCredentialResponse{
 		nil,
-		{Username: "  ", Secret: "secret"},
 		{Username: "kandev", Secret: ""},
+		{Username: "kandev", Secret: "   "},
 	}
 	for _, response := range responses {
 		remote := &fakeSyncCredentialRemote{response: response}
 		resolver := syncCredentialResolver{finder: fakeSyncFinder{remote: remote, found: true}}
 		_, _, err := resolver.Resolve(context.Background(), "azure_devops", "ws-1", "dev.azure.com", "/org/_git/repo")
 		assert.ErrorIs(t, err, reposync.ErrConnectionRequired)
+	}
+
+	remote := &fakeSyncCredentialRemote{response: &pluginsdk.ResolveGitCredentialResponse{Secret: "pat-only"}}
+	resolver := syncCredentialResolver{finder: fakeSyncFinder{remote: remote, found: true}}
+	username, secret, err := resolver.Resolve(context.Background(), "azure_devops", "ws-1", "dev.azure.com", "/org/_git/repo")
+	require.NoError(t, err)
+	assert.Empty(t, username)
+	assert.Equal(t, "pat-only", secret)
+}
+
+func TestSyncCredentialTransientRPCErrorsAreNotConnectionRequired(t *testing.T) {
+	for _, code := range []codes.Code{codes.DeadlineExceeded, codes.ResourceExhausted} {
+		remote := &fakeSyncCredentialRemote{err: status.Error(code, "temporary")}
+		resolver := syncCredentialResolver{finder: fakeSyncFinder{remote: remote, found: true}}
+		_, _, err := resolver.Resolve(context.Background(), "azure_devops", "ws-1", "dev.azure.com", "/org/_git/repo")
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, reposync.ErrConnectionRequired)
+		assert.NotErrorIs(t, err, reposync.ErrProviderUnavailable)
 	}
 }
 

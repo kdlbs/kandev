@@ -26,10 +26,11 @@ export function useSyncProviderCatalog(
     let cancelled = false;
     fetchProviders()
       .then((entries) => {
-        if (!cancelled && entries.length > 0) setProviders(entries);
+        if (cancelled) return;
+        setProviders(entries.length > 0 ? entries : BUILT_IN_SYNC_PROVIDERS);
       })
       .catch(() => {
-        /* keep the built-in fallback */
+        if (!cancelled) setProviders(BUILT_IN_SYNC_PROVIDERS);
       });
     return () => {
       cancelled = true;

@@ -175,7 +175,7 @@ function useDraft(defaultWorkspaceId: string) {
       setDraft((current) => ({
         form: value.trim()
           ? formFromUrl(current.form, value, configuredHost)
-          : { ...current.form, repo_owner: "", repo_name: "", project_path: "" },
+          : { ...current.form, repo_owner: "", repo_name: "", project_path: "", git_remote: "" },
         url: value,
       })),
     [configuredHost],

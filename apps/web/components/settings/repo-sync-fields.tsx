@@ -15,7 +15,7 @@ import { RemoteRepoProviderTabs } from "@/components/task-create-dialog-remote-r
 
 // PLUGIN_REMOTE_PLACEHOLDER is a URL example, not copy: it shows the Git
 // remote shape a plugin-contributed source expects.
-const PLUGIN_REMOTE_PLACEHOLDER = "https://dev.azure.com/contoso/_git/project";
+const PLUGIN_REMOTE_PLACEHOLDER = "https://git.example.com/org/repo.git";
 
 type ProviderFieldProps = {
   providers: SyncProviderEntry[];

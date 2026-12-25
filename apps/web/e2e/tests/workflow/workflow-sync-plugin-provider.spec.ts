@@ -34,7 +34,9 @@ test.describe("workflow sync plugin-contributed provider", () => {
 
     const page = new WorkflowSettingsPage(testPage);
     await page.goto(workspaceId);
+    const providersResponse = waitForHttp(testPage, "GET", /^\/api\/v1\/workflow-sync\/providers$/);
     await testPage.getByTestId("workflow-sync-open").click();
+    await providersResponse;
     const dialog = testPage.getByTestId("workflow-sync-dialog");
     await expect(dialog).toBeVisible();
 
@@ -59,7 +61,9 @@ test.describe("workflow sync plugin-contributed provider", () => {
     await expect(dialog.getByTestId("workflow-sync-resolved")).toHaveCount(0);
 
     await dialog.getByTestId("workflow-sync-url-input").fill(REMOTE);
+    const saveResponse = waitForHttp(testPage, "POST", /^\/api\/v1\/workflow-sync\/config$/);
     await dialog.getByTestId("workflow-sync-save").click();
+    expect((await saveResponse).ok()).toBe(true);
     await expect(testPage.getByTestId("workflow-sync-section")).toBeVisible();
 
     // The saved config addresses the repository by Git remote only.

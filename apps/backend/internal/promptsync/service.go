@@ -312,12 +312,16 @@ func (s *Service) refreshCredentialFingerprint(ctx context.Context, cfg *Config)
 }
 
 func (s *Service) fingerprintProvider(provider string) (CredentialFingerprintProvider, bool) {
-	if provider == reposync.ProviderGitLab {
+	switch provider {
+	case reposync.ProviderGitHub:
+		p, ok := s.github.(CredentialFingerprintProvider)
+		return p, ok
+	case reposync.ProviderGitLab:
 		p, ok := s.gitlab.(CredentialFingerprintProvider)
 		return p, ok
+	default:
+		return nil, false
 	}
-	p, ok := s.github.(CredentialFingerprintProvider)
-	return p, ok
 }
 
 // syncLocked runs one manual sync for cfg. The caller holds s.mu and passes

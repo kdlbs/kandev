@@ -44,8 +44,8 @@ func (f *fakeGitHub) GetRepoFileContentForWorkspace(_ context.Context, _, _, _, 
 }
 
 // A plugin-contributed source addresses its repository by Git remote alone.
-// The remote must be fetchable (https or a local path) and never embed
-// credentials — the credential is resolved from the workspace connection.
+// The remote must be an HTTPS URL and never embed credentials — the
+// credential is resolved from the workspace connection.
 func TestTargetNormalizePluginProviderRemoteValidation(t *testing.T) {
 	catalog := NewProviderCatalog([]PluginProvider{{ID: "azure_devops", PluginID: "p"}})
 	normalize := func(remote string) error {
@@ -53,9 +53,9 @@ func TestTargetNormalizePluginProviderRemoteValidation(t *testing.T) {
 		return target.Normalize("", errTestInvalid, catalog)
 	}
 	require.NoError(t, normalize("https://dev.azure.com/org/project/_git/repo"))
-	require.NoError(t, normalize("file:///srv/defs"))
 
 	for _, remote := range []string{
+		"file:///srv/defs",
 		"https://user:token@dev.azure.com/org/_git/repo",
 		"http://dev.azure.com/org/_git/repo",
 		"ssh://git@dev.azure.com/org/_git/repo",

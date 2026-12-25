@@ -303,8 +303,11 @@ function renderDialog(sync: WorkflowSyncController) {
 
 // @covers AC-INTEGRATIONS-PLUGIN-SYNC-001.2
 describe("WorkflowSyncDialog plugin-contributed providers", () => {
-  it("keeps the built-in picker when the catalog read fails", () => {
-    renderDialog(controller());
+  it("keeps the built-in picker when the catalog read fails", async () => {
+    await act(async () => {
+      renderDialog(controller());
+      await Promise.resolve();
+    });
     expect(screen.getByRole("tab", { name: "GitHub" })).toBeTruthy();
     expect(screen.queryByRole("tab", { name: /azure/i })).toBeNull();
   });

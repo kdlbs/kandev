@@ -48,7 +48,7 @@ func (r syncCredentialResolver) Resolve(
 	if err != nil {
 		return "", "", classifySyncCredentialError(err)
 	}
-	if response == nil || strings.TrimSpace(response.Username) == "" || strings.TrimSpace(response.Secret) == "" {
+	if response == nil || strings.TrimSpace(response.Secret) == "" {
 		return "", "", reposync.ErrConnectionRequired
 	}
 	return response.Username, response.Secret, nil
@@ -58,12 +58,17 @@ func (r syncCredentialResolver) Resolve(
 // an actionable sync sentinel. The plugin is the sole owner of its
 // connections and fails closed with a single error, so any non-transport
 // failure means the workspace has no usable connection for the provider;
-// an unreachable runtime is the provider-unavailable failure.
+// an unreachable runtime is the provider-unavailable failure, and transient
+// RPC failures stay transient so they do not misreport a missing connection.
 func classifySyncCredentialError(err error) error {
-	if status.Code(err) == codes.Unavailable {
+	switch status.Code(err) {
+	case codes.Unavailable:
 		return fmt.Errorf("%w: plugin runtime is unreachable", reposync.ErrProviderUnavailable)
+	case codes.DeadlineExceeded, codes.ResourceExhausted:
+		return fmt.Errorf("plugin credential resolution timed out or was rate limited: %w", err)
+	default:
+		return fmt.Errorf("%w: %v", reposync.ErrConnectionRequired, err)
 	}
-	return fmt.Errorf("%w: %v", reposync.ErrConnectionRequired, err)
 }
 
 // newSyncCredentialResolver returns the sync Git credential resolver for

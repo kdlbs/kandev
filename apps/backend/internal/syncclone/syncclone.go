@@ -27,6 +27,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kandev/kandev/internal/common/subproc"
 	"github.com/kandev/kandev/internal/repoclone"
 	"github.com/kandev/kandev/internal/reposync"
 )
@@ -53,6 +54,8 @@ type Config struct {
 	BaseDir string
 	// Credential resolves the Git credential for each fetch. Required.
 	Credential CredentialFunc
+	// AllowLocalFile permits file:// remotes (tests only; false in production).
+	AllowLocalFile bool
 	// CloneTimeout and FetchTimeout bound the Git commands; both default
 	// when zero.
 	CloneTimeout time.Duration
@@ -63,18 +66,20 @@ type Config struct {
 // reads their definition files. One Fetcher is shared by the sync services;
 // each cache directory is locked for the duration of a fetch.
 type Fetcher struct {
-	baseDir      string
-	credential   CredentialFunc
-	cloneTimeout time.Duration
-	fetchTimeout time.Duration
-	locks        sync.Map // cache directory -> *sync.Mutex
+	baseDir        string
+	credential     CredentialFunc
+	allowLocalFile bool
+	cloneTimeout   time.Duration
+	fetchTimeout   time.Duration
+	locks          sync.Map // cache directory -> *sync.Mutex
 }
 
 // NewFetcher returns a Fetcher for the given configuration.
 func NewFetcher(cfg Config) *Fetcher {
 	f := &Fetcher{
 		baseDir: cfg.BaseDir, credential: cfg.Credential,
-		cloneTimeout: cfg.CloneTimeout, fetchTimeout: cfg.FetchTimeout,
+		allowLocalFile: cfg.AllowLocalFile,
+		cloneTimeout:   cfg.CloneTimeout, fetchTimeout: cfg.FetchTimeout,
 	}
 	if f.cloneTimeout <= 0 {
 		f.cloneTimeout = defaultCloneTimeout
@@ -96,7 +101,7 @@ func (f *Fetcher) Fetch(ctx context.Context, src reposync.Source) ([]reposync.So
 	if f.credential == nil {
 		return nil, errors.New("sync Git credential resolver is not configured")
 	}
-	remote, err := parseSyncRemote(src.GitRemote)
+	remote, err := parseSyncRemote(src.GitRemote, f.allowLocalFile)
 	if err != nil {
 		return nil, err
 	}
@@ -115,12 +120,16 @@ func (f *Fetcher) Fetch(ctx context.Context, src reposync.Source) ([]reposync.So
 	return readSourceFiles(dir, src.Path)
 }
 
-// parseSyncRemote validates the configured remote: only HTTPS URLs and local
-// file paths are fetchable, and a remote never embeds credentials.
-func parseSyncRemote(raw string) (*url.URL, error) {
+// parseSyncRemote validates the configured remote: only HTTPS URLs are
+// fetchable by default (file:// requires allowLocalFile for tests), and a
+// remote never embeds credentials.
+func parseSyncRemote(raw string, allowLocalFile bool) (*url.URL, error) {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "file") {
-		return nil, errors.New("git remote must be an https URL or a local file path")
+	if err != nil || (parsed.Scheme != "https" && (!allowLocalFile || parsed.Scheme != "file")) {
+		if allowLocalFile {
+			return nil, errors.New("git remote must be an https URL or a local file path")
+		}
+		return nil, errors.New("git remote must be an https URL")
 	}
 	if parsed.User != nil {
 		return nil, errors.New("git remote must not contain credentials")
@@ -151,13 +160,18 @@ func (f *Fetcher) lockDir(dir string) func() {
 }
 
 // ensureCheckout refreshes the cached clone when healthy and clones fresh
-// otherwise. A failed refresh leaves the cache untrusted — corrupted
-// checkout, rewritten history, or a deleted branch — so the cache is
-// replaced by a fresh clone rather than serving a stale or broken tree.
+// otherwise. Auth rejections, missing branches, and cancelled contexts return
+// immediately instead of wiping a healthy cache and hitting the remote twice.
 func (f *Fetcher) ensureCheckout(ctx context.Context, dir, remoteURL, branch, username, password string) error {
 	if gitCheckoutExists(dir) {
-		if err := f.refreshCheckout(ctx, dir, remoteURL, branch, username, password); err == nil {
+		err := f.refreshCheckout(ctx, dir, remoteURL, branch, username, password)
+		if err == nil {
 			return nil
+		}
+		if ctx.Err() != nil ||
+			errors.Is(err, reposync.ErrCredentialRejected) ||
+			errors.Is(err, reposync.ErrBranchNotFound) {
+			return err
 		}
 	}
 	if err := os.RemoveAll(dir); err != nil {
@@ -173,11 +187,11 @@ func gitCheckoutExists(dir string) bool {
 
 func (f *Fetcher) refreshCheckout(ctx context.Context, dir, remoteURL, branch, username, password string) error {
 	if err := f.runGit(ctx, f.fetchTimeout, remoteURL, username, password,
-		"-C", dir, "fetch", "--depth", "1", "origin", branch); err != nil {
-		return err
+		"-C", dir, "fetch", "--depth", "1", "--no-tags", "origin", branch); err != nil {
+		return classifySyncGitError(err)
 	}
-	return f.runGit(ctx, f.fetchTimeout, remoteURL, username, password,
-		"-C", dir, "reset", "--hard", "FETCH_HEAD")
+	return classifySyncGitError(f.runGit(ctx, f.fetchTimeout, remoteURL, username, password,
+		"-C", dir, "reset", "--hard", "FETCH_HEAD"))
 }
 
 func (f *Fetcher) cloneCheckout(ctx context.Context, dir, remoteURL, branch, username, password string) error {
@@ -192,7 +206,7 @@ func (f *Fetcher) cloneCheckout(ctx context.Context, dir, remoteURL, branch, use
 	defer func() { _ = os.RemoveAll(staging) }()
 	checkout := filepath.Join(staging, "checkout")
 	if err := f.runGit(ctx, f.cloneTimeout, remoteURL, username, password,
-		"clone", "--depth", "1", "--single-branch", "--branch", branch, "--", remoteURL, checkout); err != nil {
+		"clone", "--depth", "1", "--no-tags", "--single-branch", "--branch", branch, "--", remoteURL, checkout); err != nil {
 		return classifySyncGitError(err)
 	}
 	if err := os.Rename(checkout, dir); err != nil {
@@ -201,25 +215,58 @@ func (f *Fetcher) cloneCheckout(ctx context.Context, dir, remoteURL, branch, use
 	return nil
 }
 
-// runGit runs one git command with the credential injected ephemerally for
-// HTTPS remotes. The command output is redacted and capped before it joins
-// an error, so a failure never carries a secret into logs or storage.
+// syncGitError carries the redacted Git diagnostic output separately from the
+// command arguments so error classification never matches a URL or branch name.
+type syncGitError struct {
+	args   string
+	output string
+	err    error
+}
+
+func (e *syncGitError) Error() string {
+	return fmt.Sprintf("git %s: %s: %v", e.args, e.output, e.err)
+}
+
+func (e *syncGitError) Unwrap() error {
+	return e.err
+}
+
+// runGit runs one git command through the shared subproc admission seam with
+// the credential injected ephemerally for HTTPS remotes. The execution timeout
+// starts only after a Git slot is acquired. Output is redacted and capped
+// before it joins an error, so a failure never carries a secret.
 func (f *Fetcher) runGit(ctx context.Context, timeout time.Duration, remoteURL, username, password string, args ...string) error {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", args...)
+	template := subproc.NewGitCommand(ctx, args...)
 	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(remoteURL)), "https://") {
-		cleanup, err := repoclone.ConfigureGitAuthCommand(cmd, remoteURL, username, password)
+		cleanup, err := repoclone.ConfigureGitAuthCommand(template, remoteURL, username, password)
 		if err != nil {
 			return err
 		}
 		defer cleanup()
 	}
-	out, err := cmd.CombinedOutput()
-	if err == nil {
+	out, runErr, execCtxErr := subproc.RunGitCombinedAfterAcquire(
+		ctx,
+		subproc.GitLifecycle,
+		timeout,
+		func(execCtx context.Context) *exec.Cmd {
+			cmd := subproc.NewGitCommand(execCtx, args...)
+			cmd.Dir = template.Dir
+			cmd.Env = append([]string(nil), template.Env...)
+			cmd.ExtraFiles = append([]*os.File(nil), template.ExtraFiles...)
+			return cmd
+		},
+	)
+	if runErr == nil {
+		runErr = execCtxErr
+	}
+	if runErr == nil {
 		return nil
 	}
-	return fmt.Errorf("git %s: %s: %w", strings.Join(args, " "), redactGitOutput(string(out), password), err)
+	return &syncGitError{
+		args:   strings.Join(args, " "),
+		output: redactGitOutput(string(out), password),
+		err:    runErr,
+	}
 }
 
 func redactGitOutput(out, password string) string {
@@ -233,27 +280,33 @@ func redactGitOutput(out, password string) string {
 	return out
 }
 
-// authFailureMarkers are git output signatures of a rejected credential.
+// authFailureMarkers are lowercase git diagnostic signatures of a rejected credential.
 var authFailureMarkers = []string{
 	"authentication failed", "invalid username or password", "access denied",
-	"unauthorized", "could not read Username", "authorization failed",
-	"terminal prompts disabled", "401", "403",
+	"unauthorized", "could not read username", "authorization failed",
+	"terminal prompts disabled", "http 401", "http 403",
+	"error: 401", "error: 403", "returned error: 401", "returned error: 403",
 }
 
-// branchMissingMarkers are git output signatures of a branch the remote does
-// not have.
+// branchMissingMarkers are lowercase git diagnostic signatures of a missing branch.
 var branchMissingMarkers = []string{
 	"couldn't find remote ref", "could not find remote branch", "branch not found",
 	"no such branch", "not found in upstream origin",
 }
 
-// classifySyncGitError maps a failed clone to an actionable sync sentinel:
-// a rejected credential, a missing branch, or the wrapped transient failure.
+// classifySyncGitError maps a failed git command to an actionable sync
+// sentinel: a rejected credential, a missing branch, or the wrapped transient
+// failure. Only the redacted diagnostic output is inspected when available so
+// URLs, branch names, and paths cannot trigger false matches.
 func classifySyncGitError(err error) error {
 	if err == nil {
 		return nil
 	}
+	var gitErr *syncGitError
 	message := strings.ToLower(err.Error())
+	if errors.As(err, &gitErr) {
+		message = strings.ToLower(gitErr.output)
+	}
 	if containsAny(message, authFailureMarkers) {
 		return fmt.Errorf("%w: %v", reposync.ErrCredentialRejected, err)
 	}
@@ -272,11 +325,61 @@ func containsAny(message string, markers []string) bool {
 	return false
 }
 
+// resolveContainedDir verifies that no path component of syncPath under
+// checkoutDir is a symlink and that the resolved target directory stays within
+// the resolved checkout root.
+func resolveContainedDir(checkoutDir, syncPath string) (string, error) {
+	cleaned := path.Clean(strings.Trim(strings.TrimSpace(syncPath), "/"))
+	if cleaned == "." || cleaned == "" {
+		return filepath.Clean(checkoutDir), nil
+	}
+	current := filepath.Clean(checkoutDir)
+	for _, segment := range strings.Split(cleaned, "/") {
+		if segment == "" || segment == "." {
+			continue
+		}
+		if segment == ".." {
+			return "", errors.New("sync directory escapes checkout")
+		}
+		current = filepath.Join(current, segment)
+		info, err := os.Lstat(current)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				return "", fmt.Errorf("%w", reposync.ErrSyncDirectoryNotFound)
+			}
+			return "", fmt.Errorf("stat sync directory component: %w", err)
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return "", errors.New("sync directory cannot contain symlinks")
+		}
+	}
+	rootReal, err := filepath.EvalSymlinks(checkoutDir)
+	if err != nil {
+		return "", fmt.Errorf("resolve checkout root: %w", err)
+	}
+	dirReal, err := filepath.EvalSymlinks(current)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", fmt.Errorf("%w", reposync.ErrSyncDirectoryNotFound)
+		}
+		return "", fmt.Errorf("resolve sync directory: %w", err)
+	}
+	rel, err := filepath.Rel(rootReal, dirReal)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", errors.New("sync directory escapes checkout")
+	}
+	return dirReal, nil
+}
+
 // readSourceFiles returns the regular files directly under syncPath in the
 // checkout, sorted by repository path. Directory entries and symlinks are
-// skipped: sync fetch is non-recursive and never follows links.
+// rejected/skipped: sync fetch is non-recursive and never follows links.
 func readSourceFiles(checkoutDir, syncPath string) ([]reposync.SourceFile, error) {
-	entries, err := os.ReadDir(filepath.Join(checkoutDir, filepath.FromSlash(syncPath)))
+	targetDir, err := resolveContainedDir(checkoutDir, syncPath)
+	if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(targetDir)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, fmt.Errorf("%w", reposync.ErrSyncDirectoryNotFound)
@@ -288,7 +391,7 @@ func readSourceFiles(checkoutDir, syncPath string) ([]reposync.SourceFile, error
 		if !entry.Type().IsRegular() {
 			continue
 		}
-		content, tooLarge, err := readFileCapped(filepath.Join(checkoutDir, filepath.FromSlash(syncPath), entry.Name()))
+		content, tooLarge, err := readFileCapped(filepath.Join(targetDir, entry.Name()))
 		if err != nil {
 			return nil, err
 		}

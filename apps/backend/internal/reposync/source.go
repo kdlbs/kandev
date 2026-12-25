@@ -187,18 +187,17 @@ func (t *Target) normalizePluginProvider(invalid error, catalog *ProviderCatalog
 }
 
 // validateGitRemote rejects remotes that cannot carry a sync source: only
-// HTTPS URLs and local file paths are fetchable, and a remote never embeds
-// credentials — the credential comes from the workspace connection at sync
-// time.
+// HTTPS URLs are fetchable, and a remote never embeds credentials — the
+// credential comes from the workspace connection at sync time.
 func validateGitRemote(remote string, invalid error) error {
 	parsed, err := url.Parse(remote)
-	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "file") {
-		return fmt.Errorf("%w: git_remote must be an https URL or a local file path", invalid)
+	if err != nil || parsed.Scheme != "https" {
+		return fmt.Errorf("%w: git_remote must be an https URL", invalid)
 	}
 	if parsed.User != nil {
 		return fmt.Errorf("%w: git_remote must not contain credentials", invalid)
 	}
-	if parsed.Scheme == "https" && parsed.Host == "" {
+	if parsed.Host == "" {
 		return fmt.Errorf("%w: git_remote must include a host", invalid)
 	}
 	if parsed.RawQuery != "" || parsed.Fragment != "" {

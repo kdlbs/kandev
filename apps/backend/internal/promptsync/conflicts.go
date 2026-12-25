@@ -2,6 +2,7 @@ package promptsync
 
 import (
 	"context"
+	"fmt"
 	"sort"
 
 	promptmodels "github.com/kandev/kandev/internal/prompts/models"
@@ -44,6 +45,10 @@ func (s *Service) Check(ctx context.Context, req *SetConfigRequest) (*CheckResul
 	}
 	if err := s.checkWorkspace(ctx, cfg.WorkspaceID); err != nil {
 		return nil, err
+	}
+	if cfg.Provider != reposync.ProviderGitHub && cfg.Provider != reposync.ProviderGitLab &&
+		!s.catalog().IsPluginProvider(cfg.Provider) {
+		return nil, fmt.Errorf("%w (%q)", reposync.ErrProviderUnavailable, cfg.Provider)
 	}
 	if cfg.Provider != reposync.ProviderGitLab && !s.usesPluginFetch(cfg) && s.github != nil {
 		if ctx, err = s.github.BindWorkspaceGitHubHost(ctx, cfg.WorkspaceID, cfg.GitHubHost); err != nil {

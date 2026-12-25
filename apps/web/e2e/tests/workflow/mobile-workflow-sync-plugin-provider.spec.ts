@@ -1,6 +1,7 @@
 import { test, expect } from "../../fixtures/test-base";
 import { WorkflowSettingsPage } from "../../pages/workflow-settings-page";
 import { installFixturePlugin, uninstallFixturePlugin } from "../../helpers/plugin-fixture";
+import { waitForHttp } from "../../helpers/causal-waits";
 
 // Phone surface of the plugin-contributed sync source: the catalog picker
 // offers the provider by touch, the config captures only the Git remote, and
@@ -24,7 +25,9 @@ test.describe("workflow sync plugin-contributed provider on a phone", () => {
 
     const page = new WorkflowSettingsPage(testPage);
     await page.goto(workspaceId);
+    const providersResponse = waitForHttp(testPage, "GET", /^\/api\/v1\/workflow-sync\/providers$/);
     await testPage.getByTestId("workflow-sync-open").tap();
+    await providersResponse;
     const dialog = testPage.getByTestId("workflow-sync-dialog");
     await expect(dialog).toBeVisible();
 
@@ -39,7 +42,9 @@ test.describe("workflow sync plugin-contributed provider on a phone", () => {
     await expect(dialog.getByTestId("workflow-sync-resolved")).toHaveCount(0);
 
     await dialog.getByTestId("workflow-sync-url-input").fill(REMOTE);
+    const saveResponse = waitForHttp(testPage, "POST", /^\/api\/v1\/workflow-sync\/config$/);
     await dialog.getByTestId("workflow-sync-save").tap();
+    expect((await saveResponse).ok()).toBe(true);
     await expect(testPage.getByTestId("workflow-sync-section")).toBeVisible();
     await expect(testPage.getByTestId("workflow-sync-status")).toContainText(REMOTE);
   });
