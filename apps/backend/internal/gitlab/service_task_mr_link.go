@@ -195,13 +195,65 @@ func (s *Service) AssociateExistingMRByURL(
 	if err := validateReturnedMRIdentity(status, client.Host(), projectPath, iid); err != nil {
 		return nil, ErrTaskMRNotFound
 	}
+	return s.persistTaskMRLink(ctx, store, workspaceID, taskMRFromStatus(taskID, repositoryID, client.Host(), projectPath, status), status.MR)
+}
+
+// LinkWatchedMR links the merge request a review watch matched to the task
+// created for it. The watch poll already supplied the merge request, so this
+// makes no provider request and leaves approval and pipeline state unknown. It
+// rejects a task repository that is missing, ambiguous, or not the merge
+// request's own project, and a task that lost its watch reservation.
+func (s *Service) LinkWatchedMR(ctx context.Context, e *NewReviewMREvent, taskID string) error {
+	workspaceID, repositoryID, mr := e.WorkspaceID, e.RepositoryID, e.MR
+	store := s.requireStore()
+	if store == nil {
+		return errStoreUnavailable
+	}
+	if mr == nil {
+		return ErrTaskMRNotFound
+	}
+	client, err := s.ClientForWorkspace(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
+	projectPath := strings.Trim(mr.ProjectPath, "/")
+	status := &MRStatus{
+		MR: mr, MergeStatus: mr.MergeStatus,
+		DetailedMergeStatus: mr.DetailedMergeStatus, ReviewerCount: len(mr.Reviewers),
+	}
+	if err := validateReturnedMRIdentity(status, client.Host(), projectPath, mr.IID); err != nil {
+		return err
+	}
+	repositoryID, err = store.ResolveTaskMRRepository(ctx, workspaceID, taskID, repositoryID)
+	if err != nil {
+		return err
+	}
+	if err := store.ValidateTaskMRRepositoryIdentity(
+		ctx, workspaceID, taskID, repositoryID, client.Host(), projectPath,
+	); err != nil {
+		return err
+	}
 	association := taskMRFromStatus(taskID, repositoryID, client.Host(), projectPath, status)
+	if err := store.UpsertReviewWatchTaskMR(ctx, e.ReviewWatchID, e.WatchGeneration, association); err != nil {
+		return fmt.Errorf("upsert review watch task MR: %w", err)
+	}
+	s.announceTaskMRLink(ctx, workspaceID, association, mr)
+	return nil
+}
+
+func (s *Service) persistTaskMRLink(
+	ctx context.Context, store *Store, workspaceID string, association *TaskMR, mr *MR,
+) (*TaskMR, error) {
 	if err := store.UpsertTaskMR(ctx, association); err != nil {
 		return nil, fmt.Errorf("upsert task MR: %w", err)
 	}
-	s.reconcileComparisonTarget(ctx, taskID, client.Host(), status.MR)
-	s.publishTaskMRUpdated(ctx, workspaceID, association)
+	s.announceTaskMRLink(ctx, workspaceID, association, mr)
 	return association, nil
+}
+
+func (s *Service) announceTaskMRLink(ctx context.Context, workspaceID string, association *TaskMR, mr *MR) {
+	s.reconcileComparisonTarget(ctx, association.TaskID, association.Host, mr)
+	s.publishTaskMRUpdated(ctx, workspaceID, association)
 }
 
 // AssociateExistingMRByURLForSession wraps AssociateExistingMRByURL for

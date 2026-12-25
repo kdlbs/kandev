@@ -52,6 +52,14 @@ when a task starts an agent on a helper that already serves its workspace.
 An absent field means v1. Workspace-only operations, utilities, profile probes,
 gateway launches, and other executors use their existing paths.
 
+Preparing a workspace without an agent records whether the execution is eligible
+for v2; it does not start a connection or select a version. The preference
+describes the execution's connection scope, not whether this launch starts an
+agent. A later agent start on that execution sends the recorded preference in
+its agent configuration, both when it reuses the configured command and when it
+promotes the workspace. Every other admission condition is unchanged, and
+agentctl still applies its own gateway and auth-policy checks.
+
 Agentctl owns the protocol selection for the lifetime of each connection.
 The existing v1 adapter sends the usual v1 initialize request for a v1 launch.
 For a v2 candidate, send `protocolVersion: 2` with v2 `info` and `capabilities`.

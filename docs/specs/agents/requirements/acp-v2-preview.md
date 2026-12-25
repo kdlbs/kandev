@@ -18,7 +18,7 @@ Local task chat negotiates the highest supported ACP version automatically.
 ### REQ-AGENTS-ACP-V2-001: Negotiate ACP v2 by default
 
 - **AC-AGENTS-ACP-V2-001.1:** In prod, dev and e2e, ACP negotiation shall require no operator setting. Feature Toggles shall omit the preview control on desktop and phone. Previous environment and saved overrides shall have no effect.
-- **AC-AGENTS-ACP-V2-001.2:** Every eligible local structured ACP task chat shall offer v2 on launch, promotion and reconnect, regardless of provider. Use v2 when selected. Keep existing protocol choices outside that scope.
+- **AC-AGENTS-ACP-V2-001.2:** Every eligible local structured ACP task chat shall offer v2 on launch, promotion and reconnect, regardless of provider. An agent started on a workspace that Kandev prepared earlier without an agent is such a launch. Use v2 when selected. Keep existing protocol choices outside that scope.
 - **AC-AGENTS-ACP-V2-001.3:** If a candidate selects v1 or returns a recognizable legacy initialization response, Kandev opens a fresh v1 connection. An ambiguous response displays a launch error. Kandev attempts this fallback before session operations.
 
 ### REQ-AGENTS-ACP-V2-002: Use a negotiated session in Kandev
@@ -50,4 +50,5 @@ provider capabilities.
 
 [ACP v2 preview plan](../../../plans/acp-v2-preview/plan.md)
 
+- [Protocol choice on prepared workspaces](../../../plans/acp-recovery-and-watch-links/plan.md)
 - [Context and automatic negotiation](../../../plans/opencode-context-and-acp-defaults/plan.md)

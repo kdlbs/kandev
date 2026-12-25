@@ -298,22 +298,27 @@ func (a *Adapter) toolIsTerminalBound(session wire.SessionID, toolCallID wire.To
 
 // settleUnsolicitedNotification closes one agent-started notification turn
 // after its live provider activity reaches an explicit idle boundary. It never
-// runs while a foreground prompt turn owns completion, and it requires the
-// activity flag so duplicate or stale idle frames cannot manufacture a turn.
+// runs while a foreground prompt turn owns completion. Completion requires the
+// activity flag, and a refusal without output requires an observed running
+// state, so duplicate or stale idle frames cannot manufacture a turn.
 // Frames evaluated during reconnect commit also require a fresh running
 // boundary after replay_complete.
 func (a *Adapter) settleUnsolicitedNotification(
 	update *wire.StateUpdate, batch *eventBatch, requireFreshCycle bool,
 ) {
-	if update == nil || update.State != wire.StateIdle || !a.state.unsolicitedActivity ||
+	if update == nil || update.State != wire.StateIdle ||
 		(requireFreshCycle && !a.state.unsolicitedRunning) {
 		return
 	}
 	reason, ok := update.StopReason.Get()
+	refused := reason == wire.StopReasonError && a.state.unsolicitedRunning && !a.state.unsolicitedActivity
+	if !a.state.unsolicitedActivity && !refused {
+		return
+	}
 	if !ok || (reason != wire.StopReasonError && !syntheticNotificationStopReason(reason)) {
 		return
 	}
-	maintenanceOnly := !a.state.unsolicitedOtherActivity
+	maintenanceOnly := !a.state.unsolicitedOtherActivity && !refused
 	a.state.unsolicitedRunning = false
 	a.state.unsolicitedActivity = false
 	a.state.unsolicitedOtherActivity = false

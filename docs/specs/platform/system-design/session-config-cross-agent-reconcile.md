@@ -27,7 +27,7 @@ All criterion suffixes below refer to
 
 | Requirement | Criteria | Design sections |
 | --- | --- | --- |
-| `REQ-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001` | .1, .2, .3, .6, .8, .9, .10, .11, .12 | Backend replay and persistence |
+| `REQ-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001` | .1, .2, .3, .6, .8, .9, .10, .11, .12, .13 | Backend replay and persistence |
 | `REQ-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001` | .4, .7 | Selector availability |
 | `REQ-PLATFORM-SESSION-CONFIG-CROSS-AGENT-RECONCILE-001` | .5 | Hydration and live updates |
 
@@ -142,6 +142,19 @@ startup layers. For `acpcompat.CodexAgentID` and a single verified
 Use the same profile bookkeeping, invalidation and runtime failure path as
 boolean replay. Keep the ACP validator strict. The [speed replay plan](../../../plans/codex-speed-replay/plan.md)
 covers the provider transition in both directions.
+
+### On/off select replay (.13)
+
+An agent can advertise the same setting as a boolean on one protocol version and
+as an `on`/`off` select on another. In `session_model_options.go`, one helper
+recognizes a unique `select` option whose choice values are exactly `on` and
+`off`, once each, and maps canonical `true` and `false` to those tokens.
+`startupOptionValue` applies it after the Codex speed rule and reports a match
+only when the mapped token equals verified current state.
+`restoreRuntimeConfigOptionValue` applies the same helper and always requests
+the value. Catalog evidence, bookkeeping, ordering and failure handling are the
+ones described for boolean replay and context reset. Other values and other
+choice sets pass through unchanged, and the ACP validator stays strict.
 
 ### Context reset replay (.12)
 

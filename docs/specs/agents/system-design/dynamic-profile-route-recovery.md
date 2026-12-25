@@ -3,9 +3,10 @@ status: current
 system: agents
 requirements:
   - REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-001
+  - REQ-AGENTS-DYNAMIC-PROFILE-RECOVERY-002
   - REQ-AGENTS-DYNAMIC-AGENT-ROUTING-001
 created: 2026-12-02
-updated: 2026-12-19
+updated: 2026-12-25
 owners:
   - kandev
 ---
@@ -123,6 +124,27 @@ replays a prompt or a tool call.
   `waiting` route reselects the same way, instead of reporting a pending
   recovery. A manual Retry also starts a fresh candidate traversal when a
   stopped route has no selected candidate.
+
+## Recovery actions while a route is pending (002)
+
+The backend resume path rejects a session whose route is neither empty nor
+`active`, except for an explicit recovery of a stranded `starting` or `retrying`
+claim, and a history continuation that claims an `action_required` route. That
+gate stays authoritative and unchanged.
+
+One module in `apps/web/lib/` owns the web view of these states. It answers two
+questions from `route_state` and `route_generation`: whether the route notice is
+visible, and whether the route owns a given recovery action. `DynamicRouteRecovery`
+uses the first. `useRecoveryChoices` and the stopped banner use the second to
+filter their final choices, so early-return and authentication branches cannot
+bypass it. Both read the live session from the store; a route update rerenders
+them. The filter applies to actions on the same session, not to a choice that
+opens the New session dialog.
+
+`DynamicRouteRecovery` stays above the recovery card and remains the primary
+control on desktop and phone. The preview's Plan tab replaces the chat, so its
+recovery region renders the route notice itself. An empty card action row renders nothing. Layout,
+copy, scroll ownership and target sizes are unchanged.
 
 ## Scenarios
 

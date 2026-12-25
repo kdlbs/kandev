@@ -2999,6 +2999,7 @@ export class ApiClient {
     workflow_step_id: string;
     agent_profile_id: string;
     executor_profile_id: string;
+    repository_id?: string;
     projects?: Array<{ path: string }>;
     prompt?: string;
     enabled?: boolean;

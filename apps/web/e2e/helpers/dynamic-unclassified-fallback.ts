@@ -183,6 +183,13 @@ export async function waitForDynamicRouteRecoveryControls(page: Page, sessionId:
   await expect(page.getByTestId("dynamic-route-retry")).toBeVisible({ timeout: 30_000 });
 }
 
+/** The recovery card must explain the failure without actions the route rejects. */
+export async function expectRouteOwnsRecoveryActions(page: Page) {
+  await expect(page.getByTestId("session-recovery-card")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId("recovery-resume-button")).toHaveCount(0);
+  await expect(page.getByTestId("recovery-fresh-button")).toHaveCount(0);
+}
+
 export async function retryCurrentDynamicCandidate(options: {
   page: Page;
   apiClient: ApiClient;
