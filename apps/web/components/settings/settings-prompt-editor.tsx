@@ -132,6 +132,7 @@ export function SettingsPromptEditor(props: SettingsPromptEditorProps) {
         {options.resizable && (
           <PromptEditorResizeHandle
             height={fitted.height}
+            maxHeight={fitted.maxHeight}
             onResize={fitted.resize}
             onReset={fitted.reset}
           />

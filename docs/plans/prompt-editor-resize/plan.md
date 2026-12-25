@@ -67,8 +67,7 @@ The page is the outer scroll owner; the editor scrolls only past its height.
 
 | Criteria | Evidence |
 | --- | --- |
-| 001.1 to 001.4, 001.6 | `apps/web/components/settings/prompt-editor-resize.test.tsx` |
-| 001.7 | `apps/web/components/settings/settings-prompt-editor.test.tsx` |
+| 001.1, 001.3 to 001.7 | `apps/web/components/settings/prompt-editor-resize.test.tsx` |
 
 ## E2E tests
 
@@ -83,10 +82,13 @@ The page is the outer scroll owner; the editor scrolls only past its height.
 
 ## Verification results
 
-- Settings unit tests: 2673 passed in 361 files.
+- Settings unit tests: 2677 passed in 361 files.
 - Typecheck, lint, and i18n check: passed.
 - `workflow-settings.spec.ts` (chromium): 24 passed.
 - `mobile-workflow-settings.spec.ts` (mobile-chrome): 12 passed.
+- Documentation gates: `python3 scripts/list-docs.py validate`,
+  `python3 scripts/lint-spec-files.py --all`, and `git diff --check` passed.
+  `git status --short` showed no untracked file under this plan directory.
 - A first desktop run failed two workflow prompt tests because `ScriptEditor`
   overrode `automaticLayout` to `false`. Both passed without the change. The
   override was removed and the full spec then passed.

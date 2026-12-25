@@ -1,6 +1,12 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import {
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type KeyboardEvent,
+  type PointerEvent,
+} from "react";
 import { useTranslation } from "react-i18next";
 
 const MIN_HEIGHT = 100;
@@ -8,8 +14,14 @@ const AUTO_MAX_HEIGHT = 400;
 const MANUAL_MAX_VIEWPORT_RATIO = 0.8;
 const KEYBOARD_STEP = 16;
 
+// Never below the auto-fit limit, so a manual resize cannot shrink a fitted editor.
 function manualMaxHeight() {
-  return Math.max(MIN_HEIGHT, Math.round(window.innerHeight * MANUAL_MAX_VIEWPORT_RATIO));
+  return Math.max(AUTO_MAX_HEIGHT, Math.round(window.innerHeight * MANUAL_MAX_VIEWPORT_RATIO));
+}
+
+function subscribeToViewport(onChange: () => void) {
+  window.addEventListener("resize", onChange);
+  return () => window.removeEventListener("resize", onChange);
 }
 
 function clamp(height: number, maximum: number) {
@@ -20,47 +32,57 @@ function clamp(height: number, maximum: number) {
 export function usePromptEditorHeight() {
   const [contentHeight, setContentHeight] = useState(MIN_HEIGHT);
   const [manualHeight, setManualHeight] = useState<number | null>(null);
+  const maxHeight = useSyncExternalStore(
+    subscribeToViewport,
+    manualMaxHeight,
+    () => AUTO_MAX_HEIGHT,
+  );
   const height =
-    manualHeight === null
-      ? clamp(contentHeight, AUTO_MAX_HEIGHT)
-      : clamp(manualHeight, manualMaxHeight());
+    manualHeight === null ? clamp(contentHeight, AUTO_MAX_HEIGHT) : clamp(manualHeight, maxHeight);
 
   return {
     height,
+    maxHeight,
     setContentHeight,
-    resize: (next: number) => setManualHeight(clamp(next, manualMaxHeight())),
+    resize: (next: number) => setManualHeight(clamp(next, maxHeight)),
     reset: () => setManualHeight(null),
   };
 }
 
 type PromptEditorResizeHandleProps = {
   height: number;
+  maxHeight: number;
   onResize: (height: number) => void;
   onReset: () => void;
 };
 
 export function PromptEditorResizeHandle({
   height,
+  maxHeight,
   onResize,
   onReset,
 }: PromptEditorResizeHandleProps) {
   const { t } = useTranslation();
-  const drag = useRef<{ y: number; height: number } | null>(null);
+  const drag = useRef<{ pointerId: number; y: number; height: number; moved: boolean } | null>(
+    null,
+  );
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !event.isPrimary) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
-    drag.current = { y: event.clientY, height };
+    drag.current = { pointerId: event.pointerId, y: event.clientY, height, moved: false };
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const start = drag.current;
+    if (start?.pointerId !== event.pointerId) return;
     // A press without movement must not end auto fit.
-    if (!start || event.clientY === start.y) return;
+    if (!start.moved && event.clientY === start.y) return;
+    start.moved = true;
     onResize(start.height + event.clientY - start.y);
   };
-  const endDrag = () => {
-    drag.current = null;
+  const endDrag = (event: PointerEvent<HTMLDivElement>) => {
+    if (drag.current?.pointerId === event.pointerId) drag.current = null;
   };
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === "Enter") onReset();
@@ -76,7 +98,7 @@ export function PromptEditorResizeHandle({
       aria-orientation="horizontal"
       aria-label={t("settings:promptEditorResize")}
       aria-valuemin={MIN_HEIGHT}
-      aria-valuemax={manualMaxHeight()}
+      aria-valuemax={maxHeight}
       aria-valuenow={height}
       tabIndex={0}
       data-testid="prompt-editor-resize-handle"

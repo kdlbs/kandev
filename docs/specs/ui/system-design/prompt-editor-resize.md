@@ -36,8 +36,9 @@ UI owns reusable editor presentation. This design adds opt-in sizing to
 ## Control flow
 
 The rendered height is the manual height when set, otherwise the content height
-clamped to 100..400 px. A manual height is clamped to 100 px..80% of the
-viewport, with 100 px winning on very short viewports.
+clamped to 100..400 px. A manual height is clamped to 100 px..the larger of
+400 px and 80% of the viewport, so resizing never shrinks a fitted editor on a
+short viewport. The hook subscribes to window resizes to keep that limit current.
 
 Content height comes from Monaco, not from a newline count, because word wrap
 is enabled. `resolvePromptEditorHeight` currently discards the `px` string that
@@ -48,7 +49,8 @@ the existing `minHeight` path is removed if it has no other caller.
 ## Failure and recovery
 
 Until Monaco mounts, the editor uses the minimum height. A cancelled pointer
-gesture keeps the last applied height and ends the drag.
+gesture keeps the last applied height and ends the drag. Only the pointer that
+started a drag can move or end it.
 
 ## Persistence
 

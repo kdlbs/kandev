@@ -26,7 +26,7 @@ small box.
 
 - **AC-UI-PROMPT-EDITOR-RESIZE-001.1:** When the step instructions editor opens, the system shall fit its height to the displayed text, including wrapped lines, between 100 and 400 pixels.
 - **AC-UI-PROMPT-EDITOR-RESIZE-001.2:** When the text or the editor width changes, the system shall update the fitted height within the same limits. Text beyond 400 pixels scrolls inside the editor.
-- **AC-UI-PROMPT-EDITOR-RESIZE-001.3:** When the user drags the resize handle, the system shall set the height between 100 pixels and 80% of the viewport height, and shall stop automatic fitting for that editor.
+- **AC-UI-PROMPT-EDITOR-RESIZE-001.3:** When the user drags the resize handle, the system shall set the height between 100 pixels and the larger of 400 pixels and 80% of the viewport height, and shall stop automatic fitting for that editor.
 - **AC-UI-PROMPT-EDITOR-RESIZE-001.4:** When the user double-clicks the handle or presses Enter on it, the system shall restore automatic fitting. Selecting another step or reloading also restores it.
 - **AC-UI-PROMPT-EDITOR-RESIZE-001.5:** The handle shall be operable by mouse, touch, and keyboard (Up and Down arrows), with a touch target of at least 44 pixels on coarse pointers, and without horizontal page overflow on phones.
 - **AC-UI-PROMPT-EDITOR-RESIZE-001.6:** Read-only step instructions shall support the same fitting and resizing.
