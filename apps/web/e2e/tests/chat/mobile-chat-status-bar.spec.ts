@@ -371,9 +371,17 @@ test("keeps the terminal notice inline with reachable actions", async ({
   await expect(bar.getByTestId("proceed-next-step")).toBeVisible();
   await removeBoardMembership(testPage, taskId);
   await expect(bar.getByTestId("proceed-next-step")).toBeVisible();
+  const controls = bar.getByTestId("chat-status-bar-right-controls");
   for (const width of [320, 393, 640, 767]) {
     await testPage.setViewportSize({ width, height: 851 });
     await expectPhoneControls(testPage, banner);
+    // Scroll controls appear and disappear, so they must never share the notice's row.
+    await expect
+      .poll(async () => {
+        const notice = (await banner.boundingBox())!;
+        return (await controls.boundingBox())!.y - (notice.y + notice.height);
+      })
+      .toBeGreaterThanOrEqual(0);
   }
   await testPage.setViewportSize({ width: 393, height: 851 });
   await waitForFiniteAnimations(bar);

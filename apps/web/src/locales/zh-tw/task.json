@@ -2864,7 +2864,7 @@
   "conversationUsage.lastRecordedTurn": "上次記錄的輪次",
   "conversationUsage.lastResponse": "上次回應",
   "conversationUsage.sessionTotal": "工作階段記錄總量",
-  "conversationUsage.coverageIncomplete": "部分用量未記錄。實際用量可能更高。",
+  "conversationUsage.coverageIncomplete": "部分用量未記錄。實際用量可能較高。",
   "conversationUsage.input": "輸入",
   "conversationUsage.cachedRead": "快取輸入",
   "conversationUsage.cachedWrite": "快取寫入輸入",

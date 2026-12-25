@@ -94,6 +94,8 @@ compete with the message input.
   concise form at every width, such as `PR #3948 merged`. At or above 768px, a
   divider shall separate it from preceding status items; without preceding items
   there shall be no divider.
+  Below 768px the transcript controls shall start their own row under the notice,
+  so that showing or hiding a scroll control does not move the transcript.
 
 ## Out of scope
 

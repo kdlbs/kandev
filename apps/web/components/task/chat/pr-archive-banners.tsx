@@ -59,6 +59,7 @@ function ArchiveDismissBanner({
     <>
       <div
         data-testid={`${testIdPrefix}-banner`}
+        data-terminal-notice=""
         data-terminal-notice-readonly={readOnly ? "true" : undefined}
         className={cn(
           COMPOSER_STATUS_ITEM_CLASS,

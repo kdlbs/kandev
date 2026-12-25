@@ -65,7 +65,8 @@ UI-02: Phone, 393px, same state (AC 001.1, .2, .3)
 
 ```text
 @ 1 related   ~ 1 background   = 1 queued
-Y PR #6132 merged  Archive  x     :: ^ A
+Y PR #6132 merged  Archive  x
+                           :: ^ A
 +----------------------------------------+
 | Queue instructions to the agent...     |
 ```
@@ -105,6 +106,10 @@ On phones each item keeps a 44px target, which is invisible without a border.
 ## Verification results
 
 Unit, i18n, typecheck, lint and the listed browser tests passed on 2026-12-24. Details and unrelated failures are in Task 01.
+
+Package gates, run from the repository root: `python3 scripts/lint-spec-files.py --all`,
+`python3 scripts/list-docs.py validate`, `git diff --check` and the implement
+`plan.py handoff` check all passed.
 
 ## Risks
 

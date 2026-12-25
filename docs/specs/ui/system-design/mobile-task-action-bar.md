@@ -86,6 +86,10 @@ ordering. Below 768px the status group uses `display: contents`, so the notice
 and the utilities can share a line. The divider is a `md:` left border applied
 only when a non-empty sibling precedes the notice, so it needs no state.
 
+On phones the transcript controls start their own row when a terminal notice is
+present. Scroll controls appear and disappear with the scroll position, so sharing
+the notice row would reflow the composer and move the transcript.
+
 ## Shared terminal notice
 
 Keep `PRMergedBanner` and `PRClosedBanner` responsible for all-terminal eligibility

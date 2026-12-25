@@ -560,7 +560,12 @@ test.describe("Chat status bar", () => {
       contentType: "image/png",
     });
 
-    await items[1].focus();
+    await session.chat.getByText("quiet row ready").last().click();
+    for (let step = 0; step < 40; step++) {
+      await testPage.keyboard.press("Tab");
+      if (await items[1].evaluate((element) => element === document.activeElement)) break;
+    }
+    await expect(items[1]).toBeFocused();
     await testPage.keyboard.press("Enter");
     await expect(testPage.getByTestId("task-dependency-chip-popover")).toBeVisible();
     await testPage.keyboard.press("Escape");
