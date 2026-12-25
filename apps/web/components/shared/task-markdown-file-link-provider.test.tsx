@@ -72,11 +72,14 @@ const vscodeOpener = vi.hoisted(() => ({
   exists: async () => true,
   open: () => undefined,
 }));
+const openerResult = vi.hoisted(() => ({
+  value: vscodeOpener as typeof vscodeOpener | undefined,
+}));
 const openerInputs = vi.hoisted(() => [] as unknown[]);
 vi.mock("@/hooks/use-chat-vscode-file-opener", () => ({
   useChatVscodeFileOpener: (input: unknown) => {
     openerInputs.push(input);
-    return vscodeOpener;
+    return openerResult.value;
   },
 }));
 
@@ -117,6 +120,7 @@ describe("TaskMarkdownFileLinkProvider", () => {
       { repositoryId: "repo-2", path: "/root/.kandev/tasks/example/plugin" },
     ];
     openerInputs.length = 0;
+    openerResult.value = vscodeOpener;
     vi.clearAllMocks();
   });
 
@@ -261,5 +265,18 @@ describe("TaskMarkdownFileLinkProvider", () => {
     );
 
     expect(screen.getByTestId("context").textContent).toBe("[]");
+  });
+
+  it("does not inherit a parent session's VS Code opener when scoped to a session", () => {
+    openerResult.value = undefined;
+    render(
+      <MarkdownFileLinkContext.Provider value={{ vscodeFileOpener: vscodeOpener }}>
+        <TaskMarkdownFileLinkProvider taskId="task-1" sessionId="session-1">
+          <ContextProbe />
+        </TaskMarkdownFileLinkProvider>
+      </MarkdownFileLinkContext.Provider>,
+    );
+
+    expect(screen.getByTestId("context").getAttribute("data-has-vscode")).toBe("false");
   });
 });

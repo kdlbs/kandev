@@ -178,6 +178,33 @@ describe("chat file reference existence", () => {
     fireEvent.contextMenu(references()[0]);
     await act(async () => {});
     expect(next.exists).toHaveBeenCalledWith("catalog/docs/a.md");
-    expect(menuItem()?.hasAttribute("data-disabled")).toBe(true);
+    expect(menuItem()).toBeNull();
+    expect(references()[0].hasAttribute("data-disabled")).toBe(true);
+  });
+
+  it("keeps a confirmed item enabled while revalidating on re-hover", async () => {
+    const { opener } = renderMarkdown("see catalog/docs/a.md now");
+    await rightClick(references()[0]);
+    expect(menuItem()?.hasAttribute("data-disabled")).toBe(false);
+
+    let settle = (_exists: boolean) => {};
+    opener.exists.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)));
+    await act(async () => {
+      fireEvent.pointerEnter(references()[0]);
+    });
+    expect(menuItem()?.hasAttribute("data-disabled")).toBe(false);
+    await act(async () => settle(false));
+    expect(menuItem()).toBeNull();
+  });
+
+  it("closes the menu when a fast right-click resolves to a missing file", async () => {
+    const { opener } = renderMarkdown("see catalog/docs/gone.md now");
+    let settle = (_exists: boolean) => {};
+    opener.exists.mockReturnValueOnce(new Promise((resolve) => (settle = resolve)));
+
+    const { item } = await rightClick(references()[0]);
+    expect(item?.hasAttribute("data-disabled")).toBe(true);
+    await act(async () => settle(false));
+    expect(menuItem()).toBeNull();
   });
 });

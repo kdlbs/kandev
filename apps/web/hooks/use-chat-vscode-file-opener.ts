@@ -6,6 +6,7 @@ import { resolveFileTreeEditorTarget } from "@/components/task/file-tree-editor-
 import { useEditors } from "@/hooks/domains/settings/use-editors";
 import { useOpenSessionInEditor } from "@/hooks/use-open-session-in-editor";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
+import { useDockviewStore } from "@/lib/state/dockview-store";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { workspaceFileExists } from "@/lib/ws/workspace-file-existence";
 
@@ -40,6 +41,7 @@ export function useChatVscodeFileOpener({
     sessionId ? state.embeddedVscodeSupport.bySessionId[sessionId] === true : false,
   );
   const { usesDesktopWorkbench } = useResponsiveBreakpoint();
+  const hasDockview = useDockviewStore((state) => state.api !== null);
   const { open } = useOpenSessionInEditor(sessionId);
   const openRef = useRef(open);
   useEffect(() => {
@@ -52,7 +54,9 @@ export function useChatVscodeFileOpener({
   const treeRootName = workspacePath ? basename(workspacePath) : undefined;
 
   return useMemo(() => {
-    if (!sessionId || !editorId || !supported || !usesDesktopWorkbench) return undefined;
+    if (!sessionId || !editorId || !supported || !usesDesktopWorkbench || !hasDockview) {
+      return undefined;
+    }
     const resolve = (path: string) =>
       resolveFileTreeEditorTarget(path, [...worktrees], treeRootName);
     return {
@@ -74,5 +78,5 @@ export function useChatVscodeFileOpener({
         });
       },
     };
-  }, [sessionId, editorId, supported, usesDesktopWorkbench, worktrees, treeRootName]);
+  }, [sessionId, editorId, supported, usesDesktopWorkbench, hasDockview, worktrees, treeRootName]);
 }

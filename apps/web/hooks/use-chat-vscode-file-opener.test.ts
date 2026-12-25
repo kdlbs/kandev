@@ -6,6 +6,7 @@ const fixtures = vi.hoisted(() => ({
   editors: [] as EditorOption[],
   supported: true as boolean | undefined,
   usesDesktopWorkbench: true,
+  dockviewApi: {} as object | null,
   open: vi.fn(),
   client: { request: vi.fn() } as { request: ReturnType<typeof vi.fn> } | null,
 }));
@@ -22,6 +23,11 @@ vi.mock("@/hooks/use-open-session-in-editor", () => ({
 
 vi.mock("@/hooks/use-responsive-breakpoint", () => ({
   useResponsiveBreakpoint: () => ({ usesDesktopWorkbench: fixtures.usesDesktopWorkbench }),
+}));
+
+vi.mock("@/lib/state/dockview-store", () => ({
+  useDockviewStore: (selector: (state: { api: object | null }) => unknown) =>
+    selector({ api: fixtures.dockviewApi }),
 }));
 
 vi.mock("@/components/state-provider", () => ({
@@ -60,6 +66,7 @@ beforeEach(() => {
   fixtures.editors = [EMBEDDED];
   fixtures.supported = true;
   fixtures.usesDesktopWorkbench = true;
+  fixtures.dockviewApi = {};
   fixtures.open.mockReset();
 });
 
@@ -95,6 +102,13 @@ describe("useChatVscodeFileOpener availability", () => {
       "a layout without the desktop workbench",
       () => {
         fixtures.usesDesktopWorkbench = false;
+        return renderOpener();
+      },
+    ],
+    [
+      "no mounted Dockview workbench",
+      () => {
+        fixtures.dockviewApi = null;
         return renderOpener();
       },
     ],

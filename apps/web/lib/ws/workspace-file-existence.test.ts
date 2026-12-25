@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { WebSocketClient } from "./client";
 import { workspaceFileExists } from "./workspace-file-existence";
 
@@ -9,6 +9,10 @@ function clientWith(children: { name: string; is_dir: boolean }[] | Error) {
   });
   return { client: { request } as unknown as WebSocketClient, request };
 }
+
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe("workspaceFileExists", () => {
   it.each([
@@ -36,12 +40,42 @@ describe("workspaceFileExists", () => {
     await expect(workspaceFileExists(client, "s1", "data/a.md")).resolves.toBe(false);
   });
 
-  it("sees a file created after an earlier check", async () => {
+  it("coalesces concurrent lookups for the same folder", async () => {
+    const request = vi.fn(async () => ({
+      root: {
+        name: "docs",
+        path: "docs",
+        is_dir: true,
+        children: [
+          { name: "a.md", is_dir: false },
+          { name: "b.md", is_dir: false },
+        ],
+      },
+    }));
+    const client = { request } as unknown as WebSocketClient;
+
+    const results = await Promise.all([
+      workspaceFileExists(client, "s1", "docs/a.md"),
+      workspaceFileExists(client, "s1", "docs/b.md"),
+      workspaceFileExists(client, "s1", "docs/c.md"),
+    ]);
+
+    expect(results).toEqual([true, true, false]);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
+  it("reuses a recent folder listing and refreshes after the short TTL", async () => {
+    vi.useFakeTimers();
     const children: { name: string; is_dir: boolean }[] = [];
-    const { client } = clientWith(children);
+    const { client, request } = clientWith(children);
 
     await expect(workspaceFileExists(client, "s1", "a.md")).resolves.toBe(false);
     children.push({ name: "a.md", is_dir: false });
+    await expect(workspaceFileExists(client, "s1", "a.md")).resolves.toBe(false);
+    expect(request).toHaveBeenCalledTimes(1);
+
+    vi.advanceTimersByTime(2_500);
     await expect(workspaceFileExists(client, "s1", "a.md")).resolves.toBe(true);
+    expect(request).toHaveBeenCalledTimes(2);
   });
 });

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { IconBrandVscode } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import {
@@ -45,7 +45,11 @@ function useFileCheck(opener: VscodeFileOpener, path: string) {
   const latest = useRef(0);
   const refresh = () => {
     const id = ++latest.current;
-    setCheck({ opener, path, exists: null });
+    // Keep the previous result for the same (opener, path) while revalidating
+    // so confirmed menu items do not flash disabled on re-hover.
+    setCheck((prev) =>
+      prev && prev.opener === opener && prev.path === path ? prev : { opener, path, exists: null },
+    );
     void opener.exists(path).then((exists) => {
       if (id === latest.current) setCheck({ opener, path, exists });
     });
@@ -81,11 +85,24 @@ function ResolvedFileContextMenu({
 }) {
   const { t } = useTranslation("editors");
   const { checked, exists, refresh } = useFileCheck(opener, target.path);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [resetKey, setResetKey] = useState(0);
+
+  useEffect(() => {
+    // Disabling ContextMenuTrigger does not close an already-open uncontrolled
+    // Radix ContextMenu, so remount to dismiss when a fast right-click misses.
+    if (menuOpen && exists === false) {
+      setMenuOpen(false);
+      setResetKey((key) => key + 1);
+    }
+  }, [menuOpen, exists]);
+
   const handleOpenChange = (open: boolean) => {
+    setMenuOpen(open);
     if (open && !checked) refresh();
   };
   return (
-    <ContextMenu onOpenChange={handleOpenChange}>
+    <ContextMenu key={resetKey} onOpenChange={handleOpenChange}>
       {/* Disabled for a missing file, which leaves the browser's own menu. */}
       <ContextMenuTrigger
         data-testid="chat-file-reference"

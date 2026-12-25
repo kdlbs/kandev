@@ -110,4 +110,19 @@ describe("remarkFilePathReferences", () => {
   it("leaves GFM autolinked URLs alone", () => {
     expect(collectWrapped(transform("see https://example.com/a/b.md"))).toEqual([]);
   });
+
+  it("preserves sliced position offsets on split text and path nodes", () => {
+    const source = `ADR draft: ${ADR_PATH}, status Proposed`;
+    const tree = transform(source);
+    const paragraph = tree.children![0];
+    const children = paragraph.children as Array<
+      Node & { position?: { start: { offset?: number }; end: { offset?: number } } }
+    >;
+    expect(children).toHaveLength(3);
+    for (const child of children) {
+      const text = child.value ?? (child.children ?? []).map((c) => c.value ?? "").join("");
+      expect(child.position?.start.offset).toBeDefined();
+      expect(source.slice(child.position!.start.offset, child.position!.end.offset)).toBe(text);
+    }
+  });
 });

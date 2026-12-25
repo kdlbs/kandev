@@ -49,10 +49,16 @@ export function parseLocationSuffix(reference: string): {
   return { path: match[1], line, column: column > 0 ? column : 0 };
 }
 
+type MdastPosition = {
+  start: { offset?: number; line?: number; column?: number };
+  end: { offset?: number; line?: number; column?: number };
+};
+
 type MdastNode = {
   type: string;
   value?: string;
-  data?: Record<string, unknown>;
+  data?: object;
+  position?: MdastPosition;
   children?: MdastNode[];
 };
 
@@ -67,18 +73,44 @@ const OPAQUE_NODE_TYPES = new Set([
   "inlineMath",
 ]);
 
+function slicePosition(
+  baseOffset: number | undefined,
+  start: number,
+  end: number,
+): MdastPosition | undefined {
+  if (baseOffset === undefined) return undefined;
+  return {
+    start: { offset: baseOffset + start },
+    end: { offset: baseOffset + end },
+  };
+}
+
 function wrapPathText(node: MdastNode): MdastNode[] {
-  const parts = splitPathTokens(node.value ?? "");
+  const value = node.value ?? "";
+  const parts = splitPathTokens(value);
   if (!parts.some((part) => part.kind === "path")) return [node];
-  return parts.map((part) =>
-    part.kind === "text"
-      ? { type: "text", value: part.value }
-      : {
-          type: "kandevFilePath",
-          data: { hName: FILE_PATH_ELEMENT },
-          children: [{ type: "text", value: part.value }],
-        },
-  );
+  const baseOffset = node.position?.start.offset;
+  let offset = 0;
+  return parts.map((part) => {
+    const start = offset;
+    const end = start + part.value.length;
+    offset = end;
+    const position = slicePosition(baseOffset, start, end);
+    if (part.kind === "text") {
+      return position
+        ? { type: "text", value: part.value, position }
+        : { type: "text", value: part.value };
+    }
+    const textChild: MdastNode = position
+      ? { type: "text", value: part.value, position }
+      : { type: "text", value: part.value };
+    return {
+      type: "kandevFilePath",
+      data: { hName: FILE_PATH_ELEMENT },
+      ...(position ? { position } : {}),
+      children: [textChild],
+    };
+  });
 }
 
 function visitChildren(node: MdastNode): void {

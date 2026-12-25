@@ -146,6 +146,7 @@ export function TaskMarkdownFileLinkProvider({
     workspacePath: effectiveWorkspacePath,
     worktrees: sessionWorktrees,
   });
+  const inheritsContextScope = !sessionId && !worktreePath;
   const contextValue = useMemo<MarkdownFileLinkContextValue>(
     () => ({
       sessionId: sessionId ?? inheritedContext.sessionId,
@@ -154,10 +155,12 @@ export function TaskMarkdownFileLinkProvider({
       sourcePrefixes,
       onOpenFile: onOpenFile ?? inheritedContext.onOpenFile,
       fileRootAliases,
-      vscodeFileOpener: vscodeFileOpener ?? inheritedContext.vscodeFileOpener,
+      vscodeFileOpener:
+        vscodeFileOpener ?? (inheritsContextScope ? inheritedContext.vscodeFileOpener : undefined),
     }),
     [
       vscodeFileOpener,
+      inheritsContextScope,
       inheritedContext.vscodeFileOpener,
       effectiveRelativeBasePath,
       effectiveWorkspacePath,
