@@ -1457,14 +1457,14 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 	}
 	operationRelease, err := execution.acquireContextResetExclusive(ctx)
 	if err != nil {
-		execution.failContextReset(false, err.Error())
+		m.failContextReset(execution, false, err.Error())
 		return err
 	}
 	defer operationRelease()
 
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	if client == nil {
-		execution.failContextReset(false, "agentctl client is unavailable")
+		m.failContextReset(execution, false, "agentctl client is unavailable")
 		return fmt.Errorf("execution %q has no agentctl client", executionID)
 	}
 
@@ -1477,11 +1477,11 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 	agentConfig, err := m.getAgentConfigForExecution(execution)
 	if err != nil {
 		releaseClient()
-		execution.failContextReset(false, err.Error())
+		m.failContextReset(execution, false, err.Error())
 		m.logger.Info("cannot resolve agent config for session reset, falling back to process restart",
 			zap.String("execution_id", executionID), zap.Error(err))
 		if restartErr := m.restartAgentProcess(ctx, executionID, &runtimeConfig); restartErr != nil {
-			execution.failContextReset(true, restartErr.Error())
+			m.failContextReset(execution, true, restartErr.Error())
 			return restartErr
 		}
 		return nil
@@ -1490,7 +1490,7 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 	operation, err := m.prepareExecutionMCP(ctx, execution, agentConfig)
 	if err != nil {
 		releaseClient()
-		execution.failContextReset(false, err.Error())
+		m.failContextReset(execution, false, err.Error())
 		return err
 	}
 
@@ -1527,21 +1527,21 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 			if err != nil {
 				resetFailure = fmt.Errorf("%w: %v", resetFailure, err)
 			}
-			execution.failContextReset(true, resetFailure.Error())
+			m.failContextReset(execution, true, resetFailure.Error())
 			return resetFailure
 		}
-		execution.failContextReset(false, err.Error())
+		m.failContextReset(execution, false, err.Error())
 		m.logger.Info("session reset not supported, falling back to process restart",
 			zap.String("execution_id", executionID), zap.Error(err))
 		if restartErr := m.restartAgentProcess(ctx, executionID, &runtimeConfig); restartErr != nil {
-			execution.failContextReset(true, restartErr.Error())
+			m.failContextReset(execution, true, restartErr.Error())
 			return restartErr
 		}
 		return nil
 	}
 	if newSessionID == "" {
 		err := errors.New("agent session reset returned an empty session ID")
-		execution.failContextReset(true, err.Error())
+		m.failContextReset(execution, true, err.Error())
 		return err
 	}
 	if captured {
@@ -1565,7 +1565,7 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 		}
 		exec.dispatchedPromptPending.Store(false)
 	}); err != nil {
-		execution.failContextReset(true, err.Error())
+		m.failContextReset(execution, true, err.Error())
 		return fmt.Errorf("commit reset session state: %w", err)
 	}
 	for _, event := range execution.drainContextResetEvents(newSessionID) {
@@ -1585,7 +1585,7 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 	}
 	if err := m.restoreSessionRuntimeConfig(reconcileCtx, execution, newSessionID, runtimeConfig); err != nil {
 		restoreErr := fmt.Errorf("failed to restore session runtime configuration after reset: %w", err)
-		execution.failContextReset(true, restoreErr.Error())
+		m.failContextReset(execution, true, restoreErr.Error())
 		m.updateExecutionError(executionID, restoreErr.Error())
 		m.persistExecutorRunning(context.WithoutCancel(reconcileCtx), execution)
 		return restoreErr
@@ -1595,7 +1595,7 @@ func (m *Manager) ResetAgentContext(ctx context.Context, executionID string) err
 	}
 	if err := m.updateStatusAndPersist(reconcileCtx, executionID, v1.AgentStatusReady); err != nil {
 		resetErr := fmt.Errorf("failed to mark reset agent ready: %w", err)
-		execution.failContextReset(true, resetErr.Error())
+		m.failContextReset(execution, true, resetErr.Error())
 		m.updateExecutionError(executionID, "failed to mark reset agent ready: "+err.Error())
 		m.persistExecutorRunning(context.WithoutCancel(reconcileCtx), execution)
 		return resetErr

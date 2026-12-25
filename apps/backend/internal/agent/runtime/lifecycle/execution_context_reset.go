@@ -3,6 +3,7 @@ package lifecycle
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
@@ -128,9 +129,15 @@ func acceptedContextResetEvents(buffered []agentctl.AgentEvent, newSessionID str
 	return accepted
 }
 
-func (e *AgentExecution) failContextReset(fence bool, reason string) {
+// failContextReset closes the reset boundary without a replacement session. It
+// drops buffered setup events and returns the final states of finished work,
+// which stay true whatever becomes of the reset.
+func (e *AgentExecution) failContextReset(fence bool, reason string) []agentctl.AgentEvent {
 	e.contextResetMu.Lock()
 	defer e.contextResetMu.Unlock()
+	finals := slices.DeleteFunc(e.contextResetEvents, func(event agentctl.AgentEvent) bool {
+		return !isFinalWorkProjection(event)
+	})
 	e.contextResetInFlight = false
 	e.contextResetRecoveryInFlight = false
 	e.contextResetEvents = nil
@@ -138,6 +145,13 @@ func (e *AgentExecution) failContextReset(fence bool, reason string) {
 	if fence {
 		e.contextResetFenced = true
 		e.contextResetFenceReason = reason
+	}
+	return finals
+}
+
+func (m *Manager) failContextReset(execution *AgentExecution, fence bool, reason string) {
+	for _, event := range execution.failContextReset(fence, reason) {
+		m.handleAgentEventAfterContextReset(execution, event)
 	}
 }
 

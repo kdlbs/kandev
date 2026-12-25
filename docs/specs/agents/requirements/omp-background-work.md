@@ -66,7 +66,8 @@ system owns OMP job identity and state. The
 - **AC-AGENTS-BACKGROUND-WORK-012.7:** OMP workloads shall offer inspection only,
   without stop, input, or live output. They shall not change prompt admission or
   message queueing. A shell workload's final output shall be marked as truncated
-  when OMP or Kandev shortened it. A missing exit code shall stay unavailable.
+  when Kandev shortened it or an OMP result field says that OMP did. A missing
+  exit code shall stay unavailable.
 - **AC-AGENTS-BACKGROUND-WORK-012.8:** A bash workload shall show the full command.
   An eval workload shall show its cell title, or its language and first code
   line when it has no title.
