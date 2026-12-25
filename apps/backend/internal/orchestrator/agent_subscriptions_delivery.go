@@ -242,7 +242,7 @@ func agentSubscriptionEventDetail(
 		return "failed: " + detail + "."
 	case agentSubscriptionEventEnded:
 		switch strings.ToLower(occurrenceKey) {
-		case "completed", stopReasonCancelled, agentSubscriptionTerminalArchived, "deleted":
+		case agentEventCompleted, stopReasonCancelled, agentSubscriptionTerminalArchived, "deleted":
 			return "ended: " + strings.ToLower(occurrenceKey) + "."
 		}
 		if reason == "" {
