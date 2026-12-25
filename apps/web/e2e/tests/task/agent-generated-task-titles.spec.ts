@@ -11,6 +11,7 @@ test.describe("Agent-generated task titles", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     const initial = await apiClient.getUserSettings();
     const initialEnabled = Boolean(initial.settings.agent_generated_task_titles);
@@ -47,6 +48,14 @@ test.describe("Agent-generated task titles", () => {
       const dialog = testPage.getByTestId("create-task-dialog");
       await expect(dialog).toBeVisible();
       await expect(dialog.getByTestId("task-title-input")).toHaveCount(0);
+      const footer = dialog.getByTestId("task-create-dialog-footer");
+      await expect(footer.getByRole("status")).toHaveText("Add a task prompt");
+      await expect(footer.locator('button[type="submit"]')).toHaveAccessibleDescription(
+        "Add a task prompt",
+      );
+      await prCapture.screenshot("auto-title");
+      await footer.getByRole("button", { name: "Add a task prompt" }).click();
+      await expect(dialog.getByTestId("task-description-input")).toBeFocused();
       await dialog
         .getByTestId("task-description-input")
         .fill("Design a small login recovery flow with tests and docs");

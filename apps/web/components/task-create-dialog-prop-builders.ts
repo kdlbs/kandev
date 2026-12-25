@@ -23,26 +23,47 @@ import {
   computeRunnerEditable,
   computeRunnerIneligibleReason,
 } from "@/components/task-create-dialog-helpers";
-import { hasUnavailablePickerRemoteProvider } from "@/components/task-create-dialog-remote-provider-readiness";
+import { isPickerRemoteProviderUnavailable } from "@/components/task-create-dialog-remote-provider-readiness";
+import {
+  REASON_BRANCH,
+  REASON_LOADING_PROVIDER,
+  REASON_PROVIDER,
+  type BranchBlockedReason,
+} from "./task-create-dialog-footer-state";
 
 export function computeHasAllBranches(fs: DialogFormState): boolean {
-  if (fs.noRepository) return true;
-  if (fs.repositorySelections) {
-    if (fs.repositorySelections.length === 0) return true;
-    const selected = fs.repositorySelections.filter(hasSelectedSourceValue);
-    return (
-      selected.length > 0 &&
-      selected.every(hasSelectedSourceBranch) &&
-      !hasUnavailablePickerRemoteProvider(selected, fs.remoteProviderReadiness)
-    );
-  }
+  return computeBranchBlockedReason(fs) === null;
+}
+
+export function computeBranchBlockedReason(fs: DialogFormState): BranchBlockedReason | null {
+  if (fs.noRepository || fs.repositorySelections?.length === 0) return null;
+  if (fs.repositorySelections)
+    return selectedSourceBlockedReason(fs.repositorySelections, fs.remoteProviderReadiness);
   if (fs.useRemote) {
     const rows = fs.remoteRepos.filter((r) => r.url.trim() !== "");
-    return rows.length > 0 && rows.every((r) => !!r.branch);
+    return rows.length > 0 && rows.every((r) => !!r.branch) ? null : REASON_BRANCH;
   }
-  return (
-    fs.repositories.length > 0 && fs.repositories.every((r) => Boolean(r.baseBranch || r.branch))
-  );
+  return fs.repositories.length > 0 &&
+    fs.repositories.every((r) => Boolean(r.baseBranch || r.branch))
+    ? null
+    : REASON_BRANCH;
+}
+
+function selectedSourceBlockedReason(
+  selections: NonNullable<DialogFormState["repositorySelections"]>,
+  readiness: DialogFormState["remoteProviderReadiness"],
+): BranchBlockedReason | null {
+  const selected = selections.filter(hasSelectedSourceValue);
+  for (const row of selected) {
+    if (
+      row.kind === "remote" &&
+      row.provider &&
+      isPickerRemoteProviderUnavailable(row, readiness)
+    ) {
+      return readiness?.[row.provider] === "loading" ? REASON_LOADING_PROVIDER : REASON_PROVIDER;
+    }
+  }
+  return selected.length > 0 && selected.every(hasSelectedSourceBranch) ? null : REASON_BRANCH;
 }
 
 function hasSelectedSourceValue(
@@ -219,7 +240,7 @@ export function buildDialogFooterProps(
     hasTitle: fs.hasTitle,
     hasDescription: fs.hasDescription,
     hasRepositorySelection: computed.hasRepositorySelection,
-    hasAllBranches: computeHasAllBranches(fs),
+    branchBlockedReason: computeBranchBlockedReason(fs),
     agentProfileId: computed.effectiveAgentProfileId,
     workspaceId: props.workspaceId,
     effectiveWorkflowId: computed.effectiveWorkflowId ?? null,

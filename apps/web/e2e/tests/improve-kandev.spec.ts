@@ -170,6 +170,9 @@ test.describe("Improve Kandev dialog", () => {
     await expect(
       testPage.getByTestId("toast-message").filter({ hasText: "Could not prepare Improve Kandev" }),
     ).toBeVisible();
+    await expect(createDialog.getByTestId("submit-start-agent")).toHaveAccessibleDescription(
+      "Could not prepare Improve Kandev",
+    );
     await prCapture.screenshot("desktop-bootstrap-retry", {
       caption: "Desktop Improve Kandev form with its draft preserved and inline Retry",
     });
@@ -187,6 +190,8 @@ test.describe("Improve Kandev dialog", () => {
     await expect(descriptionInput).toContainText(description);
     const submit = createDialog.getByTestId("submit-start-agent");
     await expect(submit).toBeEnabled({ timeout: 10_000 });
+    await expect(submit).toHaveAccessibleDescription("");
+    await prCapture.screenshot("recovered");
     await submit.click();
     await expect(createDialog).toBeHidden({ timeout: 10_000 });
     await expect
@@ -578,9 +583,11 @@ test.describe("Improve Kandev dialog", () => {
 
     const createDialog = testPage.getByTestId("create-task-dialog");
     await expect(createDialog).toBeVisible({ timeout: 10_000 });
+    const reason = "This GitHub account cannot fork kdlbs/kandev.";
+    await expect(createDialog.getByTestId("task-create-form-body").getByText(reason)).toBeVisible();
     await expect(
-      createDialog.getByText("This GitHub account cannot fork kdlbs/kandev."),
-    ).toBeVisible();
+      createDialog.getByTestId("task-create-dialog-footer").getByRole("status"),
+    ).toHaveText(reason);
     await createDialog.getByTestId("task-title-input").fill("EMU contribution");
     await createDialog.getByTestId("task-description-input").fill("Describe the problem");
     await expect(createDialog.getByTestId("submit-start-agent")).toBeDisabled();
@@ -610,11 +617,12 @@ test.describe("Improve Kandev dialog", () => {
 
     const createDialog = testPage.getByTestId("create-task-dialog");
     await expect(createDialog).toBeVisible({ timeout: 10_000 });
+    const reason =
+      "Managed GitHub access could not prepare a verified fork for this task. Check the workspace GitHub connection or open an issue instead.";
+    await expect(createDialog.getByTestId("task-create-form-body").getByText(reason)).toBeVisible();
     await expect(
-      createDialog.getByText(
-        "Managed GitHub access could not prepare a verified fork for this task. Check the workspace GitHub connection or open an issue instead.",
-      ),
-    ).toBeVisible();
+      createDialog.getByTestId("task-create-dialog-footer").getByRole("status"),
+    ).toHaveText(reason);
     await createDialog.getByTestId("task-title-input").fill("Managed fork recovery");
     await createDialog.getByTestId("task-description-input").fill("Describe the problem");
     await expect(createDialog.getByTestId("submit-start-agent")).toBeDisabled();
@@ -664,6 +672,7 @@ test.describe("Improve Kandev dialog", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     await apiClient.createWorkspace("Improve Kandev");
     await apiClient.saveUserSettings({ agent_generated_task_titles: false });
@@ -701,12 +710,11 @@ test.describe("Improve Kandev dialog", () => {
     const submit = createDialog.getByTestId("submit-start-agent");
     await expect(submit).toBeDisabled();
 
-    // Hover the wrapper so the keyboard-shortcut tooltip (which carries the
-    // disabled reason as its description) becomes visible.
-    await createDialog.getByTestId("submit-start-agent-wrapper").hover();
-    await expect(testPage.getByText(/Preparing kandev repository/i).first()).toBeVisible({
-      timeout: 5_000,
-    });
+    await expect(submit).toHaveAccessibleDescription(/Preparing kandev repository/i);
+    await expect(
+      createDialog.getByTestId("task-create-dialog-footer").getByRole("status"),
+    ).toContainText(/Preparing kandev repository/i);
+    await prCapture.screenshot("preparing");
 
     // Pressing the Cmd/Ctrl+Enter shortcut must also be gated by the bootstrap
     // guard — if it bypassed guardedHandleSubmit, the dialog would close and

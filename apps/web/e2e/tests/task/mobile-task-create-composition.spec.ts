@@ -278,6 +278,7 @@ for (const signal of COMPOSITION_CASES) {
   });
 }
 
+// @covers AC-TASKS-CREATE-DISABLED-REASON-001.1, .3, .4, .5
 test("phone Create Task retains visible touch submission", async ({
   testPage,
   apiClient,
@@ -302,20 +303,20 @@ test("phone Create Task retains visible touch submission", async ({
     await expect(dialog).toBeVisible();
     await settleTaskCreateDialog(dialog);
     await assertTaskCreateLayout(dialog, "empty");
-    const submitTooltip = testPage.locator(
-      '[data-slot="tooltip-content"]:not([data-state="closed"])',
-    );
-    await dialog.getByTestId("submit-start-agent-wrapper").hover();
-    await expect(submitTooltip).toContainText("Add a task title");
-    await expect(submitTooltip.locator('[data-slot="kbd-group"]')).toHaveCount(0);
-    await prCapture.screenshot("mobile-create-disabled-reason", {
-      caption: "The disabled phone action explains the missing title without a shortcut overlay.",
-    });
-    await testPage.mouse.move(0, 0);
-    await expect(submitTooltip).toBeHidden();
+    const reason = dialog.getByTestId("task-create-dialog-footer").getByRole("status");
+    await expect(reason).toHaveText("Add a task title");
+    await expect(reason).toBeInViewport({ ratio: 1 });
     const createWithoutAgent = dialog.getByTestId("mobile-create-without-agent");
     const primarySubmit = dialog.locator('form button[type="submit"]');
     await expect(primarySubmit).toBeDisabled();
+    await expect(primarySubmit).toHaveAccessibleDescription("Add a task title");
+    const fixTitle = reason.getByRole("button", { name: "Add a task title" });
+    await expect(fixTitle).toBeVisible();
+    await expect
+      .poll(async () => (await fixTitle.boundingBox())?.height)
+      .toBeGreaterThanOrEqual(44);
+    const cancel = dialog.getByTestId("submit-cancel");
+    expect((await cancel.boundingBox())!.y).toBeCloseTo((await primarySubmit.boundingBox())!.y, 0);
     if (await createWithoutAgent.count()) {
       await expect(createWithoutAgent).toBeVisible();
       await expect(createWithoutAgent).toBeDisabled();
@@ -339,9 +340,28 @@ test("phone Create Task retains visible touch submission", async ({
     await settleTaskCreateDialog(dialog);
     const titleInput = dialog.getByTestId("task-title-input");
     const editor = dialog.getByTestId("task-description-input");
-    await titleInput.fill(title);
     await editor.fill(description);
+    await expect(primarySubmit).toHaveAccessibleDescription("Add a task title");
+    const viewport = test.info().project.use.viewport!;
+    await testPage.setViewportSize(viewport);
+    await settleTaskCreateDialog(dialog);
+    await expect(reason).toBeInViewport({ ratio: 1 });
+    await prCapture.screenshot("mobile-create-disabled-reason");
+    await fixTitle.tap();
+    await expect(titleInput).toBeFocused();
+    await expect(titleInput).toBeInViewport();
+    await expect(editor).toContainText(description);
+    expect(requests).toHaveLength(0);
+    await testPage.setViewportSize({ width: 568, height: 320 });
+    await settleTaskCreateDialog(dialog);
+    await expect(reason).toBeInViewport({ ratio: 1 });
+    await assertTaskCreateLayout(dialog, "blocked-landscape");
+    await prCapture.screenshot("blocked-landscape");
+    await testPage.setViewportSize({ width: 669, height: 951 });
+    await titleInput.fill(title);
     await expect(primarySubmit).toBeEnabled();
+    await expect(primarySubmit).toHaveAccessibleDescription("");
+    await expect(reason).toBeEmpty();
     const advancedTrigger = dialog.getByTestId("task-create-advanced-settings-trigger");
     await advancedTrigger.tap();
     await expect(dialog.getByTestId("task-create-advanced-settings-content")).toBeVisible();
@@ -478,6 +498,23 @@ test("keeps focused task composition reachable in short and panned keyboard view
       .poll(async () => (await readTaskCreateGeometry(dialog))?.visualViewport.height)
       .toBe(330);
     await settleTaskCreateDialog(dialog);
+    const reason = dialog.getByTestId("task-create-dialog-footer").getByRole("status");
+    await titleInput.fill("");
+    await editor.tap();
+    for (const height of [520, 519, 330]) {
+      await updateSimulatedVisualViewport(testPage, 0, height);
+      await expect.poll(() => dialog.evaluate((root) => root.style.height)).toBe(`${height}px`);
+      await settleTaskCreateDialog(dialog);
+      await assertFocusedPromptVisibleInBody(dialog, `blocked-${height}`);
+      await assertTaskCreateLayout(dialog, `blocked-${height}`);
+      await expect(reason).toHaveText("Add a task title");
+      const bounds = await reason.boundingBox();
+      expect(bounds!.y).toBeGreaterThanOrEqual(0);
+      expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(height);
+    }
+    await prCapture.screenshot("keyboard-blocked");
+    await titleInput.fill(title);
+    await expect(reason).toBeEmpty();
     const formBody = dialog.getByTestId("task-create-form-body");
     await formBody.evaluate((body) => {
       body.scrollTop = body.scrollHeight;
