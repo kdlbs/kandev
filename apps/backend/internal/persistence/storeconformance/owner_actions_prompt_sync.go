@@ -63,7 +63,7 @@ func promptSyncUpsert(s testconformance.ScenarioContext, workspaceID, project st
 		return nil, err
 	}
 	req := &promptsync.SetConfigRequest{WorkspaceID: workspaceID, Provider: reposync.ProviderGitLab, ProjectPath: "conformance/" + project}
-	if err := req.Normalize(); err != nil {
+	if err := req.Normalize(nil); err != nil {
 		return nil, err
 	}
 	return store.Upsert(s.Context, req)
