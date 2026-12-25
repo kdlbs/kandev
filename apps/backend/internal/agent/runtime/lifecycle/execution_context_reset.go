@@ -3,7 +3,6 @@ package lifecycle
 import (
 	"context"
 	"errors"
-	"slices"
 	"time"
 
 	agentctl "github.com/kandev/kandev/internal/agent/runtime/agentctl"
@@ -100,37 +99,20 @@ func (e *AgentExecution) drainContextResetEvents(newSessionID string) []agentctl
 	return acceptedContextResetEvents(buffered, newSessionID)
 }
 
-// finishContextReset returns accepted events that arrived after the last
-// explicit drain, and whether it closed the reset boundary. The transition and
-// snapshot are one critical section: an event handler that observed the
-// in-flight boundary is either included in a returned batch or, after the
-// transition, proceeds through ordinary lifecycle handling.
-//
-// The boundary stays in flight while a batch contains work reports. The caller
-// publishes them and calls again, so a newer live report cannot overtake them.
-func (e *AgentExecution) finishContextReset(newSessionID string) ([]agentctl.AgentEvent, bool) {
+// finishContextReset closes the reset boundary and returns accepted events that
+// arrived after the last explicit drain. The transition and snapshot are one
+// critical section: an event handler that observed the in-flight boundary is
+// either included in the returned batch or, after the transition, proceeds
+// through ordinary lifecycle handling.
+func (e *AgentExecution) finishContextReset(newSessionID string) []agentctl.AgentEvent {
 	e.contextResetMu.Lock()
-	defer e.contextResetMu.Unlock()
-	accepted := acceptedContextResetEvents(e.contextResetEvents, newSessionID)
+	buffered := e.contextResetEvents
 	e.contextResetEvents = nil
 	e.contextResetSetupEventCount = 0
-	if slices.ContainsFunc(accepted, isWorkProjection) {
-		return accepted, false
-	}
 	e.contextResetInFlight = false
-	return accepted, true
-}
+	e.contextResetMu.Unlock()
 
-// finishContextReset publishes each batch before it asks for the next one, until
-// the boundary is closed.
-func (m *Manager) finishContextReset(execution *AgentExecution, newSessionID string) {
-	for closed := false; !closed; {
-		var batch []agentctl.AgentEvent
-		batch, closed = execution.finishContextReset(newSessionID)
-		for _, event := range batch {
-			m.handleAgentEventAfterContextReset(execution, event)
-		}
-	}
+	return acceptedContextResetEvents(buffered, newSessionID)
 }
 
 // acceptedContextResetEvents keeps the replacement session's events and the
@@ -252,12 +234,10 @@ func isContextResetRetiredWorkProjection(event agentctl.AgentEvent) bool {
 		work.WorkID != "" && work.RunID != "" && work.SourceCallID != ""
 }
 
-func isWorkProjection(event agentctl.AgentEvent) bool {
-	return event.Type == streams.EventTypeBackgroundWorkUpdated && event.BackgroundWork != nil
-}
-
 func isFinalWorkProjection(event agentctl.AgentEvent) bool {
-	return isWorkProjection(event) && event.BackgroundWork.WorkID != "" && event.BackgroundWork.State.IsTerminal()
+	work := event.BackgroundWork
+	return event.Type == streams.EventTypeBackgroundWorkUpdated && work != nil &&
+		work.WorkID != "" && work.State.IsTerminal()
 }
 
 func isContextResetSetupEvent(event agentctl.AgentEvent) bool {
