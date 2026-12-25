@@ -771,10 +771,21 @@ test.describe("Transcript auto-scroll toggle", () => {
       const toggle = session.chatStatusBar().getByTestId("auto-scroll-toggle-button");
       await toggle.click();
       await expect(toggle).toHaveAttribute("aria-pressed", "false");
+      await stabilizeTranscriptLayout(testPage, list);
+      expect(
+        await list.evaluate((el, top) => Math.abs(el.scrollTop - top), targetScrollTop),
+      ).toBeLessThan(10);
 
       // A brand-new message arrives (a real follow-up turn over the live WS
       // pipeline) while scrolled away from the bottom and disabled.
-      await session.sendMessage('e2e:message("New content while disabled")');
+      const editor = await session.fillMessage('e2e:message("New content while disabled")');
+      await stabilizeTranscriptLayout(testPage, list);
+      const beforeSend = await list.evaluate((el) => ({
+        top: el.scrollTop,
+        distanceFromBottom: el.scrollHeight - el.scrollTop - el.clientHeight,
+      }));
+      expect(beforeSend.distanceFromBottom).toBeGreaterThan(100);
+      await session.submitMessageWithKeyboard(editor);
       await expect(
         session.chat.getByText("New content while disabled", { exact: true }),
       ).toBeVisible({
@@ -784,9 +795,8 @@ test.describe("Transcript auto-scroll toggle", () => {
       // The view must not have jumped — scrollTop stays put even though the
       // transcript grew taller.
       await expect
-        .poll(async () => list.evaluate((el) => el.scrollTop), { timeout: 2_000 })
-        .toBeLessThan(targetScrollTop + 10);
-      expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(targetScrollTop - 10);
+        .poll(() => list.evaluate((el, top) => Math.abs(el.scrollTop - top), beforeSend.top))
+        .toBeLessThan(10);
       await session.waitForChatIdle({ timeout: 30_000 });
     });
     await session.waitForChatIdle({ timeout: 30_000 });

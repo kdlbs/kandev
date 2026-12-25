@@ -36,6 +36,7 @@ type recoveryOutcomeSummary struct {
 	candidateCountKnown            bool
 	retrackedCount                 int
 	notRetrackedNoMatchingInstance int
+	notRetrackedResourceAbsent     int
 	notRetrackedEnumerationFailed  int
 	notRetrackedDeadline           int
 	notRetrackedCanceled           int
@@ -56,7 +57,7 @@ func (s recoveryOutcomeSummary) notRetrackedCount() int {
 }
 
 func (s recoveryOutcomeSummary) knownNotRetrackedCount() int {
-	return s.notRetrackedNoMatchingInstance + s.notRetrackedEnumerationFailed +
+	return s.notRetrackedNoMatchingInstance + s.notRetrackedResourceAbsent + s.notRetrackedEnumerationFailed +
 		s.notRetrackedDeadline + s.notRetrackedCanceled + s.notRetrackedTaskID +
 		s.notRetrackedEnvironment + s.notRetrackedAgent + s.notRetrackedTurnStatus +
 		s.notRetrackedDuplicate + s.notRetrackedAgentStopped
@@ -77,6 +78,7 @@ func (s recoveryOutcomeSummary) logFields() []zap.Field {
 		zap.Int("retracked_count", s.retrackedCount),
 		zap.Int("not_retracked_count", s.notRetrackedCount()),
 		zap.Int("not_retracked_no_matching_instance", s.notRetrackedNoMatchingInstance),
+		zap.Int("not_retracked_recorded_resource_absent", s.notRetrackedResourceAbsent),
 		zap.Int("not_retracked_enumeration_failed", s.notRetrackedEnumerationFailed),
 		zap.Int("not_retracked_deadline", s.notRetrackedDeadline),
 		zap.Int("not_retracked_canceled", s.notRetrackedCanceled),
@@ -628,7 +630,7 @@ func (m *Manager) Start(ctx context.Context) error {
 		absenceCtx, cancelAbsence := m.remoteAttemptContext(ctx)
 		settled, err := m.settleRemoteRecoveryAbsence(absenceCtx, pending, record, true, outcome)
 		if err != nil {
-			m.logger.Debug("confirmed remote absence remains guarded until its runtime row is repaired",
+			m.logger.Debug("confirmed remote absence remains guarded until settlement succeeds",
 				zap.String("session_id", record.SessionID), zap.Error(err))
 		} else if settled {
 			progress.advance(ctx, record.SessionID)
@@ -674,6 +676,8 @@ func (m *Manager) Start(ctx context.Context) error {
 			recoveryOutcome.retrackedCount++
 		case string(RecoveryOutcomeNoMatchingInstance):
 			recoveryOutcome.notRetrackedNoMatchingInstance++
+		case string(RecoveryOutcomeRecordedResourceAbsent):
+			recoveryOutcome.notRetrackedResourceAbsent++
 		case string(RecoveryOutcomeEnumerationFailed):
 			recoveryOutcome.notRetrackedEnumerationFailed++
 		case "deadline":

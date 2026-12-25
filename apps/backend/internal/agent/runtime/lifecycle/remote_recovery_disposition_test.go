@@ -222,6 +222,70 @@ func TestDeferredRemoteRecoveryHandlesMissingExecutorRowWithoutReattachment(t *t
 	}
 }
 
+// @covers AC-EXECUTORS-SSH-EXECUTOR-001.9
+func TestRemoteRecoverySettlesReceiptVerifiedSSHAbsence(t *testing.T) {
+	ctx := context.Background()
+	repo, _ := runOwnerTestRepository(t)
+	row := seedRemoteAbsenceRecord(t, repo, agentruntime.RuntimeSSH, "ssh-verified-absence")
+	manager, _ := task08ManagerWithBackend(t, remoteRecoveryOutcomeBackend(row, RecoveryOutcomeRecordedResourceAbsent))
+	manager.SetExecutorRunningWriter(repo)
+	manager.workspaceInfoProvider = &task08RemoteSnapshotProvider{snapshots: map[string]*RemoteRecoverySnapshot{
+		row.SessionID: task08RemoteSnapshot(row),
+	}}
+	manager.SetPassthroughLookup(alwaysNotPassthrough)
+	manager.SetRecoveryDeadline(time.Second)
+	t.Cleanup(func() { require.NoError(t, manager.Stop()) })
+
+	require.NoError(t, manager.Start(ctx))
+
+	require.NoError(t, manager.recoveryGuard.CheckLaunchAllowed(row.SessionID),
+		"a proven absent controller must not keep the session guarded")
+	current, err := repo.GetExecutorRunningBySessionID(ctx, row.SessionID)
+	require.NoError(t, err)
+	require.Equal(t, models.ExecutorRunningStatusStopped, current.Status)
+	require.Equal(t, row.ResumeToken, current.ResumeToken, "the session must stay resumable")
+}
+
+// @covers AC-EXECUTORS-SSH-EXECUTOR-001.9
+func TestDeferredSSHRecoveryHandsOverInterruptedSession(t *testing.T) {
+	ctx := startup.WithReporter(context.Background(), startup.New(nil))
+	repo, _ := runOwnerTestRepository(t)
+	row := seedRemoteAbsenceRecord(t, repo, agentruntime.RuntimeSSH, "ssh-interrupted-turn")
+	manager, _ := task08ManagerWithBackend(t, remoteRecoveryOutcomeBackend(row, RecoveryOutcomeRecordedResourceAbsent))
+	manager.SetExecutorRunningWriter(repo)
+	snapshot := task08RemoteSnapshot(row)
+	snapshot.SessionState = models.TaskSessionStateRunning
+	manager.workspaceInfoProvider = &task08RemoteSnapshotProvider{snapshots: map[string]*RemoteRecoverySnapshot{
+		row.SessionID: snapshot,
+	}}
+	manager.SetPassthroughLookup(alwaysNotPassthrough)
+	manager.SetRecoveryDeadline(time.Second)
+	var settled []string
+	manager.SetAbsentRemoteOwnerHandler(func(_ context.Context, owner *models.ExecutorRunning) error {
+		settled = append(settled, owner.AgentExecutionID)
+		require.ErrorIs(t, manager.recoveryGuard.CheckLaunchAllowed(owner.SessionID), ErrSessionRecoveryGuarded,
+			"no launch may start before the interrupted turn is settled")
+		if len(settled) == 1 {
+			return errors.New("temporary session settlement failure")
+		}
+		return nil
+	})
+	t.Cleanup(func() { require.NoError(t, manager.Stop()) })
+
+	require.NoError(t, manager.StartDeferredRemoteRecovery(ctx))
+	require.Empty(t, settled, "the owner is still pending when startup reconciliation runs")
+	manager.pollRemoteStatuses(ctx)
+	require.Equal(t, []string{row.AgentExecutionID}, settled)
+	require.ErrorIs(t, manager.recoveryGuard.CheckLaunchAllowed(row.SessionID), ErrSessionRecoveryGuarded)
+	current, err := repo.GetExecutorRunningBySessionID(ctx, row.SessionID)
+	require.NoError(t, err)
+	require.Equal(t, models.ExecutorRunningStatusStopped, current.Status)
+
+	manager.pollRemoteStatuses(ctx)
+	require.Equal(t, []string{row.AgentExecutionID, row.AgentExecutionID}, settled)
+	require.NoError(t, manager.recoveryGuard.CheckLaunchAllowed(row.SessionID))
+}
+
 func TestRemoteRecoveryAbsenceRequiresSupportedSuccessfulEvidence(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -732,10 +796,17 @@ func remoteRecoveryExecutorName(runtime agentruntime.Runtime) executor.Name {
 }
 
 func remoteRecoveryNoMatchBackend(record *models.ExecutorRunning) *task08DetailedRecoveryBackend {
+	return remoteRecoveryOutcomeBackend(record, RecoveryOutcomeNoMatchingInstance)
+}
+
+func remoteRecoveryOutcomeBackend(
+	record *models.ExecutorRunning,
+	outcome RecoveryCandidateOutcome,
+) *task08DetailedRecoveryBackend {
 	return &task08DetailedRecoveryBackend{
 		MockExecutor: &MockExecutor{name: remoteRecoveryExecutorName(record.Runtime)},
 		recoveryResult: func([]*models.ExecutorRunning) ([]*ExecutorInstance, map[string]RecoveryCandidateOutcome, error) {
-			return nil, map[string]RecoveryCandidateOutcome{record.SessionID: RecoveryOutcomeNoMatchingInstance}, nil
+			return nil, map[string]RecoveryCandidateOutcome{record.SessionID: outcome}, nil
 		},
 	}
 }

@@ -22,7 +22,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/google/uuid"
 	"go.uber.org/zap"
 
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
@@ -4365,38 +4364,7 @@ func (s *Service) reconcileActiveSessionOnStartup(
 	// The write is archive-atomic and scoped to this session incarnation. The
 	// warning remains until this session accepts a new prompt.
 	if !retracked && running.TaskID != "" && (previousState == models.TaskSessionStateStarting || previousState == models.TaskSessionStateRunning) {
-		setter, supported := s.repo.(interface {
-			SetTaskInterruptedSessionIfNotArchived(
-				context.Context, string, string, models.InterruptedSessionMarker,
-			) (bool, error)
-		})
-		if !supported {
-			s.logger.Warn("task repository does not support scoped interruption markers",
-				zap.String("task_id", running.TaskID),
-				zap.String("session_id", sessionID))
-		} else {
-			marker := models.InterruptedSessionMarker{
-				IncarnationID: session.QueueIncarnationID,
-				InterruptedAt: time.Now().UTC().Format(time.RFC3339Nano),
-				Token:         uuid.NewString(),
-			}
-			changed, setErr := setter.SetTaskInterruptedSessionIfNotArchived(ctx, running.TaskID, sessionID, marker)
-			if setErr != nil {
-				s.logger.Warn("failed to mark task interrupted on startup",
-					zap.String("task_id", running.TaskID),
-					zap.Error(setErr))
-			} else if changed {
-				// Startup reconciliation publishes after the scoped marker commits.
-				task, taskErr := s.repo.GetTask(ctx, running.TaskID)
-				if taskErr != nil || task == nil {
-					s.logger.Warn("failed to load task after startup interruption marker",
-						zap.String("task_id", running.TaskID),
-						zap.Error(taskErr))
-				} else {
-					s.publishTaskUpdated(ctx, task)
-				}
-			}
-		}
+		s.markTaskInterruptedAfterRestart(ctx, running.TaskID, session)
 	}
 
 	// An adopted runtime can still belong to a turn whose terminal settled
