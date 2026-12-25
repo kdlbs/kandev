@@ -330,8 +330,12 @@ export async function touchReaderUp(page: Page, scroller: Locator): Promise<numb
   await expect
     .poll(
       async () => {
-        const current = await scroller.evaluate((element) => element.scrollTop);
-        const isSettled = current < initialScrollTop - 50 && current === previous;
+        // Older rows can prepend during the gesture and raise scrollTop, so measure from the end.
+        const [current, fromBottom] = await scroller.evaluate((element) => [
+          element.scrollTop,
+          element.scrollHeight - element.scrollTop - element.clientHeight,
+        ]);
+        const isSettled = fromBottom > 50 && current === previous;
         previous = current;
         settled = current;
         return isSettled;

@@ -513,6 +513,13 @@ type MessageTurnWindowReader interface {
 	ReadMessageTurnWindow(context.Context, string, models.ListMessagesOptions) (models.MessageTurnWindow, error)
 }
 
+// TimelineReader selects turn coverage inside the same snapshot as the projected rows.
+// TimelineReader scans one session in a single snapshot. facts adds the latest
+// todo and the setup scripts, which can precede the selected window.
+type TimelineReader interface {
+	ReadTimelineSource(ctx context.Context, sessionID string, facts bool, selectRows func([]*models.Message, bool) ([]*models.Message, error)) (models.MessageTurnWindow, error)
+}
+
 // ConversationMutationWriter returns a transient receipt from the same
 // transaction as a source mutation. It is optional during the migration so
 // existing repository fakes and exceptional bulk writers remain operational.

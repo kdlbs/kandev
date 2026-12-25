@@ -1065,7 +1065,7 @@ test.describe("Transcript auto-scroll toggle", () => {
   });
 
   // @covers AC-UI-TRANSCRIPT-AUTO-SCROLL-001.23
-  test("hold-row: keeps a visible history row stable when the preparation row disappears at turn completion", async ({
+  test("hold-row: keeps a visible history row stable through turn completion", async ({
     testPage,
     apiClient,
     seedData,
@@ -1110,9 +1110,8 @@ test.describe("Transcript auto-scroll toggle", () => {
     await writeFile(releaseFile, "release");
     await replyAdded;
     await waitForAgentReply(chat, "HOLD-ROW-REPLY", 30_000);
-    await expect(chat.locator("[id^='msg-prepare-progress-']")).toHaveCount(0, {
-      timeout: 20_000,
-    });
+    // Loaded history is kept at turn end, so the preparation row stays anchored.
+    await expect(chat.locator("[id^='msg-prepare-progress-']")).toHaveCount(1);
     await expect
       .poll(() => list.evaluate((element) => element.scrollHeight))
       .toBeGreaterThan(beforeHeight);

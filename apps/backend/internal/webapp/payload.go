@@ -17,42 +17,59 @@ const BootPayloadVersion = 2
 // caller. HTML shells couple it to the served bundle's boot capability marker.
 type BootPayloadOptions struct {
 	TaskSummary bool
+	Timeline    bool
 }
 
 // HTMLSupportsTaskSummary reports whether the served index.html declares the
 // task-summary-v1 boot capability. The content attribute is a token list so
 // future capabilities can be added without changing this check.
 func HTMLSupportsTaskSummary(indexHTML []byte) bool {
+	return bootOptionsFromHTML(indexHTML).TaskSummary
+}
+
+func bootOptionsFromHTML(indexHTML []byte) BootPayloadOptions {
 	tokenizer := html.NewTokenizer(bytes.NewReader(indexHTML))
 	for {
 		switch tokenizer.Next() {
 		case html.ErrorToken:
-			return false
+			return BootPayloadOptions{}
 		case html.StartTagToken, html.SelfClosingTagToken:
 			name, hasAttributes := tokenizer.TagName()
 			if string(name) != "meta" || !hasAttributes {
 				continue
 			}
-			attributes := map[string]string{}
-			for {
-				key, value, more := tokenizer.TagAttr()
-				attributes[strings.ToLower(string(key))] = string(value)
-				if !more {
-					break
-				}
-			}
-			if !strings.EqualFold(attributes["name"], "kandev-boot-capabilities") {
-				continue
-			}
-			for _, token := range strings.FieldsFunc(attributes["content"], func(r rune) bool {
-				return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
-			}) {
-				if token == "task-summary-v1" {
-					return true
-				}
+			attributes := tagAttributes(tokenizer)
+			if strings.EqualFold(attributes["name"], "kandev-boot-capabilities") {
+				return capabilityOptions(attributes["content"])
 			}
 		}
 	}
+}
+
+func tagAttributes(tokenizer *html.Tokenizer) map[string]string {
+	attributes := map[string]string{}
+	for {
+		key, value, more := tokenizer.TagAttr()
+		attributes[strings.ToLower(string(key))] = string(value)
+		if !more {
+			return attributes
+		}
+	}
+}
+
+func capabilityOptions(content string) BootPayloadOptions {
+	var options BootPayloadOptions
+	for _, token := range strings.FieldsFunc(content, func(r rune) bool {
+		return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r'
+	}) {
+		switch token {
+		case "task-summary-v1":
+			options.TaskSummary = true
+		case "timeline-v1":
+			options.Timeline = true
+		}
+	}
+	return options
 }
 
 // BootPayload is the JSON-safe data blob the Go server will embed in the SPA

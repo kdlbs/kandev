@@ -33,9 +33,11 @@ import {
   useActivityLabel,
   activityDetail,
   activitySummary,
+  summaryAction,
   commandPreview,
 } from "./activity-label";
 import { parseTurnTimestamp } from "@/lib/state/slices/session/turn-actions";
+import { TimelineMembers, useInspectedOwner } from "../timeline-inspection";
 import {
   ActivityGroup,
   ActivityEntryId,
@@ -515,8 +517,57 @@ export const TurnGroupMessage = memo(function TurnGroupMessage({
   streamingMessageId,
   onScrollToMessage,
 }: TurnGroupMessageProps) {
-  const [isExpanded, handleToggle] = useActivityDisclosure("group", group.id, group.messages);
+  const { t } = useTranslation();
+  const [isExpanded, handleToggle] = useActivityDisclosure(
+    "group",
+    group.id,
+    group.messages.length ? group.messages : undefined,
+  );
+  const owner = useInspectedOwner(group.id, isExpanded, handleToggle);
+  const summary = group.projected ?? owner;
   const header = useActivityPresentation(group, isTurnActive, isTranscriptTailGroup);
+  if (summary) {
+    const running = summary.running && isTurnActive;
+    const seconds = Math.round((summary.duration_ms ?? 0) / 1000);
+    const suffix = seconds > 0 ? " · " + seconds + t("task:durationUnitSeconds") : "";
+    const description = running
+      ? summaryAction(t, summary.latest_action)
+      : activitySummary(t, undefined, summary.count) + suffix;
+    return (
+      <div className="w-full">
+        <TurnGroupHeader
+          isExpanded={isExpanded}
+          cancelled={summary.cancelled}
+          count={running ? summary.count : undefined}
+          description={description}
+          showIndicator={running}
+          onToggle={handleToggle}
+        />
+        {isExpanded && (
+          <TimelineMembers kind="activity" owner={group.id} summary={summary}>
+            {(messages) => (
+              <ActivityGroup.Provider value={messages}>
+                <CompactHistory.Provider value={true}>
+                  <TurnGroupContent
+                    group={{ ...group, messages }}
+                    sessionId={sessionId}
+                    permissionsByToolCallId={permissionsByToolCallId}
+                    childrenByParentToolCallId={childrenByParentToolCallId}
+                    taskId={taskId}
+                    worktreePath={worktreePath}
+                    onOpenFile={onOpenFile}
+                    isTurnActive={isTurnActive}
+                    streamingMessageId={streamingMessageId}
+                    onScrollToMessage={onScrollToMessage}
+                  />
+                </CompactHistory.Provider>
+              </ActivityGroup.Provider>
+            )}
+          </TimelineMembers>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="w-full">
       <TurnGroupHeader

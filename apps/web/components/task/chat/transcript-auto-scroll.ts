@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 
 /**
  * Pure decision logic for the native transcript auto-scroll toggle, plus small
@@ -180,7 +180,7 @@ export function useActivationPending(
   const activationPendingRef = useRef(false);
   isVisibleRef.current = isVisible;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const becameVisible = !previousVisibleRef.current && isVisible;
     const externallyActivated =
       externalActivationToken !== null &&

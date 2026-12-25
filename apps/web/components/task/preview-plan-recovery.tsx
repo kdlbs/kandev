@@ -90,7 +90,12 @@ export function PreviewPlanRecovery({
   workspaceId?: string | null;
   resumption: ReturnType<typeof useSessionResumption>;
 }) {
-  const messages = useAppStore((state) => state.messages.bySession[session.id] ?? EMPTY_MESSAGES);
+  const messages = useAppStore(
+    (state) =>
+      state.messages.timelineBySession?.[session.id]?.readerMessages ??
+      state.messages.bySession[session.id] ??
+      EMPTY_MESSAGES,
+  );
   return (
     <SessionRecoveryProvider session={session} messages={messages} taskId={taskId} enabled>
       <PlanRecoveryCard
