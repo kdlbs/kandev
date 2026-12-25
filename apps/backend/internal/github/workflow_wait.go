@@ -1,6 +1,7 @@
 package github
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -19,7 +20,7 @@ func TaskPRWorkflowWaitObservation(pr *TaskPR) models.WorkflowWaitCIObservation 
 	if pr == nil {
 		return models.WorkflowWaitCIObservation{}
 	}
-	state := strings.ToLower(strings.TrimSpace(pr.ChecksState))
+	state := workflowWaitCheckState(strings.ToLower(strings.TrimSpace(pr.ChecksState)))
 	display := storedCheckDisplay(pr.CheckSummary, pr.HeadSHA)
 	// A rollup may include superseded jobs. Only a selected failure is
 	// definitive. Complete counters can still establish pending work.
@@ -33,8 +34,6 @@ func TaskPRWorkflowWaitObservation(pr *TaskPR) models.WorkflowWaitCIObservation 
 	case state == checkConclusionFail && (display == nil || display.Source != checkDisplaySourceSelected):
 		state = ""
 	case display != nil && display.State != state:
-		state = ""
-	case state != checkStatusPending && state != checkConclusionFail && state != checkStatusSuccess:
 		state = ""
 	}
 	return workflowWaitObservation(pr, state)
@@ -50,21 +49,45 @@ func workflowWaitObservation(pr *TaskPR, state string) models.WorkflowWaitCIObse
 	return models.WorkflowWaitCIObservation{Cursor: prefix + hex.EncodeToString(digest[:]), State: state}
 }
 
+// WorkflowWaitFeedbackContext pins the automation client to the host that owns the wait.
+func WorkflowWaitFeedbackContext(ctx context.Context, pr *TaskPR) context.Context {
+	return withExpectedGitHubHost(ctx, defaultAuthFlowHost(pr.GitHubHost))
+}
+
 // WorkflowWaitFeedbackObservation accepts only a current selection for this PR.
 func WorkflowWaitFeedbackObservation(pr *TaskPR, feedback *PRFeedback) models.WorkflowWaitCIObservation {
 	if feedback == nil || feedback.PR == nil || feedback.ChecksState == nil {
 		return models.WorkflowWaitCIObservation{}
 	}
 	current := feedback.PR
-	if current.Number != pr.PRNumber || current.HeadSHA != pr.HeadSHA || current.State != prStateOpen ||
+	if !workflowWaitHostMatches(current, defaultAuthFlowHost(pr.GitHubHost)) ||
+		current.Number != pr.PRNumber || current.HeadSHA != pr.HeadSHA || current.State != prStateOpen ||
 		!sameRepositoryIdentity(pr.Owner, pr.Repo, current.RepoOwner, current.RepoName) || current.ObservedAt.IsZero() ||
 		(pr.LastSyncedAt != nil && current.ObservedAt.Before(*pr.LastSyncedAt)) {
 		return models.WorkflowWaitCIObservation{}
 	}
-	switch *feedback.ChecksState {
-	case checkStatusPending, checkConclusionFail, checkStatusSuccess:
-		return workflowWaitObservation(pr, *feedback.ChecksState)
-	default:
+	state := workflowWaitCheckState(*feedback.ChecksState)
+	if state == "" {
 		return models.WorkflowWaitCIObservation{}
+	}
+	return workflowWaitObservation(pr, state)
+}
+
+func workflowWaitHostMatches(current *PR, host string) bool {
+	if current.GitHubHost != "" && current.GitHubHost != host {
+		return false
+	}
+	if current.HTMLURL != "" || current.GitHubHost == "" {
+		return historicalGitHubURLHost(current.HTMLURL) == host
+	}
+	return true
+}
+
+func workflowWaitCheckState(state string) string {
+	switch state {
+	case checkStatusPending, checkConclusionFail, checkStatusSuccess:
+		return state
+	default:
+		return ""
 	}
 }

@@ -268,7 +268,7 @@ func (h *Handlers) reconcileClaimedCIWorkflowWait(
 		return settleRegisteredWorkflowWait(ctx, store, wait.WaitID, claimed.Version,
 			models.WorkflowWaitStateSuperseded, "ci:source_changed", claimed)
 	}
-	result, rebase := current.WorkflowWaitCI.Compare(wait.SourceCursor)
+	result, rebase := current.WorkflowWaitCI.Compare(claimed.SourceCursor)
 	if result != "" {
 		return settleRegisteredWorkflowWait(ctx, store, wait.WaitID, claimed.Version,
 			models.WorkflowWaitStateReady, result, claimed)

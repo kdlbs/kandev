@@ -51,6 +51,14 @@ func TestWorkflowWaitBudget(t *testing.T) {
 		pr.ObservedAt = syncAt.Add(-time.Second)
 		require.Empty(t, service.workflowWaitCIObservation(t.Context(), update).State)
 		pr.ObservedAt = syncAt
+		update.GitHubHost = "github.example.org"
+		pr.HTMLURL = "https://github.com/org/project/pull/42"
+		require.Empty(t, service.workflowWaitCIObservation(t.Context(), update).State)
+		pr.HTMLURL = "https://github.example.org/org/project/pull/42"
+		pr.GitHubHost = "github.com"
+		require.Empty(t, service.workflowWaitCIObservation(t.Context(), update).State)
+		pr.GitHubHost = update.GitHubHost
+		require.Equal(t, "failure", service.workflowWaitCIObservation(t.Context(), update).State)
 		service.handleWorkflowWaitPRUpdate(t.Context(), update)
 		service.handleWorkflowWaitPRUpdate(t.Context(), update)
 		entries, err := service.messageQueue.ListEntries(t.Context(), wait.SessionID)

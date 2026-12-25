@@ -82,6 +82,7 @@ Wrap the label on narrow phones. Keep the source readable without a pointer. Cop
     "apps/backend/internal/orchestrator/workflow_public_journey_test.go",
     "apps/backend/internal/orchestrator/workflow_interrupt.go",
     "apps/backend/internal/orchestrator/workflow_interrupt_test.go",
+    "apps/backend/internal/orchestrator/queue_send_now.go",
     "apps/backend/internal/orchestrator/queue_send_now_claim.go",
     "apps/backend/internal/orchestrator/messagequeue/send_now.go",
     "apps/backend/internal/orchestrator/event_handlers_agent.go",
@@ -163,6 +164,7 @@ Run from the repository root. Retain the first failure and final test output wit
 
 ```bash
 (cd apps/backend && go test -trimpath -count=1 -run '^(TestTaskPRWorkflowWaitCursorIsOpaqueAndTracksChecks|TestWorkflowWaitCIRegistration|TestWorkflowWaitDiscoveryPayloadKeepsSourceReferencesScoped|TestWorkflowWaitBudget|TestWorkflowWait|TestWorkflowInterrupt|TestWorkflowWaitStore|TestWorkflowPublicJourney|TestWorkflowCompletionPublicTools)$' ./internal/github ./internal/mcp/handlers ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp)
+make install-web
 (cd apps/web && pnpm exec vitest run components/task/chat/messages/workflow-step-message-badge.test.tsx components/task/chat/messages/chat-message.test.tsx components/task/chat/queued-ghost-message.test.tsx)
 (cd apps/web && pnpm run i18n:check)
 (cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/chat/agent-message-attribution.spec.ts)
@@ -433,6 +435,105 @@ Use the original [wait work order](../workflow-completion/task-06-wait.md) for p
       "~/.cache/kdev-control/runs/wait-150661/mobile-agent-message-attribution--wait-phone-reloaded.png": "8cbcee09bf74d7e7116b0b23f04ed9267df92c85ab4c760723a0b780de6ac3a0"
     },
     "resolution": "Used the selected active failure when the batch still reports pending. Kept the original server receipt for a single Send Now delivery. The web code and the metadata contract are unchanged. Reused the browser and localization checks."
+  },
+  {
+    "id": "ci-observation",
+    "attempt": 3,
+    "revision": "b2ede89c3e0981b9cf8ffc86810f90e34ab08dd0",
+    "digest": "6e53025ec400dc9f8a9ca2450dd95f099d25e5d14c595797a433c9cd0b894612",
+    "observed": "Registration reported a repeated failure after a concurrent pending observation. Feedback from another host was ignored. The same host confirmed the failure.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wait-150661/red3.log",
+      "~/.cache/kdev-control/runs/wait-150661/green4.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/wait-150661/red3.log": "60913d7e0375922e713fccc041de1dd54ba71827aa16a9e108d5a289eec98757",
+      "~/.cache/kdev-control/runs/wait-150661/green4.log": "272e63af564c57d28b59def61a65fe7fc3b955d2f5463eac4f2ff6961c6ea292"
+    },
+    "resolution": "Retry failed visit reads and stop on failed writes. Keep bulk dispatch separate from workflow receipts. Check the claimed baseline and the GitHub host."
+  },
+  {
+    "id": "delivery-record",
+    "attempt": 3,
+    "revision": "b2ede89c3e0981b9cf8ffc86810f90e34ab08dd0",
+    "digest": "6e53025ec400dc9f8a9ca2450dd95f099d25e5d14c595797a433c9cd0b894612",
+    "observed": "The queue retained the original row on a visit read error. A rejected settlement stopped the prompt. Send All excluded the workflow entry from a combined user message.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wait-150661/red3.log",
+      "~/.cache/kdev-control/runs/wait-150661/green4.log"
+    ],
+    "verdict": "pass",
+    "sha256": {
+      "~/.cache/kdev-control/runs/wait-150661/red3.log": "60913d7e0375922e713fccc041de1dd54ba71827aa16a9e108d5a289eec98757",
+      "~/.cache/kdev-control/runs/wait-150661/green4.log": "272e63af564c57d28b59def61a65fe7fc3b955d2f5463eac4f2ff6961c6ea292"
+    },
+    "resolution": "Retry failed visit reads and stop on failed writes. Keep bulk dispatch separate from workflow receipts. Check the claimed baseline and the GitHub host."
+  },
+  {
+    "id": "chat-origin",
+    "attempt": 3,
+    "revision": "b2ede89c3e0981b9cf8ffc86810f90e34ab08dd0",
+    "digest": "6e53025ec400dc9f8a9ca2450dd95f099d25e5d14c595797a433c9cd0b894612",
+    "observed": "Desktop and mobile Chromium observed both live frames and showed the expected label after delivery and reload. The same isolated web bundle ran with the rebuilt server.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wait-150661/e2e4.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/queued": {
+        "capture": "~/.cache/kdev-control/runs/wait-150661/agent-message-attribution--wait-desktop-queued.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The open queue identifies the source without another click.",
+        "visual_verdict": "pass",
+        "visual": "The single label sits above the preview and leaves the actions clear."
+      },
+      "desktop/delivered": {
+        "capture": "~/.cache/kdev-control/runs/wait-150661/agent-message-attribution--wait-desktop-delivered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The label distinguishes a server prompt from a person who used the same words.",
+        "visual_verdict": "pass",
+        "visual": "The CI label aligns with the message edge and stays clear of the body."
+      },
+      "desktop/reloaded": {
+        "capture": "~/.cache/kdev-control/runs/wait-150661/agent-message-attribution--wait-desktop-reloaded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "History keeps the same labels without a tooltip.",
+        "visual_verdict": "pass",
+        "visual": "The generic label and the CI label each sit above the correct bubble."
+      },
+      "phone/queued": {
+        "capture": "~/.cache/kdev-control/runs/wait-150661/mobile-agent-message-attribution--wait-phone-queued.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Tapping the queue reveals the source beside the existing controls.",
+        "visual_verdict": "pass",
+        "visual": "The French label wraps onto two lines at 320 CSS pixels. All letters and the controls remain visible."
+      },
+      "phone/delivered": {
+        "capture": "~/.cache/kdev-control/runs/wait-150661/mobile-agent-message-attribution--wait-phone-delivered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Users can read both the older workflow source and the new CI source without tapping.",
+        "visual_verdict": "pass",
+        "visual": "The French CI label fits on one line above the wrapped body. The composer remains separate."
+      },
+      "phone/reloaded": {
+        "capture": "~/.cache/kdev-control/runs/wait-150661/mobile-agent-message-attribution--wait-phone-reloaded.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The source remains visible on return without opening message details.",
+        "visual_verdict": "pass",
+        "visual": "Both labels keep their alignment and remain within the chat width."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/wait-150661/agent-message-attribution--wait-desktop-queued.png": "2a0121409470207a4de3e2ba1ae5ef334bc5ae49536c13afa1a8755136dd5e15",
+      "~/.cache/kdev-control/runs/wait-150661/agent-message-attribution--wait-desktop-delivered.png": "dfe651d41b8882075144a014b04538f2f2fd2b38c92cf36708ee31a8b21caead",
+      "~/.cache/kdev-control/runs/wait-150661/agent-message-attribution--wait-desktop-reloaded.png": "5c9115cb326c1434476d86d8d58ae89d1cf7d3a59bf5644ca4efe7fabda3ff0c",
+      "~/.cache/kdev-control/runs/wait-150661/mobile-agent-message-attribution--wait-phone-queued.png": "28954d780a36acfdc2e02aef55626c433582af1422dc65f21cf707705f31a7bc",
+      "~/.cache/kdev-control/runs/wait-150661/mobile-agent-message-attribution--wait-phone-delivered.png": "2dc9406a239c795f2425d86ce67d575992361bc26c7a8588b7fa82e76846659a",
+      "~/.cache/kdev-control/runs/wait-150661/mobile-agent-message-attribution--wait-phone-reloaded.png": "8cbcee09bf74d7e7116b0b23f04ed9267df92c85ab4c760723a0b780de6ac3a0",
+      "~/.cache/kdev-control/runs/wait-150661/e2e4.log": "7edc3b6d973a8133b3e313d60d67f6c09dde1ae9a49dd2442d453605a9671791"
+    },
+    "resolution": "Wait for the live message and update frames before checking attribution. Reuse unchanged layout captures and locale checks."
   }
 ]
 ```

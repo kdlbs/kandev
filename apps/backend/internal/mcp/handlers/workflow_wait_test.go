@@ -70,6 +70,6 @@ func TestWorkflowWaitCIRegistration(t *testing.T) {
 	require.Equal(t, wait.Deadline, pending.Deadline)
 	require.Equal(t, wait.Evaluations, pending.Evaluations)
 	lister.byTask[task.ID][0] = pr
-	settled := h.reconcileClaimedCIWorkflowWait(ctx, task.ID, pending, pending, repo)
+	settled := h.reconcileClaimedCIWorkflowWait(ctx, task.ID, wait, pending, repo)
 	require.Equal(t, "ci:updated:failure", settled.ResultRef)
 }

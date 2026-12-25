@@ -282,7 +282,7 @@ func (s *Service) workflowWaitCIObservation(ctx context.Context, pr *github.Task
 	}
 	// A failure aggregate alone cannot distinguish a cancelled job from
 	// a failing current job. Reuse the workspace-scoped feedback cache.
-	readCtx, cancel := context.WithTimeout(ctx, time.Minute)
+	readCtx, cancel := context.WithTimeout(github.WorkflowWaitFeedbackContext(ctx, pr), time.Minute)
 	defer cancel()
 	feedback, err := s.githubService.GetPRFeedbackForAutomation(readCtx, pr.WorkspaceID, pr.Owner, pr.Repo, pr.PRNumber)
 	if err != nil {
@@ -584,7 +584,12 @@ func (s *Service) relayWorkflowWait(ctx context.Context, store workflowWaitRecov
 	if ctx.Err() != nil || wait == nil || s.messageQueue == nil || s.repo == nil {
 		return
 	}
-	if !s.workflowWaitVisitCurrent(ctx, wait) {
+	current, err := s.workflowWaitVisitCurrent(ctx, wait)
+	if err != nil {
+		s.logger.Warn("failed to verify workflow wait visit", zap.Error(err))
+		return
+	}
+	if !current {
 		_, _, _ = store.SupersedeWorkflowWait(ctx, wait.WaitID, "moved", time.Now().UTC())
 		s.publishWorkflowCompletionChanged(ctx, wait.TaskID)
 		steptelemetry.RecordWorkflowWake(wait.Kind, "superseded")

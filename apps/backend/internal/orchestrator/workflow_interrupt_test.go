@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -37,6 +38,33 @@ func requireWorkflowCompletionCorrected(t *testing.T, fixture *profileSwitchFixt
 }
 
 func TestWorkflowInterrupt(t *testing.T) {
+	t.Run("retain a reserved notice on a failed visit read", func(t *testing.T) {
+		ctx := t.Context()
+		fixture, wait, service, update := workflowWaitEventFixture(t)
+		service.handleWorkflowWaitPRUpdate(ctx, update)
+		identity, err := service.messageQueue.ResolveSessionIdentity(ctx, wait.TaskID, wait.SessionID)
+		require.NoError(t, err)
+		entry, exists, _, err := service.messageQueue.ReserveQueuedWithAutoRunForSession(ctx, identity)
+		require.NoError(t, err)
+		require.True(t, exists)
+		service.repo = newRepoDouble(&taskLookupErrorRepo{Repository: fixture.repo, err: errors.New("temporary task read failure")})
+		require.False(t, service.dispatchTakenQueuedMessageForSession(ctx, identity, entry, true))
+		service.repo = fixture.repo
+		entries, err := service.messageQueue.ListEntries(ctx, wait.SessionID)
+		require.NoError(t, err)
+		require.Len(t, entries, 1)
+		require.Equal(t, entry.ID, entries[0].ID)
+	})
+	t.Run("Send All leaves server notices separate", func(t *testing.T) {
+		notice := messagequeue.QueuedMessage{ID: "wfwait_wake_wait_one", QueuedBy: messagequeue.QueuedByServer, Metadata: map[string]any{"workflow_wait_id": "wait_one"}}
+		user := messagequeue.QueuedMessage{ID: "human"}
+		status := &messagequeue.QueueStatus{Entries: []messagequeue.QueuedMessage{notice, user}}
+		entries, ids, err := selectSendNowEntries(status, QueueSendNowScopeAll, "")
+		require.NoError(t, err)
+		require.Equal(t, []string{user.ID}, ids)
+		require.Equal(t, []messagequeue.QueuedMessage{user}, entries)
+	})
+
 	// @covers AC-TASKS-STEP-AUTHORITY-006.4
 	t.Run("a recorded wake is not a correction", func(t *testing.T) {
 		ctx := t.Context()
@@ -56,14 +84,14 @@ func TestWorkflowInterrupt(t *testing.T) {
 		require.Len(t, entries, 1)
 		entry := entries[0]
 		replay := entries[0]
-		replay.Metadata = map[string]any{"workflow_wait_id": wait.WaitID, "workflow_wait_settlement_id": "settle_other"}
-		require.Error(t, service.recordQueuedUserMessage(ctx, &replay, nil))
+		identity := messagequeue.QueueSessionIdentity{TaskID: wait.TaskID, SessionID: wait.SessionID, SessionIncarnationID: wait.SessionIncarnationID}
+		replay.Metadata = map[string]any{"workflow_wait_id": wait.WaitID, "workflow_wait_settlement_id": "settle_other", MetaKeyTurnStartAlreadyProcessed: true}
+		afterClaim := service.queuedMessageAfterClaim(ctx, identity, &replay, nil, false, nil, nil)
+		require.ErrorContains(t, afterClaim(), "workflow wait delivery no longer current")
 		replay = entry
 		envelope, err := messagequeue.BuildSendNowEnvelope(entries)
 		require.NoError(t, err)
-		claim := &messagequeue.SendNowClaim{Sources: entries, Dispatch: *envelope, Identity: messagequeue.QueueSessionIdentity{
-			TaskID: wait.TaskID, SessionID: wait.SessionID, SessionIncarnationID: wait.SessionIncarnationID,
-		}}
+		claim := &messagequeue.SendNowClaim{Sources: entries, Dispatch: *envelope, Identity: identity}
 		require.NoError(t, service.sendNowAfterClaim(ctx, claim, nil, false)())
 		require.Equal(t, queuedTranscriptMessageID(&entry, []string{entry.ID}), sendNowClaimTranscriptMessageID(claim))
 		delete(replay.Metadata, metaKeyUserMessageRecorded)

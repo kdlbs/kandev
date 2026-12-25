@@ -4,6 +4,7 @@ import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
+import { watchWs, type WsWatcher } from "../../helpers/causal-waits";
 import { waitForSessionState } from "../../helpers/session";
 import { waitForStableActiveSession } from "../../helpers/session-store";
 import { SessionPage } from "../../pages/session-page";
@@ -148,9 +149,16 @@ export async function checkWorkflowWaitAttribution(
   await api.updateSessionMessage(legacy.messageId, {
     metadata: { workflow_wait_id: "wait_prior", workflow_wait_settlement_id: "settle_wait_prior" },
   });
+  const ws = watchWs(page);
+  const subscribed = Promise.all(
+    ["session.subscribe", "session.conversation.subscribe"].map((action) =>
+      ws.waitForResponse(action, { requestWhere: (payload) => payload.session_id === id }),
+    ),
+  );
   await page.goto(`/t/${task.id}`);
   const session = new SessionPage(page);
   await session.waitForLoad();
+  await subscribed;
   const chat = session.activeChat();
   const badge = "workflow-message-badge";
   const label = phone ? "Flux de travail · CI" : "Workflow · CI";
@@ -208,16 +216,29 @@ export async function checkWorkflowWaitAttribution(
   };
   await check("queued", '[data-testid="queue-entry"]');
   await queue([]);
+  const selector = await deliverWaitNotice(api, ws, entry);
+  await check("delivered", selector);
+  await page.reload();
+  await session.waitForLoad();
+  await check("reloaded", selector);
+}
+
+async function deliverWaitNotice(api: ApiClient, ws: WsWatcher, entry: QueuedMessage) {
+  const id = entry.session_id;
+  const added = ws.waitForEvent("session.message.added", {
+    where: (payload) => payload.session_id === id && payload.content === entry.content,
+  });
   const delivered = await api.seedSessionMessage(id, {
     type: "message",
     authorType: "user",
     content: entry.content,
     newTurn: true,
   });
+  await added;
+  const updated = ws.waitForEvent("session.message.updated", {
+    where: (payload) => payload.session_id === id && payload.message_id === delivered.messageId,
+  });
   await api.updateSessionMessage(delivered.messageId, { metadata: entry.metadata });
-  const selector = `#msg-${delivered.messageId}`;
-  await check("delivered", selector);
-  await page.reload();
-  await session.waitForLoad();
-  await check("reloaded", selector);
+  await updated;
+  return `#msg-${delivered.messageId}`;
 }

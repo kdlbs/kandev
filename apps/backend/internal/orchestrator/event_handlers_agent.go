@@ -1723,8 +1723,8 @@ func (s *Service) recordQueuedUserMessageWithPromptContent(
 		return nil
 	}
 	if s.messageCreator == nil {
-		if queuedMsg.IsDurablePlanComment() {
-			return errors.New("message creator is unavailable for durable plan-comment delivery")
+		if queuedMsg.IsDurablePlanComment() || isServerWorkflowWaitWake(queuedMsg) {
+			return errors.New("message creator is unavailable for durable queue delivery")
 		}
 		return nil
 	}
@@ -2457,7 +2457,7 @@ func (s *Service) queuedMessageAfterClaim(
 			if err := s.recordQueuedUserMessageWithPromptContent(
 				ctx, queuedMsg, attachments, preparedPromptContent,
 			); err != nil {
-				if lifecyclePrompt || queuedMsg.IsDurablePlanComment() {
+				if lifecyclePrompt || isServerWorkflowWaitWake(queuedMsg) {
 					return err
 				}
 			} else if userMessageRecorded != nil && s.messageCreator != nil {

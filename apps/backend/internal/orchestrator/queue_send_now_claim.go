@@ -133,6 +133,20 @@ func sendNowWaitSource(claim *messagequeue.SendNowClaim) *messagequeue.QueuedMes
 	return nil
 }
 
+func (s *Service) recordSendNowWait(ctx context.Context, identity messagequeue.QueueSessionIdentity, source *messagequeue.QueuedMessage, attachments []v1.MessageAttachment) error {
+	stale, err := s.queuedWorkflowWaitWakeIsStale(ctx, identity, source)
+	if err != nil {
+		return err
+	}
+	if stale {
+		return errLifecyclePromptReservationSuperseded
+	}
+	if err := s.recordQueuedUserMessage(ctx, source, attachments); err != nil {
+		return fmt.Errorf("%w: %v", errLifecyclePromptMessagePersistence, err)
+	}
+	return nil
+}
+
 func (s *Service) sendNowAfterClaim(
 	ctx context.Context,
 	claim *messagequeue.SendNowClaim,
@@ -147,11 +161,8 @@ func (s *Service) sendNowAfterClaim(
 			return nil
 		}
 		if source := sendNowWaitSource(claim); source != nil {
-			if s.queuedWorkflowWaitWakeIsStale(ctx, claim.Identity, source) {
-				return errLifecyclePromptReservationSuperseded
-			}
-			if err := s.recordQueuedUserMessage(ctx, source, attachments); err != nil {
-				return fmt.Errorf("%w: %v", errLifecyclePromptMessagePersistence, err)
+			if err := s.recordSendNowWait(ctx, claim.Identity, source, attachments); err != nil {
+				return err
 			}
 		} else if err := s.recordQueuedUserMessage(ctx, &claim.Dispatch, attachments); err != nil {
 			s.logger.Warn("failed to record send-now user message after prompt claim",
