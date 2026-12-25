@@ -70,6 +70,12 @@ func (m *mockRepository) DeleteTurnIfUnreferenced(context.Context, string, strin
 	return false, nil
 }
 
+func (m *mockRepository) ReleaseProvisionalTurn(
+	context.Context, string, string,
+) (models.ProvisionalTurnRelease, error) {
+	return models.ProvisionalTurnKept, nil
+}
+
 func (m *mockRepository) ReconcileUnpublishedPromptTurns(context.Context) (int, error) {
 	return 0, nil
 }

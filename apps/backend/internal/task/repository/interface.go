@@ -608,6 +608,9 @@ type QueueAttachmentAdmissionRepository interface {
 type TurnRepository interface {
 	CreateTurn(ctx context.Context, turn *models.Turn) error
 	DeleteTurnIfUnreferenced(ctx context.Context, sessionID, turnID string) (bool, error)
+	// ReleaseProvisionalTurn removes or closes a refused message's turn unless
+	// another prompt can own it.
+	ReleaseProvisionalTurn(ctx context.Context, sessionID, turnID string) (models.ProvisionalTurnRelease, error)
 	// ReconcileUnpublishedPromptTurns repairs or accepts durable prompt
 	// reservations and response-delivery claims before startup admits new work.
 	// Accepted reservations retain a durable start-event outbox marker for the
