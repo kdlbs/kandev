@@ -319,6 +319,11 @@ func TestAgentSubscriptionAdmissionPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatalf("initialize PostgreSQL schema: %v", err)
 	}
+	if err := repo.CreateWorkspace(t.Context(), &models.Workspace{
+		ID: "workspace-agent-subscriptions", Name: "Agent subscriptions",
+	}); err != nil {
+		t.Fatalf("create PostgreSQL workspace: %v", err)
+	}
 
 	for i := range 19 {
 		if _, _, err := repo.AdmitAgentSubscription(
