@@ -1005,6 +1005,7 @@ def access_ui_required_tests() -> frozenset[str]:
 UPGRADE_NEGATIVE_ORDER05_COMPARATOR = "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order05"
 UPGRADE_NEGATIVE_ORDER05_CASES = (
     "valid",
+    "environment-setup-additions",
     "missing-coverage-column",
     "wrong-type",
     "wrong-nullability",
