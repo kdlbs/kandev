@@ -12,6 +12,7 @@ requirements:
 acceptance_criteria:
   - AC-EXECUTORS-SSH-EXECUTOR-001.9
   - AC-EXECUTORS-SSH-EXECUTOR-001.23
+  - AC-EXECUTORS-SSH-EXECUTOR-001.24
 system_design:
   - ../../specs/executors/system-design/ssh-agentctl-reconciliation.md
 ---
@@ -42,6 +43,7 @@ system_design:
     "apps/backend/internal/agent/runtime/lifecycle/executor_ssh_directory_loss_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_disposition.go",
     "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_disposition_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/remote_recovery_ssh_absence_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/remote_recovery.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager.go",
     "apps/backend/internal/agent/runtime/lifecycle/manager_lifecycle.go",
@@ -60,7 +62,7 @@ system_design:
     {
       "id": "verified-absence",
       "owner": "01-settle-verified-absence",
-      "ac": ["AC-EXECUTORS-SSH-EXECUTOR-001.9", "AC-EXECUTORS-SSH-EXECUTOR-001.23"],
+      "ac": ["AC-EXECUTORS-SSH-EXECUTOR-001.9", "AC-EXECUTORS-SSH-EXECUTOR-001.23", "AC-EXECUTORS-SSH-EXECUTOR-001.24"],
       "verification_kind": "simulated",
       "setup": "A persisted resumable SSH owner whose reconcile helper reports the recorded launch absent.",
       "action": "Start the manager after a backend restart.",
@@ -266,6 +268,25 @@ go test -trimpath -count=1 -run 'Test(SettleAbsentRemoteOwner|StartupReconciliat
     },
     "verdict": "pass",
     "resolution": "Retained the existing recorded_resource_absent outcome and separate startup count. Validated the probed launch against the original receipt before row repair. Preserved interrupted-turn settlement and the refusal to replace a process on a same-boot PID conflict."
+  },
+  {
+    "id": "verified-absence",
+    "attempt": 9,
+    "revision": "432df56e7d12 plus SSH test file split",
+    "digest": "980a2201599be442938a19355b09ed86462738fd3dbb6734f55494ada1038fc2",
+    "proof_kind": "local",
+    "observed": "The focused lifecycle race tests passed after moving the SSH absence tests. The test bodies and fixture are unchanged. The production code is identical to the code tested on the isolated SSH executor in attempt 8.",
+    "commands": [
+      "cd apps/backend && go test -trimpath -p 1 -race -count=1 -run 'TestSSHRecovery|TestRemoteRecovery|TestDeferredSSHRecovery|TestRecoverySummary' ./internal/agent/runtime/lifecycle"
+    ],
+    "evidence": [
+      ".tmp/6182/race9.log"
+    ],
+    "sha256": {
+      ".tmp/6182/race9.log": "6b5dda105bd5bc10f74f59bfd1ffdd626fceb148f7d307a350b9128cedb5f318"
+    },
+    "verdict": "pass",
+    "resolution": "Grouped the SSH receipt fixture and its three tests in remote_recovery_ssh_absence_test.go to keep the shared recovery test file below the backend size limit."
   }
 ]
 ```
