@@ -135,24 +135,31 @@ func (s *Service) reconcileAcceptedLaunchAfterRestart(
 		return session, nil
 	}
 
+	if errors.Is(runErr, models.ErrExecutorRunningNotFound) {
+		if session.State == models.TaskSessionStateCreated || session.State == models.TaskSessionStateStarting {
+			return s.failInterruptedAcceptedLaunch(ctx, taskID, session)
+		}
+		return session, s.clearAcceptedLaunchMarker(ctx, session)
+	}
 	if runErr == nil && running != nil {
-		if err := s.repo.SetSessionMetadataKey(ctx, session.ID, models.SessionMetaKeyAcceptedLaunchPending, false); err != nil {
-			return session, err
-		}
-		session.Metadata[models.SessionMetaKeyAcceptedLaunchPending] = false
-		return session, nil
+		return session, s.clearAcceptedLaunchMarker(ctx, session)
 	}
-	if !errors.Is(runErr, models.ErrExecutorRunningNotFound) {
-		return session, nil
-	}
-	if session.State != models.TaskSessionStateCreated && session.State != models.TaskSessionStateStarting {
-		if err := s.repo.SetSessionMetadataKey(ctx, session.ID, models.SessionMetaKeyAcceptedLaunchPending, false); err != nil {
-			return session, err
-		}
-		session.Metadata[models.SessionMetaKeyAcceptedLaunchPending] = false
-		return session, nil
-	}
+	return session, nil
+}
 
+func (s *Service) clearAcceptedLaunchMarker(ctx context.Context, session *models.TaskSession) error {
+	if err := s.repo.SetSessionMetadataKey(ctx, session.ID, models.SessionMetaKeyAcceptedLaunchPending, false); err != nil {
+		return err
+	}
+	session.Metadata[models.SessionMetaKeyAcceptedLaunchPending] = false
+	return nil
+}
+
+func (s *Service) failInterruptedAcceptedLaunch(
+	ctx context.Context,
+	taskID string,
+	session *models.TaskSession,
+) (*models.TaskSession, error) {
 	interrupted := errors.New("accepted launch was interrupted when the backend restarted before recording its executor")
 	_ = s.handleSessionLaunchFailure(ctx, taskID, session.ID, interrupted, session)
 	refreshed, err := s.repo.GetTaskSession(ctx, session.ID)

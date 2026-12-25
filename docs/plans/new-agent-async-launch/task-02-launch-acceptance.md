@@ -79,6 +79,18 @@ error. Prove it in the service test before the browser work.
 (cd apps/web && pnpm e2e:run --no-build --project mobile-chrome tests/session/mobile-new-session-dialog.spec.ts)
 ```
 
+For the focused post-review replay, pass `-- --grep 'closes on acceptance' --retries=0`
+to each browser command and run changed-file Go lint with:
+
+```bash
+bash scripts/lint-go-changed \
+  apps/backend/internal/orchestrator/session_launch.go \
+  apps/backend/internal/orchestrator/session_launch_accept.go \
+  apps/backend/internal/orchestrator/session_launch_accept_test.go \
+  apps/backend/internal/orchestrator/task_operations.go \
+  apps/backend/internal/task/models/models.go
+```
+
 ## Files likely touched
 
 - The scenario inputs above.
@@ -463,6 +475,128 @@ intermittently flaky on macOS and passed in the final run.
         "state": "Startup failed after reload",
         "steps": "Release validation, verify the failure and recovery actions, then reload and verify again.",
         "capture": "~/.cache/kdev-control/runs/new-agent-async-launch/fixup-phone-failed.png",
+        "simplicity": "The retained prompt, startup error, and enabled recovery actions are visible together.",
+        "visual": "The error and both recovery actions fit the viewport.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "accept-before-launch",
+    "attempt": 4,
+    "digest": "d00e91865e6885243332de6a0e7ad0aacd3c17139c33fbd2dc28bb2d983a7f2a",
+    "revision": "ef245e117f with restart reconciliation extraction",
+    "observed": "The created session returns while launch is blocked; service stop joins the worker.",
+    "verdict": "pass",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-go.log",
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-static.log",
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/rebase-passthrough.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-go.log": "aa9635229df4ca32346e26b66527e8aa8ee2c30bed14e55135de2bf6b43b001b",
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-static.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/rebase-passthrough.log": "337d281b6d48db5a3d344c85a5d7cb2284e695208f0b17960c84a2422b42b95f"
+    },
+    "resolution": "Reran the affected checks after splitting restart reconciliation to satisfy the Go complexity limit."
+  },
+  {
+    "id": "restart-before-executor",
+    "attempt": 2,
+    "digest": "d00e91865e6885243332de6a0e7ad0aacd3c17139c33fbd2dc28bb2d983a7f2a",
+    "revision": "ef245e117f with restart reconciliation extraction",
+    "observed": "An interrupted start without an executor becomes FAILED and keeps the prompt. A recorded executor and a completed live launch are not failed by reconciliation.",
+    "verdict": "pass",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-go.log",
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-static.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-go.log": "aa9635229df4ca32346e26b66527e8aa8ee2c30bed14e55135de2bf6b43b001b",
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-static.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47"
+    },
+    "resolution": "Reran the affected checks after splitting restart reconciliation to satisfy the Go complexity limit."
+  },
+  {
+    "id": "reject-keeps-draft",
+    "attempt": 4,
+    "digest": "d00e91865e6885243332de6a0e7ad0aacd3c17139c33fbd2dc28bb2d983a7f2a",
+    "revision": "ef245e117f with restart reconciliation extraction",
+    "observed": "A pre-acceptance failure retains the draft and reports the rejection; terminal passthrough waits for the synchronous launch.",
+    "verdict": "pass",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-go.log",
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-static.log",
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/final-53e9-web.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-go.log": "aa9635229df4ca32346e26b66527e8aa8ee2c30bed14e55135de2bf6b43b001b",
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-static.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/final-53e9-web.log": "7d314aa753079fd4f2d178bab38947fa4061effc2f7c068f55382a033e4f9ae2"
+    },
+    "resolution": "Reran the affected checks after splitting restart reconciliation to satisfy the Go complexity limit."
+  },
+  {
+    "id": "new-agent-journey",
+    "attempt": 5,
+    "digest": "d00e91865e6885243332de6a0e7ad0aacd3c17139c33fbd2dc28bb2d983a7f2a",
+    "revision": "ef245e117f with restart reconciliation extraction",
+    "observed": "Both viewports showed the retained prompt, startup failure, and enabled recovery actions before and after reload.",
+    "verdict": "pass",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-chromium.log",
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-mobile-chrome.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-chromium.log": "b70c97090136a1c245289f7c2e6f71fc252653f26c8ee4321f46583bb6269491",
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-mobile-chrome.log": "675192b6962907adc712e53a154ad034401cbfc5b328eb52ed5b08b9e1cce0cd",
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-desktop-preparing.png": "6ff775374ebd1d3d1040056edf88de3385d59abf6bb3190edcfc66badc6810d2",
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-desktop-failed.png": "f4753b76da144a058da01f715ba4908fb875dd468eff80aea078d6c21ad360b5",
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-phone-preparing.png": "f4d39b975df44acb9982d16dde5cb13bf80928a978e81456ea97280192152ba5",
+      "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-phone-failed.png": "02e39aa56cbc4ddac3f53ebc81d615fbaacd11ffe87b70fd26e4ee1f648b4dfe"
+    },
+    "resolution": "Reran the affected checks after splitting restart reconciliation to satisfy the Go complexity limit.",
+    "review": {
+      "desktop/preparing": {
+        "revision": "ef245e117f with restart reconciliation extraction",
+        "viewport": "desktop Chromium project",
+        "state": "Preparing after acceptance",
+        "steps": "Submit New Agent while workspace validation is held.",
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-desktop-preparing.png",
+        "simplicity": "The prompt and preparation progress are visible without reopening the dialog.",
+        "visual": "Prompt and progress are visible without overlap.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/failed": {
+        "revision": "ef245e117f with restart reconciliation extraction",
+        "viewport": "desktop Chromium project",
+        "state": "Startup failed after reload",
+        "steps": "Release validation, verify the failure and recovery actions, then reload and verify again.",
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-desktop-failed.png",
+        "simplicity": "The retained prompt, startup error, and enabled recovery actions are visible together.",
+        "visual": "The error and both recovery actions fit the viewport.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/preparing": {
+        "revision": "ef245e117f with restart reconciliation extraction",
+        "viewport": "Pixel 5 touch emulation",
+        "state": "Preparing after acceptance",
+        "steps": "Submit New Agent while workspace validation is held.",
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-phone-preparing.png",
+        "simplicity": "The prompt and preparation progress are visible without reopening the dialog.",
+        "visual": "Prompt and progress are visible without overlap.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/failed": {
+        "revision": "ef245e117f with restart reconciliation extraction",
+        "viewport": "Pixel 5 touch emulation",
+        "state": "Startup failed after reload",
+        "steps": "Release validation, verify the failure and recovery actions, then reload and verify again.",
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/new-agent-async-launch/lint-fix-phone-failed.png",
         "simplicity": "The retained prompt, startup error, and enabled recovery actions are visible together.",
         "visual": "The error and both recovery actions fit the viewport.",
         "simplicity_verdict": "pass",
