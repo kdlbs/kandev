@@ -208,6 +208,15 @@ describe("Grok update guidance", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("could not be retried");
   });
 
+  // @covers AC-AGENTS-GROK-001.2
+  it("shows the natively checked version when no observed version exists", () => {
+    renderDetail({ ...grok, effective_version: "", current_version: "2.0.25" });
+
+    expect(screen.getByTestId("grok-update-guidance").textContent).toContain(
+      "Version at last check: 2.0.25",
+    );
+  });
+
   it("shows the manual command and channel without offering an install", () => {
     renderDetail(grok);
 

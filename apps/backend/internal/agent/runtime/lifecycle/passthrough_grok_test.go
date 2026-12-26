@@ -32,6 +32,9 @@ func grokWorkspace(t *testing.T) string {
 
 // @covers AC-AGENTS-GROK-003.2
 func TestGrokPassthroughExclusiveConfigLifecycle(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("exclusive passthrough configuration is not offered on Windows")
+	}
 	mgr, root := newTestManager(t), grokWorkspace(t)
 	execution := &AgentExecution{ID: "exec-1", SessionID: "session-1", WorkspacePath: root}
 	file := grokConfigFile(root, "first = 1\n")
@@ -40,9 +43,7 @@ func TestGrokPassthroughExclusiveConfigLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	info, err := os.Stat(file.Path)
 	require.NoError(t, err)
-	if runtime.GOOS != "windows" {
-		require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
-	}
+	require.Equal(t, os.FileMode(0o600), info.Mode().Perm())
 
 	// A relaunch of the same execution replaces only its own generation.
 	_, err = mgr.writePassthroughMCPFiles(context.Background(), execution,
@@ -97,6 +98,9 @@ func TestGrokPassthroughRefusesExistingTargets(t *testing.T) {
 
 // @covers AC-AGENTS-GROK-003.2
 func TestGrokPassthroughCleanupPreservesReplacements(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("exclusive passthrough configuration is not offered on Windows")
+	}
 	for name, replace := range map[string]func(t *testing.T, path string){
 		"edited": func(t *testing.T, path string) {
 			require.NoError(t, os.WriteFile(path, []byte("user = 1\n"), 0o600))
@@ -170,7 +174,8 @@ func TestGrokPassthroughRequiresIsolatedWorktree(t *testing.T) {
 
 			got, err := mgr.isolatedWorktreeRoot(context.Background(), execution)
 
-			if tc.wantErr {
+			// Windows never offers an exclusive worktree.
+			if tc.wantErr || runtime.GOOS == "windows" {
 				require.ErrorContains(t, err, "use chat")
 				require.Empty(t, got)
 				return

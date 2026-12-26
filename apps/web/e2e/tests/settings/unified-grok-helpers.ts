@@ -30,6 +30,7 @@ type FixtureHandle = {
     cwd: string;
     hasConfigToml: boolean;
     hasLiteralSecret: boolean;
+    mcpServers: Array<{ name: string; tools: string[]; error?: string }>;
   }>;
   release: () => Promise<void>;
   cleanup: () => void;
@@ -186,6 +187,7 @@ async function checkDiscoveryAndUpdateRetry({
   );
   await expect(guidance.getByTestId("grok-update-guidance")).toContainText("grok update");
   await expect(guidance).toContainText("2.0.30");
+  await expect(guidance).toContainText("Version at last check: 2.0.25");
   await expect(guidance.getByTestId("grok-update-retry")).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
   await capture.screenshot("recovered", {
@@ -319,24 +321,47 @@ async function checkMigrationAndSignIn({
 
 async function checkUnavailableMigration(
   page: Page,
+  api: ApiClient,
   capture: PrAssetCapture,
   cursorProfileId: string,
   isMobile: boolean,
-) {
+): Promise<string> {
   const activate = (target: Locator) => (isMobile ? target.tap() : target.click());
   await activate(page.getByTestId(`create-grok-profile-${cursorProfileId}`));
   const panel = page.getByTestId("grok-migration-panel");
   await expect(panel.getByRole("alert")).toContainText("Choose a replacement model");
-  await page.getByTestId("profile-name-input").fill("Grok replacement draft");
-  await expect(
-    page.getByRole("button", { name: /^Save( profile| changes)?$/i }).first(),
-  ).toBeDisabled();
+  const name = "Grok replacement";
+  await page.getByTestId("profile-name-input").fill(name);
+  const save = page.getByRole("button", { name: /^Save( profile| changes)?$/i }).first();
+  await expect(save).toBeDisabled();
+  const picker = page.getByTestId("profile-capabilities-model-row").getByRole("button").first();
+  await picker.scrollIntoViewIfNeeded();
+  await expect(picker).toContainText("Select a model");
+  await expect(picker).not.toContainText("Grok 4.7");
+  await expect(page.getByTestId("model-discovery-note")).toHaveCount(0);
   await expectNoHorizontalOverflow(page);
   await capture.screenshot("unavailable", {
     caption: "The draft requires a replacement for a model Grok does not offer",
   });
-  await activate(panel.getByTestId("grok-migration-cancel"));
-  await expect(page).toHaveURL(/\/settings\/agents$/);
+
+  await activate(picker);
+  await activate(page.getByRole("option", { name: /Grok 4\.7/ }));
+  await page.keyboard.press("Escape");
+  await expect(picker).toContainText("Grok 4.7");
+  await expect(save).toBeEnabled();
+  await activate(save);
+
+  let saved: { id: string; model: string } | undefined;
+  await expect
+    .poll(async () => {
+      const { agents } = await api.listAgents();
+      saved = agents.find((a) => a.name === "grok-acp")?.profiles.find((p) => p.name === name);
+      return saved?.model;
+    })
+    .toBe("grok-4.7");
+  await page.goto("/settings/agents");
+  await expect(page.getByText(name, { exact: true })).toBeVisible();
+  return saved!.id;
 }
 
 export async function exerciseUnifiedGrokJourney({
@@ -386,7 +411,9 @@ export async function exerciseUnifiedGrokJourney({
     });
     createdProfileIds.push(unavailableProfile.id);
     await page.reload();
-    await checkUnavailableMigration(page, capture, unavailableProfile.id, isMobile);
+    createdProfileIds.push(
+      await checkUnavailableMigration(page, api, capture, unavailableProfile.id, isMobile),
+    );
 
     // Chat turn and session reload history persistence.
     const chatTask = await api.createTaskWithAgent(
@@ -474,6 +501,10 @@ export async function exerciseUnifiedGrokJourney({
       expect(launch.args).toContain("grok-4.7");
       expect(launch.hasConfigToml).toBe(true);
       expect(launch.hasLiteralSecret).toBe(false);
+      expect(
+        launch.mcpServers.flatMap((server) => server.tools),
+        JSON.stringify(launch.mcpServers),
+      ).toContainEqual(expect.stringMatching(/_kandev$/));
       if (alwaysApprove) expect(launch.args).toContain("--always-approve");
       else expect(launch.args).not.toContain("--always-approve");
     }

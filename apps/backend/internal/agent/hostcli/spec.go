@@ -41,6 +41,9 @@ type Spec struct {
 	VersionParser func(string) (string, error)
 	// ModelSource selects the documented model listing, if any.
 	ModelSource ModelSource
+	// VersionOnly marks a CLI read only for its version. Its model picker stays
+	// as the agent session reports it.
+	VersionOnly bool
 }
 
 // HasModelSource reports whether the CLI offers a programmatic model list.

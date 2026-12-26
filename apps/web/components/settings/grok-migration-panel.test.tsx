@@ -121,4 +121,24 @@ describe("GrokMigrationPanel", () => {
       clear();
     }
   });
+
+  // @covers AC-AGENTS-GROK-002.2
+  it("discards options requested for a catalog that has since changed, then matches again", async () => {
+    const pending: Array<(value: unknown) => void> = [];
+    resolveConfig.mockImplementation(() => new Promise((resolve) => pending.push(resolve)));
+    const onApply = vi.fn();
+    const props = { source, currentModel: "", onApply };
+    const view = render(<GrokMigrationPanel {...props} models={models} />);
+
+    view.rerender(
+      <GrokMigrationPanel {...props} models={[{ id: "grok-4.7", name: "Grok 4.7" }]} />,
+    );
+    pending[0](effortOnly);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onApply).not.toHaveBeenCalled();
+
+    view.rerender(<GrokMigrationPanel {...props} models={[...models]} />);
+    pending[1](effortOnly);
+    await waitFor(() => expect(onApply).toHaveBeenCalledTimes(1));
+  });
 });

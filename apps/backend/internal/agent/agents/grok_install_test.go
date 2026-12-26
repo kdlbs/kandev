@@ -15,16 +15,20 @@ func TestGrokLocalInstallVerifiesInstalledExecutable(t *testing.T) {
 		t.Skip("requires a supported Unix host")
 	}
 	for _, tc := range []struct {
-		version, channel string
-		wantErr          bool
+		name, version, channel string
+		path                   func(home string) []string
+		wantErr                string
 	}{
-		{"2.0.25 (build, public 1.0.116)", "unified", false},
-		{"1.0.116", "legacy", true},
+		{"unified", "2.0.25 (build, public 1.0.116)", "unified", installedFirst, ""},
+		{"legacy", "1.0.116", "legacy", installedFirst, "verified unified"},
+		{"older grok earlier on PATH", "2.0.25", "unified", shadowedByOldGrok, "shadow"},
+		{"install directory not on PATH", "2.0.25", "unified", func(string) []string { return nil }, "not on the PATH"},
 	} {
-		t.Run(tc.channel, func(t *testing.T) {
+		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			t.Setenv(envHome, dir)
-			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			path := append([]string{dir}, tc.path(dir)...)
+			t.Setenv("PATH", strings.Join(append(path, "/usr/bin", "/bin"), string(os.PathListSeparator)))
 			curl := `#!/bin/sh
 [ "$2" = '` + grokInstallerURL + `' ] && [ "$3" = "-o" ] || exit 1
 cat > "$4" <<'INSTALLER'
@@ -44,19 +48,30 @@ printf '%s' "$4" > "$HOME/download-path"
 			}
 			var progress string
 			err := agent.LocalInstall(context.Background(), func(message string) { progress = message })
-			if (err != nil) != tc.wantErr {
-				t.Fatalf("install error = %v, want error %v", err, tc.wantErr)
+			if (err != nil) != (tc.wantErr != "") || (err != nil && !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("install error = %v, want %q", err, tc.wantErr)
 			}
-			if !tc.wantErr && !strings.Contains(progress, "2.0.25") {
+			if tc.wantErr == "" && !strings.Contains(progress, "2.0.25") {
 				t.Fatalf("install output = %q", progress)
 			}
-			path, err := os.ReadFile(filepath.Join(dir, "download-path"))
+			script, err := os.ReadFile(filepath.Join(dir, "download-path"))
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := os.Stat(string(path)); !os.IsNotExist(err) {
+			if _, err := os.Stat(string(script)); !os.IsNotExist(err) {
 				t.Fatalf("installer cleanup = %v", err)
 			}
 		})
 	}
+}
+
+func installedFirst(home string) []string {
+	return []string{filepath.Join(home, ".local", "bin")}
+}
+
+func shadowedByOldGrok(home string) []string {
+	old := filepath.Join(home, "old")
+	_ = os.MkdirAll(old, 0o700)
+	_ = os.WriteFile(filepath.Join(old, "grok"), []byte("#!/bin/sh\necho 1.0.116\n"), 0o700)
+	return []string{old, filepath.Join(home, ".local", "bin")}
 }

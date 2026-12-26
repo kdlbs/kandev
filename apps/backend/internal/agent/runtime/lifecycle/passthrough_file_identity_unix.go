@@ -3,10 +3,12 @@
 package lifecycle
 
 import (
+	"fmt"
 	"os"
-	"strconv"
 	"syscall"
 )
+
+const exclusivePassthroughSupported = true
 
 // passthroughFileIdentity distinguishes a file from a replacement with the same
 // content.
@@ -15,5 +17,5 @@ func passthroughFileIdentity(info os.FileInfo) string {
 	if !ok {
 		return ""
 	}
-	return strconv.FormatUint(uint64(stat.Dev), 10) + ":" + strconv.FormatUint(uint64(stat.Ino), 10)
+	return fmt.Sprintf("%d:%d", stat.Dev, stat.Ino)
 }

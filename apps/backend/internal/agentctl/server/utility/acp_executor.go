@@ -1303,6 +1303,10 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 		if updated != nil {
 			sessionResp.ConfigOptions = updated
 		}
+		// A legacy session/set_model reply does not restate the current model.
+		if sessionResp.LegacyModels != nil {
+			sessionResp.LegacyModels.CurrentModelId = model
+		}
 	}
 	if updated, err := applyProbeConfigOptions(
 		ctx,

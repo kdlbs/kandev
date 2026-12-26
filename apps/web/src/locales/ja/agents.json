@@ -731,6 +731,7 @@
   "grokOmittedCliPassthrough": "CLI パススルー",
   "grokOmittedMode": "セッションモード",
   "grokUpdateManual": "Grok を更新するには、ホストで {{command}} を実行してください。Kandev は Grok の更新をインストールしません。",
+  "grokCheckedVersion": "前回確認時のバージョン: {{version}}",
   "grokUpdateChannel": "更新チャンネル: {{channel}}",
   "grokRetryFailed": "確認を再試行できませんでした。もう一度お試しください。"
 }

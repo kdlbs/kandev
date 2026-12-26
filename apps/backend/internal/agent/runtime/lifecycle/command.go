@@ -4,8 +4,6 @@ package lifecycle
 
 import (
 	"os"
-	"slices"
-	"strings"
 
 	"github.com/kandev/kandev/internal/agent/agents"
 )
@@ -25,24 +23,10 @@ func NewCommandBuilder() *CommandBuilder {
 // each BuildCommand needing to remember to opt in.
 func (cb *CommandBuilder) BuildCommand(ag agents.Agent, opts agents.CommandOptions) agents.Command {
 	cmd := ag.BuildCommand(opts)
-	if tokens := chatCLIFlagTokens(ag, opts.CLIFlagTokens); len(tokens) > 0 {
+	if tokens := agents.ChatCLIFlagTokens(ag, opts.CLIFlagTokens); len(tokens) > 0 {
 		cmd = cmd.With().Flag(tokens...).Build()
 	}
 	return cmd
-}
-
-// chatCLIFlagTokens drops saved terminal-only flags from a chat launch.
-func chatCLIFlagTokens(ag agents.Agent, tokens []string) []string {
-	settings := agents.CatalogPermissionSettings(ag)
-	return slices.DeleteFunc(slices.Clone(tokens), func(token string) bool {
-		flag, _, _ := strings.Cut(token, "=")
-		for _, setting := range settings {
-			if setting.PassthroughOnly && setting.CLIFlag == flag {
-				return true
-			}
-		}
-		return false
-	})
 }
 
 // BuildCommandArgs builds the executable argv for an agent launch.
@@ -61,7 +45,7 @@ func (cb *CommandBuilder) BuildContinueCommandArgs(ag agents.Agent, opts agents.
 	cmd := sessionCfg.ContinueSessionCmd.With().
 		Model(ag.Runtime().ModelFlag, opts.Model).
 		Settings(ag.PermissionSettings(), opts.PermissionValues).
-		Flag(chatCLIFlagTokens(ag, opts.CLIFlagTokens)...).
+		Flag(agents.ChatCLIFlagTokens(ag, opts.CLIFlagTokens)...).
 		Build()
 
 	return cmd.Args()

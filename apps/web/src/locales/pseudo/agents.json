@@ -731,6 +731,7 @@
   "grokOmittedCliPassthrough": "ĆĹĨ ƥàśśţĥŕōũĝĥ",
   "grokOmittedMode": "Śēśśĩōń ḿōďē",
   "grokUpdateManual": "Ŕũń {{command}} ōń ţĥē ĥōśţ ţō ũƥďàţē Ĝŕōķ. Ķàńďēv ďōēś ńōţ ĩńśţàĺĺ ũƥďàţēś ƒōŕ ĩţ.",
+  "grokCheckedVersion": "Vēŕśĩōń àţ ĺàśţ ćĥēćķ: {{version}}",
   "grokUpdateChannel": "Ũƥďàţē ćĥàńńēĺ: {{channel}}",
   "grokRetryFailed": "Ţĥē ćĥēćķ ćōũĺď ńōţ ƀē ŕēţŕĩēď. Ţŕŷ àĝàĩń."
 }

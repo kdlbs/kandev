@@ -213,5 +213,5 @@ func parseGrokUpdateCheck(output NativeUpdateCheckOutput) NativeUpdateCheckResul
 }
 
 func (*GrokACP) HostCLI() hostcli.Spec {
-	return hostcli.Spec{DisplayName: "Grok", Executable: grokACPBin, VersionArgs: grokVersionArgs, VersionParser: parseGrokVersion}
+	return hostcli.Spec{DisplayName: "Grok", Executable: grokACPBin, VersionArgs: grokVersionArgs, VersionParser: parseGrokVersion, VersionOnly: true}
 }

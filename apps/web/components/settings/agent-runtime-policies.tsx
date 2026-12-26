@@ -353,6 +353,9 @@ function GrokUpdateGuidance({
   if (status.agent_name !== GROK_AGENT_NAME) return null;
   return (
     <div className="space-y-2 text-xs text-muted-foreground" data-testid="grok-update-guidance">
+      {!status.effective_version && status.current_version && (
+        <p>{t("agents:grokCheckedVersion", { version: status.current_version })}</p>
+      )}
       {status.update_channel && (
         <p>{t("agents:grokUpdateChannel", { channel: status.update_channel })}</p>
       )}

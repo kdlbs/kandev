@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
-	"runtime"
 
 	"go.uber.org/zap"
 
@@ -56,7 +55,7 @@ func (m *Manager) passthroughMCPPathsFor(ctx context.Context, execution *AgentEx
 // execution's own managed local worktree and no other agent runs there.
 func (m *Manager) isolatedWorktreeRoot(ctx context.Context, execution *AgentExecution) (string, error) {
 	worktreeID := execution.metadataString(MetadataKeyWorktreeID)
-	if runtime.GOOS == "windows" || execution.RuntimeName != agentruntime.RuntimeStandalone ||
+	if !exclusivePassthroughSupported || execution.RuntimeName != agentruntime.RuntimeStandalone ||
 		worktreeID == "" || m.worktreeMgr == nil {
 		return "", errUnsafePassthroughWorkspace
 	}

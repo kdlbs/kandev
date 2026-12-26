@@ -96,11 +96,15 @@ function CustomProviderModelInput({
   );
 }
 
-function withProfileConfigValues(configOptions: SelectConfigOption[], profile: ProfileFormData) {
+function withProfileConfigValues(
+  configOptions: SelectConfigOption[],
+  profile: ProfileFormData,
+  requireModelChoice?: boolean,
+) {
   return configOptions.map((option) => ({
     ...option,
     currentValue: isModelConfigOption(option)
-      ? profile.model || option.currentValue
+      ? profile.model || (requireModelChoice ? "" : option.currentValue)
       : profile.config_options?.[option.id] || option.currentValue,
   }));
 }
@@ -228,7 +232,9 @@ export function ModelPicker(props: ModelPickerProps) {
         }
         modelOptions={choices}
         currentModel={selection}
-        configOptions={current ? [] : withProfileConfigValues(configOptions, profile)}
+        configOptions={
+          current ? [] : withProfileConfigValues(configOptions, profile, props.requireModelChoice)
+        }
         modelFooter={footer}
         onPickerClose={cancel}
         onModelChange={selectModel ?? ((model) => onChange({ model }))}

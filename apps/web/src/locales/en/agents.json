@@ -731,6 +731,7 @@
   "grokOmittedCliPassthrough": "CLI passthrough",
   "grokOmittedMode": "Session mode",
   "grokUpdateManual": "Run {{command}} on the host to update Grok. Kandev does not install updates for it.",
+  "grokCheckedVersion": "Version at last check: {{version}}",
   "grokUpdateChannel": "Update channel: {{channel}}",
   "grokRetryFailed": "The check could not be retried. Try again."
 }

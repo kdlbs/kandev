@@ -25,7 +25,7 @@ func (*GrokACP) InstallScript() string {
 }
 
 func (*GrokACP) SupportsLocalInstall() bool {
-	return runtime.GOOS == "linux" || runtime.GOOS == "darwin"
+	return runtime.GOOS == osLinux || runtime.GOOS == "darwin"
 }
 
 func (a *GrokACP) LocalInstall(ctx context.Context, progress func(string)) error {
@@ -40,7 +40,7 @@ func (a *GrokACP) LocalInstall(ctx context.Context, progress func(string)) error
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 	script := filepath.Join(dir, "install.sh")
 	if err := runGrokInstallerCommand(ctx, "curl", "-fsSL", grokInstallerURL, "-o", script); err != nil {
 		return fmt.Errorf("download unified Grok installer: %w", err)
@@ -48,14 +48,32 @@ func (a *GrokACP) LocalInstall(ctx context.Context, progress func(string)) error
 	if err := runGrokInstallerCommand(ctx, "bash", script); err != nil {
 		return fmt.Errorf("run unified Grok installer: %w", err)
 	}
-	version, err := detectGrokVersion(ctx, filepath.Join(homeDir, ".local", "bin", grokACPBin))
+	installDir := filepath.Join(homeDir, ".local", "bin")
+	version, err := detectGrokVersion(ctx, filepath.Join(installDir, grokACPBin))
 	if err != nil || !strings.HasPrefix(version, "2.") {
 		return errors.New("installer did not produce a verified unified Grok runtime")
+	}
+	if err := verifyGrokOnPath(ctx, installDir); err != nil {
+		return err
 	}
 	if progress != nil {
 		progress("Installed Grok " + version)
 	}
 	return nil
+}
+
+// verifyGrokOnPath checks the executable that discovery and launch will use,
+// which is the first grok on PATH and not necessarily the installed one.
+func verifyGrokOnPath(ctx context.Context, installDir string) error {
+	path, err := exec.LookPath(grokACPBin)
+	if err != nil {
+		return fmt.Errorf("unified Grok is installed in %s, which is not on the PATH of the Kandev service; add it and restart Kandev", installDir)
+	}
+	version, err := detectGrokVersion(ctx, path)
+	if err == nil && strings.HasPrefix(version, "2.") {
+		return nil
+	}
+	return fmt.Errorf("%s shadows the unified Grok in %s; remove the older Grok or put %s first on the PATH of the Kandev service", path, installDir, installDir)
 }
 
 func runGrokInstallerCommand(ctx context.Context, name string, args ...string) error {

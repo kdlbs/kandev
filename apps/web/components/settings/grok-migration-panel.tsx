@@ -1,81 +1,23 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
 import { useRouter } from "@/lib/routing/client-router";
 import { runWithNavigationBlockerBypassed } from "@/lib/routing/navigation-guard";
 import { settingsActionClassName } from "@/components/settings/settings-control";
-import { resolveAgentModelConfig } from "@/lib/api/domains/settings-api";
+import {
+  useGrokSelection,
+  type GrokSelectionInput,
+} from "@/hooks/domains/settings/use-grok-selection";
 import type { AgentProfile } from "@/lib/types/agent-profile";
 import type { ModelEntry } from "@/lib/types/http";
-import {
-  GROK_AGENT_NAME,
-  matchGrokOptions,
-  migrateCursorModel,
-  omittedSettingKeys,
-  type ModelSelection,
-} from "./grok-profile-migration";
+import { omittedSettingKeys } from "./grok-profile-migration";
 
-type Props = {
+type Props = GrokSelectionInput & {
   /** Null when the requested source is missing or is not a Cursor profile. */
   source: AgentProfile | null;
-  currentModel: string;
-  /** Null until the account's model list is known. */
-  models: ModelEntry[] | null;
-  onApply: (selection: { model: string; configOptions: Record<string, string> }) => void;
 };
-
-async function resolveOptions(selection: ModelSelection) {
-  const names = Object.keys(selection.options);
-  if (names.length === 0) return { applied: {}, dropped: [] };
-  try {
-    const response = await resolveAgentModelConfig(GROK_AGENT_NAME, { model: selection.model });
-    if (response.status === "ok") {
-      return matchGrokOptions(selection.options, response.config_options ?? []);
-    }
-  } catch {
-    // The model still applies; its options are reported as not copied.
-  }
-  return { applied: {}, dropped: names };
-}
-
-/** Applies an exactly matching model once and returns the options left behind. */
-function useGrokSelection({ source, currentModel, models, onApply }: Props) {
-  const selection = useMemo(
-    () => (source ? migrateCursorModel(source.model, source.configOptions) : null),
-    [source],
-  );
-  const offered = selection && models ? models.some((m) => m.id === selection.model) : undefined;
-  const [dropped, setDropped] = useState<string[] | null>(null);
-  const started = useRef(false);
-  const mounted = useRef(false);
-  const currentModelRef = useRef(currentModel);
-  currentModelRef.current = currentModel;
-  const onApplyRef = useRef(onApply);
-  onApplyRef.current = onApply;
-
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!selection || offered !== true || started.current) return;
-    started.current = true;
-    void resolveOptions(selection).then((result) => {
-      // A model chosen while the options loaded is the user's decision.
-      if (!mounted.current || currentModelRef.current) return;
-      setDropped(result.dropped);
-      onApplyRef.current({ model: selection.model, configOptions: result.applied });
-    });
-  }, [selection, offered]);
-
-  const droppedOptions = offered === false ? Object.keys(selection?.options ?? {}) : dropped;
-  return { selection, offered, droppedOptions: droppedOptions ?? [] };
-}
 
 export function GrokMigrationPanel(props: Props) {
   const { t } = useTranslation();

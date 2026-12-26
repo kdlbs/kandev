@@ -731,6 +731,7 @@
   "grokOmittedCliPassthrough": "CLI 直通",
   "grokOmittedMode": "工作階段模式",
   "grokUpdateManual": "請在主機上執行 {{command}} 以更新 Grok。Kandev 不會為其安裝更新。",
+  "grokCheckedVersion": "上次檢查時的版本：{{version}}",
   "grokUpdateChannel": "更新渠道：{{channel}}",
   "grokRetryFailed": "無法重試檢查。請再試一次。"
 }

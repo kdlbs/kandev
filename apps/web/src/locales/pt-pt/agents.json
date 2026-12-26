@@ -731,6 +731,7 @@
   "grokOmittedCliPassthrough": "Modo de terminal CLI",
   "grokOmittedMode": "Modo de sessão",
   "grokUpdateManual": "Execute {{command}} no anfitrião para atualizar o Grok. O Kandev não instala as respetivas atualizações.",
+  "grokCheckedVersion": "Versão na última verificação: {{version}}",
   "grokUpdateChannel": "Canal de atualização: {{channel}}",
   "grokRetryFailed": "Não foi possível repetir a verificação. Tente novamente."
 }
