@@ -391,6 +391,17 @@ PREREQUISITE_FOCUSED_TESTS = {
         }
     )
     | _prefixed(
+        "TestProductionSSOModeAcceptsLegacyAndRefusesActive",
+        (
+            "sqlite/auth-v1",
+            "sqlite/auth-v2",
+            "sqlite/auth-v3",
+            "postgres/auth-v1",
+            "postgres/auth-v2",
+            "postgres/auth-v3",
+        ),
+    )
+    | _prefixed(
         "TestSSOProvidersForBootGuards",
         (
             "no_auth_service",

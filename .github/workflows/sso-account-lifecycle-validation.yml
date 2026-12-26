@@ -502,10 +502,25 @@ jobs:
     if: inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: local-ci-only
+          POSTGRES_DB: kandev
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kandev"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
     env:
       GOFLAGS: -trimpath
       GOMAXPROCS: "1"
       PYTHONDONTWRITEBYTECODE: "1"
+      KANDEV_TEST_POSTGRES_DSN: postgres://postgres:local-ci-only@127.0.0.1:5432/kandev?sslmode=disable
     steps:
       - name: Check out the exact candidate commit
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
