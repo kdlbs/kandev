@@ -281,6 +281,33 @@ func TestCeilingReplayPromptEnsureDispatchesWithoutWaitingForTurn(t *testing.T) 
 	require.True(t, calls[0].DispatchOnly, "the sweep replay must not wait for the agent turn")
 }
 
+func TestCeilingReplayPromptEnsureStaysDeferredWhileWakeupHeld(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "replay-held-task", "replay-held-session", models.TaskSessionStateWaitingForInput)
+	seedExecutorRunning(t, repo, "replay-held-session", "replay-held-task", "replay-held-execution")
+	require.NoError(t, repo.SetSessionMetadataKey(ctx, "replay-held-session", models.SessionMetaKeyWakeupHold,
+		&models.WakeupHold{Revision: "held-after-stop", State: models.WakeupHoldStateHeld}))
+	taskRepo := newMockTaskRepo()
+	seedMockTaskState(taskRepo, "replay-held-task", v1.TaskStateScheduling)
+	agent := &mockAgentManager{repoForExecutionLookup: repo, isAgentRunning: true}
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, agent)
+
+	result := svc.replayCeilingLaunchPromptEnsure(ctx, &models.Task{ID: "replay-held-task"},
+		map[string]interface{}{
+			metaKeySessionID: "replay-held-session", metaKeyPrompt: "replayed prompt", "dispatch_only": false,
+		}, launchOriginAutomatic)
+
+	require.Equal(t, ceilingReplayStillDeferred, result.outcome)
+	agent.mu.Lock()
+	calls := append([]promptCall(nil), agent.capturedPromptCalls...)
+	agent.mu.Unlock()
+	require.Empty(t, calls, "an automatic prompt_ensure replay must not wake a held session")
+	session, err := repo.GetTaskSession(ctx, "replay-held-session")
+	require.NoError(t, err)
+	require.Equal(t, "held-after-stop", wakeupHoldRevision(session))
+}
+
 // @covers AC-AGENTS-SESSION-CEILING-001.5
 func TestCeilingReplayPromptEnsureReRefusalReconcilesStoredDispatchOnlyFalse(t *testing.T) {
 	ctx := context.Background()

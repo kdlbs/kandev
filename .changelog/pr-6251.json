@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Stop now keeps an agent stopped: finished background jobs and scheduled prompts cannot restart it until you send a message or choose Allow wakeups."}

@@ -19,7 +19,7 @@ import (
 	protocol "github.com/kandev/kandev/pkg/codexappserver"
 )
 
-func TestConversationLifecycleAndMCPOverlay(t *testing.T) {
+func TestConversationLifecycleAndMCPOverlayIncludesTurnEndEvidence(t *testing.T) {
 	server := newProtocolServer(t, func(req map[string]json.RawMessage, write func(any) error) error {
 		method := readString(req, "method")
 		id := req["id"]
@@ -105,6 +105,9 @@ func TestConversationLifecycleAndMCPOverlay(t *testing.T) {
 				}
 			case streams.EventTypeComplete:
 				completeCount++
+				if !event.ProviderTurnEndEvidence {
+					t.Error("root turn/completed must carry provider turn-end evidence")
+				}
 				if event.OperationID != "turn-1" {
 					t.Fatalf("completion operation ID = %q, want turn-1", event.OperationID)
 				}

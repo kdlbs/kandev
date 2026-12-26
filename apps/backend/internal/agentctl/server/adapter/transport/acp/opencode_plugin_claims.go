@@ -500,5 +500,8 @@ func (a *Adapter) ControlWakeups(ctx context.Context, b opencodeplugin.Scheduled
 	if pending {
 		return "", errors.New("OpenCode foreground admission is pending")
 	}
+	if req.RunID == "" {
+		return a.ControlSessionWakeups(ctx, b, req.Data)
+	}
 	return a.AutomaticControl.ControlWakeups(ctx, b, req)
 }

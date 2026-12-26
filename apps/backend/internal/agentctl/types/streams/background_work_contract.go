@@ -67,6 +67,8 @@ const (
 	WakeupPaused    = "paused"
 	WakeupAvailable = "available"
 	WakeupNone      = "none"
+	WakeupAllow     = "allow"
+	WakeupResume    = "resume"
 )
 
 const (

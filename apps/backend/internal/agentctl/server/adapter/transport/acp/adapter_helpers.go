@@ -39,6 +39,7 @@ func clientCapabilitiesForAgent(
 			copilotNativeTypeCompactionStart,
 			copilotNativeTypeCompactionComplete,
 			copilotNativeTypeUsage,
+			copilotNativeTypeSystemNotification,
 		}
 		if sessionNotices {
 			events = append(events, copilotNativeTypeWarning)

@@ -199,6 +199,7 @@ func (a *Adapter) convertToolCallUpdateForGeneration(
 		toolName = frame.name
 		normalizedPayload = streams.NewMCPTool(frame.name, frame.arguments)
 	}
+	normalizedPayload.SetToolCallStartedAt(time.Now().UTC())
 	normalizedPayload.SetToolName(toolName)
 	mergeToolCallFileContents(normalizedPayload, tc.Content)
 	if statusFailed(tc.Status) && normalizedPayload != nil && normalizedPayload.ModifyFile() != nil {

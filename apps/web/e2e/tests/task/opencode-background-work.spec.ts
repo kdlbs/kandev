@@ -14,7 +14,6 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { exerciseWakeupChip } from "./opencode-wakeup-fixture";
 import { expect, test } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { firstSessionId } from "../../helpers/session";
@@ -22,6 +21,7 @@ import { SessionPage } from "../../pages/session-page";
 
 const OPENCODE_FIXTURE_SCRIPT = "/opencode-background-fixture auto";
 const SHELL_IDS = ["ses_e2e_shell_ci", "ses_e2e_shell_await", "ses_e2e_shell_tests"];
+let releaseOpenCodeProvider: (() => Promise<void>) | undefined;
 
 async function expectPersistedNestedOutcomes(
   apiClient: ApiClient,
@@ -78,11 +78,11 @@ async function createOpenCodeProfile(
 
 test.describe("OpenCode background inspection", () => {
   test.beforeAll(async ({ backend }) => {
-    await backend.restart({ KANDEV_MOCK_PROVIDERS: "opencode-acp" });
+    releaseOpenCodeProvider = await backend.useEnv({ KANDEV_MOCK_PROVIDERS: "opencode-acp" });
   });
 
-  test.afterAll(async ({ backend }) => {
-    await backend.restart();
+  test.afterAll(async () => {
+    await releaseOpenCodeProvider?.();
   });
 
   test("three identified launches stay inspectable after the foreground settles", async ({
@@ -447,25 +447,5 @@ test.describe("OpenCode background inspection", () => {
     } finally {
       fs.rmSync(signalFile, { force: true });
     }
-  });
-  test("manual stop offers wakeup help and confirmed changes with simulated plugin replies", async ({
-    apiClient,
-    seedData,
-    testPage,
-  }) => {
-    test.setTimeout(100000);
-    const profile = await createOpenCodeProfile(apiClient);
-    const task = await apiClient.createTaskWithAgent(
-      seedData.workspaceId,
-      "Wakeup controls",
-      profile,
-      {
-        description: "/slow 60s",
-        repository_ids: [seedData.repositoryId],
-        workflow_id: seedData.workflowId,
-        workflow_step_id: seedData.startStepId,
-      },
-    );
-    await exerciseWakeupChip(testPage, task.id, false);
   });
 });

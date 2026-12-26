@@ -263,7 +263,7 @@ func (m *Manager) PromptAgentWithDispatchCallbackAndSubmissionID(
 	if !exists {
 		return nil, fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
-	if err := m.ensureCopilotAsyncInterruptResumed(ctx, execution); err != nil {
+	if err := m.ensureAgentStartedTurnResumed(ctx, execution); err != nil {
 		return nil, err
 	}
 	// A new prompt is an authenticated effect on the retained worker. Refuse it
@@ -337,7 +337,7 @@ func (m *Manager) PromptAgentWithAdmissionCallbackAndSubmissionID(
 	if !exists {
 		return nil, fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
-	if err := m.ensureCopilotAsyncInterruptResumed(ctx, execution); err != nil {
+	if err := m.ensureAgentStartedTurnResumed(ctx, execution); err != nil {
 		return nil, err
 	}
 	if err := m.requireExecutionSelectionCompatibility(ctx, execution); err != nil {
@@ -378,7 +378,7 @@ func (m *Manager) SteerAgentWithDispatchCallback(ctx context.Context, executionI
 	if !exists {
 		return nil, fmt.Errorf("execution %q not found: %w", executionID, ErrExecutionNotFound)
 	}
-	if err := m.ensureCopilotAsyncInterruptResumed(ctx, execution); err != nil {
+	if err := m.ensureAgentStartedTurnResumed(ctx, execution); err != nil {
 		return nil, err
 	}
 	if err := m.requireExecutionSelectionCompatibility(ctx, execution); err != nil {
@@ -460,33 +460,19 @@ func (m *Manager) CancelAgentForPrompt(
 func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExecution) error {
 	executionID := execution.ID
 
-	var snapshot cancelPromptSnapshot
-	if execution.AgentID == agents.CopilotACPAgentID {
-		snapshot = m.captureCancelPromptSnapshot(execution)
-		if err := execution.remoteInstanceLifecycleMu.LockContext(ctx); err != nil {
-			return err
-		}
-		defer execution.remoteInstanceLifecycleMu.Unlock()
-		current := m.captureCancelPromptSnapshot(execution)
-		if snapshot.ownershipConflict || current.ownershipConflict || current.startupGeneration != snapshot.startupGeneration ||
-			current.startupAttemptID != snapshot.startupAttemptID || current.prompt.generation != snapshot.prompt.generation ||
-			current.agentStarted != snapshot.agentStarted {
-			return ErrPromptActivityNotOwned
-		}
-		snapshot = current
-	}
-
-	// Hold this lease through escalation and durable submission settlement so a
-	// queued Stop cannot close the transport while cancellation still owns it.
 	client, releaseClient := execution.AcquireAgentCtlClient()
-	defer releaseClient()
 	if client == nil {
 		return fmt.Errorf("execution %q has no agentctl client", executionID)
 	}
-	if execution.AgentID != agents.CopilotACPAgentID {
-		snapshot = m.captureCancelPromptSnapshot(execution)
+	snapshot := m.captureCancelPromptSnapshot(execution)
+	if snapshot.agentStarted {
+		releaseClient()
+		return m.cancelAgentStartedExecution(ctx, execution, client, snapshot)
 	}
+	defer releaseClient()
 
+	// Hold this lease through escalation and durable submission settlement so a
+	// queued Stop cannot close the transport while cancellation still owns it.
 	m.logger.Info("cancelling agent turn",
 		zap.String("execution_id", executionID),
 		zap.String("task_id", execution.TaskID),
@@ -510,9 +496,6 @@ func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExec
 
 	if snapshot.ownershipConflict {
 		return ErrPromptActivityNotOwned
-	}
-	if snapshot.agentStarted {
-		return m.retireCopilotAsyncAgentStartedWork(ctx, execution, snapshot, client)
 	}
 	if snapshot.finished == nil && !snapshot.dispatchOnly {
 		// OpenCode can be generating without a Kandev prompt RPC. A lost
@@ -566,6 +549,37 @@ func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExec
 		zap.String("execution_id", executionID))
 
 	return m.waitForPromptFinishedAfterCancel(ctx, execution, snapshot, client)
+}
+
+func (m *Manager) cancelAgentStartedExecution(
+	ctx context.Context,
+	execution *AgentExecution,
+	originalClient *agentctlclient.Client,
+	snapshot cancelPromptSnapshot,
+) error {
+	if err := execution.remoteInstanceLifecycleMu.LockContext(ctx); err != nil {
+		return err
+	}
+	defer execution.remoteInstanceLifecycleMu.Unlock()
+	current := m.captureCancelPromptSnapshot(execution)
+	if snapshot.ownershipConflict || current.ownershipConflict ||
+		current.startupGeneration != snapshot.startupGeneration ||
+		current.startupAttemptID != snapshot.startupAttemptID ||
+		current.prompt.generation != snapshot.prompt.generation {
+		return ErrPromptActivityNotOwned
+	}
+	if m.agentStartedTurnEndConfirmed(execution, snapshot) {
+		return nil
+	}
+	currentClient, releaseCurrentClient := execution.AcquireAgentCtlClient()
+	if currentClient == nil {
+		return fmt.Errorf("execution %q has no agentctl client", execution.ID)
+	}
+	defer releaseCurrentClient()
+	if currentClient != originalClient {
+		return ErrPromptActivityNotOwned
+	}
+	return m.cancelAgentStartedTurn(ctx, execution, snapshot, currentClient)
 }
 
 // escalateStuckCancel unblocks a SendPrompt that is stuck waiting for a completion
@@ -2139,6 +2153,11 @@ func (m *Manager) restartAgentProcess(
 	if err != nil {
 		return err
 	}
+	preserveNative = preserveNative && preparation.profileInfo != nil &&
+		preparation.profileInfo.NativeSessionResume
+	if preserveNative && (nativeSessionID == "" || !execution.isSessionInitialized()) {
+		return fmt.Errorf("cannot resume interrupted conversation without native session identity")
+	}
 	if err := client.ValidateLaunchWrapper(ctx, preparation.commands.wrapper); err != nil {
 		return err
 	}
@@ -2227,14 +2246,11 @@ func (m *Manager) restartAgentProcess(
 	}
 
 	if preserveNative {
-		if nativeSessionID == "" || !execution.isSessionInitialized() {
-			return fmt.Errorf("cannot resume interrupted Copilot conversation without native session identity")
-		}
-		if err := m.resumeACPSessionAfterCopilotInterrupt(
+		if err := m.resumeACPSessionAfterAgentStartedInterrupt(
 			operation.context(ctx), execution, preparation.agentConfig, operation.servers, nativeSessionID,
 		); err != nil {
-			m.updateExecutionError(executionID, "failed to resume interrupted Copilot conversation: "+err.Error())
-			return fmt.Errorf("failed to resume interrupted Copilot conversation: %w", err)
+			m.updateExecutionError(executionID, "failed to resume interrupted agent conversation: "+err.Error())
+			return fmt.Errorf("failed to resume interrupted agent conversation: %w", err)
 		}
 	} else if err := m.initializeACPSessionForRestart(
 		operation.context(ctx), execution, preparation.agentConfig, operation.servers,
@@ -2273,7 +2289,7 @@ func (m *Manager) restartAgentProcess(
 	m.requestBackgroundSessionMCPReconfiguration(context.WithoutCancel(ctx), execution.SessionID)
 
 	if preserveNative {
-		m.logger.Info("Copilot agent process resumed interrupted native conversation",
+		m.logger.Info("agent process resumed interrupted native conversation",
 			zap.String("execution_id", executionID),
 			zap.String("session_id", execution.SessionID),
 			zap.String("native_session_id", execution.ACPSessionID()))

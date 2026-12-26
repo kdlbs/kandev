@@ -1,5 +1,7 @@
 package streams
 
+import "time"
+
 // BackgroundWorkKind identifies a workload whose lifecycle was recognized by
 // an adapter. It is deliberately separate from ToolKind: ToolKind is shared
 // presentation data, while this value is adapter-issued provenance used for
@@ -41,6 +43,9 @@ type BackgroundWorkPayload struct {
 	// supports. It is nil for providers that publish no declaration, which
 	// keeps the existing presentation-only behavior.
 	Capabilities *WorkloadCapabilities `json:"capabilities,omitempty"`
+	// StartedAt is host time for the initial tool-call frame that introduced
+	// this workload. It gives later process inventory a stable lower bound.
+	StartedAt *time.Time `json:"started_at,omitempty"`
 }
 
 // BackgroundWork returns adapter-issued background-work provenance, or nil
@@ -93,6 +98,10 @@ func (p *NormalizedPayload) setBackgroundWorkIdentity(
 	if p.backgroundWork == nil {
 		p.backgroundWork = &BackgroundWorkPayload{}
 	}
+	if p.backgroundWork.StartedAt == nil && !p.toolCallStartedAt.IsZero() {
+		startedAt := p.toolCallStartedAt
+		p.backgroundWork.StartedAt = &startedAt
+	}
 	p.backgroundWork.Kind = kind
 	if workID != "" {
 		p.backgroundWork.WorkID = workID
@@ -100,6 +109,22 @@ func (p *NormalizedPayload) setBackgroundWorkIdentity(
 	p.backgroundWork.Detached = detached
 	p.backgroundWork.Ended = ended
 	p.backgroundWork.Unverified = unverified
+}
+
+// SetToolCallStartedAt records the host time of the initial tool-call frame.
+// If the adapter later recognizes that call as background work, the time is
+// carried with its normalized workload observation.
+func (p *NormalizedPayload) SetToolCallStartedAt(startedAt time.Time) {
+	if p == nil || startedAt.IsZero() {
+		return
+	}
+	if p.toolCallStartedAt.IsZero() {
+		p.toolCallStartedAt = startedAt.UTC()
+	}
+	if p.backgroundWork != nil && p.backgroundWork.StartedAt == nil {
+		observedAt := p.toolCallStartedAt
+		p.backgroundWork.StartedAt = &observedAt
+	}
 }
 
 // SetBackgroundWorkRunID records the provider's execution identity for this

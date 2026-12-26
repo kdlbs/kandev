@@ -173,7 +173,9 @@ func TestOpenCodeACPv2AutomaticCancel(t *testing.T) {
 	require.Error(t, a.Cancel(f.ctx))
 	require.NoError(t, scope.ctx.Err())
 	modeResult = "interrupted"
-	require.NoError(t, a.Cancel(f.ctx))
+	confirmed, err := a.CancelWithEvidence(f.ctx)
+	require.NoError(t, err)
+	require.True(t, confirmed)
 	require.ErrorIs(t, scope.ctx.Err(), context.Canceled)
 }
 
@@ -196,4 +198,43 @@ func TestOpenCodeResumeFailureLeavesPromptAdmissionRetryable(t *testing.T) {
 	_, abort, err := a.AdmitPrompt(f.ctx, "Continue", nil, 2)
 	require.NoError(t, err)
 	abort()
+}
+
+func TestOpenCodeACPv2WakeupHoldControlsAreSessionScoped(t *testing.T) {
+	f := newWireFixture(t)
+	a := f.adapter
+	a.cfg.AgentID = openCodeAgentID
+	f.initialize()
+	f.newSession(fixtureSession)
+	state := streams.WakeupAvailable
+	var calls []string
+	a.SetAutomaticControl(func(_ context.Context, id string, generation uint64, mode string) (string, error) {
+		require.Equal(t, fixtureSession, id)
+		require.NotZero(t, generation)
+		calls = append(calls, mode)
+		if mode == streams.WakeupInspect {
+			return state, nil
+		}
+		state = mode
+		return mode, nil
+	})
+	binding, ok := a.OpenCodePluginScheduledBinding()
+	require.True(t, ok)
+
+	paused, err := a.ControlWakeups(f.ctx, binding, streams.BackgroundWorkActionRequest{
+		Action: streams.SessionActionWakeups, Data: streams.WakeupPaused,
+	})
+	require.NoError(t, err)
+	require.Equal(t, streams.WakeupPaused, paused)
+	require.Equal(t, streams.WakeupPaused, state)
+
+	enabled, err := a.ControlWakeups(f.ctx, binding, streams.BackgroundWorkActionRequest{
+		Action: streams.SessionActionWakeups, Data: streams.WakeupEnabled,
+	})
+	require.NoError(t, err)
+	require.Equal(t, streams.WakeupAvailable, enabled)
+	require.Equal(t, streams.WakeupEnabled, state)
+	require.Equal(t, []string{
+		streams.WakeupInspect, streams.WakeupPaused, streams.WakeupInspect, streams.WakeupEnabled,
+	}, calls)
 }

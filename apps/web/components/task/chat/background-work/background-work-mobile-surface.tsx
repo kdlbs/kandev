@@ -6,9 +6,13 @@ import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
 import { useBackgroundWork } from "@/hooks/domains/session/use-background-work";
-import type { WorkloadRunObservation } from "@/lib/types/background-work";
+import type {
+  TurnProcessGroupListStatus,
+  WorkloadRunObservation,
+} from "@/lib/types/background-work";
 import { canRunWorkloadAction } from "@/lib/background-work/capabilities";
 import { isActiveWorkload } from "@/lib/background-work/workload-views";
+import { turnProcessGroupStopData } from "@/lib/background-work/turn-process-groups";
 import { cn } from "@/lib/utils";
 import { BackgroundWorkOverview } from "./background-work-overview";
 
@@ -43,7 +47,17 @@ type BackgroundWorkMobileSurfaceProps = {
   onClose: () => void;
   loadError?: boolean;
   onRetry?: () => void;
-  onAction?: (req: { action: "stop" | "interrupt"; work_id?: string }) => Promise<unknown>;
+  onAction?: (req: {
+    action: "stop" | "interrupt";
+    work_id?: string;
+    run_id?: string;
+    data?: string;
+  }) => Promise<unknown>;
+  turnProcessGroupHandlesByWorkId?: Record<string, string>;
+  unreportedTurnProcessGroupWorkIds?: ReadonlySet<string>;
+  turnProcessGroupStatus?: TurnProcessGroupListStatus | null;
+  turnProcessGroupHoldRevision?: string;
+  onRefresh?: () => Promise<void>;
 };
 
 // Keep the overview mounted behind detail to preserve tab, search and scroll.
@@ -56,6 +70,11 @@ export function BackgroundWorkMobileSurface({
   loadError = false,
   onRetry,
   onAction,
+  turnProcessGroupHandlesByWorkId = {},
+  unreportedTurnProcessGroupWorkIds = new Set(),
+  turnProcessGroupStatus,
+  turnProcessGroupHoldRevision,
+  onRefresh,
 }: BackgroundWorkMobileSurfaceProps) {
   const { t } = useTranslation();
   const overview = useRef<HTMLDivElement>(null);
@@ -100,6 +119,7 @@ export function BackgroundWorkMobileSurface({
           workloads={workloads}
           isLoading={isLoading}
           loadError={loadError}
+          processGroupsStatus={turnProcessGroupStatus}
           onRetry={onRetry}
           resetKey={sessionId}
           onOpenWorkload={(workload) => {
@@ -116,9 +136,13 @@ export function BackgroundWorkMobileSurface({
       {inspected && (
         <MobileWorkloadDetail
           workload={inspected}
+          processGroupHandle={turnProcessGroupHandlesByWorkId[inspected.work_id]}
+          processGroupHoldRevision={turnProcessGroupHoldRevision}
+          unreportedProcessGroup={unreportedTurnProcessGroupWorkIds.has(inspected.work_id)}
           onBack={backFromDetail}
           onClose={onClose}
           onAction={onAction}
+          onRefresh={onRefresh}
         />
       )}
     </div>
@@ -128,11 +152,13 @@ export function BackgroundWorkMobileSurface({
 function MobileWorkloadActions({
   workload,
   actionsEnabled,
+  stopLabel,
   onInterrupt,
   onStop,
 }: {
   workload: WorkloadRunObservation;
   actionsEnabled: boolean;
+  stopLabel: string;
   onInterrupt: () => void;
   onStop: () => void;
 }) {
@@ -164,7 +190,7 @@ function MobileWorkloadActions({
           data-testid="stop-workload-button"
         >
           <IconPlayerStop className="mr-1 h-3 w-3" aria-hidden="true" />
-          {t("task:stopBackgroundWork")}
+          {stopLabel}
         </Button>
       )}
     </>
@@ -176,6 +202,7 @@ type MobileWorkloadAction = "stop" | "interrupt";
 function MobileWorkloadDetailHeader({
   workload,
   actionsEnabled,
+  stopLabel,
   onBack,
   onClose,
   onInterrupt,
@@ -183,6 +210,7 @@ function MobileWorkloadDetailHeader({
 }: {
   workload: WorkloadRunObservation;
   actionsEnabled: boolean;
+  stopLabel: string;
   onBack: () => void;
   onClose: () => void;
   onInterrupt: () => void;
@@ -241,6 +269,7 @@ function MobileWorkloadDetailHeader({
         <MobileWorkloadActions
           workload={workload}
           actionsEnabled={actionsEnabled}
+          stopLabel={stopLabel}
           onInterrupt={onInterrupt}
           onStop={onStop}
         />
@@ -251,28 +280,53 @@ function MobileWorkloadDetailHeader({
 
 function MobileWorkloadDetail({
   workload,
+  processGroupHandle,
+  processGroupHoldRevision,
+  unreportedProcessGroup,
   onBack,
   onClose,
   onAction,
+  onRefresh,
 }: {
   workload: WorkloadRunObservation;
+  processGroupHandle?: string;
+  processGroupHoldRevision?: string;
+  unreportedProcessGroup: boolean;
   onBack: () => void;
   onClose: () => void;
-  onAction?: (req: { action: "stop" | "interrupt"; work_id?: string }) => Promise<unknown>;
+  onAction?: (req: {
+    action: "stop" | "interrupt";
+    work_id?: string;
+    run_id?: string;
+    data?: string;
+  }) => Promise<unknown>;
+  onRefresh?: () => Promise<void>;
 }) {
   const { t } = useTranslation();
   const [actionError, setActionError] = useState<string | null>(null);
   const runAction = async (action: MobileWorkloadAction) => {
     setActionError(null);
+    const processGroupStop = action === "stop" && processGroupHandle && processGroupHoldRevision;
     const failure = await runWorkloadAction(
       onAction,
-      { work_id: workload.work_id, action },
+      {
+        work_id: workload.work_id,
+        action,
+        ...(processGroupStop
+          ? {
+              run_id: processGroupHoldRevision,
+              data: turnProcessGroupStopData(processGroupHandle),
+            }
+          : {}),
+      },
       t("task:actionFailed"),
     );
     if (failure) {
       setActionError(
         failure.uncertain ? t("task:backgroundWorkActionUncertain") : t("task:actionFailed"),
       );
+    } else if (processGroupStop) {
+      await onRefresh?.();
     }
   };
   return (
@@ -283,6 +337,7 @@ function MobileWorkloadDetail({
       <MobileWorkloadDetailHeader
         workload={workload}
         actionsEnabled={Boolean(onAction)}
+        stopLabel={processGroupHandle ? t("task:stopCommand") : t("task:stopBackgroundWork")}
         onBack={onBack}
         onClose={onClose}
         onInterrupt={() => void runAction("interrupt")}
@@ -300,35 +355,55 @@ function MobileWorkloadDetail({
         className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden"
         data-testid="background-work-detail-scroll"
       >
-        {workload.kind === "shell" ? (
-          <WorkloadCommandCopy
-            command={workload.command}
-            title={workload.title}
-            runId={workload.run_id}
-            variant="mobile"
-          />
-        ) : (
-          <div className="border-b border-border bg-background p-3">
-            <p
-              className="whitespace-pre-wrap break-words font-mono text-[11px] text-foreground [overflow-wrap:anywhere]"
-              data-testid="background-work-detail-command"
-            >
-              {workload.title}
-            </p>
-          </div>
-        )}
-        <div className="bg-black/95 p-3 font-mono text-xs text-green-400">
-          {workload.output_truncated && (
-            <div className="mb-2 text-[10px] text-amber-400">
-              [{t("task:earlierOutputTruncated")}]
-            </div>
-          )}
-          <pre className="whitespace-pre-wrap break-all">
-            {workload.output || t(workloadOutputUnavailableKey(workload))}
-          </pre>
-        </div>
+        <MobileWorkloadOutput workload={workload} unreportedProcessGroup={unreportedProcessGroup} />
       </div>
     </div>
+  );
+}
+
+function MobileWorkloadOutput({
+  workload,
+  unreportedProcessGroup,
+}: {
+  workload: WorkloadRunObservation;
+  unreportedProcessGroup: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <>
+      {workload.kind === "shell" ? (
+        <WorkloadCommandCopy
+          command={workload.command}
+          title={workload.title}
+          runId={workload.run_id}
+          variant="mobile"
+        />
+      ) : (
+        <div className="border-b border-border bg-background p-3">
+          <p
+            className="whitespace-pre-wrap break-words font-mono text-[11px] text-foreground [overflow-wrap:anywhere]"
+            data-testid="background-work-detail-command"
+          >
+            {workload.title}
+          </p>
+        </div>
+      )}
+      <div className="bg-black/95 p-3 font-mono text-xs text-green-400">
+        {workload.output_truncated && (
+          <div className="mb-2 text-[10px] text-amber-400">
+            [{t("task:earlierOutputTruncated")}]
+          </div>
+        )}
+        <pre className="whitespace-pre-wrap break-all">
+          {workload.output ||
+            t(
+              unreportedProcessGroup
+                ? "task:turnProcessGroupUnreported"
+                : workloadOutputUnavailableKey(workload),
+            )}
+        </pre>
+      </div>
+    </>
   );
 }
 
@@ -340,8 +415,18 @@ export function BackgroundWorkMobilePanel({
   sessionId: string | null;
   onClose: () => void;
 }) {
-  const { workloads, isLoading, isInitialLoading, loadError, fetchWorkloads, executeAction } =
-    useBackgroundWork(sessionId);
+  const {
+    workloads,
+    isLoading,
+    isInitialLoading,
+    loadError,
+    fetchWorkloads,
+    executeAction,
+    turnProcessGroupHandlesByWorkId,
+    unreportedTurnProcessGroupWorkIds,
+    turnProcessGroupStatus,
+    turnProcessGroupHoldRevision,
+  } = useBackgroundWork(sessionId);
   return (
     <BackgroundWorkMobileSurface
       sessionId={sessionId}
@@ -351,6 +436,11 @@ export function BackgroundWorkMobilePanel({
       loadError={loadError}
       onRetry={fetchWorkloads}
       onAction={executeAction}
+      turnProcessGroupHandlesByWorkId={turnProcessGroupHandlesByWorkId}
+      unreportedTurnProcessGroupWorkIds={unreportedTurnProcessGroupWorkIds}
+      turnProcessGroupStatus={turnProcessGroupStatus}
+      turnProcessGroupHoldRevision={turnProcessGroupHoldRevision}
+      onRefresh={fetchWorkloads}
     />
   );
 }

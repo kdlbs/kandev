@@ -331,10 +331,11 @@ func (a *Adapter) settleUnsolicitedNotification(
 		data[streams.AgentEventDataMaintenanceOnly] = true
 	}
 	event := streams.AgentEvent{
-		Type:             streams.EventTypeComplete,
-		SessionID:        string(a.session),
-		Data:             data,
-		ReplyDisposition: streams.ReplyDispositionExcluded,
+		Type:                    streams.EventTypeComplete,
+		SessionID:               string(a.session),
+		Data:                    data,
+		ReplyDisposition:        streams.ReplyDispositionExcluded,
+		ProviderTurnEndEvidence: true,
 	}
 	if reason == wire.StopReasonError {
 		event.Type = streams.EventTypeError

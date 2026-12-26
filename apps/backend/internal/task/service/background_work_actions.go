@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -19,9 +20,20 @@ type BackgroundWorkActionDispatcher interface {
 	ExecuteBackgroundWorkAction(ctx context.Context, executionID string, req streams.BackgroundWorkActionRequest) (streams.BackgroundWorkActionResponse, error)
 }
 
+// WakeupHoldActionDispatcher applies revision-scoped actions to a session hold.
+type WakeupHoldActionDispatcher interface {
+	AllowWakeups(ctx context.Context, sessionID, revision string) error
+	ResumeBlockedWakeup(ctx context.Context, sessionID, revision string) error
+}
+
 // SetBackgroundWorkActionDispatcher wires the runtime action dispatcher.
 func (s *Service) SetBackgroundWorkActionDispatcher(d BackgroundWorkActionDispatcher) {
 	s.backgroundWorkActionDispatcher = d
+}
+
+// SetWakeupHoldActionDispatcher wires the orchestrator-owned hold actions.
+func (s *Service) SetWakeupHoldActionDispatcher(d WakeupHoldActionDispatcher) {
+	s.wakeupHoldActionDispatcher = d
 }
 
 func (s *Service) validateActionRequest(sessionID, workID string, req streams.BackgroundWorkActionRequest) error {
@@ -210,6 +222,7 @@ func (s *Service) ExecuteBackgroundWorkAction(
 ) (streams.BackgroundWorkActionResponse, error) {
 	sessionID = strings.TrimSpace(sessionID)
 	workID := strings.TrimSpace(req.WorkID)
+	req.WorkID = workID
 
 	if err := s.validateActionRequest(sessionID, workID, req); err != nil {
 		return streams.BackgroundWorkActionResponse{Success: false, WorkID: workID, RunID: req.RunID, Action: req.Action, Error: err.Error()}, err
@@ -224,6 +237,11 @@ func (s *Service) ExecuteBackgroundWorkAction(
 		return streams.BackgroundWorkActionResponse{Success: false, WorkID: workID, RunID: req.RunID, Action: req.Action, Error: err.Error()}, err
 	} else if receiptResp != nil {
 		return *receiptResp, nil
+	}
+	if req.Action == streams.WorkloadActionStop {
+		if handle, ok := streams.ParseTurnProcessGroupStopData(req.Data); ok {
+			return s.executeTurnProcessGroupStop(ctx, sessionID, req, handle)
+		}
 	}
 
 	if err := s.validateWorkloadTarget(ctx, sessionID, workID, req.Action); err != nil {
@@ -260,88 +278,52 @@ func (s *Service) ExecuteBackgroundWorkAction(
 }
 
 func (s *Service) executeWakeupAction(ctx context.Context, sessionID string, req streams.BackgroundWorkActionRequest) (streams.BackgroundWorkActionResponse, error) {
-	resp := streams.BackgroundWorkActionResponse{WorkID: sessionID, Action: req.Action, Wakeups: streams.WakeupNone, Success: req.Data == streams.WakeupInspect}
-	if req.WorkID != sessionID || req.RunID == "" || (req.Data != streams.WakeupInspect && req.Data != streams.WakeupPaused && req.Data != streams.WakeupEnabled) {
-		return resp, errors.New("invalid wakeup action")
+	resp := streams.BackgroundWorkActionResponse{
+		WorkID: sessionID, RunID: req.RunID, Action: req.Action,
 	}
-	reader, ok := s.turns.(wakeupRepository)
-	if !ok || s.backgroundWorkActionDispatcher == nil {
-		return resp, nil
+	if req.WorkID != sessionID || req.RunID == "" ||
+		(req.Data != streams.WakeupAllow && req.Data != streams.WakeupResume) {
+		return resp, errors.New("invalid wakeup hold action")
 	}
 	session, err := s.sessions.GetTaskSession(ctx, sessionID)
 	if err != nil || session == nil {
 		return resp, repoerrors.ErrTaskNotFound
 	}
-	if session.State != models.TaskSessionStateWaitingForInput || models.StringFromAny(session.AgentProfileSnapshot["agent_name"]) != "opencode-acp" {
+	raw, exists := session.Metadata[models.SessionMetaKeyWakeupHold]
+	if !exists || raw == nil {
+		resp.Success = true
 		return resp, nil
 	}
-	stop, err := reader.LatestManualStop(ctx, sessionID)
-	if err != nil || stop == "" {
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return resp, errors.New("invalid wakeup hold metadata")
+	}
+	var hold models.WakeupHold
+	if err := json.Unmarshal(encoded, &hold); err != nil || hold.Revision == "" {
+		return resp, errors.New("invalid wakeup hold metadata")
+	}
+	if hold.Revision != req.RunID {
+		return resp, errors.New("wakeup hold revision changed")
+	}
+	if req.Data == streams.WakeupAllow && hold.State != models.WakeupHoldStateHeld {
+		return resp, errors.New("only a held wakeup can be allowed")
+	}
+	if req.Data == streams.WakeupResume && hold.State != models.WakeupHoldStateBlocked {
+		return resp, errors.New("wakeup hold is not blocked")
+	}
+	if s.wakeupHoldActionDispatcher == nil {
+		return resp, errors.New("wakeup hold action dispatcher not configured")
+	}
+	switch req.Data {
+	case streams.WakeupAllow:
+		err = s.wakeupHoldActionDispatcher.AllowWakeups(ctx, sessionID, req.RunID)
+	case streams.WakeupResume:
+		err = s.wakeupHoldActionDispatcher.ResumeBlockedWakeup(ctx, sessionID, req.RunID)
+	}
+	if err != nil {
+		resp.Error = err.Error()
 		return resp, err
 	}
-	return s.dispatchWakeupChange(ctx, reader, session, stop, req)
-}
-
-type wakeupRepository interface {
-	LatestManualStop(context.Context, string) (string, error)
-	SetSessionMetadataKeyIfAbsent(context.Context, string, string, any) (bool, error)
-	SetSessionMetadataKeyIfJSONValue(context.Context, string, string, any, any) (bool, error)
-}
-
-// Inspection uses the cancellation message ID. Mutations echo the last
-// confirmed revision so another tab cannot replay a superseded choice.
-func (s *Service) dispatchWakeupChange(ctx context.Context, repo wakeupRepository, session *models.TaskSession, stop string, req streams.BackgroundWorkActionRequest) (streams.BackgroundWorkActionResponse, error) {
-	previous, _ := session.Metadata[models.OpenCodeWakeupMetadataKey].(map[string]any)
-	revision := stop
-	if previous["stop"] == stop {
-		revision, _ = previous["revision"].(string)
-	}
-	inspect := req.Data == streams.WakeupInspect
-	rejected := streams.BackgroundWorkActionResponse{WorkID: session.ID, Action: req.Action, Success: inspect, Wakeups: streams.WakeupNone}
-	expected := revision
-	if inspect {
-		expected = stop
-	}
-	if req.RunID != expected {
-		return rejected, nil
-	}
-	var pending map[string]any
-	if !inspect {
-		revision = uuid.NewString()
-		pending = map[string]any{"revision": revision, "stop": stop, "pending": req.Data}
-		stored, err := storeWakeupRevision(ctx, repo, session.ID, previous, pending)
-		if !stored || err != nil {
-			return rejected, err
-		}
-	}
-	executionID := session.AgentExecutionID
-	if executionID == "" {
-		executionID = session.ID
-	}
-	req.RunID = stop
-	resp, err := s.backgroundWorkActionDispatcher.ExecuteBackgroundWorkAction(ctx, executionID, req)
-	resp.RunID = revision
-	if err != nil || !resp.Success {
-		return resp, err
-	}
-	if inspect {
-		if previous["stop"] != stop || previous["mode"] == resp.Wakeups {
-			return resp, nil
-		}
-		pending = previous
-	}
-	applied := map[string]any{"revision": revision, "stop": stop, "mode": resp.Wakeups}
-	updated, err := repo.SetSessionMetadataKeyIfJSONValue(ctx, session.ID, models.OpenCodeWakeupMetadataKey, pending, applied)
-	if !updated || err != nil {
-		resp.Success = false
-		resp.Uncertain = true
-	}
-	return resp, err
-}
-
-func storeWakeupRevision(ctx context.Context, repo wakeupRepository, sessionID string, previous, pending map[string]any) (bool, error) {
-	if previous == nil {
-		return repo.SetSessionMetadataKeyIfAbsent(ctx, sessionID, models.OpenCodeWakeupMetadataKey, pending)
-	}
-	return repo.SetSessionMetadataKeyIfJSONValue(ctx, sessionID, models.OpenCodeWakeupMetadataKey, previous, pending)
+	resp.Success = true
+	return resp, nil
 }

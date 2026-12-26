@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agentctl/server/opencodeplugin"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
 func scheduledTestAdmission(kind string) opencodeplugin.Admission {
@@ -186,6 +187,43 @@ func TestOpenCodeStopInterruptsScheduledOwner(t *testing.T) {
 		require.Equal(t, "interrupt", mode)
 		return "interrupted", nil
 	})
-	require.NoError(t, a.Cancel(t.Context()))
+	confirmed, err := a.CancelWithEvidence(t.Context())
+	require.NoError(t, err)
+	require.True(t, confirmed)
 	require.Equal(t, 1, calls)
+}
+
+func TestOpenCodeWakeupHoldControlsAreSessionScoped(t *testing.T) {
+	a := newScheduledOwnershipAdapter(t)
+	state := streams.WakeupAvailable
+	var calls []string
+	a.SetAutomaticControl(func(_ context.Context, id string, generation uint64, mode string) (string, error) {
+		require.Equal(t, "ses-scheduled", id)
+		require.EqualValues(t, 1, generation)
+		calls = append(calls, mode)
+		if mode == streams.WakeupInspect {
+			return state, nil
+		}
+		state = mode
+		return mode, nil
+	})
+	binding, ok := a.OpenCodePluginScheduledBinding()
+	require.True(t, ok)
+
+	paused, err := a.ControlWakeups(t.Context(), binding, streams.BackgroundWorkActionRequest{
+		Action: streams.SessionActionWakeups, Data: streams.WakeupPaused,
+	})
+	require.NoError(t, err)
+	require.Equal(t, streams.WakeupPaused, paused)
+	require.Equal(t, streams.WakeupPaused, state)
+
+	enabled, err := a.ControlWakeups(t.Context(), binding, streams.BackgroundWorkActionRequest{
+		Action: streams.SessionActionWakeups, Data: streams.WakeupEnabled,
+	})
+	require.NoError(t, err)
+	require.Equal(t, streams.WakeupAvailable, enabled)
+	require.Equal(t, streams.WakeupEnabled, state)
+	require.Equal(t, []string{
+		streams.WakeupInspect, streams.WakeupPaused, streams.WakeupInspect, streams.WakeupEnabled,
+	}, calls)
 }

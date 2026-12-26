@@ -3,6 +3,7 @@ package streams
 import (
 	"encoding/json"
 	"reflect"
+	"time"
 )
 
 // ToolKind categorizes the normalized tool operation
@@ -77,7 +78,8 @@ type NormalizedPayload struct {
 	mcpTool bool
 	// toolName is transient provider tool identity used for later enrichment
 	// when an update frame omits the programmatic name. It is never persisted.
-	toolName string
+	toolName          string
+	toolCallStartedAt time.Time
 }
 
 // --- Getters for NormalizedPayload ---
@@ -139,6 +141,7 @@ func (p *NormalizedPayload) Snapshot() *NormalizedPayload {
 		monitor:           cloneMonitorPayload(p.monitor),
 		mcpTool:           p.mcpTool,
 		toolName:          p.toolName,
+		toolCallStartedAt: p.toolCallStartedAt,
 	}
 }
 
@@ -283,6 +286,10 @@ func cloneBackgroundWorkPayload(src *BackgroundWorkPayload) *BackgroundWorkPaylo
 		return nil
 	}
 	clone := *src
+	if src.StartedAt != nil {
+		startedAt := *src.StartedAt
+		clone.StartedAt = &startedAt
+	}
 	return &clone
 }
 

@@ -648,6 +648,7 @@ type Service struct {
 	baseBranchPusher                    AgentBaseBranchPusher
 	comparisonTargetPusher              AgentComparisonTargetPusher
 	backgroundWorkActionDispatcher      BackgroundWorkActionDispatcher
+	wakeupHoldActionDispatcher          WakeupHoldActionDispatcher
 	runtimeOverridesMu                  sync.Mutex
 	mcpSelectionWriter                  MCPSelectionWriter
 	builtinCreationWriter               BuiltinCreationWriter

@@ -544,6 +544,40 @@ func TestMidTurnFailover_StaleGenerationDoesNothing(t *testing.T) {
 	}
 }
 
+func TestMidTurnFailover_HoldAddedBeforeAdmissionDoesNotWakeSession(t *testing.T) {
+	f := newMidTurnFixture(t, "midturn-held-before-admission", true)
+	releaseRouteAction := f.svc.acquireRouteActionOperationLock(f.session)
+	defer releaseRouteAction()
+	f.observeOutput()
+	result := f.svc.routeDynamicAgentFailureWithEvidence(f.ctx, watcher.AgentEventData{
+		TaskID: f.taskID, SessionID: f.session, AgentExecutionID: f.execution, PromptGeneration: 1,
+	}, rateLimited(), nil, false)
+	if result.midTurnHandoff == nil {
+		t.Fatal("eligible mid-turn failure did not schedule its detached handoff")
+	}
+	if err := f.repo.SetSessionMetadataKey(f.ctx, f.session, models.SessionMetaKeyWakeupHold,
+		&models.WakeupHold{Revision: "held-after-stop", State: models.WakeupHoldStateHeld}); err != nil {
+		t.Fatalf("persist wakeup hold: %v", err)
+	}
+	releaseRouteAction()
+
+	select {
+	case handedOff := <-result.midTurnHandoff:
+		if handedOff {
+			t.Fatal("detached handoff restarted a session after Stop placed it on hold")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for detached handoff admission")
+	}
+	f.svc.dynamicSuccessorWorkers.Wait()
+	if got := f.requestCount(); got != 0 {
+		t.Fatalf("route actions = %d, want 0 after the hold won admission", got)
+	}
+	if state := f.routeState(); state.Generation != 1 || state.ExecutionProfileID != "candidate-1" {
+		t.Fatalf("route = gen %d %s, want unchanged generation 1", state.Generation, state.ExecutionProfileID)
+	}
+}
+
 func TestMidTurnFailover_FailureFromSupersededExecutionIsIgnored(t *testing.T) {
 	f := newMidTurnFixture(t, "midturn-superseded", true)
 	f.observeOutput()

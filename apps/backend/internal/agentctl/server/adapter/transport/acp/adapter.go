@@ -399,8 +399,9 @@ type Adapter struct {
 	// synthetic session/prompt at fire time. pendingWakeups tracks per-tool-
 	// call info (prompt + scheduledFor) since these arrive in separate
 	// notifications.
-	wakeup         *wakeupScheduler
-	pendingWakeups map[string]*pendingWakeup
+	wakeup           *wakeupScheduler
+	pendingWakeups   map[string]*pendingWakeup
+	wakeupHoldPaused bool
 
 	// OTel tracing: active prompt span context.
 	// Notification spans become children of the prompt span for visual grouping.
@@ -992,6 +993,12 @@ func (a *Adapter) SupportsSessionLoad() bool {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return a.capabilities.LoadSession
+}
+
+// SupportsProviderTurnEndEvidence reports the Claude ACP usage-origin
+// boundary used to settle agent-started turns.
+func (a *Adapter) SupportsProviderTurnEndEvidence() bool {
+	return a.agentID == claudeAgentID
 }
 
 // SetPendingContext sets the context to be injected into the next prompt.

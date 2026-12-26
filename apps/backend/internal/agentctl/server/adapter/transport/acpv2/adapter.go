@@ -323,8 +323,9 @@ func (f *deliveryFence) abandon() {
 	f.mu.Unlock()
 }
 
-func (a *Adapter) Updates() <-chan streams.AgentEvent { return a.updates }
-func (a *Adapter) RequiresProcessKill() bool          { return a.cfg.RequiresProcessKill }
+func (a *Adapter) Updates() <-chan streams.AgentEvent  { return a.updates }
+func (a *Adapter) RequiresProcessKill() bool           { return a.cfg.RequiresProcessKill }
+func (*Adapter) SupportsProviderTurnEndEvidence() bool { return true }
 
 // OwnsPromptDisconnect keeps a process exit from settling the turn while
 // the adapter is still deciding whether the correlated prompt was accepted.

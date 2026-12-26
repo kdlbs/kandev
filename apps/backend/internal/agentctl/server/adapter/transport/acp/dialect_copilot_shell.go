@@ -128,7 +128,7 @@ func (l copilotShellLaunch) settle(sessionID string, result copilotShellResult) 
 	switch {
 	case result.phase == copilotShellStopped:
 		observation.State = streams.RunStateInterrupted
-	case *result.exitCode != 0:
+	case result.exitCode != nil && *result.exitCode != 0:
 		observation.State = streams.RunStateFailed
 		status = toolStatusError
 	default:

@@ -573,10 +573,43 @@ func TestHandleWSCancel_NoAdapter(t *testing.T) {
 	}
 }
 
+func TestHandleWSCancelReportsProviderEvidence(t *testing.T) {
+	s := newTestServer(t)
+	s.procMgr.SetAdapterForTest(&cancelEvidenceTestAdapter{
+		promptErrorAdapter: &promptErrorAdapter{},
+		native:             true,
+		supportsTurnEnd:    true,
+	})
+	msg, _ := ws.NewRequest("req-evidence", "agent.cancel", nil)
+	response := s.handleWSCancel(context.Background(), msg)
+
+	var result CancelResponse
+	if err := response.ParsePayload(&result); err != nil {
+		t.Fatalf("failed to parse cancel response: %v", err)
+	}
+	if !result.Success || !result.NativeInterruptionConfirmed || !result.ProviderTurnEndEvidenceSupported {
+		t.Fatalf("cancel evidence response = %+v", result)
+	}
+}
+
 type promptErrorAdapter struct {
 	sessionID string
 	err       error
 	prompted  chan<- uint64
+}
+
+type cancelEvidenceTestAdapter struct {
+	*promptErrorAdapter
+	native          bool
+	supportsTurnEnd bool
+}
+
+func (a *cancelEvidenceTestAdapter) CancelWithEvidence(context.Context) (bool, error) {
+	return a.native, nil
+}
+
+func (a *cancelEvidenceTestAdapter) SupportsProviderTurnEndEvidence() bool {
+	return a.supportsTurnEnd
 }
 
 type mcpCaptureAdapter struct {

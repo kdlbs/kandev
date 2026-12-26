@@ -3958,16 +3958,16 @@ func (r *Repository) setSessionMetadataKeyIfJSONValueTx(
 			WHERE id = ?
 			  AND json_type(CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?) = json_type(?)
 			  AND NOT EXISTS (
-				SELECT fullkey, type, atom FROM json_tree(json_extract(
+				SELECT fullkey, type, atom FROM json_tree(COALESCE(json_extract(
 					CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?
-				))
+				), 'null'))
 				EXCEPT SELECT fullkey, type, atom FROM json_tree(json(?))
 			  )
 			  AND NOT EXISTS (
 				SELECT fullkey, type, atom FROM json_tree(json(?))
-				EXCEPT SELECT fullkey, type, atom FROM json_tree(json_extract(
+				EXCEPT SELECT fullkey, type, atom FROM json_tree(COALESCE(json_extract(
 					CASE WHEN metadata IS NULL OR metadata = 'null' OR metadata = '' THEN '{}' ELSE metadata END, ?
-				))
+				), 'null'))
 			  )
 		`
 		args = []interface{}{

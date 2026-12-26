@@ -175,6 +175,7 @@ func (s *Server) setupRoutes() {
 		api.GET("/agent/opencode/credentials", s.handleOpenCodeCredentialStatus)
 		api.POST("/agent/managed-runtime/cache-repair", s.providerAdmissionMiddleware(), s.handleManagedRuntimeCacheRepair)
 		api.POST("/agent/background-work/action", s.providerAdmissionMiddleware(), s.handleBackgroundWorkAction)
+		api.POST("/agent/background-work/process-groups", s.providerAdmissionMiddleware(), s.handleTurnProcessGroupList)
 		api.POST("/start", s.providerAdmissionMiddleware(), s.handleStart)
 		api.POST("/stop", s.handleStop)
 		api.GET("/agent/provider-replacement", s.handleProviderReplacement)

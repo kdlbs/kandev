@@ -914,6 +914,11 @@ func (s *Service) startCreatedReplayRouteSuperseded(ctx context.Context, taskID 
 // and an accept-then-fail-after dispatch as an acceptedPromptDispatchError —
 // both distinguishable from an ordinary failure.
 func (s *Service) replayCeilingLaunchPromptEnsure(ctx context.Context, task *models.Task, payload map[string]interface{}, origins ...launchOrigin) ceilingReplayResult {
+	sessionID := stringField(payload, metaKeySessionID)
+	session, sessionErr := s.repo.GetTaskSession(ctx, sessionID)
+	if sessionErr != nil || session == nil || sessionHasWakeupHold(session) {
+		return ceilingReplayDeferredResult()
+	}
 	var attachments []v1.MessageAttachment
 	decodeCeilingPayloadField(payload[metaKeyAttachments], &attachments)
 
@@ -933,7 +938,7 @@ func (s *Service) replayCeilingLaunchPromptEnsure(ctx context.Context, task *mod
 
 	_, err := s.promptTask(
 		ctx, task.ID,
-		stringField(payload, metaKeySessionID),
+		sessionID,
 		stringField(payload, metaKeyPrompt),
 		stringField(payload, sessionModelConfigKey),
 		boolField(payload, metaKeyPlanMode),

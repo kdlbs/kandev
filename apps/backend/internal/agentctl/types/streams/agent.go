@@ -146,6 +146,14 @@ const (
 	// EventTypeScheduledTurnUncertain reports that an owned automatic run lost
 	// ordered evidence and its remaining activity is uncertain.
 	EventTypeScheduledTurnUncertain = "scheduled_turn_uncertain"
+
+	// EventTypeWakeupHoldBlocked reports that a native scheduler wakeup was
+	// withheld before it could dispatch a model prompt.
+	EventTypeWakeupHoldBlocked = "wakeup_hold_blocked"
+
+	// EventTypeWakeupHoldBlockFailed reports that Kandev could not confirm
+	// stopping a wakeup, so the session resumed and its output is replayed.
+	EventTypeWakeupHoldBlockFailed = "wakeup_hold_block_failed"
 )
 
 const (
@@ -307,6 +315,9 @@ type AgentEvent struct {
 	// Type identifies the event type. Use the EventType* constants for supported
 	// values.
 	Type string `json:"type"`
+	// ProviderTurnEndEvidence marks an explicit provider terminal boundary.
+	// Synthetic completion inferred from idle silence must leave it false.
+	ProviderTurnEndEvidence bool `json:"provider_turn_end_evidence,omitempty"`
 
 	// AttemptID identifies the recovery attempt that owns this callback. It is
 	// assigned by lifecycle at the startup stream boundary and is immutable for
@@ -405,6 +416,16 @@ type AgentEvent struct {
 	// Recovered marks an event re-applied from a retained outcome or durable
 	// journal. It is backend context and never part of the wire payload.
 	Recovered bool `json:"-"`
+	// WakeupHoldReplay bypasses the held-wakeup guard while replaying events
+	// after Kandev could not confirm that the agent process stopped.
+	WakeupHoldReplay bool `json:"-"`
+	// WakeupHoldGuarded records a lifecycle decision made before canonical
+	// delivery projection.
+	WakeupHoldGuarded bool `json:"-"`
+	// WakeupHoldBlocked and WakeupHoldHistoryOnly preserve the guard outcome
+	// until the event reaches its normal lifecycle callback.
+	WakeupHoldBlocked     bool `json:"-"`
+	WakeupHoldHistoryOnly bool `json:"-"`
 
 	// ActivityAt is the observation time retained with a terminal outcome.
 	// Recovery uses it instead of treating replay as newly observed activity.

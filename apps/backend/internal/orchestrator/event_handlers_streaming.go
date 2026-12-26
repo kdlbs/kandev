@@ -110,10 +110,15 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		// which can be older than the prompt being cancelled.
 		fencedGeneration = 0
 	}
-	if !s.cancellationOwnsStreamEvent(payload.SessionID, eventExecutionID, fencedGeneration) {
+	if !s.cancellationOwnsStreamEvent(
+		payload.SessionID,
+		eventExecutionID,
+		fencedGeneration,
+	) {
 		if eventType != streams.EventTypeMCPStartupWarning &&
 			eventType != streams.EventTypeBackgroundWorkUpdated &&
-			eventType != streams.EventTypeBackgroundWorkOutput {
+			eventType != streams.EventTypeBackgroundWorkOutput &&
+			eventType != streams.EventTypeWakeupHoldBlockFailed {
 			s.cancelClarificationWatchdogsForSession(payload.SessionID, eventType, payload)
 		}
 		s.logger.Debug("ignoring stream event for execution outside cancellation identity",
@@ -176,6 +181,10 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 	}
 	if eventType == streams.EventTypeMCPStartupWarning {
 		s.handleCodexMCPStartupWarning(ctx, payload, eventExecutionID)
+		return
+	}
+	if eventType == streams.EventTypeWakeupHoldBlockFailed {
+		s.handleWakeupHoldBlockFailed(ctx, payload, eventExecutionID)
 		return
 	}
 	if eventType == agentEventToolUpdate && s.settledToolUpdate(ctx, payload) {
@@ -2708,7 +2717,7 @@ func (s *Service) persistBootstrapFailureMessage(
 			return nil
 		}
 	}
-	turnID, err := s.bootstrapFailureTurnID(ctx, sessionID, errorValue)
+	turnID, unowned, err := s.bootstrapFailureTurnID(ctx, sessionID, errorValue)
 	if err != nil {
 		return err
 	}
@@ -2730,6 +2739,7 @@ func (s *Service) persistBootstrapFailureMessage(
 		AttemptID:              errorValue.AttemptID,
 		ErrorStamp:             errorValue.Stamp(),
 		Causes:                 errorValue.Causes,
+		UnownedFailure:         unowned,
 	}
 	if err := s.createRecoveryStatusMessage(ctx, data, turnID); err != nil {
 		return err
@@ -2776,34 +2786,35 @@ func (s *Service) bootstrapFailureTurnID(
 	ctx context.Context,
 	sessionID string,
 	errorValue models.LastAgentError,
-) (string, error) {
+) (string, bool, error) {
 	if errorValue.TurnID != "" {
-		return errorValue.TurnID, nil
+		return errorValue.TurnID, false, nil
 	}
-	storedTurnID, stored, err := s.storedBootstrapFailureTurnID(ctx, sessionID, errorValue.Stamp())
+	storedTurnID, stored, err := s.storedBootstrapFailureTurnID(ctx, sessionID, errorValue)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	if stored {
-		return storedTurnID, nil
+		return storedTurnID, storedTurnID == "", nil
 	}
 	turnID, err := s.peekActiveTurnID(ctx, sessionID)
 	if err != nil {
-		return "", fmt.Errorf("look up active turn for bootstrap failure: %w", err)
+		return "", false, fmt.Errorf("look up active turn for bootstrap failure: %w", err)
 	}
 	if turnID != "" || s.turnService == nil {
-		return turnID, nil
+		return turnID, false, nil
 	}
 	turnID, err = s.getActiveTurnIDForOrigin(ctx, sessionID, "", 0)
 	if err != nil {
-		return "", fmt.Errorf("start turn for bootstrap failure: %w", err)
+		return "", false, fmt.Errorf("start turn for bootstrap failure: %w", err)
 	}
-	return turnID, nil
+	return turnID, false, nil
 }
 
 func (s *Service) storedBootstrapFailureTurnID(
 	ctx context.Context,
-	sessionID, stamp string,
+	sessionID string,
+	errorValue models.LastAgentError,
 ) (string, bool, error) {
 	session, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil {
@@ -2816,8 +2827,8 @@ func (s *Service) storedBootstrapFailureTurnID(
 	if !ok {
 		return "", false, nil
 	}
-	if stored.Stamp() != stamp {
-		return "", false, fmt.Errorf("bootstrap failure %q was superseded before history repair", stamp)
+	if stored.Stamp() != errorValue.Stamp() {
+		return "", false, fmt.Errorf("bootstrap failure %q was superseded before history repair", errorValue.Stamp())
 	}
 	if stored.TurnID != "" {
 		return stored.TurnID, true, nil
@@ -2827,7 +2838,13 @@ func (s *Service) storedBootstrapFailureTurnID(
 		return "", false, fmt.Errorf("look up active turn for unowned bootstrap failure: %w", err)
 	}
 	if turnID != "" {
-		return "", false, fmt.Errorf("bootstrap failure %q has no turn owner while turn %q is active", stamp, turnID)
+		if stored.AgentExecutionID != "" && stored.AttemptID != "" {
+			return "", true, nil
+		}
+		return "", false, fmt.Errorf(
+			"bootstrap failure %q has no turn owner while turn %q is active",
+			errorValue.Stamp(), turnID,
+		)
 	}
 	return "", false, nil
 }

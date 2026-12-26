@@ -138,22 +138,35 @@ Limits:
 - After you cancel a turn, or if it fails, a tool message in chat can show the wrong state or lack its error. The job in Background Work is not affected. If a `task` message still shows as running, changes to the task's MCP packages wait until you use **Restart session**.
 - Commands that a shell starts with `&`, and Oh My Pi named services, do not appear.
 
-#### Pause OpenCode wakeups
+#### Keep an agent stopped after Stop
 
-On OpenCode 2.4.2, 2.5.1 and 2.6.3, the Kandev plugin verifies that
-**Stop** interrupts the current response. Other versions use ordinary ACP
-cancellation, which may leave automatic interruption unconfirmed. A background
-command can still finish and wake the agent again. The supported plugin offers **Pause wakeups** after a manual stop when it detects a live shell or
-an upcoming scheduled prompt in that session.
+When you stop a running managed agent, Kandev keeps that session idle. Background
+results and scheduled prompts cannot restart it. Jobs may keep running, and
+Kandev continues to record their state and results.
 
-Hover over the chip or focus it for details. On a phone, tap it to review
-the explanation and confirm. Jobs keep running and their results remain
-available. While paused, the plugin blocks new model requests and tool calls
-in that session. OpenCode may record a blocked request as a failed execution.
+The chat shows **Wakeups paused** with **Allow wakeups**. Send a message to
+continue the agent, or select **Allow wakeups** if you want background results
+to start it again. This control is the same for every managed agent.
 
-Select **Resume wakeups** or send a message to allow future wakeups. The chip
-also clears when the plugin confirms the last wake was blocked and finds no
-remaining work.
+If background work tries to restart a held agent, Kandev stops the agent and
+shows an alert in chat. The alert names the latest finished job when it can be
+identified; otherwise it says the job is unknown. Select **Resume agent** to
+continue the existing conversation with one visible message describing the
+result. If the agent cannot resume its conversation, the alert says that the
+next message starts a new one.
+
+The hold lasts until you send a message or allow wakeups. If the current
+workflow step enables completion on cancellation, Stop can also run its
+configured transition and destination actions. An accepted destination
+auto-start prompt ends the hold. Terminal passthrough sessions are not covered.
+
+While a session is held, **Background Work** can also list commands that remain
+from the stopped turn, including commands the agent did not report, when Kandev
+can verify their process ownership. Select **Stop command** to end only that
+command and its child processes; the agent, sibling commands, and hold remain
+unchanged. If Kandev cannot inspect processes safely, it says so and does not
+offer the control. Process inspection is unavailable on Windows and on systems
+where the process table cannot be read.
 
 #### OpenCode terminal outcomes
 
@@ -917,7 +930,7 @@ This order applies only to Settings. Task creation, in-task agents, handoff, and
 | CLI flags                              | Enabled entries are tokenized and appended to the ACP launch command.                                                                                                                                                                                                                                                                              |
 | Command prefix                         | Optional launcher argv for structured sessions, ACP probes, and native terminal passthrough. No provider plugin is required.                                                                                                                                                                                                                       |
 | Environment                            | Literal values or references to Kandev secrets, resolved when the process starts.                                                                                                                                                                                                                                                                  |
-| Provider                               | Native uses the agent default. OpenAI-compatible sends ACP requests to the configured HTTP(S) router and can use a direct API-key secret or a workspace-provided key.                                                                                                                                                                                                   |
+| Provider                               | Native uses the agent default. OpenAI-compatible sends ACP requests to the configured HTTP(S) router and can use a direct API-key secret or a workspace-provided key.                                                                                                                                                                              |
 | CLI passthrough                        | Uses the CLI's native terminal interface instead of a structured ACP conversation.                                                                                                                                                                                                                                                                 |
 | Enabled                                | Keeps the profile available to existing sessions and settings while hiding it from new task, session, handoff, and Quick Chat selectors.                                                                                                                                                                                                           |
 | Auto-approve all permissions           | Answers automatically with an offered `allow_once` or `allow_always` option. Requests without an allow option stay pending for a person to answer. Every automatic decision keeps its option and source in permission history. It is off by default.                                                                                               |

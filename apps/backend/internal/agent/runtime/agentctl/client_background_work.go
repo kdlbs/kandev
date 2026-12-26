@@ -32,3 +32,32 @@ func (c *Client) ExecuteBackgroundWorkAction(ctx context.Context, req streams.Ba
 	}
 	return resp, nil
 }
+
+// ListTurnProcessGroups returns a hold-scoped process-group inventory.
+func (c *Client) ListTurnProcessGroups(
+	ctx context.Context,
+	req streams.TurnProcessGroupListRequest,
+) (streams.TurnProcessGroupListResponse, error) {
+	var resp streams.TurnProcessGroupListResponse
+	bodyBytes, err := json.Marshal(req)
+	if err != nil {
+		return resp, fmt.Errorf("marshal turn process group request: %w", err)
+	}
+	httpReq, err := http.NewRequestWithContext(
+		ctx, http.MethodPost, c.baseURL+"/api/v1/agent/background-work/process-groups",
+		bytes.NewReader(bodyBytes),
+	)
+	if err != nil {
+		return resp, fmt.Errorf("create turn process group request: %w", err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpResp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return resp, fmt.Errorf("list turn process groups: %w", err)
+	}
+	defer func() { _ = httpResp.Body.Close() }()
+	if err := json.NewDecoder(httpResp.Body).Decode(&resp); err != nil {
+		return resp, fmt.Errorf("decode turn process group response: %w", err)
+	}
+	return resp, nil
+}

@@ -112,6 +112,55 @@ func (c *AutomaticControl) ControlWakeups(ctx context.Context, b opencodeplugin.
 	return c.changeWakeupsLocked(ctx, b, req.Data, state)
 }
 
+// ControlSessionWakeups applies a lifecycle hold that is scoped to the native
+// session rather than to one scheduled run.
+func (c *AutomaticControl) ControlSessionWakeups(
+	ctx context.Context,
+	b opencodeplugin.ScheduledTurnBinding,
+	mode string,
+) (string, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.send == nil {
+		return streams.WakeupNone, nil
+	}
+	if mode != streams.WakeupInspect && mode != streams.WakeupPaused && mode != streams.WakeupEnabled {
+		return "", errors.New("invalid wakeup mode")
+	}
+	state, err := c.send(ctx, b.NativeSessionID, b.NativeGeneration, streams.WakeupInspect)
+	if err != nil {
+		return "", err
+	}
+	if state == "" {
+		return streams.WakeupNone, nil
+	}
+	c.owner = b.NativeSessionID
+	c.generation = b.NativeGeneration
+	c.paused = state == streams.WakeupPaused
+	if mode == streams.WakeupInspect {
+		return state, nil
+	}
+	if (mode == streams.WakeupPaused && state == streams.WakeupPaused) ||
+		(mode == streams.WakeupEnabled && state == streams.WakeupAvailable) {
+		c.retireRunStopLocked()
+		return state, nil
+	}
+	result, err := c.changeWakeupsLocked(ctx, b, mode, state)
+	if err != nil {
+		return "", err
+	}
+	c.retireRunStopLocked()
+	return result, nil
+}
+
+func (c *AutomaticControl) retireRunStopLocked() {
+	if c.stop == "" {
+		return
+	}
+	c.retiredStop = c.stop
+	c.stop = ""
+}
+
 func (c *AutomaticControl) changeWakeupsLocked(ctx context.Context, b opencodeplugin.ScheduledTurnBinding, mode, state string) (string, error) {
 	// Only change a state that the provider just confirmed.
 	var requiredState string

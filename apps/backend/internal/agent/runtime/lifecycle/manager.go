@@ -215,6 +215,7 @@ type Manager struct {
 	// refused launch, never excluding a real candidate). See
 	// SetPassthroughLookup.
 	passthroughLookup PassthroughLookup
+	wakeupHoldStore   WakeupHoldStore
 
 	// recoveryDeadline and recoveryDeadlineStart implement the
 	// AC-EXECUTORS-SURVIVAL-003.7 single bound covering this startup pass's
@@ -617,6 +618,8 @@ func NewManager(
 	// stopCh is shared with the manager so workspace-stream backoff drains on Stop.
 	mgr.streamManager = NewStreamManager(log, StreamCallbacks{
 		OnAgentEvent:                     mgr.handleAgentEvent,
+		PrepareCanonicalAgentEvent:       mgr.bindWakeupHoldHistoryTurn,
+		BeforeCanonicalAgentEvent:        mgr.guardCanonicalAgentEventBeforeProjection,
 		OnDurableTerminalUsage:           mgr.publishFailedTerminalUsage,
 		OnSessionNotice:                  mgr.publishSessionNotice,
 		OnStreamDisconnect:               mgr.handleStreamDisconnect,

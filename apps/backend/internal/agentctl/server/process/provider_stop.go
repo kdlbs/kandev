@@ -66,6 +66,7 @@ func (m *Manager) stopAgentProcessLocked(ctx context.Context, comparisonStopErr 
 	}
 
 	auxiliaryStopErr := errors.Join(comparisonStopErr, m.stopWorkspaceProcessesIfRequested(ctx, workspace))
+	m.captureTurnProcessGroupsBeforeStopLocked()
 	m.closeAdapterAndStdin()
 	m.killProcessGroupIfRequired()
 	mainStopErr := m.waitForProcessExitWithGrace(ctx, grace)

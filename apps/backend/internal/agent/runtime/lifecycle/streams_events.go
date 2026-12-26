@@ -89,6 +89,9 @@ func (sm *StreamManager) prepareAgentEventWithReceipt(
 	if delivery != nil && execution != nil && focusedEventType(event.Type) {
 		event = markSettledToolUpdate(ctx, delivery, execution, event)
 	}
+	if canonicalAgentDeliveryEvent(event) && sm.callbacks.PrepareCanonicalAgentEvent != nil {
+		sm.callbacks.PrepareCanonicalAgentEvent(execution, &event)
+	}
 	if !durable || delivery == nil {
 		return preparedLegacyAgentEvent(execution, event), nil
 	}
@@ -292,6 +295,63 @@ func (sm *StreamManager) projectCanonicalAgentEvent(
 	return event, true, notify, nil
 }
 
+func (sm *StreamManager) preflightCanonicalAgentEvent(
+	execution *AgentExecution,
+	event *agentctl.AgentEvent,
+	startupGeneration uint64,
+) bool {
+	if event == nil {
+		return false
+	}
+	if event.WakeupHoldGuarded {
+		return event.WakeupHoldBlocked
+	}
+	if sm.callbacks.BeforeCanonicalAgentEvent == nil {
+		return false
+	}
+	return sm.callbacks.BeforeCanonicalAgentEvent(execution, event, startupGeneration)
+}
+
+func (sm *StreamManager) preflightCanonicalAgentEvents(
+	execution *AgentExecution,
+	prepared []preparedAgentEvent,
+	startupGeneration uint64,
+) bool {
+	guardApplied := false
+	for i := range prepared {
+		if !canonicalAgentDeliveryEvent(prepared[i].event) {
+			continue
+		}
+		if sm.preflightCanonicalAgentEvent(execution, &prepared[i].event, startupGeneration) ||
+			prepared[i].event.WakeupHoldGuarded {
+			guardApplied = true
+		}
+	}
+	return guardApplied
+}
+
+func (sm *StreamManager) projectBlockedCanonicalAgentEvent(
+	ctx context.Context,
+	execution *AgentExecution,
+	event agentctl.AgentEvent,
+	durableEvent *models.AgentDeliveryEvent,
+	delivery AgentDeliveryRepository,
+	effect *models.AgentDeliveryEffect,
+	client *agentctl.Client,
+	scheduleAcknowledgement bool,
+) error {
+	if durableEvent == nil {
+		return nil
+	}
+	if _, err := sm.projectDurableAgentDeliveryEventWithEffect(ctx, durableEvent, delivery, effect); err != nil {
+		return fmt.Errorf("project blocked durable agent event: %w", err)
+	}
+	if scheduleAcknowledgement {
+		sm.scheduleDurableDeliveryAck(execution, client, event)
+	}
+	return nil
+}
+
 // commitPreparedAgentEvents commits one prepared batch. Batches prepared with
 // deferred receipts admit and project through one writer transaction; all
 // other batches keep the projection-only path.
@@ -316,6 +376,12 @@ func (sm *StreamManager) commitPreparedAgentEvents(
 			return sm.replayPreparedAgentEventsWithReceipt(ctx, execution, prepared, delivery, client, startupGeneration, attempt)
 		}
 		return sm.projectCanonicalAgentEvents(ctx, execution, prepared, delivery, client, startupGeneration)
+	}
+	if sm.callbacks.BeforeCanonicalAgentEvent != nil && delivery != nil &&
+		sm.preflightCanonicalAgentEvents(execution, prepared, startupGeneration) {
+		return sm.replayPreparedAgentEventsWithReceipt(
+			ctx, execution, prepared, delivery, client, startupGeneration, attempt,
+		)
 	}
 	events, effects, err := canonicalDeliveryBatchInputs(prepared)
 	if err != nil {
@@ -422,6 +488,13 @@ func (sm *StreamManager) projectCanonicalAgentEvents(
 	if len(prepared) == 0 {
 		return nil
 	}
+	if sm.callbacks.BeforeCanonicalAgentEvent != nil && delivery != nil {
+		if sm.preflightCanonicalAgentEvents(execution, prepared, startupGeneration) {
+			return sm.projectCanonicalAgentEventsIndividually(
+				ctx, execution, prepared, delivery, client, startupGeneration,
+			)
+		}
+	}
 	if prepared[0].event.Type == streams.EventTypeShellOutputUpdate || prepared[0].event.Type == streams.EventTypeToolCall {
 		return sm.projectCanonicalAgentEventsIndividually(ctx, execution, prepared, delivery, client, startupGeneration)
 	}
@@ -456,6 +529,16 @@ func (sm *StreamManager) projectCanonicalAgentEventsIndividually(
 	startupGeneration uint64,
 ) error {
 	for _, item := range prepared {
+		if delivery != nil && canonicalAgentDeliveryEvent(item.event) &&
+			sm.preflightCanonicalAgentEvent(execution, &item.event, startupGeneration) {
+			if err := sm.projectBlockedCanonicalAgentEvent(
+				ctx, execution, item.event, item.durableEvent, delivery,
+				item.deliveryEffect, client, !item.skipAcknowledgement,
+			); err != nil {
+				return err
+			}
+			continue
+		}
 		event, _, notify, err := sm.projectCanonicalAgentEvent(
 			ctx, execution, item.event, item.durableEvent, delivery, client, true,
 		)
@@ -544,6 +627,9 @@ func canonicalProjectionShouldNotify(
 	event agentctl.AgentEvent,
 	result models.CanonicalAgentDeliveryProjectionResult,
 ) bool {
+	if event.WakeupHoldHistoryOnly {
+		return false
+	}
 	if event.Type != streams.EventTypeMessageChunk && event.Type != streams.EventTypeReasoning {
 		return true
 	}
