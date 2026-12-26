@@ -90,6 +90,12 @@ closed, independent of agent turns and message delivery.
   raise the same events under the same criteria as a linked GitHub pull request.
   `on_pr_merged` shall wait for every linked PR of both providers, and shall not
   run when the linked set of either provider cannot be read.
+- **AC-TASKS-WORKFLOW-PR-EVENTS-001.10:** When these events move a task whose
+  conversation is in an active turn to a step that admits it immediately, keeps
+  that conversation without a context reset, and has
+  `on_enter: auto_start_agent`, the active turn shall continue and the step's
+  prompt shall be delivered exactly once after it ends. The end of that turn
+  shall not complete the destination step.
 
 ## Out of scope
 
@@ -105,3 +111,4 @@ closed, independent of agent turns and message delivery.
 ## Implementation plans
 
 - [Workflow PR lifecycle events](../../../plans/workflow-pr-lifecycle-events/plan.md)
+- [Moves during an active turn](../../../plans/busy-parent-move-auto-start/plan.md)

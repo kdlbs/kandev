@@ -1129,6 +1129,9 @@ type Service struct {
 	// onProcessOnEnterComplete is a package-test hook for synchronizing with
 	// applyEngineTransition's asynchronous processOnEnter goroutine.
 	onProcessOnEnterComplete func()
+	// beforeProcessOnEnter is a package-test seam for the window between a
+	// committed move and its on_enter work.
+	beforeProcessOnEnter func()
 	// beforeNativeAsyncStepCompletionEvaluation is a package-test hook that
 	// runs after asynchronous completion qualification and before the engine
 	// reloads the task.
@@ -1417,6 +1420,11 @@ type Service struct {
 
 	// Active turns map: sessionID -> turnID
 	activeTurns sync.Map
+
+	// carriedTurns maps a session to the turn that was running when a move kept
+	// it open. That turn belongs to the source step, so its end must not run
+	// the destination's on_turn_complete.
+	carriedTurns sync.Map
 	// scheduledTurnOrder serializes scheduled completion against late start
 	// frames across independent stream and agent-ready subscriptions.
 	scheduledTurnOrderMu sync.Mutex
@@ -1451,8 +1459,8 @@ type Service struct {
 	// and before it starts a deferred durable-lifecycle dispatch.
 	afterReadyLifecycleReservation func()
 	// afterBusyAutoStartSessionRead is a deterministic test seam for the
-	// interval after a workflow auto-start reads a mid-turn session and before
-	// it queues the step prompt.
+	// interval after a workflow auto-start (callback or on_enter) reads a
+	// mid-turn session and before it queues the step prompt.
 	afterBusyAutoStartSessionRead func()
 	// agentReadyReservationWaitTimeout is a deterministic test seam. Zero uses
 	// the production timeout derived from the prompt dispatch budgets.
