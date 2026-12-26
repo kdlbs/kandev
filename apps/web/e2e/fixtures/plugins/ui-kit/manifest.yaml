@@ -1,0 +1,17 @@
+id: ui-kit-gallery
+api_version: 2
+version: "1.0.0"
+display_name: "UI Kit Gallery"
+description: "Interactive action menu and state previews"
+author: "Kandev"
+categories: ["tools"]
+runtime:
+  type: binary
+  executables:
+    linux-amd64: server/plugin-linux-amd64
+    linux-arm64: server/plugin-linux-arm64
+    darwin-amd64: server/plugin-darwin-amd64
+    darwin-arm64: server/plugin-darwin-arm64
+    windows-amd64: server/plugin-windows-amd64.exe
+ui:
+  bundle: /ui/bundle.js

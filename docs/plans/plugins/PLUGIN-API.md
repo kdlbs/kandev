@@ -531,6 +531,33 @@ Register one component, do not register both branches. A plugin that cannot use
 a legacy fallback can declare its actual `min_kandev_version`. This additive UI
 export does not require a manifest API-version bump by itself.
 
+#### Public UI kit
+
+The following groups cover the original host surface. A star includes the base
+name and its exported family. Existing documented usage stays supported.
+
+| Support | Names | Contract |
+| --- | --- | --- |
+| Typed, stable in documented contexts | Action, ActionGroup, PromptMentionText, SettingsRow, WorkspaceAgentChat, WorkspaceTaskStatus, WorkspaceTaskUsage | Preserve public props. Action and ActionGroup require a mounted action surface. |
+| Existing opaque primitives | Accordion*, Alert*, Badge, Button, Card*, Chart*, Checkbox, Collapsible*, Empty*, Input, Kbd*, Label, Pagination*, Progress, ScrollArea, Select*, Separator, Skeleton, Spinner, Switch, Table*, Tabs*, Textarea | Preserve names and documented usage via host.jsx. No inference of private prop types. |
+| Opaque composition needing interaction adapters | Dialog*, Drawer*, DropdownMenu*, Popover*, Sheet*, Tooltip*, Combobox | Only DropdownMenu composition gains a typed adapter here. Direct composition retains author responsibility for behavior. |
+| Existing opaque app components | ChangeRequest*, Integration*, PageTopbar, RichTextEditor, RichTextReadOnly, SettingsSection, SettingsCard, TaskCreateDialog, TaskRowIndicator, WorkspaceScopedSection | Preserve existing use. Require a demonstrated need before adding generic typed wrappers. |
+| Internal | Unlisted primitives such as Command, ContextMenu and Sidebar, Radix contexts, host hooks, registry internals, stores | No plugin imports or new exposure. |
+
+The additive typed export `host.ui.ActionMenu` works on a plugin page without
+a slot provider. Pass `PluginActionMenuProps` through host.jsx with a visible
+localized label and items containing stable unique IDs, localized labels,
+optional disabled flags and synchronous onSelect handlers. The host owns
+focus, dismissal, touch targets and the responsive menu. Empty or ambiguous
+choices disable the trigger. Keep the trigger mounted for focus return.
+Check availability before rendering. Keep other actions usable on older hosts.
+
+Inherit fonts, use rem spacing, currentColor and semantic CSS variables
+`--foreground`, `--background` and `--muted-foreground` in scoped custom content.
+Private classes, stores and DOM structure are outside the contract.
+Follow the installed SDK floor. Deprecations require migration notes and a
+replacement before removal in a breaking release (minor before 1.0, major after).
+
 In create mode, `TaskCreateDialog` accepts this optional transport seam:
 
 ```ts

@@ -396,6 +396,8 @@ describe("plugin Action SDK contract", () => {
   });
 
   it("supports runtime feature detection for hosts before Action was added", () => {
+    const legacy: Pick<PublicPluginUIApi, "Button" | "ActionMenu"> = legacyHostUIConsumer;
+    expect(legacy.ActionMenu).toBeUndefined();
     expect(hasStandardAction(legacyHostUIConsumer)).toBe(false);
     expect(hasStandardAction(actionCapableHostUIConsumer)).toBe(true);
   });

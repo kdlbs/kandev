@@ -1235,10 +1235,24 @@ export type SettingsSaveContributor = {
   discard: (revision?: SettingsSaveRevision) => Promise<void> | void;
 };
 
+/** Localized menu choices. Keep item IDs unique and stable across locale changes. */
+export interface PluginActionMenuProps {
+  label: string;
+  items: readonly {
+    id: string;
+    label: string;
+    disabled?: boolean;
+    onSelect: () => void;
+  }[];
+}
+
 export type PluginUIApi = {
   readonly [Name in keyof PluginUIShape]: PluginUIShape[Name] extends Component<infer Props>
     ? Component<Props>
     : HostComponent;
+} & {
+  /** Available outside action slots. Feature-detect on older hosts. */
+  readonly ActionMenu?: Component<PluginActionMenuProps>;
 };
 
 export interface PluginToastApi {
