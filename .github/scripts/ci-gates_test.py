@@ -111,7 +111,16 @@ class GateTests(unittest.TestCase):
         self.assertIn("merge_group:", gate_workflow)
         self.assertIn("workflow_dispatch:", gate_workflow)
         self.assertIn("statuses: write", gate_workflow)
-        self.assertIn("github.event.pull_request.base.sha", gate_workflow)
+        # An existing PR's event base can predate the workflow and its helper.
+        checkouts = re.findall(r"^          ref: (.+)$", gate_workflow, re.M)
+        trusted_ref = (
+            "${{ github.event_name == 'pull_request_target' && github.workflow_sha || "
+            "github.event_name == 'merge_group' && github.event.merge_group.base_sha "
+            "|| 'refs/heads/main' }}"
+        )
+        self.assertEqual(
+            checkouts, [trusted_ref, trusted_ref, "${{ github.workflow_sha }}"]
+        )
         self.assertIn("refs/heads/main", gate_workflow)
         self.assertIn("persist-credentials: false", gate_workflow)
         self.assertNotIn("pull_request_review:", gate_workflow)
