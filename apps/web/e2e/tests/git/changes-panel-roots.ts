@@ -382,9 +382,16 @@ async function checkOverflow(
   if (mobile) await roots.session.waitForLoad();
   else await roots.session.waitForDockviewReady();
   const panel = await openPanel(context, roots.session, mobile);
-  const first = panel.getByTestId(header).first();
-  if ((await first.getAttribute("aria-expanded")) === "true") await first.click();
+  const primary = panel
+    .getByTestId(groupId)
+    .filter({ has: testPage.locator('a[href$="/pull/5987"]') })
+    .getByTestId(header);
+  await expect(primary).toBeVisible({ timeout: 20_000 });
+  if ((await primary.getAttribute("aria-expanded")) === "true") await primary.click();
   const toggle = panel.getByTestId(header).filter({ hasText: plugin });
+  if (mobile) {
+    await scrollUntilVisible(testPage, panel.getByTestId("changes-panel-scroll-owner"), toggle);
+  }
   const row = toggle.locator("..");
   if (!mobile) await resizeChangesDockToWidth(testPage, panel, 360);
   const more = row.getByRole("button", { name: /\+\d+/ });
@@ -482,7 +489,6 @@ async function openPanel(context: Context, session: SessionPage, mobile: boolean
   else await session.clickTab("Changes");
   const panel = mobile ? context.testPage.getByTestId("mobile-changes-panel") : session.changes;
   if (mobile) await scrollChangesToTop(panel);
-  await expect(panel.getByTestId(groupId)).toHaveCount(2, { timeout: 30_000 });
   return panel;
 }
 
@@ -647,6 +653,7 @@ export async function exerciseRepositoryChanges(context: Context, mobile: boolea
     const otherHead = second.getCurrentSha();
     const firstHead = first.getCurrentSha();
     const pending = await openPanel(context, roots.session, mobile);
+    await expect(pending.getByTestId(groupId)).toHaveCount(2, { timeout: 30_000 });
     await checkRecovery(context, pending, first, mobile, watcher);
     expect(second.getCurrentSha()).toBe(otherHead);
     expect(second.exec("git status --porcelain")).toBe("");
