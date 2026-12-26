@@ -113,7 +113,12 @@ func (s *Service) handleBackgroundWorkOutputEvent(ctx context.Context, payload *
 	chunk := *payload.Data.BackgroundWorkOutput
 	chunk.SessionID = sessionID
 	if s.backgroundWorkObserver != nil {
-		_ = s.backgroundWorkObserver.AppendBackgroundWorkloadOutput(ctx, chunk, sessionID)
+		if err := s.backgroundWorkObserver.AppendBackgroundWorkloadOutput(ctx, chunk, sessionID); err != nil {
+			s.logger.Warn("failed to append background workload output",
+				zap.String("session_id", sessionID),
+				zap.String("work_id", chunk.WorkID),
+				zap.Error(err))
+		}
 	}
 	if s.eventBus != nil {
 		subject := events.BuildBackgroundWorkOutputSubject(sessionID)

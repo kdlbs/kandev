@@ -68,15 +68,14 @@ trial code was reverted. PostgreSQL was covered during implementation.
 ### In scope
 
 - The type lists and accounting detection for the payloads above.
+- `background_work_output` chunks, which the ACP v1 Claude shell follower emits
+  every few seconds, and a warning when their append fails.
 - Regression coverage on SQLite and PostgreSQL.
 
 ### Out of scope
 
 - Repeated output on the wire and in the agentctl journal. Retention bounds the
   stored copies; the grace period still holds about an hour of them.
-- `background_work_output`. The ACP v1 Claude shell follower emits these
-  incremental chunks, up to 200 KiB each, and retention does not support the type.
-  It needs its own check of the append path before its chunks can expire.
 - Event types the design protects, such as `response_attempt_reset`.
 - Physical file reclamation, which follows the existing maintenance contract.
 
@@ -95,6 +94,11 @@ Type-scoped root fields are the simplest safe option. Exempting `model_id` or
 `estimated_tokens` globally could hide real usage in other events. Skipping the
 check for whole event types could drop a `usage` object.
 
+`background_work_output` is missing from the same two lists, so one chunk stops
+receipt retirement for its stream. Add it to the output type list. The
+orchestrator appends each chunk to the workload record, which keeps the last
+200 KiB.
+
 The preview, the locked batch and compaction share this function, so they stay in
 agreement. The change needs no schema, index, configuration or wire update.
 [Design](../../specs/platform/system-design/delivery-stream-storage.md#accounting-evidence-in-control-payloads).
@@ -109,6 +113,7 @@ agreement. The change needs no schema, index, configuration or wire update.
 ## Work orders
 
 - [x] [Task 01: Compact background work and descriptive control payloads](task-01-compact-control-payloads.md)
+- [x] [Task 02: Compact background work output chunks](task-02-compact-output-chunks.md)
 
 ## Verification results
 
@@ -121,6 +126,11 @@ change these checks passed:
 - `sqlguard` and the race-enabled store conformance suite for all 45 stores on
   both engines. Conformance ran in parallel shards because one process
   did not finish in about ten minutes on the shared host.
+
+Output chunks were added afterwards. The extended fixture counted 12 of 14
+receipts before that change on both engines. After it, the focused tests with
+`-race`, the broader retention tests, `sqlguard`, changed-file lint, the
+orchestrator background work tests and store conformance passed.
 
 ## Risks
 

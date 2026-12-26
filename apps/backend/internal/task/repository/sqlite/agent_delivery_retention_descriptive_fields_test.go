@@ -41,6 +41,11 @@ func retentionControlEvent(kind string) streams.AgentEvent {
 		event.BackgroundWork = &streams.WorkloadRunObservation{
 			SessionID: "controls-session", WorkID: "work", Output: "line 1\nline 2", Capabilities: capabilities,
 		}
+	case streams.EventTypeBackgroundWorkOutput:
+		// Job output can quote usage JSON; it is text, not recorded usage.
+		event.BackgroundWorkOutput = &streams.WorkloadOutputChunk{
+			SessionID: "controls-session", WorkID: "work", Chunk: `{"usage":{"input_tokens":5}}`, Stream: "stdout",
+		}
 	case streams.EventTypeToolUpdate:
 		event.NormalizedPayload = streams.NewShellExec("make test", "", "", 0, true)
 		event.NormalizedPayload.SetBackgroundWorkIdentity(streams.BackgroundWorkKindShell, "work", true, false)
@@ -51,10 +56,11 @@ func retentionControlEvent(kind string) streams.AgentEvent {
 
 // @covers AC-PLATFORM-DELIVERY-RETENTION-001.2
 func TestDeliveryRetentionDescriptiveFieldsKeepUsageProtected(t *testing.T) {
-	events := make([]streams.AgentEvent, 0, 4)
+	events := make([]streams.AgentEvent, 0, 5)
 	for _, kind := range []string{
 		streams.EventTypeSessionModels, streams.EventTypeMCPAttachment,
 		streams.EventTypeBackgroundWorkUpdated, streams.EventTypeToolUpdate,
+		streams.EventTypeBackgroundWorkOutput,
 	} {
 		event := retentionControlEvent(kind)
 		event.Usage = &streams.PromptUsage{InputTokens: 5}

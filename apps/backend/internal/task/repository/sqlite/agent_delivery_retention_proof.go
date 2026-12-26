@@ -97,7 +97,8 @@ func retentionEventPayloadSupported(eventType string, terminal bool) bool {
 	}
 	switch eventType {
 	case streams.EventTypeMessageChunk, streams.EventTypeReasoning, streams.EventTypeToolCall, streams.EventTypeToolUpdate,
-		streams.EventTypePlan, streams.EventTypeAgentPlan, streams.EventTypeShellOutputUpdate:
+		streams.EventTypePlan, streams.EventTypeAgentPlan, streams.EventTypeShellOutputUpdate,
+		streams.EventTypeBackgroundWorkOutput:
 		return true
 	case streams.EventTypeAgentCapabilities, streams.EventTypeSessionStatus, streams.EventTypeAvailableCommands,
 		streams.EventTypeSessionMode, streams.EventTypeSessionModels, streams.EventTypeSessionInfo,

@@ -142,7 +142,7 @@ func seedRetentionControls(t *testing.T, engine string) (*Repository, []*models.
 	types := []string{"agent_capabilities", "session_status", "available_commands", "session_mode",
 		"session_models", "session_info", "context_window", "mcp_attachment", "turn_started",
 		streams.EventTypeForegroundIdle, streams.EventTypeToolUpdate,
-		streams.EventTypeBackgroundWorkUpdated, "message_chunk"}
+		streams.EventTypeBackgroundWorkUpdated, streams.EventTypeBackgroundWorkOutput, "message_chunk"}
 	events := make([]*models.AgentDeliveryEvent, 0, len(types))
 	for index, kind := range types {
 		payload, err := json.Marshal(retentionControlEvent(kind))

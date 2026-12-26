@@ -128,6 +128,11 @@ completes. Those records serve later reads. A failed workload write is logged, a
 the completed effect prevents a repeat from the retained payload. Each event repeats the output so far,
 so retaining projected copies multiplies storage by the number of updates.
 
+`background_work_output` qualifies under the same proofs, as canonical output. The
+orchestrator appends each chunk to the workload record, which keeps the latest
+200 KiB, before the effect completes. A failed append is logged and the retained
+chunk is not replayed.
+
 ### Accounting evidence in control payloads
 
 Payload cleanup protects recorded usage until a matching usage row proves it.
