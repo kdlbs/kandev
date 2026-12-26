@@ -309,6 +309,8 @@
   "backgroundRowOutputUnavailable": "輸出不可用",
   "backgroundRunningCount_one": "{{count}} 個執行中",
   "backgroundRunningCount_other": "{{count}} 個執行中",
+  "backgroundProcessDetected": "檢測到處理程序",
+  "backgroundProcessExplanation": "後台處理程序正在執行。代理程式未提供任務詳情。",
   "backgroundCount_one": "{{count}} 個後台",
   "backgroundCount_other": "{{count}} 個後台",
   "backgroundActivity": "後台活動",

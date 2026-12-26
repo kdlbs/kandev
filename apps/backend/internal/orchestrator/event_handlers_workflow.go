@@ -8621,6 +8621,10 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 	}
 	if effect != nil && agentDeliveryEffectCarriesDeliveryIdentity(effect) && !isBoundAgentDeliveryWorkflowEffect(effect) &&
 		nativeAsyncStepCompletionTurnID(ctx) == "" {
+		if owned, ok := ctx.Value(nativeAsyncNoActionKey{}).(string); ok && owned == effect.TurnID && effect.SessionID == session.ID && effect.TaskID == taskID {
+			s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
+			return false
+		}
 		s.logger.Warn("deferring workflow completion with incomplete delivery identity",
 			zap.String("task_id", taskID), zap.String("effect_key", effect.EffectKey))
 		s.surfaceDeferredOfficeCompletion(ctx, taskID, session.ID)

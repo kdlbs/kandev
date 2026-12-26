@@ -20,7 +20,15 @@ import (
 
 func (s *Service) handleBackgroundWorkUpdatedEvent(ctx context.Context, payload *runtime.AgentStreamEventPayload) {
 	sessionID := payload.SessionID
-	if sessionID == "" || payload.Data.BackgroundWork == nil {
+	if sessionID == "" {
+		return
+	}
+	if data, ok := payload.Data.Data.(map[string]any); ok && data[streams.BackgroundActivityMetadata] != nil {
+		if session, err := s.repo.GetTaskSession(ctx, sessionID); err == nil && session != nil {
+			s.observeStreamBackgroundActivity(ctx, payload, session.State)
+		}
+	}
+	if payload.Data.BackgroundWork == nil {
 		return
 	}
 	obs := *payload.Data.BackgroundWork
@@ -614,13 +622,13 @@ func (s *Service) stopBackgroundWorkSettleWorkers() {
 	}
 }
 
-func (s *Service) settleBackgroundWorkLocked(ctx context.Context, sessionID string, stoppedExecutionID string) {
+func (s *Service) settleBackgroundWorkLocked(ctx context.Context, sessionID string, stoppedExecutionID string) bool {
 	settler := s.backgroundWorkSettler()
 	if settler == nil || sessionID == "" {
-		return
+		return true
 	}
 	if !s.backgroundWorkProcessGone(ctx, sessionID, stoppedExecutionID) {
-		return
+		return false
 	}
 	settled, err := settler.SettleOpenBackgroundWorkloads(ctx, sessionID)
 	if err != nil {
@@ -628,13 +636,14 @@ func (s *Service) settleBackgroundWorkLocked(ctx context.Context, sessionID stri
 			zap.String("session_id", sessionID), zap.Error(err))
 	}
 	if s.eventBus == nil {
-		return
+		return err == nil
 	}
 	subject := events.BuildBackgroundWorkUpdatedSubject(sessionID)
 	for i := range settled {
 		obs := settled[i]
 		_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &obs))
 	}
+	return err == nil
 }
 
 // settleOrphanedBackgroundWorkOnStartup ends open workloads of every session
@@ -709,4 +718,10 @@ func (s *Service) repairDeferredBackgroundWork(ctx context.Context, sessionID, e
 		return
 	}
 	s.deferredBackgroundWorkRepair.CompareAndDelete(sessionID, executionID)
+}
+
+func (s *Service) observeStreamBackgroundActivity(ctx context.Context, payload *runtime.AgentStreamEventPayload, state models.TaskSessionState) {
+	data, _ := payload.Data.Data.(map[string]any)
+	activity, _ := data[streams.BackgroundActivityMetadata].(string)
+	s.observeBackgroundActivity(ctx, payload.TaskID, payload.SessionID, payload.Data.DeliveryStreamID, payload.Data.DeliverySequence, activity, state)
 }

@@ -21,6 +21,7 @@ import (
 
 type promptTurn struct {
 	foregroundTurn
+	backgroundActivity   string
 	session              wire.SessionID
 	submissionID         string
 	generation           uint64
@@ -312,6 +313,10 @@ func (a *Adapter) settleTurn(turn *promptTurn, batch *eventBatch) {
 	if !turn.settled() {
 		return
 	}
+	turn.backgroundActivity = a.backgroundActivity()
+	if turn.backgroundActivity != "" {
+		a.state.backgroundReported = turn.backgroundActivity
+	}
 	switch wire.StopReason(turn.stopReason) {
 	case wire.StopReasonError:
 		finishTurn(turn, turn.stopReason, streams.ACPForegroundFailureMessage, turn.providerError, true, batch)
@@ -333,6 +338,9 @@ func finishTurn(turn *promptTurn, reason, message string, providerError *streams
 		Data:                       map[string]any{"stop_reason": reason},
 		ConfigurationCommandResult: turn.configurationResult,
 		ReplyDisposition:           replyDispositionForStopReason(reason),
+	}
+	if turn.backgroundActivity != "" {
+		event.Data[streams.BackgroundActivityMetadata] = turn.backgroundActivity
 	}
 	if message != "" {
 		event.Type, event.Error, event.ProviderError = streams.EventTypeError, message, providerError

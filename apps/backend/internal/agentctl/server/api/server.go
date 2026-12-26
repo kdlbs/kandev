@@ -21,6 +21,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process"
+	"github.com/kandev/kandev/internal/agentctl/server/process/probe"
 	"github.com/kandev/kandev/internal/agentctl/server/utility"
 	agentctltypes "github.com/kandev/kandev/internal/agentctl/types"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
@@ -40,6 +41,8 @@ import (
 
 // Server is the HTTP API server for a single agent instance.
 type Server struct {
+	probeMu                       sync.Mutex
+	lastProbeMatch                probe.Match
 	pendingCanvasGuidance         atomic.Pointer[string] // Successful MCP attachment awaiting its first delivered prompt.
 	cfg                           *config.InstanceConfig
 	procMgr                       *process.Manager

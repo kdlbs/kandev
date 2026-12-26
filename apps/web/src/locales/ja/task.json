@@ -318,6 +318,8 @@
   "backgroundRowOutputUnavailable": "出力は利用できません",
   "backgroundRunningCount_one": "{{count}} 件実行中",
   "backgroundRunningCount_other": "{{count}} 件実行中",
+  "backgroundProcessDetected": "プロセスを検出",
+  "backgroundProcessExplanation": "バックグラウンドでプロセスが実行中です。エージェントからジョブの詳細は提供されていません。",
   "backgroundCount_one": "バックグラウンド {{count}} 件",
   "backgroundCount_other": "バックグラウンド {{count}} 件",
   "backgroundActivity": "バックグラウンドの処理",

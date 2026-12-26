@@ -1772,7 +1772,7 @@ func (s *Server) handleWSStderr(_ context.Context, msg *ws.Message) *ws.Message 
 // probeBackgroundWorkloads is a seam over probe.ProbeBackgroundWorkloads so
 // tests can assert handleWSBackgroundProbe forwards req.SessionID without
 // exercising a real process table.
-var probeBackgroundWorkloads = probe.ProbeBackgroundWorkloads
+var probeBackgroundWorkloads = probe.ProbeWithMatch
 
 // handleWSBackgroundProbe implements agent.background.probe (spec
 // docs/specs/disambiguate-waiting/spec.md, §"Probe transport"). It samples
@@ -1816,7 +1816,15 @@ func (s *Server) handleWSBackgroundProbe(_ context.Context, msg *ws.Message) *ws
 		return resp
 	}
 
-	result, err := probeBackgroundWorkloads(s.procMgr.AgentPID(), turnStart, req.SessionID)
+	var match probe.Match
+	result, err := probeBackgroundWorkloads(s.procMgr.AgentPID(), turnStart, req.SessionID, &match)
+	s.probeMu.Lock()
+	changed := s.lastProbeMatch != match
+	s.lastProbeMatch = match
+	s.probeMu.Unlock()
+	if changed && match.PID != 0 {
+		s.logger.Debug("background process detected", zap.String("session_id", req.SessionID), zap.Int("pid", match.PID), zap.String("executable", match.Executable), zap.Time("started_at", match.Started), zap.String("method", match.Method))
+	}
 	if err != nil {
 		s.logger.Warn("background probe failed", zap.String("session_id", req.SessionID), zap.Error(err))
 	}

@@ -309,6 +309,8 @@
   "backgroundRowOutputUnavailable": "输出不可用",
   "backgroundRunningCount_one": "{{count}} 个运行中",
   "backgroundRunningCount_other": "{{count}} 个运行中",
+  "backgroundProcessDetected": "检测到进程",
+  "backgroundProcessExplanation": "后台进程正在运行。智能体未提供任务详情。",
   "backgroundCount_one": "{{count}} 个后台",
   "backgroundCount_other": "{{count}} 个后台",
   "backgroundActivity": "后台活动",

@@ -362,6 +362,8 @@
   "backgroundRowOutputUnavailable": "Ōũţƥũţ ũńàvàĩĺàƀĺē",
   "backgroundRunningCount_one": "{{count}} ŕũńńĩńĝ",
   "backgroundRunningCount_other": "{{count}} ŕũńńĩńĝ",
+  "backgroundProcessDetected": "Ƥŕōćēśś ďēţēćţēď",
+  "backgroundProcessExplanation": "À ƀàćķĝŕōũńď ƥŕōćēśś ĩś ŕũńńĩńĝ. Ţĥē àĝēńţ ĥàś ńōţ ƥŕōvĩďēď ĵōƀ ďēţàĩĺś.",
   "backgroundCount_one": "{{count}} ƀàćķĝŕōũńď",
   "backgroundCount_other": "{{count}} ƀàćķĝŕōũńď",
   "backgroundActivity": "Ɓàćķĝŕōũńď àćţĩvĩţŷ",

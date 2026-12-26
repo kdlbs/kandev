@@ -400,3 +400,80 @@ func (p *projection) mergeBackgroundWork(previous map[backgroundWorkKey]backgrou
 		}
 	}
 }
+
+// An omitted list or an unsupported entry cannot certify that no work remains.
+func completeBackgroundList(update *wire.StateUpdate) bool {
+	items, ok := update.Background.Get()
+	if !ok {
+		return false
+	}
+	for _, item := range items {
+		key, valid := backgroundWorkKeyFor("", item)
+		if !valid || key.id == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func (a *Adapter) backgroundActivity() string {
+	if !a.cfg.AgentBackgroundWorkEnabled || a.cfg.AgentID != claudeShellAgentID {
+		return ""
+	}
+	if !a.state.backgroundComplete {
+		return streams.BackgroundActivityUnknown
+	}
+	activity := streams.BackgroundActivityEmpty
+	for key, work := range a.state.backgroundWork {
+		if key.session != a.session || !work.listed {
+			continue
+		}
+		if work.observation.State == streams.RunStateRunning {
+			return streams.BackgroundActivityActive
+		}
+		if !work.observation.State.IsTerminal() {
+			activity = streams.BackgroundActivityUnknown
+		}
+	}
+	return activity
+}
+
+func (a *Adapter) addBackgroundActivity(data map[string]any) {
+	if activity := a.backgroundActivity(); activity != "" {
+		data[streams.BackgroundActivityMetadata] = activity
+		a.state.backgroundReported = activity
+	}
+}
+
+// An idle report can change aggregate evidence without a job delta or a turn.
+func (a *Adapter) emitBackgroundEvidenceWithoutDelta(batch *eventBatch, start int) {
+	activity := a.backgroundActivity()
+	reported := a.state.backgroundReported
+	if activity == "" || activity == reported || (reported == "" && activity == streams.BackgroundActivityUnknown) {
+		return
+	}
+	for _, event := range batch.events[start:] {
+		if event.SessionID == string(a.session) &&
+			(event.Type == streams.EventTypeBackgroundWorkUpdated || event.Data[streams.BackgroundActivityMetadata] == activity) {
+			return
+		}
+	}
+	batch.add(streams.AgentEvent{
+		Type: streams.EventTypeBackgroundWorkUpdated, SessionID: string(a.session),
+		Data: map[string]any{streams.BackgroundActivityMetadata: activity},
+	})
+	a.state.backgroundReported = activity
+}
+
+// Compute the aggregate after projecting every delta from this notification.
+func (a *Adapter) stampBackgroundActivity(batch *eventBatch, start int) {
+	for i := start; i < len(batch.events); i++ {
+		e := &batch.events[i]
+		if e.Type == streams.EventTypeBackgroundWorkUpdated && e.SessionID == string(a.session) {
+			if e.Data == nil {
+				e.Data = map[string]any{}
+			}
+			a.addBackgroundActivity(e.Data)
+		}
+	}
+}

@@ -349,6 +349,8 @@
   "backgroundRunningCount_one": "{{count}} en cours",
   "backgroundRunningCount_other": "{{count}} en cours",
   "backgroundRunningCount_many": "{{count}} en cours",
+  "backgroundProcessDetected": "Processus détecté",
+  "backgroundProcessExplanation": "Un processus s’exécute en arrière-plan. L’agent n’a pas fourni de détails sur la tâche.",
   "backgroundCount_one": "{{count}} en arrière-plan",
   "backgroundCount_other": "{{count}} en arrière-plan",
   "backgroundCount_many": "{{count}} en arrière-plan",

@@ -336,6 +336,17 @@ function chatStatusBarClassName(compactKeyboardDocked: boolean) {
   );
 }
 
+function useProcessDetected(sessionId: string | null) {
+  return useAppStore((state) => {
+    const session = sessionId ? state.taskSessions.items[sessionId] : undefined;
+    return (
+      session?.state === "WAITING_FOR_INPUT" &&
+      session.parked_on_process === true &&
+      session.parked_on_background_work === true
+    );
+  });
+}
+
 export function ChatStatusBar({
   todoItems,
   taskId,
@@ -370,6 +381,7 @@ export function ChatStatusBar({
   // the Threads jump is the only right-hand control this session qualifies for.
   const showThreadsLink = useIsDeckThread(taskId, sessionId);
   const activeGoal = useActiveAgentGoal(sessionId);
+  const processDetected = useProcessDetected(sessionId);
   const { canShare, showConversationUsage, showRightControls } = getRightControlVisibility({
     taskId,
     sessionId,
@@ -426,6 +438,7 @@ export function ChatStatusBar({
         {!separateCI && <ComposerCIStatus taskId={taskId} sessionId={sessionId} />}
         {activeGoal && <AgentGoalChip key={sessionId ?? "none"} goal={activeGoal} />}
         <BackgroundWorkChip
+          processDetected={processDetected}
           sessionId={sessionId}
           detailActive={detailActive}
           onRequestComposerFocus={onFocusComposer}

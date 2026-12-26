@@ -899,6 +899,7 @@ type Service struct {
 	feederPulls                  FeederPullReconciler
 	backgroundWorkObserver       BackgroundWorkObserver
 	deferredBackgroundWorkRepair sync.Map
+	idleSettlementRetries        sync.Map
 	backgroundWorkSettleMu       sync.Mutex
 	backgroundWorkSettleCtx      context.Context
 	backgroundWorkSettleCancel   context.CancelFunc

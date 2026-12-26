@@ -411,10 +411,9 @@ func (s *Service) handleAgentStreamEvent(ctx context.Context, payload *lifecycle
 		// too, with the attestation already cleared above, so a still-parked
 		// session clears the moment its next turn starts instead of waiting
 		// on the next periodic probe (or never, when sampling is disabled).
-		// attested=false makes the state argument inert (recomputeParkedLocked
-		// short-circuits on it), so this is also a safe no-op for an ordinary
-		// human-driven turn where the session already left WAITING_FOR_INPUT.
-		s.applyParkedTransition(ctx, taskID, sessionID, false, "", false, models.TaskSessionStateWaitingForInput)
+		// Turn start expires the preceding turn's provider evidence even when
+		// the persisted session state does not change.
+		s.applyParkedTransition(ctx, taskID, sessionID, false, "", false, models.TaskSessionStateRunning)
 	}
 	if sessionID != "" && (eventType == agentEventComplete || eventType == agentEventError) {
 		settlementCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -4471,6 +4470,9 @@ func (s *Service) handleCompleteStreamEventWithGuardRelease(
 			zap.String("delivery_stream_id", payload.Data.DeliveryStreamID),
 			zap.Uint64("delivery_sequence", payload.Data.DeliverySequence))
 		return
+	}
+	if session != nil {
+		s.observeStreamBackgroundActivity(ctx, payload, session.State)
 	}
 	s.publishPromptUsage(ctx, payload, session, completionTurnID)
 

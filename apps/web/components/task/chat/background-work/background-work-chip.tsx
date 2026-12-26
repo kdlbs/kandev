@@ -28,6 +28,7 @@ import { BackgroundWorkMobileSurface } from "./background-work-mobile-surface";
 import { RunningWorkSummary } from "./background-work-summary";
 
 type BackgroundWorkChipProps = {
+  processDetected?: boolean;
   sessionId: string | null;
   detailActive?: boolean;
   onRequestComposerFocus?: () => void;
@@ -68,6 +69,7 @@ const BackgroundWorkTrigger = forwardRef<HTMLButtonElement, TriggerButtonProps>(
 );
 
 function SessionBackgroundWork({
+  processDetected,
   sessionId,
   detailActive = true,
   onRequestComposerFocus,
@@ -121,10 +123,13 @@ function SessionBackgroundWork({
     },
   };
 
-  const trigger = <BackgroundWorkTrigger count={count} open={open} {...focusHandlers} />;
-
   return (
     <>
+      <ProcessIndicator
+        visible={count === 0 && processDetected === true && !inspection}
+        usesDrawer={usesDrawer}
+        onRequestComposerFocus={onRequestComposerFocus}
+      />
       {count > 0 && (
         <SummarySurface
           usesDrawer={usesDrawer}
@@ -137,7 +142,7 @@ function SessionBackgroundWork({
           onOpenAll={() => inspect()}
           focusHandlers={focusHandlers}
         >
-          {trigger}
+          <BackgroundWorkTrigger count={count} open={open} {...focusHandlers} />
         </SummarySurface>
       )}
       {inspection && (
@@ -166,6 +171,101 @@ function SessionBackgroundWork({
         />
       )}
     </>
+  );
+}
+
+function ProcessIndicator({
+  visible,
+  usesDrawer,
+  onRequestComposerFocus,
+}: {
+  visible: boolean;
+  usesDrawer: boolean;
+  onRequestComposerFocus?: () => void;
+}) {
+  const { t } = useTranslation();
+  const label = t("task:backgroundProcessDetected");
+  const explanation = t("task:backgroundProcessExplanation");
+  const focused = useRef(false);
+  useLayoutEffect(() => {
+    if (visible || !focused.current) return;
+    focused.current = false;
+    if (document.activeElement === document.body) onRequestComposerFocus?.();
+  }, [visible, onRequestComposerFocus]);
+  const focusHandlers = {
+    onFocus: () => {
+      focused.current = true;
+    },
+    onBlur: () => {
+      focused.current = false;
+    },
+  };
+  return (
+    <>
+      <span role="status" className="sr-only">
+        {visible ? label : ""}
+      </span>
+      {visible && (
+        <ProcessIndicatorSurface
+          usesDrawer={usesDrawer}
+          label={label}
+          explanation={explanation}
+          focusHandlers={focusHandlers}
+        />
+      )}
+    </>
+  );
+}
+
+function ProcessIndicatorSurface({
+  usesDrawer,
+  label,
+  explanation,
+  focusHandlers,
+}: {
+  usesDrawer: boolean;
+  label: string;
+  explanation: string;
+  focusHandlers: FocusHandlers;
+}) {
+  const trigger = (
+    <button
+      type="button"
+      className={cn(COMPOSER_STATUS_ACTION_CLASS, "min-w-0 max-w-full")}
+      data-testid="background-process-chip"
+      {...focusHandlers}
+    >
+      <IconActivity aria-hidden="true" />
+      <span className="truncate">{label}</span>
+    </button>
+  );
+  if (usesDrawer)
+    return (
+      <Drawer autoFocus>
+        <DrawerTrigger asChild>{trigger}</DrawerTrigger>
+        <DrawerContent
+          className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+          {...focusHandlers}
+        >
+          <DrawerHeader>
+            <DrawerTitle>{label}</DrawerTitle>
+            <DrawerDescription>{explanation}</DrawerDescription>
+          </DrawerHeader>
+        </DrawerContent>
+      </Drawer>
+    );
+  return (
+    <Popover>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="start"
+        className="max-w-[calc(100vw-1rem)] text-sm"
+        {...focusHandlers}
+      >
+        {explanation}
+      </PopoverContent>
+    </Popover>
   );
 }
 
