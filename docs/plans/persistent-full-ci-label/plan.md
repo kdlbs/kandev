@@ -27,7 +27,8 @@ timeouts and fork matching in Full CI Gate. Nonvisual.
 
 ## Delivery sequence
 
-1. PR 1 carries order 01. With the current caller it finds nothing to start.
+1. PR 1 carries order 01. With the current caller it can only
+   re-run an earlier refused request.
 2. PR 2 carries order 02 once PR 1 is on main. Rework #6286 for it instead
    of merging #6286 as it stands.
 
