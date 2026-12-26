@@ -1,1 +1,1 @@
-{"schemaVersion": 2, "summary": "An agent that starts a session on a new task you have already opened now uses the waiting session and its model, instead of adding a second one, when the agent profile and executor match."}
+{"schemaVersion": 2, "summary": "When an agent starts a session on a new task you have opened, the waiting session and its model are now used if it is the only session, unused, on the same agent and executor profile, and no workflow step owns it."}

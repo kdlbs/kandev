@@ -70,6 +70,17 @@ a spawn; allocation falls through to a distinct session. Repository read errors
 still fail the launch. The dependency-launch consumer keeps its current rules,
 including its active-session error.
 
+A claimed spawn skips the step's `configure_session` rule, which would replace
+the prepared model and options. A new spawned session and an ordinary workflow
+start still apply it.
+
+The recipient check reads workflow ownership once, under the session lock. It
+does not hold the task's route admission lock through the launch. A workflow
+start that publishes its route to the same session between the check and the
+launch can therefore share the conversation with the spawn. Workflow reuse also
+selects sessions that already have a conversation, so this only changes which
+caller sends the first turn.
+
 Moving seed consumption from preparation to first start was rejected. The
 prepared tab would show a different configuration from the one it later runs,
 and the task would still gain a duplicate session.

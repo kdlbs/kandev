@@ -107,6 +107,11 @@ because each spawn returned a new session ID. The ineligible table passed, as ex
 unchanged behavior. After the change all Verification commands passed. No existing
 assertion changed; the tool registration test gained one assertion for the exception.
 
+Review follow-up: the step's `configure_session` rule overwrote a claimed session's model.
+`TestHandleSpawnSession_PreparedSessionKeepsConfigOverWorkflowRule/reused_session` failed
+with `workflow-model` before the fix. The race tests now gate on the runtime boundary and
+assert launch and start counts.
+
 A UI prepare records no workflow source binding, so steps with a pinned profile also qualify.
 
 ```json

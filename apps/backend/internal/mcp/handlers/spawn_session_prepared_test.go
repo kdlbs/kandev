@@ -30,9 +30,19 @@ type preparedSpawnRuntime struct {
 	descriptions map[string]string
 	started      []string
 	release      chan struct{}
+	// entered signals that a launch reached the blocked runtime boundary.
+	entered chan struct{}
+	// promptGate, once set, holds the next prompt binding until it is closed.
+	// That binding runs while the spawn still holds its claim.
+	promptGate    chan struct{}
+	promptBlocked chan struct{}
 }
 
 func (r *preparedSpawnRuntime) LaunchAgent(ctx context.Context, req *executor.LaunchAgentRequest) (*executor.LaunchAgentResponse, error) {
+	select {
+	case r.entered <- struct{}{}:
+	default:
+	}
 	select {
 	case <-r.release:
 	case <-ctx.Done():
@@ -73,9 +83,25 @@ func (r *preparedSpawnRuntime) SetExecutionEnv(context.Context, string, map[stri
 
 func (r *preparedSpawnRuntime) SetExecutionDescription(_ context.Context, executionID, description string) error {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	r.descriptions[executionID] = description
+	gate := r.promptGate
+	r.promptGate = nil
+	r.mu.Unlock()
+	if gate != nil {
+		close(r.promptBlocked)
+		<-gate
+	}
 	return nil
+}
+
+func (r *preparedSpawnRuntime) ResolveAgentProfile(_ context.Context, profileID string) (*executor.AgentProfileInfo, error) {
+	return &executor.AgentProfileInfo{ProfileID: profileID, AgentName: "codex-acp"}, nil
+}
+
+func (r *preparedSpawnRuntime) counts() (launches, starts int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return len(r.launches), len(r.started)
 }
 
 func (r *preparedSpawnRuntime) RegisterInitialPromptAdmissionCallbacks(
@@ -124,7 +150,9 @@ func newPreparedSpawnFixture(t *testing.T, preparationBlocked bool) preparedSpaw
 	created, err := svc.CreateTask(ctx, &service.CreateTaskRequest{
 		WorkspaceID: seeded.WorkspaceID, WorkflowID: seeded.WorkflowID, Title: "Unstarted task",
 		Metadata: map[string]interface{}{
-			models.MetaKeyInitialSessionRuntimeConfig:          models.SessionRuntimeConfig{Model: "seeded-model"},
+			models.MetaKeyInitialSessionRuntimeConfig: models.SessionRuntimeConfig{
+				Model: "seeded-model", ConfigOptions: map[string]string{"effort": "medium"},
+			},
 			models.MetaKeyInitialSessionRuntimeConfigProfileID: preparedSpawnProfile,
 		},
 	})
@@ -134,6 +162,7 @@ func newPreparedSpawnFixture(t *testing.T, preparationBlocked bool) preparedSpaw
 	peer := &peerLaunchAgentManager{runtimeStore: repo}
 	runtime := &preparedSpawnRuntime{
 		peerLaunchAgentManager: peer, descriptions: map[string]string{}, release: make(chan struct{}),
+		entered: make(chan struct{}, 1), promptBlocked: make(chan struct{}),
 	}
 	if !preparationBlocked {
 		close(runtime.release)
@@ -172,6 +201,30 @@ func (f preparedSpawnFixture) spawn(t *testing.T, profileID, prompt string) orch
 	return out
 }
 
+// spawnAsync runs a spawn that is expected to block; the channel closes once it
+// has returned a response.
+func (f preparedSpawnFixture) spawnAsync(t *testing.T, prompt string, out *orchestrator.LaunchSessionResponse) <-chan struct{} {
+	t.Helper()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		*out = f.spawn(t, preparedSpawnProfile, prompt)
+	}()
+	return done
+}
+
+func requireStillBlocked(t *testing.T, done <-chan struct{}) {
+	t.Helper()
+	require.Never(t, func() bool {
+		select {
+		case <-done:
+			return true
+		default:
+			return false
+		}
+	}, 200*time.Millisecond, 20*time.Millisecond)
+}
+
 func (f preparedSpawnFixture) requirePrompt(t *testing.T, sessionID, prompt string) {
 	t.Helper()
 	require.Eventually(t, func() bool {
@@ -200,11 +253,16 @@ func TestHandleSpawnSession_StartsUnusedPreparedSession(t *testing.T) {
 			f := newPreparedSpawnFixture(t, preparing)
 			before := f.prepared.Metadata[models.SessionMetaKeyRuntimeConfigOverrides]
 			require.NotNil(t, before, "prepare must consume the runtime seed")
+			var out orchestrator.LaunchSessionResponse
 			if preparing {
-				time.AfterFunc(100*time.Millisecond, func() { close(f.runtime.release) })
+				<-f.runtime.entered
+				done := f.spawnAsync(t, "implement it", &out)
+				requireStillBlocked(t, done)
+				close(f.runtime.release)
+				<-done
+			} else {
+				out = f.spawn(t, preparedSpawnProfile, "implement it")
 			}
-
-			out := f.spawn(t, preparedSpawnProfile, "implement it")
 
 			require.Equal(t, f.prepared.ID, out.SessionID)
 			require.Equal(t, preparedSpawnProfile, out.AgentProfileID)
@@ -214,6 +272,9 @@ func TestHandleSpawnSession_StartsUnusedPreparedSession(t *testing.T) {
 			require.True(t, sessions[0].IsPrimary)
 			require.Equal(t, "reviewer implement it", sessions[0].Name)
 			require.Equal(t, before, sessions[0].Metadata[models.SessionMetaKeyRuntimeConfigOverrides])
+			launches, starts := f.runtime.counts()
+			require.Equal(t, 1, launches, "the spawn must not launch a second runtime")
+			require.Equal(t, 1, starts)
 		})
 	}
 }
@@ -291,22 +352,68 @@ func TestHandleSpawnSession_ConcurrentSpawnsClaimPreparedSessionOnce(t *testing.
 	f := newPreparedSpawnFixture(t, false)
 	prompts := []string{"first prompt", "second prompt"}
 	results := make([]orchestrator.LaunchSessionResponse, len(prompts))
-	var wg sync.WaitGroup
-	for i, prompt := range prompts {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			results[i] = f.spawn(t, preparedSpawnProfile, prompt)
-		}()
-	}
-	wg.Wait()
+	gate := make(chan struct{})
+	f.runtime.mu.Lock()
+	f.runtime.promptGate = gate
+	f.runtime.mu.Unlock()
+
+	first := f.spawnAsync(t, prompts[0], &results[0])
+	<-f.runtime.promptBlocked
+	second := f.spawnAsync(t, prompts[1], &results[1])
+	requireStillBlocked(t, second)
+	close(gate)
+	<-first
+	<-second
 
 	require.NotEqual(t, results[0].SessionID, results[1].SessionID)
-	require.Contains(t, []string{results[0].SessionID, results[1].SessionID}, f.prepared.ID)
+	require.Equal(t, f.prepared.ID, results[0].SessionID)
 	require.Len(t, f.sessions(t), 2)
 	for i, prompt := range prompts {
 		f.requirePrompt(t, results[i].SessionID, prompt)
 		delivered, _ := f.runtime.promptFor(results[i].SessionID)
 		require.NotContains(t, delivered, prompts[1-i])
+	}
+	// The prepare launch plus the second spawn's own, and one start per spawn.
+	launches, starts := f.runtime.counts()
+	require.Equal(t, 2, launches)
+	require.Equal(t, 2, starts)
+}
+
+// @covers AC-AGENTS-SPAWN-SESSION-EFFECTIVE-PROFILE-001.11
+func TestHandleSpawnSession_PreparedSessionKeepsConfigOverWorkflowRule(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		name, profileID, model, effort string
+	}{
+		{name: "reused session", profileID: preparedSpawnProfile, model: "seeded-model", effort: "medium"},
+		{name: "new session", profileID: "other-profile", model: "workflow-model", effort: "low"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPreparedSpawnFixture(t, false)
+			task, err := f.repo.GetTask(ctx, f.task.ID)
+			require.NoError(t, err)
+			task.WorkflowStepID = "configured"
+			require.NoError(t, f.repo.UpdateTask(ctx, task))
+			f.steps.steps["configured"] = &wfmodels.WorkflowStep{
+				ID: "configured", WorkflowID: task.WorkflowID,
+				Events: wfmodels.StepEvents{OnEnter: []wfmodels.OnEnterAction{{
+					Type: wfmodels.OnEnterConfigureSession,
+					Config: map[string]interface{}{"rules": []interface{}{map[string]interface{}{
+						"agent_name": "codex-acp", "operation": "set", "model": "workflow-model",
+						"config_options": map[string]interface{}{"effort": "low"},
+					}}},
+				}}},
+			}
+
+			out := f.spawn(t, tc.profileID, "implement it")
+
+			f.requirePrompt(t, out.SessionID, "implement it")
+			session, err := f.repo.GetTaskSession(ctx, out.SessionID)
+			require.NoError(t, err)
+			overrides, found := models.LoadSessionRuntimeConfigOverrides(session.Metadata)
+			require.True(t, found)
+			require.Equal(t, tc.model, overrides.Model)
+			require.Equal(t, tc.effort, overrides.ConfigOptions["effort"])
+		})
 	}
 }

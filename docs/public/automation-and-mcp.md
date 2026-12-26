@@ -1208,7 +1208,7 @@ authoritative for every call. After an upgrade, rediscover the catalog or resume
 the task so cached clients use the shared names. An already-running older
 agentctl keeps its old catalog until it resumes on the new runtime.
 
-`spawn_session_kandev` creates a named sibling session on the current task by default and can target another task in the same workspace. `message_task_kandev` can address a task's primary session or an explicit session ID: a running agent receives queued input, an idle/created session can be started, and a failed or cancelled session rejects the message.
+`spawn_session_kandev` creates a named sibling session on the current task by default and can target another task in the same workspace. The exception is a task that was opened but never started: its [unused prepared session](agent-communication.md#sending-a-message) can be started and returned instead, which makes the primary conversation the spawned one. `message_task_kandev` can address a task's primary session or an explicit session ID: a running agent receives queued input, an idle/created session can be started, and a failed or cancelled session rejects the message.
 
 Without `session_id` the message goes to the task's primary session. If that primary is cancelled or failed, Kandev falls back to the newest session on the task that can still take a message, so a task with a live session stays reachable after its primary was stopped. A session named explicitly by `session_id` is never redirected. When every session is terminal the call fails and names `spawn_session_kandev`, which is the way to give the task a new session.
 
