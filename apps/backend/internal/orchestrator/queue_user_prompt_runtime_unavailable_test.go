@@ -26,18 +26,40 @@ import (
 // the first time.
 //
 // This drives the real Service.QueueUserPrompt -> tryFastPathDrainAfterEnqueue
-// -> executeQueuedMessageWithReservation -> promptTask -> handleQueuedMessageExecutionError
 // chain end to end (no fakes), the way F3 requires: a fake orchestrator that
 // only counts QueueUserPrompt calls cannot see this loop at all, because the
 // loop happens entirely inside the real Service after the initial enqueue
-// returns.
+// returns. A session with no launch owner evidence is now parked by the
+// stranded-session guard before reservation (see
+// TestQueueUserPromptStrandedSessionKeepsEntryQueued), so the fast-path
+// redispatch below targets the launch-owner shape that still requeues:
+// a ceiling deferral targeting this session keeps the runtime-unavailable
+// retry path alive.
 func TestQueueUserPrompt_RuntimeUnavailableSurvivesFastPathRedispatch(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)
 	// WAITING_FOR_INPUT with no executors_running row and no in-memory
-	// execution reproduces the exact production shape: a session promoted
-	// by a workflow step move whose runtime has not launched yet.
+	// execution, but with a ceiling deferral targeting this session: the
+	// sweep still owns the launch, so the entry keeps the
+	// runtime-unavailable retry behavior instead of parking.
 	seedTaskAndSession(t, repo, "t1", "s1", models.TaskSessionStateWaitingForInput)
+	task, err := repo.GetTask(ctx, "t1")
+	if err != nil {
+		t.Fatalf("load task: %v", err)
+	}
+	task.Metadata = map[string]interface{}{
+		models.MetaKeyDeferredLaunch: models.CeilingRecordKeys(models.CeilingDeferral{
+			Kind:   models.CeilingLaunchResume,
+			Origin: "test",
+			Payload: map[string]interface{}{
+				"session_id": "s1",
+			},
+			QueuedAt: time.Now().UTC(),
+		}),
+	}
+	if err := repo.UpdateTask(ctx, task); err != nil {
+		t.Fatalf("seed deferred launch: %v", err)
+	}
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 	svc.executor = withTestExecutorActor(executor.NewExecutor(&mockAgentManager{repoForExecutionLookup: repo}, repo, testLogger(), executor.ExecutorConfig{}))
 

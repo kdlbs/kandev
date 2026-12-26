@@ -41,6 +41,9 @@ func TestCheckQueueAdmissionReadinessDrainsAfterSessionBecomesReady(t *testing.T
 	require.Equal(t, 1, svc.messageQueue.GetStatus(ctx, "session-1").Count)
 
 	require.NoError(t, repo.UpdateTaskSessionState(ctx, "session-1", models.TaskSessionStateWaitingForInput, ""))
+	// A resumed session that is ready for input has a launched runtime; without
+	// its executors_running row the stranded-session guard parks the queue.
+	seedExecutorRunning(t, repo, "session-1", "task-1", "exec-1")
 	svc.CheckQueueAdmissionReadiness(ctx, identity)
 	require.Equal(t, 0, svc.messageQueue.GetStatus(ctx, "session-1").Count)
 }
@@ -49,6 +52,7 @@ func TestCheckQueueAdmissionReadinessRechecksAfterReadinessArrivesFirst(t *testi
 	ctx := context.Background()
 	repo := setupTestRepo(t)
 	seedTaskAndSession(t, repo, "task-1", "session-1", models.TaskSessionStateWaitingForInput)
+	seedExecutorRunning(t, repo, "session-1", "task-1", "exec-1")
 	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
 	identity, err := svc.messageQueue.ResolveSessionIdentity(ctx, "task-1", "session-1")
 	require.NoError(t, err)
