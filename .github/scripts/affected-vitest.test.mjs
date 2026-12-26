@@ -2066,19 +2066,36 @@ test("seeded-misses compares real changed and related exits with full and extend
 });
 
 // @covers AC-PLATFORM-VITEST-SELECTION-001.3
-test("feasibility requires a real attributable strict subset after mandatory coverage", async () => {
+test("feasibility requires a real attributable strict subset after mandatory coverage", async (t) => {
   const { selectionFeasibility } = await import("./affected-vitest.mjs");
   const { fixture } = costFixture();
+  const root = makeTemp("vs-feasibility-");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const [index, pair] of fixture.pairs.entries()) {
+    writeFile(path.join(root, `test-results-${index + 1}.json`), JSON.stringify(pair.native));
+    writeFile(path.join(root, `frontend-timing-${index + 1}.json`), JSON.stringify(pair.timing));
+  }
+  writeFile(path.join(root, "frontend-timing-input.json"), JSON.stringify(fixture.snapshot));
   const ids = fixture.catalog.map(x => x.identity);
   const selected = ids.slice(0, 2);
   const selection = { changed: [ids[0]], native: [ids[0]], conservative: selected };
-  const evidence = analyzeShardReports({ ...fixture, selection });
+  const loadEvidence = () => {
+    const loaded = loadShardArtifacts(root);
+    return analyzeShardReports({ ...fixture, pairs: loaded.pairs, inputErrors: loaded.inputErrors, selection });
+  };
+  const evidence = loadEvidence();
   const producer = {
     runId: fixture.snapshot.runId, attempt: fixture.snapshot.attempt, event: "pull_request",
     repository: "kdlbs/kandev", merge: fixture.snapshot.sourceSha, workflowId: 10,
     workflowPath: ".github/workflows/frontend-tests.yml", snapshotDigest: fixture.snapshot.digest,
   };
-  const jobs = [1, 2].map(shard => ({ ...producer, shard, jobId: shard + 10, digest: sha256(String(shard)) }));
+  const jobs = [1, 2].map(shard => ({
+    ...producer, shard, jobId: shard + 10,
+    digest: sha256(JSON.stringify([
+      hashFile(path.join(root, `frontend-timing-${shard}.json`)),
+      hashFile(path.join(root, `test-results-${shard}.json`)),
+    ])),
+  }));
   const provenance = { producer, jobs, artifacts: structuredClone(jobs) };
   const input = {
     kind: "pr", verified: true, reasons: [], catalog: fixture.catalog, evidence,
@@ -2099,8 +2116,19 @@ test("feasibility requires a real attributable strict subset after mandatory cov
     { provenance: { ...provenance, producer: { ...producer, event: "push" } } },
     { manifest: [ids[0], ids[2]], policy: { version: 1, mandatory: [ids[2]] } },
     { provenance: false }, { bounded: false }, { evidence: { ...evidence, complete: false } },
+    { evidence: { ...evidence, shards: [evidence.shards[0], { ...evidence.shards[1], reportDigest: null }] } },
     { sources: { ...input.sources, changed: [] } },
   ]) assert.equal(selectionFeasibility({ ...input, ...change }).decision, "no-go", Object.keys(change)[0]);
+  for (const file of ["test-results-2.json", "frontend-timing-1.json"]) {
+    const filename = path.join(root, file);
+    const original = readFileSync(filename, "utf8");
+    // Whitespace preserves report semantics while changing the bytes.
+    writeFile(filename, original + "\n");
+    const replacement = loadEvidence();
+    assert.equal(replacement.complete, true, file);
+    assert.ok(selectionFeasibility({ ...input, evidence: replacement }).blockers.includes("unverified-producers"), file);
+    writeFile(filename, original);
+  }
 });
 
 // @covers AC-PLATFORM-VITEST-SELECTION-001.1

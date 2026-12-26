@@ -75,6 +75,10 @@ sibling's original provenance. Never relabel it with the latest run attempt.
 A4 rejects mixed attempts. Keep such comparisons diagnostic only and require
 a complete coherent pair for narrowing, even when CI accepts a sibling.
 Reject wrong event, workflow, run or merge and superseded artifacts.
+Each trusted shard receipt binds the timing and native JSON files. Hash the raw
+bytes of each file, then hash the UTF-8 JSON array of those two SHA-256 hex
+digests in timing, native order. Require the job and artifact receipts for both
+shards to match the report pairs loaded by the comparison.
 
 Use analyzeShardReports for both native and timing pairs. Compare cases by
 exact project, normalized path and full test name with multiplicity. Attach

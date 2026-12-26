@@ -92,11 +92,15 @@ function safeRelativePath(value) {
   );
 }
 
-function readBoundedText(file, maxBytes = MAX_DOCUMENT_BYTES) {
+function readBoundedBytes(file, maxBytes = MAX_DOCUMENT_BYTES) {
   const info = statSync(file);
   if (!info.isFile()) throw new Error(`not a regular file: ${file}`);
   if (info.size > maxBytes) throw new Error(`file exceeds ${maxBytes} bytes: ${file}`);
-  return readFileSync(file, "utf8");
+  return readFileSync(file);
+}
+
+function readBoundedText(file, maxBytes = MAX_DOCUMENT_BYTES) {
+  return readBoundedBytes(file, maxBytes).toString("utf8");
 }
 
 export function readBoundedJson(file, { maxBytes = MAX_INPUT_JSON_BYTES } = {}) {
@@ -2962,6 +2966,7 @@ export function analyzeShardReports({
       shard: timing.shard,
       timing,
       native,
+      reportDigest: pair.reportDigest ?? null,
       assignedForShard,
       completedForShard,
       completedModules,
@@ -3081,6 +3086,7 @@ export function analyzeShardReports({
     .sort((left, right) => left.shard - right.shard)
     .map((entry) => ({
       shard: entry.shard,
+      reportDigest: entry.reportDigest,
       attempt: String(entry.timing.attempt),
       reason: entry.timing.reason,
       mode: entry.timing.allocation?.mode ?? null,
@@ -3789,16 +3795,17 @@ export function loadShardArtifacts(sampleDir) {
   }
   const readRole = (file, role, shard = null) => {
     try {
-      const text = readBoundedText(file, MAX_DOCUMENT_BYTES);
+      const bytes = readBoundedBytes(file);
+      const value = JSON.parse(bytes.toString("utf8"));
       const identity = {
         role,
         shard,
         file: normalizeSlashes(path.relative(sampleDir, file)),
-        bytes: Buffer.byteLength(text),
-        sha256: sha256(text),
+        bytes: bytes.length,
+        sha256: sha256(bytes),
       };
       files.push(identity);
-      return JSON.parse(text);
+      return { value, sha256: identity.sha256 };
     } catch (error) {
       inputErrors.push({
         code: "invalid-artifact-json",
@@ -3856,10 +3863,16 @@ export function loadShardArtifacts(sampleDir) {
       });
     }
   }
-  const pairs = [1, 2].map((shard) => ({
-    timing: timingByShard[shard] ?? null,
-    native: nativeByShard[shard] ?? null,
-  }));
+  const pairs = [1, 2].map((shard) => {
+    const timing = timingByShard[shard];
+    const native = nativeByShard[shard];
+    return {
+      timing: timing?.value ?? null,
+      native: native?.value ?? null,
+      // Receipts hash the two raw file digests in timing, native order.
+      reportDigest: timing && native ? sha256(JSON.stringify([timing.sha256, native.sha256])) : null,
+    };
+  });
   return { pairs, snapshot, snapshotRaw, files, inputErrors };
 }
 
@@ -4892,12 +4905,15 @@ function verifiedProducers(provenance, evidence) {
       !Number.isSafeInteger(producer.workflowId) || producer.workflowId <= 0 ||
       producer.workflowPath !== ".github/workflows/frontend-tests.yml" ||
       !Array.isArray(jobs) || !Array.isArray(artifacts) || jobs.length !== 2 || artifacts.length !== 2 ||
+      !Array.isArray(evidence?.shards) || evidence.shards.length !== 2 ||
       !evidence?.producer || !Object.entries(evidence.producer).every(([key, value]) => producer[key] === value)) return false;
   if (jobs[0]?.jobId === jobs[1]?.jobId || jobs[0]?.digest === jobs[1]?.digest) return false;
   return [1, 2].every(shard => {
     const job = jobs.find(item => item?.shard === shard);
     const artifact = artifacts.find(item => item?.shard === shard);
-    return job && Number.isSafeInteger(job.jobId) && job.jobId > 0 && SHA256.test(job.digest) &&
+    const report = evidence.shards.find(item => item?.shard === shard);
+    return job && Number.isSafeInteger(job.jobId) && job.jobId > 0 &&
+      typeof job.digest === "string" && SHA256.test(job.digest) && job.digest === report?.reportDigest &&
       Object.entries(producer).every(([key, value]) => job[key] === value) &&
       canonicalJson(artifact) === canonicalJson(job);
   });

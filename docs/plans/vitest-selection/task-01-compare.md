@@ -301,6 +301,63 @@ Candidate boundary in the linked design and the A4 fixtures.
     },
     "verdict": "pass",
     "resolution": "Refreshed eligibility and both revision inventories after the test repair."
+  },
+  {
+    "id": "candidate",
+    "attempt": 3,
+    "revision": "4469be3fcb with the shard receipt-binding correction",
+    "digest": "20631f5a03f02bf03d45fd8423ea53b9335148af84f85316049c6dd118a7c23d",
+    "observed": "Combined suite and both-tree inventory replay passed after binding shard receipt digests to the actual report pairs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/combined.log",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/scripts.sha256",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/history"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/combined.log": "301131edfe565cb3f93dbe2aaaeffc06f5cca5b8e7d872d810c42bec98b4b3d5",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/scripts.sha256": "b86c102ab524a700865c60bf9bde109f8de1c58c8e7f51792d72f76ef2b27a5a",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/history": "da05e79bff9481db522d97741eacab6cf2695abc0efcba849c5c64d29dbad59b"
+    },
+    "verdict": "pass",
+    "resolution": "Bind each shard receipt to both consumed report files. Verified the affected scripts and reused the unchanged runtime evidence."
+  },
+  {
+    "id": "runtime",
+    "attempt": 3,
+    "revision": "4469be3fcb with the shard receipt-binding correction",
+    "digest": "20631f5a03f02bf03d45fd8423ea53b9335148af84f85316049c6dd118a7c23d",
+    "observed": "Seeded omission, collection, transitive failure and retry regressions passed in the full combined suite.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/combined.log",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/contract.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/combined.log": "301131edfe565cb3f93dbe2aaaeffc06f5cca5b8e7d872d810c42bec98b4b3d5",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/contract.log": "f70474bb9d3d4b78369d133e47904bb1ef43bd0a69dec6649003a49c7b092484"
+    },
+    "verdict": "pass",
+    "resolution": "Bind each shard receipt to both consumed report files. Verified the affected scripts and reused the unchanged runtime evidence."
+  },
+  {
+    "id": "feasibility",
+    "attempt": 3,
+    "revision": "4469be3fcb with the shard receipt-binding correction",
+    "digest": "20631f5a03f02bf03d45fd8423ea53b9335148af84f85316049c6dd118a7c23d",
+    "observed": "The positive control qualifies only with both complete receipts. Substituting either report or removing a shard digest blocks narrowing. The archive replay matched previous results byte for byte.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/red",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/green",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/combined.log",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/history"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/red": "15f5f8ce08ef38eea7813249ad4ad57bc266d5aa146f7053c1beb94ab39dbab0",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/green": "e4acef3e74865be4ba5b8be2836b9e4b46ad1e4a93d78910912444fdd658943e",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/combined.log": "301131edfe565cb3f93dbe2aaaeffc06f5cca5b8e7d872d810c42bec98b4b3d5",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/history": "da05e79bff9481db522d97741eacab6cf2695abc0efcba849c5c64d29dbad59b"
+    },
+    "verdict": "pass",
+    "resolution": "Bind each shard receipt to both consumed report files. Verified the affected scripts and reused the unchanged runtime evidence."
   }
 ]
 ```

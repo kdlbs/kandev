@@ -399,6 +399,46 @@ Cost boundary in the linked design and the original A4 report pairs.
     },
     "verdict": "pass",
     "resolution": "Ran baseline and trial profiles separately from three alternating full timing pairs in a reserved Debian worker. Verified matching caches, source and generated input hashes and restored the scratch tree. The rejection satisfies the performance decision."
+  },
+  {
+    "id": "cost",
+    "attempt": 3,
+    "revision": "4469be3fcb with the shard receipt-binding correction",
+    "digest": "d030fed82b3451e4a4a3358253655905dbaa4b21563c37c0a7af2c13811e8c16",
+    "observed": "Combined replay cost and workflow contract checks passed. The archive replay remained unchanged.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/combined.log",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/contract.log",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/history"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/combined.log": "301131edfe565cb3f93dbe2aaaeffc06f5cca5b8e7d872d810c42bec98b4b3d5",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/contract.log": "f70474bb9d3d4b78369d133e47904bb1ef43bd0a69dec6649003a49c7b092484",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/history": "da05e79bff9481db522d97741eacab6cf2695abc0efcba849c5c64d29dbad59b"
+    },
+    "verdict": "pass",
+    "resolution": "Bind each shard receipt to both consumed report files. Verified the affected scripts and reused the unchanged runtime evidence."
+  },
+  {
+    "id": "profile",
+    "attempt": 4,
+    "revision": "4469be3fcb with the shard receipt-binding correction",
+    "digest": "d030fed82b3451e4a4a3358253655905dbaa4b21563c37c0a7af2c13811e8c16",
+    "observed": "The change only affects the offline receipt join. Frontend and worker inputs stayed unchanged. Retained the prior six timing runs and matching profile outcomes. The rejected import trial stays out of the candidate.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/pairs/summary",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/pairs/restoration",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/scripts.sha256",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/runtime-inputs"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/pairs/summary": "593b180bcd65e07238f542a5a470d0ed169fe7cf5496ccf2c22e3aa4ff1d7c71",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/pairs/restoration": "628e1ad151078d4ab8abb4ef48fca6a54ef68a5e8c4db395e26aed16b4ad7e65",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/scripts.sha256": "b86c102ab524a700865c60bf9bde109f8de1c58c8e7f51792d72f76ef2b27a5a",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/runtime-inputs": "9549496a4750f7aa0523e49713108f8179cc54ecda96089d24550ba300af32c6"
+    },
+    "verdict": "pass",
+    "resolution": "Bind each shard receipt to both consumed report files. Verified the affected scripts and reused the unchanged runtime evidence."
   }
 ]
 ```
