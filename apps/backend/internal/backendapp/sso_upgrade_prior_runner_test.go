@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -47,6 +48,8 @@ func TestSSOPriorUpgradeBaselineRunner(t *testing.T) {
 	}
 	runtime, err := harness.boot(t.Context(), ssoUpgradeBuild{Name: "prior", Revision: revision}, target, cell)
 	require.NoError(t, err)
+	authConfigEnabled := reflect.ValueOf(runtime.authSvc).Elem().FieldByName("cfg").Elem().FieldByName("Features").FieldByName("Auth").Bool()
+	t.Logf("prior runtime effective auth config=%t service mode=%s", authConfigEnabled, runtime.authSvc.Mode())
 	defer func() { require.NoError(t, runtime.close()) }()
 	if request.Action == "seed-snapshot" && request.Mode.Auth {
 		runtime.revokeSeededCredentials(t)
