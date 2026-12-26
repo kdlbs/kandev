@@ -154,6 +154,7 @@ func TestCopilotNativeCapabilitySubscription(t *testing.T) {
 		copilotNativeTypeCompactionStart,
 		copilotNativeTypeCompactionComplete,
 		copilotNativeTypeUsage,
+		copilotNativeTypeSystemNotification,
 	}
 	if len(events) != len(want) {
 		t.Fatalf("events = %#v, want %#v", events, want)

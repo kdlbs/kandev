@@ -2,7 +2,7 @@
 id: "05-stop-commands"
 specification_version: 1
 title: "List and stop commands left running"
-status: done
+status: in_progress
 wave: 4
 depends_on: []
 finishes_after: ["04-hold-controls"]

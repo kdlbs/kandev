@@ -145,6 +145,15 @@ func wakeupHoldRevision(session *models.TaskSession) string {
 	return hold.Revision
 }
 
+// A malformed persisted hold is still protective for automatic actions.
+func sessionHasWakeupHold(session *models.TaskSession) bool {
+	if session == nil {
+		return false
+	}
+	raw, exists := session.Metadata[models.SessionMetaKeyWakeupHold]
+	return exists && raw != nil
+}
+
 func decodeWakeupHoldMetadata(raw any) (*models.WakeupHold, error) {
 	encoded, err := json.Marshal(raw)
 	if err != nil {

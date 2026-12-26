@@ -2,7 +2,7 @@
 id: "02-confirm-stop"
 specification_version: 1
 title: "Confirm Stop for every agent-started turn"
-status: done
+status: in_progress
 wave: 1
 depends_on: []
 finishes_after: []

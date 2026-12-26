@@ -24,10 +24,11 @@ legacy_specs: []
 Stop will keep every managed agent idle until the user continues. Kandev blocks and
 explains wakeups, and lets the user end commands that Stop left running.
 
-Task 02 first makes the existing Copilot stop path work for all agents. Task 03 uses
-it to enforce the hold, which fixes the reported problem. Task 04 adds the controls
-and task 05 adds command control. Task 01 is independent and is a separate pull
-request on top of #6174.
+PR #6174 is in the package base and provides Copilot background-shell tracking.
+Task 01 extends that tracking with Copilot native completion events. Task 02 makes
+the existing Copilot stop path work for all agents; task 03 uses it to enforce
+the hold, which fixes the reported problem. Task 04 adds the controls and task 05
+adds command control.
 
 ## Evidence
 
@@ -158,10 +159,10 @@ The chat is the only scroll owner. Phone targets are at least 44px.
 ## Work orders
 
 - [ ] [Task 01: Settle Copilot shells from native events](task-01-copilot-completion.md)
-- [x] [Task 02: Confirm Stop for every agent-started turn](task-02-confirm-stop.md)
-- [x] [Task 03: Hold sessions after Stop and block wakeups](task-03-hold-guard.md)
-- [x] [Task 04: Show the hold and resume the agent](task-04-hold-controls.md)
-- [x] [Task 05: List and stop commands left running](task-05-stop-commands.md)
+- [ ] [Task 02: Confirm Stop for every agent-started turn](task-02-confirm-stop.md)
+- [ ] [Task 03: Hold sessions after Stop and block wakeups](task-03-hold-guard.md)
+- [ ] [Task 04: Show the hold and resume the agent](task-04-hold-controls.md)
+- [ ] [Task 05: List and stop commands left running](task-05-stop-commands.md)
 
 Task 03 has no start dependency and finishes after Task 02; its final evidence
 must follow Task 02 because both change the Stop path. Task 05 also has no start
@@ -181,13 +182,16 @@ leaves workflow delivery pending for retry. The process matcher treats
 versioned and aliased npx cache binaries as uncertain, and excludes other
 orphaned npx-cache processes when npx-based MCP servers are configured.
 
-The full backend package sweep exposed 119 failing top-level tests across
+The full backend package sweep on the pre-rebase candidate exposed 119 failing
+top-level tests across
 `lifecycle` (34), `orchestrator` (11), `agentctl/server/process` (8),
 `agentctl/server/api` (5), `task/service` (48), and `backendapp` (13), plus
 `TestHTTPCreateTaskRepositoryIDsPresence` in `task/handlers`. Every one was
 rerun by exact anchored test name, one package at a time, on this tree and on a
 clean checkout of `295305842679a9280da25607aec5f21f5e894310`. All 120 failures
-reproduced on both trees; none was feature-only. The full test matrix is in
+reproduced on both trees at that time; none was feature-only. This is historical
+evidence for the pre-rebase candidate, not a result for the current base. The
+full test matrix is in
 `~/.cache/kdev-control/runs/wakeup-hold/review-fix/test-comparison/outcomes.tsv`;
 comparison logs are in the same directory.
 
@@ -197,8 +201,9 @@ Tasks 02 through 05 have fresh passing receipts. Their focused race checks,
 and four-test phone E2E runs, gofmt, diff checks, and specification/document
 validators passed. The broad package failures above are confirmed baseline
 failures, not feature-only regressions. Desktop and phone captures were
-inspected and are referenced in Tasks 04 and 05. Task 01 remains pending on its
-declared #6174 prerequisite, so the complete package remains in progress.
+inspected and are referenced in Tasks 04 and 05. Task 01 is being completed
+against the merged #6174 implementation. The full package remains in progress
+until its post-rebase checks and current receipts pass.
 
 ## Risks
 
@@ -206,4 +211,5 @@ declared #6174 prerequisite, so the complete package remains in progress.
 - Stopping an agent process can end its remaining jobs.
 - A guard error could block a user's prompt. Task 03 races both paths.
 - A wrong process match could end unrelated work. Task 05 refuses any doubt.
-- #6174 must merge before task 01 can start on main.
+- Copilot native event delivery is runtime-qualified; older runtimes continue to
+  use shell-result recognition.

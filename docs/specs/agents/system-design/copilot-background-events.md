@@ -14,7 +14,7 @@ This design adds one event to the Copilot subscription defined by
 The adapter translates it into the shared
 [background work](background-work.md) records. Consumers do not change.
 
-It depends on shell tracking from
+It extends the shell tracking merged in
 [PR #6174](https://github.com/kdlbs/kandev/pull/6174), which records launches by
 Copilot shell ID and settles them from later shell results.
 
@@ -43,18 +43,20 @@ usable evidence, so none is subscribed.
 ## Recognition and settlement
 
 Add the type to `clientCapabilitiesForAgent` and `knownCopilotNativeType`. Decode
-the data in `dialect_copilot_session_events.go`. Accept only a root event with valid
-data for the active native session.
+the data in `dialect_copilot_session_events.go`. Accept only a root event with
+valid `shell_completed` data for the active native session. Resolve the shell
+using both native session ID and shell ID in `copilotShells`.
 
 Dispatch through `applyCopilotNativeEvent` on the existing ordered worker. Look up
-`copilotShells` by shell ID, remove the entry and use the settlement path of a
-matching shell result. The map outlives prompt completion and cancellation, so a
-late report still finds its launch. The first source to report wins. A second
-report finds no entry and does nothing.
+`copilotShells` by native session and shell ID, remove the entry and use the shared
+settlement path from #6174. The map outlives prompt completion and cancellation,
+so a late report still finds its launch. The first source to report wins: a
+subsequent native report or shell result finds no entry and does nothing.
 
-Settlement emits an update for the original launch call. It must use the settled
-tool-update marker so that `recordActivity` does not treat it as turn content.
-Missing or non-integer `exitCode` settles the shell as ended with no known outcome.
+Settlement emits an update for the original launch call. Lifecycle correlation
+marks it as a settled tool update, so the turn-identity and wakeup-hold guards
+treat it as historical output rather than turn content. Missing or non-integer
+`exitCode` settles the shell as ended with no known outcome.
 
 Lost events of this type do not reduce compaction coverage, so
 `copilotNativeEventAffectsCoverage` continues to return false for them.
