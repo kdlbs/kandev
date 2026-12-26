@@ -900,6 +900,13 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 			(emittedToolCallID != "" && emittedToolCallID != toolCallID &&
 				a.isRetiredToolCallLocked(sessionID, emittedToolCallID)))
 	monitorCommand := ""
+	// Codex can open an MCP call with an update instead of a tool_call frame.
+	if a.agentID == codexAgentID && payload == nil && hasMCPFrame && !retiredToolUpdate {
+		payload = streams.NewMCPTool(mcpFrame.name, mcpFrame.arguments)
+		payload.SetToolName(mcpFrame.name)
+		payload.SetToolCallStartedAt(time.Now().UTC())
+		a.activeToolCalls[emittedToolCallID] = payload
+	}
 	if payload != nil && !payload.IsMCPTool() && payload.Generic() != nil &&
 		payload.Generic().Name == acpToolCallKindOther && tcu.RawInput != nil &&
 		(a.agentID == cursorAgentID || a.agentID == grokAgentID) {

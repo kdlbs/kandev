@@ -23,6 +23,7 @@ const (
 
 // scenarioRegistry maps scenario names to their handler functions.
 var scenarioRegistry = map[string]func(e *emitter){
+	"codex-rich-output-update-first":       scenarioCodexRichOutputUpdateFirst,
 	"simple-message":                       scenarioSimpleMessage,
 	"read-and-edit":                        scenarioReadAndEdit,
 	"permission-flow":                      scenarioPermissionFlow,
