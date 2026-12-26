@@ -146,6 +146,8 @@ The Verification commands passed with an isolated PostgreSQL instance. `TestWork
 
 Review corrections: a self-started turn with no recorded continuation could be named as the prompted turn, and a retry through a retired endpoint could not read the receipt of the self-started turn that had signaled. The new cases for both failed first and now pass. The Verification commands were rerun; the full package runs above predate these corrections.
 
+PR review corrections: an ordinary prompted turn that later received a plan event was treated as self-started, and an accepted prompt that was not yet published was skipped when picking the predecessor. Every self-started turn now records the continuation field, empty when it continues nothing, predecessor selection counts accepted prompts, and plan events pass the delivery origin at creation. The new cases failed first and now pass.
+
 ```json
 [
   {
@@ -232,6 +234,51 @@ Review corrections: a self-started turn with no recorded continuation could be n
     ],
     "sha256": {
       "/Users/cfl12/.cache/kdev-control/runs/self-started/green2.log": "16252e4118143d58015f1945f0739ce9363c2d48f5c575f85edc63aa88154ef2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "accepted",
+    "attempt": 3,
+    "resolution": "Reran after the PR review corrections described above.",
+    "revision": "bb14cc4b76250fe072e2d50a3e5b9f8bffea42f2 + working tree",
+    "digest": "779e7bd0040aba299155178a16b50357a2f43f02a1ed1ca347f24535694e5350",
+    "observed": "All ways of opening the turn still accepted a signal and a wait, including after a prompted turn that received a plan event, for both tool-call and plan-opened turns. SQLite and PostgreSQL wrote the same continuation.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/self-started/fixup-green.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/self-started/fixup-green.log": "f40439e2b29e197d25964c5cd493d6f6cf380ba5a932110ee0f9600e32d5a1b2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "refused",
+    "attempt": 3,
+    "resolution": "Reran after the PR review corrections described above.",
+    "revision": "bb14cc4b76250fe072e2d50a3e5b9f8bffea42f2 + working tree",
+    "digest": "779e7bd0040aba299155178a16b50357a2f43f02a1ed1ca347f24535694e5350",
+    "observed": "All refusals held. An accepted unpublished prompt now refuses the older invocation, an unattempted reservation is ignored, and a self-started turn with an empty continuation or a canonical turn without one is not named.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/self-started/fixup-green.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/self-started/fixup-green.log": "f40439e2b29e197d25964c5cd493d6f6cf380ba5a932110ee0f9600e32d5a1b2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "movement",
+    "attempt": 3,
+    "resolution": "Reran after the PR review corrections described above.",
+    "revision": "bb14cc4b76250fe072e2d50a3e5b9f8bffea42f2 + working tree",
+    "digest": "779e7bd0040aba299155178a16b50357a2f43f02a1ed1ca347f24535694e5350",
+    "observed": "Text moved the task at the idle terminal and the tool-call turn through the watchdog, once each, with no transition on replay.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/self-started/fixup-green.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/self-started/fixup-green.log": "f40439e2b29e197d25964c5cd493d6f6cf380ba5a932110ee0f9600e32d5a1b2"
     },
     "verdict": "pass"
   }

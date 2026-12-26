@@ -82,8 +82,18 @@ func assertNoSelfStartedTurnContinuation(t *testing.T, repo *Repository) {
 		{name: "other step", owner: true, change: func(m map[string]interface{}) { m[models.TurnMetaKeyWorkflowStepIDAtStart] = "step-b" }},
 		{name: "other entry", owner: true, change: func(m map[string]interface{}) { m[models.TurnMetaKeyWorkflowStepTransitionIDAtStart] = 9999 }},
 		{name: "other owner epoch", owner: true, change: func(m map[string]interface{}) { m[models.TurnMetaKeyWorkflowSessionOwnerEpochAtStart] = 9 }},
-		{name: "unrecorded stream turn", owner: true, change: func(m map[string]interface{}) { m[models.TurnMetaKeyDeliveryStreamIDAtStart] = "older" }},
-		{name: "unrecorded canonical turn", id: canonicalDeliveryTurnID("older", 1), owner: true},
+		{name: "unrecorded self-started turn", owner: true, change: func(m map[string]interface{}) { m[models.TurnMetaKeyWorkflowInvocationTurnID] = "" }},
+		{name: "canonical turn without the record", id: "agent-delivery-turn-older-1", owner: true},
+		{name: "prompted turn with a later delivery origin", owner: true, rooted: true, change: func(m map[string]interface{}) {
+			m[models.TurnMetaKeyDeliveryStreamIDAtStart] = "stream"
+		}},
+		{name: "accepted unpublished prompt", owner: true, rooted: true, change: func(m map[string]interface{}) {
+			m[models.TurnMetaKeyPromptDispatchPending] = true
+			m[models.TurnMetaKeyPromptDispatchAttempted] = true
+		}},
+		{name: "unattempted reservation", owner: true, change: func(m map[string]interface{}) {
+			m[models.TurnMetaKeyPromptDispatchPending] = true
+		}},
 		{name: "session without ownership"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -130,7 +140,7 @@ func assertNoSelfStartedTurnContinuation(t *testing.T, repo *Repository) {
 				require.Equal(t, id, woken.Metadata[models.TurnMetaKeyWorkflowInvocationTurnID])
 				return
 			}
-			require.NotContains(t, woken.Metadata, models.TurnMetaKeyWorkflowInvocationTurnID)
+			require.Empty(t, woken.Metadata[models.TurnMetaKeyWorkflowInvocationTurnID])
 		})
 	}
 }

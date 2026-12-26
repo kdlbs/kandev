@@ -973,6 +973,18 @@ func (s *Service) getActiveTurnIDForStreamEvent(
 	return turnID
 }
 
+// getActiveTurnIDForPlanEvent is getActiveTurnID for plan frames. A turn the
+// frame opens is created with its delivery origin.
+func (s *Service) getActiveTurnIDForPlanEvent(
+	ctx context.Context,
+	payload *lifecycle.AgentStreamEventPayload,
+) string {
+	turnID, _ := s.getActiveTurnIDForOrigin(ctx, payload.SessionID,
+		payload.Data.DeliveryStreamID, payload.Data.DeliverySequence)
+	s.stampTurnDeliveryOrigin(ctx, payload, turnID)
+	return turnID
+}
+
 // stampTurnDeliveryOrigin records the stream position that lazily created an
 // ordinary turn. A later native idle terminal must follow that position.
 func (s *Service) stampTurnDeliveryOrigin(
@@ -5035,8 +5047,7 @@ func (s *Service) handleAgentPlanEvent(ctx context.Context, payload *lifecycle.A
 		return
 	}
 	sessionID := payload.SessionID
-	turnID := s.getActiveTurnID(sessionID)
-	s.stampTurnDeliveryOrigin(ctx, payload, turnID)
+	turnID := s.getActiveTurnIDForPlanEvent(ctx, payload)
 	if payload.Data.ToolCallID == "" {
 		if err := s.messageCreator.CreateSessionMessage(
 			ctx, payload.TaskID, payload.Data.PlanContent, sessionID,
@@ -5080,8 +5091,7 @@ func (s *Service) publishAgentPlanForTurn(ctx context.Context, payload *lifecycl
 
 	sessionID := payload.SessionID
 	if turnID == "" && allowLazyTurn {
-		turnID = s.getActiveTurnID(sessionID)
-		s.stampTurnDeliveryOrigin(ctx, payload, turnID)
+		turnID = s.getActiveTurnIDForPlanEvent(ctx, payload)
 	}
 	if turnID == "" {
 		return

@@ -185,6 +185,14 @@ func TestSelfStartedOwnerRefusals(t *testing.T) {
 			f.wake(t, "text")
 			f.commitRoute(t, 2)
 		},
+		"accepted unpublished prompt": func(t *testing.T, f *selfStartedFixture) {
+			createStepCompleteRecoveryTurn(t, f.repo, "unpublished", "task", "session")
+			_, err := f.repo.DB().Exec(`UPDATE task_session_turns SET metadata = json_set(metadata,
+				'$.prompt_dispatch_pending', json('true'), '$.prompt_dispatch_attempted', json('true')) WHERE id = 'unpublished'`)
+			require.NoError(t, err)
+			require.NoError(t, f.repo.CompleteTurn(t.Context(), "unpublished"))
+			f.wake(t, "text")
+		},
 		"unrecorded continuation": func(t *testing.T, f *selfStartedFixture) {
 			id := f.wake(t, "text")
 			_, err := f.repo.DB().Exec(`UPDATE task_session_turns SET metadata = json_remove(metadata, '$.workflow_invocation_turn_id') WHERE id = ?`, id)
@@ -215,7 +223,7 @@ func TestSelfStartedOwnerRefusals(t *testing.T) {
 			models.TurnDeliveryOrigin{StreamID: "peer-stream", Sequence: 1}), "peer")
 		require.NoError(t, err)
 		require.NotContains(t, woken.Metadata, models.TurnMetaKeyWorkflowSessionOwnerEpochAtStart)
-		require.NotContains(t, woken.Metadata, models.TurnMetaKeyWorkflowInvocationTurnID)
+		require.Empty(t, woken.Metadata[models.TurnMetaKeyWorkflowInvocationTurnID])
 		require.Equal(t, ws.ErrorCodeValidation, f.signal(t, "peer", "peer-prompt")["code"])
 		require.Equal(t, "stale", f.wait(t, "peer", "peer-prompt")["status"])
 		peer, err := f.repo.GetTaskSession(t.Context(), "peer")

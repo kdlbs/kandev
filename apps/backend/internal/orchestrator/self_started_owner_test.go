@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/task/models"
 )
@@ -87,4 +88,47 @@ func TestSelfStartedOwnerAdvancesOnce(t *testing.T) {
 			require.Equal(t, receipt.Transition.LedgerID, finalEntry, "replay must not add a transition")
 		})
 	}
+}
+
+// @covers AC-TASKS-STEP-AUTHORITY-001.3
+func TestSelfStartedOwnerAfterPromptedPlan(t *testing.T) {
+	for name, wake := range map[string]lifecycle.AgentStreamEventData{
+		"tool call": {Type: agentEventToolCall, ToolCallID: "tool-1", ToolName: "lookup", ToolStatus: "in_progress"},
+		"plan":      {Type: streams.EventTypeAgentPlan, PlanContent: "next plan"},
+	} {
+		t.Run(name, func(t *testing.T) { assertSelfStartedAfterPromptedPlan(t, wake) })
+	}
+}
+
+func assertSelfStartedAfterPromptedPlan(t *testing.T, wake lifecycle.AgentStreamEventData) {
+	t.Helper()
+	ctx := t.Context()
+	fixture := newNativeAsyncBaseFixture(t, false)
+	fixture.svc.messageCreator = &mockMessageCreator{}
+	sessionID := fixture.current.ID
+	entry := workflowOwnerEntry(t, fixture.repo, "t1")
+	require.NoError(t, fixture.repo.SetTaskMetadataKey(ctx, "t1", models.MetaKeyWorkflowSessionRoute,
+		workflowOwnerRoute("t1", "step-a", sessionID, entry, 1)))
+	prompted, err := fixture.svc.turnService.StartTurn(ctx, sessionID)
+	require.NoError(t, err)
+
+	event := func(data lifecycle.AgentStreamEventData) {
+		data.DeliveryStreamID, data.DeliveryIncarnationID = nativeAsyncStreamID, nativeAsyncIncarnation
+		data.DeliveryHarnessGeneration = 1
+		fixture.svc.handleAgentStreamEvent(ctx, &lifecycle.AgentStreamEventPayload{
+			TaskID: "t1", SessionID: sessionID, ExecutionID: "execution-a", Data: &data,
+		})
+	}
+	event(lifecycle.AgentStreamEventData{Type: streams.EventTypeAgentPlan, PlanContent: "plan", DeliverySequence: 1})
+	require.NoError(t, fixture.svc.turnService.CompleteTurn(ctx, prompted.ID))
+	fixture.svc.activeTurns.Delete(sessionID)
+	wake.DeliverySequence = 2
+	event(wake)
+
+	turnID, err := fixture.svc.peekActiveTurnID(ctx, sessionID)
+	require.NoError(t, err)
+	require.NotEqual(t, prompted.ID, turnID)
+	woken, err := fixture.repo.GetTurn(ctx, turnID)
+	require.NoError(t, err)
+	require.Equal(t, prompted.ID, woken.Metadata[models.TurnMetaKeyWorkflowInvocationTurnID])
 }
