@@ -104,15 +104,22 @@ and merge-group checks independently enforced during rollout.
 
 #### Requesting Full CI
 
-Wait for six successful quick checks on the current merge and complete
-review before adding `run-full-ci`. Admission checks the original run
-creation time, including on reruns. A newer `main` tip alone does not deny
-a request. If GitHub has recomputed the test merge, the earlier checks no
-longer cover it, and rerunning them reuses the old merge: update the PR
-branch. If denied, inspect the admission summary and recover the proof it
-names. Once all six checks are green for the current merge and review is
-current, remove and reapply the label if no eligible set exists. Do not rerun
-an early request. Retain the independent required gate.
+Add `run-full-ci` once, after review. It stays active: every later push or
+reopen requests Full CI for the new candidate. Remove it to stop that.
+
+Admission requires all six quick checks to have passed for the current test
+merge. A request made earlier is refused, and `Full CI Gate` re-runs that exact
+run once the last check passes. Do not remove and re-add the label, and do not
+re-run an active, failed or cancelled set this way.
+
+If nothing starts after six green checks:
+
+- A newer `main` tip alone does not block. If GitHub has recomputed the test
+  merge, the earlier checks no longer cover it: update the PR branch.
+- A fork run held for approval needs a maintainer.
+- Otherwise check the `Find a labeled PR's waiting Full CI run` step of the
+  latest `Full CI Gate` run, then re-run the refused `Review-first Full CI`
+  run by hand. Admission decides again.
 
 #### Review-first rollout on Kandev PRs
 

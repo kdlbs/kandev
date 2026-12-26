@@ -50,9 +50,12 @@ FULL_SUITE_JOBS = (
     "Frontend Tests Passed",
     "E2E Tests Passed",
 )
+FULL_CI_LABEL = "run-full-ci"
+FULL_CI_ADMISSION_JOB = "Admit Full CI Request"
 FULL_CI_ADMITTED_JOB = "Full CI Request Admitted"
 FULL_CI_SSO_CALL_JOB = "SSO full suite"
 FULL_CI_WORKFLOW = "full-ci.yml"
+NEXT_FULL_SET = "It starts after the quick checks if run-full-ci is on. Else add it after review."
 REVIEW_SIGNAL_WORKFLOW = "full-ci-review-signal.yml"
 REVIEW_SIGNAL_CONCLUSIONS = frozenset({
     "success",
@@ -729,7 +732,6 @@ def evaluate_job(
     tested_sha: str,
     event: str,
     pull: dict[str, Any] | None = None,
-    *, cutoff: datetime | None = None,
 ) -> Decision:
     runs = matching_runs(api, check.workflow, tested_sha, event, pull)
     if not runs:
@@ -752,13 +754,9 @@ def evaluate_job(
         return Decision("pending", f"{check.job} has not verified the tested candidate revision.", target_url)
     if revision_state == "failed":
         return Decision("failure", f"{check.job} failed to verify the tested candidate revision.", target_url)
-    if run.get("status") != "completed":
+    if run.get("status") != "completed" or job.get("status", "completed") != "completed":
         return Decision("pending", f"{check.job} is queued, running, or awaiting approval.", target_url)
     if job.get("conclusion") == "success" and run.get("conclusion") == "success":
-        if cutoff is not None:
-            completed = github_time(job.get("completed_at"))
-            if job.get("status") != "completed" or completed is None or completed >= cutoff:
-                return Decision("pending", f"{check.job} has no verified pass before this request.", target_url)
         return Decision("success", f"{check.job} passed for the current candidate.", target_url)
     if job.get("conclusion") == "skipped":
         return Decision("failure", f"Required check {check.job} was skipped.", target_url)
@@ -772,7 +770,7 @@ def evaluate_full_ci(
     if not runs:
         return Decision(
             "pending",
-            "Full CI has not been requested for this head. A maintainer can add run-full-ci after review.",
+            f"Full CI has not been requested for this head. {NEXT_FULL_SET}",
             pull.get("html_url"),
         )
 
@@ -789,7 +787,7 @@ def evaluate_full_ci(
                 return Decision("failure", f"The newest Full CI run concluded {conclusion} without admission evidence.", target_url)
             return Decision("error", "Full CI run has no explicit admission marker.", target_url)
         if admitted.get("conclusion") == "skipped":
-            admission = job_by_name(jobs, "Admit Full CI Request")
+            admission = job_by_name(jobs, FULL_CI_ADMISSION_JOB)
             if admission is None:
                 return Decision("error", "Full CI run has no explicit admission decision.", target_url)
             if admission.get("status") != "completed":
@@ -836,7 +834,7 @@ def evaluate_full_ci(
 
     return Decision(
         "pending",
-        "Full CI has not been admitted for this head. A maintainer can add run-full-ci after review.",
+        f"Full CI has not been admitted for this head. {NEXT_FULL_SET}",
         pull.get("html_url"),
     )
 
@@ -874,7 +872,7 @@ def evaluate_pull(api: GateApi, pull: dict[str, Any], review_first: bool) -> Dec
         if pending_quick is not None:
             return Decision(
                 "pending",
-                "Checks do not cover this merge. If main advanced, remove run-full-ci, update the PR branch, wait for six checks, then re-add run-full-ci.",
+                "Quick checks do not cover this merge yet. If main advanced, update the PR branch.",
                 pending_quick.target_url,
             )
         decisions.append(evaluate_full_ci(api, pull, tested_sha))
@@ -1042,9 +1040,12 @@ class GitHubApi:
         if pulls or head is None or sha != head["sha"]:
             return pulls
         # GitHub links neither a fork's runs nor its open head commit to the PR.
-        branch = f"{head['repo']['owner']['login']}:{head['ref']}"
+        return self.list_open_pulls(head["repo"]["owner"]["login"], head["ref"])
+
+    def list_open_pulls(self, owner: str, branch: str) -> list[dict[str, Any]]:
         return self.list_pages(
-            self.repository_path("/pulls"), {"state": "open", "base": DEFAULT_BRANCH, "head": branch}
+            self.repository_path("/pulls"),
+            {"state": "open", "base": DEFAULT_BRANCH, "head": f"{owner}:{branch}"},
         )
 
     def get_workflow_id(self, workflow: str) -> int:
@@ -1525,11 +1526,11 @@ def current_request(api: GitHubApi, event_pull: dict[str, Any], tested_sha: str)
         and pull["base"]["repo"].get("full_name") == api.repository
         and pull["head"]["sha"] == event_pull["head"]["sha"]
         and pull.get("merge_commit_sha") == tested_sha
-        and any(label.get("name") == "run-full-ci" for label in pull["labels"])
+        and any(label.get("name") == FULL_CI_LABEL for label in pull["labels"])
     )
 
 
-def quick_admission(api: GitHubApi, pull: dict[str, Any], tested_sha: str, run_id: int) -> Decision:
+def quick_admission(api: GitHubApi, pull: dict[str, Any], tested_sha: str) -> Decision:
     stale = Decision("pending", "Candidate or label changed. Confirm the current revision and its quick checks.")
     if not exact_sha(tested_sha) or not current_request(api, pull, tested_sha):
         return stale
@@ -1539,24 +1540,18 @@ def quick_admission(api: GitHubApi, pull: dict[str, Any], tested_sha: str, run_i
     if len(parents) != 2 or parents[1] != pull["head"]["sha"]:
         return stale
 
-    # A rerun retains the original creation time even when its start is delayed.
-    request = api.request("GET", api.repository_path(f"/actions/runs/{run_id}"))
-    cutoff = github_time(request.get("created_at"))
-    if not cutoff or request.get("id") != run_id or request.get("head_sha") != pull["head"]["sha"]:
-        return Decision("pending", "Cannot verify the original Full CI request.")
     for check in checks_for_pull(True):
-        decision = evaluate_job(api, check, tested_sha, "pull_request", pull, cutoff=cutoff)
+        decision = evaluate_job(api, check, tested_sha, "pull_request", pull)
         if decision.state != "success":
             return decision
     if not current_request(api, pull, tested_sha):
         return stale
-    return Decision("success", "All six quick checks passed before the request for this merge.")
+    return Decision("success", "All six quick checks passed for this merge.")
 
 
 def report_admission(api: GitHubApi, event: dict[str, Any]) -> None:
     try:
-        decision = quick_admission(api, event["pull_request"], os.environ["GITHUB_SHA"],
-                                   int(os.environ["GITHUB_RUN_ID"]))
+        decision = quick_admission(api, event["pull_request"], os.environ["GITHUB_SHA"])
     except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError):
         decision = Decision("pending", "Quick-check evidence is unavailable or ambiguous. Inspect the run history.")
     admitted = decision.state == "success"
@@ -1564,10 +1559,72 @@ def report_admission(api: GitHubApi, event: dict[str, Any]) -> None:
         print(f"admit={'true' if admitted else 'false'}", file=output)
     message = decision.description
     if not admitted:
-        message += (" After all six checks pass, remove and reapply run-full-ci to request a new run."
-                    " If passed checks cover an older test merge, update the PR branch first.")
+        message += (" Full CI starts by itself once all six quick checks pass, while run-full-ci stays on the PR."
+                    " If passed checks cover an older test merge, update the PR branch.")
     print(message)
     write_summary(Decision(decision.state, message, decision.target_url), "Full CI quick prerequisites")
+
+
+def waiting_full_ci_run(api: GateApi, pull: dict[str, Any], tested_sha: str) -> dict[str, Any] | None:
+    """Return the newest run admission refused, unless a set was active, admitted or interrupted."""
+    waiting = None
+    for run in matching_runs(api, FULL_CI_WORKFLOW, tested_sha, "pull_request", pull):
+        if run.get("status") != "completed":
+            return None
+        jobs = api.list_jobs(run)
+        admitted = job_by_name(jobs, FULL_CI_ADMITTED_JOB)
+        if admitted and admitted.get("conclusion") != "skipped":
+            if candidate_revision_state(admitted, tested_sha) != "stale":
+                return None
+            continue
+        if waiting is not None:
+            continue
+        admission = job_by_name(jobs, FULL_CI_ADMISSION_JOB)
+        conclusion = admission.get("conclusion") if admission else None
+        if conclusion == "success":
+            waiting = run
+        elif conclusion != "skipped":
+            return None
+    return waiting
+
+
+def find_waiting_run(api: GitHubApi, event_run: dict[str, Any]) -> tuple[int, int] | None:
+    """Select the exact run attempt to start after a verification workflow completes."""
+    checks = checks_for_pull(True)
+    path = workflow_path(event_run.get("path"), repository_name(api))
+    names = {FULL_CI_WORKFLOW, *(check.workflow for check in checks)}
+    if event_run.get("event") != "pull_request" or path not in {f".github/workflows/{name}" for name in names}:
+        return None
+    source = event_run.get("head_repository") or {}
+    owner, branch = source.get("owner", {}).get("login"), event_run.get("head_branch")
+    if not owner or not branch:
+        return None
+    pulls = api.list_open_pulls(owner, branch)
+    if len(pulls) != 1 or not any(label.get("name") == FULL_CI_LABEL for label in pulls[0]["labels"]):
+        return None
+    pull = pulls[0]
+    if pull["head"]["sha"] != event_run.get("head_sha") or pull["head"]["repo"]["id"] != source.get("id"):
+        return None
+    api.admission_head = pull["head"]
+    tested_sha = api.get_pull(pull["number"]).get("merge_commit_sha")
+    if not exact_sha(tested_sha) or not current_request(api, pull, tested_sha):
+        return None
+    waiting = waiting_full_ci_run(api, pull, tested_sha)
+    if waiting is None:
+        return None
+
+    finished = []
+    for check in checks:
+        if evaluate_job(api, check, tested_sha, "pull_request", pull).state != "success":
+            return None
+        finished.append(github_time(matching_runs(api, check.workflow, tested_sha, "pull_request", pull)[0].get("updated_at")))
+    started = github_time(waiting.get("run_started_at"))
+    if started is None or None in finished:
+        raise GateError("GitHub returned invalid workflow run times")
+    # Admission already saw checks that finished before it started, so another start cannot help.
+    if max(finished) < started or not current_request(api, pull, tested_sha):
+        return None
+    return waiting["id"], waiting["run_attempt"]
 
 
 def main() -> int:
@@ -1591,12 +1648,24 @@ def main() -> int:
     review_head_sha = os.environ.get("GITHUB_REVIEW_SIGNAL_HEAD_SHA")
 
     if sys.argv[1:] == ["--quick-admission"]:
-        if (event_name != "pull_request" or event.get("action") != "labeled"
-                or event.get("label", {}).get("name") != "run-full-ci"):
-            raise GateError("Expected a run-full-ci label request")
+        action = event.get("action")
+        requested = action == "labeled" and event.get("label", {}).get("name") == FULL_CI_LABEL
+        if event_name != "pull_request" or not (requested or action in {"synchronize", "reopened"}):
+            raise GateError("Expected a run-full-ci label, push or reopen event")
         api.strict_history = True
         api.admission_head = event["pull_request"]["head"]
         report_admission(api, event)
+        return 0
+
+    if sys.argv[1:] == ["--find-waiting-run"]:
+        event_run = event_workflow_run(event)
+        if not review_first or event_name != "workflow_run" or event_run is None:
+            return 0
+        api.strict_history = True
+        found = find_waiting_run(api, event_run)
+        if found:
+            with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+                print(f"start_run_id={found[0]}\nstart_attempt={found[1]}", file=output)
         return 0
 
     if sys.argv[1:] == ["--observe-obsolete"]:

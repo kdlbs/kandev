@@ -3,10 +3,13 @@ name: Review-first Full CI
 on:
   pull_request:
     branches: [main]
-    types: [labeled]
+    types: [labeled, synchronize, reopened]
 
 concurrency:
-  group: ${{ github.event.action == 'labeled' && github.event.label.name == 'run-full-ci' && format('full-ci-{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) || format('full-ci-noop-{0}', github.run_id) }}
+  group: >-
+    ${{ ((github.event.action == 'labeled' && github.event.label.name == 'run-full-ci') || (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'run-full-ci')))
+    && format('full-ci-{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha)
+    || format('full-ci-noop-{0}', github.run_id) }}
   cancel-in-progress: false
 
 permissions:
@@ -18,7 +21,9 @@ permissions:
 jobs:
   admission:
     name: Admit Full CI Request
-    if: vars.KANDEV_REVIEW_FIRST_CI == 'true' && github.event.action == 'labeled' && github.event.label.name == 'run-full-ci'
+    if: >-
+      vars.KANDEV_REVIEW_FIRST_CI == 'true' &&
+      ((github.event.action == 'labeled' && github.event.label.name == 'run-full-ci') || (github.event.action != 'labeled' && contains(github.event.pull_request.labels.*.name, 'run-full-ci')))
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -29,10 +34,25 @@ jobs:
       reason: ${{ steps.quick.outputs.admit == 'false' && 'quick-checks-required' || steps.admission.outputs.reason }}
       run_sso: ${{ steps.admission.outputs.run_sso }}
     steps:
-      - name: Check out the trusted base revision
+      # The first parent of the tested merge is the base-branch commit this
+      # workflow runs against. The PR's base.sha can be older than these scripts.
+      - name: Resolve the tested merge's base parent
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          parents="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq '[.parents[].sha] | join(" ")')"
+          base="${parents%% *}"
+          [[ "$base" =~ ^[0-9a-f]{40}$ && "$parents" == "$base $PR_HEAD" ]]
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the trusted admission scripts
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ steps.merge.outputs.sha }}
+          sparse-checkout: .github/scripts
           persist-credentials: false
 
       - name: Recheck label and candidate admission
@@ -68,8 +88,8 @@ jobs:
               'replacement-after-cancellation': 'Replacement requires current quick checks.',
               'unrelated-label': 'This label does not request full verification.',
               'label-removed': 'The request label was removed before admission completed.',
-              'stale-head': 'The PR head moved before admission completed. Review the current head and add the request label again.',
-              'stale-base': 'The PR base moved before admission completed. Refresh the review and request verification again.',
+              'stale-head': 'The PR head moved before admission completed. The newer head gets its own request while run-full-ci stays on the PR.',
+              'stale-base': 'The PR base moved before admission completed. Update the PR branch to start again.',
               'wrong-base': 'Full verification is only admitted for PRs targeting main.',
               'closed-pr': 'The PR is closed; no full verification was admitted.',
             };
@@ -81,36 +101,12 @@ jobs:
             await core.summary.addHeading('Full CI admission').addRaw(`${message}\n\nReason: \`${result.reason}\``).write();
             core.notice(message);
 
-      # The PR's base.sha can predate the helper. The first parent of the
-      # tested merge is the base-branch commit this workflow runs against.
-      - name: Resolve the tested merge's base parent
-        id: merge
-        if: steps.admission.outputs.admit == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_HEAD: ${{ github.event.pull_request.head.sha }}
-        run: |
-          set -euo pipefail
-          parents="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq '[.parents[].sha] | join(" ")')"
-          base="${parents%% *}"
-          [[ "$base" =~ ^[0-9a-f]{40}$ && "$parents" == "$base $PR_HEAD" ]]
-          echo "sha=$base" >> "$GITHUB_OUTPUT"
-
-      - name: Check out the trusted quick-admission helper
-        if: steps.admission.outputs.admit == 'true'
-        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
-        with:
-          ref: ${{ steps.merge.outputs.sha }}
-          path: .trusted-helper
-          sparse-checkout: .github/scripts
-          persist-credentials: false
-
-      - name: Require six quick checks before the original request
+      - name: Require six quick checks for this merge
         id: quick
         if: steps.admission.outputs.admit == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: python3 -I .trusted-helper/.github/scripts/full-ci-gate.py --quick-admission
+        run: python3 -I .github/scripts/full-ci-gate.py --quick-admission
 
   admitted:
     name: Full CI Request Admitted

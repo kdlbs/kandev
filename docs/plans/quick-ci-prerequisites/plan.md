@@ -59,13 +59,12 @@ code to bypass this.
 
 ## Risks and rollback
 
-A queued label can outlive a review or a failed attempt. Never silently
-queue the matrix for later. Require an explicit new request. A run that
-still uses the earlier workflow, such as a rerun from before PR B, performs no
-quick admission. Observe existing authorized runs for early denials, exact
-revision markers and no duplicate matrices. On a false rejection, retain the
-trusted gate and suspend requests while restoring the previous admission step
-with operator approval.
+The label stays active, so a push can start a full set before renewed review.
+Remove the label to prevent that. A run that still uses the earlier workflow,
+such as a rerun from before PR B, performs no quick admission. Observe existing
+authorized runs for early denials, exact revision markers and no duplicate
+matrices. On a false rejection, retain the trusted gate and suspend requests
+while restoring the previous admission step with operator approval.
 
 A recomputed test merge after `main` advances has no quick evidence, so
 admission denies it, as Full CI Gate already does under AC-CI-VERIFY-002.1.
@@ -98,6 +97,10 @@ alignment with work that stops reruns caused only by `main` advancing.
   GitHub links neither its runs nor its open head commit to the PR. Only
   admission gained a head-branch lookup. Add scenario `fork-association`.
   Full CI Gate has the same gap; changing merge eligibility is out of scope.
+
+- The user later made `run-full-ci` persistent. PR B also carries order 02 of
+  [the persistent label package](../persistent-full-ci-label/plan.md): both
+  admission scripts run from the first parent and no relabel is required.
 
 ## Verification results
 

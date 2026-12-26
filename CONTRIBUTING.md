@@ -66,17 +66,17 @@ frontend, E2E, and applicable SSO suites. Contributors without label
 permission should ask a maintainer on the PR. A fork run that GitHub holds for
 approval remains held until an authorized maintainer approves it.
 
-If the PR head changes after review or while verification is running, review
-the new head and request a fresh run explicitly by removing and re-adding the
-label. A completed successful set for the same head is not started again;
-failed runs need targeted recovery before another request. Until maintainers
-enable review-first CI, the existing automatic checks continue to run.
+The label stays active. Each later commit gets the full suites once its six
+quick checks pass, without adding the label again. Remove the label to stop
+this, for example while a change still needs review. A completed successful set
+for the same head is not started again, and a failed set needs targeted
+recovery. Until maintainers enable review-first CI, the existing automatic
+checks continue to run.
 
-If `main` advances while a PR head stays the same, the quick checks still
-describe the previous merge revision. Remove `run-full-ci`, update the PR
-branch from `main` (or merge/rebase the current `main` into it), wait for all
-six quick checks on the refreshed candidate, then add the label again. Apply
-the same recovery to existing PRs during rollout before requesting full CI.
+If `main` advances while a PR head stays the same, the quick checks can still
+describe the previous merge revision. Update the PR branch from `main` (or
+merge/rebase the current `main` into it). Apply the same recovery to existing
+PRs during rollout.
 
 ## Bug Reports
 

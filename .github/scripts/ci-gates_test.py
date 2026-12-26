@@ -23,11 +23,16 @@ def actions_condition(expression, context):
     expression = expression.strip().removeprefix("${{").removesuffix("}}").strip()
     expression = expression.replace("always()", "True").replace("!cancelled()", "active")
     values = {"active": not context.get("cancelled", False)}
-    paths = sorted(set(re.findall(r"\b(?:github|needs|inputs|vars)(?:\.[\w-]+)+", expression)), key=len, reverse=True)
+    paths = sorted(set(re.findall(r"\b(?:github|needs|inputs|vars)(?:\.(?:[\w-]+|\*))+", expression)), key=len, reverse=True)
     for index, path in enumerate(paths):
         value = context
         for component in path.split("."):
-            value = value.get(component) if isinstance(value, dict) else None
+            if component == "*":
+                continue
+            if isinstance(value, list):
+                value = [item.get(component) for item in value]
+            else:
+                value = value.get(component) if isinstance(value, dict) else None
         placeholder = f"context_{index}"
         values[placeholder] = value
         expression = expression.replace(path, placeholder)
@@ -48,6 +53,9 @@ def actions_condition(expression, context):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "format":
             template, *args = map(evaluate, node.args)
             return template.format(*args)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "contains":
+            items, item = map(evaluate, node.args)
+            return item in (items or [])
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
             return not evaluate(node.operand)
         if isinstance(node, ast.Compare) and len(node.ops) == 1 and len(node.comparators) == 1:
@@ -178,7 +186,7 @@ class GateTests(unittest.TestCase):
         jobs = workflow["jobs"]
         self.assertIn("closed", workflow["on"]["pull_request_target"]["types"])
         self.assertEqual([k for k, v in jobs.items() if v["permissions"]["actions"] == "write"],
-                         ["cancel_obsolete"])
+                         ["cancel_obsolete", "start_full_ci"])
         observer = jobs["observe_cleanup"]
         self.assertEqual(set(observer["permissions"].values()), {"read"})
         checkout, observe = observer["steps"]
@@ -306,6 +314,70 @@ class GateTests(unittest.TestCase):
         check("workflow_dispatch", dispatch, True, source_head)
         check("workflow_dispatch", dispatch, False, source_head, "refs/heads/topic")
 
+    def test_starter_reruns_only_the_selected_attempt(self):
+        jobs = yaml.safe_load((WORKFLOWS / "full-ci-gate.yml").read_text())["jobs"]
+        resolve, start = jobs["resolve"], jobs["start_full_ci"]
+        find = resolve["steps"][-1]
+        self.assertEqual(find["run"], "python3 .github/scripts/full-ci-gate.py --find-waiting-run")
+        self.assertIs(find["continue-on-error"], True)
+        self.assertEqual(set(resolve["permissions"].values()), {"read"})
+        self.assertEqual(start["needs"], "resolve")
+        self.assertEqual(start["if"], "needs.resolve.outputs.start_run_id != ''")
+        self.assertEqual(start["permissions"], {"actions": "write"})
+        self.assertEqual(start["concurrency"], {
+            "group": "start-full-ci-${{ needs.resolve.outputs.start_run_id }}", "cancel-in-progress": False})
+        (step,) = start["steps"]
+        self.assertNotIn("uses", step)
+
+        # (state before, POST status, state after) -> (exit code, POST count)
+        cases = ((("completed 1", 0, ""), (0, 1)), (("in_progress 2", 0, ""), (0, 0)),
+                 (("completed 2", 0, ""), (0, 0)), (("completed 1", 1, "queued 2"), (0, 1)),
+                 (("completed 1", 1, "completed 1"), (1, 1)), (("", 0, ""), (1, 0)))
+        for (before, post, after), expected in cases:
+            with self.subTest(before=before, post=post, after=after), tempfile.TemporaryDirectory() as root:
+                log = Path(root) / "posts"
+                log.touch()
+                gh = Path(root) / "gh"
+                gh.write_text("#!/bin/sh\ncase \"$*\" in\n"
+                              f"  *POST*) echo \"$*\" >> '{log}'; exit {post} ;;\n"
+                              f"  *) if [ -s '{log}' ]; then echo '{after}'; else echo '{before}'; [ -n '{before}' ]; fi ;;\nesac\n")
+                gh.chmod(0o755)
+                result = subprocess.run(
+                    ["bash", "-e", "-c", step["run"]], capture_output=True, text=True, check=False,
+                    env={**os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "RUN_ID": "30",
+                         "ATTEMPT": "1", "GITHUB_REPOSITORY": "kdlbs/kandev"})
+                posts = log.read_text().splitlines()
+                self.assertEqual((result.returncode, len(posts)), expected, result.stderr)
+                self.assertTrue(all("repos/kdlbs/kandev/actions/runs/30/rerun" in line for line in posts))
+
+    def test_all_skipped_full_ci_runs_do_not_wake_the_gate(self):
+        condition = yaml.safe_load((WORKFLOWS / "full-ci-gate.yml").read_text())["jobs"]["resolve"]["if"]
+        for workflow, conclusion, wakes in (("full-ci.yml", "skipped", False), ("full-ci.yml", "success", True),
+                                            ("backend-tests.yml", "skipped", True)):
+            context = {"github": {"event_name": "workflow_run", "ref": "refs/heads/main", "event": {
+                "workflow_run": {"event": "pull_request", "name": "x", "path": f".github/workflows/{workflow}",
+                                 "conclusion": conclusion}}}}
+            with self.subTest(workflow=workflow, conclusion=conclusion):
+                self.assertEqual(bool(actions_condition(condition, context)), wakes)
+
+    def test_label_requests_and_pushes_to_labeled_pull_requests_run_admission(self):
+        workflow = yaml.load((WORKFLOWS / "full-ci.yml").read_text(), Loader=yaml.BaseLoader)
+        self.assertEqual(workflow["on"]["pull_request"]["types"], ["labeled", "synchronize", "reopened"])
+        cases = (("labeled", "run-full-ci", ["run-full-ci"], True), ("labeled", "small", ["run-full-ci", "small"], False),
+                 ("synchronize", None, ["small", "run-full-ci"], True), ("synchronize", None, ["small"], False),
+                 ("synchronize", None, [], False), ("reopened", None, ["run-full-ci"], True),
+                 ("reopened", None, [], False))
+        for action, label, labels, admits in cases:
+            context = {"vars": {"KANDEV_REVIEW_FIRST_CI": "true"}, "github": {"run_id": 9, "event": {
+                "action": action, "label": {"name": label},
+                "pull_request": {"number": 42, "head": {"sha": "abc"}, "labels": [{"name": n} for n in labels]}}}}
+            with self.subTest(action=action, label=label, labels=labels):
+                self.assertEqual(bool(actions_condition(workflow["jobs"]["admission"]["if"], context)), admits)
+                group = actions_condition(workflow["concurrency"]["group"], context)
+                self.assertEqual(group, "full-ci-42-abc" if admits else "full-ci-noop-9")
+                context["vars"] = {}
+                self.assertFalse(actions_condition(workflow["jobs"]["admission"]["if"], context))
+
     def test_preflight_controls_admission(self):
         jobs = yaml.safe_load((WORKFLOWS / "full-ci.yml").read_text())["jobs"]
         admission = jobs["admission"]
@@ -319,14 +391,13 @@ class GateTests(unittest.TestCase):
 
     def test_quick_admission_helper_comes_from_the_merge_base_parent(self):
         steps = yaml.safe_load((WORKFLOWS / "full-ci.yml").read_text())["jobs"]["admission"]["steps"]
-        base, _, merge, helper, quick = steps
-        self.assertEqual(base["with"]["ref"], "${{ github.event.pull_request.base.sha }}")
-        self.assertEqual(helper["with"]["ref"], "${{ steps.merge.outputs.sha }}")
-        self.assertEqual(helper["with"]["path"], ".trusted-helper")
-        self.assertIs(helper["with"]["persist-credentials"], False)
-        self.assertEqual(quick["run"], "python3 -I .trusted-helper/.github/scripts/full-ci-gate.py --quick-admission")
-        for step in (merge, helper, quick):
-            self.assertEqual(step["if"], "steps.admission.outputs.admit == 'true'")
+        merge, checkout, decide, quick = steps
+        self.assertEqual(checkout["with"], {"ref": "${{ steps.merge.outputs.sha }}",
+                                            "sparse-checkout": ".github/scripts", "persist-credentials": False})
+        self.assertIn(".github/scripts/full-ci-admission.cjs", decide["with"]["script"])
+        self.assertEqual(quick["run"], "python3 -I .github/scripts/full-ci-gate.py --quick-admission")
+        for step in (merge, checkout, decide):
+            self.assertNotIn("if", step)
 
         parent, head = "a" * 40, "b" * 40
         cases = ((f"{parent} {head}", 0, True), (f"{parent} {parent}", 0, False), (parent, 0, False),
@@ -347,10 +418,10 @@ class GateTests(unittest.TestCase):
                 self.assertEqual(result.returncode == 0, accepted, result.stderr)
                 self.assertEqual(output.read_text(), f"sha={parent}\n" if accepted else "")
 
-    def test_review_first_full_ci_keeps_one_shot_admission_and_suite_routes(self):
+    def test_review_first_full_ci_keeps_admission_and_suite_routes(self):
         full_ci = (WORKFLOWS / "full-ci.yml").read_text()
         self.assertIn("pull_request:", full_ci)
-        self.assertIn("types: [labeled]", full_ci)
+        self.assertIn("types: [labeled, synchronize, reopened]", full_ci)
         self.assertIn("github.event.action == 'labeled'", full_ci)
         self.assertIn("github.event.label.name == 'run-full-ci'", full_ci)
         self.assertIn("vars.KANDEV_REVIEW_FIRST_CI == 'true'", full_ci)
@@ -360,7 +431,7 @@ class GateTests(unittest.TestCase):
         self.assertIn("github.event.pull_request.head.sha", full_ci)
         self.assertIn("cancel-in-progress: false", full_ci)
         self.assertNotIn("workflow_dispatch:", full_ci)
-        self.assertIn("ref: ${{ github.event.pull_request.base.sha }}", full_ci)
+        self.assertNotIn("ref: ${{ github.event.pull_request.base.sha }}", full_ci)
         for reusable_workflow in (
             "backend-tests.yml",
             "frontend-tests.yml",

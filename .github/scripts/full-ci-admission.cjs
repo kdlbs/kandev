@@ -278,7 +278,8 @@ async function decideFullCiAdmission({
   currentRunId,
   workflowId = "full-ci.yml",
 }) {
-  if (eventAction !== "labeled" || eventLabel !== FULL_CI_LABEL) {
+  const requested = eventAction === "labeled" && eventLabel === FULL_CI_LABEL;
+  if (!requested && !["synchronize", "reopened"].includes(eventAction)) {
     return result(false, "unrelated-label");
   }
 
