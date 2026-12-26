@@ -2543,6 +2543,8 @@
   "providerRestoredResumeSuccessDetails": "已保存的模式和模型选择在后续启动时保持不变。本次尝试跳过了这两项覆盖设置。恢复的权限模式可能有所不同。",
   "sessionRecoveryResolved": "已恢复",
   "sessionRecoveryDismissed": "已忽略",
+  "queueDeliveryUnconfirmed": "无法确认队列中的消息是否已发送",
+  "queueDeliveryCheck": "为避免重复发送消息，Kandev 已暂停重试。恢复后，该消息可能会重新加入队列，请先检查对话。",
   "sessionRecoveryFailedDetail": "无法恢复该会话。",
   "sessionRecoveryDetails": "恢复详情",
   "sessionRecoveryResumeAttempt": "恢复尝试",

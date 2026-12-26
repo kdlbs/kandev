@@ -2543,6 +2543,8 @@
   "providerRestoredResumeSuccessDetails": "已儲存的模式和模型選擇在後續啓動時保持不變。本次嘗試跳過了這兩項覆蓋設定。恢復的權限模式可能有所不同。",
   "sessionRecoveryResolved": "已恢復",
   "sessionRecoveryDismissed": "已忽略",
+  "queueDeliveryUnconfirmed": "無法確認佇列中的訊息是否已傳送",
+  "queueDeliveryCheck": "為避免重複傳送訊息，Kandev 已暫停重試。恢復後，該訊息可能會重新加入佇列，請先檢查對話。",
   "sessionRecoveryFailedDetail": "無法恢復該工作階段。",
   "sessionRecoveryDetails": "恢復詳情",
   "sessionRecoveryResumeAttempt": "恢復嘗試",

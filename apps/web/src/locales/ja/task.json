@@ -2564,6 +2564,8 @@
   "providerRestoredResumeSuccessDetails": "保存済みのモードとモデルの選択は、今後の起動に向けて変更されていません。今回の試行では両方の上書きを適用しませんでした。復元された権限モードは異なる場合があります。",
   "sessionRecoveryResolved": "解決済み",
   "sessionRecoveryDismissed": "非表示",
+  "queueDeliveryUnconfirmed": "キュー内のメッセージの送信を確認できません",
+  "queueDeliveryCheck": "二重送信を防ぐため、Kandev は再試行を一時停止しました。メッセージがキューに戻る場合があるため、再開する前に会話を確認してください。",
   "sessionRecoveryFailedDetail": "セッションを復元できませんでした。",
   "sessionRecoveryDetails": "復旧詳細",
   "sessionRecoveryResumeAttempt": "再開試行",

@@ -2323,11 +2323,7 @@ func (s *Service) executeQueuedMessageWithReservation(
 		deliveryPayloadHash:  deliveryPayloadHash,
 	}
 	if !lifecyclePrompt && !queuedMsg.IsDurablePlanComment() {
-		options.deliveryClaimUpdater = func(updateCtx context.Context, protocol, submissionID, payloadHash string) error {
-			return s.messageQueue.SetPendingQueueDispatchDelivery(
-				updateCtx, queuedMsg, protocol, submissionID, payloadHash,
-			)
-		}
+		options.deliveryClaimUpdater = s.queueDeliveryUpdater(queuedMsg)
 	}
 	if preparedPromptContent != nil {
 		options.promptAlreadyComposed = true
@@ -3038,6 +3034,12 @@ func (s *Service) acknowledgeOrdinaryQueueEntry(
 			zap.String("task_id", queuedMsg.TaskID),
 			zap.String("queue_id", queuedMsg.ID),
 			zap.Error(err))
+	}
+}
+
+func (s *Service) queueDeliveryUpdater(msg *messagequeue.QueuedMessage) deliveryClaimUpdater {
+	return func(ctx context.Context, protocol, submissionID, payloadHash string) error {
+		return s.messageQueue.SetPendingQueueDispatchDelivery(ctx, msg, protocol, submissionID, payloadHash)
 	}
 }
 

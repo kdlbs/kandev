@@ -2508,6 +2508,8 @@
   "providerRestoredResumeSuccessDetails": "저장된 모드와 모델 선택은 이후 시작에도 그대로 유지됩니다. 이번 시도에서는 두 재정의를 모두 건너뛰었습니다. 복원된 권한 모드는 다를 수 있습니다.",
   "sessionRecoveryResolved": "해결됨",
   "sessionRecoveryDismissed": "무시됨",
+  "queueDeliveryUnconfirmed": "대기 중인 메시지 전송 여부를 확인할 수 없습니다",
+  "queueDeliveryCheck": "중복 전송을 방지하기 위해 Kandev가 재시도를 일시 중지했습니다. 메시지가 대기열로 돌아갈 수 있으므로 재개하기 전에 대화를 확인하세요.",
   "sessionRecoveryFailedDetail": "세션을 복구하지 못했습니다.",
   "sessionRecoveryDetails": "복구 세부 정보",
   "sessionRecoveryResumeAttempt": "재개 시도",

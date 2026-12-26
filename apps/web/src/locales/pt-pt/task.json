@@ -2543,6 +2543,8 @@
   "providerRestoredResumeSuccessDetails": "As seleções guardadas de modo e modelo permanecem inalteradas para futuros arranques. Esta tentativa ignorou ambas as substituições. O modo de permissões restaurado pode ser diferente.",
   "sessionRecoveryResolved": "Resolvida",
   "sessionRecoveryDismissed": "Dispensada",
+  "queueDeliveryUnconfirmed": "Envio da mensagem em fila por confirmar",
+  "queueDeliveryCheck": "O Kandev suspendeu as tentativas para evitar um envio duplicado. Verifique a conversa antes de retomar, pois a mensagem pode voltar à fila.",
   "sessionRecoveryFailedDetail": "Não foi possível recuperar a sessão.",
   "sessionRecoveryDetails": "Detalhes da recuperação",
   "sessionRecoveryResumeAttempt": "Tentativa de retomar",

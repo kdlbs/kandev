@@ -2574,6 +2574,8 @@
   "providerRestoredResumeSuccessDetails": "Śàvēď ḿōďē àńď ḿōďēĺ śēĺēćţĩōńś ŕēḿàĩń ũńćĥàńĝēď ƒōŕ ƒũţũŕē ĺàũńćĥēś. Ţĥĩś àţţēḿƥţ śķĩƥƥēď ƀōţĥ ōvēŕŕĩďēś. Ţĥē ŕēśţōŕēď ƥēŕḿĩśśĩōń ḿōďē ḿàŷ ďĩƒƒēŕ.",
   "sessionRecoveryResolved": "Ŕēśōĺvēď",
   "sessionRecoveryDismissed": "Ďĩśḿĩśśēď",
+  "queueDeliveryUnconfirmed": "Qũēũēď ḿēśśàĝē ďēĺĩvēŕŷ ĩś ũńćēŕţàĩń",
+  "queueDeliveryCheck": "Ķàńďēv ƥàũśēď ŕēţŕĩēś ţō àvōĩď śēńďĩńĝ ţĥē ḿēśśàĝē ţŵĩćē. Ćĥēćķ ţĥē ćōńvēŕśàţĩōń ƀēƒōŕē ŕēśũḿĩńĝ, àś ţĥē ḿēśśàĝē ḿàŷ ŕēţũŕń ţō ţĥē qũēũē.",
   "sessionRecoveryFailedDetail": "Ţĥē śēśśĩōń ćōũĺď ńōţ ƀē ŕēćōvēŕēď.",
   "sessionRecoveryDetails": "Ŕēćōvēŕŷ ďēţàĩĺś",
   "sessionRecoveryResumeAttempt": "Ŕēśũḿē àţţēḿƥţ",

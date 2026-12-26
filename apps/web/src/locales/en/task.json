@@ -2574,6 +2574,8 @@
   "providerRestoredResumeSuccessDetails": "Saved mode and model selections remain unchanged for future launches. This attempt skipped both overrides. The restored permission mode may differ.",
   "sessionRecoveryResolved": "Resolved",
   "sessionRecoveryDismissed": "Dismissed",
+  "queueDeliveryUnconfirmed": "Queued message delivery is uncertain",
+  "queueDeliveryCheck": "Kandev paused retries to avoid sending the message twice. Check the conversation before resuming, as the message may return to the queue.",
   "sessionRecoveryFailedDetail": "The session could not be recovered.",
   "sessionRecoveryDetails": "Recovery details",
   "sessionRecoveryResumeAttempt": "Resume attempt",
