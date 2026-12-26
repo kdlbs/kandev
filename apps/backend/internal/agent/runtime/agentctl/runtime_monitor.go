@@ -36,7 +36,8 @@ type ProcessIdentityInspector func(processidentity.Identity) (processidentity.St
 
 // AssessAdoptedRuntime distinguishes a live-but-unresponsive server from a
 // proven exited process, stale credential, or foreign process on the endpoint.
-// Only a matching OS birth identity can prove that the recorded process died.
+// Only a matching OS birth identity can prove that the recorded process died,
+// and an answering endpoint is healthy only while that process is alive.
 func AssessAdoptedRuntime(
 	ctx context.Context,
 	probe RuntimeControlProbe,
@@ -73,10 +74,21 @@ func assessAdoptedServer(
 	if errors.Is(err, ErrControlCredentialsRejected) {
 		return RuntimeObservation{Evidence: RuntimeEvidenceCredentialsRejected}
 	}
+	if errors.Is(err, ErrOwnershipUnproven) {
+		return RuntimeObservation{Evidence: RuntimeEvidenceForeignOwner}
+	}
 	if err != nil || details == nil {
 		return processEvidence(storedIdentity, inspect)
 	}
-	return assessReportedIdentity(healthErr, details.ProcessIdentity, storedIdentity)
+	observation := assessReportedIdentity(healthErr, details.ProcessIdentity, storedIdentity)
+	if storedIdentity.Validate() != nil || observation.Evidence.Terminal() {
+		return observation
+	}
+	// The reported identity is the peer's own claim; ask the OS.
+	if local := processEvidence(storedIdentity, inspect); local.Evidence != RuntimeEvidenceTransportFailure {
+		return local
+	}
+	return observation
 }
 
 func assessReportedIdentity(

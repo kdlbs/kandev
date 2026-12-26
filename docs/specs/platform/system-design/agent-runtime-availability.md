@@ -82,9 +82,17 @@ Adopted-server evidence is either terminal or not. Proven exit, a foreign server
 credential, and a reported process identity that differs from the recorded one are terminal: stop renewal
 and monitoring, retire the binding, and follow containment or blocked recovery. Transport failure and
 unverified ownership are not terminal. They suspend the binding (AC-PLATFORM-AGENT-RUNTIME-AVAILABILITY-002.8):
-publish unavailable with ownership_unverified and refuse new leases and new HTTP or WebSocket requests,
-but keep the epoch, existing leases, open streams, renewal, and monitoring. No recovery episode starts
-and no session is reconciled as lost. A later healthy observation publishes the same epoch as available.
+publish unavailable with ownership_unverified and refuse new leases, new HTTP requests, and new WebSocket
+connections, but keep the epoch, existing leases, open streams, renewal, and monitoring. Requests over
+already open streams are still sent. No recovery episode starts and no session is reconciled as lost.
+A later healthy observation publishes the same epoch as available.
+
+A server that answers again is proven, not trusted on its reported values: anything holding the endpoint
+can repeat them. Monitoring and renewal of an adopted server send a fresh ownership challenge
+(AC-EXECUTORS-CONTROL-OWNERSHIP-001.10) before each request that carries the credential. A wrong proof is
+a foreign owner; an unanswered challenge is a transport failure. The server is healthy only while the
+operating system also reports the recorded process alive; a proven exit is terminal even when the
+endpoint still answers.
 
 Persist or reuse an owner-scoped process identity record for controlled child cleanup.
 Identify installation, execution, runtime epoch, OS process birth identity, and process group/job where supported.

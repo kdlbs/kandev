@@ -181,6 +181,20 @@ func TestAdoptedRuntimeDeathEvidence(t *testing.T) {
 			want:    RuntimeEvidenceProcessChanged,
 		},
 		{
+			name:    "recorded process exited but the endpoint still answers",
+			probe:   runtimeControlProbeFake{identity: probeIdentity, details: storedDetails},
+			stored:  stored,
+			inspect: inspectState(processidentity.StateExited),
+			want:    RuntimeEvidenceProcessExited,
+		},
+		{
+			name:    "answering endpoint whose recorded process cannot be inspected",
+			probe:   runtimeControlProbeFake{identity: probeIdentity, details: storedDetails},
+			stored:  stored,
+			inspect: inspectState(processidentity.StateUnknown),
+			want:    RuntimeEvidenceOwnershipUnverified,
+		},
+		{
 			name:    "server reports no process identity",
 			probe:   runtimeControlProbeFake{identity: probeIdentity, details: &ServerDetails{}},
 			stored:  stored,
@@ -204,5 +218,21 @@ func TestAdoptedRuntimeDeathEvidence(t *testing.T) {
 				t.Fatalf("evidence = %q, want %q", observation.Evidence, test.want)
 			}
 		})
+	}
+}
+
+func TestRuntimeEvidenceTerminal(t *testing.T) {
+	for evidence, terminal := range map[RuntimeEvidence]bool{
+		RuntimeEvidenceHealthy:             false,
+		RuntimeEvidenceTransportFailure:    false,
+		RuntimeEvidenceOwnershipUnverified: false,
+		RuntimeEvidenceProcessExited:       true,
+		RuntimeEvidenceCredentialsRejected: true,
+		RuntimeEvidenceForeignOwner:        true,
+		RuntimeEvidenceProcessChanged:      true,
+	} {
+		if got := evidence.Terminal(); got != terminal {
+			t.Errorf("%q.Terminal() = %v, want %v", evidence, got, terminal)
+		}
 	}
 }

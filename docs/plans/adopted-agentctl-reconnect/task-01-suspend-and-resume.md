@@ -23,6 +23,8 @@ system_design:
 - The runtime owner suspends and resumes a binding without changing its epoch or cancelling leases.
 - Backend wiring keeps ownership renewal running while suspended.
 - Lifecycle does not treat a suspended binding as a lost or retired runtime.
+- The monitor and renewal prove ownership before sending the credential, and the monitor confirms the
+  recorded process is alive before it reports the server healthy.
 
 ## Out of scope
 

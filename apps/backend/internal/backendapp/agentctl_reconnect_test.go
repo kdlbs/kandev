@@ -5,6 +5,7 @@ package backendapp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
@@ -14,8 +15,10 @@ import (
 	"time"
 
 	agentctlclient "github.com/kandev/kandev/internal/agent/runtime/agentctl"
+	"github.com/kandev/kandev/internal/agent/runtime/agentctl/launcher"
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/common/config"
+	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/common/ownershipproof"
 	"github.com/kandev/kandev/internal/common/processidentity"
 	"github.com/kandev/kandev/internal/secrets"
@@ -28,24 +31,35 @@ const (
 	serverForeign
 	serverRejecting
 	serverOtherProcess
+	// serverImpostor repeats every value the real server reports but does
+	// not hold the credential.
+	serverImpostor
 )
 
 // reconnectControlServer is a control server whose answers can be switched to
-// silence or to another owner while it keeps counting ownership claims.
+// silence or to another owner while it keeps counting ownership claims. It
+// still answers ownership challenges while silent.
 type reconnectControlServer struct {
 	*httptest.Server
-	mode     atomic.Int32
-	claims   atomic.Int64
-	identity processidentity.Identity
-	other    processidentity.Identity
+	mode   atomic.Int32
+	claims atomic.Int64
+	probes atomic.Int64
+	// rotated and confirmed track which credentials the server can prove.
+	rotated   atomic.Bool
+	confirmed atomic.Bool
+	identity  processidentity.Identity
+	other     processidentity.Identity
 }
 
 func (s *reconnectControlServer) serve(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/api/v1/ownership/claim" {
 		s.claims.Add(1)
 	}
+	if r.URL.Path == "/identity" {
+		s.probes.Add(1)
+	}
 	mode := s.mode.Load()
-	if mode == serverSilent {
+	if mode == serverSilent && r.URL.Path != "/ownership/prove" {
 		// Claims fail at once so the renewer can show that it keeps trying.
 		if r.URL.Path == "/api/v1/ownership/claim" {
 			w.WriteHeader(http.StatusServiceUnavailable)
@@ -70,9 +84,7 @@ func (s *reconnectControlServer) serve(w http.ResponseWriter, r *http.Request) {
 			Challenge string `json:"challenge"`
 		}
 		_ = json.NewDecoder(r.Body).Decode(&req)
-		_ = json.NewEncoder(w).Encode(map[string][]string{
-			"proofs": {ownershipproof.Derive("bootstrap-credential", req.Challenge, lifetimeTestHomeDir)},
-		})
+		_ = json.NewEncoder(w).Encode(map[string][]string{"proofs": s.proofs(mode, req.Challenge)})
 	case "/api/v1/ownership/details":
 		if mode == serverRejecting {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -86,8 +98,10 @@ func (s *reconnectControlServer) serve(w http.ResponseWriter, r *http.Request) {
 			HomeDir: lifetimeTestHomeDir, ProcessIdentity: &identity,
 		})
 	case "/api/v1/ownership/rotate":
+		s.rotated.Store(true)
 		_ = json.NewEncoder(w).Encode(agentctlclient.CredentialRotationResult{RotationID: 1, Credential: "rotated-credential"})
 	case "/api/v1/ownership/confirm":
+		s.confirmed.Store(true)
 		w.WriteHeader(http.StatusOK)
 	case "/api/v1/ownership/claim":
 		if mode == serverRejecting {
@@ -96,6 +110,25 @@ func (s *reconnectControlServer) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+func (s *reconnectControlServer) proofs(mode int32, challenge string) []string {
+	var credentials []string
+	switch {
+	case mode == serverImpostor:
+		credentials = []string{"guessed-credential"}
+	case s.confirmed.Load():
+		credentials = []string{"rotated-credential"}
+	case s.rotated.Load():
+		credentials = []string{"rotated-credential", "bootstrap-credential"}
+	default:
+		credentials = []string{"bootstrap-credential"}
+	}
+	proofs := make([]string, len(credentials))
+	for i, credential := range credentials {
+		proofs[i] = ownershipproof.Derive(credential, challenge, lifetimeTestHomeDir)
+	}
+	return proofs
 }
 
 // startOwnedSleeper starts a session leader that stands in for agentctl.
@@ -137,6 +170,12 @@ type adoptedRuntime struct {
 func adoptReconnectRuntime(t *testing.T) *adoptedRuntime {
 	t.Helper()
 	shortenLoopIntervals(t)
+	// A missed adoption must not fall through to launching a real agentctl.
+	previousStart := startManagedAgentctl
+	startManagedAgentctl = func(context.Context, launcher.Config, *logger.Logger) (managedAgentctl, func() error, error) {
+		return nil, nil, errors.New("adoption test must not launch agentctl")
+	}
+	t.Cleanup(func() { startManagedAgentctl = previousStart })
 	identity, stopServer := startOwnedSleeper(t)
 	other, _ := startOwnedSleeper(t)
 	server := &reconnectControlServer{identity: identity, other: other}
@@ -169,11 +208,13 @@ func adoptReconnectRuntime(t *testing.T) *adoptedRuntime {
 		store, secretStore, agentctlProvisionOptions{
 			onRuntimeLoss: func(_ uint64, reason string, safe bool) { runtime.losses <- runtimeLoss{reason, safe} },
 		})
+	if result != nil && result.cleanup != nil {
+		t.Cleanup(func() { _ = result.cleanup() })
+	}
 	if err != nil || result == nil || !result.adopted {
 		t.Fatalf("provideAgentctlLauncher = %+v, %v; want an adopted result", result, err)
 	}
 	runtime.cleanup = result.cleanup
-	t.Cleanup(func() { _ = result.cleanup() })
 	return runtime
 }
 
@@ -246,6 +287,7 @@ func TestAdoptedRuntimeNeverReconnectsAfterRefusal(t *testing.T) {
 		{"foreign owner", serverForeign},
 		{"rejected credentials", serverRejecting},
 		{"changed process identity", serverOtherProcess},
+		{"echoing peer without the credential", serverImpostor},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			runtime := adoptReconnectRuntime(t)
@@ -292,6 +334,20 @@ func TestAdoptedRuntimeProvenExitAfterOutageIsReplaceable(t *testing.T) {
 	expectCountStops(t, &runtime.server.claims, "ownership claims")
 }
 
+func TestAdoptedRuntimeExitIsNotMaskedByAnsweringEndpoint(t *testing.T) {
+	runtime := adoptReconnectRuntime(t)
+	// The endpoint keeps repeating the dead process's answers.
+	runtime.stopServer()
+	select {
+	case loss := <-runtime.losses:
+		if loss != (runtimeLoss{reason: agentctlclient.AvailabilityReasonAgentctlExited, safeToReplace: true}) {
+			t.Fatalf("loss = %+v, want a safely replaceable exit", loss)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("exit was never reported")
+	}
+}
+
 func TestAdoptedRuntimeShutdownDuringOutageStopsLoops(t *testing.T) {
 	runtime := adoptReconnectRuntime(t)
 	runtime.silence(t)
@@ -300,5 +356,6 @@ func TestAdoptedRuntimeShutdownDuringOutageStopsLoops(t *testing.T) {
 		t.Fatalf("cleanup() = %v", err)
 	}
 	expectCountStops(t, &runtime.server.claims, "ownership claims")
+	expectCountStops(t, &runtime.server.probes, "monitor probes")
 	runtime.expectNoLoss(t)
 }

@@ -114,8 +114,8 @@ func provideAgentctlLauncher(
 	if result != nil {
 		var adoptedMonitor *agentctlclient.AdoptedRuntimeMonitor
 		if result.adopted {
-			probe := agentctlclient.NewControlClient(cfg.Agent.StandaloneHost, cfg.Agent.StandalonePort, log,
-				agentctlclient.WithControlAuthToken(cfg.Agent.StandaloneAuthToken))
+			probe := agentctlclient.NewProvenControlClient(cfg.Agent.StandaloneHost, cfg.Agent.StandalonePort, log,
+				cfg.Agent.StandaloneAuthToken, cfg.ResolvedHomeDir())
 			adoptedMonitor = agentctlclient.NewAdoptedRuntimeMonitor(probe, result.serverIdentity,
 				result.processIdentity, adoptedMonitorInterval, cfg.Agentctl.RecoveryReadTimeout,
 				cfg.Agentctl.RecoveryReadRetries, nil,
@@ -308,8 +308,8 @@ func adoptSurvivingAgentctl(
 	// renewing on a stale/mismatched cadence lets the server's own reaper
 	// fire while this backend still believes it owns it (Review round 3,
 	// finding 5).
-	renewer := startOwnershipRenewal(lifetimeCtx, log, outcome.Endpoint, outcome.Credential,
-		resolveAdoptedRenewalPeriod(outcome.UnownedPeriod))
+	renewer := startAdoptedOwnershipRenewal(lifetimeCtx, log, outcome.Endpoint, outcome.Credential,
+		cfg.ResolvedHomeDir(), resolveAdoptedRenewalPeriod(outcome.UnownedPeriod))
 
 	return &agentctlLauncherResult{
 		// Survival is enabled and this server was adopted, not spawned: the
@@ -493,7 +493,36 @@ func startOwnershipRenewal(
 	}
 	client := agentctlclient.NewControlClient(host, port, log)
 	client.SetAuthToken(credential)
-	renewer := agentruntime.NewOwnershipRenewer(client, ownershipRenewalInterval(period), log)
+	return startRenewer(ctx, log, client, period)
+}
+
+// startAdoptedOwnershipRenewal renews an adopted server's ownership. Its
+// endpoint can change hands while it is not answering, so every claim is
+// preceded by an ownership challenge.
+func startAdoptedOwnershipRenewal(
+	ctx context.Context,
+	log *logger.Logger,
+	endpoint string,
+	credential string,
+	binding string,
+	period time.Duration,
+) *agentruntime.OwnershipRenewer {
+	host, port, err := splitEndpoint(endpoint)
+	if err != nil {
+		log.Warn("failed to start ownership renewal loop; endpoint malformed", zap.Error(err))
+		return nil
+	}
+	client := agentctlclient.NewProvenControlClient(host, port, log, credential, binding)
+	return startRenewer(ctx, log, client, period)
+}
+
+func startRenewer(
+	ctx context.Context,
+	log *logger.Logger,
+	claimer agentruntime.OwnershipClaimer,
+	period time.Duration,
+) *agentruntime.OwnershipRenewer {
+	renewer := agentruntime.NewOwnershipRenewer(claimer, ownershipRenewalInterval(period), log)
 	renewer.Start(ctx)
 	return renewer
 }

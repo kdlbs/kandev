@@ -10,14 +10,15 @@ import (
 	"strconv"
 	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
 
 	"github.com/kandev/kandev/internal/common/logger"
 )
 
-func newSuspendTestBinding(t *testing.T, handler http.HandlerFunc) (*RuntimeOwner, *RuntimeBindingCandidate) {
+func splitTestServer(t *testing.T, server *httptest.Server) (string, int) {
 	t.Helper()
-	server := httptest.NewServer(handler)
-	t.Cleanup(server.Close)
 	host, portText, err := net.SplitHostPort(server.Listener.Addr().String())
 	if err != nil {
 		t.Fatal(err)
@@ -26,6 +27,14 @@ func newSuspendTestBinding(t *testing.T, handler http.HandlerFunc) (*RuntimeOwne
 	if err != nil {
 		t.Fatal(err)
 	}
+	return host, port
+}
+
+func newSuspendTestBinding(t *testing.T, handler http.HandlerFunc) (*RuntimeOwner, *RuntimeBindingCandidate) {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	host, port := splitTestServer(t, server)
 	owner := NewRuntimeOwner(nil, logger.Default(), "boot-one")
 	t.Cleanup(owner.Stop)
 	candidate, err := owner.PrepareBinding()
@@ -144,4 +153,74 @@ func TestRetiredRuntimeCannotBeSuspendedOrResumed(t *testing.T) {
 	if err := lease.CheckCurrent(); !errors.Is(err, ErrRuntimeLeaseRetired) {
 		t.Fatalf("CheckCurrent() = %v, want retired", err)
 	}
+}
+
+// streamTestClient serves the updates stream and hands each accepted
+// connection to the test.
+func streamTestClient(t *testing.T, accept func()) (*RuntimeBindingCandidate, *Client, <-chan *websocket.Conn) {
+	t.Helper()
+	connections := make(chan *websocket.Conn, 1)
+	owner, candidate := newSuspendTestBinding(t, func(w http.ResponseWriter, r *http.Request) {
+		if accept != nil {
+			accept()
+		}
+		conn, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		connections <- conn
+	})
+	lease, err := owner.Acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(lease.Close)
+	client := lease.NewBoundInstanceClient(lease.binding.port, logger.Default())
+	t.Cleanup(client.Close)
+	return candidate, client, connections
+}
+
+func TestOpenStreamSurvivesSuspension(t *testing.T) {
+	candidate, client, connections := streamTestClient(t, nil)
+	events := make(chan string, 4)
+	err := client.StreamUpdates(context.Background(), func(event AgentEvent) { events <- event.Text }, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := <-connections
+	t.Cleanup(func() { _ = server.Close() })
+	expectDelivered := func(text string) {
+		t.Helper()
+		if err := server.WriteJSON(AgentEvent{Type: "message_chunk", Text: text}); err != nil {
+			t.Fatal(err)
+		}
+		select {
+		case got := <-events:
+			if got != text {
+				t.Fatalf("event = %q, want %q", got, text)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("event %q was not delivered", text)
+		}
+	}
+
+	candidate.Suspend()
+	expectDelivered("while suspended")
+	candidate.Resume()
+	expectDelivered("after resume")
+	if !client.HasAgentStream() {
+		t.Fatal("the stream was dropped")
+	}
+}
+
+func TestStreamDialInterruptedBySuspensionIsUnavailable(t *testing.T) {
+	var suspend func() bool
+	candidate, client, connections := streamTestClient(t, func() { suspend() })
+	suspend = candidate.Suspend
+
+	err := client.StreamUpdates(context.Background(), func(AgentEvent) {}, nil, nil)
+	if !errors.Is(err, ErrRuntimeUnavailable) {
+		t.Fatalf("StreamUpdates() = %v, want unavailable", err)
+	}
+	_ = (<-connections).Close()
 }
