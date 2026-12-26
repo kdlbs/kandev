@@ -113,8 +113,43 @@ func (h *ssoUpgradeHarness) runSSOMatchedPriorRestore(
 	h.restoreSnapshot(t, probeTarget, cell, restoredSnapshot)
 	probes := h.runPriorAction(t, probeTarget, cell, "probe")
 	require.Equal(t, baselineProbes, probes)
+	restoreDetails := ssoMatchedPriorRestoreCheckpointDetails(h.order, historicalSnapshots[1])
 	h.recordCheckpoint(t, report, "matched-prior-restore", h.prior, restored, restoredSnapshot, probes, true,
-		map[string]string{"comparison": "strict prior snapshot after the same startup count", "matched_startups": "2"})
+		restoreDetails)
+}
+
+func TestSSOOrder06MatchedPriorRestoreDetailsBindTheReferenceSnapshot(t *testing.T) {
+	snapshot := &ssoSnapshot{Tables: map[string]ssoTableData{
+		"auth_sessions": {
+			Columns: []string{"id", "user_id"},
+			Rows: [][]ssoCellValue{{
+				{Kind: "string", Value: "session-1"},
+				{Kind: "string", Value: "user-1"},
+			}},
+		},
+	}}
+
+	order06Details := ssoMatchedPriorRestoreCheckpointDetails("06", snapshot)
+	require.Equal(t, ssoOrder06PriorReferenceDetails(snapshot, 2), order06Details)
+	require.NotContains(t, ssoMatchedPriorRestoreCheckpointDetails("05", snapshot), "prior_reference_table_digest",
+		"older orders keep their existing restore report shape")
+
+	changed := cloneSSOSnapshot(snapshot)
+	table := changed.Tables["auth_sessions"]
+	table.Rows[0][1] = ssoCellValue{Kind: "string", Value: "user-2"}
+	changed.Tables["auth_sessions"] = table
+	require.NotEqual(t, order06Details, ssoMatchedPriorRestoreCheckpointDetails("06", changed),
+		"the same-startup reference must include named session values")
+}
+
+func ssoMatchedPriorRestoreCheckpointDetails(order string, snapshot *ssoSnapshot) map[string]string {
+	if order == "06" {
+		return ssoOrder06PriorReferenceDetails(snapshot, 2)
+	}
+	return map[string]string{
+		"comparison":       "strict prior snapshot after the same startup count",
+		"matched_startups": "2",
+	}
 }
 
 func (h *ssoUpgradeHarness) runSSOSchemaFaults(
