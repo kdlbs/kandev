@@ -13,6 +13,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+from sso_editor_clock_overlay import FIXED_TIME, patch_editor_source
+
 
 SCRIPT_PATH = Path(__file__).with_name("sso-test-results.py")
 SPEC = importlib.util.spec_from_file_location("sso_test_results", SCRIPT_PATH)
@@ -1345,7 +1347,6 @@ class Upgrade06MatrixEventTests(unittest.TestCase):
                 (prior_binary, b"prior helper binary"),
                 (control_binary, b"control helper binary"),
                 (candidate_binary, b"candidate test binary"),
-                (editor_overlay, b"fixed editor source"),
             ):
                 artifact.parent.mkdir(parents=True, exist_ok=True)
                 artifact.write_bytes(data)
@@ -1355,6 +1356,10 @@ class Upgrade06MatrixEventTests(unittest.TestCase):
                 ["git", "-C", str(checkout), "rev-parse", "HEAD"],
                 check=True, capture_output=True, text=True,
             ).stdout.strip()
+            pinned_editor_source = self.git_bytes(checkout, candidate, RESULTS.ORDER06_EDITOR_SOURCE)
+            editor_overlay.write_text(
+                patch_editor_source(pinned_editor_source.decode("utf-8")), encoding="utf-8",
+            )
             prior_overlay = self.write_historical_overlay(checkout, evidence_dir, editor_overlay, "prior", prior)
             control_overlay = self.write_historical_overlay(
                 checkout, evidence_dir, editor_overlay, "control", RESULTS.UPGRADE_CONTROL_REVISIONS["06"],
@@ -1364,12 +1369,6 @@ class Upgrade06MatrixEventTests(unittest.TestCase):
                     str((checkout / RESULTS.ORDER06_EDITOR_SOURCE).resolve()): str(editor_overlay.resolve()),
                 },
             }), encoding="utf-8")
-            if mutate_overlay is not None:
-                mutate_overlay({
-                    "prior": prior_overlay,
-                    "control": control_overlay,
-                    "candidate": candidate_overlay,
-                })
             report = order06_upgrade_report()
             report["prior_revision"] = prior
             report["control_revision"] = RESULTS.UPGRADE_CONTROL_REVISIONS["06"]
@@ -1384,6 +1383,13 @@ class Upgrade06MatrixEventTests(unittest.TestCase):
                 trusted_inputs = RESULTS.collect_order06_build_inputs(
                     checkout, evidence_dir, editor_overlay, candidate_overlay, prior, candidate,
                 )
+            if mutate_overlay is not None:
+                mutate_overlay({
+                    "prior": prior_overlay,
+                    "control": control_overlay,
+                    "candidate": candidate_overlay,
+                    "editor": editor_overlay,
+                })
             role_revisions = {
                 "prior": prior,
                 "control": RESULTS.UPGRADE_CONTROL_REVISIONS["06"],
@@ -1479,14 +1485,20 @@ class Upgrade06MatrixEventTests(unittest.TestCase):
             overlay["Replace"].pop(next(iter(overlay["Replace"])))
             overlays["prior"].write_text(json.dumps(overlay), encoding="utf-8")
 
-        with self.assertRaisesRegex(ValueError, "replacement inventory"):
-            self.run_checker(upgrade_order06_events(), mutate_overlay=drop_historical_replacement)
+        status, output = self.run_checker(
+            upgrade_order06_events(), mutate_overlay=drop_historical_replacement,
+        )
+        self.assertEqual(1, status)
+        self.assertIn("replacement inventory is incomplete", output)
 
         def substitute_candidate_overlay(overlays):
             overlays["candidate"].write_text('{"Replace":{}}', encoding="utf-8")
 
-        with self.assertRaisesRegex(ValueError, "absolute replacement paths"):
-            self.run_checker(upgrade_order06_events(), mutate_overlay=substitute_candidate_overlay)
+        status, output = self.run_checker(
+            upgrade_order06_events(), mutate_overlay=substitute_candidate_overlay,
+        )
+        self.assertEqual(1, status)
+        self.assertIn("requires absolute replacement paths", output)
 
         def cleanup_temporary_control_sources(overlays):
             source_root = overlays["control"].parent.parent / "control-source"
@@ -1501,6 +1513,90 @@ class Upgrade06MatrixEventTests(unittest.TestCase):
             upgrade_order06_events(), mutate_overlay=cleanup_temporary_control_sources,
         )
         self.assertEqual(0, status, output)
+
+    def test_candidate_editor_overlay_source_resolves_under_checkout_in_validator_and_cli(self):
+        checkout = Path(__file__).resolve().parents[2]
+        candidate = subprocess.run(
+            ["git", "-C", str(checkout), "rev-parse", "HEAD"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        pinned = self.git_bytes(checkout, candidate, RESULTS.ORDER06_EDITOR_SOURCE)
+        expected_overlay = patch_editor_source(pinned.decode("utf-8")).encode("utf-8")
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            editor_overlay = root / "editors-store-fixed-time.go"
+            editor_overlay.write_bytes(expected_overlay)
+            unrelated_source = root / "other-checkout" / RESULTS.ORDER06_EDITOR_SOURCE
+            overlay_path = root / "candidate-overlay.json"
+            overlay_path.write_text(json.dumps({
+                "Replace": {str(unrelated_source): str(editor_overlay)},
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "candidate editor overlay source must resolve under checkout"):
+                RESULTS.validate_order06_overlay(
+                    checkout, overlay_path, editor_overlay, candidate, candidate, "candidate",
+                )
+
+        def substitute_candidate_source(overlays):
+            overlay = json.loads(overlays["candidate"].read_text(encoding="utf-8"))
+            target = next(iter(overlay["Replace"].values()))
+            overlay["Replace"] = {
+                str(Path("/unrelated/root") / RESULTS.ORDER06_EDITOR_SOURCE): target,
+            }
+            overlays["candidate"].write_text(json.dumps(overlay), encoding="utf-8")
+
+        status, output = self.run_checker(
+            upgrade_order06_events(), mutate_overlay=substitute_candidate_source,
+        )
+        self.assertEqual(1, status)
+        self.assertIn("candidate editor overlay source must resolve under checkout", output)
+
+    def test_editor_clock_overlay_matches_pinned_git_blob_and_generator_in_validator_and_cli(self):
+        checkout = Path(__file__).resolve().parents[2]
+        candidate = subprocess.run(
+            ["git", "-C", str(checkout), "rev-parse", "HEAD"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        source = (checkout / RESULTS.ORDER06_EDITOR_SOURCE).resolve(strict=True)
+        pinned = self.git_bytes(checkout, candidate, RESULTS.ORDER06_EDITOR_SOURCE)
+        expected_overlay = patch_editor_source(pinned.decode("utf-8")).encode("utf-8")
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            editor_overlay = root / "editors-store-fixed-time.go"
+            editor_overlay.write_bytes(expected_overlay)
+            overlay_path = root / "candidate-overlay.json"
+            overlay_path.write_text(json.dumps({"Replace": {str(source): str(editor_overlay)}}), encoding="utf-8")
+            RESULTS.validate_order06_overlay(
+                checkout, overlay_path, editor_overlay, candidate, candidate, "candidate",
+            )
+
+            altered_overlay = expected_overlay.replace(
+                FIXED_TIME.encode("utf-8"),
+                b"time.Date(2026, time.January, 1, 0, 0, 1, 0, time.UTC)",
+            )
+            self.assertNotEqual(expected_overlay, altered_overlay)
+            editor_overlay.write_bytes(altered_overlay)
+            with self.assertRaisesRegex(ValueError, "fixed-time editor overlay differs from deterministic generator output"):
+                RESULTS.validate_order06_overlay(
+                    checkout, overlay_path, editor_overlay, candidate, candidate, "candidate",
+                )
+
+        def shift_editor_clock(overlays):
+            editor = Path(overlays["editor"])
+            original = editor.read_bytes()
+            shifted = original.replace(
+                FIXED_TIME.encode("utf-8"),
+                b"time.Date(2026, time.January, 1, 0, 0, 1, 0, time.UTC)",
+            )
+            self.assertNotEqual(original, shifted)
+            editor.write_bytes(shifted)
+
+        status, output = self.run_checker(
+            upgrade_order06_events(), mutate_overlay=shift_editor_clock,
+        )
+        self.assertEqual(1, status)
+        self.assertIn("fixed-time editor overlay differs from deterministic generator output", output)
 
     def test_overlay_inventory_matches_the_go_build_helper(self):
         checkout = Path(__file__).resolve().parents[2]

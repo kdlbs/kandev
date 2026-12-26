@@ -16,6 +16,8 @@ import zlib
 from pathlib import Path
 from typing import Any
 
+from sso_editor_clock_overlay import patch_editor_source
+
 
 CONTROL_REVISION = "b5d683e292bd3982a079a3bc94d930c2961cdced"
 ORDER06_PRIOR_REVISION = "2fa6783a19bb5030ad2b17544837afc8cb75cf63"
@@ -1343,7 +1345,7 @@ def sha256_file(path: Path, description: str) -> str:
     return digest.hexdigest()
 
 
-def git_blob_sha256(checkout: Path, revision: str, relative_path: str) -> str:
+def git_blob_bytes(checkout: Path, revision: str, relative_path: str) -> bytes:
     try:
         result = subprocess.run(
             ["git", "-C", str(checkout), "show", f"{revision}:{relative_path}"],
@@ -1352,7 +1354,11 @@ def git_blob_sha256(checkout: Path, revision: str, relative_path: str) -> str:
         )
     except (OSError, subprocess.CalledProcessError) as error:
         raise ValueError(f"cannot read Order 06 build source {revision}:{relative_path}: {error}") from error
-    return hashlib.sha256(result.stdout).hexdigest()
+    return result.stdout
+
+
+def git_blob_sha256(checkout: Path, revision: str, relative_path: str) -> str:
+    return hashlib.sha256(git_blob_bytes(checkout, revision, relative_path)).hexdigest()
 
 
 def validate_order06_replacement_source(
@@ -1426,10 +1432,34 @@ def validate_order06_overlay(
         if relative == ORDER06_EDITOR_SOURCE:
             expected_target = editor_overlay.resolve(strict=True)
             expected_source_digest = git_blob_sha256(checkout, revision, relative)
+            if role == "candidate":
+                try:
+                    resolved_source = source_path.resolve(strict=True)
+                    expected_source = (checkout / relative).resolve(strict=True)
+                except OSError as error:
+                    raise ValueError(
+                        "Order 06 candidate editor overlay source must resolve under checkout"
+                    ) from error
+                if resolved_source != expected_source:
+                    raise ValueError(
+                        "Order 06 candidate editor overlay source must resolve under checkout"
+                    )
             if source_path.exists():
                 actual_source_digest = sha256_file(source_path, f"{role} pinned editor input")
                 if actual_source_digest != expected_source_digest:
                     raise ValueError(f"Order 06 {role} editor overlay input does not match pinned source")
+            try:
+                pinned_candidate_source = git_blob_bytes(checkout, candidate, ORDER06_EDITOR_SOURCE).decode("utf-8")
+                expected_editor_overlay = patch_editor_source(pinned_candidate_source).encode("utf-8")
+                actual_editor_overlay = editor_overlay.read_bytes()
+            except (OSError, UnicodeDecodeError, ValueError) as error:
+                raise ValueError(
+                    "Order 06 fixed-time editor overlay cannot be regenerated from the pinned candidate source"
+                ) from error
+            if actual_editor_overlay != expected_editor_overlay:
+                raise ValueError(
+                    "Order 06 fixed-time editor overlay differs from deterministic generator output"
+                )
         else:
             expected_target = (checkout / relative).resolve(strict=True)
             validate_order06_replacement_source(checkout, candidate, relative, expected_target, role)
