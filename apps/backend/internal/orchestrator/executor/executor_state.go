@@ -483,6 +483,13 @@ var profileConfigAuthoritativeKeys = []string{
 	lifecycle.MetadataKeyDockerTmpSize,
 	lifecycle.MetadataKeyDockerLogMaxSize,
 	lifecycle.MetadataKeyDockerLogMaxFiles,
+	// Sprite size and idle behavior set the provider bill, so a task must not
+	// exceed what its profile chose.
+	lifecycle.MetadataKeySpritesMaxCPUs,
+	lifecycle.MetadataKeySpritesMaxRAMGb,
+	lifecycle.MetadataKeySpritesMaxDiskGb,
+	lifecycle.MetadataKeySpritesAutoIdle,
+	lifecycle.MetadataKeySpritesIdleTimeoutMs,
 }
 
 // clearAuthoritativeMetadataKeys blanks every profile-owned key in the

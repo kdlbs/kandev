@@ -123,6 +123,11 @@ Executor proxies consume control credentials before forwarding to applications.
 The contract is in [requirements](requirements/proxy-control-credential-containment.md)
 and [design](system-design/proxy-control-credential-containment.md).
 
+## Sprite resources
+
+- [Requirements](requirements/sprite-resources.md)
+- [System design](system-design/sprite-resources.md)
+
 ## Docker storage bounds
 
 - [Requirements](requirements/docker-storage-bounds.md)

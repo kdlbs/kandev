@@ -953,7 +953,22 @@ Kandev supports Sprites 1 and Sprites 2. It reads the version from each sandbox 
 1. Open **Settings > Executors** and choose **Sprites.dev** under **Create New Profile**. You can also choose **Add** on the Sprites.dev executor page.
 2. Name the profile. Under **API Key > Secret**, select a personal global secret or choose **Create new secret** to save your Sprites token. Kandev uses that secret for `SPRITES_API_TOKEN`.
 3. Choose **Test Connection** to check that Kandev can list Sprites with the token.
-4. Review remote credentials, Git identity, scripts, and network policy, then choose **Save changes**.
+4. Optionally choose the size and idle behavior under **Sprite resources**.
+5. Review remote credentials, Git identity, scripts, and network policy, then choose **Save changes**.
+
+### Sprite resources
+
+Use **Sprite resources** to size new Sprites and choose what they do when idle. These settings need Sprites 2. Existing tasks keep the Sprite they have.
+
+| Setting | Range | Notes |
+|---|---|---|
+| CPU | 1 to 16 vCPU | |
+| Memory | Up to 32 GB | Above 16 GB, a Sprite stops when idle and cannot suspend. |
+| Disk | Up to 1024 GB | The disk cannot shrink after creation. |
+| When idle | Suspend, Stop, Keep running | **Suspend** continues processes where they left off. **Stop** keeps files, but processes may restart. **Keep running** is billed the whole time. |
+| Idle after | 10 seconds to 24 hours | Hidden while **Keep running** is selected. |
+
+**Sprites default** leaves a setting to Sprites.dev. If your organization still creates Sprites 1 sandboxes, keep every setting on the default. Kandev stops the launch when it cannot apply a chosen setting, and removes the new Sprite.
 
 ### Use a host GitHub account
 

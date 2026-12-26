@@ -243,6 +243,11 @@ const (
 	MetadataKeyDockerLogMaxSize         = "docker_log_max_size"
 	MetadataKeyDockerLogMaxFiles        = "docker_log_max_files"
 	MetadataKeyContainerID              = "container_id"
+	MetadataKeySpritesMaxCPUs           = "sprites_max_cpus"
+	MetadataKeySpritesMaxRAMGb          = "sprites_max_ram_gb"
+	MetadataKeySpritesMaxDiskGb         = "sprites_max_disk_gb"
+	MetadataKeySpritesAutoIdle          = "sprites_auto_idle"
+	MetadataKeySpritesIdleTimeoutMs     = "sprites_idle_timeout_ms"
 	MetadataKeySpriteHostLoginUsed      = "sprite_host_login_used"
 	MetadataKeySpriteName               = "sprite_name"
 	MetadataKeySpriteBackend            = "sprite_backend"
@@ -518,6 +523,11 @@ var persistentMetadataKeys = map[string]bool{
 	"remote_auth_secrets":               true,
 	"executor_mcp_policy":               true,
 	"sprites_network_policy_rules":      true,
+	MetadataKeySpritesMaxCPUs:           true,
+	MetadataKeySpritesMaxRAMGb:          true,
+	MetadataKeySpritesMaxDiskGb:         true,
+	MetadataKeySpritesAutoIdle:          true,
+	MetadataKeySpritesIdleTimeoutMs:     true,
 	MetadataKeyExecutorProfileID:        true,
 	MetadataKeyPluginExecutor:           true,
 	MetadataKeyImageTagOverride:         true,

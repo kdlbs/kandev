@@ -37,6 +37,8 @@ import { ProfileScriptCards } from "@/components/settings/profile-edit/profile-s
 import { RemoteDockerConnectionSection } from "@/components/settings/remote-docker-connection-section";
 import { SSHAgentReadinessCard } from "@/components/settings/ssh-agent-readiness-card";
 import { SSHTaskDirReclamationCard } from "@/components/settings/ssh-task-dir-reclamation-card";
+import { SpriteResourcesCard } from "@/components/settings/profile-edit/sprite-resources-card";
+import { parseSpriteResources } from "@/components/settings/profile-edit/sprite-resources";
 import { SpritesApiKeyCard } from "@/components/settings/profile-edit/sprites-api-key-card";
 import {
   DockerSections,
@@ -309,9 +311,12 @@ type ProfileEditSectionsProps = {
   secrets: ReturnType<typeof useSecrets>["items"];
 };
 
-function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileEditSectionsProps) {
-  const gitIdentityBaseline = getGitIdentityBaseline(profile, form.localGitIdentity);
-  const canManageKubernetes = useKubernetesAdminAccess();
+function ExecutorConnectionSections({
+  executor,
+  profile,
+  form,
+  secrets,
+}: ProfileEditSectionsProps) {
   return (
     <>
       {executor.type === "remote_docker" && <RemoteDockerConnectionSection executor={executor} />}
@@ -339,6 +344,15 @@ function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileE
           secrets={secrets.filter((secret) => secret.owner_kind !== "org")}
         />
       )}
+    </>
+  );
+}
+
+function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileEditSectionsProps) {
+  const gitIdentityBaseline = getGitIdentityBaseline(profile, form.localGitIdentity);
+  const canManageKubernetes = useKubernetesAdminAccess();
+  return (
+    <>
       {form.isDocker && (
         <DockerSections
           profile={profile}
@@ -360,6 +374,13 @@ function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileE
           baseline={parseKubernetesProfileConfig(profile.config)}
           onChange={form.setKubernetesProfile}
           canManage={canManageKubernetes}
+        />
+      )}
+      {form.isSprites && (
+        <SpriteResourcesCard
+          value={form.spriteResources}
+          baseline={parseSpriteResources(profile.config)}
+          onChange={form.setSpriteResources}
         />
       )}
       {form.isRemote && (
@@ -439,7 +460,7 @@ function ProfileEditSections({ executor, profile, form, secrets }: ProfileEditSe
         onNameChange={form.setName}
         discoveryTargetId={executorProfileDiscoveryTarget(profile.id, "profile-details")}
       />
-      <ExecutorSpecificSections
+      <ExecutorConnectionSections
         executor={executor}
         profile={profile}
         form={form}
@@ -449,6 +470,12 @@ function ProfileEditSections({ executor, profile, form, secrets }: ProfileEditSe
         profileId={profile.id}
         profileName={profile.name}
         executorType={executor.type}
+      />
+      <ExecutorSpecificSections
+        executor={executor}
+        profile={profile}
+        form={form}
+        secrets={secrets}
       />
       <EnvVarsCard
         rows={form.envVarRows}
