@@ -7,6 +7,7 @@ import type {
 
 export const defaultEnvironmentSetupState: EnvironmentSetupSliceState = {
   environmentSetup: {
+    tasksByWorkspaceId: {},
     byProfileId: {},
   },
 };
@@ -35,6 +36,10 @@ function ensureProfile(
     draft.environmentSetup.byProfileId[profileId] = emptyEnvironmentSetupProfileState();
   }
   return draft.environmentSetup.byProfileId[profileId];
+}
+
+function markTasksStale(draft: EnvironmentSetupSliceState) {
+  for (const tasks of Object.values(draft.environmentSetup.tasksByWorkspaceId)) tasks.stale = true;
 }
 
 export const createEnvironmentSetupSlice = (set: ImmerSet): EnvironmentSetupSlice => ({
@@ -81,7 +86,25 @@ export const createEnvironmentSetupSlice = (set: ImmerSet): EnvironmentSetupSlic
     set((draft) => {
       const state = ensureProfile(draft, profileId);
       state.stale = true;
+      markTasksStale(draft);
     }),
+  beginEnvironmentSetupTasksLoad: (workspaceId) =>
+    set((draft) => {
+      const items = draft.environmentSetup.tasksByWorkspaceId[workspaceId]?.items ?? [];
+      draft.environmentSetup.tasksByWorkspaceId[workspaceId] = {
+        items,
+        loading: true,
+        stale: false,
+      };
+    }),
+  finishEnvironmentSetupTasksLoad: (workspaceId, items) =>
+    set((draft) => {
+      const tasks = draft.environmentSetup.tasksByWorkspaceId[workspaceId];
+      if (!tasks) return;
+      tasks.loading = false;
+      if (items) tasks.items = items;
+    }),
+  invalidateEnvironmentSetupTasks: () => set(markTasksStale),
   resetEnvironmentSetup: (profileId) =>
     set((draft) => {
       if (profileId) {
@@ -89,6 +112,7 @@ export const createEnvironmentSetupSlice = (set: ImmerSet): EnvironmentSetupSlic
         return;
       }
       draft.environmentSetup.byProfileId = {};
+      draft.environmentSetup.tasksByWorkspaceId = {};
     }),
 });
 
@@ -96,6 +120,7 @@ export const mergeEnvironmentSetupHydration = (
   initialState?: Partial<EnvironmentSetupSliceState>,
 ): EnvironmentSetupSliceState => ({
   environmentSetup: {
+    tasksByWorkspaceId: initialState?.environmentSetup?.tasksByWorkspaceId ?? {},
     byProfileId: {
       ...defaultEnvironmentSetupState.environmentSetup.byProfileId,
       ...(initialState?.environmentSetup?.byProfileId ?? {}),

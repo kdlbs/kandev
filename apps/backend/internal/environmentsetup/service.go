@@ -72,6 +72,7 @@ type Store interface {
 	GetEnvironmentSetupRun(ctx context.Context, id string) (*taskmodels.EnvironmentSetupRun, error)
 	GetActiveEnvironmentSetupRun(ctx context.Context, profileID string) (*taskmodels.EnvironmentSetupRun, error)
 	ListStartingEnvironmentSetupRuns(ctx context.Context) ([]*taskmodels.EnvironmentSetupRun, error)
+	ListActiveEnvironmentSetupRuns(ctx context.Context, workspaceID string) ([]*taskmodels.EnvironmentSetupRun, error)
 	GetLatestEnvironmentSetupRun(ctx context.Context, profileID string) (*taskmodels.EnvironmentSetupRun, error)
 	GetStartingOrActiveEnvironmentSetupRunForSession(ctx context.Context, taskID, sessionID string) (*taskmodels.EnvironmentSetupRun, error)
 	GetActiveEnvironmentSetupRunByTask(ctx context.Context, taskID string) (*taskmodels.EnvironmentSetupRun, error)

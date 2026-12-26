@@ -112,6 +112,31 @@ export async function openEnvironmentSetupProfile(page: Page, profileId: string)
   await expect(page.getByTestId("environment-setup-section")).toBeVisible({ timeout: 20_000 });
 }
 
+/** Starts a setup through the profile page and waits for the agent's first proposal. */
+export async function startAgentSetup(
+  page: Page,
+  apiClient: ApiClient,
+  profileId: string,
+  repositoryId: string,
+): Promise<string> {
+  await openEnvironmentSetupProfile(page, profileId);
+  await page.getByTestId("environment-setup-start-with-agent").click();
+  const dialog = page.getByTestId("environment-setup-start-dialog");
+  await dialog.getByTestId(`environment-setup-repository-${repositoryId}`).click();
+  const submit = dialog.getByTestId("environment-setup-start-submit");
+  await expect(submit).toBeEnabled({ timeout: 30_000 });
+  await submit.click();
+  await expect
+    .poll(async () => (await getSetupSnapshot(apiClient, profileId)).open_revision?.summary, {
+      timeout: 60_000,
+      message: "the setup agent should submit its first proposal",
+    })
+    .toBe("First setup proposal");
+  const taskId = (await getSetupSnapshot(apiClient, profileId)).active_run?.task_id;
+  expect(taskId).toBeTruthy();
+  return taskId as string;
+}
+
 export async function saveManualProposalThroughUI(
   page: Page,
   script = "printf environment-setup > /tmp/kandev-environment-setup",

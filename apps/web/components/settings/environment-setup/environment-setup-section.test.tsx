@@ -359,8 +359,26 @@ describe("EnvironmentSetupSection", () => {
     await waitFor(() => expect(mocks.actions.removeSetup).toHaveBeenCalledTimes(1));
   });
 
-  it("shows the Setting up badge during review and clean check", () => {
+  it("shows the Setting up badge and setup task link during review and clean check", () => {
+    const activeRun = {
+      id: "run-1",
+      executor_profile_id: "profile-1",
+      workspace_id: "ws-1",
+      task_id: "task-setup",
+      session_id: "session-1",
+      agent_profile_ids: [],
+      status: "active" as const,
+      created_at: "2026-12-20T10:00:00Z",
+      updated_at: "2026-12-20T10:00:00Z",
+    };
+    const expectTaskLink = () =>
+      expect(
+        screen
+          .getAllByTestId("environment-setup-open-run-task")
+          .map((link) => link.getAttribute("href")),
+      ).toEqual(["/t/task-setup"]);
     mocks.hook.snapshot = emptySnapshot({
+      active_run: activeRun,
       open_revision: activeRevision({ id: "rev-open", status: "proposed", source: "agent" }),
     });
     const { rerender } = render(
@@ -371,7 +389,9 @@ describe("EnvironmentSetupSection", () => {
       />,
     );
     expect(screen.getByTestId("environment-setup-status").textContent).toContain("Setting up");
+    expectTaskLink();
     mocks.hook.snapshot = emptySnapshot({
+      active_run: activeRun,
       open_revision: activeRevision({ id: "rev-open", status: "checking", source: "agent" }),
       latest_check: {
         id: "check-1",
@@ -392,6 +412,7 @@ describe("EnvironmentSetupSection", () => {
       />,
     );
     expect(screen.getByTestId("environment-setup-status").textContent).toContain("Setting up");
+    expectTaskLink();
   });
 
   it("blocks manual script edits while a setup run is active", () => {

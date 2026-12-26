@@ -22,8 +22,14 @@ func (s *Service) Start(ctx context.Context) {
 			return nil
 		}
 		cleanupCtx := context.WithoutCancel(subCtx)
+		run, runErr := s.store.GetActiveEnvironmentSetupRunByTask(cleanupCtx, taskID)
+		if runErr != nil {
+			s.logger.Warn("failed to read environment setup run after task deletion", zap.String("task_id", taskID), zap.Error(runErr))
+		}
 		if err := s.store.CancelEnvironmentSetupRunsForTask(cleanupCtx, taskID); err != nil {
 			s.logger.Warn("failed to cancel environment setup run after task deletion", zap.String("task_id", taskID), zap.Error(err))
+		} else if run != nil {
+			s.publishUpdated(cleanupCtx, run.ExecutorProfileID)
 		}
 		return nil
 	}); err != nil {

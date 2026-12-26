@@ -233,6 +233,7 @@ surfaces. Applicable criterion: `AC-EXECUTORS-ENVIRONMENT-SETUP-002.8`.
 - [x] [Task 08: Preserve setup cleanup recovery across timeouts and terminal runs](task-08-setup-cleanup-recovery.md)
 - [x] [Task 09: Authorize terminal run details by workspace](task-09-run-visibility-authorization.md)
 - [x] [Task 10: Recheck round five changes and follow-up review fixes](task-10-round-five-integrated-regression.md)
+- [x] [Task 11: Keep the running setup task easy to find](task-11-findable-setup-task.md)
 
 ## Verification results
 

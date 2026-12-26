@@ -61,6 +61,17 @@ export function OnboardingSteps() {
   );
 }
 
+function OpenSetupTaskButton({ taskId }: { taskId: string }) {
+  const { t } = useTranslation();
+  return (
+    <Button asChild size="sm" variant="outline" className="cursor-pointer max-md:min-h-11">
+      <Link href={linkToTask(taskId)} data-testid="environment-setup-open-run-task">
+        {t("executors:environmentSetupOpenSetupTask")}
+      </Link>
+    </Button>
+  );
+}
+
 export function ActiveRunNotice({
   run,
   onCancel,
@@ -89,11 +100,7 @@ export function ActiveRunNotice({
         )}
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button asChild size="sm" variant="outline" className="cursor-pointer max-md:min-h-11">
-          <Link href={linkToTask(run.task_id)} data-testid="environment-setup-open-run-task">
-            {t("executors:environmentSetupOpenSetupTask")}
-          </Link>
-        </Button>
+        <OpenSetupTaskButton taskId={run.task_id} />
         <Button
           type="button"
           size="sm"
@@ -366,12 +373,15 @@ export function SavedScriptCard({
 export function SectionStageRow({
   stage,
   checkFailed,
+  taskId,
   showStop,
   stopDisabled,
   onStop,
 }: {
   stage: SetupStage | null;
   checkFailed: boolean;
+  /** Setup task to link to, unless another part of the card already links to it. */
+  taskId?: string;
   showStop: boolean;
   stopDisabled: boolean;
   onStop: () => void;
@@ -381,20 +391,23 @@ export function SectionStageRow({
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <SetupStageProgress stage={stage} checkFailed={checkFailed} />
-      {showStop && (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="cursor-pointer max-md:min-h-11"
-          disabled={stopDisabled}
-          onClick={onStop}
-          data-testid="environment-setup-stop-run"
-        >
-          <IconPlayerStop className="mr-1 size-3.5" />
-          {t("executors:environmentSetupStopSetup")}
-        </Button>
-      )}
+      <div className="flex flex-wrap gap-2 empty:hidden">
+        {taskId && <OpenSetupTaskButton taskId={taskId} />}
+        {showStop && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="cursor-pointer max-md:min-h-11"
+            disabled={stopDisabled}
+            onClick={onStop}
+            data-testid="environment-setup-stop-run"
+          >
+            <IconPlayerStop className="mr-1 size-3.5" />
+            {t("executors:environmentSetupStopSetup")}
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

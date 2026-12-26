@@ -115,7 +115,11 @@ never secret values.
 
 ### HTTP
 
-All paths are under `/api/v1/executor-profiles/:profileId`.
+`GET /api/v1/workspaces/:id/environment-setup-tasks` lists the workspace's
+starting and active setup tasks for navigation: task ID, profile ID, title,
+stage and whether its last check failed. It uses the run's workspace and
+repository read rules. All other paths are under
+`/api/v1/executor-profiles/:profileId`.
 
 | Method and path | Purpose |
 | --- | --- |
@@ -135,7 +139,8 @@ All paths are under `/api/v1/executor-profiles/:profileId`.
 Conflicts return 409 with a stable code: `run_active`, `check_running`,
 `revision_changed`. One WebSocket event, `executor.environment_setup.updated`,
 carries the profile ID and is delivered only to users who may read the profile.
-Clients refetch the read model.
+Clients refetch the read model. The event does not invalidate the executor
+catalogue, because that hides the open profile page while access is rechecked.
 
 ### MCP
 
@@ -367,6 +372,11 @@ discard late responses after a selection change.
   request. The Saved stage shows the same one-line cleanup error and Retry
   action as the profile page. After confirmed release, Files shows the ended
   state only when it has no loaded tree or workspace restoration.
+- **Task navigation:** setup tasks have no workflow, so they are not board cards
+  or sidebar page rows. `SetupTaskLinks` renders active ones as links above the
+  sidebar task list, the phone task list and the board. The surfaces share one
+  list per workspace in the store, which is read again after a setup update or
+  a return to the foreground.
 - **Quick Chat:** setup and check tasks are ephemeral but never become Quick
   Chat tabs, in both the session list and live task events.
 - **Task creation:** readiness rows feed the existing blocked-reason and submit

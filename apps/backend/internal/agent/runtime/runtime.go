@@ -90,6 +90,8 @@ const (
 	PrepareStepFailed    = lifecycle.PrepareStepFailed
 	PrepareStepSkipped   = lifecycle.PrepareStepSkipped
 
+	PrepareStepKindRemoteHelperDownload = lifecycle.PrepareStepKindRemoteHelperDownload
+
 	EnvironmentSetupStepKindShared          = lifecycle.EnvironmentSetupStepKindShared
 	EnvironmentSetupStepKindRepository      = lifecycle.EnvironmentSetupStepKindRepository
 	EnvironmentSetupStepKindRepositoryCheck = lifecycle.EnvironmentSetupStepKindRepositoryCheck

@@ -47,6 +47,10 @@ vi.mock("@/components/task/task-session-sidebar", () => ({
   TaskSessionSidebar: () => <div data-testid="task-sidebar" />,
 }));
 
+vi.mock("@/components/task/environment-setup/setup-task-links", () => ({
+  SetupTaskLinks: () => null,
+}));
+
 vi.mock("@/components/task/sidebar-filter/sidebar-filter-popover", () => ({
   SidebarFilterPopover: ({ trigger }: { trigger: ReactNode }) => trigger,
 }));

@@ -24,6 +24,7 @@ type stubStore struct {
 	revision        *taskmodels.EnvironmentSetupRevision
 	revisions       []*taskmodels.EnvironmentSetupRevision
 	run             *taskmodels.EnvironmentSetupRun
+	activeRuns      []*taskmodels.EnvironmentSetupRun
 	startingRuns    []*taskmodels.EnvironmentSetupRun
 	latestRun       *taskmodels.EnvironmentSetupRun
 	checks          []*taskmodels.EnvironmentSetupCheck
@@ -55,6 +56,10 @@ func (s *stubStore) ListEnvironmentSetupRevisions(context.Context, string) ([]*t
 func (s *stubStore) GetActiveEnvironmentSetupRun(context.Context, string) (*taskmodels.EnvironmentSetupRun, error) {
 	return s.run, nil
 }
+func (s *stubStore) ListActiveEnvironmentSetupRuns(context.Context, string) ([]*taskmodels.EnvironmentSetupRun, error) {
+	return s.activeRuns, nil
+}
+
 func (s *stubStore) ListStartingEnvironmentSetupRuns(context.Context) ([]*taskmodels.EnvironmentSetupRun, error) {
 	return s.startingRuns, nil
 }

@@ -558,6 +558,10 @@ export function mergeInitialState(initialState?: HydrationState): DefaultState {
     },
     inboxHistory: { ...defaultState.inboxHistory, ...initialState.inboxHistory },
     environmentSetup: {
+      tasksByWorkspaceId: {
+        ...defaultState.environmentSetup.tasksByWorkspaceId,
+        ...(initialState.environmentSetup?.tasksByWorkspaceId ?? {}),
+      },
       byProfileId: {
         ...defaultState.environmentSetup.byProfileId,
         ...(initialState.environmentSetup?.byProfileId ?? {}),

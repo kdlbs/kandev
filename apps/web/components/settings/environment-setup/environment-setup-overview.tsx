@@ -144,8 +144,7 @@ function ActiveRunSection({
   busy: boolean;
   onCancel: (runId: string) => void;
 }) {
-  if (!activeRun || (activeRun.status !== "starting" && activeRun.status !== "active") || open)
-    return null;
+  if (!activeRun || open) return null;
   return <ActiveRunNotice run={activeRun} onCancel={onCancel} cancelling={busy} />;
 }
 
@@ -260,11 +259,8 @@ function OverviewStatusBody({
       <SectionStageRow
         stage={setup.stage}
         checkFailed={setup.failedOpenCheck?.status === "failed"}
-        showStop={Boolean(
-          (setup.activeRun?.status === "starting" || setup.activeRun?.status === "active") &&
-          setup.open &&
-          !setup.openRunningCheck,
-        )}
+        taskId={setup.open && setup.activeRun?.task_id}
+        showStop={Boolean(setup.activeRun && setup.open && !setup.openRunningCheck)}
         stopDisabled={busy === "cancel-run"}
         onStop={() => setup.activeRun && onCancelRun(setup.activeRun.id)}
       />

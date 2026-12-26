@@ -81,9 +81,19 @@ func (r *Repository) GetActiveEnvironmentSetupRun(ctx context.Context, profileID
 }
 
 func (r *Repository) ListStartingEnvironmentSetupRuns(ctx context.Context) ([]*models.EnvironmentSetupRun, error) {
+	return r.listEnvironmentSetupRuns(ctx, `status = 'starting'`)
+}
+
+// ListActiveEnvironmentSetupRuns returns the workspace's starting and active
+// setup runs, oldest first.
+func (r *Repository) ListActiveEnvironmentSetupRuns(ctx context.Context, workspaceID string) ([]*models.EnvironmentSetupRun, error) {
+	return r.listEnvironmentSetupRuns(ctx, `workspace_id = ? AND status IN ('starting', 'active')`, workspaceID)
+}
+
+func (r *Repository) listEnvironmentSetupRuns(ctx context.Context, where string, args ...any) ([]*models.EnvironmentSetupRun, error) {
 	rows, err := r.ro.QueryContext(ctx, r.ro.Rebind(
 		`SELECT `+environmentSetupRunColumns+` FROM executor_environment_setup_runs
-			 WHERE status = 'starting' ORDER BY created_at, id`))
+			 WHERE `+where+` ORDER BY created_at, id`), args...)
 	if err != nil {
 		return nil, err
 	}

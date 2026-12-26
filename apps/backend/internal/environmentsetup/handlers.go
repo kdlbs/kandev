@@ -29,6 +29,7 @@ func NewHandlers(service *Service, log *logger.Logger) *Handlers {
 // /api/v1/executor-profiles/:profileId.
 func RegisterRoutes(router *gin.Engine, service *Service, log *logger.Logger) {
 	h := NewHandlers(service, log)
+	router.GET("/api/v1/workspaces/:id/environment-setup-tasks", h.httpListSetupTasks)
 	api := router.Group("/api/v1/executor-profiles/:profileId")
 	api.GET("/environment-setup", h.httpSnapshot)
 	api.DELETE("/environment-setup", h.httpRemove)
@@ -56,6 +57,15 @@ func (h *Handlers) httpSnapshot(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, snapshot)
+}
+
+func (h *Handlers) httpListSetupTasks(c *gin.Context) {
+	tasks, err := h.service.ListSetupTasks(c.Request.Context(), c.Param("id"))
+	if err != nil {
+		h.writeError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"tasks": tasks})
 }
 
 func (h *Handlers) httpRemove(c *gin.Context) {

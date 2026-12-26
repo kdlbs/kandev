@@ -199,9 +199,19 @@ func TestEnvironmentSetupRunCheckAndCascade(t *testing.T) {
 	if err != nil || foundRun == nil || foundRun.ID != run.ID {
 		t.Fatalf("GetStartingOrActiveRunForSession = %+v, %v", foundRun, err)
 	}
+	assertActiveRuns := func(workspaceID string, want int) {
+		t.Helper()
+		active, err := repo.ListActiveEnvironmentSetupRuns(ctx, workspaceID)
+		if err != nil || len(active) != want {
+			t.Fatalf("ListActiveEnvironmentSetupRuns(%q) = %d runs, %v; want %d", workspaceID, len(active), err, want)
+		}
+	}
+	assertActiveRuns(run.WorkspaceID, 1)
+	assertActiveRuns("another-workspace", 0)
 	if err := repo.UpdateEnvironmentSetupRunStatus(ctx, run.ID, models.EnvironmentSetupRunFinished); err != nil {
 		t.Fatalf("UpdateEnvironmentSetupRunStatus: %v", err)
 	}
+	assertActiveRuns(run.WorkspaceID, 0)
 	latestRun, err := repo.GetLatestEnvironmentSetupRun(ctx, "profile-3")
 	if err != nil || latestRun == nil || latestRun.ID != run.ID || latestRun.Status != models.EnvironmentSetupRunFinished {
 		t.Fatalf("GetLatestEnvironmentSetupRun = %+v, %v", latestRun, err)

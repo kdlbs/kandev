@@ -1,6 +1,7 @@
 import type {
   EnvironmentSetupRevision,
   EnvironmentSetupSnapshot,
+  EnvironmentSetupTask,
 } from "@/lib/api/domains/environment-setup-api";
 
 export type EnvironmentSetupProfileState = {
@@ -16,8 +17,16 @@ export type EnvironmentSetupProfileState = {
   error: string | null;
 };
 
+export type EnvironmentSetupTasksState = {
+  items: EnvironmentSetupTask[];
+  loading: boolean;
+  /** The list must be read again, including before its first read. */
+  stale: boolean;
+};
+
 export type EnvironmentSetupSliceState = {
   environmentSetup: {
+    tasksByWorkspaceId: Record<string, EnvironmentSetupTasksState>;
     byProfileId: Record<string, EnvironmentSetupProfileState>;
   };
 };
@@ -30,6 +39,10 @@ export type EnvironmentSetupSliceActions = {
   setEnvironmentSetupError: (profileId: string, error: string | null) => void;
   setEnvironmentSetupSelectedRevision: (profileId: string, revisionId: string | null) => void;
   invalidateEnvironmentSetup: (profileId: string) => void;
+  beginEnvironmentSetupTasksLoad: (workspaceId: string) => void;
+  /** Without items, the read failed and the previous list stays. */
+  finishEnvironmentSetupTasksLoad: (workspaceId: string, items?: EnvironmentSetupTask[]) => void;
+  invalidateEnvironmentSetupTasks: () => void;
   resetEnvironmentSetup: (profileId?: string) => void;
 };
 

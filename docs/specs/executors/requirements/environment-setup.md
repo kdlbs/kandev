@@ -95,8 +95,9 @@ each new task, so that agents start working instead of installing tools.
   simple tests, and submit a proposal.
 - **AC-EXECUTORS-ENVIRONMENT-SETUP-002.5:** Only one setup task shall be active
   per profile. Starting again shall open the active one or, after confirmation,
-  replace it. Setup tasks shall not appear on boards or as ordinary chats, and
-  the profile page shall link to the active one.
+  replace it. The profile page shall link to the active setup task at every
+  stage, including review and clean check. Setup tasks shall not appear as
+  board cards or ordinary chats.
 - **AC-EXECUTORS-ENVIRONMENT-SETUP-002.6:** Only a setup task started by this
   action shall be able to submit a proposal, and only for its own profile. A task
   prompt, another task or an external client shall not gain that ability. The
@@ -128,6 +129,15 @@ each new task, so that agents start working instead of installing tools.
   Retry shall delete that same task and clear the error only after success or
   confirmed absence. A release timeout after save shall also be retained as a
   cleanup error.
+- **AC-EXECUTORS-ENVIRONMENT-SETUP-002.11:** While a setup task is starting or
+  active, the task sidebar, the phone task list and the board of its workspace
+  shall show a link to it with its title and stage: agent setup, your review or
+  clean check. The link shall follow updates and disappear when the setup ends.
+  Clean check and agent check tasks shall not be listed. A user who cannot read
+  the workspace or one of the task's repositories shall not see the link.
+- **AC-EXECUTORS-ENVIRONMENT-SETUP-002.12:** Setup and check progress shall
+  update the profile page in place. It shall not hide or reload the page, and
+  shall list only steps that have been reported.
 
 ### REQ-EXECUTORS-ENVIRONMENT-SETUP-003: Review and approval
 

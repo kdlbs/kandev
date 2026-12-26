@@ -39,6 +39,10 @@ func (h *Hub) broadcastExecutorConfiguration(ctx context.Context, data any, msg 
 		executorID = extractStringField(data, "executor_id")
 	}
 	h.sendExecutorConfiguration(ctx, executorID, profileID, msg)
+	if msg.Action == ws.ActionExecutorEnvironmentSetupUpdated {
+		// Setup progress changes no catalogue entry and no access to one.
+		return nil
+	}
 	// Every recipient refetches its own catalogue, including clients that lost
 	// access and therefore did not receive the resource-bearing notification.
 	invalidation, err := ws.NewNotification(executorCatalogueInvalidated, map[string]any{})

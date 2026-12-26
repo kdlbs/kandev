@@ -156,6 +156,7 @@ func (s *Service) StartRun(ctx context.Context, profileID string, req *StartRunR
 	if err != nil {
 		return nil, err
 	}
+	s.publishUpdated(ctx, profileID)
 	if err := s.startRunLaunch(ctx, profile, run, resolved, req); err != nil {
 		s.failSetupRun(context.Background(), run, err)
 		current, readErr := s.store.GetEnvironmentSetupRun(ctx, run.ID)

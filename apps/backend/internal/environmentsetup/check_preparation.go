@@ -191,9 +191,28 @@ func prepareStepFromProgress(payload *agentruntime.PrepareProgressEventPayload) 
 	}
 }
 
+func checkStepName(step agentruntime.PrepareStep) string {
+	if step.Name == "" && step.Kind == agentruntime.PrepareStepKindRemoteHelperDownload {
+		return "Downloading agent controller"
+	}
+	return step.Name
+}
+
+func checkStepStatus(status agentruntime.PrepareStepStatus) taskmodels.EnvironmentSetupStepStatus {
+	if status == agentruntime.PrepareStepCompleted {
+		return taskmodels.EnvironmentSetupStepPassed
+	}
+	return taskmodels.EnvironmentSetupStepStatus(status)
+}
+
+// translatePreparationSteps converts reported steps. Progress arrives by index,
+// so a slot the executor has not reported has no status and is left out.
 func translatePreparationSteps(steps []agentruntime.PrepareStep) []taskmodels.EnvironmentSetupCheckStep {
 	out := make([]taskmodels.EnvironmentSetupCheckStep, 0, len(steps))
 	for _, step := range steps {
+		if step.Status == "" {
+			continue
+		}
 		kind := checkStepKindPreparation
 		switch step.EnvironmentSetupKind {
 		case agentruntime.EnvironmentSetupStepKindShared:
@@ -203,25 +222,12 @@ func translatePreparationSteps(steps []agentruntime.PrepareStep) []taskmodels.En
 		case agentruntime.EnvironmentSetupStepKindRepositoryCheck:
 			kind = "check"
 		}
-		status := taskmodels.EnvironmentSetupStepStatus(step.Status)
-		switch step.Status {
-		case agentruntime.PrepareStepCompleted:
-			status = taskmodels.EnvironmentSetupStepPassed
-		case agentruntime.PrepareStepFailed:
-			status = taskmodels.EnvironmentSetupStepFailed
-		case agentruntime.PrepareStepSkipped:
-			status = taskmodels.EnvironmentSetupStepSkipped
-		case agentruntime.PrepareStepRunning:
-			status = taskmodels.EnvironmentSetupStepRunning
-		case agentruntime.PrepareStepPending:
-			status = taskmodels.EnvironmentSetupStepPending
-		}
 		entry := taskmodels.EnvironmentSetupCheckStep{
-			Name:         step.Name,
+			Name:         checkStepName(step),
 			Kind:         kind,
 			RepositoryID: step.EnvironmentSetupRepositoryID,
 			Command:      step.Command,
-			Status:       status,
+			Status:       checkStepStatus(step.Status),
 			Output:       sanitizeStepOutput(step.Output),
 			Error:        securityutil.SanitizeCredentialsUnbounded(step.Error),
 		}

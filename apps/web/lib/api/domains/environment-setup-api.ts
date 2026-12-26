@@ -75,6 +75,14 @@ export type EnvironmentSetupRun = {
   updated_at: string;
 };
 
+export type EnvironmentSetupTask = {
+  task_id: string;
+  executor_profile_id: string;
+  title: string;
+  stage: "agent" | "review" | "check";
+  check_failed?: boolean;
+};
+
 export type EnvironmentSetupCheckStepStatus =
   | "pending"
   | "running"
@@ -349,5 +357,16 @@ export function evaluateEnvironmentSetupReadiness(
       ...options,
       init: { method: "POST", body: JSON.stringify(input), ...options?.init },
     },
+  );
+}
+
+/** Active setup tasks of a workspace that the caller can read. */
+export function listEnvironmentSetupTasks(
+  workspaceId: string,
+  options?: ApiRequestOptions,
+): Promise<{ tasks: EnvironmentSetupTask[] }> {
+  return fetchJson<{ tasks: EnvironmentSetupTask[] }>(
+    `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/environment-setup-tasks`,
+    options,
   );
 }
