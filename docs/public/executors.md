@@ -174,7 +174,7 @@ Remote executor profiles can prepare their tools and dependencies before an agen
 Open an eligible remote profile under **Settings > Executors**. Local and Worktree profiles, Windows SSH profiles, and ineligible executors do not show the section. On desktop and phone, the **Environment setup** section shows whether setup is missing, waiting for review, checking, verified, or needs attention.
 
 - **Write a setup by hand:** enter a shared script, one script and optional check command for each repository, and any required secret names. Saving creates a proposal for review.
-- **Set up with an agent:** choose one or more repositories and branches, the setup agent, optional agents to test, and extra instructions. The setup task runs on the selected remote profile. While it is active, a link with its current stage appears above the task list in the sidebar, in the phone task list, and above the board. The profile section also links to it at every stage. It is not a board card and does not appear in quick-chat or history lists. Only that setup task's session can submit a proposal for its own profile.
+- **Set up with an agent:** choose one or more repositories and branches, the setup agent, optional agents to test, and extra instructions. The setup task runs on the selected remote profile. While it is active, a link with its current stage appears above the task list in the sidebar, in the phone task list, and above the board. The profile section also links to it at every stage, and the setup task links back to the profile. It is not a board card and does not appear in quick-chat or history lists. Only that setup task's session can submit a proposal for its own profile.
 - **Review a proposal:** inspect the shared script, repository scripts and checks, changes from the saved setup, the summary, and required secret names. Agents submit secret names only. A proposal containing a resolved secret value is rejected. Approval applies only to the exact displayed content; changed content requires a reload. Required secret names without a value on the profile must be bound to a stored secret before approval.
 - **Request changes:** send comments to the active setup session. A new proposal replaces the earlier one and needs its own approval.
 
@@ -182,7 +182,7 @@ Approval starts a **clean check** in a new environment that no agent has used. T
 
 Only a passing clean check activates the setup. Activation saves the scripts and chosen secret bindings together; the previous setup moves to history. A failed script or check leaves the saved setup unchanged, shows the failed step and output, and returns the proposal for review or sends the failure to the active setup agent. Stopping a check or restarting Kandev returns the proposal to review and leaves the saved setup unchanged. The check environment is removed after success, failure, or stop. If removal fails, the check names the remaining environment and offers a retry. **Verify again** proves the saved setup in another new environment without changing it; a failure marks it as needing attention.
 
-When a passing check saves the setup, the setup session stops and its sandbox is released. The setup task and its conversation stay available: its task page keeps the Saved panel with a link to the profile, including after reload. Stop an active setup before editing scripts manually.
+When a passing check saves the setup, the setup session stops and its sandbox is released. The setup task and its conversation stay available: its task page keeps the Saved panel with a link to the profile, including after reload. If a setup cannot start, its sandbox is released and the profile section shows the reason. Choose **Open setup task** there to read the conversation. Starting another setup deletes that failed task. Stop an active setup before editing scripts manually.
 
 ### SSH profiles
 
@@ -973,7 +973,7 @@ Fly.io sets the version for the whole organization, under **Settings** in its da
 | When idle | Suspend, Stop, Keep running | **Suspend** continues processes where they left off. **Stop** keeps files, but processes may restart. **Keep running** is billed the whole time. |
 | Idle after | 10 seconds to 24 hours | Hidden while **Keep running** is selected. |
 
-**Sprites default** leaves a setting to Sprites.dev. If you choose resources but the organization still creates Sprites 1 sandboxes, Kandev stops the launch and removes the new Sprite. Choose **Sprites 1** in the profile, or turn on Sprites 2 in Fly.io.
+**Sprites default** leaves a setting to Sprites.dev. If you choose resources but the organization still creates Sprites 1 sandboxes, the task starts with a warning and without your CPU, memory, disk and idle settings. Turn on Sprites 2 for the organization in Fly.io, and check that the profile's token belongs to that organization.
 
 ### Use a host GitHub account
 

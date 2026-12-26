@@ -49,6 +49,7 @@ describe("SetupTaskLinks", () => {
     expect(links).toHaveLength(2);
     expect(links[0].getAttribute("href")).toBe("/t/task-1");
     expect(links[0].textContent).toContain("Agent setup");
+    expect(screen.getAllByText("Agent setup")[0].className).toContain("sr-only");
     expect(listEnvironmentSetupTasks).toHaveBeenCalledTimes(1);
   });
 
@@ -62,6 +63,7 @@ describe("SetupTaskLinks", () => {
 
     act(() => store.getState().invalidateEnvironmentSetup("profile-1"));
     await waitFor(() => expect(screen.getAllByText("Your review")).toHaveLength(2));
+    expect(screen.getAllByText("Your review")[0].className).not.toContain("sr-only");
 
     act(() => store.getState().invalidateEnvironmentSetup("profile-1"));
     await waitFor(() => expect(screen.queryByTestId(LINK)).toBeNull());

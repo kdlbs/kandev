@@ -36,18 +36,11 @@ export function SetupScriptEditor({ open, onOpenChange, initial, onSave }: Setup
       ),
     [workspace.availableRepositories, content.repositories],
   );
-  const addRepository = () => {
-    const repository = addable.find((item) => item.id === workspace.repositoryToAdd);
-    if (!repository) return;
-    content.addRepository(repository);
-    workspace.setRepositoryToAdd("");
-  };
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="bottom-0 top-auto left-0 right-0 flex h-[100dvh] max-h-[100dvh] w-full max-w-full translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:max-w-2xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg"
+        className="bottom-0 top-auto left-0 right-0 flex h-[100dvh] max-h-[100dvh] w-full max-w-full translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:max-w-4xl sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-lg"
         data-testid="environment-setup-script-editor"
       >
         <DialogHeader className="border-b px-4 py-3 text-left">
@@ -60,10 +53,8 @@ export function SetupScriptEditor({ open, onOpenChange, initial, onSave }: Setup
           onWorkspaceChange={workspace.changeWorkspace}
           sharedScript={content.sharedScript}
           onSharedScriptChange={content.setSharedScript}
-          repositoryToAdd={workspace.repositoryToAdd}
-          onRepositoryChange={workspace.setRepositoryToAdd}
           addable={addable}
-          onAddRepository={addRepository}
+          onAddRepository={content.addRepository}
           repositories={content.repositories}
           onUpdateRepository={content.updateRepository}
           onRemoveRepository={content.removeRepository}

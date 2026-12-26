@@ -3,6 +3,7 @@ package environmentsetup
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -207,7 +208,11 @@ func TestEnvironmentSetupRunCleanupRetriesFailedAndCancelledRuns(t *testing.T) {
 					profile:  &taskmodels.ExecutorProfile{ID: "profile-1", ExecutorID: "exec-1"},
 					executor: &taskmodels.Executor{ID: "exec-1", Type: taskmodels.ExecutorTypeMockRemote},
 				},
-				deleteErrors: []error{errors.New("task delete failed")},
+			}
+			if status == taskmodels.EnvironmentSetupRunCancelled {
+				tasks.deleteErrors = []error{errors.New("task delete failed")}
+			} else {
+				tasks.resetErr = errors.New("sandbox release failed")
 			}
 			svc := newSetupTestService(store, tasks, Dependencies{})
 			if status == taskmodels.EnvironmentSetupRunCancelled {
@@ -235,8 +240,12 @@ func TestEnvironmentSetupRunCleanupRetriesFailedAndCancelledRuns(t *testing.T) {
 			if retried.CleanupError != "" || run.CleanupError != "" {
 				t.Fatalf("cleanup error after retry = %q", run.CleanupError)
 			}
-			if len(tasks.deletedIDs) != 2 || tasks.deletedIDs[0] != run.TaskID || tasks.deletedIDs[1] != run.TaskID {
-				t.Fatalf("deleted task IDs = %v, want the same setup task twice", tasks.deletedIDs)
+			wantDeleted := []string{run.TaskID}
+			if status == taskmodels.EnvironmentSetupRunCancelled {
+				wantDeleted = append(wantDeleted, run.TaskID)
+			}
+			if !slices.Equal(tasks.deletedIDs, wantDeleted) {
+				t.Fatalf("deleted task IDs = %v, want %v", tasks.deletedIDs, wantDeleted)
 			}
 		})
 	}

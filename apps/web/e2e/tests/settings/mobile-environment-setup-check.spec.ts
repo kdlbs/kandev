@@ -42,4 +42,40 @@ test.describe("Mobile clean check failure view", () => {
       await profile.cleanup();
     }
   });
+
+  test("offers one stop action while a check runs", async ({ testPage, apiClient, prCapture }) => {
+    const profile = await createMockRemoteProfile(apiClient, "E2E Running Check");
+    const basePath = `/api/v1/executor-profiles/${encodeURIComponent(profile.profileId)}/environment-setup`;
+    const failed = setupSnapshotWithCheck(profile.profileId);
+    const snapshot = {
+      ...failed,
+      open_revision: { ...failed.open_revision, status: "checking" },
+      latest_check: {
+        ...failed.latest_check,
+        status: "running",
+        error_message: "",
+        steps: [
+          { name: "Shared tools", kind: "shared", status: "passed", output: "installed" },
+          { name: "Repository setup: docs-site", kind: "repository", status: "running" },
+        ],
+      },
+    };
+    try {
+      await testPage.route(`**${basePath}`, (route) =>
+        route.fulfill({ status: 200, json: snapshot }),
+      );
+      await openEnvironmentSetupProfile(testPage, profile.profileId);
+      const check = testPage.getByTestId("environment-setup-check-progress");
+      const stop = check.getByRole("button", { name: "Stop check" });
+      await expect(stop).toHaveCount(1);
+      await expect(stop).toBeVisible();
+      expect((await stop.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+      await prCapture.screenshot("setup-check-running-phone", {
+        caption: "Running clean check with its stop action",
+        locator: testPage.getByTestId("environment-setup-section"),
+      });
+    } finally {
+      await profile.cleanup();
+    }
+  });
 });

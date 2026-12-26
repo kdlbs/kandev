@@ -3,7 +3,7 @@
 import { useFeature } from "@/hooks/domains/features/use-feature";
 import { SetupLoadingCard, SetupOverviewCard } from "./environment-setup-overview";
 import { SetupSectionDialogs } from "./environment-setup-section-dialogs";
-import { HistoryPanel, SavedScriptCard } from "./environment-setup-section-parts";
+import { HistoryPanel } from "./environment-setup-section-parts";
 import { AgentsSetupCard } from "./environment-setup-section-review";
 import { useEnvironmentSetupSectionModel } from "./use-environment-setup-section-model";
 
@@ -55,6 +55,7 @@ function EnabledEnvironmentSetupSection({
         sectionActions={sectionActions}
         onStart={() => model.setStartOpen(true)}
         onManual={() => model.openManualEditor(null)}
+        onEdit={() => model.openManualEditor(setup.active ?? null)}
         onToggleHistory={() => void sectionActions.toggleHistory()}
         onToggleProposal={() => model.setProposalOpen((value) => !value)}
         onRequestRemove={() => model.setConfirmRemove(true)}
@@ -63,17 +64,6 @@ function EnabledEnvironmentSetupSection({
         onVerifyAgain={() => void sectionActions.startCheckAgain()}
         onCancelRun={(runId) => void sectionActions.cancelRun(runId)}
       />
-      {setup.active && !setup.open && (
-        <SavedScriptCard
-          revision={setup.active}
-          onEdit={() => model.openManualEditor(setup.active ?? null)}
-          editingBlocked={setup.activeRun?.status === "active"}
-          historyOpen={model.historyOpen}
-          onToggleHistory={() => void sectionActions.toggleHistory()}
-          historyCount={snapshot.history_count ?? 0}
-          historyContent={historyContent}
-        />
-      )}
       <AgentsSetupCard
         hasContent={setup.hasAgentContent}
         runningAgentCheck={setup.runningAgentCheck}

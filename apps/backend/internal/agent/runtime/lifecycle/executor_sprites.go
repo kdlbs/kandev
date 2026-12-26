@@ -275,7 +275,14 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	spriteName := r.resolveSpriteName(req, reconnect)
 	client := r.newSpritesClient(token)
 	progressPlan := newSpritesProgressPlan(reconnect)
-	report := newSpritesStepReporter(req.OnProgress, progressPlan)
+	reportStep := newSpritesStepReporter(req.OnProgress, progressPlan)
+	var createStep PrepareStep
+	report := func(key spritesStepKey, step PrepareStep) {
+		if key == spriteStepCreateSprite {
+			createStep = step
+		}
+		reportStep(key, step)
+	}
 	destroyOnFailure := !reconnect
 
 	r.logger.Info("creating sprite instance",
@@ -322,9 +329,12 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	}
 	req.Metadata[MetadataKeySpriteBackend] = string(backend)
 	if !reconnect {
-		if err := requireSpriteResourceSupport(backend, req.Metadata); err != nil {
-			r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
-			return nil, err
+		if warning := spriteResourceWarning(backend, req.Metadata); warning != "" {
+			r.logger.Warn("sprite resources were not applied",
+				zap.String("instance_id", req.InstanceID), zap.String("backend", string(backend)))
+			createStep.Warning = warning
+			createStep.WarningDetail = spriteResourceWarningDetail
+			report(spriteStepCreateSprite, createStep)
 		}
 		if err := r.stepApplyNetworkPolicy(launchCtx, client, token, backend, spriteName, req, report); err != nil {
 			r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)

@@ -32,10 +32,11 @@ function StageDot({ state, failed }: { state: "done" | "current" | "upcoming"; f
 
 export function SetupStageProgress({
   stage,
-  checkFailed = false,
+  failed = false,
 }: {
   stage: SetupStage;
-  checkFailed?: boolean;
+  /** Marks the current stage as failed. */
+  failed?: boolean;
 }) {
   const { t } = useTranslation();
   const activeIndex = STAGES.findIndex((item) => item.key === stage);
@@ -54,7 +55,7 @@ export function SetupStageProgress({
             {index > 0 && (
               <span className="hidden h-px w-3 shrink-0 bg-border sm:block" aria-hidden="true" />
             )}
-            <StageDot state={dotState} failed={checkFailed && item.key === "check"} />
+            <StageDot state={dotState} failed={failed} />
             <span
               className={cn("whitespace-nowrap", current && "font-medium text-foreground")}
               aria-current={current ? "step" : undefined}

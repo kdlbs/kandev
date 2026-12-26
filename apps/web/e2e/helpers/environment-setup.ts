@@ -34,12 +34,13 @@ export async function ensureMockRemoteExecutor(apiClient: ApiClient): Promise<st
 export async function createMockRemoteProfile(
   apiClient: ApiClient,
   name = "E2E Environment Setup",
+  prepareScript = "",
 ): Promise<{ executorId: string; profileId: string; cleanup: () => Promise<void> }> {
   const executorId = await ensureMockRemoteExecutor(apiClient);
   const profile = await apiClient.createExecutorProfile(executorId, {
     name,
     config: {},
-    prepare_script: "",
+    prepare_script: prepareScript,
     cleanup_script: "",
     env_vars: [],
   });
@@ -112,6 +113,34 @@ export async function openEnvironmentSetupProfile(page: Page, profileId: string)
   await expect(page.getByTestId("environment-setup-section")).toBeVisible({ timeout: 20_000 });
 }
 
+/** Picks a repository in the open start dialog and closes the repository list. */
+export async function pickSetupRepository(page: Page, repositoryId: string): Promise<void> {
+  const dialog = page.getByTestId("environment-setup-start-dialog");
+  const select = dialog.getByTestId("environment-setup-repository-select");
+  await select.click();
+  const option = page.getByTestId(`environment-setup-repository-${repositoryId}`);
+  await option.click();
+  await expect(option).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await expect(option).toBeHidden();
+  await expect(dialog.getByTestId("environment-setup-selected-repository")).toBeVisible();
+}
+
+/** Submits the start dialog from the profile page. */
+export async function submitAgentSetup(
+  page: Page,
+  profileId: string,
+  repositoryId: string,
+): Promise<void> {
+  await openEnvironmentSetupProfile(page, profileId);
+  await page.getByTestId("environment-setup-start-with-agent").click();
+  await pickSetupRepository(page, repositoryId);
+  const submit = page.getByTestId("environment-setup-start-submit");
+  await expect(submit).toBeEnabled({ timeout: 30_000 });
+  await submit.click();
+  await expect(page.getByTestId("environment-setup-start-dialog")).toBeHidden();
+}
+
 /** Starts a setup through the profile page and waits for the agent's first proposal. */
 export async function startAgentSetup(
   page: Page,
@@ -119,13 +148,7 @@ export async function startAgentSetup(
   profileId: string,
   repositoryId: string,
 ): Promise<string> {
-  await openEnvironmentSetupProfile(page, profileId);
-  await page.getByTestId("environment-setup-start-with-agent").click();
-  const dialog = page.getByTestId("environment-setup-start-dialog");
-  await dialog.getByTestId(`environment-setup-repository-${repositoryId}`).click();
-  const submit = dialog.getByTestId("environment-setup-start-submit");
-  await expect(submit).toBeEnabled({ timeout: 30_000 });
-  await submit.click();
+  await submitAgentSetup(page, profileId, repositoryId);
   await expect
     .poll(async () => (await getSetupSnapshot(apiClient, profileId)).open_revision?.summary, {
       timeout: 60_000,

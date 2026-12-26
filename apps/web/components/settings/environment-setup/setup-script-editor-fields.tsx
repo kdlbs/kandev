@@ -1,103 +1,86 @@
 "use client";
 
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@kandev/ui/button";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { Input } from "@kandev/ui/input";
 import { Textarea } from "@kandev/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
 import { IconPlus, IconTrash } from "@tabler/icons-react";
+import { SettingsField, SettingsFieldLabel } from "@/components/settings/settings-field";
+import { SetupScriptTabs } from "@/components/task/environment-setup/setup-script-tabs";
 import type { Repository } from "@/lib/types/http";
-import type {
-  EnvironmentSetupRepository,
-  EnvironmentSetupRequiredSecret,
-} from "@/lib/api/domains/environment-setup-api";
+import type { EnvironmentSetupRepository } from "@/lib/api/domains/environment-setup-api";
 
 export type RepositoryRow = EnvironmentSetupRepository & { name?: string };
 export type SecretRow = { key: string; purpose: string };
 export type EditorWorkspaceOption = { id: string; name: string };
 
-export function RepositoryEditorRows({
-  rows,
+const SHARED_TAB = "shared";
+const SCRIPT_CLASS = "h-[34dvh] min-h-40 resize-y font-mono text-xs field-sizing-fixed";
+
+function RepositoryScriptPanel({
+  row,
   onUpdate,
   onRemove,
 }: {
-  rows: RepositoryRow[];
-  onUpdate: (index: number, patch: Partial<RepositoryRow>) => void;
-  onRemove: (index: number) => void;
+  row: RepositoryRow;
+  onUpdate: (patch: Partial<RepositoryRow>) => void;
+  onRemove: () => void;
 }) {
   const { t } = useTranslation();
-  if (rows.length === 0) {
-    return (
-      <p className="rounded-md border border-dashed border-border p-3 text-xs text-muted-foreground">
-        {t("executors:environmentSetupNoEditorRepositories")}
-      </p>
-    );
-  }
+  const name = row.name || row.repository_id;
+  const fieldId = `environment-setup-${row.repository_id}`;
   return (
-    <div className="space-y-3">
-      {rows.map((row, index) => (
-        <div
-          key={`${row.repository_id}-${index}`}
-          className="space-y-2 rounded-md border border-border/70 p-3"
-          data-testid="environment-setup-editor-repository"
+    <div className="space-y-3" data-testid="environment-setup-editor-repository">
+      <Textarea
+        value={row.script}
+        onChange={(event) => onUpdate({ script: event.target.value })}
+        placeholder={t("executors:environmentSetupRepositoryScriptPlaceholder")}
+        aria-label={t("executors:environmentSetupRepositoryScriptFor", { name })}
+        className={SCRIPT_CLASS}
+      />
+      <div className="grid gap-3 sm:grid-cols-[12rem_minmax(0,1fr)_auto] sm:items-end">
+        <SettingsField
+          label={t("executors:environmentSetupBranchPlaceholder")}
+          labelProps={{ htmlFor: `${fieldId}-branch` }}
         >
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-            <div className="min-w-0">
-              <div className="truncate text-xs font-medium">{row.name || row.repository_id}</div>
-              <div className="text-[11px] text-muted-foreground">
-                {t("executors:environmentSetupRepositoryBranchLabel", {
-                  branch: row.base_branch || "main",
-                })}
-              </div>
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="cursor-pointer text-destructive max-md:min-h-11"
-              onClick={() => onRemove(index)}
-              aria-label={t("executors:environmentSetupRemoveRepository", {
-                name: row.name || row.repository_id,
-              })}
-            >
-              <IconTrash className="size-3.5" />
-            </Button>
-          </div>
           <Input
+            id={`${fieldId}-branch`}
             value={row.base_branch ?? ""}
-            onChange={(event) => onUpdate(index, { base_branch: event.target.value })}
-            placeholder={t("executors:environmentSetupBranchPlaceholder")}
-            aria-label={t("executors:environmentSetupBranchFor", {
-              name: row.name || row.repository_id,
-            })}
-            className="h-11 font-mono text-xs md:h-9"
+            onChange={(event) => onUpdate({ base_branch: event.target.value })}
+            className="font-mono"
           />
-          <Textarea
-            value={row.script}
-            onChange={(event) => onUpdate(index, { script: event.target.value })}
-            placeholder={t("executors:environmentSetupRepositoryScriptPlaceholder")}
-            aria-label={t("executors:environmentSetupRepositoryScriptFor", {
-              name: row.name || row.repository_id,
-            })}
-            rows={4}
-            className="min-h-24 font-mono text-xs"
-          />
+        </SettingsField>
+        <SettingsField
+          label={t("executors:environmentSetupCheckCommandOptional")}
+          labelProps={{ htmlFor: `${fieldId}-check` }}
+        >
           <Input
+            id={`${fieldId}-check`}
             value={row.check_command ?? ""}
-            onChange={(event) => onUpdate(index, { check_command: event.target.value })}
+            onChange={(event) => onUpdate({ check_command: event.target.value })}
             placeholder={t("executors:environmentSetupCheckCommandPlaceholder")}
-            aria-label={t("executors:environmentSetupCheckFor", {
-              name: row.name || row.repository_id,
-            })}
-            className="h-11 font-mono text-xs md:h-9"
+            className="font-mono"
           />
-        </div>
-      ))}
+        </SettingsField>
+        <Button
+          type="button"
+          variant="outline"
+          className="cursor-pointer text-destructive max-md:min-h-11"
+          onClick={onRemove}
+          aria-label={t("executors:environmentSetupRemoveRepository", { name })}
+        >
+          <IconTrash className="mr-1 size-3.5" />
+          {t("executors:environmentSetupRemove")}
+        </Button>
+      </div>
     </div>
   );
 }
 
-export function RequiredSecretsEditor({
+function RequiredSecretsEditor({
   rows,
   onChange,
 }: {
@@ -105,14 +88,16 @@ export function RequiredSecretsEditor({
   onChange: (rows: SecretRow[]) => void;
 }) {
   const { t } = useTranslation();
+  const update = (index: number, patch: Partial<SecretRow>) =>
+    onChange(rows.map((row, rowIndex) => (rowIndex === index ? { ...row, ...patch } : row)));
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <div className="text-xs font-medium">{t("executors:environmentSetupRequiredSecrets")}</div>
+        <SettingsFieldLabel>{t("executors:environmentSetupRequiredSecrets")}</SettingsFieldLabel>
         <Button
           type="button"
           size="sm"
-          variant="outline"
+          variant="ghost"
           className="cursor-pointer max-md:min-h-11"
           onClick={() => onChange([...rows, { key: "", purpose: "" }])}
         >
@@ -121,34 +106,29 @@ export function RequiredSecretsEditor({
         </Button>
       </div>
       {rows.map((row, index) => (
-        <div key={index} className="flex flex-col gap-2 sm:flex-row">
+        <div
+          key={index}
+          className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[14rem_minmax(0,1fr)_auto]"
+        >
           <Input
             value={row.key}
-            onChange={(event) => {
-              const next = [...rows];
-              next[index] = { ...row, key: event.target.value };
-              onChange(next);
-            }}
+            onChange={(event) => update(index, { key: event.target.value })}
             placeholder={t("executors:environmentSetupSecretKeyPlaceholder")}
             aria-label={t("executors:environmentSetupSecretKeyLabel")}
-            className="h-11 font-mono text-xs md:h-9 sm:w-44"
+            className="font-mono"
           />
           <Input
             value={row.purpose}
-            onChange={(event) => {
-              const next = [...rows];
-              next[index] = { ...row, purpose: event.target.value };
-              onChange(next);
-            }}
+            onChange={(event) => update(index, { purpose: event.target.value })}
             placeholder={t("executors:environmentSetupSecretPurposePlaceholder")}
             aria-label={t("executors:environmentSetupSecretPurposeLabel")}
-            className="h-11 flex-1 text-xs md:h-9"
+            className="max-sm:col-start-1 max-sm:row-start-2"
           />
           <Button
             type="button"
-            size="sm"
+            size="icon"
             variant="ghost"
-            className="cursor-pointer text-destructive max-md:min-h-11"
+            className={controlSizingClassName("icon", "cursor-pointer text-muted-foreground")}
             onClick={() => onChange(rows.filter((_, rowIndex) => rowIndex !== index))}
             aria-label={t("executors:environmentSetupRemoveRequiredSecret")}
           >
@@ -160,55 +140,43 @@ export function RequiredSecretsEditor({
   );
 }
 
-function SharedScriptField({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="space-y-2">
-      <label htmlFor="environment-setup-shared-script" className="text-xs font-medium">
-        {t("executors:environmentSetupSharedScript")}
-      </label>
-      <Textarea
-        id="environment-setup-shared-script"
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={t("executors:environmentSetupSharedScriptPlaceholder")}
-        rows={7}
-        className="min-h-32 font-mono text-xs"
-        data-testid="environment-setup-shared-script-input"
-      />
-    </div>
-  );
-}
-
-function RepositoryPicker({
+function AddRepositorySelect({
   workspaces,
   workspaceId,
   onWorkspaceChange,
-  repositoryToAdd,
-  onRepositoryChange,
   addable,
   onAdd,
 }: {
   workspaces: EditorWorkspaceOption[];
   workspaceId: string;
   onWorkspaceChange: (workspaceId: string) => void;
-  repositoryToAdd: string;
-  onRepositoryChange: (repositoryId: string) => void;
   addable: Repository[];
-  onAdd: () => void;
+  onAdd: (repositoryId: string) => void;
 }) {
   const { t } = useTranslation();
   return (
-    <div className="flex flex-col gap-2 sm:flex-row">
-      <Select value={repositoryToAdd} onValueChange={onRepositoryChange} disabled={!workspaceId}>
+    <div className="flex shrink-0 gap-2 pb-1.5 max-sm:w-full">
+      {workspaces.length > 1 && (
+        <Select value={workspaceId} onValueChange={onWorkspaceChange}>
+          <SelectTrigger
+            className="max-w-40 max-sm:flex-1"
+            aria-label={t("executors:environmentSetupWorkspace")}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {workspaces.map((workspace) => (
+              <SelectItem key={workspace.id} value={workspace.id}>
+                {workspace.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
+      <Select value="" onValueChange={onAdd} disabled={addable.length === 0}>
         <SelectTrigger
-          className="w-full cursor-pointer max-md:min-h-11 sm:flex-1"
+          className="max-sm:flex-1"
+          aria-label={t("executors:environmentSetupAddRepository")}
           data-testid="environment-setup-add-repository-select"
         >
           <SelectValue placeholder={t("executors:environmentSetupAddRepository")} />
@@ -221,31 +189,6 @@ function RepositoryPicker({
           ))}
         </SelectContent>
       </Select>
-      {workspaces.length > 1 && (
-        <Select value={workspaceId} onValueChange={onWorkspaceChange}>
-          <SelectTrigger className="w-full cursor-pointer max-md:min-h-11 sm:w-44">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {workspaces.map((workspace) => (
-              <SelectItem key={workspace.id} value={workspace.id}>
-                {workspace.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
-      <Button
-        type="button"
-        variant="outline"
-        className="cursor-pointer max-md:min-h-11"
-        disabled={!repositoryToAdd}
-        onClick={onAdd}
-        data-testid="environment-setup-add-repository-button"
-      >
-        <IconPlus className="mr-1 size-3.5" />
-        {t("executors:environmentSetupAdd")}
-      </Button>
     </div>
   );
 }
@@ -256,8 +199,6 @@ export function ScriptEditorBody({
   onWorkspaceChange,
   sharedScript,
   onSharedScriptChange,
-  repositoryToAdd,
-  onRepositoryChange,
   addable,
   onAddRepository,
   repositories,
@@ -272,10 +213,8 @@ export function ScriptEditorBody({
   onWorkspaceChange: (workspaceId: string) => void;
   sharedScript: string;
   onSharedScriptChange: (value: string) => void;
-  repositoryToAdd: string;
-  onRepositoryChange: (repositoryId: string) => void;
   addable: Repository[];
-  onAddRepository: () => void;
+  onAddRepository: (repository: Repository) => void;
   repositories: RepositoryRow[];
   onUpdateRepository: (index: number, patch: Partial<RepositoryRow>) => void;
   onRemoveRepository: (index: number) => void;
@@ -284,28 +223,56 @@ export function ScriptEditorBody({
   error: string | null;
 }) {
   const { t } = useTranslation();
+  const [tab, setTab] = useState(SHARED_TAB);
+  const index = repositories.findIndex((row) => row.repository_id === tab);
+  const repository = repositories[index];
+  const tabs = [
+    { value: SHARED_TAB, label: t("executors:environmentSetupSharedScript") },
+    ...repositories.map((row) => ({
+      value: row.repository_id,
+      label: row.name || row.repository_id,
+    })),
+  ];
+  const add = (repositoryId: string) => {
+    const added = addable.find((item) => item.id === repositoryId);
+    if (!added) return;
+    onAddRepository(added);
+    setTab(added.id);
+  };
   return (
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
-      <SharedScriptField value={sharedScript} onChange={onSharedScriptChange} />
-      <div className="space-y-2">
-        <div className="text-xs font-medium">
-          {t("executors:environmentSetupRepositoryScripts")}
-        </div>
-        <RepositoryPicker
+      <SetupScriptTabs
+        tabs={tabs}
+        activeTab={repository ? tab : SHARED_TAB}
+        onSelect={setTab}
+        label={t("executors:environmentSetupScriptTitle")}
+        testIdPrefix="environment-setup-editor-tab"
+      >
+        <AddRepositorySelect
           workspaces={workspaces}
           workspaceId={workspaceId}
           onWorkspaceChange={onWorkspaceChange}
-          repositoryToAdd={repositoryToAdd}
-          onRepositoryChange={onRepositoryChange}
           addable={addable}
-          onAdd={onAddRepository}
+          onAdd={add}
         />
-        <RepositoryEditorRows
-          rows={repositories}
-          onUpdate={onUpdateRepository}
-          onRemove={onRemoveRepository}
+      </SetupScriptTabs>
+      {repository ? (
+        <RepositoryScriptPanel
+          key={repository.repository_id}
+          row={repository}
+          onUpdate={(patch) => onUpdateRepository(index, patch)}
+          onRemove={() => onRemoveRepository(index)}
         />
-      </div>
+      ) : (
+        <Textarea
+          value={sharedScript}
+          onChange={(event) => onSharedScriptChange(event.target.value)}
+          placeholder={t("executors:environmentSetupSharedScriptPlaceholder")}
+          aria-label={t("executors:environmentSetupSharedScript")}
+          className={SCRIPT_CLASS}
+          data-testid="environment-setup-shared-script-input"
+        />
+      )}
       <RequiredSecretsEditor rows={requiredSecrets} onChange={onSecretsChange} />
       {error && (
         <div role="alert" className="rounded-md bg-destructive/10 p-2 text-xs text-destructive">
@@ -315,5 +282,3 @@ export function ScriptEditorBody({
     </div>
   );
 }
-
-export type { EnvironmentSetupRequiredSecret };

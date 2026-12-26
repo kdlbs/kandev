@@ -4118,6 +4118,7 @@
   "environmentSetupHidePassedSteps": "Ocultar passos concluídos",
   "environmentSetupHideProposal": "Ocultar scripts da proposta",
   "environmentSetupLoading": "A carregar configuração do ambiente...",
+  "environmentSetupLaunchFailedHint": "O chat mostra o que aconteceu. Tente novamente nas definições do perfil.",
   "environmentSetupReadinessError": "Não foi possível verificar as credenciais do agente. Tente novamente antes de iniciar.",
   "environmentSetupRunCleanupFailed": "Não foi possível remover o ambiente de configuração.",
   "environmentSetupRetryRunCleanup": "Repetir remoção",

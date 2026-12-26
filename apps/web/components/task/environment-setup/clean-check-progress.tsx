@@ -176,7 +176,15 @@ function failedDescriptionKey(check: EnvironmentSetupCheck): string {
   return "task:environmentSetupSavedUnchangedDescription";
 }
 
-function CheckProgressHeader({ check }: { check: EnvironmentSetupCheck }) {
+function CheckProgressHeader({
+  check,
+  busy,
+  onCancel,
+}: {
+  check: EnvironmentSetupCheck;
+  busy: boolean;
+  onCancel?: () => void | Promise<unknown>;
+}) {
   const { t } = useTranslation();
   const failed = check.status === "failed";
   const stopped = check.status === "cancelled" || check.status === "interrupted";
@@ -193,7 +201,22 @@ function CheckProgressHeader({ check }: { check: EnvironmentSetupCheck }) {
           </p>
         )}
       </div>
-      <Badge variant={checkBadgeVariant(check)}>{t(checkBadgeKey(check))}</Badge>
+      {check.status === "running" && onCancel ? (
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="cursor-pointer max-md:min-h-11"
+          disabled={busy}
+          onClick={() => void onCancel()}
+          data-testid="environment-setup-stop-check"
+        >
+          <IconPlayerStop className="mr-1 size-3.5" />
+          {t("task:environmentSetupStopCheck")}
+        </Button>
+      ) : (
+        <Badge variant={checkBadgeVariant(check)}>{t(checkBadgeKey(check))}</Badge>
+      )}
     </div>
   );
 }
@@ -324,25 +347,21 @@ function CleanupErrorNotice({
 function CheckActionsFooter({
   check,
   busy,
-  onCancel,
   onCheckAgain,
   onRequestChanges,
 }: {
   check: EnvironmentSetupCheck;
   busy: boolean;
-  onCancel?: () => void | Promise<unknown>;
   onCheckAgain?: () => void | Promise<unknown>;
   onRequestChanges?: (message: string) => Promise<void>;
 }) {
   const { t } = useTranslation();
-  const running = check.status === "running";
   const retryable = check.status !== "running" && check.status !== "passed";
-  const showCancel = running && Boolean(onCancel);
   const showAgain = retryable && Boolean(onCheckAgain);
   const showRequestChanges = retryable && Boolean(onRequestChanges);
-  if (!showCancel && !showAgain && !showRequestChanges) return null;
+  if (!showAgain && !showRequestChanges) return null;
   return (
-    <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t border-border/70 bg-background/95 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur">
+    <div className="flex flex-wrap items-center justify-end gap-2">
       {showRequestChanges && (
         <RequestChangesControl onRequestChanges={onRequestChanges} disabled={busy} />
       )}
@@ -357,20 +376,6 @@ function CheckActionsFooter({
         >
           <IconRefresh className="mr-1 size-3.5" />
           {t("task:environmentSetupCheckAgain")}
-        </Button>
-      )}
-      {showCancel && onCancel && (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="cursor-pointer max-md:min-h-11"
-          disabled={busy}
-          onClick={() => void onCancel()}
-          data-testid="environment-setup-stop-check"
-        >
-          <IconPlayerStop className="mr-1 size-3.5" />
-          {t("task:environmentSetupStopCheck")}
         </Button>
       )}
     </div>
@@ -442,7 +447,7 @@ export function CleanCheckProgress({
       data-testid="environment-setup-check-progress"
       data-check-status={check.status}
     >
-      <CheckProgressHeader check={check} />
+      <CheckProgressHeader check={check} busy={busy} onCancel={handlers.cancel} />
       {showCheckError && (
         <div
           role="alert"
@@ -473,7 +478,6 @@ export function CleanCheckProgress({
       <CheckActionsFooter
         check={check}
         busy={busy}
-        onCancel={handlers.cancel}
         onCheckAgain={handlers.checkAgain}
         onRequestChanges={onRequestChanges}
       />

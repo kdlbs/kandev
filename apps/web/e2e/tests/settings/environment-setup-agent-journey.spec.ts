@@ -5,6 +5,7 @@ import {
   enableEnvironmentSetup,
   getSetupSnapshot,
   openEnvironmentSetupProfile,
+  pickSetupRepository,
   setupSnapshotWithCheck,
 } from "../../helpers/environment-setup";
 
@@ -58,7 +59,8 @@ test.describe("Environment setup agent journey", () => {
       await testPage.getByTestId("environment-setup-start-with-agent").click();
       const dialog = testPage.getByTestId("environment-setup-start-dialog");
       await expect(dialog).toBeVisible();
-      await dialog.getByTestId(`environment-setup-repository-${seedData.repositoryId}`).click();
+      await pickSetupRepository(testPage, seedData.repositoryId);
+      await prCapture.screenshot("setup-start-dialog", { caption: "Start setup dialog" });
       const submit = dialog.getByTestId("environment-setup-start-submit");
       await expect(submit).toBeEnabled({ timeout: 30_000 });
       await submit.click();
@@ -103,6 +105,9 @@ test.describe("Environment setup agent journey", () => {
       await expect(panel.getByTestId("environment-setup-check-progress")).toContainText(
         "SETUP_FIRST_TRY_FAILURE",
       );
+      await prCapture.screenshot("setup-panel-failed-check", {
+        caption: "Setup panel after a failed clean check",
+      });
       await expect
         .poll(
           async () => (await getSetupSnapshot(apiClient, profile.profileId)).open_revision?.summary,
@@ -187,9 +192,29 @@ test.describe("Environment setup agent journey", () => {
         new RegExp(`/settings/executors/${encodeURIComponent(profile.profileId)}$`),
       );
       await expect(testPage.getByTestId("environment-setup-status")).toContainText("Verified");
-      await expect(testPage.getByTestId("environment-setup-active")).toContainText(
-        "Corrected setup proposal",
-      );
+      const savedSetup = testPage.getByTestId("environment-setup-active");
+      await expect(savedSetup).toContainText("Corrected setup proposal");
+      await expect(savedSetup.getByTestId("environment-setup-saved-scripts")).toHaveCount(0);
+      const section = testPage.getByTestId("environment-setup-section");
+      await prCapture.screenshot("setup-card-saved", {
+        caption: "Saved environment setup with its script folded away",
+        locator: section,
+      });
+      await savedSetup.getByTestId("environment-setup-script-toggle").click();
+      await expect(savedSetup.getByTestId("environment-setup-saved-scripts")).toBeVisible();
+      await prCapture.screenshot("setup-card-saved-script", {
+        caption: "Saved environment setup with its script shown",
+        locator: section,
+      });
+      await savedSetup.getByTestId("environment-setup-write-manually").click();
+      const editor = testPage.getByTestId("environment-setup-script-editor");
+      await expect(editor.getByTestId("environment-setup-shared-script-input")).toBeVisible();
+      await prCapture.screenshot("setup-script-editor", { caption: "Edit script dialog" });
+      await editor.getByTestId(`environment-setup-editor-tab-${seedData.repositoryId}`).click();
+      await expect(editor.getByTestId("environment-setup-editor-repository")).toBeVisible();
+      await prCapture.screenshot("setup-script-editor-repository", {
+        caption: "Edit script dialog on a repository script",
+      });
     } finally {
       await profile.cleanup();
     }

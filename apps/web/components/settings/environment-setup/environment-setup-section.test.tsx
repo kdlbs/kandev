@@ -221,10 +221,39 @@ describe("EnvironmentSetupSection", () => {
     expect(screen.getByTestId("environment-setup-run-launch-error").textContent).toContain(
       "remote launcher unavailable",
     );
+    expect(screen.getByTestId("environment-setup-open-run-task").getAttribute("href")).toBe(
+      "/t/task-setup",
+    );
     fireEvent.click(screen.getByTestId("environment-setup-run-retry"));
     expect(screen.getByTestId("start-dialog-open")).toBeTruthy();
     fireEvent.click(screen.getByTestId("environment-setup-write-manually"));
     expect(screen.getByTestId("editor-open")).toBeTruthy();
+  });
+
+  it("links no task when the failed setup's task is gone", () => {
+    mocks.hook.snapshot = emptySnapshot({
+      latest_run: {
+        id: "run-failed",
+        executor_profile_id: "profile-1",
+        workspace_id: "ws-1",
+        task_id: "",
+        session_id: "",
+        agent_profile_ids: [],
+        status: "failed",
+        error_message: "remote launcher unavailable",
+        created_at: "2026-12-20T10:00:00Z",
+        updated_at: "2026-12-20T10:00:00Z",
+      },
+    });
+    render(
+      <EnvironmentSetupSection
+        profileId="profile-1"
+        profileName="Cloud dev"
+        executorType="mock_remote"
+      />,
+    );
+    expect(screen.getByTestId("environment-setup-run-launch-error")).toBeTruthy();
+    expect(screen.queryByTestId("environment-setup-open-run-task")).toBeNull();
   });
 
   it.each([
@@ -340,6 +369,9 @@ describe("EnvironmentSetupSection", () => {
     );
     expect(screen.getByTestId("environment-setup-status").textContent).toContain("Verified");
     expect(screen.getByTestId("environment-setup-active").textContent).toContain("kandev");
+    expect(screen.queryByText("mise install go")).toBeNull();
+    fireEvent.click(screen.getByTestId("environment-setup-script-toggle"));
+    expect(screen.getByText("mise install go")).toBeTruthy();
     fireEvent.click(screen.getByTestId("environment-setup-verify-again"));
     await waitFor(() => expect(mocks.actions.startCheck).toHaveBeenCalledWith({ kind: "verify" }));
   });

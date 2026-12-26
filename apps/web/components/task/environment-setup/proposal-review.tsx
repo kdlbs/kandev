@@ -15,6 +15,7 @@ import type {
 } from "@/lib/api/domains/environment-setup-api";
 import type { SecretListItem } from "@/lib/types/http-secrets";
 import { environmentSetupErrorMessage } from "@/lib/settings/environment-setup-errors";
+import { SetupScriptTabs } from "./setup-script-tabs";
 
 function diffLineClassName(part: { added?: boolean; removed?: boolean }): string | undefined {
   if (part.added) return "bg-emerald-500/15 text-emerald-800 dark:text-emerald-300";
@@ -213,45 +214,6 @@ export function RequestChangesControl({
   );
 }
 
-type ProposalTab = { value: string; label: string };
-
-function ProposalTabs({
-  tabs,
-  activeTab,
-  onSelect,
-}: {
-  tabs: ProposalTab[];
-  activeTab: string;
-  onSelect: (value: string) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div
-      role="tablist"
-      className="flex max-w-full gap-1 overflow-x-auto border-b border-border/70"
-      aria-label={t("executors:environmentSetupReviewTabsLabel")}
-    >
-      {tabs.map((tab) => (
-        <button
-          key={tab.value}
-          type="button"
-          role="tab"
-          aria-selected={activeTab === tab.value}
-          className={`min-h-8 max-w-48 shrink-0 cursor-pointer truncate rounded-t-md px-3 text-xs max-md:min-h-11 ${
-            activeTab === tab.value
-              ? "bg-muted font-medium text-foreground"
-              : "text-muted-foreground hover:bg-muted/50"
-          }`}
-          onClick={() => onSelect(tab.value)}
-          data-testid={`environment-setup-proposal-tab-${tab.value}`}
-        >
-          {tab.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function RepositoryProposalPanel({
   repository,
   previous,
@@ -322,7 +284,7 @@ function ProposalFooter({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="sticky bottom-0 z-10 -mx-1 space-y-2 border-t border-border/70 bg-background/95 px-1 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+    <div className="sticky bottom-0 z-10 -mx-1 space-y-2 border-t border-border/70 bg-card px-1 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-end sm:justify-end">
         <RequestChangesControl onRequestChanges={onRequestChanges} disabled={busy} />
         {onApprove && (
@@ -370,36 +332,12 @@ type ProposalReviewProps = {
   onApprove?: (digest: string, bindings: EnvironmentSetupSecretBinding[]) => Promise<void>;
 };
 
-export function ProposalReview({
+function ProposalScripts({
   revision,
   activeRevision,
-  secrets,
-  isSSH = false,
-  readOnly = false,
-  showApprove = true,
-  onRequestChanges,
-  onApprove,
-}: ProposalReviewProps) {
+}: Pick<ProposalReviewProps, "revision" | "activeRevision">) {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState("shared");
-  const [bindings, setBindings] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    setBindings(
-      Object.fromEntries(
-        (revision.secret_bindings ?? []).map((binding) => [binding.key, binding.secret_id]),
-      ),
-    );
-    setActiveTab("shared");
-    setBusy(false);
-    setError(null);
-  }, [revision.id, revision.secret_bindings]);
-
-  const missing = revision.required_secrets.filter(
-    (secret) => !secret.configured && !bindings[secret.key],
-  ).length;
   const tabs = useMemo(
     () => [
       { value: "shared", label: t("executors:environmentSetupSharedScript") },
@@ -411,6 +349,54 @@ export function ProposalReview({
     [revision.repositories, t],
   );
 
+  return (
+    <div className="min-w-0">
+      <SetupScriptTabs
+        tabs={tabs}
+        activeTab={activeTab}
+        onSelect={setActiveTab}
+        label={t("executors:environmentSetupReviewTabsLabel")}
+        testIdPrefix="environment-setup-proposal-tab"
+      />
+      <div className="min-w-0 space-y-3 pt-3">
+        <ActiveProposalTab
+          activeTab={activeTab}
+          revision={revision}
+          activeRevision={activeRevision}
+        />
+      </div>
+    </div>
+  );
+}
+
+export function ProposalReview({
+  revision,
+  activeRevision,
+  secrets,
+  isSSH = false,
+  readOnly = false,
+  showApprove = true,
+  onRequestChanges,
+  onApprove,
+}: ProposalReviewProps) {
+  const { t } = useTranslation();
+  const [bindings, setBindings] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setBindings(
+      Object.fromEntries(
+        (revision.secret_bindings ?? []).map((binding) => [binding.key, binding.secret_id]),
+      ),
+    );
+    setBusy(false);
+    setError(null);
+  }, [revision.id, revision.secret_bindings]);
+
+  const missing = revision.required_secrets.filter(
+    (secret) => !secret.configured && !bindings[secret.key],
+  ).length;
   const approve = async () => {
     if (!onApprove || missing > 0 || busy) return;
     setBusy(true);
@@ -430,16 +416,7 @@ export function ProposalReview({
   return (
     <section className="min-w-0 space-y-4" data-testid="environment-setup-proposal-review">
       <ProposalHeader summary={revision.summary} />
-      <div className="min-w-0">
-        <ProposalTabs tabs={tabs} activeTab={activeTab} onSelect={setActiveTab} />
-        <div className="min-w-0 space-y-3 pt-3">
-          <ActiveProposalTab
-            activeTab={activeTab}
-            revision={revision}
-            activeRevision={activeRevision}
-          />
-        </div>
-      </div>
+      <ProposalScripts key={revision.id} revision={revision} activeRevision={activeRevision} />
       <SecretsSection
         revision={revision}
         secrets={secrets}

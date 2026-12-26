@@ -1,25 +1,14 @@
 "use client";
 
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
 import { linkToTask } from "@/lib/links";
-import { SettingsCard } from "@/components/settings/settings-card";
-import { SettingsCardHeader } from "@/components/settings/settings-card-header";
 import { Badge } from "@kandev/ui/badge";
 import { Button } from "@kandev/ui/button";
-import {
-  IconChevronDown,
-  IconFolder,
-  IconHistory,
-  IconPlayerStop,
-  IconRefresh,
-  IconTrash,
-} from "@tabler/icons-react";
+import { IconChevronDown, IconHistory, IconPlayerStop, IconRefresh } from "@tabler/icons-react";
 import { formatRelative } from "@/lib/i18n/formats";
 import type {
   EnvironmentSetupRevision,
-  EnvironmentSetupRevisionRepository,
   EnvironmentSetupRun,
 } from "@/lib/api/domains/environment-setup-api";
 import type { SetupStage } from "@/components/task/environment-setup/setup-stage-progress";
@@ -140,29 +129,32 @@ export function SetupRunIssueNotice({
         launchFailed ? "environment-setup-run-launch-error" : "environment-setup-run-cleanup-error"
       }
     >
-      <p className="min-w-0 text-destructive">
+      <p className="min-w-0 flex-1 basis-60 break-words text-destructive">
         {launchFailed
           ? t("executors:environmentSetupRunLaunchFailed", { message: run.error_message ?? "" })
           : t("executors:environmentSetupRunCleanupFailed")}
       </p>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className="cursor-pointer max-md:min-h-11"
-        disabled={busy}
-        onClick={() => onRetry(run.id)}
-        data-testid={
-          launchFailed ? "environment-setup-run-retry" : "environment-setup-run-retry-cleanup"
-        }
-      >
-        <IconRefresh className="mr-1 size-3.5" />
-        {t(
-          launchFailed
-            ? "executors:environmentSetupRetryRun"
-            : "executors:environmentSetupRetryRunCleanup",
-        )}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        {launchFailed && run.task_id && <OpenSetupTaskButton taskId={run.task_id} />}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="cursor-pointer max-md:min-h-11"
+          disabled={busy}
+          onClick={() => onRetry(run.id)}
+          data-testid={
+            launchFailed ? "environment-setup-run-retry" : "environment-setup-run-retry-cleanup"
+          }
+        >
+          <IconRefresh className="mr-1 size-3.5" />
+          {t(
+            launchFailed
+              ? "executors:environmentSetupRetryRun"
+              : "executors:environmentSetupRetryRunCleanup",
+          )}
+        </Button>
+      </div>
     </div>
   );
 }
@@ -230,146 +222,6 @@ export function HistoryPanel({
   );
 }
 
-function SavedScriptTabs({
-  tabs,
-  tab,
-  onSelect,
-}: {
-  tabs: Array<{ value: string; label: string }>;
-  tab: string;
-  onSelect: (value: string) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div
-      role="tablist"
-      className="flex max-w-full gap-1 overflow-x-auto border-b border-border/70"
-      aria-label={t("executors:environmentSetupReviewTabsLabel")}
-    >
-      {tabs.map((item) => (
-        <button
-          key={item.value}
-          type="button"
-          role="tab"
-          aria-selected={tab === item.value}
-          className={`min-h-8 max-w-48 shrink-0 cursor-pointer truncate rounded-t-md px-3 text-xs max-md:min-h-11 ${
-            tab === item.value
-              ? "bg-muted font-medium text-foreground"
-              : "text-muted-foreground hover:bg-muted/50"
-          }`}
-          onClick={() => onSelect(item.value)}
-          data-testid={`environment-setup-script-tab-${item.value}`}
-        >
-          {item.label}
-        </button>
-      ))}
-    </div>
-  );
-}
-
-function SavedScriptPreview({ script, checkCommand }: { script: string; checkCommand?: string }) {
-  const { t } = useTranslation();
-  return (
-    <>
-      {checkCommand && (
-        <div className="text-[11px] text-muted-foreground">
-          {t("executors:environmentSetupRepositoryCheck")}:{" "}
-          <code className="font-mono">{checkCommand}</code>
-        </div>
-      )}
-      {script.trim() ? (
-        <pre className="max-h-72 overflow-auto rounded-md border border-border/70 bg-muted/30 p-3 font-mono text-[11px] leading-5 whitespace-pre-wrap break-words">
-          {script}
-        </pre>
-      ) : (
-        <Badge variant="outline">{t("executors:environmentSetupNoScript")}</Badge>
-      )}
-    </>
-  );
-}
-
-export function SavedScriptCard({
-  revision,
-  onEdit,
-  editingBlocked = false,
-  historyOpen,
-  onToggleHistory,
-  historyCount,
-  historyContent,
-}: {
-  revision: EnvironmentSetupRevision;
-  onEdit: () => void;
-  editingBlocked?: boolean;
-  historyOpen: boolean;
-  onToggleHistory: () => void;
-  historyCount: number;
-  historyContent: React.ReactNode;
-}) {
-  const { t } = useTranslation();
-  const [tab, setTab] = useState("shared");
-  const tabs = [
-    { value: "shared", label: t("executors:environmentSetupSharedScript") },
-    ...revision.repositories.map((repository, index) => ({
-      value: `repo-${index}`,
-      label: repository.repository_name || repository.repository_id,
-    })),
-  ];
-  const activeRepo: EnvironmentSetupRevisionRepository | undefined = tab.startsWith("repo-")
-    ? revision.repositories[Number(tab.replace("repo-", ""))]
-    : undefined;
-  const script = activeRepo ? (activeRepo.script ?? "") : revision.shared_script;
-  return (
-    <SettingsCard data-testid="environment-setup-script-card">
-      <SettingsCardHeader
-        title={t("executors:environmentSetupScriptTitle")}
-        description={t("executors:environmentSetupScriptDescription")}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            {historyCount > 0 && (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                className="cursor-pointer max-md:min-h-11"
-                onClick={onToggleHistory}
-                aria-expanded={historyOpen}
-                data-testid="environment-setup-history-toggle"
-              >
-                <IconHistory className="mr-1 size-3.5" />
-                {t("executors:environmentSetupHistory")}
-              </Button>
-            )}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="cursor-pointer max-md:min-h-11"
-              disabled={editingBlocked}
-              onClick={onEdit}
-              data-testid="environment-setup-write-manually"
-            >
-              {t("executors:environmentSetupEditManually")}
-            </Button>
-          </div>
-        }
-      />
-      <div className="space-y-3 px-4 pb-4">
-        {editingBlocked && (
-          <p
-            className="text-[11px] text-muted-foreground"
-            data-testid="environment-setup-edit-blocked"
-          >
-            {t("executors:environmentSetupStopSetupToEdit")}
-          </p>
-        )}
-        {historyOpen && <div>{historyContent}</div>}
-        <SavedScriptTabs tabs={tabs} tab={tab} onSelect={setTab} />
-        <SavedScriptPreview script={script} checkCommand={activeRepo?.check_command} />
-      </div>
-    </SettingsCard>
-  );
-}
-
 export function SectionStageRow({
   stage,
   checkFailed,
@@ -390,7 +242,7 @@ export function SectionStageRow({
   if (!stage) return null;
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <SetupStageProgress stage={stage} checkFailed={checkFailed} />
+      <SetupStageProgress stage={stage} failed={checkFailed} />
       <div className="flex flex-wrap gap-2 empty:hidden">
         {taskId && <OpenSetupTaskButton taskId={taskId} />}
         {showStop && (
@@ -407,154 +259,6 @@ export function SectionStageRow({
             {t("executors:environmentSetupStopSetup")}
           </Button>
         )}
-      </div>
-    </div>
-  );
-}
-
-function ActiveRepositoryList({
-  repositories,
-}: {
-  repositories: EnvironmentSetupRevisionRepository[];
-}) {
-  const { t } = useTranslation();
-  if (repositories.length === 0) {
-    return <Badge variant="outline">{t("executors:environmentSetupNoRepositoriesSaved")}</Badge>;
-  }
-  return (
-    <div className="divide-y divide-border/70 text-xs">
-      {repositories.map((repository, index) => (
-        <div
-          key={`${repository.repository_id}-${index}`}
-          className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-2"
-        >
-          <span className="flex min-w-0 items-center gap-2">
-            <IconFolder className="size-4 shrink-0 text-muted-foreground" />
-            <span className="truncate font-medium">
-              {repository.repository_name || repository.repository_id}
-            </span>
-            {repository.base_branch && (
-              <span className="font-mono text-[11px] text-muted-foreground">
-                {repository.base_branch}
-              </span>
-            )}
-          </span>
-          <span className="min-w-0 truncate font-mono text-[11px] text-muted-foreground">
-            {repository.check_command || t("executors:environmentSetupNoCheck")}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function RemoveSetupActions({
-  busy,
-  confirmRemove,
-  onCancel,
-  onConfirm,
-  onRemove,
-}: {
-  busy: boolean;
-  confirmRemove: boolean;
-  onCancel: () => void;
-  onConfirm: () => void;
-  onRemove: () => void;
-}) {
-  const { t } = useTranslation();
-  if (!confirmRemove) {
-    return (
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        className="cursor-pointer text-destructive max-md:min-h-11"
-        onClick={onRemove}
-        data-testid="environment-setup-remove"
-      >
-        <IconTrash className="mr-1 size-3.5" />
-        {t("executors:environmentSetupRemove")}
-      </Button>
-    );
-  }
-  return (
-    <>
-      <Button
-        type="button"
-        size="sm"
-        variant="ghost"
-        className="cursor-pointer max-md:min-h-11"
-        onClick={onCancel}
-        disabled={busy}
-      >
-        {t("common:cancel")}
-      </Button>
-      <Button
-        type="button"
-        size="sm"
-        variant="destructive"
-        className="cursor-pointer max-md:min-h-11"
-        disabled={busy}
-        onClick={onConfirm}
-        data-testid="environment-setup-remove-confirm"
-      >
-        {t("executors:environmentSetupRemoveSetup")}
-      </Button>
-    </>
-  );
-}
-
-export function ActiveSetupSummary({
-  active,
-  busy,
-  runningCheck,
-  confirmRemove,
-  onCancelRemove,
-  onVerifyAgain,
-  onRemoveConfirm,
-  onRemove,
-}: {
-  active: EnvironmentSetupRevision;
-  busy: boolean;
-  runningCheck: boolean;
-  confirmRemove: boolean;
-  onCancelRemove: () => void;
-  onVerifyAgain: () => void;
-  onRemoveConfirm: () => void;
-  onRemove: () => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div className="space-y-3" data-testid="environment-setup-active">
-      <ActiveRepositoryList repositories={active.repositories} />
-      {active.summary && <p className="text-xs text-muted-foreground">{active.summary}</p>}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-[11px] text-muted-foreground">
-          {t("executors:environmentSetupCheckedAt", {
-            time: formatRelative(active.approved_at ?? active.updated_at),
-          })}
-        </span>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="cursor-pointer max-md:min-h-11"
-            disabled={busy || runningCheck}
-            onClick={onVerifyAgain}
-            data-testid="environment-setup-verify-again"
-          >
-            <IconRefresh className="mr-1 size-3.5" />
-            {t("executors:environmentSetupVerifyAgain")}
-          </Button>
-          <RemoveSetupActions
-            busy={busy}
-            confirmRemove={confirmRemove}
-            onCancel={onCancelRemove}
-            onConfirm={onRemoveConfirm}
-            onRemove={onRemove}
-          />
-        </div>
       </div>
     </div>
   );

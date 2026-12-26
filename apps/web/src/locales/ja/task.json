@@ -4118,6 +4118,7 @@
   "environmentSetupHidePassedSteps": "成功したステップを隠す",
   "environmentSetupHideProposal": "提案スクリプトを隠す",
   "environmentSetupLoading": "環境設定を読み込み中...",
+  "environmentSetupLaunchFailedHint": "何が起きたかはチャットで確認できます。プロファイル設定からやり直してください。",
   "environmentSetupReadinessError": "エージェントの認証情報を確認できませんでした。開始する前にやり直してください。",
   "environmentSetupRunCleanupFailed": "設定用の環境を削除できませんでした。",
   "environmentSetupRetryRunCleanup": "削除を再試行",

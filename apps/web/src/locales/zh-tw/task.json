@@ -4118,6 +4118,7 @@
   "environmentSetupHidePassedSteps": "隱藏已通過的步驟",
   "environmentSetupHideProposal": "隱藏提案指令碼",
   "environmentSetupLoading": "正在載入環境設定...",
+  "environmentSetupLaunchFailedHint": "聊天中顯示了發生的情況。請從設定檔設定中重試。",
   "environmentSetupReadinessError": "無法檢查代理憑證。請在開始前重試。",
   "environmentSetupRunCleanupFailed": "無法移除設定環境。",
   "environmentSetupRetryRunCleanup": "重試移除",

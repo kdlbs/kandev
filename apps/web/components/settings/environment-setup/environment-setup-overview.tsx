@@ -13,7 +13,6 @@ import type {
 import type { SecretListItem } from "@/lib/types/http-secrets";
 import {
   ActiveRunNotice,
-  ActiveSetupSummary,
   OnboardingSteps,
   SetupRunIssueNotice,
   SectionStageRow,
@@ -24,6 +23,7 @@ import {
   OpenReviewContainer,
   VerifyFailedCheck,
 } from "./environment-setup-section-review";
+import { SavedSetupSummary } from "./saved-setup-summary";
 import type { SetupStatusBadge } from "./environment-setup-section-model";
 import type { useSectionActions } from "./environment-setup-section-actions";
 import type { deriveSectionSetup } from "./environment-setup-section-model";
@@ -50,7 +50,8 @@ function WriteManuallyButton({ onManual }: { onManual: () => void }) {
   return (
     <Button
       type="button"
-      variant="ghost"
+      size="sm"
+      variant="outline"
       className="cursor-pointer max-md:min-h-11"
       onClick={onManual}
       data-testid="environment-setup-write-manually"
@@ -68,6 +69,7 @@ function NotSetUpPanel({ onStart, onManual }: { onStart: () => void; onManual: (
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
+          size="sm"
           className="cursor-pointer max-md:min-h-11"
           onClick={onStart}
           data-testid="environment-setup-start-with-agent"
@@ -221,6 +223,31 @@ function SetupRunIssues({
   );
 }
 
+type SetupOverviewCardProps = {
+  badge: SetupStatusBadge;
+  error: string | null;
+  setup: DerivedSetup;
+  historyCount: number;
+  historyOpen: boolean;
+  historyContent: React.ReactNode;
+  secrets: SecretListItem[];
+  isSSH: boolean;
+  proposalOpen: boolean;
+  confirmRemove: boolean;
+  busy: string | null;
+  sectionActions: SectionActions;
+  onStart: () => void;
+  onManual: () => void;
+  onEdit: () => void;
+  onToggleHistory: () => void;
+  onToggleProposal: () => void;
+  onRequestRemove: () => void;
+  onCancelRemove: () => void;
+  onRemoveConfirm: () => void;
+  onVerifyAgain: () => void;
+  onCancelRun: (runId: string) => void;
+};
+
 function OverviewStatusBody({
   setup,
   busy,
@@ -237,23 +264,12 @@ function OverviewStatusBody({
   onCancelRun,
   onStart,
   onManual,
-}: {
-  setup: DerivedSetup;
-  busy: string | null;
-  confirmRemove: boolean;
-  sectionActions: SectionActions;
-  secrets: SecretListItem[];
-  isSSH: boolean;
-  proposalOpen: boolean;
-  onToggleProposal: () => void;
-  onVerifyAgain: () => void;
-  onRemoveConfirm: () => void;
-  onRequestRemove: () => void;
-  onCancelRemove: () => void;
-  onCancelRun: (runId: string) => void;
-  onStart: () => void;
-  onManual: () => void;
-}) {
+  onEdit,
+  historyCount,
+  historyOpen,
+  historyContent,
+  onToggleHistory,
+}: Omit<SetupOverviewCardProps, "badge" | "error">) {
   return (
     <>
       <SectionStageRow
@@ -278,8 +294,14 @@ function OverviewStatusBody({
         onRetryCleanup={sectionActions.retryRunCleanup}
       />
       {setup.active && !setup.open && (
-        <ActiveSetupSummary
+        <SavedSetupSummary
           active={setup.active}
+          editingBlocked={setup.activeRun?.status === "active"}
+          historyCount={historyCount}
+          historyOpen={historyOpen}
+          historyContent={historyContent}
+          onEdit={onEdit}
+          onToggleHistory={onToggleHistory}
           busy={busy !== null}
           runningCheck={Boolean(setup.runningCheck)}
           confirmRemove={confirmRemove}
@@ -318,51 +340,9 @@ function OverviewStatusBody({
   );
 }
 
-export function SetupOverviewCard({
-  badge,
-  error,
-  setup,
-  historyCount,
-  historyOpen,
-  historyContent,
-  secrets,
-  isSSH,
-  proposalOpen,
-  confirmRemove,
-  busy,
-  sectionActions,
-  onStart,
-  onManual,
-  onToggleHistory,
-  onToggleProposal,
-  onRequestRemove,
-  onCancelRemove,
-  onRemoveConfirm,
-  onVerifyAgain,
-  onCancelRun,
-}: {
-  badge: SetupStatusBadge;
-  error: string | null;
-  setup: DerivedSetup;
-  historyCount: number;
-  historyOpen: boolean;
-  historyContent: React.ReactNode;
-  secrets: SecretListItem[];
-  isSSH: boolean;
-  proposalOpen: boolean;
-  confirmRemove: boolean;
-  busy: string | null;
-  sectionActions: SectionActions;
-  onStart: () => void;
-  onManual: () => void;
-  onToggleHistory: () => void;
-  onToggleProposal: () => void;
-  onRequestRemove: () => void;
-  onCancelRemove: () => void;
-  onRemoveConfirm: () => void;
-  onVerifyAgain: () => void;
-  onCancelRun: (runId: string) => void;
-}) {
+export function SetupOverviewCard({ badge, error, ...body }: SetupOverviewCardProps) {
+  const { setup, historyCount, historyOpen, historyContent, onStart, onManual, onToggleHistory } =
+    body;
   return (
     <SettingsCard>
       <SetupOverviewHeader badge={badge} setup={setup} onStart={onStart} />
@@ -373,23 +353,7 @@ export function SetupOverviewCard({
           </div>
         )}
         {setup.untouched && <NotSetUpPanel onStart={onStart} onManual={onManual} />}
-        <OverviewStatusBody
-          setup={setup}
-          busy={busy}
-          confirmRemove={confirmRemove}
-          sectionActions={sectionActions}
-          secrets={secrets}
-          isSSH={isSSH}
-          proposalOpen={proposalOpen}
-          onToggleProposal={onToggleProposal}
-          onVerifyAgain={onVerifyAgain}
-          onRemoveConfirm={onRemoveConfirm}
-          onRequestRemove={onRequestRemove}
-          onCancelRemove={onCancelRemove}
-          onCancelRun={onCancelRun}
-          onStart={onStart}
-          onManual={onManual}
-        />
+        <OverviewStatusBody {...body} />
         <UntouchedHistory
           untouched={setup.untouched}
           historyCount={historyCount}

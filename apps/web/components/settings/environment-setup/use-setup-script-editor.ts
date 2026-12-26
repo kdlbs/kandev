@@ -32,7 +32,6 @@ function initialRows(revision?: EnvironmentSetupRevision | null): RepositoryRow[
 export function useScriptEditorWorkspace(open: boolean, initialId: string | undefined) {
   const workspaces = useEnvironmentSetupWorkspaces(open);
   const [workspaceId, setWorkspaceId] = useState("");
-  const [repositoryToAdd, setRepositoryToAdd] = useState("");
   const { repositories: availableRepositories } = useWorkspaceRepositories(
     workspaceId || null,
     open,
@@ -40,7 +39,6 @@ export function useScriptEditorWorkspace(open: boolean, initialId: string | unde
   useEffect(() => {
     if (!open) return;
     setWorkspaceId(workspaces[0]?.id ?? "");
-    setRepositoryToAdd("");
     // Reset the editor only when it opens or switches revision.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialId]);
@@ -48,17 +46,11 @@ export function useScriptEditorWorkspace(open: boolean, initialId: string | unde
     if (!open || workspaceId) return;
     if (workspaces[0]?.id) setWorkspaceId(workspaces[0].id);
   }, [open, workspaceId, workspaces]);
-  const changeWorkspace = (value: string) => {
-    setWorkspaceId(value);
-    setRepositoryToAdd("");
-  };
   return {
     workspaces,
     workspaceId,
-    changeWorkspace,
+    changeWorkspace: setWorkspaceId,
     availableRepositories,
-    repositoryToAdd,
-    setRepositoryToAdd,
   };
 }
 

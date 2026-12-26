@@ -34,11 +34,11 @@ sandbox costs.
   shall not override the profile.
 - **AC-EXECUTORS-SPRITE-RESOURCES-001.3:** Reconnecting to an existing Sprite
   shall keep its original settings.
-- **AC-EXECUTORS-SPRITE-RESOURCES-001.4:** When a chosen setting is invalid,
-  rejected by the provider or unsupported because the organization creates
-  Sprites 1 despite a Sprites 2 profile, the launch shall fail with the reason
-  and leave no new Sprite behind. It shall not continue with different
-  resources.
+- **AC-EXECUTORS-SPRITE-RESOURCES-001.4:** When a chosen setting is
+  invalid or rejected by the provider, the launch shall fail with the reason
+  and leave no new Sprite behind. When the provider creates a Sprites 1 Sprite
+  for a Sprites 2 profile, the launch shall continue and warn that the chosen
+  resources were not applied and where to change the version.
 - **AC-EXECUTORS-SPRITE-RESOURCES-001.5:** The editor shall state that always
   running is billed the whole time, and warn when the chosen memory prevents
   suspending.

@@ -3,24 +3,27 @@
 import { useTranslation } from "react-i18next";
 import Link from "@/components/routing/app-link";
 import { linkToTask } from "@/lib/links";
-import { Badge } from "@kandev/ui/badge";
 import { DialogFooter } from "@kandev/ui/dialog";
 import { Button } from "@kandev/ui/button";
-import { Checkbox } from "@kandev/ui/checkbox";
+import { controlSizingClassName } from "@kandev/ui/control-sizing";
 import { Input } from "@kandev/ui/input";
 import { Textarea } from "@kandev/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@kandev/ui/select";
-import { IconAlertTriangle, IconTrash } from "@tabler/icons-react";
+import { IconCheck, IconFolder, IconLock, IconTrash, IconX } from "@tabler/icons-react";
+import { SettingsField } from "@/components/settings/settings-field";
+import { useAgentProfileOptions } from "@/components/task-create-dialog-options";
+import { AgentSelector } from "@/components/task-create-dialog-selectors";
 import { executorProfileCredentialsPath } from "@/lib/settings/executor-settings-routes";
 import type { EnvironmentSetupRun } from "@/lib/api/domains/environment-setup-api";
 import type { Repository } from "@/lib/types/http";
-import { buildEnvironmentSetupAgentOptions, repositoryBranch } from "./environment-setup-options";
+import type { buildEnvironmentSetupAgentOptions } from "./environment-setup-options";
+import { SETUP_SELECT_TRIGGER_CLASS, SetupMultiSelect } from "./setup-multi-select";
 import type { AgentCredentialState } from "./use-agent-credential-states";
 
 type WorkspaceOption = { id: string; name: string };
 type AgentOptions = ReturnType<typeof buildEnvironmentSetupAgentOptions>;
 
-export function RepositoryChecklist({
+export function RepositoriesField({
   repositories,
   loading,
   selected,
@@ -34,144 +37,70 @@ export function RepositoryChecklist({
   onBranchChange: (repositoryId: string, branch: string) => void;
 }) {
   const { t } = useTranslation();
-  if (loading) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        {t("executors:environmentSetupLoadingRepositories")}
-      </p>
-    );
-  }
-  if (repositories.length === 0) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        {t("executors:environmentSetupNoRepositories")}
-      </p>
-    );
-  }
+  const chosen = repositories.filter((repository) => repository.id in selected);
+  const emptyKey = loading
+    ? "executors:environmentSetupLoadingRepositories"
+    : "executors:environmentSetupNoRepositories";
   return (
-    <div className="space-y-2" data-testid="environment-setup-repository-options">
-      {repositories.map((repository) => {
-        const checked = Object.prototype.hasOwnProperty.call(selected, repository.id);
-        return (
-          <div
-            key={repository.id}
-            className="flex min-w-0 flex-col gap-2 rounded-md border border-border/70 p-2.5 sm:flex-row sm:items-center"
-          >
-            <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 text-xs">
-              <Checkbox
-                checked={checked}
-                onCheckedChange={(value) => onToggle(repository, value === true)}
-                data-testid={`environment-setup-repository-${repository.id}`}
-              />
-              <span className="truncate font-medium">{repository.name}</span>
-            </label>
-            <Input
-              value={selected[repository.id] ?? repositoryBranch(repository)}
-              disabled={!checked}
-              onChange={(event) => onBranchChange(repository.id, event.target.value)}
-              aria-label={t("executors:environmentSetupBranchFor", { name: repository.name })}
-              className="h-11 w-full font-mono text-xs sm:h-10 sm:w-40"
-              data-testid={`environment-setup-branch-${repository.id}`}
-            />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function AgentCredentialBadge({
-  state,
-  profileId,
-}: {
-  state: AgentCredentialState | undefined;
-  profileId: string;
-}) {
-  const { t } = useTranslation();
-  if (state === "missing_credentials") {
-    return (
-      <div className="flex items-center gap-2">
-        <Badge variant="destructive" className="gap-1">
-          <IconAlertTriangle className="size-3" />
-          {t("executors:environmentSetupNoCredentials")}
-        </Badge>
-        <Link
-          href={executorProfileCredentialsPath(profileId)}
-          className="inline-flex min-h-9 items-center text-xs text-primary hover:underline max-md:min-h-11"
-        >
-          {t("executors:environmentSetupAddCredentials")}
-        </Link>
-      </div>
-    );
-  }
-  if (state === "error") {
-    return (
-      <span className="text-[11px] text-destructive">
-        {t("executors:environmentSetupCredentialsCheckFailed")}
-      </span>
-    );
-  }
-  if (state === "ready") {
-    return <Badge variant="secondary">{t("executors:environmentSetupCredentialsReady")}</Badge>;
-  }
-  if (state && state !== "loading") {
-    return <Badge variant="outline">{t("executors:environmentSetupNeedsAttention")}</Badge>;
-  }
-  return (
-    <span className="text-[11px] text-muted-foreground">
-      {t("executors:environmentSetupCheckingCredentials")}
-    </span>
-  );
-}
-
-export function AgentsToTest({
-  options,
-  selected,
-  states,
-  profileId,
-  onToggle,
-}: {
-  options: AgentOptions;
-  selected: string[];
-  states: Record<string, AgentCredentialState>;
-  profileId: string;
-  onToggle: (id: string, checked: boolean) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <div
-      className="divide-y rounded-md border border-border/70"
-      data-testid="environment-setup-agents-to-test"
+    <SettingsField
+      label={t("executors:environmentSetupRepositories")}
+      labelProps={{ htmlFor: "environment-setup-repositories" }}
     >
-      {options.map((option) => {
-        const checked = selected.includes(option.id);
-        return (
-          <div
-            key={option.id}
-            className="flex min-h-11 min-w-0 flex-wrap items-center gap-2 px-2.5 py-2"
-          >
-            <label className="flex min-h-11 min-w-0 flex-1 cursor-pointer items-center gap-2 text-xs">
-              <Checkbox
-                checked={checked}
-                onCheckedChange={(value) => onToggle(option.id, value === true)}
-                data-testid={`environment-setup-test-agent-${option.id}`}
-              />
-              <span className="min-w-0">
-                <span className="block truncate font-medium">{option.label}</span>
-                {option.workflowNames.length > 0 && (
-                  <span className="block truncate text-[11px] text-muted-foreground">
-                    {t("executors:environmentSetupFromWorkflow", {
-                      workflows: option.workflowNames.join(", "),
-                    })}
-                  </span>
-                )}
-              </span>
-            </label>
-            {checked && <AgentCredentialBadge state={states[option.id]} profileId={profileId} />}
-          </div>
-        );
-      })}
-    </div>
+      <SetupMultiSelect
+        id="environment-setup-repositories"
+        ariaLabel={t("executors:environmentSetupRepositories")}
+        options={repositories.map(({ id, name }) => ({ value: id, label: name }))}
+        selected={Object.keys(selected)}
+        onToggle={(id, checked) => {
+          const repository = repositories.find((item) => item.id === id);
+          if (repository) onToggle(repository, checked);
+        }}
+        placeholder={t(
+          repositories.length > 0 ? "executors:environmentSetupSelectRepositories" : emptyKey,
+        )}
+        searchPlaceholder={t("task:searchRepositories")}
+        emptyMessage={t("task:noRepositoriesFound")}
+        disabled={repositories.length === 0}
+        testId="environment-setup-repository-select"
+        optionTestIdPrefix="environment-setup-repository"
+      />
+      {chosen.map((repository) => (
+        <div
+          key={repository.id}
+          className="flex min-w-0 items-center gap-2 text-xs"
+          data-testid="environment-setup-selected-repository"
+        >
+          <IconFolder className="size-3.5 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 flex-1 truncate font-medium">{repository.name}</span>
+          <Input
+            value={selected[repository.id]}
+            onChange={(event) => onBranchChange(repository.id, event.target.value)}
+            aria-label={t("executors:environmentSetupBranchFor", { name: repository.name })}
+            className="w-36 font-mono sm:w-48"
+            data-testid={`environment-setup-branch-${repository.id}`}
+          />
+          <RemoveButton
+            label={t("executors:environmentSetupRemoveRepository", { name: repository.name })}
+            onRemove={() => onToggle(repository, false)}
+          />
+        </div>
+      ))}
+    </SettingsField>
+  );
+}
+
+function RemoveButton({ label, onRemove }: { label: string; onRemove: () => void }) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      className={controlSizingClassName("icon", "shrink-0 cursor-pointer text-muted-foreground")}
+      aria-label={label}
+      onClick={onRemove}
+    >
+      <IconX className="size-3.5" />
+    </Button>
   );
 }
 
@@ -186,11 +115,14 @@ export function WorkspaceSelectField({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="space-y-2">
-      <div className="text-xs font-medium">{t("executors:environmentSetupWorkspace")}</div>
+    <SettingsField
+      label={t("executors:environmentSetupWorkspace")}
+      labelProps={{ htmlFor: "environment-setup-workspace" }}
+    >
       <Select value={value} onValueChange={onChange}>
         <SelectTrigger
-          className="w-full cursor-pointer max-md:min-h-11"
+          id="environment-setup-workspace"
+          className="w-full"
           data-testid="environment-setup-workspace-select"
         >
           <SelectValue placeholder={t("executors:environmentSetupSelectWorkspace")} />
@@ -203,11 +135,34 @@ export function WorkspaceSelectField({
           ))}
         </SelectContent>
       </Select>
-    </div>
+    </SettingsField>
   );
 }
 
-export function SetupAgentSelectField({
+type SelectorOption = ReturnType<typeof useAgentProfileOptions>[number];
+
+/** The shared agent options, naming the workflows that use each agent. */
+export function useSetupAgentOptions(options: AgentOptions): SelectorOption[] {
+  const { t } = useTranslation();
+  const selectorOptions = useAgentProfileOptions(options);
+  return selectorOptions.map((option) => {
+    const workflows = options.find(({ id }) => id === option.value)?.workflowNames ?? [];
+    if (workflows.length === 0) return option;
+    return {
+      ...option,
+      renderLabel: () => (
+        <span className="flex min-w-0 flex-1 flex-col">
+          {option.renderLabel()}
+          <span className="truncate text-[11px] text-muted-foreground">
+            {t("executors:environmentSetupFromWorkflow", { workflows: workflows.join(", ") })}
+          </span>
+        </span>
+      ),
+    };
+  });
+}
+
+export function SetupAgentField({
   options,
   value,
   onChange,
@@ -215,7 +170,7 @@ export function SetupAgentSelectField({
   profileId,
   onRetryCredentials,
 }: {
-  options: AgentOptions;
+  options: SelectorOption[];
   value: string;
   onChange: (value: string) => void;
   credentialState: AgentCredentialState | undefined;
@@ -223,109 +178,148 @@ export function SetupAgentSelectField({
   onRetryCredentials: () => void;
 }) {
   const { t } = useTranslation();
-  const selectedProfile = options.find((option) => option.id === value);
+  const selected = options.find((option) => option.value === value);
   return (
-    <div className="space-y-2">
-      <div className="text-xs font-medium">{t("executors:environmentSetupSetupAgent")}</div>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger
-          className="w-full cursor-pointer max-md:min-h-11"
-          data-testid="environment-setup-agent-select"
-        >
-          <SelectValue placeholder={t("executors:environmentSetupSelectAgent")} />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((option) => (
-            <SelectItem key={option.id} value={option.id}>
-              {option.label}
-              {option.workflowNames.length > 0
-                ? ` · ${t("executors:environmentSetupFromWorkflow", {
-                    workflows: option.workflowNames.join(", "),
-                  })}`
-                : ""}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <SetupAgentCredentialStatus
-        selectedProfile={selectedProfile}
-        credentialState={credentialState}
-        profileId={profileId}
-        onRetry={onRetryCredentials}
+    <SettingsField
+      label={t("executors:environmentSetupSetupAgent")}
+      labelProps={{ htmlFor: "environment-setup-agent" }}
+    >
+      <AgentSelector
+        options={options}
+        value={value}
+        onValueChange={(next) => next && onChange(next)}
+        disabled={options.length === 0}
+        placeholder={t("executors:environmentSetupSelectAgent")}
+        triggerClassName={SETUP_SELECT_TRIGGER_CLASS}
+        triggerId="environment-setup-agent"
+        popoverPortal
+        testId="environment-setup-agent-select"
       />
-    </div>
+      {selected && (
+        <AgentCredentialLine
+          label={selected.label}
+          state={credentialState}
+          profileId={profileId}
+          onRetry={onRetryCredentials}
+          testId="environment-setup-agent-credentials-error"
+        />
+      )}
+    </SettingsField>
   );
 }
 
-function SetupAgentCredentialStatus({
-  selectedProfile,
-  credentialState,
+export function AgentsToTestField({
+  options,
+  selected,
+  states,
   profileId,
-  onRetry,
+  onToggle,
+  onRetryCredentials,
 }: {
-  selectedProfile: AgentOptions[number] | undefined;
-  credentialState: AgentCredentialState | undefined;
+  options: SelectorOption[];
+  selected: string[];
+  states: Record<string, AgentCredentialState>;
   profileId: string;
-  onRetry: () => void;
+  onToggle: (id: string, checked: boolean) => void;
+  onRetryCredentials: () => void;
 }) {
   const { t } = useTranslation();
-  if (!selectedProfile) return null;
-  if (credentialState === "missing_credentials") {
-    return (
-      <div
-        role="alert"
-        className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-xs text-destructive"
-        data-testid="environment-setup-agent-credentials-error"
-      >
-        <span className="flex min-w-0 items-start gap-1.5">
-          <IconAlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-          {t("executors:environmentSetupNoAgentCredentials", { agent: selectedProfile.label })}
-        </span>
-        <Link
-          href={executorProfileCredentialsPath(profileId)}
-          className="inline-flex min-h-9 shrink-0 items-center underline max-md:min-h-11"
-        >
-          {t("executors:environmentSetupAddCredentials")}
-        </Link>
-      </div>
-    );
-  }
-  if (credentialState === "error") {
-    return (
-      <div
-        role="alert"
-        className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-xs text-destructive"
-        data-testid="environment-setup-agent-credentials-error"
-      >
-        <span>{t("executors:environmentSetupCredentialsCheckFailed")}</span>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="cursor-pointer max-md:min-h-11"
-          onClick={onRetry}
-        >
-          {t("executors:environmentSetupCheckAgain")}
-        </Button>
-      </div>
-    );
-  }
-  if (credentialState === "loading") {
-    return (
-      <p className="text-[11px] text-muted-foreground">
-        {t("executors:environmentSetupCheckingCredentials")}
-      </p>
-    );
-  }
-  if (credentialState === "ready") {
-    return (
-      <p className="text-[11px] text-emerald-600">
-        {t("executors:environmentSetupCredentialsReady")}
-      </p>
-    );
-  }
+  const problems = options.filter(
+    ({ value }) =>
+      selected.includes(value) &&
+      (states[value] === "missing_credentials" || states[value] === "error"),
+  );
   return (
-    <p className="text-[11px] text-amber-600">{t("executors:environmentSetupNeedsAttention")}</p>
+    <SettingsField
+      label={t("executors:environmentSetupAgentsToTest")}
+      labelProps={{ htmlFor: "environment-setup-test-agents" }}
+      helper={t("executors:environmentSetupAgentQuotaNotice")}
+    >
+      <SetupMultiSelect
+        id="environment-setup-test-agents"
+        ariaLabel={t("executors:environmentSetupAgentsToTest")}
+        options={options}
+        selected={selected}
+        onToggle={onToggle}
+        placeholder={t("executors:environmentSetupSelectAgentsToTest")}
+        searchPlaceholder={t("task:searchAgents")}
+        emptyMessage={t("task:noAgentFound")}
+        disabled={options.length === 0}
+        testId="environment-setup-agents-to-test"
+        optionTestIdPrefix="environment-setup-test-agent"
+      />
+      {problems.map((option) => (
+        <AgentCredentialLine
+          key={option.value}
+          label={option.label}
+          state={states[option.value]}
+          profileId={profileId}
+          onRetry={onRetryCredentials}
+          testId="environment-setup-test-agent-credentials-error"
+        />
+      ))}
+    </SettingsField>
+  );
+}
+
+/** One line on whether the agent can sign in on this executor profile. */
+function AgentCredentialLine({
+  label,
+  state,
+  profileId,
+  onRetry,
+  testId,
+}: {
+  label: string;
+  state: AgentCredentialState | undefined;
+  profileId: string;
+  onRetry: () => void;
+  testId: string;
+}) {
+  const { t } = useTranslation();
+  if (state === "missing_credentials" || state === "error") {
+    const missing = state === "missing_credentials";
+    return (
+      <div
+        role="alert"
+        className="flex flex-wrap items-center gap-x-2 text-[11px] text-destructive"
+        data-testid={testId}
+      >
+        <span className="flex min-w-0 items-center gap-1">
+          <IconLock className="size-3.5 shrink-0" aria-hidden="true" />
+          {missing
+            ? t("executors:environmentSetupNoAgentCredentials", { agent: label })
+            : t("executors:environmentSetupCredentialsCheckFailed")}
+        </span>
+        {missing ? (
+          <Link
+            href={executorProfileCredentialsPath(profileId)}
+            className="inline-flex cursor-pointer items-center underline max-md:min-h-11"
+          >
+            {t("executors:environmentSetupAddCredentials")}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            className="inline-flex cursor-pointer items-center underline max-md:min-h-11"
+            onClick={onRetry}
+          >
+            {t("executors:environmentSetupCheckAgain")}
+          </button>
+        )}
+      </div>
+    );
+  }
+  const checking = !state || state === "loading";
+  return (
+    <p className="flex items-center gap-1 text-[11px] text-muted-foreground" role="status">
+      {!checking && <IconCheck className="size-3.5 text-emerald-600" aria-hidden="true" />}
+      {t(
+        checking
+          ? "executors:environmentSetupCheckingCredentials"
+          : "executors:environmentSetupCredentialsReady",
+      )}
+    </p>
   );
 }
 
@@ -399,20 +393,20 @@ export function ExtraInstructionsField({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="space-y-2">
-      <label htmlFor="environment-setup-instructions" className="text-xs font-medium">
-        {t("executors:environmentSetupExtraInstructions")}
-      </label>
+    <SettingsField
+      label={t("executors:environmentSetupExtraInstructions")}
+      labelProps={{ htmlFor: "environment-setup-instructions" }}
+    >
       <Textarea
         id="environment-setup-instructions"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={t("executors:environmentSetupExtraInstructionsPlaceholder")}
-        rows={3}
-        className="min-h-20"
+        rows={2}
+        className="max-h-40"
         data-testid="environment-setup-extra-instructions"
       />
-    </div>
+    </SettingsField>
   );
 }
 

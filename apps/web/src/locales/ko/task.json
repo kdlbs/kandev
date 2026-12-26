@@ -4118,6 +4118,7 @@
   "environmentSetupHidePassedSteps": "통과한 단계 숨기기",
   "environmentSetupHideProposal": "제안 스크립트 숨기기",
   "environmentSetupLoading": "환경 설정 불러오는 중...",
+  "environmentSetupLaunchFailedHint": "채팅에서 무슨 일이 있었는지 확인할 수 있습니다. 프로필 설정에서 다시 시도하세요.",
   "environmentSetupReadinessError": "에이전트 자격 증명을 확인할 수 없습니다. 시작하기 전에 다시 시도하세요.",
   "environmentSetupRunCleanupFailed": "설정 환경을 제거할 수 없습니다.",
   "environmentSetupRetryRunCleanup": "제거 다시 시도",

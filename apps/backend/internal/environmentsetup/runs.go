@@ -152,10 +152,15 @@ func (s *Service) StartRun(ctx context.Context, profileID string, req *StartRunR
 			return nil, err
 		}
 	}
+	previous, err := s.store.GetLatestEnvironmentSetupRun(ctx, profileID)
+	if err != nil {
+		return nil, err
+	}
 	run, err := s.createSetupRun(ctx, profile, executor, resolved, req)
 	if err != nil {
 		return nil, err
 	}
+	s.deleteFailedRunTask(ctx, previous)
 	s.publishUpdated(ctx, profileID)
 	if err := s.startRunLaunch(ctx, profile, run, resolved, req); err != nil {
 		s.failSetupRun(context.Background(), run, err)
@@ -315,6 +320,8 @@ func (s *Service) cancelRunLaunch(runID string) {
 	}
 }
 
+// failSetupRun records the launch failure and releases the environment. The task
+// stays so its conversation can explain the failure until the next setup starts.
 func (s *Service) failSetupRun(ctx context.Context, run *taskmodels.EnvironmentSetupRun, cause error) {
 	message := sanitizeSetupRunError(cause)
 	if err := s.store.SetEnvironmentSetupRunLaunchError(context.WithoutCancel(ctx), run.ID, message); err != nil {
@@ -324,21 +331,29 @@ func (s *Service) failSetupRun(ctx context.Context, run *taskmodels.EnvironmentS
 		}
 		return
 	}
-	if s.tasks != nil && run.TaskID != "" {
-		cleanupCtx, cancel := s.newCleanupContext(ctx)
-		cleanupErr := s.tasks.DeleteTaskWithLifecycle(cleanupCtx, run.TaskID)
-		cancel()
-		if cleanupErr != nil && !errors.Is(cleanupErr, repoerrors.ErrTaskNotFound) {
-			run.CleanupError = sanitizeSetupRunError(cleanupErr)
-			if setErr := s.persistRunCleanupError(ctx, run.ID, run.CleanupError); setErr != nil {
-				s.logger.Warn("failed to record setup launch cleanup error",
-					zap.String("profile_id", run.ExecutorProfileID), zap.String("run_id", run.ID), zap.Error(setErr))
-			}
+	if cleanupError := s.releaseSetupEnvironment(ctx, run); cleanupError != "" {
+		run.CleanupError = cleanupError
+		if err := s.persistRunCleanupError(ctx, run.ID, cleanupError); err != nil {
+			s.logger.Warn("failed to record setup launch cleanup error",
+				zap.String("profile_id", run.ExecutorProfileID), zap.String("run_id", run.ID), zap.Error(err))
 		}
 	}
 	s.publishUpdated(context.WithoutCancel(ctx), run.ExecutorProfileID)
 	s.logger.Warn("environment setup run failed to launch",
 		zap.String("profile_id", run.ExecutorProfileID), zap.String("run_id", run.ID), zap.Error(cause))
+}
+
+// deleteFailedRunTask removes the task a failed launch left behind for reading.
+func (s *Service) deleteFailedRunTask(ctx context.Context, run *taskmodels.EnvironmentSetupRun) {
+	if run == nil || run.Status != taskmodels.EnvironmentSetupRunFailed || run.TaskID == "" {
+		return
+	}
+	cleanupCtx, cancel := s.newCleanupContext(ctx)
+	defer cancel()
+	if err := s.tasks.DeleteTaskWithLifecycle(cleanupCtx, run.TaskID); err != nil && !errors.Is(err, repoerrors.ErrTaskNotFound) {
+		s.logger.Warn("failed to delete superseded setup task",
+			zap.String("run_id", run.ID), zap.String("task_id", run.TaskID), zap.Error(err))
+	}
 }
 
 func sanitizeSetupRunError(cause error) string {

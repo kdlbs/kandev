@@ -10,7 +10,7 @@ import { Button } from "@kandev/ui/button";
 import Link from "@/components/routing/app-link";
 import { PanelBody, PanelRoot, PanelToolbar } from "@/components/task/panel-primitives";
 import { executorProfileSettingsPath } from "@/lib/settings/executor-settings-routes";
-import { IconChevronDown, IconLoader2, IconPlayerStop, IconRefresh } from "@tabler/icons-react";
+import { IconChevronDown, IconLoader2, IconPlayerStop, IconSettings } from "@tabler/icons-react";
 import { useEnvironmentSetup } from "@/components/settings/environment-setup/use-environment-setup";
 import type {
   EnvironmentSetupCheck,
@@ -19,6 +19,7 @@ import type {
 } from "@/lib/api/domains/environment-setup-api";
 import type { SecretListItem } from "@/lib/types/http-secrets";
 import { ProposalReview } from "./proposal-review";
+import { AgentWorkingNotice, LaunchFailedNotice, SavedSetupNotice } from "./setup-panel-notices";
 import { CleanCheckProgress } from "./clean-check-progress";
 import { SetupStageProgress, type SetupStage } from "./setup-stage-progress";
 import { useTaskEnvironmentSetup } from "./use-environment-setup-task";
@@ -32,20 +33,23 @@ function deriveSetupState(snapshot: EnvironmentSetupSnapshot, taskId: string) {
   const runMatches = Boolean(
     run && run.task_id === taskId && (run.status === "starting" || run.status === "active"),
   );
+  const failedRun = run?.task_id === taskId && run.status === "failed" ? run : undefined;
   const active = snapshot.active_revision;
   const open = snapshot.open_revision;
   const latestCheck = snapshot.latest_check;
-  const openRunningCheck =
-    open && latestCheck?.status === "running" && latestCheck.revision_id === open.id
-      ? latestCheck
-      : undefined;
-  const openFinishedCheck =
-    open && latestCheck && latestCheck.revision_id === open.id && latestCheck.status !== "running"
-      ? latestCheck
-      : undefined;
-  const failedOpenCheck =
-    openFinishedCheck && isFailedCheck(openFinishedCheck) ? openFinishedCheck : undefined;
-  return { run, runMatches, active, open, latestCheck, openRunningCheck, failedOpenCheck };
+  const openCheck = open && latestCheck?.revision_id === open.id ? latestCheck : undefined;
+  const openRunningCheck = openCheck?.status === "running" ? openCheck : undefined;
+  const failedOpenCheck = openCheck && isFailedCheck(openCheck) ? openCheck : undefined;
+  return {
+    run,
+    runMatches,
+    failedRun,
+    active,
+    open,
+    latestCheck,
+    openRunningCheck,
+    failedOpenCheck,
+  };
 }
 
 type DerivedSetupState = ReturnType<typeof deriveSetupState>;
@@ -62,7 +66,7 @@ function deriveStage(state: DerivedSetupState): SetupStage {
       ? "check"
       : "review";
   }
-  if (state.runMatches) return "agent";
+  if (state.runMatches || state.failedRun) return "agent";
   return state.active ? "saved" : "review";
 }
 
@@ -101,6 +105,7 @@ function SetupPanelHeader({
   run,
   runMatches,
   runningCheck,
+  profileId,
   onStop,
 }: {
   stage: SetupStage;
@@ -108,113 +113,35 @@ function SetupPanelHeader({
   run: SetupSnapshotRun;
   runMatches: boolean;
   runningCheck: boolean;
+  profileId: string;
   onStop: (runId: string) => void;
 }) {
   const { t } = useTranslation();
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <SetupStageProgress stage={stage} checkFailed={failed} />
-      {runMatches && run && !runningCheck && (
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="cursor-pointer max-md:min-h-11"
-          onClick={() => onStop(run.id)}
-          data-testid="environment-setup-panel-stop-run"
-        >
-          <IconPlayerStop className="mr-1 size-3.5" />
-          {t("task:environmentSetupStopSetup")}
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function SavedSetupNotice({
-  active,
-  profileId,
-  cleanupRun,
-  onRetryCleanup,
-}: {
-  active?: EnvironmentSetupRevision;
-  profileId?: string;
-  cleanupRun?: SetupSnapshotRun;
-  onRetryCleanup: (runId: string) => void | Promise<unknown>;
-}) {
-  const { t } = useTranslation();
-  if (!active) return null;
-  return (
-    <div className="space-y-2" data-testid="environment-setup-panel-saved">
-      <div className="text-sm font-medium">{t("task:environmentSetupSavedNotice")}</div>
-      <p className="text-xs text-muted-foreground">{t("task:environmentSetupTaskCompleteHint")}</p>
-      {cleanupRun?.cleanup_error && (
-        <div
-          className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-2 text-xs"
-          role="alert"
-          data-testid="environment-setup-panel-cleanup-error"
-        >
-          <p className="min-w-0 text-destructive">{t("task:environmentSetupRunCleanupFailed")}</p>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="cursor-pointer max-md:min-h-11"
-            onClick={() => void onRetryCleanup(cleanupRun.id)}
-            data-testid="environment-setup-panel-retry-cleanup"
-          >
-            <IconRefresh className="mr-1 size-3.5" />
-            {t("task:environmentSetupRetryRunCleanup")}
-          </Button>
-        </div>
-      )}
-      <div className="divide-y divide-border/70 pt-1 text-xs">
-        {active.repositories.map((repository, index) => (
-          <div
-            key={`${repository.repository_id}-${index}`}
-            className="flex min-w-0 items-center justify-between gap-2 py-1.5"
-          >
-            <span className="truncate font-medium">
-              {repository.repository_name || repository.repository_id}
-            </span>
-            <span className="font-mono text-[11px] text-muted-foreground">
-              {repository.base_branch}
-            </span>
-          </div>
-        ))}
-      </div>
-      {profileId && (
+      <SetupStageProgress stage={stage} failed={failed} />
+      <div className="flex flex-wrap gap-2">
         <Button asChild size="sm" variant="outline" className="cursor-pointer max-md:min-h-11">
           <Link
             href={executorProfileSettingsPath(profileId)}
             data-testid="environment-setup-open-profile"
           >
+            <IconSettings className="mr-1 size-3.5" />
             {t("task:environmentSetupOpenProfile")}
           </Link>
         </Button>
-      )}
-    </div>
-  );
-}
-
-function AgentWorkingNotice({ run }: { run?: SetupSnapshotRun }) {
-  const { t } = useTranslation();
-  return (
-    <div
-      className="flex items-start gap-2 rounded-md border border-primary/30 bg-primary/5 p-3 text-xs"
-      data-testid="environment-setup-panel-agent"
-    >
-      <IconLoader2 className="mt-0.5 size-4 shrink-0 animate-spin text-primary" />
-      <div className="space-y-1">
-        <div className="font-medium">
-          {run?.status === "starting"
-            ? t("task:agentIsStarting")
-            : t("task:environmentSetupAgentWorking")}
-        </div>
-        {run?.status === "active" && (
-          <p className="text-muted-foreground">
-            {t("task:environmentSetupAgentWorkingDescription")}
-          </p>
+        {runMatches && run && !runningCheck && (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="cursor-pointer max-md:min-h-11"
+            onClick={() => onStop(run.id)}
+            data-testid="environment-setup-panel-stop-run"
+          >
+            <IconPlayerStop className="mr-1 size-3.5" />
+            {t("task:environmentSetupStopSetup")}
+          </Button>
         )}
       </div>
     </div>
@@ -224,11 +151,11 @@ function AgentWorkingNotice({ run }: { run?: SetupSnapshotRun }) {
 function NonOpenSetupArea({ state, actions }: { state: DerivedSetupState; actions: SetupActions }) {
   if (state.open) return null;
   if (state.runMatches) return <AgentWorkingNotice run={state.run} />;
+  if (state.failedRun) return <LaunchFailedNotice run={state.failedRun} />;
   if (state.active) {
     return (
       <SavedSetupNotice
         active={state.active}
-        profileId={state.active.executor_profile_id}
         cleanupRun={state.run}
         onRetryCleanup={(runId) => actions.retryRunCleanup(runId)}
       />
@@ -401,10 +328,11 @@ function SetupPanelContent({
     <div className="space-y-4" aria-live="polite" data-testid="environment-setup-panel-content">
       <SetupPanelHeader
         stage={stage}
-        failed={state.failedOpenCheck?.status === "failed"}
+        failed={state.open ? state.failedOpenCheck?.status === "failed" : Boolean(state.failedRun)}
         run={state.run}
         runMatches={state.runMatches}
         runningCheck={Boolean(state.openRunningCheck)}
+        profileId={snapshot.executor_profile_id}
         onStop={onStopRun}
       />
       {error && (

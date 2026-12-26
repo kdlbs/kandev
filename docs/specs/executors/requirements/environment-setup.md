@@ -108,7 +108,9 @@ each new task, so that agents start working instead of installing tools.
 - **AC-EXECUTORS-ENVIRONMENT-SETUP-002.7:** Starting setup shall return once the
   run is recorded, before remote session launch completes. Desktop and phone
   shall show the persisted starting state and follow updates. A launch failure
-  shall remain visible after reload with Retry. Backend shutdown shall settle
+  shall remain visible after reload with Retry. Its environment shall be
+  released, and its task and conversation shall stay available through a link
+  on the profile until the next setup starts. Backend shutdown shall settle
   its launch work, and startup shall fail and clean up a run that has no recorded
   session.
 - **AC-EXECUTORS-ENVIRONMENT-SETUP-002.8:** After a setup is saved, the system
@@ -123,8 +125,8 @@ each new task, so that agents start working instead of installing tools.
   active setup run shall record cancellation before cancelling launch work. A
   late launch failure shall not change the cancelled run, and a task already
   deleted during cancellation shall count as stopped.
-- **AC-EXECUTORS-ENVIRONMENT-SETUP-002.10:** When deleting a setup task after a
-  launch failure or cancellation fails, the system shall retain a short cleanup
+- **AC-EXECUTORS-ENVIRONMENT-SETUP-002.10:** When releasing the environment of
+  a failed launch or deleting a cancelled setup task fails, the system shall retain a short cleanup
   error on the failed or cancelled run and show Retry removal on the profile.
   Retry shall delete that same task and clear the error only after success or
   confirmed absence. A release timeout after save shall also be retained as a
@@ -138,6 +140,14 @@ each new task, so that agents start working instead of installing tools.
 - **AC-EXECUTORS-ENVIRONMENT-SETUP-002.12:** Setup and check progress shall
   update the profile page in place. It shall not hide or reload the page, and
   shall list only steps that have been reported.
+- **AC-EXECUTORS-ENVIRONMENT-SETUP-002.13:** The setup task shall link to its
+  executor profile at every stage. Its conversation shall not invite a first
+  message while the environment is being prepared or after preparation failed.
+  The conversation of a failed launch shall offer the profile instead of a
+  session retry. Deleting the profile shall stop its setup and remove its task.
+- **AC-EXECUTORS-ENVIRONMENT-SETUP-002.14:** The profile page shall summarize a
+  saved setup by its repositories, summary and last check. Its scripts shall
+  open on request.
 
 ### REQ-EXECUTORS-ENVIRONMENT-SETUP-003: Review and approval
 

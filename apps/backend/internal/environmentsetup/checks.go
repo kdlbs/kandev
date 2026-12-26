@@ -441,7 +441,7 @@ func (s *Service) finishSetupRunOnSave(ctx context.Context, runID string) error 
 		return nil
 	}
 	s.completeSavedSetupSession(ctx, run)
-	cleanupError := s.releaseSavedSetupEnvironment(ctx, run)
+	cleanupError := s.releaseSetupEnvironment(ctx, run)
 	if err := s.persistRunCleanupError(ctx, run.ID, cleanupError); err != nil {
 		s.logger.Warn("failed to record setup environment release result",
 			zap.String("profile_id", run.ExecutorProfileID), zap.String("run_id", run.ID), zap.Error(err))
@@ -475,19 +475,19 @@ func (s *Service) completeSavedSetupSession(ctx context.Context, run *taskmodels
 	}
 }
 
-// releaseSavedSetupEnvironment removes the setup task's environment and returns
+// releaseSetupEnvironment removes the setup task's environment and returns
 // the sanitized error to show when the removal failed.
-func (s *Service) releaseSavedSetupEnvironment(ctx context.Context, run *taskmodels.EnvironmentSetupRun) string {
+func (s *Service) releaseSetupEnvironment(ctx context.Context, run *taskmodels.EnvironmentSetupRun) string {
 	if run.TaskID == "" || s.tasks == nil {
 		return ""
 	}
 	releaseCtx, cancel := s.newCleanupContext(ctx)
 	defer cancel()
 	err := s.tasks.ResetTaskEnvironment(releaseCtx, run.TaskID, taskservice.ResetOptions{})
-	if err == nil || errors.Is(err, taskservice.ErrNoEnvironment) {
+	if err == nil || errors.Is(err, taskservice.ErrNoEnvironment) || errors.Is(err, repoerrors.ErrTaskNotFound) {
 		return ""
 	}
-	s.logger.Warn("failed to release finished setup task environment",
+	s.logger.Warn("failed to release ended setup task environment",
 		zap.String("profile_id", run.ExecutorProfileID), zap.String("run_id", run.ID),
 		zap.String("task_id", run.TaskID), zap.Error(err))
 	return sanitizeSetupRunError(err)

@@ -70,6 +70,9 @@ func TestEnvironmentSetupSnapshotTerminalRunAfterTaskDeletion(t *testing.T) {
 	if snapshot.LatestRun == nil || snapshot.LatestRun.ID != run.ID {
 		t.Fatalf("latest run = %+v, want task-independent run details", snapshot.LatestRun)
 	}
+	if snapshot.LatestRun.TaskID != "" {
+		t.Fatalf("latest run task = %q, want no reference to a deleted task", snapshot.LatestRun.TaskID)
+	}
 }
 
 func TestEnvironmentSetupSnapshotTerminalRunKeepsRepositoryFiltering(t *testing.T) {

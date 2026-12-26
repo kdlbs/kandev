@@ -8,16 +8,17 @@ import (
 
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	taskmodels "github.com/kandev/kandev/internal/task/models"
 )
 
-// Start subscribes to task deletion so deleting a setup task cancels its run
-// without waiting for another request to observe the missing task.
+// Start subscribes to deletions so a setup run never outlives its task or its
+// executor profile.
 func (s *Service) Start(ctx context.Context) {
 	if !s.Enabled() || s.eventBus == nil {
 		return
 	}
 	if _, err := s.eventBus.Subscribe(events.TaskDeleted, func(subCtx context.Context, event *bus.Event) error {
-		taskID := eventTaskID(event)
+		taskID := eventSubjectID(event)
 		if taskID == "" {
 			return nil
 		}
@@ -35,6 +36,34 @@ func (s *Service) Start(ctx context.Context) {
 	}); err != nil {
 		s.logger.Warn("failed to subscribe to task deletion", zap.Error(err))
 	}
+	if _, err := s.eventBus.Subscribe(events.ExecutorProfileDeleted, s.onProfileDeleted); err != nil {
+		s.logger.Warn("failed to subscribe to executor profile deletion", zap.Error(err))
+	}
+}
+
+// onProfileDeleted stops the profile's active run and removes the task a failed
+// launch left behind, since neither is reachable without the profile.
+func (s *Service) onProfileDeleted(ctx context.Context, event *bus.Event) error {
+	profileID := eventSubjectID(event)
+	if profileID == "" {
+		return nil
+	}
+	ctx = context.WithoutCancel(ctx)
+	run, err := s.store.GetLatestEnvironmentSetupRun(ctx, profileID)
+	if err != nil || run == nil {
+		return err
+	}
+	switch run.Status {
+	case taskmodels.EnvironmentSetupRunStarting, taskmodels.EnvironmentSetupRunActive:
+		if err := s.cancelRun(ctx, run); err != nil {
+			s.logger.Warn("failed to stop environment setup after profile deletion",
+				zap.String("profile_id", profileID), zap.String("run_id", run.ID), zap.Error(err))
+		}
+	default:
+		s.deleteFailedRunTask(ctx, run)
+	}
+	s.publishUpdated(ctx, profileID)
+	return nil
 }
 
 // Shutdown cancels and joins setup-launch workers before their stores close.
@@ -76,7 +105,7 @@ func (s *Service) Shutdown(ctx context.Context) error {
 	}
 }
 
-func eventTaskID(event *bus.Event) string {
+func eventSubjectID(event *bus.Event) string {
 	if event == nil {
 		return ""
 	}

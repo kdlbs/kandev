@@ -4118,6 +4118,7 @@
   "environmentSetupHidePassedSteps": "Ĥĩďē ƥàśśēď śţēƥś",
   "environmentSetupHideProposal": "Ĥĩďē ƥŕōƥōśàĺ śćŕĩƥţś",
   "environmentSetupLoading": "Ĺōàďĩńĝ ēńvĩŕōńḿēńţ śēţũƥ...",
+  "environmentSetupLaunchFailedHint": "Ţĥē ćĥàţ śĥōŵś ŵĥàţ ĥàƥƥēńēď. Ţŕŷ àĝàĩń ƒŕōḿ ţĥē ƥŕōƒĩĺē śēţţĩńĝś.",
   "environmentSetupReadinessError": "Ćōũĺď ńōţ ćĥēćķ àĝēńţ ćŕēďēńţĩàĺś. Ţŕŷ àĝàĩń ƀēƒōŕē śţàŕţĩńĝ.",
   "environmentSetupRunCleanupFailed": "Ćōũĺď ńōţ ŕēḿōvē ţĥē śēţũƥ ēńvĩŕōńḿēńţ.",
   "environmentSetupRetryRunCleanup": "Ŕēţŕŷ ŕēḿōvàĺ",

@@ -4118,6 +4118,7 @@
   "environmentSetupHidePassedSteps": "Hide passed steps",
   "environmentSetupHideProposal": "Hide proposal scripts",
   "environmentSetupLoading": "Loading environment setup...",
+  "environmentSetupLaunchFailedHint": "The chat shows what happened. Try again from the profile settings.",
   "environmentSetupReadinessError": "Could not check agent credentials. Try again before starting.",
   "environmentSetupRunCleanupFailed": "Could not remove the setup environment.",
   "environmentSetupRetryRunCleanup": "Retry removal",

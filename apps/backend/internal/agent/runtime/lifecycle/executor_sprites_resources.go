@@ -122,16 +122,15 @@ func (r *SpritesExecutor) createSpriteWithResources(
 	return client.Sprite(name), nil
 }
 
-// requireSpriteResourceSupport rejects configured resources on a backend that
-// has no way to apply them.
-func requireSpriteResourceSupport(backend spriteBackend, metadata map[string]interface{}) error {
+// spriteResourceWarning explains that configured resources have no effect on a
+// sandbox whose backend cannot apply them. It is empty when they were applied.
+func spriteResourceWarning(backend spriteBackend, metadata map[string]interface{}) string {
 	_, configured, err := spriteResourceConfig(metadata)
-	if err != nil {
-		return err
+	if err != nil || !configured || backend == spriteBackendV2 {
+		return ""
 	}
-	if configured && backend != spriteBackendV2 {
-		return errors.New("this profile is set to Sprites 2, but its Fly.io organization creates Sprites 1 sandboxes; " +
-			"choose Sprites 1 in the profile or turn on Sprites 2 in the organization's settings")
-	}
-	return nil
+	return "The size and idle settings in this profile were not applied, because Sprites.dev created a Sprites 1 sandbox."
 }
+
+const spriteResourceWarningDetail = "Sprites.dev chooses the version from the organization that owns the API token. " +
+	"Check that the token belongs to the organization where Sprites 2 is turned on, or choose Sprites 1 in the profile."

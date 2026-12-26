@@ -234,6 +234,7 @@ surfaces. Applicable criterion: `AC-EXECUTORS-ENVIRONMENT-SETUP-002.8`.
 - [x] [Task 09: Authorize terminal run details by workspace](task-09-run-visibility-authorization.md)
 - [x] [Task 10: Recheck round five changes and follow-up review fixes](task-10-round-five-integrated-regression.md)
 - [x] [Task 11: Keep the running setup task easy to find](task-11-findable-setup-task.md)
+- [x] [Task 12: Simplify the setup screens and keep failed setup tasks](task-12-simpler-setup-screens.md)
 
 ## Verification results
 
@@ -247,6 +248,10 @@ spec was not rerun after the rebase. Public docs validation passed 63 tests and
 62 pages, the docs catalog and all specification files validated, and
 PostgreSQL 16 storage tests passed. Sprites destroy behavior is covered against
 a fake HTTP server; no live Sprites, SSH or Kubernetes environment was tested.
+
+Task 12 passed the setup lifecycle, Sprites resource, chat recovery and setup
+UI unit tests, changed-file Go lint, and 14 desktop and 9 phone setup journeys.
+Sprites behavior is covered with a fake provider only.
 
 ## Risks
 

@@ -5,6 +5,24 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const apiMocks = vi.hoisted(() => ({
   evaluate: vi.fn(),
 }));
+const AGENT_PROFILES = vi.hoisted(() => [
+  {
+    id: "agent-claude",
+    label: "Claude Code",
+    agent_id: "claude",
+    agent_name: "Claude",
+    cli_passthrough: false,
+    enabled: true,
+  },
+  {
+    id: "agent-codex",
+    label: "Codex",
+    agent_id: "codex",
+    agent_name: "Codex",
+    cli_passthrough: false,
+    enabled: true,
+  },
+]);
 
 vi.mock("@/lib/api/domains/environment-setup-api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/api/domains/environment-setup-api")>();
@@ -17,6 +35,10 @@ vi.mock("@/components/routing/app-link", () => ({
     </a>
   ),
 }));
+vi.mock("@/components/task-create-dialog-options", () => ({
+  useAgentProfileOptions: (profiles: Array<{ id: string; label: string }>) =>
+    profiles.map(({ id, label }) => ({ value: id, label, renderLabel: () => label })),
+}));
 vi.mock("./environment-setup-options", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./environment-setup-options")>();
   const workspace = { id: "ws-1", name: "Product" };
@@ -26,33 +48,14 @@ vi.mock("./environment-setup-options", async (importOriginal) => {
     name: "kandev",
     default_branch: "main",
   };
-  const profiles = [
-    {
-      id: "agent-claude",
-      label: "Claude Code",
-      agent_id: "claude",
-      agent_name: "Claude",
-      cli_passthrough: false,
-      enabled: true,
-    },
-    {
-      id: "agent-codex",
-      label: "Codex",
-      agent_id: "codex",
-      agent_name: "Codex",
-      cli_passthrough: false,
-      enabled: true,
-    },
-  ];
   return {
     ...actual,
     useEnvironmentSetupWorkspaces: () => [workspace],
     useWorkspaceRepositories: () => ({ repositories: [repository], loading: false }),
     useWorkflowAgentNames: () => ({ "agent-codex": ["Feature"] }),
-    useAgentProfileOptions: () => profiles,
+    useAgentProfileOptions: () => AGENT_PROFILES,
   };
 });
-
 import { StartSetupDialog } from "./start-setup-dialog";
 
 function readyResponse(agentId: string) {
@@ -68,6 +71,11 @@ function readyResponse(agentId: string) {
       },
     ],
   };
+}
+
+async function pickRepository() {
+  fireEvent.click(await screen.findByTestId("environment-setup-repository-select"));
+  fireEvent.click(await screen.findByTestId("environment-setup-repository-repo-1"));
 }
 
 beforeEach(() => {
@@ -91,9 +99,10 @@ describe("StartSetupDialog", () => {
         onStart={onStart}
       />,
     );
-    const repoCheckbox = await screen.findByTestId("environment-setup-repository-repo-1");
-    fireEvent.click(repoCheckbox);
-    fireEvent.click(screen.getByTestId("environment-setup-test-agent-agent-claude"));
+    expect(screen.queryByTestId("environment-setup-workspace")).toBeNull();
+    await pickRepository();
+    fireEvent.click(screen.getByTestId("environment-setup-agents-to-test"));
+    fireEvent.click(await screen.findByTestId("environment-setup-test-agent-agent-claude"));
     fireEvent.change(screen.getByTestId("environment-setup-extra-instructions"), {
       target: { value: "Use pnpm" },
     });
@@ -135,7 +144,7 @@ describe("StartSetupDialog", () => {
         onStart={vi.fn()}
       />,
     );
-    fireEvent.click(await screen.findByTestId("environment-setup-repository-repo-1"));
+    await pickRepository();
     const error = await screen.findByTestId("environment-setup-agent-credentials-error");
     expect(error.textContent).toContain("Codex");
     expect(screen.getByTestId("environment-setup-start-submit").hasAttribute("disabled")).toBe(
@@ -172,7 +181,7 @@ describe("StartSetupDialog", () => {
         onStart={onStart}
       />,
     );
-    fireEvent.click(await screen.findByTestId("environment-setup-repository-repo-1"));
+    await pickRepository();
     const submit = screen.getByTestId("environment-setup-start-submit") as HTMLButtonElement;
     await waitFor(() => expect(pending.length).toBeGreaterThan(0));
     expect(submit.disabled).toBe(true);
@@ -201,7 +210,7 @@ describe("StartSetupDialog", () => {
         onStart={vi.fn(async () => ({}))}
       />,
     );
-    fireEvent.click(await screen.findByTestId("environment-setup-repository-repo-1"));
+    await pickRepository();
     const error = await screen.findByTestId("environment-setup-agent-credentials-error");
     expect(error.textContent).toContain("Could not check credentials");
     const submit = screen.getByTestId("environment-setup-start-submit") as HTMLButtonElement;
@@ -239,7 +248,7 @@ describe("StartSetupDialog", () => {
     expect(screen.getByRole("link", { name: "Open active setup" }).getAttribute("href")).toBe(
       "/t/task-setup",
     );
-    fireEvent.click(await screen.findByTestId("environment-setup-repository-repo-1"));
+    await pickRepository();
     const submit = screen.getByTestId("environment-setup-start-submit") as HTMLButtonElement;
     await waitFor(() => expect(submit.disabled).toBe(true));
     fireEvent.click(

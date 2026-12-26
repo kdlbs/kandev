@@ -58,13 +58,20 @@ func spriteResourceServer(t *testing.T, backend string, createStatus int) (*Spri
 
 func createSpriteWithMetadata(t *testing.T, exec *SpritesExecutor, metadata map[string]interface{}) error {
 	t.Helper()
+	return createSpriteWithProgress(t, exec, metadata, nil)
+}
+
+func createSpriteWithProgress(
+	t *testing.T, exec *SpritesExecutor, metadata map[string]interface{}, onProgress PrepareProgressCallback,
+) error {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	metadata["sprites_network_policy_rules"] = `[{"domain":"example.test","action":"allow"}]`
 	_, err := exec.CreateInstance(ctx, &ExecutorCreateRequest{
 		InstanceID: "resources-task", TaskID: "task", SessionID: "session",
 		Env:      map[string]string{"SPRITES_API_TOKEN": "fixture-token"},
-		Metadata: metadata,
+		Metadata: metadata, OnProgress: onProgress,
 	})
 	require.Error(t, err)
 	return err
@@ -115,14 +122,24 @@ func TestSpritesCreateSendsProfileResources(t *testing.T) {
 	}
 }
 
-func TestSpritesResourcesFailInsteadOfBeingIgnored(t *testing.T) {
-	t.Run("Sprites 1 sandbox is removed and the launch fails", func(t *testing.T) {
-		exec, captured := spriteResourceServer(t, "sprites_1", http.StatusCreated)
-		err := createSpriteWithMetadata(t, exec, sprites2Profile(MetadataKeySpritesMaxRAMGb, "16"))
-		require.ErrorContains(t, err, "choose Sprites 1 in the profile")
-		_, requests := captured()
-		require.Contains(t, requests[len(requests)-1], "DELETE /v1/sprites/kandev-resources")
-	})
+func TestSpritesResourcesOnSprites1ContinueWithWarning(t *testing.T) {
+	exec, _ := spriteResourceServer(t, "sprites_1", http.StatusCreated)
+	var created []PrepareStep
+	err := createSpriteWithProgress(t, exec, sprites2Profile(MetadataKeySpritesMaxRAMGb, "16"),
+		func(step PrepareStep, _, _ int) {
+			if step.Kind == string(spriteStepCreateSprite) {
+				created = append(created, step)
+			}
+		})
+	require.Contains(t, err.Error(), "network policy", "the launch must continue past creation")
+	require.NotEmpty(t, created)
+	last := created[len(created)-1]
+	require.Equal(t, PrepareStepCompleted, last.Status)
+	require.Contains(t, last.Warning, "were not applied")
+	require.Contains(t, last.WarningDetail, "API token")
+}
+
+func TestSpritesResourcesProviderRejection(t *testing.T) {
 	t.Run("provider rejection names the profile setting and is not retried", func(t *testing.T) {
 		exec, captured := spriteResourceServer(t, "sprites_2", http.StatusUnprocessableEntity)
 		err := createSpriteWithMetadata(t, exec, sprites2Profile(MetadataKeySpritesMaxRAMGb, "16"))

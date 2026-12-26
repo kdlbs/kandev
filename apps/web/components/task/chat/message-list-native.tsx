@@ -32,6 +32,8 @@ import { useTimelineVisit } from "@/hooks/domains/session/use-session-timeline";
 import { useSessionTurnChanges } from "@/hooks/domains/session/use-turn-changes";
 import { TurnChangedFilesCard } from "./turn-changed-files-card";
 import { isTurnChangeCardVisible } from "@/lib/turn-changes/projection";
+import { usePrepareSummary } from "@/hooks/domains/session/use-prepare-summary";
+import { isPreparingPhase } from "@/lib/prepare/summarize";
 import { hasPrepareProgressItem, type RenderItem } from "@/hooks/use-processed-messages";
 import { OLDER_PAGE_LIMIT, useLazyLoadMessages } from "@/hooks/use-lazy-load-messages";
 import { useSessionTurn } from "@/hooks/domains/session/use-session-turn";
@@ -948,6 +950,8 @@ function NativeMessageListBody(props: NativeMessageListBodyProps) {
     canHoldReadingPosition,
   } = props;
   const liveStatusOwnerId = useLiveStatusOwner(props);
+  const preparePhase = usePrepareSummary(sessionId).phase;
+  const preparationShown = isPreparingPhase(preparePhase) || preparePhase === "failed";
 
   return (
     <div className="p-4" data-chat-content>
@@ -964,6 +968,7 @@ function NativeMessageListBody(props: NativeMessageListBodyProps) {
           messages.length +
           (pendingOpeningMessage || items.some((item) => item.type === "turn_group") ? 1 : 0)
         }
+        preparationShown={preparationShown}
         sessionId={sessionId}
         sessionState={sessionState}
         historyStatus={historyStatus}

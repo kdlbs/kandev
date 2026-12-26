@@ -611,7 +611,9 @@ func (s *Service) visibleActiveRun(ctx context.Context, run *taskmodels.Environm
 	}
 	task, err := s.tasks.GetTask(ctx, run.TaskID)
 	if terminal && (errors.Is(err, repoerrors.ErrTaskNotFound) || (err == nil && task == nil)) {
-		return run
+		withoutTask := *run
+		withoutTask.TaskID = ""
+		return &withoutTask
 	}
 	if err != nil || task == nil {
 		return nil

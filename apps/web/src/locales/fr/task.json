@@ -4264,6 +4264,7 @@
   "environmentSetupHidePassedSteps": "Masquer les étapes réussies",
   "environmentSetupHideProposal": "Masquer les scripts de la proposition",
   "environmentSetupLoading": "Chargement de la configuration de l'environnement...",
+  "environmentSetupLaunchFailedHint": "Le chat montre ce qui s'est passé. Réessayez depuis les paramètres du profil.",
   "environmentSetupReadinessError": "Impossible de vérifier les identifiants de l'agent. Réessayez avant de démarrer.",
   "environmentSetupRunCleanupFailed": "Impossible de supprimer l'environnement de configuration.",
   "environmentSetupRetryRunCleanup": "Réessayer la suppression",

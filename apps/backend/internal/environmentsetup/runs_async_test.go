@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/orchestrator"
 	taskmodels "github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
@@ -73,8 +75,56 @@ func TestEnvironmentSetupRunLaunchFailurePersistsForReload(t *testing.T) {
 		!strings.Contains(run.LaunchError, "remote launcher unavailable") {
 		t.Fatalf("stored run = %+v, want persisted launch failure", run)
 	}
+	if tasks.deleteCount != 0 || tasks.resetCount != 1 {
+		t.Fatalf("deletes = %d resets = %d, want the task kept and its environment released", tasks.deleteCount, tasks.resetCount)
+	}
+}
+
+func TestEnvironmentSetupStartRunDeletesPreviousFailedTask(t *testing.T) {
+	store := &runLaunchTestStore{stubStore: &stubStore{latestRun: &taskmodels.EnvironmentSetupRun{
+		ID: "run-failed", ExecutorProfileID: "profile-1", TaskID: "failed-task",
+		Status: taskmodels.EnvironmentSetupRunFailed,
+	}}}
+	svc, tasks := newRunLaunchTestService(store, launchSessionFunc(func(context.Context, *orchestrator.LaunchSessionRequest) (*orchestrator.LaunchSessionResponse, error) {
+		return &orchestrator.LaunchSessionResponse{SessionID: "session-1"}, nil
+	}), time.Minute)
+	if _, err := svc.StartRun(context.Background(), "profile-1", &StartRunRequest{
+		Repositories:   []RunRepositoryInput{{RepositoryID: "repo-1"}},
+		AgentProfileID: "agent-1",
+	}); err != nil {
+		t.Fatalf("StartRun: %v", err)
+	}
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	if err := svc.Shutdown(shutdownCtx); err != nil {
+		t.Fatalf("Shutdown: %v", err)
+	}
 	if tasks.deleteCount != 1 {
-		t.Fatalf("setup task deletes = %d, want 1", tasks.deleteCount)
+		t.Fatalf("failed setup task deletes = %d, want 1", tasks.deleteCount)
+	}
+}
+
+func TestEnvironmentSetupProfileDeletionRemovesSetupTask(t *testing.T) {
+	for _, status := range []taskmodels.EnvironmentSetupRunStatus{
+		taskmodels.EnvironmentSetupRunActive, taskmodels.EnvironmentSetupRunFailed,
+	} {
+		t.Run(string(status), func(t *testing.T) {
+			run := &taskmodels.EnvironmentSetupRun{
+				ID: "run-1", ExecutorProfileID: "profile-1", TaskID: "setup-task", Status: status,
+			}
+			store := &runLaunchTestStore{stubStore: &stubStore{latestRun: run}, activeRun: run}
+			svc, tasks := newRunLaunchTestService(store, nil, time.Minute)
+			event := bus.NewEvent(events.ExecutorProfileDeleted, "test", map[string]interface{}{"id": "profile-1"})
+			if err := svc.onProfileDeleted(context.Background(), event); err != nil {
+				t.Fatalf("onProfileDeleted: %v", err)
+			}
+			if tasks.deleteCount != 1 {
+				t.Fatalf("setup task deletes = %d, want 1", tasks.deleteCount)
+			}
+			if got := store.snapshot(); got.Status == taskmodels.EnvironmentSetupRunActive {
+				t.Fatalf("run = %+v, want stopped", got)
+			}
+		})
 	}
 }
 
@@ -135,8 +185,8 @@ func TestEnvironmentSetupRunShutdownCancelsAndJoinsLauncher(t *testing.T) {
 	if run := store.snapshot(); run == nil || run.Status != taskmodels.EnvironmentSetupRunFailed {
 		t.Fatalf("stored run = %+v, want failed launch after shutdown cancellation", run)
 	}
-	if tasks.deleteCount != 1 {
-		t.Fatalf("setup task deletes = %d, want 1", tasks.deleteCount)
+	if tasks.deleteCount != 0 || tasks.resetCount != 1 {
+		t.Fatalf("deletes = %d resets = %d, want the task kept and its environment released", tasks.deleteCount, tasks.resetCount)
 	}
 }
 

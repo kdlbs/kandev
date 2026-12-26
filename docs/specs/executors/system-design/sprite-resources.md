@@ -36,9 +36,10 @@ existing create request. Otherwise create through the Sprites 2 SDK with only
 the chosen fields and without automatic retries, because a retry would conflict
 with the reserved name.
 
-The provider reports which generation it used only after creation. If settings
-were chosen and the result is not Sprites 2, fail the launch and use the
-existing failed-launch cleanup to delete the new Sprite. Provider rejections
+The provider reports which generation it used only after creation. If
+settings were chosen and the result is not Sprites 2, continue and mark the
+create step with a warning, because the sandbox works and only its size and
+idle behavior differ. Provider rejections
 with HTTP 400 or 422 name the profile resources and omit the provider body.
 Reconnects never read these settings.
 
@@ -55,8 +56,8 @@ hides and clears the idle delay. Fields stack on phone and use touch targets.
 ## Verification limits
 
 Automated tests use a fake provider. How a Sprites 1 organization answers a
-create request with these fields is undocumented; both a rejection and a
-Sprites 1 result fail the launch.
+create request with these fields is undocumented; a rejection fails the launch
+and a Sprites 1 result continues with a warning.
 
 ## Requirement mapping
 

@@ -4118,6 +4118,7 @@
   "environmentSetupHidePassedSteps": "隐藏已通过的步骤",
   "environmentSetupHideProposal": "隐藏提案脚本",
   "environmentSetupLoading": "正在加载环境配置...",
+  "environmentSetupLaunchFailedHint": "聊天中显示了发生的情况。请从配置文件设置中重试。",
   "environmentSetupReadinessError": "无法检查代理凭据。请在开始前重试。",
   "environmentSetupRunCleanupFailed": "无法移除配置环境。",
   "environmentSetupRetryRunCleanup": "重试移除",

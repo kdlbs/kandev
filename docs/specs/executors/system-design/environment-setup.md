@@ -226,9 +226,11 @@ The worker context belongs to the service. Graceful shutdown cancels and joins
 launch workers before persistence closes. Startup runs recovery before accepting
 new setup requests: any `starting` or `active` row without a session is marked
 `failed`, keeps its bounded error, and has only its recorded task deleted. A
-launch failure is also stored on the run before its task is deleted. Board,
-quick-chat restore and history queries exclude the new origin. Deleting the
-task or profile cancels the run.
+launch failure is stored on the run, then the task's environment is reset. The
+task stays so the user can read its conversation, and starting the next setup
+deletes it. Reads omit the task ID of a finished run whose task is gone. Board,
+quick-chat restore and history queries exclude the new origin. Deleting the task or profile cancels the run, and deleting the
+profile also deletes the task of a failed launch.
 
 Cancellation first conditionally records `cancelled`, then cancels the worker
 and deletes the task with a detached bounded cleanup context. A worker can record
@@ -357,12 +359,15 @@ discard late responses after a selection change.
 - **Profile page:** a section component with status, repositories, agents and
   scripts. It follows the connection cards and precedes provider resource lists,
   whose length is unbounded. It is extracted because the page is near its file
-  limit. Starting and launch-failed run states come from the persisted snapshot;
-  failure offers Retry. A finished, failed or cancelled run with `cleanup_error`
+  limit. Starting and launch-failed run states come from the persisted
+  snapshot; failure offers Retry and links to the retained task. A saved setup
+  is a short summary whose scripts and history open on request. A finished, failed or cancelled run with `cleanup_error`
   shows one short line and one Retry removal button. A launch-failed run can
   show both its launch reason and a cleanup error.
 - **Setup dialog:** the existing responsive dialog pattern, full height on
-  phone.
+  phone. Repositories and agents to test are multiple-choice selectors. The
+  setup agent uses the shared agent selector with its credential state.
+- **Script editor:** one tab for the shared script and one per repository.
 - **Task page:** an Environment setup tab in the center group next to the agent
   session on desktop and a panel destination on phone, present for tasks with a
   run, including the Saved stage after the run finishes. The tab opens in the
@@ -389,7 +394,7 @@ All copy is in every locale catalog.
 
 | Event | Outcome |
 | --- | --- |
-| Setup task launch fails | Run becomes `failed`; its reason and a Retry action remain on the profile card |
+| Setup task launch fails | Run becomes `failed` and its environment is released; its reason, a Retry action and a link to the task remain on the profile card |
 | Setup launch is still running | Persisted `starting` state on the profile and task; the HTTP request is already complete |
 | Backend restarts before a setup session is recorded | Run becomes `failed`, its exact task is cleaned up, and the profile offers Retry |
 | Shared script fails in an ordinary launch | Launch fails, new environment rolled back, output kept |
@@ -399,7 +404,7 @@ All copy is in every locale catalog.
 | Backend restarts during a check | Startup marks it `interrupted`, returns the revision to `proposed`, deletes the check task |
 | Check environment cannot be removed | `cleanup_error` stored with a retry that deletes the same task |
 | Setup task environment cannot be released after save | Finished run retains `cleanup_error`; profile and Saved panel offer one retry of the same task environment |
-| Failed launch or cancellation cannot delete its setup task | Failed or cancelled run retains `cleanup_error`; the profile offers Retry removal for that exact task |
+| Failed launch cannot release its environment, or cancellation cannot delete its task | Failed or cancelled run retains `cleanup_error`; the profile offers Retry removal for that exact task |
 | Agent check fails or times out | Result stored, setup unaffected |
 | Two approvals race | One claims `checking`; the other receives `check_running` |
 | Profile changes during a check | Env fence decides; conflict returns to review |

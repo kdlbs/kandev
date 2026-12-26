@@ -130,6 +130,31 @@ describe("SetupPanel", () => {
     await waitFor(() => expect(mocks.actions.cancelRun).toHaveBeenCalledWith("run-1"));
   });
 
+  it("explains a failed launch and links to the profile", () => {
+    mocks.snapshot = snapshot({
+      latest_run: {
+        id: "run-failed",
+        executor_profile_id: "profile-1",
+        workspace_id: "ws-1",
+        task_id: "task-setup",
+        session_id: "session-1",
+        agent_profile_ids: [],
+        status: "failed",
+        error_message: "prepare script failed",
+        created_at: "2026-12-20T10:00:00Z",
+        updated_at: "2026-12-20T10:00:00Z",
+      },
+    });
+    render(<SetupPanel profileId="profile-1" taskId="task-setup" />);
+    expect(screen.getByTestId("environment-setup-panel-launch-error").textContent).toContain(
+      "prepare script failed",
+    );
+    expect(screen.queryByTestId("environment-setup-panel-stop-run")).toBeNull();
+    expect(screen.getByTestId("environment-setup-open-profile").getAttribute("href")).toContain(
+      "profile-1",
+    );
+  });
+
   it("keeps a slow setup launch visible as starting and lets the user stop it", () => {
     mocks.snapshot = snapshot({
       active_run: {

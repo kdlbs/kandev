@@ -12,21 +12,13 @@ import type {
 import type { useAgentCredentialStates } from "./use-agent-credential-states";
 import {
   ActiveSetupRunNotice,
-  AgentsToTest,
+  AgentsToTestField,
   ExtraInstructionsField,
-  RepositoryChecklist,
-  SetupAgentSelectField,
+  RepositoriesField,
+  SetupAgentField,
   WorkspaceSelectField,
+  useSetupAgentOptions,
 } from "./start-setup-dialog-fields";
-
-function SectionHeading({ title, hint }: { title: string; hint: string }) {
-  return (
-    <div className="space-y-0.5">
-      <div className="text-xs font-medium">{title}</div>
-      <p className="text-[11px] text-muted-foreground">{hint}</p>
-    </div>
-  );
-}
 
 type WorkspaceState = ReturnType<typeof useSetupDialogWorkspace>;
 type AgentsState = ReturnType<typeof useSetupDialogAgents>;
@@ -57,6 +49,7 @@ export function StartSetupDialogBody({
   model: ActionsState;
 }) {
   const { t } = useTranslation();
+  const agentOptions = useSetupAgentOptions(options);
   return (
     <div className="min-h-0 space-y-4 overflow-y-auto px-4 py-4">
       {activeRun && (
@@ -69,46 +62,41 @@ export function StartSetupDialogBody({
           onCancelRun={() => void model.cancelActiveRun()}
         />
       )}
-      <WorkspaceSelectField
-        workspaces={workspaces}
-        value={workspace.workspaceId}
-        onChange={(next) => {
-          model.setConfirmReplace(false);
-          workspace.changeWorkspace(next);
-        }}
-      />
-      <div className="space-y-2">
-        <SectionHeading
-          title={t("executors:environmentSetupRepositories")}
-          hint={t("executors:environmentSetupRepositoriesHint")}
+      <div className="grid gap-4 md:grid-cols-2">
+        {workspaces.length > 1 && (
+          <WorkspaceSelectField
+            workspaces={workspaces}
+            value={workspace.workspaceId}
+            onChange={(next) => {
+              model.setConfirmReplace(false);
+              workspace.changeWorkspace(next);
+            }}
+          />
+        )}
+        <div className={workspaces.length > 1 ? undefined : "md:col-span-2"}>
+          <RepositoriesField
+            repositories={workspace.repositories}
+            loading={workspace.repositoriesLoading}
+            selected={workspace.selectedRepos}
+            onToggle={workspace.toggleRepo}
+            onBranchChange={workspace.setBranch}
+          />
+        </div>
+        <SetupAgentField
+          options={agentOptions}
+          value={agents.setupAgentId}
+          onChange={agents.setSetupAgentId}
+          credentialState={credentials.states[agents.setupAgentId]}
+          profileId={profileId}
+          onRetryCredentials={credentials.retry}
         />
-        <RepositoryChecklist
-          repositories={workspace.repositories}
-          loading={workspace.repositoriesLoading}
-          selected={workspace.selectedRepos}
-          onToggle={workspace.toggleRepo}
-          onBranchChange={workspace.setBranch}
-        />
-      </div>
-      <SetupAgentSelectField
-        options={options}
-        value={agents.setupAgentId}
-        onChange={agents.setSetupAgentId}
-        credentialState={credentials.states[agents.setupAgentId]}
-        profileId={profileId}
-        onRetryCredentials={credentials.retry}
-      />
-      <div className="space-y-2">
-        <SectionHeading
-          title={t("executors:environmentSetupAgentsToTest")}
-          hint={t("executors:environmentSetupAgentQuotaNotice")}
-        />
-        <AgentsToTest
-          options={options}
+        <AgentsToTestField
+          options={agentOptions}
           selected={agents.testAgents}
           states={credentials.states}
           profileId={profileId}
           onToggle={agents.toggleTestAgent}
+          onRetryCredentials={credentials.retry}
         />
       </div>
       {isSSH && (
