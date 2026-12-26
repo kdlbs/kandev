@@ -107,6 +107,9 @@ printf '%s  %s\n' "$KANDEV_RELEASE_SHA256" "$KANDEV_RELEASE_BIN" | sha256sum -c 
 make -C apps/backend build-dev
 make build-web-e2e
 export KANDEV_CANDIDATE_BIN="$PWD/apps/backend/bin/kandev"
+mkdir -p "$HOME/.cache/kdev-control/runs"
+KANDEV_SSO_ROLLBACK_EVIDENCE_DIR=$(mktemp -d "$HOME/.cache/kdev-control/runs/sso-rollback-03-XXXXXX")
+export KANDEV_SSO_ROLLBACK_EVIDENCE_DIR
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -timeout 30m -v -run '^TestSSOBinaryRollback$' ./internal/backendapp)
 node --test scripts/upgrade/run.test.mjs
 git diff --check
@@ -195,6 +198,25 @@ Use the linked design, the plan's pinned revisions and the scenario inputs above
       "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/baseline-attempt-03/go-test.log": "1ae62a352096316417f3aa23793bfaed0dcdec1a7d378d29b823d34315d27f80",
       "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/green-repair-ChUl6P/log": "7b9ce6e803873e577d53b1a721a102f610256ecb38855cf09e16d784c7b376b2",
       "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/node-batch.log": "7cd076f41b91622a17dfcb5c7632a2cb98e2841e0af94980f35eafe7b542c1c4"
+    },
+    "resolution": "Rebuilt the repaired candidate and repeated all four starts on each engine. Retained the pinned original failure."
+  },
+  {
+    "id": "roundtrip",
+    "attempt": 4,
+    "verdict": "pass",
+    "observed": "Official v0.110.0 and the rebuilt candidate each started twice on the same live target per engine. Original cookie and bearer, stable database and session identities, owner, invalid credential denials and intervening task writes passed at 1/1.",
+    "revision": "34d8424ca1c9d68acb26d07c5c265d3a8dad3062-dirty",
+    "digest": "703f80810448fa93f28b04a86495d7a6f3217b88eda3ea8eebcb4ad5b1fbd985",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/baseline-attempt-03/go-test.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/green-rabbit-yRnaLM/log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/node-rabbit.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/baseline-attempt-03/go-test.log": "1ae62a352096316417f3aa23793bfaed0dcdec1a7d378d29b823d34315d27f80",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/green-rabbit-yRnaLM/log": "8b37bba6537545c71c6c7ee56742fe8d205c51ed84f9ff84c02332b91cc3e104",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/node-rabbit.log": "02a3f40cdf905bd749904efca63754776313ed11418fe1f86c92abcc6032147c"
     },
     "resolution": "Rebuilt the repaired candidate and repeated all four starts on each engine. Retained the pinned original failure."
   }

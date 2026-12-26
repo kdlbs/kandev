@@ -51,3 +51,11 @@ func testSSOGrantMissingCheckConstraint(t *testing.T, engine string) {
 		t.Fatal("grant table without its CHECK constraints was accepted")
 	}
 }
+
+func TestOrdinaryUnitBaseLiteralDefaults(t *testing.T) {
+	for _, literal := range []string{"'standard'", "'STANDARD'", "'standard '"} {
+		if got := normalizeUnitBaseDefault(literal + "::text"); got != literal {
+			t.Errorf("normalized default = %q, want %q", got, literal)
+		}
+	}
+}

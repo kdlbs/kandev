@@ -1,6 +1,10 @@
 package launcher
 
-import "golang.org/x/sys/windows"
+import (
+	"errors"
+
+	"golang.org/x/sys/windows"
+)
 
 func stableFileIdentity(path string) (uint64, uint64, bool) {
 	name, err := windows.UTF16PtrFromString(path)
@@ -21,4 +25,19 @@ func stableFileIdentity(path string) (uint64, uint64, bool) {
 	}
 	id := uint64(info.FileIndexHigh)<<32 | uint64(info.FileIndexLow)
 	return uint64(info.VolumeSerialNumber), id, id != 0
+}
+
+func syncSSODirectory(path string) error {
+	name, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	// FlushFileBuffers requires a writable handle, including for directories.
+	handle, err := windows.CreateFile(name, windows.GENERIC_WRITE,
+		windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE|windows.FILE_SHARE_DELETE,
+		nil, windows.OPEN_EXISTING, windows.FILE_FLAG_BACKUP_SEMANTICS|windows.FILE_FLAG_OPEN_REPARSE_POINT, 0)
+	if err != nil {
+		return err
+	}
+	return errors.Join(windows.FlushFileBuffers(handle), windows.CloseHandle(handle))
 }

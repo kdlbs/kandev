@@ -35,7 +35,38 @@ func recordVerifiedSSOBackup(source *ssoPrepareSource, dir, path, expected strin
 		return err
 	}
 	_, writeErr := file.Write(data)
-	return errors.Join(writeErr, file.Sync(), file.Close())
+	if err := errors.Join(writeErr, file.Sync(), file.Close()); err != nil {
+		return err
+	}
+	return syncSSOBackupDirectories(dir, syncSSODirectory)
+}
+
+// Publish children before their parents, including the entry for maintenance
+// in the existing home. Both engines require this barrier before schema DDL.
+func syncSSOBackupDirectories(dir string, syncDir func(string) error) error {
+	root := filepath.Dir(dir)
+	maintenance := filepath.Dir(root)
+	dirs := []string{filepath.Dir(maintenance), maintenance, root}
+	err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			dirs = append(dirs, path)
+		} else if !entry.Type().IsRegular() {
+			return fmt.Errorf("unexpected recovery artifact: %s", path)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	for i := len(dirs) - 1; i >= 0; i-- {
+		if err := syncDir(dirs[i]); err != nil {
+			return fmt.Errorf("sync recovery directory %s: %w", dirs[i], err)
+		}
+	}
+	return nil
 }
 
 func canonicalExistingDirectory(path string) (string, error) {

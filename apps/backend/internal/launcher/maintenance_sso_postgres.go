@@ -282,7 +282,8 @@ func postgresSSOPrepareToolEnv(database config.DatabaseConfig, user, secret stri
 	env := make([]string, 0, len(os.Environ())+8)
 	for _, entry := range os.Environ() {
 		key, _, ok := strings.Cut(entry, "=")
-		if ok && !strings.HasPrefix(key, "PG") {
+		key = strings.ToUpper(key)
+		if ok && (!strings.HasPrefix(key, "PG") || key == "PGSSLROOTCERT" || key == "PGSSLCERT" || key == "PGSSLKEY") {
 			env = append(env, entry)
 		}
 	}

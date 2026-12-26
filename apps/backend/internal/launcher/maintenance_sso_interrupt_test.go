@@ -5,9 +5,11 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/jmoiron/sqlx"
+	"github.com/kandev/kandev/internal/common/config"
 	"github.com/kandev/kandev/internal/db"
 	"github.com/stretchr/testify/require"
 )
@@ -127,4 +129,72 @@ func TestSSOPrepareRefusesChangedBackup(t *testing.T) {
 	require.NoError(t, os.WriteFile(file, []byte("tampered"), 0600))
 	require.Error(t, recordVerifiedSSOBackup(&ssoPrepareSource{}, dir, file, digest))
 	require.NoFileExists(t, filepath.Join(dir, "verified.json"))
+}
+
+func TestSSOPrepareRejectsUppercaseRoot(t *testing.T) {
+	for _, engine := range []string{"sqlite", "postgres"} {
+		t.Run(engine, func(t *testing.T) {
+			database, _, _ := newSSOPrepareFixture(t, engine)
+			_, err := database.Exec("DROP INDEX uniq_org_units_root")
+			require.NoError(t, err)
+			_, err = database.Exec("CREATE UNIQUE INDEX uniq_org_units_root ON org_units(org_id) WHERE kind = 'ROOT'")
+			require.NoError(t, err)
+			ctx := t.Context()
+			schema, rows, err := ssoprepareDatabaseDigest(ctx, database)
+			require.NoError(t, err)
+			require.ErrorContains(t, prepareSSOPairInTransaction(ctx, database, schema, rows, "", nil), "incompatible predicate")
+			after, data, err := ssoprepareDatabaseDigest(ctx, database)
+			require.NoError(t, err)
+			require.Equal(t, schema, after)
+			require.Equal(t, rows, data)
+		})
+	}
+}
+
+func TestSSOPrepareToolEnv(t *testing.T) {
+	replaced := []string{"PGHOST", "PGPORT", "PGUSER", "PGPASSWORD", "PGSSLMODE", "PGHOSTADDR", "PGSERVICE"}
+	for _, key := range replaced {
+		t.Setenv(key, "unexpected")
+	}
+	certs := []string{"PGSSLROOTCERT", "PGSSLCERT", "PGSSLKEY"}
+	for _, key := range certs {
+		t.Setenv(key, "path/"+key)
+	}
+	cfg := config.DatabaseConfig{Host: "local", Port: 5433, SSLMode: "verify-full"}
+	env := postgresSSOPrepareToolEnv(cfg, "recovery", "selected")
+	for _, key := range replaced {
+		require.False(t, slices.Contains(env, key+"=unexpected"), key)
+	}
+	for _, key := range certs {
+		require.True(t, slices.Contains(env, key+"=path/"+key), key)
+	}
+	for _, expected := range []string{"PGHOST=local", "PGPORT=5433", "PGUSER=recovery", "PGPASSWORD=selected", "PGSSLMODE=verify-full"} {
+		require.True(t, slices.Contains(env, expected), expected)
+	}
+}
+
+func TestSSOPrepareBackupDirectorySync(t *testing.T) {
+	home := canonicalTempDir(t)
+	dir, err := newSSOPrepareBackupDir(home)
+	require.NoError(t, err)
+	plugins := filepath.Join(dir, "plugins")
+	host := filepath.Join(plugins, ".host")
+	require.NoError(t, os.MkdirAll(host, 0700))
+
+	var synced []string
+	err = syncSSOBackupDirectories(dir, func(path string) error {
+		synced = append(synced, path)
+		return syncSSODirectory(path)
+	})
+	require.NoError(t, err)
+	require.Equal(t, []string{host, plugins, dir, filepath.Dir(dir), filepath.Join(home, "maintenance"), home}, synced)
+	for _, failure := range synced {
+		err = syncSSOBackupDirectories(dir, func(path string) error {
+			if path == failure {
+				return os.ErrPermission
+			}
+			return nil
+		})
+		require.ErrorIs(t, err, os.ErrPermission)
+	}
 }

@@ -225,7 +225,10 @@ printf '%s  %s\n' "$KANDEV_RELEASE_SHA256" "$KANDEV_RELEASE_BIN" | sha256sum -c 
 make -C apps/backend build-dev
 make build-web-e2e
 export KANDEV_CANDIDATE_BIN="$PWD/apps/backend/bin/kandev"
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 -timeout 30m -v -run '^TestSSOBinaryRollbackBaseline$' ./internal/backendapp)
+mkdir -p "$HOME/.cache/kdev-control/runs"
+KANDEV_SSO_ROLLBACK_EVIDENCE_DIR=$(mktemp -d "$HOME/.cache/kdev-control/runs/sso-rollback-01-XXXXXX")
+export KANDEV_SSO_ROLLBACK_EVIDENCE_DIR
+(cd apps/backend && KANDEV_RUN_SSO_BINARY_BASELINE=1 go test -trimpath -tags fts5 -count=1 -timeout 30m -v -run '^TestSSOBinaryRollbackBaseline$' ./internal/backendapp)
 ```
 
 After implementation run the following checks and the shared profile verification in 02 on integrated inputs.
@@ -555,6 +558,135 @@ Use the linked design, the plan's pinned revisions and the scenario inputs above
       "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix05-t_sbod9n/report.json": "ef8168e24520e0c779f9ba3526f4cf9f24864a7529924cebb4edfb62c1f69248"
     },
     "resolution": "Rechecked the auth preflight and local recovery changes with both databases. Retained the original baseline failure and unaffected plugin and conformance evidence."
+  },
+  {
+    "id": "startup",
+    "attempt": 3,
+    "verdict": "pass",
+    "observed": "The pinned prior and matched controls passed ordinary upgrade, restart and unsupported opt-in on both engines across auth-off, local and legacy login cells. Both engines refused misplaced indexes. Unit schema validation preserved quoted defaults. Password recovery and audit-trigger rollback preserved the profile on 1/1, 2/2 and 3/2.",
+    "revision": "34d8424ca1c9d68acb26d07c5c265d3a8dad3062-dirty",
+    "digest": "f08771a0aa580e45cd4d89ab2b48b9a4d2247062f8381782bf273cf20aa46dc5",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-packages.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-adjusted.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/adjacent-sqlite.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/adjacent-postgres.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/recovery-final-postgres.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/recovery-final-sqlite.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-lint2.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-guard.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/plugins.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix01-chk5_pn4/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix02-rp1iovwu/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix03-gfkvpe6y/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix04-64_ggnd8/report.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-packages.log": "445bd8179c605cca17cf321927ca4b40bf2abb412818858f6b6532142245cd5b",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-adjusted.log": "de714a953a297d43ef133846d7ec8df0c1dd6ff5ba7617be2b4c162ddff24def",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/adjacent-sqlite.log": "f5813080c045761ba8b808fe77c236991e3b8e6f60891fd0dbfeeeca1e29080c",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/adjacent-postgres.log": "5d44474cff9b28373e4b08d83103d791f36e054ce9fd083389268d5fa0a6529d",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/recovery-final-postgres.log": "17d4d0294bf59852b668c5eaef45d729b187cc39caf056f18546945ba68767d8",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/recovery-final-sqlite.log": "a378ceec41b8ec6cce9f77198941d4e99ba1c98245632c9033bbb92e07a33b9d",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-lint2.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-guard.log": "934d85c40455afe2742a404dfe37f4a810d99762648361b39b12aeba231f1934",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/plugins.log": "5c5444ae1cb42d5c8371e6981b7e2cdacb30331eaad4813eede9395e189fe8f3",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix01-chk5_pn4/report.json": "8b2958f87b42cf2cde3c9aa19283d8e7bab8d0e2f406b8035ebea3c7302eadcf",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix02-rp1iovwu/report.json": "40d4f02e7267e43b2b2861f98f0591c0f30c6cfc13ac8e9f3d7a097f62f28e2a",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix03-gfkvpe6y/report.json": "d2da8085b5b4759f1f723e1206effe97a296c337927a6cfa3876721340aa4846",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix04-64_ggnd8/report.json": "6312b21fa1b506bfc26972a9e7184d43ef2f4a026d3cd49ffa73be7c2791532e"
+    },
+    "resolution": "Rechecked unit schema validation and startup with both databases. Retained the original failure and unaffected password recovery, plugin and conformance evidence."
+  },
+  {
+    "id": "access",
+    "attempt": 3,
+    "verdict": "pass",
+    "observed": "Manual viewer access stayed effective over retained inactive maintainer rows on 1/1, 2/2 and 3/2. Referenced units and target-only rules blocked deletion. Workspace, audience and tenant checks passed.",
+    "revision": "34d8424ca1c9d68acb26d07c5c265d3a8dad3062-dirty",
+    "digest": "f08771a0aa580e45cd4d89ab2b48b9a4d2247062f8381782bf273cf20aa46dc5",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-packages.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/retained.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/conformance.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-packages.log": "445bd8179c605cca17cf321927ca4b40bf2abb412818858f6b6532142245cd5b",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/retained.log": "ce48ced1a4b14fb3857c353ab07702f967955c695eec373f99837ce9b4c99c8b",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/conformance.log": "d6645581fffd57e66a41c7670d68531626918d39885338780b5c89d54ee38e6b"
+    },
+    "resolution": "Rechecked unit schema validation and startup with both databases. Retained the original failure and unaffected password recovery, plugin and conformance evidence."
+  },
+  {
+    "id": "controls",
+    "attempt": 3,
+    "verdict": "pass",
+    "observed": "Both ordinary profiles denied admin deep links. Binding and draft requests returned 403. Prepared operator checks passed.",
+    "revision": "34d8424ca1c9d68acb26d07c5c265d3a8dad3062-dirty",
+    "digest": "f08771a0aa580e45cd4d89ab2b48b9a4d2247062f8381782bf273cf20aa46dc5",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-packages.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/auth.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/mobile-chrome.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-packages.log": "445bd8179c605cca17cf321927ca4b40bf2abb412818858f6b6532142245cd5b",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/auth.log": "f6e7605b03d241d36b587b881a6535626199b2210683f736737235a986d4a44d",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/mobile-chrome.log": "48d8636ee908c7ef98d00399a78795e1426d0d78ceda04dcb07ab1cda1c702a0",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/auth/auth-team-sso--rollback-un-596da-and-rejects-direct-requests-auth/desktop-denied.png": "3461cf2dc97b89c43a785165124bd43cd915a8dfaaa77eed345db0433746eec6",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/mobile-chrome/auth-mobile-team-sso--roll-148de--the-phone-deep-link-denied-mobile-chrome/phone-denied.png": "4360d1b278ec6251fb7238fb725bf65fc806e7fed85f758ae42a67d9308e9731"
+    },
+    "review": {
+      "desktop/denied": {
+        "capture": "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/auth/auth-team-sso--rollback-un-596da-and-rejects-direct-requests-auth/desktop-denied.png",
+        "simplicity": "The restricted page offers a return to settings without a draft editor.",
+        "visual": "The heading, explanation and return action fit without clipping. The content is clear of the settings sidebar.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/denied": {
+        "capture": "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/mobile-chrome/auth-mobile-team-sso--roll-148de--the-phone-deep-link-denied-mobile-chrome/phone-denied.png",
+        "simplicity": "The restricted page offers a return to settings without a draft editor.",
+        "visual": "The heading, explanation and return action fit without clipping. The phone layout wraps labels into one column.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Rechecked unit schema validation and startup with both databases. Retained the original failure and unaffected password recovery, plugin and conformance evidence."
+  },
+  {
+    "id": "baseline",
+    "attempt": 3,
+    "verdict": "pass",
+    "observed": "Before product edits, the third start of official v0.110.0 on both live targets rejected SSO schema version 3 after the pinned main build.",
+    "revision": "2d07ee808dc921f337e3140f275a9f67c0155d0a-dirty",
+    "digest": "f08771a0aa580e45cd4d89ab2b48b9a4d2247062f8381782bf273cf20aa46dc5",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/baseline-attempt-03/go-test.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/release-v0.110.0/kandev-linux-x64.tar.gz.sha256"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/baseline-attempt-03/go-test.log": "1ae62a352096316417f3aa23793bfaed0dcdec1a7d378d29b823d34315d27f80",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/release-v0.110.0/kandev-linux-x64.tar.gz.sha256": "86fa442575ffb34f7f0ed7e6ea2d4ee88c865d8d7c44e10f6143bb9fb50876ba"
+    },
+    "resolution": "Rechecked unit schema validation and startup with both databases. Retained the original failure and unaffected password recovery, plugin and conformance evidence."
+  },
+  {
+    "id": "expanded",
+    "attempt": 3,
+    "verdict": "pass",
+    "observed": "The populated 2/2 upgrade stayed at 2/2. Explicit expansion and restart preserved 3/2 legacy access. Active production mode was rejected for each version.",
+    "revision": "34d8424ca1c9d68acb26d07c5c265d3a8dad3062-dirty",
+    "digest": "f08771a0aa580e45cd4d89ab2b48b9a4d2247062f8381782bf273cf20aa46dc5",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-packages.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix05-9mfiy9lo/report.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-packages.log": "445bd8179c605cca17cf321927ca4b40bf2abb412818858f6b6532142245cd5b",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix05-9mfiy9lo/report.json": "d0a3e81c3e2b6fc70efc1384aba4eb06aaf9f6f44a9976e17b9d238f9536448c"
+    },
+    "resolution": "Rechecked unit schema validation and startup with both databases. Retained the original failure and unaffected password recovery, plugin and conformance evidence."
   }
 ]
 ```

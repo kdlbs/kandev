@@ -583,6 +583,143 @@ Use the linked design, the plan's pinned revisions and the scenario inputs above
       "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix05-t_sbod9n/report.json": "ef8168e24520e0c779f9ba3526f4cf9f24864a7529924cebb4edfb62c1f69248"
     },
     "resolution": "Rechecked preparation, recovery, file identity, strict upgrade reports and browser behavior after the review fixes."
+  },
+  {
+    "id": "atomic",
+    "attempt": 3,
+    "verdict": "pass",
+    "observed": "Both engines rolled back after auth and grant changes, cancellation and process exit. Retry committed once. CLI rejected mismatched confirmation and repeated preparation kept one backup.",
+    "revision": "34d8424ca1c9d68acb26d07c5c265d3a8dad3062-dirty",
+    "digest": "8f86833e7cf79be51568174a5dc4dfea36cfcf0ed058a4d4b415e562f2abdbd5",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-roles.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-race.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-roles.log": "6f5c8d802860b326b79a351d3a4825db3dfa0f49c1bb7fb040213d1bb11e0d97",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-race.log": "1d19b89c619b1e53de8c52eb4941d90cddcf57c24f2997c559efd41dd20d07f3"
+    },
+    "resolution": "Rechecked recovery durability, TLS configuration, keyword PostgreSQL connections, unit predicates and persistence after stale-draft recovery. Reverified all five historical upgrade reports."
+  },
+  {
+    "id": "recovery",
+    "attempt": 3,
+    "verdict": "pass",
+    "observed": "Uppercase root predicates failed without schema or row drift on both engines. Both engines repaired 2/absent, 3/absent, 2/1, 3/1 and 1/2 without startup. Prepared retry and active refusal passed.",
+    "revision": "34d8424ca1c9d68acb26d07c5c265d3a8dad3062-dirty",
+    "digest": "8f86833e7cf79be51568174a5dc4dfea36cfcf0ed058a4d4b415e562f2abdbd5",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-roles.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-packages.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-roles.log": "6f5c8d802860b326b79a351d3a4825db3dfa0f49c1bb7fb040213d1bb11e0d97",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-packages.log": "445bd8179c605cca17cf321927ca4b40bf2abb412818858f6b6532142245cd5b"
+    },
+    "resolution": "Rechecked recovery durability, TLS configuration, keyword PostgreSQL connections, unit predicates and persistence after stale-draft recovery. Reverified all five historical upgrade reports."
+  },
+  {
+    "id": "draft",
+    "attempt": 3,
+    "verdict": "pass",
+    "observed": "Saved inactive drafts survived reload. The stale tab kept its edit after a 409 and saved after refresh. A second reload showed the edited domains and disabled policy on both viewports.",
+    "revision": "34d8424ca1c9d68acb26d07c5c265d3a8dad3062-dirty",
+    "digest": "8f86833e7cf79be51568174a5dc4dfea36cfcf0ed058a4d4b415e562f2abdbd5",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-packages.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/auth.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/mobile-chrome.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-packages.log": "445bd8179c605cca17cf321927ca4b40bf2abb412818858f6b6532142245cd5b",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/auth.log": "f6e7605b03d241d36b587b881a6535626199b2210683f736737235a986d4a44d",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/mobile-chrome.log": "48d8636ee908c7ef98d00399a78795e1426d0d78ceda04dcb07ab1cda1c702a0",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/auth/auth-team-sso--rollback-pr-9c667-can-save-and-reload-a-draft-auth/desktop-draft.png": "3f839779a7b3ec0d9a08c30560aea4d8f666eaa305041143b91fa7762fad8126",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/mobile-chrome/auth-mobile-team-sso--roll-0aeb8-load-a-draft-in-legacy-mode-mobile-chrome/phone-draft.png": "7b69db431d1a0292021019709869aea73c9e328a6ead2fd49a1915763dbe4673",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/auth/auth-team-sso--rollback-pr-9c667-can-save-and-reload-a-draft-auth/desktop-stale.png": "21d4779197f543481913e21d98a9854d195be9ce101cac6462f9f112018a58ea",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/mobile-chrome/auth-mobile-team-sso--roll-0aeb8-load-a-draft-in-legacy-mode-mobile-chrome/phone-stale.png": "f6eb7764524dbf7d08083635c89d3dc5c82c3830effc6342df8d7ffc97b46dea"
+    },
+    "review": {
+      "desktop/draft": {
+        "capture": "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/auth/auth-team-sso--rollback-pr-9c667-can-save-and-reload-a-draft-auth/desktop-draft.png",
+        "simplicity": "The selected provider shows a disabled draft and its callback after reload.",
+        "visual": "Provider tabs, draft status and callback copy control remain distinct. The content is clear of the settings sidebar.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/draft": {
+        "capture": "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/mobile-chrome/auth-mobile-team-sso--roll-0aeb8-load-a-draft-in-legacy-mode-mobile-chrome/phone-draft.png",
+        "simplicity": "The selected provider shows a disabled draft and its callback after reload.",
+        "visual": "Provider tabs, draft status and callback copy control remain distinct. The phone layout wraps labels into one column.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/stale": {
+        "capture": "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/auth/auth-team-sso--rollback-pr-9c667-can-save-and-reload-a-draft-auth/desktop-stale.png",
+        "simplicity": "The conflict explains the newer revision and offers keep or discard while preserving the edited domain.",
+        "visual": "The outlined conflict panel appears above the retained domain entry with both recovery actions visible. The content is clear of the settings sidebar.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/stale": {
+        "capture": "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-rabbit-cDgL2e/mobile-chrome/auth-mobile-team-sso--roll-0aeb8-load-a-draft-in-legacy-mode-mobile-chrome/phone-stale.png",
+        "simplicity": "The conflict explains the newer revision and offers keep or discard while preserving the edited domain.",
+        "visual": "The outlined conflict panel appears above the retained domain entry with both recovery actions visible. The phone layout wraps labels into one column.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Rechecked recovery durability, TLS configuration, keyword PostgreSQL connections, unit predicates and persistence after stale-draft recovery. Reverified all five historical upgrade reports."
+  },
+  {
+    "id": "backup",
+    "attempt": 3,
+    "verdict": "pass",
+    "observed": "SQLite snapshot and PostgreSQL custom dump matched their isolated restores. A separate application owner reopened the prepared PostgreSQL target. Changed backups, changed rows and unsafe host state were refused. File replacement was detected on Linux. Nested backup directories and all parents through home synced before DDL. Each injected directory error propagated. Client certificate settings survived environment filtering. URI and keyword DSNs passed. Windows amd64 file operations cross-compiled only.",
+    "revision": "34d8424ca1c9d68acb26d07c5c265d3a8dad3062-dirty",
+    "digest": "8f86833e7cf79be51568174a5dc4dfea36cfcf0ed058a4d4b415e562f2abdbd5",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-roles.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/green-keyword.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/green-link.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-windows.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/docs.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-roles.log": "6f5c8d802860b326b79a351d3a4825db3dfa0f49c1bb7fb040213d1bb11e0d97",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/green-keyword.log": "48f9385f9b855ad0478f094fd1e42db7c125ad45274dee5951f7fa9dd0879786",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/green-link.log": "0a8eae31ca87e181743f262e9f7b8c973b4f99ea04773e7277686fa0be943b08",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-windows.log": "a07e0c3d3a6b9bb562bbe49e164ea82e2b486e8951a02e351308ae6daed5d436",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/docs.log": "ced9fe1bbd2692ad89ac17af81003d94a645fda32d01040f4e27df119ae9b968"
+    },
+    "resolution": "Rechecked recovery durability, TLS configuration, keyword PostgreSQL connections, unit predicates and persistence after stale-draft recovery. Reverified all five historical upgrade reports."
+  },
+  {
+    "id": "reports",
+    "attempt": 3,
+    "verdict": "pass",
+    "observed": "Verified ten cells for each pinned Order 01–05. Strict comparator and negative report tests passed.",
+    "revision": "34d8424ca1c9d68acb26d07c5c265d3a8dad3062-dirty",
+    "digest": "8f86833e7cf79be51568174a5dc4dfea36cfcf0ed058a4d4b415e562f2abdbd5",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-packages.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/strict-rabbit.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix01-chk5_pn4/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix02-rp1iovwu/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix03-gfkvpe6y/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix04-64_ggnd8/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix05-9mfiy9lo/report.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-packages.log": "445bd8179c605cca17cf321927ca4b40bf2abb412818858f6b6532142245cd5b",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/strict-rabbit.log": "c5337fbb4ddf2f66c6214d07540a31fa0b290799dee485cb51d16c724853843d",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix01-chk5_pn4/report.json": "8b2958f87b42cf2cde3c9aa19283d8e7bab8d0e2f406b8035ebea3c7302eadcf",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix02-rp1iovwu/report.json": "40d4f02e7267e43b2b2861f98f0591c0f30c6cfc13ac8e9f3d7a097f62f28e2a",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix03-gfkvpe6y/report.json": "d2da8085b5b4759f1f723e1206effe97a296c337927a6cfa3876721340aa4846",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix04-64_ggnd8/report.json": "6312b21fa1b506bfc26972a9e7184d43ef2f4a026d3cd49ffa73be7c2791532e",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/rabbit-matrix05-9mfiy9lo/report.json": "d0a3e81c3e2b6fc70efc1384aba4eb06aaf9f6f44a9976e17b9d238f9536448c"
+    },
+    "resolution": "Rechecked recovery durability, TLS configuration, keyword PostgreSQL connections, unit predicates and persistence after stale-draft recovery. Reverified all five historical upgrade reports."
   }
 ]
 ```

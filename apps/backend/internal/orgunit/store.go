@@ -314,7 +314,7 @@ func validateUnitBaseIndexes(ctx context.Context, tx *sqlx.Tx) error {
 		if err != nil {
 			return fmt.Errorf("read organization unit index %s: %w", name, err)
 		}
-		normalized := strings.ToLower(strings.Join(strings.Fields(definition), " "))
+		normalized := normalizeUnitIndexSQL(definition, false)
 		compact := strings.NewReplacer(" ", "", "`", "", `"`, "", "using btree", "", "usingbtree", "").Replace(normalized)
 		wantedColumns := strings.NewReplacer(" ", "").Replace(wanted.columns)
 		if !strings.Contains(compact, wanted.table+"("+wantedColumns+")") || strings.Contains(normalized, " include ") {
@@ -325,7 +325,7 @@ func validateUnitBaseIndexes(ctx context.Context, tx *sqlx.Tx) error {
 		}
 		if wanted.where != "" {
 			_, predicate, hasPredicate := strings.Cut(normalized, " where ")
-			if !hasPredicate || normalizeUnitBasePredicate(predicate) != normalizeUnitBasePredicate(wanted.where) {
+			if !hasPredicate || normalizeUnitIndexSQL(predicate, true) != normalizeUnitIndexSQL(wanted.where, true) {
 				return fmt.Errorf("organization unit index %s has incompatible predicate", name)
 			}
 		}
@@ -336,19 +336,25 @@ func validateUnitBaseIndexes(ctx context.Context, tx *sqlx.Tx) error {
 	return nil
 }
 
-func normalizeUnitBasePredicate(value string) string {
-	normalized := strings.ToLower(strings.TrimSpace(value))
-	normalized = strings.ReplaceAll(normalized, "::text", "")
-	normalized = strings.NewReplacer("(", "", ")", "", " ", "", `"`, "", "`", "").Replace(normalized)
-	return normalized
+// Preserve literal bytes, including spaces and escaped quotes, while
+// normalizing the SQL surrounding them.
+func normalizeUnitIndexSQL(value string, compact bool) string {
+	parts := strings.Split(value, "'")
+	for i := 0; i < len(parts); i += 2 {
+		part := strings.ToLower(parts[i])
+		if compact {
+			part = strings.NewReplacer("::text", "", "(", "", ")", "", "\"", "", "`", "").Replace(part)
+			part = strings.Join(strings.Fields(part), "")
+		} else {
+			part = strings.Join(strings.Fields(part), " ")
+		}
+		parts[i] = part
+	}
+	return strings.Join(parts, "'")
 }
 
 func normalizeUnitBaseDefault(value string) string {
-	normalized := strings.ToLower(strings.TrimSpace(value))
-	if cast := strings.Index(normalized, "::"); cast >= 0 {
-		normalized = strings.TrimSpace(normalized[:cast])
-	}
-	return normalized
+	return strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(value), "::text"))
 }
 
 const unitColumns = `id, org_id, parent_id, kind, owner_user_id, name, path, created_at, updated_at`

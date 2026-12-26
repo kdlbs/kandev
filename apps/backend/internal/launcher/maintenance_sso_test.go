@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/jmoiron/sqlx"
 
 	authstore "github.com/kandev/kandev/internal/auth/store"
@@ -361,7 +362,7 @@ func TestParseMaintenanceAuthPrepareSSOArgs(t *testing.T) {
 
 func newSSOPrepareFixture(t *testing.T, engine string) (*sqlx.DB, *config.Config, string) {
 	t.Helper()
-	home := t.TempDir()
+	home := canonicalTempDir(t)
 	if err := os.MkdirAll(filepath.Join(home, "data"), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -455,28 +456,31 @@ func newSSOPreparePostgresTarget(t *testing.T, base *config.Config, home string)
 	})
 	targetConfig := connection.Copy()
 	targetConfig.Database = databaseName
-	targetURL, err := url.Parse(dsn)
-	if err != nil {
-		t.Fatalf("parse PostgreSQL target DSN: %v", err)
-	}
-	targetURL.Path = "/" + databaseName
-	raw, err := db.OpenPostgres(targetURL.String(), 1, 1)
-	if err != nil {
-		t.Fatalf("open PostgreSQL test database: %v", err)
-	}
-	database := sqlx.NewDb(raw, "pgx")
+	database := sqlx.NewDb(stdlib.OpenDB(*targetConfig), "pgx")
 	database.SetMaxOpenConns(1)
 	t.Cleanup(func() { _ = database.Close() })
 	base.Database = config.DatabaseConfig{
 		Driver: "postgres", Host: connection.Host, Port: int(connection.Port), User: connection.User,
 		Password: connection.Password, DBName: databaseName,
 	}
-	parsed, err := url.Parse(dsn)
-	if err == nil {
-		base.Database.SSLMode = parsed.Query().Get("sslmode")
-	}
+	base.Database.SSLMode = ssoFixtureSSLMode(dsn)
 	base.HomeDir = home
 	return database, base
+}
+
+func ssoFixtureSSLMode(dsn string) string {
+	if parsed, err := url.Parse(dsn); err == nil && parsed.Scheme != "" {
+		if mode := parsed.Query().Get("sslmode"); mode != "" {
+			return mode
+		}
+	} else {
+		for _, field := range strings.Fields(dsn) {
+			if mode, ok := strings.CutPrefix(field, "sslmode="); ok {
+				return strings.Trim(mode, "'\"")
+			}
+		}
+	}
+	return os.Getenv("PGSSLMODE")
 }
 
 func inspectSSOPrepareTarget(ctx context.Context, cfg *config.Config, home, user, secret string) (*ssoPrepareSource, error) {

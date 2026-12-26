@@ -211,6 +211,9 @@ export async function checkStaleDraft(page: Page, provider: string, device: "des
     await second.getByTestId("sso-conflict-discard").click();
     await expect(conflict).toBeHidden();
     expect(await save(second, edits)).toBe(200);
+    await second.reload();
+    await second.getByRole("tab", { name: provider, exact: true }).click();
+    await expect(second.getByTestId("sso-admission-domains")).toHaveValue(edits);
     await expect(second.getByTestId("sso-policy-enabled")).not.toBeChecked();
   } finally {
     await second.close();
