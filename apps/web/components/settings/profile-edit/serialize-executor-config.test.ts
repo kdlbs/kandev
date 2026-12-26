@@ -1,3 +1,4 @@
+import { parseSpriteResources } from "./sprite-resources";
 import { describe, expect, it } from "vitest";
 import {
   buildSaveConfig,
@@ -13,6 +14,7 @@ function form(overrides: Partial<ExecutorProfileConfigForm> = {}): ExecutorProfi
   return {
     isSprites: false,
     networkPolicyRules: [],
+    spriteResources: parseSpriteResources(),
     isRemote: true,
     remoteCredentials: [],
     configBundleIds: [],

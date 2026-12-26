@@ -358,7 +358,7 @@ func TestSpritesExecutorCreateSprite(t *testing.T) {
 	api := newSpritesAPIServer(t)
 	exec := newTestSpritesExecutor(nil)
 
-	sprite, err := exec.createSprite(context.Background(), api.client(), "kandev-abc123456789")
+	sprite, err := exec.createSprite(context.Background(), api.client(), "token", "kandev-abc123456789", nil)
 	if err != nil {
 		t.Fatalf("createSprite: %v", err)
 	}
@@ -376,7 +376,7 @@ func TestSpritesExecutorCreateSprite(t *testing.T) {
 		api.mu.Lock()
 		api.createStatus = http.StatusInternalServerError
 		api.mu.Unlock()
-		_, err := exec.createSprite(context.Background(), api.client(), "kandev-fail")
+		_, err := exec.createSprite(context.Background(), api.client(), "token", "kandev-fail", nil)
 		if err == nil || !strings.Contains(err.Error(), "failed to create sprite") {
 			t.Fatalf("error = %v", err)
 		}
@@ -416,7 +416,7 @@ func TestSpritesExecutorStepCreateSpriteReportsProgress(t *testing.T) {
 			steps = append(steps, step)
 		}, newSpritesProgressPlan(false))
 
-		_, err := exec.stepCreateSprite(context.Background(), api.client(), "kandev-abc", false, report)
+		_, err := exec.stepCreateSprite(context.Background(), api.client(), "token", "kandev-abc", nil, false, report)
 		if err != nil {
 			t.Fatalf("stepCreateSprite: %v", err)
 		}
@@ -434,7 +434,7 @@ func TestSpritesExecutorStepCreateSpriteReportsProgress(t *testing.T) {
 			steps = append(steps, step)
 		}, newSpritesProgressPlan(true))
 
-		_, err := exec.stepCreateSprite(context.Background(), api.client(), "kandev-abc", true, report)
+		_, err := exec.stepCreateSprite(context.Background(), api.client(), "token", "kandev-abc", nil, true, report)
 		if err != nil {
 			t.Fatalf("stepCreateSprite: %v", err)
 		}
@@ -452,7 +452,7 @@ func TestSpritesExecutorStepCreateSpriteReportsProgress(t *testing.T) {
 			steps = append(steps, step)
 		}, newSpritesProgressPlan(true))
 
-		_, err := exec.stepCreateSprite(context.Background(), api.client(), "kandev-gone", true, report)
+		_, err := exec.stepCreateSprite(context.Background(), api.client(), "token", "kandev-gone", nil, true, report)
 		if err == nil {
 			t.Fatal("expected the reconnect to fail")
 		}

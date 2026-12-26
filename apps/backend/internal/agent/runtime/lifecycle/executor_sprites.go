@@ -287,7 +287,7 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	// through to fresh provisioning under a new name on the same branch.
 	launchCtx, launchCancel := withLaunchPhaseTimeout(baseCtx)
 	defer launchCancel()
-	sprite, err := r.stepCreateSprite(launchCtx, client, spriteName, reconnect, report)
+	sprite, err := r.stepCreateSprite(launchCtx, client, token, spriteName, req.Metadata, reconnect, report)
 	if err != nil {
 		if reconnect && errors.Is(err, spritesutil.ErrSpriteNotFound) {
 			if !spritesMayAutoProvisionFreshOnMissing(req) {
@@ -301,7 +301,7 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 			launchCancel()
 			launchCtx, launchCancel = withLaunchPhaseTimeout(baseCtx)
 			defer launchCancel()
-			sprite, err = r.stepCreateSprite(launchCtx, client, spriteName, false, report)
+			sprite, err = r.stepCreateSprite(launchCtx, client, token, spriteName, req.Metadata, false, report)
 		}
 		if err != nil {
 			r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
@@ -322,6 +322,10 @@ func (r *SpritesExecutor) CreateInstance(ctx context.Context, req *ExecutorCreat
 	}
 	req.Metadata[MetadataKeySpriteBackend] = string(backend)
 	if !reconnect {
+		if err := requireSpriteResourceSupport(backend, req.Metadata); err != nil {
+			r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
+			return nil, err
+		}
 		if err := r.stepApplyNetworkPolicy(launchCtx, client, token, backend, spriteName, req, report); err != nil {
 			r.cleanupOnFailure(baseCtx, sprite, req.InstanceID, destroyOnFailure)
 			return nil, err
@@ -505,7 +509,8 @@ func spritesAgentInstanceID(req *ExecutorCreateRequest) string {
 func (r *SpritesExecutor) stepCreateSprite(
 	ctx context.Context,
 	client *sprites.Client,
-	name string,
+	token, name string,
+	metadata map[string]interface{},
 	reconnect bool,
 	report func(spritesStepKey, PrepareStep),
 ) (*sprites.Sprite, error) {
@@ -521,7 +526,7 @@ func (r *SpritesExecutor) stepCreateSprite(
 	if reconnect {
 		sprite, err = r.reconnectSprite(ctx, client, name)
 	} else {
-		sprite, err = r.createSprite(ctx, client, name)
+		sprite, err = r.createSprite(ctx, client, token, name, metadata)
 	}
 	if err != nil {
 		completeStepError(&step, err.Error())

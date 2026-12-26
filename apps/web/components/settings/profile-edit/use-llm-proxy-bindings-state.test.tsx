@@ -1,3 +1,4 @@
+import { parseSpriteResources } from "./sprite-resources";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { ExecutorProfile } from "@/lib/types/http";
@@ -41,6 +42,7 @@ function form(): ExecutorProfileConfigForm {
   return {
     isSprites: false,
     networkPolicyRules: [],
+    spriteResources: parseSpriteResources(),
     isRemote: true,
     remoteCredentials: [],
     configBundleIds: [],
