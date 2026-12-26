@@ -2,11 +2,13 @@ package orchestrator
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository"
 	"go.uber.org/zap"
 )
 
@@ -26,6 +28,16 @@ func (s *Service) reconcilePendingQueueDispatchesOnStartup(ctx context.Context) 
 		if dispatch.Accepted {
 			if err := s.messageQueue.DeletePendingQueueDispatch(ctx, msg); err != nil {
 				return fmt.Errorf("acknowledge accepted queue dispatch %s: %w", msg.ID, err)
+			}
+			continue
+		}
+		completed, err := s.completedQueueDispatch(ctx, dispatch)
+		if err != nil {
+			return fmt.Errorf("verify queue dispatch %s: %w", msg.ID, err)
+		}
+		if completed {
+			if err := s.messageQueue.AcknowledgeDurablePendingQueueDispatch(ctx, msg); err != nil {
+				return fmt.Errorf("acknowledge completed queue dispatch %s: %w", msg.ID, err)
 			}
 			continue
 		}
@@ -60,6 +72,48 @@ func (s *Service) reconcilePendingQueueDispatchesOnStartup(ctx context.Context) 
 		}
 	}
 	return nil
+}
+
+// A completed RPC can outlive its terminal effect and queue cleanup.
+func (s *Service) completedQueueDispatch(ctx context.Context, claim *messagequeue.PendingQueueDispatch) (bool, error) {
+	if claim.Protocol != messagequeue.DeliveryProtocolV1 || claim.SubmissionID == "" || claim.PayloadHash == "" {
+		return false, nil
+	}
+	store, ok := s.repo.(repository.AgentDeliveryRepository)
+	if !ok {
+		return false, nil
+	}
+	msg := &claim.Message
+	runtime := agentDeliverySubmissionRuntime{store: store, id: normalizeDeliverySubmissionID(claim.SubmissionID)}
+	sub, err := runtime.submissionMetadata(ctx)
+	if errors.Is(err, repository.ErrAgentDeliverySubmissionNotFound) || errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if !matchesTerminalQueueDispatch(claim, sub) || sub.State != models.DeliverySubmissionCompleted || sub.Outcome != "completed" {
+		return false, nil
+	}
+	session, err := s.repo.GetTaskSession(ctx, msg.SessionID)
+	if errors.Is(err, models.ErrTaskSessionNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if session == nil || session.TaskID != msg.TaskID {
+		return false, nil
+	}
+	incarnation := session.QueueIncarnationID
+	if incarnation == "" {
+		incarnation = session.ID
+	}
+	if sub.IncarnationID != incarnation {
+		return false, nil
+	}
+	generation, err := s.currentDeliveryGeneration(ctx, session, incarnation)
+	return generation == sub.HarnessGeneration && generation == sub.OwnerGeneration, err
 }
 
 // restorePendingQueueDispatchesForRecovery releases queue claims only after an

@@ -4,8 +4,15 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
+	"github.com/kandev/kandev/internal/agentctl/journal"
+	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
+	"github.com/kandev/kandev/internal/task/models"
+	v1 "github.com/kandev/kandev/pkg/api/v1"
+	"github.com/stretchr/testify/require"
 )
 
 func TestOrdinaryQueueDispatchRestoresAfterProcessRestart(t *testing.T) {
@@ -45,6 +52,13 @@ func TestOrdinaryQueueDispatchRestoresAfterProcessRestart(t *testing.T) {
 }
 
 func TestUnknownQueueDispatchOutcomeParksWithRecoveryBlock(t *testing.T) {
+	for _, kind := range []string{"absent", "wrong hash", "other attempt", "other generation", "other incarnation", "unfinished"} {
+		t.Run(kind, func(t *testing.T) { checkUnconfirmedDispatch(t, kind) })
+	}
+}
+
+func checkUnconfirmedDispatch(t *testing.T, kind string) {
+	t.Helper()
 	ctx := context.Background()
 	repo := setupTestRepo(t)
 	seedSession(t, repo, "task-unknown-queue", "session-unknown-queue", "step-1")
@@ -61,10 +75,40 @@ func TestUnknownQueueDispatchOutcomeParksWithRecoveryBlock(t *testing.T) {
 		t.Fatalf("reserved = %#v, ok=%t", reserved, ok)
 	}
 
+	if kind != "absent" {
+		session, err := repo.GetTaskSession(ctx, source.SessionID)
+		require.NoError(t, err)
+		_, id, _ := reserved.DeliverySubmission()
+		require.NoError(t, queue.SetPendingQueueDispatchDelivery(ctx, reserved, messagequeue.DeliveryProtocolV1, id, "exact"))
+		sub := &models.AgentDeliverySubmission{ID: normalizeDeliverySubmissionID(id), SessionID: source.SessionID,
+			IncarnationID: session.QueueIncarnationID, HarnessGeneration: 1, OwnerGeneration: 1,
+			DispatchAttemptID: id, PayloadHash: "exact", Payload: []byte(source.Content),
+			State: models.DeliverySubmissionCompleted, Outcome: "completed"}
+		switch kind {
+		case "wrong hash":
+			sub.PayloadHash = "other"
+		case "other attempt":
+			sub.DispatchAttemptID = "queue:other"
+		case "other generation":
+			sub.HarnessGeneration = 2
+			sub.OwnerGeneration = 2
+		case "unfinished":
+			sub.State = models.DeliverySubmissionDispatching
+			sub.Outcome = ""
+		}
+		created, err := repo.PrepareAgentDeliverySubmission(ctx, sub)
+		require.NoError(t, err)
+		require.True(t, created)
+		if kind == "other incarnation" {
+			_, err = repo.DB().ExecContext(ctx, "UPDATE task_sessions SET queue_incarnation_id='replacement' WHERE id=?", source.SessionID)
+			require.NoError(t, err)
+		}
+	}
 	svc := &Service{logger: testLogger(), repo: repo, messageQueue: queue}
 	if err := svc.reconcilePendingQueueDispatchesOnStartup(ctx); err != nil {
 		t.Fatal(err)
 	}
+	require.NoError(t, svc.reconcilePendingQueueDispatchesOnStartup(ctx))
 	if status := queue.GetStatus(ctx, source.SessionID); status.Count != 0 {
 		t.Fatalf("unknown queue dispatch was restored at startup: %#v", status.Entries)
 	}
@@ -82,6 +126,11 @@ func TestUnknownQueueDispatchOutcomeParksWithRecoveryBlock(t *testing.T) {
 	if block == nil || block.Reason != unknownQueueDispatchRecoveryReason {
 		t.Fatalf("recovery block = %#v, want %s", block, unknownQueueDispatchRecoveryReason)
 	}
+	require.NoError(t, svc.restorePendingQueueDispatchesForRecovery(ctx, source.SessionID))
+	require.NoError(t, svc.restorePendingQueueDispatchesForRecovery(ctx, source.SessionID))
+	restored := queue.GetStatus(ctx, source.SessionID)
+	require.Len(t, restored.Entries, 1)
+	require.Equal(t, source.ID, restored.Entries[0].ID)
 }
 
 func TestAcceptedOrdinaryQueueDispatchIsAcknowledgedAfterProcessRestart(t *testing.T) {
@@ -299,4 +348,118 @@ func TestCancelledResumeLeftoverClaimRestoresAfterSessionRecovery(t *testing.T) 
 	if len(status.Entries) != 1 || status.Entries[0].ID != source.ID {
 		t.Fatalf("queue after session recovery = %#v, want the original entry %s back", status.Entries, source.ID)
 	}
+}
+
+func TestQueuedHandoffRestart(t *testing.T) {
+	t.Run("created", func(t *testing.T) { checkHandoffLaunch(t, false) })
+	t.Run("fallback", func(t *testing.T) { checkHandoffLaunch(t, true) })
+	t.Run("live", checkLiveHandoff)
+}
+
+func checkLiveHandoff(t *testing.T) {
+	ctx := t.Context()
+	repo := setupTestRepo(t)
+	const taskID, sessionID = "live-task", "live-session"
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateWaitingForInput)
+	seedExecutorRunning(t, repo, sessionID, taskID, "live-exec")
+	manager := &retentionPromptAgentManager{durableDeliveryTestAgentManager: &durableDeliveryTestAgentManager{
+		mockAgentManager: &mockAgentManager{isAgentRunning: true, repoForExecutionLookup: repo},
+		advertised:       true, capability: agentruntime.DurableDeliveryCapability{Version: journal.CurrentVersion, Durable: true},
+	}}
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
+	svc.executor = withTestCapabilities(executor.NewExecutor(manager, repo, testLogger(), executor.ExecutorConfig{}))
+	q, db := newWorkflowTransferQueue(t, t.TempDir()+"/live.db")
+	defer db.Close()
+	svc.messageQueue = q
+	_, err := q.QueueMessage(ctx, sessionID, taskID, "peer report", "", messagequeue.QueuedByUser, false, nil)
+	require.NoError(t, err)
+	msg, prompt, _, _, _ := svc.takeAndMergeHandoffMessage(ctx, sessionID, "step")
+	require.NotNil(t, msg)
+	_, id, _ := msg.DeliverySubmission()
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	require.NoError(t, err)
+	state := &autoStartStepPromptState{ctx: ctx, queueCtx: ctx, taskID: taskID, sessionID: sessionID, session: session, takenMsg: msg, dispatchPrompt: prompt}
+	require.NoError(t, svc.retryAutoStartStepPrompt(state))
+	require.Equal(t, []string{normalizeDeliverySubmissionID(id)}, manager.submissionIDs)
+	require.NoError(t, svc.reconcilePendingQueueDispatchesOnStartup(ctx))
+	pending, err := q.ListPendingQueueDispatches(ctx)
+	require.NoError(t, err)
+	require.Empty(t, pending)
+}
+
+func checkHandoffLaunch(t *testing.T, fallback bool) {
+	ctx := t.Context()
+	repo := setupTestRepo(t)
+	const taskID, sessionID, execID = "task-handoff", "session-handoff", "exec-handoff"
+	seedSession(t, repo, taskID, sessionID, "step-1")
+	seedExecutorRunning(t, repo, sessionID, taskID, execID)
+	session, err := repo.GetTaskSession(ctx, sessionID)
+	require.NoError(t, err)
+	session.State = models.TaskSessionStateCreated
+	session.AgentProfileID = "profile-1"
+	require.NoError(t, repo.UpdateTaskSession(ctx, session))
+	manager := &retentionInitialPromptManager{durableDeliveryTestAgentManager: &durableDeliveryTestAgentManager{
+		mockAgentManager: &mockAgentManager{repoForExecutionLookup: repo}, advertised: true, capability: agentruntime.DurableDeliveryCapability{Version: journal.CurrentVersion, Durable: true},
+	}}
+	taskRepo := newMockTaskRepo()
+	taskRepo.tasks[taskID] = &v1.Task{ID: taskID, State: v1.TaskStateInProgress}
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), taskRepo, manager)
+	svc.messageCreator = &mockMessageCreator{}
+	path := t.TempDir() + "/queue.db"
+	q, db := newWorkflowTransferQueue(t, path)
+	defer db.Close()
+	svc.messageQueue = q
+	_, err = q.QueueMessage(ctx, sessionID, taskID, "peer report", "", messagequeue.QueuedByUser, false, nil)
+	require.NoError(t, err)
+	msg, prompt, _, _, _ := svc.takeAndMergeHandoffMessage(ctx, sessionID, "step")
+	require.NotNil(t, msg)
+	_, attempt, _ := msg.DeliverySubmission()
+	require.NotEmpty(t, attempt)
+	admitted := make(chan error, 1)
+	manager.startAgentProcessFunc = func(ctx context.Context, id string) error {
+		manager.mu.Lock()
+		admit := manager.initialPromptAdmissionCallback
+		manager.mu.Unlock()
+		admitted <- admit(ctx, prompt+" prepared", []v1.MessageAttachment{{Type: "resource", AttachmentID: "one", Name: "file.txt"}})
+		return nil
+	}
+	state := &autoStartStepPromptState{ctx: ctx, taskID: taskID, sessionID: sessionID, session: session, takenMsg: msg, prompt: prompt, recordedPrompt: prompt, agentPrompt: prompt, dispatchInputPresent: true}
+	if fallback {
+		require.NoError(t, svc.fallbackFreshLaunchOnMissingExecution(ctx, taskID, sessionID, prompt, true, prompt, false, "", false, msg, nil, nil, false))
+	} else {
+		require.NoError(t, svc.launchCreatedAutoStartStepPrompt(state))
+	}
+	select {
+	case err := <-admitted:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("missing admission")
+	}
+	require.Equal(t, attempt, manager.boundID)
+	runtime := agentDeliverySubmissionRuntime{store: repo, id: normalizeDeliverySubmissionID(attempt), sessionID: sessionID}
+	require.NoError(t, runtime.markCompleted(ctx))
+	claims, err := q.ListPendingQueueDispatches(ctx)
+	require.NoError(t, err)
+	require.Len(t, claims, 1)
+	_, _, hash := claims[0].Message.DeliverySubmission()
+	stored, err := repo.GetAgentDeliverySubmission(ctx, runtime.id)
+	require.NoError(t, err)
+	require.Equal(t, stored.PayloadHash, hash)
+	require.NoError(t, db.Close())
+	for range 2 {
+		restart, conn := newWorkflowTransferQueue(t, path)
+		s := &Service{repo: repo, messageQueue: restart, logger: testLogger()}
+		require.NoError(t, s.reconcilePendingQueueDispatchesOnStartup(ctx))
+		pending, err := restart.ListPendingQueueDispatches(ctx)
+		require.NoError(t, err)
+		require.Empty(t, pending)
+		block, err := s.GetOpenSessionRecoveryBlock(ctx, sessionID)
+		require.NoError(t, err)
+		require.Nil(t, block)
+		require.Zero(t, restart.GetStatus(ctx, sessionID).Count)
+		require.NoError(t, conn.Close())
+	}
+	manager.mu.Lock()
+	defer manager.mu.Unlock()
+	require.Len(t, manager.startAgentProcessCalls, 1)
 }

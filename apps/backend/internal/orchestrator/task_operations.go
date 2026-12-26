@@ -857,7 +857,7 @@ func (s *Service) startCreatedSessionWithComposedPrompt(
 	return s.startCreatedSessionWithComposedPromptAndLifecycleOwnership(
 		ctx, taskID, sessionID, agentProfileID, prompt, retryPrompt, promptReferenceContext,
 		skipMessageRecord, planMode, autoStart, initialCreatePrompt, attachments, references,
-		promptReferencesPrepared, false,
+		promptReferencesPrepared, startCreatedSessionOptions{},
 	)
 }
 
@@ -870,19 +870,15 @@ func (s *Service) startCreatedSessionWithComposedPromptAndLifecycleOwnership(
 	attachments []v1.MessageAttachment,
 	references []v1.EntityReference,
 	promptReferencesPrepared bool,
-	lifecycleLockHeld bool,
+	options startCreatedSessionOptions,
 ) (*executor.TaskExecution, error) {
-	return s.startCreatedSession(
-		ctx, taskID, sessionID, agentProfileID, prompt,
-		skipMessageRecord, planMode, autoStart, attachments, references, promptReferenceContext, startCreatedSessionOptions{
-			lifecycleLockHeld:           lifecycleLockHeld,
-			initialCreatePrompt:         initialCreatePrompt,
-			skipTaskDescriptionFallback: true,
-			promptAlreadyComposed:       true,
-			retryPrompt:                 retryPrompt,
-			promptReferencesPrepared:    promptReferencesPrepared,
-		},
-	)
+	options.initialCreatePrompt = initialCreatePrompt
+	options.skipTaskDescriptionFallback = true
+	options.promptAlreadyComposed = true
+	options.retryPrompt = retryPrompt
+	options.promptReferencesPrepared = promptReferencesPrepared
+	return s.startCreatedSession(ctx, taskID, sessionID, agentProfileID, prompt,
+		skipMessageRecord, planMode, autoStart, attachments, references, promptReferenceContext, options)
 }
 
 type startCreatedSessionOptions struct {
