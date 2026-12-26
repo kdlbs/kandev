@@ -33,6 +33,8 @@ by extending the existing named test fixtures below and observing the expected f
 
 Extract authenticated connect-and-verify from restart recovery, preserving existing cleanup on every failure. Implement deliveryInstanceReconnector on RemoteDockerExecutor with staged commit/abort. Revalidate target, cancellation and competing connection at commit under existing manager ownership. Close aborted clients/tunnels, leave published connections intact, and start watchdog only after commit. Include Remote Docker in the existing SSH delivery budget. Do not broaden saved-SSH recovery paths without a failing case proving it necessary.
 
+Mode A2 inference tunnel retries use the newly published client after a Remote Docker transport replacement.
+
 ## Out of scope
 
 New retry policy, Kubernetes behavior, ACP version rollout, UI layout or copy,
@@ -50,6 +52,8 @@ and recovery after provider deletion. Publication is deferred to the assigned PR
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/agent/runtime/lifecycle/llm_proxy_broker.go",
+    "apps/backend/internal/agent/runtime/lifecycle/llm_proxy_docker_recovery_test.go",
     "apps/backend/internal/agent/runtime/lifecycle/delivery_reconciliation.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_remote_docker_recovery.go",
     "apps/backend/internal/agent/runtime/lifecycle/executor_remote_docker_delivery_recovery.go",
@@ -358,6 +362,57 @@ end-to-end successful fallback. No further retry or completion is claimed.
     },
     "verdict": "pass",
     "resolution": "Fixed replacement guard ownership and Local Docker retained journal initialization; refreshed focused race and full live matrix evidence on the final inputs."
+  },
+  {
+    "id": "02-reconnect-delivery-reconnect",
+    "attempt": 5,
+    "revision": "7fba9e8ad294dd730ad882f11326b8e080de03a7 (review fixes)",
+    "digest": "191cff2f695e0dc73405b131ae18c64dc8642c8f3df469a0d295d9f2bed22015",
+    "observed": "Authenticated staged reconnect and delivery transport budget pass the focused race selection on final production inputs.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-remote-race.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-remote-race.log": "7d44144a317f5b40f36051063d76f102754dea60ecbf7accea3e7225b602f56f",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log": "ff97dc3f0160b3db78134d360993905467b82fed740f51e68e8add22fb3e7997"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed for the managed credential review fixes. The prior container journeys used the mock agent without managed proxy bindings. The focused race check verifies the new authenticated proxy behavior and adjacent recovery paths."
+  },
+  {
+    "id": "02-reconnect-delivery-ownership",
+    "attempt": 5,
+    "revision": "7fba9e8ad294dd730ad882f11326b8e080de03a7 (review fixes)",
+    "digest": "191cff2f695e0dc73405b131ae18c64dc8642c8f3df469a0d295d9f2bed22015",
+    "observed": "Stop, cancellation, competing connection and late abort controls pass race checks. Reconnect does not create containers or resend the prompt.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-remote-race.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-remote-race.log": "7d44144a317f5b40f36051063d76f102754dea60ecbf7accea3e7225b602f56f",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log": "ff97dc3f0160b3db78134d360993905467b82fed740f51e68e8add22fb3e7997"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed for the managed credential review fixes. The prior container journeys used the mock agent without managed proxy bindings. The focused race check verifies the new authenticated proxy behavior and adjacent recovery paths."
+  },
+  {
+    "id": "02-reconnect-delivery-journey",
+    "attempt": 4,
+    "revision": "7fba9e8ad294dd730ad882f11326b8e080de03a7 (review fixes)",
+    "digest": "191cff2f695e0dc73405b131ae18c64dc8642c8f3df469a0d295d9f2bed22015",
+    "observed": "Final six-case managed matrix passed disconnect, sustained outage, backend restart, and restart plus disconnect. Each retained its execution/container and displayed one recovered answer after reload.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.4dXNEuAp.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.4dXNEuAp.log": "edfac945f6261deaf53f40da11275e94f87de0819de4bff46e529f036824e496",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log": "ff97dc3f0160b3db78134d360993905467b82fed740f51e68e8add22fb3e7997"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed for the managed credential review fixes. The prior container journeys used the mock agent without managed proxy bindings. The focused race check verifies the new authenticated proxy behavior and adjacent recovery paths."
   }
 ]
 ```

@@ -34,6 +34,8 @@ Share named internal stop reasons through runtime/facade.go and update all corre
 
 The resumed investigation confirms that detached replacement holds the session cancel guard, but launch-failure settlement recognizes only workflow-switch ownership and reacquires the same guard. Reuse the existing session-specific replacement ownership marker during launch-failure settlement; preserve acquisition for other sessions. Add a focused guard regression before changing that branch. This exposes the underlying Local Docker launch error instead of deadlocking its report. The live reproduction then confirmed that Local Docker also initializes an existing same-session journal. Probe the canonical path on the verified retained container before inferring initialization, preserving explicit reopen decisions and failing closed on inspection errors.
 
+Docker account replacement revokes the outgoing managed proxy binding while retaining the workspace.
+
 ## Out of scope
 
 New retry policy, Kubernetes behavior, ACP version rollout, UI layout or copy,
@@ -51,6 +53,9 @@ and recovery after provider deletion. Publication is deferred to the assigned PR
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/agent/runtime/lifecycle/llm_proxy_broker.go",
+    "apps/backend/internal/agent/runtime/lifecycle/llm_proxy_docker_recovery_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go",
     "apps/backend/internal/agent/runtime/lifecycle/recovery_stop.go",
     "apps/backend/internal/agent/runtime/lifecycle/remote_docker_journal.go",
     "apps/backend/internal/agent/runtime/lifecycle/local_docker_journal.go",
@@ -359,6 +364,63 @@ end-to-end successful fallback. No further retry or completion is claimed.
     },
     "verdict": "pass",
     "resolution": "Fixed replacement guard ownership and Local Docker retained journal initialization; refreshed focused race and full live matrix evidence on the final inputs."
+  },
+  {
+    "id": "01-preserve-workspace-retention",
+    "attempt": 4,
+    "revision": "7fba9e8ad294dd730ad882f11326b8e080de03a7 (review fixes)",
+    "digest": "375870e81c71366a58fe48c2baca7e62a063aa1179a1f70543958157e6a70103",
+    "observed": "Internal replacement retention, allocation rollback and explicit cleanup pass focused race checks. Replacement launch failure reuses only the owning session guard.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-resumed-race.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-replacement-guard-red.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-resumed-race.log": "5c09a897d17de7ba3e20d6eafcd0eb50ae8fe7012dcccc6a9bc391fc5168c57d",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-replacement-guard-red.log": "8aa30c11c55d8a8cbf6c6304a401718aa5f3ba7422511233528e67287c6889e2",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log": "ff97dc3f0160b3db78134d360993905467b82fed740f51e68e8add22fb3e7997"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed for the managed credential review fixes. The prior container journeys used the mock agent without managed proxy bindings. The focused race check verifies the new authenticated proxy behavior and adjacent recovery paths."
+  },
+  {
+    "id": "01-preserve-workspace-journal",
+    "attempt": 4,
+    "revision": "7fba9e8ad294dd730ad882f11326b8e080de03a7 (review fixes)",
+    "digest": "375870e81c71366a58fe48c2baca7e62a063aa1179a1f70543958157e6a70103",
+    "observed": "Local and Remote Docker existing journals reopen; new sibling paths initialize. Docker API path errors fail closed. Local regression failed before the fix and passes with race detection.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/local-journal-red.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/local-journal-green.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-resumed-race.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/local-journal-red.log": "b9184f626f49bb980a3a96e92c6db2af12104359d0b182936b7bb9cc1a115248",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/local-journal-green.log": "6bec8b187309600601344348cc8673194b2341b93b2a21552963e6083a40fc0d",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-resumed-race.log": "5c09a897d17de7ba3e20d6eafcd0eb50ae8fe7012dcccc6a9bc391fc5168c57d",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log": "ff97dc3f0160b3db78134d360993905467b82fed740f51e68e8add22fb3e7997"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed for the managed credential review fixes. The prior container journeys used the mock agent without managed proxy bindings. The focused race check verifies the new authenticated proxy behavior and adjacent recovery paths."
+  },
+  {
+    "id": "01-preserve-workspace-journey",
+    "attempt": 4,
+    "revision": "7fba9e8ad294dd730ad882f11326b8e080de03a7 (review fixes)",
+    "digest": "375870e81c71366a58fe48c2baca7e62a063aa1179a1f70543958157e6a70103",
+    "observed": "Final six-case managed matrix passed, including Local and Remote Docker account fallback. Successor output persists after reload, the same container and sentinel survive, and explicit task deletion removes the container.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.4dXNEuAp.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.4dXNEuAp.log": "edfac945f6261deaf53f40da11275e94f87de0819de4bff46e529f036824e496",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/6278-proxy-green.log": "ff97dc3f0160b3db78134d360993905467b82fed740f51e68e8add22fb3e7997"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed for the managed credential review fixes. The prior container journeys used the mock agent without managed proxy bindings. The focused race check verifies the new authenticated proxy behavior and adjacent recovery paths."
   }
 ]
 ```

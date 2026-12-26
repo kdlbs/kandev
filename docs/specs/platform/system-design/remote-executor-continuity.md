@@ -165,27 +165,22 @@ Keep the cloud tied to workspace evidence, explicitly label the selected session
 
 ## Docker recovery corrections
 
-For AC-PLATFORM-REMOTE-CONTINUITY-003.3, classify internal replacement reasons in
-`recovery_stop.go` and share named constants with orchestration. Preserve both
-Docker runtimes for account fallback, transient retry, readiness recovery and
-rejected grants. Cancelled startup follows `attachedExistingCompute`, like
-bootstrap rollback. Keep explicit cleanup destructive. Preserve runtime tracking
-when process stop is unconfirmed. Replacement launch-failure settlement reuses
-the worker's session-specific cancel-guard ownership; it must not reacquire that
-same lock or borrow ownership from another session. In `prepareRemoteDockerReconnectJournal`, verify
-the volume and owner before checking the canonical session journal path through
-the Docker API. Existing paths request reopen, absent paths request initialization;
-inspection errors block. Local Docker uses the same path check when inferring initialization, preserving explicit reopen decisions. Agentctl still validates journal ownership and contents.
+For AC-PLATFORM-REMOTE-CONTINUITY-003.3, both Docker runtimes preserve compute
+for internal replacement and attached startup rollback. Explicit cleanup and
+fresh rollback still remove compute. If stop is unconfirmed, retain tracking.
+Replacement launch failure reuses only its own session's cancel guard. Revoke
+an outgoing proxy binding when a new execution will own it. Verify the retained
+container and Remote Docker volume before checking the canonical journal path.
+Reopen an existing journal and initialize an absent one only when allowed.
+Inspection errors block attachment. Agentctl validates the journal contents.
 
-For AC-PLATFORM-REMOTE-CONTINUITY-001.1 and 001.2, Remote Docker implements the
-existing `deliveryInstanceReconnector` contract using the authenticated attachment
-portion of restart recovery. Stage the connection without publishing it; retain
-`RemoteInstanceRefresh` commit/abort semantics under manager lifecycle ownership.
-Stop, cancellation and another published connection win over late attachment.
-Abort closes only staged resources. Reuse the SSH recovery budget in
-`deliveryBudget` for disconnected Remote Docker peers. Never create compute,
-start an agent or resend the prompt in this path. Preserve legacy delivery
-semantics and require durable evidence for journaled streams.
+For AC-PLATFORM-REMOTE-CONTINUITY-001.1 and 001.2, Remote Docker uses restart
+recovery's authenticated attachment and the SSH delivery recovery window. Stage
+connections and publish only under lifecycle ownership. Stop, cancellation and
+a competing connection fence late publication. Abort closes staged resources.
+Mode A2 retries resolve the published agentctl client for the same owner. Do not
+start compute, start an agent, or resend a prompt. Journaled recovery requires
+durable evidence, and legacy delivery keeps its existing semantics.
 
 The [Docker recovery fix package](../../../plans/docker-recovery-fixes/plan.md)
-records regressions and race verification for these corrections.
+records the regression tests.

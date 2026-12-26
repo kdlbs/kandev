@@ -1793,7 +1793,7 @@ func (m *Manager) StopAgentWithReason(ctx context.Context, executionID string, r
 		return err
 	}
 	defer activityLease.Release()
-	if reason != StopReasonBackendShutdown && !preserveRuntime {
+	if shouldRevokeLLMProxyOnStop(reason, preserveRuntime) {
 		m.revokeLLMProxyBinding(stopCtx, execution)
 	}
 	// Keep the execution's running activity lease until backend teardown

@@ -63,7 +63,7 @@ Required SSH/Docker infrastructure is an implementation prerequisite, not a waiv
 
 ## Verification results
 
-Both work orders passed their final focused race checks and the six-case managed container matrix. Local and Remote Docker fallback preserve the container and uncommitted sentinel; transport loss, sustained outage, restart, and restart plus disconnect recover exactly one persisted answer. Local Docker retained-journal initialization and replacement failure guard regressions failed before their fixes and now pass. Formatting, specification validation, and public documentation checks passed. Historical failures remain in Results.
+Both work orders passed their final focused race checks and the six-case managed container matrix. Local and Remote Docker fallback preserve the container and uncommitted sentinel; transport loss, sustained outage, restart, and restart plus disconnect recover exactly one persisted answer. Local Docker retained-journal initialization and replacement failure guard regressions failed before their fixes and now pass. Formatting, specification validation, and public documentation checks passed. Historical failures remain in Results. PR review added two managed proxy regressions, both verified with the race detector.
 
 Publication and the user-requested 15-minute post-creation hold followed by PR fixup belong to the subsequent delivery work. Run the implementation handoff command before publication.
 
