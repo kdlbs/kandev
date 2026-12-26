@@ -738,9 +738,8 @@ func (r *Repository) createStepWithDemotedStartSteps(
 	if step.ID == "" {
 		step.ID = uuid.New().String()
 	}
-	now := time.Now().UTC()
-	step.CreatedAt = now
-	step.UpdatedAt = now
+	step.CreatedAt = time.Now().UTC()
+	step.UpdatedAt = step.CreatedAt
 	step.ProfileSessionStartPolicy = taskmodels.NormalizeWorkflowProfileSessionStartPolicy(string(step.ProfileSessionStartPolicy))
 	step.ProfileSessionEndPolicy = taskmodels.NormalizeWorkflowProfileSessionEndPolicy(string(step.ProfileSessionEndPolicy))
 	sessionTargetJSON, completionConditionsJSON, eventsJSON, err := marshalStepColumns(step)

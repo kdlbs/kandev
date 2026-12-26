@@ -68,9 +68,9 @@ system_design:
         "AC-TASKS-WORKFLOW-STEP-ORDERING-002.3"
       ],
       "setup": "A workflow on SQLite and on PostgreSQL.",
-      "action": "Create eight steps at once without a position.",
-      "expected": "Every step has a distinct consecutive position.",
-      "check": "TestCreateStepWithoutPositionConcurrently and TestPostgresAppendStepConcurrently.",
+      "action": "Append a step after another create moved the end position that the append had observed.",
+      "expected": "The append stores the position after the current last step, so no two steps share a position.",
+      "check": "TestAppendStepsThatReadTheSameEndPosition and TestPostgresAppendStepReadsPositionAfterWorkflowLock.",
       "surfaces": []
     }
   ]
@@ -82,11 +82,11 @@ system_design:
 `DSN` is a disposable PostgreSQL database.
 
 ```bash
-(cd apps/backend && go test -race -count=1 ./internal/workflow/...)
-(cd apps/backend && go test -count=1 ./internal/mcp/handlers -run '^TestHandleCreateWorkflowStep')
-(cd apps/backend && go test -count=1 ./internal/task/handlers -run '^TestExternalManagement')
-(cd apps/backend && KANDEV_TEST_POSTGRES_DSN="$DSN" go test -race -count=1 ./internal/workflow/repository -run '^TestPostgresAppendStep')
-(cd apps/backend && go run ./cmd/sqlguard ./internal)
+(cd apps/backend && go test -trimpath -race -count=1 ./internal/workflow/...)
+(cd apps/backend && go test -trimpath -count=1 ./internal/mcp/handlers -run '^TestHandleCreateWorkflowStep')
+(cd apps/backend && go test -trimpath -count=1 ./internal/task/handlers -run '^TestExternalManagement')
+(cd apps/backend && KANDEV_TEST_POSTGRES_DSN="$DSN" go test -trimpath -race -count=1 ./internal/workflow/repository -run '^TestPostgresAppendStep')
+(cd apps/backend && go run -trimpath ./cmd/sqlguard ./internal)
 python3 scripts/list-docs.py validate
 python3 scripts/lint-spec-files.py --all
 git diff --check
@@ -99,10 +99,10 @@ git diff --check
   {
     "id": "append-omitted",
     "attempt": 1,
-    "revision": "295305842 + working tree",
-    "digest": "c8edb55448ad40b0236d60774bf438aeee8a3904884bf4b3f19e1b1820c7f81b",
+    "revision": "66f27d9f4 + working tree",
+    "digest": "b24e468795032f691277ac02a3987221d2019b94b20672be06ffe4023d8403df",
     "proof_kind": "local",
-    "observed": "Without the change the MCP test stored position 0 instead of 3 and 5, and the session-target request failed with 'session_target must reference an earlier step'. With the change the tests pass. On a running server, MCP and REST creates without a position went to the end and an explicit 0 stayed 0.",
+    "observed": "Without the change the MCP test stored position 0 instead of 3 and 5, and the session-target request failed with 'session_target must reference an earlier step'. With the change the tests pass. On a server built from 66f27d9f4, before the helper extraction, MCP and REST creates without a position went to the end and an explicit 0 stayed 0.",
     "commands": [
       "See Verification."
     ],
@@ -112,8 +112,8 @@ git diff --check
       "~/.cache/kdev-control/runs/workflow-step-default-position/live-mcp.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/workflow-step-default-position/workflow.log": "1fe2843df4e52b7450decfc905094cdc94a2357562d0da75722146e774973a0e",
-      "~/.cache/kdev-control/runs/workflow-step-default-position/handlers.log": "b99e06239d1379bac6869ce3464b033a7f2cb88200c7e4f09ebe73b30e291ec3",
+      "~/.cache/kdev-control/runs/workflow-step-default-position/workflow.log": "cfd0fbe5139a3bb92496d023861848444288891a409613676926f36eb6661cde",
+      "~/.cache/kdev-control/runs/workflow-step-default-position/handlers.log": "90820deb1eabdcee62458bfe39d1b925238cb2a9deecd4d2ff6a695bee6988f8",
       "~/.cache/kdev-control/runs/workflow-step-default-position/live-mcp.log": "8227b5225e341570c4c71c8e1a6ac702782ace83118055fccae7a40789052217"
     },
     "verdict": "pass"
@@ -121,22 +121,20 @@ git diff --check
   {
     "id": "append-concurrent",
     "attempt": 1,
-    "revision": "295305842 + working tree",
-    "digest": "c8edb55448ad40b0236d60774bf438aeee8a3904884bf4b3f19e1b1820c7f81b",
+    "revision": "66f27d9f4 + working tree",
+    "digest": "b24e468795032f691277ac02a3987221d2019b94b20672be06ffe4023d8403df",
     "proof_kind": "local",
-    "observed": "Eight concurrent creates received distinct consecutive positions on SQLite and on PostgreSQL 17, with the race detector on. Six parallel MCP calls to a running server did the same.",
+    "observed": "On SQLite, two creates that both read end position 1 stored 1 and 2. On PostgreSQL 17, an append blocked on the workflow row stored position 8 after the blocking transaction moved the last step to 7. Each test fails when the position is read before the lock or taken from the caller.",
     "commands": [
       "See Verification."
     ],
     "evidence": [
       "~/.cache/kdev-control/runs/workflow-step-default-position/workflow.log",
-      "~/.cache/kdev-control/runs/workflow-step-default-position/postgres.log",
-      "~/.cache/kdev-control/runs/workflow-step-default-position/live-mcp.log"
+      "~/.cache/kdev-control/runs/workflow-step-default-position/postgres.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/workflow-step-default-position/workflow.log": "1fe2843df4e52b7450decfc905094cdc94a2357562d0da75722146e774973a0e",
-      "~/.cache/kdev-control/runs/workflow-step-default-position/postgres.log": "ca963a2981f97ba15dcf55fa3f10a135a5ef87c8083c46b8af3fa2a259e6743a",
-      "~/.cache/kdev-control/runs/workflow-step-default-position/live-mcp.log": "8227b5225e341570c4c71c8e1a6ac702782ace83118055fccae7a40789052217"
+      "~/.cache/kdev-control/runs/workflow-step-default-position/workflow.log": "cfd0fbe5139a3bb92496d023861848444288891a409613676926f36eb6661cde",
+      "~/.cache/kdev-control/runs/workflow-step-default-position/postgres.log": "261172ce7f02b2e56e39639b4be904754ab2e998a33e38c6aba55c996898f7ca"
     },
     "verdict": "pass"
   }
