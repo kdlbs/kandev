@@ -65,6 +65,29 @@ Agent callers need the `can_assign_tasks` permission.
 
 The optional `workspace_mode` field advertises exactly two values: `inherit_parent` reuses the parent's exact materialized checkouts and files and requires `parent_id`; `new_workspace` requests a separate workspace/worktree. Omitting the field for a subtask selects `new_workspace`, including when the parent has a saved child-workspace preference. Omission on a top-level task keeps its existing behavior.
 
+For a separate subtask that inherits repositories, a top-level `base_branch`
+changes only the first repository in the parent's order. For example, if
+your app has a local feature branch and the plugin uses `main`, setting
+`base_branch` to the feature branch keeps the plugin on `main`.
+
+To choose bases individually, pass a nonempty `repositories` list.
+It replaces the inherited selection in the order supplied. Use registered
+repository IDs and omit top-level `repository_id`, `local_path`,
+`repository_url` and `base_branch`. Each entry accepts an optional
+`base_branch`. If you previously used one override for all repositories,
+repeat that branch in each entry.
+
+```json
+{
+  "title": "Check plugin compatibility",
+  "parent_id": "self",
+  "repositories": [
+    {"repository_id": "app-id", "base_branch": "feature/local"},
+    {"repository_id": "plugin-id", "base_branch": "main"}
+  ]
+}
+```
+
 If a new launch for an inherited child selects a different non-Kubernetes executor from the parent's materialized environment, Kandev creates a separate workspace owned by the child. Uncommitted parent changes are not copied into that workspace. A session that is still bound to the inherited environment must resume with its original executor. Kubernetes environments remain task-owned and cannot be shared across tasks.
 
 For a Kubernetes parent, use `workspace_mode: "new_workspace"` when creating a child that will run. Kubernetes Pods belong to one task, so a child cannot attach to the parent's environment.
@@ -1277,7 +1300,7 @@ When the response says that the workflow step or entry changed, the calling turn
 
 Older turns or pending completion signals created without workflow-entry evidence are not backfilled. If completion cannot resolve the calling turn, have the user start a fresh turn in the current step before signaling again.
 
-When `create_task_kandev.repositories[].repository_url` is a canonical GitHub pull request URL or a GitLab merge request URL on the configured host, Kandev resolves the contribution before creating the task. The contribution must still be open, have a valid source branch and head commit, and permit the target project to contribute; Kandev keeps the target repository as `origin`, fetches the exact source commit, and routes commits to the contributor's existing source branch. The existing pull request or merge request is associated with the task and reused for later changes, so Kandev does not open a duplicate. Provider-authored title, description, comments, and diff content are not copied into trusted task context. Configure the task's Git credentials as described in [task Git credentials](integrations.md#choose-task-git-credentials); Kandev runs a write preflight before starting the agent.
+When `create_task_kandev.repository_url` is a canonical GitHub pull request URL or a GitLab merge request URL on the configured host, Kandev resolves the contribution before creating the task. The contribution must still be open, have a valid source branch and head commit, and permit the target project to contribute; Kandev keeps the target repository as `origin`, fetches the exact source commit, and routes commits to the contributor's existing source branch. The existing pull request or merge request is associated with the task and reused for later changes, so Kandev does not open a duplicate. Provider-authored title, description, comments, and diff content are not copied into trusted task context. Configure the task's Git credentials as described in [task Git credentials](integrations.md#choose-task-git-credentials); Kandev runs a write preflight before starting the agent.
 
 The task server runs inside agentctl's local runtime boundary. Its MCP routes do not use a separate bearer token. Do not expose agentctl ports; rely on the executor's process/network isolation and Kandev's session scoping.
 
