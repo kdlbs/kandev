@@ -1102,7 +1102,7 @@ class GitHubApi:
         )
 
     def list_pages(
-        self, path: str, params: dict[str, Any], array_key: str | None = None
+        self, path: str, params: dict[str, Any], array_key: str | None = None, *, strict: bool = False
     ) -> list[dict[str, Any]]:
         values: list[dict[str, Any]] = []
         expected_count: int | None = None
@@ -1118,6 +1118,13 @@ class GitHubApi:
                 count = response.get("total_count")
             if not isinstance(items, list):
                 raise GateError(f"GitHub returned an invalid list for {path}")
+            if strict and (
+                type(count) is not int or count >= 1000
+                or (expected_count is not None and count != expected_count)
+                or len(items) != min(PAGE_SIZE, count - len(values))
+                or not all(isinstance(item, dict) for item in items)
+            ):
+                raise GateError("Incomplete or changing cleanup pages")
             if count is not None:
                 if not isinstance(count, int) or count < 0:
                     raise GateError(f"GitHub returned an invalid item count for {path}")
@@ -1148,6 +1155,112 @@ class GitHubApi:
             "POST",
             self.repository_path(f"/actions/runs/{run_id}/cancel"),
         )
+
+
+OBSERVED_WORKFLOWS = (FULL_CI_WORKFLOW, *FULL_CI_CHILD_WORKFLOWS)
+
+
+def positive_id(value: Any) -> bool:
+    return type(value) is int and value > 0
+
+
+def cleanup_snapshot(pull: dict[str, Any]) -> tuple[Any, ...]:
+    repo = (pull.get("base") or {}).get("repo") or {}
+    return (pull.get("number"), *pull_identity(pull), (pull.get("head") or {}).get("ref"),
+            repo.get("id"), repo.get("full_name"),
+            pull.get("closed_at"), pull.get("merged"))
+
+
+def cleanup_inventory(api: GitHubApi, branch: str):
+    seen = set()
+    for workflow in OBSERVED_WORKFLOWS:
+        workflow_id = api.get_workflow_id(workflow)
+        path = api.repository_path(f"/actions/workflows/{workflow}/runs")
+        for status in ("queued", "pending", "in_progress"):
+            params = {"event": "pull_request", "branch": branch, "status": status}
+            runs = api.list_pages(path, params, array_key="workflow_runs", strict=True)
+            for run in runs:
+                run_id = run.get("id")
+                if not positive_id(run_id) or run_id in seen or run.get("status") != status:
+                    raise GateError("Invalid or changing cleanup inventory")
+                seen.add(run_id)
+                yield workflow, workflow_id, run
+
+
+def cleanup_candidate(api: GitHubApi, pull: dict[str, Any], workflow: str,
+                      workflow_id: int, run: dict[str, Any]) -> bool:
+    head = pull["head"]
+    sha = run.get("head_sha")
+    associations = run.get("pull_requests")
+    repo = run.get("repository") or {}
+    source = run.get("head_repository") or {}
+    if (
+        run.get("event") != "pull_request"
+        or workflow_path(run.get("path"), api.repository) != f".github/workflows/{workflow}"
+        or run.get("workflow_id") != workflow_id
+        or repo.get("id") != pull["base"]["repo"]["id"]
+        or repo.get("full_name") != api.repository
+        or source.get("id") != head["repo"]["id"]
+        or run.get("head_branch") != head["ref"]
+        or not positive_id(run.get("run_attempt"))
+        or not exact_sha(sha)
+        or (pull["state"] == "open" and sha == head["sha"])
+        or not isinstance(associations, list)
+    ):
+        return False
+    if associations and (
+        len(associations) != 1 or not pull_association_matches(associations[0], pull)
+        or associations[0]["head"].get("sha") != sha
+    ):
+        return False
+    owners = api.list_pull_requests_for_commit(sha)
+    return len(owners) == 1 and pull_association_matches(owners[0], pull)
+
+
+def observe_obsolete(api: GitHubApi, event: dict[str, Any]) -> list[tuple[int, int]]:
+    action = event.get("action")
+    pull = event.get("pull_request") or {}
+    head, base = pull.get("head") or {}, pull.get("base") or {}
+    number = pull.get("number")
+    closed = action == "closed"
+    if (
+        action not in ("closed", "synchronize") or not positive_id(number)
+        or pull.get("state") != ("closed" if closed else "open")
+        or base.get("ref") != DEFAULT_BRANCH
+        or (base.get("repo") or {}).get("full_name") != api.repository
+        or not positive_id(base["repo"].get("id"))
+        or not positive_id((head.get("repo") or {}).get("id"))
+        or not isinstance(head.get("ref"), str) or not head["ref"]
+        or not exact_sha(head.get("sha")) or not exact_sha(base.get("sha"))
+        or (closed and (not pull.get("closed_at") or type(pull.get("merged")) is not bool))
+    ):
+        raise GateError("Unverified cleanup event")
+    snapshot = cleanup_snapshot(pull)
+    if cleanup_snapshot(api.get_pull(number)) != snapshot:
+        print(f"PR {number} changed before observation")
+        return []
+    inventory = list(cleanup_inventory(api, head["ref"]))
+    selected = []
+    for workflow, workflow_id, run in inventory:
+        run_id = run["id"]
+        if not cleanup_candidate(api, pull, workflow, workflow_id, run):
+            print(f"Skip PR {number} {workflow} run {run_id}: ineligible or ambiguous")
+            continue
+        latest = api.request("GET", api.repository_path(f"/actions/runs/{run_id}"))
+        fields = ("id", "run_attempt", "status", "event", "workflow_id", "path", "head_sha",
+                  "head_branch", "head_repository", "repository", "pull_requests")
+        if (not isinstance(latest, dict) or any(run.get(k) != latest.get(k) for k in fields)
+                or not cleanup_candidate(api, pull, workflow, workflow_id, latest)):
+            print(f"Skip PR {number} {workflow} run {run_id}: attempt or ownership changed")
+            continue
+        if cleanup_snapshot(api.get_pull(number)) != snapshot:
+            print(f"PR {number} changed during observation. Discard inventory.")
+            return []
+        selected.append((workflow, run))
+    for workflow, run in selected:
+        print(f"Observe only PR {number} {workflow} head {run['head_sha']} "
+              f"run {run['id']} attempt {run['run_attempt']}")
+    return [(run["id"], run["run_attempt"]) for _, run in selected]
 
 
 def find_pull_numbers(api: GateApi, run: dict[str, Any]) -> list[int]:
@@ -1383,6 +1496,12 @@ def main() -> int:
         os.environ.get("GITHUB_REVIEW_SIGNAL_PULL_NUMBER")
     )
     review_head_sha = os.environ.get("GITHUB_REVIEW_SIGNAL_HEAD_SHA")
+
+    if sys.argv[1:] == ["--observe-obsolete"]:
+        if event_name != "pull_request_target" or os.environ.get("KANDEV_PR_CLEANUP") != "observe":
+            raise GateError("PR cleanup observation is disabled")
+        observe_obsolete(api, event)
+        return 0
 
     if sys.argv[1:] == ["--cancel-obsolete"]:
         pull_event = event.get("pull_request")

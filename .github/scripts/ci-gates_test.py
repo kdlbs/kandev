@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 """Execute required-gate shell programs against dependency outcome fixtures."""
+import ast
+import importlib
+import itertools
 import os
 from pathlib import Path
 import re
@@ -8,8 +11,65 @@ import tempfile
 import textwrap
 import unittest
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = ROOT / ".github/workflows"
+GATE_MODULE = importlib.import_module("full-ci-gate")
+
+
+def actions_condition(expression, context):
+    """Evaluate only the Actions expression subset exercised by these fixtures."""
+    expression = expression.strip().removeprefix("${{").removesuffix("}}").strip()
+    expression = expression.replace("always()", "True").replace("!cancelled()", "active")
+    values = {"active": not context.get("cancelled", False)}
+    paths = sorted(set(re.findall(r"\b(?:github|needs|inputs|vars)(?:\.[\w-]+)+", expression)), key=len, reverse=True)
+    for index, path in enumerate(paths):
+        value = context
+        for component in path.split("."):
+            value = value.get(component) if isinstance(value, dict) else None
+        placeholder = f"context_{index}"
+        values[placeholder] = value
+        expression = expression.replace(path, placeholder)
+    expression = expression.replace("&&", " and ").replace("||", " or ")
+    tree = ast.parse(expression, mode="eval")
+
+    def evaluate(node):
+        if isinstance(node, ast.Constant):
+            return node.value
+        if isinstance(node, ast.Name) and node.id in values:
+            return values[node.id]
+        if isinstance(node, ast.BoolOp):
+            operands = [evaluate(value) for value in node.values]
+            for value in operands[:-1]:
+                if bool(value) == isinstance(node.op, ast.Or):
+                    return value
+            return operands[-1]
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "format":
+            template, *args = map(evaluate, node.args)
+            return template.format(*args)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            return not evaluate(node.operand)
+        if isinstance(node, ast.Compare) and len(node.ops) == 1 and len(node.comparators) == 1:
+            left = evaluate(node.left)
+            right = evaluate(node.comparators[0])
+            if isinstance(node.ops[0], ast.Eq):
+                return left == right
+            if isinstance(node.ops[0], ast.NotEq):
+                return left != right
+        raise AssertionError(f"unsupported workflow expression: {ast.dump(node)}")
+
+    return evaluate(tree.body)
+
+
+class ResolverApi:
+    repository = "kdlbs/kandev"
+
+    def get_pull(self, _number):
+        return {"head": {"sha": "a" * 40}}
+
+    def get_workflow_id(self, _workflow):
+        return 731
 
 
 def gate(workflow, job):
@@ -26,6 +86,226 @@ def gate(workflow, job):
 
 
 class GateTests(unittest.TestCase):
+    # @covers AC-CI-VERIFY-006.1
+    def test_sso_concurrency_routes(self):
+        workflow = yaml.safe_load((WORKFLOWS / "sso-account-lifecycle-validation.yml").read_text())
+        concurrency = workflow["concurrency"]
+        self.assertIs(concurrency["cancel-in-progress"], False)
+
+        def key(event="pull_request", full=False, run_id=7, head="abc"):
+            github = {"event_name": event, "run_id": run_id, "event": {}}
+            if event == "pull_request":
+                github["event"]["pull_request"] = {"number": 42, "head": {"sha": head}}
+            prefix, expression = concurrency["group"].split("${{", 1)
+            return prefix + str(actions_condition("${{" + expression, {"github": github, "inputs": {"full_suite": full}}))
+
+        self.assertEqual(key(), key(run_id=8))
+        self.assertEqual(len({key(), key(head="def"), key(full=True), key(full=True, run_id=8),
+                              key("workflow_dispatch"), key("workflow_dispatch", run_id=8), key("unknown")}), 7)
+
+        for order in ("ABC", "ACB"):
+            active = {key(head=rev, run_id=index) for index, rev in enumerate(order)}
+            self.assertEqual(len(active), 3)
+            self.assertNotIn(key(full=True, head="C"), active)
+            self.assertNotIn(key("workflow_dispatch"), active)
+
+    # @covers AC-CI-VERIFY-006.1
+    def test_sso_verdict_allocation(self):
+        jobs = yaml.safe_load((WORKFLOWS / "sso-account-lifecycle-validation.yml").read_text())["jobs"]
+        verdict = jobs["sso-gate"]
+        verify = verdict["steps"][-1]
+        children = ["validate", "prerequisite-focused", "access-ui-browser"]
+        self.assertCountEqual(verdict["needs"], children)
+        results = ("skipped", "success", "failure", "cancelled", "")
+        for mode, route in itertools.product(("true", "false", ""), ("direct", "full", "manual")):
+            context = {
+                "inputs": {"full_suite": route == "full"},
+                "github": {"event_name": "workflow_dispatch" if route == "manual" else "pull_request"},
+                "vars": {"KANDEV_REVIEW_FIRST_CI": mode},
+            }
+            required = route != "direct" or mode != "true"
+            for child in children:
+                self.assertEqual(actions_condition(jobs[child]["if"], context), required)
+            self.assertEqual(actions_condition(verify["env"]["EXPECT_RUN"], context), required)
+            for triple in itertools.product(results, repeat=3):
+                context["needs"] = {name: {"result": value} for name, value in zip(children, triple)}
+                case = (mode, route, triple)
+                runs = actions_condition(verdict["if"], context)
+                self.assertEqual(runs, required or triple != ("skipped",) * 3, case)
+                self.assertFalse(actions_condition(verdict["if"], dict(context, cancelled=True)), case)
+                if runs and not required:
+                    env = dict(EXPECT_RUN="false", VALIDATE_RESULT=triple[0],
+                               PREREQUISITE_RESULT=triple[1], BROWSER_RESULT=triple[2],
+                               GITHUB_OUTPUT=os.devnull)
+                    result = subprocess.run(["bash", "-c", verify["run"]], env=env, capture_output=True)
+                    self.assertNotEqual(result.returncode, 0, case)
+
+    # @covers AC-CI-VERIFY-006.1
+    def test_cancelled_verdict_matrix(self):
+        suites = {"backend-tests": "test", "frontend-tests": "frontend-gate",
+                  "e2e-tests": "e2e-report", "sso-account-lifecycle-validation": "sso-gate"}
+        wrappers = yaml.safe_load((WORKFLOWS / "full-ci.yml").read_text())["jobs"]
+        jobs = [yaml.safe_load((WORKFLOWS / f"{name}.yml").read_text())["jobs"][job]
+                for name, job in suites.items()]
+        for job in jobs + [wrappers[f"{suite}-gate"] for suite in ("backend", "frontend", "e2e")]:
+            for cancelled in (True, False):
+                for admit in ("true", "false", ""):
+                    context = {"cancelled": cancelled, "needs": {"admission": {"outputs": {"admit": admit}}}}
+                    with self.subTest(job=job["name"], cancelled=cancelled, admit=admit):
+                        self.assertIn("!cancelled()", job["if"])
+                        self.assertEqual(actions_condition(job["if"], context),
+                                         not cancelled and (job in jobs or admit == "true"))
+        for suite in ("backend", "frontend", "e2e"):
+            step = wrappers[f"{suite}-gate"]["steps"][-1]
+            env = dict.fromkeys(step["env"], "success")
+            if suite == "backend":
+                env["SSO_REQUIRED"] = "true"
+
+            def passes(**changes):
+                return subprocess.run(["bash", "-c", step["run"]], env={**env, **changes},
+                                      capture_output=True).returncode == 0
+
+            self.assertTrue(passes())
+            for name in env:
+                for value in ("failure", "cancelled", "skipped", ""):
+                    self.assertFalse(passes(**{name: value}), (suite, name, value))
+            if suite == "backend":
+                self.assertTrue(passes(SSO_REQUIRED="false", SSO_RESULT="skipped", SSO_VERDICT=""))
+
+    # @covers AC-CI-VERIFY-006.2
+    def test_cleanup_permissions(self):
+        workflow = yaml.load((WORKFLOWS / "full-ci-gate.yml").read_text(), Loader=yaml.BaseLoader)
+        jobs = workflow["jobs"]
+        self.assertIn("closed", workflow["on"]["pull_request_target"]["types"])
+        self.assertEqual([k for k, v in jobs.items() if v["permissions"]["actions"] == "write"],
+                         ["cancel_obsolete"])
+        observer = jobs["observe_cleanup"]
+        self.assertEqual(set(observer["permissions"].values()), {"read"})
+        checkout, observe = observer["steps"]
+        self.assertTrue(checkout["uses"].startswith("actions/checkout@"))
+        self.assertEqual(checkout["with"], {"ref": "${{ github.workflow_sha }}", "persist-credentials": "false"})
+        self.assertEqual(observe["run"], "python3 .github/scripts/full-ci-gate.py --observe-obsolete")
+        self.assertEqual(observe["env"]["KANDEV_PR_CLEANUP"], "${{ vars.KANDEV_PR_CLEANUP }}")
+        for action in ("closed", "synchronize", "reopened"):
+            for mode in ("", "bad", "observe", "closed-full", "closed-all", "closed-and-superseded"):
+                context = {"github": {"event_name": "pull_request_target", "event": {"action": action}},
+                           "vars": {"KANDEV_PR_CLEANUP": mode}}
+                self.assertEqual(actions_condition(observer["if"], context),
+                                 mode == "observe" and action != "reopened")
+                self.assertEqual(actions_condition(jobs["resolve"]["if"], context), action != "closed")
+                self.assertEqual(actions_condition(jobs["cancel_obsolete"]["if"], context), action == "synchronize")
+
+    # @covers AC-CI-VERIFY-006.3
+    def test_resolver_identity_table(self):
+        workflow = yaml.safe_load((WORKFLOWS / "full-ci-gate.yml").read_text())
+        resolve = workflow["jobs"]["resolve"]
+        self.assertNotIn("concurrency", workflow)
+        self.assertNotIn("concurrency", resolve)
+        self.assertEqual(workflow["jobs"]["reconcile"]["concurrency"], {
+            "group": "full-ci-gate-${{ needs.resolve.outputs.target_sha }}",
+            "cancel-in-progress": False, "queue": "max",
+        })
+        path = ".github/workflows/backend-tests.yml"
+        head = {"repo": {"id": 101}, "ref": "topic", "sha": "a" * 40}
+        base = {"repo": {"id": 202}, "ref": "main", "sha": "b" * 40}
+        pr = dict(number=42, head=head, base=base)
+        ordinary = dict(event="pull_request", workflow_id=7, path=path, head_sha=head["sha"],
+                        head_branch="topic", head_repository=head["repo"], status="completed",
+                        conclusion="success", run_attempt=1, pull_requests=[pr])
+
+        def hypothetical_key(run, verified_merge):
+            # A trusted tested merge would have to be established before allocation.
+            identity = ("event", "workflow_id", "path", "status", "conclusion", "run_attempt")
+            if (not verified_merge or len(run["pull_requests"]) != 1
+                    or any(run[k] != ordinary[k] for k in identity)):
+                return None
+            member = run["pull_requests"][0]
+            source, target = member["head"], member["base"]
+            if (source["repo"] != run["head_repository"] or source["sha"] != run["head_sha"]
+                    or source["ref"] != run["head_branch"] or target["ref"] != "main"):
+                return None
+            return (target["repo"]["id"], member["number"], source["repo"]["id"],
+                    source["ref"], source["sha"], target["sha"], verified_merge)
+
+        keys = set()
+        for change, eligible in [
+            ({}, True), ({"pull_requests": [dict(pr, number=43)]}, True),
+            ({"pull_requests": [dict(pr, base=dict(base, sha="c"*40))]}, True),
+            ({"pull_requests": [dict(pr, head=dict(head, repo={"id": 301}))],
+              "head_repository": {"id": 301}}, True),
+            ({"pull_requests": []}, False), ({"pull_requests": [pr, pr]}, False),
+            ({"head_repository": {"id": 301}}, False), ({"workflow_id": 8}, False),
+            ({"event": "merge_group"}, False), ({"run_attempt": 2}, False),
+            ({"path": ".github/workflows/full-ci.yml"}, False),
+            ({"event": "pull_request_review", "path": ".github/workflows/full-ci-review-signal.yml"}, False),
+            *[({"conclusion": value}, False) for value in ("failure", "skipped", "cancelled", None)],
+        ]:
+            run = {**ordinary, **change}
+            github = {"event_name": "workflow_run", "sha": "f"*40, "event": {"workflow_run": run}}
+            self.assertTrue(actions_condition(resolve["if"], {"github": github}))
+            self.assertIsNone(hypothetical_key(run, None))
+            candidate = hypothetical_key(run, "d"*40)
+            self.assertEqual(candidate is not None, eligible)
+            if eligible:
+                self.assertNotIn(candidate, keys)
+                keys.add(candidate)
+
+    # @covers AC-CI-VERIFY-005.1
+    def test_resolver_event_matrix(self):
+        workflow = yaml.safe_load((WORKFLOWS / "full-ci-gate.yml").read_text())
+        condition = workflow["jobs"]["resolve"]["if"]
+        source_head = "a" * 40
+        group_head = "b" * 40
+
+        def run(event, path=".github/workflows/backend-tests.yml", name="Backend Tests"):
+            return {
+                "event": event,
+                "path": path,
+                "name": name,
+                "head_sha": source_head,
+            }
+
+        malformed_signal = run(
+            "pull_request_review",
+            ".github/workflows/full-ci-review-signal.yml",
+            "Full CI Review Signal",
+        )
+        malformed_signal.update(
+            status="completed",
+            conclusion="success",
+            workflow_id=731,
+            repository={"full_name": "kdlbs/kandev"},
+            pull_requests=[],
+        )
+        def check(name, event, eligible, target, ref="refs/heads/main"):
+            context = {"github": {"event_name": name, "event": event, "ref": ref}}
+            with self.subTest(event=event, ref=ref):
+                self.assertEqual(actions_condition(condition, context), eligible)
+                if target == "error":
+                    with self.assertRaisesRegex(GATE_MODULE.GateError, "safe PR locator"):
+                        GATE_MODULE.resolve_status_target(ResolverApi(), name, event)
+                else:
+                    self.assertEqual(GATE_MODULE.resolve_status_target(ResolverApi(), name, event), target)
+
+        for filename in GATE_MODULE.ALLOWED_WORKFLOWS:
+            push = run("push", f".github/workflows/{filename}")
+            check("workflow_run", {"workflow_run": push}, False, "")
+        for field in ("name", "path"):
+            signal = {**run("push"), field: malformed_signal[field]}
+            check("workflow_run", {"workflow_run": signal}, True, "")
+        check("workflow_run", {"workflow_run": malformed_signal}, True, "error")
+        check("workflow_run", {}, True, "")
+        for outcome in ("success", "failure", "cancelled", "skipped"):
+            pr = dict(run("pull_request"), pull_requests=[], conclusion=outcome)
+            check("workflow_run", {"workflow_run": pr}, True, source_head)
+        check("workflow_run", {"workflow_run": run("merge_group")}, True, source_head)
+        for action in ("opened", "edited", "labeled", "synchronize", "reopened", "unlabeled", "ready_for_review"):
+            check("pull_request_target", {"action": action, "pull_request": {"number": 42}}, True, source_head)
+        check("merge_group", {"merge_group": {"head_sha": group_head}}, True, group_head)
+        dispatch = {"inputs": {"pull_number": "42"}}
+        check("workflow_dispatch", dispatch, True, source_head)
+        check("workflow_dispatch", dispatch, False, source_head, "refs/heads/topic")
+
     def test_review_first_full_ci_keeps_one_shot_admission_and_suite_routes(self):
         full_ci = (WORKFLOWS / "full-ci.yml").read_text()
         self.assertIn("pull_request:", full_ci)
@@ -119,7 +399,7 @@ class GateTests(unittest.TestCase):
             "|| 'refs/heads/main' }}"
         )
         self.assertEqual(
-            checkouts, [trusted_ref, trusted_ref, "${{ github.workflow_sha }}"]
+            checkouts, [trusted_ref, trusted_ref, "${{ github.workflow_sha }}", "${{ github.workflow_sha }}"]
         )
         self.assertIn("refs/heads/main", gate_workflow)
         self.assertIn("persist-credentials: false", gate_workflow)
@@ -155,7 +435,6 @@ class GateTests(unittest.TestCase):
         self.assertIn("workflow_path(run.get(\"path\"), repository_name(api))", gate_script)
 
     def test_selected_workflows(self):
-        import importlib
         shadow = importlib.import_module("ci-shadow")
         source = (WORKFLOWS / "e2e-tests.yml").read_text()
         self.assertIn("fromJSON(needs.build.outputs.allocation).e2e_matrix", source)
@@ -168,7 +447,6 @@ class GateTests(unittest.TestCase):
                 shadow.allocation(*invalid, '123', 'false', '', '')
 
     def test_required_evidence(self):
-        import importlib
         shadow = importlib.import_module("ci-shadow")
         identity = dict(sha='a',runId='4',runAttempt='1')
         cases = [dict(project='chromium',file='tests/a',testId='a',outcome='expected')]

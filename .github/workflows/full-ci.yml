@@ -132,7 +132,7 @@ jobs:
   backend-gate:
     name: ${{ needs.admission.outputs.admit == 'true' && 'Run Backend Tests' || 'Not requested - Run Backend Tests' }}
     needs: [admission, backend, sso]
-    if: always() && needs.admission.outputs.admit == 'true'
+    if: ${{ !cancelled() && needs.admission.outputs.admit == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Verify tested revision ${{ github.sha }}
@@ -167,7 +167,7 @@ jobs:
   frontend-gate:
     name: ${{ needs.admission.outputs.admit == 'true' && 'Frontend Tests Passed' || 'Not requested - Frontend Tests Passed' }}
     needs: [admission, frontend]
-    if: always() && needs.admission.outputs.admit == 'true'
+    if: ${{ !cancelled() && needs.admission.outputs.admit == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Verify tested revision ${{ github.sha }}
@@ -189,7 +189,7 @@ jobs:
   e2e-gate:
     name: ${{ needs.admission.outputs.admit == 'true' && 'E2E Tests Passed' || 'Not requested - E2E Tests Passed' }}
     needs: [admission, e2e]
-    if: always() && needs.admission.outputs.admit == 'true'
+    if: ${{ !cancelled() && needs.admission.outputs.admit == 'true' }}
     runs-on: ubuntu-latest
     steps:
       - name: Verify tested revision ${{ github.sha }}

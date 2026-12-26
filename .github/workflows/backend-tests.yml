@@ -1069,7 +1069,7 @@ jobs:
       - postgres-18
       - sidebar-resources
       - test-windows
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     outputs:
       verdict: ${{ steps.verify.outputs.verdict }}
     steps:

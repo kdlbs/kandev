@@ -23,7 +23,7 @@ not every possible platform on unrelated changes.
 
 #### Acceptance criteria
 
-- **AC-CI-VERIFY-001.1:** Opening, reopening or updating a PR shall retain eligible AI review, documentation, architecture, formatting, lint, type and focused unit feedback without starting broad matrices. A fresh authorized `run-full-ci` label addition shall start applicable backend, frontend, integration and E2E verification. Main and merge groups shall verify automatically.
+- **AC-CI-VERIFY-001.1:** Opening, reopening or updating a PR shall retain eligible AI review, documentation, architecture, formatting, lint, type and focused unit feedback without starting broad matrices. Once review and quick feedback qualify the candidate, a fresh authorized `run-full-ci` label addition shall start applicable backend, frontend, integration and E2E verification. Main and merge groups shall verify automatically.
 - **AC-CI-VERIFY-001.2:** Contributors shall see how to request a run and distinguish awaiting request, approval hold, running, failure and success. Unauthorized, duplicate, unrelated or stale requests shall not start another matrix. Fork approval shall remain separate.
 - **AC-CI-VERIFY-001.3:** Feature delivery shall collect independent and available external review and quick feedback, batch accepted fixes, confirm the reviewed revision and request full verification before waiting for it. Later corrections shall require renewed review and fresh evidence.
 
@@ -48,6 +48,23 @@ not every possible platform on unrelated changes.
 - **AC-CI-VERIFY-004.2:** The five recurring browser cases shall retain their assertions and pass targeted repeated first attempts. Retry changes shall be justified by attempt history and shall not silently weaken the existing verification contract.
 - **AC-CI-VERIFY-004.3:** The release rollback, SSO upgrade and backend failure signatures shall each have a reproducible disposition. Missing prerequisites shall be explicit failures; repaired paths shall demonstrate the original behavior, not just a successful setup.
 - **AC-CI-VERIFY-004.4:** Runner allocation changes shall require comparable loaded measurements, unchanged selected coverage and preserved trust boundaries. Inconclusive or worse results shall retain the existing allocation.
+
+### REQ-CI-VERIFY-005: Reviewed candidate admission
+
+#### Acceptance criteria
+
+- **AC-CI-VERIFY-005.1:** Gate scheduling shall allocate no resolver for a completed push with no supported status target. Every supported PR, review, recovery and synthetic group event shall retain its publication or explicit failure path, including a failed signal followed by ordinary completions.
+- **AC-CI-VERIFY-005.2:** On drafts and ready PRs, a verification request shall neither trigger nor interrupt review. Contributors shall collect six current quick verdicts, independent approval and every applicable AI review, disposition actionable feedback and renew review after corrections before requesting expensive work. A deadline, missing result or unexplained skip shall leave a visible hold with a recovery action.
+- **AC-CI-VERIFY-005.3:** In enforced mode a request shall require verifiable prior review clearance for this PR, head, base and tested merge plus current quick success. Missing, revoked, ambiguous or stale clearance shall block admission and gate success. A GitHub approval alone, a zero-approval rule or a bypass merge shall never establish independent review or AI feedback clearance. A maintainer can restore evidence and reconcile without overriding review or fork authorization.
+- **AC-CI-VERIFY-005.4:** Duplicate requests shall preserve one admitted set. After admission, verification shall retain affected and mandatory coverage, full applicable fallback for uncertain selection, independent full main and merge-group coverage and all seven required checks. Recovery shall preserve exact successful siblings and expose first failure, retry and exhaustion separately.
+
+### REQ-CI-VERIFY-006: Queue cleanup without lost verification
+
+#### Acceptance criteria
+
+- **AC-CI-VERIFY-006.1:** Cancellation shall suppress further verdict work while preserving necessary cleanup and ordinary failure reporting. A cancelled run or missing or skipped required verdict shall never satisfy verification. Direct PR, reusable full and manual SSO work shall remain isolated. A direct review-first PR shall omit its SSO verdict only when all three dependencies explicitly report the expected skip. Unexpected or missing results on an active run shall still produce failure. The omission shall confer no verification credit.
+- **AC-CI-VERIFY-006.2:** Closed and merged PRs shall be eligible for cancellation of uniquely attributable active PR verification, including their final head. Open PR cleanup shall target only proven superseded heads. Reopened, ambiguous, unrelated, completed or changed attempts shall be protected. Operators shall see uncertain outcomes and a recovery path.
+- **AC-CI-VERIFY-006.3:** Only redundant pending ordinary refreshes for a verified identical candidate may share work before runner allocation. Cancellation bursts, stale success, review holds and recovery shall retain their effects. Without proof of safe replacement each supported event shall retain independent processing.
 
 ## Out of scope
 

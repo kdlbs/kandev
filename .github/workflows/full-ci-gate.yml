@@ -3,7 +3,7 @@ name: Full CI Gate
 on:
   pull_request_target: # zizmor: ignore[dangerous-triggers] trusted metadata-only status reconciliation
     branches: [main]
-    types: [opened, reopened, synchronize, edited, ready_for_review, labeled, unlabeled]
+    types: [opened, reopened, synchronize, edited, ready_for_review, labeled, unlabeled, closed]
   workflow_run:
     workflows:
       - Review-first Full CI
@@ -33,7 +33,13 @@ permissions: {}
 jobs:
   resolve:
     name: Resolve status target
-    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    if: >-
+      (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main') &&
+      (github.event_name != 'pull_request_target' || github.event.action != 'closed') &&
+      (github.event_name != 'workflow_run' ||
+      github.event.workflow_run.event != 'push' ||
+      github.event.workflow_run.name == 'Full CI Review Signal' ||
+      github.event.workflow_run.path == '.github/workflows/full-ci-review-signal.yml')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -196,3 +202,31 @@ jobs:
           GITHUB_EVENT_PATH: ${{ github.event_path }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: python3 .github/scripts/full-ci-gate.py --cancel-obsolete
+
+  observe_cleanup:
+    name: Observe obsolete PR verification
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      (github.event.action == 'closed' || github.event.action == 'synchronize') &&
+      vars.KANDEV_PR_CLEANUP == 'observe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: observe-cleanup-${{ github.repository_id }}-${{ github.event.pull_request.number }}
+      cancel-in-progress: false
+    permissions:
+      actions: read # Inspect workflow identities and active attempts.
+      contents: read # Check out the trusted observer.
+      pull-requests: read # Verify the live PR and commit associations.
+    steps:
+      - name: Check out the trusted workflow revision
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+
+      - name: Report candidates without cancelling
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          KANDEV_PR_CLEANUP: ${{ vars.KANDEV_PR_CLEANUP }}
+        run: python3 .github/scripts/full-ci-gate.py --observe-obsolete

@@ -51,7 +51,11 @@ permissions:
   contents: read
 
 concurrency:
-  group: sso-account-lifecycle-${{ github.event.pull_request.number || github.ref }}
+  group: >-
+    ${{ inputs.full_suite && format('sso-full-{0}-{1}-{2}', github.event.pull_request.number, github.event.pull_request.head.sha, github.run_id) ||
+    github.event_name == 'workflow_dispatch' && format('sso-manual-{0}', github.run_id) ||
+    github.event_name == 'pull_request' && format('sso-pr-{0}-{1}', github.event.pull_request.number, github.event.pull_request.head.sha) ||
+    format('sso-other-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:
@@ -608,7 +612,13 @@ jobs:
   sso-gate:
     name: ${{ inputs.full_suite && 'SSO suite verdict' || 'SSO verification verdict' }}
     needs: [validate, prerequisite-focused, access-ui-browser]
-    if: always()
+    if: >-
+      ${{ !cancelled() && (
+        inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' ||
+        needs.validate.result != 'skipped' ||
+        needs.prerequisite-focused.result != 'skipped' ||
+        needs.access-ui-browser.result != 'skipped'
+      ) }}
     runs-on: ubuntu-latest
     outputs:
       verdict: ${{ steps.verify.outputs.verdict }}

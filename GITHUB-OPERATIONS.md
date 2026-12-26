@@ -65,6 +65,18 @@ cleanup job has `actions: write`, and it cancels only obsolete Full CI runs
 after rechecking the live PR head. Review-signal runs are processed only after
 completion, never while requested or in progress.
 
+The optional `KANDEV_PR_CLEANUP=observe` repository variable enables a
+separate read-only inventory on close and synchronize. Leave it unset
+to disable observation. All proposed expansion modes remain disabled.
+The existing synchronize cancellation still runs independently. Compare
+each proposed run and attempt in the observer log with its workflow,
+source repository, branch, head, commit associations and current PR state.
+A proposal is a snapshot. A rerun or reopen can invalidate it immediately.
+On a mismatch disable observation, let queued observations drain and
+recheck the PR and attempt history. For any lost current work restore
+quick evidence and obtain explicit authorization before retrying Full CI.
+Never treat a proposal as permission to cancel or as proof of saved time.
+
 A completed failed review signal whose event-time artifact matches one current
 PR head publishes `pending`, invalidating any earlier green status until a
 maintainer reconciles it. Unrelated same-head CI completions do not clear this
