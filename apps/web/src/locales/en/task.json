@@ -362,6 +362,8 @@
   "backgroundRowOutputUnavailable": "Output unavailable",
   "backgroundRunningCount_one": "{{count}} running",
   "backgroundRunningCount_other": "{{count}} running",
+  "backgroundProcessDetected": "Process detected",
+  "backgroundProcessExplanation": "A background process is running. The agent has not provided job details.",
   "backgroundCount_one": "{{count}} background",
   "backgroundCount_other": "{{count}} background",
   "backgroundActivity": "Background activity",

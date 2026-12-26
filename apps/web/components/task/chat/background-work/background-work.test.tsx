@@ -210,6 +210,18 @@ describe("BackgroundWorkChip membership", () => {
   });
   afterEach(cleanup);
 
+  it("shows a process explanation only without a running provider job", async () => {
+    mockWorkloads = [];
+    const { rerender } = render(<BackgroundWorkChip sessionId={SESSION_ID} processDetected />);
+    fireEvent.click(screen.getByTestId("background-process-chip"));
+    expect(await screen.findByText(/agent has not provided job details/)).toBeTruthy();
+    expect(screen.queryByTestId(STOP_BUTTON_TEST_ID)).toBeNull();
+    mockWorkloads = [workload()];
+    rerender(<BackgroundWorkChip sessionId={SESSION_ID} processDetected />);
+    expect(screen.queryByTestId("background-process-chip")).toBeNull();
+    expect(screen.getByTestId(CHIP_TEST_ID)).toBeTruthy();
+  });
+
   it("hides the chip when there are no running jobs", () => {
     mockWorkloads = [workload({ state: "completed" })];
     render(<BackgroundWorkChip sessionId={SESSION_ID} />);

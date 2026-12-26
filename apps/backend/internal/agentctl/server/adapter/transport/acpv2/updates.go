@@ -14,6 +14,7 @@ import (
 )
 
 type projection struct {
+	backgroundComplete       bool
 	messages                 map[messageKey][]wire.ContentBlock
 	tools                    map[string]wire.ToolCallUpdate
 	toolPayloads             map[string]*streams.NormalizedPayload
@@ -117,6 +118,9 @@ func (a *Adapter) projectUpdate(
 	if a.suppressesScheduledUnsolicitedUpdate(notification) {
 		return
 	}
+	if allowSynthetic && a.cfg.AgentBackgroundWorkEnabled && a.cfg.AgentID == claudeShellAgentID {
+		defer a.stampBackgroundActivity(batch, len(batch.events))
+	}
 	if notification.SessionID == a.session {
 		before := len(batch.events)
 		if a.projectRootUpdate(notification.Update.Value, batch, allowSynthetic, requireFreshCycle) {
@@ -142,6 +146,7 @@ func (a *Adapter) projectRootUpdate(
 	switch value := update.(type) {
 	case *wire.StateUpdate:
 		a.state.recordProviderActivity(value)
+		a.state.backgroundComplete = allowSynthetic && completeBackgroundList(value)
 		a.projectBackgroundSnapshot(&a.state, a.session, value, batch)
 		a.observeForeground(value, batch)
 		if allowSynthetic && a.turn == nil {
@@ -327,6 +332,7 @@ func (a *Adapter) settleUnsolicitedNotification(
 		streams.AgentEventDataSynthetic:       true,
 		streams.AgentEventDataSyntheticReason: streams.SyntheticReasonAsyncTurnIdle,
 	}
+	a.addBackgroundActivity(data)
 	if maintenanceOnly {
 		data[streams.AgentEventDataMaintenanceOnly] = true
 	}
@@ -555,6 +561,9 @@ func (a *Adapter) observeForeground(update *wire.StateUpdate, batch *eventBatch)
 	wasTerminal := turn.terminal
 	turn.observeState(string(update.State), string(reason))
 	// The first terminal state owns the diagnostic even if acknowledgement arrives later.
+	if !wasTerminal && turn.terminal {
+		turn.backgroundActivity = a.backgroundActivity()
+	}
 	if !wasTerminal && turn.terminal && reason == wire.StopReasonError {
 		turn.providerError = a.stateProviderErrorLocked(update)
 	}

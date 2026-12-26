@@ -20,6 +20,7 @@ import (
 )
 
 type promptTurn struct {
+	backgroundActivity string
 	foregroundTurn
 	session              wire.SessionID
 	submissionID         string
@@ -333,6 +334,9 @@ func finishTurn(turn *promptTurn, reason, message string, providerError *streams
 		Data:                       map[string]any{"stop_reason": reason},
 		ConfigurationCommandResult: turn.configurationResult,
 		ReplyDisposition:           replyDispositionForStopReason(reason),
+	}
+	if turn.backgroundActivity != "" {
+		event.Data["background_activity"] = turn.backgroundActivity
 	}
 	if message != "" {
 		event.Type, event.Error, event.ProviderError = streams.EventTypeError, message, providerError

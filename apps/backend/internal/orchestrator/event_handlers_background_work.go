@@ -23,6 +23,11 @@ func (s *Service) handleBackgroundWorkUpdatedEvent(ctx context.Context, payload 
 	if sessionID == "" || payload.Data.BackgroundWork == nil {
 		return
 	}
+	if data, ok := payload.Data.Data.(map[string]any); ok && data["background_activity"] != nil {
+		if session, err := s.repo.GetTaskSession(ctx, sessionID); err == nil && session != nil {
+			s.observeStreamBackgroundActivity(ctx, payload, session.State)
+		}
+	}
 	obs := *payload.Data.BackgroundWork
 	obs.SessionID = sessionID
 	if obs.OriginTurnID == "" {
@@ -709,4 +714,10 @@ func (s *Service) repairDeferredBackgroundWork(ctx context.Context, sessionID, e
 		return
 	}
 	s.deferredBackgroundWorkRepair.CompareAndDelete(sessionID, executionID)
+}
+
+func (s *Service) observeStreamBackgroundActivity(ctx context.Context, payload *runtime.AgentStreamEventPayload, state models.TaskSessionState) {
+	data, _ := payload.Data.Data.(map[string]any)
+	activity, _ := data["background_activity"].(string)
+	s.observeBackgroundActivity(ctx, payload.TaskID, payload.SessionID, payload.Data.DeliveryStreamID, payload.Data.DeliverySequence, activity, state)
 }

@@ -91,6 +91,7 @@ func copyDeliveryTerminalIdentity(
 	if payload == nil || terminal == nil {
 		return
 	}
+	payload.BackgroundActivity, _ = terminal.Data["background_activity"].(string)
 	payload.DeliveryStreamID = terminal.DeliveryStreamID
 	payload.DeliveryIncarnationID = terminal.DeliveryIncarnationID
 	payload.DeliveryHarnessGeneration = terminal.DeliveryHarnessGeneration

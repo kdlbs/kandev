@@ -400,3 +400,52 @@ func (p *projection) mergeBackgroundWork(previous map[backgroundWorkKey]backgrou
 		}
 	}
 }
+
+// An omitted list or an unsupported entry cannot certify that no work remains.
+func completeBackgroundList(update *wire.StateUpdate) bool {
+	items, ok := update.Background.Get()
+	if !ok {
+		return false
+	}
+	for _, item := range items {
+		key, valid := backgroundWorkKeyFor("", item)
+		if !valid || key.id == "" {
+			return false
+		}
+	}
+	return true
+}
+
+func (a *Adapter) backgroundActivity() string {
+	if !a.cfg.AgentBackgroundWorkEnabled || a.cfg.AgentID != claudeShellAgentID {
+		return ""
+	}
+	if !a.state.backgroundComplete {
+		return "unknown"
+	}
+	for key, work := range a.state.backgroundWork {
+		if key.session == a.session && work.listed && work.observation.State == streams.RunStateRunning {
+			return "active"
+		}
+	}
+	return "empty"
+}
+
+func (a *Adapter) addBackgroundActivity(data map[string]any) {
+	if activity := a.backgroundActivity(); activity != "" {
+		data["background_activity"] = activity
+	}
+}
+
+// Compute the aggregate after projecting every delta from this notification.
+func (a *Adapter) stampBackgroundActivity(batch *eventBatch, start int) {
+	for i := start; i < len(batch.events); i++ {
+		e := &batch.events[i]
+		if e.Type == streams.EventTypeBackgroundWorkUpdated && e.SessionID == string(a.session) {
+			if e.Data == nil {
+				e.Data = map[string]any{}
+			}
+			a.addBackgroundActivity(e.Data)
+		}
+	}
+}

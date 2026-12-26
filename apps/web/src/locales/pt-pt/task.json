@@ -309,6 +309,8 @@
   "backgroundRowOutputUnavailable": "Saída indisponível",
   "backgroundRunningCount_one": "{{count}} em execução",
   "backgroundRunningCount_other": "{{count}} em execução",
+  "backgroundProcessDetected": "Processo detetado",
+  "backgroundProcessExplanation": "Está em execução um processo em segundo plano. O agente não forneceu detalhes da tarefa.",
   "backgroundCount_one": "{{count}} em segundo plano",
   "backgroundCount_other": "{{count}} em segundo plano",
   "backgroundActivity": "Atividade em segundo plano",

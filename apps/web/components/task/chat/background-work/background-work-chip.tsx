@@ -28,6 +28,7 @@ import { BackgroundWorkMobileSurface } from "./background-work-mobile-surface";
 import { RunningWorkSummary } from "./background-work-summary";
 
 type BackgroundWorkChipProps = {
+  processDetected?: boolean;
   sessionId: string | null;
   detailActive?: boolean;
   onRequestComposerFocus?: () => void;
@@ -68,6 +69,7 @@ const BackgroundWorkTrigger = forwardRef<HTMLButtonElement, TriggerButtonProps>(
 );
 
 function SessionBackgroundWork({
+  processDetected,
   sessionId,
   detailActive = true,
   onRequestComposerFocus,
@@ -125,6 +127,9 @@ function SessionBackgroundWork({
 
   return (
     <>
+      {count === 0 && processDetected && !inspection && (
+        <ProcessIndicator usesDrawer={usesDrawer} />
+      )}
       {count > 0 && (
         <SummarySurface
           usesDrawer={usesDrawer}
@@ -166,6 +171,42 @@ function SessionBackgroundWork({
         />
       )}
     </>
+  );
+}
+
+function ProcessIndicator({ usesDrawer }: { usesDrawer: boolean }) {
+  const { t } = useTranslation();
+  const label = t("task:backgroundProcessDetected");
+  const explanation = t("task:backgroundProcessExplanation");
+  const trigger = (
+    <button
+      type="button"
+      className={cn(COMPOSER_STATUS_ACTION_CLASS, "min-w-0 max-w-full")}
+      data-testid="background-process-chip"
+    >
+      <IconActivity aria-hidden="true" />
+      <span className="truncate">{label}</span>
+    </button>
+  );
+  if (usesDrawer)
+    return (
+      <Drawer autoFocus>
+        <DrawerTrigger asChild>{trigger}</DrawerTrigger>
+        <DrawerContent className="p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <DrawerHeader>
+            <DrawerTitle>{label}</DrawerTitle>
+            <DrawerDescription>{explanation}</DrawerDescription>
+          </DrawerHeader>
+        </DrawerContent>
+      </Drawer>
+    );
+  return (
+    <Popover>
+      <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      <PopoverContent side="top" align="start" className="max-w-[calc(100vw-1rem)] text-sm">
+        {explanation}
+      </PopoverContent>
+    </Popover>
   );
 }
 

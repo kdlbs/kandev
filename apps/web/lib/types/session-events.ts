@@ -106,6 +106,7 @@ export type TaskSessionActivityChangedPayload = {
   supports_steering?: boolean;
   /** Session-level parked-on-background-work projection; see http.ts's TaskSession. */
   parked_on_background_work?: boolean;
+  parked_on_process?: boolean;
   revision?: number;
   parked_epoch?: number;
 };

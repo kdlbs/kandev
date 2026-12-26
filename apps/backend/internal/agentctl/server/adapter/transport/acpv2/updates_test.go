@@ -118,6 +118,7 @@ func TestWireProjectsBackgroundSnapshot(t *testing.T) {
 	byKind := make(map[streams.WorkloadKind]streams.WorkloadRunObservation, len(events))
 	for _, event := range events {
 		require.NotNil(t, event.BackgroundWork)
+		require.Equal(t, "active", event.Data["background_activity"])
 		byKind[event.BackgroundWork.Kind] = *event.BackgroundWork
 		require.Equal(t, streams.RunStateRunning, event.BackgroundWork.State)
 		require.NotEmpty(t, event.BackgroundWork.WorkID)
@@ -181,6 +182,11 @@ func TestWireBackgroundUnknownAndEmptySnapshots(t *testing.T) {
 			unknown := backgroundEventsBeforeMarker(fixture, "unknown-marker")
 			require.Len(t, unknown, 2)
 			for _, event := range unknown {
+				want := "unknown"
+				if test.name == "empty" {
+					want = "empty"
+				}
+				require.Equal(t, want, event.Data["background_activity"])
 				require.Equal(t, streams.RunStateUnknown, event.BackgroundWork.State)
 			}
 			fixture.update(fixtureSession, backgroundState(test.value, test.include))

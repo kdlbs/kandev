@@ -298,6 +298,8 @@
   "backgroundRowOutputUnavailable": "출력을 사용할 수 없음",
   "backgroundRunningCount_one": "{{count}}개 실행 중",
   "backgroundRunningCount_other": "{{count}}개 실행 중",
+  "backgroundProcessDetected": "프로세스 감지됨",
+  "backgroundProcessExplanation": "백그라운드 프로세스가 실행 중입니다. 에이전트가 작업 세부 정보를 제공하지 않았습니다.",
   "backgroundCount_one": "백그라운드 {{count}}개",
   "backgroundCount_other": "백그라운드 {{count}}개",
   "backgroundActivity": "백그라운드 활동",
