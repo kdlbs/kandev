@@ -790,7 +790,7 @@ before submitting the request.
 | host.api.fetch / baseUrl        | fetch(path, init?) is scoped to /api/plugins/<id>/...; baseUrl is the backend origin for split-origin deployments                                                                                                                                                                                      | Active ui.bundle; backend path must be a declared webhook when relayed | Declare `webhooks[].access: authenticated` for UI-only or billable operations; requests are generation-aborted on unload                                                                                        | host.api.fetch("webhooks/inbound", { method: "POST" })                                                              |
 | host.api.invokeAction           | Authenticated call to a declared action with host-verified workspace/task/session/repository selectors and bounded untrusted body                                                                                                                                                                      | Matching manifest `actions[]` key/scope                                | Browser abort cancels the bounded plugin RPC; safe domain statuses and `Retry-After` may be returned                                                                                                            | host.api.invokeAction("reviews.get", { taskId }, { signal })                                                        |
 | host.storage                    | Authenticated, per-user key/value storage: get(scope, scopeId, key, options?)/set(scope, scopeId, key, value, options?)/delete(scope, scopeId, key, options?)/list(scope, scopeId, options?) plus subscribe(filter, handler); no plugin backend required                                               | capabilities.user_state: true                                          | Reads and writes accept an AbortSignal; set/delete also accept writerId (appended to the host's per-tab id, not a replacement) for echo suppression; list returns every entry under the scope pair, unpaginated | host.storage.set("task", taskId, "note", value, { writerId: panelId, signal })                                      |
-| host.ui                         | Curated host instances: Alert*, Badge, Button, Action, ActionGroup, Card*, Checkbox, Dialog*, DropdownMenu*, Input, Label, Pagination*, ScrollArea, Select*, Separator, Sheet*, Skeleton, Spinner, Switch, Table*, Tabs*, Textarea, Tooltip*, RichTextEditor, RichTextReadOnly, plus Combobox, PageTopbar, TaskCreateDialog | Active ui.bundle                                                       | Host owns contexts/portals and Action geometry; render with host React and let modal/slot cleanup run                                                                                                            | const Action = host.ui.Action                                                                                       |
+| host.ui                         | Curated host instances: Alert*, Badge, Button, Action, ActionGroup, ActionMenu (optional), Card*, Checkbox, Dialog*, DropdownMenu*, Input, Label, Pagination*, ScrollArea, Select*, Separator, Sheet*, Skeleton, Spinner, Switch, Table*, Tabs*, Textarea, Tooltip*, RichTextEditor, RichTextReadOnly, plus Combobox, PageTopbar, TaskCreateDialog | Active ui.bundle                                                       | Host owns contexts/portals and Action geometry; render with host React and let modal/slot cleanup run                                                                                                            | const Action = host.ui.Action                                                                                       |
 | host.theme                      | Current "light" or "dark" theme                                                                                                                                                                                                                                                                        | Active ui.bundle                                                       | Read during render; subscribe through host/app patterns if theme-sensitive                                                                                                                                      | host.theme === "dark"                                                                                               |
 | host.navigate                   | Soft SPA navigation navigate(href, { replace? })                                                                                                                                                                                                                                                       | Active ui.bundle                                                       | No registry cleanup; avoid navigating to undeclared external origins                                                                                                                                            | host.navigate("/t/" + taskId)                                                                                       |
 | host.openModal                  | Host-owned modal: { title?, content, size?, dismissible? } -> { close() }                                                                                                                                                                                                                              | Active ui.bundle                                                       | Modal auto-closes on disable/uninstall; close handles are idempotent                                                                                                                                            | const modal = host.openModal({ content: Panel })                                                                    |
@@ -993,6 +993,45 @@ to strings, but an unmounted name renders nowhere.
 | task-card-tags            | Kanban card, its own row below the badges row                                                         | { taskId, workspaceId, workflowStepId }                       |
 | task-row-metadata         | Sidebar task tree and `/tasks` rows                                                                   | TaskRowMetadataSlotProps                                      |
 | sidebar-workspace-actions | Desktop New Task row or phone navigation action group, after Quick Terminal and Quick Chat            | SidebarWorkspaceActionsSlotProps                              |
+
+### Add a menu to a plugin page
+
+Use the optional `host.ui.ActionMenu` for a short list of choices outside a
+mounted action slot. Check the installed SDK's host floor and feature-detect
+the component. This candidate requires a compatible host. Inside your route
+component, use your registered translations and a local action.
+
+```ts
+const { t } = host.i18n.useTranslation();
+const Menu = host.ui.ActionMenu;
+if (!Menu) return host.jsx("p", null, t("unavailable"));
+const menu: PluginActionMenuProps = {
+  label: t("preview"),
+  items: [{ id: "retry", label: t("retry"), onSelect: retry }],
+};
+return host.jsx(Menu, menu);
+```
+
+Import `PluginActionMenuProps` as a type from `@kdlbs/plugin-sdk`. Give each
+choice a unique stable ID and a visible translated label. Empty lists, blank
+labels or missing or duplicate IDs disable the trigger. Set `disabled: true`
+to skip a choice. Keep the trigger mounted so keyboard focus can return after
+Escape or selection. The host provides theme styles, keyboard navigation,
+touch targets and an inset menu below 640 CSS pixels.
+
+For a runnable example use the [gallery source](https://github.com/kdlbs/kandev/tree/main/apps/web/e2e/fixtures/plugins/ui-kit)
+with the native UI recipe below. Use your own plugin ID consistently and
+compile the TypeScript file as an ES module to `ui/bundle.js`. Package it with
+your host-platform executable. Install the archive in Settings > Plugins,
+open UI Kit Gallery from navigation, choose Preview failed and then Retry.
+Remove the sample in Settings > Plugins when finished.
+
+For custom content, inherit the app font, use rem spacing, currentColor icons
+and semantic variables such as `--foreground`, `--background` and
+`--muted-foreground`. Keep styles local to your content. Test translations,
+contrast, loading announcements, failure recovery, scrolling and touch
+targets in both orientations. Private component imports, generated classes
+and host DOM selectors can change without notice.
 
 ### Standard actions in component slots
 
