@@ -86,6 +86,23 @@ type RunRequest struct {
 	// that requested this run, when triggered by the run_code_review
 	// step-entry action. Empty for manual/MCP-triggered runs.
 	EntryID string
+
+	// WorktreePath, BaseRef and HeadRef name an explicit backend-local Git
+	// source. They are honored only when ReviewSources is wired.
+	WorktreePath string
+	BaseRef      string
+	HeadRef      string
+
+	// Origin is the writer of a manual review started through MCP, read by the
+	// caller from trusted session state. With writer exclusion enabled, a
+	// non-nil Origin is excluded and OriginRequired with a nil Origin refuses
+	// the run. Other callers leave both unset.
+	Origin         *OriginIdentity
+	OriginRequired bool
+
+	// originExclusion is the writer captured at launch when writer exclusion
+	// applies; the detached pass re-applies it to fallback and dispatch.
+	originExclusion *originExclusion
 }
 
 // Runner orchestrates review passes.
@@ -103,7 +120,13 @@ type Runner struct {
 	prompts          PromptBuilder
 	taskContext      TaskContextLookup
 	sessions         SessionLookup
+	origins          OriginLookup
+	reviewSources    ReviewSourceLookup
 	logger           *logger.Logger
+
+	// excludeWorkflowWriter makes a workflow-step review skip a reviewer whose
+	// profile or agent/model is the writer's. Off by default.
+	excludeWorkflowWriter bool
 
 	// budgetBytes overrides PromptBudgetBytes; tests set it to force batching.
 	budgetBytes int
@@ -140,6 +163,15 @@ type RunnerDeps struct {
 	Sessions         SessionLookup
 	Logger           *logger.Logger
 	BudgetBytes      int
+	// Origins reads the writer of the reviewed session. Required only when
+	// ExcludeWorkflowWriter is set.
+	Origins OriginLookup
+	// ExcludeWorkflowWriter enables writer exclusion for workflow-step reviews
+	// and for manual reviews started through MCP that carry an Origin.
+	ExcludeWorkflowWriter bool
+	// ReviewSources reads explicit and saved local Git sources. Nil keeps
+	// collection on the session workspace only.
+	ReviewSources ReviewSourceLookup
 }
 
 // NewRunner builds a Runner.
@@ -153,9 +185,13 @@ func NewRunner(deps RunnerDeps) *Runner {
 		prompts:          deps.Prompts,
 		taskContext:      deps.TaskContext,
 		sessions:         deps.Sessions,
+		origins:          deps.Origins,
+		reviewSources:    deps.ReviewSources,
 		logger:           deps.Logger.WithFields(zap.String("component", "review-runner")),
 		budgetBytes:      deps.BudgetBytes,
 		inFlight:         make(map[string]*inFlightRun),
+
+		excludeWorkflowWriter: deps.ExcludeWorkflowWriter,
 	}
 }
 
@@ -256,15 +292,24 @@ func (r *Runner) launch(ctx context.Context, req RunRequest) (*models.TaskReview
 		return nil, nil, err
 	}
 	req.SessionID = sessionID
+	ctx, err = r.prepareWriterExclusion(ctx, &req)
+	if err != nil {
+		return nil, nil, err
+	}
 
 	// Resolve the reviewer and read the diff before creating a run row: both
 	// "no capable agent" and "nothing to review" are conditions the user should
 	// see immediately, and neither deserves a failed run in the history.
-	identity, err := r.resolver.Resolve(ctx, req.AgentProfileID)
+	var identity ReviewerIdentity
+	if OriginExclusionActive(ctx) {
+		identity, err = r.resolver.resolveDistinct(ctx, req.AgentProfileID)
+	} else {
+		identity, err = r.resolver.Resolve(ctx, req.AgentProfileID)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
-	files, err := CollectChanges(ctx, r.changes, sessionID, req.RepositoryID)
+	files, err := r.collectRequestChanges(ctx, req)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -285,7 +330,7 @@ func (r *Runner) launch(ctx context.Context, req RunRequest) (*models.TaskReview
 		return nil, nil, err
 	}
 
-	runCtx, cancel := context.WithTimeout(r.backgroundContext(), runTimeout)
+	runCtx, cancel := context.WithTimeout(withOriginExclusion(r.backgroundContext(), req.originExclusion), runTimeout)
 	done := r.attach(req.TaskID, run.ID, cancel)
 	launched = true
 

@@ -113,6 +113,7 @@ var protectedLiveMetadataKeys = []string{
 	models.MetaKeyInterruptedAt,
 	models.MetaKeyInterruptedSessions,
 	models.MetaKeyLegacyInterruptedAt,
+	models.MetaKeyReviewSource,
 }
 
 // preserveProtectedLiveMetadata overwrites protectedLiveMetadataKeys in

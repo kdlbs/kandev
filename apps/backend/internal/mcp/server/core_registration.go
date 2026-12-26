@@ -76,6 +76,9 @@ func (s *Server) registerCoreTaskCapabilities() {
 	if s.profile.HasCapability(mcpprofile.CapabilityCanvas) {
 		s.registerCanvasTools()
 	}
+	if s.profile.HasCapability(mcpprofile.CapabilityTaskReview) {
+		s.registerTaskReviewTools()
+	}
 }
 
 func (s *Server) registerCoreDiscoveryTools() {
