@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
@@ -36,6 +37,9 @@ func (s *Service) reconcilePendingQueueDispatchesOnStartup(ctx context.Context) 
 			return fmt.Errorf("verify queue dispatch %s: %w", msg.ID, err)
 		}
 		if completed {
+			if err := s.resolveCompletedQueueBlock(ctx, dispatch); err != nil {
+				return fmt.Errorf("resolve completed queue dispatch %s: %w", msg.ID, err)
+			}
 			if err := s.messageQueue.AcknowledgeDurablePendingQueueDispatch(ctx, msg); err != nil {
 				return fmt.Errorf("acknowledge completed queue dispatch %s: %w", msg.ID, err)
 			}
@@ -72,6 +76,52 @@ func (s *Service) reconcilePendingQueueDispatchesOnStartup(ctx context.Context) 
 		}
 	}
 	return nil
+}
+
+// A previous startup may have parked the entire session. Resolve its queue
+// block before deleting the last proven claim so a crash can repeat cleanup.
+func (s *Service) resolveCompletedQueueBlock(ctx context.Context, claim *messagequeue.PendingQueueDispatch) error {
+	msg := &claim.Message
+	store, ok := s.repo.(sessionRecoveryBlockStore)
+	if !ok {
+		return nil
+	}
+	blocks, err := s.listHistoryContinuationBlocks(ctx, msg.SessionID)
+	if err != nil {
+		return err
+	}
+	for _, block := range blocks {
+		if block.Reason != unknownQueueDispatchRecoveryReason || block.ConsumerReference != "queue_dispatch" {
+			continue
+		}
+		last, err := s.lastPendingQueueClaim(ctx, claim)
+		if err != nil || !last {
+			return err
+		}
+		if _, err := store.ResolveSessionRecoveryBlock(ctx, block.ID, "delivery_completed", time.Now().UTC()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) lastPendingQueueClaim(ctx context.Context, claim *messagequeue.PendingQueueDispatch) (bool, error) {
+	pending, err := s.messageQueue.ListPendingQueueDispatches(ctx)
+	if err != nil {
+		return false, err
+	}
+	found := false
+	for _, other := range pending {
+		if other.Message.SessionID != claim.Message.SessionID || other.Accepted {
+			continue
+		}
+		if other.Message.ID != claim.Message.ID || other.SubmissionID != claim.SubmissionID ||
+			other.Protocol != claim.Protocol || other.PayloadHash != claim.PayloadHash {
+			return false, nil
+		}
+		found = true
+	}
+	return found, nil
 }
 
 // A completed RPC can outlive its terminal effect and queue cleanup.

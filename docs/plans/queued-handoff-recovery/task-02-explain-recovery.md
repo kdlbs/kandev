@@ -33,7 +33,6 @@ No production data repair, new recovery action or automatic replay.
 
 - Only the current open queue reason receives specific copy.
 - The active recovery surface explains duplicate risk, actions fit, warnings disappear and one queued entry remains.
-- The active recovery surface explains duplicate risk, actions fit, warnings disappear and one queued entry remains.
 
 ## ASCII UI preview
 
@@ -68,6 +67,7 @@ Check UI-01 with the desktop and phone recovery journeys.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6259.json",
     "apps/web/lib/session-recovery-flow.ts",
     "apps/web/lib/session-recovery-flow.test.ts",
     "apps/web/components/task/chat/automatic-recovery-presentation.test.tsx",
@@ -288,6 +288,91 @@ See Scenarios for source files and fixtures.
     },
     "proof_environment": "local Playwright",
     "simulated_provider": true
+  },
+  {
+    "id": "active-reason",
+    "attempt": 3,
+    "revision": "4013a943670c4e428f8818e9ac7c4a31f9c4bcc1",
+    "digest": "f9b386456e174615ab096c4dd4b298bb18e41c9dd55a93849709db1d813ce3a4",
+    "observed": "76 tests passed, including a standalone queue warning before any failed recovery attempt.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6259-fixup/rebased-web.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6259-fixup/rebased-web.log": "1f0f70ec6ab5fbfa15aa2d6fd77b8a78b402897c88acdc9193405e0940d56faa"
+    },
+    "verdict": "pass",
+    "resolution": "Reran on the rebased branch after addressing review feedback."
+  },
+  {
+    "id": "desktop-resume",
+    "attempt": 2,
+    "revision": "4013a943670c4e428f8818e9ac7c4a31f9c4bcc1",
+    "digest": "f9b386456e174615ab096c4dd4b298bb18e41c9dd55a93849709db1d813ce3a4",
+    "observed": "Isolated backend restart showed uncertain delivery. Keyboard activation resolved the block and one original entry survived reload.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6259-fixup/rebased-browser.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6259-fixup/rebased-browser.log": "3b14672897254524517bbfa28c4d14d378e0f928cb14a8127d464d5e879e0131",
+      "/root/.cache/kdev-control/runs/pr6259-fixup/desktop-blocked.png": "4f53e9f7975c2c4c0060d627040f7cd159b8c0b0051739fc3b18071917ca2c37",
+      "/root/.cache/kdev-control/runs/pr6259-fixup/desktop-resolved.png": "9c54d044e582bf87375025265e52057345469801421b35b9a7a0bd353d1bae24"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/blocked": {
+        "capture": "/root/.cache/kdev-control/runs/pr6259-fixup/desktop-blocked.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Single warning explains duplicate risk directly above Resume.",
+        "visual_verdict": "pass",
+        "visual": "Side-by-side actions fit below the warning at 1280x800."
+      },
+      "desktop/resolved": {
+        "capture": "/root/.cache/kdev-control/runs/pr6259-fixup/desktop-resolved.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One queued message and the composer replace recovery controls.",
+        "visual_verdict": "pass",
+        "visual": "The queue count remains visible above the unobscured composer with no stale warning."
+      }
+    },
+    "proof_environment": "local Playwright",
+    "simulated_provider": true,
+    "resolution": "Reran on the rebased branch after addressing review feedback."
+  },
+  {
+    "id": "phone-resume",
+    "attempt": 2,
+    "revision": "4013a943670c4e428f8818e9ac7c4a31f9c4bcc1",
+    "digest": "f9b386456e174615ab096c4dd4b298bb18e41c9dd55a93849709db1d813ce3a4",
+    "observed": "Isolated backend restart showed uncertain delivery. Tap resolved the block and one original entry survived reload.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6259-fixup/rebased-browser.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6259-fixup/rebased-browser.log": "3b14672897254524517bbfa28c4d14d378e0f928cb14a8127d464d5e879e0131",
+      "/root/.cache/kdev-control/runs/pr6259-fixup/phone-blocked.png": "04ee8f1acff06c016fde82734b63d8f0ebc4693b38a78d69b257c98c05161e17",
+      "/root/.cache/kdev-control/runs/pr6259-fixup/phone-resolved.png": "1b3753e22f982a560d832af0a020e3f6e8ecc7eee95f660a68fe964a81f20528"
+    },
+    "verdict": "pass",
+    "review": {
+      "phone/blocked": {
+        "capture": "/root/.cache/kdev-control/runs/pr6259-fixup/phone-blocked.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Single warning explains duplicate risk directly above Resume.",
+        "visual_verdict": "pass",
+        "visual": "Stacked touch targets and wrapped explanation fit within 390x844."
+      },
+      "phone/resolved": {
+        "capture": "/root/.cache/kdev-control/runs/pr6259-fixup/phone-resolved.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One queued message and the composer replace recovery controls.",
+        "visual_verdict": "pass",
+        "visual": "The queue count remains visible above the unobscured composer with no stale warning."
+      }
+    },
+    "proof_environment": "local Playwright",
+    "simulated_provider": true,
+    "resolution": "Reran on the rebased branch after addressing review feedback."
   }
 ]
 ```

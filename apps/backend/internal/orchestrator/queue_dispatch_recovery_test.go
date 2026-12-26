@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jmoiron/sqlx"
+
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agentctl/journal"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
@@ -445,6 +447,21 @@ func checkHandoffLaunch(t *testing.T, fallback bool) {
 	stored, err := repo.GetAgentDeliverySubmission(ctx, runtime.id)
 	require.NoError(t, err)
 	require.Equal(t, stored.PayloadHash, hash)
+	if fallback {
+		require.NoError(t, svc.recordSessionRecoveryBlock(ctx, sessionID, "queue_dispatch", &sessionRecoveryRequiredError{
+			Block: &models.SessionRecoveryBlock{Reason: unknownQueueDispatchRecoveryReason},
+		}))
+		other, err := q.QueueMessage(ctx, sessionID, taskID, "another handoff", "", messagequeue.QueuedByUser, false, nil)
+		require.NoError(t, err)
+		reserved, ok := q.ReserveQueued(ctx, sessionID)
+		require.True(t, ok)
+		require.Equal(t, other.ID, reserved.ID)
+		require.NoError(t, svc.resolveCompletedQueueBlock(ctx, &claims[0]))
+		block, err := svc.GetOpenSessionRecoveryBlock(ctx, sessionID)
+		require.NoError(t, err)
+		require.NotNil(t, block, "a second unresolved claim still needs recovery")
+		require.NoError(t, q.DeletePendingQueueDispatch(ctx, reserved))
+	}
 	require.NoError(t, db.Close())
 	for range 2 {
 		restart, conn := newWorkflowTransferQueue(t, path)
@@ -462,4 +479,91 @@ func checkHandoffLaunch(t *testing.T, fallback bool) {
 	manager.mu.Lock()
 	defer manager.mu.Unlock()
 	require.Len(t, manager.startAgentProcessCalls, 1)
+}
+
+func TestHandoffAdmissionFailureRestoresReservation(t *testing.T) {
+	ctx := t.Context()
+	q, db := newWorkflowTransferQueue(t, t.TempDir()+"/failure.db")
+	defer db.Close()
+	source, err := q.QueueMessage(ctx, "session", "task", "peer report", "", messagequeue.QueuedByUser, false, nil)
+	require.NoError(t, err)
+	msg, ok := q.ReserveQueued(ctx, source.SessionID)
+	require.True(t, ok)
+	s := &Service{messageQueue: q, logger: testLogger()}
+	options := s.handoffLaunchOptions(ctx, msg, false)
+	rejected := errors.New("admission unavailable")
+	launch := &executor.LaunchOptions{BeforeInitialPromptDispatch: func(context.Context, string, string, []v1.MessageAttachment) error {
+		return rejected
+	}}
+	s.configureInitialDeliveryAdmission(&models.TaskSession{ID: source.SessionID}, options, launch)
+	require.ErrorIs(t, launch.BeforeInitialPromptDispatch(ctx, "execution", source.Content, nil), rejected)
+	entries := q.GetStatus(ctx, source.SessionID).Entries
+	require.Len(t, entries, 1)
+	require.Equal(t, source.ID, entries[0].ID)
+}
+
+func TestHandoffCapacityRetry(t *testing.T) {
+	ctx := t.Context()
+	svc, manager, repo := capacityTestService(t, 1)
+	db := sqlx.NewDb(repo.DB(), "sqlite3")
+	queueRepo, err := messagequeue.NewSQLiteRepository(db, db)
+	require.NoError(t, err)
+	svc.messageQueue = messagequeue.NewService(queueRepo, messagequeue.DefaultMaxPerSession, testLogger())
+	manager.promptDone = make(chan struct{})
+	seedTaskAndSession(t, repo, "filler-task", "filler-session", models.TaskSessionStateRunning)
+	seedTaskAndSession(t, repo, "target-task", "target-session", models.TaskSessionStateWaitingForInput)
+	seedExecutorRunning(t, repo, "target-session", "target-task", "target-exec")
+	markTargetPromptReady(t, svc, "target-task", "target-session", "target-exec")
+	filler, refusal := svc.sessionCeiling.admitTurn(ctx, turnAdmissionRequest{
+		taskID: "filler-task", sessionID: "filler-session",
+		intent: turnCapacityBounded, seam: "filler",
+	})
+	require.Nil(t, refusal)
+	queued, err := svc.messageQueue.QueueMessageWithMetadata(
+		ctx, "target-session", "target-task", "queued follow-up", "", messagequeue.QueuedByUser,
+		false, nil, nil,
+	)
+	require.NoError(t, err)
+	require.NotEmpty(t, queued.ID)
+
+	msg, prompt, _, _, _ := svc.takeAndMergeHandoffMessage(ctx, "target-session", "step instructions")
+	require.NotNil(t, msg)
+	_, attempt, _ := msg.DeliverySubmission()
+	require.NotEmpty(t, attempt)
+	session, err := repo.GetTaskSession(ctx, "target-session")
+	require.NoError(t, err)
+	state := &autoStartStepPromptState{ctx: ctx, queueCtx: ctx, taskID: session.TaskID, sessionID: session.ID,
+		session: session, takenMsg: msg, prompt: prompt, dispatchPrompt: prompt, userMessageRecorded: true}
+	require.NoError(t, svc.retryAutoStartStepPrompt(state))
+	require.Equal(t, 1, svc.messageCapacityWaitRegistry().len())
+	identity, err := svc.messageQueue.ResolveSessionIdentity(ctx, "target-task", "target-session")
+	require.NoError(t, err)
+	status, err := svc.messageQueue.Snapshot(ctx, identity)
+	require.NoError(t, err)
+	require.Len(t, status.Entries, 1)
+	require.Equal(t, queued.ID, status.Entries[0].ID, "the same accepted entry must be restored")
+	require.Equal(t, prompt, status.Entries[0].Content)
+	require.Equal(t, true, status.Entries[0].Metadata[metaKeyUserMessageRecorded])
+	require.Equal(t, queued.Position, status.Entries[0].Position, "queue position must be preserved")
+
+	filler.release()
+	svc.retryMessageCapacityWaits(ctx)
+	select {
+	case <-manager.promptDone:
+	case <-time.After(3 * time.Second):
+		t.Fatal("capacity release must deliver the waiting entry")
+	}
+	manager.mu.Lock()
+	prompts := append([]string(nil), manager.capturedPrompts...)
+	manager.mu.Unlock()
+	require.Equal(t, []string{"step instructions\n\nqueued follow-up"}, prompts)
+	require.Eventually(t, func() bool {
+		pending, err := svc.messageQueue.ListPendingQueueDispatches(ctx)
+		return err == nil && len(pending) == 0
+	}, 3*time.Second, 10*time.Millisecond)
+	status, err = svc.messageQueue.Snapshot(ctx, identity)
+	require.NoError(t, err)
+	require.Zero(t, status.Count)
+	svc.retryMessageCapacityWaits(ctx)
+	require.Zero(t, svc.messageCapacityWaitRegistry().len())
 }

@@ -288,6 +288,13 @@ a fresh launch before dispatch is known to have occurred. Never send a second
 copy after an ambiguous attempt. Keep the existing special lifecycle and
 plan-comment acknowledgements separate.
 
+When initial admission rejects a handoff before sending it, restore the
+reserved entry even if launch already returned. For a live session at
+capacity, restore the merged workflow input at its original queue position
+and register that entry with the capacity wait registry. Keep references
+and step context separate until dispatch and preserve the recorded-message
+flag so retry does not duplicate the chat message.
+
 ### Reconcile before blocking (005.1, 005.2)
 
 Keep `reconcileAgentDeliverySettlements` ahead of
@@ -300,6 +307,12 @@ whose cleanup was interrupted without repeating terminal effects. Recheck
 ownership on deletion and treat repeated cleanup as idempotent. Preserve the
 existing handling of accepted claims and entries already back in the queue.
 Propagate storage errors without dropping claims.
+
+An earlier startup may have parked the session before completion could
+be verified. Resolve its queue dispatch block only when the matching
+claim is the last unaccepted queue dispatch for that session. Resolve
+before deleting the claim so a second restart can finish cleanup. Leave
+other recovery reasons untouched.
 
 Missing, conflicting or legacy evidence without acceptance keeps the
 `unknown_queue_dispatch_outcome` block and retained claim. Never infer identity

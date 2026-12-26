@@ -88,7 +88,7 @@ A crash after provider completion can leave a claim behind. Force that boundary 
 Read back claims, blocks and submissions independently after restart.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^(TestDeliveryTerminalSettlesMatchingBlock|TestDeliverySettlement.*|TestWorkflowAutoStartCreatedNonEmptyPromptPreservesQueuedHandoff|TestQueuedHandoffRestart|TestUnknownQueueDispatchOutcomeParksWithRecoveryBlock|TestCancelledResumeLeftoverClaimRestoresAfterSessionRecovery|TestAcceptedOrdinaryQueueDispatchIsAcknowledgedAfterProcessRestart)$' ./internal/orchestrator)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^(TestHandoffAdmissionFailureRestoresReservation|TestHandoffCapacityRetry|TestDeliveryTerminalSettlesMatchingBlock|TestDeliverySettlement.*|TestWorkflowAutoStartCreatedNonEmptyPromptPreservesQueuedHandoff|TestQueuedHandoffRestart|TestUnknownQueueDispatchOutcomeParksWithRecoveryBlock|TestCancelledResumeLeftoverClaimRestoresAfterSessionRecovery|TestAcceptedOrdinaryQueueDispatchIsAcknowledgedAfterProcessRestart)$' ./internal/orchestrator)
 git diff --check
 ```
 
@@ -204,6 +204,36 @@ See Scenarios for source files and fixtures.
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/queued-handoff-2cd69/backend-final.log": "17db5d4ac55e74795a48b0e25f56e2b0c4d6cb32d4a32725874a69abba9b95ac"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "completed",
+    "attempt": 4,
+    "resolution": "Reran on the rebased branch after addressing review feedback.",
+    "revision": "4013a943670c4e428f8818e9ac7c4a31f9c4bcc1",
+    "digest": "ad8dc3626d88247f4717c7ec00b9b67973cb97d890f76afbc2785f37085d30d1",
+    "observed": "Created, fallback and live handoffs passed. Startup cleared a verified stale queue block and retained it for a second pending claim. Admission rejection restored the reservation. Capacity release delivered the merged prompt once.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6259-fixup/rebased-go.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6259-fixup/rebased-go.log": "0750a544ab3c5b1cb0e5b0facdf7f966ba87559163a3d2de7f8d2a63c975ff36"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "ambiguous",
+    "attempt": 3,
+    "resolution": "Reran on the rebased branch after addressing review feedback.",
+    "revision": "4013a943670c4e428f8818e9ac7c4a31f9c4bcc1",
+    "digest": "ad8dc3626d88247f4717c7ec00b9b67973cb97d890f76afbc2785f37085d30d1",
+    "observed": "Six unresolved cases stayed parked through two startup passes. Explicit recovery restored exactly one original entry even on repeated release. The service had no executor available for a replay.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/pr6259-fixup/rebased-go.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/pr6259-fixup/rebased-go.log": "0750a544ab3c5b1cb0e5b0facdf7f966ba87559163a3d2de7f8d2a63c975ff36"
     },
     "verdict": "pass"
   }

@@ -7204,6 +7204,9 @@ func (s *Service) handoffLaunchOptions(ctx context.Context, msg *messagequeue.Qu
 	}
 	options.deliveryProtocol, options.deliverySubmissionID, options.deliveryPayloadHash = protocol, id, hash
 	options.deliveryClaimUpdater = s.queueDeliveryUpdater(msg)
+	options.onInitialPromptAdmissionFailed = func(error) {
+		s.restoreQueuedMessage(ctx, msg)
+	}
 	options.onInitialPromptAccepted = func(string) {
 		if mode, _, _ := msg.DeliverySubmission(); mode == messagequeue.DeliveryProtocolLegacy {
 			s.acknowledgeOrdinaryQueueEntry(ctx, msg.SessionID, msg)
@@ -7285,6 +7288,12 @@ func (s *Service) handleAutoStartPromptAttemptError(
 		s.requeueAutoStartStepMessage(state)
 		return true, err
 	}
+	if _, id, _ := state.takenMsg.DeliverySubmission(); id != "" && !state.takenMsg.IsDurableDelivery() {
+		refusal, seamRefused := isSeam3Refusal(err)
+		if IsMessageTurnCapacityRefusal(err) || (seamRefused && !refusal.deferred) {
+			return true, s.deferHandoffForCapacity(state)
+		}
+	}
 	if isFixedProfileSuspendedError(err) {
 		return true, s.queueOrRestoreAutoStartPrompt(state)
 	}
@@ -7321,6 +7330,30 @@ func (s *Service) handleAutoStartPromptAttemptError(
 		return true, s.queueOrRestoreAutoStartPrompt(state)
 	}
 	return false, err
+}
+
+// Restore the merged input at the reserved FIFO position. The queue owns
+// retry so there must be no independent prompt replay for this attempt.
+func (s *Service) deferHandoffForCapacity(state *autoStartStepPromptState) error {
+	msg := *state.takenMsg
+	msg.Content, msg.PlanMode, msg.QueuedBy = state.prompt, state.planMode, messagequeue.QueuedByWorkflow
+	msg.Attachments = toQueuedAttachments(state.attachments)
+	meta, err := autoStartQueueMetadata(state.queueCtx, state.taskID, state.sessionID, state.planMode,
+		state.origin, state.userMessageRecorded, state.references, state.handoffForQueue)
+	if err != nil {
+		s.requeueAutoStartStepMessage(state)
+		return err
+	}
+	msg.Metadata = meta
+	ctx := context.WithoutCancel(state.queueCtx)
+	if err := s.retryQueuedRecoveryMutation(ctx, func(ctx context.Context) error {
+		_, err := s.messageQueue.RestoreMessage(ctx, &msg)
+		return err
+	}); err != nil {
+		return err
+	}
+	s.RegisterMessageCapacityWait(ctx, msg.TaskID, msg.SessionID, msg.ID)
+	return nil
 }
 
 func (s *Service) queueOrRestoreAutoStartPrompt(state *autoStartStepPromptState) error {
@@ -7710,6 +7743,26 @@ func (s *Service) persistAutoStartPromptAtWorkflowEntry(
 	)
 }
 
+func autoStartQueueMetadata(
+	ctx context.Context, taskID, sessionID string, planMode bool, origin workflowMessageOrigin,
+	userMessageRecorded bool, references []v1.EntityReference, handoffText string,
+) (map[string]interface{}, error) {
+	meta := workflowMessageMetadata(planMode, origin, references)
+	if err := retainBuiltinIntent(ctx, taskID, sessionID, meta); err != nil {
+		return nil, err
+	}
+	if initialCreatePromptPassthroughQueueFromContext(ctx) {
+		meta[metaKeyInitialCreatePromptPassthrough] = true
+	}
+	if userMessageRecorded {
+		meta[metaKeyUserMessageRecorded] = true
+	}
+	if handoffText != "" {
+		meta[messagequeue.MetadataStepHandoff] = handoffText
+	}
+	return meta, nil
+}
+
 func (s *Service) persistAutoStartPromptWithAdmission(
 	ctx context.Context,
 	taskID, sessionID, prompt string,
@@ -7727,18 +7780,9 @@ func (s *Service) persistAutoStartPromptWithAdmission(
 	if s.messageQueue == nil {
 		return nil, fmt.Errorf("message queue is not configured")
 	}
-	meta := workflowMessageMetadata(planMode, origin, references)
-	if err := retainBuiltinIntent(ctx, taskID, sessionID, meta); err != nil {
+	meta, err := autoStartQueueMetadata(ctx, taskID, sessionID, planMode, origin, userMessageRecorded, references, handoffText)
+	if err != nil {
 		return nil, err
-	}
-	if initialCreatePromptPassthroughQueueFromContext(ctx) {
-		meta[metaKeyInitialCreatePromptPassthrough] = true
-	}
-	if userMessageRecorded {
-		meta[metaKeyUserMessageRecorded] = true
-	}
-	if handoffText != "" {
-		meta[messagequeue.MetadataStepHandoff] = handoffText
 	}
 	if dispatchInputPresent != nil {
 		meta[metaKeyWorkflowDispatchInputPresent] = *dispatchInputPresent
@@ -7750,7 +7794,6 @@ func (s *Service) persistAutoStartPromptWithAdmission(
 		meta[metaKeyWorkflowStartPromptEntry] = workflowStartPromptEntryMetadataValue(*entry)
 	}
 	var queued *messagequeue.QueuedMessage
-	var err error
 	if identity != nil && entry != nil {
 		queued, err = s.messageQueue.QueueMessageWithMetadataForSessionAtWorkflowEntry(
 			ctx, *identity, *entry, prompt, "", messagequeue.QueuedByWorkflow,

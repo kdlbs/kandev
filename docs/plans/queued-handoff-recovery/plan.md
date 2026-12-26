@@ -87,7 +87,7 @@ Use an isolated session with the actual recovery block and retained claim.
 
 The focused Go suite passed for startup, live dispatch, fallback, terminal
 settlement, two restarts and ambiguous claims. The frontend suite passed
-75 tests including the standalone task banner. Both Playwright journeys
+76 tests including the standalone task banner. Both Playwright journeys
 passed on an isolated local backend with a simulated agent. The chat card
 owns feedback in those layouts, so it includes the complete warning.
 Keyboard and touch recovery each restored a single pending entry with
@@ -97,4 +97,5 @@ No changes were applied to the live instance.
 ## Risks
 
 A false match can discard a real second request. A missed match can replay
-work during recovery. Never match by text or silently release old blocks.
+work during recovery. Never match by text. Retain the queue block
+while another dispatch in the session is unresolved.
