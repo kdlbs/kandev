@@ -20,6 +20,8 @@ export type RepositoryRuleCatalogOption = {
   key: string;
   label: string;
   secondaryLabel?: string;
+  /** Extra text that a search matches, such as a provider's display name. */
+  searchAliases?: string[];
   group: RepositoryRuleCatalogGroup;
   target: RepositoryRuleTarget;
   available: boolean;
@@ -43,13 +45,22 @@ export function buildRepositoryRuleCatalog(
   input: RepositoryRuleCatalogInput,
 ): RepositoryRuleCatalogOption[] {
   const options: RepositoryRuleCatalogOption[] = [];
-  const seen = new Set<string>();
+  const byKey = new Map<string, RepositoryRuleCatalogOption>();
 
   const add = (option: Omit<RepositoryRuleCatalogOption, "key" | "available">) => {
     const key = repositoryRuleTargetKey(option.target);
-    if (seen.has(key)) return;
-    seen.add(key);
-    options.push({ ...option, key, available: true });
+    const existing = byKey.get(key);
+    if (existing) {
+      if (option.searchAliases?.length) {
+        existing.searchAliases = [
+          ...new Set([...(existing.searchAliases ?? []), ...option.searchAliases]),
+        ];
+      }
+      return;
+    }
+    const entry: RepositoryRuleCatalogOption = { ...option, key, available: true };
+    byKey.set(key, entry);
+    options.push(entry);
   };
 
   for (const repository of input.workspaceRepositories) {
@@ -72,6 +83,7 @@ export function buildRepositoryRuleCatalog(
     add({
       label: repository.fullName || `${repository.owner}/${repository.name}`,
       secondaryLabel: repository.providerHost || repository.url,
+      ...remoteSearchAliases(repository),
       group: isBuiltInProvider(repository.provider) ? "remote" : "plugin",
       target: repositoryIdentityForRemoteRepository(repository),
     });
@@ -79,22 +91,32 @@ export function buildRepositoryRuleCatalog(
 
   for (const unavailable of input.unavailableTargets ?? []) {
     const key = repositoryRuleTargetKey(unavailable.target);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    options.push({
+    if (byKey.has(key)) continue;
+    const entry: RepositoryRuleCatalogOption = {
       key,
       label: unavailable.label || key,
       group: "unavailable",
       target: unavailable.target,
       available: false,
-    });
+    };
+    byKey.set(key, entry);
+    options.push(entry);
   }
 
   const needle = input.query?.trim().toLowerCase();
   if (!needle) return options;
-  return options.filter((option) =>
-    [option.label, option.secondaryLabel].some((value) => value?.toLowerCase().includes(needle)),
-  );
+  return options.filter((option) => optionMatchesNeedle(option, needle));
+}
+
+function remoteSearchAliases(
+  repository: RemoteRepository,
+): Pick<RepositoryRuleCatalogOption, "searchAliases"> {
+  return repository.displayName ? { searchAliases: [repository.displayName] } : {};
+}
+
+function optionMatchesNeedle(option: RepositoryRuleCatalogOption, needle: string): boolean {
+  const values = [option.label, option.secondaryLabel, ...(option.searchAliases ?? [])];
+  return values.some((value) => value?.toLowerCase().includes(needle));
 }
 
 export function repositoryRuleTargetKey(target: RepositoryRuleTarget): string {

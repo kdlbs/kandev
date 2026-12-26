@@ -33,6 +33,19 @@ const (
 	midTurnFailoverAdmissionDelay    = 100 * time.Millisecond
 )
 
+// midTurnContinuationPrompt starts an automatic mid-turn successor. The earlier
+// request reaches it only as reference data in the continuation package.
+const midTurnContinuationPrompt = "A previous agent worked on this task and stopped at a provider limit. " +
+	"Continue its unfinished work. First inspect the workspace, the plan and the continuation package, " +
+	"which lists the user's requests. Do not repeat work or start jobs that are already done or running."
+
+// midTurnSuccessorPrompt replaces the earlier request but keeps plan mode, so a
+// planning session does not start to implement after a handoff.
+func midTurnSuccessorPrompt(session *models.TaskSession, previous capturedPrompt) capturedPrompt {
+	planMode, _ := session.Metadata[metaKeyPlanMode].(bool)
+	return capturedPrompt{text: midTurnContinuationPrompt, planMode: previous.planMode || planMode}
+}
+
 var errMidTurnFailoverNotAdmissible = errors.New("mid-turn provider failover is no longer admissible")
 
 // midTurnProviderCapacityFailure reports whether a classified failure is a
@@ -68,10 +81,29 @@ func midTurnEvidence(data watcher.AgentEventData) bool {
 // midTurnCurrentAttempt fences the trigger on the live dynamic prompt
 // attempt: the execution and prompt generation captured when the prompt
 // began must still own the session's evidence record. A late failure of an
-// earlier attempt, or one whose evidence was reset, never hands off.
+// earlier attempt, or one whose evidence was reset, never hands off. A turn
+// the agent started itself has no such record and uses its own fence.
 func (s *Service) midTurnCurrentAttempt(data watcher.AgentEventData, session *models.TaskSession) bool {
-	return midTurnEvidence(data) && data.PromptGeneration != 0 && !isTerminalSessionState(session.State) &&
+	if isTerminalSessionState(session.State) {
+		return false
+	}
+	if s.agentStartedTurnFailed(data) {
+		return true
+	}
+	return midTurnEvidence(data) && data.PromptGeneration != 0 &&
 		s.currentDynamicPromptAttempt(data.SessionID, data.AgentExecutionID, data.PromptGeneration)
+}
+
+// agentStartedTurnFailed reports the failure of a turn the agent began by
+// itself after its dispatched prompt settled. The lifecycle manager marks such
+// a failure only for the live execution. An attempt record means that a newer
+// prompt owns the session.
+func (s *Service) agentStartedTurnFailed(data watcher.AgentEventData) bool {
+	if !data.NativeAsyncFailure || !data.DynamicRouteAttempt || data.AgentExecutionID == "" {
+		return false
+	}
+	_, prompted := s.promptAttemptForSession(data.SessionID)
+	return !prompted
 }
 
 type midTurnFailoverFailure struct {

@@ -1107,6 +1107,7 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 	// Get ACP session ID and persisted session runtime settings from metadata.
 	var acpSessionID, sessionMode string
 	var runtimeConfig models.SessionRuntimeConfig
+	var explicitRuntimeConfigOptions map[string]string
 	var startingModel string
 	var startingConfigOptions map[string]string
 	var startingConfigOptionsSet, runtimeConfigOptionsSet bool
@@ -1124,6 +1125,7 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 			}
 		}
 		if overrides, ok := models.LoadSessionRuntimeConfigOverrides(session.Metadata); ok {
+			explicitRuntimeConfigOptions = maps.Clone(overrides.ConfigOptions)
 			if overrides.Model != "" {
 				runtimeConfig.Model = overrides.Model
 			}
@@ -1150,23 +1152,24 @@ func (s *Service) GetWorkspaceInfoForSession(ctx context.Context, taskID, sessio
 	}
 
 	info := &lifecycle.WorkspaceInfo{
-		TaskID:                   taskID,
-		OwnerUserID:              s.workspaceOwnerUserIDForTask(ctx, taskID),
-		SessionID:                sessionID,
-		TaskEnvironmentID:        session.TaskEnvironmentID,
-		WorkspacePath:            workspacePath,
-		AgentProfileID:           session.AgentProfileID,
-		ExecutionProfileID:       session.ExecutionProfileID,
-		ExecutorProfileID:        session.ExecutorProfileID,
-		AgentID:                  agentID,
-		ACPSessionID:             acpSessionID,
-		SessionMode:              sessionMode,
-		RuntimeModel:             runtimeConfig.Model,
-		RuntimeConfigOptions:     runtimeConfig.ConfigOptions,
-		RuntimeConfigOptionsSet:  runtimeConfigOptionsSet,
-		StartingModel:            startingModel,
-		StartingConfigOptions:    startingConfigOptions,
-		StartingConfigOptionsSet: startingConfigOptionsSet,
+		TaskID:                       taskID,
+		OwnerUserID:                  s.workspaceOwnerUserIDForTask(ctx, taskID),
+		SessionID:                    sessionID,
+		TaskEnvironmentID:            session.TaskEnvironmentID,
+		WorkspacePath:                workspacePath,
+		AgentProfileID:               session.AgentProfileID,
+		ExecutionProfileID:           session.ExecutionProfileID,
+		ExecutorProfileID:            session.ExecutorProfileID,
+		AgentID:                      agentID,
+		ACPSessionID:                 acpSessionID,
+		SessionMode:                  sessionMode,
+		RuntimeModel:                 runtimeConfig.Model,
+		RuntimeConfigOptions:         runtimeConfig.ConfigOptions,
+		RuntimeConfigOptionsSet:      runtimeConfigOptionsSet,
+		ExplicitRuntimeConfigOptions: explicitRuntimeConfigOptions,
+		StartingModel:                startingModel,
+		StartingConfigOptions:        startingConfigOptions,
+		StartingConfigOptionsSet:     startingConfigOptionsSet,
 	}
 	if task != nil {
 		info.AgentProjectID = task.AgentProjectID

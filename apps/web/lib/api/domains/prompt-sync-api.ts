@@ -12,8 +12,17 @@ import type {
   PromptVersionsSave,
 } from "@/lib/types/prompt-sync";
 import type { CustomPrompt } from "@/lib/types/http";
+import type { SyncProviderEntry } from "@/lib/types/workflow-sync";
 
 const CONFIG_PATH = "/api/v1/prompt-sync/config";
+
+// getPromptSyncProviders lists the sync provider catalog: the built-in
+// providers plus the ones contributed by installed, active plugins. The
+// catalog is install-wide, not workspace-scoped.
+export async function getPromptSyncProviders(): Promise<SyncProviderEntry[]> {
+  const res = await fetchJson<{ providers?: SyncProviderEntry[] }>("/api/v1/prompt-sync/providers");
+  return res?.providers ?? [];
+}
 
 function localizeRunResponse(response: PromptSyncRunResponse): PromptSyncRunResponse {
   if (response.error_code !== PROMPT_SYNC_RATE_LIMIT_ERROR_CODE) return response;

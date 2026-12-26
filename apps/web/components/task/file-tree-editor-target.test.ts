@@ -38,13 +38,14 @@ describe("resolveFileTreeEditorTarget", () => {
   it("strips the worktree directory segment when the tree is rooted at the task root", () => {
     expect(
       resolveFileTreeEditorTarget(`kandev-feature-x/${README_PATH}`, [PRIMARY, SIBLING], TASK_ROOT),
-    ).toEqual({ filePath: README_PATH, worktreeId: "wt-2" });
+    ).toEqual({ filePath: README_PATH, worktreeId: "wt-2", worktreeDir: "kandev-feature-x" });
   });
 
   it("resolves a worktree directory node to that worktree's root", () => {
     expect(resolveFileTreeEditorTarget("kandev", [PRIMARY, SIBLING], TASK_ROOT)).toEqual({
       filePath: "",
       worktreeId: "wt-1",
+      worktreeDir: "kandev",
     });
   });
 
@@ -56,7 +57,7 @@ describe("resolveFileTreeEditorTarget", () => {
         [PRIMARY, windowsSibling],
         TASK_ROOT,
       ),
-    ).toEqual({ filePath: README_PATH, worktreeId: "wt-3" });
+    ).toEqual({ filePath: README_PATH, worktreeId: "wt-3", worktreeDir: "kandev-fix" });
   });
 
   // Attaching any source through "Add repositories or folders" rebinds the

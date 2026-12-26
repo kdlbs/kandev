@@ -25,6 +25,7 @@ import {
   useRepositoryCloneSource,
   type RepositoryCloneSourceState,
 } from "@/hooks/domains/repositories/use-repository-clone-source";
+import { repositoryErrorState } from "./task-create-dialog-repository-picker-errors";
 import type {
   RemoteRepository,
   RemoteRepositoryProvider,
@@ -227,10 +228,7 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
   const matchesURL = accessible.matchesURL ?? looksLikeSupportedRemoteURL;
   const { localChoices, remoteChoices, rankedChoices, cloneSources, sortMenu, onRefresh } =
     useRepositoryChoices(props, query, activeSource, providerIds);
-  const activeError =
-    activeSource === "local"
-      ? undefined
-      : accessible.sourceErrors?.find((entry) => entry.provider === activeSource)?.error;
+  const errorState = repositoryErrorState(activeSource, accessible.sourceErrors, providerIds);
   const isRefreshing = refreshing || accessible.loading;
   const commitURL = () => commitRemoteURL(query, matchesURL, onPasteRemote, () => setQuery(""));
   const sourceFilter = combinedSources ? (
@@ -290,7 +288,8 @@ export function RepositoryPicker(props: RepositoryPickerProps) {
         remoteOriginMode={remoteOriginMode}
         remoteChoices={remoteChoices}
         loading={activeSource !== "local" && accessible.loading}
-        error={activeError}
+        error={errorState.activeError}
+        sourceFailed={errorState.sourceFailed}
         onSelectLocal={onSelectLocal}
         onSelectRemote={onSelectRemote}
         onRefresh={refreshRepositories}
@@ -442,6 +441,7 @@ function RepositoryPickerResults({
   remoteChoices,
   loading,
   error,
+  sourceFailed,
   onSelectLocal,
   onSelectRemote,
   onRefresh,
@@ -458,6 +458,7 @@ function RepositoryPickerResults({
   remoteChoices: RemoteRepository[];
   loading: boolean;
   error?: Error;
+  sourceFailed: boolean;
   onSelectLocal: (choice: LocalRepositoryChoice) => void;
   onSelectRemote: (repository: RemoteRepository) => void;
   onRefresh: () => void;
@@ -475,6 +476,7 @@ function RepositoryPickerResults({
           remoteOriginMode={remoteOriginMode}
           loading={loading}
           error={error}
+          sourceFailed={sourceFailed}
           onSelectLocal={onSelectLocal}
           onSelectRemote={onSelectRemote}
           onRetry={onRefresh}

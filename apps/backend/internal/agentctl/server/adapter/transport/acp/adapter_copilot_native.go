@@ -311,11 +311,14 @@ func (a *Adapter) installNativeBindingBarrier(
 	clearLoading bool,
 	emitAvailableReporting bool,
 ) bool {
-	var startupWarnings []AgentEvent
+	var startupWarnings, retiredJobs []AgentEvent
 	bind := func() {
 		a.mu.Lock()
 		if a.sessionID != sessionID {
 			a.clearVerifiedClaudeShellBindingsLocked()
+			// The replaced session can report until this point, so its jobs are
+			// retired together with the binding.
+			retiredJobs = a.retireOMPJobsLocked(sessionID)
 		}
 		a.sessionID = sessionID
 		a.bindingCopilotNative = false
@@ -340,6 +343,9 @@ func (a *Adapter) installNativeBindingBarrier(
 			a.loadingSessionID = ""
 		}
 		a.mu.Unlock()
+		for _, event := range retiredJobs {
+			a.sendUpdate(event)
+		}
 		for _, event := range startupWarnings {
 			a.sendUpdate(event)
 		}

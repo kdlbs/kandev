@@ -1037,11 +1037,14 @@ func (c *Controller) httpListUserOrgs(ctx *gin.Context) {
 	ctx.JSON(http.StatusOK, gin.H{"orgs": orgs})
 }
 
-// httpListAccessibleRepos returns the merged list of repos the authenticated
-// user can access (own repos + each org they belong to). Accepts:
-//   - q: optional GitHub search qualifier appended to the per-source query
+// httpListAccessibleRepos returns the repositories the authenticated user can
+// access in the workspace. Accepts:
+//   - q: optional text. Empty returns the most recently pushed repositories;
+//     non-empty matches the complete accessible inventory by name and path,
+//     most relevant first
 //   - limit: 1..100, defaults to 50 when missing / non-positive
-//   - refresh: "true" bypasses the 60s cache and stores the fresh list
+//   - refresh: "true" rereads GitHub instead of the cached recent list or
+//     inventory and stores the fresh result
 //
 // Returns 503 with `{"code":"github_not_configured"}` (matches every other
 // GitHub-not-configured 503 in this file) when GitHub is not configured /

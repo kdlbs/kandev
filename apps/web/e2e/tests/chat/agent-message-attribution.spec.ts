@@ -9,6 +9,7 @@ import { registerSeparateQueueRows } from "../../helpers/message-queue-settings"
 import {
   SAME_TASK_LONG_SENDER_NAME,
   SAME_TASK_QUEUED_MESSAGE,
+  checkWorkflowWaitAttribution,
   selectSameTaskSession,
   seedSameTaskAttributionScenario,
   startSameTaskReceiverSession,
@@ -669,4 +670,14 @@ test.describe("Same-task agent message attribution", () => {
       caption: "Desktop queue row: the sender chip opens the full session and task context.",
     });
   });
+});
+
+// @covers AC-TASKS-STEP-AUTHORITY-006.3
+test("workflow CI attribution survives delivery and reload", async ({
+  testPage,
+  apiClient,
+  seedData,
+  prCapture,
+}) => {
+  await checkWorkflowWaitAttribution(testPage, apiClient, seedData, prCapture, false);
 });

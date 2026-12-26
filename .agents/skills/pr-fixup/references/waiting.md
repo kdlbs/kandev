@@ -47,6 +47,15 @@ continue with one default all-terminal waiter while investigating. Combine
 confirmed findings before pushing. Never treat an early exit as final
 coverage. Preserve explicit holds, deadlines and post-ready registration.
 
+For review-first CI, keep the exact `Review-first Full CI` run ID and current
+PR head alongside the current PR merge SHA. A run's `head_sha` identifies the
+immutable PR source head; verify its `pull_requests` association identifies the
+same PR and source head. A successful `Verify tested revision <github.sha>` step
+in each required job proves the tested merge revision and must match the current
+PR merge SHA. `Full CI Gate` must be on the current source head. When a fork run
+is `action_required`, give the maintainer its URL and keep delivery pending
+until approval and terminal evidence appear.
+
 ## After marking ready
 
 Start `scripts/pr-await <PR> --after-ready` once immediately after an authorized
@@ -86,8 +95,10 @@ jobs finish within the wait budget. A timeout is inconclusive.
 4. For a terminal infrastructure failure, preserve the failing job URL, attempt
    and cause. When authorized, retry failed jobs once with
    `gh run rerun <run-id> --failed` and resume the waiter. Count previous
-   retries for that run and head across sessions. Respect cooldowns and fork
-   restrictions. Investigate test assertions before retrying.
+   retries for that run and candidate across sessions. Confirm the run still
+   belongs to the same PR, source head and tested merge SHA. Respect cooldowns
+   and fork restrictions. Investigate test assertions before retrying. Do not
+   add another `run-full-ci` label to bypass targeted recovery.
 5. On recurrence, stop automatic retries. Report the repeated failure and
    remaining checks, continue independent work and keep Delivery open.
    Never classify a cancellation you initiated as a runner outage.

@@ -96,21 +96,14 @@ func (e *AgentExecution) drainContextResetEvents(newSessionID string) []agentctl
 	if len(buffered) == 0 {
 		return nil
 	}
-	accepted := make([]agentctl.AgentEvent, 0, len(buffered))
-	for _, event := range buffered {
-		if event.SessionID == "" || event.SessionID == newSessionID {
-			accepted = append(accepted, event)
-		}
-	}
-	return accepted
+	return acceptedContextResetEvents(buffered, newSessionID)
 }
 
 // finishContextReset closes the reset boundary and returns accepted events that
 // arrived after the last explicit drain. The transition and snapshot are one
 // critical section: an event handler that observed the in-flight boundary is
 // either included in the returned batch or, after the transition, proceeds
-// through ordinary lifecycle handling. No buffered event is discarded at the
-// boundary.
+// through ordinary lifecycle handling.
 func (e *AgentExecution) finishContextReset(newSessionID string) []agentctl.AgentEvent {
 	e.contextResetMu.Lock()
 	buffered := e.contextResetEvents
@@ -119,9 +112,16 @@ func (e *AgentExecution) finishContextReset(newSessionID string) []agentctl.Agen
 	e.contextResetInFlight = false
 	e.contextResetMu.Unlock()
 
+	return acceptedContextResetEvents(buffered, newSessionID)
+}
+
+// acceptedContextResetEvents keeps the replacement session's events and the
+// final state of the replaced session's work, which its provider may not report
+// again.
+func acceptedContextResetEvents(buffered []agentctl.AgentEvent, newSessionID string) []agentctl.AgentEvent {
 	accepted := make([]agentctl.AgentEvent, 0, len(buffered))
 	for _, event := range buffered {
-		if event.SessionID == "" || event.SessionID == newSessionID {
+		if event.SessionID == "" || event.SessionID == newSessionID || isFinalWorkProjection(event) {
 			accepted = append(accepted, event)
 		}
 	}
@@ -193,20 +193,51 @@ func (e *AgentExecution) bufferOrDropContextResetEvent(event agentctl.AgentEvent
 	if !e.contextResetInFlight {
 		return false
 	}
-	if isContextResetRetiredWorkProjection(event) {
+	switch {
+	case isFinalWorkProjection(event):
+		e.bufferFinalWorkLocked(event)
+	case isContextResetRetiredWorkProjection(event):
 		e.contextResetEvents = append(e.contextResetEvents, event)
-	} else if isContextResetSetupEvent(event) && e.contextResetSetupEventCount < maxContextResetSetupEvents {
+	case isContextResetSetupEvent(event) && e.contextResetSetupEventCount < maxContextResetSetupEvents:
 		e.contextResetEvents = append(e.contextResetEvents, event)
 		e.contextResetSetupEventCount++
 	}
 	return true
 }
 
+// bufferFinalWorkLocked keeps one final state per job, so repeats cannot grow
+// the buffer. The newest report takes the place of the earlier one: moved behind
+// a later run of the same work, it could make the older run current again.
+func (e *AgentExecution) bufferFinalWorkLocked(event agentctl.AgentEvent) {
+	for i, buffered := range e.contextResetEvents {
+		if isFinalWorkProjection(buffered) && buffered.SessionID == event.SessionID &&
+			buffered.BackgroundWork.WorkID == event.BackgroundWork.WorkID &&
+			buffered.BackgroundWork.RunID == event.BackgroundWork.RunID {
+			e.contextResetEvents[i] = event
+			return
+		}
+	}
+	e.contextResetEvents = append(e.contextResetEvents, event)
+}
+
 func isContextResetRetiredWorkProjection(event agentctl.AgentEvent) bool {
 	work := event.BackgroundWork
-	return event.Type == streams.EventTypeBackgroundWorkUpdated && event.SessionID != "" &&
-		work != nil && (work.Kind == streams.WorkloadKindMonitor || work.Kind == streams.WorkloadKindSubagent) && work.State == streams.RunStateUnknown &&
+	if event.Type != streams.EventTypeBackgroundWorkUpdated || event.SessionID == "" || work == nil {
+		return false
+	}
+	switch work.Kind {
+	case streams.WorkloadKindMonitor, streams.WorkloadKindSubagent, streams.WorkloadKindShell:
+	default:
+		return false
+	}
+	return work.State == streams.RunStateUnknown &&
 		work.WorkID != "" && work.RunID != "" && work.SourceCallID != ""
+}
+
+func isFinalWorkProjection(event agentctl.AgentEvent) bool {
+	work := event.BackgroundWork
+	return event.Type == streams.EventTypeBackgroundWorkUpdated && work != nil &&
+		work.WorkID != "" && work.State.IsTerminal()
 }
 
 func isContextResetSetupEvent(event agentctl.AgentEvent) bool {

@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "You can now follow an agent's work in Task Chat without the “Working...” row flickering between tool calls; the live status stays in one row."
+}

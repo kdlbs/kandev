@@ -22,7 +22,11 @@ func (a *Adapter) ProviderMCPReplacementSupported() bool {
 	return a.cfg.ProjectMCPDelivery == nil && effectiveMcpCapabilities(a.capabilities.McpCapabilities, a.cfg).Http
 }
 
-func (a *Adapter) ProviderMCPReplacementReady(context.Context) error {
+func (a *Adapter) ProviderMCPReplacementReady(ctx context.Context) error {
+	// An update that starts an OMP job can still be queued after its prompt ended.
+	if a.tracksOMPJobs() && !a.syncNotifQueueThenBounded(ctx, ompUpdateDrainTimeout, nil) {
+		return errors.New("provider updates are pending")
+	}
 	a.mu.RLock()
 	id := a.sessionID
 	busy := a.closed || a.acpConn == nil || a.isLoadingSession || id == "" || len(a.pendingWakeups) > 0 ||

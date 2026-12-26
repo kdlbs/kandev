@@ -352,7 +352,17 @@ func selectSendNowEntries(status *messagequeue.QueueStatus, scope, entryID strin
 		}
 		return nil, nil, ErrSendNowEntryNotFound
 	}
-	entries := append([]messagequeue.QueuedMessage(nil), status.Entries...)
+	// Each workflow notice needs its own transcript receipt. Keep it queued
+	// when combining other inputs, or dispatch the oldest notice on its own.
+	entries := make([]messagequeue.QueuedMessage, 0, len(status.Entries))
+	for i := range status.Entries {
+		if !isServerWorkflowWaitWake(&status.Entries[i]) {
+			entries = append(entries, status.Entries[i])
+		}
+	}
+	if len(entries) == 0 {
+		entries = append(entries, status.Entries[0])
+	}
 	entryIDs := make([]string, 0, len(entries))
 	for _, entry := range entries {
 		entryIDs = append(entryIDs, entry.ID)
