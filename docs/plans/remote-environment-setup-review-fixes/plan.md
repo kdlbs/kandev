@@ -7,11 +7,13 @@ requirements:
   - REQ-EXECUTORS-ENVIRONMENT-SETUP-004
   - REQ-EXECUTORS-ENVIRONMENT-SETUP-006
   - REQ-EXECUTORS-SPRITE-RUNTIME-001
+  - REQ-EXECUTORS-SPRITE-RESOURCES-001
   - REQ-TASKS-COMPLETION-003
   - REQ-TASKS-SESSION-STOP-SETTLEMENT-001
 system_design:
   - ../../specs/executors/system-design/environment-setup.md
   - ../../specs/executors/system-design/sprite-runtime.md
+  - ../../specs/executors/system-design/sprite-resources.md
   - ../../specs/tasks/system-design/task-completion.md
   - ../../specs/tasks/system-design/session-stop-settlement.md
 legacy_specs: []
