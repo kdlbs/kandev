@@ -19,13 +19,16 @@ For .1 and .2, inspect the root ACP v2 state in the same ordered batch as
 projectBackgroundSnapshot. Carry an explicit empty indication on the owning
 completion, including settleUnsolicitedNotification. A repeated empty list
 can produce zero workload deltas. Preserve the indication through both ready
-and stream paths before settlement. When a report first confirms empty and
-has neither an owning completion nor a workload delta, carry it on the
-background event stream with no workload record. It updates session activity without opening
-or completing a turn. Only trust a live complete snapshot from
+and stream paths before settlement. If a changed idle report has neither an
+owning completion nor a workload delta, carry it on the background event
+stream with no workload record. This includes loss of coverage after a
+complete report. It updates session activity without opening or completing
+a turn. Completion carries the latest evidence when its result is emitted.
+Only trust a live complete snapshot from
 a verified provider with tracking enabled, initially Claude ACP v2. Validate
 presence, supported kinds and identity before filtering. Absence, partial
-coverage, child state, disabled tracking and replay cannot prove emptiness.
+coverage, unresolved listed jobs, child state alone, disabled tracking and
+replay cannot prove emptiness.
 
 Use the current execution and ordered delivery position to reject stale
 updates. Reset turn-local evidence and detached attestation on a new turn,
@@ -34,8 +37,9 @@ session-owned jobs across turns. Apply subsequent authoritative changes
 even while unparked. For a waiting session, confirmed active work wins over
 an unavailable probe. A newer complete empty list clears activity immediately.
 Reconcile terminal job updates with the same active set used for the chip.
-Do not infer emptiness from missing rows. Discard old probe results after a
-new observation, resume or replacement even if the boolean did not change.
+Do not infer emptiness from missing rows. Discard old probe results and failed
+lookups after a new observation, resume or replacement even if the boolean did
+not change.
 Preserve existing foreground, pending-input and task aggregation precedence.
 
 ## Process fallback and display
@@ -57,8 +61,10 @@ Keep this projection transient. No new database or background polling client.
 Use BackgroundWorkChip's existing status slot. Prefer actual active jobs.
 For a process source alone, show a localized keyboard-accessible trigger
 with a short explanation of the live process and unavailable job details.
-Use the existing popover on desktop and bottom drawer on phone. Keep
-history reachable, dismiss on session change and restore composer focus.
+Use the existing popover on desktop and bottom drawer on phone. Announce new
+process activity in a polite live region. Keep history reachable, dismiss
+on session change and restore composer focus if the disappearing indicator
+or explanation owned it.
 Verify mixed sessions, stale results and reconnect with the scripted probe.
 
 ## Workflow boundary

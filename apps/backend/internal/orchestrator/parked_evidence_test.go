@@ -83,4 +83,63 @@ func TestParkedEvidenceIdleSnapshotClearsLiveProcessWithoutWorkloadDelta(t *test
 	require.Equal(t, uint64(2), revision)
 	require.Equal(t, 1, probe.callCount())
 	require.Len(t, bus.events, 2)
+
+	svc.handleAgentStreamEvent(t.Context(), &lifecycle.AgentStreamEventPayload{
+		TaskID: session.TaskID, SessionID: session.ID,
+		Data: &lifecycle.AgentStreamEventData{
+			Type: streams.EventTypeBackgroundWorkUpdated,
+			Data: map[string]any{streams.BackgroundActivityMetadata: streams.BackgroundActivityUnknown},
+		},
+	})
+	parked, revision, process = svc.ParkedActivitySnapshot(session.ID)
+	require.True(t, parked)
+	require.True(t, process)
+	require.Equal(t, uint64(3), revision)
+	require.Equal(t, 2, probe.callCount())
+}
+
+func TestParkedEvidenceStaleLookupFailurePreservesNewerReport(t *testing.T) {
+	session := &models.TaskSession{ID: "session", TaskID: "task", State: models.TaskSessionStateWaitingForInput}
+	repo := newParkedTestRepo(session)
+	svc, _, probe := newParkedTestService(t, repo)
+	probe.results = []executor.ProbeResult{executor.ProbeResultLive}
+	svc.setObservedDetachedLaunch(session.ID)
+	svc.settleParkedProjectionSync(t.Context(), session.TaskID, session.ID)
+
+	probe.onProbe = func() {
+		svc.observeBackgroundActivity(t.Context(), session.TaskID, session.ID, "stream", 1, streams.BackgroundActivityActive, session.State)
+		repo.deleteSession(session.ID)
+	}
+	require.False(t, svc.sampleParkedSessionTick(t.Context(), session.TaskID, session.ID))
+	parked, revision, process := svc.ParkedActivitySnapshot(session.ID)
+	require.True(t, parked)
+	require.False(t, process)
+	require.Equal(t, uint64(2), revision)
+}
+
+func TestParkedEvidence(t *testing.T) {
+	const id = "session"
+	const task = "task"
+	state := models.TaskSessionStateWaitingForInput
+	svc, _, probe := newParkedTestService(t, newParkedTestRepo(&models.TaskSession{ID: id, TaskID: task, State: state}))
+	svc.setObservedDetachedLaunch(id)
+	probe.results = []executor.ProbeResult{executor.ProbeResultLive}
+	apply := func(seq uint64, value string) {
+		svc.observeBackgroundActivity(t.Context(), task, id, "stream", seq, value, state)
+	}
+	probe.onProbe = func() { apply(2, "empty") }
+	svc.settleParkedProjectionSync(t.Context(), task, id)
+	apply(1, "active")
+	if parked, _ := svc.ParkedSnapshot(id); parked {
+		t.Fatal("late process or stale snapshot resurrected ended job")
+	}
+	apply(3, "active")
+	if parked, _, process := svc.ParkedActivitySnapshot(id); !parked || process {
+		t.Fatal("provider activity should not require process evidence")
+	}
+	apply(4, "empty")
+	svc.settleParkedProjectionSync(t.Context(), task, id)
+	if parked, _ := svc.TaskParkedSnapshot(task); parked || probe.calls != 1 {
+		t.Fatal("empty snapshot must bypass probe and clear task")
+	}
 }

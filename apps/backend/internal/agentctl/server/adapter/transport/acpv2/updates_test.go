@@ -208,6 +208,32 @@ func TestWireBackgroundEvidenceWithoutJobDelta(t *testing.T) {
 
 	fixture.update(fixtureSession, backgroundState([]any{}, true))
 	require.Empty(t, backgroundEventsBeforeMarker(fixture, "repeated-empty-list"))
+
+	fixture.update(fixtureSession, backgroundState(nil, false))
+	events = backgroundEventsBeforeMarker(fixture, "coverage-lost")
+	require.Len(t, events, 1)
+	require.Nil(t, events[0].BackgroundWork)
+	require.Equal(t, "unknown", events[0].Data["background_activity"])
+
+	fixture.update(fixtureSession, backgroundState(nil, false))
+	require.Empty(t, backgroundEventsBeforeMarker(fixture, "coverage-still-unknown"))
+}
+
+func TestWireBackgroundEvidenceSettlesWithLatestList(t *testing.T) {
+	fixture := backgroundFixture(t)
+	addBackgroundTerminal(fixture, "terminal")
+	done, request := fixture.prompt()
+	fixture.state("running", "")
+	terminal := backgroundState(backgroundEntries("terminal"), true)
+	terminal["stopReason"] = "end_turn"
+	fixture.update(fixtureSession, terminal)
+	require.Equal(t, "active", fixture.event(streams.EventTypeBackgroundWorkUpdated).Data["background_activity"])
+
+	fixture.update(fixtureSession, backgroundState([]any{}, true))
+	require.Equal(t, "empty", fixture.event(streams.EventTypeBackgroundWorkUpdated).Data["background_activity"])
+	fixture.reply(request, map[string]any{"messageId": "accepted"})
+	require.Equal(t, "empty", fixture.event(streams.EventTypeComplete).Data["background_activity"])
+	require.NoError(t, fixture.wait(done))
 }
 
 func TestWireSubagentBackgroundStateIsNormalized(t *testing.T) {
@@ -229,8 +255,11 @@ func TestWireSubagentBackgroundStateIsNormalized(t *testing.T) {
 			"state": map[string]any{"state": test.state},
 		})
 		fixture.event(streams.EventTypeToolUpdate)
-		observation := fixture.event(streams.EventTypeBackgroundWorkUpdated).BackgroundWork
-		require.Equal(t, test.want, observation.State)
+		event := fixture.event(streams.EventTypeBackgroundWorkUpdated)
+		require.Equal(t, test.want, event.BackgroundWork.State)
+		if test.want == streams.RunStateUnknown {
+			require.Equal(t, "unknown", event.Data["background_activity"])
+		}
 	}
 	fixture.update(fixtureSession, map[string]any{
 		"sessionUpdate": "subagent_update", "sessionId": "child-a",

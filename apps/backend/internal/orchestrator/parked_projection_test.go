@@ -1032,30 +1032,3 @@ func TestPublishTaskParkedTransition_NoPublisherWired_NoOp(t *testing.T) {
 		t.Fatalf("TaskParkedSnapshot = (%v, %d), want (true, 1) even without a wired publisher", parked, revision)
 	}
 }
-
-func TestParkedEvidence(t *testing.T) {
-	const id = "session"
-	const task = "task"
-	state := models.TaskSessionStateWaitingForInput
-	svc, _, probe := newParkedTestService(t, newParkedTestRepo(&models.TaskSession{ID: id, TaskID: task, State: state}))
-	svc.setObservedDetachedLaunch(id)
-	probe.results = []executor.ProbeResult{executor.ProbeResultLive}
-	apply := func(seq uint64, value string) {
-		svc.observeBackgroundActivity(t.Context(), task, id, "stream", seq, value, state)
-	}
-	probe.onProbe = func() { apply(2, "empty") }
-	svc.settleParkedProjectionSync(t.Context(), task, id)
-	apply(1, "active")
-	if parked, _ := svc.ParkedSnapshot(id); parked {
-		t.Fatal("late process or stale snapshot resurrected ended job")
-	}
-	apply(3, "active")
-	if parked, _, process := svc.ParkedActivitySnapshot(id); !parked || process {
-		t.Fatal("provider activity should not require process evidence")
-	}
-	apply(4, "empty")
-	svc.settleParkedProjectionSync(t.Context(), task, id)
-	if parked, _ := svc.TaskParkedSnapshot(task); parked || probe.calls != 1 {
-		t.Fatal("empty snapshot must bypass probe and clear task")
-	}
-}

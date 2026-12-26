@@ -15,6 +15,7 @@ import (
 
 type projection struct {
 	backgroundComplete       bool
+	backgroundReported       string
 	messages                 map[messageKey][]wire.ContentBlock
 	tools                    map[string]wire.ToolCallUpdate
 	toolPayloads             map[string]*streams.NormalizedPayload
@@ -163,7 +164,6 @@ func (a *Adapter) projectRootUpdate(
 }
 
 func (a *Adapter) projectRootState(update *wire.StateUpdate, batch *eventBatch, live, requireFreshCycle bool) {
-	before := a.backgroundActivity()
 	start := len(batch.events)
 	a.state.recordProviderActivity(update)
 	a.state.backgroundComplete = live && completeBackgroundList(update)
@@ -172,8 +172,8 @@ func (a *Adapter) projectRootState(update *wire.StateUpdate, batch *eventBatch, 
 	if live && a.turn == nil {
 		a.observeUnsolicitedRootState(update, batch, requireFreshCycle)
 	}
-	if live {
-		a.emitEmptyBackgroundEvidenceWithoutDelta(batch, start, before)
+	if live && update.State == wire.StateIdle {
+		a.emitBackgroundEvidenceWithoutDelta(batch, start)
 	}
 }
 
@@ -570,9 +570,6 @@ func (a *Adapter) observeForeground(update *wire.StateUpdate, batch *eventBatch)
 	wasTerminal := turn.terminal
 	turn.observeState(string(update.State), string(reason))
 	// The first terminal state owns the diagnostic even if acknowledgement arrives later.
-	if !wasTerminal && turn.terminal {
-		turn.backgroundActivity = a.backgroundActivity()
-	}
 	if !wasTerminal && turn.terminal && reason == wire.StopReasonError {
 		turn.providerError = a.stateProviderErrorLocked(update)
 	}

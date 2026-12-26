@@ -698,6 +698,147 @@ Include any additional touched sources, translations and tests before recording 
       "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-phone/mobile-parked-background-work--process-details.png": "089d6b85848334a24276970db76b985e3803696d11186b46914b6f1d16aea3f5"
     },
     "resolution": "Addressed PR review feedback and reran the affected Go checks. Reused the visual review because layout and copy were unchanged."
+  },
+  {
+    "id": "empty",
+    "attempt": 5,
+    "revision": "7f8706548cf3 + fixup bound by digest",
+    "digest": "74517054f1706545c5444600137d92fe5c6cf9737a6ec21fd57a5a05d14de6ac",
+    "observed": "The missing-report regression first failed because loss of coverage was silent. A metadata-only idle event now withdraws the earlier empty observation and restores process fallback while the process remains live.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-go.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-parked-final.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-acp-final.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-coverage-red.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-focus-red.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-web.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-desktop.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-phone.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/empty": {
+        "capture": "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-desk/claude-shell-identity--desktop-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No extra control remains after completion.",
+        "visual_verdict": "pass",
+        "visual": "The finished check and clear composer agree after reload."
+      },
+      "phone/empty": {
+        "capture": "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-phone/mobile-claude-shell-identity--phone-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The completed command stays in history with no active chip.",
+        "visual_verdict": "pass",
+        "visual": "The text field and action row fit below the transcript."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-acp-final.log": "d57cc3980d6959717349bb6f40a4ea51bb0eae48f078f7261bb34ad7c7a43de4",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-desk/claude-shell-identity--desktop-empty.png": "e1b6863609c93322d0c83548f5ba02813fe13d6e3287f3c5f9c6f235915c5890",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-desktop.log": "89e4a728123a581f2d1584a1cbac85e6433319bfdba8db2cdf09f8b1c9d0f6de",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-go.log": "9bf912210d8d5a6cde6743aefed3b19d22baaf8b0902c9e4d9cd33a2e1a7df0c",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-parked-final.log": "14b40dbd98cc66f3af445957705c8f54b4ec6189dfb7e76f9c62830e460f6816",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-phone.log": "83855ac10d5f6b6d9e9d6dece248591b973daadd118af90decd576d0aa3f1df3",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-phone/mobile-claude-shell-identity--phone-empty.png": "497cae95f282652b96c759140accecad82af20c5589ad17d9e2788eeab4a292e",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-web.log": "9c461fe436776d7e8e6e1cdf029cc63c61f4d3793956e3e52e2546663a98a314",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-coverage-red.log": "739eb233d3350ea4c9fd454dc27493d72bfba1f83bab63ae5f547ee1dcae2e99",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-focus-red.log": "7230a791f4fd62b266ee4ba94c28520b9e052709e579ae9c81ac57d8f9db2d87"
+    },
+    "resolution": "Addressed CodeRabbit's findings on coverage changes, delayed completion, probe lookup races and process chip accessibility."
+  },
+  {
+    "id": "active",
+    "attempt": 5,
+    "revision": "7f8706548cf3 + fixup bound by digest",
+    "digest": "74517054f1706545c5444600137d92fe5c6cf9737a6ec21fd57a5a05d14de6ac",
+    "observed": "An unresolved listed child no longer certifies emptiness. A delayed prompt reply carries the latest report. New probe tests establish that a failed older lookup cannot erase a newer report.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-go.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-parked-final.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-acp-final.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-coverage-red.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-focus-red.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-web.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-desktop.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-phone.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/active": {
+        "capture": "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-desk/claude-shell-identity--desktop-live.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only the named job appears in the activity popover.",
+        "visual_verdict": "pass",
+        "visual": "The violet spinner agrees with the count and the job label fits."
+      },
+      "phone/active": {
+        "capture": "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-phone/mobile-claude-shell-identity--phone-live.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One named row links to job details.",
+        "visual_verdict": "pass",
+        "visual": "The title, timer, chevron and close control fit in the sheet."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-acp-final.log": "d57cc3980d6959717349bb6f40a4ea51bb0eae48f078f7261bb34ad7c7a43de4",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-desk/claude-shell-identity--desktop-live.png": "ed94ccd57d529f4f15c4a90744e212ac860d085257f87d8671bdc61cd8a00cc3",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-desktop.log": "89e4a728123a581f2d1584a1cbac85e6433319bfdba8db2cdf09f8b1c9d0f6de",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-go.log": "9bf912210d8d5a6cde6743aefed3b19d22baaf8b0902c9e4d9cd33a2e1a7df0c",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-parked-final.log": "14b40dbd98cc66f3af445957705c8f54b4ec6189dfb7e76f9c62830e460f6816",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-phone.log": "83855ac10d5f6b6d9e9d6dece248591b973daadd118af90decd576d0aa3f1df3",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-phone/mobile-claude-shell-identity--phone-live.png": "3fada852dd73d98f96e8bbb5c19a0a28aaadc89bac2b64d5a90e95dc77e35e9e",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-web.log": "9c461fe436776d7e8e6e1cdf029cc63c61f4d3793956e3e52e2546663a98a314",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-coverage-red.log": "739eb233d3350ea4c9fd454dc27493d72bfba1f83bab63ae5f547ee1dcae2e99",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-focus-red.log": "7230a791f4fd62b266ee4ba94c28520b9e052709e579ae9c81ac57d8f9db2d87"
+    },
+    "resolution": "Addressed CodeRabbit's findings on coverage changes, delayed completion, probe lookup races and process chip accessibility."
+  },
+  {
+    "id": "fallback",
+    "attempt": 5,
+    "revision": "7f8706548cf3 + fixup bound by digest",
+    "digest": "74517054f1706545c5444600137d92fe5c6cf9737a6ec21fd57a5a05d14de6ac",
+    "observed": "The process chip announces activity in a persistent status region and restores focus from the trigger and explanation. Desktop and mobile Playwright journeys were rerun.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-go.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-parked-final.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-acp-final.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-coverage-red.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-focus-red.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-web.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-desktop.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-phone.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/fallback": {
+        "capture": "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-desk/parked-background-work--process-details.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Process detected explains the spinner without offering job controls.",
+        "visual_verdict": "pass",
+        "visual": "The two-line description fits above the composer."
+      },
+      "phone/fallback": {
+        "capture": "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-phone/mobile-parked-background-work--process-details.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The sheet explains why job details are absent without adding actions.",
+        "visual_verdict": "pass",
+        "visual": "The title and wrapped description fit with margins on both sides."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-acp-final.log": "d57cc3980d6959717349bb6f40a4ea51bb0eae48f078f7261bb34ad7c7a43de4",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-desk/parked-background-work--process-details.png": "597fd60ca9f9e0f3ac327a80f23609311f3ca5efd866397309a23cda95f00c0d",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-desktop.log": "89e4a728123a581f2d1584a1cbac85e6433319bfdba8db2cdf09f8b1c9d0f6de",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-go.log": "9bf912210d8d5a6cde6743aefed3b19d22baaf8b0902c9e4d9cd33a2e1a7df0c",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-parked-final.log": "14b40dbd98cc66f3af445957705c8f54b4ec6189dfb7e76f9c62830e460f6816",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-phone.log": "83855ac10d5f6b6d9e9d6dece248591b973daadd118af90decd576d0aa3f1df3",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-phone/mobile-parked-background-work--process-details.png": "77c729d76a791c7a4a16f97c201f667aefe4449a98842db61fbe5cc4dba42a37",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/coverage-web.log": "9c461fe436776d7e8e6e1cdf029cc63c61f4d3793956e3e52e2546663a98a314",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-coverage-red.log": "739eb233d3350ea4c9fd454dc27493d72bfba1f83bab63ae5f547ee1dcae2e99",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-focus-red.log": "7230a791f4fd62b266ee4ba94c28520b9e052709e579ae9c81ac57d8f9db2d87"
+    },
+    "resolution": "Addressed CodeRabbit's findings on coverage changes, delayed completion, probe lookup races and process chip accessibility."
   }
 ]
 ```

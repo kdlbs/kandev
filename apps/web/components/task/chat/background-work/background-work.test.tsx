@@ -101,6 +101,42 @@ async function withPhoneViewport(run: () => Promise<void>) {
   }
 }
 
+describe("Process activity", () => {
+  afterEach(cleanup);
+
+  it.each([false, true])(
+    "announces process activity and restores composer focus with explanation open = %s",
+    async (open) => {
+      mockWorkloads = [];
+      const requestFocus = vi.fn();
+      const { rerender } = render(
+        <BackgroundWorkChip sessionId={SESSION_ID} onRequestComposerFocus={requestFocus} />,
+      );
+      const status = screen.getByRole("status");
+      expect(status.textContent).toBe("");
+      rerender(
+        <BackgroundWorkChip
+          sessionId={SESSION_ID}
+          processDetected
+          onRequestComposerFocus={requestFocus}
+        />,
+      );
+      expect(status.textContent).toBe("Process detected");
+      const trigger = screen.getByTestId("background-process-chip");
+      trigger.focus();
+      if (open) {
+        fireEvent.click(trigger);
+        const dialog = await screen.findByRole("dialog");
+        dialog.focus();
+        expect(document.activeElement).toBe(dialog);
+      }
+      rerender(<BackgroundWorkChip sessionId={SESSION_ID} onRequestComposerFocus={requestFocus} />);
+      expect(status.textContent).toBe("");
+      expect(requestFocus).toHaveBeenCalledTimes(1);
+    },
+  );
+});
+
 describe("BackgroundWorkChip", () => {
   beforeEach(() => {
     vi.clearAllMocks();

@@ -313,6 +313,10 @@ func (a *Adapter) settleTurn(turn *promptTurn, batch *eventBatch) {
 	if !turn.settled() {
 		return
 	}
+	turn.backgroundActivity = a.backgroundActivity()
+	if turn.backgroundActivity != "" {
+		a.state.backgroundReported = turn.backgroundActivity
+	}
 	switch wire.StopReason(turn.stopReason) {
 	case wire.StopReasonError:
 		finishTurn(turn, turn.stopReason, streams.ACPForegroundFailureMessage, turn.providerError, true, batch)

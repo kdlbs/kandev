@@ -622,7 +622,7 @@ func (s *Service) maybeStartParkedSamplingLoop(taskID, sessionID string) {
 	}
 	s.parkedMu.Lock()
 	st := s.parkedStates[sessionID]
-	if st == nil || st.loopCancel != nil || st.activity == "active" {
+	if st == nil || st.loopCancel != nil || st.activity == streams.BackgroundActivityActive {
 		s.parkedMu.Unlock()
 		return
 	}
@@ -759,11 +759,13 @@ func (s *Service) sampleParkedSessionTick(ctx context.Context, taskID, sessionID
 	}
 
 	session, sessErr := s.repo.GetTaskSession(probeCtx, sessionID)
-	if sessErr != nil || session == nil {
-		// The session is gone: stop looping and clear the projection rather
-		// than keep sampling a deleted session (AC-53).
-		s.applyParkedTransition(ctx, taskID, sessionID, false, executor.ProbeResultUnknown, true, "")
-		return false
+	if sessErr != nil && probeCtx.Err() != nil {
+		// A cancelled or expired lookup says nothing about whether the row exists.
+		return ctx.Err() == nil
+	}
+	var state models.TaskSessionState
+	if sessErr == nil && session != nil {
+		state = session.State
 	}
 	attested := s.ObservedDetachedLaunch(sessionID)
 
@@ -778,7 +780,7 @@ func (s *Service) sampleParkedSessionTick(ctx context.Context, taskID, sessionID
 		s.parkedMu.Unlock()
 		return keep
 	}
-	parked, revision, changed := recomputeParkedLocked(st, attested, result, true, session.State)
+	parked, revision, changed := recomputeParkedLocked(st, attested, result, true, state)
 	transition := parkedProjectionTransition{parked: parked, process: st.process, revision: revision}
 	if changed {
 		transition.taskParked, transition.taskRevision, transition.taskChanged = s.recomputeTaskParkedLocked(taskID, sessionID, parked)
@@ -790,6 +792,10 @@ func (s *Service) sampleParkedSessionTick(ctx context.Context, taskID, sessionID
 		if transition.taskChanged {
 			s.publishTaskParkedTransition(ctx, taskID, transition.taskParked, transition.taskRevision)
 		}
+	}
+	if state == "" {
+		s.stopParkedSamplingLoopFor(sessionID)
+		s.pruneParkedTerminalState(taskID, sessionID)
 	}
 	return parked
 }
