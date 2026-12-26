@@ -254,9 +254,14 @@ func matchesHistoryContinuationDelivery(
 
 func (s *Service) dispatchHistoryContinuation(
 	ctx context.Context, checkpoint *continuationCheckpoint, prompt string, blocks []*models.SessionRecoveryBlock,
+	origin ...launchOrigin,
 ) error {
 	ctx = context.WithoutCancel(ctx)
 	var accepted atomic.Bool
+	launchOriginValue := launchOriginManual
+	if len(origin) > 0 && origin[0] != "" {
+		launchOriginValue = origin[0]
+	}
 	options := promptTaskOptions{
 		recoveryAction: sessionRecoveryActionContinueFromHistory, preservePromptContext: true, internalContinuation: true,
 		deliverySubmissionID: checkpoint.submissionID, expectedDeliveryGeneration: checkpoint.expectedGen + 1,
@@ -270,7 +275,7 @@ func (s *Service) dispatchHistoryContinuation(
 	if len(blocks) > 0 {
 		options.deliveryProtocol = messagequeue.DeliveryProtocolV1
 	}
-	_, err := s.promptTask(ctx, checkpoint.taskID, checkpoint.sessionID, prompt, "", false, nil, true, launchOriginManual, options)
+	_, err := s.promptTask(ctx, checkpoint.taskID, checkpoint.sessionID, prompt, "", false, nil, true, launchOriginValue, options)
 	if err == nil && !accepted.Load() {
 		err = historyContinuationRefusal(blocks, errors.New("history prompt was not acknowledged"))
 	}
