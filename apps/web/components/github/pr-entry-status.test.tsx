@@ -533,14 +533,14 @@ describe("terminal entry notice", () => {
   it("shows the merged notice from the summary before the detail sync completes", () => {
     const summary = makeSummary({ number: 42, state: "merged", aggregate_state: "merged" });
     renderWithStore(makeState({ summary }), <PRMergedBanner taskId={TASK_ID} />);
-    expect(screen.getByTestId("pr-merged-banner").textContent).toContain("PR #42 has been merged");
+    expect(screen.getByTestId("pr-merged-banner").textContent).toContain("PR #42 merged");
   });
 
   it("shows the closed notice from the summary before the detail sync completes", () => {
     const summary = makeSummary({ number: 42, state: "closed", aggregate_state: "closed" });
     renderWithStore(makeState({ summary }), <PRClosedBanner taskId={TASK_ID} />);
     expect(screen.getByTestId("pr-closed-banner").textContent).toContain(
-      "PR #42 was closed without merging",
+      "PR #42 closed without merging",
     );
   });
 
@@ -560,6 +560,6 @@ describe("terminal entry notice", () => {
       }),
       <PRMergedBanner taskId={TASK_ID} />,
     );
-    expect(screen.getByTestId("pr-merged-banner").textContent).toContain("PR #42 has been merged");
+    expect(screen.getByTestId("pr-merged-banner").textContent).toContain("PR #42 merged");
   });
 });

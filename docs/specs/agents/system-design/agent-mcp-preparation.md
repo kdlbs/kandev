@@ -80,6 +80,11 @@ Sanitized runner failures use the separate diagnostic contract below.
 Use context deadlines and process cleanup, an injected runner for tests and
 allowlisted reason codes. Bound the complete preparation, not only each command.
 
+On Unix, a cleanup signal error other than `ESRCH` is inconclusive. macOS returns
+`EPERM` for a group that contains only exited, unreaped processes. The process
+guard probes the group until `ESRCH` or its cleanup deadline. Group absence is
+success; otherwise it returns the original signal error.
+
 Readiness states distinguish ready, authentication_required, approval_failed,
 connection_failed and unavailable. Unknown/nonzero output is connection_failed,
 never inferred to be OAuth from mere tool absence. Versioned fixtures cover

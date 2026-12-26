@@ -1,12 +1,37 @@
 package acp
 
 import (
+	"encoding/json"
 	"errors"
 
 	sdk "github.com/coder/acp-go-sdk"
 	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
+	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
+
+func (a *Adapter) logPromptRequestError(sessionID string, err error) {
+	if !shared.ACPDebugEnabled() {
+		return
+	}
+	requestErr, ok := remotePromptRequestError(err)
+	if !ok {
+		return
+	}
+	rawData, marshalErr := json.Marshal(struct {
+		Code    int    `json:"code"`
+		Message string `json:"message"`
+		Data    any    `json:"data"`
+	}{
+		Code:    requestErr.Code,
+		Message: requestErr.Message,
+		Data:    requestErr.Data,
+	})
+	if marshalErr != nil {
+		return
+	}
+	shared.LogRawEvent(shared.ProtocolACP, a.agentID, sessionID, "prompt_error", rawData)
+}
 
 func (a *Adapter) promptFailureDisposition(
 	conn *sdk.ClientSideConnection,

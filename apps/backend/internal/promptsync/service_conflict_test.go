@@ -123,7 +123,7 @@ func TestSyncWithResolutionsResolvesExistingConflict(t *testing.T) {
 }
 
 func TestNormalizeRejectsUnknownConflictChoice(t *testing.T) {
-	err := gitLabRequest(map[string]promptservice.ConflictChoice{"x": "both"}).Normalize()
+	err := gitLabRequest(map[string]promptservice.ConflictChoice{"x": "both"}).Normalize(nil)
 	assert.ErrorIs(t, err, ErrInvalidConfig)
 }
 

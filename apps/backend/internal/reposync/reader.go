@@ -52,6 +52,7 @@ type Source struct {
 	RepoOwner   string
 	RepoName    string
 	ProjectPath string
+	GitRemote   string
 	Branch      string
 	Path        string
 }

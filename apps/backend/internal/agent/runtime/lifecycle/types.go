@@ -2497,6 +2497,9 @@ type WorkspaceInfo struct {
 	RuntimeModel            string
 	RuntimeConfigOptions    map[string]string
 	RuntimeConfigOptionsSet bool
+	// ExplicitRuntimeConfigOptions contains the option values saved in
+	// runtime_config_overrides, separate from the provider snapshot they overlay.
+	ExplicitRuntimeConfigOptions map[string]string
 	// StartingModel/StartingConfigOptions carry the settled new-task seed for
 	// the first launch of a session. They join the profile layer so original
 	// configuration capture includes them and excludes workflow overrides.

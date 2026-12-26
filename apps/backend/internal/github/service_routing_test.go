@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"errors"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -77,16 +78,22 @@ func (c repositoryVisibilityClient) HasRepositoryAccess(
 	return true, nil
 }
 
-func (c repositoryVisibilityClient) ListAccessibleRepos(
-	_ context.Context, query string, _ int,
-) ([]GitHubRepo, error) {
-	result := make([]GitHubRepo, 0, len(c.repos))
+func (c repositoryVisibilityClient) ListAccessibleRepos(_ context.Context, _ int) ([]GitHubRepo, error) {
+	return c.sortedRepos(), nil
+}
+
+func (c repositoryVisibilityClient) ListAccessibleReposPage(_ context.Context, page int) ([]GitHubRepo, error) {
+	return pageOfRepos(c.sortedRepos(), page), nil
+}
+
+// sortedRepos lists the map in full-name order so paged reads are deterministic.
+func (c repositoryVisibilityClient) sortedRepos() []GitHubRepo {
+	list := make([]GitHubRepo, 0, len(c.repos))
 	for _, repo := range c.repos {
-		if query == "" || strings.Contains(strings.ToLower(repo.FullName), strings.ToLower(query)) {
-			result = append(result, repo)
-		}
+		list = append(list, repo)
 	}
-	return result, nil
+	sort.Slice(list, func(i, j int) bool { return list[i].FullName < list[j].FullName })
+	return list
 }
 
 type fixedUserCredentialProvider struct{ client Client }

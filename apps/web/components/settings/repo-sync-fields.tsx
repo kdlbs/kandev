@@ -5,30 +5,48 @@ import type { TFunction } from "i18next";
 import { Input } from "@kandev/ui/input";
 import { Label } from "@kandev/ui/label";
 import { Switch } from "@kandev/ui/switch";
-import type { WorkflowSyncProvider } from "@/lib/types/workflow-sync";
-import type { RepoSyncFormState, RepoSyncTarget } from "@/lib/settings/repo-sync-form";
+import type { SyncProviderEntry, WorkflowSyncProvider } from "@/lib/types/workflow-sync";
+import {
+  isBuiltInSyncProvider,
+  type RepoSyncFormState,
+  type RepoSyncTarget,
+} from "@/lib/settings/repo-sync-form";
 import { RemoteRepoProviderTabs } from "@/components/task-create-dialog-remote-repo-provider-tabs";
-import type { RemoteRepositoryProvider } from "@/hooks/domains/integrations/use-remote-repositories";
 
-const SYNC_PROVIDERS: RemoteRepositoryProvider[] = ["github", "gitlab"];
+// PLUGIN_REMOTE_PLACEHOLDER is a URL example, not copy: it shows the Git
+// remote shape a plugin-contributed source expects.
+const PLUGIN_REMOTE_PLACEHOLDER = "https://git.example.com/org/repo.git";
 
 type ProviderFieldProps = {
+  providers: SyncProviderEntry[];
   provider: WorkflowSyncProvider;
   onChange: (provider: WorkflowSyncProvider) => void;
 };
 
 // ProviderField picks the repository host a sync source reads from; saving a
-// different provider replaces the saved source.
-export function ProviderField({ provider, onChange }: ProviderFieldProps) {
+// different provider replaces the saved source. The options come from the sync
+// provider catalog: built-ins plus plugin-contributed providers, the latter
+// marked as plugin-contributed. A saved config may name a provider whose
+// plugin was removed since; it stays selectable so the form can show and fix
+// the failing source.
+export function ProviderField({ providers, provider, onChange }: ProviderFieldProps) {
   const { t } = useTranslation();
+  const entries = providers.some((entry) => entry.id === provider)
+    ? providers
+    : [...providers, { id: provider, plugin_contributed: true }];
+  const markers: Record<string, string> = {};
+  for (const entry of entries) {
+    if (entry.plugin_contributed) markers[entry.id] = t("workflows:syncProviderPluginBadge");
+  }
   return (
     <div className="space-y-1.5">
       <Label>{t("workflows:syncProviderLabel")}</Label>
       <div className="overflow-hidden rounded-md border">
         <RemoteRepoProviderTabs
-          providers={SYNC_PROVIDERS}
+          providers={entries.map((entry) => entry.id)}
           value={provider}
-          onChange={(next) => onChange(next as WorkflowSyncProvider)}
+          markers={markers}
+          onChange={(next) => onChange(next)}
         />
       </div>
     </div>
@@ -64,6 +82,24 @@ export function RepoUrlField({
   onChange,
 }: RepoUrlFieldProps) {
   const { t } = useTranslation();
+  if (!isBuiltInSyncProvider(provider)) {
+    // A plugin-contributed source addresses its repository by Git remote; the
+    // workspace's provider connection supplies the credential, so there is no
+    // credential field and no link grammar to validate against.
+    return (
+      <div className="space-y-1.5">
+        <Label htmlFor={`${idPrefix}-url`}>{t("workflows:gitRemoteLabel")}</Label>
+        <Input
+          id={`${idPrefix}-url`}
+          data-testid={`${idPrefix}-url-input`}
+          placeholder={PLUGIN_REMOTE_PLACEHOLDER}
+          value={url}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <p className="text-xs text-muted-foreground">{t("workflows:gitRemoteHint")}</p>
+      </div>
+    );
+  }
   const providerLabel = provider === "gitlab" ? "GitLab" : "GitHub";
   // GitLab's placeholder is a bare path, not a URL: a full link (any host —
   // gitlab.com or a self-managed instance) is accepted, but nothing here
@@ -194,6 +230,11 @@ export function resolvedTarget(t: TFunction, form: RepoSyncTarget): string {
   const directory = form.path || t("workflows:repositoryRoot");
   // `main` is git's default branch name, not copy.
   const branch = form.branch || "main";
+  if (!isBuiltInSyncProvider(form.provider)) {
+    return form.git_remote
+      ? t("workflows:syncResolvedTargetPlugin", { remote: form.git_remote, branch, directory })
+      : "";
+  }
   if (form.provider === "gitlab") {
     return form.project_path
       ? t("workflows:syncResolvedTargetGitLab", {

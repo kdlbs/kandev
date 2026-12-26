@@ -151,6 +151,11 @@ func provideServices(ctx context.Context, cfg *config.Config, log *logger.Logger
 		pluginsSvc.SetHostCallContextPolicy(boundary.enabled, boundary.validatePluginCall)
 		taskSvc.SetSidebarGroupingResolver(pluginsSvc)
 	}
+	wirePluginSyncProviders(providers.workflowSync, providers.promptSync, pluginsSvc)
+	wirePluginSyncFetch(
+		providers.workflowSync, providers.promptSync, pluginsSvc,
+		filepath.Join(cfg.ResolvedHomeDir(), "sync-clones"),
+	)
 	taskSvc.SetRepositorySelectionResolver(repositorySelectionResolver{
 		github: providers.github, gitlab: providers.gitlab,
 		plugins: pluginsSvc,

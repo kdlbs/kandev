@@ -76,6 +76,8 @@ type ScriptEditorProps = {
   tabFocusMode?: boolean;
   ariaLabel?: string;
   testId?: string;
+  /** Reports the rendered content height, including wrapped lines. */
+  onContentHeightChange?: (height: number) => void;
 };
 
 type CompletionProviderOptions = Pick<
@@ -157,6 +159,26 @@ function useCompletionProviders({
   return handleMount;
 }
 
+function useContentHeightReporter(
+  onMount: OnMount,
+  onContentHeightChange: ScriptEditorProps["onContentHeightChange"],
+): OnMount {
+  const reportRef = useRef(onContentHeightChange);
+  reportRef.current = onContentHeightChange;
+
+  return useCallback(
+    (editor, monaco) => {
+      onMount(editor, monaco);
+      if (!reportRef.current) return;
+      editor.onDidContentSizeChange((event) => {
+        if (event.contentHeightChanged) reportRef.current?.(event.contentHeight);
+      });
+      reportRef.current(editor.getContentHeight());
+    },
+    [onMount],
+  );
+}
+
 export function ScriptEditor({
   value,
   onChange,
@@ -171,6 +193,7 @@ export function ScriptEditor({
   tabFocusMode,
   ariaLabel,
   testId,
+  onContentHeightChange,
 }: ScriptEditorProps) {
   const handleMount = useCompletionProviders({
     language,
@@ -179,6 +202,7 @@ export function ScriptEditor({
     executorType,
     mentionPrompts,
   });
+  const onMount = useContentHeightReporter(handleMount, onContentHeightChange);
   const { effectiveTheme, resolvedTheme } = useTheme();
 
   return (
@@ -188,7 +212,7 @@ export function ScriptEditor({
         language={language}
         value={value}
         onChange={(v) => onChange(v ?? "")}
-        onMount={handleMount}
+        onMount={onMount}
         theme={effectiveTheme.definition ? "kandev-custom" : `kandev-${resolvedTheme}`}
         options={{
           ariaLabel,

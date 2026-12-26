@@ -29,6 +29,13 @@ PYTHON_BLOCK = re.compile(
 )
 
 
+SELF_REPOSITORY_WORKFLOW_USE = re.compile(
+    r"""(?m)^(?P<prefix>[ \t]*uses:[ \t]*)(?P<quote>["']?)"""
+    r"""\$/\.github/workflows/(?P<path>[A-Za-z0-9_.-]+\.ya?ml)(?P=quote)"""
+    r"""(?P<suffix>[ \t]*(?:#.*)?$)"""
+)
+
+
 def reads_python_source(args):
     # A script, module or -c command consumes the heredoc as data.
     tokens = iter(shlex.split(args.replace("\\\n", " ")))
@@ -78,17 +85,46 @@ def check(path):
 
 def actionlint(lint, files):
     # Keep syntax checks independent of optional shellcheck and pyflakes installs.
-    result = subprocess.run([lint, "-shellcheck=", "-pyflakes=", "-format", "{{json .}}",
-                             *[str(p.resolve()) for p in files]], text=True, stdout=subprocess.PIPE)
-    if not result.returncode:
+    results = []
+    for path in files:
+        source = path.read_text()
+        normalized = SELF_REPOSITORY_WORKFLOW_USE.sub(
+            lambda match: (
+                f"{match['prefix']}{match['quote']}./.github/workflows/"
+                f"{match['path']}{match['quote']}{match['suffix']}"
+            ),
+            source,
+        )
+        command = [lint, "-shellcheck=", "-pyflakes=", "-format", "{{json .}}"]
+        if normalized != source:
+            command.extend(["-stdin-filename", str(path.resolve()), "-"])
+            results.append(subprocess.run(
+                command,
+                input=normalized,
+                text=True,
+                stdout=subprocess.PIPE,
+            ))
+        else:
+            results.append(subprocess.run(
+                [*command, str(path.resolve())],
+                text=True,
+                stdout=subprocess.PIPE,
+            ))
+
+    errors = []
+    for result in results:
+        if not result.returncode:
+            continue
+        if result.returncode != 1:
+            return result.returncode
+        try:
+            errors.extend(json.loads(result.stdout))
+        except ValueError:
+            print(result.stdout, file=sys.stderr)
+            return result.returncode
+    if not errors:
         return 0
-    try:
-        errors = json.loads(result.stdout)
-    except ValueError:
-        print(result.stdout, file=sys.stderr)
-        return result.returncode
-    if not errors or result.returncode != 1:
-        return result.returncode
+
     failed = False
     for error in errors:
         # Older actionlint schemas predate GitHub's concurrency queue field.
