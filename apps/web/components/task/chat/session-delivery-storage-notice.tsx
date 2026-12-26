@@ -373,11 +373,9 @@ function StorageNoticeSummary({
         <span className="shrink-0 font-medium">{t("task:storageAdvisoryLastReported")}:</span>
       )}
       {view.remote && health.executor_label && (
-        <>
-          <span className="max-w-[45%] shrink-0 truncate" title={health.executor_label}>
-            {t("task:storageAdvisoryRemotePrefix", { executor: health.executor_label })}
-          </span>{" "}
-        </>
+        <span className="max-w-[45%] shrink-0 truncate" title={health.executor_label}>
+          {t("task:storageAdvisoryRemotePrefix", { executor: health.executor_label })}
+        </span>
       )}
       <span className="min-w-0 font-medium break-words">
         {view.pressure ? primaryLabel : t("task:storageAdvisoryTitle")}
@@ -394,6 +392,7 @@ function StorageNoticeSummary({
       )}
       {!view.pressure && view.usage && (
         <span
+          role="img"
           aria-label={usageLabel ?? undefined}
           className="shrink-0 rounded bg-amber-500/15 px-1.5 py-0.5 font-medium text-amber-700 tabular-nums dark:text-amber-300"
         >
