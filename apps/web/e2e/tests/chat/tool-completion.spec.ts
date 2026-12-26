@@ -48,13 +48,13 @@ test.describe("Tool completion on turn end", () => {
     const toolRowId = await toolRow.getAttribute("id");
     if (!toolRowId) throw new Error("Completed tool row has no disclosure id");
     await session.chat.locator(`[aria-controls~="${toolRowId}"]`).click();
-    const groupToggle = session.chat.getByRole("button", { name: /2 tool calls/ });
-    const toolGroups = groupToggle.locator("..");
+    const groupToggle = toolRow.getByTestId("activity-toggle");
     await expect(groupToggle).toBeVisible();
-    const spinners = toolGroups.locator('[role="status"][aria-label="Loading"]');
+    await expect(groupToggle).toHaveAccessibleDescription(/^2 tool calls\b/);
+    const spinners = toolRow.locator('[role="status"][aria-label="Loading"]');
     await expect(spinners).toHaveCount(0);
     await groupToggle.click();
-    const terminalTools = toolGroups.getByText("Terminal", { exact: true });
+    const terminalTools = toolRow.getByText("Terminal", { exact: true });
     await expect(terminalTools).toHaveCount(2);
     await expect(terminalTools.nth(0)).toBeVisible();
     await expect(terminalTools.nth(1)).toBeVisible();
