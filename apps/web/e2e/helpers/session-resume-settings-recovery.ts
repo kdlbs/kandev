@@ -796,6 +796,9 @@ export async function runSessionResumeSettingsRecoveryE2E(options: {
       laterRecoveryCard.getByRole("heading", { name: "Saved model unavailable" }),
     ).toBeVisible();
     await expect(session.recoveryResumeButton()).toBeVisible();
+    await expect(
+      session.activeChat().getByTestId("session-recovery-resolved").first(),
+    ).toBeVisible();
     const laterRecoveryMetadata = readTaskSessionMetadata(backend.tmpDir, sessionId);
     expect(laterRecoveryMetadata.last_agent_error).toEqual(
       expect.objectContaining({ phase: "bootstrap", stamp: expect.any(String) }),
