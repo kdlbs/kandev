@@ -4,6 +4,9 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { SsoBinding } from "@/lib/api/domains/auth-api";
 import { SsoPolicyEditor } from "./sso-policy-editor";
 
+const COVERAGE_REAPPROVED_NOTICE_TEST_ID = "sso-coverage-reapproved-notice";
+const OPERATOR_PASSWORD = "operator-password";
+
 const BASE_BINDING: SsoBinding = {
   id: "binding-1",
   plugin_id: "plugin-1",
@@ -70,7 +73,7 @@ it("dismisses the live policy confirmation with Escape and the close button, res
   fireEvent.change(screen.getByTestId("sso-admin-groups"), {
     target: { value: "platform-admin, release-admin" },
   });
-  fireEvent.change(password, { target: { value: "operator-password" } });
+  fireEvent.change(password, { target: { value: OPERATOR_PASSWORD } });
 
   const openDialog = () => {
     fireEvent.click(screen.getByTestId("sso-policy-save"));
@@ -152,7 +155,7 @@ it.each([
     fireEvent.change(domains, { target: { value: "example.com, review-draft.example.com" } });
     fireEvent.click(screen.getByTestId("sso-coverage-confirm"));
     fireEvent.change(screen.getByTestId("sso-coverage-password"), {
-      target: { value: "operator-password" },
+      target: { value: OPERATOR_PASSWORD },
     });
     fireEvent.click(screen.getByTestId("sso-coverage-approve"));
 
@@ -160,12 +163,12 @@ it.each([
       expect(screen.getByTestId("sso-policy-status").textContent).toMatch(/Active/i);
     });
     expect(screen.queryByTestId("sso-coverage-review")).toBeNull();
-    expect(screen.getByTestId("sso-coverage-reapproved-notice").textContent).toContain(
+    expect(screen.getByTestId(COVERAGE_REAPPROVED_NOTICE_TEST_ID).textContent).toContain(
       "Members must sign in again to restore managed access.",
     );
     replaceBinding({ ...approved, suspended: true, coverage_approved: false, status: "suspended" });
     await waitFor(() => {
-      expect(screen.queryByTestId("sso-coverage-reapproved-notice")).toBeNull();
+      expect(screen.queryByTestId(COVERAGE_REAPPROVED_NOTICE_TEST_ID)).toBeNull();
     });
     expect((domains as HTMLTextAreaElement).value).toBe("example.com, review-draft.example.com");
   },
@@ -174,52 +177,55 @@ it.each([
 it.each([
   ["another binding", (binding: SsoBinding) => ({ ...binding, id: "binding-2" })],
   ["another revision", (binding: SsoBinding) => ({ ...binding, revision: binding.revision + 1 })],
-])("clears the reapproval notice when %s replaces the approved binding", async (_label, replace) => {
-  const initial: SsoBinding = {
-    ...BASE_BINDING,
-    enabled: true,
-    suspended: true,
-    coverage_approved: false,
-    coverage_sha256: "",
-    status: "suspended",
-  };
-  const approved: SsoBinding = {
-    ...initial,
-    revision: 4,
-    suspended: false,
-    coverage_approved: true,
-    coverage_sha256: "coverage-digest",
-    status: "active",
-  };
-  let replaceBinding: (binding: SsoBinding) => void = () => undefined;
+])(
+  "clears the reapproval notice when %s replaces the approved binding",
+  async (_label, replace) => {
+    const initial: SsoBinding = {
+      ...BASE_BINDING,
+      enabled: true,
+      suspended: true,
+      coverage_approved: false,
+      coverage_sha256: "",
+      status: "suspended",
+    };
+    const approved: SsoBinding = {
+      ...initial,
+      revision: 4,
+      suspended: false,
+      coverage_approved: true,
+      coverage_sha256: "coverage-digest",
+      status: "active",
+    };
+    let replaceBinding: (binding: SsoBinding) => void = () => undefined;
 
-  function Harness() {
-    const [binding, setBinding] = useState(initial);
-    replaceBinding = setBinding;
-    return (
-      <SsoPolicyEditor
-        {...NOOP_PROPS}
-        binding={binding}
-        onReapprove={async () => {
-          setBinding(approved);
-          return { ok: true as const, binding: approved };
-        }}
-      />
-    );
-  }
+    function Harness() {
+      const [binding, setBinding] = useState(initial);
+      replaceBinding = setBinding;
+      return (
+        <SsoPolicyEditor
+          {...NOOP_PROPS}
+          binding={binding}
+          onReapprove={async () => {
+            setBinding(approved);
+            return { ok: true as const, binding: approved };
+          }}
+        />
+      );
+    }
 
-  render(<Harness />);
-  fireEvent.click(screen.getByTestId("sso-coverage-confirm"));
-  fireEvent.change(screen.getByTestId("sso-coverage-password"), {
-    target: { value: "operator-password" },
-  });
-  fireEvent.click(screen.getByTestId("sso-coverage-approve"));
-  await waitFor(() => {
-    expect(screen.getByTestId("sso-coverage-reapproved-notice")).toBeTruthy();
-  });
+    render(<Harness />);
+    fireEvent.click(screen.getByTestId("sso-coverage-confirm"));
+    fireEvent.change(screen.getByTestId("sso-coverage-password"), {
+      target: { value: OPERATOR_PASSWORD },
+    });
+    fireEvent.click(screen.getByTestId("sso-coverage-approve"));
+    await waitFor(() => {
+      expect(screen.getByTestId(COVERAGE_REAPPROVED_NOTICE_TEST_ID)).toBeTruthy();
+    });
 
-  replaceBinding(replace(approved));
-  await waitFor(() => {
-    expect(screen.queryByTestId("sso-coverage-reapproved-notice")).toBeNull();
-  });
-});
+    replaceBinding(replace(approved));
+    await waitFor(() => {
+      expect(screen.queryByTestId(COVERAGE_REAPPROVED_NOTICE_TEST_ID)).toBeNull();
+    });
+  },
+);
