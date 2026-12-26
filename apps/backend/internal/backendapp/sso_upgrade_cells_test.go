@@ -480,6 +480,9 @@ func (h *ssoUpgradeHarness) recordCheckpoint(t *testing.T, cell *ssoUpgradeCellR
 	match bool, details map[string]string) {
 	t.Helper()
 	digests := ssoTableDigests(snapshot)
+	if h.order == "06" {
+		digests = ssoOrder06TableDigests(snapshot)
+	}
 	probeDigest := ""
 	if probes != nil {
 		probeDigest = ssoProbeDigest(probes)

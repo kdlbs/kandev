@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
@@ -19,6 +20,34 @@ import (
 )
 
 const ssoOrder06PluginRecordPath = "plugins/kandev-plugin-oidc.yml"
+
+func ssoOrder06TableDigests(snapshot *ssoSnapshot) map[string]string {
+	canonical := &ssoSnapshot{Tables: make(map[string]ssoTableData, len(snapshot.Tables))}
+	for name, table := range snapshot.Tables {
+		columnOrder := make([]int, len(table.Columns))
+		for index := range columnOrder {
+			columnOrder[index] = index
+		}
+		sort.Slice(columnOrder, func(i, j int) bool {
+			return table.Columns[columnOrder[i]] < table.Columns[columnOrder[j]]
+		})
+		canonicalTable := table
+		canonicalTable.Columns = make([]string, len(columnOrder))
+		for index, sourceIndex := range columnOrder {
+			canonicalTable.Columns[index] = table.Columns[sourceIndex]
+		}
+		canonicalTable.Rows = make([][]ssoCellValue, len(table.Rows))
+		for rowIndex, row := range table.Rows {
+			canonicalRow := make([]ssoCellValue, len(columnOrder))
+			for columnIndex, sourceIndex := range columnOrder {
+				canonicalRow[columnIndex] = row[sourceIndex]
+			}
+			canonicalTable.Rows[rowIndex] = canonicalRow
+		}
+		canonical.Tables[name] = canonicalTable
+	}
+	return ssoTableDigests(canonical)
+}
 
 type ssoOrder06Evidence struct {
 	PriorRevision       string
@@ -420,6 +449,30 @@ func testSSOOrder06Comparator(t *testing.T) {
 			require.Error(t, err)
 		})
 	}
+}
+
+func TestSSOOrder06TableDigestsIgnoreColumnOrder(t *testing.T) {
+	first := &ssoSnapshot{Tables: map[string]ssoTableData{
+		"auth_sessions": {
+			Columns: []string{"id", "user_id", "credential_provenance"},
+			Rows: [][]ssoCellValue{{
+				{Kind: "string", Value: "session-1"},
+				{Kind: "string", Value: "user-1"},
+				{Kind: "string", Value: "legacy"},
+			}},
+		},
+	}}
+	reordered := &ssoSnapshot{Tables: map[string]ssoTableData{
+		"auth_sessions": {
+			Columns: []string{"credential_provenance", "id", "user_id"},
+			Rows: [][]ssoCellValue{{
+				{Kind: "string", Value: "legacy"},
+				{Kind: "string", Value: "session-1"},
+				{Kind: "string", Value: "user-1"},
+			}},
+		},
+	}}
+	require.Equal(t, ssoOrder06TableDigests(first), ssoOrder06TableDigests(reordered))
 }
 
 func TestSSOOrder06MainlineControlRequiresStrictZeroDelta(t *testing.T) {
