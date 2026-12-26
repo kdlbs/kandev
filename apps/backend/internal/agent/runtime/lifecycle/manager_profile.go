@@ -317,6 +317,7 @@ func (m *Manager) resolveStartModelPolicy(ctx context.Context, profileID string)
 func (m *Manager) initializeACPSession(ctx context.Context, execution *AgentExecution, agentConfig agents.Agent, taskDescription string, attachments []MessageAttachment, mcpServers []agentctltypes.McpServer) error {
 	profileModel, profileMode, profileConfigOptions, policy := m.resolveProfileSessionConfigAndPolicy(ctx, execution.AgentProfileID)
 	info := m.sessionWorkspaceInfo(ctx, execution)
+	reportableConfigOptions := unavailableLaunchSettingsCandidates(info)
 	runtimeModel, runtimeMode, runtimeConfigOptions := sessionRuntimeOverridesFromInfo(info)
 	profileModel, profileConfigOptions, runtimeModel, runtimeConfigOptions = applyStartingSessionSeed(
 		info, profileModel, profileConfigOptions, runtimeModel, runtimeConfigOptions,
@@ -338,12 +339,26 @@ func (m *Manager) initializeACPSession(ctx context.Context, execution *AgentExec
 	// policy still carries the profile's fallback settings so a gone
 	// effective model is handled the same way (InitializeAndPromptWithLayers
 	// resolves the effective model and applies the policy).
-	return m.sessionManager.InitializeAndPromptWithLayers(
+	return m.sessionManager.initializeAndPromptWithLayers(
 		ctx, execution, agentConfig, taskDescription, attachments, mcpServers, markBootReady,
 		profileModel, profileMode, profileConfigOptions,
 		runtimeModel, runtimeMode, runtimeConfigOptions,
-		policy, setupAccepted,
+		policy, reportableConfigOptions, setupAccepted,
 	)
+}
+
+func unavailableLaunchSettingsCandidates(info *WorkspaceInfo) map[string]string {
+	if info == nil {
+		return nil
+	}
+	options := maps.Clone(info.StartingConfigOptions)
+	if options == nil {
+		options = make(map[string]string, len(info.ExplicitRuntimeConfigOptions))
+	}
+	for id, value := range info.ExplicitRuntimeConfigOptions {
+		options[id] = value
+	}
+	return options
 }
 
 func (m *Manager) sessionRuntimeOverrides(ctx context.Context, execution *AgentExecution) (string, string, map[string]string) {

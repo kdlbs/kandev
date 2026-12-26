@@ -264,7 +264,7 @@ test.describe("Mobile plugin composer actions", () => {
           sessions: [expect.objectContaining({ id: sessionId, task_id: task.id })],
           promptCount: 1,
         });
-      await testPage.getByTestId(`mobile-session-row-${sessionId}`).tap();
+      await expect(testPage.getByTestId("mobile-launch-session")).toBeHidden();
       await expect(session.activeChat()).toHaveAttribute("data-session-id", sessionId);
       await session.activeChat().getByTestId("phone-composer-more").tap();
       const tools = testPage.getByRole("dialog", { name: "More actions" });

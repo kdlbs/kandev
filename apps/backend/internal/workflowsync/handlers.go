@@ -33,9 +33,16 @@ func RegisterRoutes(router *gin.Engine, svc *Service, log *logger.Logger) {
 	ctrl := &Controller{service: svc, logger: log}
 	api := router.Group("/api/v1/workflow-sync")
 	api.GET("/config", ctrl.httpGetConfig)
+	api.GET("/providers", ctrl.httpGetProviders)
 	api.POST("/config", ctrl.httpSetConfig)
 	api.DELETE("/config", ctrl.httpDeleteConfig)
 	api.POST("/sync", ctrl.httpForceSync)
+}
+
+// httpGetProviders serves the sync provider catalog: the built-in providers
+// plus the ones contributed by installed, active plugins, each flagged.
+func (c *Controller) httpGetProviders(ctx *gin.Context) {
+	ctx.JSON(http.StatusOK, gin.H{"providers": c.service.ProviderCatalog()})
 }
 
 func (c *Controller) workspaceID(ctx *gin.Context) string {

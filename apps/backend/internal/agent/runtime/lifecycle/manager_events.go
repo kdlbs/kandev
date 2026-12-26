@@ -934,11 +934,12 @@ func (m *Manager) handleScheduledOwnedEvent(
 	return !m.admitScheduledTurnEvent(execution, event)
 }
 
-// isNativeAsyncIdleCompletion identifies the live, successful idle terminal
-// emitted when an asynchronous native output turn ends. Recovered terminals and
-// dispatched completions keep the submission-bound workflow path. Journal-less
-// legacy terminals carry no delivery stream identity and deliberately keep the
-// subscriber/watchdog recovery path instead of immediate settlement.
+// isNativeAsyncIdleCompletion identifies the live idle terminal emitted when
+// an asynchronous native output turn ends, successfully or with an error.
+// Recovered terminals and dispatched completions keep the submission-bound
+// workflow path. Journal-less legacy terminals carry no delivery stream identity
+// and deliberately keep the subscriber/watchdog recovery path instead of
+// immediate settlement.
 func isNativeAsyncIdleCompletion(event *agentctl.AgentEvent) bool {
 	if event == nil || event.Recovered || event.PromptGeneration != 0 ||
 		event.DeliverySubmissionID != "" || event.DeliveryStreamID == "" || event.DeliverySequence == 0 {

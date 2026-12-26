@@ -12,7 +12,6 @@ import (
 
 	"go.uber.org/zap"
 
-	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/workflow/engine"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
@@ -32,15 +31,15 @@ var defaultTaskPRWorkflowRetryDelays = []time.Duration{5 * time.Second, 30 * tim
 // handleTaskPRWorkflowEvent runs processTaskPRWorkflowEvent and schedules
 // bounded retries when it fails with an error. Intentional skips return no
 // error and are not retried.
-func (s *Service) handleTaskPRWorkflowEvent(ctx context.Context, pr *github.TaskPR) {
-	if _, err := s.processTaskPRWorkflowEvent(ctx, pr); err != nil {
-		s.scheduleTaskPRWorkflowRetry(pr, err)
+func (s *Service) handleTaskPRWorkflowEvent(ctx context.Context, change taskChange) {
+	if _, err := s.processTaskPRWorkflowEvent(ctx, change); err != nil {
+		s.scheduleTaskPRWorkflowRetry(change, err)
 	}
 }
 
 // processTaskPRWorkflowEvent runs the current step's on_pr_merged or
-// on_pr_closed actions after the PR poller reports a linked pull request in
-// that state. It never needs an agent turn.
+// on_pr_closed actions after a PR poller reports a linked pull or merge
+// request in that state. It never needs an agent turn.
 //
 // on_pr_merged fires once every linked PR is merged; on_pr_closed fires for
 // the reported PR closed without merging. Either fires only when that outcome
@@ -50,15 +49,12 @@ func (s *Service) handleTaskPRWorkflowEvent(ctx context.Context, pr *github.Task
 //
 // The stored PR row must still report the event's outcome: a delayed or
 // retried snapshot of a PR that has since been reopened does not fire.
-func (s *Service) processTaskPRWorkflowEvent(ctx context.Context, pr *github.TaskPR) (bool, error) {
-	if github.IsObservationTaskPR(pr) {
-		return false, nil
-	}
+func (s *Service) processTaskPRWorkflowEvent(ctx context.Context, pr taskChange) (bool, error) {
 	trigger, ok := taskPRWorkflowTrigger(pr)
 	if !ok || !s.taskPRWorkflowWired() {
 		return false, nil
 	}
-	task, err := s.taskPRWorkflowTask(ctx, pr.TaskID, trigger)
+	task, err := s.taskPRWorkflowTask(ctx, pr.taskID, trigger)
 	if err != nil || task == nil {
 		return false, err
 	}
@@ -105,16 +101,16 @@ func (s *Service) processTaskPRWorkflowEvent(ctx context.Context, pr *github.Tas
 
 func (s *Service) taskPRWorkflowWired() bool {
 	return s.workflowEngine != nil && s.workflowStore != nil &&
-		s.workflowStepGetter != nil && s.githubService != nil
+		s.workflowStepGetter != nil && (s.githubService != nil || s.gitlabMRAutomation != nil)
 }
 
-// taskPRWorkflowTrigger maps a PR state to its workflow trigger and applies
-// the same payload gates as the github_pr_merged automation subscriber.
-func taskPRWorkflowTrigger(pr *github.TaskPR) (engine.Trigger, bool) {
-	if pr == nil || pr.TaskID == "" || pr.Owner == "" || pr.Repo == "" || pr.PRNumber <= 0 {
+// taskPRWorkflowTrigger maps a request state to its workflow trigger and
+// applies the same payload gates as the github_pr_merged automation subscriber.
+func taskPRWorkflowTrigger(pr taskChange) (engine.Trigger, bool) {
+	if pr.taskID == "" || pr.owner == "" || pr.repo == "" || pr.number <= 0 {
 		return "", false
 	}
-	switch strings.ToLower(strings.TrimSpace(pr.State)) {
+	switch strings.ToLower(strings.TrimSpace(pr.state)) {
 	case taskPRStateMerged:
 		return engine.TriggerOnPRMerged, true
 	case taskPRStateClosed:
@@ -157,7 +153,7 @@ func stepHasPRWorkflowActions(step *wfmodels.WorkflowStep, trigger engine.Trigge
 // trigger's outcome on the task's current step, and returns its operation id,
 // engine payload, and immutable arrival identity for the commit fence.
 func (s *Service) taskPRWorkflowOutcome(
-	ctx context.Context, task *models.Task, pr *github.TaskPR, trigger engine.Trigger,
+	ctx context.Context, task *models.Task, pr taskChange, trigger engine.Trigger,
 ) (string, any, int64, bool, error) {
 	linked, found, err := s.linkedTaskPRs(ctx, pr)
 	if err != nil || !found {
@@ -177,38 +173,34 @@ func (s *Service) taskPRWorkflowOutcome(
 	return operationID, payload, arrivalID, true, nil
 }
 
-// linkedTaskPRs returns the task's attached PRs with the reported PR's state
-// taken from the event. found is false when the reported PR is not attached
-// to the task (for example, detached) or when the stored row no longer reports
-// the event's outcome (for example, reopened).
-func (s *Service) linkedTaskPRs(ctx context.Context, pr *github.TaskPR) ([]*github.TaskPR, bool, error) {
-	prsByTask, err := s.githubService.ListTaskPRs(ctx, []string{pr.TaskID})
+// linkedTaskPRs returns the task's attached requests with the reported one
+// taken from the event. found is false when the reported request is not
+// attached to the task (for example, detached) or when the stored row no
+// longer reports the event's outcome (for example, reopened).
+func (s *Service) linkedTaskPRs(ctx context.Context, pr taskChange) ([]taskChange, bool, error) {
+	linked, err := s.allTaskChanges(ctx, pr.taskID)
 	if err != nil {
-		return nil, false, fmt.Errorf("list task PRs: %w", err)
+		return nil, false, err
 	}
 	found := false
-	linked := make([]*github.TaskPR, 0, len(prsByTask[pr.TaskID]))
-	for _, candidate := range prsByTask[pr.TaskID] {
-		if candidate == nil || github.IsObservationTaskPR(candidate) {
+	for i, candidate := range linked {
+		if candidate.key() != pr.key() {
 			continue
 		}
-		if sameTaskPR(candidate, pr) {
-			if !sameTaskPROutcome(candidate, pr) {
-				return nil, false, nil
-			}
-			candidate = pr
-			found = true
+		if !sameTaskPROutcome(candidate, pr) {
+			return nil, false, nil
 		}
-		linked = append(linked, candidate)
+		linked[i] = pr
+		found = true
 	}
 	return linked, found, nil
 }
 
 // sameTaskPROutcome reports whether two rows of one PR report the same state
 // and merge/close time, to the second, so storage precision does not matter.
-func sameTaskPROutcome(a, b *github.TaskPR) bool {
-	return strings.EqualFold(strings.TrimSpace(a.State), strings.TrimSpace(b.State)) &&
-		sameOptionalTime(a.MergedAt, b.MergedAt) && sameOptionalTime(a.ClosedAt, b.ClosedAt)
+func sameTaskPROutcome(a, b taskChange) bool {
+	return strings.EqualFold(strings.TrimSpace(a.state), strings.TrimSpace(b.state)) &&
+		sameOptionalTime(a.mergedAt, b.mergedAt) && sameOptionalTime(a.closedAt, b.closedAt)
 }
 
 func sameOptionalTime(a, b *time.Time) bool {
@@ -218,34 +210,28 @@ func sameOptionalTime(a, b *time.Time) bool {
 	return a.Truncate(time.Second).Equal(b.Truncate(time.Second))
 }
 
-func sameTaskPR(a, b *github.TaskPR) bool {
-	return a.PRNumber == b.PRNumber &&
-		strings.EqualFold(a.Owner, b.Owner) &&
-		strings.EqualFold(a.Repo, b.Repo)
-}
-
 // taskPRWorkflowOperation returns the idempotency key, engine payload, and
 // outcome time for a PR workflow event, or false when the event does not
 // fire. The merged outcome time is the latest merge among linked PRs.
 func taskPRWorkflowOperation(
-	trigger engine.Trigger, taskID string, pr *github.TaskPR, linked []*github.TaskPR,
+	trigger engine.Trigger, taskID string, pr taskChange, linked []taskChange,
 ) (string, any, time.Time, bool) {
 	if trigger == engine.TriggerOnPRClosed {
-		closedAt := taskPROutcomeTime(pr.ClosedAt)
-		operationID := fmt.Sprintf("%s:%s:%s:%s", trigger, taskID, taskPRKey(pr), closedAt.Format(time.RFC3339Nano))
+		closedAt := taskPROutcomeTime(pr.closedAt)
+		operationID := fmt.Sprintf("%s:%s:%s:%s", trigger, taskID, pr.key(), closedAt.Format(time.RFC3339Nano))
 		return operationID, engine.OnPRClosedPayload{PR: linkedPR(pr)}, closedAt, true
 	}
 	var mergedAt time.Time
 	keys := make([]string, 0, len(linked))
 	prs := make([]engine.LinkedPR, 0, len(linked))
 	for _, candidate := range linked {
-		if !strings.EqualFold(strings.TrimSpace(candidate.State), taskPRStateMerged) {
+		if !strings.EqualFold(strings.TrimSpace(candidate.state), taskPRStateMerged) {
 			return "", nil, time.Time{}, false
 		}
-		if at := taskPROutcomeTime(candidate.MergedAt); at.After(mergedAt) {
+		if at := taskPROutcomeTime(candidate.mergedAt); at.After(mergedAt) {
 			mergedAt = at
 		}
-		keys = append(keys, taskPRKey(candidate))
+		keys = append(keys, candidate.key())
 		prs = append(prs, linkedPR(candidate))
 	}
 	sort.Strings(keys)
@@ -262,17 +248,13 @@ func taskPROutcomeTime(at *time.Time) time.Time {
 	return at.UTC()
 }
 
-func taskPRKey(pr *github.TaskPR) string {
-	return fmt.Sprintf("%s/%s#%d", strings.ToLower(pr.Owner), strings.ToLower(pr.Repo), pr.PRNumber)
-}
-
-func linkedPR(pr *github.TaskPR) engine.LinkedPR {
+func linkedPR(pr taskChange) engine.LinkedPR {
 	return engine.LinkedPR{
-		Owner:    pr.Owner,
-		Repo:     pr.Repo,
-		PRNumber: pr.PRNumber,
-		PRURL:    pr.PRURL,
-		State:    pr.State,
+		Owner:    pr.owner,
+		Repo:     pr.repo,
+		PRNumber: pr.number,
+		PRURL:    pr.url,
+		State:    pr.state,
 	}
 }
 
@@ -418,7 +400,7 @@ func (s *Service) commitTaskPRWorkflowTransition(
 // backoff on the CI automation worker lifecycle, so service shutdown cancels
 // pending retries. Each retry stops when the stored PR no longer reports the
 // failed event's outcome.
-func (s *Service) scheduleTaskPRWorkflowRetry(pr *github.TaskPR, cause error) {
+func (s *Service) scheduleTaskPRWorkflowRetry(snapshot taskChange, cause error) {
 	s.ciAutomationMu.Lock()
 	if s.ciAutomationStopped {
 		s.ciAutomationMu.Unlock()
@@ -431,7 +413,6 @@ func (s *Service) scheduleTaskPRWorkflowRetry(pr *github.TaskPR, cause error) {
 	s.ciAutomationWorkers.Add(1)
 	s.ciAutomationMu.Unlock()
 
-	snapshot := *pr
 	delays := s.taskPRWorkflowRetryDelays
 	if delays == nil {
 		delays = defaultTaskPRWorkflowRetryDelays
@@ -441,8 +422,8 @@ func (s *Service) scheduleTaskPRWorkflowRetry(pr *github.TaskPR, cause error) {
 		err := cause
 		for _, delay := range delays {
 			s.logger.Warn("PR workflow event failed; retrying",
-				zap.String("task_id", snapshot.TaskID),
-				zap.Int("pr_number", snapshot.PRNumber),
+				zap.String("task_id", snapshot.taskID),
+				zap.Int("pr_number", snapshot.number),
 				zap.Duration("delay", delay),
 				zap.Error(err))
 			timer := time.NewTimer(delay)
@@ -452,13 +433,13 @@ func (s *Service) scheduleTaskPRWorkflowRetry(pr *github.TaskPR, cause error) {
 				return
 			case <-timer.C:
 			}
-			if _, err = s.processTaskPRWorkflowEvent(workerCtx, &snapshot); err == nil {
+			if _, err = s.processTaskPRWorkflowEvent(workerCtx, snapshot); err == nil {
 				return
 			}
 		}
 		s.logger.Error("PR workflow event failed after retries",
-			zap.String("task_id", snapshot.TaskID),
-			zap.Int("pr_number", snapshot.PRNumber),
+			zap.String("task_id", snapshot.taskID),
+			zap.Int("pr_number", snapshot.number),
 			zap.Error(err))
 	}()
 }

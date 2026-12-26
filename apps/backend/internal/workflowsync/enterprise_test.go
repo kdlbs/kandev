@@ -13,7 +13,7 @@ func TestEnterpriseWorkflowConfigHostRoundTrip(t *testing.T) {
 	store := setupTestStore(t)
 	var request SetConfigRequest
 	require.NoError(t, json.Unmarshal([]byte(`{"repo_owner":"acme","repo_name":"workflows","github_host":"https://GIT.example.com:8443/"}`), &request))
-	require.NoError(t, request.Normalize())
+	require.NoError(t, request.Normalize(nil))
 	_, err := store.UpsertConfigForWorkspace(context.Background(), "workspace", &request)
 	require.NoError(t, err)
 	loaded, err := store.GetConfigForWorkspace(context.Background(), "workspace")
@@ -26,7 +26,7 @@ func TestEnterpriseWorkflowConfigHostRoundTrip(t *testing.T) {
 func TestEnterpriseWorkflowConfigRejectsInvalidHost(t *testing.T) {
 	var request SetConfigRequest
 	require.NoError(t, json.Unmarshal([]byte(`{"repo_owner":"acme","repo_name":"workflows","github_host":"http://git.example.com"}`), &request))
-	require.ErrorIs(t, request.Normalize(), ErrInvalidConfig)
+	require.ErrorIs(t, request.Normalize(nil), ErrInvalidConfig)
 }
 
 type workflowHostBindingKey struct{}

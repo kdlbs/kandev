@@ -29,6 +29,7 @@ import (
 	"github.com/kandev/kandev/internal/common/logger"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
+	"github.com/kandev/kandev/internal/github"
 	"github.com/kandev/kandev/internal/mcp/handlers"
 	mcpprofile "github.com/kandev/kandev/internal/mcp/profile"
 	mcpscope "github.com/kandev/kandev/internal/mcp/scope"
@@ -55,6 +56,7 @@ func (b *principalMCPBackend) RequestPayload(ctx context.Context, action string,
 }
 
 type publicJourneyFixture struct {
+	handlers     *handlers.Handlers
 	harness      bootStateTestHarness
 	log          *logger.Logger
 	task         *models.Task
@@ -131,6 +133,7 @@ func (f *publicJourneyFixture) registerMCPHandlers(t *testing.T) {
 	mcpHandlers.SetWorkflowCompletionGateReader(f.harness.taskRepo)
 	mcpHandlers.SetWorkflowProcessObserver(f.lifecycleMgr)
 	mcpHandlers.SetSendOperationStore(f.harness.taskRepo)
+	f.handlers = mcpHandlers
 	mcpHandlers.RegisterHandlers(f.dispatcher)
 }
 
@@ -292,7 +295,64 @@ func publicJourneyHTTP(t *testing.T, router http.Handler, method, path, body str
 	return recorder.Code, recorder.Body.Bytes()
 }
 
+type publicWaitPR struct{ reads int }
+
+func (p *publicWaitPR) ListTaskPRsByTaskIDs(_ context.Context, ids []string) (map[string][]handlers.TaskPRInfo, error) {
+	p.reads++
+	pr := &github.TaskPR{ID: "candidate", PRNumber: 42, HeadSHA: "same-head", State: "open", ChecksState: "pending"}
+	// The run completes between source validation and the registration read.
+	if p.reads >= 3 {
+		pr.ChecksState = "success"
+	}
+	return map[string][]handlers.TaskPRInfo{ids[0]: {{CandidateID: pr.ID, Number: pr.PRNumber, State: pr.State, HeadSHA: pr.HeadSHA, WorkflowWaitCI: github.TaskPRWorkflowWaitObservation(pr)}}}, nil
+}
+
 func TestWorkflowCompletionPublicTools(t *testing.T) {
+	// @covers AC-TASKS-STEP-AUTHORITY-006.1
+	t.Run("CI result during registration has one server receipt", func(t *testing.T) {
+		f := newPublicJourneyFixture(t, "ci")
+		f.handlers.SetTaskPRLister(&publicWaitPR{})
+		f.createOpenTurn(t, f.source.ID, "turn-public-wait")
+		client, _ := f.startMCPClient(t, f.source)
+		ctx := t.Context()
+		discovered, err := callPublicJourneyTool(t, ctx, client, "wait_for_event_kandev", map[string]any{"operation": "discover", "kind": "ci"})
+		require.NoError(t, err)
+		require.Equal(t, "discovered", discovered["status"])
+		source := discovered["sources"].([]any)[0].(map[string]any)
+		registered, err := callPublicJourneyTool(t, ctx, client, "wait_for_event_kandev", map[string]any{
+			"operation": "register", "operation_id": uuid.NewString(), "kind": "ci", "source_ref": source["source_ref"], "cursor": source["cursor"],
+			"deadline": time.Now().UTC().Add(time.Hour).Format(time.RFC3339Nano),
+		})
+		require.NoError(t, err)
+		require.Equal(t, "already_settled", registered["status"])
+		f.orch.RequestWorkflowWaitDispatch(ctx, f.source.ID)
+		f.orch.RequestWorkflowWaitDispatch(ctx, f.source.ID)
+		entries, err := f.messageQ.ListEntries(ctx, f.source.ID)
+		require.NoError(t, err)
+		require.Len(t, entries, 1)
+		stored, err := f.harness.taskRepo.GetWorkflowWait(ctx, f.task.ID, registered["wait_id"].(string))
+		require.NoError(t, err)
+		require.Equal(t, "ci:updated:success", stored.ResultRef)
+		require.Equal(t, messagequeue.QueuedByServer, entries[0].QueuedBy)
+		require.Equal(t, stored.QueueMessageID, entries[0].ID)
+		require.Equal(t, stored.SettlementID, entries[0].Metadata["workflow_wait_settlement_id"])
+		require.Equal(t, "ci", entries[0].Metadata["workflow_wait_kind"])
+		creator := messageCreatorAdapter{svc: f.harness.taskSvc, logger: f.log}
+		delivery := models.WithWorkflowWaitDelivery(ctx, stored.QueueMessageID)
+		id := models.QueuedTranscriptMessageID(f.task.ID, f.source.ID, []string{stored.QueueMessageID})
+		for range 2 {
+			require.NoError(t, creator.CreateUserMessageIdempotent(delivery, id, f.task.ID, entries[0].Content, f.source.ID, "turn-public-wait", entries[0].Metadata))
+		}
+		messages, err := f.harness.taskRepo.ListMessages(ctx, f.source.ID)
+		require.NoError(t, err)
+		require.Len(t, messages, 1)
+		require.Equal(t, stored.WaitID, messages[0].Metadata["workflow_wait_id"])
+		stored, err = f.harness.taskRepo.GetWorkflowWait(ctx, f.task.ID, stored.WaitID)
+		require.NoError(t, err)
+		require.Equal(t, models.WorkflowWaitStateDelivered, stored.State)
+		require.Equal(t, "ci:updated:success", stored.ResultRef)
+	})
+
 	t.Run("public-wait-verification-discover-register-and-wake", func(t *testing.T) {
 		fixture := newPublicJourneyFixture(t, "verification")
 		fixture.createOpenTurn(t, fixture.source.ID, "turn-public-wait")

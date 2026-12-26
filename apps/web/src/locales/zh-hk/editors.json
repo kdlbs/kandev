@@ -90,6 +90,7 @@
   "toggleWordWrap": "切換自動換行",
   "underlineCmdU": "下劃線（Cmd+U）",
   "failedToOpenEditor": "開啟編輯器失敗",
+  "openFileInVscode": "在 VS Code 中開啟 {{file}}",
   "downloadFile": "下載檔案",
   "symlink": "符號連結",
   "failedToOpenFolder": "無法開啟資料夾",

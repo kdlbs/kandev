@@ -43,6 +43,9 @@ See the [entry design](../system-design/workflow-completion.md), [continuity des
 ### REQ-TASKS-STEP-AUTHORITY-006: Resume durable subscriptions
 
 - **AC-TASKS-STEP-AUTHORITY-006.1:** Sessions shall yield for CI, reviewer replies or trusted external verification without repeated model turns. Relevant changes or deadlines shall resume the intended session once across restarts without implying step completion. Authorized callers shall be able to discover and refresh valid wait sources. A healthy 75-minute CI run inside an explicit two-hour wait shall require no interim inference.
+- **AC-TASKS-STEP-AUTHORITY-006.2:** On the same revision, a CI wait shall report a new confirmed failure or success once. Check counts, pending work, superseded runs and conflicting or incomplete observations alone shall leave the session asleep. A new wait on the same outcome shall stay quiet. A confirmed rerun can produce another result. If confirmation remains unavailable, the agent shall receive the existing deadline or observation limit notice without a claim that CI changed.
+- **AC-TASKS-STEP-AUTHORITY-006.3:** In desktop and phone chat, each queued or delivered workflow notification shall show a readable source badge. The badge shall name the workflow and the kind of wait when known. Reload shall preserve attribution, including for older messages with a verifiable workflow origin. Identical text from a person or another agent shall retain its actual sender.
+- **AC-TASKS-STEP-AUTHORITY-006.4:** Delivery of a workflow notification shall preserve its recorded outcome. It shall neither count as a human correction nor cancel another wait. Genuine new input shall retain its priority over undelivered notifications.
 
 ### REQ-TASKS-STEP-AUTHORITY-007: Recover owned job waits
 

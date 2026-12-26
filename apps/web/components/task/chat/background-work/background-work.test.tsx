@@ -128,7 +128,7 @@ describe("BackgroundWorkChip", () => {
 
     const chip = screen.getByTestId(CHIP_TEST_ID);
     expect(chip.getAttribute("aria-label")).toBe("1 Background Job");
-    expect(chip.textContent).toBe("Background 1");
+    expect(chip.textContent).toBe("1 background");
 
     fireEvent.click(chip);
 

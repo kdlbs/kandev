@@ -537,6 +537,34 @@ describe("ChatMessage sender badge", () => {
 
     expect(container.querySelector(SENDER_BADGE_SELECTOR)).toBeNull();
   });
+});
+
+describe("ChatMessage workflow badge", () => {
+  // @covers AC-TASKS-STEP-AUTHORITY-006.3
+  it.each([
+    ["ci", "Workflow · CI"],
+    ["process", "Workflow · Process"],
+    ["reviewer_reply", "Workflow · Review"],
+    ["verification", "Workflow · Verification"],
+    [undefined, "Workflow"],
+    ["unknown", "Workflow"],
+  ])("identifies a workflow wait (%s)", (kind, label) => {
+    renderWithSender([], {
+      workflow_wait_id: "wait_123",
+      workflow_wait_settlement_id: "settle_wait_123",
+      workflow_wait_kind: kind,
+    });
+    expect(screen.getByTestId("workflow-message-badge").textContent).toBe(label);
+  });
+
+  it("does not attribute a mismatched settlement", () => {
+    renderWithSender([], {
+      workflow_wait_id: "wait_123",
+      workflow_wait_settlement_id: "settle_wait_456",
+      workflow_wait_kind: "ci",
+    });
+    expect(screen.queryByTestId("workflow-message-badge")).toBeNull();
+  });
 
   it("renders the workflow step badge when workflow metadata is present", () => {
     const { container } = renderWithSender([], {

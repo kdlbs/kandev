@@ -207,12 +207,12 @@ func (r *Resolver) resolveDefinition(
 	if err != nil {
 		return nil, nil, err
 	}
-	resolved, warnings, resolveErr := resolveServer(definition.RuntimeName, server, policy)
+	resolved, exclusion, resolveErr := resolveServer(definition.RuntimeName, server, policy)
 	if resolveErr != nil {
 		return nil, nil, resolveErr
 	}
 	if resolved == nil {
-		return nil, decisionPointer(definitionDecision(definition, resolutionWarningCode(warnings), firstWarning(warnings), origins)), nil
+		return nil, decisionPointer(definitionDecision(definition, exclusion.reason, exclusion.warning, origins)), nil
 	}
 	resolved.DefinitionID = definition.ID
 	resolved.DefinitionRevision = definition.Revision
@@ -473,26 +473,6 @@ func executionModeForLegacy(server ServerDef) ExecutionMode {
 
 func definitionDecision(definition *MCPServerDefinition, code, summary string, origins []SelectionOrigin) MCPResolutionDecision {
 	return MCPResolutionDecision{DefinitionID: definition.ID, DefinitionRevision: definition.Revision, RuntimeName: definition.RuntimeName, ReasonCode: code, Summary: summary, Origins: cloneOrigins(origins)}
-}
-
-func resolutionWarningCode(warnings []string) string {
-	if len(warnings) == 0 {
-		return "filtered"
-	}
-	if strings.Contains(warnings[0], "transport") {
-		return "transport_policy"
-	}
-	if strings.Contains(warnings[0], "allow") {
-		return "server_policy"
-	}
-	return "invalid_transport"
-}
-
-func firstWarning(warnings []string) string {
-	if len(warnings) == 0 {
-		return "MCP definition was filtered by runtime policy"
-	}
-	return warnings[0]
 }
 
 func addOrigins(target map[string][]SelectionOrigin, ids []string, origin SelectionOrigin) {

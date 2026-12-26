@@ -20,7 +20,7 @@ class PullRequestDocumentationWorkflowContractTest(unittest.TestCase):
 
     # @covers AC-CI-PR-DOCS-001.1, AC-CI-PR-DOCS-002.2, AC-CI-PR-DOCS-004.4
     def test_runs_for_relevant_pr_and_manual_retry_events(self) -> None:
-        trigger = self.workflow.partition("on:\n")[2].partition("\nconcurrency:")[0]
+        trigger = self.workflow.partition("on:\n")[2].partition("\njobs:")[0]
         self.assertIn("pull_request_target:", trigger)
         for event in (
             "opened",
@@ -42,32 +42,75 @@ class PullRequestDocumentationWorkflowContractTest(unittest.TestCase):
         self.assertNotIn("paths:", trigger)
 
     # @covers AC-CI-PR-DOCS-002.2, AC-CI-PR-DOCS-004.4
-    def test_unrelated_label_events_are_rejected_at_the_job_boundary(self) -> None:
-        coverage_job = self.workflow.partition("jobs:\n")[2]
-        self.assertIn("github.event_name != 'pull_request_target'", coverage_job)
+    def test_unrelated_label_events_are_rejected_before_any_group_job(self) -> None:
+        coverage_job = self.workflow.partition("  coverage:\n")[2].partition(
+            "\n  exception-pr-pending:\n"
+        )[0]
+        group_job = self.workflow.partition("  group-reevaluation:\n")[2].partition(
+            "\n  exception-pr-coverage:\n"
+        )[0]
         self.assertIn("github.event.action != 'labeled'", coverage_job)
         self.assertIn("github.event.action != 'unlabeled'", coverage_job)
-        self.assertIn("github.event.label.name == 'no-docs-allow'", coverage_job)
-        self.assertLess(coverage_job.index("github.event.label.name"), coverage_job.index("runs-on:"))
+        self.assertNotIn("github.event.label.name == 'no-docs-allow'", coverage_job)
+        self.assertIn("github.event.label.name == 'no-docs-allow'", group_job)
+        self.assertLess(group_job.index("github.event.label.name"), group_job.index("runs-on:"))
 
     # @covers AC-CI-PR-DOCS-004.4
     def test_description_edits_are_rejected_but_base_retargets_run(self) -> None:
-        coverage_job = self.workflow.partition("jobs:\n")[2]
+        coverage_job = self.workflow.partition("  coverage:\n")[2].partition(
+            "\n  exception-pr-pending:\n"
+        )[0]
         self.assertIn("github.event.action != 'edited'", coverage_job)
         self.assertIn("github.event.changes.base != null", coverage_job)
         self.assertLess(coverage_job.index("github.event.changes.base"), coverage_job.index("runs-on:"))
 
     # @covers AC-CI-PR-DOCS-003.1, AC-CI-PR-DOCS-003.4
-    def test_serializes_prs_without_cancelling_merge_group_runs(self) -> None:
-        self.assertIn("group: >-", self.workflow)
-        self.assertIn("github.event.merge_group.base_ref", self.workflow)
-        self.assertIn("github.event.pull_request.base.ref", self.workflow)
+    def test_serializes_only_group_writers_by_base_and_final_pr_writers_by_pr(self) -> None:
+        self.assertNotRegex(self.workflow, r"(?m)^concurrency:")
+        self.assertIn("exception-pr-pending:", self.workflow)
+        self.assertIn("group-reevaluation:", self.workflow)
+        self.assertIn("exception-pr-coverage:", self.workflow)
+        self.assertIn("needs: exception-pr-pending", self.workflow)
+        self.assertIn("needs: [exception-pr-pending, group-reevaluation]", self.workflow)
+        self.assertIn("verdict: ${{ steps.reevaluate.outputs.verdict }}", self.workflow)
+        self.assertIn(
+            "PR_DOCS_GROUP_RESULT: ${{ needs.group-reevaluation.outputs.verdict || 'error' }}",
+            self.workflow,
+        )
+        self.assertIn(
+            "format('pr-docs-base-{0}', github.event.merge_group.base_ref)",
+            self.workflow,
+        )
+        self.assertIn(
+            "format('pr-docs-base-refs/heads/{0}', github.event.pull_request.base.ref)",
+            self.workflow,
+        )
+        self.assertIn("pr-docs-pr-${{", self.workflow)
         self.assertIn("queue: max", self.workflow)
         self.assertIn("cancel-in-progress: false", self.workflow)
+        self.assertIn("PR_DOCS_PHASE: pr-pending", self.workflow)
+        self.assertIn("PR_DOCS_PHASE: group-reevaluation", self.workflow)
+        self.assertIn("PR_DOCS_PHASE: pull-request", self.workflow)
+        self.assertEqual(
+            self.workflow.count("group: pr-docs-pr-${{ github.event.pull_request.number }}"),
+            2,
+        )
+        self.assertLess(
+            self.workflow.index("PR_DOCS_PHASE: pr-pending"),
+            self.workflow.index("PR_DOCS_PHASE: group-reevaluation"),
+        )
+        validator = (REPO_ROOT / ".github" / "scripts" / "pr-docs.cjs").read_text(encoding="utf-8")
+        self.assertIn("PR documentation coverage exception fence", validator)
+        self.assertIn("getLatestCommitStatus", validator)
+        self.assertIn("exceptionGenerationMatches", validator)
+        self.assertIn("publishExceptionResult", validator)
+        self.assertIn("PR_DOCS_GROUP_RESULT", validator)
 
     # @covers AC-CI-PR-DOCS-003.3
     def test_uses_trusted_least_privilege_checkout(self) -> None:
-        coverage_job = self.workflow.partition("\n  validate-changelog:")[0]
+        coverage_job = self.workflow.partition("  coverage:\n")[2].partition(
+            "\n  exception-pr-pending:\n"
+        )[0]
         self.assertIn("\npermissions: {}\n", self.workflow)
         permissions = coverage_job.partition("    permissions:\n")[2].partition("    if:")[0]
         self.assertEqual(

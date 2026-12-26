@@ -132,7 +132,7 @@ function preserveInspection(phone: boolean) {
       await session.waitForLoad();
       const chat = session.activeChat();
       const group = chat.getByTestId("activity-toggle");
-      await expect(group.locator("code")).toHaveText("pnpm test");
+      await expect(group.getByTestId("activity-description")).toHaveText("Working...");
       await expect(group).toHaveAttribute("aria-expanded", "false");
       if (phone) await group.tap();
       else await group.press("Enter");

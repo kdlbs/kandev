@@ -3,6 +3,7 @@ package orchestrator
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
@@ -126,4 +127,22 @@ func TestRetrySessionDeliveryMissingCanonicalSubmissionStaysVisible(t *testing.T
 	require.NoError(t, err)
 	require.NotNil(t, block, "retry must retain the original admission block")
 	require.Equal(t, "submission-missing", block.DeliverySubmissionID)
+}
+
+func TestRetrySessionDeliverySSHDeadline(t *testing.T) {
+	parent, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	ssh, stopSSH := verifiedDeliveryRetryContext(parent, &models.TaskSession{ExecutionRuntime: "ssh"})
+	defer stopSSH()
+	local, stopLocal := verifiedDeliveryRetryContext(parent, &models.TaskSession{ExecutionRuntime: "standalone"})
+	defer stopLocal()
+	deadline, ok := ssh.Deadline()
+	require.True(t, ok)
+	require.GreaterOrEqual(t, time.Until(deadline), 5*time.Minute)
+	deadline, ok = local.Deadline()
+	require.True(t, ok)
+	require.LessOrEqual(t, time.Until(deadline), 30*time.Second)
+	cancel()
+	require.ErrorIs(t, ssh.Err(), context.Canceled)
+	require.NoError(t, local.Err())
 }

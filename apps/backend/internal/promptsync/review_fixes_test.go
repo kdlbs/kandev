@@ -49,7 +49,7 @@ func TestSyncUsesTheConfigurationItAuthorized(t *testing.T) {
 		}
 		// A replacement lands between the access check and the read.
 		req := &SetConfigRequest{WorkspaceID: "foreign", Provider: reposync.ProviderGitLab, ProjectPath: "x/y"}
-		require.NoError(t, req.Normalize())
+		require.NoError(t, req.Normalize(nil))
 		_, err := f.svc.store.Upsert(ctx, req)
 		return err
 	})
