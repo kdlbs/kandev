@@ -43,6 +43,7 @@ Automatic upgrades, copying secrets and unrelated provider behavior.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6282.json",
     "apps/backend/internal/agent/acpdbg/ops.go",
     "apps/backend/internal/agent/acpdbg/ops_mcp_grok_test.go",
     "apps/backend/internal/agent/acpdbg/ops_test.go",
@@ -80,6 +81,8 @@ Use strict v1 fixtures, legacy capabilities, v2 fixtures and the authenticated l
 make -C apps/backend build-acpdbg
 apps/backend/bin/acpdbg mcp-probe --out "$(mktemp -d)" grok-acp
 ```
+
+The Open PR step adds the release highlight as a separate documentation input. Validate the numbered entry with `node scripts/release/pr-changelog.mjs validate 6282 <verified-pr-base> HEAD`.
 
 ## Files likely touched
 
@@ -143,6 +146,27 @@ The focused MCP and probe tests passed, including strict v1 headers, independent
       "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/backend.log": "05b0b6e67b9b8c3dfae4b34bde6b87663c5239e1fd240d9b9f3d44b9a4e0c606",
       "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/debugger-build.log": "fc5934f1710bc6300da4c09c3ba1427d927f721cff9372c2d12fc5c80d1de06c",
       "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/debugger-live.log": "0c11ee52acb5aad1251372c168062934658c659ed8600917ce25c2cc877942af"
+    }
+  },
+  {
+    "id": "sentinel",
+    "attempt": 3,
+    "revision": "fe7d1e01ede8 plus the release evidence declaration",
+    "digest": "dd3a015886a04be655004fd014801c8fd31ca6f9b1e11b4b569309bf0e3635fe",
+    "observed": "Focused debugger tests and build passed. Live Grok 2.0.25 again reached MCP initialization and tools/list. The numbered release highlight passed schema and base-diff validation.",
+    "verdict": "pass",
+    "resolution": "Bound the Open PR release highlight and reran the independent debugger work order. Product implementation inputs stayed the same.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/pr-6282-sentinel-tests.log",
+      "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/pr-6282-sentinel-build.log",
+      "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/pr-6282-sentinel-live.log",
+      "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/pr-6282-highlight.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/pr-6282-sentinel-tests.log": "5d152b4fcc8fb9e0f03627d08d3d96fed5ef3d7903389fb494620787830df6ad",
+      "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/pr-6282-sentinel-build.log": "f1537c19f44b68cfce41c2344bed56e5d7144ae295352873c2f256bdcb7fbd3e",
+      "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/pr-6282-sentinel-live.log": "0c11ee52acb5aad1251372c168062934658c659ed8600917ce25c2cc877942af",
+      "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/pr-6282-highlight.log": "90dbc90c9057ed6064e6883fca8e324d64e8d7faa8cd4d08b0e9b93806164a7a"
     }
   }
 ]
