@@ -10,13 +10,82 @@ import (
 	"github.com/kandev/kandev/internal/task/models"
 )
 
+// claimReusablePreparedPrimary claims the prepared primary for the launches that
+// may start it instead of allocating a session. PreserveWorkflowSourceBinding
+// marks an explicit spawn.
+func (s *Service) claimReusablePreparedPrimary(
+	ctx context.Context,
+	taskID, profileID, executorID, executorProfileID string,
+	opts startTaskOptions,
+) (string, func(), error) {
+	switch {
+	case opts.reusePreparedPrimary:
+		return s.claimPreparedDependencyPrimary(ctx, taskID, profileID, executorID, executorProfileID)
+	case opts.PreserveWorkflowSourceBinding:
+		return s.claimPreparedSpawnPrimary(ctx, taskID, profileID, executorID, executorProfileID)
+	default:
+		return "", func() {}, nil
+	}
+}
+
 // claimPreparedDependencyPrimary preserves the workspace-only conversation
 // under its lifecycle lock. Workflow recipient selection precedes this claim.
 func (s *Service) claimPreparedDependencyPrimary(ctx context.Context, taskID, profileID, executorID, executorProfileID string) (string, func(), error) {
+	return s.claimPreparedPrimary(ctx, taskID, profileID, executorID, executorProfileID,
+		func(primary *models.TaskSession, sessions []*models.TaskSession) (bool, error) {
+			if s.dependencyLaunchHasActiveSession(ctx, sessions, primary.ID) {
+				return false, executor.ErrExecutionAlreadyRunning
+			}
+			return true, nil
+		})
+}
+
+// claimPreparedSpawnPrimary lets an explicit spawn start the task's only,
+// never-used session when no workflow step owns it. An ineligible session is
+// not an error: the spawn allocates its own.
+func (s *Service) claimPreparedSpawnPrimary(ctx context.Context, taskID, profileID, executorID, executorProfileID string) (string, func(), error) {
+	return s.claimPreparedPrimary(ctx, taskID, profileID, executorID, executorProfileID,
+		func(primary *models.TaskSession, sessions []*models.TaskSession) (bool, error) {
+			if len(sessions) != 1 {
+				return false, nil
+			}
+			recipient, err := s.isWorkflowRecipientSession(ctx, taskID, primary.ID)
+			return !recipient, err
+		})
+}
+
+// isWorkflowRecipientSession reports whether the task's workflow route or the
+// current step's source binding names the session.
+func (s *Service) isWorkflowRecipientSession(ctx context.Context, taskID, sessionID string) (bool, error) {
+	task, err := s.repo.GetTask(ctx, taskID)
+	if err != nil {
+		return false, fmt.Errorf("load task for prepared session claim: %w", err)
+	}
+	if route, ok := models.LoadWorkflowSessionRoute(task.Metadata); ok && route.DestinationID == sessionID {
+		return true, nil
+	}
+	store, ok := s.repo.(workflowSessionBindingStore)
+	if !ok || task.WorkflowStepID == "" {
+		return false, nil
+	}
+	binding, err := store.GetWorkflowSessionBinding(ctx, taskID, workflowSessionBindingTargetKey(task.WorkflowStepID))
+	if err != nil {
+		return false, fmt.Errorf("load workflow source binding for prepared session claim: %w", err)
+	}
+	return binding != nil && binding.SessionID == sessionID, nil
+}
+
+// claimPreparedPrimary returns the never-started primary with its lifecycle
+// lock held. The caller releases it after the launch.
+func (s *Service) claimPreparedPrimary(
+	ctx context.Context,
+	taskID, profileID, executorID, executorProfileID string,
+	admit func(*models.TaskSession, []*models.TaskSession) (bool, error),
+) (string, func(), error) {
 	noop := func() {}
 	sessions, err := s.repo.ListTaskSessions(ctx, taskID)
 	if err != nil {
-		return "", noop, fmt.Errorf("list prepared dependency sessions: %w", err)
+		return "", noop, fmt.Errorf("list prepared sessions: %w", err)
 	}
 	primary := preparedDependencyPrimary(taskID, sessions)
 	if primary == nil {
@@ -40,11 +109,9 @@ func (s *Service) claimPreparedDependencyPrimary(ctx context.Context, taskID, pr
 	if err != nil {
 		return "", noop, err
 	}
-	if s.dependencyLaunchHasActiveSession(ctx, sessions, primary.ID) {
-		return "", noop, executor.ErrExecutionAlreadyRunning
-	}
-	if !s.isPreparedDependencyPrimary(primary, profileID, executorID, executorProfileID) {
-		return "", noop, nil
+	admitted, err := admit(primary, sessions)
+	if err != nil || !admitted || !s.isPreparedDependencyPrimary(primary, profileID, executorID, executorProfileID) {
+		return "", noop, err
 	}
 	empty, err := s.preparedDependencyConversationEmpty(ctx, primary)
 	if err != nil || !empty {
