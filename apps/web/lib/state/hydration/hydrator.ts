@@ -216,6 +216,17 @@ function hydrateRepositoryInventory(
   });
 }
 
+/** Hydrated workflow items replace the hidden-inclusive coverage map they were loaded with. */
+function hydrateWorkflows(
+  draft: Draft<AppState>,
+  workflows: NonNullable<HydrationState["workflows"]>,
+) {
+  deepMerge(draft.workflows, workflows);
+  if (workflows.items) {
+    draft.workflows.hiddenLoadedByWorkspaceId = { ...workflows.hiddenLoadedByWorkspaceId };
+  }
+}
+
 /** Hydrate kanban and workspace slices. */
 function hydrateKanbanAndWorkspace(
   draft: Draft<AppState>,
@@ -240,7 +251,7 @@ function hydrateKanbanAndWorkspace(
       }
     }
   }
-  if (state.workflows) deepMerge(draft.workflows, state.workflows);
+  if (state.workflows) hydrateWorkflows(draft, state.workflows);
   if (state.workspaceContextRead) deepMerge(draft.workspaceContextRead, state.workspaceContextRead);
   hydrateTaskSelection(draft, state.tasks, options);
   if (state.workspaces) deepMerge(draft.workspaces, state.workspaces);

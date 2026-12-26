@@ -33,12 +33,21 @@ export function taskMatchesRepositorySearch(
   });
 }
 
+/**
+ * Resolves the repository selection. While the workspace repository list has
+ * not loaded (`listLoaded` false) the IDs count as given, so a selection never
+ * widens the board before metadata arrives.
+ */
 export function mapSelectedRepositoryIds(
   repositories: Repository[],
   selectedIds: string[],
+  listLoaded = true,
 ): Set<string> {
   if (selectedIds.length === 0) {
     return new Set();
+  }
+  if (!listLoaded) {
+    return new Set(selectedIds);
   }
   const repoIds = new Set<string>();
   repositories.forEach((repo) => {

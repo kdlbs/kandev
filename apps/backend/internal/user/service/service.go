@@ -68,6 +68,7 @@ type UpdateUserSettingsRequest struct {
 	KanbanViewMode                    *string
 	StartupPage                       *string
 	WorkflowFilterID                  *string
+	WorkflowFilterIDs                 *[]string
 	RepositoryIDs                     *[]string
 	TasksListSort                     *string
 	TasksListGroup                    *string
@@ -544,6 +545,7 @@ func applyBasicSettings(settings *models.UserSettings, req *UpdateUserSettingsRe
 // applyWorkspaceAndTaskListPreferences copies workspace, board, and task-list
 // fields from the patch, validating the hidden-step map and list sort/group.
 func applyWorkspaceAndTaskListPreferences(settings *models.UserSettings, req *UpdateUserSettingsRequest) error {
+	workspaceChanged := req.WorkspaceID != nil && settings.WorkspaceID != "" && *req.WorkspaceID != settings.WorkspaceID
 	if req.WorkspaceID != nil {
 		settings.WorkspaceID = *req.WorkspaceID
 	}
@@ -553,8 +555,8 @@ func applyWorkspaceAndTaskListPreferences(settings *models.UserSettings, req *Up
 	if err := applyStartupPage(settings, req.StartupPage); err != nil {
 		return err
 	}
-	if req.WorkflowFilterID != nil {
-		settings.WorkflowFilterID = *req.WorkflowFilterID
+	if err := applyWorkflowFilter(settings, req, workspaceChanged); err != nil {
+		return err
 	}
 	if req.RepositoryIDs != nil {
 		settings.RepositoryIDs = *req.RepositoryIDs
@@ -706,6 +708,80 @@ func normalizeWorkflowIDsWithAutoHideEmptySteps(workflowIDs []string) ([]string,
 	}
 	sort.Strings(normalized)
 	return normalized, nil
+}
+
+const (
+	maxWorkflowFilterIDs     = 500
+	maxWorkflowFilterIDBytes = 128
+)
+
+// applyWorkflowFilter keeps the workflow selection and the legacy single
+// workflow value consistent after every write. Precedence: an explicit
+// selection, then a workspace change (clears), then a changed legacy value.
+func applyWorkflowFilter(settings *models.UserSettings, req *UpdateUserSettingsRequest, workspaceChanged bool) error {
+	switch {
+	case req.WorkflowFilterIDs != nil:
+		ids, err := normalizeIDSet("workflow_filter_ids", *req.WorkflowFilterIDs)
+		if err != nil {
+			return err
+		}
+		setWorkflowFilter(settings, ids)
+	case workspaceChanged:
+		setWorkflowFilter(settings, nil)
+	case req.WorkflowFilterID != nil && *req.WorkflowFilterID != settings.WorkflowFilterID:
+		ids, err := normalizeIDSet("workflow_filter_id", []string{*req.WorkflowFilterID})
+		if err != nil {
+			return err
+		}
+		setWorkflowFilter(settings, ids)
+	}
+	return nil
+}
+
+func setWorkflowFilter(settings *models.UserSettings, ids []string) {
+	if ids == nil {
+		ids = []string{}
+	}
+	settings.WorkflowFilterIDs = ids
+	settings.WorkflowFilterID = ""
+	if len(ids) == 1 {
+		settings.WorkflowFilterID = ids[0]
+	}
+}
+
+// normalizeIDSet trims, drops empties, dedupes and sorts, then applies the
+// count and per-ID size limits to the normalized set.
+func normalizeIDSet(field string, ids []string) ([]string, error) {
+	seen := make(map[string]struct{}, len(ids))
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
+	}
+	if len(out) > maxWorkflowFilterIDs {
+		return nil, fmt.Errorf("%s: max %d ids allowed", field, maxWorkflowFilterIDs)
+	}
+	for _, id := range out {
+		if len(id) > maxWorkflowFilterIDBytes {
+			return nil, fmt.Errorf("%s: id exceeds %d bytes", field, maxWorkflowFilterIDBytes)
+		}
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+func nonNilStrings(v []string) []string {
+	if v == nil {
+		return []string{}
+	}
+	return v
 }
 
 // validateKanbanHiddenStepIDs bounds the per-workflow hidden-step-id map so a
@@ -1290,6 +1366,7 @@ func (s *Service) publishUserSettingsEvent(ctx context.Context, settings *models
 		"kanban_view_mode":                         settings.KanbanViewMode,
 		"startup_page":                             models.NormalizeStartupPage(settings.StartupPage),
 		"workflow_filter_id":                       settings.WorkflowFilterID,
+		"workflow_filter_ids":                      nonNilStrings(settings.WorkflowFilterIDs),
 		"repository_ids":                           settings.RepositoryIDs,
 		"tasks_list_sort":                          settings.TasksListSort,
 		"tasks_list_group":                         settings.TasksListGroup,

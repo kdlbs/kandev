@@ -32,11 +32,11 @@ export function buildPipelineStepIndexOf(
   workflows: WorkflowLike[],
   snapshots: Record<string, { steps: Array<{ id: string; position: number }> }>,
   hiddenWorkflowStepIds: Record<string, string[]>,
-  workflowFilter: string | null | undefined = null,
+  workflowFilterIds: readonly string[] = [],
 ): (stepId: string | undefined) => number {
   const indexByStepId = new Map<string, number>();
   let offset = 0;
-  for (const workflow of selectWorkflowSwimlanes(workflowFilter, workflows, snapshots)) {
+  for (const workflow of selectWorkflowSwimlanes(workflowFilterIds, workflows, snapshots)) {
     const snapshot = snapshots[workflow.id];
     if (!snapshot) continue;
     const hidden = new Set(hiddenWorkflowStepIds[workflow.id] ?? []);
@@ -159,7 +159,7 @@ export function useTaskMultiSelectStore() {
             state.workflows.items,
             state.kanbanMulti.snapshots,
             state.userSettings.hiddenWorkflowStepIds ?? {},
-            state.workflows.activeId,
+            state.workflows.activeId ? [state.workflows.activeId] : [],
           )
         : undefined;
       return sortIdsByDisplayOrder(ids, buildTaskById(state), {

@@ -1,6 +1,6 @@
 import { test, expect } from "../../fixtures/test-base";
 import { KanbanPage } from "../../pages/kanban-page";
-import { expandDisplaySettingsGroup } from "../../helpers/display-settings";
+import { expandDisplaySettingsGroup, selectOnlyFilterOption } from "../../helpers/display-settings";
 
 test.describe("Multi-select bulk actions", () => {
   test("toolbar appears when a task is selected via checkbox", async ({
@@ -321,11 +321,7 @@ test("All Workflows bulk move keeps the selected workflow", async ({
   await board.goto();
   await testPage.getByTestId("display-button").click();
   await expandDisplaySettingsGroup(testPage, "filters");
-  await testPage.getByTestId("display-workflow-filter").click();
-  await testPage
-    .getByRole("listbox")
-    .getByRole("option", { name: "All Workflows", exact: true })
-    .click();
+  await selectOnlyFilterOption(testPage, "display-workflow-filter", "All");
   await testPage.getByTestId("display-button").click({ force: true });
   await board.selectTask(selected.id);
   await board.bulkMoveButton.click();

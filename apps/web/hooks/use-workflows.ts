@@ -113,6 +113,7 @@ function useWorkflowsFetchEffect(
         setWorkflows(
           mapped,
           reconcileTaskWorkflowCoverage(state, response.task_workflow_coverage, overviewRead),
+          { hiddenIncluded: true, workspaceId },
         );
         if (trackRecovery && typeof state.setWorkspaceContextRead === "function") {
           state.setWorkspaceContextRead(

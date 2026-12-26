@@ -294,6 +294,11 @@ export type SidebarArchivedTasksState = {
 
 export type WorkflowsState = {
   taskWorkflowCoverage?: TaskWorkflowCoverage;
+  /**
+   * Workspace whose `items` were fetched with hidden workflows included. The
+   * map holds one entry and is replaced wholesale with `items`.
+   */
+  hiddenLoadedByWorkspaceId?: Record<string, boolean>;
   items: Array<{
     id: string;
     workspaceId: string;
@@ -399,7 +404,11 @@ export type KanbanSliceActions = {
   ) => void;
   requestWorkspaceContextRefresh: (resetRetryCycle?: boolean) => void;
   setActiveWorkflow: (workflowId: string | null) => void;
-  setWorkflows: (workflows: WorkflowsState["items"], coverage?: TaskWorkflowCoverage) => void;
+  setWorkflows: (
+    workflows: WorkflowsState["items"],
+    coverage?: TaskWorkflowCoverage,
+    options?: { hiddenIncluded?: boolean; workspaceId?: string | null },
+  ) => void;
   reorderWorkflowItems: (workflowIds: string[]) => void;
   setActiveTask: (taskId: string) => void;
   /** Automatic task selection that must not invalidate a user navigation revision. */

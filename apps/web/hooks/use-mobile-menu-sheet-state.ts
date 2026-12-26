@@ -151,12 +151,14 @@ export function useMobileMenuSheetState({
     activeWorkflowId,
     repositories,
     repositoriesLoading,
-    allRepositoriesSelected,
-    selectedRepositoryId,
+    workflowFilterIds,
+    repositoryIds,
     enablePreviewOnClick,
     tasksListShowDetails,
-    onWorkflowChange,
-    onRepositoryChange,
+    onWorkflowToggle,
+    onWorkflowClear,
+    onRepositoryToggle,
+    onRepositoryClear,
     onTogglePreviewOnClick,
     onToggleTasksListShowDetails,
     effectiveTaskListingView,
@@ -189,7 +191,6 @@ export function useMobileMenuSheetState({
     workflowIdsWithAutoHideEmptySteps,
     onToggleAutoHideEmpty,
   });
-  const repositoryValue = allRepositoriesSelected ? "all" : (selectedRepositoryId ?? "all");
   const viewValue = resolveMobileMenuViewValue(currentPage ?? "kanban", effectiveTaskListingView);
   const handleViewChange = buildMobileMenuViewChange({
     currentPage: currentPage ?? "kanban",
@@ -201,13 +202,15 @@ export function useMobileMenuSheetState({
     router,
   });
   const displayOptions = buildMobileDisplayOptions({
-    activeWorkflowId,
+    workflowFilterIds,
     workflows,
-    onWorkflowChange,
-    repositoryValue,
+    onWorkflowToggle,
+    onWorkflowClear,
+    repositoryIds,
     repositories,
     repositoriesLoading,
-    onRepositoryChange,
+    onRepositoryToggle,
+    onRepositoryClear,
     enablePreviewOnClick,
     onTogglePreviewOnClick,
     tasksListShowDetails,

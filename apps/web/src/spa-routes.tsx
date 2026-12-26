@@ -1,3 +1,4 @@
+import { guardPendingSave } from "@/lib/settings/display-settings-payload";
 import {
   readJourneyRepositoryInventory,
   readJourneyWorkspaces,
@@ -763,7 +764,10 @@ function useRouteData({
       store.getState().hydrate({
         workspaces: { items: workspaceItems, activeId: workspaceBeforeHydration },
         workflows: { items: store.getState().workflows.items, activeId: settingsWorkflowId },
-        userSettings: { ...mapUserSettingsResponse(settingsResponse), workspaceId },
+        userSettings: guardPendingSave(
+          { ...mapUserSettingsResponse(settingsResponse), workspaceId },
+          store.getState().userSettings,
+        ),
       });
       if (workspaceId !== workspaceBeforeHydration) {
         store.getState().setActiveWorkspace(workspaceId);
@@ -789,7 +793,12 @@ function useRouteData({
           );
       }
       const [workflowsResult, repositoriesResult, stepsResult] = await Promise.all([
-        settleRouteRead(readJourneyWorkflows(store, workspaceId, { signal: controller.signal })),
+        settleRouteRead(
+          readJourneyWorkflows(store, workspaceId, {
+            includeHidden: true,
+            signal: controller.signal,
+          }),
+        ),
         settleRouteRead(
           readJourneyRepositoryInventory(store, workspaceId, {
             signal: controller.signal,
@@ -842,7 +851,11 @@ function useRouteData({
 
       if (workflowsResult.ok) {
         store.getState().hydrate({
-          workflows: { items: workflowItems, activeId: activeWorkflowId },
+          workflows: {
+            items: workflowItems,
+            activeId: activeWorkflowId,
+            hiddenLoadedByWorkspaceId: { [workspaceId]: true },
+          },
         });
         setRouteWorkflows(workflowsResult.value.workflows);
       }

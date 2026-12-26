@@ -1,4 +1,5 @@
 import { usesSavedSidebarDisclosure } from "@/lib/sidebar/sidebar-disclosure-query";
+import { applyTaskListParams, type TaskListParams } from "./task-list-params";
 import type { BuiltinMCPInitialPreferences } from "@/lib/types/builtin-mcp";
 import type { RepositoryCheckoutOptions } from "@/lib/types/repository-checkout-options";
 import { fetchJson, type ApiRequestOptions } from "../client";
@@ -648,31 +649,12 @@ export async function getSubtaskCount(taskId: string, options?: ApiRequestOption
 
 export async function listTasksByWorkspace(
   workspaceId: string,
-  params: {
-    page?: number;
-    pageSize?: number;
-    query?: string;
-    includeArchived?: boolean;
-    onlyArchived?: boolean;
-    commandPanelVisible?: boolean;
-    workflowId?: string | null;
-    repositoryId?: string | null;
-    sort?: string;
-  } = {},
+  params: TaskListParams = {},
   options?: ApiRequestOptions,
 ) {
   const baseUrl = options?.baseUrl ?? getBackendConfig().apiBaseUrl;
   const url = new URL(`${baseUrl}/api/v1/workspaces/${workspaceId}/tasks`);
-  url.searchParams.set("view", "summary");
-  if (params.page) url.searchParams.set("page", String(params.page));
-  if (params.pageSize) url.searchParams.set("page_size", String(params.pageSize));
-  if (params.query) url.searchParams.set("query", params.query);
-  if (params.includeArchived) url.searchParams.set("include_archived", "true");
-  if (params.onlyArchived) url.searchParams.set("only_archived", "true");
-  if (params.commandPanelVisible) url.searchParams.set("command_panel_visible", "true");
-  if (params.workflowId) url.searchParams.set("workflow_id", params.workflowId);
-  if (params.repositoryId) url.searchParams.set("repository_id", params.repositoryId);
-  if (params.sort) url.searchParams.set("sort", params.sort);
+  applyTaskListParams(url, params);
   return fetchJson<ListTasksResponse>(url.toString(), options);
 }
 

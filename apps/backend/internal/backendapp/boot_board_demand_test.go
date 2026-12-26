@@ -1,9 +1,11 @@
 package backendapp
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/kandev/kandev/internal/task/models"
+	userdto "github.com/kandev/kandev/internal/user/dto"
 )
 
 func TestBootAllWorkflowsSeedsOnlyFirstDisplayedBoard(t *testing.T) {
@@ -57,6 +59,75 @@ func TestFirstBootBoardRetainsEmptyFallbackAndSavedColumns(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := firstBootBoardWorkflowID(workflows, tc.state); got != tc.want {
 				t.Fatalf("workflow = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// @covers AC-UI-BOARD-MULTI-SELECT-FILTERS-003.5
+func TestBootSelectedWorkflowIDsResolvesTwoOrMoreOnly(t *testing.T) {
+	workflows := []*models.Workflow{{ID: "a"}, {ID: "b"}, {ID: "c"}}
+	settings := func(workspaceID string, ids ...string) userdto.UserSettingsResponse {
+		return userdto.UserSettingsResponse{Settings: userdto.UserSettingsDTO{WorkspaceID: workspaceID, WorkflowFilterIDs: ids}}
+	}
+	for _, tc := range []struct {
+		name     string
+		settings userdto.UserSettingsResponse
+		has      bool
+		query    string
+		want     []string
+	}{
+		{"two selected", settings("ws", "a", "c"), true, "", []string{"a", "c"}},
+		{"one selected uses today's single path", settings("ws", "a"), true, "", nil},
+		{"unknown ids are dropped before counting", settings("ws", "a", "gone"), true, "", nil},
+		{"route override wins", settings("ws", "a", "b"), true, "c", nil},
+		{"selection stored under another workspace is empty", settings("other", "a", "b"), true, "", nil},
+		{"no settings", settings("ws", "a", "b"), false, "", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := bootSelectedWorkflowIDs(tc.settings, tc.has, "ws", workflows, tc.query)
+			if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+				t.Fatalf("selected = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestBootSnapshotsLoadEverySelectedWorkflow(t *testing.T) {
+	fixture := newJourneyReadFixture(t, 1)
+	state := map[string]any{}
+	builder := bootStateBuilder{p: fixture.params}
+	builder.addKanbanSnapshotsStateFor(t.Context(), state, []*models.Workflow{
+		{ID: fixture.workflowID, WorkspaceID: fixture.workspaceID},
+		{ID: "unselected", WorkspaceID: fixture.workspaceID},
+	}, "", []string{fixture.workflowID})
+	snapshots := state["kanbanMulti"].(map[string]any)["snapshots"].(map[string]any)
+	if len(snapshots) != 1 || snapshots[fixture.workflowID] == nil {
+		t.Fatalf("snapshots = %#v, want only the selected workflow", snapshots)
+	}
+	if _, ok := state["kanban"]; ok {
+		t.Fatal("a multi selection must not seed a single active board")
+	}
+}
+
+func TestResolvedSoleWorkflowIDIgnoresUnknownIDs(t *testing.T) {
+	workflows := []*models.Workflow{{ID: "a"}, {ID: "b"}}
+	settings := func(workspaceID string, ids ...string) userdto.UserSettingsResponse {
+		return userdto.UserSettingsResponse{Settings: userdto.UserSettingsDTO{WorkspaceID: workspaceID, WorkflowFilterIDs: ids}}
+	}
+	for _, tc := range []struct {
+		name     string
+		settings userdto.UserSettingsResponse
+		want     string
+	}{
+		{"one resolves beside a deleted id", settings("ws", "a", "gone"), "a"},
+		{"two resolve", settings("ws", "a", "b"), ""},
+		{"none resolve", settings("ws", "gone"), ""},
+		{"other workspace", settings("other", "a"), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := resolvedSoleWorkflowID(tc.settings, true, "ws", workflows); got != tc.want {
+				t.Fatalf("sole = %q, want %q", got, tc.want)
 			}
 		})
 	}

@@ -93,6 +93,16 @@ function setVisibility(value: DocumentVisibilityState) {
   Object.defineProperty(document, "visibilityState", { configurable: true, value });
 }
 
+function expectWorkflowBStored() {
+  expect(mockSetWorkflows).toHaveBeenCalledWith(
+    [expect.objectContaining({ id: "wf-B" })],
+    undefined,
+    hiddenIncluded("ws-B"),
+  );
+}
+
+const hiddenIncluded = (workspaceId: string) => ({ hiddenIncluded: true, workspaceId });
+
 describe("workflow collection refresh", () => {
   it("retains provenance and normalizes an omitted prompt", async () => {
     vi.clearAllMocks();
@@ -106,6 +116,7 @@ describe("workflow collection refresh", () => {
       expect(mockSetWorkflows).toHaveBeenCalledWith(
         [expect.objectContaining({ ...synced, prompt: "" })],
         undefined,
+        hiddenIncluded("ws-A"),
       ),
     );
   });
@@ -164,12 +175,7 @@ describe("useWorkflows — stale response guard", () => {
     };
     mockListWorkflows.mockResolvedValueOnce({ workflows: [makeWorkflow("wf-B", "ws-B")] });
     rerender({ workspaceId: "ws-B" });
-    await waitFor(() =>
-      expect(mockSetWorkflows).toHaveBeenCalledWith(
-        [expect.objectContaining({ id: "wf-B" })],
-        undefined,
-      ),
-    );
+    await waitFor(() => expectWorkflowBStored());
 
     // Now let A resolve. It must NOT overwrite the store with A's workflows.
     resolveStale({ workflows: [makeWorkflow("wf-A", "ws-A")] });
@@ -205,12 +211,7 @@ describe("useWorkflows — stale response guard", () => {
     };
     mockListWorkflows.mockResolvedValueOnce({ workflows: [makeWorkflow("wf-B", "ws-B")] });
     rerender({ workspaceId: "ws-B" });
-    await waitFor(() =>
-      expect(mockSetWorkflows).toHaveBeenCalledWith(
-        [expect.objectContaining({ id: "wf-B" })],
-        undefined,
-      ),
-    );
+    await waitFor(() => expectWorkflowBStored());
 
     // A's fetch fails after B already succeeded. Catch must NOT wipe the store.
     rejectStale(new Error("network"));
@@ -253,6 +254,7 @@ describe("useWorkflows — explicit workspace selection", () => {
       expect(mockSetWorkflows).toHaveBeenCalledWith(
         [expect.objectContaining({ id: "wf-B", workspaceId: "ws-B" })],
         undefined,
+        hiddenIncluded("ws-B"),
       ),
     );
   });
@@ -268,6 +270,7 @@ describe("useWorkflows — explicit workspace selection", () => {
       expect(mockSetWorkflows).toHaveBeenCalledWith(
         [expect.objectContaining({ id: "wf-B", prompt: "Do the thing" })],
         undefined,
+        hiddenIncluded("ws-B"),
       ),
     );
   });

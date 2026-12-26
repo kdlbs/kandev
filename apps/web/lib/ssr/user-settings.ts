@@ -37,6 +37,8 @@ export function createDefaultUserSettings(): UserSettingsState {
     revision: null,
     workspaceId: null,
     workflowId: null,
+    workflowFilterIds: [],
+    selectionWorkspaceId: null,
     kanbanViewMode: null,
     startupPage: "task_overview",
     repositoryIds: [],
@@ -293,6 +295,8 @@ function buildIdentityFields(s: UserSettingsData, current: UserSettingsState) {
   return {
     workspaceId: mapNullableString(s.workspace_id, current.workspaceId),
     workflowId: mapNullableString(s.workflow_filter_id, current.workflowId),
+    workflowFilterIds: s.workflow_filter_ids ?? current.workflowFilterIds,
+    selectionWorkspaceId: mapNullableString(s.workspace_id, current.selectionWorkspaceId),
     officeTaskFiltersByWorkspace:
       s.office_task_filters_by_workspace ?? current.officeTaskFiltersByWorkspace,
     kanbanViewMode: mapNullableString(s.kanban_view_mode, current.kanbanViewMode),

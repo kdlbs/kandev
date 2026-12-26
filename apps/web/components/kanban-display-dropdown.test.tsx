@@ -15,6 +15,8 @@ function defaultMockSettings() {
   return {
     workflows: [],
     activeWorkflowId: null,
+    workflowFilterIds: [] as string[],
+    repositoryIds: [] as string[],
     repositories: [],
     repositoriesLoading: false,
     allRepositoriesSelected: true,
@@ -27,7 +29,10 @@ function defaultMockSettings() {
     boardSort: "created_desc" as "created_desc" | "priority_desc",
     priorityFilterTokens: [] as string[],
     onWorkflowChange: vi.fn(),
-    onRepositoryChange: vi.fn(),
+    onWorkflowToggle: vi.fn(),
+    onWorkflowClear: vi.fn(),
+    onRepositoryToggle: vi.fn(),
+    onRepositoryClear: vi.fn(),
     onTogglePreviewOnClick: vi.fn(),
     onToggleTasksListShowDetails: vi.fn(),
     onToggleStepVisibility: vi.fn(),
@@ -114,10 +119,9 @@ describe("KanbanDisplayDropdown — grouped display settings", () => {
     useKanbanDisplaySettingsMock.mockReturnValue({
       ...defaultMockSettings(),
       workflows: [{ id: "wf-a", name: "Workflow A" }],
-      activeWorkflowId: "wf-a",
+      workflowFilterIds: ["wf-a"],
       repositories: [{ id: "repo-a", name: "Repository A" }],
-      allRepositoriesSelected: false,
-      selectedRepositoryId: "repo-a",
+      repositoryIds: ["repo-a"],
       enablePreviewOnClick: true,
       boardSort: "priority_desc",
       priorityFilterTokens: ["critical"],
@@ -149,7 +153,7 @@ describe("KanbanDisplayDropdown — grouped display settings", () => {
     expandGroup("preview");
 
     expect(settings.onWorkflowChange).not.toHaveBeenCalled();
-    expect(settings.onRepositoryChange).not.toHaveBeenCalled();
+    expect(settings.onRepositoryToggle).not.toHaveBeenCalled();
     expect(settings.onBoardSortChange).not.toHaveBeenCalled();
     expect(settings.onPriorityFilterChange).not.toHaveBeenCalled();
     expect(settings.onTogglePreviewOnClick).not.toHaveBeenCalled();

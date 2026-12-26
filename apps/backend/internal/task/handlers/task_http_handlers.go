@@ -263,6 +263,32 @@ func (h *TaskHandlers) httpListTasks(c *gin.Context) {
 	})
 }
 
+const maxListScopeIDs = 500
+
+// scopeQueryIDs reads a repeatable query parameter: values are trimmed, empties
+// dropped and duplicates removed; more than maxListScopeIDs distinct values is a
+// 400 response (ok=false).
+func scopeQueryIDs(c *gin.Context, key string) ([]string, bool) {
+	seen := map[string]struct{}{}
+	var ids []string
+	for _, raw := range c.QueryArray(key) {
+		id := strings.TrimSpace(raw)
+		if id == "" {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	if len(ids) > maxListScopeIDs {
+		c.JSON(http.StatusBadRequest, gin.H{"error": key + ": at most 500 values allowed"})
+		return nil, false
+	}
+	return ids, true
+}
+
 func (h *TaskHandlers) httpListTasksByWorkspace(c *gin.Context) {
 	summary, ok := parseTaskListView(c)
 	if !ok {
@@ -284,26 +310,31 @@ func (h *TaskHandlers) httpListTasksByWorkspace(c *gin.Context) {
 
 	query := c.Query("query")
 	sort := usermodels.TasksListApiSort(c.Query("sort"))
-	workflowID := c.Query("workflow_id")
-	repositoryID := c.Query("repository_id")
+	workflowIDs, ok := scopeQueryIDs(c, "workflow_id")
+	if !ok {
+		return
+	}
+	repositoryIDs, ok := scopeQueryIDs(c, "repository_id")
+	if !ok {
+		return
+	}
 	includeArchived := c.Query("include_archived") == queryValueTrue
 	onlyArchived := c.Query("only_archived") == queryValueTrue
 	includeEphemeral := c.Query("include_ephemeral") == queryValueTrue
 	onlyEphemeral := c.Query("only_ephemeral") == queryValueTrue
 	excludeConfig := c.Query("exclude_config") == queryValueTrue
 	commandPanelVisible := c.Query("command_panel_visible") == queryValueTrue
-	if commandPanelVisible && (workflowID == "" || query != "") {
+	if commandPanelVisible && (len(workflowIDs) != 1 || query != "") {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "command panel listing requires a workflow and empty query"})
 		return
 	}
 
-	listTasks := h.service.ListTasksByWorkspaceWithArchiveMode
-	if commandPanelVisible {
-		listTasks = h.service.ListTasksByWorkspaceForCommandPanel
-	}
-	tasks, total, err := listTasks(
-		c.Request.Context(), c.Param("id"), workflowID, repositoryID, query, page, pageSize, sort, includeArchived, includeEphemeral, onlyEphemeral, excludeConfig, onlyArchived,
-	)
+	tasks, total, err := h.service.ListTasksByWorkspaceScoped(c.Request.Context(), models.TaskListParams{
+		WorkspaceID: c.Param("id"), WorkflowIDs: workflowIDs, RepositoryIDs: repositoryIDs, Query: query,
+		Page: page, PageSize: pageSize, Sort: sort, IncludeArchived: includeArchived,
+		IncludeEphemeral: includeEphemeral, OnlyEphemeral: onlyEphemeral, ExcludeConfig: excludeConfig,
+		OnlyArchived: onlyArchived, CommandPanelVisible: commandPanelVisible,
+	})
 	if err != nil {
 		handleNotFound(c, h.logger, err, "tasks not found")
 		return

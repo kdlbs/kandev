@@ -4958,6 +4958,10 @@ type workspaceArchiveModeLister interface {
 	ListTasksByWorkspaceWithArchiveMode(ctx context.Context, workspaceID, workflowID, repositoryID, query string, page, pageSize int, sort string, includeArchived, includeEphemeral, onlyEphemeral, excludeConfig, onlyArchived bool) ([]*models.Task, int, error)
 }
 
+type workspaceScopedLister interface {
+	ListTasksByWorkspaceScoped(ctx context.Context, params models.TaskListParams) ([]*models.Task, int, error)
+}
+
 type workspaceCommandPanelLister interface {
 	ListTasksByWorkspaceForCommandPanel(ctx context.Context, workspaceID, workflowID, repositoryID, query string, page, pageSize int, sort string, includeArchived, includeEphemeral, onlyEphemeral, excludeConfig, onlyArchived bool) ([]*models.Task, int, error)
 }
@@ -4991,6 +4995,41 @@ func (s *Service) ListTasksByWorkspaceForCommandPanel(ctx context.Context, works
 		return nil, 0, fmt.Errorf("command panel listing requires a workflow and empty query")
 	}
 	return s.listTasksByWorkspace(ctx, workspaceID, workflowID, repositoryID, query, page, pageSize, sort, includeArchived, includeEphemeral, onlyEphemeral, excludeConfig, onlyArchived, true)
+}
+
+// ListTasksByWorkspaceScoped lists tasks restricted to any of params.WorkflowIDs
+// and any of params.RepositoryIDs. The command-panel mode requires exactly one
+// workflow and an empty query.
+func (s *Service) ListTasksByWorkspaceScoped(ctx context.Context, params models.TaskListParams) ([]*models.Task, int, error) {
+	if params.CommandPanelVisible && (len(params.WorkflowIDs) != 1 || params.Query != "") {
+		return nil, 0, fmt.Errorf("command panel listing requires a workflow and empty query")
+	}
+	if len(params.WorkflowIDs) <= 1 && len(params.RepositoryIDs) <= 1 {
+		workflowID, repositoryID := "", ""
+		if len(params.WorkflowIDs) == 1 {
+			workflowID = params.WorkflowIDs[0]
+		}
+		if len(params.RepositoryIDs) == 1 {
+			repositoryID = params.RepositoryIDs[0]
+		}
+		return s.listTasksByWorkspace(ctx, params.WorkspaceID, workflowID, repositoryID, params.Query, params.Page, params.PageSize, params.Sort, params.IncludeArchived, params.IncludeEphemeral, params.OnlyEphemeral, params.ExcludeConfig, params.OnlyArchived, params.CommandPanelVisible)
+	}
+	if err := s.authorizeWorkspaceID(ctx, params.WorkspaceID); err != nil {
+		return nil, 0, err
+	}
+	lister, ok := s.tasks.(workspaceScopedLister)
+	if !ok {
+		return nil, 0, fmt.Errorf("multi-value workspace listing is unavailable")
+	}
+	tasks, total, err := lister.ListTasksByWorkspaceScoped(ctx, params)
+	if err != nil {
+		return nil, 0, err
+	}
+	if err := s.loadTaskRepositoriesBatch(ctx, tasks); err != nil {
+		s.logger.Error("failed to batch-load task repositories", zap.Error(err))
+	}
+	s.hydrateTaskWorkspaceFoldersBatch(ctx, tasks)
+	return tasks, total, nil
 }
 
 func (s *Service) listTasksByWorkspace(ctx context.Context, workspaceID, workflowID, repositoryID, query string, page, pageSize int, sort string, includeArchived, includeEphemeral, onlyEphemeral, excludeConfig, onlyArchived, commandPanelVisible bool) ([]*models.Task, int, error) {

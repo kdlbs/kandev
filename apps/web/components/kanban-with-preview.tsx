@@ -93,7 +93,7 @@ function useUrlSync(selectedTaskId: string | null, selectedTaskSessionId: string
       url.searchParams.delete("sessionId");
     }
 
-    window.history.replaceState({}, "", url.toString());
+    window.history.replaceState(window.history.state ?? {}, "", url.toString());
   }, [selectedTaskId, selectedTaskSessionId]);
 }
 

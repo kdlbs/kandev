@@ -1203,3 +1203,29 @@ describe("hydrateState — runtime storage snapshots", () => {
     expect(health?.failure_storage).toBeUndefined();
   });
 });
+
+describe("hydrateState: hidden-inclusive workflow coverage", () => {
+  it("replaces the coverage map whenever workflow items are hydrated", () => {
+    const draft = makeAppDraft();
+    draft.workflows.hiddenLoadedByWorkspaceId = { "ws-1": true };
+
+    produce(draft, (d: Draft<AppState>) => {
+      hydrateState(d, { workflows: { items: [], activeId: null } });
+      expect(d.workflows.hiddenLoadedByWorkspaceId).toEqual({});
+      hydrateState(d, {
+        workflows: { items: [], activeId: null, hiddenLoadedByWorkspaceId: { "ws-2": true } },
+      });
+      expect(d.workflows.hiddenLoadedByWorkspaceId).toEqual({ "ws-2": true });
+    });
+  });
+
+  it("keeps the coverage map when only the active workflow is hydrated", () => {
+    const draft = makeAppDraft();
+    draft.workflows.hiddenLoadedByWorkspaceId = { "ws-1": true };
+
+    produce(draft, (d: Draft<AppState>) => {
+      hydrateState(d, { workflows: { activeId: "wf-1" } as AppState["workflows"] });
+      expect(d.workflows.hiddenLoadedByWorkspaceId).toEqual({ "ws-1": true });
+    });
+  });
+});
