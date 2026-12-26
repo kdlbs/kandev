@@ -481,8 +481,15 @@ async function openPanel(context: Context, session: SessionPage, mobile: boolean
   if (mobile) await switchMobileTaskView(context.testPage, /Changes$/);
   else await session.clickTab("Changes");
   const panel = mobile ? context.testPage.getByTestId("mobile-changes-panel") : session.changes;
+  if (mobile) await scrollChangesToTop(panel);
   await expect(panel.getByTestId(groupId)).toHaveCount(2, { timeout: 30_000 });
   return panel;
+}
+
+async function scrollChangesToTop(panel: Locator) {
+  await panel.getByTestId("changes-panel-scroll-owner").evaluate((element) => {
+    element.scrollTop = 0;
+  });
 }
 
 async function checkRecovery(
@@ -499,6 +506,7 @@ async function checkRecovery(
   await panel.getByRole("button", { name: "Search files", exact: true }).click();
   await panel.getByPlaceholder("Search files...").fill("history");
   await panel.getByRole("button", { name: "Close search" }).click();
+  if (mobile) await scrollChangesToTop(panel);
   await expect(commits).toHaveAttribute("aria-expanded", "true");
   await context.testPage.mouse.move(0, 0);
   await context.testPage.keyboard.press("Escape");
