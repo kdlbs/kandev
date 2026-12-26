@@ -441,6 +441,125 @@ class CleanupTests(unittest.TestCase):
                 self.assertTrue(self.reads)
 
 
+class AdmissionTests(unittest.TestCase):
+    def setUp(self):
+        self.pull = dict(pull(), draft=True, labels=[{"name": "run-full-ci"}])
+        self.api = FakeApi([self.pull])
+        add_quick_checks(self.api, review_first=True)
+        for jobs in self.api.jobs.values():
+            jobs[0]["completed_at"] = "2026-12-24T00:00:20Z"
+        self.request = run("full-ci.yml", MERGE_A, run_id=30)
+        self.api.repository_path = lambda path: path
+        self.api.request = self.get
+        self.parents = [BASE_A, HEAD_A]
+
+    def get(self, method, path):
+        self.assertEqual(method, "GET")
+        return {
+            "/actions/runs/30": self.request,
+            f"/git/commits/{MERGE_A}": {"parents": [{"sha": sha} for sha in self.parents]},
+        }[path]
+
+    def decide(self):
+        return MODULE.quick_admission(self.api, self.pull, MERGE_A, 30).state
+
+    def test_advanced_main_alone_does_not_deny(self):
+        # The PR keeps an older base snapshot than the first parent of its test merge.
+        self.parents = [BASE_B, HEAD_A]
+        self.assertEqual(self.decide(), "success")
+
+    def test_quick_request_cutoff(self):
+        self.assertEqual(self.decide(), "success")
+        backend = self.api.jobs[10][0]
+        for time in (None, "invalid", "2026-12-24T00:00:30Z", "2026-12-24T00:00:31Z"):
+            backend["completed_at"] = time
+            self.assertNotEqual(self.decide(), "success")
+        self.request.update(run_attempt=2, run_started_at="2026-12-24T00:01:00Z")
+        self.assertNotEqual(self.decide(), "success")
+        self.request["created_at"] = "2026-12-24T00:02:00Z"
+        self.assertEqual(self.decide(), "success")
+
+    def test_quick_admission_identity(self):
+        for index in range(10, 16):
+            jobs = self.api.jobs[index]
+            for outcome in ("cancelled", "failure", "skipped", "neutral", "action_required"):
+                with self.subTest(index=index, outcome=outcome), patch.dict(jobs[0], conclusion=outcome):
+                    self.assertNotEqual(self.decide(), "success")
+            with patch.dict(self.api.jobs, {index: jobs * 2}), self.assertRaises(MODULE.GateError):
+                self.decide()
+            for invalid in ([], [dict(jobs[0], head_sha=HEAD_B)], [dict(jobs[0], steps=[])]):
+                with patch.dict(self.api.jobs, {index: invalid}):
+                    self.assertNotEqual(self.decide(), "success")
+        with patch.dict(self.api.jobs[10][0], status="in_progress"):
+            self.assertNotEqual(self.decide(), "success")
+        with patch.dict(self.api.jobs[10][0]["steps"][0], name=MODULE.CANDIDATE_REVISION_STEP_PREFIX + MERGE_B):
+            self.assertNotEqual(self.decide(), "success")
+        for self.parents in ([BASE_A, HEAD_B], [BASE_A], [HEAD_A, BASE_A]):
+            self.assertNotEqual(self.decide(), "success")
+        self.parents = [BASE_A, HEAD_A]
+        for change in (dict(labels=[]), dict(merge_commit_sha=MERGE_B), dict(head=pull(HEAD_B)["head"])):
+            self.api.pull_reads = 0
+            self.api.pull_requests = [self.pull, dict(self.pull, **change)]
+            self.assertNotEqual(self.decide(), "success")
+
+    def test_incomplete_or_repeated_history_is_not_evidence(self):
+        api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
+        api.strict_history = True
+        for items in ([{"id": 1}], [{"id": 1}, {"id": 1}]):
+            with patch.object(api, "request", return_value={"workflow_runs": items, "total_count": 2}):
+                with self.assertRaises(MODULE.GateError):
+                    api.list_workflow_runs("backend-tests.yml", HEAD_A, "pull_request")
+
+    def test_unavailable_evidence_denies_instead_of_starting_suites(self):
+        with tempfile.TemporaryDirectory() as root:
+            output, summary = Path(root) / "output", Path(root) / "summary"
+            with patch.dict(os.environ, GITHUB_OUTPUT=str(output), GITHUB_STEP_SUMMARY=str(summary),
+                            GITHUB_SHA=MERGE_A, GITHUB_RUN_ID="30"):
+                self.api.jobs[10] *= 2
+                MODULE.report_admission(self.api, {"pull_request": self.pull})
+                self.assertEqual(output.read_text(), "admit=false\n")
+                self.assertIn("remove and reapply", summary.read_text())
+
+    def test_fork_runs_link_through_the_open_head_branch_only_for_admission(self):
+        # GitHub returns no PR for a fork's runs or for its open head commit.
+        fork = dict(pull(), head=dict(pull()["head"], repo={"id": 202, "owner": {"login": "someone"}}))
+        fork_run = dict(run("backend-tests.yml", MERGE_A, repo_id=202), pull_requests=[])
+        found = [fork]
+
+        def request(method, path, *args, **kwargs):
+            return [] if "/commits/" in path else found
+
+        def matches(admission):
+            api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
+            api.admission_head = fork["head"] if admission else None
+            with patch.object(api, "request", side_effect=request) as calls:
+                return MODULE.run_matches_pull(api, fork_run, fork), str(calls.call_args_list)
+
+        matched, calls = matches(True)
+        self.assertTrue(matched)
+        self.assertIn("someone", calls)
+        self.assertFalse(matches(False)[0])
+        for found in ([], [fork, fork], [dict(fork, number=43)]):
+            self.assertFalse(matches(True)[0])
+
+    def test_admission_mode_supplies_the_event_head(self):
+        with tempfile.TemporaryDirectory() as root:
+            event = Path(root) / "event.json"
+            event.write_text(json.dumps({"action": "labeled", "label": {"name": "run-full-ci"},
+                                         "pull_request": {"head": {"sha": HEAD_A}}}))
+            env = {"GITHUB_EVENT_PATH": str(event), "GITHUB_REPOSITORY": "kdlbs/kandev",
+                   "GITHUB_TOKEN": "token", "GITHUB_EVENT_NAME": "pull_request"}
+            with patch.dict(os.environ, env), patch.object(MODULE.sys, "argv", ["gate", "--quick-admission"]), \
+                    patch.object(MODULE, "report_admission") as report:
+                MODULE.main()
+            self.assertEqual(report.call_args.args[0].admission_head, {"sha": HEAD_A})
+
+    def test_newer_failure_blocks_older_success(self):
+        self.api.runs["backend-tests.yml"].append(run("backend-tests.yml", MERGE_A, run_id=24, conclusion="failure"))
+        self.api.jobs[24] = self.api.jobs[10]
+        self.assertNotEqual(self.decide(), "success")
+
+
 class FullCiGateTests(unittest.TestCase):
     def test_full_candidate_pass_requires_current_quick_and_suite_evidence(self):
         api = FakeApi()

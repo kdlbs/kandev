@@ -72,6 +72,25 @@ Do not await Full CI Gate before requesting it. Reconcile late changes and
 restart on a changed candidate. Provide equivalent step instructions for
 user-owned workflows, not a migration that rewrites live tasks.
 
+### Quick prerequisites and checkout
+
+For 001.6, after the JS label, duplicate and impact checks, the admission job
+runs read-only `full-ci-gate.py --quick-admission` before exposing admit. It
+reuses the gate's quick checks and candidate identity, requires strict history
+and completion before the original run creation time, and binds the live PR
+and two-parent merge before and after reads. Main tip movement alone does not
+change the candidate; a recomputed merge does. Fork runs and open fork heads
+carry no PR link, so admission only falls back to the event's head branch.
+
+JS runs from the event base. That base can predate the helper, so the helper
+runs from the verified merge's first parent, checked out in a separate path.
+Any lookup or checkout failure admits nothing. Never wait on Full CI Gate.
+
+For 001.5, only backend static_checks fetches the PR merge at depth two. It
+verifies github.sha, the source parent and both parent objects, else retries
+with full history and checks again. gofmt and --new-from-rev use the first
+parent, never the possibly older event base. Other events keep full history.
+
 ## Evidence and recovery
 
 Publish `Full CI Gate` as a required, base-controlled commit status. A trusted
