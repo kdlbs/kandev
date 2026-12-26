@@ -14,6 +14,6 @@ A short overload must not disconnect an adopted agentctl for good. See the
 [design](../../specs/platform/system-design/agent-runtime-availability.md),
 "Detection and process containment".
 
-| Work order | Outcome |
-| --- | --- |
-| [Task 01](task-01-suspend-and-resume.md) | Non-terminal evidence suspends the binding and a healthy server resumes it |
+## Work orders
+
+- [x] [Task 01: Suspend and resume an adopted runtime binding](task-01-suspend-and-resume.md)

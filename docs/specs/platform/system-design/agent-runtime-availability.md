@@ -93,7 +93,9 @@ can repeat them. Monitoring and renewal of an adopted server send a fresh owners
 (AC-EXECUTORS-CONTROL-OWNERSHIP-001.10) before each request that carries the credential. A wrong proof is
 a foreign owner; an unanswered challenge is a transport failure. The server is healthy only while the
 operating system also reports the recorded process alive; a proven exit is terminal even when the
-endpoint still answers.
+endpoint still answers. When adoption could record no process identity, there is no process to inspect: the server
+identity, which is new on each launch, and the ownership proof then identify the same server, and no
+process exit can be proven or contained.
 
 Persist or reuse an owner-scoped process identity record for controlled child cleanup.
 Identify installation, execution, runtime epoch, OS process birth identity, and process group/job where supported.
