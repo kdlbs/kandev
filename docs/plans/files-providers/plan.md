@@ -45,6 +45,14 @@ separate authorization, a confirmed implementation base and verified
 prerequisites. R05 implementation, provider proof and merge acceptance remain
 pending.
 
+2026-12-26 — The coordinator requested clarification of
+[the pagination finding](https://github.com/kdlbs/kandev/pull/6250#discussion_r5058812513).
+AC-PLUGINS-FILES-001.1 and AC-PLUGINS-FILES-001.2 now distinguish ordered
+result validity from projection updates. The previous shared revision could
+invalidate a cursor on its own page publication. Recheck order 01 scenarios
+`pages` and `freshness` for uninterrupted paging and conflict recovery.
+Both remain pending.
+
 ## Scope
 
 Include full browser presentation, both shells, native recovery and isolated

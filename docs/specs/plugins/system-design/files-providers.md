@@ -44,10 +44,28 @@ publishing the next scope. No plugin receives a client, path handle or store.
   Keep ID across confirmed rename. Invalidate uncertain identities on refresh.
   Recreated paths get new IDs. Exclude absolute paths, bytes and credentials.
 - children(parentId,cursor?,signal?) reads one level lazily. search(text,cursor?,signal?)
-  retains 300 ms debounce and 50-result limit. Return epoch, revision, rows,
-  next cursor or end. Slice directory results into at most 100 per page.
-  Bind opaque cursors to generation, epoch, revision, query or parent and offset.
-  Stale cursors return conflict. Preserve natural ordering across pages.
+  retains 300 ms debounce and 50-result limit. Return epoch, resultRevision,
+  rows and next cursor or end. Slice naturally ordered children into pages of
+  at most 100. Expose the corresponding resultRevision on each loaded
+  collection in the snapshot. Bind opaque cursors to generation, epoch,
+  collection (parent ID or search query and intent), resultRevision and offset.
+- The host tracks resultRevision independently for each ordered result.
+  Advance it on membership, item identity, name or sort-key changes, including
+  insertion, deletion, recreation, rename and moves affecting either parent.
+  Invalidate affected searches when matches or their order change. Changing
+  or closing search retires that intent even if the same text returns.
+  Unrelated folders and search edits leave other collections valid.
+  Publishing loaded rows, loading transitions, scrolling, focus, selection,
+  draft edits and transfer progress may advance the projection revision
+  without changing resultRevision. Never compare a cursor to the projection
+  revision. Mutation admission below retains its own revision checks.
+- Validate continuation at request and publication. On stale continuation
+  return conflict without rows. Discard late replies from superseded requests
+  without disturbing newer results. For a conflict on the current request,
+  drop that collection's pages and cursor, reauthorize and restart at offset
+  zero for the still-active parent or query. Replace the old pages atomically.
+  Coalesce concurrent restarts. On repeated conflict show Retry instead of
+  looping. Never restart closed, retired or denied requests.
   Cancelled consumers detach independently from the host-owned shared read.
   Only retire transport on owner invalidation or last waiter departure where
   supported. Fence every completion including errors and loading settlement
@@ -55,7 +73,8 @@ publishing the next scope. No plugin receives a client, path handle or store.
 - subscribe(listener) returns an idempotent disposer. Subscribe before snapshot,
   buffer notifications through acquisition, discard old revisions and apply
   contiguous invalidations only. Coalesce before assigning revisions. On queue
-  overflow, gap or disconnect invalidate outstanding pages, suspend effects,
+  overflow, gap or disconnect retire all result revisions and cursors,
+  suspend effects,
   reauthorize, refresh visible folders and current search and replace snapshot
   before resuming. No second socket or durable event stream. Projection
   revisions describe published state, never filesystem transaction authority.

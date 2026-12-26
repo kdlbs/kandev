@@ -34,7 +34,7 @@ Publishing registrations, writes and visual changes.
 
 ## Acceptance
 
-  - Remaining reader sees one ordered projection without duplicates or old hits.
+  - Remaining reader consumes 201 ordered IDs exactly once despite UI updates.
   - No obsolete rows or loading updates survive. Fresh authorized snapshot replaces gaps.
   - Optional addition is classified and legacy usage still compiles.
 
@@ -64,10 +64,10 @@ Publishing registrations, writes and visual changes.
         "AC-PLUGINS-FILES-001.1"
       ],
       "owner": "01-projection",
-      "setup": "Two readers, two roots and 201 siblings",
-      "action": "Cancel the first reader, page children and close search",
-      "expected": "Remaining reader sees one ordered projection without duplicates or old hits.",
-      "check": "files-controller.test.ts shared cancellation and page bounds. Count one transport call per shared read.",
+      "setup": "Two readers, two roots and 201 static siblings in natural order",
+      "action": "Cancel one shared reader. Publish each page, toggle loading, scroll and move focus and selection between pages and during delayed reads. Close search and continue children using each returned cursor.",
+      "expected": "Remaining reader sees 100, 100 and 1 rows then end, all 201 IDs exactly once in order, without stale search hits, conflict or restart.",
+      "check": "files-controller.test.ts asserts offsets 0, 100, 200, one resultRevision across advancing projection revisions, no first-page refetch and one transport call per shared read.",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -79,9 +79,9 @@ Publishing registrations, writes and visual changes.
       ],
       "owner": "01-projection",
       "setup": "Delay A replies across scope A to B to A",
-      "action": "Inject stale cursor, duplicate, gap, overflow, reconnect and revoke",
-      "expected": "No obsolete rows or loading updates survive. Fresh authorized snapshot replaces gaps.",
-      "check": "TestFilesProjection and files-controller.test.ts compare emitted IDs and revision sequence.",
+      "action": "Between pages insert, remove, recreate, rename, move and reorder in separate runs. Change query A to B to A. Delay old replies. Inject duplicate, gap, overflow, reconnect and revocation.",
+      "expected": "Stale continuation conflicts without rows. Only the affected active result restarts from zero. Gaps replace the full authorized snapshot. No stale loading update survives.",
+      "check": "TestFilesProjection and files-controller.test.ts compare IDs and both revisions. Assert no mixed pages, unrelated continuation succeeds, late replies cannot reset new results, repeated conflict offers Retry and retired or denied intents never restart.",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"

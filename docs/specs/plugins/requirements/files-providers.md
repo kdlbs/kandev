@@ -28,12 +28,16 @@ A generation is one load of a provider.
 
 - **AC-PLUGINS-FILES-001.1:** A provider shall observe only authorized roots,
   ordered lazy children, search results and interaction state. Bounded pages
-  and updates shall agree on revision. Closing search or cancelling one read
-  shall leave other current readers usable.
+  shall preserve one ordered result revision across page publication, loading,
+  scrolling, focus and selection changes. Closing search or cancelling one
+  read shall leave other current readers usable.
 - **AC-PLUGINS-FILES-001.2:** On a gap or reconnect the browser shall recover
   from current authorized data. Scope changes and revocation shall immediately
   hide invalid rows. Late replies, duplicates and obsolete cursors shall never
-  change current results, even on return to the same task.
+  change current results, even on return to the same task. When membership,
+  identity, order or query changes invalidate continuation, the browser shall
+  discard affected pages and restart the current authorized request from
+  the first page without mixing revisions.
 
 ### REQ-PLUGINS-FILES-002: Host actions
 
