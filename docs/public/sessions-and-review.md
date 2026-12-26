@@ -109,7 +109,13 @@ On desktop:
 3. Select **Agents > New Agent**.
 4. Choose a compatible profile and enter the initial prompt.
 5. Choose its starting context.
-6. Select **Start Agent**. Kandev opens the new agent tab.
+6. Select **Start Agent**. Kandev opens the new agent tab and prepares the environment there.
+
+For profiles that start in the background, you can keep working while the agent
+prepares. CLI passthrough profiles use a synchronous launch, so the dialog stays
+open until that launch finishes. If Kandev rejects a request, the dialog stays
+open with your draft. If startup fails after acceptance, the new tab shows the
+error, your prompt, and recovery actions.
 
 The New Session dialog does not accept a session name. Rename the session from its tab menu after it is created.
 
@@ -191,6 +197,12 @@ session remains blocked.
 
 Restart keeps the selected conversation open throughout the attempt. If you select another conversation
 while restart is pending, Kandev keeps your later selection.
+
+When an agent no longer offers a saved session setting for the active model,
+Kandev keeps the agent's current value, removes that unavailable choice from the
+session, and shows one muted note in chat. Starting, resuming, or resetting the
+context can trigger this check. Kandev keeps a saved choice when the agent's
+available options are not clear, and it does not change the agent profile.
 
 While a session restarts, you can edit its draft, but you cannot send it.
 **Restarting session...** appears above the composer until the restart requests

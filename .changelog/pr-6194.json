@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "A parent task's agent is no longer stopped mid-work when a finished subtask or PR event moves it to a step that starts the agent; the step prompt now waits for the current turn."}

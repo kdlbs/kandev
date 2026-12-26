@@ -129,7 +129,9 @@ for (const zoom of [1, 0.9]) {
           await tile.focus();
           const freeze = tile.getByTestId("auto-scroll-toggle-button");
           await expect(freeze).toHaveAttribute("aria-pressed", "true");
-          await freeze.click();
+          await freeze.focus();
+          await expect(freeze).toBeFocused();
+          await freeze.press("Space");
           await expect(freeze).toHaveAttribute("aria-pressed", "false");
           // Return from the composer control to the question's original allocation.
           const footer = tile.getByTestId("thread-footer-allocation");

@@ -33,6 +33,9 @@ import type {
   PromptSyncController,
   PromptSyncFormState,
 } from "@/hooks/domains/settings/use-prompt-sync";
+import { useSyncProviderCatalog } from "@/hooks/domains/settings/use-sync-provider-catalog";
+import { getPromptSyncProviders } from "@/lib/api/domains/prompt-sync-api";
+import type { SyncProviderEntry } from "@/lib/types/workflow-sync";
 import {
   DEFAULT_PROMPTS_PATH,
   intervalInvalid,
@@ -72,7 +75,13 @@ function WorkspaceField({ sync }: { sync: PromptSyncController }) {
   );
 }
 
-function PromptSyncFields({ sync }: { sync: PromptSyncController }) {
+function PromptSyncFields({
+  sync,
+  providers,
+}: {
+  sync: PromptSyncController;
+  providers: SyncProviderEntry[];
+}) {
   const { t } = useTranslation();
   // Repository fields edit only keys shared with RepoSyncFormState, whose
   // value types are identical in PromptSyncFormState.
@@ -80,7 +89,11 @@ function PromptSyncFields({ sync }: { sync: PromptSyncController }) {
     sync.update(key, value as PromptSyncFormState[K]);
   return (
     <div className="space-y-4">
-      <ProviderField provider={sync.form.provider} onChange={sync.setProvider} />
+      <ProviderField
+        providers={providers}
+        provider={sync.form.provider}
+        onChange={sync.setProvider}
+      />
       <WorkspaceField sync={sync} />
       <RepoUrlField
         idPrefix={ID_PREFIX}
@@ -254,6 +267,7 @@ type PromptSyncDialogProps = {
 // successful save or removal; failures keep it open with toast feedback.
 export function PromptSyncDialog({ open, onOpenChange, sync }: PromptSyncDialogProps) {
   const { t } = useTranslation();
+  const providers = useSyncProviderCatalog(getPromptSyncProviders, open);
   const [removeConfirming, setRemoveConfirming] = useState(false);
   const changeOpen = (next: boolean) => {
     if (!next) {
@@ -293,7 +307,7 @@ export function PromptSyncDialog({ open, onOpenChange, sync }: PromptSyncDialogP
                   <DialogTitle>{t(STEP_COPY[step].title)}</DialogTitle>
                   <DialogDescription>{t(STEP_COPY[step].description)}</DialogDescription>
                 </DialogHeader>
-                {step === "fields" && <PromptSyncFields sync={sync} />}
+                {step === "fields" && <PromptSyncFields sync={sync} providers={providers} />}
                 {step === "conflicts" && <PromptConflictReviewList review={sync.review} />}
                 {step === "removal" && <PromptRemovalReview removal={sync.removal} />}
                 <PromptSyncDialogFooter

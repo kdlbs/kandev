@@ -100,6 +100,7 @@ and repository-context identity.
 - [Provider Error Recovery](requirements/provider-error-recovery.md)
 - [Provider diagnostic dates](requirements/provider-diagnostic-dates.md)
 - [Session Config Reconciliation Across Agent Types](requirements/session-config-cross-agent-reconcile.md)
+- [Saved launch settings](requirements/saved-launch-settings.md)
 - [Session subscription recovery](requirements/session-subscription-recovery.md)
 - [Setup and Launch Timeout](requirements/setup-launch-timeout.md)
 - [Quiet benign teardown log noise on shutdown](requirements/shutdown-log-noise.md)

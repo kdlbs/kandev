@@ -591,6 +591,7 @@
   "promptEditorBothHint": "利用可能なプレースホルダーには {{placeholder}}、保存済みプロンプトには {{mention}} を入力してください。",
   "promptEditorPlaceholderHint": "利用可能なプレースホルダーを見るには {{placeholder}} を入力してください。",
   "promptEditorPromptReferenceHint": "保存済みプロンプトを見るには {{mention}} を入力してください。",
+  "promptEditorResize": "エディターのサイズを変更",
   "promptCreateFailed": "プロンプトを作成できませんでした",
   "promptDelete": "プロンプトを削除",
   "promptDeleteDescription": "<2>{{name}}</2> は完全に削除されます。この操作は元に戻せません。",

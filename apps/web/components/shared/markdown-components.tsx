@@ -35,6 +35,9 @@ import {
   resolveMarkdownFileTarget,
   type MarkdownFileRootAlias,
 } from "@/lib/markdown/file-link-target";
+import { FILE_PATH_ELEMENT, remarkFilePathReferences } from "@/lib/markdown/file-path-references";
+import type { VscodeFileOpener } from "@/hooks/use-chat-vscode-file-opener";
+import { ChatFileContextMenu } from "./chat-file-context-menu";
 
 /** Shared remark plugins used by all markdown renderers */
 type MarkdownPluginList = NonNullable<MarkdownOptions["remarkPlugins"]>;
@@ -87,6 +90,7 @@ export const remarkPlugins: MarkdownPluginList = [
   remarkGemoji,
   remarkMathCompat,
   preserveReferenceDefinitions,
+  remarkFilePathReferences,
 ];
 
 /** Shared rehype plugins used by non-raw Markdown renderers. */
@@ -138,6 +142,8 @@ export type MarkdownFileLinkContextValue = {
   sourcePrefixes?: readonly string[];
   onOpenFile?: (path: string, repo?: string) => void;
   fileRootAliases?: readonly MarkdownFileRootAlias[];
+  /** Present only when the session can open files in embedded VS Code. */
+  vscodeFileOpener?: VscodeFileOpener;
 };
 
 export { markdownUrlTransform } from "@/lib/markdown/url-transform";
@@ -335,6 +341,35 @@ function MarkdownFallbackLink(
   );
 }
 
+/** True below a Markdown link, whose own menu covers its whole label. */
+const InsideLinkContext = createContext(false);
+
+function FileReference({
+  reference,
+  children,
+}: {
+  reference: string | undefined;
+  children: ReactNode;
+}) {
+  const context = useContext(MarkdownFileLinkContext);
+  const insideLink = useContext(InsideLinkContext);
+  if (!context.vscodeFileOpener || insideLink) return <>{children}</>;
+  return (
+    <ChatFileContextMenu
+      reference={reference}
+      opener={context.vscodeFileOpener}
+      resolveOptions={{
+        workspaceRoot: context.worktreePath,
+        relativeBasePath: context.relativeBasePath,
+        sourcePrefixes: context.sourcePrefixes,
+        fileRootAliases: context.fileRootAliases,
+      }}
+    >
+      {children}
+    </ChatFileContextMenu>
+  );
+}
+
 function isBlankMarkdownHref(href?: string): boolean {
   if (!href?.trim()) return true;
   try {
@@ -345,6 +380,16 @@ function isBlankMarkdownHref(href?: string): boolean {
 }
 
 function MarkdownLink(props: MarkdownLinkProps) {
+  return (
+    <FileReference reference={props.href}>
+      <InsideLinkContext.Provider value={true}>
+        <MarkdownContextLink {...props} />
+      </InsideLinkContext.Provider>
+    </FileReference>
+  );
+}
+
+function MarkdownContextLink(props: MarkdownLinkProps) {
   const linkContext = useContext(MarkdownFileLinkContext);
   const assistantContext = useContext(AssistantMarkdownContext);
   const sandboxCandidate = readMarkdownSandboxCandidate(props.node);
@@ -400,7 +445,8 @@ function MarkdownCode({ className, children }: MarkdownCodeProps) {
   if (isBlock) {
     return <CodeBlock className={className}>{content}</CodeBlock>;
   }
-  return <InlineCode>{content}</InlineCode>;
+  const code = <InlineCode>{content}</InlineCode>;
+  return /\s/.test(content) ? code : <FileReference reference={content}>{code}</FileReference>;
 }
 
 function renderFollowingMarkdown(source: string, referenceDefinitions?: string): ReactNode {
@@ -439,6 +485,10 @@ function MarkdownPre({ className, children }: { className?: string; children?: R
   return <pre className={className}>{children}</pre>;
 }
 
+function MarkdownFilePath({ children }: { children?: ReactNode }) {
+  return <FileReference reference={getTextContent(children)}>{children}</FileReference>;
+}
+
 /**
  * Shared markdown component overrides for ReactMarkdown.
  * Element styles (headings, lists, inline code, etc.) are handled by
@@ -451,4 +501,5 @@ export const markdownComponents = {
   a: MarkdownLink,
   img: MarkdownImage,
   table: ResizableMarkdownTable,
+  [FILE_PATH_ELEMENT]: MarkdownFilePath,
 };

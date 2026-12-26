@@ -31,7 +31,7 @@ test("keeps the phone Threads notice readable and dismissible", async ({
     await expectNoticeTargets(banner, 44);
     const noticeBox = (await banner.boundingBox())!;
     const barBox = (await tile.getByTestId("chat-status-bar").boundingBox())!;
-    expect(noticeBox.width).toBeCloseTo(barBox.width, 0);
+    expect(noticeBox.width).toBeLessThan(barBox.width);
     await assertNoHorizontalOverflow(testPage, "phone Threads PR notice");
     await testInfo.attach("phone-notice", {
       body: await tile.screenshot({ path: testInfo.outputPath("phone-notice.png") }),

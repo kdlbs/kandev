@@ -2861,7 +2861,7 @@ func workflowSyncAction() apiAction {
 			return nil, err
 		}
 		req := request("conformance", "workflow-sync", true)
-		if err := req.Normalize(); err != nil {
+		if err := req.Normalize(nil); err != nil {
 			return nil, err
 		}
 		cfg, err := store.(*workflowsync.Store).UpsertConfigForWorkspace(s.Context, workspaceID, req)
@@ -2883,7 +2883,7 @@ func workflowSyncAction() apiAction {
 			return err
 		}
 		req := request("updated", "workflow-sync", true)
-		if err := req.Normalize(); err != nil {
+		if err := req.Normalize(nil); err != nil {
 			return err
 		}
 		_, err = store.(*workflowsync.Store).UpsertConfigForWorkspace(s.Context, id, req)

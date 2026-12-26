@@ -1,10 +1,21 @@
 import { withWorkspace, requestOptions, type WorkspaceApiOptions } from "../workspace-options";
 import { fetchJson } from "../client";
 import type {
+  SyncProviderEntry,
   WorkflowSyncConfig,
   WorkflowSyncForceSyncResponse,
   WorkflowSyncSetConfigRequest,
 } from "@/lib/types/workflow-sync";
+
+// getWorkflowSyncProviders lists the sync provider catalog: the built-in
+// providers plus the ones contributed by installed, active plugins. The
+// catalog is install-wide, not workspace-scoped.
+export async function getWorkflowSyncProviders(): Promise<SyncProviderEntry[]> {
+  const res = await fetchJson<{ providers?: SyncProviderEntry[] }>(
+    `/api/v1/workflow-sync/providers`,
+  );
+  return res?.providers ?? [];
+}
 
 // getWorkflowSyncConfig returns null when the backend responds 204 (no
 // config yet for this workspace). fetchJson already maps 204 → undefined; we

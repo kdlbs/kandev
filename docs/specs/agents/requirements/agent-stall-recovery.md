@@ -2,7 +2,7 @@
 status: active
 system: agents
 created: 2026-07-29
-updated: 2026-10-20
+updated: 2026-12-24
 owners:
   - Kandev
 ---
@@ -38,13 +38,13 @@ An agent turn can remain `RUNNING` after it stops emitting events. Silence alone
 #### Acceptance criteria
 
 - **AC-AGENTS-AGENT-STALL-RECOVERY-001.1:** Kandev checks running prompts for inactivity once per 60 seconds.
-- **AC-AGENTS-AGENT-STALL-RECOVERY-001.2:** After five minutes without agent events, Kandev creates at most one user-visible notice for that prompt generation.
-- **AC-AGENTS-AGENT-STALL-RECOVERY-001.3:** The notice says Kandev is still waiting and includes the active top-level tool's display title or name when available. It does not assert that the tool failed and does not include raw command arguments.
+- **AC-AGENTS-AGENT-STALL-RECOVERY-001.2:** For every agent, five minutes without turn activity creates one user-visible notice. If activity resumes and then stops for five more minutes, Kandev creates another.
+- **AC-AGENTS-AGENT-STALL-RECOVERY-001.3:** The notice says Kandev is still waiting and includes the active top-level tool's display title or name when available. It does not assert that the tool failed and does not include raw command arguments. With no active tool and a tracked running shell, it names a background command.
 - **AC-AGENTS-AGENT-STALL-RECOVERY-001.4:** The notice is a single compact inline row with muted neutral copy and a neutral **Cancel turn** action. It has no warning/error colors, alert icon, tinted background, or alert-card treatment.
 - **AC-AGENTS-AGENT-STALL-RECOVERY-001.5:** On phones, **Cancel turn** remains inline and content-width rather than becoming a full-width row, while retaining a minimum 44px touch height. Activating it uses the existing `agent.cancel` request.
 - **AC-AGENTS-AGENT-STALL-RECOVERY-001.6:** The notice remains visible and actionable while the affected prompt's `turn_id` is the active turn in a `RUNNING` session and no subsequent agent turn activity has been observed, including after a page reload. It is hidden when that turn resumes producing agent content, reasoning, tool calls or updates, plan updates, or permission requests, when it settles, or when a later turn becomes active. Queued user input and system status messages do not resolve an advisory notice.
 - **AC-AGENTS-AGENT-STALL-RECOVERY-001.7:** Detection after genuine agent activity does not change task state, session state, prompt admission, or process liveness. A current five-minute snapshot with no genuine event since prompt dispatch is a launch failure and moves the session and task to `FAILED`. **Superseded by criteria .12 through .14.**
-- **AC-AGENTS-AGENT-STALL-RECOVERY-001.8:** The backend logs the first stall detected for a prompt generation and does not emit another notice or log entry on every watchdog check.
+- **AC-AGENTS-AGENT-STALL-RECOVERY-001.8:** Each uninterrupted silence produces at most one notice, log entry and diagnostic record. Metadata frames add none.
 - **AC-AGENTS-AGENT-STALL-RECOVERY-001.9:** When an execution emits only metadata frames after a prompt is dispatched, the system shall not extend the five-minute inactivity threshold; only a turn event or newly delivered user input for the current prompt shall restart it.
 - **AC-AGENTS-AGENT-STALL-RECOVERY-001.10:** When a never-started prompt is classified as a launch failure, the system shall stop its agent execution so no agent process for that session remains running, and shall record the failure even when the stop fails. **Superseded by criteria .12 through .14.**
 - **AC-AGENTS-AGENT-STALL-RECOVERY-001.11:** When the terminal never-started classification is applied, the session and task shall settle in `FAILED` with the launch-failure message; the teardown shall not replace that state with a cancellation state. **Superseded by criteria .12 through .14.**
@@ -52,7 +52,7 @@ An agent turn can remain `RUNNING` after it stops emitting events. Silence alone
 - **AC-AGENTS-AGENT-STALL-RECOVERY-001.12:** When a running prompt remains silent for five minutes, Kandev shall show the advisory notice even if no output has appeared. Acceptance or missing acceptance evidence shall not cause an inactivity-only failure, cancellation, process stop, or change to prompt admission.
 - **AC-AGENTS-AGENT-STALL-RECOVERY-001.13:** Kandev shall distinguish prompt acceptance from output and tool effects. Late or stale acceptance shall not affect another turn. Metadata alone shall prove neither acceptance nor terminal failure; explicit startup errors and trustworthy terminal outcomes retain their existing failure behavior.
 - **AC-AGENTS-AGENT-STALL-RECOVERY-001.14:** When the user selects Cancel turn, Kandev shall use bounded, current-turn cancellation. Confirmed settlement shall use normal admission checks. Missing confirmation shall preserve delivery uncertainty and explicit recovery controls, including after reload, without automatic resend or queue dispatch. A stale cancellation shall not affect a successor turn.
-- **AC-AGENTS-AGENT-STALL-RECOVERY-001.15:** At the first stall notice, Kandev shall retain one bounded diagnostic record of observed acceptance, progress, runtime identity, available versions, and delivery state. Unavailable provider details shall remain unknown. The record shall exclude prompts, tool arguments, credentials, and raw vendor logs; capture failure shall not stop the turn or suppress cancellation.
+- **AC-AGENTS-AGENT-STALL-RECOVERY-001.15:** At each stall notice, Kandev shall retain one bounded diagnostic record of observed acceptance, progress, runtime identity, available versions, and delivery state. Unavailable provider details shall remain unknown. The record shall exclude prompts, tool arguments, credentials, and raw vendor logs; capture failure shall not stop the turn or suppress cancellation.
 
 ## Migrated source detail
 

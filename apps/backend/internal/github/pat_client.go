@@ -454,37 +454,50 @@ func (c *PATClient) ListUserRepos(ctx context.Context, query string, limit int) 
 	return repos, nil
 }
 
-// ListAccessibleRepos lists every repo the authenticated user can access via a
-// single GET /user/repos call on the core REST quota. The response is a flat
-// JSON array (not a search wrapper), so it decodes differently from
-// fetchRepoSearch.
-//
-// query is a BEST-EFFORT substring filter applied only over the first `limit`
-// repos returned by this single (un-paginated) page — a query matching a repo
-// beyond the cap returns nothing here. This is intentional: the picker fetches
-// limit=100 and the frontend performs the canonical, comprehensive client-side
-// filtering over that page, so the server filter is just an optional narrowing.
-// Do NOT rely on it for completeness, and do NOT add pagination to "fix" it
-// without revisiting the picker contract.
-func (c *PATClient) ListAccessibleRepos(ctx context.Context, query string, limit int) ([]GitHubRepo, error) {
+// ListAccessibleRepos returns the most recently pushed page of the repos the
+// authenticated user can access, via a single GET /user/repos call on the core
+// REST quota. It is the recent list only; text search reads the complete
+// inventory through ListAccessibleReposPage. The response is a flat JSON array
+// (not a search wrapper), so it decodes differently from fetchRepoSearch.
+func (c *PATClient) ListAccessibleRepos(ctx context.Context, limit int) ([]GitHubRepo, error) {
 	limit = clampRepoSearchLimit(limit)
 	if c.principal.Kind == TokenCredentialInstallation {
-		endpoint := fmt.Sprintf("/installation/repositories?per_page=%d", limit)
-		var response struct {
-			Repositories []repoListItem `json:"repositories"`
-		}
-		if err := c.get(ctx, endpoint, &response); err != nil {
-			return nil, fmt.Errorf("list installation repositories: %w", err)
-		}
-		return filterReposByQuery(convertRepoListItems(response.Repositories), query), nil
+		return c.listInstallationRepos(ctx, fmt.Sprintf("/installation/repositories?per_page=%d", limit))
 	}
 	endpoint := fmt.Sprintf("/user/repos?affiliation=%s&sort=pushed&per_page=%d",
 		url.QueryEscape(accessibleReposAffiliation), limit)
+	return c.listUserRepos(ctx, endpoint)
+}
+
+// ListAccessibleReposPage reads one page of the complete accessible inventory.
+// Personal tokens read /user/repos sorted by full name; installation tokens
+// read /installation/repositories, which has no sort parameter.
+func (c *PATClient) ListAccessibleReposPage(ctx context.Context, page int) ([]GitHubRepo, error) {
+	if c.principal.Kind == TokenCredentialInstallation {
+		return c.listInstallationRepos(ctx, fmt.Sprintf("/installation/repositories?per_page=%d&page=%d",
+			maxAccessibleReposLimit, page))
+	}
+	endpoint := fmt.Sprintf("/user/repos?affiliation=%s&sort=full_name&per_page=%d&page=%d",
+		url.QueryEscape(accessibleReposAffiliation), maxAccessibleReposLimit, page)
+	return c.listUserRepos(ctx, endpoint)
+}
+
+func (c *PATClient) listInstallationRepos(ctx context.Context, endpoint string) ([]GitHubRepo, error) {
+	var response struct {
+		Repositories []repoListItem `json:"repositories"`
+	}
+	if err := c.get(ctx, endpoint, &response); err != nil {
+		return nil, fmt.Errorf("list installation repositories: %w", err)
+	}
+	return convertRepoListItems(response.Repositories), nil
+}
+
+func (c *PATClient) listUserRepos(ctx context.Context, endpoint string) ([]GitHubRepo, error) {
 	var items []repoListItem
 	if err := c.get(ctx, endpoint, &items); err != nil {
 		return nil, fmt.Errorf("list accessible repos: %w", err)
 	}
-	return filterReposByQuery(convertRepoListItems(items), query), nil
+	return convertRepoListItems(items), nil
 }
 
 // repoListItem is the per-repo JSON shape returned by the flat-array endpoints
@@ -524,8 +537,7 @@ func convertRepoListItems(items []repoListItem) []GitHubRepo {
 }
 
 // filterReposByQuery returns the repos whose full_name contains query
-// (case-insensitive). An empty query returns the input unchanged. Best-effort:
-// it filters only the already-fetched (capped) slice — see ListAccessibleRepos.
+// (case-insensitive). An empty query returns the input unchanged.
 func filterReposByQuery(repos []GitHubRepo, query string) []GitHubRepo {
 	if query == "" {
 		return repos
