@@ -127,6 +127,55 @@ assert_json_envelope() {
   ' <<<"$json" >/dev/null || fail "$name" "$json"
 }
 
+# Review-first CI registers the broad required contexts only after admission.
+quick_snapshot() {
+  local dir=$1
+  snapshot "$dir" 1 6 0 0
+  jq '
+    .required_status_checks = ["Run Backend Tests","Frontend Tests Passed","E2E Tests Passed","Full CI Gate"]
+    | .successful_checks = [
+        ["Backend Tests","Backend quick checks"],
+        ["Frontend Tests","Frontend quick checks"],
+        ["E2E Tests","E2E quick checks"],
+        ["Architecture Lint","Architecture boundaries do not regress"],
+        ["Lint Action Pinning","All action refs are SHA-pinned"],
+        ["Lint Harness Files","Harness files pass lint"]
+      ] | .successful_checks |= map({workflow:.[0],name:.[1],status:"completed",conclusion:"success"})
+  ' "$dir/seq/1.json" > "$dir/base"
+  jq "$2" "$dir/base" > "$dir/seq/1.json"
+}
+
+d=$(make_tmp_dir); setup_fake "$d"
+quick_snapshot "$d" '.pending_checks=[{name:"Full CI Gate",status:"pending"}]'
+out="$(run_await "$d" 12 --mode quick-checks --quiet --format json)" || fail "quick checks blocked by unrequested CI" "$out"
+assert_json_envelope "quick report" "$out"
+jq -e '.outcome=="quick-complete" and .polls==2 and .summary.full_ci=="awaiting-admission" and (.summary.deferred_checks|length)==4' <<<"$out" >/dev/null || fail "deferred CI missing" "$out"
+out="$(run_await "$d" 12 --deadline-min 0 --quiet --format json)" && rc=0 || rc=$?
+[[ $rc == 2 ]] || fail "normal wait bypassed required checks" "$out"
+pass "quick mode defers unrequested full CI without changing the delivery gate"
+
+for change in 'del(.successful_checks[0])' '.successful_checks[0].workflow="Other"'; do
+  quick_snapshot "$d" "$change"
+  out="$(run_await "$d" 12 --mode quick-checks --deadline-min 0 --quiet --format json)" && rc=0 || rc=$?
+  [[ $rc == 2 ]] && jq -e '.summary.pending_checks[0].name=="Backend quick checks"' <<<"$out" >/dev/null || fail "missing quick check accepted" "$out"
+done
+quick_snapshot "$d" '.terminal_checks=[.successful_checks[0]+{conclusion:"skipped"}] | del(.successful_checks[0])'
+out="$(run_await "$d" 12 --mode quick-checks --quiet --format json)" && rc=0 || rc=$?
+[[ $rc == 1 ]] && jq -e '.failed_check_count==1' <<<"$out" >/dev/null || fail "skipped quick check accepted" "$out"
+quick_snapshot "$d" '.failed_checks=[{name:"Full CI Gate",conclusion:"failure"}]'
+out="$(run_await "$d" 12 --mode quick-checks --quiet --format json)" && rc=0 || rc=$?
+[[ $rc == 1 ]] && jq -e '.summary.full_ci=="failed"' <<<"$out" >/dev/null || fail "full gate failure hidden" "$out"
+quick_snapshot "$d" '.successful_checks+=[{name:"Full CI Request Admitted",workflow:"Review-first Full CI",conclusion:"success"}] | .pending_checks=[{name:"E2E full suite",workflow:"Review-first Full CI"}]'
+out="$(run_await "$d" 12 --mode quick-checks --quiet)" || fail "admitted full run blocked quick checks" "$out"
+[[ $out == *"full CI: admitted"* && $out != *"clean at this head"* ]] || fail "misleading quick result" "$out"
+quick_snapshot "$d" '.approval_required_runs=[{run_id:42}]'
+out="$(run_await "$d" 12 --mode quick-checks --quiet --format json)" && rc=0 || rc=$?
+[[ $rc == 3 ]] && jq -e '.outcome=="blocked-approval" and .summary.full_ci=="approval-required"' <<<"$out" >/dev/null || fail "approval hold ignored" "$out"
+quick_snapshot "$d" '.successful_checks+=[{name:"Full CI Gate",status:"success",conclusion:"success"}]'
+out="$(run_await "$d" 12 --mode quick-checks --after-ready --deadline-min 0 --quiet --format json)" && rc=0 || rc=$?
+[[ $rc == 2 ]] && jq -e '.summary.full_ci=="gate-passed"' <<<"$out" >/dev/null || fail "post-ready window bypassed" "$out"
+pass "quick mode requires matching successful jobs, retains failures and reports admission"
+
 for event_status in 0 8 1; do
   d="$(make_tmp_dir)"; setup_fake "$d"
   echo "$event_status" > "$d/event-status"

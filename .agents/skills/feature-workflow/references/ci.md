@@ -75,9 +75,11 @@ Honor local-only restrictions, draft-only requests and required prior approvals.
 ## Review-first full verification
 
 When `KANDEV_REVIEW_FIRST_CI` is enabled for the repository, the PR starts
-with the lightweight checks. Run independent Review while those checks finish;
-an unrequested full matrix is not a reason to block review. After the approved
-reviewed head and quick checks are confirmed, request one full set by adding
+with the lightweight checks. Run independent Review while those checks finish.
+Use the [quick waiter](../../pr-fixup/references/waiting.md#before-full-ci-admission)
+for feedback. Leave full verification to Delivery. Confirm the approved head,
+current base, six successful quick checks and outstanding feedback first.
+If authorized and no matching request exists, request one full set by adding
 the exact `run-full-ci` label. Record the PR number and head SHA in the request.
 
 If the session cannot add labels, send the maintainer a short handoff with the
