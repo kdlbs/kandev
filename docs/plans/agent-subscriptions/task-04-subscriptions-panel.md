@@ -882,6 +882,138 @@ screenshots were captured and visually inspected at 1024x768 and 375x812.
     },
     "verdict": "pass",
     "resolution": "Rebound the bell-count checks to the current plan digest."
+  },
+  {
+    "id": "panel-api",
+    "attempt": 6,
+    "revision": "045500d53aa8256f3b5772197e6801d510cf7676 + working tree",
+    "digest": "cb8513202f43102e54e4d5abeaab55938a036b504ff70f3ade43cb392013c970",
+    "command": "Focused task GET/DELETE, workspace WebSocket and PR automation summary tests; subscription API/slice/hook Vitest, typecheck, lint and i18n.",
+    "observed": "Task GET/DELETE authorization and removal, workspace event forwarding, PR automation summaries and web API/slice/hook tests passed. Typecheck, lint, i18n and public-doc validation passed.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-backend-final.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-web-final.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-docs-final.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-backend-final.log": "345c458f7b9a40b06ecca52ef6f56d857167db87f8474aec205e21431659af5d",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-web-final.log": "90e49942efff85197ac5c40f290f96d2a1129dde3c173e3cddc439f3c45ccb5e",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-docs-final.log": "f17e2313810001615f5dcbd8f53c04470db9fec54a5dd3eb9243be8b212ae459"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed panel API and client evidence after the main merge."
+  },
+  {
+    "id": "panel-states",
+    "attempt": 8,
+    "revision": "045500d53aa8256f3b5772197e6801d510cf7676 + working tree",
+    "digest": "cb8513202f43102e54e4d5abeaab55938a036b504ff70f3ade43cb392013c970",
+    "command": "Managed desktop subscriptions-panel.spec.ts and mobile-subscriptions-panel.spec.ts; review the eight verified desktop/phone panel captures.",
+    "observed": "The merged-candidate desktop E2E suite passed 15/15 and the phone suite 13/13. Panel error, empty, populated, removal and History interactions passed. Populated GET and DELETE responses are stubbed in these panel cases, so they prove presentation only; Task 05 proves the real API journey.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-desktop-e2e.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-phone-e2e.log",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/manifest.json",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-error.png",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-empty.png",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-populated.png",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-history.png",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-error.png",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-empty.png",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-populated.png",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-history.png"
+    ],
+    "proof_environment": "Managed desktop Chromium and mobile-chrome at a 375x812 phone viewport.",
+    "simulated_provider": "Error reads fail until Retry. Populated GET and DELETE responses are stubbed.",
+    "review": {
+      "desktop/error": {
+        "capture": "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-error.png",
+        "simplicity": "One error message and one Retry action make the recovery step obvious.",
+        "visual_verdict": "pass",
+        "visual": "Error copy and Retry are legible with no clipping.",
+        "simplicity_verdict": "pass"
+      },
+      "desktop/empty": {
+        "capture": "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-empty.png",
+        "simplicity": "The empty state explains how task watchers are created.",
+        "visual_verdict": "pass",
+        "visual": "The tabs, counts and empty-state copy are aligned and readable.",
+        "simplicity_verdict": "pass"
+      },
+      "desktop/populated": {
+        "capture": "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-populated.png",
+        "simplicity": "The watcher, target and wake state are visible together.",
+        "visual_verdict": "pass",
+        "visual": "The tab labels and divider are aligned; the populated row remains legible.",
+        "simplicity_verdict": "pass"
+      },
+      "desktop/history": {
+        "capture": "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-history.png",
+        "simplicity": "The history row makes the removal reason explicit.",
+        "visual_verdict": "pass",
+        "visual": "History content is readable beneath the selected tab.",
+        "simplicity_verdict": "pass"
+      },
+      "phone/error": {
+        "capture": "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-error.png",
+        "simplicity": "The error state presents one touch-sized Retry action.",
+        "visual_verdict": "pass",
+        "visual": "Error copy and Retry fit the phone width without clipping.",
+        "simplicity_verdict": "pass"
+      },
+      "phone/empty": {
+        "capture": "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-empty.png",
+        "simplicity": "The three tabs remain available above concise empty-state guidance.",
+        "visual_verdict": "pass",
+        "visual": "The empty copy wraps cleanly with no horizontal overflow.",
+        "simplicity_verdict": "pass"
+      },
+      "phone/populated": {
+        "capture": "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-populated.png",
+        "simplicity": "The watcher card and Remove action are clear.",
+        "visual_verdict": "pass",
+        "visual": "All tab labels fit above the divider; the card is contained with no horizontal overflow.",
+        "simplicity_verdict": "pass"
+      },
+      "phone/history": {
+        "capture": "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-history.png",
+        "simplicity": "History identifies the ended watcher and removal reason.",
+        "visual_verdict": "pass",
+        "visual": "The tabs and history card remain readable at 375px.",
+        "simplicity_verdict": "pass"
+      }
+    },
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-desktop-e2e.log": "5bdc6ee91c4bcf164bf7f4272e303b01c0b7c799e95ca9577a18c2e6153a1be4",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-phone-e2e.log": "356255cee9e2e0b4c38fd40d5557cc5459f146fc89cca0db4867d9cf24486a06",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/manifest.json": "565843ac1037fc33309207e827409a32464e06e4dcaddd72e57eece197707fe7",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-error.png": "c1db78158f94bc67e415c0b462efd028e39e2cd9c2a413c6e979ecf83ebae8ac",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-empty.png": "2eb04fbf5e4a93a7ad308cc87251deb392dc3048e442100044c4437d164c21c1",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-populated.png": "39f98c453166024814a444942de54c40278df23711707870e613f3805dedddd0",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-history.png": "0a31dae48e48c66a210ed6dc75b69691e83dea72d54a7a9ab3d227d07301c991",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-error.png": "5bc04b89d3a2c7bc407fdf16ad7ba0b22087bf98ae6b9e9c6970b99c70f1e9ba",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-empty.png": "77c88b96866f39de04e94bcd6183f7f0ffb02686c4948a2c38180af32d089c0b",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-populated.png": "ca2ff39e50880c03aea7e2569b40538a099d5474dc1328ed92eb37c7b5645df1",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-history.png": "bd8ddbe117dd86ce3a84d614a4fe9a37f20cbdd997c73d96015b344f0a1a2a72"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the panel suites on the merged candidate. The archived captures still apply because the merge changed no subscription-panel UI."
+  },
+  {
+    "id": "bell-counts",
+    "attempt": 6,
+    "revision": "045500d53aa8256f3b5772197e6801d510cf7676 + working tree",
+    "digest": "cb8513202f43102e54e4d5abeaab55938a036b504ff70f3ade43cb392013c970",
+    "command": "(cd apps && pnpm --filter @kandev/web exec vitest run lib/api/domains/agent-subscriptions-api.test.ts lib/state/slices/agent-subscriptions/agent-subscriptions-slice.test.ts hooks/domains/task/use-task-subscriptions.test.ts)",
+    "observed": "All 9 API, slice and hook tests passed; counts remain task/session scoped, exclude ended rows and update after removal.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-web-final.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-web-final.log": "90e49942efff85197ac5c40f290f96d2a1129dde3c173e3cddc439f3c45ccb5e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the bell-count proof on the latest merged candidate."
   }
 ]
 ```

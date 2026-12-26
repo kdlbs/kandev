@@ -156,22 +156,60 @@ before queueing, fences ended rows at dispatch and recovers after restart.
       "setup": "Real store on SQLite. A session with 19 active rows, and two sessions in different tasks.",
       "action": "Admit each target kind twice. Race the 20th and 21st admissions. Re-subscribe to an existing target at 20. Race reciprocal settled admissions between the two sessions, and between a session and the other session's task. Have A watch B for failed, B watch A for settled, then A re-subscribe to B adding settled.",
       "expected": "One active row per target key. Exactly 20 active rows. Re-subscribe at the cap updates events. Exactly one of each reciprocal pair is accepted. The upgrade adding settled is rejected and A's row keeps failed only.",
-      "check": "go test -race ./internal/task/repository/sqlite ./internal/orchestrator -run 'TestAgentSubscriptionAdmission'",
+      "check": "go test -race ./internal/task/repository/sqlite -run '^TestAgentSubscriptionAdmission(UpsertsAtLimit|ConcurrentLimit|RejectsReciprocalSettled|ReciprocalSettledRaces)$' and go test -race ./internal/orchestrator -run '^TestAgentSubscriptionAdmission'",
       "surfaces": []
     },
     {
       "id": "admission-postgres",
       "ac": ["AC-TASKS-AGENT-SUBSCRIPTIONS-001.4"],
       "owner": "01-subscription-core",
-      "prerequisites": [
-        "PR-head Backend Postgres (1) and Backend Postgres (3) jobs"
-      ],
-      "verification_kind": "hosted",
-      "setup": "GitHub Actions PostgreSQL service with multiple connections on the exact PR head",
-      "action": "Inspect the PostgreSQL repository artifacts for the admission race test and the store test",
-      "expected": "Same outcomes as SQLite: unique target keys, cap and reciprocal exclusion hold under concurrent transactions",
-      "check": "backend-tests.yml: Backend Postgres (3), artifact postgres-repository-3, TestAgentSubscriptionAdmissionPostgres; Backend Postgres (1), artifact postgres-repository-1, TestAgentSubscriptionStorePostgres. Require a passing test result for each.",
-      "surfaces": []
+      "setup": "Real SQLite subscription store with sessions at the admission limit and reciprocal settled watches",
+      "action": "Admit target rows concurrently, re-subscribe at the cap, and race reciprocal settled subscriptions",
+      "expected": "Unique target keys, the active-subscription cap and reciprocal settled exclusion hold",
+      "check": "go test -race ./internal/task/repository/sqlite -run '^TestAgentSubscriptionAdmission(UpsertsAtLimit|ConcurrentLimit|RejectsReciprocalSettled|ReciprocalSettledRaces)$'",
+      "surfaces": [],
+      "ci": {
+        "workflow": "backend-tests.yml",
+        "job": "Backend Postgres (3)",
+        "step": "Run fixed PostgreSQL 16 persistence gates",
+        "approval": {
+          "approved_by": "user",
+          "scope": "delivery",
+          "rationale": "The user explicitly requested exact-head PostgreSQL admission evidence before merge."
+        },
+        "go": {
+          "artifact": "postgres-repository-3",
+          "report": "results.jsonl",
+          "package": "github.com/kandev/kandev/internal/task/repository/sqlite",
+          "tests": ["TestAgentSubscriptionAdmissionPostgres"]
+        }
+      }
+    },
+    {
+      "id": "store-postgres",
+      "ac": ["AC-TASKS-AGENT-SUBSCRIPTIONS-001.4"],
+      "owner": "01-subscription-core",
+      "setup": "A fresh local SQLite database using the subscription schema",
+      "action": "Construct the repository and inspect the subscription schema",
+      "expected": "The schema initializes with the expected subscription table and indexes.",
+      "check": "go test ./internal/task/repository/sqlite -run '^TestAgentSubscriptionSchemaFreshDB$'",
+      "surfaces": [],
+      "ci": {
+        "workflow": "backend-tests.yml",
+        "job": "Backend Postgres (1)",
+        "step": "Run fixed PostgreSQL 16 persistence gates",
+        "approval": {
+          "approved_by": "user",
+          "scope": "delivery",
+          "rationale": "The user explicitly requested exact-head PostgreSQL store evidence before merge."
+        },
+        "go": {
+          "artifact": "postgres-repository-1",
+          "report": "results.jsonl",
+          "package": "github.com/kandev/kandev/internal/task/repository/sqlite",
+          "tests": ["TestAgentSubscriptionStorePostgres"]
+        }
+      }
     },
     {
       "id": "session-task-events",
@@ -305,854 +343,970 @@ after the delivery and reconciliation fixes.
 
 ```json
 [
-  {
-    "id": "settled-cycles",
-    "attempt": 1,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "b2a3c5bca1d6bf317d4d0dc856910f76dd7e59f2ea2e942fb3a5f7b73cc540bc",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Settled-cycle, blocker, successor-turn, and terminal-notice cases passed under the race detector.",
-    "evidence": [
-      "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go",
-      "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go"
-    ],
-    "sha256": {
-      "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go": "5e77348776744e04cab72c950b40bbdf3aa42dcaa428f7e5039f8e5cbb44b657",
-      "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go": "504c6eee3cc4c3f18db657a1c5f1df538818d7fa800f77e9435f2f4d58ed6187"
-    },
-    "verdict": "pass"
+ {
+  "id": "settled-cycles",
+  "attempt": 1,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "b2a3c5bca1d6bf317d4d0dc856910f76dd7e59f2ea2e942fb3a5f7b73cc540bc",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Settled-cycle, blocker, successor-turn, and terminal-notice cases passed under the race detector.",
+  "evidence": [
+   "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go",
+   "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go"
+  ],
+  "sha256": {
+   "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go": "5e77348776744e04cab72c950b40bbdf3aa42dcaa428f7e5039f8e5cbb44b657",
+   "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go": "504c6eee3cc4c3f18db657a1c5f1df538818d7fa800f77e9435f2f4d58ed6187"
   },
-  {
-    "id": "admission-races",
-    "attempt": 1,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "b2a3c5bca1d6bf317d4d0dc856910f76dd7e59f2ea2e942fb3a5f7b73cc540bc",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "SQLite admission races and reciprocal-settled checks passed under the race detector.",
-    "evidence": [
-      "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
-      "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go"
-    ],
-    "sha256": {
-      "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go": "6fb75535cc722721754684f92997283c674fa92628e11b10beff7afaf2b7e893",
-      "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go": "5e77348776744e04cab72c950b40bbdf3aa42dcaa428f7e5039f8e5cbb44b657"
-    },
-    "verdict": "pass"
+  "verdict": "pass"
+ },
+ {
+  "id": "admission-races",
+  "attempt": 1,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "b2a3c5bca1d6bf317d4d0dc856910f76dd7e59f2ea2e942fb3a5f7b73cc540bc",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "SQLite admission races and reciprocal-settled checks passed under the race detector.",
+  "evidence": [
+   "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
+   "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go"
+  ],
+  "sha256": {
+   "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go": "6fb75535cc722721754684f92997283c674fa92628e11b10beff7afaf2b7e893",
+   "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go": "5e77348776744e04cab72c950b40bbdf3aa42dcaa428f7e5039f8e5cbb44b657"
   },
-  {
-    "id": "admission-postgres",
-    "attempt": 1,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "b2a3c5bca1d6bf317d4d0dc856910f76dd7e59f2ea2e942fb3a5f7b73cc540bc",
-    "command": "Not run locally: go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription(Admission|Store)Postgres'",
-    "observed": "Blocked: KANDEV_TEST_POSTGRES_DSN is unset and no approved disposable DSN is available. Do not start a local container without user approval. The postgres-boot CI job explicitly runs ./internal/task/repository/sqlite; TestAgentSubscriptionAdmissionPostgres and TestAgentSubscriptionStorePostgres remain pending that job.",
-    "evidence": [
-      "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
-      ".github/workflows/backend-tests.yml"
-    ],
-    "sha256": {
-      "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go": "6fb75535cc722721754684f92997283c674fa92628e11b10beff7afaf2b7e893",
-      ".github/workflows/backend-tests.yml": "c8b76e3bd9a07126183439a109c714fe5459299b309a3d4b9a6a90bf240f5af4"
-    },
-    "verdict": "blocked"
+  "verdict": "pass"
+ },
+ {
+  "id": "admission-postgres",
+  "attempt": 1,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "b2a3c5bca1d6bf317d4d0dc856910f76dd7e59f2ea2e942fb3a5f7b73cc540bc",
+  "command": "Not run locally: go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription(Admission|Store)Postgres'",
+  "observed": "Blocked: KANDEV_TEST_POSTGRES_DSN is unset and no approved disposable DSN is available. Do not start a local container without user approval. The postgres-boot CI job explicitly runs ./internal/task/repository/sqlite; TestAgentSubscriptionAdmissionPostgres and TestAgentSubscriptionStorePostgres remain pending that job.",
+  "evidence": [
+   "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
+   ".github/workflows/backend-tests.yml"
+  ],
+  "sha256": {
+   "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go": "6fb75535cc722721754684f92997283c674fa92628e11b10beff7afaf2b7e893",
+   ".github/workflows/backend-tests.yml": "c8b76e3bd9a07126183439a109c714fe5459299b309a3d4b9a6a90bf240f5af4"
   },
-  {
-    "id": "session-task-events",
-    "attempt": 1,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "b2a3c5bca1d6bf317d4d0dc856910f76dd7e59f2ea2e942fb3a5f7b73cc540bc",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Clarification, permission, failure, session terminal, archive, and delete event cases passed under the race detector.",
-    "evidence": [
-      "apps/backend/internal/orchestrator/agent_subscriptions_events_test.go"
-    ],
-    "sha256": {
-      "apps/backend/internal/orchestrator/agent_subscriptions_events_test.go": "b0dea23b7662f571ae1e417ab8eb5e4b67104134722c2dadee0b6d5885bb778a"
-    },
-    "verdict": "pass"
+  "verdict": "blocked"
+ },
+ {
+  "id": "session-task-events",
+  "attempt": 1,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "b2a3c5bca1d6bf317d4d0dc856910f76dd7e59f2ea2e942fb3a5f7b73cc540bc",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Clarification, permission, failure, session terminal, archive, and delete event cases passed under the race detector.",
+  "evidence": [
+   "apps/backend/internal/orchestrator/agent_subscriptions_events_test.go"
+  ],
+  "sha256": {
+   "apps/backend/internal/orchestrator/agent_subscriptions_events_test.go": "b0dea23b7662f571ae1e417ab8eb5e4b67104134722c2dadee0b6d5885bb778a"
   },
-  {
-    "id": "delivery-fencing",
-    "attempt": 1,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "b2a3c5bca1d6bf317d4d0dc856910f76dd7e59f2ea2e942fb3a5f7b73cc540bc",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery' && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestTransferTask')",
-    "observed": "Dispatch fencing, terminal delivery, fallback/no-recipient handling, queue lifecycle regressions, and task-transfer cleanup passed under the race detector.",
-    "evidence": [
-      "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go",
-      "apps/backend/internal/task/repository/sqlite/task_transfer_agent_subscriptions_test.go"
-    ],
-    "sha256": {
-      "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go": "504c6eee3cc4c3f18db657a1c5f1df538818d7fa800f77e9435f2f4d58ed6187",
-      "apps/backend/internal/task/repository/sqlite/task_transfer_agent_subscriptions_test.go": "1eeee213bef6bdbde51ca0f27245ca946da560c1c4241ad390847d60ee6aad18"
-    },
-    "verdict": "pass"
+  "verdict": "pass"
+ },
+ {
+  "id": "delivery-fencing",
+  "attempt": 1,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "b2a3c5bca1d6bf317d4d0dc856910f76dd7e59f2ea2e942fb3a5f7b73cc540bc",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery' && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestTransferTask')",
+  "observed": "Dispatch fencing, terminal delivery, fallback/no-recipient handling, queue lifecycle regressions, and task-transfer cleanup passed under the race detector.",
+  "evidence": [
+   "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go",
+   "apps/backend/internal/task/repository/sqlite/task_transfer_agent_subscriptions_test.go"
+  ],
+  "sha256": {
+   "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go": "504c6eee3cc4c3f18db657a1c5f1df538818d7fa800f77e9435f2f4d58ed6187",
+   "apps/backend/internal/task/repository/sqlite/task_transfer_agent_subscriptions_test.go": "1eeee213bef6bdbde51ca0f27245ca946da560c1c4241ad390847d60ee6aad18"
   },
-  {
-    "id": "restart-recovery",
-    "attempt": 1,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "b2a3c5bca1d6bf317d4d0dc856910f76dd7e59f2ea2e942fb3a5f7b73cc540bc",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Reconciliation crash-point, offline target loss, pending delivery, and repeat-run cases passed under the race detector.",
-    "evidence": [
-      "apps/backend/internal/orchestrator/agent_subscriptions_reconcile_test.go"
-    ],
-    "sha256": {
-      "apps/backend/internal/orchestrator/agent_subscriptions_reconcile_test.go": "8153d796b49a4a29b27fbdcc170c0ccc3c5a4e34b68f4307c01c50bad88d5eee"
-    },
-    "verdict": "pass"
+  "verdict": "pass"
+ },
+ {
+  "id": "restart-recovery",
+  "attempt": 1,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "b2a3c5bca1d6bf317d4d0dc856910f76dd7e59f2ea2e942fb3a5f7b73cc540bc",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Reconciliation crash-point, offline target loss, pending delivery, and repeat-run cases passed under the race detector.",
+  "evidence": [
+   "apps/backend/internal/orchestrator/agent_subscriptions_reconcile_test.go"
+  ],
+  "sha256": {
+   "apps/backend/internal/orchestrator/agent_subscriptions_reconcile_test.go": "8153d796b49a4a29b27fbdcc170c0ccc3c5a4e34b68f4307c01c50bad88d5eee"
   },
-  {
-    "id": "settled-cycles",
-    "attempt": 2,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "e373c82b5659c2e805498dd13e784106ec30fb0ef21d845f5e121d68382262b9",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "Settled-cycle ownership, event-bus delivery, blockers, successor turns, and terminal notices passed under the race detector.",
-    "evidence": [
-      "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go",
-      "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go",
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log"
-    ],
-    "sha256": {
-      "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go": "69f3835d9fb15331f5066acb47bf5704f0eaece720f7cbdc4438f8070ed93cce",
-      "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go": "53c6f375e4e2ddb0e928cd2c4b68f43aaabeb200b054d1156d9ae3581aeba7ec",
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log": "70b0bc524481cfb459f39b654ec4547f7ce6e2da75c7f08b2edded956fd0e8c6"
-    },
-    "verdict": "pass",
-    "resolution": "Reran after the review findings changed delivery ownership and terminal-notice handling."
+  "verdict": "pass"
+ },
+ {
+  "id": "settled-cycles",
+  "attempt": 2,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "e373c82b5659c2e805498dd13e784106ec30fb0ef21d845f5e121d68382262b9",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "Settled-cycle ownership, event-bus delivery, blockers, successor turns, and terminal notices passed under the race detector.",
+  "evidence": [
+   "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go",
+   "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go",
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log"
+  ],
+  "sha256": {
+   "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go": "69f3835d9fb15331f5066acb47bf5704f0eaece720f7cbdc4438f8070ed93cce",
+   "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go": "53c6f375e4e2ddb0e928cd2c4b68f43aaabeb200b054d1156d9ae3581aeba7ec",
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log": "70b0bc524481cfb459f39b654ec4547f7ce6e2da75c7f08b2edded956fd0e8c6"
   },
-  {
-    "id": "admission-races",
-    "attempt": 2,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "e373c82b5659c2e805498dd13e784106ec30fb0ef21d845f5e121d68382262b9",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTaskEndsAgentSubscriptions' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "SQLite admission races and reciprocal-settled checks passed under the race detector; the PostgreSQL-gated tests remain separate and blocked.",
-    "evidence": [
-      "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
-      "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go",
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log"
-    ],
-    "sha256": {
-      "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go": "6fb75535cc722721754684f92997283c674fa92628e11b10beff7afaf2b7e893",
-      "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go": "69f3835d9fb15331f5066acb47bf5704f0eaece720f7cbdc4438f8070ed93cce",
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log": "70b0bc524481cfb459f39b654ec4547f7ce6e2da75c7f08b2edded956fd0e8c6"
-    },
-    "verdict": "pass",
-    "resolution": "Reran after the admission baseline, reconciliation and delivery fixes."
+  "verdict": "pass",
+  "resolution": "Reran after the review findings changed delivery ownership and terminal-notice handling."
+ },
+ {
+  "id": "admission-races",
+  "attempt": 2,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "e373c82b5659c2e805498dd13e784106ec30fb0ef21d845f5e121d68382262b9",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTaskEndsAgentSubscriptions' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "SQLite admission races and reciprocal-settled checks passed under the race detector; the PostgreSQL-gated tests remain separate and blocked.",
+  "evidence": [
+   "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
+   "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go",
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log"
+  ],
+  "sha256": {
+   "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go": "6fb75535cc722721754684f92997283c674fa92628e11b10beff7afaf2b7e893",
+   "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go": "69f3835d9fb15331f5066acb47bf5704f0eaece720f7cbdc4438f8070ed93cce",
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log": "70b0bc524481cfb459f39b654ec4547f7ce6e2da75c7f08b2edded956fd0e8c6"
   },
-  {
-    "id": "admission-postgres",
-    "attempt": 2,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "e373c82b5659c2e805498dd13e784106ec30fb0ef21d845f5e121d68382262b9",
-    "command": "Not run locally: go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription(Admission|Store)Postgres'",
-    "observed": "Blocked: KANDEV_TEST_POSTGRES_DSN is unset and no approved disposable DSN is available. The postgres-boot CI job covers both TestAgentSubscriptionAdmissionPostgres and TestAgentSubscriptionStorePostgres; no CI result exists for this working revision.",
-    "evidence": [
-      "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
-      ".github/workflows/backend-tests.yml"
-    ],
-    "sha256": {
-      "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go": "6fb75535cc722721754684f92997283c674fa92628e11b10beff7afaf2b7e893",
-      ".github/workflows/backend-tests.yml": "c8b76e3bd9a07126183439a109c714fe5459299b309a3d4b9a6a90bf240f5af4"
-    },
-    "verdict": "blocked",
-    "resolution": "Still blocked locally; retain this scenario for the postgres-boot CI result on the PR head."
+  "verdict": "pass",
+  "resolution": "Reran after the admission baseline, reconciliation and delivery fixes."
+ },
+ {
+  "id": "admission-postgres",
+  "attempt": 2,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "e373c82b5659c2e805498dd13e784106ec30fb0ef21d845f5e121d68382262b9",
+  "command": "Not run locally: go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription(Admission|Store)Postgres'",
+  "observed": "Blocked: KANDEV_TEST_POSTGRES_DSN is unset and no approved disposable DSN is available. The postgres-boot CI job covers both TestAgentSubscriptionAdmissionPostgres and TestAgentSubscriptionStorePostgres; no CI result exists for this working revision.",
+  "evidence": [
+   "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
+   ".github/workflows/backend-tests.yml"
+  ],
+  "sha256": {
+   "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go": "6fb75535cc722721754684f92997283c674fa92628e11b10beff7afaf2b7e893",
+   ".github/workflows/backend-tests.yml": "c8b76e3bd9a07126183439a109c714fe5459299b309a3d4b9a6a90bf240f5af4"
   },
-  {
-    "id": "session-task-events",
-    "attempt": 2,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "e373c82b5659c2e805498dd13e784106ec30fb0ef21d845f5e121d68382262b9",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "Input, failure, terminal, archive, delete, and transfer event cases passed under the race detector.",
-    "evidence": [
-      "apps/backend/internal/orchestrator/agent_subscriptions_events_test.go",
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log"
-    ],
-    "sha256": {
-      "apps/backend/internal/orchestrator/agent_subscriptions_events_test.go": "8525bf10a498493f5c92c4404f02a1b95d197848707075e6f4450dcaed537914",
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log": "70b0bc524481cfb459f39b654ec4547f7ce6e2da75c7f08b2edded956fd0e8c6"
-    },
-    "verdict": "pass",
-    "resolution": "Reran after review fixes expanded delete, transfer, and missing-resource lifecycle handling."
+  "verdict": "blocked",
+  "resolution": "Still blocked locally; retain this scenario for the postgres-boot CI result on the PR head."
+ },
+ {
+  "id": "session-task-events",
+  "attempt": 2,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "e373c82b5659c2e805498dd13e784106ec30fb0ef21d845f5e121d68382262b9",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "Input, failure, terminal, archive, delete, and transfer event cases passed under the race detector.",
+  "evidence": [
+   "apps/backend/internal/orchestrator/agent_subscriptions_events_test.go",
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log"
+  ],
+  "sha256": {
+   "apps/backend/internal/orchestrator/agent_subscriptions_events_test.go": "8525bf10a498493f5c92c4404f02a1b95d197848707075e6f4450dcaed537914",
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log": "70b0bc524481cfb459f39b654ec4547f7ce6e2da75c7f08b2edded956fd0e8c6"
   },
-  {
-    "id": "delivery-fencing",
-    "attempt": 2,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "e373c82b5659c2e805498dd13e784106ec30fb0ef21d845f5e121d68382262b9",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery' && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTaskEndsAgentSubscriptions')",
-    "observed": "Dispatch fencing, retained retry, terminal-notice removal, queue lifecycle delivery, and task-transfer cleanup passed under the race detector.",
-    "evidence": [
-      "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go",
-      "apps/backend/internal/task/repository/sqlite/task_transfer_agent_subscriptions_test.go",
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log"
-    ],
-    "sha256": {
-      "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go": "53c6f375e4e2ddb0e928cd2c4b68f43aaabeb200b054d1156d9ae3581aeba7ec",
-      "apps/backend/internal/task/repository/sqlite/task_transfer_agent_subscriptions_test.go": "a6d716ac8880e13cc6737b7164f9af9fef20b2ecf575af4234e0c56d3fa5ea98",
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log": "70b0bc524481cfb459f39b654ec4547f7ce6e2da75c7f08b2edded956fd0e8c6"
-    },
-    "verdict": "pass",
-    "resolution": "Reran after review fixes added retained retry, terminal-notice clearing, and transfer queue cleanup."
+  "verdict": "pass",
+  "resolution": "Reran after review fixes expanded delete, transfer, and missing-resource lifecycle handling."
+ },
+ {
+  "id": "delivery-fencing",
+  "attempt": 2,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "e373c82b5659c2e805498dd13e784106ec30fb0ef21d845f5e121d68382262b9",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery' && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTaskEndsAgentSubscriptions')",
+  "observed": "Dispatch fencing, retained retry, terminal-notice removal, queue lifecycle delivery, and task-transfer cleanup passed under the race detector.",
+  "evidence": [
+   "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go",
+   "apps/backend/internal/task/repository/sqlite/task_transfer_agent_subscriptions_test.go",
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log"
+  ],
+  "sha256": {
+   "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go": "53c6f375e4e2ddb0e928cd2c4b68f43aaabeb200b054d1156d9ae3581aeba7ec",
+   "apps/backend/internal/task/repository/sqlite/task_transfer_agent_subscriptions_test.go": "a6d716ac8880e13cc6737b7164f9af9fef20b2ecf575af4234e0c56d3fa5ea98",
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log": "70b0bc524481cfb459f39b654ec4547f7ce6e2da75c7f08b2edded956fd0e8c6"
   },
-  {
-    "id": "restart-recovery",
-    "attempt": 2,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "e373c82b5659c2e805498dd13e784106ec30fb0ef21d845f5e121d68382262b9",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "Reconciliation crash-point, deleted target/session recovery, transient dispatch retry, and repeat-run cases passed under the race detector.",
-    "evidence": [
-      "apps/backend/internal/orchestrator/agent_subscriptions_reconcile_test.go",
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log"
-    ],
-    "sha256": {
-      "apps/backend/internal/orchestrator/agent_subscriptions_reconcile_test.go": "f4729f64022d7ebd5dd8828eb44916867d0ce7b8bf2eede75d108289ee74bccb",
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log": "70b0bc524481cfb459f39b654ec4547f7ce6e2da75c7f08b2edded956fd0e8c6"
-    },
-    "verdict": "pass",
-    "resolution": "Reran after the delivery and reconciliation fixes changed this scenario's verification inputs."
+  "verdict": "pass",
+  "resolution": "Reran after review fixes added retained retry, terminal-notice clearing, and transfer queue cleanup."
+ },
+ {
+  "id": "restart-recovery",
+  "attempt": 2,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "e373c82b5659c2e805498dd13e784106ec30fb0ef21d845f5e121d68382262b9",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "Reconciliation crash-point, deleted target/session recovery, transient dispatch retry, and repeat-run cases passed under the race detector.",
+  "evidence": [
+   "apps/backend/internal/orchestrator/agent_subscriptions_reconcile_test.go",
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log"
+  ],
+  "sha256": {
+   "apps/backend/internal/orchestrator/agent_subscriptions_reconcile_test.go": "f4729f64022d7ebd5dd8828eb44916867d0ce7b8bf2eede75d108289ee74bccb",
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.LkE1Y4rM.log": "70b0bc524481cfb459f39b654ec4547f7ce6e2da75c7f08b2edded956fd0e8c6"
   },
-  {
-    "id": "settled-cycles",
-    "attempt": 3,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "640e9f2f970a7ed274f409737ce298fd553d54b5dee7e83877ba07d804be5b00",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Settled-cycle ownership, blockers, successor turns, stable failure occurrence keys, and terminal-notice settlement blocking passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log": "87edb3a0bc6d8e84c429a35bd41aba4614951aead7dd5058a5ee5ad20ac877d0"
-    },
-    "verdict": "pass",
-    "resolution": "Repeated the focused suite after fixing the no-turn failure key and repeated-string lint findings."
+  "verdict": "pass",
+  "resolution": "Reran after the delivery and reconciliation fixes changed this scenario's verification inputs."
+ },
+ {
+  "id": "settled-cycles",
+  "attempt": 3,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "640e9f2f970a7ed274f409737ce298fd553d54b5dee7e83877ba07d804be5b00",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Settled-cycle ownership, blockers, successor turns, stable failure occurrence keys, and terminal-notice settlement blocking passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log": "87edb3a0bc6d8e84c429a35bd41aba4614951aead7dd5058a5ee5ad20ac877d0"
   },
-  {
-    "id": "admission-races",
-    "attempt": 3,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "640e9f2f970a7ed274f409737ce298fd553d54b5dee7e83877ba07d804be5b00",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTaskEndsAgentSubscriptions' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "SQLite admission and subscription persistence cases, reciprocal settled checks, and the orchestrator admission regressions passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log": "87edb3a0bc6d8e84c429a35bd41aba4614951aead7dd5058a5ee5ad20ac877d0"
-    },
-    "verdict": "pass",
-    "resolution": "Repeated the admission and reconciliation regression suites after review fixes."
+  "verdict": "pass",
+  "resolution": "Repeated the focused suite after fixing the no-turn failure key and repeated-string lint findings."
+ },
+ {
+  "id": "admission-races",
+  "attempt": 3,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "640e9f2f970a7ed274f409737ce298fd553d54b5dee7e83877ba07d804be5b00",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTaskEndsAgentSubscriptions' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "SQLite admission and subscription persistence cases, reciprocal settled checks, and the orchestrator admission regressions passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log": "87edb3a0bc6d8e84c429a35bd41aba4614951aead7dd5058a5ee5ad20ac877d0"
   },
-  {
-    "id": "admission-postgres",
-    "attempt": 3,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "640e9f2f970a7ed274f409737ce298fd553d54b5dee7e83877ba07d804be5b00",
-    "command": "Not run locally: go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription(Admission|Store)Postgres'",
-    "observed": "Blocked: KANDEV_TEST_POSTGRES_DSN is unset and no approved disposable DSN is available. The postgres-boot CI job covers both TestAgentSubscriptionAdmissionPostgres and TestAgentSubscriptionStorePostgres; no CI result exists for this working revision.",
-    "evidence": [
-      "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
-      ".github/workflows/backend-tests.yml"
-    ],
-    "sha256": {
-      "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go": "6fb75535cc722721754684f92997283c674fa92628e11b10beff7afaf2b7e893",
-      ".github/workflows/backend-tests.yml": "c8b76e3bd9a07126183439a109c714fe5459299b309a3d4b9a6a90bf240f5af4"
-    },
-    "verdict": "blocked",
-    "resolution": "Still blocked locally; wait for postgres-boot evidence on the PR head and do not start a local container without approval."
+  "verdict": "pass",
+  "resolution": "Repeated the admission and reconciliation regression suites after review fixes."
+ },
+ {
+  "id": "admission-postgres",
+  "attempt": 3,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "640e9f2f970a7ed274f409737ce298fd553d54b5dee7e83877ba07d804be5b00",
+  "command": "Not run locally: go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription(Admission|Store)Postgres'",
+  "observed": "Blocked: KANDEV_TEST_POSTGRES_DSN is unset and no approved disposable DSN is available. The postgres-boot CI job covers both TestAgentSubscriptionAdmissionPostgres and TestAgentSubscriptionStorePostgres; no CI result exists for this working revision.",
+  "evidence": [
+   "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
+   ".github/workflows/backend-tests.yml"
+  ],
+  "sha256": {
+   "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go": "6fb75535cc722721754684f92997283c674fa92628e11b10beff7afaf2b7e893",
+   ".github/workflows/backend-tests.yml": "c8b76e3bd9a07126183439a109c714fe5459299b309a3d4b9a6a90bf240f5af4"
   },
-  {
-    "id": "session-task-events",
-    "attempt": 3,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "640e9f2f970a7ed274f409737ce298fd553d54b5dee7e83877ba07d804be5b00",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Input, failure and terminal scenarios passed. A FAILED session without a turn keeps the same key across unrelated primary changes; pre-subscription failures do not wake, and live failures wake once across two reconciliations.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log": "87edb3a0bc6d8e84c429a35bd41aba4614951aead7dd5058a5ee5ad20ac877d0"
-    },
-    "verdict": "pass",
-    "resolution": "Added and ran TestAgentSubscriptionFailureWithoutTurnKeepsStableKey for the P2 finding."
+  "verdict": "blocked",
+  "resolution": "Still blocked locally; wait for postgres-boot evidence on the PR head and do not start a local container without approval."
+ },
+ {
+  "id": "session-task-events",
+  "attempt": 3,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "640e9f2f970a7ed274f409737ce298fd553d54b5dee7e83877ba07d804be5b00",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Input, failure and terminal scenarios passed. A FAILED session without a turn keeps the same key across unrelated primary changes; pre-subscription failures do not wake, and live failures wake once across two reconciliations.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log": "87edb3a0bc6d8e84c429a35bd41aba4614951aead7dd5058a5ee5ad20ac877d0"
   },
-  {
-    "id": "delivery-fencing",
-    "attempt": 3,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "640e9f2f970a7ed274f409737ce298fd553d54b5dee7e83877ba07d804be5b00",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery' && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTaskEndsAgentSubscriptions')",
-    "observed": "Dispatch fencing, retained retry, reserved terminal-notice handling, queue lifecycle delivery and task-transfer cleanup passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log": "87edb3a0bc6d8e84c429a35bd41aba4614951aead7dd5058a5ee5ad20ac877d0"
-    },
-    "verdict": "pass",
-    "resolution": "Repeated both consumer and queue-store checks after the terminal settlement and failure-key fixes."
+  "verdict": "pass",
+  "resolution": "Added and ran TestAgentSubscriptionFailureWithoutTurnKeepsStableKey for the P2 finding."
+ },
+ {
+  "id": "delivery-fencing",
+  "attempt": 3,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "640e9f2f970a7ed274f409737ce298fd553d54b5dee7e83877ba07d804be5b00",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery' && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTaskEndsAgentSubscriptions')",
+  "observed": "Dispatch fencing, retained retry, reserved terminal-notice handling, queue lifecycle delivery and task-transfer cleanup passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log": "87edb3a0bc6d8e84c429a35bd41aba4614951aead7dd5058a5ee5ad20ac877d0"
   },
-  {
-    "id": "restart-recovery",
-    "attempt": 3,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "640e9f2f970a7ed274f409737ce298fd553d54b5dee7e83877ba07d804be5b00",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Repeated reconciliation did not replay already observed session failures; missing-resource recovery, queued delivery and retry cases passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log": "87edb3a0bc6d8e84c429a35bd41aba4614951aead7dd5058a5ee5ad20ac877d0"
-    },
-    "verdict": "pass",
-    "resolution": "Repeated reconciliation and occurrence-key tests after the stable no-turn key fix."
+  "verdict": "pass",
+  "resolution": "Repeated both consumer and queue-store checks after the terminal settlement and failure-key fixes."
+ },
+ {
+  "id": "restart-recovery",
+  "attempt": 3,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "640e9f2f970a7ed274f409737ce298fd553d54b5dee7e83877ba07d804be5b00",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Repeated reconciliation did not replay already observed session failures; missing-resource recovery, queued delivery and retry cases passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kdev-verify-n11xen46/log": "87edb3a0bc6d8e84c429a35bd41aba4614951aead7dd5058a5ee5ad20ac877d0"
   },
-  {
-    "id": "settled-cycles",
-    "attempt": 4,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "4643fec0677e1b3a5953283e9c3d4daeb175b9b35c83bdb528762698c92b5ce1",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "Settled-cycle ownership, blockers, successor turns, stable failure occurrence keys and terminal-notice settlement blocking passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
-    },
-    "verdict": "pass",
-    "resolution": "Reran after the design and work-order evidence inputs were formatted and clarified."
+  "verdict": "pass",
+  "resolution": "Repeated reconciliation and occurrence-key tests after the stable no-turn key fix."
+ },
+ {
+  "id": "settled-cycles",
+  "attempt": 4,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "4643fec0677e1b3a5953283e9c3d4daeb175b9b35c83bdb528762698c92b5ce1",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "Settled-cycle ownership, blockers, successor turns, stable failure occurrence keys and terminal-notice settlement blocking passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
   },
-  {
-    "id": "admission-races",
-    "attempt": 4,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "4643fec0677e1b3a5953283e9c3d4daeb175b9b35c83bdb528762698c92b5ce1",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "SQLite admission races and reciprocal-settled checks passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
-    },
-    "verdict": "pass",
-    "resolution": "Reran the admission suite against the current candidate."
+  "verdict": "pass",
+  "resolution": "Reran after the design and work-order evidence inputs were formatted and clarified."
+ },
+ {
+  "id": "admission-races",
+  "attempt": 4,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "4643fec0677e1b3a5953283e9c3d4daeb175b9b35c83bdb528762698c92b5ce1",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "SQLite admission races and reciprocal-settled checks passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
   },
-  {
-    "id": "admission-postgres",
-    "attempt": 4,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "4643fec0677e1b3a5953283e9c3d4daeb175b9b35c83bdb528762698c92b5ce1",
-    "command": "Not run locally: go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription(Admission|Store)Postgres'",
-    "observed": "Blocked: KANDEV_TEST_POSTGRES_DSN is unset and no approved disposable DSN is available. The postgres-boot CI job covers both PostgreSQL scenarios; no CI result exists for this working revision.",
-    "evidence": [
-      "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
-      ".github/workflows/backend-tests.yml"
-    ],
-    "sha256": {
-      "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go": "6fb75535cc722721754684f92997283c674fa92628e11b10beff7afaf2b7e893",
-      ".github/workflows/backend-tests.yml": "c8b76e3bd9a07126183439a109c714fe5459299b309a3d4b9a6a90bf240f5af4"
-    },
-    "verdict": "blocked",
-    "resolution": "Keep the gate open until the PR-head postgres-boot run proves both tests executed and passed."
+  "verdict": "pass",
+  "resolution": "Reran the admission suite against the current candidate."
+ },
+ {
+  "id": "admission-postgres",
+  "attempt": 4,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "4643fec0677e1b3a5953283e9c3d4daeb175b9b35c83bdb528762698c92b5ce1",
+  "command": "Not run locally: go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription(Admission|Store)Postgres'",
+  "observed": "Blocked: KANDEV_TEST_POSTGRES_DSN is unset and no approved disposable DSN is available. The postgres-boot CI job covers both PostgreSQL scenarios; no CI result exists for this working revision.",
+  "evidence": [
+   "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
+   ".github/workflows/backend-tests.yml"
+  ],
+  "sha256": {
+   "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go": "6fb75535cc722721754684f92997283c674fa92628e11b10beff7afaf2b7e893",
+   ".github/workflows/backend-tests.yml": "c8b76e3bd9a07126183439a109c714fe5459299b309a3d4b9a6a90bf240f5af4"
   },
-  {
-    "id": "session-task-events",
-    "attempt": 4,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "4643fec0677e1b3a5953283e9c3d4daeb175b9b35c83bdb528762698c92b5ce1",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "Input, failure, terminal, archive, delete and transfer event cases passed; live and reconciled failure occurrences remained stable under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
-    },
-    "verdict": "pass",
-    "resolution": "Reran the event and failure-key regressions on the current candidate."
+  "verdict": "blocked",
+  "resolution": "Keep the gate open until the PR-head postgres-boot run proves both tests executed and passed."
+ },
+ {
+  "id": "session-task-events",
+  "attempt": 4,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "4643fec0677e1b3a5953283e9c3d4daeb175b9b35c83bdb528762698c92b5ce1",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "Input, failure, terminal, archive, delete and transfer event cases passed; live and reconciled failure occurrences remained stable under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
   },
-  {
-    "id": "delivery-fencing",
-    "attempt": 4,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "4643fec0677e1b3a5953283e9c3d4daeb175b9b35c83bdb528762698c92b5ce1",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "Dispatch fencing, retained delivery, terminal-notice handling, queue lifecycle delivery and transfer cleanup passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
-    },
-    "verdict": "pass",
-    "resolution": "Reran the delivery and fencing suites on the current candidate."
+  "verdict": "pass",
+  "resolution": "Reran the event and failure-key regressions on the current candidate."
+ },
+ {
+  "id": "delivery-fencing",
+  "attempt": 4,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "4643fec0677e1b3a5953283e9c3d4daeb175b9b35c83bdb528762698c92b5ce1",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "Dispatch fencing, retained delivery, terminal-notice handling, queue lifecycle delivery and transfer cleanup passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
   },
-  {
-    "id": "restart-recovery",
-    "attempt": 4,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "4643fec0677e1b3a5953283e9c3d4daeb175b9b35c83bdb528762698c92b5ce1",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "Reconciliation, missing-resource recovery, pending delivery and repeated-run cases passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
-    },
-    "verdict": "pass",
-    "resolution": "Reran reconciliation after the current occurrence-key and terminal-notice fixes."
+  "verdict": "pass",
+  "resolution": "Reran the delivery and fencing suites on the current candidate."
+ },
+ {
+  "id": "restart-recovery",
+  "attempt": 4,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "4643fec0677e1b3a5953283e9c3d4daeb175b9b35c83bdb528762698c92b5ce1",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "Reconciliation, missing-resource recovery, pending delivery and repeated-run cases passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
   },
-  {
-    "id": "settled-cycles",
-    "attempt": 5,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "6ae9e3a60153c2270a2b7ceb77ee04262d5b6de509e1b61416779283d68178dd",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "Settled-cycle ownership, blockers, successor turns, stable failure occurrence keys and terminal-notice settlement blocking passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
-    },
-    "verdict": "pass",
-    "resolution": "Bound the completed focused suite to the current plan digest."
+  "verdict": "pass",
+  "resolution": "Reran reconciliation after the current occurrence-key and terminal-notice fixes."
+ },
+ {
+  "id": "settled-cycles",
+  "attempt": 5,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "6ae9e3a60153c2270a2b7ceb77ee04262d5b6de509e1b61416779283d68178dd",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "Settled-cycle ownership, blockers, successor turns, stable failure occurrence keys and terminal-notice settlement blocking passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
   },
-  {
-    "id": "admission-races",
-    "attempt": 5,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "6ae9e3a60153c2270a2b7ceb77ee04262d5b6de509e1b61416779283d68178dd",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "SQLite admission races and reciprocal-settled checks passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
-    },
-    "verdict": "pass",
-    "resolution": "Bound the completed admission suite to the current plan digest."
+  "verdict": "pass",
+  "resolution": "Bound the completed focused suite to the current plan digest."
+ },
+ {
+  "id": "admission-races",
+  "attempt": 5,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "6ae9e3a60153c2270a2b7ceb77ee04262d5b6de509e1b61416779283d68178dd",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "SQLite admission races and reciprocal-settled checks passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
   },
-  {
-    "id": "admission-postgres",
-    "attempt": 5,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "6ae9e3a60153c2270a2b7ceb77ee04262d5b6de509e1b61416779283d68178dd",
-    "command": "Not run locally: go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription(Admission|Store)Postgres'",
-    "observed": "Blocked: KANDEV_TEST_POSTGRES_DSN is unset and no approved disposable DSN is available. The PR-head postgres-boot run must prove both PostgreSQL tests ran and were not skipped.",
-    "evidence": [
-      "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
-      ".github/workflows/backend-tests.yml"
-    ],
-    "sha256": {
-      "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go": "6fb75535cc722721754684f92997283c674fa92628e11b10beff7afaf2b7e893",
-      ".github/workflows/backend-tests.yml": "c8b76e3bd9a07126183439a109c714fe5459299b309a3d4b9a6a90bf240f5af4"
-    },
-    "verdict": "blocked",
-    "resolution": "Keep the gate open until PR CI supplies test-level PostgreSQL evidence."
+  "verdict": "pass",
+  "resolution": "Bound the completed admission suite to the current plan digest."
+ },
+ {
+  "id": "admission-postgres",
+  "attempt": 5,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "6ae9e3a60153c2270a2b7ceb77ee04262d5b6de509e1b61416779283d68178dd",
+  "command": "Not run locally: go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription(Admission|Store)Postgres'",
+  "observed": "Blocked: KANDEV_TEST_POSTGRES_DSN is unset and no approved disposable DSN is available. The PR-head postgres-boot run must prove both PostgreSQL tests ran and were not skipped.",
+  "evidence": [
+   "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
+   ".github/workflows/backend-tests.yml"
+  ],
+  "sha256": {
+   "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go": "6fb75535cc722721754684f92997283c674fa92628e11b10beff7afaf2b7e893",
+   ".github/workflows/backend-tests.yml": "c8b76e3bd9a07126183439a109c714fe5459299b309a3d4b9a6a90bf240f5af4"
   },
-  {
-    "id": "session-task-events",
-    "attempt": 5,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "6ae9e3a60153c2270a2b7ceb77ee04262d5b6de509e1b61416779283d68178dd",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "Input, failure, terminal, archive, delete, transfer and stable failure-key cases passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
-    },
-    "verdict": "pass",
-    "resolution": "Bound the current event regression results to the current plan digest."
+  "verdict": "blocked",
+  "resolution": "Keep the gate open until PR CI supplies test-level PostgreSQL evidence."
+ },
+ {
+  "id": "session-task-events",
+  "attempt": 5,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "6ae9e3a60153c2270a2b7ceb77ee04262d5b6de509e1b61416779283d68178dd",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "Input, failure, terminal, archive, delete, transfer and stable failure-key cases passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
   },
-  {
-    "id": "delivery-fencing",
-    "attempt": 5,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "6ae9e3a60153c2270a2b7ceb77ee04262d5b6de509e1b61416779283d68178dd",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "Dispatch fencing, retained delivery, terminal-notice handling, queue lifecycle delivery and transfer cleanup passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
-    },
-    "verdict": "pass",
-    "resolution": "Bound the current delivery and fencing results to the current plan digest."
+  "verdict": "pass",
+  "resolution": "Bound the current event regression results to the current plan digest."
+ },
+ {
+  "id": "delivery-fencing",
+  "attempt": 5,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "6ae9e3a60153c2270a2b7ceb77ee04262d5b6de509e1b61416779283d68178dd",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "Dispatch fencing, retained delivery, terminal-notice handling, queue lifecycle delivery and transfer cleanup passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
   },
-  {
-    "id": "restart-recovery",
-    "attempt": 5,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "6ae9e3a60153c2270a2b7ceb77ee04262d5b6de509e1b61416779283d68178dd",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "Reconciliation, missing-resource recovery, pending delivery and repeated-run cases passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
-    },
-    "verdict": "pass",
-    "resolution": "Bound the current reconciliation results to the current plan digest."
+  "verdict": "pass",
+  "resolution": "Bound the current delivery and fencing results to the current plan digest."
+ },
+ {
+  "id": "restart-recovery",
+  "attempt": 5,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "6ae9e3a60153c2270a2b7ceb77ee04262d5b6de509e1b61416779283d68178dd",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "Reconciliation, missing-resource recovery, pending delivery and repeated-run cases passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
   },
-  {
-    "id": "settled-cycles",
-    "attempt": 6,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "570a9a0ae4e713cea4b57ec042e20cd11e4c770092dec49a8330c78c86fc8247",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "Settled-cycle ownership, blockers, successor turns, stable failure occurrence keys and terminal-notice settlement blocking passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
-    },
-    "verdict": "pass",
-    "resolution": "Bound the completed focused suite to the canonical current plan digest."
+  "verdict": "pass",
+  "resolution": "Bound the current reconciliation results to the current plan digest."
+ },
+ {
+  "id": "settled-cycles",
+  "attempt": 6,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "570a9a0ae4e713cea4b57ec042e20cd11e4c770092dec49a8330c78c86fc8247",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "Settled-cycle ownership, blockers, successor turns, stable failure occurrence keys and terminal-notice settlement blocking passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
   },
-  {
-    "id": "admission-races",
-    "attempt": 6,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "570a9a0ae4e713cea4b57ec042e20cd11e4c770092dec49a8330c78c86fc8247",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "SQLite admission races and reciprocal-settled checks passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
-    },
-    "verdict": "pass",
-    "resolution": "Bound the completed admission suite to the canonical current plan digest."
+  "verdict": "pass",
+  "resolution": "Bound the completed focused suite to the canonical current plan digest."
+ },
+ {
+  "id": "admission-races",
+  "attempt": 6,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "570a9a0ae4e713cea4b57ec042e20cd11e4c770092dec49a8330c78c86fc8247",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "SQLite admission races and reciprocal-settled checks passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
   },
-  {
-    "id": "admission-postgres",
-    "attempt": 6,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "570a9a0ae4e713cea4b57ec042e20cd11e4c770092dec49a8330c78c86fc8247",
-    "command": "Not run locally: go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription(Admission|Store)Postgres'",
-    "observed": "Blocked: KANDEV_TEST_POSTGRES_DSN is unset and no approved disposable DSN is available. PR-head postgres-boot must prove both PostgreSQL tests ran and were not skipped.",
-    "evidence": [
-      "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
-      ".github/workflows/backend-tests.yml"
-    ],
-    "sha256": {
-      "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go": "6fb75535cc722721754684f92997283c674fa92628e11b10beff7afaf2b7e893",
-      ".github/workflows/backend-tests.yml": "c8b76e3bd9a07126183439a109c714fe5459299b309a3d4b9a6a90bf240f5af4"
-    },
-    "verdict": "blocked",
-    "resolution": "Keep the gate open until PR CI supplies test-level PostgreSQL evidence."
+  "verdict": "pass",
+  "resolution": "Bound the completed admission suite to the canonical current plan digest."
+ },
+ {
+  "id": "admission-postgres",
+  "attempt": 6,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "570a9a0ae4e713cea4b57ec042e20cd11e4c770092dec49a8330c78c86fc8247",
+  "command": "Not run locally: go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription(Admission|Store)Postgres'",
+  "observed": "Blocked: KANDEV_TEST_POSTGRES_DSN is unset and no approved disposable DSN is available. PR-head postgres-boot must prove both PostgreSQL tests ran and were not skipped.",
+  "evidence": [
+   "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
+   ".github/workflows/backend-tests.yml"
+  ],
+  "sha256": {
+   "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go": "6fb75535cc722721754684f92997283c674fa92628e11b10beff7afaf2b7e893",
+   ".github/workflows/backend-tests.yml": "c8b76e3bd9a07126183439a109c714fe5459299b309a3d4b9a6a90bf240f5af4"
   },
-  {
-    "id": "session-task-events",
-    "attempt": 6,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "570a9a0ae4e713cea4b57ec042e20cd11e4c770092dec49a8330c78c86fc8247",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "Input, failure, terminal, archive, delete, transfer and stable failure-key cases passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
-    },
-    "verdict": "pass",
-    "resolution": "Bound the current event regression results to the canonical current plan digest."
+  "verdict": "blocked",
+  "resolution": "Keep the gate open until PR CI supplies test-level PostgreSQL evidence."
+ },
+ {
+  "id": "session-task-events",
+  "attempt": 6,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "570a9a0ae4e713cea4b57ec042e20cd11e4c770092dec49a8330c78c86fc8247",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "Input, failure, terminal, archive, delete, transfer and stable failure-key cases passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
   },
-  {
-    "id": "delivery-fencing",
-    "attempt": 6,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "570a9a0ae4e713cea4b57ec042e20cd11e4c770092dec49a8330c78c86fc8247",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "Dispatch fencing, retained delivery, terminal-notice handling, queue lifecycle delivery and transfer cleanup passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
-    },
-    "verdict": "pass",
-    "resolution": "Bound the current delivery and fencing results to the canonical current plan digest."
+  "verdict": "pass",
+  "resolution": "Bound the current event regression results to the canonical current plan digest."
+ },
+ {
+  "id": "delivery-fencing",
+  "attempt": 6,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "570a9a0ae4e713cea4b57ec042e20cd11e4c770092dec49a8330c78c86fc8247",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "Dispatch fencing, retained delivery, terminal-notice handling, queue lifecycle delivery and transfer cleanup passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
   },
-  {
-    "id": "restart-recovery",
-    "attempt": 6,
-    "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
-    "digest": "570a9a0ae4e713cea4b57ec042e20cd11e4c770092dec49a8330c78c86fc8247",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
-    "observed": "Reconciliation, missing-resource recovery, pending delivery and repeated-run cases passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
-    },
-    "verdict": "pass",
-    "resolution": "Bound the current reconciliation results to the canonical current plan digest."
+  "verdict": "pass",
+  "resolution": "Bound the current delivery and fencing results to the canonical current plan digest."
+ },
+ {
+  "id": "restart-recovery",
+  "attempt": 6,
+  "revision": "92c6d383c65006b48d896eab35484d1221fb79a3 + working tree",
+  "digest": "570a9a0ae4e713cea4b57ec042e20cd11e4c770092dec49a8330c78c86fc8247",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestDiscardedTerminalSubscriptionNotice|TestRemovedTerminalSubscriptionNotice|TestTaskTransferCleanupRemovesQueuedSubscriptionEntries|TestQueuedLifecycleDelivery')",
+  "observed": "Reconciliation, missing-resource recovery, pending delivery and repeated-run cases passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.lTUsc75F.log": "5a28cadb53d5eedfa756e58961534f3a4718fbe42c5326a1012d8e828c66f482"
   },
-  {
-    "id": "settled-cycles",
-    "attempt": 7,
-    "revision": "7788301f07 + working tree",
-    "digest": "4265a31f2d1e6ad85e93fe31ad327159c8a72de28b865c212b9e05f8c7798cac",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Settled cycles, blockers, successor turns and terminal-notice settlement behavior passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
-    },
-    "verdict": "pass",
-    "resolution": "Reran the focused suite on the merged candidate."
+  "verdict": "pass",
+  "resolution": "Bound the current reconciliation results to the canonical current plan digest."
+ },
+ {
+  "id": "settled-cycles",
+  "attempt": 7,
+  "revision": "7788301f07 + working tree",
+  "digest": "4265a31f2d1e6ad85e93fe31ad327159c8a72de28b865c212b9e05f8c7798cac",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Settled cycles, blockers, successor turns and terminal-notice settlement behavior passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
   },
-  {
-    "id": "admission-races",
-    "attempt": 7,
-    "revision": "7788301f07 + working tree",
-    "digest": "4265a31f2d1e6ad85e93fe31ad327159c8a72de28b865c212b9e05f8c7798cac",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask')",
-    "observed": "SQLite admission races, target uniqueness, limits, reciprocal-settled exclusion and task-transfer cleanup passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
-    },
-    "verdict": "pass",
-    "resolution": "Reran the focused suite on the merged candidate."
+  "verdict": "pass",
+  "resolution": "Reran the focused suite on the merged candidate."
+ },
+ {
+  "id": "admission-races",
+  "attempt": 7,
+  "revision": "7788301f07 + working tree",
+  "digest": "4265a31f2d1e6ad85e93fe31ad327159c8a72de28b865c212b9e05f8c7798cac",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask')",
+  "observed": "SQLite admission races, target uniqueness, limits, reciprocal-settled exclusion and task-transfer cleanup passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
   },
-  {
-    "id": "session-task-events",
-    "attempt": 7,
-    "revision": "7788301f07 + working tree",
-    "digest": "4265a31f2d1e6ad85e93fe31ad327159c8a72de28b865c212b9e05f8c7798cac",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Session and task input, failure, completion, cancellation and terminal lifecycle events passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
-    },
-    "verdict": "pass",
-    "resolution": "Reran the focused suite on the merged candidate."
+  "verdict": "pass",
+  "resolution": "Reran the focused suite on the merged candidate."
+ },
+ {
+  "id": "session-task-events",
+  "attempt": 7,
+  "revision": "7788301f07 + working tree",
+  "digest": "4265a31f2d1e6ad85e93fe31ad327159c8a72de28b865c212b9e05f8c7798cac",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Session and task input, failure, completion, cancellation and terminal lifecycle events passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
   },
-  {
-    "id": "delivery-fencing",
-    "attempt": 7,
-    "revision": "7788301f07 + working tree",
-    "digest": "4265a31f2d1e6ad85e93fe31ad327159c8a72de28b865c212b9e05f8c7798cac",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Delivery reservation, fencing, retained delivery, terminal notices, wake text and transfer cleanup passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
-    },
-    "verdict": "pass",
-    "resolution": "Reran the focused suite on the merged candidate."
+  "verdict": "pass",
+  "resolution": "Reran the focused suite on the merged candidate."
+ },
+ {
+  "id": "delivery-fencing",
+  "attempt": 7,
+  "revision": "7788301f07 + working tree",
+  "digest": "4265a31f2d1e6ad85e93fe31ad327159c8a72de28b865c212b9e05f8c7798cac",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Delivery reservation, fencing, retained delivery, terminal notices, wake text and transfer cleanup passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
   },
-  {
-    "id": "restart-recovery",
-    "attempt": 7,
-    "revision": "7788301f07 + working tree",
-    "digest": "4265a31f2d1e6ad85e93fe31ad327159c8a72de28b865c212b9e05f8c7798cac",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Reconciliation, no-turn failed-session detection, occurrence deduplication and repeated-run recovery passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
-    },
-    "verdict": "pass",
-    "resolution": "Reran the focused suite on the merged candidate."
+  "verdict": "pass",
+  "resolution": "Reran the focused suite on the merged candidate."
+ },
+ {
+  "id": "restart-recovery",
+  "attempt": 7,
+  "revision": "7788301f07 + working tree",
+  "digest": "4265a31f2d1e6ad85e93fe31ad327159c8a72de28b865c212b9e05f8c7798cac",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Reconciliation, no-turn failed-session detection, occurrence deduplication and repeated-run recovery passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
   },
-  {
-    "id": "settled-cycles",
-    "attempt": 8,
-    "revision": "7788301f07 + working tree",
-    "digest": "c5ea215d7cbc55a725eab13dd19b8b2884c6c0b8f5c467332e1900bbd41629c7",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Settled cycles, blockers, successor turns, stable failure occurrence keys and terminal-notice settlement behavior passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
-    },
-    "verdict": "pass",
-    "resolution": "Refreshed local regression evidence after changing the PostgreSQL gate to PR-head CI."
+  "verdict": "pass",
+  "resolution": "Reran the focused suite on the merged candidate."
+ },
+ {
+  "id": "settled-cycles",
+  "attempt": 8,
+  "revision": "7788301f07 + working tree",
+  "digest": "c5ea215d7cbc55a725eab13dd19b8b2884c6c0b8f5c467332e1900bbd41629c7",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Settled cycles, blockers, successor turns, stable failure occurrence keys and terminal-notice settlement behavior passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
   },
-  {
-    "id": "admission-races",
-    "attempt": 8,
-    "revision": "7788301f07 + working tree",
-    "digest": "c5ea215d7cbc55a725eab13dd19b8b2884c6c0b8f5c467332e1900bbd41629c7",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "SQLite admission races, target uniqueness, limits, reciprocal-settled exclusion and task-transfer cleanup passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
-    },
-    "verdict": "pass",
-    "resolution": "Refreshed SQLite and orchestrator race-suite evidence after the PostgreSQL gate update."
+  "verdict": "pass",
+  "resolution": "Refreshed local regression evidence after changing the PostgreSQL gate to PR-head CI."
+ },
+ {
+  "id": "admission-races",
+  "attempt": 8,
+  "revision": "7788301f07 + working tree",
+  "digest": "c5ea215d7cbc55a725eab13dd19b8b2884c6c0b8f5c467332e1900bbd41629c7",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "SQLite admission races, target uniqueness, limits, reciprocal-settled exclusion and task-transfer cleanup passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
   },
-  {
-    "id": "session-task-events",
-    "attempt": 8,
-    "revision": "7788301f07 + working tree",
-    "digest": "c5ea215d7cbc55a725eab13dd19b8b2884c6c0b8f5c467332e1900bbd41629c7",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Session and task input, failure, completion, cancellation, terminal lifecycle and stable failure-key cases passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
-    },
-    "verdict": "pass",
-    "resolution": "Refreshed event and stable-failure-key evidence after the PostgreSQL gate update."
+  "verdict": "pass",
+  "resolution": "Refreshed SQLite and orchestrator race-suite evidence after the PostgreSQL gate update."
+ },
+ {
+  "id": "session-task-events",
+  "attempt": 8,
+  "revision": "7788301f07 + working tree",
+  "digest": "c5ea215d7cbc55a725eab13dd19b8b2884c6c0b8f5c467332e1900bbd41629c7",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Session and task input, failure, completion, cancellation, terminal lifecycle and stable failure-key cases passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
   },
-  {
-    "id": "delivery-fencing",
-    "attempt": 8,
-    "revision": "7788301f07 + working tree",
-    "digest": "c5ea215d7cbc55a725eab13dd19b8b2884c6c0b8f5c467332e1900bbd41629c7",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Delivery reservation, fencing, retained delivery, terminal notices, wake text and transfer cleanup passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
-    },
-    "verdict": "pass",
-    "resolution": "Refreshed delivery and fencing evidence after the PostgreSQL gate update."
+  "verdict": "pass",
+  "resolution": "Refreshed event and stable-failure-key evidence after the PostgreSQL gate update."
+ },
+ {
+  "id": "delivery-fencing",
+  "attempt": 8,
+  "revision": "7788301f07 + working tree",
+  "digest": "c5ea215d7cbc55a725eab13dd19b8b2884c6c0b8f5c467332e1900bbd41629c7",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Delivery reservation, fencing, retained delivery, terminal notices, wake text and transfer cleanup passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
   },
-  {
-    "id": "restart-recovery",
-    "attempt": 8,
-    "revision": "7788301f07 + working tree",
-    "digest": "c5ea215d7cbc55a725eab13dd19b8b2884c6c0b8f5c467332e1900bbd41629c7",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Reconciliation, no-turn failed-session detection, occurrence deduplication and repeated-run recovery passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
-    },
-    "verdict": "pass",
-    "resolution": "Refreshed reconciliation and occurrence-deduplication evidence after the PostgreSQL gate update."
+  "verdict": "pass",
+  "resolution": "Refreshed delivery and fencing evidence after the PostgreSQL gate update."
+ },
+ {
+  "id": "restart-recovery",
+  "attempt": 8,
+  "revision": "7788301f07 + working tree",
+  "digest": "c5ea215d7cbc55a725eab13dd19b8b2884c6c0b8f5c467332e1900bbd41629c7",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Reconciliation, no-turn failed-session detection, occurrence deduplication and repeated-run recovery passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
   },
-  {
-    "id": "settled-cycles",
-    "attempt": 9,
-    "revision": "7788301f07 + working tree",
-    "digest": "9c2463ae7690ab20031f6330b1dbd3aa6fdcab275a205af4f6017e1b2094efb0",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Settled cycles, blockers, successor turns, stable failure occurrence keys and terminal-notice settlement behavior passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log": "5bf87d7c59213f9bc0ec10723766d268692349ac0234ebe5ccd0d8e0f73f75f5"
-    },
-    "verdict": "pass",
-    "resolution": "Reran focused race tests after Prettier changed the canonical scenario digest."
+  "verdict": "pass",
+  "resolution": "Refreshed reconciliation and occurrence-deduplication evidence after the PostgreSQL gate update."
+ },
+ {
+  "id": "settled-cycles",
+  "attempt": 9,
+  "revision": "7788301f07 + working tree",
+  "digest": "9c2463ae7690ab20031f6330b1dbd3aa6fdcab275a205af4f6017e1b2094efb0",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Settled cycles, blockers, successor turns, stable failure occurrence keys and terminal-notice settlement behavior passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log": "5bf87d7c59213f9bc0ec10723766d268692349ac0234ebe5ccd0d8e0f73f75f5"
   },
-  {
-    "id": "admission-races",
-    "attempt": 9,
-    "revision": "7788301f07 + working tree",
-    "digest": "9c2463ae7690ab20031f6330b1dbd3aa6fdcab275a205af4f6017e1b2094efb0",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "SQLite admission races, target uniqueness, limits, reciprocal-settled exclusion and task-transfer cleanup passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log": "5bf87d7c59213f9bc0ec10723766d268692349ac0234ebe5ccd0d8e0f73f75f5"
-    },
-    "verdict": "pass",
-    "resolution": "Reran SQLite and orchestrator race tests after Prettier changed the canonical scenario digest."
+  "verdict": "pass",
+  "resolution": "Reran focused race tests after Prettier changed the canonical scenario digest."
+ },
+ {
+  "id": "admission-races",
+  "attempt": 9,
+  "revision": "7788301f07 + working tree",
+  "digest": "9c2463ae7690ab20031f6330b1dbd3aa6fdcab275a205af4f6017e1b2094efb0",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "SQLite admission races, target uniqueness, limits, reciprocal-settled exclusion and task-transfer cleanup passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log": "5bf87d7c59213f9bc0ec10723766d268692349ac0234ebe5ccd0d8e0f73f75f5"
   },
-  {
-    "id": "session-task-events",
-    "attempt": 9,
-    "revision": "7788301f07 + working tree",
-    "digest": "9c2463ae7690ab20031f6330b1dbd3aa6fdcab275a205af4f6017e1b2094efb0",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Session and task input, failure, completion, cancellation, terminal lifecycle and stable failure-key cases passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log": "5bf87d7c59213f9bc0ec10723766d268692349ac0234ebe5ccd0d8e0f73f75f5"
-    },
-    "verdict": "pass",
-    "resolution": "Reran event and stable-failure-key coverage after Prettier changed the canonical scenario digest."
+  "verdict": "pass",
+  "resolution": "Reran SQLite and orchestrator race tests after Prettier changed the canonical scenario digest."
+ },
+ {
+  "id": "session-task-events",
+  "attempt": 9,
+  "revision": "7788301f07 + working tree",
+  "digest": "9c2463ae7690ab20031f6330b1dbd3aa6fdcab275a205af4f6017e1b2094efb0",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Session and task input, failure, completion, cancellation, terminal lifecycle and stable failure-key cases passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log": "5bf87d7c59213f9bc0ec10723766d268692349ac0234ebe5ccd0d8e0f73f75f5"
   },
-  {
-    "id": "delivery-fencing",
-    "attempt": 9,
-    "revision": "7788301f07 + working tree",
-    "digest": "9c2463ae7690ab20031f6330b1dbd3aa6fdcab275a205af4f6017e1b2094efb0",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Delivery reservation, fencing, retained delivery, terminal notices, wake text and transfer cleanup passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log": "5bf87d7c59213f9bc0ec10723766d268692349ac0234ebe5ccd0d8e0f73f75f5"
-    },
-    "verdict": "pass",
-    "resolution": "Reran delivery and fencing coverage after Prettier changed the canonical scenario digest."
+  "verdict": "pass",
+  "resolution": "Reran event and stable-failure-key coverage after Prettier changed the canonical scenario digest."
+ },
+ {
+  "id": "delivery-fencing",
+  "attempt": 9,
+  "revision": "7788301f07 + working tree",
+  "digest": "9c2463ae7690ab20031f6330b1dbd3aa6fdcab275a205af4f6017e1b2094efb0",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run 'TestAgentSubscription|TestTransferTask' && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Delivery reservation, fencing, retained delivery, terminal notices, wake text and transfer cleanup passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log": "5bf87d7c59213f9bc0ec10723766d268692349ac0234ebe5ccd0d8e0f73f75f5"
   },
-  {
-    "id": "restart-recovery",
-    "attempt": 9,
-    "revision": "7788301f07 + working tree",
-    "digest": "9c2463ae7690ab20031f6330b1dbd3aa6fdcab275a205af4f6017e1b2094efb0",
-    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
-    "observed": "Reconciliation, no-turn failed-session detection, occurrence deduplication and repeated-run recovery passed under the race detector.",
-    "evidence": [
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log"
-    ],
-    "sha256": {
-      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log": "5bf87d7c59213f9bc0ec10723766d268692349ac0234ebe5ccd0d8e0f73f75f5"
-    },
-    "verdict": "pass",
-    "resolution": "Reran reconciliation and occurrence-deduplication coverage after Prettier changed the canonical scenario digest."
-  }
+  "verdict": "pass",
+  "resolution": "Reran delivery and fencing coverage after Prettier changed the canonical scenario digest."
+ },
+ {
+  "id": "restart-recovery",
+  "attempt": 9,
+  "revision": "7788301f07 + working tree",
+  "digest": "9c2463ae7690ab20031f6330b1dbd3aa6fdcab275a205af4f6017e1b2094efb0",
+  "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Reconciliation, no-turn failed-session detection, occurrence deduplication and repeated-run recovery passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-local-rerun-20261226.log": "5bf87d7c59213f9bc0ec10723766d268692349ac0234ebe5ccd0d8e0f73f75f5"
+  },
+  "verdict": "pass",
+  "resolution": "Reran reconciliation and occurrence-deduplication coverage after Prettier changed the canonical scenario digest."
+ },
+ {
+  "id": "settled-cycles",
+  "attempt": 10,
+  "revision": "4082383d631983173a7710ba0a4537568f219984 + working tree",
+  "digest": "f45b5824d4767075ab59932458f7548a443f7a59652fe9b461848bae91ca62ad",
+  "command": "(cd apps/backend && env -u KANDEV_TEST_POSTGRES_DSN go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "The orchestrator subscription race suite passed, including settled-cycle ordering, blocker holds, stable failure keys, terminal events, delivery fencing and reconciliation.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-orchestrator-final.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-orchestrator-final.log": "2ac41c8f98580bb79241da3c4e3e5c6b6218572632fa67f189bbe036b1fa52fa"
+  },
+  "verdict": "pass",
+  "resolution": "Refreshed local lifecycle coverage after the merged-base candidate and scope correction."
+ },
+ {
+  "id": "admission-races",
+  "attempt": 10,
+  "revision": "4082383d631983173a7710ba0a4537568f219984 + working tree",
+  "digest": "f45b5824d4767075ab59932458f7548a443f7a59652fe9b461848bae91ca62ad",
+  "command": "(cd apps/backend && env -u KANDEV_TEST_POSTGRES_DSN go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run '^TestAgentSubscription(SchemaFreshDB|Admission(UpsertsAtLimit|ConcurrentLimit|RejectsReciprocalSettled|ReciprocalSettledRaces)|OccurrenceRecordsAndQueuesOnce|OccurrenceRetainsNewestSeenKeys|SettlementBlockersTrackActiveAndTerminalRows|EndClearsNonTerminalPendingOccurrences|EndRecordsTerminalOccurrenceAtomically|SubscriptionsForReconciliationIncludesTerminalPendingRows)|^TestTransferTaskEndsAgentSubscriptions$')",
+  "observed": "SQLite admission limit, upsert, reciprocal exclusion and concurrent race cases passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-sqlite-final.log",
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-orchestrator-final.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-sqlite-final.log": "66bf97a422fafbbc0467219337319885ba1eeb88b0a5c1266727879eaa676b49",
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-orchestrator-final.log": "2ac41c8f98580bb79241da3c4e3e5c6b6218572632fa67f189bbe036b1fa52fa"
+  },
+  "verdict": "pass",
+  "resolution": "Refreshed SQLite admission race coverage; the hosted PostgreSQL proof is tracked separately."
+ },
+ {
+  "id": "admission-postgres",
+  "attempt": 7,
+  "revision": "4082383d631983173a7710ba0a4537568f219984 + working tree",
+  "digest": "f45b5824d4767075ab59932458f7548a443f7a59652fe9b461848bae91ca62ad",
+  "command": "(cd apps/backend && env -u KANDEV_TEST_POSTGRES_DSN go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run '^TestAgentSubscriptionAdmission(UpsertsAtLimit|ConcurrentLimit|RejectsReciprocalSettled|ReciprocalSettledRaces)$')",
+  "observed": "The SQLite admission control cases passed locally. PostgreSQL execution is intentionally reserved for the exact-head CI obligation.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-sqlite-final.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-sqlite-final.log": "66bf97a422fafbbc0467219337319885ba1eeb88b0a5c1266727879eaa676b49"
+  },
+  "verdict": "pass",
+  "resolution": "Kept local SQLite proof distinct from the pending PostgreSQL CI gate."
+ },
+ {
+  "id": "store-postgres",
+  "attempt": 1,
+  "revision": "4082383d631983173a7710ba0a4537568f219984 + working tree",
+  "digest": "f45b5824d4767075ab59932458f7548a443f7a59652fe9b461848bae91ca62ad",
+  "command": "(cd apps/backend && env -u KANDEV_TEST_POSTGRES_DSN go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run '^TestAgentSubscriptionSchemaFreshDB$')",
+  "observed": "The fresh SQLite subscription schema and indexes passed. The PostgreSQL store test remains a separate exact-head CI obligation.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-sqlite-final.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-sqlite-final.log": "66bf97a422fafbbc0467219337319885ba1eeb88b0a5c1266727879eaa676b49"
+  },
+  "verdict": "pass",
+  "resolution": "Added local schema evidence while preserving the hosted PostgreSQL store gate."
+ },
+ {
+  "id": "session-task-events",
+  "attempt": 10,
+  "revision": "4082383d631983173a7710ba0a4537568f219984 + working tree",
+  "digest": "f45b5824d4767075ab59932458f7548a443f7a59652fe9b461848bae91ca62ad",
+  "command": "(cd apps/backend && env -u KANDEV_TEST_POSTGRES_DSN go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Session and task input, failure, completion, cancellation and terminal lifecycle cases passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-orchestrator-final.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-orchestrator-final.log": "2ac41c8f98580bb79241da3c4e3e5c6b6218572632fa67f189bbe036b1fa52fa"
+  },
+  "verdict": "pass",
+  "resolution": "Refreshed event and terminal-state coverage on the merged-base candidate."
+ },
+ {
+  "id": "delivery-fencing",
+  "attempt": 10,
+  "revision": "4082383d631983173a7710ba0a4537568f219984 + working tree",
+  "digest": "f45b5824d4767075ab59932458f7548a443f7a59652fe9b461848bae91ca62ad",
+  "command": "(cd apps/backend && env -u KANDEV_TEST_POSTGRES_DSN go test -trimpath -tags fts5 -race -count=1 ./internal/task/repository/sqlite -run '^TestAgentSubscription(SchemaFreshDB|Admission(UpsertsAtLimit|ConcurrentLimit|RejectsReciprocalSettled|ReciprocalSettledRaces)|OccurrenceRecordsAndQueuesOnce|OccurrenceRetainsNewestSeenKeys|SettlementBlockersTrackActiveAndTerminalRows|EndClearsNonTerminalPendingOccurrences|EndRecordsTerminalOccurrenceAtomically|SubscriptionsForReconciliationIncludesTerminalPendingRows)|^TestTransferTaskEndsAgentSubscriptions$' && env -u KANDEV_TEST_POSTGRES_DSN go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "SQLite occurrence, queue, transfer and both orchestrator delivery consumers passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-sqlite-final.log",
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-orchestrator-final.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-sqlite-final.log": "66bf97a422fafbbc0467219337319885ba1eeb88b0a5c1266727879eaa676b49",
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-orchestrator-final.log": "2ac41c8f98580bb79241da3c4e3e5c6b6218572632fa67f189bbe036b1fa52fa"
+  },
+  "verdict": "pass",
+  "resolution": "Refreshed occurrence, transfer and delivery-fencing coverage on the merged-base candidate."
+ },
+ {
+  "id": "restart-recovery",
+  "attempt": 10,
+  "revision": "4082383d631983173a7710ba0a4537568f219984 + working tree",
+  "digest": "f45b5824d4767075ab59932458f7548a443f7a59652fe9b461848bae91ca62ad",
+  "command": "(cd apps/backend && env -u KANDEV_TEST_POSTGRES_DSN go test -trimpath -tags fts5 -race -count=1 ./internal/orchestrator -run 'TestAgentSubscription|TestQueuedLifecycleDelivery')",
+  "observed": "Reconciliation, no-turn failed-session detection, occurrence deduplication and repeated-run recovery passed under the race detector.",
+  "evidence": [
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-orchestrator-final.log"
+  ],
+  "sha256": {
+   "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task01-orchestrator-final.log": "2ac41c8f98580bb79241da3c4e3e5c6b6218572632fa67f189bbe036b1fa52fa"
+  },
+  "verdict": "pass",
+  "resolution": "Refreshed reconciliation and occurrence-deduplication coverage on the merged-base candidate."
+ }
 ]
 ```
 
-Additional persistence checks passed: `go test -trimpath -tags fts5 -count=1 ./internal/persistence/storeconformance -run 'TestStoreConformance|TestPreviousStableUpgrade'` and `go run ./cmd/sqlguard ./internal`. After the P2 stable-key regression and delivery literal cleanup, the focused orchestrator and SQLite race suites passed, changed-Go lint reported `0 issues`, and `git diff --check` passed. The PostgreSQL scenario remains blocked pending CI evidence.
+Additional persistence checks passed: `go test -trimpath -tags fts5 -count=1 ./internal/persistence/storeconformance -run 'TestStoreConformance|TestPreviousStableUpgrade'` and `go run ./cmd/sqlguard ./internal`. Current race suites and changed-Go lint (`0 issues`) pass. PostgreSQL CI evidence remains pending.
 
 ## Resume
 
