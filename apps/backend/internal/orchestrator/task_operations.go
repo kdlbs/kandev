@@ -4173,6 +4173,17 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 		}
 	}
 
+	// Ceiling admission can persist a deferred resume, and dispatch preparation
+	// persists the resolved route on the session.
+	heldCtx, releaseTask, err := s.executor.HoldTaskForSession(resumeCtx, session)
+	if err != nil {
+		if errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
+			return nil, err
+		}
+		return nil, decorateResumeFailure(err)
+	}
+	defer releaseTask()
+	resumeCtx = heldCtx
 	seam4Res, deferred, err := s.admitResumeSessionLaunch(
 		ctx, resumeCtx, taskID, sessionID, session, options, entryBinding, preReserved, attempt, decorateResumeFailure,
 	)
@@ -4184,16 +4195,6 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	}
 	defer seam4Res.releaseIfNotConsumed()
 
-	// Dispatch preparation persists the resolved route on the session.
-	heldCtx, releaseTask, err := s.executor.HoldTaskForSession(resumeCtx, session)
-	if err != nil {
-		if errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
-			return nil, err
-		}
-		return nil, decorateResumeFailure(err)
-	}
-	defer releaseTask()
-	resumeCtx = heldCtx
 	dispatchCtx, releaseCeilingDispatch, err := s.prepareResumeDispatch(
 		resumeCtx, taskID, sessionID, session, entryBinding, attempt, decorateResumeFailure,
 	)

@@ -137,6 +137,7 @@ func repositoryAdmissions() []repositoryAdmission {
 	for _, table := range []string{
 		"github_issue_watch_tasks", "github_review_pr_tasks", "gitlab_issue_watch_tasks", "gitlab_review_mr_tasks",
 		"jira_issue_watch_tasks", "linear_issue_watch_tasks", "sentry_issue_watch_tasks",
+		"automation_pr_continuations",
 	} {
 		admissions = append(admissions, repositoryAdmission{
 			name: "owned by a watch in " + table, reason: repoerrors.TaskTransferWorkspaceRelationUnmapped,

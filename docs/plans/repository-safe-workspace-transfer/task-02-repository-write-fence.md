@@ -187,6 +187,11 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   Tasks owned by an issue or review watch are refused, because the watch deletes
   its tasks by ID. Merge request links check the workspace they were resolved
   in.
+- **Independent review, round 8:** four findings, all fixed with tests. Tasks
+  are also refused through the creator named in their metadata, which covers a
+  watch that has not recorded its task yet, and so are per-pull-request
+  automation tasks and hidden automation runs. A resume holds its task before
+  ceiling admission can defer it.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 

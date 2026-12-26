@@ -50,6 +50,7 @@ type transferRepositoryRelation struct {
 const (
 	transferTableRepositories          = "repositories"
 	transferTableTaskEnvironments      = "task_environments"
+	transferTableAutomations           = "automations"
 	transferTableTaskRepositories      = "task_repositories"
 	transferTableTaskSessions          = "task_sessions"
 	transferTableDeliveryLedger        = "task_delivery_ledger"
@@ -112,6 +113,7 @@ type transferRepositoryCatalog struct {
 	authority  []transferRepositoryRelation
 	unknown    []transferRepositoryRelation
 	quiescence []transferQuiescenceGuard
+	creators   []transferTaskCreator
 	// connections hold the provider host each workspace is configured for.
 	connections []transferProviderConnectionRelation
 	changeSets  bool
@@ -172,6 +174,9 @@ func (r *Repository) inspectTransferRepositoryCatalog(ctx context.Context) (tran
 		return catalog, err
 	}
 	if catalog.quiescence, err = r.presentTransferQuiescenceGuards(ctx); err != nil {
+		return catalog, err
+	}
+	if catalog.creators, err = r.presentTransferTaskCreators(ctx); err != nil {
 		return catalog, err
 	}
 	if catalog.connections, err = r.presentTransferProviderConnections(ctx); err != nil {
@@ -590,6 +595,9 @@ func (r *Repository) prepareTransferRepositoryRemap(
 		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryUnsupported, "unclassified repository reference")
 	}
 	if err := r.validateTransferRepositorySource(ctx, tx, command, current, scope); err != nil {
+		return nil, err
+	}
+	if err := r.validateTransferTaskOwner(ctx, tx, catalog.creators, command.TaskID); err != nil {
 		return nil, err
 	}
 	if err := r.validateTransferRepositoryQuiescence(ctx, tx, catalog.quiescence, scope); err != nil {

@@ -39,8 +39,10 @@ func newTransferQuiescenceGuard(
 func transferQuiescenceGuards() []transferQuiescenceGuard {
 	claims := newTransferQuiescenceGuard("task_environment_recovery_claims", transferReachEnvironment, `1 = 1`)
 	claims.reason = repoerrors.TaskTransferCleanupActive
+	automationCleanup := newTransferQuiescenceGuard("automation_task_cleanup_jobs", transferReachTask, `1 = 1`)
+	automationCleanup.reason = repoerrors.TaskTransferCleanupActive
 	guards := []transferQuiescenceGuard{
-		claims,
+		claims, automationCleanup,
 		newTransferQuiescenceGuard(transferTableTaskSessions, transferReachTask, `state IN (?, ?, ?)`,
 			models.TaskSessionStateCreated, models.TaskSessionStateStarting, models.TaskSessionStateRunning),
 		// A failed row does not confirm that its runtime stopped.
@@ -73,10 +75,12 @@ func transferQuiescenceGuards() []transferQuiescenceGuard {
 		newTransferQuiescenceGuard("queue_send_now_claims", transferReachSession, `1 = 1`),
 	}
 	// A watch deletes the tasks it created when their issue or change request
-	// closes and when it is reset, whichever workspace they are in by then.
+	// closes and when it is reset, whichever workspace they are in by then. An
+	// automation does the same with the task it keeps for a pull request.
 	for _, table := range []string{
 		"github_issue_watch_tasks", "github_review_pr_tasks", "gitlab_issue_watch_tasks", "gitlab_review_mr_tasks",
 		"jira_issue_watch_tasks", "linear_issue_watch_tasks", "sentry_issue_watch_tasks",
+		"automation_pr_continuations",
 	} {
 		watched := newTransferQuiescenceGuard(table, transferReachTask, `1 = 1`)
 		watched.reason = repoerrors.TaskTransferWorkspaceRelationUnmapped

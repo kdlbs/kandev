@@ -7,6 +7,7 @@ import (
 
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/task/models"
+	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
 	"github.com/stretchr/testify/require"
 )
@@ -76,6 +77,41 @@ func TestResumeTaskSessionWithOptions_SecondAutomaticLaunchOverCeilingIsDeferred
 	require.NotNil(t, record, "a ceiling refusal must persist a deferred_launch record")
 	require.Equal(t, true, record[models.CeilingDeferredKey])
 	require.Equal(t, string(models.CeilingLaunchResume), record[models.CeilingLaunchKindKey])
+}
+
+// admittedListerFunc observes ceiling admission.
+type admittedListerFunc func() ([]string, error)
+
+func (f admittedListerFunc) ListAdmittedSessionIDs(context.Context) ([]string, error) { return f() }
+
+// @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.8
+
+// Admission over the ceiling persists a deferred resume, so the task has to be
+// held in its workspace by then.
+func TestResumeTaskSessionWithOptions_DeferralHoldsTheTask(t *testing.T) {
+	svc := newSeam4TestService(t, "seam4-it-held", "seam4-it-held-session")
+	repo := svc.repo.(*sqliterepo.Repository)
+	_, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws1' WHERE id = 'seam4-it-held'`)
+	require.NoError(t, err)
+	reserved := func() int {
+		var count int
+		require.NoError(t, repo.DB().QueryRow(
+			`SELECT COUNT(*) FROM task_runtime_creations WHERE session_id = 'seam4-it-held-session'`).Scan(&count))
+		return count
+	}
+	during := 0
+	svc.sessionCeiling = newSessionCeilingController(1, admittedListerFunc(func() ([]string, error) {
+		during = reserved()
+		return []string{"another-session"}, nil
+	}), nil)
+
+	execution, err := svc.ResumeTaskSessionWithOptions(context.Background(), "seam4-it-held", "seam4-it-held-session",
+		executor.ResumeOptions{Origin: "automatic"})
+	require.NoError(t, err)
+	require.Nil(t, execution)
+	require.NotNil(t, deferredLaunchOf(t, svc, "seam4-it-held"))
+	require.Equal(t, 1, during, "reservations during admission")
+	require.Zero(t, reserved(), "reservations after the deferral")
 }
 
 // TestResumeTaskSessionWithOptions_ManualLaunchOverCeilingIsAdmitted pins

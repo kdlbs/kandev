@@ -256,7 +256,8 @@ credentials must work in the new workspace without being copied:
   its terminals, and wait for queued messages, background work, reviews, and
   cleanup to finish.
 - A task that an issue or review watch created stays in the watch's workspace,
-  because the watch can still delete it.
+  because the watch can still delete it. The same applies to the task that an
+  automation keeps for a pull request.
 - A conversation that is waiting for your next message must be resumable. If its
   agent kept nothing to resume from, the task cannot move.
 - Files and branches already created for the task must belong to a local Git

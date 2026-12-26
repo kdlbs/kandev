@@ -109,10 +109,14 @@ to the moving task do not block it.
   registration would change. Absent markers are not
   ownership proof. Do not rewrite markers, relabel legacy roots, relocate
   storage, materialize a checkout, run setup or run Git hooks as part of a move.
-- **Watches:** An issue or review watch deletes the tasks it created by ID when
-  their issue or change request closes and when it is reset. Refuse a
-  repository-backed task that such a watch still records as
-  `workspace_relation_unmapped`.
+- **Creators:** An issue or review watch deletes the tasks it created by ID when
+  their issue or change request closes and when it is reset. An automation that
+  keeps one task per pull request archives or deletes it when that closes.
+  Refuse a repository-backed task that one of them still records, or that names
+  an existing one in its creation metadata, as `workspace_relation_unmapped`.
+  The metadata is written with the task row and covers a creator that has not
+  recorded its task yet. Refuse hidden automation runs, coordinator
+  conversations and agent chats in the same way.
 - **Conversation:** A supported stopped Local/Worktree session must have
   proved teardown and usable native continuation data independent of source
   compute, read by the same rules a resume uses. A waiting conversation with
