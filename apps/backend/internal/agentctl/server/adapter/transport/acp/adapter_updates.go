@@ -236,6 +236,22 @@ func (a *Adapter) discardPendingSessionStartupWarnings() {
 	a.mu.Unlock()
 }
 
+// syncNotifQueueThenContext waits for a FIFO barrier until ctx ends. The
+// barrier stays queued after an expired wait.
+func (a *Adapter) syncNotifQueueThenContext(ctx context.Context, afterBarrier func()) error {
+	done := make(chan bool, 1)
+	go func() { done <- a.syncNotifQueueThen(afterBarrier) }()
+	select {
+	case reached := <-done:
+		if !reached {
+			return context.Canceled
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // syncNotifQueueThenBounded queues a FIFO barrier and waits only within the
 // caller's deadline and timeout. If the wait expires, the barrier remains
 // queued and afterBarrier still runs when the worker reaches it.

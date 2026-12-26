@@ -194,6 +194,8 @@ func TestCancelKeepsResultWaitingForBytes(t *testing.T) {
 
 	// Hold the worker so one update keeps the whole byte budget.
 	a.openCodeChildDispatchMu.Lock()
+	release := sync.OnceFunc(a.openCodeChildDispatchMu.Unlock)
+	defer release()
 	a.enqueueACPUpdate(makeNotification("s1", acpsdk.UpdateAgentMessageText("busy")), 100)
 	admitted := make(chan struct{})
 	go func() {
@@ -202,7 +204,7 @@ func TestCancelKeepsResultWaitingForBytes(t *testing.T) {
 	}()
 	require.True(t, arrives(paused))
 	err := a.Cancel(t.Context())
-	a.openCodeChildDispatchMu.Unlock()
+	release()
 	require.NoError(t, err)
 	<-admitted
 	a.syncNotifQueue()

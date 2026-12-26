@@ -808,10 +808,11 @@ func (a *Adapter) CancelWithEvidence(ctx context.Context) (bool, error) {
 	if turn := a.currentPromptTurn(); turn != nil {
 		turn.quotaNoticeCancelled.Store(true)
 	}
+	stopped := a.currentPromptTurn()
 	cancelErr := conn.Cancel(ctx, acp.CancelNotification{
 		SessionId: acp.SessionId(sessionID),
 	})
-	a.waitForCancelCleanup(ctx, sessionID)
+	a.waitForCancelCleanup(ctx, sessionID, stopped)
 	if cancelErr != nil {
 		span.RecordError(cancelErr)
 		// Still wake the in-flight prompt waiter so sendPrompt can exit within
@@ -836,15 +837,25 @@ func (a *Adapter) CancelWithEvidence(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
-func (a *Adapter) waitForCancelCleanup(ctx context.Context, sessionID string) {
+func (a *Adapter) waitForCancelCleanup(ctx context.Context, sessionID string, stopped *promptTurnState) {
 	drained := a.syncNotifQueueThenBounded(ctx, cancelQueueDrainTimeout, func() {
-		a.prepareSessionCancel(sessionID)
-		a.cancelActiveToolCalls(sessionID)
+		keep := a.successorGeneration(stopped)
+		a.retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID, keep)
+		a.cancelActiveToolCallsPreservingHandoff(sessionID, false, keep)
 	})
 	if !drained {
 		a.logger.Warn("cancellation cleanup remains queued behind ACP notifications",
 			zap.String("session_id", sessionID))
 	}
+}
+
+// successorGeneration returns the generation of a prompt that started after
+// stopped, or zero. Delayed cleanup must not touch the calls of that prompt.
+func (a *Adapter) successorGeneration(stopped *promptTurnState) uint64 {
+	if current := a.currentPromptTurn(); current != nil && current != stopped {
+		return current.promptGeneration
+	}
+	return 0
 }
 
 // prepareSessionCancel settles launches whose provider ends delivery with the
@@ -869,19 +880,20 @@ func (a *Adapter) prepareSessionCancel(sessionID string) {
 // when the subagent finishes seconds later. Leaving the entry in
 // activeToolCalls lets that authoritative terminal update land naturally.
 func (a *Adapter) cancelActiveToolCalls(sessionID string) {
-	a.cancelActiveToolCallsPreservingHandoff(sessionID, false)
+	a.cancelActiveToolCallsPreservingHandoff(sessionID, false, 0)
 }
 
 // cancelPromptEndToolCalls preserves background work inherited from a
 // handed-off predecessor. Explicit cancellation also preserves work with an
 // exact terminal binding while cancelling ordinary active calls.
 func (a *Adapter) cancelPromptEndToolCalls(sessionID string) {
-	a.cancelActiveToolCallsPreservingHandoff(sessionID, true)
+	a.cancelActiveToolCallsPreservingHandoff(sessionID, true, 0)
 }
 
 func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 	sessionID string,
 	preserveHandoff bool,
+	successor uint64,
 ) {
 	a.mu.Lock()
 	if !preserveHandoff {
@@ -899,6 +911,8 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 	preserved := make(map[string]*streams.NormalizedPayload)
 	for tcID, payload := range a.activeToolCalls {
 		switch {
+		case successor != 0 && a.toolCallGenerations[tcID] == successor:
+			preserved[tcID] = payload
 		case preserveHandoff && a.isPromptHandoffToolProtectedLocked(tcID):
 			preserved[tcID] = payload
 		case monitorToolCallIDs[tcID]:

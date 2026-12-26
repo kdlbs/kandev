@@ -26,6 +26,19 @@ func isFinalToolStatus(status string) bool {
 	return status == toolStatusCompleted || statusFailedV2(status)
 }
 
+// projectSubagentUpdate also closes the launch call that an idle child completes.
+func (a *Adapter) projectSubagentUpdate(
+	state *projection, parent wire.SessionID, update *wire.SubagentUpdate, event *streams.AgentEvent, live bool,
+) bool {
+	projected := state.projectSubagent(parent, update, event, live)
+	if projected && a.turn != nil && isFinalToolStatus(event.ToolStatus) {
+		a.turn.openCalls = slices.DeleteFunc(a.turn.openCalls, func(open openToolCall) bool {
+			return entityID(open.session, open.id) == event.ToolCallID
+		})
+	}
+	return projected
+}
+
 // cancelOpenToolCalls closes calls that cannot outlive an unsuccessful turn.
 func (a *Adapter) cancelOpenToolCalls(turn *promptTurn, batch *eventBatch) {
 	for _, call := range slices.Clone(turn.openCalls) {
@@ -54,10 +67,8 @@ func (p *projection) toolCallOutlivesTurn(root wire.SessionID, call openToolCall
 			return true
 		}
 	}
-	if !p.providerBackground {
-		return false
-	}
-	for _, terminal := range p.terminals {
+	for _, listed := range p.providerTerminals {
+		terminal := p.terminals[entityID(call.session, "terminal:"+string(listed))]
 		if terminal.sourceCallID == id && !terminal.exit.IsSet() {
 			return true
 		}
@@ -67,5 +78,9 @@ func (p *projection) toolCallOutlivesTurn(root wire.SessionID, call openToolCall
 
 func (p *projection) childOutlivesTurn(session wire.SessionID) bool {
 	state, ok := p.subagents[session].update.State.Get()
-	return p.providerBackground || !ok || state.State != wire.StateIdle
+	if p.providerBackground || !ok || state.State != wire.StateIdle {
+		return true
+	}
+	background, listed := state.Background.Get()
+	return listed && len(background) != 0
 }

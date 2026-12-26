@@ -368,8 +368,9 @@ func (a *Adapter) queueAbandonedPromptCleanup(turn *promptTurnState, sessionID s
 	a.syncNotifQueueThenBounded(a.lifetimeCtx, cancelQueueDrainTimeout, func() {
 		a.flushPromptQuotaNotice(turn, false)
 		if owns {
-			a.settleUnverifiedOpenCodeBackgroundWork(sessionID)
-			a.cancelPromptEndToolCalls(sessionID)
+			keep := a.successorGeneration(turn)
+			a.retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID, keep)
+			a.cancelActiveToolCallsPreservingHandoff(sessionID, true, keep)
 		}
 	})
 }

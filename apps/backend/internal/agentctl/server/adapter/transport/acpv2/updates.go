@@ -28,6 +28,7 @@ type projection struct {
 	backgroundWork           map[backgroundWorkKey]backgroundWorkRecord
 	providerRunning          bool
 	providerBackground       bool
+	providerTerminals        []wire.TerminalID
 	compactions              map[string]*streams.NormalizedPayload
 	unsolicitedRunning       bool
 	unsolicitedActivity      bool
@@ -457,7 +458,7 @@ func (a *Adapter) projectEntity(
 	case *wire.TerminalOutputChunk:
 		projected = state.projectTerminal(session, wire.TerminalUpdate{TerminalID: update.TerminalID}, update.Data, &event, live)
 	case *wire.SubagentUpdate:
-		projected = state.projectSubagent(session, update, &event, live)
+		projected = a.projectSubagentUpdate(state, session, update, &event, live)
 	case *wire.CompactionUpdate:
 		projected = a.projectCompaction(state, session, update, &event)
 	case *wire.CompactionSummaryChunk:

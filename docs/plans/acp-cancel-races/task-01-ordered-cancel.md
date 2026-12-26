@@ -45,8 +45,7 @@ a limit for blocked output.
 
 - Concurrent `Cancel` calls return without a panic under `-race`.
 - With a full `updatesCh`, the agent receives `session/cancel` and the next `session/prompt` while nothing reads. A later drain returns all events in order.
-- A result that waits for bytes is processed before the cancel cleanup.
-- A result queued before `session/load` completes its call, and replay stays suppressed.
+- A result queued before the cancel cleanup or `session/load` completes its call, and replay stays suppressed.
 
 ## Scenarios
 
@@ -57,10 +56,12 @@ a limit for blocked output.
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_async_complete.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_cancel_order_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_cancel_scope_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_copilot_native.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt_cancel.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session_resume.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_session_transition.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_updates.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/cursor_child.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child.go"
@@ -174,8 +175,8 @@ No work order. The branch must contain [PR 6251](https://github.com/kdlbs/kandev
   {
     "id": "concurrent-cancel",
     "attempt": 1,
-    "revision": "2d63902b6bf53311146d87c707d0b822d1e30378+dirty",
-    "digest": "523cf6028e1da1861f5befde6ec47cd48d95bdaff9f874b0616414dff0cf3192",
+    "revision": "d1c0eb9543750277d4b01765a0d2293e4e1e8707+dirty",
+    "digest": "4317b85b1be41dcf58bfac5ca760d77a14e247a66d9a880bd5c34f24287f6163",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED panicked with close of closed channel. GREEN returned from every overlapping Cancel for one second of rounds with 16 callers.",
     "evidence": [
@@ -184,15 +185,15 @@ No work order. The branch must contain [PR 6251](https://github.com/kdlbs/kandev
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/acp-cancel-races/red2.log": "8837eb2da27783d660a625a62f46ce9f84db1699c25424d2aa8028d28e73aace",
-      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "0cfbed1815f0fe36e2085fee5d0d11387e42c511d95efedbf6134448b1d0b858"
+      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "9743f5e42418770cc8d6a4a9fa1d5ec5614e604feb2bde74fdf512001d16cbb9"
     },
     "verdict": "pass"
   },
   {
     "id": "blocked-output",
     "attempt": 1,
-    "revision": "2d63902b6bf53311146d87c707d0b822d1e30378+dirty",
-    "digest": "523cf6028e1da1861f5befde6ec47cd48d95bdaff9f874b0616414dff0cf3192",
+    "revision": "d1c0eb9543750277d4b01765a0d2293e4e1e8707+dirty",
+    "digest": "4317b85b1be41dcf58bfac5ca760d77a14e247a66d9a880bd5c34f24287f6163",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED blocked session/cancel or the next prompt for 2 s. GREEN delivered both with nothing reading, then the earlier output before turn_started.",
     "evidence": [
@@ -201,15 +202,15 @@ No work order. The branch must contain [PR 6251](https://github.com/kdlbs/kandev
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/acp-cancel-races/red1.log": "79132f612da9c7da03cb6c93337324cb43c30600008c85494bd409dc8615c63d",
-      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "0cfbed1815f0fe36e2085fee5d0d11387e42c511d95efedbf6134448b1d0b858"
+      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "9743f5e42418770cc8d6a4a9fa1d5ec5614e604feb2bde74fdf512001d16cbb9"
     },
     "verdict": "pass"
   },
   {
     "id": "byte-wait-order",
     "attempt": 1,
-    "revision": "2d63902b6bf53311146d87c707d0b822d1e30378+dirty",
-    "digest": "523cf6028e1da1861f5befde6ec47cd48d95bdaff9f874b0616414dff0cf3192",
+    "revision": "d1c0eb9543750277d4b01765a0d2293e4e1e8707+dirty",
+    "digest": "4317b85b1be41dcf58bfac5ca760d77a14e247a66d9a880bd5c34f24287f6163",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED reported cancelled and then complete. GREEN reported only complete, with its payload.",
     "evidence": [
@@ -218,15 +219,15 @@ No work order. The branch must contain [PR 6251](https://github.com/kdlbs/kandev
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/acp-cancel-races/red1.log": "79132f612da9c7da03cb6c93337324cb43c30600008c85494bd409dc8615c63d",
-      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "0cfbed1815f0fe36e2085fee5d0d11387e42c511d95efedbf6134448b1d0b858"
+      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "9743f5e42418770cc8d6a4a9fa1d5ec5614e604feb2bde74fdf512001d16cbb9"
     },
     "verdict": "pass"
   },
   {
     "id": "result-before-load",
     "attempt": 1,
-    "revision": "2d63902b6bf53311146d87c707d0b822d1e30378+dirty",
-    "digest": "523cf6028e1da1861f5befde6ec47cd48d95bdaff9f874b0616414dff0cf3192",
+    "revision": "d1c0eb9543750277d4b01765a0d2293e4e1e8707+dirty",
+    "digest": "4317b85b1be41dcf58bfac5ca760d77a14e247a66d9a880bd5c34f24287f6163",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED dropped the queued result. GREEN completed the call. Existing load suppression tests also passed.",
     "evidence": [
@@ -235,7 +236,7 @@ No work order. The branch must contain [PR 6251](https://github.com/kdlbs/kandev
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/acp-cancel-races/red1.log": "79132f612da9c7da03cb6c93337324cb43c30600008c85494bd409dc8615c63d",
-      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "0cfbed1815f0fe36e2085fee5d0d11387e42c511d95efedbf6134448b1d0b858"
+      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "9743f5e42418770cc8d6a4a9fa1d5ec5614e604feb2bde74fdf512001d16cbb9"
     },
     "verdict": "pass"
   }

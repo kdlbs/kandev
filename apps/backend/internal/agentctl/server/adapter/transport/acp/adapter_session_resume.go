@@ -3,6 +3,7 @@ package acp
 import (
 	"context"
 	"errors"
+	"sync"
 
 	"github.com/coder/acp-go-sdk"
 	"github.com/kandev/kandev/internal/agentctl/server/adapter/transport/shared"
@@ -40,15 +41,6 @@ func (a *Adapter) restoreSessionState(
 	if ctx.Err() == nil && capabilities.LoadSession && errors.As(err, &requestErr) && requestErr.Code == -32601 {
 		a.logger.Warn("advertised session/resume unsupported, loading session history",
 			zap.String("session_id", string(req.SessionId)))
-		// Live notifications from the failed resume can still be queued. Drain
-		// them before replay suppression changes how the worker interprets them.
-		if !a.syncNotifQueue() {
-			barrierErr := ctx.Err()
-			if barrierErr == nil {
-				barrierErr = context.Canceled
-			}
-			return acp.LoadSessionResponse{}, false, barrierErr
-		}
 		resp, err := a.loadSessionWithReplay(ctx, conn, req)
 		return resp, true, err
 	}
@@ -62,15 +54,26 @@ func (a *Adapter) loadSessionWithReplay(
 	req acp.LoadSessionRequest,
 ) (acp.LoadSessionResponse, error) {
 	// Updates queued before the load are live, so the worker must handle them
-	// before it starts to treat updates as replayed history.
-	if !a.syncNotifQueueThen(func() {
+	// before it starts to treat updates as replayed history. An abandoned load
+	// must not turn suppression on later.
+	var barrierMu sync.Mutex
+	abandoned := false
+	if err := a.syncNotifQueueThenContext(ctx, func() {
+		barrierMu.Lock()
+		defer barrierMu.Unlock()
+		if abandoned {
+			return
+		}
 		a.mu.Lock()
 		a.isLoadingSession = true
 		a.loadingSessionID = string(req.SessionId)
 		a.loadReplayPlan = nil
 		a.mu.Unlock()
-	}) {
-		return acp.LoadSessionResponse{}, context.Canceled
+	}); err != nil {
+		barrierMu.Lock()
+		abandoned = true
+		barrierMu.Unlock()
+		return acp.LoadSessionResponse{}, err
 	}
 	ctx, span := shared.TraceProtocolRequest(ctx, shared.ProtocolACP, a.agentID, "session.load")
 	defer span.End()

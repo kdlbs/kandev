@@ -19,6 +19,9 @@ const (
 	codexSubagentRunningStatus            = "running"
 )
 
+// maxRetiredPayloads bounds the card snapshots kept for late results.
+const maxRetiredPayloads = 128
+
 type retiredToolCallKey struct {
 	sessionID        string
 	nativeGeneration uint64
@@ -41,11 +44,33 @@ func (a *Adapter) retireCancelledToolCallLocked(sessionID, toolCallID string, pa
 	if a.retiredToolCalls == nil {
 		a.retiredToolCalls = make(map[retiredToolCallKey]*streams.NormalizedPayload)
 	}
-	a.retiredToolCalls[retiredToolCallKey{
-		sessionID:        sessionID,
-		nativeGeneration: a.nativeGeneration,
-		toolCallID:       toolCallID,
-	}] = streams.PrepareToolEvent(AgentEvent{Type: streams.EventTypeToolUpdate, NormalizedPayload: payload}).NormalizedPayload.Snapshot()
+	key := retiredToolCallKey{sessionID: sessionID, nativeGeneration: a.nativeGeneration, toolCallID: toolCallID}
+	snapshot := streams.PrepareToolEvent(AgentEvent{Type: streams.EventTypeToolUpdate, NormalizedPayload: payload}).NormalizedPayload.Snapshot()
+	a.retiredToolCalls[key] = snapshot
+	delete(a.toolCallGenerations, toolCallID)
+	if snapshot == nil {
+		return
+	}
+	a.retiredPayloadKeys = append(a.retiredPayloadKeys, key)
+	if len(a.retiredPayloadKeys) > maxRetiredPayloads {
+		oldest := a.retiredPayloadKeys[0]
+		a.retiredPayloadKeys = a.retiredPayloadKeys[1:]
+		// The entry stays, so a late update cannot revive the call.
+		if _, retired := a.retiredToolCalls[oldest]; retired {
+			a.retiredToolCalls[oldest] = nil
+		}
+	}
+}
+
+// recordToolCallGenerationLocked remembers which prompt opened an active call.
+func (a *Adapter) recordToolCallGenerationLocked(toolCallID string, promptGeneration uint64) {
+	if _, active := a.activeToolCalls[toolCallID]; !active {
+		return
+	}
+	if a.toolCallGenerations == nil {
+		a.toolCallGenerations = make(map[string]uint64)
+	}
+	a.toolCallGenerations[toolCallID] = promptGeneration
 }
 
 func (a *Adapter) clearRetiredToolCallLocked(sessionID, toolCallID string) {
@@ -247,6 +272,7 @@ func (a *Adapter) convertToolCallUpdateForGeneration(
 	}
 	a.mu.Lock()
 	a.trackClaudeSubagentCallLocked(sessionID, emittedToolCallID, promptGeneration, normalizedPayload)
+	a.recordToolCallGenerationLocked(emittedToolCallID, promptGeneration)
 	a.mu.Unlock()
 
 	// ScheduleWakeup tracking: meta carries `_meta.claudeCode.toolName`
@@ -1010,7 +1036,10 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	claudeOutputFinishID := ""
 	if payload != nil && payload.Kind() == streams.ToolKindShellExec {
 		recognizedShellUpdate = a.normalizer.NormalizeShellToolUpdate(payload, tcu.Meta, convertedContents, tcu.RawOutput)
-		a.normalizer.confirmBackgroundLaunch(payload, tcu.RawOutput)
+		// A late result of a cancelled call repairs its card. It starts no work.
+		if !retiredToolUpdate {
+			a.normalizer.confirmBackgroundLaunch(payload, tcu.RawOutput)
+		}
 		if terminalPath != "" && payload.ShellExec().Output != nil {
 			payload.ShellExec().Output.TerminalLaunchPath = terminalPath
 		}
@@ -1028,8 +1057,10 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 				out.TerminalLaunchPath = ""
 			}
 		}
-		a.registerClaudeShellOutputLocked(sessionID, payload, outputPath)
-		a.recordOpenCodePluginClaimLocked(string(tcu.ToolCallId), pluginPromptGeneration, payload)
+		if !retiredToolUpdate {
+			a.registerClaudeShellOutputLocked(sessionID, payload, outputPath)
+			a.recordOpenCodePluginClaimLocked(string(tcu.ToolCallId), pluginPromptGeneration, payload)
+		}
 		if claudeBackgroundTerminalExit(
 			a.agentID, agentName, agentVersion, tcu.Meta, toolCallID, payload,
 		) {
@@ -1149,7 +1180,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	copilotShellLaunched := false
 	if status == toolStatusComplete {
 		copilotShellSettlement, copilotShellLaunched = a.trackCopilotShellLocked(
-			sessionID, emittedToolCallID, parentToolCallID, payload, tcu.RawOutput,
+			sessionID, emittedToolCallID, parentToolCallID, payload, tcu.RawOutput, retiredToolUpdate,
 		)
 	}
 

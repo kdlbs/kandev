@@ -78,6 +78,10 @@ func TestCancelledTurnKeepsBackgroundCalls(t *testing.T) {
 	}{
 		"foreground terminal": {shell: toolStatusCancelled},
 		"background terminal": {background: []any{terminal}, shell: toolStatusRunning},
+		"other background terminal": {
+			background: []any{map[string]any{"type": "terminal", "terminalId": "terminal-2"}},
+			shell:      toolStatusCancelled,
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fixture, _ := startOpenCallTurn(t)
@@ -98,6 +102,34 @@ func TestCancelledTurnKeepsBackgroundCalls(t *testing.T) {
 			require.Equal(t, toolStatusRunning, statuses[entityID("child", "nested")])
 		})
 	}
+}
+
+// @covers AC-AGENTS-ACP-PROMPT-CANCELLATION-002.1
+func TestCancelledTurnKeepsFinishedChildCall(t *testing.T) {
+	fixture, _ := startOpenCallTurn(t)
+	fixture.toolCall(fixtureSession, "task", "in_progress", map[string]any{"type": "session", "sessionId": "child"})
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "subagent_update", "sessionId": "child", "state": map[string]any{"state": "idle"},
+	})
+	fixture.state("idle", "cancelled")
+
+	require.Equal(t, toolStatusCompleted, fixture.finalToolStatuses()[entityID(fixtureSession, "task")])
+}
+
+// @covers AC-AGENTS-ACP-PROMPT-CANCELLATION-002.1
+func TestCancelledTurnKeepsCallsOfChildWithBackgroundWork(t *testing.T) {
+	fixture, _ := startOpenCallTurn(t)
+	fixture.toolCall(fixtureSession, "task", "in_progress", map[string]any{"type": "session", "sessionId": "child"})
+	fixture.toolCall("child", "nested", "in_progress")
+	fixture.update(fixtureSession, map[string]any{
+		"sessionUpdate": "subagent_update", "sessionId": "child",
+		"state": map[string]any{
+			"state": "idle", "background": []any{map[string]any{"type": "terminal", "terminalId": "terminal-1"}},
+		},
+	})
+	fixture.state("idle", "cancelled")
+
+	require.NotEqual(t, toolStatusCancelled, fixture.finalToolStatuses()[entityID("child", "nested")])
 }
 
 // @covers AC-AGENTS-ACP-PROMPT-CANCELLATION-002.2

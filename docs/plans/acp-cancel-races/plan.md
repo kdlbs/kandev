@@ -125,5 +125,18 @@ deferred to the PR step, and CI owns the complete task storage packages.
   250 ms for each barrier.
 - With blocked output, a permission request of the next prompt can register its
   call outside the queue. An older cleanup could then close that call.
-- Each cancelled call keeps one display-bounded payload until a late result or a
-  session replacement.
+- At most 128 cancelled calls keep a display-bounded payload. A very late result
+  of an older call repairs its status without card data.
+
+## Review follow-up
+
+PR 6262 review added these corrections. The system design records the behavior.
+
+- A plain session load stops waiting at its request deadline.
+- Delayed cancel cleanup leaves the calls of a later prompt open.
+- A late result registers no background shell, output stream, or plugin claim.
+- ACP v2 keeps only the terminals that the agent lists as background work, the
+  calls of a child with its own background work, and a finished child launch.
+
+Tests are in `acp/adapter_cancel_scope_test.go` and `acpv2/open_calls_test.go`.
+The complete v1 and v2 packages passed with `-race`.

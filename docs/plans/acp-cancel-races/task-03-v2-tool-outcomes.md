@@ -65,7 +65,9 @@ leaves no ordinary call running.
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/open_calls.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/open_calls_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/prompt.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/provider_replacement.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/tools.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go",
     "apps/backend/internal/task/repository/session_repository_test.go",
     "apps/backend/internal/task/repository/sqlite/conversation_receipts.go",
     "apps/backend/internal/task/service/turn_tool_status_test.go",
@@ -131,7 +133,6 @@ runs. The `v2-preserved-work` scenario exposes it.
 - `apps/backend/internal/agentctl/server/adapter/transport/acpv2/open_calls_test.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acpv2/prompt.go`
 - `apps/backend/internal/agentctl/server/adapter/transport/acpv2/tools.go`
-- `docs/specs/agents/README.md`
 
 ## Dependencies
 
@@ -158,8 +159,8 @@ runs. The `v2-preserved-work` scenario exposes it.
   {
     "id": "v2-turn-outcomes",
     "attempt": 1,
-    "revision": "2d63902b6bf53311146d87c707d0b822d1e30378+dirty",
-    "digest": "ecd24836f065b8e5d0760ad331a9d9616a4597f44afb512003a4cb2c913b0cf1",
+    "revision": "d1c0eb9543750277d4b01765a0d2293e4e1e8707+dirty",
+    "digest": "aaa08608e4ea3a00d8ea3c5348b17b9a94958bc278c0f9cd2bfd52bb92ee1fe5",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acpv2",
     "observed": "RED left the call running for each unsuccessful outcome. GREEN cancelled it before the terminal event, and end_turn did not change.",
     "evidence": [
@@ -168,15 +169,15 @@ runs. The `v2-preserved-work` scenario exposes it.
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/acp-cancel-races/red3.log": "3d6f4fa24a138fe4db62746cba503c9085870afca47d0ecec5150d565e0804bf",
-      "~/.cache/kdev-control/runs/acp-cancel-races/acpv2-full.log": "368710cbdc048e1d917cfea48108d1ef27d6209b9fd33cc523afa6d901ee642a"
+      "~/.cache/kdev-control/runs/acp-cancel-races/acpv2-full.log": "bb3c31225c704b42bf80350a54726a12653b8302ed407c08962f42759cc5f17e"
     },
     "verdict": "pass"
   },
   {
     "id": "v2-preserved-work",
     "attempt": 1,
-    "revision": "2d63902b6bf53311146d87c707d0b822d1e30378+dirty",
-    "digest": "ecd24836f065b8e5d0760ad331a9d9616a4597f44afb512003a4cb2c913b0cf1",
+    "revision": "d1c0eb9543750277d4b01765a0d2293e4e1e8707+dirty",
+    "digest": "aaa08608e4ea3a00d8ea3c5348b17b9a94958bc278c0f9cd2bfd52bb92ee1fe5",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acpv2",
     "observed": "GREEN cancelled only the plain and foreground terminal calls. Background terminal, child session, and nested calls stayed running.",
     "evidence": [
@@ -185,15 +186,15 @@ runs. The `v2-preserved-work` scenario exposes it.
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/acp-cancel-races/red3.log": "3d6f4fa24a138fe4db62746cba503c9085870afca47d0ecec5150d565e0804bf",
-      "~/.cache/kdev-control/runs/acp-cancel-races/acpv2-full.log": "368710cbdc048e1d917cfea48108d1ef27d6209b9fd33cc523afa6d901ee642a"
+      "~/.cache/kdev-control/runs/acp-cancel-races/acpv2-full.log": "bb3c31225c704b42bf80350a54726a12653b8302ed407c08962f42759cc5f17e"
     },
     "verdict": "pass"
   },
   {
     "id": "v2-late-result",
     "attempt": 1,
-    "revision": "2d63902b6bf53311146d87c707d0b822d1e30378+dirty",
-    "digest": "ecd24836f065b8e5d0760ad331a9d9616a4597f44afb512003a4cb2c913b0cf1",
+    "revision": "d1c0eb9543750277d4b01765a0d2293e4e1e8707+dirty",
+    "digest": "aaa08608e4ea3a00d8ea3c5348b17b9a94958bc278c0f9cd2bfd52bb92ee1fe5",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acpv2",
     "observed": "GREEN showed the late error text without a turn, and kept a cancelled status that the agent reported.",
     "evidence": [
@@ -202,7 +203,7 @@ runs. The `v2-preserved-work` scenario exposes it.
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/acp-cancel-races/red3.log": "3d6f4fa24a138fe4db62746cba503c9085870afca47d0ecec5150d565e0804bf",
-      "~/.cache/kdev-control/runs/acp-cancel-races/acpv2-full.log": "368710cbdc048e1d917cfea48108d1ef27d6209b9fd33cc523afa6d901ee642a"
+      "~/.cache/kdev-control/runs/acp-cancel-races/acpv2-full.log": "bb3c31225c704b42bf80350a54726a12653b8302ed407c08962f42759cc5f17e"
     },
     "verdict": "pass"
   }

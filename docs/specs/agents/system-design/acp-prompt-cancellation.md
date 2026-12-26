@@ -53,8 +53,9 @@ before the wait, so a delayed update keeps its original prompt.
 
 While a session loads, the update worker treats its updates as replayed history.
 `loadSessionWithReplay` therefore sets the loading state inside a FIFO barrier, so
-updates queued earlier are still handled as live. If the adapter closes before
-the barrier runs, the load returns `context.Canceled` and sends no request.
+updates queued earlier are still handled as live. The wait ends with the request
+deadline or adapter close. The load then returns that error and sends no request,
+and the abandoned barrier does not set the loading state.
 
 ## Cancel and release
 
@@ -88,6 +89,10 @@ Every path where the turn owns completion runs
 after queued updates and before a terminal event that the adapter emits. A
 handed-off predecessor closes nothing. The existing preservation rules apply.
 
+A cancel or abandon barrier can run after the next prompt has started. It leaves
+the calls of that prompt open. Each active call records the prompt generation
+that opened it.
+
 Capacity evidence reads active calls. The failure path takes that snapshot
 before cleanup, so cleanup cannot make a replay look safe.
 
@@ -96,6 +101,10 @@ before cleanup, so cleanup cannot make a replay look safe.
 `retiredToolCalls` keeps a payload for each call that the adapter cancelled. The
 payload is a display-bounded snapshot. A late final result is normalized into it
 and sent with `SettledToolUpdate`. The call does not return to `activeToolCalls`.
+
+At most 128 payloads are kept. The oldest one is released first, and its marker
+stays. A late result only repairs the card. It registers no background shell,
+output stream, or plugin claim.
 
 The payload is released after one final result. Reuse of the ID, a session
 replacement, and adapter close also remove it. Payloads with background work and
@@ -115,9 +124,13 @@ merged call state, so a late result keeps its payload without a second store.
 
 These calls stay open:
 
-- A call bound to a child session that is not idle, and calls inside that child.
-- A call bound to a terminal that has not exited, or to a child session, while the
-  agent reports background work.
+- A call bound to a child session that is not idle or reports its own background
+  work, and calls inside that child.
+- A call bound to a terminal that has not exited and that the agent lists as
+  background work.
+- A call bound to a child session while the agent reports background work.
+
+An idle child completes its launch call, so cleanup no longer tracks that call.
 
 After `end_turn`, v2 keeps its current behavior, because a v2 agent can finish a
 call after its turn. The turn-end storage rule covers a call that never finishes.
@@ -140,5 +153,4 @@ original status of a changed row is not known.
 
 If output stays blocked, a cleanup stays queued until reading resumes or the
 adapter closes. The existing warning reports cleanup that remains queued after a
-cancel. A cleanup that runs during a later prompt sees only calls queued before
-it. No new setting, event, or metric is necessary.
+cancel. No new setting, event, or metric is necessary.
