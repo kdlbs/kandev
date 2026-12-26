@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jmoiron/sqlx"
 
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -66,6 +67,38 @@ type accountingQueryer interface {
 
 const usageObservationKey = "usage_observation"
 
+// descriptiveDeliveryFields lists root fields, by event type, that describe
+// model catalogs, configuration choices, or MCP diagnostics. Their keys can
+// look like accounting evidence but never record usage.
+var descriptiveDeliveryFields = map[string][]string{
+	streams.EventTypeSessionModels: {
+		"session_models", "current_model_id", "config_options",
+		"config_baseline_candidate", "original_config_candidate",
+	},
+	streams.EventTypeMCPAttachment: {"mcp_attachment", "mcp_attachment_attempt"},
+}
+
+// withoutDescriptiveFields returns the payload that accounting detection should
+// inspect. A payload that cannot be rewritten is returned unchanged.
+func withoutDescriptiveFields(eventType string, payload []byte) []byte {
+	fields, ok := descriptiveDeliveryFields[eventType]
+	if !ok {
+		return payload
+	}
+	var root map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &root); err != nil || root == nil {
+		return payload
+	}
+	for _, field := range fields {
+		delete(root, field)
+	}
+	remaining, err := json.Marshal(root)
+	if err != nil {
+		return payload
+	}
+	return remaining
+}
+
 func (r *Repository) agentDeliveryPayloadAccountingProven(
 	ctx context.Context,
 	q accountingQueryer,
@@ -75,6 +108,7 @@ func (r *Repository) agentDeliveryPayloadAccountingProven(
 	if len(payload) == 0 {
 		return eventType != usageObservationKey, nil
 	}
+	payload = withoutDescriptiveFields(eventType, payload)
 	accountingBearing := eventType == usageObservationKey || models.HasAccountingEvidence(payload)
 	if !accountingBearing {
 		return true, nil

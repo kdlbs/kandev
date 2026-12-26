@@ -119,6 +119,35 @@ retention proofs pass. It updates live activity or releases the waiter for
 its prompt generation. The original submission requires its actual terminal
 event for settlement. [Handoff recovery design](session-recovery-convergence.md#foreground-handoff-and-unproven-sql-completion).
 
+### Background work notifications
+
+`background_work_updated` qualifies as a nonterminal control when its projection
+and retention proofs pass. The orchestrator writes the workload state and output
+to the background workload and run records before the generic event effect
+completes. Those records serve later reads. A failed workload write is logged, and
+the completed effect prevents a repeat from the retained payload. Each event repeats the output so far,
+so retaining projected copies multiplies storage by the number of updates.
+
+### Accounting evidence in control payloads
+
+Payload cleanup protects recorded usage until a matching usage row proves it.
+Detection uses JSON key names, so descriptive fields with model or token names
+need explicit scope:
+
+| Event type | Descriptive fields excluded from detection |
+| --- | --- |
+| `session_models` | `session_models`, `current_model_id`, `config_options`, `config_baseline_candidate`, `original_config_candidate` |
+| `mcp_attachment` | `mcp_attachment`, `mcp_attachment_attempt` |
+
+These root fields hold the model catalog, configuration choices and MCP
+diagnostics, including tool schemas and tool size estimates. The exclusion applies
+only to the listed event type. Every other field in the payload stays subject to
+detection, so a `usage` object in either event still requires a usage proof.
+A payload that cannot be parsed keeps its existing protection.
+
+`attributable_usage` is a workload capability flag. The key alone is not
+accounting evidence in any event type; detection still inspects a nested value.
+
 ## Replay and checkpoints
 
 Once a proved control payload is compacted, retain its format-1 normalized hash
@@ -185,6 +214,7 @@ describe periodic live shell snapshots, replay preservation and physical reclama
 
 [Single-PR delivery stream storage repair](../../../plans/delivery-stream-storage/plan.md).
 [Foreground idle receipt retirement](../../../plans/delivery-foreground-idle-retention/plan.md).
+[Background work payload retention](../../../plans/background-work-delivery-retention/plan.md).
 
 ## Incremental delivery extension
 

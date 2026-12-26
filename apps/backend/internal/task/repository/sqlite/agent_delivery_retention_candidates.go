@@ -69,7 +69,7 @@ const agentDeliveryRetentionOutputTypesSQL = `'message_chunk', 'reasoning', 'too
 const agentDeliveryRetentionControlTypesSQL = `'agent_capabilities', 'session_status', 'available_commands',
  'session_mode', 'session_models', 'session_info', 'context_window',
  'mcp_attachment', 'turn_started', 'foreground_idle',
- 'copilot_managed_plugins_warning', 'session_notice'`
+ 'copilot_managed_plugins_warning', 'session_notice', 'background_work_updated'`
 
 const agentDeliveryRetentionNonterminalTypesSQL = agentDeliveryRetentionOutputTypesSQL + ", " + agentDeliveryRetentionControlTypesSQL
 
