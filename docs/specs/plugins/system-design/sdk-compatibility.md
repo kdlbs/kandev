@@ -20,9 +20,24 @@ Use the tagged SDK source as the machine-readable baseline. Require an explicit
 `pluginsdk/vX.Y.Z` tag and expected peeled commit from release evidence.
 Resolve the full tag ref locally, match the commit and canonical version,
 and validate the resolved release record. Never execute baseline code.
-Read only contract data from Git. Compare with current files including dirty
-edits. Identify the candidate by HEAD plus a digest of sorted input paths and
-bytes. Reject missing inputs, unexpected links and mismatched tags.
+Read only contract data from the baseline. Before each assessment, confirm
+the tag and full commit together against the verified SDK release selected
+for the upgrade. Never infer the pin from the newest local tag.
+
+Discover paths on both sides with `isContractInput` from
+`scripts/release/plugin-sdk.mjs`, using the include and exclude patterns in
+`scripts/release/plugin-sdk-contract-inputs.json`. Include both SDK release
+records and generation configuration explicitly. Compare the union so
+baseline-only declarations cannot disappear silently. Report removed paths
+as deletions. Missing mandatory inputs, unexpected links or mismatched tags
+make the comparison inconclusive.
+
+Identify the candidate by HEAD and a digest over sorted repository-relative
+paths and their length-delimited working-tree bytes. Use the same input set
+for comparison and hashing, including unstaged edits and untracked declared
+inputs even before staging. Exclude unrelated untracked files. Record deleted
+paths with a distinct absence marker. The comparator and its tests are
+verification tools outside the SDK contract. Track them in the work order.
 
 Reuse the [bb-lite API lock idea](https://github.com/get-bb/bb-lite/blob/19e1804266d476a89def44d07361e2f992cec4aa/packages/plugin/scripts/api-lock.ts#L36-L58)
 of classifying differences before checking the version. Kandev already freezes
@@ -58,10 +73,17 @@ surface and symbol, severity, policy errors and a separate review list.
 
 Run `syncRecord` in check mode and `planSDKRelease` with the complete changed
 path set and null host version. Reject understated `change_kind` even when
-the version bump alone would pass. Breaks dominate additions. Return nonzero
-for breaks even when correctly declared, inconclusive comparisons or policy
-errors. Preserve individual diagnostics. Restore missing inputs or repair
-the contract and rerun. No automatic baseline updates or override switch.
+the version bump alone would pass. Breaks dominate additions. Use these exit statuses.
+
+- `0` means the classified surfaces are unchanged or additive and policy
+  checks pass. Separate manual review items can still be outstanding.
+- `1` means a completed comparison found a break, even if correctly declared,
+  or a release policy violation.
+- `2` means evidence was incomplete or a tool failed. This takes precedence
+  over findings. Preserve individual diagnostics, restore prerequisites and
+  rerun. Never treat a partial report as a compatibility verdict.
+
+No automatic baseline updates or override switch.
 
 Follow the [SDK decision](../../../decisions/2026-10-09-published-plugin-sdk.md).
 SDK maintainers own Go dependencies and the dependency-free npm surface.
