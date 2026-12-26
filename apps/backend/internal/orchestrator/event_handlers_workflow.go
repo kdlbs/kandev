@@ -5777,10 +5777,17 @@ func (s *Service) applyPendingMove(ctx context.Context, taskID, sessionID string
 
 	s.syncTaskStateForPendingMove(ctx, taskID, fromStepID, move.WorkflowStepID)
 	taskDescription := task.Description
-	go s.processStepExitAndEnterForDeferredMove(
-		context.WithoutCancel(ctx), identity, freshSession,
-		fromStepID, move.WorkflowStepID, taskDescription, move.EntryOptions, transitionID,
-	)
+	// READY still owns the source session guard here. The detached worker
+	// must acquire its own guard when parking the source.
+	s.deferredMoveDrains.Store(identity, move)
+	workerCtx := withoutWorkflowProfileSwitchGuard(context.WithoutCancel(ctx))
+	go func() {
+		defer s.deferredMoveDrains.CompareAndDelete(identity, move)
+		s.processStepExitAndEnterForDeferredMove(
+			workerCtx, identity, freshSession,
+			fromStepID, move.WorkflowStepID, taskDescription, move.EntryOptions, transitionID,
+		)
+	}()
 }
 
 // consumePendingMoveAtCurrentStep records a deferred move whose target equals
@@ -6459,6 +6466,9 @@ func (s *Service) reserveAndDispatchQueuedMessage(
 	completionEffect *models.AgentDeliveryEffect,
 	requiredExecutionID string,
 ) queueDrainOutcome {
+	if _, moving := s.deferredMoveDrains.Load(queueIdentity); moving {
+		return queueDrainPaused
+	}
 	queuedMsg, ok, autoRun, err := s.messageQueue.ReserveQueuedWithAutoRunForSession(ctx, queueIdentity)
 	if err != nil {
 		return queueDrainSkipped

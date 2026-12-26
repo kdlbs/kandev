@@ -1316,7 +1316,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	// on_turn_complete handling below, exactly as if no move had been armed.
 	// Fresh moves are claimed with an exact-row comparison before application.
 	// See pending_move_reaper.go.
-	if s.handlePendingMoveAtAgentReady(ctx, data.TaskID, data.SessionID, session) {
+	if s.handlePendingMoveAtAgentReady(ctx, data.TaskID, data.SessionID, session, workflowEffectFromContext(completionCtx)) {
 		return
 	}
 

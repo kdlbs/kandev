@@ -189,6 +189,7 @@ func (s *Service) handlePendingMoveAtAgentReady(
 	ctx context.Context,
 	taskID, sessionID string,
 	session *models.TaskSession,
+	effect *models.AgentDeliveryEffect,
 ) bool {
 	const maxReplayAttempts = 2
 	settleSession := func() {
@@ -260,6 +261,9 @@ func (s *Service) handlePendingMoveAtAgentReady(
 		// active turn. applyPendingMove atomically consumes the exact pending row
 		// with the task transition; failures leave the row armed for retry.
 		settleSession()
+		if !s.pendingMoveQueueReady(ctx, taskID, sessionID, effect) {
+			return true
+		}
 		s.applyPendingMove(ctx, taskID, sessionID, session, move)
 		return true
 	}
@@ -295,4 +299,53 @@ func pendingMoveLogFields(sessionID string, move *messagequeue.PendingMove, move
 		zap.Time("queued_at", move.QueuedAt),
 		zap.Duration("age", time.Since(move.QueuedAt)),
 	}
+}
+
+// Transferring a live claim would replace the attempt ID needed to settle
+// the source submission. Keep the move armed until the owner settles it.
+func (s *Service) pendingMoveQueueReady(
+	ctx context.Context, taskID, sessionID string, effect *models.AgentDeliveryEffect,
+) bool {
+	if s.isQueuedDispatchInFlight(sessionID) {
+		return false
+	}
+	if !s.messageQueue.PendingQueueDispatchPersistenceAvailable() {
+		return true
+	}
+	pending, err := s.messageQueue.HasPendingDispatchForSession(ctx, sessionID)
+	if err == nil && pending {
+		err = s.settleQueuedDeliveryPredecessor(ctx, taskID, sessionID, effect)
+		if err == nil {
+			pending, err = s.remainingMoveClaims(ctx, sessionID)
+		}
+	}
+	if err != nil || pending {
+		s.logger.Warn("deferring workflow move until source queue claims settle",
+			zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(err))
+		return false
+	}
+	return true
+}
+
+// A completed submission can outlive its terminal effect if its last
+// acknowledgement failed. Only the exact original attempt can release it.
+func (s *Service) remainingMoveClaims(ctx context.Context, sessionID string) (bool, error) {
+	claims, err := s.messageQueue.ListPendingQueueDispatches(ctx)
+	if err != nil {
+		return false, err
+	}
+	for i := range claims {
+		claim := &claims[i]
+		if claim.Message.SessionID != sessionID {
+			continue
+		}
+		settled, err := s.settleConfirmedQueueClaim(ctx, claim)
+		if err != nil {
+			return true, err
+		}
+		if !settled {
+			return true, s.blockUnknownQueueDispatch(ctx, sessionID)
+		}
+	}
+	return s.messageQueue.HasPendingDispatchForSession(ctx, sessionID)
 }

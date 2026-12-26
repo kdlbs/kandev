@@ -8,6 +8,7 @@ requirements:
   - REQ-TASKS-RESUME-PROMPT-QUEUE-003
   - REQ-TASKS-RESUME-PROMPT-QUEUE-004
   - REQ-TASKS-RESUME-PROMPT-QUEUE-005
+  - REQ-TASKS-RESUME-PROMPT-QUEUE-006
 ---
 
 # Resume Prompt Queue System Design
@@ -373,3 +374,35 @@ and unsuccessful admission. Desktop and mobile E2E hold an actual resume before
 readiness, submit, observe the pending prompt, then verify one resulting turn.
 An additional case reloads after admission. Initial-start coverage also changes
 where the selected session already has queue capability.
+
+## Deferred switch and queue ownership (006.1, 006.2, 006.3)
+
+The orchestrator settles the old turn in `handlePendingMoveAtAgentReady`.
+`applyPendingMove` consumes the pending row before starting asynchronous
+step exit and entry. Absence of that row cannot prove that the source
+still owns the queue. Returning from the READY handler alone also leaves
+other automatic drains free to run.
+
+Serialize the decision with existing queue admission for the source task,
+session and incarnation before exposing waiting state. Record the move ID
+under that guard and keep it through asynchronous recipient selection.
+Check ownership inside the shared automatic reservation path, including
+idle, enqueue and completion triggers. A drain that waited for admission
+must revalidate before taking an entry. Skip without popping while the move
+owns dispatch. Release locks before calling providers or starting a switch.
+Pass the release responsibility to the asynchronous worker only on launch.
+
+After queue transfer commits, recheck the selected recipient and apply its
+existing step launch and Auto-run rules. Release only the matching move.
+On same-session, rejected, superseded or failed moves, re-read persisted
+ownership before waking an eligible queue. Preserve capacity waits and
+transfer compensation. A failed read leaves work pending for reconciliation.
+On startup resolve ownership from the persisted transition, session identity
+and transfer state before draining. An absent in-memory guard proves nothing.
+
+If reservation won first, check the exact attempt before stopping the
+source or transferring claims. Wait for settlement outside admission locks.
+Keep unresolved submissions with their original session and generation
+under the existing recovery policy. Never derive acceptance from a missing
+submission or a transferred queue entry. Use existing structured move,
+session and attempt IDs for diagnostics and omit prompt content.

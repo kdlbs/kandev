@@ -147,6 +147,30 @@ whose queued message was verifiably delivered, without repeating that work.
   shall disappear after resolution and stay absent on reload. Other failure
   reasons shall retain their existing explanations and actions.
 
+### REQ-TASKS-RESUME-PROMPT-QUEUE-006: Queued messages during a deferred session switch
+
+**Intent:** A workflow move and the end of a turn must agree on who receives pending work.
+
+**User story:** As a task owner, I want a queued follow-up to reach the next
+step once, even when I request the move while the previous agent is busy.
+
+#### Acceptance criteria
+
+- **AC-TASKS-RESUME-PROMPT-QUEUE-006.1:** When a deferred move switches
+  conversations, Kandev shall prevent automatic dispatch of pending messages
+  to the outgoing session from settlement through transfer. With Auto-run
+  enabled and a ready destination, each eligible message shall reach the
+  destination once in queue order with its attachments. The deliberate stop
+  shall leave no uncertain delivery warning or outstanding claim for that work.
+- **AC-TASKS-RESUME-PROMPT-QUEUE-006.2:** When a dispatch has already started,
+  Kandev shall preserve its delivery identity and prevent a second delivery.
+  Verified completion shall settle once. An unknown outcome shall remain
+  recoverable against the original attempt across restart without automatic replay.
+- **AC-TASKS-RESUME-PROMPT-QUEUE-006.3:** A failed switch shall retain pending
+  work under one owner. A move retaining the same session shall allow normal
+  draining. Auto-run off shall keep ordinary follow-ups pending. A late event
+  from an earlier move shall not release a newer move's protection.
+
 ## Compatibility and exclusions
 
 This behavior uses the existing startup queue capability. It also applies to
