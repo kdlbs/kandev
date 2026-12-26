@@ -2324,6 +2324,43 @@ func TestCommitFreshBranchRollsBackTaskWhenPersistedRepositoriesCannotBeLoaded(t
 	}
 }
 
+// reservingFreshBranchRepository ends the held context with its release, as the
+// real reservation does.
+type reservingFreshBranchRepository struct{ freshBranchIdentityRepository }
+
+func (r *reservingFreshBranchRepository) ReserveTaskPlacement(ctx context.Context, _, _ string) (context.Context, func(context.Context) error, error) {
+	held, cancel := context.WithCancel(ctx)
+	return held, func(context.Context) error { cancel(); return nil }, nil
+}
+
+// Session preparation and settlement follow in the same request.
+func TestCommitFreshBranchKeepsRequestUsable(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	repoPath := initHandlerGitRepository(t, filepath.Join(canonicalTempDir(t), "real"))
+	repo := &reservingFreshBranchRepository{freshBranchIdentityRepository{
+		task:      &models.Task{ID: "task-1", WorkspaceID: "ws-1"},
+		taskRepos: []*models.TaskRepository{{ID: "task-repo-1", TaskID: "task-1", RepositoryID: "repo-1", BaseBranch: "main"}},
+		repositories: map[string]*models.Repository{
+			"repo-1": {ID: "repo-1", WorkspaceID: "ws-1", Name: "real", SourceType: "local", LocalPath: repoPath},
+		},
+	}}
+	log := newTestLogger(t)
+	svc := service.NewService(service.Repos{
+		Workspaces: repo, Tasks: repo, TaskRepos: repo, Workflows: repo, Messages: repo, Turns: repo, Sessions: repo,
+		GitSnapshots: repo, RepoEntities: repo, Executors: repo, Environments: repo, TaskEnvironments: repo, Reviews: repo,
+	}, nil, log, service.RepositoryDiscoveryConfig{Roots: []string{filepath.Dir(repoPath)}})
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/tasks", nil)
+	inputs := []httpTaskRepositoryInput{{RepositoryID: "repo-1", BaseBranch: "main", FreshBranch: true, NewBranchName: "feature/kept"}}
+	if !(&TaskHandlers{service: svc, logger: log}).commitFreshBranch(c, "task-1", "Kept", "ws-1", inputs, []dto.TaskRepositoryInput{{RepositoryID: "repo-1"}}) {
+		t.Fatalf("commitFreshBranch failed: %d %s", recorder.Code, recorder.Body.String())
+	}
+	if err := c.Request.Context().Err(); err != nil {
+		t.Fatalf("request context after the fresh branch = %v, want it usable", err)
+	}
+}
+
 type movedFreshBranchRepository struct{ freshBranchIdentityRepository }
 
 func (r *movedFreshBranchRepository) ReserveTaskPlacement(context.Context, string, string) (context.Context, func(context.Context) error, error) {

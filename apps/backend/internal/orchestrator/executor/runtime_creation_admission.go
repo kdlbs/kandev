@@ -84,6 +84,9 @@ func (e *Executor) HoldTask(ctx context.Context, model *models.Task) (context.Co
 // caller persists launch state of its own before it launches or resumes. It
 // refuses a session that was read before the task moved.
 func (e *Executor) HoldTaskForSession(ctx context.Context, session *models.TaskSession) (context.Context, func(), error) {
+	if e == nil {
+		return ctx, func() {}, nil
+	}
 	model, err := e.repo.GetTask(ctx, session.TaskID)
 	if err != nil {
 		return nil, nil, err
@@ -109,7 +112,8 @@ func (e *Executor) HoldTaskForSession(ctx context.Context, session *models.TaskS
 
 // refuseSessionReadBeforeMove compares the repository of the caller's session
 // with the stored one. It selects credentials and a checkout source, and a move
-// replaces it.
+// replaces it. A session without one has read nothing from the source: it
+// resolves the attachments and credentials of the workspace that holds the task.
 func refuseSessionReadBeforeMove(session, stored *models.TaskSession) error {
 	if stored == nil || session.RepositoryID == "" || stored.RepositoryID == "" || session.RepositoryID == stored.RepositoryID {
 		return nil

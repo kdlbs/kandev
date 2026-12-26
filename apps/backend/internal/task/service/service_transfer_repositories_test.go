@@ -97,6 +97,39 @@ func TestServiceTransferTaskReportsCollidingCheckoutNames(t *testing.T) {
 	}
 }
 
+func TestDropUnusableCheckoutNames(t *testing.T) {
+	attachment := func(id, repositoryID, branch, path string, position int) models.TaskTransferRepositoryAttachment {
+		return models.TaskTransferRepositoryAttachment{ID: id, RepositoryID: repositoryID, BaseBranch: "main", CheckoutBranch: branch,
+			RelativePath: path, Position: position}
+	}
+	for name, tc := range map[string]struct {
+		attachments []models.TaskTransferRepositoryAttachment
+		folders     []string
+		// names are the destination names of the repositories service and docs.
+		service, docs string
+		mapped        int
+	}{
+		"distinct names":   {[]models.TaskTransferRepositoryAttachment{attachment("1", "service", "", "", 0), attachment("2", "docs", "", "", 1)}, nil, "api", "docs", 2},
+		"name of a branch": {[]models.TaskTransferRepositoryAttachment{attachment("1", "service", "", "", 0), attachment("2", "service", "dev", "", 1), attachment("3", "docs", "", "", 2)}, nil, "api", "api-dev", 0},
+		"name of a folder": {[]models.TaskTransferRepositoryAttachment{attachment("1", "service", "", "", 0)}, []string{"notes"}, "notes", "docs", 1},
+		"no usable name":   {[]models.TaskTransferRepositoryAttachment{attachment("1", "service", "", "", 0), attachment("2", "docs", "", "", 1)}, nil, "工具", "docs", 1},
+		"explicit paths":   {[]models.TaskTransferRepositoryAttachment{attachment("1", "service", "", "left", 0), attachment("2", "docs", "", "right", 1)}, nil, "same", "same", 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			snapshot := &models.TaskTransferRepositorySnapshot{
+				Registrations: []models.TaskTransferRepositoryRegistration{{ID: "service", Name: "service"}, {ID: "docs", Name: "docs"}},
+				Candidates:    []models.TaskTransferRepositoryRegistration{{ID: "service-dst", Name: tc.service}, {ID: "docs-dst", Name: tc.docs}},
+				Attachments:   tc.attachments, FolderNames: tc.folders,
+			}
+			mapping := map[string]string{"service": "service-dst", "docs": "docs-dst"}
+			dropUnusableCheckoutNames(snapshot, mapping)
+			if len(mapping) != tc.mapped {
+				t.Fatalf("mapping = %v, want %d entries", mapping, tc.mapped)
+			}
+		})
+	}
+}
+
 func TestPrepareTaskTransferRepositoryProofMapsEquivalentRegistrations(t *testing.T) {
 	gitDir := initServiceTransferGit(t)
 	otherGitDir := initServiceTransferGit(t)

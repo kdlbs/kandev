@@ -204,8 +204,7 @@ func TestTransferFenceRejectsDeletedRegistration(t *testing.T) {
 	ctx := context.Background()
 	store := newTestStore(t)
 	if _, err := store.db.Exec(`INSERT INTO tasks (id, workspace_id) VALUES ('task-1', 'ws-destination');
-		INSERT INTO repositories (id, workspace_id) VALUES ('repo-destination', 'ws-destination');
-		INSERT INTO task_repositories (task_id, repository_id) VALUES ('task-1', 'repo-destination')`); err != nil {
+		INSERT INTO repositories (id, workspace_id) VALUES ('repo-destination', 'ws-destination')`); err != nil {
 		t.Fatal(err)
 	}
 	err := store.UpsertTaskMR(ctx, &TaskMR{TaskID: "task-1", RepositoryID: "repo-source", Host: "https://gitlab.com",

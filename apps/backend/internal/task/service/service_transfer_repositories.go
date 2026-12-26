@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -72,29 +73,91 @@ func (s *Service) prepareTaskTransferRepositoryProof(
 			delete(mapping, sourceID)
 		}
 	}
-	dropCollidingCheckoutNames(snapshot, mapping)
+	dropUnusableCheckoutNames(snapshot, mapping)
 	return &models.TaskTransferRepositoryProof{
 		Snapshot: *snapshot, Mapping: mapping,
 		Storage: proveTransferStorage(ctx, command.ExpectedSourceWorkspaceID, command.TaskID, snapshot, mapping, &backing),
 	}, nil
 }
 
-// dropCollidingCheckoutNames leaves repositories unmapped whose destination
-// registrations would share one checkout directory name although the source ones
-// did not. Renaming a destination registration resolves it.
-func dropCollidingCheckoutNames(snapshot *models.TaskTransferRepositorySnapshot, mapping map[string]string) {
-	names := map[string]string{}
-	for _, registration := range append(slices.Clone(snapshot.Registrations), snapshot.Candidates...) {
-		names[registration.ID] = worktree.SanitizeRepoDirName(registration.Name)
+// dropUnusableCheckoutNames leaves repositories unmapped whose checkouts could
+// not be created under the destination registrations although they can be under
+// the source ones. Renaming a destination registration resolves it.
+func dropUnusableCheckoutNames(snapshot *models.TaskTransferRepositorySnapshot, mapping map[string]string) {
+	source, destination, ok := transferBranchInputs(snapshot, mapping)
+	if !ok {
+		return
 	}
-	for source, target := range mapping {
-		for otherSource, otherTarget := range mapping {
-			if source != otherSource && names[target] != "" && names[target] == names[otherTarget] && names[source] != names[otherSource] {
-				delete(mapping, source)
-				break
-			}
+	before := usableCheckoutNames(snapshot, source)
+	after := usableCheckoutNames(snapshot, destination)
+	for index, attachment := range snapshot.Attachments {
+		if before[index] && !after[index] {
+			delete(mapping, attachment.RepositoryID)
 		}
 	}
+}
+
+// usableCheckoutNames reports for each attachment whether its workspace entry
+// has a valid name of its own. The first branch of a repository is named after
+// its registration and every further one also after the branch.
+func usableCheckoutNames(snapshot *models.TaskTransferRepositorySnapshot, inputs []worktree.BranchIdentityInput) []bool {
+	registered := transferRegistrationsByID(snapshot)
+	plans := worktree.BuildBranchIdentityPlans(inputs)
+	names, taken := make([]string, len(inputs)), map[string]int{}
+	for _, folder := range snapshot.FolderNames {
+		taken[folder]++
+	}
+	for index, attachment := range snapshot.Attachments {
+		name := worktree.SanitizeRepoDirName(registered[inputs[index].RepositoryID].Name)
+		if name != "" && plans[index].PathSlug != "" {
+			name += "-" + plans[index].PathSlug
+		}
+		if attachment.RelativePath != "" {
+			name = attachment.RelativePath
+		}
+		names[index] = name
+		taken[name]++
+	}
+	usable := make([]bool, len(names))
+	for index, name := range names {
+		usable[index] = name != "" && taken[name] == 1
+	}
+	return usable
+}
+
+func transferRegistrationsByID(snapshot *models.TaskTransferRepositorySnapshot) map[string]models.TaskTransferRepositoryRegistration {
+	registrations := make(map[string]models.TaskTransferRepositoryRegistration, len(snapshot.Registrations)+len(snapshot.Candidates))
+	for _, registration := range slices.Concat(snapshot.Registrations, snapshot.Candidates) {
+		registrations[registration.ID] = registration
+	}
+	return registrations
+}
+
+// transferBranchInputs describes every attachment to the branch planner under
+// its source and its destination registration. It fails on metadata that hides
+// which pull request an attachment tracks.
+func transferBranchInputs(
+	snapshot *models.TaskTransferRepositorySnapshot, mapping map[string]string,
+) (source, destination []worktree.BranchIdentityInput, ok bool) {
+	registrations := transferRegistrationsByID(snapshot)
+	for _, attachment := range snapshot.Attachments {
+		input := worktree.BranchIdentityInput{
+			RepositoryID: attachment.RepositoryID, BaseBranch: attachment.BaseBranch, CheckoutBranch: attachment.CheckoutBranch,
+			DefaultBranch: registrations[attachment.RepositoryID].DefaultBranch, Position: attachment.Position,
+		}
+		if attachment.Metadata != "" {
+			var metadata map[string]interface{}
+			if err := json.Unmarshal([]byte(attachment.Metadata), &metadata); err != nil {
+				return nil, nil, false
+			}
+			input.PRNumber = taskRepositoryPRNumber(metadata)
+		}
+		source = append(source, input)
+		input.RepositoryID = mapping[attachment.RepositoryID]
+		input.DefaultBranch = registrations[input.RepositoryID].DefaultBranch
+		destination = append(destination, input)
+	}
+	return source, destination, true
 }
 
 // transferRegistrationsEquivalent applies the new-task identity rules. A local

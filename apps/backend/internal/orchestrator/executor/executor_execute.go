@@ -2360,11 +2360,12 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 				return nil, err
 			}
 		}
-		held, releaseCreation, err := e.admitRuntimeCreation(ctx, task, session.ID)
+		// The held context ends with this function; the cleanup after it still
+		// has to tell a canceled launch from a failed one.
+		ctx, releaseCreation, err := e.admitRuntimeCreation(ctx, task, session.ID)
 		if err != nil {
 			return nil, err
 		}
-		ctx = held
 		defer releaseCreation()
 		sessionOwned = true
 		if strings.TrimSpace(agentProfileID) == "" {

@@ -1910,7 +1910,10 @@ func (h *TaskHandlers) commitFreshBranch(
 		return false
 	}
 	defer release()
-	c.Request = c.Request.WithContext(held)
+	// The caller continues with its own context after the hold has ended.
+	original := c.Request
+	defer func() { c.Request = original }()
+	c.Request = original.WithContext(held)
 	task, err := h.service.GetTask(c.Request.Context(), taskID)
 	if err != nil {
 		h.logger.Error("failed to reload task repositories for fresh branch", zap.String("task_id", taskID), zap.Error(err))

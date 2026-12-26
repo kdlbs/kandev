@@ -172,7 +172,15 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   whole update, and a registration deleted with its workspace is refused.
   Destination registrations that share a checkout name leave the task unmapped.
   Not changed: a stored provider repository ID stays authoritative over its
-  name, as it is for new tasks, so that renamed repositories still match.
+  name, as it is for new tasks, so that renamed
+  repositories still match.
+- **Independent review, round 6:** six findings, five fixed with tests. Two were
+  regressions of round 5: a fresh branch left its request canceled, and a failed
+  launch skipped the release of its environment claim. Automatic route recovery
+  now holds the task, checkout names are compared as the runtime derives them,
+  and an unknown registration is refused once the workspace has known ones. Not
+  changed: a session without a repository, read before a move, may continue. It
+  has read nothing from the source and uses the destination's attachments.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 

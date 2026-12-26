@@ -93,10 +93,13 @@ const (
 // TaskTransferRepositorySnapshot is the operational repository reference
 // inventory of one task plus every registration a mapping depends on.
 type TaskTransferRepositorySnapshot struct {
-	References    []TaskTransferRepositoryReference
-	Environments  []TaskTransferRepositoryEnvironment
-	Slots         []TaskTransferRepositorySlot
-	Attachments   []TaskTransferRepositoryAttachment
+	References   []TaskTransferRepositoryReference
+	Environments []TaskTransferRepositoryEnvironment
+	Slots        []TaskTransferRepositorySlot
+	Attachments  []TaskTransferRepositoryAttachment
+	// FolderNames are the workspace entries that folders of the task occupy next
+	// to its checkouts.
+	FolderNames   []string
 	Registrations []TaskTransferRepositoryRegistration
 	Candidates    []TaskTransferRepositoryRegistration
 	// Connections are the provider connections of the destination workspace.
@@ -132,7 +135,9 @@ type TaskTransferRepositoryAttachment struct {
 	BaseBranch     string
 	CheckoutBranch string
 	Position       int
-	Metadata       string
+	// RelativePath replaces the name of the registration when it is set.
+	RelativePath string
+	Metadata     string
 }
 
 // TaskTransferRepositoryEnvironment is one environment reachable from the task

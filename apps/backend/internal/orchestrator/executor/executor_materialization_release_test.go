@@ -63,6 +63,33 @@ func TestLaunchPreparedSessionReleasesOwnedClaimOnEarlyError(t *testing.T) {
 	}
 }
 
+// reservingRepository ends the held context with its release, as the real
+// reservation does.
+type reservingRepository struct{ *mockRepository }
+
+func (r reservingRepository) AdmitRuntimeCreation(ctx context.Context, _, _, _ string) (context.Context, func(context.Context) error, error) {
+	held, cancel := context.WithCancel(ctx)
+	return held, func(context.Context) error { cancel(); return nil }, nil
+}
+
+// @covers AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004.1
+func TestLaunchPreparedSessionReleasesOwnedClaimAfterItsReservation(t *testing.T) {
+	repo := newMockRepository()
+	env := seedOwnedCreatingClaim(repo, models.TaskSessionStateCreated)
+	failRepositoryInfo(repo)
+	exec := newTestExecutor(t, &mockAgentManager{}, reservingRepository{repo})
+
+	_, err := exec.LaunchPreparedSession(WithCancellableResumeContext(context.Background()), releaseTask(), releaseSessionID,
+		LaunchOptions{AgentProfileID: "profile-123", StartAgent: true})
+
+	if err == nil {
+		t.Fatal("LaunchPreparedSession succeeded, want the repository info error")
+	}
+	if env.Status != models.TaskEnvironmentStatusFailed || env.MaterializationSessionID != "" {
+		t.Fatalf("environment = status %q owner %q, want failed without owner", env.Status, env.MaterializationSessionID)
+	}
+}
+
 // @covers AC-TASKS-TASK-LAUNCH-FAILURE-RECOVERY-004.1
 func TestLaunchPreparedSessionKeepsClaimWhenExecutionAlreadyRunning(t *testing.T) {
 	repo := newMockRepository()

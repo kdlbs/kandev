@@ -315,6 +315,11 @@ func (r *Repository) readTransferRepositorySnapshot(
 	if snapshot.Attachments, err = r.readTransferRepositoryAttachments(ctx, q, taskID); err != nil {
 		return nil, nil, err
 	}
+	if err := sqlx.SelectContext(ctx, q, &snapshot.FolderNames, r.db.Rebind(
+		`SELECT COALESCE(NULLIF(workspace_relative_path, ''), display_name) FROM task_workspace_folders WHERE task_id = ? ORDER BY id`),
+		taskID); err != nil {
+		return nil, nil, err
+	}
 	referenced := make([]string, 0, len(snapshot.References))
 	seen := map[string]struct{}{}
 	for _, reference := range snapshot.References {
@@ -617,7 +622,8 @@ func validateTransferRepositoryProof(
 	if !slices.Equal(proof.Snapshot.References, current.References) ||
 		!slices.Equal(proof.Snapshot.Environments, current.Environments) ||
 		!slices.Equal(proof.Snapshot.Slots, current.Slots) ||
-		!slices.Equal(proof.Snapshot.Attachments, current.Attachments) {
+		!slices.Equal(proof.Snapshot.Attachments, current.Attachments) ||
+		!slices.Equal(proof.Snapshot.FolderNames, current.FolderNames) {
 		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "repository inventory changed since preflight")
 	}
 	if !sameTransferRegistrations(proof.Snapshot.Registrations, current.Registrations) ||

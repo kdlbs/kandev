@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
@@ -36,10 +35,7 @@ func proveTransferStorage(
 ) models.TaskTransferStorageVerdict {
 	prover := transferStorageProver{
 		ctx: ctx, sourceWorkspaceID: sourceWorkspaceID, taskID: taskID, snapshot: snapshot, mapping: mapping,
-		registrations: map[string]models.TaskTransferRepositoryRegistration{}, backing: backing,
-	}
-	for _, registration := range slices.Concat(snapshot.Registrations, snapshot.Candidates) {
-		prover.registrations[registration.ID] = registration
+		registrations: transferRegistrationsByID(snapshot), backing: backing,
 	}
 	verdict := models.TaskTransferStorageReusable
 	for _, slot := range snapshot.Slots {
@@ -57,25 +53,12 @@ func proveTransferStorage(
 // found without its name.
 func (p *transferStorageProver) checkoutIdentities() models.TaskTransferStorageVerdict {
 	attached := map[string]int{}
-	source := make([]worktree.BranchIdentityInput, 0, len(p.snapshot.Attachments))
-	destination := make([]worktree.BranchIdentityInput, 0, len(p.snapshot.Attachments))
 	for _, attachment := range p.snapshot.Attachments {
 		attached[attachment.RepositoryID]++
-		input := worktree.BranchIdentityInput{
-			RepositoryID: attachment.RepositoryID, BaseBranch: attachment.BaseBranch, CheckoutBranch: attachment.CheckoutBranch,
-			DefaultBranch: p.registrations[attachment.RepositoryID].DefaultBranch, Position: attachment.Position,
-		}
-		if attachment.Metadata != "" {
-			var metadata map[string]interface{}
-			if err := json.Unmarshal([]byte(attachment.Metadata), &metadata); err != nil {
-				return models.TaskTransferStorageUnproved
-			}
-			input.PRNumber = taskRepositoryPRNumber(metadata)
-		}
-		source = append(source, input)
-		input.RepositoryID = p.mapping[attachment.RepositoryID]
-		input.DefaultBranch = p.registrations[input.RepositoryID].DefaultBranch
-		destination = append(destination, input)
+	}
+	source, destination, ok := transferBranchInputs(p.snapshot, p.mapping)
+	if !ok {
+		return models.TaskTransferStorageUnproved
 	}
 	before, after := worktree.BuildBranchIdentityPlans(source), worktree.BuildBranchIdentityPlans(destination)
 	for index, attachment := range p.snapshot.Attachments {
