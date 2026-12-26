@@ -1499,7 +1499,19 @@ sides contained three rows, while the cross-driver snapshots exposed columns
 in a different order. Order 06 now fingerprints table values by sorted column
 name; earlier orders retain their existing digest. The regression
 `TestSSOOrder06TableDigestsIgnoreColumnOrder` covers equivalent rows with
-reordered columns.
+reordered columns and proves that changing `auth_sessions.user_id` or
+`auth_sessions.credential_provenance` still changes the digest.
+
+A later audit of the earlier sealed local report found a separate
+`restart-1` mismatch (`460a9199` versus `8d791e77`) with matching probe
+digests. That is pre-canonical failure evidence, not the later run-14 pass.
+The recorded mismatch is in `auth_sessions`; the old snapshot uses `SELECT *`
+column order and `expandSSOSessionColumns` adds `sso_browser_sha256`,
+`sso_generation` and `credential_provenance` by iterating a Go map. The
+retained failure report contains aggregate digests, not session rows. The
+canonical path sorts column names and permutes row values by the same indexes,
+so this nondeterministic physical order does not change parity and value
+changes remain visible.
 
 On local candidate `e8bf092ca3a00ee61bc3359b577f048f5505c39d` (tree
 `8cf264727b8580c718092a6fdde1eaee6da00517`), the same SQLite
