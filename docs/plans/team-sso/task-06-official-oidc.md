@@ -1430,9 +1430,11 @@ Order 06 mainline capture now selects strict post-05 parity at every matched
 startup count and records an explicit zero schema delta. Candidate-without-
 package checkpoints retain their snapshots before mutating login probes. The
 installed path pairs upgrade, restart-1 and restart-2 with control boot counts
-1, 2 and 3. It proves a local password session survives the first restart,
-then restores only the isolated database to its matching control snapshot
-before recording parity. Final package validation uses control boot 3.
+1, 2 and 3. The separate local-session continuity probe proves a password
+session survives restart on its own database copy. The installed checkpoint
+path keeps its candidate rows intact and compares each startup with the control
+snapshot for that same boot count. Final package validation uses control boot
+3.
 
 The runner now includes all six auth v3 interruption and retry checkpoints on
 separate pre-expansion copies. It measures the count of auth v3 schema marker
@@ -1474,3 +1476,41 @@ matrix ran. The implementation handoff remains blocked by stale
 01–05 receipts; hosted execution and external issuer checks remain separate.
 Focused source and logs are retained at
 `/root/.cache/kdev-control/runs/team-sso-06-harness-review-20261226-attempt3/`.
+
+### Canonical Order 06 SQLite digest recheck · 2026-12-26
+
+The first focused harness run passed the strict Order 06 checkpoint comparisons
+but failed the final aggregate digest comparison for `auth_sessions`: both
+sides contained three rows, while the cross-driver snapshots exposed columns
+in a different order. Order 06 now fingerprints table values by sorted column
+name; earlier orders retain their existing digest. The regression
+`TestSSOOrder06TableDigestsIgnoreColumnOrder` covers equivalent rows with
+reordered columns.
+
+On local candidate `e8bf092ca3a00ee61bc3359b577f048f5505c39d` (tree
+`8cf264727b8580c718092a6fdde1eaee6da00517`), the same SQLite
+`local/tenancy-off` cell passed in isolated run 14 with 18 checkpoints. The
+run used the exact pinned prior and control, the verified producer archive,
+`unshare -n` and `GOPROXY=off`. It checked zero-delta control startup, strict
+candidate parity at boot counts one through three, installed package parity at
+each matching count, a directly empty approval ledger at each installed
+checkpoint, and persisted local-session continuity on a separate database
+copy. The six measured auth v3 effects were `0, 1, 1, 1, 1, 1` for the
+interruption and retry checkpoints. Run 13 is retained as the red result.
+
+The exact Order 06 comparator and manifest selector passed its checker, and
+both package-start-late and package-pass-early mutations were rejected. The
+Python result checker passed 74 tests. `TestSSOOIDC06` passed all 59
+issuer-independent leaves with the verified local archive; ordinary invocation
+skipped the opt-in root and explicit opt-in without an archive failed before
+any leaf ran. Evidence is sealed at
+`/root/.cache/kdev-control/runs/team-sso-06-harness-corrections-20261226-v5/`;
+the handoff report SHA-256 is
+`00bb84db7a6133aaedbc6f1df03173346208eab5fb72f30b71559a132464b5be`, and the
+seal SHA-256 is
+`9ceeb855fc8668db45a0e163c708331d6d31d790182b27a7610c035cf3b4d7b3`.
+
+This focused result does not cover the ten-cell SQLite/PostgreSQL matrix or
+issuer exchange. Orders 01–05 remain stale for the current inputs, so the
+implementation handoff and any hosted refresh remain blocked pending the
+separate prerequisite review and authorization.
