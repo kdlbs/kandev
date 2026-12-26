@@ -7738,6 +7738,7 @@ type promptTaskOptions struct {
 	capacityIntent            turnCapacityIntent
 	promptDispatchRecovery    *models.PromptDispatchRecovery
 	expectedCurrentTurnID     string
+	resumeStopID              string
 	requireNonterminalSession bool
 	// allowRouteActionPrompt permits the prompt owned by a route action while
 	// ordinary prompts remain blocked until that action releases its lock.
@@ -8926,13 +8927,17 @@ func (s *Service) preparePromptDispatchAcceptance(
 		ctx, taskID, session, acceptedExecutionID, acceptedAttemptID, rollback.turnID,
 	)
 	if options.onAccepted == nil && !interruptionSnapshot.captured &&
-		!options.retireInitialSubmissionReplay && options.promptAccepted == nil && heldRevision == "" {
+		!options.retireInitialSubmissionReplay && options.promptAccepted == nil && heldRevision == "" &&
+		options.resumeStopID == "" {
 		return outcome, acceptedExecutionID
 	}
 	outcome.onAccepted = func(executionID, turnID string) {
 		s.clearLowDiskResumeAfterPromptAcceptance(
 			context.WithoutCancel(ctx), sessionID, options.userInitiatedPrompt,
 		)
+		if options.resumeStopID != "" {
+			s.resumeAutoRunAfterStopOnAccept(context.WithoutCancel(ctx), sessionID, options.resumeStopID)
+		}
 		if heldRevision != "" {
 			releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), promptFailureCleanupTimeout)
 			s.releaseWakeupHoldAfterPromptAccepted(releaseCtx, sessionID, heldRevision)
@@ -13003,24 +13008,15 @@ func (s *Service) finishCancelledAgentTurn(ctx context.Context, sessionID string
 			paused bool
 			err    error
 		)
+		requirePending := !(continuation == nil && s.hasUnacceptedQueuedDispatch(sessionID))
 		if session != nil {
 			var identity messagequeue.QueueSessionIdentity
 			identity, err = s.messageQueue.ResolveSessionIdentity(ctx, session.TaskID, sessionID)
 			if err == nil {
-				if continuation == nil && s.hasUnacceptedQueuedDispatch(sessionID) {
-					err = s.messageQueue.SetAutoRunForSession(ctx, identity, false)
-					paused = err == nil
-				} else {
-					paused, err = s.messageQueue.PauseAutoRunIfPendingForSession(ctx, identity)
-				}
+				paused, err = s.messageQueue.PauseAutoRunForStopForSession(ctx, identity, requirePending)
 			}
 		} else {
-			if continuation == nil && s.hasUnacceptedQueuedDispatch(sessionID) {
-				err = s.messageQueue.SetAutoRun(ctx, sessionID, false)
-				paused = err == nil
-			} else {
-				paused, err = s.messageQueue.PauseAutoRunIfPending(ctx, sessionID)
-			}
+			paused, err = s.messageQueue.PauseAutoRunForStop(ctx, sessionID, requirePending)
 		}
 		if err != nil {
 			s.logger.Warn("failed to pause queued messages after cancel",
@@ -13036,6 +13032,24 @@ func (s *Service) finishCancelledAgentTurn(ctx context.Context, sessionID string
 	}
 	s.reconcileCancelledAgentWorkflow(ctx, session, prepared.completionEligible)
 	return nil
+}
+
+func (s *Service) resumeAutoRunAfterStopOnAccept(ctx context.Context, sessionID, stopID string) {
+	if s.messageQueue == nil || stopID == "" {
+		return
+	}
+	resumeCtx, cancel := context.WithTimeout(ctx, promptFailureCleanupTimeout)
+	defer cancel()
+	resumed, err := s.messageQueue.ResumeAutoRunAfterStop(resumeCtx, sessionID, stopID)
+	if err != nil {
+		s.logger.Warn("failed to resume auto-run after user prompt acceptance",
+			zap.String("session_id", sessionID),
+			zap.Error(err))
+		return
+	}
+	if resumed {
+		s.publishQueueStatusEvent(resumeCtx, sessionID)
+	}
 }
 
 func (s *Service) finishCancelledAgentTurnWithFreshContext(

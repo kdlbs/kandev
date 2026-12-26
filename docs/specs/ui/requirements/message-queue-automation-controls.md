@@ -50,8 +50,9 @@ on desktop and mobile.
   delivery shall resume at the next eligible trigger.
 - **AC-UI-MESSAGE-QUEUE-AUTOMATION-CONTROLS-001.6:** Auto-run shall remain
   backend-owned per session, default to ON, survive an empty queue, navigation,
-  reload, and backend restart, and remain OFF until an explicit resume changes
-  it.
+  reload, and backend restart. OFF chosen with the switch shall remain until an
+  explicit resume changes it. OFF caused by Stop shall also end under
+  criterion 001.11.
 - **AC-UI-MESSAGE-QUEUE-AUTOMATION-CONTROLS-001.7:** Every visible queue row
   shall retain Send Now. A successful Send Now shall enable Auto-run, dispatch
   the selected entry first, and preserve the relative FIFO order of the
@@ -67,6 +68,18 @@ on desktop and mobile.
 - **AC-UI-MESSAGE-QUEUE-AUTOMATION-CONTROLS-001.10:** Reorder, edit, manual
   merge, Remove, Clear all, pin, collapse, and the queue panel's single internal
   scroll owner shall retain their existing behavior.
+- **AC-UI-MESSAGE-QUEUE-AUTOMATION-CONTROLS-001.11:** When Stop turned Auto-run
+  OFF, the next message that the user sends to that session and Kandev accepts
+  shall turn Auto-run ON. A message sent directly to the agent shall run before
+  the pending entries. A message that must wait in the queue shall keep its FIFO
+  position after them. A rejected or replayed message shall leave Auto-run
+  unchanged. A backend stop between direct acceptance and this change can leave
+  Auto-run OFF.
+- **AC-UI-MESSAGE-QUEUE-AUTOMATION-CONTROLS-001.12:** A user message shall not
+  turn Auto-run ON when the user turned it OFF with the switch, including when
+  Stop follows that choice, or when a newer Stop follows the message. Messages
+  from agents, workflows, or automations, and a backend restart, shall not end a
+  Stop pause.
 
 ## Exclusions
 

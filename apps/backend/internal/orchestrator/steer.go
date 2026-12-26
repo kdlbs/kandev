@@ -124,6 +124,17 @@ func (s *Service) steerTask(
 		s.sessionHasLivePendingPermission(ctx, sessionID) {
 		return nil, ErrSteerNotEligible
 	}
+	var stopID string
+	if s.messageQueue != nil {
+		var stopErr error
+		stopID, stopErr = s.messageQueue.GetAutoRunStopID(ctx, sessionID)
+		if stopErr != nil {
+			s.logger.Warn("failed to read queue stop pause id for steer",
+				zap.String("session_id", sessionID),
+				zap.Error(stopErr))
+			stopID = ""
+		}
+	}
 
 	var (
 		admittedForDispatch bool
@@ -146,7 +157,7 @@ func (s *Service) steerTask(
 				s.steerInFlight.Delete(sessionID)
 			}
 			_, qErr := s.messageQueue.QueueMessageWithMetadata(
-				admittedCtx, sessionID, taskID, prompt, model, messagequeue.QueuedByUser,
+				messagequeue.WithResumeStopID(admittedCtx, stopID), sessionID, taskID, prompt, model, messagequeue.QueuedByUser,
 				planMode, toQueuedAttachments(attachments), queuedMetadata,
 			)
 			if qErr != nil {

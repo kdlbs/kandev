@@ -1708,6 +1708,7 @@ func (s *Server) registerTaskExecutionTools() {
 	} else {
 		messageDescription += ` Returns "queued", "sent", or "started".`
 	}
+	messageDescription += ` queue_paused is true when a queued target is paused; absence means unknown or not paused.`
 	s.mcpServer.AddTool(
 		mcp.NewTool("message_task_kandev",
 			mcp.WithDescription(messageDescription),

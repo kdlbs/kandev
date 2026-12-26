@@ -687,18 +687,23 @@ func (h *QueueHandlers) wsQueueMessage(ctx context.Context, msg *ws.Message) (*w
 	var previewSnapshot *models.TaskPreviewFeedbackSnapshot
 	var replay bool
 	var queued *messagequeue.QueuedMessage
+	var resumeStopID string
+	if !messagequeue.IsReservedQueuedBy(queuedBy) {
+		resumeStopID = h.readAutoRunStopID(ctx, req.SessionID)
+	}
+	admitCtx := messagequeue.WithResumeStopID(ctx, resumeStopID)
 	admit := func() (bool, error) {
 		switch {
 		case identifiedOrdinary:
-			queued, replay, err = h.admitIdentifiedOrdinaryQueuedMessage(ctx, &req, queuedBy, metadata)
+			queued, replay, err = h.admitIdentifiedOrdinaryQueuedMessage(admitCtx, &req, queuedBy, metadata)
 		case len(req.PlanCommentRefs) > 0 || len(req.PreviewFeedbackRefs) > 0:
-			result, admissionErr := h.admitPlanCommentQueuedMessage(ctx, &req, queuedBy, metadata)
+			result, admissionErr := h.admitPlanCommentQueuedMessage(admitCtx, &req, queuedBy, metadata, resumeStopID)
 			err = admissionErr
 			if result != nil {
 				queued, snapshot, previewSnapshot, replay = result.Message, result.Snapshot, result.PreviewSnapshot, result.Replay
 			}
 		default:
-			queued, err = h.admitQueuedMessage(ctx, &req, queuedBy, metadata)
+			queued, err = h.admitQueuedMessage(admitCtx, &req, queuedBy, metadata)
 		}
 		return queued != nil && !replay, err
 	}
@@ -1012,11 +1017,33 @@ func (h *QueueHandlers) lookupIdentifiedQueuedMessage(
 	)
 }
 
+type autoRunStopIDReader interface {
+	GetAutoRunStopID(ctx context.Context, sessionID string) (string, error)
+}
+
+func (h *QueueHandlers) readAutoRunStopID(ctx context.Context, sessionID string) string {
+	reader, ok := h.queueService.(autoRunStopIDReader)
+	if !ok || sessionID == "" {
+		return ""
+	}
+	stopID, err := reader.GetAutoRunStopID(ctx, sessionID)
+	if err != nil {
+		if h.logger != nil {
+			h.logger.Warn("failed to read queue stop pause id",
+				zap.String(fieldSessionID, sessionID),
+				zap.Error(err))
+		}
+		return ""
+	}
+	return stopID
+}
+
 func (h *QueueHandlers) admitPlanCommentQueuedMessage(
 	ctx context.Context,
 	req *wsQueueMessageRequest,
 	queuedBy string,
 	metadata map[string]interface{},
+	resumeStopID string,
 ) (*messagequeue.PlanCommentQueueResult, error) {
 	service, ok := h.queueService.(planCommentQueueService)
 	if !ok {
@@ -1033,7 +1060,8 @@ func (h *QueueHandlers) admitPlanCommentQueuedMessage(
 		Content:              req.Content, Model: req.Model, UserID: queuedBy, PlanMode: req.PlanMode,
 		Attachments: req.Attachments, Metadata: metadata, PlanCommentRefs: req.PlanCommentRefs,
 		PreviewFeedbackRefs:   req.PreviewFeedbackRefs,
-		RequirePrimarySession: req.RequirePrimarySession, AttachmentClaim: prepared.claim,
+		RequirePrimarySession: req.RequirePrimarySession,
+		ResumeStopID:          resumeStopID, AttachmentClaim: prepared.claim,
 		PreviewFeedbackAttachmentResolver: prepared.previewResolver,
 		AttachmentClaimResolver:           prepared.claimResolver,
 	})

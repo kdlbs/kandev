@@ -22,6 +22,10 @@ func (r *pauseFailingQueueRepository) PauseAutoRunIfPending(context.Context, str
 	return false, r.err
 }
 
+func (r *pauseFailingQueueRepository) PauseAutoRunForStop(context.Context, string, bool) (bool, error) {
+	return false, r.err
+}
+
 func TestCancelAgent_ContinuesReconciliationWhenAutoRunPauseFails(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)

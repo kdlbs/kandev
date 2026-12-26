@@ -169,6 +169,47 @@ type canvasGuidanceProjection struct {
 	promptReferencesPrepared      bool
 	initialTaskBriefDispatchOwner bool
 	deliverySubmissionID          string
+	resumeStopID                  string
+}
+
+type autoRunStopIDReader interface {
+	GetAutoRunStopID(ctx context.Context, sessionID string) (string, error)
+}
+
+type composerPromptQueuer interface {
+	QueueComposerPrompt(ctx context.Context, taskID, sessionID, prompt, model string, planMode bool, attachments []v1.MessageAttachment, metadata map[string]interface{}, userMessageRecorded bool, stopID string) error
+}
+
+func (h *MessageHandlers) readAutoRunStopID(ctx context.Context, sessionID string) string {
+	reader, ok := h.orchestrator.(autoRunStopIDReader)
+	if !ok || sessionID == "" {
+		return ""
+	}
+	stopID, err := reader.GetAutoRunStopID(ctx, sessionID)
+	if err != nil {
+		if h.logger != nil {
+			h.logger.Warn("failed to read queue stop pause id",
+				zap.String("session_id", sessionID),
+				zap.Error(err))
+		}
+		return ""
+	}
+	return stopID
+}
+
+func (h *MessageHandlers) queueComposerPrompt(
+	ctx context.Context,
+	taskID, sessionID, prompt, model string,
+	planMode bool,
+	attachments []v1.MessageAttachment,
+	metadata map[string]interface{},
+	userMessageRecorded bool,
+	stopID string,
+) error {
+	if queuer, ok := h.orchestrator.(composerPromptQueuer); ok {
+		return queuer.QueueComposerPrompt(ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded, stopID)
+	}
+	return h.orchestrator.QueueUserPrompt(ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded)
 }
 
 // MessageHandlers handles WebSocket requests for messages
@@ -705,6 +746,7 @@ type wsAddMessageRequest struct {
 	promptReferencesPrepared        bool
 	initialTaskBriefDispatchPending bool
 	deliverySubmissionID            string
+	resumeStopID                    string
 }
 
 type addMessageReplayIdentity struct {
@@ -993,6 +1035,7 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 	// Comment-bearing messages already use the queue row as their durable
 	// dispatch receipt; ordinary messages only take that path when capacity
 	// refuses the new turn.
+	req.resumeStopID = h.readAutoRunStopID(ctx, req.TaskSessionID)
 	atomicQueuedTaskFeedback := len(req.PlanCommentRefs) > 0 || len(req.PreviewFeedbackRefs) > 0
 	initialTaskBriefEligible := eligibleForInitialTaskBrief(
 		task, sessionResp, configMode, startCreatedSession, hasMessageContent,
@@ -1162,7 +1205,7 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 				ID: capacityMessageID, SessionID: req.TaskSessionID, TaskID: req.TaskID,
 				Content: storedContent, Model: req.Model, PlanMode: req.PlanMode,
 				Attachments: queuedMessageAttachments(req.Attachments), Metadata: queueMetadata,
-				QueuedBy: messagequeue.QueuedByUser,
+				QueuedBy: messagequeue.QueuedByUser, ResumeStopID: req.resumeStopID,
 			}
 			maxPerSession := messagequeue.DefaultMaxPerSession
 			if coordinator, ok := h.orchestrator.(AtomicQueuedPromptCoordinator); ok {
@@ -1185,7 +1228,7 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 				ID: req.ClientMessageID, SessionID: req.TaskSessionID, TaskID: req.TaskID,
 				Content: storedContent, Model: req.Model, PlanMode: req.PlanMode,
 				Attachments: queuedMessageAttachments(req.Attachments), Metadata: queueMetadata,
-				QueuedBy: messagequeue.QueuedByUser,
+				QueuedBy: messagequeue.QueuedByUser, ResumeStopID: req.resumeStopID,
 			}
 			return h.service.CreateQueuedMessageIdempotent(
 				messageCtx, req.ClientMessageID, createRequest, queued, queuedCoordinator.MaxQueuedPromptsPerSession(),
@@ -1284,7 +1327,7 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 		}
 		queueMetadata[orchestrator.MetaKeyTurnStartAlreadyProcessed] = true
 		queueMetadata[orchestrator.MetaKeyInitialTaskBriefDispatchPending] = true
-		if err := h.orchestrator.QueueUserPrompt(
+		if err := h.queueComposerPrompt(
 			ctx,
 			req.TaskID,
 			req.TaskSessionID,
@@ -1294,6 +1337,7 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 			req.Attachments,
 			queueMetadata,
 			true,
+			req.resumeStopID,
 		); err != nil {
 			h.logger.Warn("failed to queue competing initial task brief prompt",
 				zap.String("task_id", req.TaskID),
@@ -1302,7 +1346,7 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to queue prompt", nil)
 		}
 	} else if turnStartResult.Queued && !atomicQueuedTaskFeedback {
-		if err := h.orchestrator.QueueUserPrompt(
+		if err := h.queueComposerPrompt(
 			ctx,
 			req.TaskID,
 			req.TaskSessionID,
@@ -1312,6 +1356,7 @@ func (h *MessageHandlers) wsAddMessage(ctx context.Context, msg *ws.Message) (*w
 			req.Attachments,
 			meta.ToMap(),
 			true,
+			req.resumeStopID,
 		); err != nil {
 			h.logger.Warn("failed to queue prompt until workflow promotion",
 				zap.String("task_id", req.TaskID),
@@ -1891,7 +1936,7 @@ func (h *MessageHandlers) dispatchPromptAsync(
 		}
 		if steer {
 			h.forwardMessageAsSteer(
-				promptCtx, taskID, sessionID, content, model, planMode, attachments, req.deliverySubmissionID,
+				promptCtx, taskID, sessionID, content, model, planMode, attachments, req.deliverySubmissionID, req.resumeStopID,
 			)
 			return
 		}
@@ -1905,6 +1950,7 @@ func (h *MessageHandlers) dispatchPromptAsync(
 				promptReferencesPrepared:      req.promptReferencesPrepared,
 				initialTaskBriefDispatchOwner: req.initialTaskBriefDispatchPending,
 				deliverySubmissionID:          req.deliverySubmissionID,
+				resumeStopID:                  req.resumeStopID,
 			},
 		)
 	}()
@@ -1944,6 +1990,7 @@ func (h *MessageHandlers) forwardMessageAsSteer(
 	planMode bool,
 	attachments []v1.MessageAttachment,
 	deliverySubmissionID string,
+	resumeStopID string,
 ) {
 	var err error
 	if steerer, ok := h.orchestrator.(recordedMessageSteerer); ok {
@@ -1963,7 +2010,7 @@ func (h *MessageHandlers) forwardMessageAsSteer(
 		// targets a RUNNING session, never a CREATED one, so this takes the
 		// ordinary prompt branch (PromptTask + resume + error handling).
 		h.forwardMessageAsPrompt(ctx, taskID, sessionID, "", content, model, planMode, attachments, nil, false, "",
-			canvasGuidanceProjection{deliverySubmissionID: deliverySubmissionID})
+			canvasGuidanceProjection{deliverySubmissionID: deliverySubmissionID, resumeStopID: resumeStopID})
 		return
 	}
 	if errors.Is(err, orchestrator.ErrSessionRecoveryRequired) {
@@ -2080,10 +2127,12 @@ func (h *MessageHandlers) forwardMessageAsPrompt(
 	promptReferencesPrepared := false
 	initialTaskBriefDispatchOwner := false
 	deliverySubmissionID := ""
+	resumeStopID := ""
 	if len(canvasGuidance) > 0 {
 		promptReferencesPrepared = canvasGuidance[0].promptReferencesPrepared
 		initialTaskBriefDispatchOwner = canvasGuidance[0].initialTaskBriefDispatchOwner
 		deliverySubmissionID = canvasGuidance[0].deliverySubmissionID
+		resumeStopID = canvasGuidance[0].resumeStopID
 	}
 	if deliveryPrompt, ok := h.orchestrator.(deliverySubmissionPromptOrchestrator); ok && len(canvasGuidance) > 0 && canvasGuidance[0].deliverySubmissionID != "" {
 		_, err = deliveryPrompt.PromptTaskWithDeliverySubmissionID(
@@ -2094,6 +2143,7 @@ func (h *MessageHandlers) forwardMessageAsPrompt(
 				PromptReferencesPrepared:      promptReferencesPrepared,
 				References:                    references,
 				InitialTaskBriefDispatchOwner: initialTaskBriefDispatchOwner,
+				ResumeStopID:                  resumeStopID,
 			},
 		)
 	} else if promptWithContext, ok := h.orchestrator.(promptTaskWithPromptContext); ok {
@@ -2118,7 +2168,7 @@ func (h *MessageHandlers) forwardMessageAsPrompt(
 		)
 	}
 	if err != nil && h.queuePromptIfAdmissionDeferred(
-		ctx, taskID, sessionID, content, model, planMode, attachments, deliverySubmissionID, err,
+		ctx, taskID, sessionID, content, model, planMode, attachments, deliverySubmissionID, resumeStopID, err,
 	) {
 		return
 	}
@@ -2131,7 +2181,7 @@ func (h *MessageHandlers) forwardMessageAsPrompt(
 		// The agent failure path (handleAgentFailed) already sets the session to FAILED
 		// with the error_message, which the UI displays via agent-status.
 		if !isAgentReportedError(err) &&
-			!h.queuePromptIfRuntimeUnavailable(ctx, taskID, sessionID, content, model, planMode, attachments, err) &&
+			!h.queuePromptIfRuntimeUnavailable(ctx, taskID, sessionID, content, model, planMode, attachments, resumeStopID, err) &&
 			!isPromptErrorOwnedByRecovery(err) {
 			h.createPromptErrorMessage(ctx, taskID, sessionID, err)
 		}
@@ -2164,6 +2214,7 @@ func (h *MessageHandlers) queuePromptIfRuntimeUnavailable(
 	taskID, sessionID, content, model string,
 	planMode bool,
 	attachments []v1.MessageAttachment,
+	resumeStopID string,
 	promptErr error,
 ) bool {
 	var suspended *orchestrator.FixedProfileSuspendedError
@@ -2179,8 +2230,8 @@ func (h *MessageHandlers) queuePromptIfRuntimeUnavailable(
 	// entry so the drain path (executeQueuedMessageWithReservation) does not
 	// fire on_turn_start a second time on the replacement session.
 	queueMetadata := map[string]interface{}{orchestrator.MetaKeyTurnStartAlreadyProcessed: true}
-	if queueErr := h.orchestrator.QueueUserPrompt(
-		ctx, taskID, sessionID, content, model, planMode, attachments, queueMetadata, true,
+	if queueErr := h.queueComposerPrompt(
+		ctx, taskID, sessionID, content, model, planMode, attachments, queueMetadata, true, resumeStopID,
 	); queueErr != nil {
 		h.logger.Warn("failed to queue prompt after runtime-unavailable prompt failure",
 			zap.String("task_id", taskID),
@@ -2205,6 +2256,7 @@ func (h *MessageHandlers) queuePromptIfAdmissionDeferred(
 	planMode bool,
 	attachments []v1.MessageAttachment,
 	deliverySubmissionID string,
+	resumeStopID string,
 	promptErr error,
 ) bool {
 	capacityDeferred := orchestrator.IsMessageTurnCapacityRefusal(promptErr)
@@ -2228,8 +2280,8 @@ func (h *MessageHandlers) queuePromptIfAdmissionDeferred(
 	queueMetadata[orchestrator.MetaKeyTurnStartAlreadyProcessed] = true
 	queueMetadata[messagequeue.MetadataDurableTranscriptMessageID] = deliverySubmissionID
 	queueMetadata[messagequeue.MetadataAdmissionReason] = messagequeue.AdmissionReasonSessionCapacity
-	if queueErr := h.orchestrator.QueueUserPrompt(
-		ctx, taskID, sessionID, content, model, planMode, attachments, queueMetadata, true,
+	if queueErr := h.queueComposerPrompt(
+		ctx, taskID, sessionID, content, model, planMode, attachments, queueMetadata, true, resumeStopID,
 	); queueErr != nil {
 		h.logger.Warn("failed to queue prompt after admission deferral",
 			zap.String("task_id", taskID),

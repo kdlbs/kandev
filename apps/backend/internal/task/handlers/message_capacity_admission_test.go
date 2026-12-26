@@ -219,7 +219,7 @@ func testDeferredPromptRetainsTranscript(t *testing.T, promptError error) {
 	}
 	h := NewMessageHandlers(svc, orch, log)
 
-	h.forwardMessageAsSteer(context.Background(), "t1", "s1", "steer fallback", "", false, nil, "message-1")
+	h.forwardMessageAsSteer(context.Background(), "t1", "s1", "steer fallback", "", false, nil, "message-1", "")
 
 	orch.mu.Lock()
 	defer orch.mu.Unlock()

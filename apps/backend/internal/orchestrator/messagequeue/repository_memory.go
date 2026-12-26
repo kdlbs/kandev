@@ -22,6 +22,7 @@ type memoryRepository struct {
 	sendNowGeneration  map[string]int64
 	sendNowClaims      map[string]map[string]struct{}
 	autoRun            map[string]bool
+	autoRunStopID      map[string]string
 	autoRunIncarnation map[string]string
 	autoMergeOverrides map[QueueSessionIdentity]AutoMergeOverride
 	identities         map[string]QueueSessionIdentity
@@ -44,6 +45,7 @@ func NewMemoryRepository() Repository {
 		sendNowGeneration:  make(map[string]int64),
 		sendNowClaims:      make(map[string]map[string]struct{}),
 		autoRun:            make(map[string]bool),
+		autoRunStopID:      make(map[string]string),
 		autoRunIncarnation: make(map[string]string),
 		autoMergeOverrides: make(map[QueueSessionIdentity]AutoMergeOverride),
 		statusGeneration:   make(map[string]int64),
@@ -83,6 +85,7 @@ func (r *memoryRepository) clearSessionStateLocked(sessionID string) {
 	delete(r.sendNowGeneration, sessionID)
 	delete(r.sendNowClaims, sessionID)
 	delete(r.autoRun, sessionID)
+	delete(r.autoRunStopID, sessionID)
 	delete(r.autoRunIncarnation, sessionID)
 	delete(r.statusGeneration, sessionID)
 	delete(r.identities, sessionID)
@@ -476,6 +479,7 @@ func (r *memoryRepository) insertLocked(msg *QueuedMessage, maxPerSession int) e
 	msg.Position = r.nextPosition[msg.SessionID]
 	clone := cloneQueuedMessage(msg)
 	r.entries[msg.SessionID] = append(list, clone)
+	r.resumeAutoRunAfterStopLocked(nil, msg.SessionID, msg.ResumeStopID)
 	return nil
 }
 
@@ -1094,12 +1098,152 @@ func (r *memoryRepository) setAutoRunLocked(
 	sessionID string,
 	enabled bool,
 ) {
+	r.setAutoRunStateLocked(identity, sessionID, enabled, "")
+}
+
+func (r *memoryRepository) setAutoRunStateLocked(
+	identity *QueueSessionIdentity,
+	sessionID string,
+	enabled bool,
+	stopID string,
+) {
+	if enabled {
+		stopID = ""
+	}
 	r.autoRun[sessionID] = enabled
+	if stopID == "" {
+		delete(r.autoRunStopID, sessionID)
+	} else {
+		r.autoRunStopID[sessionID] = stopID
+	}
 	if identity == nil {
 		r.autoRunIncarnation[sessionID] = ""
 		return
 	}
 	r.autoRunIncarnation[sessionID] = identity.SessionIncarnationID
+}
+
+func (r *memoryRepository) autoRunStateLocked(identity *QueueSessionIdentity, sessionID string) (bool, string) {
+	if identity == nil {
+		enabled := r.autoRunLocked(sessionID)
+		if enabled {
+			return true, ""
+		}
+		return false, r.autoRunStopID[sessionID]
+	}
+	enabled, exists := r.autoRun[sessionID]
+	if !exists {
+		return true, ""
+	}
+	incarnationID := r.autoRunIncarnation[sessionID]
+	if incarnationID == "" {
+		r.autoRunIncarnation[sessionID] = identity.SessionIncarnationID
+		if enabled {
+			return true, ""
+		}
+		return false, r.autoRunStopID[sessionID]
+	}
+	if incarnationID != identity.SessionIncarnationID {
+		return true, ""
+	}
+	if enabled {
+		return true, ""
+	}
+	return false, r.autoRunStopID[sessionID]
+}
+
+// GetAutoRunStopID returns the Stop pause ID while Auto-run is OFF due to Stop.
+func (r *memoryRepository) GetAutoRunStopID(_ context.Context, sessionID string) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.autoRunLocked(sessionID) {
+		return "", nil
+	}
+	return r.autoRunStopID[sessionID], nil
+}
+
+// PauseAutoRunForStop persists Auto-run OFF with a fresh Stop ID when ON and eligible,
+// or rotates the Stop ID when already Stop-paused.
+func (r *memoryRepository) PauseAutoRunForStop(_ context.Context, sessionID string, requirePending bool) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.pauseAutoRunForStopLocked(nil, sessionID, requirePending), nil
+}
+
+func (r *memoryRepository) PauseAutoRunForStopForSession(
+	_ context.Context,
+	identity QueueSessionIdentity,
+	requirePending bool,
+) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.bindIdentityLocked(identity); err != nil {
+		return false, err
+	}
+	return r.pauseAutoRunForStopLocked(&identity, identity.SessionID, requirePending), nil
+}
+
+func (r *memoryRepository) pauseAutoRunForStopLocked(
+	identity *QueueSessionIdentity,
+	sessionID string,
+	requirePending bool,
+) bool {
+	enabled, currentStopID := r.autoRunStateLocked(identity, sessionID)
+	if !enabled {
+		if currentStopID != "" {
+			r.setAutoRunStateLocked(identity, sessionID, false, uuid.New().String())
+		}
+		return false
+	}
+	if requirePending {
+		hasPending := false
+		for _, msg := range r.entries[sessionID] {
+			if !msg.IsReservedInFlight() {
+				hasPending = true
+				break
+			}
+		}
+		if !hasPending {
+			return false
+		}
+	}
+	r.setAutoRunStateLocked(identity, sessionID, false, uuid.New().String())
+	return true
+}
+
+// ResumeAutoRunAfterStop turns Auto-run ON only when OFF with the exact expected Stop ID.
+func (r *memoryRepository) ResumeAutoRunAfterStop(_ context.Context, sessionID, expectedStopID string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.resumeAutoRunAfterStopLocked(nil, sessionID, expectedStopID), nil
+}
+
+func (r *memoryRepository) ResumeAutoRunAfterStopForSession(
+	_ context.Context,
+	identity QueueSessionIdentity,
+	expectedStopID string,
+) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if err := r.bindIdentityLocked(identity); err != nil {
+		return false, err
+	}
+	return r.resumeAutoRunAfterStopLocked(&identity, identity.SessionID, expectedStopID), nil
+}
+
+func (r *memoryRepository) resumeAutoRunAfterStopLocked(
+	identity *QueueSessionIdentity,
+	sessionID, expectedStopID string,
+) bool {
+	if expectedStopID == "" {
+		return false
+	}
+	enabled, currentStopID := r.autoRunStateLocked(identity, sessionID)
+	if enabled || currentStopID != expectedStopID {
+		return false
+	}
+	r.setAutoRunStateLocked(identity, sessionID, true, "")
+	return true
 }
 
 // SetAutoRun persists the per-session automatic-drain policy.
@@ -2169,6 +2313,7 @@ func (r *memoryRepository) autoMergeCandidateIntoAboveLocked(candidate *QueuedMe
 	target.Attachments = values.attachments
 	target.Metadata = values.metadata
 	target.QueuedAt = values.queuedAt
+	r.resumeAutoRunAfterStopLocked(nil, candidate.SessionID, candidate.ResumeStopID)
 	return cloneQueuedMessage(target), true, nil
 }
 
@@ -2370,6 +2515,8 @@ func (r *memoryRepository) PurgeSession(_ context.Context, sessionID string) (in
 	}
 	delete(r.pendingMoves, sessionID)
 	delete(r.autoRun, sessionID)
+	delete(r.autoRunStopID, sessionID)
+	delete(r.autoRunIncarnation, sessionID)
 	r.sessionGeneration[sessionID]++
 	return removed, nil
 }
@@ -2423,12 +2570,8 @@ func (r *memoryRepository) transferSessionLocked(
 			return ErrQueueChanged
 		}
 	}
-	sourceAutoRun := r.autoRunLocked(oldSessionID)
-	destinationAutoRun := r.autoRunLocked(newSessionID)
-	if source != nil && destination != nil {
-		sourceAutoRun = r.autoRunForIdentityLocked(*source)
-		destinationAutoRun = r.autoRunForIdentityLocked(*destination)
-	}
+	sourceAutoRun, sourceStopID := r.autoRunStateLocked(source, oldSessionID)
+	destinationAutoRun, destStopID := r.autoRunStateLocked(destination, newSessionID)
 	if list, ok := r.entries[oldSessionID]; ok {
 		// Mirror the SQLite repo: shift transferred positions past the
 		// destination's max so source entries always sort *after* anything
@@ -2467,8 +2610,10 @@ func (r *memoryRepository) transferSessionLocked(
 		r.pendingMoves[newSessionID] = move
 		delete(r.pendingMoves, oldSessionID)
 	}
-	r.setAutoRunLocked(destination, newSessionID, sourceAutoRun && destinationAutoRun)
+	r.setAutoRunStateLocked(destination, newSessionID, sourceAutoRun && destinationAutoRun,
+		transferredStopID(sourceAutoRun, sourceStopID, destinationAutoRun, destStopID))
 	delete(r.autoRun, oldSessionID)
+	delete(r.autoRunStopID, oldSessionID)
 	delete(r.autoRunIncarnation, oldSessionID)
 	delete(r.identities, oldSessionID)
 	return nil

@@ -3395,11 +3395,45 @@ func (h *Handlers) handleMessageTask(ctx context.Context, msg *ws.Message) (*ws.
 	}
 	h.settleSendOperation(ctx, claim.operation, result, nil)
 	payload := map[string]interface{}{"task_id": req.TaskID, "session_id": result.sessionID, stopTaskStatusKey: result.status}
+	if result.status == taskMessageStatusQueued && h.targetQueuePaused(ctx, req.TaskID, result.sessionID) {
+		payload["queue_paused"] = true
+	}
 	decorateSendOperationReceipt(payload, claim.operation, result)
 	if reviewResult != nil {
 		payload["workflow_message"] = workflowReviewMessageResultPayload(reviewResult)
 	}
 	return ws.NewResponse(msg.ID, msg.Action, payload)
+}
+
+func (h *Handlers) targetQueuePaused(ctx context.Context, taskID, sessionID string) bool {
+	if h.sessionLauncher == nil {
+		return false
+	}
+	queue := h.sessionLauncher.GetMessageQueue()
+	if queue == nil {
+		return false
+	}
+	identity, err := queue.ResolveSessionIdentity(ctx, taskID, sessionID)
+	if err != nil {
+		if h.logger != nil {
+			h.logger.Warn("failed to resolve session identity for queue pause status",
+				zap.String(keyTaskID, taskID),
+				zap.String(keySessionID, sessionID),
+				zap.Error(err))
+		}
+		return false
+	}
+	status, err := queue.Snapshot(ctx, identity)
+	if err != nil {
+		if h.logger != nil {
+			h.logger.Warn("failed to read queue status for message_task response",
+				zap.String(keyTaskID, taskID),
+				zap.String(keySessionID, sessionID),
+				zap.Error(err))
+		}
+		return false
+	}
+	return !status.AutoRun
 }
 
 // lookupSenderSessionName resolves the sender session's user-supplied name for

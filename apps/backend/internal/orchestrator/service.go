@@ -432,6 +432,7 @@ type DirectPromptStartOptions struct {
 	CanvasGuidanceResolved        bool
 	IncludeCanvasGuidance         bool
 	PreserveDirectPrompt          bool
+	ResumeStopID                  string
 	DeliverySubmissionID          string
 	InitialTaskBriefDispatchOwner bool
 }
@@ -4820,6 +4821,32 @@ func (s *Service) QueueUserPrompt(
 	return err
 }
 
+// GetAutoRunStopID returns the durable Stop pause ID for sessionID, or empty
+// when the queue is not paused by Stop.
+func (s *Service) GetAutoRunStopID(ctx context.Context, sessionID string) (string, error) {
+	if s.messageQueue == nil {
+		return "", nil
+	}
+	return s.messageQueue.GetAutoRunStopID(ctx, sessionID)
+}
+
+// QueueComposerPrompt persists a composer user prompt that must wait in the
+// queue and carries the Stop pause ID observed when the request arrived.
+func (s *Service) QueueComposerPrompt(
+	ctx context.Context,
+	taskID, sessionID, prompt, model string,
+	planMode bool,
+	attachments []v1.MessageAttachment,
+	metadata map[string]interface{},
+	userMessageRecorded bool,
+	stopID string,
+) error {
+	_, err := s.queueUserPromptWithReceipt(
+		ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded, stopID,
+	)
+	return err
+}
+
 // QueueUserPromptWithReceipt retains the accepted queue identity under the
 // existing workflow admission and fast-path dispatch rules.
 func (s *Service) QueueUserPromptWithReceipt(
@@ -4829,6 +4856,20 @@ func (s *Service) QueueUserPromptWithReceipt(
 	attachments []v1.MessageAttachment,
 	metadata map[string]interface{},
 	userMessageRecorded bool,
+) (string, error) {
+	return s.queueUserPromptWithReceipt(
+		ctx, taskID, sessionID, prompt, model, planMode, attachments, metadata, userMessageRecorded, "",
+	)
+}
+
+func (s *Service) queueUserPromptWithReceipt(
+	ctx context.Context,
+	taskID, sessionID, prompt, model string,
+	planMode bool,
+	attachments []v1.MessageAttachment,
+	metadata map[string]interface{},
+	userMessageRecorded bool,
+	stopID string,
 ) (string, error) {
 	if s.messageQueue == nil {
 		return "", errors.New("message queue is not configured")
@@ -4855,7 +4896,7 @@ func (s *Service) QueueUserPromptWithReceipt(
 			return ErrSessionNotPromptable
 		}
 		queued, err := s.messageQueue.QueueMessageWithMetadata(
-			admittedCtx,
+			messagequeue.WithResumeStopID(admittedCtx, stopID),
 			sessionID,
 			taskID,
 			prompt,
