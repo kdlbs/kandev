@@ -193,6 +193,7 @@ func TestUsageHistoryV1CollectionTargetUsesImmutableSnapshotKeyset(t *testing.T)
 	page := UsageCollectionTargetPageV1{
 		Targets: []UsageCollectionTargetV1{{
 			SubjectBinding:         "binding-issued-by-core",
+			AgentRegistryID:        "copilot-acp",
 			TaskID:                 "task-1",
 			SessionID:              stringPointer("session-1"),
 			ExternalSessionID:      stringPointer("agent-run-1"),

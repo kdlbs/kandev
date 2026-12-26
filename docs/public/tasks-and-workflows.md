@@ -1381,7 +1381,13 @@ A workflow sets task steps, prompts, agent profiles, session rules, and automati
 - Choose **Custom** to set step prompts, agent profiles, session behavior, auto-start actions, transitions, and WIP limits.
 - Keep a **Review** or **Do nothing** step when a person must approve the work.
 
-[Workflow Tips](workflow-tips.md#build-a-custom-workflow) explains templates, step settings, transitions, and safe authoring. For reset recovery, see [Workflow Tips](workflow-tips.md#recover-from-a-context-reset-failure). Use [Workflow import and export](workflow-import-export.md) to copy definitions, or [Workflow sync](workflow-sync.md) to keep them in a GitHub repository.
+[Workflow Tips](workflow-tips.md#build-a-custom-workflow) explains templates,
+step settings, transitions, and safe authoring, including [pull-request
+completion conditions and blocked-step
+recovery](workflow-tips.md#gate-step-completion-with-pull-request-evidence).
+For reset recovery, see [Workflow Tips](workflow-tips.md#recover-from-a-context-reset-failure).
+Use [Workflow import and export](workflow-import-export.md) to copy definitions,
+or [Workflow sync](workflow-sync.md) to keep them in a GitHub repository.
 
 ### Queue and session limits
 

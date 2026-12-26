@@ -193,6 +193,12 @@ type QueueAdmissionReadinessChecker interface {
 	CheckQueueAdmissionReadiness(context.Context, messagequeue.QueueSessionIdentity)
 }
 
+// UserQueueAdmissionController lets user queue admission clear a pending
+// automatic continuation under the same per-session admission lock.
+type UserQueueAdmissionController interface {
+	WithUserQueueAdmission(context.Context, string, func() (bool, error)) error
+}
+
 // QueueAutoRunController persists queue policy and may immediately dispatch
 // one FIFO head when enabling an eligible session.
 type QueueAutoRunController interface {
@@ -681,20 +687,32 @@ func (h *QueueHandlers) wsQueueMessage(ctx context.Context, msg *ws.Message) (*w
 	var previewSnapshot *models.TaskPreviewFeedbackSnapshot
 	var replay bool
 	var queued *messagequeue.QueuedMessage
-	switch {
-	case identifiedOrdinary:
-		queued, replay, err = h.admitIdentifiedOrdinaryQueuedMessage(ctx, &req, queuedBy, metadata)
-		if errors.Is(err, errQueueInvalidReferences) {
-			return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, queueInvalidReferences, nil)
+	admit := func() (bool, error) {
+		switch {
+		case identifiedOrdinary:
+			queued, replay, err = h.admitIdentifiedOrdinaryQueuedMessage(ctx, &req, queuedBy, metadata)
+		case len(req.PlanCommentRefs) > 0 || len(req.PreviewFeedbackRefs) > 0:
+			result, admissionErr := h.admitPlanCommentQueuedMessage(ctx, &req, queuedBy, metadata)
+			err = admissionErr
+			if result != nil {
+				queued, snapshot, previewSnapshot, replay = result.Message, result.Snapshot, result.PreviewSnapshot, result.Replay
+			}
+		default:
+			queued, err = h.admitQueuedMessage(ctx, &req, queuedBy, metadata)
 		}
-	case len(req.PlanCommentRefs) > 0 || len(req.PreviewFeedbackRefs) > 0:
-		result, admissionErr := h.admitPlanCommentQueuedMessage(ctx, &req, queuedBy, metadata)
-		err = admissionErr
-		if result != nil {
-			queued, snapshot, previewSnapshot, replay = result.Message, result.Snapshot, result.PreviewSnapshot, result.Replay
+		return queued != nil && !replay, err
+	}
+	if !messagequeue.IsReservedQueuedBy(queuedBy) {
+		if controller, ok := h.queueDrainer.(UserQueueAdmissionController); ok {
+			err = controller.WithUserQueueAdmission(ctx, req.SessionID, admit)
+		} else {
+			_, err = admit()
 		}
-	default:
-		queued, err = h.admitQueuedMessage(ctx, &req, queuedBy, metadata)
+	} else {
+		_, err = admit()
+	}
+	if errors.Is(err, errQueueInvalidReferences) {
+		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeValidation, queueInvalidReferences, nil)
 	}
 	if err != nil {
 		if errors.Is(err, messagequeue.ErrQueueFull) {

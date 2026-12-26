@@ -351,6 +351,29 @@ func TestCreateRecoveryStatusMessage_OpenCodeQuotaCarriesSafeMetadata(t *testing
 	}
 }
 
+func TestCreateRecoveryStatusMessage_ClaudeQuotaCarriesSafeMetadata(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "t-claude-quota", "s-claude-quota", "step1")
+	agentMgr := &mockAgentManager{repoForExecutionLookup: repo}
+	svc := createTestServiceWithScheduler(repo, newMockStepGetter(), newMockTaskRepo(), agentMgr)
+	mc := &mockMessageCreator{}
+	svc.messageCreator = mc
+	data := claudeQuotaTurnFailureData()
+	data.TaskID = "t-claude-quota"
+	data.SessionID = "s-claude-quota"
+
+	require.NoError(t, svc.createRecoveryStatusMessage(ctx, data, ""))
+
+	require.Len(t, mc.sessionMessages, 1)
+	meta := mc.sessionMessages[0].metadata
+	require.Equal(t, failureKindProviderQuotaLimited, meta["failure_kind"])
+	require.Equal(t, "Claude", meta["provider_name"])
+	require.Equal(t, "claude-opus-5-6", meta["model_id"])
+	require.Equal(t, "2026-12-24T19:00:00Z", meta["reset_at"])
+	require.Equal(t, claudeQuotaRecoveryMessage, meta["error_output"])
+}
+
 func TestCreateRecoveryStatusMessage_GenericFailureCarriesRemediationURL(t *testing.T) {
 	ctx := context.Background()
 	repo := setupTestRepo(t)

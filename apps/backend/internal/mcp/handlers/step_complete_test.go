@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"expvar"
+	"fmt"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -195,6 +196,132 @@ func TestHandleStepComplete_SessionDoesNotBelongToTask(t *testing.T) {
 	require.NoError(t, err)
 	assertWSError(t, resp, ws.ErrorCodeValidation)
 	assert.Empty(t, bus.events, "ownership rejection must not publish an event")
+}
+
+func TestWorkflowOwner(t *testing.T) {
+	t.Run("owner-1", testHandleStepCompleteRoutedOwnerOnly)
+	t.Run("owner-2", testHandleStepCompleteRoutedOwnerEpochReplacement)
+}
+
+func testHandleStepCompleteRoutedOwnerOnly(t *testing.T) {
+	ctx := context.Background()
+	svc, repo := newTestTaskService(t)
+	seedStepCompleteTarget(t, repo, "task-routed-owner", "session-owner", "step-review", models.TaskSessionStateRunning)
+	now := time.Now().UTC()
+	require.NoError(t, repo.CreateTaskSession(ctx, &models.TaskSession{
+		ID: "session-peer", TaskID: "task-routed-owner", State: models.TaskSessionStateRunning,
+		StartedAt: now, UpdatedAt: now,
+	}))
+	task, err := repo.GetTask(ctx, "task-routed-owner")
+	require.NoError(t, err)
+	_, _, entryID, err := repo.GetTaskWorkflowStepEntry(ctx, task.ID)
+	require.NoError(t, err)
+	entryIdentity := "entry:" + fmt.Sprintf("%020d", entryID)
+	require.NoError(t, repo.SetTaskMetadataKey(ctx, "task-routed-owner", models.MetaKeyWorkflowSessionRoute, models.WorkflowSessionRoute{
+		OperationID:   "workflow-session:task-routed-owner:step-review:" + entryIdentity,
+		EntryIdentity: entryIdentity, DestinationStepID: "step-review", TargetKind: "profile",
+		SourceSessionID: "session-peer", DestinationID: "session-owner", OwnerEpoch: 1,
+		OwnerEntryID: entryID, OwnerEntryIDSet: true, Phase: "committed",
+	}))
+	createStepCompleteRecoveryTurn(t, repo, "turn-owner", "task-routed-owner", "session-owner")
+	createStepCompleteRecoveryTurn(t, repo, "turn-peer", "task-routed-owner", "session-peer")
+
+	eventBus := &mcpRecordingEventBus{}
+	h := newStepCompleteHandler(t, svc, repo, eventBus)
+	peerMsg := makeWSMessage(t, ws.ActionMCPStepComplete, map[string]interface{}{
+		"task_id": "task-routed-owner", "session_id": "session-peer", "workflow_invocation_id": "turn-peer", "summary": "peer found an issue",
+	})
+	peerResponse, err := h.handleStepComplete(ctx, peerMsg)
+	require.NoError(t, err)
+	assertWSError(t, peerResponse, ws.ErrorCodeValidation)
+	assert.Empty(t, eventBus.events, "a peer must not publish the owner's completion")
+
+	peer, err := repo.GetTaskSession(ctx, "session-peer")
+	require.NoError(t, err)
+	_, hasSignal := models.LoadPendingStepSignal(peer.Metadata)
+	assert.False(t, hasSignal, "a peer rejection must leave the owner's claim slot untouched")
+	_, hasReceipt := models.LoadStepCompletionReceipt(peer.Metadata)
+	assert.False(t, hasReceipt, "a peer rejection must not create a receipt")
+
+	uncorrelatedMsg := makeWSMessage(t, ws.ActionMCPStepComplete, map[string]interface{}{
+		"task_id": "task-routed-owner", "session_id": "session-owner", "summary": "uncorrelated completion",
+	})
+	uncorrelatedResponse, err := h.handleStepComplete(ctx, uncorrelatedMsg)
+	require.NoError(t, err)
+	assertWSError(t, uncorrelatedResponse, ws.ErrorCodeValidation)
+	assert.Empty(t, eventBus.events, "an uncorrelated transport must not publish the owner's completion")
+
+	ownerMsg := makeWSMessage(t, ws.ActionMCPStepComplete, map[string]interface{}{
+		"task_id": "task-routed-owner", "session_id": "session-owner", "workflow_invocation_id": "turn-owner", "summary": "review complete",
+	})
+	ownerResponse, err := h.handleStepComplete(ctx, ownerMsg)
+	require.NoError(t, err)
+	require.Equal(t, ws.MessageTypeResponse, ownerResponse.Type, "owner response: %s", ownerResponse.Payload)
+	var ownerPayload map[string]interface{}
+	require.NoError(t, json.Unmarshal(ownerResponse.Payload, &ownerPayload))
+	assert.Equal(t, true, ownerPayload["accepted"], "the selected recipient must remain able to signal")
+	require.Len(t, eventBus.events, 1, "only the owner can publish a completion event")
+}
+
+func testHandleStepCompleteRoutedOwnerEpochReplacement(t *testing.T) {
+	ctx := context.Background()
+	svc, repo := newTestTaskService(t)
+	seedStepCompleteTarget(t, repo, "task-owner-epoch", "session-owner-epoch", "step-review", models.TaskSessionStateRunning)
+	task, err := repo.GetTask(ctx, "task-owner-epoch")
+	require.NoError(t, err)
+	_, _, entryID, err := repo.GetTaskWorkflowStepEntry(ctx, task.ID)
+	require.NoError(t, err)
+	entryIdentity := "entry:" + fmt.Sprintf("%020d", entryID)
+	setRoute := func(epoch uint64) {
+		require.NoError(t, repo.SetTaskMetadataKey(ctx, task.ID, models.MetaKeyWorkflowSessionRoute, models.WorkflowSessionRoute{
+			OperationID:   "workflow-session:" + task.ID + ":step-review:" + entryIdentity,
+			EntryIdentity: entryIdentity, DestinationStepID: "step-review", TargetKind: "profile",
+			DestinationID: "session-owner-epoch", OwnerEpoch: epoch, OwnerEntryID: entryID,
+			OwnerEntryIDSet: true, Phase: "committed",
+		}))
+	}
+	setRoute(1)
+	createStepCompleteRecoveryTurn(t, repo, "turn-old-owner-epoch", task.ID, "session-owner-epoch")
+	setRoute(2)
+	createStepCompleteRecoveryTurn(t, repo, "turn-current-owner-epoch", task.ID, "session-owner-epoch")
+
+	eventBus := &mcpRecordingEventBus{}
+	h := newStepCompleteHandler(t, svc, repo, eventBus)
+	oldMessage := makeWSMessage(t, ws.ActionMCPStepComplete, map[string]interface{}{
+		"task_id": task.ID, "session_id": "session-owner-epoch",
+		"workflow_invocation_id": "turn-old-owner-epoch", "summary": "stale route result",
+	})
+	oldResponse, err := h.handleStepComplete(ctx, oldMessage)
+	require.NoError(t, err)
+	assertWSError(t, oldResponse, ws.ErrorCodeValidation)
+	require.Empty(t, eventBus.events, "a turn from the previous owner epoch must not publish")
+	session, err := repo.GetTaskSession(ctx, "session-owner-epoch")
+	require.NoError(t, err)
+	_, hasSignal := models.LoadPendingStepSignal(session.Metadata)
+	require.False(t, hasSignal, "a stale owner endpoint must not claim the signal slot")
+
+	currentMessage := makeWSMessage(t, ws.ActionMCPStepComplete, map[string]interface{}{
+		"task_id": task.ID, "session_id": "session-owner-epoch",
+		"workflow_invocation_id": "turn-current-owner-epoch", "summary": "current route result",
+	})
+	currentResponse, err := h.handleStepComplete(ctx, currentMessage)
+	require.NoError(t, err)
+	var currentPayload map[string]interface{}
+	require.NoError(t, json.Unmarshal(currentResponse.Payload, &currentPayload))
+	assert.Equal(t, true, currentPayload["accepted"])
+	require.Len(t, eventBus.events, 1)
+	require.NoError(t, repo.UpdateTaskSessionState(ctx, "session-owner-epoch", models.TaskSessionStateWaitingForInput, ""))
+	createStepCompleteRecoveryTurn(t, repo, "turn-successor-owner-epoch", task.ID, "session-owner-epoch")
+	duplicateMessage := makeWSMessage(t, ws.ActionMCPStepComplete, map[string]interface{}{
+		"task_id": task.ID, "session_id": "session-owner-epoch",
+		"workflow_invocation_id": "turn-current-owner-epoch", "summary": "late retry",
+	})
+	duplicateResponse, err := h.handleStepComplete(ctx, duplicateMessage)
+	require.NoError(t, err)
+	var duplicatePayload map[string]interface{}
+	require.NoError(t, json.Unmarshal(duplicateResponse.Payload, &duplicatePayload))
+	assert.Equal(t, false, duplicatePayload["accepted"])
+	require.Len(t, eventBus.events, 1, "a retained receipt remains readable but an old endpoint cannot republish after a successor")
 }
 
 // TestHandleStepComplete_TerminalSessionRejected covers the

@@ -488,6 +488,7 @@ type Repos struct {
 
 // Service provides task business logic
 type Service struct {
+	timelineSubscriptions                   sync.Map // session ID -> *timelineSubscription
 	remoteMetricsMu                         sync.RWMutex
 	remoteMetricsReader                     remoteExecutionMetricsReader
 	projectTurnCompletedObserver            func(context.Context, string, string)

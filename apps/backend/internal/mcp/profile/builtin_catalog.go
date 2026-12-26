@@ -58,6 +58,7 @@ var builtinToolPackages = map[string]PackageID{
 	"post_message_kandev":                           PackageCore,
 	"spawn_session_kandev":                          PackageCore,
 	"step_complete_kandev":                          PackageCore,
+	"wait_for_event_kandev":                         PackageCore,
 	"stop_task_kandev":                              PackageCore,
 	"transfer_task_kandev":                          PackageCore,
 	"update_repository_base_branch_kandev":          PackageCore,

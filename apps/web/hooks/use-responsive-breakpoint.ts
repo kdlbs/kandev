@@ -51,7 +51,7 @@ function getPointerMode(): boolean {
   return window.matchMedia("(pointer: fine)").matches;
 }
 
-function getCurrentResponsiveBreakpoint(): ResponsiveBreakpoint {
+export function getCurrentResponsiveBreakpoint(): ResponsiveBreakpoint {
   if (typeof window === "undefined") {
     return buildResponsiveBreakpoint(DESKTOP_BREAKPOINT, true);
   }

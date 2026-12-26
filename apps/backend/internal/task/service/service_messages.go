@@ -25,9 +25,10 @@ import (
 )
 
 const (
-	messageCreateMaxRetries    = 5
-	messageCreateRetryDelay    = 50 * time.Millisecond
-	clarificationPendingStatus = "pending"
+	messageCreateMaxRetries      = 5
+	messageCreateRetryDelay      = 50 * time.Millisecond
+	messageDeliveryStatusTimeout = 5 * time.Second // Bounds no-deadline handlers holding message admission.
+	clarificationPendingStatus   = "pending"
 )
 
 var ErrMessageIDConflict = errors.New("client message id is already used")
@@ -1393,7 +1394,18 @@ func (s *Service) SetUserMessageDeliveryStatus(
 	if messageID == "" || sessionID == "" || status == "" {
 		return false, nil
 	}
-	message, err := s.messages.GetMessage(ctx, messageID)
+	operationCtx := ctx
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		var cancel context.CancelFunc
+		operationCtx, cancel = context.WithTimeout(ctx, messageDeliveryStatusTimeout)
+		defer cancel()
+	}
+	messageCtx, releaseAdmission, err := s.AcquireMessageAdmission(operationCtx, messageID)
+	if err != nil {
+		return false, err
+	}
+	defer releaseAdmission()
+	message, err := s.messages.GetMessage(messageCtx, messageID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -1404,7 +1416,12 @@ func (s *Service) SetUserMessageDeliveryStatus(
 		message.AuthorType != models.MessageAuthorUser {
 		return false, nil
 	}
-	if message.Metadata != nil && message.Metadata[models.MessageMetaKeyDeliveryStatus] == status {
+	currentStatus := ""
+	if message.Metadata != nil {
+		currentStatus, _ = message.Metadata[models.MessageMetaKeyDeliveryStatus].(string)
+	}
+	if currentStatus == status ||
+		(currentStatus == models.MessageDeliveryStatusDelivered && status == models.MessageDeliveryStatusBlocked) {
 		return true, nil
 	}
 	metadata := make(map[string]interface{}, len(message.Metadata)+1)
@@ -1413,7 +1430,7 @@ func (s *Service) SetUserMessageDeliveryStatus(
 	}
 	metadata[models.MessageMetaKeyDeliveryStatus] = status
 	message.Metadata = metadata
-	if err := s.UpdateMessage(ctx, message); err != nil {
+	if err := s.UpdateMessage(messageCtx, message); err != nil {
 		return false, err
 	}
 	return true, nil

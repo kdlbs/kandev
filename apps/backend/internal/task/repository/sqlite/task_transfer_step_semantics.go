@@ -104,7 +104,8 @@ func (r *Repository) readTransferStepSemantics(
 			COALESCE(s.profile_session_end_policy, 'park') AS profile_session_end_policy,
 			COALESCE(s.disable_unclassified_fallback, 0) AS disable_unclassified_fallback,
 			COALESCE(s.complete_task_on_enter, 0) AS complete_task_on_enter,
-			COALESCE(s.session_target, '') AS session_target
+			COALESCE(s.session_target, '') AS session_target,
+			COALESCE(s.completion_conditions, '') AS completion_conditions
 		FROM workflow_steps s JOIN workflows w ON w.id = s.workflow_id WHERE s.id = ?`), stepID)
 	if err != nil {
 		return row.transferStepSemantics, taskTransferConflict(err, repoerrors.TaskTransferDestinationUnavailable, "lane unavailable")
@@ -116,7 +117,26 @@ func (r *Repository) readTransferStepSemantics(
 	step := row.transferStepSemantics
 	step.Events = normalizeTransferStepEvents(step.Events, references)
 	step.SessionTarget = normalizeTransferSessionTarget(step.SessionTarget, references)
+	step.CompletionConditions = normalizeTransferCompletionConditions(step.CompletionConditions)
 	return step, nil
+}
+
+func normalizeTransferCompletionConditions(raw string) string {
+	if strings.TrimSpace(raw) == "" {
+		return ""
+	}
+	var conditions wfmodels.CompletionConditions
+	if err := json.Unmarshal([]byte(raw), &conditions); err != nil {
+		return raw
+	}
+	if err := conditions.Validate(); err != nil {
+		return raw
+	}
+	canonical, err := json.Marshal(conditions)
+	if err != nil {
+		return raw
+	}
+	return string(canonical)
 }
 
 // transferStepReferences maps a workflow's step IDs to name-based references,

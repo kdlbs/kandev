@@ -76,6 +76,10 @@ type Manager struct {
 	// boundary. Production always resolves the executor-backed runner.
 	passthroughRunnerOverride executionPassthroughRunner
 	logger                    *logger.Logger
+	// Optional executor capability for observing an owned lock ticket. Nil
+	// means the unsupported default; no lock queue is created here.
+	lockObserverMu sync.RWMutex
+	lockObserver   LockTicketObserver
 	// dataDir is the kandev root directory. Misnamed for historical reasons:
 	// cmd/kandev/agents.go passes cfg.ResolvedHomeDir() (the kandev root —
 	// typically ~/.kandev) here, not ResolvedDataDir(). Used for:
@@ -108,6 +112,7 @@ type Manager struct {
 	workspaceInfoProvider          WorkspaceInfoProvider
 	workspaceRecoveryErrorReporter WorkspaceRecoveryErrorReporter
 	turnChangeCaptureHandler       TurnChangeCaptureHandler
+	absentRemoteOwnerHandler       func(context.Context, *models.ExecutorRunning) error
 	// beforeUnnumberedCompletionStoreLock pauses the unowned completion claim
 	// before it reads execution state under the store lock. Tests use it to order
 	// a recovery generation change against a live completion callback.
@@ -132,6 +137,7 @@ type Manager struct {
 	// managedRuntimeSingleUserOwner supplies the disabled-authentication
 	// single-user repair owner. Backend composition owns the live auth mode.
 	managedRuntimeSingleUserOwner func() (string, bool)
+	spriteGitHubLogin             func(context.Context, string) (string, error)
 
 	// preparerRegistry maps executor types to environment preparers.
 	preparerRegistry *PreparerRegistry
@@ -610,6 +616,7 @@ func NewManager(
 	// stopCh is shared with the manager so workspace-stream backoff drains on Stop.
 	mgr.streamManager = NewStreamManager(log, StreamCallbacks{
 		OnAgentEvent:                     mgr.handleAgentEvent,
+		OnDurableTerminalUsage:           mgr.publishFailedTerminalUsage,
 		OnSessionNotice:                  mgr.publishSessionNotice,
 		OnStreamDisconnect:               mgr.handleStreamDisconnect,
 		OnAgentEventWithGeneration:       mgr.handleAgentEventWithStartupGeneration,
@@ -658,12 +665,28 @@ func (m *Manager) SetTurnChangeCaptureHandler(handler TurnChangeCaptureHandler) 
 	m.turnChangeCaptureHandler = handler
 }
 
+// SetAbsentRemoteOwnerHandler installs the orchestrator's settlement for a
+// session whose remote owner is proven absent. Deferred recovery finishes after
+// startup reconciliation has already skipped the session. The handler runs while
+// the launch guard is still held. An error keeps recovery pending for retry.
+// Set it during backend composition.
+func (m *Manager) SetAbsentRemoteOwnerHandler(handler func(context.Context, *models.ExecutorRunning) error) {
+	m.absentRemoteOwnerHandler = handler
+}
+
 func (m *Manager) handleInitialPromptFailure(failure InitialPromptFailure) {
 	execution, exists := m.executionStore.Get(failure.ExecutionID)
 	if !exists {
 		m.logger.Debug("ignoring stale initial prompt delivery failure",
 			zap.String("execution_id", failure.ExecutionID),
 			zap.Uint64("prompt_generation", failure.PromptGeneration))
+		return
+	}
+	if failure.SessionID != "" && execution.SessionID != failure.SessionID {
+		m.logger.Debug("ignoring initial prompt failure for a different session",
+			zap.String("execution_id", failure.ExecutionID),
+			zap.String("failure_session_id", failure.SessionID),
+			zap.String("execution_session_id", execution.SessionID))
 		return
 	}
 	storage, _ := agentctl.StorageDiagnosticFromError(failure.Err)
@@ -675,7 +698,7 @@ func (m *Manager) handleInitialPromptFailure(failure InitialPromptFailure) {
 		// indistinguishable from a local delivery failure.
 		Error:            routingerr.Sanitize(failure.Err.Error()),
 		Storage:          storage,
-		SessionID:        failure.SessionID,
+		SessionID:        execution.ACPSessionID(),
 		PromptGeneration: failure.PromptGeneration,
 		TurnID:           failure.TurnID,
 	}, failure.InitialPromptReservation)
@@ -1145,4 +1168,9 @@ func (m *Manager) SetExecutionPolicy(p *policy.Policy) {
 			standalone.executionPolicy = p
 		}
 	}
+}
+
+// SetSpriteGitHubLoginResolver wires verified host login for workspace recovery.
+func (m *Manager) SetSpriteGitHubLoginResolver(resolve func(context.Context, string) (string, error)) {
+	m.spriteGitHubLogin = resolve
 }

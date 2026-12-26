@@ -35,6 +35,7 @@ func TestPromptTask_InitialTaskBriefAfterRecovery(t *testing.T) {
 		taskID         = "task-initial-brief-recovery"
 		sessionID      = "session-initial-brief-recovery"
 		stepID         = "step-initial-brief-recovery"
+		messageID      = "saved-resume-recovery-message"
 		brief          = "Original recovery brief: preserve the task context."
 		instruction    = "Continue in the recovered conversation."
 		workflowPrompt = "Do not reapply this workflow template during recovery."
@@ -62,9 +63,22 @@ func TestPromptTask_InitialTaskBriefAfterRecovery(t *testing.T) {
 
 	var launchCalls atomic.Int32
 	launchPrompts := make(chan string, 4)
+	var svc *Service
+	var cachedPromptAtDispatch capturedPrompt
+	var promptCacheObserved bool
+	var dynamicFallbackPrompt capturedPrompt
+	var dynamicFallbackPromptObserved bool
 	agentMgr := &mockAgentManager{
 		repoForExecutionLookup: repo,
 		promptErr:              lifecycle.ErrExecutionNotFound,
+		promptAgentFunc: func(context.Context, string, string, []v1.MessageAttachment, bool) (*executor.PromptResult, error) {
+			value, ok := svc.lastTurnPrompt.Load(sessionID)
+			if ok {
+				cachedPromptAtDispatch, promptCacheObserved = value.(capturedPrompt)
+			}
+			dynamicFallbackPrompt, dynamicFallbackPromptObserved = svc.dynamicRelaunchPrompt(ctx, sessionID)
+			return nil, lifecycle.ErrExecutionNotFound
+		},
 		isAgentRunningFn: func(context.Context, string) bool {
 			return launchCalls.Load() > 0
 		},
@@ -133,7 +147,7 @@ func TestPromptTask_InitialTaskBriefAfterRecovery(t *testing.T) {
 	changedDefinition := "Changed recovery rules v2."
 	_, err = promptService.UpdatePrompt(ctx, acceptedPromptDefinition.ID, nil, &changedDefinition)
 	require.NoError(t, err)
-	svc := createTestServiceWithAgent(repo, stepGetter, taskRepo, agentMgr)
+	svc = createTestServiceWithAgent(repo, stepGetter, taskRepo, agentMgr)
 	svc.promptExpander = promptService
 	exec := withTestExecutorActor(executor.NewExecutor(agentMgr, repo, testLogger(), executor.ExecutorConfig{}))
 	svc.executor = exec
@@ -141,10 +155,17 @@ func TestPromptTask_InitialTaskBriefAfterRecovery(t *testing.T) {
 
 	if _, err := svc.ResumeTaskSessionAndPromptWithPromptContext(
 		ctx, taskID, sessionID, combinedPrompt, "", false, nil,
-		acceptedPromptContext, true, references, true,
+		acceptedPromptContext, true, references, true, messageID,
 	); err != nil {
 		t.Fatalf("ResumeTaskSessionAndPrompt after recovery: %v", err)
 	}
+	require.True(t, promptCacheObserved, "resume recovery should cache its direct prompt before dispatch")
+	require.Equal(t, messageID, cachedPromptAtDispatch.deliveryMessageID,
+		"resume fallback must carry the exact persisted delivery message ID into its retry cache")
+	require.True(t, dynamicFallbackPromptObserved,
+		"dynamic fallback must recover the resumed prompt from the retry cache")
+	require.Equal(t, messageID, dynamicFallbackPrompt.deliveryMessageID,
+		"dynamic fallback must retain the exact persisted message ID")
 	if got := launchCalls.Load(); got != 2 {
 		t.Fatalf("expected resume plus missing-runtime fallback launches, got %d", got)
 	}

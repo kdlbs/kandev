@@ -2,18 +2,91 @@ package github
 
 import (
 	"context"
+	"sort"
 	"sync"
 	"time"
 )
 
-// BranchProtection captures the subset of a GitHub branch protection rule that
-// the CI popover surfaces ("N approvals required to merge"). Stored values
-// have a fixed TTL so changes to the protection rule on GitHub propagate
-// without restarting the backend.
+// BranchProtection captures review requirements and status-check contexts from
+// one GitHub branch protection response. The projection cache has a fixed TTL;
+// completion admission must use an uncached read.
 type BranchProtection struct {
 	RequiredApprovingReviewCount int
+	RequiredStatusChecks         []RequiredStatusCheck
 	HasRule                      bool // false when GitHub returned 404 (no rule)
 	FetchedAt                    time.Time
+}
+
+// RequiredStatusCheck identifies a context required by branch protection or
+// a ruleset. AppID is zero when the provider did not constrain the producing
+// integration.
+type RequiredStatusCheck struct {
+	Context string `json:"context"`
+	AppID   int64  `json:"app_id"`
+}
+
+func normalizeRequiredStatusCheck(check RequiredStatusCheck) RequiredStatusCheck {
+	if check.AppID < 0 {
+		check.AppID = 0
+	}
+	return check
+}
+
+type branchProtectionRequiredStatusChecks struct {
+	Contexts []string              `json:"contexts"`
+	Checks   []RequiredStatusCheck `json:"checks"`
+}
+
+type rawBranchProtectionResponse struct {
+	RequiredStatusChecks       *branchProtectionRequiredStatusChecks `json:"required_status_checks"`
+	RequiredPullRequestReviews *struct {
+		RequiredApprovingReviewCount int `json:"required_approving_review_count"`
+	} `json:"required_pull_request_reviews"`
+}
+
+func branchProtectionFromResponse(raw rawBranchProtectionResponse) BranchProtection {
+	protection := BranchProtection{
+		HasRule:              true,
+		RequiredStatusChecks: requiredStatusChecksFromProtection(raw.RequiredStatusChecks),
+	}
+	if raw.RequiredPullRequestReviews != nil {
+		protection.RequiredApprovingReviewCount = raw.RequiredPullRequestReviews.RequiredApprovingReviewCount
+	}
+	return protection
+}
+
+func requiredStatusChecksFromProtection(raw *branchProtectionRequiredStatusChecks) []RequiredStatusCheck {
+	if raw == nil {
+		return nil
+	}
+	return mergeRequiredStatusChecks(raw.Contexts, raw.Checks)
+}
+
+func mergeRequiredStatusChecks(contexts []string, checks []RequiredStatusCheck) []RequiredStatusCheck {
+	if len(contexts)+len(checks) == 0 {
+		return nil
+	}
+	merged := make([]RequiredStatusCheck, 0, len(checks)+len(contexts))
+	known := make(map[string]struct{}, len(checks)+len(contexts))
+	for _, raw := range checks {
+		check := normalizeRequiredStatusCheck(raw)
+		merged = append(merged, check)
+		known[check.Context] = struct{}{}
+	}
+	for _, context := range contexts {
+		if _, exists := known[context]; exists {
+			continue
+		}
+		merged = append(merged, RequiredStatusCheck{Context: context})
+		known[context] = struct{}{}
+	}
+	sort.Slice(merged, func(i, j int) bool {
+		if merged[i].Context != merged[j].Context {
+			return merged[i].Context < merged[j].Context
+		}
+		return merged[i].AppID < merged[j].AppID
+	})
+	return merged
 }
 
 // branchProtectionCacheTTL is how long a cached protection lookup stays

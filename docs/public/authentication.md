@@ -20,7 +20,7 @@ Authentication is an **experimental runtime feature toggle** and is disabled in 
 
 ## What changes when authentication is on
 
-- Everyone signs in with email + password. Browser sessions last 30 days (sliding) and can be revoked from `Settings > Account`. The signed-in user is shown in the bottom-left of the sidebar, with a log-out menu.
+- By default, people sign in with email and password. Browser sessions last 30 days (sliding) and can be revoked from `Settings > Account`. The signed-in user is shown in the bottom-left of the sidebar, with a log-out menu.
 - **Workspaces become per-user by default.** You only see workspaces you own, including their tasks, sessions, repositories, terminals, previews, and live updates. Existing data is assigned to the admin created during setup. A workspace can then be shared with colleagues on purpose: see [Team Access](team-access.md).
 - Secrets are per-user. A **Global** secret is user-global across that user's workspaces; a **Workspace** secret belongs to one of their workspaces. With authentication disabled, Global is install-global. Executor configurations are shared by default and can have a private owner; agent profiles remain shared. They can reference Global secrets only; repositories may bind Global or same-workspace secrets.
 - With Organizations off, admins manage users and instance settings but do **not** see other users' private workspaces. With Organizations on, org admins manage users inside their own organization and the separate instance operator manages organizations; neither role grants workspace visibility. Install-wide system administration still has tenant-boundary gaps; see [Limitations](#limitations).
@@ -45,6 +45,20 @@ The instance boots into setup mode and the **first visitor** creates the admin a
 To turn authentication **off** again, an admin flips the same toggle off (and restarts), or the environment variable is unset. Ownership data is retained.
 
 A server that listens on non-loopback interfaces with authentication disabled logs a startup warning.
+
+## Single sign-on
+
+On servers with **Settings > Single sign-on**, a local operator can prepare a provider and decide who can sign in. The provider verifies identity. Kandev checks admission rules and maps provider groups to roles. Saving a draft keeps the current sign-in method in place.
+
+1. **Configure a provider plugin.** For OpenID Connect (OIDC), install a compatible [authentication plugin](plugins.md) in **Settings > Plugins**. Register a confidential client with your identity provider. Store its secret in the plugin settings.
+2. **Create a draft.** In **Settings > Single sign-on**, enter the installed plugin and provider IDs, the exact issuer URL, authorization endpoint, client ID and group claim. Enter the secret reference, never the secret value. Choose the instance or a specific organization.
+3. **Choose who can join.** Add at least one exact email domain or group ID. Subdomains need separate entries. Confirm your local password and select **Create draft**.
+4. **Register the callback.** Copy the callback URL from the saved draft to the provider’s allowed redirect URLs. Check the issuer and client ID against the plugin settings.
+5. **Review access.** Map groups to units and roles. Review administrator groups separately. Check that the selected claim source returns the complete set of groups used by your rules, including an empty list when none apply. Verify local recovery before approving coverage.
+
+Saving a live policy revokes existing managed access for that provider. Changing the required groups also pauses provider sign-in until you approve the new set. On a server still using legacy sign-in, approval prepares the configuration for a separate switch.
+
+Members can connect an existing account in **Settings > Profile & password**. Sign in through SSO to receive or refresh managed access. Manual membership survives expiry or revocation of a managed role. If the provider is unavailable, use your local password or contact your operator.
 
 ## Users and invites
 
@@ -134,5 +148,4 @@ Shared across the instance by default: executor configurations, agent profiles, 
 - **Multi-org system administration is not operator-exclusive.** Backup, database, and storage mutations, runtime feature-toggle changes, and shared configuration mutations (including saved prompts) currently use org-admin scopes, not the instance-operator tier. An org admin can therefore affect install-wide behavior, including prompt instructions used by other organizations, and can download backups that contain their data. User administration itself is organization-scoped; see [Organizations](organizations.md#current-limits).
 - **WebSocket notification routing is not a strict access boundary.** Workspace-aware fan-out normally narrows recipients by reach, but the regular path falls back to global delivery if reach and owner resolution both fail. See [WebSocket API](websocket-api.md#emitted-notifications-and-recipients).
 - **Filesystem and agent credentials are not isolated.** Worktrees and repositories live under one `~/.kandev` tree owned by the OS user running the backend, and agent CLI logins (`gh auth`, `claude login`, provider API keys) authenticate as that OS user, so all app-users share the same on-disk agent credentials, and anyone with shell access to the server can read all files. Authentication isolates users' kandev *data* at the application layer, not the filesystem or per-user agent auth. For hard isolation of agent credentials, run a separate kandev instance per user (or use OS-level access control / sandboxed executors).
-- Local accounts only for now; the account model is ready for OIDC/SSO later.
 - Authentication does not replace TLS. Terminate HTTPS in front of Kandev (the session cookie is marked `Secure` when the request arrives over TLS or `X-Forwarded-Proto: https`).

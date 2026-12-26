@@ -32,6 +32,7 @@ import { storageCauseFromError } from "@/lib/session-delivery-storage";
 import { storageFailureCopy, storageRecoveryDetailFields } from "./session-storage-recovery";
 import { resolveAuthenticationRecovery } from "@/lib/session-authentication-recovery";
 import { createRecoveryChoice } from "./session-recovery-choice";
+import { withoutRouteOwnedChoices } from "@/lib/dynamic-route-recovery";
 import { hasRemoteRecovery } from "@/lib/session-recovery-summary";
 import {
   isFreshPreAttachmentBootstrapFailure,
@@ -157,7 +158,16 @@ type RecoveryChoiceOptions = {
   onInspectionRetry?: () => Promise<boolean> | undefined;
 };
 
-export function useRecoveryChoices({
+export function useRecoveryChoices(options: RecoveryChoiceOptions) {
+  const choices = useSessionRecoveryChoices(options);
+  const session = useOptionalAppStore(
+    (state) => state.taskSessions.items[options.model.sessionId],
+    undefined,
+  );
+  return withoutRouteOwnedChoices(choices, session, !options.profileExists);
+}
+
+function useSessionRecoveryChoices({
   model,
   actions,
   profileExists,

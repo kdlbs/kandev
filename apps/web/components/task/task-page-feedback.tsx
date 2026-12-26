@@ -36,29 +36,14 @@ export function spriteFeedbackKind(
     : null;
 }
 
-function SpriteFeedback({
-  kind,
-  resumption,
-}: {
-  kind: NonNullable<ReturnType<typeof spriteFeedbackKind>>;
-  resumption: ReturnType<typeof useSessionResumption>;
-}) {
+function SpriteFeedback({ resumption }: { resumption: ReturnType<typeof useSessionResumption> }) {
   const { t } = useTranslation();
-  if (kind === "waking" || kind === "reconnecting") {
-    return (
-      <div role="status" className="px-3 py-2 text-sm text-muted-foreground">
-        {kind === "waking"
-          ? t("task:spriteWaking")
-          : t("task:reconnectingToTheExistingEnvironment")}
-      </div>
-    );
-  }
   return (
     <div
       role="status"
       className="flex items-center justify-between gap-2 px-3 text-sm text-muted-foreground"
     >
-      {kind === "pending" ? resumption.notice : t("task:remoteExecutorStatusUnavailable")}
+      {t("task:remoteExecutorStatusUnavailable")}
       <Button
         size="sm"
         variant="outline"
@@ -90,7 +75,8 @@ export function TaskPageRecoveryFeedback({
   isPassthrough: boolean;
 }) {
   const feedback = spriteFeedbackKind(resumption, sessionId, bootstrapRecoveryError);
-  if (feedback) return <SpriteFeedback kind={feedback} resumption={resumption} />;
+  if (feedback && feedback !== "unknown") return null;
+  if (feedback) return <SpriteFeedback resumption={resumption} />;
   if (
     bootstrapRecoveryError &&
     sessionId &&

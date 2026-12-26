@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"Archive cleanup now removes files created by repository cleanup scripts, so affected worktree archives can finish."}

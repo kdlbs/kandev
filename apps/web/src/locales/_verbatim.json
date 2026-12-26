@@ -1,4 +1,5 @@
 {
+  "agents:copilotFusion": "GitHub's product name is Copilot Fusion in all locales.",
   "agents:flag": "Technical term kept in English across localized developer tooling.",
   "agents:terminal": "Technical term kept in English across localized developer tooling.",
   "automations:summaryWebhook": "Technical term kept in English across localized developer tooling.",

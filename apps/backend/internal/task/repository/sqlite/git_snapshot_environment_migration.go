@@ -134,6 +134,7 @@ func finalGitSnapshotDDL(tableName string) string {
 		triggered_by TEXT DEFAULT '',
 		metadata TEXT DEFAULT '{}',
 		created_at TIMESTAMP NOT NULL,
+		content_digest TEXT NOT NULL DEFAULT '',
 		FOREIGN KEY (task_environment_id) REFERENCES task_environments(id) ON DELETE CASCADE,
 		FOREIGN KEY (session_id) REFERENCES task_sessions(id) ON DELETE SET NULL
 	)`, tableName)
@@ -158,14 +159,17 @@ func (r *Repository) acquireGitSnapshotCutoverLocks(tx *sqlx.Tx) error {
 }
 
 func (r *Repository) copyGitSnapshotWinners(tx *sqlx.Tx) error {
+	if err := r.ensureGitSnapshotLegacyDigestColumn(tx); err != nil {
+		return err
+	}
 	repositoryExpr := snapshotRepositoryExpr(r.db.DriverName(), "legacy")
 	query := `
 		INSERT INTO ` + gitSnapshotCutoverShadowTable + ` (
 			id, task_environment_id, session_id, snapshot_type, branch, remote_branch,
-			head_commit, base_commit, ahead, behind, files, triggered_by, metadata, created_at
+			head_commit, base_commit, ahead, behind, files, triggered_by, metadata, created_at, content_digest
 		)
 		SELECT id, task_environment_id, session_id, snapshot_type, branch, remote_branch,
-			head_commit, base_commit, ahead, behind, files, triggered_by, metadata, created_at
+			head_commit, base_commit, ahead, behind, files, triggered_by, metadata, created_at, content_digest
 		FROM (
 			SELECT
 				legacy.id,
@@ -182,6 +186,7 @@ func (r *Repository) copyGitSnapshotWinners(tx *sqlx.Tx) error {
 				COALESCE(legacy.triggered_by, '') AS triggered_by,
 				COALESCE(legacy.metadata, '{}') AS metadata,
 				legacy.created_at,
+				COALESCE(legacy.content_digest, '') AS content_digest,
 				ROW_NUMBER() OVER (
 					PARTITION BY environment.id, ` + repositoryExpr + `
 					ORDER BY legacy.created_at DESC,
@@ -201,12 +206,26 @@ func (r *Repository) copyGitSnapshotWinners(tx *sqlx.Tx) error {
 	return nil
 }
 
+func (r *Repository) ensureGitSnapshotLegacyDigestColumn(tx *sqlx.Tx) error {
+	hasColumn, err := r.columnExists(tx, "task_session_git_snapshots", "content_digest")
+	if err != nil {
+		return fmt.Errorf("git snapshot cutover: inspect legacy content_digest: %w", err)
+	}
+	if hasColumn {
+		return nil
+	}
+	if _, err := tx.ExecContext(r.migrationContext(), "ALTER TABLE task_session_git_snapshots ADD COLUMN content_digest TEXT NOT NULL DEFAULT ''"); err != nil {
+		return fmt.Errorf("git snapshot cutover: add legacy content_digest: %w", err)
+	}
+	return nil
+}
+
 func (r *Repository) validateGitSnapshotCutover(tx *sqlx.Tx) error {
 	columns, err := r.tableColumns(tx, gitSnapshotCutoverShadowTable)
 	if err != nil {
 		return fmt.Errorf("git snapshot cutover: inspect shadow: %w", err)
 	}
-	for _, column := range []string{"id", "task_environment_id", "session_id", "snapshot_type", "files", "metadata", "created_at"} {
+	for _, column := range []string{"id", "task_environment_id", "session_id", "snapshot_type", "files", "metadata", "created_at", "content_digest"} {
 		if !columns[column] {
 			return fmt.Errorf("git snapshot cutover: shadow is missing column %s", column)
 		}

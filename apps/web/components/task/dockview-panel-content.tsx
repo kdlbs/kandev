@@ -34,7 +34,7 @@ import { TaskChangesPanel } from "./task-changes-panel";
 import { TaskChatPanel } from "./task-chat-panel";
 import { TaskPlanPanel } from "./task-plan-panel";
 import { TerminalPanel } from "./terminal-panel";
-import { TodosContent } from "./todos-panel-content";
+import { NativeTodosContent } from "./todos-panel-content";
 import { EnvironmentPanel } from "./environment/environment-panel";
 import { VscodePanel } from "./vscode-panel";
 import { BackgroundWorkPanel } from "./chat/background-work/background-work-panel";
@@ -314,7 +314,7 @@ const PANEL_RENDERERS: Record<string, PanelRenderer> = {
   browser: (panelId, params) => <BrowserPanel panelId={panelId} params={params} />,
   vscode: (panelId) => <VscodePanel panelId={panelId} />,
   plan: () => <PlanContent />,
-  todos: () => <TodosContent />,
+  todos: () => <NativeTodosContent />,
   environment: (panelId) => <EnvironmentPanel panelId={panelId} />,
   canvas: (_panelId, params) => <CanvasContent params={params} />,
   "pr-detail": (panelId, params) => (

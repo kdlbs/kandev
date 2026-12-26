@@ -63,7 +63,9 @@ function progressDetailRows(
       makeDetailRow(
         "next-step",
         t("task:recoveryFieldNextStep"),
-        t(recoveryReasonNextStepKey(summary.reason, summary.recheck_allowed === true)),
+        summary.reason === "missing_submission"
+          ? t("task:recoveryReviewPrompt")
+          : t(recoveryReasonNextStepKey(summary.reason, summary.recheck_allowed === true)),
       ),
     );
   }
@@ -160,6 +162,7 @@ export function RecoveryDetails({
   detailsTriggerText?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const review = summary?.reason === "missing_submission";
   return (
     <RecoveryDetailsControl
       testId="remote-continuity-details"
@@ -169,8 +172,13 @@ export function RecoveryDetails({
           ? t("task:recoveryDetailsTitleForSession", { session: sessionName })
           : t("task:recoveryDetailsTitle")
       }
-      label={t("task:recoveryDetailsLabel")}
-      triggerText={detailsTriggerText}
+      label={review ? t("task:recoveryReviewSession") : t("task:recoveryDetailsLabel")}
+      triggerClassName={
+        review
+          ? "bg-primary !text-primary-foreground hover:!bg-primary/90 hover:!no-underline"
+          : undefined
+      }
+      triggerText={review ? t("task:recoveryReviewSession") : detailsTriggerText}
     >
       <RecoveryDetailRows summary={summary} pressure={pressure} sessionName={sessionName} />
     </RecoveryDetailsControl>

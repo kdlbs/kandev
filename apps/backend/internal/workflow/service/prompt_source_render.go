@@ -58,16 +58,36 @@ func renderSourceTemplate(template models.PromptSourceTemplate, variables map[st
 	}
 	validation := out.portable
 	validation.Steps = append([]models.StepPortable(nil), out.portable.Steps...)
+	version := sourceValidationVersion(validation.Steps)
 	for i := range validation.Steps {
 		if out.extras[validation.Steps[i].Position].AgentProfileID != "" {
-			validation.Steps[i].AgentProfile = &models.AgentProfilePortable{AgentName: "source-bound"}
+			validation.Steps[i].AgentProfile = sourceBoundProfile(version)
 		}
 	}
-	export := models.WorkflowExport{Version: models.ExportVersion, Type: models.ExportType, Workflows: []models.WorkflowPortable{validation}}
+	export := models.WorkflowExport{Version: version, Type: models.ExportType, Workflows: []models.WorkflowPortable{validation}}
 	if err := export.Validate(); err != nil {
 		return out, err
 	}
 	return out, nil
+}
+
+// sourceValidationVersion selects the lowest portable version whose rules cover
+// the source steps, which carry no format version of their own.
+func sourceValidationVersion(steps []models.StepPortable) int {
+	for _, step := range steps {
+		if step.CompletionConditionsIsExplicit() {
+			return models.CompletionConditionsExportVersion
+		}
+	}
+	return models.ExportVersion
+}
+
+func sourceBoundProfile(version int) *models.AgentProfilePortable {
+	profile := &models.AgentProfilePortable{AgentName: "source-bound"}
+	if version >= models.ProfileOptionsExportVersion {
+		profile.ConfigOptions = &map[string]string{}
+	}
+	return profile
 }
 
 func validateSourceEnvelope(request models.PromptSourceImport) (map[string]models.PromptSourceTemplate, error) {

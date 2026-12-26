@@ -75,6 +75,8 @@ export type SessionEntryRecoveryProxy = {
   pendingRequestCount: (action: string) => number;
   failedResponseCount: (action: string) => number;
   heldResponseCount: (action: string) => number;
+  /** Closes the current gateway socket so the client has to reconnect. */
+  disconnect: () => Promise<void>;
 };
 
 export async function createSettledHistoryTask(
@@ -341,6 +343,7 @@ export async function routeSessionEntryRecovery(page: Page): Promise<SessionEntr
   const heldMessages = new Map<string, string[]>();
   const failureMessages = new Map<string, string>();
   let sendHeldMessage: ((message: string) => void) | undefined;
+  let closeSocket: (() => Promise<void>) | undefined;
   const responseState: ResponseHandlingState = {
     requestContexts,
     rejectRules,
@@ -359,6 +362,7 @@ export async function routeSessionEntryRecovery(page: Page): Promise<SessionEntr
 
   await page.routeWebSocket(/\/ws$/, (ws) => {
     sendHeldMessage = (message) => ws.send(message);
+    closeSocket = () => ws.close();
     const server = ws.connectToServer();
 
     ws.onMessage(async (message) => {
@@ -467,6 +471,7 @@ export async function routeSessionEntryRecovery(page: Page): Promise<SessionEntr
     droppedResponseCount: (action) => droppedCounts.get(action) ?? 0,
     failedResponseCount: (action) => failedCounts.get(action) ?? 0,
     heldResponseCount: (action) => heldCounts.get(action) ?? 0,
+    disconnect: async () => closeSocket?.(),
   };
 }
 

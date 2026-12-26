@@ -98,11 +98,12 @@ func transientRetryDelayFor(classified *routingerr.Error, attempt int, now time.
 
 // capturedPrompt is the minimal context needed to re-drive a failed turn.
 type capturedPrompt struct {
-	text        string
-	model       string
-	planMode    bool
-	attachments []v1.MessageAttachment
-	onAccepted  func(turnID string)
+	text              string
+	model             string
+	planMode          bool
+	attachments       []v1.MessageAttachment
+	deliveryMessageID string
+	onAccepted        func(turnID string)
 }
 
 // transientRetryEntry tracks one session's in-progress retry loop: the current
@@ -173,22 +174,23 @@ func (e *transientRetryEntry) arm() bool {
 // rememberTurnPrompt caches the raw outbound prompt so a transient retry can
 // re-drive the same turn without the original caller's context.
 func (s *Service) rememberTurnPrompt(sessionID, text, model string, planMode bool, attachments []v1.MessageAttachment) {
-	s.rememberTurnPromptWithAccepted(sessionID, text, model, planMode, attachments, nil)
+	s.rememberTurnPromptWithAccepted(sessionID, text, model, planMode, attachments, "", nil)
 }
 
 func (s *Service) rememberTurnPromptWithAccepted(
 	sessionID, text, model string, planMode bool, attachments []v1.MessageAttachment,
-	onAccepted func(turnID string),
+	deliveryMessageID string, onAccepted func(turnID string),
 ) {
 	if sessionID == "" {
 		return
 	}
 	s.lastTurnPrompt.Store(sessionID, capturedPrompt{
-		text:        text,
-		model:       model,
-		planMode:    planMode,
-		attachments: attachments,
-		onAccepted:  onAccepted,
+		text:              text,
+		model:             model,
+		planMode:          planMode,
+		attachments:       attachments,
+		deliveryMessageID: deliveryMessageID,
+		onAccepted:        onAccepted,
 	})
 }
 
@@ -585,6 +587,7 @@ func (s *Service) retryTransientPrompt(ctx context.Context, taskID, sessionID, e
 
 	if _, err := s.promptTask(ctx, taskID, sessionID, cp.text, cp.model, cp.planMode, cp.attachments, false, launchOriginAutomatic, promptTaskOptions{
 		capacityIntent:                 turnCapacityOverride,
+		deliveryMessageID:              cp.deliveryMessageID,
 		onAccepted:                     cp.onAccepted,
 		initialCreatePromptPassthrough: initialCreatePromptPassthrough,
 	}); err != nil {

@@ -128,6 +128,40 @@ func TestApplyRuntimeSessionLayersFiltersUnadvertisedOptions(t *testing.T) {
 		}
 	})
 
+	t.Run("drops unverified keys from a partial catalog", func(t *testing.T) {
+		mock := newMockAgentServer(t)
+		defer mock.Close()
+		seen := configOptionRecorder(mock, "")
+
+		sm := NewSessionManager(newSessionTestLogger(), newTestStopCh(t))
+		client := createTestClient(t, mock.server.URL)
+		defer client.Close()
+		connectAgentStream(t, mock, client)
+		state := &CachedModelState{
+			CurrentModelID: "cur",
+			ConfigOptions: []streams.ConfigOption{
+				{ID: "known", Type: "boolean", CurrentValue: "false"},
+			},
+			VerifiedConfigOptionIDs: []string{"known"},
+		}
+		execution := &AgentExecution{ID: "e4", SessionID: "s4", agentctl: client}
+		execution.SetModelState(state)
+
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		_, failed := sm.applyRuntimeSessionLayers(
+			ctx, execution, "cfg",
+			map[string]string{"known": "on", "retired": "off"}, execution.GetModelState(),
+		)
+
+		if len(failed) != 0 {
+			t.Fatalf("expected no failed options, got %v", failed)
+		}
+		if got := sentKeys(seen); !slices.Equal(got, []string{"known"}) {
+			t.Fatalf("sent config options = %v, want only verified key known", got)
+		}
+	})
+
 	t.Run("unknown catalog (nil model state) sends no options and reports no failures", func(t *testing.T) {
 		mock := newMockAgentServer(t)
 		defer mock.Close()
@@ -215,6 +249,11 @@ func TestInitializeAndPromptWithLayersBooleanReplay(t *testing.T) {
 		{"speed override", codex, codexSpeedOption("off"), "true", "false", "fast", "off", []string{"fast", "off"}, false},
 		{"unknown speed", codex, codexSpeedOption(""), "true", "false", "fast", "off", []string{"fast", "off"}, false},
 		{"speed rejected", codex, codexSpeedOption("off"), "", "true", "", "off", []string{"fast"}, true},
+		{"select from boolean", "generic-acp", onOffSelectOption("other", "on"), "", "false", "", "off", []string{"off"}, false},
+		{"select match", "generic-acp", onOffSelectOption("other", "on"), "", "true", "", "on", nil, false},
+		{"select override", "generic-acp", onOffSelectOption("other", "off"), "true", "false", "on", "off", []string{"on", "off"}, false},
+		{"select unknown", "generic-acp", onOffSelectOption("other", ""), "", "true", "", "on", []string{"on"}, false},
+		{"select rejected", "generic-acp", onOffSelectOption("other", "off"), "", "true", "", "off", []string{"on"}, true},
 		{"speed retry", codex, codexSpeedOption("off"), "", "true", "", "fast", []string{"fast"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

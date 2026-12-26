@@ -18,17 +18,41 @@ export type UnitMember = {
   user_id: string;
   role: string;
   added_by?: string;
+  created_at?: string;
+  source?: "manual" | "managed";
 };
 
-export async function listUnits(options?: ApiRequestOptions) {
-  return fetchJson<{ units: OrgUnit[] | null; total: number }>("/api/v1/units", options);
+export type UnitManagedMembership = {
+  binding_id: string;
+  provider_id: string;
+  link_id: string;
+  rule_id: string;
+  role: string;
+  status: "active" | "expired" | "revoked" | string;
+  verified_at?: string;
+  valid_until?: string;
+  last_sequence: number;
+};
+
+export type UnitMemberAccess = {
+  user_id: string;
+  manual: { role: string; added_by?: string; created_at: string } | null;
+  managed: UnitManagedMembership[];
+  effective_role: string;
+  effective_source: "manual" | "managed" | "none" | string;
+};
+
+export async function listUnits(orgId?: string, options?: ApiRequestOptions) {
+  const query = orgId ? `?org_id=${encodeURIComponent(orgId)}` : "";
+  return fetchJson<{ units: OrgUnit[] | null; total: number }>(`/api/v1/units${query}`, options);
 }
 
 export async function listUnitMembers(unitId: string, options?: ApiRequestOptions) {
-  return fetchJson<{ members: UnitMember[] | null; total: number }>(
-    `/api/v1/units/${unitId}/members`,
-    options,
-  );
+  return fetchJson<{
+    members: UnitMember[] | null;
+    member_access?: UnitMemberAccess[] | null;
+    total: number;
+  }>(`/api/v1/units/${unitId}/members`, options);
 }
 
 export async function createUnit(parentId: string, name: string, options?: ApiRequestOptions) {

@@ -1302,7 +1302,7 @@ func (e *Executor) resumeSession(
 	session *models.TaskSession,
 	startAgent bool,
 	options ResumeOptions,
-) (*TaskExecution, error) {
+) (_ *TaskExecution, resumeErr error) {
 	if session != nil {
 		resumeSnapshot := *session
 		resumeSnapshot.Metadata = cloneMetadata(session.Metadata)
@@ -1355,6 +1355,8 @@ func (e *Executor) resumeSession(
 			e.markTaskEnvironmentMaterializationFailed(context.WithoutCancel(ctx), replacement, session.ID)
 		}
 	}()
+	ctx, finishPreparation := e.beginRepositoryPreparation(ctx, task.ID, session.ID)
+	defer func() { finishPreparation(resumeErr) }()
 	preflight := &resumePreflight{ctx: ctx, persistedEnvironmentID: session.TaskEnvironmentID}
 	defer func() {
 		_ = releaseSelectedWorktreeRecovery(resumeOwnedCleanupContext(ctx), &preflight.admission)
@@ -2599,6 +2601,9 @@ func (e *Executor) configureResumeGitHubCredentialsWithProfileEnvAndBridge(
 		if err := beforeCredentialLease(); err != nil {
 			return err
 		}
+	}
+	if req != nil && session != nil {
+		req.scratchCLIExecutorID = session.ExecutorID
 	}
 	if err := e.configureGitCredentialBrokerForRepositoriesWithProfileEnvAndBridge(
 		ctx, req, repositories, profileEnvVars, hostBridgeProfileResolved,

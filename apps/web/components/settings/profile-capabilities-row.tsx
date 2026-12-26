@@ -1,8 +1,14 @@
 import { useTranslation } from "react-i18next";
+import { Button } from "@kandev/ui/button";
+import { settingsControlClassName } from "./settings-control";
+import { thinkingProfileValue } from "./profile-thinking";
+import { useCopilotFusionPicker } from "./copilot-fusion-field";
 import type { SelectConfigOption } from "@/components/model-config-selector";
 import { ModelConfigResolutionStatus } from "@/components/settings/model-config-resolution-status";
 import {
   CapabilityStatusMessage,
+  ProfileFieldPreview,
+  type ProfileFieldState,
   RefreshCapabilitiesButton,
 } from "@/components/settings/profile-capability-status";
 import { NoAuthPanel } from "@/components/settings/profile-status-panels";
@@ -32,6 +38,7 @@ import type { ProfileFormData } from "./profile-form-fields";
 import type { useProfileFormCapabilities } from "./profile-capability-helpers";
 
 type CapabilitiesRowProps = {
+  fusionTiers?: string[];
   discovery?: ModelDiscovery;
   profile: ProfileFormData;
   models: ModelEntry[];
@@ -77,6 +84,7 @@ function CapabilitiesRow(props: CapabilitiesRowProps) {
 }
 
 function StatusOrAuthMessage({
+  isCompact,
   agentName,
   status,
   isLoading,
@@ -86,6 +94,7 @@ function StatusOrAuthMessage({
   discoveryState,
   runtimeVariant,
 }: {
+  isCompact: boolean;
   agentName: string;
   status: ModelConfig["status"];
   isLoading: boolean;
@@ -95,6 +104,7 @@ function StatusOrAuthMessage({
   discoveryState: ProfileDiscoveryStatus;
   runtimeVariant?: ModelConfig["runtime_variant"];
 }) {
+  const { t } = useTranslation();
   if (status === "auth_required" || status === "not_installed") {
     return (
       <NoAuthPanel
@@ -108,34 +118,36 @@ function StatusOrAuthMessage({
       />
     );
   }
-  return <CapabilityStatusMessage status={discoveryState} reasonCode={reasonCode} />;
+  if (!isCompact && (discoveryState === "loading" || discoveryState === "ready")) {
+    return (
+      <span
+        role="status"
+        className="sr-only"
+        data-testid="profile-capability-status"
+        data-status={discoveryState}
+      >
+        {discoveryState === "loading" && t("agents:capabilityProbing")}
+      </span>
+    );
+  }
+  const message = <CapabilityStatusMessage status={discoveryState} reasonCode={reasonCode} />;
+  if (isCompact || discoveryState !== "failed") return message;
+  return (
+    <div className="flex items-center gap-2" role="status">
+      {message}
+      <Button type="button" variant="outline" disabled={isLoading} onClick={() => void onRefresh()}>
+        {t("agents:retry")}
+      </Button>
+    </div>
+  );
 }
 
-type ModelAndModePickersProps = {
-  agentName: string;
-  discovery?: ModelDiscovery;
-  profile: ProfileFormData;
-  baselineProfile?: ProfileFormData;
-  models: ModelEntry[];
-  modes: ModeEntry[];
-  currentModelId: string | undefined;
-  currentModeId: string | undefined;
-  configOptions: SelectConfigOption[];
-  onChange: (patch: Partial<ProfileFormData>) => void;
-  disableUnverifiedModels: boolean;
-  configIsLoading: boolean;
-  supportsDynamicModels?: boolean;
-  isLoading: boolean;
-  onRefresh: () => Promise<void>;
-  error: string | null;
-  showRefresh: boolean;
-  labelCls?: string;
-  gapCls: string;
-  resolveConfigurationOptions?: ModelConfigResolver;
-  onConfigurationApply?: ModelConfigApply;
+type FieldProps = CapabilitiesRowProps & {
+  fieldState?: ProfileFieldState;
 };
 
 function ProfileModeControl({
+  fieldState,
   agentName,
   profile,
   configOptions,
@@ -144,17 +156,31 @@ function ProfileModeControl({
   onChange,
   disableUnverifiedModels,
   configIsLoading,
-}: Pick<
-  ModelAndModePickersProps,
-  | "agentName"
-  | "profile"
-  | "configOptions"
-  | "modes"
-  | "currentModeId"
-  | "onChange"
-  | "disableUnverifiedModels"
-  | "configIsLoading"
->) {
+}: FieldProps) {
+  const { t } = useTranslation();
+  if (fieldState) {
+    const thinking = configOptions.find((option) => option.category === "thought_level");
+    const value =
+      agentName === "pi-acp"
+        ? thinkingProfileValue(profile, thinking?.id ?? "thought_level")
+        : findActiveMode(modes, profile.mode, currentModeId)?.name || profile.mode || currentModeId;
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        disabled
+        aria-busy={fieldState === "loading"}
+        role="combobox"
+        aria-expanded={false}
+        aria-label={t(agentName === "pi-acp" ? "agents:thinkingLevel" : "agents:startMode")}
+        className={settingsControlClassName(
+          "w-full justify-between font-normal disabled:opacity-100 aria-busy:border-primary/50",
+        )}
+      >
+        <ProfileFieldPreview state={fieldState} value={value} />
+      </Button>
+    );
+  }
   return agentName === "pi-acp" ? (
     <ProfileThinkingPicker
       profile={profile}
@@ -174,34 +200,64 @@ function ProfileModeControl({
   );
 }
 
-function ModelAndModePickers({
+function showModeField({
   agentName,
-  discovery,
   profile,
-  baselineProfile,
-  models,
   modes,
-  currentModelId,
   currentModeId,
-  configOptions,
-  onChange,
   disableUnverifiedModels,
-  configIsLoading,
-  supportsDynamicModels,
-  isLoading,
-  onRefresh,
+  fieldState,
+}: FieldProps) {
+  return (
+    agentName === "pi-acp" ||
+    modes.length > 0 ||
+    Boolean(profile.mode || currentModeId) ||
+    !disableUnverifiedModels ||
+    fieldState !== undefined
+  );
+}
+
+function ProfileRefresh({
+  status,
+  fieldState,
   error,
-  showRefresh,
-  labelCls,
-  gapCls,
-  resolveConfigurationOptions,
-  onConfigurationApply,
-}: ModelAndModePickersProps) {
+  onRefresh,
+  isLoading,
+  showMode,
+}: FieldProps & { showMode: boolean }) {
+  if (status === "auth_required" || status === "not_installed") return null;
+  return (
+    <div className={`col-start-2 row-start-1 shrink-0 ${showMode ? "md:col-start-3" : ""}`}>
+      <RefreshCapabilitiesButton
+        onRefresh={onRefresh}
+        isLoading={isLoading}
+        error={fieldState === "failed" ? null : error}
+      />
+    </div>
+  );
+}
+
+function ModelAndModePickers(props: FieldProps) {
   const { t } = useTranslation();
+  const {
+    agentName,
+    profile,
+    baselineProfile,
+    modes,
+    currentModeId,
+    disableUnverifiedModels,
+    configOptions,
+    isCompact,
+    isLoading,
+    onRefresh,
+    discovery,
+  } = props;
+  const labelCls = isCompact ? "text-xs" : undefined;
+  const gapCls = isCompact ? "space-y-1.5" : "space-y-2";
   const isPi = agentName === "pi-acp";
-  const hasModes = isPi || modes.length > 0;
-  const showModePicker =
-    hasModes || Boolean(profile.mode) || Boolean(currentModeId) || !disableUnverifiedModels;
+  const activeMode = findActiveMode(modes, profile.mode, currentModeId);
+  const showModePicker = showModeField(props);
+  const fusion = useCopilotFusionPicker(profile, props.fusionTiers, props.onChange, onRefresh);
 
   return (
     <div
@@ -220,121 +276,96 @@ function ModelAndModePickers({
         >
           <SettingsFieldLabel className={labelCls}>{t("agents:startModel")}</SettingsFieldLabel>
           <ModelPicker
+            fieldState={props.fieldState}
+            fusion={fusion}
             discovery={discovery}
             profile={profile}
-            models={models}
-            currentModelId={currentModelId}
+            models={props.models}
+            currentModelId={props.currentModelId}
             configOptions={
               isPi
                 ? configOptions.filter((option) => option.category !== "thought_level")
                 : configOptions
             }
-            onChange={onChange}
+            onChange={props.onChange}
             ariaLabel={t("settings:startModelAria")}
             goneModelLabel={t("settings:startModelUnavailable")}
             disabled={disableUnverifiedModels}
-            configOptionsLoading={configIsLoading}
-            keepOpenOnModelChange={supportsDynamicModels}
-            resolveConfigurationOptions={resolveConfigurationOptions}
-            onConfigurationApply={onConfigurationApply}
+            configOptionsLoading={props.configIsLoading}
+            keepOpenOnModelChange={props.modelConfig.supports_dynamic_models}
+            resolveConfigurationOptions={props.resolveConfigurationOptions}
+            onConfigurationApply={props.onConfigurationApply}
           />
         </div>
       </div>
+      <ModelDiscoveryNote
+        discovery={discovery}
+        className="col-span-2 min-w-0 self-start break-words md:col-span-1 md:col-start-1 md:row-start-2"
+      />
       {showModePicker && (
         <div
           data-testid="profile-mode-field"
-          className={`col-span-2 row-start-2 min-w-0 md:col-span-1 md:col-start-2 md:row-start-1 ${gapCls}`}
+          className={`col-span-2 min-w-0 md:col-span-1 md:col-start-2 md:row-start-1 ${gapCls}`}
           data-settings-dirty={profileModeIsDirty(profile, baselineProfile)}
           data-settings-dirty-level="container"
         >
           <SettingsFieldLabel className={labelCls}>
             {t(isPi ? "agents:thinkingLevel" : "agents:startMode")}
           </SettingsFieldLabel>
-          <ProfileModeControl
-            agentName={agentName}
-            profile={profile}
-            configOptions={configOptions}
-            modes={modes}
-            currentModeId={currentModeId}
-            onChange={onChange}
-            disableUnverifiedModels={disableUnverifiedModels}
-            configIsLoading={configIsLoading}
-          />
+          <ProfileModeControl {...props} />
         </div>
       )}
-      {showRefresh && (
-        <div
-          className={`col-start-2 row-start-1 shrink-0 ${showModePicker ? "md:col-start-3" : ""}`}
-        >
-          <RefreshCapabilitiesButton onRefresh={onRefresh} isLoading={isLoading} error={error} />
-        </div>
+      <ProfileRefresh {...props} showMode={showModePicker} />
+      {!isPi && activeMode?.description && (
+        <SettingsFieldDescription className="col-span-2 min-w-0 self-start break-words md:col-span-1 md:col-start-2 md:row-start-2">
+          {activeMode.description}
+        </SettingsFieldDescription>
       )}
+      {!isLoading && fusion.recovery}
     </div>
   );
 }
 
-function CapabilitiesRowContent({
-  discovery,
-  profile,
-  models,
-  modes,
-  commands,
-  currentModelId,
-  currentModeId,
-  status,
-  reasonCode,
-  discoveryState,
-  onChange,
+function fieldState({
   isCompact,
-  isLoading,
-  onRefresh,
-  error,
-  runtimeVariant,
-  modelConfig,
-  configOptions,
-  configStatus,
-  configReasonCode,
-  configError,
-  configIsLoading,
-  onRetryConfig,
-  agentName,
-  baselineProfile,
-  disableUnverifiedModels,
-  resolveConfigurationOptions,
-  onConfigurationApply,
-}: CapabilitiesRowProps) {
-  const activeMode = findActiveMode(modes, profile.mode, currentModeId);
-  const labelCls = isCompact ? "text-xs" : undefined;
+  discoveryState,
+  status,
+}: CapabilitiesRowProps): ProfileFieldState | undefined {
+  if (isCompact || status === "auth_required" || status === "not_installed") return undefined;
+  return discoveryState === "loading" || discoveryState === "failed" ? discoveryState : undefined;
+}
+
+function CapabilitiesRowContent(props: CapabilitiesRowProps) {
+  const { t } = useTranslation();
+  const {
+    commands,
+    status,
+    reasonCode,
+    discoveryState,
+    isCompact,
+    isLoading,
+    onRefresh,
+    error,
+    runtimeVariant,
+    configStatus,
+    configReasonCode,
+    configError,
+    configIsLoading,
+    onRetryConfig,
+    agentName,
+  } = props;
   const gapCls = isCompact ? "space-y-1.5" : "space-y-2";
-  const showRefresh = status !== "auth_required" && status !== "not_installed";
 
   return (
     <div className={gapCls}>
       {agentName === "antigravity-acp" && <AntigravityRuntimeLabel variant={runtimeVariant} />}
-      <ModelAndModePickers
-        agentName={agentName}
-        discovery={discovery}
-        profile={profile}
-        baselineProfile={baselineProfile}
-        models={models}
-        modes={modes}
-        currentModelId={currentModelId}
-        currentModeId={currentModeId}
-        configOptions={configOptions}
-        onChange={onChange}
-        disableUnverifiedModels={disableUnverifiedModels}
-        configIsLoading={configIsLoading}
-        supportsDynamicModels={modelConfig.supports_dynamic_models}
-        isLoading={isLoading}
-        onRefresh={onRefresh}
-        error={status === "unsupported" && reasonCode === "policy_unverified" ? null : error}
-        showRefresh={showRefresh}
-        labelCls={labelCls}
-        gapCls={gapCls}
-        resolveConfigurationOptions={resolveConfigurationOptions}
-        onConfigurationApply={onConfigurationApply}
-      />
-      <ModelDiscoveryNote discovery={discovery} />
+      {!isCompact && (
+        <div className="flex min-h-7 flex-wrap items-center justify-between gap-2 max-md:min-h-11">
+          <h3 className="text-sm font-medium">{t("agents:modelSettings")}</h3>
+          <CommandsButton commands={commands} />
+        </div>
+      )}
+      <ModelAndModePickers {...props} fieldState={fieldState(props)} />
       <ModelConfigResolutionStatus
         status={configStatus}
         reasonCode={configReasonCode}
@@ -342,11 +373,9 @@ function CapabilitiesRowContent({
         isLoading={configIsLoading}
         onRetry={onRetryConfig}
       />
-      {agentName !== "pi-acp" && activeMode?.description && (
-        <SettingsFieldDescription>{activeMode.description}</SettingsFieldDescription>
-      )}
-      {commands.length > 0 && <CommandsButton commands={commands} />}
+      {isCompact && <CommandsButton commands={commands} />}
       <StatusOrAuthMessage
+        isCompact={isCompact}
         agentName={agentName}
         status={status}
         isLoading={isLoading}
@@ -395,6 +424,11 @@ export function ProfileCapabilitiesSection({
   } = result;
   return (
     <CapabilitiesRow
+      fusionTiers={
+        agentName === "copilot-acp" && !isCompact && !profile.cli_passthrough
+          ? (result.copilotFusionTiers ?? [])
+          : undefined
+      }
       profile={profile}
       models={capabilities.models}
       discovery={capabilities.discovery}

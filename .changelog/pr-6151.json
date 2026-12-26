@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 2,
+  "summary": "Context reset now replays saved boolean preferences from pre-ACP v2 sessions as `true` or `false`, allowing resets to complete with agents that reject legacy `on` and `off` values."
+}

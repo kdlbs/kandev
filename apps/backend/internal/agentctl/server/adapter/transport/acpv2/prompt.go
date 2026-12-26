@@ -98,6 +98,7 @@ func (p *admittedPrompt) run(ctx context.Context) error {
 	}
 	ctx, span := shared.TraceProtocolRequest(ctx, shared.ProtocolACP, a.cfg.AgentID, "prompt")
 	defer span.End()
+	a.recordTurnStarted(turn)
 	reply, err := a.client.Prompt(ctx, wire.PromptRequest{
 		SessionID: turn.session, Prompt: p.blocks, IdempotencyKey: &key,
 	})
@@ -119,6 +120,23 @@ func (p *admittedPrompt) run(ctx context.Context) error {
 	case <-a.ctx.Done():
 		return a.loseAcceptedTurn(turn, "ACP v2 process stopped after accepting the prompt")
 	}
+}
+
+// recordTurnStarted advances the per-turn liveness baseline and emits the
+// ordered boundary consumed by background-parking attestation. Only an actual
+// prompt dispatch starts a turn; an admitted-but-aborted request changes
+// neither the baseline nor the event stream.
+func (a *Adapter) recordTurnStarted(turn *promptTurn) {
+	a.project(func(batch *eventBatch) {
+		if a.turn != turn || a.session != turn.session {
+			return
+		}
+		a.turnStartedAt = time.Now()
+		batch.add(streams.AgentEvent{
+			Type:      streams.EventTypeTurnStarted,
+			SessionID: string(turn.session),
+		})
+	})
 }
 
 // AdmitPrompt implements adapter.PromptAdmitter so agentctl can return a

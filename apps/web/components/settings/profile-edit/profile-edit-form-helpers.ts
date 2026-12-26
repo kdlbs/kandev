@@ -7,6 +7,8 @@ import {
   type DockerNetworkFormValues,
 } from "./build-docker-network-config";
 
+import { hasSpriteGitHubToken, splitSpriteLogin } from "./executor-profile-baselines";
+
 const SPRITES_TOKEN_KEY = "SPRITES_API_TOKEN";
 
 export function buildProfileEnvVars(
@@ -30,6 +32,8 @@ type ProfileValidationState = DockerNetworkFormValues & {
   mcpPolicyErrorKey: string | null;
   isSprites: boolean;
   spritesSecretId: string | null;
+  remoteCredentials?: string[];
+  envVarRows?: EnvVarRow[];
   kubernetesProfile: KubernetesProfileConfigForm;
 };
 
@@ -45,7 +49,16 @@ export function profileSaveInvalidReason(
   if (form.authModeInvalid) return t("executors:selectAValidAuthMode");
   if (form.mcpPolicyErrorKey) return t(form.mcpPolicyErrorKey);
   if (form.isSprites && !form.spritesSecretId) return t("executors:spritesTokenIsRequired");
+  if (hasSpriteLoginConflict(form)) return t("executors:spriteLoginConflict");
   const networkReasonKey = dockerNetworksInvalidReasonKey(form);
   if (networkReasonKey) return t(networkReasonKey);
   return form.isKubernetes ? kubernetesProfileInvalidReason(form.kubernetesProfile, t) : undefined;
+}
+
+function hasSpriteLoginConflict(form: ProfileValidationState) {
+  return Boolean(
+    form.isSprites &&
+    splitSpriteLogin(form.remoteCredentials ?? []).login &&
+    hasSpriteGitHubToken(form.envVarRows ?? []),
+  );
 }

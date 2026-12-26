@@ -2392,6 +2392,7 @@ message Session {
   optional string ended_at = 9;
   string agent_profile_name = 10; // profile name from the snapshot at run time
   string updated_at = 11;          // canonical session change timestamp
+  string agent_registry_id = 12;   // agent_name captured at launch, not the profile UUID
 }
 message SessionFilter {
   repeated string task_ids = 1;
@@ -2658,6 +2659,7 @@ message UsageCollectionTargetV1 {
   string source_scope_status = 11; // eligible | mixed | unknown; only eligible permits aggregate collection
   bytes ownership_source_handle = 12; // Host-issued opaque HMAC; may be present when source IDs are redacted
   UsageOwnershipPriorSourceV1 prior_ownership_source = 13; // Prior committed source metadata; contains no external identifier
+  string agent_registry_id = 14; // launch-time agent identity for eligible sources
 }
 
 message ListUsageCollectionTargetsV1Request {

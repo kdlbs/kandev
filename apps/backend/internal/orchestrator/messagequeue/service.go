@@ -22,6 +22,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/kandev/kandev/internal/common/logger"
+	"github.com/kandev/kandev/internal/steptelemetry"
 	"go.uber.org/zap"
 )
 
@@ -49,6 +50,29 @@ type Service struct {
 	editRevisions                                 map[editLeaseKey]int64
 	editRevisionTaskIDs                           map[editLeaseKey]string
 	sessionTransferCompensationLeaseRenewInterval time.Duration
+	inputObserverMu                               sync.RWMutex
+	inputObserver                                 func(context.Context, QueueSessionIdentity, string)
+}
+
+// SetInputAdmissionObserver registers a callback invoked after a material
+// queue admission succeeds. It receives no message content.
+func (s *Service) SetInputAdmissionObserver(observer func(context.Context, QueueSessionIdentity, string)) {
+	s.inputObserverMu.Lock()
+	s.inputObserver = observer
+	s.inputObserverMu.Unlock()
+}
+
+func (s *Service) notifyInputAdmission(ctx context.Context, identity QueueSessionIdentity, queueID string) {
+	if s == nil || queueID == "" {
+		return
+	}
+	s.inputObserverMu.RLock()
+	observer := s.inputObserver
+	s.inputObserverMu.RUnlock()
+	if observer == nil {
+		return
+	}
+	observer(context.WithoutCancel(ctx), identity, queueID)
 }
 
 type sessionAdmission struct {
@@ -1269,6 +1293,12 @@ func (s *Service) queueMessageWithMetadataForSessionWithClientQueueID(
 	if err != nil {
 		return nil, false, err
 	}
+	if admitted != nil && replay {
+		steptelemetry.RecordWorkflowDuplicateRequest("queue", "replayed")
+	}
+	if admitted != nil && !replay {
+		s.notifyInputAdmission(ctx, identity, admitted.ID)
+	}
 	return admitted, replay, nil
 }
 
@@ -1457,6 +1487,13 @@ func (s *Service) queueMessageWithMetadataAdmissionAtWorkflowEntry(ctx context.C
 			return nil
 		}
 	})
+	if err == nil && queued != nil {
+		identityValue := QueueSessionIdentity{TaskID: taskID, SessionID: sessionID}
+		if identity != nil {
+			identityValue = *identity
+		}
+		s.notifyInputAdmission(ctx, identityValue, queued.ID)
+	}
 	return queued, err
 }
 

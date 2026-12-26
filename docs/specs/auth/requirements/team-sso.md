@@ -10,6 +10,10 @@ owners:
 
 An operator connects a shared deployment to a trusted identity provider. A managed grant comes from one configured group rule. Manual grants remain under local control. A complete group set is an authoritative snapshot for the configured rules, including a known empty set.
 
+Coverage approval records the operator's confirmation that the selected claim
+source can report membership for each exact group used by the policy. A
+complete snapshot for one person can contain any subset of those groups.
+
 ## Requirements
 
 ### REQ-AUTH-SSO-001: Verified identity
@@ -35,8 +39,48 @@ An operator connects a shared deployment to a trusted identity provider. A manag
 
 ### REQ-AUTH-SSO-005: Operator and member experience
 
-- **AC-AUTH-SSO-005.1:** On desktop and phone, only operators can configure trust, admission and exact group mappings, inspect the callback and confirm recovery readiness. Invalid or conflicting saves retain edits with an actionable error. Unit managers can distinguish read-only managed access from editable manual grants and see effective access, expiry and revoked status after reload. Saving a draft cannot activate SSO.
-- **AC-AUTH-SSO-005.2:** Both layouts offer eligible sign-in and explicit account connection, explain refresh limits and provide localized retry and password recovery paths without leaking account existence or credentials.
+- **AC-AUTH-SSO-005.1:** On desktop and phone, only an independent local
+  operator can view and edit binding policy, inspect the canonical callback,
+  and check local recovery readiness. Admission requires at least one group
+  or exact email domain, with both classes required when configured. An
+  organization administrator rule applies only to admitted members. A unit
+  rule assigns viewer, collaborator or maintainer to a standard unit in the
+  binding's scope. Invalid, stale or failed saves retain nonsecret edits with
+  an actionable error. A saved draft survives reload and leaves sign-in,
+  access and sessions as they were.
+- **AC-AUTH-SSO-005.2:** Both layouts offer approved sign-in and explicit
+  connection from the eligible member's own Security settings. Connection
+  requires fresh local password proof and provider confirmation. A successful
+  connection preserves the account and session and explains that a fresh SSO
+  sign-in is required for managed access. Cancellation, expired or stale
+  attempts, denial and provider outage give a localized recovery path without
+  revealing other accounts or credentials. Password sign-in remains reachable
+  and follows the existing local recovery rules.
+- **AC-AUTH-SSO-005.3:** Before approving a binding, the operator reviews the
+  exact combined set of admission, administrator and unit-rule group IDs and
+  confirms the configured source covers it. Saving a changed set on a live
+  binding immediately suspends its sign-in and managed authority. The operator
+  sees added and removed IDs before saving and must explicitly reapprove the
+  current set with fresh local proof. An edit that leaves the group set intact keeps valid
+  coverage approval and still revokes prior managed authority when policy
+  changed. A stale approval or earlier callback cannot restore access, and
+  reapproval requires members to sign in again to receive managed access.
+- **AC-AUTH-SSO-005.4:** Unit managers can see editable manual and read-only
+  managed memberships independently, including when both apply to the same
+  person. They can see the effective role, last successful refresh, deadline,
+  and expired or revoked status after reload. An operator sees the scope and
+  immediate effect before applying a live policy change, disabling the binding,
+  or revoking a selected link's managed access. These actions preserve
+  independent manual rights. At the deadline the displayed effective role
+  reflects the remaining eligible sources. The UI explains the eight-hour
+  limit and that a provider change may take until the next successful sign-in,
+  expiry or local revocation to take effect.
+- **AC-AUTH-SSO-005.5:** In every supported locale, users can complete the
+  permitted flows on desktop and phone. Labels and status use text, announced
+  results and field errors identify the next action, and keyboard and touch
+  users can reach and dismiss editors and confirmations with predictable focus.
+  Long text or identifiers wrap without hiding controls or requiring
+  horizontal page scrolling.
 
 ### REQ-AUTH-SSO-006: Supported rollout
 

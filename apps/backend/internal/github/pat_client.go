@@ -591,29 +591,44 @@ func clampRepoSearchLimit(limit int) int {
 }
 
 func (c *PATClient) ListPRReviews(ctx context.Context, owner, repo string, number int) ([]PRReview, error) {
-	var raw []struct {
-		ID          int64     `json:"id"`
-		State       string    `json:"state"`
-		Body        string    `json:"body"`
-		SubmittedAt time.Time `json:"submitted_at"`
-		User        struct {
+	type rawReview struct {
+		ID                int64     `json:"id"`
+		State             string    `json:"state"`
+		Body              string    `json:"body"`
+		SubmittedAt       time.Time `json:"submitted_at"`
+		CommitID          string    `json:"commit_id"`
+		AuthorAssociation string    `json:"author_association"`
+		User              struct {
+			NodeID    string `json:"node_id"`
 			Login     string `json:"login"`
 			AvatarURL string `json:"avatar_url"`
+			Type      string `json:"type"`
 		} `json:"user"`
 	}
-	endpoint := fmt.Sprintf("/repos/%s/%s/pulls/%d/reviews", owner, repo, number)
-	if err := c.get(ctx, endpoint, &raw); err != nil {
-		return nil, err
+	endpoint := fmt.Sprintf("/repos/%s/%s/pulls/%d/reviews?per_page=100", owner, repo, number)
+	var raw []rawReview
+	for endpoint != "" {
+		var page []rawReview
+		next, err := c.getPaginated(ctx, endpoint, &page)
+		if err != nil {
+			return nil, err
+		}
+		raw = append(raw, page...)
+		endpoint = next
 	}
 	reviews := make([]PRReview, len(raw))
 	for i, r := range raw {
 		reviews[i] = PRReview{
-			ID:           r.ID,
-			Author:       r.User.Login,
-			AuthorAvatar: r.User.AvatarURL,
-			State:        r.State,
-			Body:         r.Body,
-			CreatedAt:    r.SubmittedAt,
+			ID:                r.ID,
+			AuthorID:          r.User.NodeID,
+			Author:            r.User.Login,
+			AuthorAvatar:      r.User.AvatarURL,
+			AuthorAssociation: r.AuthorAssociation,
+			State:             r.State,
+			HeadSHA:           r.CommitID,
+			AuthorIsBot:       isGitHubBot(r.User.Type),
+			Body:              r.Body,
+			CreatedAt:         r.SubmittedAt,
 		}
 	}
 	return reviews, nil
@@ -662,7 +677,7 @@ func (c *PATClient) ListCheckRuns(ctx context.Context, owner, repo, ref string) 
 	}
 	return mergeChecks(
 		convertRawCheckRuns(checkRunsRaw),
-		convertRawStatusContexts(statusResult.Statuses),
+		convertRawStatusContexts(statusResult.Statuses, ref),
 	), nil
 }
 
@@ -1243,11 +1258,7 @@ func parseNextLink(header string) string {
 // Other errors propagate so callers can decide whether to retry.
 func (c *PATClient) FetchBranchProtection(ctx context.Context, owner, repo, branch string) (BranchProtection, error) {
 	endpoint := fmt.Sprintf("/repos/%s/%s/branches/%s/protection", owner, repo, branch)
-	var raw struct {
-		RequiredPullRequestReviews *struct {
-			RequiredApprovingReviewCount int `json:"required_approving_review_count"`
-		} `json:"required_pull_request_reviews"`
-	}
+	var raw rawBranchProtectionResponse
 	if err := c.get(ctx, endpoint, &raw); err != nil {
 		var apiErr *GitHubAPIError
 		if errors.As(err, &apiErr) {
@@ -1257,13 +1268,7 @@ func (c *PATClient) FetchBranchProtection(ctx context.Context, owner, repo, bran
 		}
 		return BranchProtection{}, err
 	}
-	if raw.RequiredPullRequestReviews == nil {
-		return BranchProtection{HasRule: true}, nil
-	}
-	return BranchProtection{
-		HasRule:                      true,
-		RequiredApprovingReviewCount: raw.RequiredPullRequestReviews.RequiredApprovingReviewCount,
-	}, nil
+	return branchProtectionFromResponse(raw), nil
 }
 
 // patPR is the JSON shape from the GitHub REST API for PRs.
@@ -1309,7 +1314,8 @@ type patPR struct {
 		Name string `json:"name"`
 	} `json:"labels"`
 	User struct {
-		Login string `json:"login"`
+		NodeID string `json:"node_id"`
+		Login  string `json:"login"`
 	} `json:"user"`
 	Head struct {
 		Ref string `json:"ref"`
@@ -1444,6 +1450,7 @@ func convertPatPR(raw *patPR, owner, repo string) *PR {
 		BaseBranch:           raw.Base.Ref,
 		BaseSHA:              raw.Base.SHA,
 		AuthorLogin:          raw.User.Login,
+		AuthorID:             raw.User.NodeID,
 		RepoOwner:            owner,
 		RepoName:             repo,
 		MaintainerCanModify:  raw.MaintainerCanModify,

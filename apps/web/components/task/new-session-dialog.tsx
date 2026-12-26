@@ -81,6 +81,8 @@ function useNewSessionDialogState(taskId: string) {
   });
   const initialPrompt = useAppStore((state) => {
     if (!activeSessionId) return null;
+    const initial = state.messages.timelineBySession?.[activeSessionId]?.context.initial_prompt;
+    if (initial) return initial.content;
     const msgs = state.messages.bySession[activeSessionId];
     if (!msgs?.length) return null;
     const first = msgs.find((m: { author_type?: string }) => m.author_type === "user");

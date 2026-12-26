@@ -22,6 +22,7 @@ export type ActiveTurnWindowObservation = {
 };
 
 export type MessagesState = {
+  timelineBySession?: Record<string, import("@/lib/types/session-timeline").SessionTimelineState>;
   bySession: Record<string, Message[]>;
   metaBySession: Record<
     string,

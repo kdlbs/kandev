@@ -38,6 +38,7 @@ import { mapUserSettingsResponse } from "@/lib/ssr/user-settings";
 import { isUserSettingsResponseCurrent } from "@/lib/settings/user-settings-revision";
 import { SettingsCardHeader } from "@/components/settings/settings-card-header";
 import { SettingsErrorText, SettingsFieldLabel } from "@/components/settings/settings-typography";
+import { SsoAccountCard } from "@/components/settings/account/sso-account-card";
 import { useNow } from "@/hooks/use-now";
 import { useTouchDrawer } from "@/hooks/use-compact-task-chrome";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
@@ -549,6 +550,7 @@ export function SecuritySettings() {
   return (
     <div className="space-y-4">
       <ChangePasswordCard />
+      <SsoAccountCard />
       <ResolveHostnamesCard />
       <SessionsCard />
     </div>

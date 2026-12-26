@@ -162,7 +162,19 @@ func (r *Repository) insertMessageRow(
 		INSERT INTO task_session_messages (id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at, updated_at, prompt_seq, payload_digest, payload_size)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`), message.ID, message.TaskSessionID, message.TaskID, message.TurnID, message.AuthorType, message.AuthorID, message.Content, requestsInput, messageType, metadataJSON, message.CreatedAt, message.UpdatedAt, message.PromptIndex, message.PayloadDigest, message.PayloadSize)
-	return err
+	if err != nil {
+		return err
+	}
+	if message.AuthorType == models.MessageAuthorUser {
+		if err := r.markWorkflowCompletionCorrectionTx(ctx, execer, message.TaskID); err != nil {
+			return err
+		}
+		if _, err := r.cancelWorkflowWaitsForSessionTx(ctx, execer, message.TaskID, message.TaskSessionID,
+			"superseded:new_input", r.nowUTC()); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // insertMessageWithSessionLock serializes message insertion with rollback of
@@ -477,6 +489,10 @@ func (r *Repository) listMessagesAround(
 
 // buildListMessagesQuery assembles the paginated message list query and bound arguments, ordering rows by the normalized-microsecond key with cursor and limit bounds.
 func buildListMessagesQuery(driverName, sessionID string, opts models.ListMessagesOptions, cursor *models.Message, cursorKey string, sortDir string, limit int) (string, []interface{}) {
+	return buildMessagePageQuery(driverName, sessionID, opts, cursor, cursorKey, sortDir, limit, "content, requests_input, type, metadata")
+}
+
+func buildMessagePageQuery(driverName, sessionID string, opts models.ListMessagesOptions, cursor *models.Message, cursorKey, sortDir string, limit int, fields string) (string, []interface{}) {
 	nm := dialect.NormalizedMicrosecond(driverName, "created_at")
 	// The cursor bound is the normalized key literal `YYYY-MM-DD HH:MM:SS.ffffff`
 	// (space separator, zero-padded 6-digit fraction, no `Z`, UTC). PostgreSQL
@@ -494,7 +510,7 @@ func buildListMessagesQuery(driverName, sessionID string, opts models.ListMessag
 	// and the sentinel `promptNumber === 1` stop can never skip a
 	// higher-ordinal prompt sharing a microsecond.
 	query := `
-		SELECT id, task_session_id, task_id, turn_id, author_type, author_id, content, requests_input, type, metadata, created_at, updated_at,
+		SELECT id, task_session_id, task_id, turn_id, author_type, author_id, ` + fields + `, created_at, updated_at,
 		       CASE WHEN author_type = 'user' THEN prompt_seq ELSE 0 END AS prompt_index
 		FROM task_session_messages
 		WHERE task_session_id = ?`

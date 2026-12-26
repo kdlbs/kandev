@@ -6,6 +6,7 @@ import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
 import { useAppStoreApi } from "@/components/state-provider";
 import { agentProfileId as toAgentProfileId } from "@/lib/types/ids";
+import { isDynamicRouteRecoveryPending } from "@/lib/dynamic-route-recovery";
 import type { TaskSession } from "@/lib/types/http";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import { WebSocketRequestError } from "@/lib/ws/client";
@@ -216,13 +217,7 @@ export function DynamicRouteRecovery({ session }: { session: TaskSession | null 
     [session, store],
   );
 
-  const visible =
-    Boolean(
-      session?.route_state &&
-      ["waiting", "waiting_for_reset", "retry_wait", "retrying", "action_required"].includes(
-        session.route_state,
-      ),
-    ) && session?.route_generation !== undefined;
+  const visible = isDynamicRouteRecoveryPending(session);
   useComposerActivity({ required: visible });
   if (!visible || !session) {
     return null;

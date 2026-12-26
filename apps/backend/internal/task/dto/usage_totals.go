@@ -35,6 +35,7 @@ type TaskUsageTotalsDTO struct {
 	EstimatedEventCount  int64                `json:"estimated_event_count"`
 	UnpricedEventCount   int64                `json:"unpriced_event_count"`
 	OutputTokensComplete bool                 `json:"output_tokens_complete"`
+	CoverageComplete     bool                 `json:"coverage_complete"`
 	FirstEventAt         *time.Time           `json:"first_event_at"`
 	LastEventAt          *time.Time           `json:"last_event_at"`
 }
@@ -57,6 +58,7 @@ func ToTaskUsageTotalsDTO(scope TaskUsageTotalsScope, scopeID string, totals *mo
 		EstimatedEventCount:  totals.EstimatedEventCount,
 		UnpricedEventCount:   totals.UnpricedEventCount,
 		OutputTokensComplete: totals.OutputTokensComplete,
+		CoverageComplete:     totals.CoverageComplete,
 		FirstEventAt:         totals.FirstEventAt,
 		LastEventAt:          totals.LastEventAt,
 	}

@@ -75,6 +75,10 @@ func TestLocalAdminDemotesBeforeLinkAndFreshMappedSignInPreservesRecoveryAuthori
 	if _, err := f.authDB.ExecContext(ctx, f.authDB.Rebind(`UPDATE auth_sso_bindings SET role_rules_json = ? WHERE id = ?`), string(rules), binding.ID); err != nil {
 		t.Fatalf("set mapped role rule: %v", err)
 	}
+	coverage := store.SSOCoverageSHA256(nil, []store.SSORoleRule{{Group: "admins", Role: string(usermodels.RoleAdmin)}})
+	if _, err := f.authDB.ExecContext(ctx, f.authDB.Rebind(`UPDATE auth_sso_binding_revisions SET coverage_sha256 = ? WHERE binding_id = ? AND revision = 1`), coverage, binding.ID); err != nil {
+		t.Fatalf("approve mapped role coverage: %v", err)
+	}
 	binding, err = f.svc.store.GetSSOProviderBinding(ctx, binding.ID)
 	if err != nil {
 		t.Fatalf("read organization binding: %v", err)

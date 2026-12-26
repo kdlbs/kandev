@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SpriteFocusContext } from "./sprite-focus-context";
 import type { SessionPrepareState } from "@/lib/state/slices/session-runtime/types";
 
 // Constants declared before mocks so the mocked factories can reference them without
@@ -59,8 +60,7 @@ const renderButton = (remoteExecutorType?: string) => {
   );
 };
 
-const hoverSettingsButton = () =>
-  fireEvent.pointerEnter(screen.getByTestId(SETTINGS_BUTTON_TESTID));
+const openSettingsButton = () => fireEvent.click(screen.getByTestId(SETTINGS_BUTTON_TESTID));
 
 const flushTicks = () => Promise.resolve().then(() => Promise.resolve());
 
@@ -199,7 +199,7 @@ describe("ExecutorSettingsButton prepare status", () => {
     };
 
     renderButton();
-    hoverSettingsButton();
+    openSettingsButton();
 
     expect(await screen.findByTestId(PREPARE_STATUS_TESTID)).toHaveProperty(
       "dataset.phase",
@@ -224,7 +224,7 @@ describe("ExecutorSettingsButton prepare status", () => {
     };
 
     renderButton();
-    hoverSettingsButton();
+    openSettingsButton();
 
     const status = await screen.findByTestId(PREPARE_STATUS_TESTID);
     expect(status.dataset.phase).toBe("preparing_fallback");
@@ -236,7 +236,7 @@ describe("ExecutorSettingsButton prepare status", () => {
 
     renderButton();
     expect(screen.getByTestId("executor-settings-button-spinner")).toBeTruthy();
-    hoverSettingsButton();
+    openSettingsButton();
 
     const status = await screen.findByTestId(PREPARE_STATUS_TESTID);
     expect(status.dataset.phase).toBe("resuming");
@@ -255,7 +255,7 @@ describe("ExecutorSettingsButton prepare status", () => {
     };
 
     renderButton();
-    hoverSettingsButton();
+    openSettingsButton();
 
     expect(screen.queryByTestId(PREPARE_STATUS_TESTID)).toBeNull();
     expect(screen.queryByText(/Environment ready/)).toBeNull();
@@ -283,7 +283,7 @@ describe("ExecutorSettingsButton remote continuity facts", () => {
     mockRecoverySummary = connectedSummary;
 
     renderButton();
-    hoverSettingsButton();
+    openSettingsButton();
 
     const facts = await screen.findByTestId("remote-continuity-facts");
     expect(facts.textContent ?? "").toContain("Connected");
@@ -295,12 +295,50 @@ describe("ExecutorSettingsButton remote continuity facts", () => {
     );
   });
 
+  it("opens recovery facts and announces progress outside the disclosure", async () => {
+    mockEnv = SPRITES_ENV;
+    mockRecoverySummary = {
+      ...connectedSummary,
+      connection: "reconnecting",
+      stage: "checking",
+      last_progress_at: new Date().toISOString(),
+    };
+    renderButton();
+    const trigger = screen.getByTestId(SETTINGS_BUTTON_TESTID);
+    expect(screen.getByTestId("executor-recovery-progress").textContent).toBe(
+      "Checking saved messages",
+    );
+    trigger.focus();
+    fireEvent.click(trigger);
+    const facts = await screen.findByTestId("remote-continuity-facts");
+    expect(
+      facts.querySelector('[data-testid="remote-continuity-detail-stage"]')?.textContent,
+    ).toContain("Checking saved messages");
+  });
+
+  it.each([false, true])("keeps pending retry available for touch=%s", async (touch) => {
+    mockTouchDrawer = touch;
+    mockEnv = SPRITES_ENV;
+    const retry = vi.fn();
+    render(
+      <SpriteFocusContext.Provider value={{ sessionId: SESSION_ID, phase: "pending", retry }}>
+        <ExecutorSettingsButton taskId={TASK_ID} sessionId={SESSION_ID} />
+      </SpriteFocusContext.Provider>,
+    );
+    fireEvent.click(screen.getByTestId(SETTINGS_BUTTON_TESTID));
+    const button = await screen.findByRole("button", { name: "Retry" });
+    expect(button.getAttribute("tabindex")).not.toBe("-1");
+    expect(button.className).toContain("pointer-coarse:min-h-11");
+    fireEvent.click(button);
+    expect(retry).toHaveBeenCalledOnce();
+  });
+
   it("clears summary facts when the selected session does not match", async () => {
     mockEnv = SPRITES_ENV;
     mockRecoverySummary = { ...connectedSummary, session_id: "session-old" };
 
     renderButton();
-    hoverSettingsButton();
+    openSettingsButton();
     await screen.findByTestId(RESET_ENV_TESTID);
 
     expect(screen.queryByTestId("remote-continuity-facts")).toBeNull();
@@ -312,7 +350,7 @@ describe("ExecutorSettingsButton reset tooltip", () => {
     mockEnv = SPRITES_ENV;
 
     renderButton();
-    hoverSettingsButton();
+    openSettingsButton();
 
     // Wait for env to load (cloud icon only renders once executor_type resolves)
     // and for HoverCardContent to open (reset button lives inside the popover).
@@ -326,7 +364,7 @@ describe("ExecutorSettingsButton reset tooltip", () => {
     mockEnv = SPRITES_WORKTREE_ENV;
 
     renderButton();
-    hoverSettingsButton();
+    openSettingsButton();
 
     expect(await screen.findByText(BRANCH_PUSH_HINT)).toBeTruthy();
   });
@@ -337,7 +375,7 @@ describe("ExecutorSettingsButton Kubernetes disclosure", () => {
     mockEnv = KUBERNETES_ENV;
 
     renderButton();
-    hoverSettingsButton();
+    openSettingsButton();
 
     expect(await screen.findByText(POD_NAME)).toBeTruthy();
     const actions = screen.getByTestId("executor-settings-kubernetes-actions");

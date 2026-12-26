@@ -1,10 +1,12 @@
 package shell
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"runtime"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -247,6 +249,35 @@ func TestSessionStopRetriesFailedProcessGroupReap(t *testing.T) {
 	groupAlive = false
 	if err := session.Stop(); err != nil {
 		t.Fatalf("Stop() retry error = %v", err)
+	}
+}
+
+// @covers AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.1, AC-TASKS-SESSION-SHUTDOWN-RECOVERY-001.4
+func TestSessionStopSignalErrorRequiresGroupExit(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		groupGone bool
+		wantErr   error
+	}{
+		{name: "group exits", groupGone: true},
+		{name: "group remains", wantErr: syscall.EPERM},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			done := make(chan struct{})
+			close(done)
+			session := &Session{
+				logger:          newTestLogger(),
+				running:         true,
+				cmd:             &exec.Cmd{Process: &os.Process{Pid: 424246}},
+				stopCh:          make(chan struct{}),
+				doneCh:          done,
+				killGroupFn:     func(*os.Process) error { return syscall.EPERM },
+				waitGroupExitFn: func(*os.Process) bool { return tt.groupGone },
+			}
+			if err := session.Stop(); !errors.Is(err, tt.wantErr) {
+				t.Fatalf("Stop() error = %v, want %v", err, tt.wantErr)
+			}
+		})
 	}
 }
 

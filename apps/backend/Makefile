@@ -250,6 +250,11 @@ build-e2e-delivery-fixture:
 	@$(call MKDIR,$(BUILD_DIR))
 	$(CGO_LOCALE) $(GO) test -c -trimpath -tags fts5 -o $(BUILD_DIR)/e2e-delivery-fixture$(EXE) ./internal/agent/runtime/lifecycle
 
+.PHONY: build-e2e-sso-fixture
+build-e2e-sso-fixture:
+	@$(call MKDIR,$(BUILD_DIR))
+	$(CGO_LOCALE) $(GO) test -c -trimpath -tags fts5 -o $(BUILD_DIR)/e2e-sso-fixture$(EXE) ./internal/backendapp
+
 .PHONY: build-e2e-send-now-fixture
 build-e2e-send-now-fixture:
 	@$(call MKDIR,$(BUILD_DIR))

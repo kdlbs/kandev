@@ -446,6 +446,6 @@ func TestSSHRecoveryReportsAbsentController(t *testing.T) {
 	instances, outcomes, err := exec.RecoverInstancesDetailed(context.Background(), []*models.ExecutorRunning{record})
 	require.NoError(t, err)
 	require.Empty(t, instances)
-	require.Equal(t, RecoveryOutcomeNoMatchingInstance, outcomes[owner.SessionID],
-		"a controller and children that are gone must allow a fresh controller to start")
+	require.Equal(t, RecoveryOutcomeRecordedResourceAbsent, outcomes[owner.SessionID],
+		"receipt-verified absence must stay distinguishable from a legacy no-match")
 }

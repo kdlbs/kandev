@@ -1,0 +1,17 @@
+{
+  "fixture_revision": "upgrade-05-prior-1",
+  "source_revision": "5292bb9219da4b7b86107cfe478bbc5736319ca3",
+  "control_revision": "5292bb9219da4b7b86107cfe478bbc5736319ca3",
+  "basis": "Order 05 uses the populated #6084 historical host as both the independent historical build and the separate unmodified control source, verified on distinct copies. The candidate adds only the default-empty coverage_sha256 column on auth_sso_binding_revisions and advances the auth schema marker from 2 to 3, preserving orgunit marker 2, legacy mode, credentials, access and stored data.",
+  "engines": {
+    "sqlite": {
+      "fixture": "../upgrade-01/prior-sqlite.sql",
+      "sha256": "6c2606a998f18be8b3d65cfc47c1fcfee0773bc0709169084b75a349f4b0263a"
+    },
+    "postgres": {
+      "fixture": "../upgrade-01/prior-postgres.sql",
+      "sha256": "0bbffc00237b88139608266b448d4036fd8f7e6a46fabc83a94726767e792114",
+      "dumped_with": "PostgreSQL 17.12"
+    }
+  }
+}

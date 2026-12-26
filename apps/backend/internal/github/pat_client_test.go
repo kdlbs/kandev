@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -36,8 +37,9 @@ func TestConvertPatPR(t *testing.T) {
 			{Slug: "platform-team"},
 		},
 		User: struct {
-			Login string `json:"login"`
-		}{Login: "bob"},
+			NodeID string `json:"node_id"`
+			Login  string `json:"login"`
+		}{NodeID: "U_12", Login: "bob"},
 		Head: struct {
 			Ref string `json:"ref"`
 			SHA string `json:"sha"`
@@ -58,6 +60,9 @@ func TestConvertPatPR(t *testing.T) {
 	}
 	if pr.AuthorLogin != "bob" {
 		t.Errorf("author = %q, want bob", pr.AuthorLogin)
+	}
+	if pr.AuthorID != "U_12" {
+		t.Errorf("author ID = %q, want U_12", pr.AuthorID)
 	}
 	if pr.HeadBranch != "feature-y" {
 		t.Errorf("head = %q, want feature-y", pr.HeadBranch)
@@ -186,7 +191,8 @@ func TestConvertPatPR_Merged(t *testing.T) {
 		State:    "closed",
 		MergedAt: &mergedAt,
 		User: struct {
-			Login string `json:"login"`
+			NodeID string `json:"node_id"`
+			Login  string `json:"login"`
 		}{Login: "alice"},
 		Head: struct {
 			Ref string `json:"ref"`
@@ -260,7 +266,9 @@ func TestPATClient_ListCheckRunsPaginatesCheckRuns(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/repos/acme/widget/commits/sha/status" {
 			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"statuses":[]}`))
+			_, _ = w.Write([]byte(`{"statuses":[{"id":413,"context":"external-build","state":"success",
+				"target_url":"https://status/build","created_at":"2026-12-20T10:00:00Z",
+				"updated_at":"2026-12-20T10:01:00Z"}]}`))
 			return
 		}
 		if r.URL.Path != "/repos/acme/widget/commits/sha/check-runs" {
@@ -303,6 +311,16 @@ func TestPATClient_ListCheckRunsPaginatesCheckRuns(t *testing.T) {
 	if late == nil || late.ID != 52 || late.AppID != 18 || late.AppSlug != "github-actions" || late.CheckSuiteID != 109 {
 		t.Fatalf("page-two provider identity = %+v, checks=%#v", late, checks)
 	}
+	var status *CheckRun
+	for i := range checks {
+		if checks[i].Name == "external-build" {
+			status = &checks[i]
+		}
+	}
+	if status == nil || status.Source != checkSourceStatusContext || status.ID != 413 || status.CommitRef != "sha" ||
+		status.StartedAt == nil || status.CompletedAt == nil {
+		t.Fatalf("commit status identity = %+v, checks=%#v", status, checks)
+	}
 }
 
 func TestPATClient_ListWorkflowRunsPaginatesAndListsAttemptJobs(t *testing.T) {
@@ -329,13 +347,13 @@ func TestPATClient_ListWorkflowRunsPaginatesAndListsAttemptJobs(t *testing.T) {
 	}
 
 	jobClient, jobRequests := newRecordingPATServer(t, map[string]string{
-		"/repos/acme/widget/actions/runs/7/attempts/1/jobs": `{"jobs":[{"id":70,"name":"approval gate","status":"completed","conclusion":null}]}`,
+		"/repos/acme/widget/actions/runs/7/attempts/1/jobs": `{"jobs":[{"id":70,"check_run_url":"https://api.github.com/repos/acme/widget/check-runs/170","name":"approval gate","status":"completed","conclusion":null}]}`,
 	})
 	jobs, err := jobClient.ListWorkflowRunJobs(context.Background(), "acme", "widget", 7, 1)
 	if err != nil {
 		t.Fatalf("ListWorkflowRunJobs: %v", err)
 	}
-	if len(jobs) != 1 || jobs[0].Name != "approval gate" || jobs[0].Conclusion != "" {
+	if len(jobs) != 1 || jobs[0].Name != "approval gate" || jobs[0].Conclusion != "" || jobs[0].CheckRunID != 170 {
 		t.Fatalf("jobs = %#v", jobs)
 	}
 	if len(*jobRequests) != 1 || parseQueryValues(t, (*jobRequests)[0].Query).Get("per_page") != "100" {
@@ -386,7 +404,8 @@ func TestConvertPatPR_Mergeable(t *testing.T) {
 		State:     "open",
 		Mergeable: &mergeable,
 		User: struct {
-			Login string `json:"login"`
+			NodeID string `json:"node_id"`
+			Login  string `json:"login"`
 		}{Login: "alice"},
 		Head: struct {
 			Ref string `json:"ref"`
@@ -410,7 +429,8 @@ func TestConvertPatPR_MergeableState(t *testing.T) {
 		State:          "open",
 		MergeableState: "CLEAN", // GitHub REST uses lowercase but be defensive
 		User: struct {
-			Login string `json:"login"`
+			NodeID string `json:"node_id"`
+			Login  string `json:"login"`
 		}{Login: "alice"},
 		Head: struct {
 			Ref string `json:"ref"`
@@ -917,6 +937,7 @@ func TestPATClient_FetchBranchProtection(t *testing.T) {
 		body         string
 		wantHasRule  bool
 		wantRequired int
+		wantChecks   []RequiredStatusCheck
 		wantErr      bool
 	}{
 		{
@@ -925,6 +946,14 @@ func TestPATClient_FetchBranchProtection(t *testing.T) {
 			body:         `{"required_pull_request_reviews":{"required_approving_review_count":2}}`,
 			wantHasRule:  true,
 			wantRequired: 2,
+		},
+		{
+			name:         "200 returns required status contexts and integration constraints",
+			status:       http.StatusOK,
+			body:         `{"required_status_checks":{"contexts":["legacy-ci"],"checks":[{"context":"build","app_id":15368}]},"required_pull_request_reviews":{"required_approving_review_count":1}}`,
+			wantHasRule:  true,
+			wantRequired: 1,
+			wantChecks:   []RequiredStatusCheck{{Context: "build", AppID: 15368}, {Context: "legacy-ci"}},
 		},
 		{
 			name:        "200 with rule but no required reviews block",
@@ -979,6 +1008,9 @@ func TestPATClient_FetchBranchProtection(t *testing.T) {
 			if bp.RequiredApprovingReviewCount != tc.wantRequired {
 				t.Fatalf("RequiredApprovingReviewCount = %d, want %d",
 					bp.RequiredApprovingReviewCount, tc.wantRequired)
+			}
+			if !reflect.DeepEqual(tc.wantChecks, bp.RequiredStatusChecks) {
+				t.Fatalf("RequiredStatusChecks = %#v, want %#v", bp.RequiredStatusChecks, tc.wantChecks)
 			}
 		})
 	}

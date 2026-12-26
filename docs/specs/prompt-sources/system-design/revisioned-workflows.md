@@ -28,7 +28,10 @@ Each template supplies `id`, positive integer `revision`, `name`, optional
 `agent_profile_id` and `stage_type`; direct IDs are checked against the existing
 eligible profile catalog. Portable and direct profile declarations cannot be
 combined. Native version-2 completion fields and position-based references keep
-their existing validation. Unrecognized step fields are errors.
+their existing validation. A source that declares `completion_conditions` uses
+the version-4 portable rules, so its portable profile descriptors must include
+`config_options`. Omitting the field clears a condition stored on the matched
+step, as in workflow sync. Unrecognized step fields are errors.
 
 An instance supplies `template_id`, `workspace_id`, explicit `source_locked`
 and string `variables`. Only template prompt fields interpolate `{{name}}` in

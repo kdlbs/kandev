@@ -12,7 +12,9 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/executors/authmode"
+	"github.com/kandev/kandev/internal/executors/spritelogin"
 	"github.com/kandev/kandev/internal/task/models"
+	"maps"
 )
 
 // UpdateExecutorProfileWithScriptIntent writes explicit scripts and captures
@@ -90,13 +92,18 @@ func (r *Repository) profileConfigForUpdate(ctx context.Context, tx *sqlx.Tx, pr
 		default:
 			var stored map[string]string
 			if storedRaw != "" && json.Unmarshal([]byte(storedRaw), &stored) == nil {
+				config = maps.Clone(config)
+				if config == nil {
+					config = make(map[string]string)
+				}
 				if mode, ok := stored[authmode.ConfigKey]; ok {
-					merged := make(map[string]string, len(config)+1)
-					for key, value := range config {
-						merged[key] = value
+					config[authmode.ConfigKey] = mode
+				}
+				if profile.ConfigOmitted {
+					delete(config, spritelogin.Key)
+					if login, ok := stored[spritelogin.Key]; ok {
+						config[spritelogin.Key] = login
 					}
-					merged[authmode.ConfigKey] = mode
-					config = merged
 				}
 			}
 		}

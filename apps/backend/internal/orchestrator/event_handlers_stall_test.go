@@ -62,7 +62,7 @@ func TestHandleAgentStalled_PersistsNeutralRunningNotice(t *testing.T) {
 	if !strings.Contains(message.content, "Still waiting on Start dev server") {
 		t.Fatalf("notice content = %q, want sanitized tool title", message.content)
 	}
-	if message.metadata["action_visibility"] != actionVisibilityRunning {
+	if message.metadata["action_visibility"] != statusRunning {
 		t.Fatalf("action visibility = %v, want running", message.metadata["action_visibility"])
 	}
 	if message.turnID != activeTurn.ID {
@@ -142,7 +142,7 @@ func TestHandleAgentStalled_NoOutputPreservesSessionAndTask(t *testing.T) {
 	if message.turnID != activeTurn.ID {
 		t.Fatalf("notice turn ID = %q, want active turn %q", message.turnID, activeTurn.ID)
 	}
-	if message.metadata["action_visibility"] != actionVisibilityRunning {
+	if message.metadata["action_visibility"] != statusRunning {
 		t.Fatalf("notice must remain running-only: %#v", message.metadata)
 	}
 	if actions, ok := message.metadata["actions"].([]map[string]interface{}); !ok || len(actions) != 1 {

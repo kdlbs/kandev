@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -67,6 +68,15 @@ func (r *messageListRepo) ListMessagesPaginated(
 	return []*models.Message{
 		{ID: "msg-1", TaskSessionID: "sess-b", Content: "hello world"},
 	}, r.hasMore, nil
+}
+
+func (r *messageListRepo) GetMessage(_ context.Context, id string) (*models.Message, error) {
+	for _, m := range r.turnWindow.Messages {
+		if m.ID == id {
+			return m, nil
+		}
+	}
+	return nil, sql.ErrNoRows
 }
 
 func (r *messageListRepo) SearchMessages(

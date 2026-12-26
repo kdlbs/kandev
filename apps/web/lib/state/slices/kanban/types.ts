@@ -12,6 +12,7 @@ import type {
   WorkflowProfileSessionStartPolicy,
   WorkflowSessionTarget,
   WorkflowAgentOverrides,
+  WorkflowCompletionConditions,
 } from "@/lib/types/http";
 import type { TaskStatusSummary } from "@/lib/types/task-status-summary";
 import type { BeginTaskRemovalInput, TaskRemovalState } from "@/lib/state/task-removal";
@@ -75,6 +76,7 @@ export type KanbanState = {
     profile_session_end_policy?: WorkflowProfileSessionEndPolicy;
     disable_unclassified_fallback?: boolean;
     complete_task_on_enter?: boolean;
+    completion_conditions?: WorkflowCompletionConditions | null;
     cancel_triggers_turn_complete?: boolean;
     /** Maximum concurrent tasks allowed in this step. 0 or undefined means unlimited. */
     wip_limit?: number;

@@ -226,7 +226,7 @@ func classifyRemoteRecoveryReason(err error, stage string) string {
 	case remoteRecoveryStageRuntimeAdmission:
 		return RemoteRecoveryReasonProviderUnavailable
 	case remoteRecoveryStageProofOrRegistration:
-		return RemoteRecoveryReasonMissingSubmission
+		return RemoteRecoveryReasonRecoveryBlocked
 	case remoteRecoveryStageAttach:
 		return RemoteRecoveryReasonControllerUnavailable
 	default:

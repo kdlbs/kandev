@@ -55,6 +55,7 @@ type ExecutionStore struct {
 
 type promptLifecycleSnapshot struct {
 	execution            *AgentExecution
+	status               v1.AgentStatus
 	generation           uint64
 	dispatchedGeneration uint64
 	completedGeneration  uint64
@@ -262,6 +263,7 @@ func (s *ExecutionStore) promptLifecycleSnapshot(executionID string) (promptLife
 	}
 	return promptLifecycleSnapshot{
 		execution:            execution,
+		status:               execution.Status,
 		generation:           execution.promptGeneration,
 		dispatchedGeneration: execution.dispatchedPromptGeneration,
 		completedGeneration:  execution.promptCompletionGeneration,

@@ -86,10 +86,14 @@ func (r *Repository) writeSourceStep(ctx context.Context, tx *sqlx.Tx, step, old
 	if err != nil {
 		return err
 	}
-	if old == nil {
-		return r.insertStepRecord(ctx, tx, step, events, target, nil)
+	conditions, err := marshalCompletionConditions(step.CompletionConditions)
+	if err != nil {
+		return err
 	}
-	step.IsStartStep, err = r.writeStepUpdate(ctx, tx, step, &step.IsStartStep, nil, nil, events, target)
+	if old == nil {
+		return r.insertStepRecord(ctx, tx, step, events, target, conditions, nil)
+	}
+	step.IsStartStep, err = r.writeStepUpdate(ctx, tx, step, &step.IsStartStep, nil, nil, events, target, conditions)
 	if err != nil {
 		return err
 	}

@@ -61,6 +61,7 @@ import {
 import { useToast } from "@/components/toast-provider";
 import {
   deriveSpritesSecretId,
+  hasSpriteGitHubToken,
   getGitIdentityBaseline,
   parseAgentConfigBundles,
   parseNetworkPolicyRules,
@@ -380,6 +381,7 @@ function ExecutorSpecificSections({ executor, profile, form, secrets }: ProfileE
           onConfigBundleChange={form.setConfigBundleIds}
           isSSH={form.isSSH}
           agentEnvVars={form.agentEnvVars}
+          hasGitHubToken={hasSpriteGitHubToken(form.envVarRows)}
           baselineAgentEnvVars={parseRemoteAuthSecrets(profile.config)}
           onAgentEnvVarChange={form.handleAgentEnvVarChange}
           gitIdentityMode={form.gitIdentityMode}

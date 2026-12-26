@@ -20,6 +20,10 @@ type ScenarioOptions = {
 type PreparationMarker = {
   preparation_id: string;
   preparation_started_at: string;
+  stage: string;
+  step_name: string;
+  step_index: number;
+  sequence: number;
 };
 
 function seedActivePreparation(options: {
@@ -42,6 +46,10 @@ function seedActivePreparation(options: {
     const marker = {
       preparation_id: `active-preparation-${sessionId}`,
       preparation_started_at: startedAt,
+      stage: "upload_agentctl",
+      step_name: "Uploading agent controller",
+      step_index: 3,
+      sequence: 1,
     };
     const previousMarker = {
       preparation_id: `previous-preparation-${sessionId}`,
@@ -51,7 +59,7 @@ function seedActivePreparation(options: {
     metadata.prepare_result = {
       ...previousMarker,
       status: "preparing",
-      steps: [{ name: "Uploading agent controller", status: "running" }],
+      steps: [{ name: "Previous preparation step", status: "running" }],
     };
     if (tagged) metadata.agent_start_attempt_id = `start-${sessionId}`;
     else delete metadata.agent_start_attempt_id;
@@ -480,6 +488,7 @@ async function runActivePreparationVariant(options: ScenarioOptions, tagged: boo
     await expect(panel).toBeVisible();
     await expect(panel).toHaveAttribute("data-status", "preparing");
     await expect(panel).toContainText("Uploading agent controller");
+    await expect(panel).not.toContainText("Previous preparation step");
     await assertNoRecoveryActions(page, observationKey);
     await prCapture.screenshot(`remote-initial-upload-${variant}-${testInfo.project.name}`, {
       caption: "A CREATED remote session shows the held upload step without recovery advice.",

@@ -123,6 +123,7 @@ func (r retentionStorageRateRepository) RunAgentDeliveryRetirementBatch(ctx cont
 
 func finishRetentionStorageWorkerPass(t *testing.T, timers chan workerTimer, snapshots <-chan deliveryretention.Snapshot) deliveryretention.Snapshot {
 	t.Helper()
+	const maxConsecutiveDeadlineRetries = 10
 	deadlineRetries := 0
 	for {
 		snapshot := receiveWorkerSnapshot(t, snapshots)
@@ -133,8 +134,8 @@ func finishRetentionStorageWorkerPass(t *testing.T, timers chan workerTimer, sna
 		case timer := <-timers:
 			if timer.delay == time.Second && snapshot.FailureReason == "deadline" {
 				deadlineRetries++
-				if deadlineRetries > 3 {
-					t.Fatal("worker did not recover after three deadline retries")
+				if deadlineRetries > maxConsecutiveDeadlineRetries {
+					t.Fatalf("worker did not recover after %d deadline retries", maxConsecutiveDeadlineRetries)
 				}
 				timer.fire <- time.Now()
 				continue

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: system-page
 created: 2026-12-17
 requirements:
@@ -45,6 +45,14 @@ Under /api/v1/system/database/cleanup register GET on authenticated group g for 
 Scan one bounded keyset page per transaction with captured upper bounds and existing row, byte and time limits. Share an ordered message cursor across both predicates, credit a matching message once and count its incremental output once. Keep the existing task inactivity rules for broader scope and HistoryTaskEligible for finished or archived scope. Default to finished or archived. Protect active, queued, pending and recently changed work in both. Show the wider inactive scope only by explicit selection. Use UTC days for new presets with strict older-than for activity and inclusive completion for successful jobs. Preserve existing calendar semantics on migration. Use the same frozen cutoffs for preview and execution.
 
 Delegate diff expiry to HistoryService with owned-ref verification and retry. Separate SQL from Git bytes. Reduce successful job snapshots through dataretention, retaining archive evidence. Expose eligible obsolete plan revisions, duplicate snapshots, orphaned payloads and settled delivery data under Advanced, initially unselected. Reuse maintenance candidate queries with HEAD, ancestry, replay and receipt protections. Provide additional age floors only where trustworthy timestamps exist. Drain bounded pages to completion or mark partial. Unsupported categories stay disabled. Never run the offline command against a live server.
+
+### Slow preview reads
+
+In Service.stepAnalysis, treat a nonterminal, empty page with the same cursor and both Partial and LimitReached as a possible read budget expiry. The SQLite adapter sets these flags from the 250 ms page deadline. Retry the same read at most twice within this step, capping MaxRows at 25 then 1 without increasing configured limits. Keep MaxBytes, scope, cutoffs and cursor fixed. Carry forward first-page upper bounds even before the first successful commit. On progress return to normal paging. Never advance past an unread row. An advancing page with only skipped rows still counts as progress.
+
+Discard uncommitted attempt counters. Merge only the accepted page through the existing transaction and manifest deduplication. Recheck cancellation, operation identity, generation and context between attempts and at commit. Handle database changes and errors immediately. An inconsistent page or exhausted retries still fails closed with analysis_stalled and invalidates the manifest. Record category, attempt count and elapsed time on exhaustion without identifiers or payloads. Do not retry apply operations. Leave the existing status contract and review interlock intact.
+
+For accounting parity, exercise the unified one-time run after recovery with both native and plugin:kandev-session-cost observations. Compare session_usage_measurements, session_usage_buckets, observation identities and attributed usage before and after cleanup. Keep undated all-time measurements separate from daily buckets. Cleanup must never require the original transcript to recover accepted measurements.
 
 ## One-time cleanup and disk reclamation
 

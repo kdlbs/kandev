@@ -46,7 +46,7 @@ func TestBuiltinSSEPackageRouting(t *testing.T) {
 	t.Cleanup(host.Close)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, host.URL+"/sse/packages/rich-output", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, host.URL+"/sse/packages/rich-output?workflow_invocation_token=opaque-old-route", nil)
 	require.NoError(t, err)
 	response, err := host.Client().Do(req)
 	require.NoError(t, err)
@@ -60,6 +60,7 @@ func TestBuiltinSSEPackageRouting(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "/message/packages/rich-output", endpoint.Path)
 	require.NotEmpty(t, endpoint.Query().Get("sessionId"))
+	require.Equal(t, "opaque-old-route", endpoint.Query().Get("workflow_invocation_token"))
 	for _, path := range []string{"/message/packages/rich-output", "/message/packages/diagnostics", "/message"} {
 		target := *endpoint
 		target.Path = path

@@ -804,7 +804,7 @@ func TestResumeAttempt_ModelSwitchFallbackTransfersAcceptance(t *testing.T) {
 		context.WithoutCancel(ctx), taskID, sessionID, session, promptTaskOptions{}, attempt, nil,
 	)
 	result, handled, err := svc.trySwitchModelForPromptWithAdmission(
-		ctx, taskID, sessionID, "new-model", "model-switch prompt", session,
+		ctx, taskID, sessionID, "new-model", "model-switch prompt", nil, session,
 		&foregroundDispatch{}, beforeAdmission, acceptAdmission, releaseAdmission, attempt, releaseSwitchGuard,
 	)
 	if err != nil {

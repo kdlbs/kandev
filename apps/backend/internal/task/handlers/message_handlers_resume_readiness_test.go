@@ -380,7 +380,7 @@ func TestForwardMessageAsPrompt_SuppressesGenericErrorWhenRecoveryCardOwnsResume
 	assert.Empty(t, repo.createdMessages, "the existing recovery card must own the resume failure")
 }
 
-func TestForwardMessageAsPrompt_MarksSavedInstructionBlockedWhenRecoveryOwnsDispatch(t *testing.T) {
+func TestForwardMessageAsPrompt_KeepsFallbackDelivery(t *testing.T) {
 	message := &models.Message{
 		ID: "saved-prompt", TaskSessionID: "session-1", TaskID: "task-1",
 		AuthorType: models.MessageAuthorUser, Content: "the saved instruction", Metadata: map[string]interface{}{"plan_mode": true},

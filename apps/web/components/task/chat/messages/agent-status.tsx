@@ -6,6 +6,7 @@ import { IconAlertCircle, IconAlertTriangle } from "@tabler/icons-react";
 import type { Message, TaskSessionState } from "@/lib/types/http";
 import { useSessionTurn } from "@/hooks/domains/session/use-session-turn";
 import { useAppStore } from "@/components/state-provider";
+import { timelineMessages } from "@/lib/state/slices/session/timeline";
 import { SessionErrorDetails } from "@/components/task/session-error-details";
 import { hasSessionRecoveryMessage } from "@/lib/session-recovery-presentation";
 import { readLastAgentError } from "@/lib/session-last-agent-error";
@@ -237,7 +238,15 @@ function useAgentStatusData(sessionId: string | null, messages: Message[], isRun
   const activeTurnMessages = activeTurn
     ? messages.filter((message) => message.turn_id === activeTurn.id)
     : [];
-  const hasCurrentActivity = hasVisibleCurrentActivity(activeTurnMessages);
+  const projectedActivity = useAppStore(
+    (state) =>
+      sessionId &&
+      state.messages.timelineBySession?.[sessionId]?.rows.some(
+        (row) => row.type === "activity_group" && row.turn_id === activeTurn?.id && row.running,
+      ),
+  );
+  const hasCurrentActivity =
+    Boolean(projectedActivity) || hasVisibleCurrentActivity(activeTurnMessages);
   return {
     isTurnActive,
     runningDuration,
@@ -352,7 +361,7 @@ export function AgentStatus({
     if (!sessionId) return false;
     const error = readLastAgentError(state.taskSessions.items[sessionId]?.metadata);
     return hasSessionRecoveryMessage(
-      state.messages.bySession[sessionId] ?? [],
+      timelineMessages(state.messages, sessionId) ?? [],
       sessionId,
       error?.stamp,
     );

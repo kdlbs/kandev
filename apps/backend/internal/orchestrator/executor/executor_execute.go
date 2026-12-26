@@ -2257,6 +2257,15 @@ func (e *Executor) LaunchPreparedSession(ctx context.Context, task *v1.Task, ses
 	return e.launchPreparedSession(ctx, task, sessionID, opts)
 }
 
+func (e *Executor) beginRepositoryPreparation(ctx context.Context, taskID, sessionID string) (context.Context, func(error)) {
+	if manager, ok := e.agentManager.(interface {
+		BeginRepositoryPreparation(context.Context, string, string) (context.Context, func(error))
+	}); ok {
+		return manager.BeginRepositoryPreparation(ctx, taskID, sessionID)
+	}
+	return ctx, func(error) {}
+}
+
 //nolint:cyclop,funlen,gocognit,maintidx // Session launch keeps its validation sequence in one function.
 func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, sessionID string, opts LaunchOptions) (*TaskExecution, error) {
 	agentProfileID := opts.AgentProfileID
@@ -2282,7 +2291,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 	defer sessionLock.Unlock()
 
 	sessionOwned := false
-	execution, err := func() (*TaskExecution, error) {
+	execution, err := func() (_ *TaskExecution, launchErr error) {
 		// Re-fetch the session under the lock so the fast-path check below sees
 		// any AgentExecutionID the previous holder just persisted. Without the
 		// re-fetch we'd hold a stale snapshot and run a second full launch.
@@ -2396,6 +2405,9 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		// Inject session handover context if there are previous sessions for this task.
 		prompt = e.injectHandoverIfNeeded(ctx, task.ID, sessionID, prompt)
 
+		var finishPreparation func(error)
+		ctx, finishPreparation = e.beginRepositoryPreparation(ctx, task.ID, sessionID)
+		defer func() { finishPreparation(launchErr) }()
 		allRepos, err := e.resolveAllRepoInfoForSession(ctx, task.ID, sessionID)
 		if err != nil {
 			return nil, err
@@ -2484,6 +2496,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		if execCfg.ExecutorID != "" {
 			session.ExecutorID = execCfg.ExecutorID
 		}
+		req.scratchCLIExecutorID = session.ExecutorID
 		req.OfficeAgentProfileID = opts.OfficeAgentProfileID
 		req.TurnID = opts.TurnID
 		req.InitialDeliverySubmissionID = opts.DeliverySubmissionID
@@ -2600,7 +2613,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 			result, existingErr := e.startAgentOnExistingWorkspaceWithRequest(
 				launchCtx, task, session, prompt, startAgent, opts.McpMode, req,
 				opts.OnExecutionAdmitted, opts.OnStartAttemptClaimed, opts.BeforeInitialPromptDispatch,
-				opts.OnInitialPromptAccepted, opts.OnInitialPromptFailed,
+				opts.OnInitialPromptAccepted, opts.OnInitialPromptCompleted, opts.OnInitialPromptFailed,
 				opts.RefuseIfAgentRunning, expectedStartState, opts.TurnID,
 			)
 			switch {
@@ -2670,7 +2683,7 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 		if startAgent && (prompt != "" || len(opts.Attachments) > 0) {
 			if err := e.registerInitialPromptCallbacks(
 				resp.AgentExecutionID, opts.BeforeInitialPromptDispatch,
-				opts.OnInitialPromptAccepted, opts.OnInitialPromptFailed,
+				opts.OnInitialPromptAccepted, opts.OnInitialPromptCompleted, opts.OnInitialPromptFailed,
 			); err != nil {
 				e.cleanupUnstartedExecutionAfterPersistError(launchCtx, sessionID, resp.AgentExecutionID, err)
 				return nil, fmt.Errorf("register initial prompt dispatch callbacks: %w", err)
@@ -3759,7 +3772,7 @@ func (e *Executor) startAgentOnExistingWorkspace(ctx context.Context, task *v1.T
 		Env:         cloneStringMap(env),
 	}
 	return e.startAgentOnExistingWorkspaceWithRequest(
-		ctx, task, session, prompt, startAgent, mcpMode, request, nil, nil, nil, nil, nil, false, session.State, turnIDs...,
+		ctx, task, session, prompt, startAgent, mcpMode, request, nil, nil, nil, nil, nil, nil, false, session.State, turnIDs...,
 	)
 }
 
@@ -3775,6 +3788,7 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	onStartAttemptClaimed func(string),
 	beforeInitialPromptDispatch func(context.Context, string, string, []v1.MessageAttachment) error,
 	onInitialPromptAccepted func(string),
+	onInitialPromptCompleted func(string),
 	onInitialPromptFailed func(),
 	refuseIfAgentRunning bool,
 	expectedStartState models.TaskSessionState,
@@ -3821,6 +3835,7 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 			return nil, err
 		}
 	}
+
 	// Workspace-only helpers need full launch promotion before profile
 	// credentials are resolved or staged on the existing execution.
 	if !e.agentManager.IsAgentCommandConfigured(executionID) {
@@ -3833,6 +3848,17 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	if request.CausingRunID == "" {
 		if err := admitPreparedWorkspacePrompt(ctx, executionID, prompt, request); err != nil {
 			return nil, err
+		}
+	}
+	if request.CausingRunID == "" && len(request.Attachments) > 0 {
+		binder, ok := e.agentManager.(interface {
+			BindInitialPromptInput(context.Context, string, string, []v1.MessageAttachment) error
+		})
+		if !ok {
+			return nil, errors.New("agent manager cannot bind initial prompt attachments")
+		}
+		if err := binder.BindInitialPromptInput(ctx, executionID, prompt, request.Attachments); err != nil {
+			return nil, fmt.Errorf("bind initial prompt attachments: %w", err)
 		}
 	}
 	// Transition session to STARTING
@@ -3865,7 +3891,7 @@ func (e *Executor) startAgentOnExistingWorkspaceWithRequest(
 	if prompt != "" || len(request.Attachments) > 0 {
 		if err := e.registerInitialPromptCallbacks(
 			executionID, beforeInitialPromptDispatch,
-			onInitialPromptAccepted, onInitialPromptFailed,
+			onInitialPromptAccepted, onInitialPromptCompleted, onInitialPromptFailed,
 		); err != nil {
 			return nil, fmt.Errorf("register initial prompt dispatch callbacks: %w", err)
 		}
@@ -3907,7 +3933,9 @@ func (e *Executor) prepareWorkspacePrompt(ctx context.Context, session *models.T
 		}
 	} else {
 		e.setWorkspacePromptDescription(ctx, session.ID, executionID, prompt)
-		e.bindPromptTurnID(ctx, session.ID, executionID, turnIDs)
+		if err := e.bindPromptTurnID(ctx, session.ID, executionID, turnIDs); err != nil {
+			return err
+		}
 	}
 	if request.InitialDeliverySubmissionID != "" {
 		setter, ok := e.agentManager.(InitialDeliverySubmissionIDSetter)
@@ -4061,22 +4089,45 @@ func mergeExistingWorkspaceProfileEnv(profileEnv, requestEnv map[string]string) 
 	return merged, nil
 }
 
-func (e *Executor) bindPromptTurnID(ctx context.Context, sessionID, executionID string, turnIDs []string) {
+func (e *Executor) bindPromptTurnID(ctx context.Context, sessionID, executionID string, turnIDs []string) error {
 	if len(turnIDs) == 0 || turnIDs[0] == "" {
-		return
+		return nil
 	}
 	setter, ok := e.agentManager.(PromptTurnIDSetter)
 	if !ok {
-		return
+		return nil
 	}
 	turnID := turnIDs[0]
 	if err := setter.SetPromptTurnID(ctx, executionID, turnID); err != nil {
-		e.logger.Warn("failed to bind prompt turn for existing workspace",
-			zap.String("session_id", sessionID),
-			zap.String("agent_execution_id", executionID),
-			zap.String("turn_id", turnID),
-			zap.Error(err))
+		return fmt.Errorf("bind prompt turn for existing workspace: %w", err)
 	}
+	turn, err := e.repo.GetTurn(ctx, turnID)
+	if err != nil {
+		return fmt.Errorf("load prompt turn for existing workspace: %w", err)
+	}
+	return BindWorkflowInvocationForTurn(ctx, e.agentManager, executionID, turn)
+}
+
+// BindWorkflowInvocationForTurn binds a workflow-stamped protected turn to a
+// dedicated MCP invocation endpoint. Legacy/unrouted turns (no committed owner
+// epoch) stay on the legacy attachment path.
+func BindWorkflowInvocationForTurn(
+	ctx context.Context,
+	agentManager any,
+	executionID string,
+	turn *models.Turn,
+) error {
+	if !models.WorkflowTurnRequiresInvocationBinding(turn) {
+		return nil
+	}
+	binder, ok := agentManager.(WorkflowInvocationSetter)
+	if !ok || binder == nil {
+		return errors.New("agent manager cannot bind workflow invocation endpoints")
+	}
+	if err := binder.SetWorkflowInvocationID(ctx, executionID, turn.ID); err != nil {
+		return fmt.Errorf("bind workflow invocation for existing workspace: %w", err)
+	}
+	return nil
 }
 
 // captureBaseCommit retrieves the merge-base commit from agentctl and stores it

@@ -331,6 +331,7 @@ func (a *Adapter) settlePromptProviderDiagnostic(turn *promptTurnState, sessionI
 	}
 	select {
 	case <-turn.rpcDone:
+		providerErr.rpcSettled = true
 	case <-time.After(a.promptCancelTimeout()):
 		a.markQuotaNoticeSessionAmbiguous(sessionID)
 	}

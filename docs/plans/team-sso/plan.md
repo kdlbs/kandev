@@ -44,44 +44,135 @@ Order 07 alone delivers the proposed offline activation command and migration-on
 
 ## ASCII UI preview
 
-UI-01 Desktop, Access Control > Single sign-on, AC-AUTH-SSO-005.1
+**UI-01** · Desktop at Access Control → Single sign-on
+(`policy`, AC-AUTH-SSO-005.1, AC-AUTH-SSO-005.3).
 
 ```text
-Access Control | Provider [Okta]  Issuer [https://id.example]
-  Sign-on      | Callback [Copy]  Secret [Replace]
-  Units        | Admission [team] Admin [platform-admin]
-               | Group    Unit      Role
-               | team     Shared    maintainer  [Edit]
-               | Recovery [Test local login]  [Save draft]
-               | Conflict - edits retained     [Reload]
-Units > Shared | A  Managed maintainer  Manual viewer [Edit]
-               | Effective viewer   Managed expired
+Access Control | Single sign-on                     Draft / Inactive
+  Single sign-on
+  Units        | Provider  Team IdP         [Open provider settings]
+               | Callback  https://team.example/.../callback [Copy]
+               | Admit     example.org and team
+               | Org admin platform-admin
+               | Unit mappings                         [Add rule]
+               | team      Shared      Maintainer          [Edit]
+               | Recovery  Local password          [Check access]
+               |                                         [Save draft]
+
+Live binding after a group-set edit:
+    Sign-in suspended. Managed access was revoked.
+    Groups to approve: team, release-admin
+    Check claim coverage  [ ]                 [Review and approve]
 ```
 
-UI-02 Phone, same settings and full-page rule editor, AC-AUTH-SSO-005.1
+**UI-02** · Phone at Access Control → Single sign-on → Edit rule
+(`policy`, `accessible-05`, AC-AUTH-SSO-005.1, AC-AUTH-SSO-005.3,
+AC-AUTH-SSO-005.5).
 
 ```text
-< Access Control         < Rules
-Sign-on                  Edit rule
-Provider and callback    Group [team]
-Admission and admin      Unit [Shared]
-Rules (0) [+ Add]        Role [maintainer]
-Recovery [Test]          [Apply]
-[Save draft]             [Cancel]
+< Settings
+Single sign-on
+Team IdP / Draft
+[Provider and callback]
+Admission and administrators
+Unit mappings (1)
+[Shared / Maintainer  >]
+[Add rule]
+Recovery [Check access]
+[Save draft]
+
+< Single sign-on
+Edit rule
+Exact group ID [team       ]
+Unit           [Choose unit]
+Role           [Maintainer ]
+Choose a shared unit.
+[Done]              [Cancel]
+
+< Single sign-on
+Review policy change
+Adds release-admin
+Removes platform-admin
+Pauses sign-in and revokes managed access for this binding.
+[Save and suspend]  [Cancel]
+
+Single sign-on
+Sign-in suspended
+[Review coverage >]
+team, release-admin
+[ ] This claim source covers these groups
+[Approve coverage]
 ```
 
-UI-03 Login and Account > Security, both sizes, AC-AUTH-SSO-005.2
+**UI-03** · Sign-in and Account → Security with connected and retry states
+(`connection`, `upgrade-05`, AC-AUTH-SSO-005.2, AC-AUTH-SSO-006.5).
 
 ```text
-Sign in                   Security
-[Continue with Okta]      [Connect Okta]
-Unavailable [Retry]       Confirm password [Continue]
-[Use password]            Connected / Refresh on SSO login
+Sign in                        Account / Security
+Email    [                 ]   Team IdP                [Connect]
+Password [                 ]     Confirm local password [       ]
+[Sign in with password]          [Continue]              [Cancel]
+Team IdP is unavailable.
+[Try again]                    Connected
+                               Sign in with Team IdP to refresh access.
+
+Phone, the sign-in card during provider outage:
+Sign in
+Email    [                 ]
+Password [                 ]
+[Sign in with password]
+Team IdP unavailable. [Try again]
+
+Phone, from Account Security:
+< Security
+Connect Team IdP
+Confirm local password
+[                     ]
+[Continue to Team IdP]
+[Cancel]
 ```
 
-Keep back navigation visible. Scroll the form, stack member details on phone and show one UI-03 column per route. Drafts never enable login. Show a separate operator action to revoke a live snapshot, expiry on both layouts and a warning before applying changes to an active binding. Require recovery proof before activation, disable duplicate submissions while loading and focus the first error. Labels and spacing are illustrative. Compare keyboard navigation and localized states in policy and connection checks at 1440x900 and 390x844.
+**UI-04** · Access Control → Units → Members and Single sign-on → Linked accounts
+(`managed-05`, AC-AUTH-SSO-005.4).
 
-UI-OIDC-01 covers the generated OpenID Connect installation form for AC-AUTH-SSO-006.1. The form offers optional Extra scopes, requires an explicit Group source selection, and asks the operator to confirm that the chosen claim covers every group used by the binding. The `settings-06` smoke checks persistence, secret masking and correction after a failed attempt at 1440x900 and 390x844. Saving an unactivated draft preserves existing sign-in behavior. Changing the installation settings of an active binding suspends its SSO sign-in until the operator explicitly approves the new revision. [Order 06](task-06-official-oidc.md)
+```text
+Shared / Members              Effective     Manual             Managed
+Alex                          Viewer        Viewer [Edit]      Maintainer
+                                                               Expired 16:00
+
+< Shared
+Members
+Alex / Effective Viewer
+Manual   Viewer       [Edit]
+Team IdP Maintainer   Expired at 16:00
+                      Last sign-in 08:00
+
+Operator / Linked accounts
+Alex    Managed access ends at 16:00          [Revoke managed access]
+Revoke Alex's managed access now? Manual access is kept.
+```
+
+In UI-01 and UI-02 the editor shows loading, an empty adapter or rules state,
+field errors and revision conflict with edits retained. One scoped primary
+action follows the form. Approving suspended coverage is a separate action
+with fresh local proof. An active edit with the same set warns about binding-wide
+revocation and fresh sign-in. UI-03 keeps password sign-in in the same card
+in failure states. UI-04 shows status in text and keeps manual controls with
+their source. Every phone view uses one vertical scroll owner with a named
+back path and safe-area clearance. Group IDs and callback values can wrap.
+The [order 05 verification](task-05-access-ui.md#verification) specifies the
+empty, invalid, conflict, inactive, suspended, expired, revoked and recovered
+captures and keyboard checks. Labels and spacing are illustrative.
+
+**UI-OIDC-01** stays with the generated OpenID Connect installation form and
+`settings-06` (AC-AUTH-SSO-006.1). Reuse issuer, client ID, write-only
+client secret, optional Extra scopes, explicit Group source and the adapter's
+claim-coverage checkbox. Access Control owns the canonical callback, exact
+claim name, policy IDs and approval of the concrete group set. The adapter
+checkbox describes the claim source. Approval of a binding remains a separate
+operator action. Integrated 06 checks persistence, secret masking, invalid-scope
+recovery and the coverage and suspension handoff at 1440×900 and 390×844 with
+the packaged adapter. [Order 06](task-06-official-oidc.md)
 
 ## Compatibility release gate
 
@@ -181,6 +272,104 @@ After parent approval and before production changes, freeze the reviewed documen
 
 The prerequisite owner records the tested and receipt input identities, appends numbered receipts in 01–03 on verified inputs, and reruns `plan.py validate` and `handoff --phase plan`. Require `04-refresh` eligible before starting it. If code or shared workflow inputs change again, compare them after order 04 coding and rerun only the affected inherited verification where the workflow can select it. Require the current 04 checks and full Implement handoff before transition. Preserve earlier outcomes and the original evidence locations. The Analysis child requests review of this plan, with execution authorization still pending.
 
+### Prerequisite for order 05
+
+The clean Analysis checkout, local main, `origin/main` and live remote main
+agreed at [#6084](https://github.com/kdlbs/kandev/pull/6084),
+`5292bb9219da4b7b86107cfe478bbc5736319ca3`. Both
+`plan.py next --json` and `handoff --phase plan --json` returned exit 1.
+Order 02 has seven stale Results. Order 04 has eight. Order 03's six
+receipts match their declared inputs and its start dependency on 02 is
+open. Order 01 has three current receipts at this baseline. The merged
+checkmarks remain delivery history.
+
+The latest 02–04 receipts cite [run 51192408373](https://github.com/kdlbs/kandev/actions/runs/51192408373)
+attempt 1, checkout `7bca80075cb17c81ef70c3da11897b378095d79e`. Read-only
+API lookup confirmed the nine successful jobs and nine unexpired artifacts
+on 2026-12-23. Analysis checked metadata. The latest
+01 receipts cite run 51058026558, checkout
+`a58cdf8d2c479603ac344326e9cd739bb58d09a4`. Compare the receipt's tested
+inputs before reuse. #6113 (`815bdaf36cb3a61a234d67b004199816a2577422`)
+replaced the ACP SDK pin from `f922c82f5a27` to `6e5770a2bfe2`.
+Between the recorded 02/04 test head and merged main, 02 declares the
+changed `apps/backend/go.mod` and 04 declares both it and `go.sum`.
+The declared 01/03 files match their respective tested heads. Compare both
+module files and transitive host source changes for builds and startup.
+The historical workflow, checker and editor overlay source match #6084.
+
+| Order | Latest receipt digest at merged main | Merged-main computed digest |
+|---|---|---|
+| 01 | `bf0594e36741d6793b73d0709f80c905bfe29f5ed4d7df84d8e8f55c926d2bb3` | Same |
+| 02 | `3cd15cc67766b92e88e7df57eac65a5cbb78dee6d2ccdc6040eb3c2d65db2bd9` | `0f135d771986dc34568a6a52b40f382863082e4dc70add8a159560d9b11a7396` |
+| 03 | `322d7f6240085d5374cef7d74f2331f9524119aa837d376caf3e94ac780f28f1` | Same |
+| 04 | `befa3d5719c95a42522412f3b671450402a553ab45da499497c1c94472a1707b` | `c7dd33414fbfcc8e3a0240f87d9009c7a626bd3b450b4bfbe4ed6854ac6a02a4` |
+
+The new requirements, design and manifest change all four fingerprints.
+Refresh the following 24 receipts on the frozen package. The artifact IDs
+identify historical job outputs from run 51192408373 for comparison.
+Each pair is PostgreSQL 16, then 18.
+
+| Job or order | Historical artifact ID(s) | Exact retained inputs for refresh |
+|---|---|---|
+| Focused | `17604078950` | `prerequisite-focused.jsonl`, exact ten roots across five packages, checker and overlay controls. |
+| 01 | `17608531214`, `17606686552` | `upgrade-01.json{,l}`, `auth-*.jsonl`, PG16 `backendapp-integration.jsonl` and `usage-history-disabled.jsonl`. |
+| 02 | `17606008304`, `17606062600` | `upgrade-02.json{,l}`, `recovery-*.jsonl` and the separate `recovery-dsn-only-*.jsonl`. |
+| 03 | `17608735034`, `17608175599` | `upgrade-03.json{,l}`, `unit-grants.jsonl` and `checker-negative-03.log`. |
+| 04 | `17607457982`, `17608345664` | `upgrade-04.json{,l}`, `refresh-04.jsonl`, `checker-negative-04.log` and PG16 persistence-guard job steps. |
+
+| Receipt | Required refresh on the combined hosted batch |
+|---|---|
+| 01 `claims`, `incomplete` | `TestSSOV2Contract/claims` and `/incomplete`, pinned child names and package terminals in the focused check. |
+| 01 `upgrade-01` | Both 01 upgrade jobs, prior `a56c3eea74571fd69b15190db39f349849bee6da`, control `b5d683e292bd3982a079a3bc94d930c2961cdced`. |
+| 02 `identity` | 01 auth runs for SQLite and both PostgreSQL majors, including `TestSSOV2ProvisioningLinksSubjectAndPreservesStoredEmail`. PG16 host integration also proves `TestSSOAccountLifecycle/{sqlite,postgres}/identity/first-private-workspace`. |
+| 02 `ownership` | Focused `TestSSOBrowserRoutesPreserveAttemptAndCookieOwnership`, `TestSSOBrowserCallbackDeliveryUsesNewestGeneration` and `TestEffectiveRequestOriginRejectsUntrustedOrAmbiguousForwarding` with pinned children. |
+| 02 `recovery` | 01 auth `TestOfflineRecoveryRotatesOnlySelectedLocalAuthority` and recovery guard cases. 02 PG16/18 `TestOfflineRecoveryPostgresFence` with required children, plus one deliberate DSN-only root skip per major. |
+| 02 `legacy` | Focused `TestSSOV2Contract`, `TestSSOProvidersForBootUsesSeededHostBinding` and `TestProductionSSOModeAcceptsLegacyAndRefusesActive`. Include legacy-provider matrix probes. |
+| 02 `operator` | 01 auth `TestLocalAdminDemotesBeforeLinkAndFreshMappedSignInPreservesRecoveryAuthority`, `TestSSOControlMutationRequiresFreshLocalPasswordSession` and the pinned mapped, PAT and operator controls. |
+| 02 `intermediate` | Focused `TestServiceLoadsDurableSSOMode`, `TestSSOProvidersForBootGuards`, `TestSSOProvidersPreservesLegacyPublicDefault` and `TestUsageHistoryDisabledStartupReopensCompletedCursors`. Include 01 PG16 usage-history and 02 populated startup probes. |
+| 02 `upgrade-02` | Both 02 upgrade jobs, prior `5ae8ba25ee4b8914fb07bc2baeed0b2f17af3713`, control `b5d683e292bd3982a079a3bc94d930c2961cdced`. |
+| 03 `inherit`, `overlap` | Both 03 jobs. `TestSSOUnitGrantWorkspaceAccess/{sqlite,postgres}/workspace-entry-points` including source loss, and `TestSSOGrantSources/{sqlite,postgres}/sources`. |
+| 03 `validity-03`, `delete-03` | Both 03 jobs. `TestSSOGrantSources/{sqlite,postgres}/{authority,unit-delete}` and `TestSSOUnitGrantWorkspaceAccess/{sqlite,postgres}/tenant-delete`. |
+| 03 `upgrade-03`, `upgrade-negative-03` | Both 03 upgrade jobs, prior `79fe054cfb9111e0585be78526c5fd16822efee6`, control `2414ef406edbf9efdad0f32394a96f1385e61e52`. Include comparator `order03`, manifest pin, both migration-replay subtrees and checker negatives. |
+| 04 `replace`, `rollback`, `revoke`, `deadline`, `invalidation`, `tenant-delete-fence-04`, `binding-config-04` | Both 04 jobs run `TestSSORefresh/{sqlite,postgres}/<receipt-id>`. Keep every `REFRESH_SCENARIOS` child pinned in the checker, including failure, replay, restart, queued subscription and held-RPC controls. |
+| 04 `upgrade-04` | Both 04 upgrade jobs, prior `d644dac4783aa387ff09727083d3bda8cbc083aa`, control `ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6`. Include comparator `order04`, manifest pin, checker/overlay negatives and PG16 SQL/persistence guards. |
+
+After parent clearance and before coding, use one authorized exact-ref
+GitHub Actions run of `sso-account-lifecycle-validation.yml` on #6084 plus
+the frozen reviewed planning files. The current manual trigger runs all
+eight order/engine combinations and one focused job, with a 180-minute
+matrix job cap and a 60-minute focused cap. A green headline cannot
+replace a named job, checker, execution log or missing member. Verify
+workflow definition SHA and checkout SHA separately, both database
+majors, run and attempt IDs, job/artifact IDs, ZIP and member hashes,
+and Go exit status and exact package, root and subtest verdicts.
+Require ten populated cells per matrix job, all named checkpoints,
+and only the planned interruption failures and DSN-only negative skip.
+Keep the historical fixture, prior/control pins, timestamp overlay source
+guard, exact schema deltas, matched boot counts and strict row, value,
+index, file and credential comparisons. A proof failure ends the batch
+with its artifact intact. Reconfirm scope with the parent before any rerun.
+
+Retain every existing attempt and hash. The current Results JSON blocks
+are near the 64 KiB cap. Before appending, archive their exact bytes with
+SHA-256 and a Git revision reference. If needed, compact repeated command
+and observation prose as in the earlier reconciliation, preserving inline
+scenario, attempt, verdict, digest, resolution, source revision and proof
+hashes. Record the original command and observation in the verified archive.
+Record a new hosted attempt only from verified current evidence. Keep
+fresh Results and the immutable shared scenario inputs separate. Record
+raw run details privately and use only redacted reports in the package.
+
+Run `plan.py validate`, `handoff --phase plan` and `next --only 05-access-ui`
+on the refreshed inputs and require 05 eligible before production or
+permanent test edits. Keep `04-refresh` as a start dependency because 05
+uses its policy writers, approval fence and seeded access projections.
+Recompute receipts after 05 changes shared inputs. Recheck affected cases
+on the reviewed candidate with the same controls. Where a prior profile
+includes the 05 schema, review the separately enumerated cumulative 05
+delta against the original control. Keep the prior comparator and its
+negative cases strict. A missing proof remains an open gate.
+
 ### Archive-backed core integration in order 06
 
 After separate execution authorization and verified repository and SDK inputs, the standalone adapter track can prove `protocol` and `package-06` alongside core 03 → 04 → 05. It supplies the reviewed validation archive and producer provenance. Once 05 is accepted, integrated 06 proves `protocol-old-host`, `settings-06` and `upgrade-06` with those exact bytes. Core integration owns the `upgrade-06` GitHub Actions workflow, historical controls and checker. Order `06-official-oidc` depends on `05-access-ui` and finishes after both checkpoints pass. Order `07-deployment` depends on accepted integrated 06. [Order 06](task-06-official-oidc.md)
@@ -218,9 +407,17 @@ Planned file and method targets follow. Extend existing suites before adding cas
 - AC-AUTH-SSO-004.3 / invalidation → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSORefresh
 - AC-AUTH-SSO-003.2 / tenant-delete-fence-04 → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSORefresh/{sqlite,postgres}/tenant-delete-fence (pre-writer exclusion, interruption, scoped cleanup and retry)
 - AC-AUTH-SSO-006.5 / upgrade-04 → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility
-- AC-AUTH-SSO-005.1 / policy → apps/web/e2e/tests/auth/team-sso.spec.ts#policy and connection
-- AC-AUTH-SSO-005.2 / connection → apps/web/e2e/tests/auth/team-sso.spec.ts#policy and connection
-- AC-AUTH-SSO-006.5 / upgrade-05 → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility and apps/web/e2e/tests/auth/team-sso.spec.ts#unactivated upgrade
+### Planned order 05 checks
+
+- AC-AUTH-SSO-005.1 and AC-AUTH-SSO-005.3 / `policy` and `binding-coverage-05` → `TestSSOAccessUI/{sqlite,postgres}/{policy,binding-coverage-05}` and `@sso05-policy`.
+- AC-AUTH-SSO-005.4 / `managed-05` → `TestSSOAccessUI/{sqlite,postgres}/managed-05` and `@sso05-managed`.
+- AC-AUTH-SSO-005.2 / `connection` → `TestSSOAccessUI/{sqlite,postgres}/connection` and `@sso05-connection`.
+- AC-AUTH-SSO-005.5 / `accessible-05` → `@sso05-accessible`, locale key parity and reviewed keyboard and geometry captures.
+- AC-AUTH-SSO-006.5 / `upgrade-05` → `TestSSOUpgradeCompatibility` with the 05 prior/control profile, `TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order05`, `TestSSOUpgradeManifestPinsHistoricalRevision/05` and `@sso05-upgrade`.
+
+The [work order](task-05-access-ui.md#verification) specifies the child
+selectors, browser projects, hosted jobs, fixture boundaries, evidence
+capture and comparison rules. These are Implement gates for 05.
 
 ### Planned order 06 checks
 
@@ -243,7 +440,13 @@ The adapter work-order draft supplies these planned checks. The core 03 scope us
 
 ## E2E tests
 
-Use apps/web/e2e/tests/auth/team-sso.spec.ts in project auth for AC-AUTH-SSO-005.1, AC-AUTH-SSO-005.2 and the unactivated UI check in AC-AUTH-SSO-006.5. Use team-sso-rollout.spec.ts alongside it for AC-AUTH-SSO-006.2, AC-AUTH-SSO-006.4 and AC-AUTH-SSO-006.6. Exercise login, denial, recovery, inheritance and removal at both sizes. Keep real provider proof separate from deterministic CI.
+Order 05 plans `apps/web/e2e/tests/auth/team-sso.spec.ts` in `auth` and
+`apps/web/e2e/tests/auth/mobile-team-sso.spec.ts` in `mobile-chrome`. Each
+project exercises policy, access inspection, connection, accessibility and
+the unactivated login UI with deterministic fixtures. Capture both layouts.
+Order 07 uses `team-sso-rollout.spec.ts` for AC-AUTH-SSO-006.2,
+AC-AUTH-SSO-006.4 and AC-AUTH-SSO-006.6. Real provider proof remains part
+of integrated 06 and rollout where those orders require it.
 
 Integrated 06 plans the `settings-06` installation-form smoke on the post-05 host with the exact validated archive. Keep the desktop and phone captures and the persistence, secret masking and invalid-scope recovery result with AC-AUTH-SSO-006.1. [Order 06](task-06-official-oidc.md)
 
@@ -259,6 +462,14 @@ Integrated 06 plans the `settings-06` installation-form smoke on the post-05 hos
 
 ## Verification results
 
+Order 05 Analysis on #6084 passed catalog validation, the 36 specification
+linter tests, specification lint, the documentation reference preflight and
+the scoped diff check. The checked-out package includes 3, 7, 6 and 8 stale
+receipts for orders 01–04 respectively after the shared planning edits.
+`handoff --phase plan` remains blocked by those receipts. The prerequisite
+section records the exact rerun scope and retains the historical proof.
+Order 05 runtime checks and `upgrade-05` are pending.
+
 Earlier 01/#5931 and 02/#5950 matrices used control `4eb25bceff1b278c8dfe5a728c7b1b8778bdaa1f`. A later order 01 attempt ran ten cells without skips and failed on changed default-off `usage_history_migration_state` rows. The order 01 and 02 Results retain those attempts and their original controls.
 
 On checked main `2414ef406edbf9efdad0f32394a96f1385e61e52`, 01 and 02 are merged through #5950 and #6012. [Run 50491738426](https://github.com/kdlbs/kandev/actions/runs/50491738426) attempt 1 on reviewed head `8a42385ffe1bfcf857184acea1507ae9f4a52c13` passed all four historical jobs. A bounded inspection verified the selected report and JSONL member hashes and checked the recorded ten cells per job. The control was `b5d683e292bd3982a079a3bc94d930c2961cdced`. A matching run result is historical evidence for the documented inputs.
@@ -272,6 +483,37 @@ On fast-forward remediation commit `cf8511ef6a4c6a5d3103ab30f889db8bdad7f911` (p
 On order 04 verification ref `ci/sso04-refresh-a6eb9be6` at exact head `1001f29b366021f1a77232ecdd8f9904be146ee1` (parent `343997c184fcb2a4d9f62fb6cf3319b3e63ce3aa`, base `ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6`), [run 51028755612](https://github.com/kdlbs/kandev/actions/runs/51028755612) attempt 1 completed successfully across the focused job and all eight PostgreSQL 16/18 order jobs. Order 04 refresh artifacts `17535739286` and `17537123005` each passed 135 test passes with zero skips/failures across all seven seeded scenarios on SQLite and PostgreSQL, including comparator and manifest pins; `checker-negative-04.log` ran 34 tests OK in each job. Order 04 upgrade artifacts passed ten cells each on SQLite 3.51.1 and PostgreSQL 16.16/18.7 against prior `d644dac4` and control `ce1d68a2`, with only the expected auth/orgunit interrupt-before-commit checkpoints false, 11 passes per job and zero skips/failures. PostgreSQL 16 job `157547071006` passed `sqlguard` and `storeconformance` persistence guards (`ok ... 211.080s`); PostgreSQL 18 skipped that step by workflow condition. All nine artifact ZIP digests, identities and retained `SHA256SUMS` entries were verified; the independent verification summary is at `~/.cache/kdev-control/runs/team-sso-04-refresh-a6eb9be6-20261222.WM7lyg/verified-run-summary.json` (SHA-256 `477d3d168a76021df0c141b73e2d06737ba80d6841ab2b3b858aa940ae0843e9`). Task 04 is marked done and checked in the manifest. Order-scoped completion via `python3 scripts/plan.py next docs/plans/team-sso --only 04-refresh --json` reports done with no evidence gaps; package-wide `handoff --phase implement` still includes future orders 05-07 and remains blocked by them. No PR, merge or activation occurred in Implement.
 
 ## Decisions
+
+### 2026-12-23, order 05 Analysis
+
+The #5929 assignment gives order 05 the host policy and access experience
+from merged #6084. Keep v2 fixtures isolated and leave the production mode
+writer with 07. The order distinguishes persisted inactive drafts, saved
+live revisions that invalidate managed grants, and suspended approvals that
+require explicit reapproval. AC-AUTH-SSO-005.3 makes the existing
+`binding-coverage-05` handoff explicit. AC-AUTH-SSO-005.4 and
+AC-AUTH-SSO-005.5 carry provenance, expiry, revocation and responsive
+accessibility into explicit checks. AC-AUTH-SSO-006.5 retains all rollout
+compatibility requirements.
+
+The Analysis proposal uses an additive approval field and the existing
+binding rows, policy/recovery guards and generated plugin settings. It
+proposes #6084 as both the prior source and the unmodified control source
+for 05. Build the two roles independently and compare separate matched
+copies. Use the existing exact-delta comparison for the single new column
+and auth marker. The parent reviews the pins, comparison and early
+prerequisite batch before execution. The adapter settings snapshot came
+from the [standalone OIDC task](/t/9a5445b5-e04b-4d8a-be89-61b81454d8ba)
+and [its manifest at the observed head](https://github.com/kdlbs/kandev-plugin-oidc/blob/ae42e722aba2e5f6dc99318d3f5a73b22b1f0f73/manifest.yaml).
+Core and adapter ownership stay as recorded in the early standalone decision.
+
+Use the order-scoped `next --only 05-access-ui --json` result to report 05
+verification and its prerequisite status. Full `handoff --phase implement`
+still includes independent order 06 package evidence and order 07 rollout
+and activation rehearsal. A completed 05 gives the parent scoped handoff
+evidence for integrated 06. It does not certify the full package, authorize
+an external action, or satisfy a workflow completion signal that requires
+the full handoff. The Analysis task remains parked for parent review.
 
 ### 2026-12-21, order 04 Analysis handoff
 

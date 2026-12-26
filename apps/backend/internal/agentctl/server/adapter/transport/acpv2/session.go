@@ -147,6 +147,7 @@ func (a *Adapter) commitAttachment(
 		a.session = session
 		if previous != session {
 			a.sessionStarted = time.Now()
+			a.turnStartedAt = time.Time{}
 		}
 		if resume && previous == session {
 			attach.state.mergeBackgroundWork(a.state.backgroundWork)

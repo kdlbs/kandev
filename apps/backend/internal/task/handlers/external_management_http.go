@@ -77,6 +77,7 @@ type externalCreateWorkflowStepBody struct {
 	AutoAdvanceRequiresSignal   *bool                                 `json:"auto_advance_requires_signal,omitempty"`
 	CancelTriggersTurnComplete  *bool                                 `json:"cancel_triggers_turn_complete,omitempty"`
 	CompleteTaskOnEnter         *bool                                 `json:"complete_task_on_enter,omitempty"`
+	CompletionConditions        json.RawMessage                       `json:"completion_conditions,omitempty"`
 	ProfileSessionStartPolicy   *string                               `json:"profile_session_start_policy,omitempty"`
 	ProfileSessionEndPolicy     *string                               `json:"profile_session_end_policy,omitempty"`
 	DisableUnclassifiedFallback *bool                                 `json:"disable_unclassified_fallback,omitempty"`
@@ -101,6 +102,7 @@ type externalUpdateWorkflowStepBody struct {
 	AutoAdvanceRequiresSignal   *bool                                 `json:"auto_advance_requires_signal,omitempty"`
 	CancelTriggersTurnComplete  *bool                                 `json:"cancel_triggers_turn_complete,omitempty"`
 	CompleteTaskOnEnter         *bool                                 `json:"complete_task_on_enter,omitempty"`
+	CompletionConditions        json.RawMessage                       `json:"completion_conditions,omitempty"`
 	ProfileSessionStartPolicy   *string                               `json:"profile_session_start_policy,omitempty"`
 	ProfileSessionEndPolicy     *string                               `json:"profile_session_end_policy,omitempty"`
 	DisableUnclassifiedFallback *bool                                 `json:"disable_unclassified_fallback,omitempty"`
@@ -442,6 +444,9 @@ func (h *TaskHandlers) CreateWorkflowStep(
 	if !ok {
 		return
 	}
+	if !rejectExternalWorkflowCompletionConditions(c, fields) {
+		return
+	}
 	if !requireExternalExecutionOptIn(c, binding, fields, externalWorkflowStepExecutionFields(false)...) {
 		return
 	}
@@ -524,6 +529,9 @@ func (h *TaskHandlers) UpdateWorkflowStep(
 	if !ok {
 		return
 	}
+	if !rejectExternalWorkflowCompletionConditions(c, fields) {
+		return
+	}
 	if !requireExternalExecutionOptIn(c, binding, fields, externalWorkflowStepExecutionFields(true)...) {
 		return
 	}
@@ -580,6 +588,14 @@ func externalWorkflowStepExecutionFields(update bool) []string {
 		fields = append(fields, "position", "auto_archive_after_hours")
 	}
 	return fields
+}
+
+func rejectExternalWorkflowCompletionConditions(c *gin.Context, fields map[string]json.RawMessage) bool {
+	if !externalFieldsPresent(fields, "completion_conditions") {
+		return true
+	}
+	writeExternalError(c, http.StatusBadRequest, "completion_conditions must be edited with the workflow settings API")
+	return false
 }
 
 func (h *TaskHandlers) writeExternalManagementError(c *gin.Context, err error, resource string) {

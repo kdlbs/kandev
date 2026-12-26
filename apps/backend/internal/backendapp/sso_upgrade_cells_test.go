@@ -61,7 +61,43 @@ func ssoCandidateSchemaAdditions(snapshot *ssoSnapshot) (map[string]bool, map[st
 		addedTables = ssoOrder03AddedTablesWithBase(addedTables)
 		addedColumns = ssoOrder04AddedColumnsWithBase(addedColumns)
 	}
+	if ssoSnapshotHasCoverageColumn(snapshot) {
+		addedColumns = ssoWithCoverageColumns(addedColumns)
+	}
 	return addedTables, addedColumns
+}
+
+func ssoWithCoverageColumns(base map[string]map[string]ssoColumnExpectation) map[string]map[string]ssoColumnExpectation {
+	combined := make(map[string]map[string]ssoColumnExpectation, len(base)+1)
+	for table, columns := range base {
+		copied := make(map[string]ssoColumnExpectation, len(columns))
+		for name, expectation := range columns {
+			copied[name] = expectation
+		}
+		combined[table] = copied
+	}
+	for table, columns := range ssoOrder05CoverageColumn {
+		if combined[table] == nil {
+			combined[table] = make(map[string]ssoColumnExpectation, len(columns))
+		}
+		for name, expectation := range columns {
+			combined[table][name] = expectation
+		}
+	}
+	return combined
+}
+
+func ssoSnapshotHasCoverageColumn(snapshot *ssoSnapshot) bool {
+	table, ok := snapshot.Tables["auth_sso_binding_revisions"]
+	if !ok {
+		return false
+	}
+	for _, column := range table.Columns {
+		if column == "coverage_sha256" {
+			return true
+		}
+	}
+	return false
 }
 
 func testSSOUpgradeCompatibility(t *testing.T) {
@@ -183,6 +219,10 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	}
 	if h.order == "04" {
 		h.runSSOOrder04UpgradeCell(t, cell)
+		return
+	}
+	if h.order == "05" {
+		h.runSSOOrder05UpgradeCell(t, cell)
 		return
 	}
 	ctx := t.Context()

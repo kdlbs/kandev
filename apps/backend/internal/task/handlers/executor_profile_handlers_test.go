@@ -726,3 +726,21 @@ func TestRemoteContinuityProfile(t *testing.T) {
 		require.Equal(t, dto.WorkspaceLifetimeResource, executor.Profiles[0].RecoveryEstimate.WorkspaceLifetime)
 	}
 }
+
+func TestSpriteHostAdmission(t *testing.T) {
+	for _, synthetic := range []bool{false, true} {
+		repo := executorFixture()
+		repo.byID["ex-docker"].Type = models.ExecutorTypeSprites
+		h := newProfileHandlers(t, repo, nil)
+		c, rec := newWorkflowRequest(t, http.MethodPatch, "/api/v1/executors/ex-docker/profiles/pr-1", `{"config":{"sprites_github_login":"alex"}}`)
+		c.Request = c.Request.WithContext(authn.WithIdentity(c.Request.Context(), authn.Identity{UserID: "owner", Role: authn.RoleAdmin, Synthetic: synthetic}))
+		c.Params = gin.Params{{Key: "id", Value: "ex-docker"}, {Key: "profileId", Value: "pr-1"}}
+		h.httpUpdateProfile(c)
+		if !synthetic {
+			require.Equal(t, http.StatusBadRequest, rec.Code)
+			continue
+		}
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		require.Contains(t, rec.Body.String(), `"sprites_github_login":"alex"`)
+	}
+}

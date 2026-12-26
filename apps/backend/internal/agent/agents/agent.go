@@ -427,12 +427,19 @@ type SessionConfig struct {
 	// working directory changes. Some providers accept session/load with a new
 	// cwd but keep tool execution pinned to the session's original directory.
 	NewSessionOnWorkspaceRebind bool
-	ResumeFlag                  Param
-	CanRecover                  *bool
-	SessionDirTemplate          string
-	SessionDirTarget            string
-	ForkSessionCmd              Command
-	ContinueSessionCmd          Command
+	// FreshTransportResume forces an idle MCP reattachment to resume the native
+	// conversation on a fresh transport process because the running client
+	// caches the prior tool connection across session/resume.
+	FreshTransportResume bool
+	// LiveSessionLoad permits session/load to replace MCP endpoints in an idle,
+	// already running conversation. Cold history restoration alone is insufficient.
+	LiveSessionLoad    bool
+	ResumeFlag         Param
+	CanRecover         *bool
+	SessionDirTemplate string
+	SessionDirTarget   string
+	ForkSessionCmd     Command
+	ContinueSessionCmd Command
 }
 
 // SupportsRecovery returns whether the agent supports session recovery.

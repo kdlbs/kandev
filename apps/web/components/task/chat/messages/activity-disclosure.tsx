@@ -5,10 +5,12 @@ import {
   useLayoutEffect,
   useMemo,
   useReducer,
+  useRef,
   type ReactNode,
 } from "react";
 import { TranscriptInspectionContext } from "../chat-motion";
 import type { Message } from "@/lib/types/http";
+import { TimelineInspection } from "../timeline-inspection";
 
 type ActivityDisclosureState = {
   open: Set<string>;
@@ -78,14 +80,19 @@ export function ActivityDisclosures({
     () => ({ open: new Set(), closed: new Set() }),
     [sessionId],
   );
+  const timeline = useContext(TimelineInspection);
+  // A hidden panel drops its read context but still shows projected history.
+  const projected = useRef<string | null | undefined>(undefined);
   useLayoutEffect(() => {
-    if (!open.open.size && !open.closed.size) return;
+    if (timeline) projected.current = sessionId;
+    // Lazily loaded members are absent from the window, so only raw history can prune.
+    if (projected.current === sessionId || (!open.open.size && !open.closed.size)) return;
     const live = new Set(messages.map((m) => m.id));
     nested?.forEach((entries) => entries.forEach((entry) => live.add(entry.id)));
     for (const values of [open.open, open.closed]) {
       for (const key of values) if (!live.has(key.slice(key.indexOf(":") + 1))) values.delete(key);
     }
-  }, [messages, nested, open]);
+  }, [messages, nested, open, timeline, sessionId]);
   return <OpenActivity.Provider value={open}>{children}</OpenActivity.Provider>;
 }
 

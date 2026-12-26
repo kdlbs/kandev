@@ -85,11 +85,13 @@ type RebuildInput struct {
 	PRObserved        bool
 	// QueuedPromptCount is the authoritative pending prompt count for the task
 	// (all sessions). Supplied by the caller; 0 means nothing is queued.
-	QueuedPromptCount      int
-	LaunchQueue            *LaunchQueueSummary
-	QuotaWait              *QuotaWaitSummary
-	CompletionGate         *CompletionGateSummary
-	CompletionGateObserved bool
+	QueuedPromptCount          int
+	LaunchQueue                *LaunchQueueSummary
+	QuotaWait                  *QuotaWaitSummary
+	CompletionGate             *CompletionGateSummary
+	CompletionGateObserved     bool
+	WorkflowCompletion         *WorkflowCompletionSummary
+	WorkflowCompletionObserved bool
 	// UnreadObserved marks Sessions' Unread ranks as authoritative. When false
 	// the rebuilt summary projects no unread aggregate.
 	UnreadObserved bool
@@ -102,25 +104,27 @@ type RebuildInput struct {
 // replaying any session stream.
 func BuildFromAuthoritative(input RebuildInput) TaskStatusSummary {
 	state := &projectionState{
-		sessions:               make(map[string]sessionObservation, len(input.Sessions)),
-		sessionsObserved:       input.SessionsObserved,
-		pending:                make(map[string]string, len(input.PendingActions)),
-		pendingRequests:        make(map[string]pendingRequestIdentity),
-		errors:                 make(map[string]*ActiveErrorSummary),
-		clearedErrorStamps:     make(map[string]string),
-		git:                    make(map[string]GitSummary, len(input.Git)),
-		prs:                    make(map[string]pullRequestObservation, len(input.PullRequests)),
-		pendingObserved:        true,
-		activityObserved:       input.ActivityObserved,
-		errorsObserved:         true,
-		gitObserved:            input.GitObserved,
-		prObserved:             input.PRObserved,
-		launchQueueObserved:    true,
-		launchQueue:            cloneLaunchQueue(input.LaunchQueue),
-		quotaWait:              cloneQuotaWait(input.QuotaWait),
-		completionGateObserved: input.CompletionGateObserved,
-		completionGate:         cloneCompletionGate(input.CompletionGate),
-		unreadObserved:         input.UnreadObserved,
+		sessions:                   make(map[string]sessionObservation, len(input.Sessions)),
+		sessionsObserved:           input.SessionsObserved,
+		pending:                    make(map[string]string, len(input.PendingActions)),
+		pendingRequests:            make(map[string]pendingRequestIdentity),
+		errors:                     make(map[string]*ActiveErrorSummary),
+		clearedErrorStamps:         make(map[string]string),
+		git:                        make(map[string]GitSummary, len(input.Git)),
+		prs:                        make(map[string]pullRequestObservation, len(input.PullRequests)),
+		pendingObserved:            true,
+		activityObserved:           input.ActivityObserved,
+		errorsObserved:             true,
+		gitObserved:                input.GitObserved,
+		prObserved:                 input.PRObserved,
+		launchQueueObserved:        true,
+		launchQueue:                cloneLaunchQueue(input.LaunchQueue),
+		quotaWait:                  cloneQuotaWait(input.QuotaWait),
+		completionGateObserved:     input.CompletionGateObserved,
+		completionGate:             cloneCompletionGate(input.CompletionGate),
+		workflowCompletionObserved: input.WorkflowCompletionObserved,
+		workflowCompletion:         cloneWorkflowCompletion(input.WorkflowCompletion),
+		unreadObserved:             input.UnreadObserved,
 	}
 	for _, inputSession := range input.Sessions {
 		if strings.TrimSpace(inputSession.ID) == "" {

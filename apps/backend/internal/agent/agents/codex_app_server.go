@@ -86,6 +86,7 @@ func (a *CodexAppServer) Runtime() *RuntimeConfig {
 		ProjectSkillDir: ".agents/skills",
 		UserSkillDir:    ".codex/skills",
 		SessionConfig: SessionConfig{
+			LiveSessionLoad:     true,
 			NativeSessionResume: true,
 			CanRecover:          &canRecover,
 			SessionDirTemplate:  "{home}/.codex",

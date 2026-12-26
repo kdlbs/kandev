@@ -1,7 +1,8 @@
 "use client";
 
 import { ActivityEntryId, CompactHistory, useActivityDisclosure } from "./activity-disclosure";
-import { useActivityLabel } from "./activity-label";
+import { summaryAction, useActivityLabel } from "./activity-label";
+import { TimelineMembers, useInspectedOwner } from "../timeline-inspection";
 import { memo } from "react";
 import {
   IconCheck,
@@ -413,6 +414,37 @@ function SubagentCardFooter({
   );
 }
 
+function useChildAction(messages: Message[], latest?: string) {
+  const { t } = useTranslation();
+  const child = messages.findLast((m) => m.type?.startsWith("tool_"));
+  const action = useActivityLabel(child);
+  if (latest) return summaryAction(t, latest);
+  return child ? action : null;
+}
+
+function ChildHistory({
+  owner,
+  summary,
+  ...props
+}: SubagentContentProps & {
+  owner: string;
+  summary?: import("@/lib/types/session-timeline").ActivitySummary;
+}) {
+  if (!summary || !props.isExpanded) return <SubagentContent {...props} />;
+  return (
+    <TimelineMembers kind="children" owner={owner} summary={summary}>
+      {(members) => <SubagentContent {...props} childMessages={members} />}
+    </TimelineMembers>
+  );
+}
+
+function useChildSummary(id: string, children: Message[]) {
+  const [open, handleToggle] = useActivityDisclosure("agent", id);
+  const summary = useInspectedOwner(id, open, handleToggle);
+  const action = useChildAction(children, summary?.latest_action);
+  return { open, handleToggle, summary, action, childCount: summary?.count ?? children.length };
+}
+
 export const ToolSubagentMessage = memo(function ToolSubagentMessage({
   comment,
   childMessages,
@@ -425,7 +457,10 @@ export const ToolSubagentMessage = memo(function ToolSubagentMessage({
 }: ToolSubagentMessageProps) {
   const { t } = useTranslation();
   const metadata = comment.metadata as ToolCallMetadata | undefined;
-  const childCount = childMessages.length;
+  const { open, handleToggle, summary, action, childCount } = useChildSummary(
+    comment.id,
+    childMessages,
+  );
   const { subagentTask, isActive, resultText, prompt, hasExpandableContent } =
     deriveSubagentDisplay(metadata, childCount, isContainingTurnActive);
   const isCopilotSubagent = subagentTask?.provider === "copilot";
@@ -433,17 +468,14 @@ export const ToolSubagentMessage = memo(function ToolSubagentMessage({
   const description = subagentTask?.description || comment.content || t("task:subagent");
   const subagentType = subagentTask?.subagent_type || t("common:task");
 
-  const [open, handleToggle] = useActivityDisclosure("agent", comment.id);
   const isExpanded = hasExpandableContent && open;
-  const child = childMessages.findLast((m) => m.type?.startsWith("tool_"));
-  const action = useActivityLabel(child);
   return (
     <div className="w-full" data-testid="subagent-card">
       <SubagentHeader
         isExpanded={isExpanded}
         subagentType={subagentType}
         name={isCopilotSubagent ? subagentTask?.name : undefined}
-        description={isActive && child ? description + " · " + action : description}
+        description={isActive && action ? description + " · " + action : description}
         isActive={isActive}
         status={metadata?.status}
         payloadStatus={subagentTask?.status}
@@ -459,7 +491,9 @@ export const ToolSubagentMessage = memo(function ToolSubagentMessage({
         childCount={childCount}
       />
       <CompactHistory.Provider value={true}>
-        <SubagentContent
+        <ChildHistory
+          owner={comment.id}
+          summary={summary}
           isExpanded={isExpanded}
           childMessages={childMessages}
           prompt={prompt}

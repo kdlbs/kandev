@@ -512,6 +512,7 @@ const (
 	ActionMCPAddWorkspaceSources                   = "mcp.add_workspace_sources"
 	ActionMCPUpdateRepositoryBaseBranch            = "mcp.update_repository_base_branch"
 	ActionMCPStepComplete                          = "mcp.step_complete" // ADR 0015: agent-emitted explicit completion signal
+	ActionMCPWaitForEvent                          = "mcp.wait_for_event"
 	ActionMCPAskUserQuestion                       = "mcp.ask_user_question"
 	ActionMCPAskParentQuestion                     = "mcp.ask_parent_question"
 	ActionMCPListPendingQuestions                  = "mcp.list_pending_questions"

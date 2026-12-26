@@ -7,6 +7,8 @@ import { useSessionMessages } from "@/hooks/domains/session/use-session-messages
 import { buildTodoItems } from "@/hooks/use-processed-messages";
 import { TodoIndicatorContent, resolveStatus } from "./chat/todo-indicator";
 import { useSessionTodoItems } from "./chat/use-chat-panel-state";
+import { useNativeHistory } from "./chat/projected-chat";
+import type { Message } from "@/lib/types/http";
 
 /**
  * Todos panel content shared by every Dockview registry that renders the
@@ -23,9 +25,22 @@ import { useSessionTodoItems } from "./chat/use-chat-panel-state";
  * is never backfilled from history.
  */
 export function TodosContent() {
-  const { t } = useTranslation();
   const sessionId = useAppStore((state) => state.tasks.activeSessionId);
   const { messages } = useSessionMessages(sessionId);
+  return <TodosPanel sessionId={sessionId} messages={messages} />;
+}
+
+export function NativeTodosContent() {
+  const sessionId = useAppStore((state) => state.tasks.activeSessionId);
+  const session = useAppStore((state) =>
+    sessionId ? state.taskSessions.items[sessionId] : undefined,
+  );
+  const { timeline, messages } = useNativeHistory(sessionId, true, session);
+  return <TodosPanel sessionId={sessionId} messages={timeline?.readerMessages ?? messages} />;
+}
+
+function TodosPanel({ sessionId, messages }: { sessionId: string | null; messages: Message[] }) {
+  const { t } = useTranslation();
   const messageTodos = useMemo(() => buildTodoItems(messages), [messages]);
   const todos = useSessionTodoItems(sessionId, messageTodos);
 

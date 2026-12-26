@@ -12,10 +12,11 @@ import (
 func (m *Manager) managedGitEnvironmentForPromotion(
 	ctx context.Context, execution *AgentExecution, launchEnv map[string]string,
 ) (map[string]string, error) {
-	if launchEnv[githubauth.CredentialBrokerURLEnv] == "" || adoptionPreservesPeer(nil, execution) {
+	denied := launchEnv[githubauth.CredentialScratchDeniedEnv] == "1"
+	if (!denied && launchEnv[githubauth.CredentialBrokerURLEnv] == "") || adoptionPreservesPeer(nil, execution) {
 		return nil, nil
 	}
-	if !hasManagedGitCredentialBrokerEnv(launchEnv) {
+	if !denied && !hasManagedGitCredentialBrokerEnv(launchEnv) {
 		return nil, errors.New("managed Git credential lease is missing")
 	}
 	workspaceEnv, err := m.environmentForPreparedLaunch(ctx, execution)

@@ -111,8 +111,10 @@ func (r *SSHExecutor) prepareSSHRecovery(
 		case sshlaunch.OutcomeVerified:
 		case sshlaunch.OutcomeAbsent:
 			// The recorded controller and its session children are gone; a
-			// resumable session may start a fresh controller.
-			return nil, nil, RecoveryOutcomeNoMatchingInstance
+			// resumable session may start a fresh controller. The legacy PID
+			// check below cannot prove that children are gone, so it keeps the
+			// weaker no-match outcome.
+			return nil, nil, RecoveryOutcomeRecordedResourceAbsent
 		default:
 			r.logger.Debug("ssh recovery could not verify controller launch proof",
 				zap.String("session_id", record.SessionID), zap.String("reason", string(result.Reason)))

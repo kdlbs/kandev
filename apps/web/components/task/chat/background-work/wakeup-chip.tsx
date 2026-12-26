@@ -14,6 +14,7 @@ import { Tooltip, TooltipTrigger, TooltipContent } from "@kandev/ui/tooltip";
 import { Button } from "@kandev/ui/button";
 import { useTranslation } from "react-i18next";
 import { useAppStore } from "@/components/state-provider";
+import { timelineMessages } from "@/lib/state/slices/session/timeline";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useWakeups, type WakeupOwner } from "@/hooks/domains/session/use-wakeups";
 import { cn } from "@/lib/utils";
@@ -22,7 +23,7 @@ export function ManualStopWakeups({ sessionId }: { sessionId: string }) {
   const stopId = useAppStore((state) => {
     if (state.taskSessions.items[sessionId]?.agent_profile_snapshot?.agent_name !== "opencode-acp")
       return;
-    const last = state.messages.bySession[sessionId]?.findLast(
+    const last = timelineMessages(state.messages, sessionId)?.findLast(
       (m) => m.type === "status" || m.author_type === "user",
     );
     return last?.metadata?.cancelled === true ? last.id : undefined;

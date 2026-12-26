@@ -2461,6 +2461,9 @@ func (s *Service) CreateExecutorProfile(ctx context.Context, req *CreateExecutor
 	if err := s.validateOrgExecutorConfigReferences(ctx, req.Config, nil); err != nil {
 		return nil, err
 	}
+	if err := validateSpriteHostSelection(ctx, executor.Type, req.Config, req.EnvVars); err != nil {
+		return nil, err
+	}
 	if executor.Type == models.ExecutorTypePluginRemote {
 		return s.createPluginExecutorProfile(ctx, executor, req)
 	}
@@ -2548,6 +2551,16 @@ func (s *Service) UpdateExecutorProfile(ctx context.Context, id string, req *Upd
 		}
 	}
 	if err := s.validateOrgExecutorConfigReferences(ctx, req.Config, profile.Config); err != nil {
+		return nil, err
+	}
+	config, env := req.Config, req.EnvVars
+	if config == nil {
+		config = profile.Config
+	}
+	if env == nil {
+		env = profile.EnvVars
+	}
+	if err := validateSpriteHostSelection(ctx, executor.Type, config, env); err != nil {
 		return nil, err
 	}
 	if executor.Type == models.ExecutorTypePluginRemote {

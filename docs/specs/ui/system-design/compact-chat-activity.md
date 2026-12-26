@@ -104,6 +104,10 @@ Count projected operations before repeat compression. Use localized plurals for 
 
 Use one fixed icon slot in TurnGroupHeader, CommandEntry and the relevant ExpandableRow paths. Crossfade semantic icon and chevron on row hover or focus-visible, keep the expanded chevron visible and preserve running and error status independently. Use a persistent disclosure cue on touch, a 44px target and no motion with reduced motion. Do not change unrelated consumers. Use existing Thinking content and reliable timing only. Localize new labels in chat across all shipped locales.
 
+For AC-UI-COMPACT-ACTIVITY-004.4 let the centered flex layout of `TurnGroupHeader` position the fixed `ActivityIcon` slot without a vertical transform. Keep the shared icon transitions, touch chevron and nested command layout unchanged.
+
+For AC-UI-COMPACT-ACTIVITY-004.5 keep the existing summary branch in `useActivityPresentation`. In `durationSuffix` retain `parseTurnTimestamp`, the first creation and last update bounds, nearest-second rounding and positive interval guard. Format the resulting seconds with `formatPromptDuration` from `apps/web/lib/turn-duration.ts`, passing the existing task duration units for hours, minutes and seconds from the translation hook. Keep the separator inside the valid suffix. Recompute on message replacement. This applies consistently to mixed and single-kind groups without changing turn timing or adding a timer.
+
 ## Completed turns
 
 At the shared native transcript rendering boundary derive eligible spans from the existing ordered items and per-session turn records. Keep original message IDs, ordering and per-item rendering. Scope disclosure ownership by session and turn through ActivityDisclosures. Use the confirmed final assistant ID when present. Otherwise require a complete, settled successful turn with a unique trailing ordinary assistant response after work. When terminal evidence, identity or history boundaries are uncertain, leave items visible. Never classify by prose text, inactivity or elapsed time. Leave change cards and response metadata attached to the original reply.

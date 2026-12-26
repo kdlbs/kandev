@@ -12,6 +12,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 
+	authstore "github.com/kandev/kandev/internal/auth/store"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/org"
@@ -279,6 +280,9 @@ type managedGrantCandidate struct {
 	BindingPackageDigest     string         `db:"binding_package_digest"`
 	ConfigSHA256             string         `db:"config_sha256"`
 	ApprovedDigest           string         `db:"approved_digest"`
+	CoverageSHA256           string         `db:"coverage_sha256"`
+	AdmissionGroupsJSON      string         `db:"admission_groups_json"`
+	RoleRulesJSON            string         `db:"role_rules_json"`
 	BindingSlotRevision      string         `db:"binding_slot_revision"`
 	UserStatus               string         `db:"user_status"`
 	UserOrgID                string         `db:"user_org_id"`
@@ -297,8 +301,9 @@ const managedGrantBaseSQL = `SELECT g.binding_id, g.link_id, g.rule_id, g.user_i
 	a.user_generation AS authority_user_generation,
 	b.revision AS current_binding_revision, b.enabled AS binding_enabled, b.suspended AS binding_suspended,
 	b.org_id AS binding_org_id, b.scope_kind AS binding_scope_kind, b.plugin_id AS binding_plugin_id,
-	b.package_digest AS binding_package_digest,
+	b.package_digest AS binding_package_digest, b.admission_groups_json, b.role_rules_json,
 	rev.config_sha256, rev.approved_digest, rev.slot_revision AS binding_slot_revision,
+	rev.coverage_sha256,
 	u.status AS user_status, u.org_id AS user_org_id,
 	ug.generation AS user_generation, o.status AS org_status,
 	un.org_id AS unit_org_id, un.kind AS unit_kind, un.path AS unit_path
@@ -497,7 +502,11 @@ func managedBindingCurrent(candidate managedGrantCandidate) bool {
 		candidate.BindingRevision != candidate.AuthorityBindingRevision {
 		return false
 	}
-	return strings.TrimSpace(candidate.ConfigSHA256) != "" && strings.TrimSpace(candidate.ApprovedDigest) != ""
+	if strings.TrimSpace(candidate.ConfigSHA256) == "" || strings.TrimSpace(candidate.ApprovedDigest) == "" {
+		return false
+	}
+	return authstore.SSOCoverageMatchesJSON(candidate.AdmissionGroupsJSON, candidate.RoleRulesJSON,
+		candidate.CoverageSHA256)
 }
 
 func managedLinkCurrent(candidate managedGrantCandidate) bool {

@@ -131,9 +131,10 @@ func (h *Handlers) exactStepCompletionReceipt(ctx context.Context, task *models.
 		return nil, false
 	}
 	key := models.PendingStepCompletionSignal{
-		SourceTurnID:             launch.TurnID,
-		StepID:                   launch.StepID,
-		WorkflowStepTransitionID: launch.Entry,
+		SourceTurnID:              launch.TurnID,
+		WorkflowSessionOwnerEpoch: launch.OwnerEpoch,
+		StepID:                    launch.StepID,
+		WorkflowStepTransitionID:  launch.Entry,
 	}
 	if !receipt.MatchesSource(key) {
 		return nil, false

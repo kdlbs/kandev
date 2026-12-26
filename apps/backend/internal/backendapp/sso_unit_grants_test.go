@@ -141,8 +141,8 @@ func (f *unitGrantHostFixture) seedBinding(id, scopeKind, orgID string, revision
 		VALUES (?, ?, ?, 'https://idp.example', 'https://idp.example/auth', 'https://kandev.example', 'client',
 		 'groups', 'member', '["example.test"]', '[]', '[]', 'secret-ref', ?, ?, 'sha256:digest', ?, TRUE, ?, ?)`,
 		id, "plugin-"+id, "provider-"+id, orgID, scopeKind, revision, f.now, f.now)
-	f.exec(`INSERT INTO auth_sso_binding_revisions (binding_id, revision, config_sha256, approved_digest, created_at)
-		VALUES (?, ?, 'config-digest', 'approved-digest', ?)`, id, revision, f.now)
+	f.exec(`INSERT INTO auth_sso_binding_revisions (binding_id, revision, config_sha256, approved_digest, coverage_sha256, created_at)
+		VALUES (?, ?, 'config-digest', 'approved-digest', ?, ?)`, id, revision, authstore.SSOCoverageSHA256(nil, nil), f.now)
 }
 
 func (f *unitGrantHostFixture) seedLink(id, bindingID, userID string) {

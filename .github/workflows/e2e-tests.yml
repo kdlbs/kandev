@@ -321,7 +321,7 @@ jobs:
             exit 1
           fi
           # Compiling the orchestrator test binary can exhaust a hosted runner.
-          GOMAXPROCS=2 GOMEMLIMIT=6GiB build_stage fixtures make build-e2e-delivery-fixture build-e2e-send-now-fixture
+          GOMAXPROCS=2 GOMEMLIMIT=6GiB build_stage fixtures make build-e2e-delivery-fixture build-e2e-send-now-fixture build-e2e-sso-fixture
 
       # Fixture plugin package consumed by the plugin E2E specs. Built here
       # (the build job has the Go toolchain) and shipped to the shards as its
@@ -348,6 +348,7 @@ jobs:
             "bin/mock-agent",
             "bin/e2e-delivery-fixture",
             "bin/e2e-send-now-fixture",
+            "bin/e2e-sso-fixture",
             "bin/agentctl-linux-amd64",
             "bin/mock-agent-linux-amd64",
             ".build/kandev-plugin-e2e-1.0.0.tar.gz",

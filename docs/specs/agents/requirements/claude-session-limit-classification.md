@@ -2,7 +2,7 @@
 status: draft
 system: agents
 created: 2026-10-01
-updated: 2026-11-10
+updated: 2026-12-24
 owners:
   - kandev
 ---
@@ -70,12 +70,15 @@ Recognizing this notice lets existing policies distinguish exhausted quota from 
   Other structured HTTP statuses shall retain their existing precedence.
   These additions shall preserve criterion .6 and existing Office routing and failure-accounting boundaries.
   A quota failure handled by configured Office routing shall not increase the agent's consecutive-failure count or cause an automatic pause.
+- **AC-AGENTS-CLAUDE-SESSION-LIMIT-001.12:** When a validated Claude ACP prompt diagnostic classifies as high-confidence `quota_limited`, interactive turn settlement shall expose the existing typed `provider_quota_limited` recovery metadata naming Claude, the safe model and the classified reset hint when available, with the sanitized diagnostic confined to collapsed technical details. The stable generic ACP foreground content, Codex policy-warning pairing, and routing policies shall remain unchanged. Invalid, unapproved-source or lower-confidence diagnostics shall retain the existing error card.
+  The task turn-error preview shall show the sanitized provider explanation when it is available instead of the generic ACP foreground text.
+  The typed card shall preserve the existing current-turn Dismiss and Dismiss-and-continue controls and the read-only historical presentation; it shall not add new recovery actions, automatic retries, or a wake at the reset time.
 
 ## Out of scope
 
 - Automatic resume or workflow deferral for fixed profiles after reset.
 - Additional Claude limit-period signatures without observed evidence.
-- Changes to rendered recovery cards, candidate order, or replay authorization.
+- Changes to rendered recovery cards beyond the existing quota-limit surface, candidate order, or replay authorization.
 - Reconstruction of timing text removed by upstream sanitization.
 
 ## Implementation plans

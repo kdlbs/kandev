@@ -107,8 +107,9 @@ func (e *grantTestEnv) seedBinding(id, scopeKind, orgID string, revision int64, 
 		VALUES (?, ?, ?, 'https://idp.example', 'https://idp.example/auth', 'https://kandev.example', 'client',
 		 'groups', 'member', '["example.test"]', '[]', '[]', 'secret-ref', ?, ?, 'sha256:digest', ?, ?, ?, ?)`,
 		id, "plugin-"+id, "provider-"+id, orgID, scopeKind, revision, enabled, e.now, e.now)
-	e.exec(`INSERT INTO auth_sso_binding_revisions (binding_id, revision, config_sha256, approved_digest, created_at)
-		VALUES (?, ?, 'config-digest', 'approved-digest', ?)`, id, revision, e.now)
+	e.exec(`INSERT INTO auth_sso_binding_revisions (binding_id, revision, config_sha256, approved_digest, coverage_sha256, created_at)
+		VALUES (?, ?, 'config-digest', 'approved-digest', ?, ?)`, id, revision,
+		authstore.SSOCoverageSHA256([]string{}, nil), e.now)
 }
 
 func (e *grantTestEnv) seedLink(id, bindingID, userID string) {

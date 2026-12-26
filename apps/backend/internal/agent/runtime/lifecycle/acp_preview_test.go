@@ -11,6 +11,7 @@ import (
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/acpprovider"
 	"github.com/kandev/kandev/internal/common/mcpmode"
+	"github.com/kandev/kandev/internal/task/models"
 	"github.com/stretchr/testify/require"
 )
 
@@ -40,10 +41,12 @@ func TestLocalACPSelection(t *testing.T) {
 		Metadata: map[string]interface{}{MetadataKeyNativeBinary: "opencode"},
 	}, agentruntime.RuntimeStandalone))
 
-	// Out-of-scope launches keep their existing behavior.
+	// A workspace prepared without an agent records the same eligibility.
 	req.StartAgent = false
-	require.False(t, manager.prefersACPV2(req, launch, agentruntime.RuntimeStandalone))
+	require.True(t, manager.prefersACPV2(req, launch, agentruntime.RuntimeStandalone))
 	req.StartAgent = true
+
+	// Out-of-scope launches keep their existing behavior.
 	req.IsPassthrough = true
 	require.False(t, manager.prefersACPV2(req, launch, agentruntime.RuntimeStandalone))
 	req.IsPassthrough = false
@@ -97,4 +100,27 @@ func TestRetainedACPAdmission(t *testing.T) {
 	_, err := manager.sendPrompt(t.Context(), execution, "new prompt", false, nil, true, sendPromptCallbacks{}, false)
 	require.NoError(t, err)
 	require.Contains(t, mock.getActionLog(), "agent.prompt")
+}
+
+// @covers AC-AGENTS-ACP-V2-001.2
+func TestPreparedWorkspaceOffersACPV2WhenAgentStarts(t *testing.T) {
+	resolver := &countingProfileResolver{info: &AgentProfileInfo{ProfileID: "profile-1", AgentName: "auggie"}}
+	manager, backend := newEnvironmentExecutionTestManagerWithProfileResolver(t, nil, resolver)
+	manager.sessionManager = &SessionManager{}
+	server, capture := newProjectDeliveryHandoffServer(t, true)
+	backend.client = newTestAgentctlClient(t, server.URL, manager.logger)
+
+	execution, err := manager.Launch(t.Context(), &LaunchRequest{
+		TaskID: "task-prepared", SessionID: "session-prepared", AgentProfileID: "profile-1",
+		DeliveryStreamID: "stream-prepared", ExecutorType: string(models.ExecutorTypeLocal),
+		IsEphemeral: true, StartAgent: false,
+	})
+	require.NoError(t, err)
+	require.Empty(t, capture.configureBodies())
+
+	_, err = manager.configureAndStartAgentWithPreparedArgs(t.Context(), execution, execution.AgentArgs)
+	require.NoError(t, err)
+	configured := capture.configureBodies()
+	require.Len(t, configured, 1)
+	require.Equal(t, true, configured[0]["prefer_acp_v2"])
 }
