@@ -62,7 +62,7 @@ Exclude historical sweeps and all workflow_run gate runs, privileged teardown, m
       "setup": "Same branch in two forks, old and current heads, missing or conflicting associations, shared commits, duplicate IDs and truncated pages",
       "action": "Enumerate each allowlisted workflow across pages with denied and unrelated controls in unset, invalid, observe, closed-full, closed-all and closed-and-superseded modes",
       "expected": "Only uniquely proven obsolete native PR runs within the enabled scope are selected, observation adds no writes and incomplete evidence causes no mutation",
-      "check": "full-ci-gate_test.py test_cleanup_inventory asserts exact run and attempt list plus zero writes on ambiguity",
+      "check": "full-ci-gate_test.py test_cleanup_inventory and test_closed_unmerged_cleanup_requires_explicit_run_association assert exact run and attempt lists with no writes",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -338,6 +338,57 @@ Use existing workflow contract and fake API fixtures.
     "sha256": {
       "/root/.cache/kdev-control/runs/reviewed-ci-admission/queue-gate.log": "d9bbf1be5023a6abe5bde82efa79411cf5d1857c74666ba8b58d28e25c858788",
       "/root/.cache/kdev-control/runs/reviewed-ci-admission/queue-ci.log": "5f2b5ec7720d22a26cc2ee78a8fab4e02d82475e0afffd7fc3da480db53e5048"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "cleanup-proof",
+    "attempt": 5,
+    "revision": "PR #6269 review fixes",
+    "digest": "6c134547c83d2874256db93b8402a82bd96d55d2867406917b91032f28fda06b",
+    "resolution": "Reran focused gate and workflow contract tests for the corrected shared inputs.",
+    "observed": "A verified active run was observed on a closed, unmerged PR with an empty commit lookup. Missing associations and conflicting owners excluded runs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/ci-gates.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/gate.log": "51391ba421f9030eac85695ab9125ffe3ed97977c43675ce0e169222e6a02a1e",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/ci-gates.log": "79a3715b255dc97dd5378e239a3ff037d1e96f46d5076dd05cbdf47453ba91a6"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "cleanup-race",
+    "attempt": 5,
+    "revision": "PR #6269 review fixes",
+    "digest": "6c134547c83d2874256db93b8402a82bd96d55d2867406917b91032f28fda06b",
+    "resolution": "Reran focused gate and workflow contract tests for the corrected shared inputs.",
+    "observed": "Snapshot drift removed proposed targets. No new cancellation endpoint was invoked. Post-write checks remain deferred.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/ci-gates.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/gate.log": "51391ba421f9030eac85695ab9125ffe3ed97977c43675ce0e169222e6a02a1e",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/ci-gates.log": "79a3715b255dc97dd5378e239a3ff037d1e96f46d5076dd05cbdf47453ba91a6"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "cleanup-burst",
+    "attempt": 5,
+    "revision": "PR #6269 review fixes",
+    "digest": "6c134547c83d2874256db93b8402a82bd96d55d2867406917b91032f28fda06b",
+    "resolution": "Reran focused gate and workflow contract tests for the corrected shared inputs.",
+    "observed": "Repeated observations protected current and unrelated work. Existing holds survived.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/ci-gates.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/gate.log": "51391ba421f9030eac85695ab9125ffe3ed97977c43675ce0e169222e6a02a1e",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/ci-gates.log": "79a3715b255dc97dd5378e239a3ff037d1e96f46d5076dd05cbdf47453ba91a6"
     },
     "verdict": "pass"
   }

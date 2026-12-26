@@ -101,6 +101,14 @@ runs on main are deliberately outside the PR cleanup allowlist.
 
 ## Decisions
 
+2026-12-26. PR #6269 review identified a closed, unmerged PR lookup gap
+and a duplicate cancellation test name. Accept an empty commit lookup for
+read-only observation only when the run has a single verified association
+to the closed, unmerged PR. Reject missing run associations and conflicting
+owners. Use a distinct test name for replacing an earlier green status after
+a required workflow is cancelled. Refresh the four queue orders with the
+focused tests on the corrected inputs.
+
 2026-12-26. User instructions in Improve CI Speed at 15:54 and
 16:04 UTC confirmed local implementation after the 15:57 design
 checkpoint. The direct verdict would otherwise allocate a runner solely

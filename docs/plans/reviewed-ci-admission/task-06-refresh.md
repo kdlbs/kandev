@@ -210,6 +210,40 @@ Use existing workflow contract and fake API fixtures.
       "/root/.cache/kdev-control/runs/reviewed-ci-admission/queue-gate.log": "d9bbf1be5023a6abe5bde82efa79411cf5d1857c74666ba8b58d28e25c858788"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "resolver-identity",
+    "attempt": 4,
+    "revision": "PR #6269 review fixes",
+    "digest": "4024c98d4c87648476a14fc2bff3cb191c5318c7b3cb2125533002796d6b783a",
+    "resolution": "Reran focused gate and workflow contract tests for the corrected shared inputs.",
+    "observed": "Only the hypothetical verified tuple qualified. Production retains independent resolution.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/ci-gates.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/gate.log": "51391ba421f9030eac85695ab9125ffe3ed97977c43675ce0e169222e6a02a1e",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/ci-gates.log": "79a3715b255dc97dd5378e239a3ff037d1e96f46d5076dd05cbdf47453ba91a6"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "lost-refresh",
+    "attempt": 4,
+    "revision": "PR #6269 review fixes",
+    "digest": "4024c98d4c87648476a14fc2bff3cb191c5318c7b3cb2125533002796d6b783a",
+    "resolution": "Reran focused gate and workflow contract tests for the corrected shared inputs.",
+    "observed": "Replacing the pending waiter lost the last refresh. Independent publication recovered and preserved a failed signal until manual repair.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/ci-gates.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/gate.log": "51391ba421f9030eac85695ab9125ffe3ed97977c43675ce0e169222e6a02a1e",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/ci-gates.log": "79a3715b255dc97dd5378e239a3ff037d1e96f46d5076dd05cbdf47453ba91a6"
+    },
+    "verdict": "pass"
   }
 ]
 ```

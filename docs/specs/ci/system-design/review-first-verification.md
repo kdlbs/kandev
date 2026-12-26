@@ -332,6 +332,10 @@ control. A variable change cannot retract an issued cancellation.
    need complete independent commit-to-PR evidence identifying exactly this
    PR, repository and ref. Reject conflicting or shared ownership. Refuse
    incomplete or changing listings. Deduplicate by run ID and attempt.
+   The read-only observer accepts a single matching run association for a
+   closed, unmerged PR when the commit lookup returns no owners. GitHub's
+   commit lookup covers open and merged PRs. A missing run association or
+   any conflicting commit owner still excludes the run.
 4. Immediately before each cancellation fetch the individual run, latest
    attempt and PR again. Compare every identity field and generation,
    including workflow ID/path, event, base and head, and recheck eligibility.

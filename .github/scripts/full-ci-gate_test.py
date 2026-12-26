@@ -344,6 +344,17 @@ class CleanupTests(unittest.TestCase):
         ]), self.assertRaises(MODULE.GateError):
             self.api.list_pages("/runs", {}, "workflow_runs", strict=True)
 
+    def test_closed_unmerged_cleanup_requires_explicit_run_association(self):
+        self.current["merged"] = self.event["pull_request"]["merged"] = False
+        self.owners = []
+        self.candidate(status="in_progress")
+        self.candidate(head=HEAD_A)
+        self.candidate(pull_requests=[])
+        self.candidate(pull_requests=[review_signal_association(43)])
+        self.assertCountEqual(self.observe(), [(1, 2), (2, 2)])
+        self.owners = [pull(number=43)]
+        self.assertEqual(self.observe(), [])
+
     def test_cleanup_races(self):
         item = self.candidate()
         for change in (dict(status="completed"), dict(run_attempt=3), dict(head_branch="other"),
@@ -2015,7 +2026,7 @@ class FullCiGateTests(unittest.TestCase):
         self.assertIn("admission is still being decided", result.description)
 
     # @covers AC-CI-VERIFY-006.1
-    def test_cancelled_suite_never_passes(self):
+    def test_cancelled_required_workflow_replaces_green_status(self):
         for workflow in ("backend-tests.yml", "frontend-tests.yml", "e2e-tests.yml", "full-ci.yml"):
             api = FakeApi()
             add_quick_checks(api, review_first=True)

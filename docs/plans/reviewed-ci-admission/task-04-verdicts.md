@@ -77,7 +77,7 @@ Leave test selection, suite placement, retry caps and resource teardown intact. 
       "setup": "All seven verdict jobs plus direct, reusable and manual SSO with review-first enabled, disabled and unset",
       "action": "Replay all 125 dependency triples including empty results, active and cancelled, plus wrapper failure, exclusion and missing output",
       "expected": "Only active direct review-first SSO with three explicit skips newly omits its verdict. Unexpected active results fail, denied wrappers stay idle, cleanup survives and only complete current success earns credit",
-      "check": "ci-gates_test.py test_sso_verdict_allocation and test_cancelled_verdict_matrix run extracted checks and full-ci-gate_test.py test_cancelled_suite_never_passes verifies publication",
+      "check": "ci-gates_test.py test_sso_verdict_allocation and test_cancelled_verdict_matrix run extracted checks and full-ci-gate_test.py test_cancelled_required_workflow_replaces_green_status verifies publication",
       "surfaces": [],
       "risk": "standard",
       "cadence": "focused"
@@ -310,6 +310,44 @@ Use existing workflow contract and fake API fixtures.
       "/root/.cache/kdev-control/runs/reviewed-ci-admission/queue-ci.log": "5f2b5ec7720d22a26cc2ee78a8fab4e02d82475e0afffd7fc3da480db53e5048",
       "/root/.cache/kdev-control/runs/reviewed-ci-admission/skip-red.log": "a8654b11898cd04d6bdc008de9ef7ea7ed6cde8426dabecc0d6f493384e34ad7",
       "/root/.cache/kdev-control/runs/reviewed-ci-admission/queue-node.log": "6f64de222c2f77297fa6e210b85eb5ced71aea56f3b829985e054c0a99a7eecf"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "sso-lanes",
+    "attempt": 6,
+    "revision": "PR #6269 review fixes",
+    "digest": "0ff92e4ac2e9ce69f4b5b11780391aa49252b6aa08881eac00d1589d8e718452",
+    "resolution": "Reran focused gate and workflow contract tests for the corrected shared inputs.",
+    "observed": "Full, manual and direct PR keys differed. Only the repeated quick key matched. A/B/C and A/C/B retain all three distinct heads.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/ci-gates.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/admission.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/gate.log": "51391ba421f9030eac85695ab9125ffe3ed97977c43675ce0e169222e6a02a1e",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/ci-gates.log": "79a3715b255dc97dd5378e239a3ff037d1e96f46d5076dd05cbdf47453ba91a6",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/admission.log": "0a37c11dcc59ba93ba5bea4faeb98e8c3377b50b0ebdcbf83e237a6bc5b7e6ce"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "cancel-verdict",
+    "attempt": 6,
+    "revision": "PR #6269 review fixes",
+    "digest": "0ff92e4ac2e9ce69f4b5b11780391aa49252b6aa08881eac00d1589d8e718452",
+    "resolution": "Reran focused gate and workflow contract tests for the corrected shared inputs.",
+    "observed": "Distinct collected cancellation tests verified rejection of cancelled evidence and replacement of a previously green status. Workflow contract and admission tests passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/ci-gates.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/admission.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/gate.log": "51391ba421f9030eac85695ab9125ffe3ed97977c43675ce0e169222e6a02a1e",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/ci-gates.log": "79a3715b255dc97dd5378e239a3ff037d1e96f46d5076dd05cbdf47453ba91a6",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/admission.log": "0a37c11dcc59ba93ba5bea4faeb98e8c3377b50b0ebdcbf83e237a6bc5b7e6ce"
     },
     "verdict": "pass"
   }
