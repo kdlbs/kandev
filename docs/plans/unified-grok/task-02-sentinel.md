@@ -168,6 +168,25 @@ The focused MCP and probe tests passed, including strict v1 headers, independent
       "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/pr-6282-sentinel-live.log": "0c11ee52acb5aad1251372c168062934658c659ed8600917ce25c2cc877942af",
       "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/pr-6282-highlight.log": "90dbc90c9057ed6064e6883fca8e324d64e8d7faa8cd4d08b0e9b93806164a7a"
     }
+  },
+  {
+    "id": "sentinel",
+    "attempt": 4,
+    "revision": "97e2816cd455",
+    "digest": "a3071b92db1f86521b3f7cf08c498b14cfedf9b1231624990d07bc41e55963c5",
+    "observed": "Focused debugger tests and build passed. Live Grok 2.0.25 reported HTTP and SSE advertisement, delivery, MCP initialization and tools/list with one tool.",
+    "verdict": "pass",
+    "resolution": "Rechecked after the PR 6282 review fixes.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/sentinel-tests.log",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/sentinel-build.log",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/sentinel-live.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/sentinel-tests.log": "94f692f087417c2cf4713180ac07a45c686efc9a5ba77824f32900d5d2486329",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/sentinel-build.log": "c19e20bd16a4ac113391a3e78a6b60c57a10a65e4a3081145b4c95f4e52f9856",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/sentinel-live.log": "153d6e9a9f8ffd72eec1f2155e3c4c545b55b0a012fd0e78da0e449d2921cde4"
+    }
   }
 ]
 ```

@@ -136,6 +136,21 @@ Implemented in `passthrough_grok.go`, `passthrough_grok_test.go`, `mcpconfig/pas
     "sha256": {
       "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/backend.log": "05b0b6e67b9b8c3dfae4b34bde6b87663c5239e1fd240d9b9f3d44b9a4e0c606"
     }
+  },
+  {
+    "id": "terminal",
+    "attempt": 2,
+    "revision": "97e2816cd455",
+    "digest": "afc36404fefc788801a38f560fea44d42e719b76620f0cfce53e9907385e0c15",
+    "observed": "The focused Grok terminal tests passed. Windows now asserts refusal.",
+    "verdict": "pass",
+    "resolution": "Rechecked after the PR 6282 review fixes.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/terminal.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/terminal.log": "de0184de5ffb0e71e1007bf66d30068e0974597055103fff6d14a61de07ebc5d"
+    }
   }
 ]
 ```

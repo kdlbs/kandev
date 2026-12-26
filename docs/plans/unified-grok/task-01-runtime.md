@@ -55,16 +55,26 @@ Automatic upgrades, copying secrets and unrelated provider behavior.
     "apps/backend/internal/agent/agents/grok_install_test.go",
     "apps/backend/internal/agent/agents/grok_update_check.go",
     "apps/backend/internal/agent/agents/grok_update_check_test.go",
+    "apps/backend/internal/agent/agents/helpers.go",
     "apps/backend/internal/agent/agents/native_update_check.go",
     "apps/backend/internal/agent/agents/runtime_update_sources.go",
     "apps/backend/internal/agent/discovery/host_cli.go",
     "apps/backend/internal/agent/hostcli/spec.go",
     "apps/backend/internal/agent/hostcli/version.go",
+    "apps/backend/internal/agent/hostutility/manager_test.go",
+    "apps/backend/internal/agent/hostutility/profile_probe.go",
+    "apps/backend/internal/agent/hostutility/profile_probe_test.go",
+    "apps/backend/internal/agent/hostutility/public.go",
     "apps/backend/internal/agent/registry/runtime_update_coverage_test.go",
+    "apps/backend/internal/agent/runtime/lifecycle/command.go",
+    "apps/backend/internal/agent/runtime/lifecycle/utility.go",
+    "apps/backend/internal/agent/runtime/lifecycle/utility_test.go",
     "apps/backend/internal/agent/settings/controller/agent_install.go",
     "apps/backend/internal/agent/settings/controller/agent_runtime_coverage_test.go",
     "apps/backend/internal/agent/settings/controller/agent_update_native_check_cache_test.go",
     "apps/backend/internal/agent/settings/controller/agent_update_native_check_test.go",
+    "apps/backend/internal/agent/settings/controller/host_cli_models.go",
+    "apps/backend/internal/agent/settings/controller/host_cli_models_test.go",
     "apps/backend/internal/agent/settings/controller/native_update_check_runner.go",
     "apps/backend/internal/agent/settings/controller/native_update_check_status.go",
     "apps/backend/internal/agent/settings/handlers/agent_settings_org_scope_test.go",
@@ -173,6 +183,21 @@ Focused backend checks passed for the installer, discovery, native update status
       "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/backend.log": "05b0b6e67b9b8c3dfae4b34bde6b87663c5239e1fd240d9b9f3d44b9a4e0c606",
       "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/process-clean.log": "8278532991f8ede34a639702a74ff0ff9f0b237785506eebd9bf6b1b45341489",
       "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/executor-launch.log": "0740a918b385935fe2b6c791953dfb1739a93a5d0eae568eec9dd9cf610c73fe"
+    }
+  },
+  {
+    "id": "runtime",
+    "attempt": 2,
+    "revision": "97e2816cd455",
+    "digest": "2cb019b8e40191a14e78921078be8aaffbac787bcdd0a225b8357c58bef7730a",
+    "observed": "The focused runtime suite passed, including a shadowed or missing install directory on PATH and no host CLI note for Grok.",
+    "verdict": "pass",
+    "resolution": "Rechecked after the PR 6282 review fixes.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/runtime.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/runtime.log": "c215883a82aa5587ae14d441f7cf4024145c93a264b54fd448aab9f88c4a8b82"
     }
   }
 ]

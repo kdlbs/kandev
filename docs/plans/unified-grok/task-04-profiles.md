@@ -87,6 +87,8 @@ Show only the applicable status, authentication and supported option rows. When 
     "apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_grok_typed_test.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/meta_convert.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acp/model_apply_test.go",
+    "apps/backend/internal/agentctl/server/utility/acp_executor.go",
+    "apps/backend/internal/agentctl/server/utility/acp_probe_legacy_grok_test.go",
     "apps/backend/internal/agentctl/types/streams/agent.go",
     "apps/web/app/settings/agents/[agentId]/agent-draft.ts",
     "apps/web/app/settings/agents/[agentId]/agent-save-helpers.ts",
@@ -114,6 +116,7 @@ Show only the applicable status, authentication and supported option rows. When 
     "apps/web/e2e/tests/settings/mobile-unified-grok.spec.ts",
     "apps/web/e2e/tests/settings/unified-grok-helpers.ts",
     "apps/web/e2e/tests/settings/unified-grok.spec.ts",
+    "apps/web/hooks/domains/settings/use-grok-selection.ts",
     "apps/web/lib/api/domains/agent-update-api.test.ts",
     "apps/web/lib/api/domains/agent-update-api.ts",
     "apps/web/src/locales/en/agents.json",
@@ -275,6 +278,65 @@ Backend and web implementation completed with public docs updated (`docs/public/
         "capture": "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/final-phone/mobile-unified-grok--unavailable.png",
         "simplicity": "The alert tells the user to select a replacement. A named draft stayed unsavable while the model was missing.",
         "visual": "The alert wraps within its panel and the disabled save action remains visible.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "profiles",
+    "attempt": 2,
+    "revision": "97e2816cd455",
+    "digest": "3ac6a5b5a903883d95df3ad44e4e6ed148814066d9394d1734f8f476f8598657",
+    "observed": "Grok ACP, legacy probe, migration, picker and recovery regressions passed, with typecheck and both journeys.",
+    "verdict": "pass",
+    "resolution": "Rechecked after the PR 6282 review fixes.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/profiles.log",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/web-types.log",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop.log",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone.log",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--draft.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--unavailable.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--draft.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--unavailable.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/profiles.log": "bbde7d90438db6cd03480413c902d706b102abc84e3ed41f9f04f326c5106e72",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/web-types.log": "743f36eaad6aa79d0b656ce029061741aa58d4d70f4d67fb220226eb98b8cb5a",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop.log": "f5d31cb78bb819a198110224d1b3a2a3be52016d632c9a8f23dde3f6c3dfc92f",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone.log": "69f7a89eac02494ff95fd7ba200b379a75d86105be6af550b3e8b04d16d4ad14",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--draft.png": "2553d4428792beb83d4c426986fd3ab8516b0d533f88ad77b1e93dafb8d537c6",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--unavailable.png": "30fc1233943a84a3788f236a547acab386bfab45d4a89d66c651473c71d44cf7",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--draft.png": "251150d1250c89cd54665f48f49b84bdc21756c9d92e2bda78032adbc4c6d1c1",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--unavailable.png": "a013e2d566d107fae6d046c79f0a4c2588f02702cba0ca345f2b9257ae33ff1b"
+    },
+    "review": {
+      "desktop/draft": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--draft.png",
+        "simplicity": "The draft lists omitted settings and offers Cancel. Model choice waits for sign-in.",
+        "visual": "The blank picker shows a placeholder. The floating save bar is separate from Cancel.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/unavailable": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--unavailable.png",
+        "simplicity": "The alert asks for a replacement, the picker is blank and Save is disabled. The journey then chose Grok 4.7, saved and read it back.",
+        "visual": "The alert wraps in its panel. The floating save bar overlays the model row until the page scrolls.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/draft": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--draft.png",
+        "simplicity": "The draft lists omitted settings and offers Cancel.",
+        "visual": "The sticky save bar covers the lower edge of Cancel until the page scrolls. Cancel stayed tappable.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/unavailable": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--unavailable.png",
+        "simplicity": "Scrolled to the picker it shows a placeholder and Save is disabled. The journey then chose Grok 4.7, saved and read it back.",
+        "visual": "The picker and save bar are both reachable with no horizontal overflow.",
         "simplicity_verdict": "pass",
         "visual_verdict": "pass"
       }
