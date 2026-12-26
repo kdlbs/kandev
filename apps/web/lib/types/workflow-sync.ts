@@ -1,5 +1,20 @@
-/** The repository host workflow sync fetches definitions from. */
-export type WorkflowSyncProvider = "github" | "gitlab";
+/**
+ * The repository host workflow sync fetches definitions from. The two built-ins
+ * are fixed; a plugin can contribute additional providers through the sync
+ * provider catalog, so the type also accepts arbitrary catalog ids.
+ */
+export type WorkflowSyncProvider = "github" | "gitlab" | (string & {});
+
+/**
+ * One selectable sync source provider from the sync provider catalog: the
+ * built-ins plus the providers contributed by installed, active plugins.
+ * `plugin_id` names the contributing plugin for catalog entries.
+ */
+export interface SyncProviderEntry {
+  id: string;
+  plugin_contributed: boolean;
+  plugin_id?: string;
+}
 
 /**
  * Per-workspace workflow sync configuration: a repo + branch + directory
@@ -10,9 +25,10 @@ export type WorkflowSyncProvider = "github" | "gitlab";
  *
  * `provider` selects the source: `"github"` uses `repo_owner` + `repo_name`;
  * `"gitlab"` uses `project_path` (a namespace path, e.g. "group/project" or
- * "group/subgroup/project") and leaves `repo_owner`/`repo_name` empty. GitLab
- * sync always uses the workspace's own configured GitLab connection — there
- * is no host field here.
+ * "group/subgroup/project") and leaves `repo_owner`/`repo_name` empty; a
+ * plugin-contributed provider uses `git_remote` and stores no credential.
+ * GitLab sync always uses the workspace's own configured GitLab connection —
+ * there is no host field here.
  */
 export interface WorkflowSyncConfig {
   github_host?: string;
@@ -21,6 +37,8 @@ export interface WorkflowSyncConfig {
   repo_owner: string;
   repo_name: string;
   project_path: string;
+  /** Git remote of a plugin-contributed source; empty for the built-ins. */
+  git_remote?: string;
   branch: string;
   path: string;
   interval_seconds: number;
@@ -59,7 +77,8 @@ export interface WorkflowSyncBlockerGroup {
  * `branch`, `path`, and `interval_seconds` fall back to server-side defaults
  * (`main`, `.kandev/workflows`, 300s / min 60s) when omitted. `provider`
  * omitted means `"github"`, matching pre-GitLab clients. GitHub requires
- * `repo_owner`/`repo_name`; GitLab requires `project_path` instead.
+ * `repo_owner`/`repo_name`; GitLab requires `project_path` instead; a
+ * plugin-contributed provider requires `git_remote`.
  */
 export interface WorkflowSyncSetConfigRequest {
   github_host?: string;
@@ -67,6 +86,7 @@ export interface WorkflowSyncSetConfigRequest {
   repo_owner?: string;
   repo_name?: string;
   project_path?: string;
+  git_remote?: string;
   branch?: string;
   path?: string;
   interval_seconds?: number;

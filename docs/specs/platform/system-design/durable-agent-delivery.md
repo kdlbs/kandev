@@ -329,7 +329,7 @@ An acknowledged event must never depend on an agentctl record that cleanup can r
 
 A disconnect first enters `reconnecting`, not prompt failure.
 Lifecycle queries the same agentctl owner, submission state, and stream identity.
-It makes at most three attempts within a ten-second connection-recovery window.
+The default limit is three attempts in ten seconds. SSH transport recovery can take up to five minutes.
 The existing request cancellation and shutdown contexts can end this window early.
 
 A reachable live owner resumes event intake from the projected cursor.

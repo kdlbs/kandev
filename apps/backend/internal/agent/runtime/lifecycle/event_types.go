@@ -9,6 +9,7 @@ import (
 	"github.com/kandev/kandev/internal/agent/mcpconfig"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events"
+	"github.com/kandev/kandev/internal/repoclone"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -89,6 +90,10 @@ type AgentEventPayload struct {
 	// NativeAsyncCompletion marks a live native idle terminal that closed an
 	// asynchronous output turn rather than a dispatched prompt.
 	NativeAsyncCompletion bool `json:"native_async_completion,omitempty"`
+	// NativeAsyncFailure marks a live native error terminal that ended an
+	// asynchronous output turn rather than a dispatched prompt. Turns that
+	// contained only provider maintenance are not marked.
+	NativeAsyncFailure bool `json:"native_async_failure,omitempty"`
 	// MaintenanceOnlyCompletion marks a native idle terminal whose turn
 	// contained only provider maintenance and must not evaluate workflow actions.
 	MaintenanceOnlyCompletion bool `json:"maintenance_only_completion,omitempty"`
@@ -201,6 +206,8 @@ type ACPSessionCreatedPayload struct {
 
 // PrepareProgressEventPayload is the payload for environment preparation progress events.
 type PrepareProgressEventPayload struct {
+	Transfer             *repoclone.Transfer            `json:"transfer,omitempty"`
+	Sequence             uint64                         `json:"sequence,omitempty"`
 	TaskID               string                         `json:"task_id"`
 	SessionID            string                         `json:"session_id"`
 	ExecutionID          string                         `json:"execution_id"`
@@ -698,6 +705,7 @@ func (p ProcessOutputEventPayload) GetSessionID() string {
 type ProcessStatusEventPayload struct {
 	SessionID  string `json:"session_id"`
 	ProcessID  string `json:"process_id"`
+	InstanceID string `json:"instance_id,omitempty"`
 	Kind       string `json:"kind"`
 	ScriptName string `json:"script_name,omitempty"`
 	Status     string `json:"status"`

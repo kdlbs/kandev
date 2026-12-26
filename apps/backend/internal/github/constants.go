@@ -5,6 +5,8 @@ const (
 	prStateMerged = "merged"
 	prStateClosed = "closed"
 	prStateOpen   = "open"
+	prStateDraft  = "draft"
+	prStateReady  = "ready"
 )
 
 // PR review states from the GitHub API.

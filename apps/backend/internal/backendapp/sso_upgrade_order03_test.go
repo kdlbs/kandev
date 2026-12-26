@@ -376,10 +376,19 @@ func compareSSOOrder03Snapshots(
 	if err != nil {
 		return err
 	}
-	if err := compareSSOTableSet(expected.Tables, current.Tables, mergeSSOTableSets(addedTables, fullTables)); err != nil {
+	featureTables, featureColumns, err := ssoCandidateFeatureAdditions(expected, current)
+	if err != nil {
+		return err
+	}
+	expected, err = ssoExpectedCandidateTemplateSnapshot(expected, current, expectedRevision, featureTables)
+	if err != nil {
+		return err
+	}
+	if err := compareSSOTableSet(expected.Tables, current.Tables, mergeSSOTableSets(addedTables, fullTables, featureTables)); err != nil {
 		return fmt.Errorf("added table set: %w", err)
 	}
 	authV2 := order03AuthSchemaV2(current)
+	authV3 := order03AuthSchemaV3(current)
 	orgunitV2 := order03OrgunitSchemaV2(current)
 	for name, expectedTable := range expected.Tables {
 		actual, ok := current.Tables[name]
@@ -397,6 +406,11 @@ func compareSSOOrder03Snapshots(
 				}
 			}
 		}
+		if authV3 {
+			for column, expectation := range ssoOrder05CoverageColumn[name] {
+				allowed[column] = expectation
+			}
+		}
 		if orgunitV2 {
 			for column, expectation := range ssoOrder04AddedColumns[name] {
 				if name == "sso_unit_link_authority" {
@@ -404,6 +418,7 @@ func compareSSOOrder03Snapshots(
 				}
 			}
 		}
+		allowed = mergeSSOColumnAdditions(allowed, featureColumns[name])
 		if err := compareSSOTableWithAdditionsIgnoringSchemaMarkers(name, expectedTable, actual, allowed); err != nil {
 			return err
 		}
@@ -441,6 +456,9 @@ func compareSSOOrder03Snapshots(
 		want := 1
 		if authV2 {
 			want = 2
+		}
+		if authV3 {
+			want = 3
 		}
 		if err := validateSSOOrder04Marker(current, "auth_sso_schema_version", want); err != nil {
 			return err
@@ -847,10 +865,17 @@ func ssoOrder03CandidateFixture(control *ssoSnapshot, revision string) *ssoSnaps
 }
 
 func order03AuthSchemaV2(snapshot *ssoSnapshot) bool {
+	if validateSSOOrder04Marker(snapshot, "auth_sso_schema_version", 3) == nil {
+		return true
+	}
 	if _, ok := snapshot.Tables["auth_sso_user_watermarks"]; ok {
 		return true
 	}
 	return validateSSOOrder04Marker(snapshot, "auth_sso_schema_version", 2) == nil
+}
+
+func order03AuthSchemaV3(snapshot *ssoSnapshot) bool {
+	return validateSSOOrder04Marker(snapshot, "auth_sso_schema_version", 3) == nil
 }
 
 func order03OrgunitSchemaV2(snapshot *ssoSnapshot) bool {

@@ -22,6 +22,8 @@ This document is the migrated task-system source for the capability. The source 
 - **AC-TASKS-PARENT-CHILD-MESSAGE-INTERRUPT-001.1:** When a consumer uses this capability, the system shall provide the observable behavior and exclusions documented below.
 - **AC-TASKS-PARENT-CHILD-MESSAGE-INTERRUPT-001.2:** When an accepted initial launch is preparing or starting, a queued peer message shall preserve that launch and its original prompt. The message shall remain pending until normal queue policy permits delivery. It shall not start another agent or interrupt the original turn.
 - **AC-TASKS-PARENT-CHILD-MESSAGE-INTERRUPT-001.3:** When a competing start loses ownership, its failure or rollback shall not reset, fail, or stop the winning session. Accepted peer messages shall remain accounted for under existing queue policy.
+- **AC-TASKS-PARENT-CHILD-MESSAGE-INTERRUPT-001.4:** When an ordinary peer message to an idle session loses the race to another prompt, Kandev shall queue the message and report `queued`. Its cleanup shall not close or remove the turn that the winning prompt uses.
+- **AC-TASKS-PARENT-CHILD-MESSAGE-INTERRUPT-001.5:** When a queued prompt fails before the agent accepts it and its turn no longer exists, the session shall return to its previous state so that queued work can proceed. The session shall stay unchanged when the agent accepted the prompt, or when another prompt, execution, or session revision took ownership.
 
 ## Migrated source detail
 

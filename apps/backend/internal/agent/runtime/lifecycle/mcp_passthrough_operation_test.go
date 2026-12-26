@@ -130,7 +130,7 @@ func TestMCPPassthroughReservedServerIsNotDelivered(t *testing.T) {
 		t.Fatal("reserved entry entered provider config")
 	}
 	attempt := buildPassthroughMCPAttempt(&AgentExecution{ID: "execution"}, "process", operation)
-	if len(attempt.Servers) != 2 || attempt.Servers[0].Name != "healthy" || attempt.Servers[0].Status != streams.MCPAttachmentStatusDelivered || attempt.Servers[1].Status != streams.MCPAttachmentStatusFiltered {
+	if len(attempt.Servers) != 2 || attempt.Servers[0].Name != "healthy" || attempt.Servers[0].Status != streams.MCPAttachmentStatusDelivered || attempt.Servers[1].Status != streams.MCPAttachmentStatusFiltered || attempt.Servers[1].ReasonCode != "provider_policy" {
 		t.Fatalf("reserved entry evidence: %+v", attempt.Servers)
 	}
 }

@@ -17,9 +17,12 @@ func (m *Manager) prefersACPV2(req *LaunchRequest, launch *ExecutorCreateRequest
 	return m.canLaunchACPV2(req, launch.AgentConfig, runtime)
 }
 
+// canLaunchACPV2 reports whether an execution's agent connection may offer v2.
+// It does not depend on whether this launch starts the agent: a prepared
+// workspace keeps the answer for the agent that starts on it later.
 func (m *Manager) canLaunchACPV2(req *LaunchRequest, agentConfig agents.Agent, runtime agentruntime.Runtime) bool {
 	if m.sessionManager == nil || runtime != agentruntime.RuntimeStandalone ||
-		!req.StartAgent || req.IsPassthrough || req.TaskID == "" || req.SessionID == "" ||
+		req.IsPassthrough || req.TaskID == "" || req.SessionID == "" ||
 		req.DeliveryStreamID == "" || protocolForAgent(agentConfig) != string(agent.ProtocolACP) {
 		return false
 	}

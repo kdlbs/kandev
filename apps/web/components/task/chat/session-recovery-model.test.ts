@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TFunction } from "i18next";
 import { renderHook } from "@testing-library/react";
 import {
@@ -12,6 +12,18 @@ import type { SessionRecoveryActions } from "@/hooks/domains/session/use-session
 vi.mock("./messages/action-message-recovery", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./messages/action-message-recovery")>()),
   sessionRecoveryAction: vi.fn(),
+}));
+
+const storeSession = vi.hoisted(() => ({
+  current: undefined as Record<string, unknown> | undefined,
+}));
+
+vi.mock("@/components/state-provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/components/state-provider")>()),
+  useOptionalAppStore: (selector: (state: unknown) => unknown, fallback: unknown) =>
+    storeSession.current
+      ? selector({ taskSessions: { items: { session: storeSession.current } } })
+      : fallback,
 }));
 
 const translate = ((key: string) => `localized:${key}`) as TFunction;
@@ -307,5 +319,63 @@ describe("manual provider recovery copy", () => {
       translate,
     );
     expect(copy.summary).toBe("localized:chat:providerQuotaResetUnknown");
+  });
+});
+
+// @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-002.1
+// @covers AC-AGENTS-DYNAMIC-PROFILE-RECOVERY-002.3
+describe("recovery choices while a dynamic route is pending", () => {
+  const actions = {
+    busyAction: null,
+    recoveryError: new Error("Provider unavailable"),
+    continuationDetails: { reason: "context" },
+    branchDetails: { branch: "feature" },
+    handleRecover: vi.fn(),
+    handleRestore: vi.fn(),
+  } as unknown as SessionRecoveryActions;
+  const kinds = (
+    routeState: string,
+    options: { kind?: string; overrides?: object; profileExists?: boolean } = {},
+  ) => {
+    storeSession.current = { id: "session", route_state: routeState, route_generation: 2 };
+    return renderHook(() =>
+      useRecoveryChoices({
+        model: {
+          sessionId: "session",
+          kind: options.kind ?? "generic",
+          error: { message: "Provider unavailable", phase: "bootstrap" },
+        },
+        actions: { ...actions, ...options.overrides } as SessionRecoveryActions,
+        profileExists: options.profileExists ?? true,
+        onNewSession: vi.fn(),
+        onRelocateRequested: vi.fn(),
+      }),
+    ).result.current.map((choice) => choice.kind);
+  };
+
+  afterEach(() => {
+    storeSession.current = undefined;
+  });
+
+  it("keeps only the actions the route accepts and restores the rest when it is active", () => {
+    expect(kinds("action_required")).toEqual(["restore", "continue_from_history"]);
+    expect(kinds("waiting")).toEqual(["restore"]);
+    expect(kinds("active")).toEqual([
+      "resume",
+      "fresh_start",
+      "restore",
+      "resume_new_branch",
+      "continue_from_history",
+    ]);
+  });
+
+  it("omits the inspection retry that resumes the same session", () => {
+    const busy = { kind: "recovery_inspection_busy" };
+    expect(kinds("action_required", busy)).toEqual([]);
+    expect(kinds("active", busy)).toEqual(["resume"]);
+  });
+
+  it("keeps Start fresh session when it opens a different session", () => {
+    expect(kinds("action_required", { profileExists: false })).toContain("fresh_start");
   });
 });

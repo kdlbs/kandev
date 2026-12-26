@@ -18,6 +18,13 @@ func (r *serviceAppConnectionStore) GetWorkspaceConnection(ctx context.Context, 
 	return r.service.store.GetWorkspaceConnection(ctx, workspaceID)
 }
 
+func (r *serviceAppConnectionStore) GetWorkspaceConnectionCredentialGeneration(
+	ctx context.Context,
+	workspaceID string,
+) (int64, error) {
+	return r.service.store.GetWorkspaceConnectionCredentialGeneration(ctx, workspaceID)
+}
+
 func (r *serviceAppConnectionStore) UpsertWorkspaceConnection(ctx context.Context, connection *WorkspaceConnection) error {
 	lock := r.service.workspaceConnectionMutationLock(connection.WorkspaceID)
 	lock.Lock()
@@ -26,7 +33,11 @@ func (r *serviceAppConnectionStore) UpsertWorkspaceConnection(ctx context.Contex
 	if err != nil {
 		return err
 	}
-	connection.CredentialGeneration = nextCredentialGeneration(existing)
+	generation, err := r.service.store.GetWorkspaceConnectionCredentialGeneration(ctx, connection.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	connection.CredentialGeneration = generation + 1
 	return r.upsertWorkspaceConnectionLocked(ctx, existing, connection)
 }
 
@@ -53,7 +64,13 @@ func (r *serviceAppConnectionStore) replaceWorkspaceConnection(ctx context.Conte
 	if err != nil {
 		return err
 	}
-	if !matchesWorkspaceConnectionExpectation(existing, expected) || connection.CredentialGeneration != expected.CredentialGeneration+1 {
+	generation, err := r.service.store.GetWorkspaceConnectionCredentialGeneration(ctx, connection.WorkspaceID)
+	if err != nil {
+		return err
+	}
+	if generation != expected.CredentialGeneration ||
+		!matchesWorkspaceConnectionExpectation(existing, expected) ||
+		connection.CredentialGeneration != expected.CredentialGeneration+1 {
 		return ErrOAuthFlowStale
 	}
 	if expected.AuthFlowStateHash != "" {
@@ -153,7 +170,15 @@ func restoreWorkspaceConnection(ctx context.Context, store *Store, connection *W
 	if connection == nil {
 		return store.DeleteWorkspaceConnection(ctx, workspaceID)
 	}
-	return store.UpsertWorkspaceConnection(ctx, connection)
+	restored := *connection
+	generation, err := store.GetWorkspaceConnectionCredentialGeneration(ctx, workspaceID)
+	if err != nil {
+		return err
+	}
+	if generation > restored.CredentialGeneration {
+		restored.CredentialGeneration = generation
+	}
+	return store.UpsertWorkspaceConnection(ctx, &restored)
 }
 
 type installationRepositorySettingsUpdater struct{ service *Service }

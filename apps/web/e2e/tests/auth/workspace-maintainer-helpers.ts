@@ -102,7 +102,9 @@ async function assignInheritedMaintainer(setup: SharedSetup, mobile: boolean) {
     const response = await updated;
     expect(response.ok(), await response.text()).toBe(true);
     const member = dialog.getByTestId("unit-member-row").filter({ hasText: "Shared Viewer" });
-    await expect(member.getByText("Maintainer", { exact: true })).toBeVisible();
+    await expect(member.getByTestId("unit-member-effective")).toHaveText(
+      "Effective role: Maintainer",
+    );
   } finally {
     await page.close();
   }

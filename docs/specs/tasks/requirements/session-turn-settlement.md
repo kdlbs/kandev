@@ -72,7 +72,7 @@ finished background job, must not hold the session busy after the agent stops.
   prompt ownership with the existing resume and dispatch operations. Eligible
   prompts shall follow the [resume queue policy](resume-prompt-queue.md).
 
-- **AC-TASKS-SESSION-TURN-SETTLEMENT-002.8:** If normal completion is missed after a Claude background notification, a bounded recheck shall release the same eligible turn once, including after denied tools and a cancelled wakeup. A shell exit alone, elapsed time alone, or stale evidence after a replacement shall never release a foreground turn. Reopening the session shall preserve settled history and queued input without duplicating a prompt. An explicit idle error boundary from an agent-started notification shall settle failure once, and later stale idle evidence shall not synthesize success.
+- **AC-TASKS-SESSION-TURN-SETTLEMENT-002.8:** If normal completion is missed after a Claude background notification, a bounded recheck shall release the same eligible turn once, including after denied tools and a cancelled wakeup. A shell exit alone, elapsed time alone, or stale evidence after a replacement shall never release a foreground turn. Reopening the session shall preserve settled history and queued input without duplicating a prompt. An explicit idle error boundary from a live agent-started notification shall settle failure once, with the provider's reported error, even when the provider refused the first request before any output. Later stale idle evidence shall not synthesize success or repeat the failure.
 
 - **AC-TASKS-SESSION-TURN-SETTLEMENT-002.9:** After cancellation, late
   progress and completion for a command known to belong to that turn shall
@@ -90,20 +90,32 @@ finished background job, must not hold the session busy after the agent stops.
   cancelled. Queued auto-run messages shall be delivered. A turn that contained
   only compaction shall not advance the workflow. Stop shall release a session
   whose compaction turn was left open by an earlier version.
+- **AC-TASKS-SESSION-TURN-SETTLEMENT-002.12:** When Stop interrupts a
+  Copilot turn that started without a user prompt, success means the interrupted
+  work cannot keep polling or reopen the conversation under fresh tool IDs.
+  A later user prompt can continue the same conversation. If termination cannot
+  be confirmed, report the failure rather than showing a successful stop.
+- **AC-TASKS-SESSION-TURN-SETTLEMENT-002.13:** For the same turn, one
+  [Send Now](../../ui/requirements/message-queue-send-now.md) action shall
+  deliver the selected instruction once after confirmed interruption, without
+  another click. If the old work cannot be stopped, retain the instruction
+  without starting a competing turn.
 
 ## Exclusions
 
 - Changing dispatch-only prompt completion eligibility.
-- Changing cancellation, workflow movement, or idle-session reclamation policy.
+- Changing queue policy, workflow movement, or idle-session reclamation policy.
 - Recovering a mutex deadlock that already exists in a running backend.
 - Changing desktop or phone controls, copy, or presentation.
 
 ## Implementation plans
 
+- [Copilot agent-started turn cancellation](../../../plans/copilot-async-cancel/plan.md).
 - [Completion callback lease repair](../../../plans/completion-callback-lease/plan.md).
 - [Stuck turn and queue delivery repair](../../../plans/stuck-turn-queue-delivery/plan.md).
 - [Send Now claim loss repair](../../../plans/send-now-claim-loss/plan.md).
 - [Codex ACP MCP startup warning repair](../../../plans/codex-acp-mcp-startup-warning/plan.md).
 - [Claude notification recovery](../../../plans/acp-policy-warning/plan.md).
 - [Late command updates after cancellation](../../../plans/cancelled-command-updates/plan.md).
+- [Refused agent-started turn](../../../plans/acp-recovery-and-watch-links/plan.md).
 - [Compaction-only turn settlement](../../../plans/claude-background-job-identity/plan.md).

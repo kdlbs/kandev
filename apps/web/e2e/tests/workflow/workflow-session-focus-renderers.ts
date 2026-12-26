@@ -84,17 +84,26 @@ export async function waitForExhaustedEmptyHistory(
                     string,
                     { historyInitialized?: boolean; hasMore?: boolean } | undefined
                   >;
+                  timelineBySession?: Record<
+                    string,
+                    { has_more?: boolean; messages: Array<{ author_type?: string }> } | undefined
+                  >;
                 };
               };
             };
           };
-          const state = (window as StoreWindow).__KANDEV_E2E_STORE__?.getState();
-          const meta = state?.messages?.metaBySession?.[targetSessionId];
-          const messages = state?.messages?.bySession?.[targetSessionId] ?? [];
-          return Boolean(
-            meta?.historyInitialized === true &&
-            meta?.hasMore === false &&
-            !messages.some((entry) => entry.author_type === "user"),
+          const messages = (window as StoreWindow).__KANDEV_E2E_STORE__?.getState().messages;
+          // Native chat keeps a timeline; other surfaces keep the raw cache and its metadata.
+          const timeline = messages?.timelineBySession?.[targetSessionId];
+          const meta = messages?.metaBySession?.[targetSessionId];
+          const raw = {
+            has_more: meta?.historyInitialized ? meta.hasMore : undefined,
+            messages: messages?.bySession?.[targetSessionId] ?? [],
+          };
+          const history = timeline ?? raw;
+          return (
+            history.has_more === false &&
+            !history.messages.some((entry) => entry.author_type === "user")
           );
         }, sessionId),
       { timeout: 30_000, message },

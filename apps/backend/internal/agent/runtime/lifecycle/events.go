@@ -104,6 +104,8 @@ func copyDeliveryTerminalIdentity(
 	payload.DeliveryOutcome = string(models.DeliverySubmissionCompleted)
 	if isError, _ := terminal.Data["is_error"].(bool); isError {
 		payload.DeliveryOutcome = string(models.DeliverySubmissionFailed)
+		payload.NativeAsyncFailure = isNativeAsyncIdleCompletion(terminal) &&
+			!streams.IsMaintenanceOnlyCompletion(terminal.Data)
 	} else if terminal.Data["stop_reason"] == string(models.DeliverySubmissionCancelled) {
 		payload.DeliveryOutcome = string(models.DeliverySubmissionCancelled)
 	}
@@ -971,6 +973,7 @@ func (p *EventPublisher) PublishProcessStatus(execution *AgentExecution, status 
 	payload := ProcessStatusEventPayload{
 		SessionID:  status.SessionID,
 		ProcessID:  status.ProcessID,
+		InstanceID: execution.ID,
 		Kind:       string(status.Kind),
 		ScriptName: status.ScriptName,
 		Status:     string(status.Status),

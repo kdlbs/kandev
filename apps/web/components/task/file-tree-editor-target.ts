@@ -2,6 +2,8 @@ export type FileTreeEditorTarget = {
   /** Path relative to the resolved worktree root, as the editors API expects. */
   filePath: string;
   worktreeId?: string;
+  /** Worktree directory below the tree root; absent when the tree starts in the worktree. */
+  worktreeDir?: string;
 };
 
 type WorktreeLike = { id: string; path?: string };
@@ -46,5 +48,5 @@ export function resolveFileTreeEditorTarget(
   const rest = separatorIndex === -1 ? "" : nodePath.slice(separatorIndex + 1);
   const match = known.find((worktree) => pathBasename(worktree.path!) === head);
   if (!match) return null;
-  return { filePath: rest, worktreeId: match.id };
+  return { filePath: rest, worktreeId: match.id, worktreeDir: head };
 }

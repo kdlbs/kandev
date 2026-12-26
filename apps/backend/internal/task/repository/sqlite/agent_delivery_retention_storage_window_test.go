@@ -68,8 +68,9 @@ func TestDeliveryRetentionStorageRecentWindow(t *testing.T) {
 
 func sweepRetentionStorageWindow(t *testing.T, repo *Repository, count int) {
 	t.Helper()
-	for batch := 0; batch < count/100+2; batch++ {
-		runRetentionStorageBatch(t, repo, agentDeliveryRetentionCandidateLimit)
+	const batchRows = 100
+	for batch := 0; batch < count/batchRows+5; batch++ {
+		runRetentionStorageBatch(t, repo, batchRows)
 	}
 }
 

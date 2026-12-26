@@ -5,7 +5,7 @@ description: "Move Kanban workflows between workspaces with Kandev's portable YA
 
 # Workflow Import / Export
 
-Kandev's versioned portable format moves Kanban workflow definitions between workspaces or installations. It carries prompts, step behavior, portable agent-profile descriptors, WIP rules, supported events, and explicit task-completion policies. It deliberately omits database IDs and workspace ownership. Exports containing profile descriptors use version 3; versions 1 and 2 remain accepted.
+Kandev's versioned portable format moves Kanban workflow definitions between workspaces or installations. It carries prompts, step behavior, portable agent-profile descriptors, WIP rules, supported events, and task-completion policies. It deliberately omits database IDs and workspace ownership. Exports with profile configuration options use version 3; exports with completion conditions use version 4. Versions 1 through 4 are accepted.
 
 Use this for snapshots and one-time copies. Use [Workflow Sync](workflow-sync.md) when a GitHub repository should remain the source of truth. Saved prompts are not part of a workflow document; they move in their own `kandev_prompts` document. See [Import and export](prompt-sync.md#import-and-export).
 
@@ -107,7 +107,7 @@ workflows:
 
 | Field | Type | Validation |
 |-------|------|------------|
-| `version` | integer | Must be `1`, `2`, or `3`. Profile descriptors with configuration options require `3`. |
+| `version` | integer | Must be `1`, `2`, `3`, or `4`. Profile descriptors with configuration options require at least `3`; completion conditions require `4`. |
 | `type` | string | Must be exactly `kandev_workflow`. |
 | `workflows` | list | Must contain at least one item. |
 
@@ -167,6 +167,12 @@ IDs, workspace ID, ordering among workflows, source/sync ownership, style, visib
     # A source-step target uses: kind: step and step_position: 1
   disable_unclassified_fallback: true
   complete_task_on_enter: false
+  completion_conditions:
+    version: 1
+    state: ready
+    required_ci: true
+    resolved_threads: false
+    human_approval: false
 ```
 
 | Field | Type | Exact behavior |
@@ -187,6 +193,7 @@ IDs, workspace ID, ordering among workflows, source/sync ownership, style, visib
 | `session_target` | object | Optional explicit recipient. Use `{kind: initial}` for the task's launch conversation. Use `{kind: step, step_position: N}` for an earlier direct-profile step. Source-step references use positions so import can remap step IDs. |
 | `disable_unclassified_fallback` | boolean | Always exported in version 2. `true` vetoes the optional repeated-unclassified policy for this step's task session, even when its dynamic candidate policy is enabled. Missing input defaults to `false`; step create/update API requests accept this field, omitted updates preserve the saved value, and explicit `null` is invalid. |
 | `complete_task_on_enter` | boolean | Always exported in version 2. On the final workflow step, `true` marks the task `COMPLETED` when it enters that step. On non-final steps the value is retained but inactive. Version 1 derives the legacy name-based behavior only when this field is absent. |
+| `completion_conditions` | object or `null` | Optional in version 4. `null` or omission means no provider gate. The object requires `version: 1`, `state: open`, `draft`, or `ready`, and independent boolean values for `required_ci`, `resolved_threads`, and `human_approval`. It applies only to a step that moves on turn completion, has no other automatic move trigger, and does not complete the task on entry. `state` selects the required pull-request state; the booleans require all current required checks to pass, all review threads to be resolved, or an eligible human approval of the current head. These predicates are currently supported for GitHub pull requests. An unsupported provider, denied access, or incomplete evidence keeps the automatic move from proceeding and reports a recovery action; a person can still move the task manually. This is separate from `auto_advance_requires_signal` and `complete_task_on_enter`. |
 | `auto_advance_requires_signal` | boolean | Always exported. `true` makes `on_turn_complete` transitions wait for `step_complete_kandev`; missing input is `false`. |
 | `cancel_triggers_turn_complete` | boolean | Always exported. `true` lets an explicit user cancellation run the step's normal `on_turn_complete` actions after the cancelled turn settles; missing input is `false`. Pending clarification and non-user interruption/failure paths are not eligible. |
 | `wip_limit` | integer | Omitted when `0`. Must be non-negative; `0` is unlimited. |
@@ -199,6 +206,10 @@ target has `kind: step` and an earlier `step_position`. The source step must
 select a profile directly and must not target another session.
 Version 3 retains those rules and adds profile configuration options. Older
 Kandev versions reject version 3 instead of ignoring the new options.
+
+Version 4 retains the version 3 rules and adds `completion_conditions` for
+workflow steps. Older Kandev versions reject version 4 instead of ignoring the
+completion policy. Keep the condition object intact when copying the document.
 
 If a source step is missing, later than its target, or invalid after a sync
 edit, import and sync report a validation error. Kandev does not silently pick
@@ -217,7 +228,7 @@ An event contains an ordered list of actions. Each action has a `type` and an op
 | `on_turn_complete` | An agent turn completes. | `move_to_next`, `move_to_previous`, `move_to_step`, `disable_plan_mode` |
 | `on_exit` | A task leaves the step. | `disable_plan_mode` |
 | `on_comment`, `on_blocker_resolved`, `on_children_completed`, `on_approval_resolved`, `on_heartbeat`, `on_budget_alert`, `on_agent_error` | Office/Phase-2 lifecycle events: a comment is added, a blocker is resolved, every counted direct child is completed successfully, an approval is decided, a periodic heartbeat ticks, a budget threshold is crossed, or the agent errors. | `move_to_next`, `move_to_previous`, `move_to_step`, `auto_start_agent`, `queue_run`, `clear_decisions`, `queue_run_for_each_participant` |
-| `on_pr_merged`, `on_pr_closed` | PR lifecycle events: every GitHub pull request linked to the task is merged, or a linked pull request is closed without merging. They run without an agent turn. | Same as the Office/Phase-2 events. |
+| `on_pr_merged`, `on_pr_closed` | PR lifecycle events: every GitHub pull request and GitLab merge request linked to the task is merged, or a linked one is closed without merging. They run without an agent turn. | Same as the Office/Phase-2 events. |
 
 `on_children_completed` runs only when a parent has at least one counted direct child and every counted child is `COMPLETED`. A `FAILED` or `CANCELLED` child blocks the event. Archived and ephemeral children, and grandchildren, are not counted. This rule applies to existing and imported workflows; workflows that previously advanced after failure or cancellation now wait for successful completion. No additional portable field is required.
 
@@ -402,7 +413,7 @@ After import, assign a workflow default or affected step agent profile if the de
 
 ## Troubleshooting
 
-- **`unsupported export version/type`:** use `type: kandev_workflow` and a supported version. Profile options require version 3, which older Kandev versions cannot read.
+- **`unsupported export version/type`:** use `type: kandev_workflow` and a supported version. Profile options require version 3, and completion conditions require version 4; older Kandev versions cannot read those formats.
 - **Duplicate step position:** give every step in that workflow a unique integer and update every position reference.
 - **Missing `step_position`:** portable `move_to_step` never accepts a database or template `step_id`.
 - **Pull reference error:** ensure the target position exists, is not the same step, and does not participate in a cycle.

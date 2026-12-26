@@ -142,23 +142,9 @@ export function RemoteChoiceList({
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
-  if (loading && repositories.length === 0) {
-    return (
-      <div
-        role="status"
-        className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground"
-      >
-        <Spinner className="size-3" aria-hidden="true" />
-        <span>{t("task:loadingRepositories")}</span>
-      </div>
-    );
-  }
-  if (error) return <SourceError error={error} onRetry={onRetry} />;
-  if (repositories.length === 0) {
-    return <EmptyPickerMessage message={t("task:noRepositoriesFound")} />;
-  }
   return (
     <div>
+      {error ? <SourceError error={error} onRetry={onRetry} /> : null}
       {repositories.map((repository) => (
         <RemoteChoiceButton
           key={remoteRepositorySelectionIdentity(repository)}
@@ -166,16 +152,27 @@ export function RemoteChoiceList({
           onPick={onPick}
         />
       ))}
+      {loading ? <LoadingRow label={t("task:loadingRepositories")} /> : null}
+      {!loading && !error && repositories.length === 0 ? (
+        <EmptyPickerMessage message={t("task:noRepositoriesFound")} />
+      ) : null}
     </div>
   );
 }
 
+/**
+ * `error` is a single-source failure shown above the rows. `sourceFailed` marks
+ * that a provider failed in All sources, where the per-provider errors are
+ * rendered above the list by the picker. Either way the empty message stays
+ * hidden, since the search did not settle without a failure.
+ */
 export function UnifiedChoiceList({
   choices,
   cloneSourceStates,
   remoteOriginMode = false,
   loading,
   error,
+  sourceFailed = false,
   onSelectLocal,
   onSelectRemote,
   onRetry,
@@ -185,27 +182,16 @@ export function UnifiedChoiceList({
   remoteOriginMode?: boolean;
   loading: boolean;
   error?: Error;
+  sourceFailed?: boolean;
   onSelectLocal: (choice: LocalRepositoryChoice) => void;
   onSelectRemote: (repository: RemoteRepository) => void;
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
-  const hasRemoteChoices = choices.some((choice) => choice.kind === "remote");
-  if (error) return <SourceError error={error} onRetry={onRetry} />;
-  if (choices.length === 0 && loading) {
-    return (
-      <div
-        role="status"
-        className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground"
-      >
-        <Spinner className="size-3" aria-hidden="true" />
-        <span>{t("task:loadingRepositories")}</span>
-      </div>
-    );
-  }
-  if (choices.length === 0) return <EmptyPickerMessage message={t("task:noRepositoriesFound")} />;
+  const failed = Boolean(error) || sourceFailed;
   return (
     <div>
+      {error ? <SourceError error={error} onRetry={onRetry} /> : null}
       {choices.map((choice) =>
         choice.kind === "local" ? (
           <LocalChoiceButton
@@ -223,14 +209,9 @@ export function UnifiedChoiceList({
           />
         ),
       )}
-      {loading && !hasRemoteChoices ? (
-        <div
-          role="status"
-          className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground"
-        >
-          <Spinner className="size-3" aria-hidden="true" />
-          <span>{t("task:loadingRepositories")}</span>
-        </div>
+      {loading ? <LoadingRow label={t("task:loadingRepositories")} /> : null}
+      {!loading && !failed && choices.length === 0 ? (
+        <EmptyPickerMessage message={t("task:noRepositoriesFound")} />
       ) : null}
     </div>
   );
@@ -268,6 +249,15 @@ function RemoteChoiceDetails({ repository }: { repository: RemoteRepository }) {
       </span>
       <span className="max-w-[35%] truncate text-[11px] text-muted-foreground">{label}</span>
     </>
+  );
+}
+
+function LoadingRow({ label }: { label: string }) {
+  return (
+    <div role="status" className="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground">
+      <Spinner className="size-3" aria-hidden="true" />
+      <span>{label}</span>
+    </div>
   );
 }
 

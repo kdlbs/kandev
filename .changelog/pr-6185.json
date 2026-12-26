@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "GitLab merge requests now trigger the When PR Merged and When PR Closed workflow events, so linked cards move on their own. A merged GitHub PR now also waits for any open GitLab merge request on the same task."}

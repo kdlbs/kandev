@@ -430,7 +430,8 @@ describe("RemoteRepoChip — picker loading state", () => {
     expect(loadingNode.parentElement?.className).toContain("h-56");
   });
 
-  it("does NOT render the spinner once repos have loaded (even if loading flips true again later)", () => {
+  it("keeps loaded matches selectable and renders the loading row after them while a search is loading", () => {
+    const onURLChange = vi.fn();
     renderInProvider(
       <RemoteRepoChip
         row={row()}
@@ -440,14 +441,21 @@ describe("RemoteRepoChip — picker loading state", () => {
           loading: true,
           repos: [githubSite()],
         })}
-        onURLChange={vi.fn()}
+        onURLChange={onURLChange}
         onBranchChange={noopBranch}
         onRemove={noopRemove}
       />,
     );
     fireEvent.click(screen.getByTestId(TRIGGER_TID));
-    expect(screen.queryByTestId("remote-repo-picker-loading")).toBeNull();
-    expect(screen.getByText(FULL_NAME)).toBeTruthy();
+    const option = screen.getByText(FULL_NAME).closest("button") as HTMLButtonElement;
+    const loadingNode = screen.getByTestId("remote-repo-picker-loading");
+    expect(option.disabled).toBe(false);
+    expect(loadingNode.textContent).toContain("Loading repositories");
+    expect(
+      option.compareDocumentPosition(loadingNode) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(option);
+    expect(onURLChange).toHaveBeenCalledWith(URL_ACME_SITE, "picker", expect.any(Object));
   });
 
   it("does not render a loading spinner with the GitHub connection banner", () => {

@@ -1,0 +1,230 @@
+package backendapp
+
+import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"slices"
+	"testing"
+
+	"github.com/kandev/kandev/config/workflows"
+	"github.com/kandev/kandev/internal/workflow/models"
+	"github.com/stretchr/testify/require"
+)
+
+// ssoCandidateFeatureTables are the additive workflow-completion tables created
+// by the full candidate startup. Historical controls and auth-only fault probes
+// do not create them, so comparisons allow them only when present.
+var ssoCandidateFeatureTables = map[string]bool{
+	"task_workflow_completion_operations": true,
+	"task_workflow_completions":           true,
+	"workflow_review_candidates":          true,
+	"workflow_review_findings":            true,
+	"workflow_review_input_generations":   true,
+	"workflow_wait_sources":               true,
+	"workflow_waits":                      true,
+}
+
+var ssoCandidateFeatureColumns = map[string]map[string]ssoColumnExpectation{
+	"workflow_steps": {
+		"completion_conditions": {Type: "text", Nullable: true},
+	},
+	"task_message_send_operations": {
+		"requested_workflow_message": {Type: "text", Nullable: false, Default: "''", HasDefault: true},
+	},
+}
+
+func ssoCandidateFeatureAdditions(
+	expected, current *ssoSnapshot,
+) (map[string]bool, map[string]map[string]ssoColumnExpectation, error) {
+	tables := map[string]bool{}
+	if expected != nil && current != nil {
+		for name := range ssoCandidateFeatureTables {
+			if _, existed := expected.Tables[name]; existed {
+				continue
+			}
+			data, present := current.Tables[name]
+			if !present {
+				continue
+			}
+			if len(data.Rows) != 0 {
+				return nil, nil, fmt.Errorf("new candidate feature table %s must be empty", name)
+			}
+			tables[name] = true
+		}
+	}
+	columns := map[string]map[string]ssoColumnExpectation{}
+	if expected != nil && current != nil {
+		for name, additions := range ssoCandidateFeatureColumns {
+			expectedTable, expectedPresent := expected.Tables[name]
+			actualTable, actualPresent := current.Tables[name]
+			if !expectedPresent || !actualPresent {
+				continue
+			}
+			expectedColumns := ssoColumnSchemaByName(expectedTable.ColumnSchema)
+			actualColumns := ssoColumnSchemaByName(actualTable.ColumnSchema)
+			for column, expectation := range additions {
+				if _, existed := expectedColumns[column]; existed {
+					continue
+				}
+				if _, present := actualColumns[column]; !present {
+					continue
+				}
+				if columns[name] == nil {
+					columns[name] = map[string]ssoColumnExpectation{}
+				}
+				columns[name][column] = expectation
+			}
+		}
+	}
+	return tables, columns, nil
+}
+
+func mergeSSOColumnAdditions(base map[string]ssoColumnExpectation, extra map[string]ssoColumnExpectation) map[string]ssoColumnExpectation {
+	if len(base) == 0 && len(extra) == 0 {
+		return nil
+	}
+	merged := make(map[string]ssoColumnExpectation, len(base)+len(extra))
+	for name, expectation := range base {
+		merged[name] = expectation
+	}
+	for name, expectation := range extra {
+		if _, exists := merged[name]; !exists {
+			merged[name] = expectation
+		}
+	}
+	return merged
+}
+
+// Candidate repository startup refreshes bundled definitions. Partial
+// migrations and historical restores still compare against the original rows.
+func ssoExpectedCandidateTemplateSnapshot(
+	expected, current *ssoSnapshot, revision string, featureTables map[string]bool,
+) (*ssoSnapshot, error) {
+	if revision != ssoUpgradeSelectedControlRevision() || !featureTables["workflow_waits"] {
+		return expected, nil
+	}
+	templates, ok := expected.Tables["workflow_templates"]
+	if !ok {
+		return expected, nil
+	}
+	refreshed, err := expectedStarterTemplateRefresh(templates, current.Tables["workflow_templates"])
+	if err != nil {
+		return nil, err
+	}
+	snapshot := *expected
+	snapshot.Tables = maps.Clone(expected.Tables)
+	snapshot.Tables["workflow_templates"] = refreshed
+	return &snapshot, nil
+}
+
+// expectedStarterTemplateRefresh allows only the bundled starter content and
+// its write timestamp. The regular comparison still checks each row and column.
+func expectedStarterTemplateRefresh(expected, actual ssoTableData) (ssoTableData, error) {
+	columns := make(map[string]int, len(expected.Columns))
+	for index, name := range expected.Columns {
+		columns[name] = index
+	}
+	for _, name := range []string{"id", "is_system", "steps", "description", "updated_at"} {
+		if _, ok := columns[name]; !ok || !slices.Contains(actual.Columns, name) {
+			return expected, fmt.Errorf("workflow_templates missing %s", name)
+		}
+	}
+	templates, err := workflows.LoadTemplates()
+	if err != nil {
+		return expected, err
+	}
+	projected := make(map[string][]ssoCellValue, len(actual.Rows))
+	for _, row := range actual.Rows {
+		projected[row[slices.Index(actual.Columns, "id")].Value] = row
+	}
+	expected.Rows = slices.Clone(expected.Rows)
+	for index, row := range expected.Rows {
+		id := row[columns["id"]].Value
+		if row[columns["is_system"]] != (ssoCellValue{Kind: "int", Value: "1"}) {
+			continue
+		}
+		templateRow, err := refreshedStarterRow(id, row, columns, templates)
+		if err != nil {
+			return expected, err
+		}
+		if templateRow == nil {
+			continue
+		}
+		if current := projected[id]; current != nil {
+			timestamp := current[slices.Index(actual.Columns, "updated_at")]
+			if _, err := ssoDecodeValue(timestamp); timestamp.Kind != "time" || err != nil {
+				return expected, fmt.Errorf("workflow template %s has invalid refresh timestamp", id)
+			}
+			templateRow[columns["updated_at"]] = timestamp
+		}
+		expected.Rows[index] = templateRow
+	}
+	return expected, nil
+}
+
+func refreshedStarterRow(
+	id string, row []ssoCellValue, columns map[string]int, templates []*models.WorkflowTemplate,
+) ([]ssoCellValue, error) {
+	switch id {
+	case "standard", "architecture", "feature-dev", "pr-review":
+	default:
+		return nil, nil
+	}
+	for _, template := range templates {
+		if template.ID != id {
+			continue
+		}
+		steps, err := json.Marshal(template.Steps)
+		if err != nil {
+			return nil, err
+		}
+		description := ssoCellValue{Kind: "string", Value: template.Description}
+		definition := ssoCellValue{Kind: "string", Value: string(steps)}
+		if row[columns["steps"]] == definition && row[columns["description"]] == description {
+			return nil, nil
+		}
+		refreshed := slices.Clone(row)
+		refreshed[columns["steps"]] = definition
+		refreshed[columns["description"]] = description
+		return refreshed, nil
+	}
+	return nil, fmt.Errorf("workflow starter template %s missing from bundle", id)
+}
+
+func TestSSOUpgradeStarterRefreshKeepsCustomTemplateRowsStrict(t *testing.T) {
+	value := func(text string) ssoCellValue { return ssoCellValue{Kind: "string", Value: text} }
+	stamp := ssoCellValue{Kind: "time", Value: "2026-01-01T00:00:00Z"}
+	before := ssoTableData{
+		Columns: []string{"id", "is_system", "steps", "description", "updated_at"},
+		Rows: [][]ssoCellValue{
+			{value("standard"), {Kind: "int", Value: "1"}, value("[]"), value("Old"), stamp},
+			{value("architecture"), {Kind: "int", Value: "0"}, value("[]"), value("Custom"), stamp},
+		},
+	}
+	for _, name := range before.Columns {
+		before.ColumnSchema = append(before.ColumnSchema, ssoColumnSchema{Name: name})
+	}
+	actual := before
+	actual.Rows = [][]ssoCellValue{slices.Clone(before.Rows[0]), slices.Clone(before.Rows[1])}
+	templates, err := workflows.LoadTemplates()
+	require.NoError(t, err)
+	for _, template := range templates {
+		if template.ID != "standard" {
+			continue
+		}
+		encoded, err := json.Marshal(template.Steps)
+		require.NoError(t, err)
+		actual.Rows[0][2] = value(string(encoded))
+		actual.Rows[0][3] = value(template.Description)
+	}
+	require.NotEqual(t, before.Rows[0][2], actual.Rows[0][2])
+	projected, err := expectedStarterTemplateRefresh(before, actual)
+	require.NoError(t, err)
+	require.NoError(t, compareSSOTableWithAdditions("workflow_templates", projected, actual, nil))
+	actual.Rows[1][3] = value("Overwritten")
+	require.ErrorContains(t, compareSSOTableWithAdditions("workflow_templates", projected, actual, nil), "original rows changed")
+	actual.Rows[1][3] = before.Rows[1][3]
+	actual.Rows[0][2] = value("[]")
+	require.ErrorContains(t, compareSSOTableWithAdditions("workflow_templates", projected, actual, nil), "original rows changed")
+}

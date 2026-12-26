@@ -110,9 +110,9 @@ func TestApplyRuntimeSessionLayersFiltersUnadvertisedOptions(t *testing.T) {
 
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_, failed := sm.applyRuntimeSessionLayers(
+		_, failed, _ := sm.applyRuntimeSessionLayers(
 			ctx, execution, "cfg",
-			map[string]string{"reasoning": "high", "fast": "off", "effort": "x", "thinking": "y"}, execution.GetModelState(),
+			map[string]string{"reasoning": "high", "fast": "off", "effort": "x", "thinking": "y"}, execution.GetModelState(), nil,
 		)
 
 		if len(failed) != 0 {
@@ -149,9 +149,9 @@ func TestApplyRuntimeSessionLayersFiltersUnadvertisedOptions(t *testing.T) {
 
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_, failed := sm.applyRuntimeSessionLayers(
+		_, failed, _ := sm.applyRuntimeSessionLayers(
 			ctx, execution, "cfg",
-			map[string]string{"known": "on", "retired": "off"}, execution.GetModelState(),
+			map[string]string{"known": "on", "retired": "off"}, execution.GetModelState(), nil,
 		)
 
 		if len(failed) != 0 {
@@ -177,9 +177,9 @@ func TestApplyRuntimeSessionLayersFiltersUnadvertisedOptions(t *testing.T) {
 
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_, failed := sm.applyRuntimeSessionLayers(
+		_, failed, _ := sm.applyRuntimeSessionLayers(
 			ctx, execution, "cfg",
-			map[string]string{"reasoning": "high", "effort": "x", "thinking": "y"}, nil,
+			map[string]string{"reasoning": "high", "effort": "x", "thinking": "y"}, nil, nil,
 		)
 
 		if len(failed) != 0 {
@@ -206,9 +206,9 @@ func TestApplyRuntimeSessionLayersFiltersUnadvertisedOptions(t *testing.T) {
 
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_, failed := sm.applyRuntimeSessionLayers(
+		_, failed, _ := sm.applyRuntimeSessionLayers(
 			ctx, execution, "cfg",
-			map[string]string{"reasoning": "high", "effort": "x"}, execution.GetModelState(),
+			map[string]string{"reasoning": "high", "effort": "x"}, execution.GetModelState(), nil,
 		)
 
 		if len(failed) != 1 || failed[0] != "reasoning" {
@@ -249,6 +249,11 @@ func TestInitializeAndPromptWithLayersBooleanReplay(t *testing.T) {
 		{"speed override", codex, codexSpeedOption("off"), "true", "false", "fast", "off", []string{"fast", "off"}, false},
 		{"unknown speed", codex, codexSpeedOption(""), "true", "false", "fast", "off", []string{"fast", "off"}, false},
 		{"speed rejected", codex, codexSpeedOption("off"), "", "true", "", "off", []string{"fast"}, true},
+		{"select from boolean", "generic-acp", onOffSelectOption("other", "on"), "", "false", "", "off", []string{"off"}, false},
+		{"select match", "generic-acp", onOffSelectOption("other", "on"), "", "true", "", "on", nil, false},
+		{"select override", "generic-acp", onOffSelectOption("other", "off"), "true", "false", "on", "off", []string{"on", "off"}, false},
+		{"select unknown", "generic-acp", onOffSelectOption("other", ""), "", "true", "", "on", []string{"on"}, false},
+		{"select rejected", "generic-acp", onOffSelectOption("other", "off"), "", "true", "", "off", []string{"on"}, true},
 		{"speed retry", codex, codexSpeedOption("off"), "", "true", "", "fast", []string{"fast"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

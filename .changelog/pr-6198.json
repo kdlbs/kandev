@@ -1,0 +1,1 @@
+{"schemaVersion":2,"summary":"If your SSH connection drops during a prompt, Kandev can reconnect and show the answer even if the agent finished while you were offline."}

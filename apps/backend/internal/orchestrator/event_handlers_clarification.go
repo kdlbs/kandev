@@ -105,6 +105,7 @@ func (s *Service) handleClarificationStaleDismissed(ctx context.Context, event *
 	if !transitioned {
 		s.writeTaskReviewState(writeCtx, data.TaskID, data.SessionID)
 	}
+	s.RequestWorkflowWaitDispatch(writeCtx, data.SessionID)
 	return nil
 }
 
@@ -171,6 +172,8 @@ func (s *Service) handleClarificationAnswered(ctx context.Context, event *bus.Ev
 			zap.String("task_id", data.TaskID),
 			zap.String("session_id", data.SessionID),
 			zap.Error(err))
+	} else {
+		s.RequestWorkflowWaitDispatch(ctx, data.SessionID)
 	}
 	return nil
 }
@@ -282,7 +285,11 @@ func (s *Service) handleClarificationPrimaryAnswered(ctx context.Context, event 
 	if data.HandledInline {
 		return nil
 	}
-	return s.handleClarificationPrimaryAnsweredData(ctx, data)
+	if err := s.handleClarificationPrimaryAnsweredData(ctx, data); err != nil {
+		return err
+	}
+	s.RequestWorkflowWaitDispatch(ctx, data.SessionID)
+	return nil
 }
 
 func (s *Service) handleClarificationPrimaryAnsweredData(ctx context.Context, data clarificationAnsweredData) error {

@@ -32,7 +32,7 @@ Instructions are appended after the normal destination prompt, or replace it whe
 
 ## Built-in Kanban templates
 
-The template prompts are product behavior, not merely sample text. Review them before using a template in a repository with strict Git, test, or deployment rules. Kandev currently presents these five Kanban templates.
+The template prompts are product behavior, not merely sample text. Review them before using a template in a repository with strict Git, test, or deployment rules. These defaults apply when creating a workflow. Existing workflows keep their saved steps and prompts. For automatic handoffs, choose an agent that can call `step_complete_kandev`. A question or blocked turn leaves the task in its current step until the agent signals success or you move it manually.
 
 ### Kanban
 
@@ -82,7 +82,7 @@ If you remove or discard the draft, or reload before you save it, Kandev does no
 - A normal new task starts in **Plan**. Kandev enables plan mode and starts the agent with a prompt that asks it to save a task plan and wait for review.
 - Leaving **Plan** disables plan mode.
 - Entering **Implementation** starts the agent with a prompt that retrieves the saved plan and implements it.
-- The template does **not** define automatic transitions between these steps. Move the task to Implementation and Done when ready.
+- Choose **Implement** after reviewing the plan. When the agent signals successful implementation, the task moves to **Done**.
 
 Choose this when a human should approve or edit a plan before implementation.
 
@@ -92,7 +92,7 @@ Choose this when a human should approve or edit a plan before implementation.
 
 - A normal new task starts in **Planning**. The agent starts in plan mode and is instructed to produce design, not code.
 - **Review** enables plan mode. A user message there moves the task back to Planning for another design turn.
-- Other transitions are manual; **Approved** does not launch implementation.
+- The agent signals when the saved design is ready for **Review**. Move it to **Approved** yourself to accept the design. This ends the task without launching implementation.
 
 Choose this for designs, RFCs, and technical decisions that will be implemented elsewhere.
 
@@ -103,7 +103,8 @@ Choose this for designs, RFCs, and technical decisions that will be implemented 
 - A normal new task starts in **Spec**, in plan mode.
 - Entering **Work**, **Review**, **QA**, **PR**, or **CI Fixup** starts the step prompt automatically. Review also resets agent context first.
 - The prompts cover planning, TDD-oriented implementation, diff review, QA, draft-PR creation, and CI repair respectively. Their success depends on repository tools and credentials such as the test runner, Git remote access, `gh`, and CI access.
-- The template does **not** auto-advance between phases. Move the task after checking the current phase's result.
+- A message in **Todo** moves the task to **Spec**. Review the saved plan and choose **Implement** to start **Work**. Each successful agent signal advances one step through **Review**, **QA**, and **PR**.
+- Authorize publication before the agent pushes or creates a draft. **PR** requires a linked draft before advancing. **CI Fixup** needs permission to mark it ready or push fixes. Its final signal moves the task to **Done** only after Kandev verifies the ready PR and successful required checks on the current head. Missing access or incomplete evidence keeps the task in place. Completion does not merge the PR.
 
 Choose this for a deliberate multi-pass delivery process. It is excessive for small chores.
 
@@ -113,7 +114,7 @@ Choose this for a deliberate multi-pass delivery process. It is excessive for sm
 
 - A normal new task starts in **Waiting**. Sending a message moves it to Review.
 - Entering **Review** starts an agent. The current prompt expects a GitHub PR number or URL, an authenticated `gh` CLI, and a usable `origin` remote. It reviews only added or modified diff lines and reports **BLOCKER** and **SUGGESTION** findings.
-- Moving to Done is manual. The template does not publish review comments by itself.
+- Link the PR to the task. While the task is in **Review**, merging all linked PRs or closing a linked PR without merging moves it to **Done**. The template does not publish review comments by itself.
 
 Choose this for a local first-pass review. For repository-provider watch automation, use the relevant integration instead.
 
@@ -150,14 +151,43 @@ Workflow-level settings include the name and default agent profile. Each step ca
 | Allow manual move | Allows board drag/drop into the step. It is a product-UI rule, not a security boundary for API clients. |
 | Show in command panel | Includes tasks in this step in the command panel. |
 | Auto-archive | Archives eligible tasks after the configured number of hours. `0` disables it; the background sweep runs every five minutes and uses task `updated_at`, so timing is approximate. |
-| Wait for agent completion signal | With an `on_turn_complete` transition, waits for the agent to call `step_complete_kandev`. A halt without the signal leaves the task on the current step; retry or reconnect the agent, or move the task through the normal workflow UI. The tool result separates signal acceptance from the committed move: a `pending` outcome is not proof that the next step's reviewer received the handoff, and a later turn in the same step can replace an unconsumed signal. Without this setting, a normal turn end counts as completion. Default is off. |
+| Wait for agent completion signal | Choose **the agent signals completion** in the When rule, or enable this option in **Custom conditions** alongside PR checks. Kandev waits for the agent to call `step_complete_kandev`. A halt without the signal leaves the task on the current step; retry or reconnect the agent, or move the task through the normal workflow UI. The tool result separates signal acceptance from the committed move: a `pending` outcome is not proof that the next step's reviewer received the handoff, and a later turn in the same step can replace an unconsumed signal. Without this setting, a normal turn end counts as completion. Default is off. |
 | Run completion actions when a turn is cancelled | Also runs the step's `on_turn_complete` actions after an explicit user cancellation settles. A pending clarification, silent interruption, parent/task stop, provider failure, crash, or runtime teardown does not qualify. If the destination has `on_enter: auto_start_agent`, another agent turn can begin immediately. Default is off for custom steps; the built-in Kanban workflow enables it on Backlog and In Progress for newly created workflows; existing workflows are not backfilled. |
+| Completion condition | On an eligible non-final step, waits for a linked GitHub pull request to meet the selected state, required-check, thread-resolution, and approval conditions before an automatic turn-complete move. |
 | Complete task on entry | On the final step only, marks the task complete when it enters that step. The setting is saved per step, so moving a step changes which saved value is active. A value on a non-final step is retained but inactive. Default is off. |
 | WIP limit | Maximum admitted active, non-archived, non-ephemeral tasks in the step. `0` means unlimited; visible overflow is queued. A manual move into a full target succeeds and queues in that target. |
 | Pull from | Optional one-hop feeder step. When capacity opens, Kandev promotes queued destination work first, then feeder work. Direct moves and automatic transitions queue in the destination without using the feeder. A full feeder rejects new overflow creation. |
 
 Use the information button beside **Pull from** to read queue and feeder guidance.
 On a phone, it opens a drawer that stays open while you read.
+
+When a step routes work to a particular conversation, only that conversation
+can signal completion. Other conversations can send findings and corrections.
+If the agent runtime cannot reconnect the completion tool when a conversation
+resumes, you can still send messages and collect evidence there. To finish a
+step that requires a signal, resume the selected conversation with a compatible
+runtime, or review the evidence and move the task manually.
+
+### Gate step completion with pull request evidence
+
+The **When … move to …** rule can require pull-request evidence before it
+automatically moves a task. With no condition, the step keeps its existing
+completion behavior and does not read a provider. A pull-request condition is
+available on a non-final step only when it has at least one automatic move on
+turn completion and no other automatic move trigger.
+
+Choose an open pull request in either state, or require it to be a draft or
+ready for review. In **Custom**, independently require successful checks,
+resolved review threads, or human approval. Each selected requirement must
+pass for the automatic move to proceed. Manual moves remain available through
+the normal workflow controls.
+
+If the linked pull request is missing, ambiguous, or cannot provide complete
+evidence, the task stays on its current step. The task status explains the
+expected and observed result, shows an available pull-request link, and offers
+a safe recovery action. If several authorized task links match, choose which
+linked pull request to check from the task status; that choice does not add or
+change task links. GitHub pull requests are supported for these checks.
 
 ### Recover from a context reset failure
 
@@ -237,14 +267,14 @@ The standard Kanban editor exposes these events:
 | `on_turn_complete` | A normal agent turn finishes when its signal requirements are satisfied. An explicit user cancellation qualifies when the step enables its cancellation policy, even if the completion signal is absent. A pending clarification always blocks completion. | Move next, previous, or to a selected step; disable plan mode. |
 | `on_exit` | A task leaves a step. | Disable plan mode. |
 | `on_children_completed` | Every counted active direct child task is `COMPLETED`. Failed or cancelled children do not trigger it. | Move next, previous, or to a selected step. |
-| `on_pr_merged` | The PR poller reports that every GitHub pull request linked to the task is merged. Runs once per merged set, without an agent turn. | Move next, previous, or to a selected step. |
-| `on_pr_closed` | The PR poller reports that a linked pull request was closed without merging. Runs once per close, without an agent turn. | Move next, previous, or to a selected step. |
+| `on_pr_merged` | The PR poller reports that every GitHub pull request and GitLab merge request linked to the task is merged. Runs once per merged set, without an agent turn. | Move next, previous, or to a selected step. |
+| `on_pr_closed` | The PR poller reports that a linked pull request or merge request was closed without merging. Runs once per close, without an agent turn. | Move next, previous, or to a selected step. |
 
 The portable format also recognizes `set_session_mode`, `clear_decisions`, `queue_run`, and `queue_run_for_each_participant` in `on_enter`; these are advanced/runtime-dependent actions and most are not offered by the Kanban editor. The Office/Phase-2 event triggers and the PR triggers round-trip through Kanban import/export. Import also preserves an explicit `stage_type`. Office participant assignments, recorded decisions, task data, and step history stay in the source workspace. See the exact boundary in [Workflow Import / Export](workflow-import-export.md).
 
-Keep one transition action per event. A “next” action on the last step or “previous” on the first has nowhere to go and leaves the task in place. A missing target step, a failed agent launch, missing credentials, or a full feeder can prevent the intended progression; inspect the task/session error and backend logs before changing the workflow. A full destination step queues the task instead of rejecting the move.
+Edit each transition in **When … move to …**. Use **Add rule** for turn start, child completion, PR merge or PR close. **Step behavior** under **Step settings** contains applicable cancellation, plan-mode exit and final-step options. Keep one transition action per event. A “next” action on the last step or “previous” on the first has nowhere to go and leaves the task in place. A missing target step, a failed agent launch, missing credentials, or a full feeder can prevent the intended progression; inspect the task/session error and backend logs before changing the workflow. A full destination step queues the task instead of rejecting the move.
 
-**When PR Merged** and **When PR Closed** react to the task's own linked pull requests, the ones shown on the task. The PR poller detects the change, so the move can lag by one poll interval. The transition does not depend on the task's agent: it runs while the session is waiting, idle, or completed, and it is recorded in step history with trigger `on_pr_merged` or `on_pr_closed`. A task without any session is skipped. The event fires only for a merge or close that happens after the task entered its current step. An earlier one, for example a merge while the task was still on a step without the event, does not run later when the task enters a step that declares the event. If every session of the task is completed or failed, the move still happens, but session actions on the destination step, such as auto-start, do not run. A typical setup puts `on_pr_merged` → Done on the review step and enables **Complete task on entry** on Done, so the task completes when its PR is merged. The per-PR **prompt on merged** message and the **Pull request merged** automation keep working independently.
+**When PR Merged** and **When PR Closed** react to the task's own linked GitHub pull requests and GitLab merge requests, the ones shown on the task. The PR poller detects the change, so the move can lag by one poll interval. A GitLab poll checks requests one at a time, so on a large installation the lag can be much longer. A merge request linked without a session, for example by URL, is not polled unless one of its merge request notification, auto-fix, or auto-merge options is on, or a later push from one of the task's sessions picks it up. Kandev keeps showing it as open, so it blocks **When PR Merged** for the whole task, including the task's GitHub pull requests. Turn on one of those options, or move the task manually. The transition does not depend on the task's agent: it runs while the session is waiting, idle, or completed, and it is recorded in step history with trigger `on_pr_merged` or `on_pr_closed`. A task without any session is skipped. The event fires only for a merge or close that happens after the task entered its current step. An earlier one, for example a merge while the task was still on a step without the event, does not run later when the task enters a step that declares the event. If every session of the task is completed or failed, the move still happens, but session actions on the destination step, such as auto-start, do not run. A typical setup puts `on_pr_merged` → Done on the review step and enables **Complete task on entry** on Done, so the task completes when its PR is merged. The per-PR **prompt on merged** message and the **Pull request merged** automation keep working independently.
 
 Cancellation policy is deliberately narrow: it is evaluated only for the visible user **Cancel** action while a turn is working. It reuses the normal turn-complete pipeline after the runtime settles, but does not reinterpret every way a session can stop as a completion.
 

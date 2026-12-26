@@ -264,9 +264,12 @@ type AgentExecution struct {
 	// dispatched prompt. It is snapshotted onto terminal AgentEvents before
 	// AgentReady is published, so a queued successor cannot overwrite the
 	// completion's attribution while its stream frame is in flight.
-	promptTurnID      string
-	promptTurnIDs     map[uint64]string
-	promptLifecycleMu ctxmutex.Mutex
+	promptTurnID                 string
+	promptTurnIDs                map[uint64]string
+	promptLifecycleMu            ctxmutex.Mutex
+	workflowInvocationMu         sync.RWMutex
+	workflowInvocationID         string
+	attachedWorkflowInvocationID string
 	// scheduledTurnID names the active OpenCode scheduled root run that owns
 	// automatic-turn settlement. It is independent of prompt generations so a
 	// pending foreground admission cannot be mistaken for the automatic owner.
@@ -280,6 +283,10 @@ type AgentExecution struct {
 	// resulting disconnect is expected teardown and must not replace the
 	// reusable execution with a failed one.
 	cancelEscalatedPromptGeneration atomic.Uint64
+	// copilotAsyncInterruptRetired is set only after a Copilot agent-started
+	// turn has its old provider process and stream owner retired. The next
+	// prompt must resume the native conversation before dispatch.
+	copilotAsyncInterruptRetired atomic.Bool
 
 	// recoveryAppliedControlTurnID is the control-server-assigned turn
 	// identifier (streams.AgentEvent.ControlTurnID) of a retained turn
@@ -515,9 +522,12 @@ type AgentExecution struct {
 	// prompt is accepted or fails before acceptance.
 	initialPromptAdmissionCallback     func(context.Context, string, []v1.MessageAttachment) error
 	initialPromptDispatchCallback      func()
+	initialPromptCompletedCallback     func()
 	initialPromptFailureCallback       func()
 	initialPromptDispatchCallbackInput *initialPromptInput
 	initialPromptDispatchCallbackMu    sync.Mutex
+	initialPromptWorkMu                sync.Mutex
+	initialPromptWork                  *initialPromptWorkAcceptance
 
 	// Closed when the current SendPrompt returns, so CancelAgent can wait
 	// for the in-flight prompt to finish before the caller retries.
@@ -590,6 +600,13 @@ type AgentExecution struct {
 	// callback cannot validate one generation and mutate another after the
 	// validation lock is released.
 	startupCallbackMu sync.RWMutex
+}
+
+type initialPromptWorkAcceptance struct {
+	promptGeneration  uint64
+	startupGeneration uint64
+	attemptID         string
+	callback          func()
 }
 
 func (e *AgentExecution) settleRegistration() {
@@ -772,6 +789,12 @@ func (e *AgentExecution) setInitialPromptDispatchCallbacksForInput(
 	e.initialPromptDispatchCallbackMu.Unlock()
 }
 
+func (e *AgentExecution) setInitialPromptCompletionCallback(onCompleted func()) {
+	e.initialPromptDispatchCallbackMu.Lock()
+	e.initialPromptCompletedCallback = onCompleted
+	e.initialPromptDispatchCallbackMu.Unlock()
+}
+
 func (e *AgentExecution) takeInitialPromptDispatchCallbacks() (func(context.Context, string, []v1.MessageAttachment) error, func(), func()) {
 	e.initialPromptDispatchCallbackMu.Lock()
 	beforeAdmission := e.initialPromptAdmissionCallback
@@ -808,6 +831,60 @@ func (e *AgentExecution) takeInitialPromptDispatchCallbacksForInput(
 	e.initialPromptDispatchCallback = nil
 	e.initialPromptFailureCallback = nil
 	return beforeAdmission, onDispatched, onFailure, true
+}
+
+func (e *AgentExecution) takeInitialPromptCompletionCallback() func() {
+	e.initialPromptDispatchCallbackMu.Lock()
+	defer e.initialPromptDispatchCallbackMu.Unlock()
+	onCompleted := e.initialPromptCompletedCallback
+	e.initialPromptCompletedCallback = nil
+	return onCompleted
+}
+
+func (e *AgentExecution) armInitialPromptWorkAcceptance(
+	promptGeneration uint64,
+	callback func(),
+) (uint64, string) {
+	startupGeneration, attemptID := e.startupAttemptIdentitySnapshot()
+	if callback == nil {
+		return startupGeneration, attemptID
+	}
+	e.initialPromptWorkMu.Lock()
+	e.initialPromptWork = &initialPromptWorkAcceptance{
+		promptGeneration:  promptGeneration,
+		startupGeneration: startupGeneration,
+		attemptID:         attemptID,
+		callback:          callback,
+	}
+	e.initialPromptWorkMu.Unlock()
+	return startupGeneration, attemptID
+}
+
+func (e *AgentExecution) acceptInitialPromptWork(
+	promptGeneration, startupGeneration uint64,
+	attemptID string,
+) bool {
+	e.initialPromptWorkMu.Lock()
+	acceptance := e.initialPromptWork
+	if acceptance == nil || acceptance.promptGeneration != promptGeneration ||
+		acceptance.startupGeneration != startupGeneration || acceptance.attemptID != attemptID {
+		e.initialPromptWorkMu.Unlock()
+		return false
+	}
+	e.initialPromptWork = nil
+	e.initialPromptWorkMu.Unlock()
+	acceptance.callback()
+	return true
+}
+
+func (e *AgentExecution) clearInitialPromptWorkAcceptance(promptGeneration, startupGeneration uint64, attemptID string) {
+	e.initialPromptWorkMu.Lock()
+	if acceptance := e.initialPromptWork; acceptance != nil &&
+		acceptance.promptGeneration == promptGeneration &&
+		acceptance.startupGeneration == startupGeneration && acceptance.attemptID == attemptID {
+		e.initialPromptWork = nil
+	}
+	e.initialPromptWorkMu.Unlock()
 }
 
 type activeTopLevelTool struct {
@@ -1223,6 +1300,19 @@ func (e *AgentExecution) currentStartupAttemptID() string {
 	return e.ResumeAttemptID
 }
 
+func (e *AgentExecution) startupAttemptIdentitySnapshot() (uint64, string) {
+	if e == nil {
+		return 0, ""
+	}
+	e.startupLifecycleMu.Lock()
+	defer e.startupLifecycleMu.Unlock()
+	attemptID := e.startupAttemptIDs[e.startupAttemptGeneration]
+	if attemptID == "" {
+		attemptID = e.ResumeAttemptID
+	}
+	return e.startupAttemptGeneration, attemptID
+}
+
 func (e *AgentExecution) finishStartupRecovery() {
 	e.startupLifecycleMu.Lock()
 	e.startupRecoveryStarted = false
@@ -1410,6 +1500,42 @@ func (e *AgentExecution) setPromptTurnID(turnID string) {
 	e.promptLifecycleMu.Lock()
 	e.promptTurnID = turnID
 	e.promptLifecycleMu.Unlock()
+}
+
+func (e *AgentExecution) setWorkflowInvocationID(turnID string) {
+	if e == nil {
+		return
+	}
+	e.workflowInvocationMu.Lock()
+	e.workflowInvocationID = turnID
+	e.workflowInvocationMu.Unlock()
+}
+
+func (e *AgentExecution) workflowInvocationIDValue() string {
+	if e == nil {
+		return ""
+	}
+	e.workflowInvocationMu.RLock()
+	defer e.workflowInvocationMu.RUnlock()
+	return e.workflowInvocationID
+}
+
+func (e *AgentExecution) markWorkflowInvocationAttached(turnID string) {
+	if e == nil {
+		return
+	}
+	e.workflowInvocationMu.Lock()
+	e.attachedWorkflowInvocationID = turnID
+	e.workflowInvocationMu.Unlock()
+}
+
+func (e *AgentExecution) workflowInvocationAttachedID() string {
+	if e == nil {
+		return ""
+	}
+	e.workflowInvocationMu.RLock()
+	defer e.workflowInvocationMu.RUnlock()
+	return e.attachedWorkflowInvocationID
 }
 
 // currentAgentCtlClient returns the unpinned client snapshot. Callers must
@@ -2341,6 +2467,11 @@ type WorkspaceInfo struct {
 	TaskArchived           bool
 	WorkspaceOwnerArchived bool
 	WorkspacePath          string // Path to the effective workspace root or repository
+	// DetachedLocalWorkspacePath carries the durable task-environment path when
+	// a detached local session still has a live executors_running row, so
+	// restart recovery can avoid caching a removed repository snapshot path
+	// without changing WorkspacePath for non-recovery callers.
+	DetachedLocalWorkspacePath string
 	// WorkspaceLayout classifies WorkspacePath so repository-relative source
 	// destinations can be resolved after a restart. Empty is legacy data.
 	WorkspaceLayout        string
@@ -2366,6 +2497,9 @@ type WorkspaceInfo struct {
 	RuntimeModel            string
 	RuntimeConfigOptions    map[string]string
 	RuntimeConfigOptionsSet bool
+	// ExplicitRuntimeConfigOptions contains the option values saved in
+	// runtime_config_overrides, separate from the provider snapshot they overlay.
+	ExplicitRuntimeConfigOptions map[string]string
 	// StartingModel/StartingConfigOptions carry the settled new-task seed for
 	// the first launch of a session. They join the profile layer so original
 	// configuration capture includes them and excludes workflow overrides.

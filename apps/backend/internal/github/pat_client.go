@@ -454,37 +454,50 @@ func (c *PATClient) ListUserRepos(ctx context.Context, query string, limit int) 
 	return repos, nil
 }
 
-// ListAccessibleRepos lists every repo the authenticated user can access via a
-// single GET /user/repos call on the core REST quota. The response is a flat
-// JSON array (not a search wrapper), so it decodes differently from
-// fetchRepoSearch.
-//
-// query is a BEST-EFFORT substring filter applied only over the first `limit`
-// repos returned by this single (un-paginated) page — a query matching a repo
-// beyond the cap returns nothing here. This is intentional: the picker fetches
-// limit=100 and the frontend performs the canonical, comprehensive client-side
-// filtering over that page, so the server filter is just an optional narrowing.
-// Do NOT rely on it for completeness, and do NOT add pagination to "fix" it
-// without revisiting the picker contract.
-func (c *PATClient) ListAccessibleRepos(ctx context.Context, query string, limit int) ([]GitHubRepo, error) {
+// ListAccessibleRepos returns the most recently pushed page of the repos the
+// authenticated user can access, via a single GET /user/repos call on the core
+// REST quota. It is the recent list only; text search reads the complete
+// inventory through ListAccessibleReposPage. The response is a flat JSON array
+// (not a search wrapper), so it decodes differently from fetchRepoSearch.
+func (c *PATClient) ListAccessibleRepos(ctx context.Context, limit int) ([]GitHubRepo, error) {
 	limit = clampRepoSearchLimit(limit)
 	if c.principal.Kind == TokenCredentialInstallation {
-		endpoint := fmt.Sprintf("/installation/repositories?per_page=%d", limit)
-		var response struct {
-			Repositories []repoListItem `json:"repositories"`
-		}
-		if err := c.get(ctx, endpoint, &response); err != nil {
-			return nil, fmt.Errorf("list installation repositories: %w", err)
-		}
-		return filterReposByQuery(convertRepoListItems(response.Repositories), query), nil
+		return c.listInstallationRepos(ctx, fmt.Sprintf("/installation/repositories?per_page=%d", limit))
 	}
 	endpoint := fmt.Sprintf("/user/repos?affiliation=%s&sort=pushed&per_page=%d",
 		url.QueryEscape(accessibleReposAffiliation), limit)
+	return c.listUserRepos(ctx, endpoint)
+}
+
+// ListAccessibleReposPage reads one page of the complete accessible inventory.
+// Personal tokens read /user/repos sorted by full name; installation tokens
+// read /installation/repositories, which has no sort parameter.
+func (c *PATClient) ListAccessibleReposPage(ctx context.Context, page int) ([]GitHubRepo, error) {
+	if c.principal.Kind == TokenCredentialInstallation {
+		return c.listInstallationRepos(ctx, fmt.Sprintf("/installation/repositories?per_page=%d&page=%d",
+			maxAccessibleReposLimit, page))
+	}
+	endpoint := fmt.Sprintf("/user/repos?affiliation=%s&sort=full_name&per_page=%d&page=%d",
+		url.QueryEscape(accessibleReposAffiliation), maxAccessibleReposLimit, page)
+	return c.listUserRepos(ctx, endpoint)
+}
+
+func (c *PATClient) listInstallationRepos(ctx context.Context, endpoint string) ([]GitHubRepo, error) {
+	var response struct {
+		Repositories []repoListItem `json:"repositories"`
+	}
+	if err := c.get(ctx, endpoint, &response); err != nil {
+		return nil, fmt.Errorf("list installation repositories: %w", err)
+	}
+	return convertRepoListItems(response.Repositories), nil
+}
+
+func (c *PATClient) listUserRepos(ctx context.Context, endpoint string) ([]GitHubRepo, error) {
 	var items []repoListItem
 	if err := c.get(ctx, endpoint, &items); err != nil {
 		return nil, fmt.Errorf("list accessible repos: %w", err)
 	}
-	return filterReposByQuery(convertRepoListItems(items), query), nil
+	return convertRepoListItems(items), nil
 }
 
 // repoListItem is the per-repo JSON shape returned by the flat-array endpoints
@@ -524,8 +537,7 @@ func convertRepoListItems(items []repoListItem) []GitHubRepo {
 }
 
 // filterReposByQuery returns the repos whose full_name contains query
-// (case-insensitive). An empty query returns the input unchanged. Best-effort:
-// it filters only the already-fetched (capped) slice — see ListAccessibleRepos.
+// (case-insensitive). An empty query returns the input unchanged.
 func filterReposByQuery(repos []GitHubRepo, query string) []GitHubRepo {
 	if query == "" {
 		return repos
@@ -591,29 +603,44 @@ func clampRepoSearchLimit(limit int) int {
 }
 
 func (c *PATClient) ListPRReviews(ctx context.Context, owner, repo string, number int) ([]PRReview, error) {
-	var raw []struct {
-		ID          int64     `json:"id"`
-		State       string    `json:"state"`
-		Body        string    `json:"body"`
-		SubmittedAt time.Time `json:"submitted_at"`
-		User        struct {
+	type rawReview struct {
+		ID                int64     `json:"id"`
+		State             string    `json:"state"`
+		Body              string    `json:"body"`
+		SubmittedAt       time.Time `json:"submitted_at"`
+		CommitID          string    `json:"commit_id"`
+		AuthorAssociation string    `json:"author_association"`
+		User              struct {
+			NodeID    string `json:"node_id"`
 			Login     string `json:"login"`
 			AvatarURL string `json:"avatar_url"`
+			Type      string `json:"type"`
 		} `json:"user"`
 	}
-	endpoint := fmt.Sprintf("/repos/%s/%s/pulls/%d/reviews", owner, repo, number)
-	if err := c.get(ctx, endpoint, &raw); err != nil {
-		return nil, err
+	endpoint := fmt.Sprintf("/repos/%s/%s/pulls/%d/reviews?per_page=100", owner, repo, number)
+	var raw []rawReview
+	for endpoint != "" {
+		var page []rawReview
+		next, err := c.getPaginated(ctx, endpoint, &page)
+		if err != nil {
+			return nil, err
+		}
+		raw = append(raw, page...)
+		endpoint = next
 	}
 	reviews := make([]PRReview, len(raw))
 	for i, r := range raw {
 		reviews[i] = PRReview{
-			ID:           r.ID,
-			Author:       r.User.Login,
-			AuthorAvatar: r.User.AvatarURL,
-			State:        r.State,
-			Body:         r.Body,
-			CreatedAt:    r.SubmittedAt,
+			ID:                r.ID,
+			AuthorID:          r.User.NodeID,
+			Author:            r.User.Login,
+			AuthorAvatar:      r.User.AvatarURL,
+			AuthorAssociation: r.AuthorAssociation,
+			State:             r.State,
+			HeadSHA:           r.CommitID,
+			AuthorIsBot:       isGitHubBot(r.User.Type),
+			Body:              r.Body,
+			CreatedAt:         r.SubmittedAt,
 		}
 	}
 	return reviews, nil
@@ -662,7 +689,7 @@ func (c *PATClient) ListCheckRuns(ctx context.Context, owner, repo, ref string) 
 	}
 	return mergeChecks(
 		convertRawCheckRuns(checkRunsRaw),
-		convertRawStatusContexts(statusResult.Statuses),
+		convertRawStatusContexts(statusResult.Statuses, ref),
 	), nil
 }
 
@@ -1243,11 +1270,7 @@ func parseNextLink(header string) string {
 // Other errors propagate so callers can decide whether to retry.
 func (c *PATClient) FetchBranchProtection(ctx context.Context, owner, repo, branch string) (BranchProtection, error) {
 	endpoint := fmt.Sprintf("/repos/%s/%s/branches/%s/protection", owner, repo, branch)
-	var raw struct {
-		RequiredPullRequestReviews *struct {
-			RequiredApprovingReviewCount int `json:"required_approving_review_count"`
-		} `json:"required_pull_request_reviews"`
-	}
+	var raw rawBranchProtectionResponse
 	if err := c.get(ctx, endpoint, &raw); err != nil {
 		var apiErr *GitHubAPIError
 		if errors.As(err, &apiErr) {
@@ -1257,13 +1280,7 @@ func (c *PATClient) FetchBranchProtection(ctx context.Context, owner, repo, bran
 		}
 		return BranchProtection{}, err
 	}
-	if raw.RequiredPullRequestReviews == nil {
-		return BranchProtection{HasRule: true}, nil
-	}
-	return BranchProtection{
-		HasRule:                      true,
-		RequiredApprovingReviewCount: raw.RequiredPullRequestReviews.RequiredApprovingReviewCount,
-	}, nil
+	return branchProtectionFromResponse(raw), nil
 }
 
 // patPR is the JSON shape from the GitHub REST API for PRs.
@@ -1309,7 +1326,8 @@ type patPR struct {
 		Name string `json:"name"`
 	} `json:"labels"`
 	User struct {
-		Login string `json:"login"`
+		NodeID string `json:"node_id"`
+		Login  string `json:"login"`
 	} `json:"user"`
 	Head struct {
 		Ref string `json:"ref"`
@@ -1444,6 +1462,7 @@ func convertPatPR(raw *patPR, owner, repo string) *PR {
 		BaseBranch:           raw.Base.Ref,
 		BaseSHA:              raw.Base.SHA,
 		AuthorLogin:          raw.User.Login,
+		AuthorID:             raw.User.NodeID,
 		RepoOwner:            owner,
 		RepoName:             repo,
 		MaintainerCanModify:  raw.MaintainerCanModify,

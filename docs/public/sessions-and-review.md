@@ -109,7 +109,13 @@ On desktop:
 3. Select **Agents > New Agent**.
 4. Choose a compatible profile and enter the initial prompt.
 5. Choose its starting context.
-6. Select **Start Agent**. Kandev opens the new agent tab.
+6. Select **Start Agent**. Kandev opens the new agent tab and prepares the environment there.
+
+For profiles that start in the background, you can keep working while the agent
+prepares. CLI passthrough profiles use a synchronous launch, so the dialog stays
+open until that launch finishes. If Kandev rejects a request, the dialog stays
+open with your draft. If startup fails after acceptance, the new tab shows the
+error, your prompt, and recovery actions.
 
 The New Session dialog does not accept a session name. Rename the session from its tab menu after it is created.
 
@@ -192,6 +198,12 @@ session remains blocked.
 Restart keeps the selected conversation open throughout the attempt. If you select another conversation
 while restart is pending, Kandev keeps your later selection.
 
+When an agent no longer offers a saved session setting for the active model,
+Kandev keeps the agent's current value, removes that unavailable choice from the
+session, and shows one muted note in chat. Starting, resuming, or resetting the
+context can trigger this check. Kandev keeps a saved choice when the agent's
+available options are not clear, and it does not change the agent profile.
+
 While a session restarts, you can edit its draft, but you cannot send it.
 **Restarting session...** appears above the composer until the restart requests
 finish. Other sessions remain usable. Sending becomes available under the normal
@@ -207,6 +219,7 @@ has settled.
 When a turn, startup, or resume fails:
 
 - When an ACP agent returns a prompt error in an interactive task session with a concrete agent profile, Kandev records a failed turn and keeps the same process, connection, and native conversation available when it can confirm that runtime is still usable. This covers generic internal, database, authentication, quota, and invalid-model errors, not only classified capacity, overload, or rate-limit failures. Kandev does not replay the failed prompt. Automatic retries still apply only to existing supported classifications. For model capacity, confirmed tool results do not stop automatic continuation, but a pending permission, a pending or uncertain tool outcome, or a non-command tool failure does. A confirmed nonzero terminal command exit on a supported Codex conversation stays failed in history and does not stop continuation by itself. Other failures require your next message. You can send another message or choose a supported model in the same session, and retry feedback reports only attempts that started. Office and automation tasks, dynamic routes, utility sessions, and passthrough sessions keep their existing failure handling.
+- If a supported interactive or workflow turn stops because disk space, a filesystem, or a disk quota is full, Kandev waits until that session's runtime reports healthy storage continuously for 60 seconds. It then adds one message to the same conversation asking you to check any command that was running and continue. Kandev does not resend the interrupted prompt or repeat a tool call, and the stop does not complete the workflow step. A new message, Stop, a pending question or permission, or a step change takes precedence. Kandev allows up to three automatic continuations in a row; after that, continue manually. Office, automation-owned, dynamic-route, passthrough, and older runtimes without storage cause evidence keep their existing failure handling.
 - When startup or resume fails, or Kandev detects an unusable runtime, it adds one recovery entry to the selected session's chat. Select **Resume** to restore the saved conversation, or expand **Technical details** to inspect the failure.
 - After a backend restart, Kandev restores eligible interrupted sessions in the background when it can verify the saved workspace owner, native conversation, and delivery journal. The transcript gets one informational message and the normal composer returns. The interrupted prompt keeps its unknown outcome and is never sent again. If identity or delivery proof is missing, or another recovery block remains open, use the recovery controls shown for that session.
 - A task with unresolved work interrupted by a backend restart shows a warning triangle in the task list and Kanban card. Select **Dismiss warning** from the task menu on desktop or from the phone task action sheet to acknowledge the current warning. This does not resume a session, send a prompt, or mark work complete. A later interruption shows a new warning.
@@ -333,9 +346,9 @@ still works.
 
 When one session on a shared workspace is reconnecting, only its tab or phone session picker entry shows a recovery indicator. Other sessions on the same workspace remain usable. The task cloud reports workspace readiness separately from the selected session facts.
 
-While Kandev checks saved messages, wakes a cold Sprite, reattaches, or restores output, the affected chat shows one progress notice. You can read history and edit your draft, including retained attachments, but submit, shortcuts, queue dispatch, and continuation controls remain blocked until attachment is verified. A successful check removes the notice without sending your draft. Draft text and staged attachment references persist across tab switches and reload under the normal draft rules.
+While Kandev checks saved messages, wakes a cold Sprite, reattaches, or restores output, the task status control shows progress. Open it for session details. You can read history and edit your draft, including retained attachments, but submit, shortcuts, queue dispatch, and continuation controls remain blocked until attachment is verified. A successful check clears progress without sending your draft. Draft text and staged attachment references persist across tab switches and reload under the normal draft rules.
 
-After 15 seconds without progress, the notice explains the wait. By 60 seconds, or immediately for a definitive blocker such as changed ownership, missing credentials, a missing submission, or a replay gap, Kandev shows the cause and next step instead of indefinite progress. Select **Details** for read-only facts about connection, last confirmed save, history integrity, turn outcome, and the current step. **Check again** appears only when the server reports a repeatable check is safe. **Resume** appears only for an eligible stopped session. **Stop** remains available in the normal session controls. While a session is unavailable, automatic commit and comparison refresh pauses for that session only; saved changes stay visible and refresh once after recovery.
+After 15 seconds without progress, the status control explains the wait. By 60 seconds, or immediately for a definitive blocker such as changed ownership, missing credentials, a missing submission, or a replay gap, Kandev shows the cause and next step instead of indefinite progress. Select **Details** for read-only facts about connection, last confirmed save, history integrity, turn outcome, and the current step. **Check again** appears only when the server reports a repeatable check is safe. **Resume** appears only for an eligible stopped session. **Stop** remains available in the normal session controls. While a session is unavailable, automatic commit and comparison refresh pauses for that session only; saved changes stay visible and refresh once after recovery.
 
 An unknown owner, storage failure, quota error, or incomplete history keeps its own cause and permitted action. Kandev never retries an uncertain prompt or claims files survived before verification.
 

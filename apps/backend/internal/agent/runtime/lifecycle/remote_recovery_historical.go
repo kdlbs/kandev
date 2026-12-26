@@ -72,3 +72,26 @@ func validateSettledHistoricalProof(snapshot *RemoteRecoverySnapshot, status *ag
 	}
 	return nil
 }
+
+// A completed submission can leave the recovery descriptor before the
+// backend projects its terminal event. Adoption still verifies SQL and
+// replays the journal through the normal delivery cursor.
+func sshRetainsInterruptedSubmission(ctx context.Context, snapshot *RemoteRecoverySnapshot, instance *ExecutorInstance) bool {
+	status := instance.DeliveryStatus
+	if snapshot.RecoveryPhase != models.AgentDeliveryRecoveryUncertain && snapshot.RecoveryPhase != models.AgentDeliveryRecoveryReconnecting {
+		return false
+	}
+	if instance.Client == nil || status.SubmissionsTruncated || len(status.Submissions) != 0 ||
+		status.Stream == nil || status.Stream.HighWater > math.MaxInt64 || validateRecoveredStream(status) != nil {
+		return false
+	}
+	id := DeliveryReconciliationIdentity{
+		SessionID: snapshot.SessionID, SubmissionID: snapshot.RecoverySubmissionID,
+		StreamID: snapshot.RecoveryStreamID, IncarnationID: snapshot.RecoveryIncarnationID,
+		HarnessGeneration: uint64(snapshot.RecoveryHarnessGeneration),
+	}
+	submission, err := instance.Client.GetDeliverySubmission(ctx, id.SubmissionID)
+	return err == nil && matchesDeliveryReconciliationOwner(id, status, submission) &&
+		retainedPeerTerminal(status, peerSubmissionSummary(submission)) &&
+		submission.TerminalSequence >= status.Stream.FirstRetained && submission.TerminalSequence <= status.Stream.HighWater
+}

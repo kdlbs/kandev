@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -133,22 +134,22 @@ func TestGHClient_ListAccessibleRepos(t *testing.T) {
 		]`,
 	})
 
-	repos, err := NewGHClient().ListAccessibleRepos(context.Background(), "WIDGET", 5000)
+	repos, err := NewGHClient().ListAccessibleRepos(context.Background(), 5000)
 	if err != nil {
 		t.Fatalf("ListAccessibleRepos: %v", err)
 	}
 	assertGHArgv(t, calls(t), 0, []string{
 		"api", "/user/repos?affiliation=owner,collaborator,organization_member&sort=pushed&per_page=100",
 	})
-	if len(repos) != 1 || repos[0].FullName != "acme/widget" {
-		t.Fatalf("repos = %#v, want the case-insensitive full_name match only", repos)
+	if len(repos) != 2 {
+		t.Fatalf("repos = %#v, want both repositories of the page", repos)
 	}
 }
 
 func TestGHClient_ListAccessibleRepos_Errors(t *testing.T) {
 	t.Run("command failure", func(t *testing.T) {
 		newFakeGH(t, ghResponse{Prefix: "api /user/repos", Stderr: "boom", Exit: 1})
-		repos, err := NewGHClient().ListAccessibleRepos(context.Background(), "", 20)
+		repos, err := NewGHClient().ListAccessibleRepos(context.Background(), 20)
 		if repos != nil {
 			t.Errorf("repos = %#v, want nil", repos)
 		}
@@ -158,7 +159,7 @@ func TestGHClient_ListAccessibleRepos_Errors(t *testing.T) {
 	})
 	t.Run("unparseable output", func(t *testing.T) {
 		newFakeGH(t, ghResponse{Prefix: "api /user/repos", Stdout: "nope"})
-		_, err := NewGHClient().ListAccessibleRepos(context.Background(), "", 20)
+		_, err := NewGHClient().ListAccessibleRepos(context.Background(), 20)
 		if err == nil || !strings.Contains(err.Error(), "parse search repos") {
 			t.Fatalf("err = %v, want a parse failure", err)
 		}
@@ -171,9 +172,9 @@ func TestGHClient_ListPRReviews_PrefersTheRESTUserOverAuthor(t *testing.T) {
 	calls := newFakeGH(t, ghResponse{
 		Prefix: "api repos/",
 		Stdout: `[
-			{"id":1,"state":"APPROVED","body":"lgtm","submitted_at":"2026-01-05T10:00:00Z",
+			{"id":1,"state":"APPROVED","body":"lgtm","submitted_at":"2026-01-05T10:00:00Z","commit_id":"head-current","author_association":"COLLABORATOR",
 			 "author":{"login":"stale-author"},
-			 "user":{"login":"alice","avatar_url":"https://avatars/alice"}},
+			 "user":{"node_id":"U_101","login":"alice","avatar_url":"https://avatars/alice","type":"User"}},
 			{"id":2,"state":"COMMENTED","body":"note","submitted_at":"2026-01-06T10:00:00Z",
 			 "author":{"login":"bob"}}
 		]`,
@@ -190,8 +191,8 @@ func TestGHClient_ListPRReviews_PrefersTheRESTUserOverAuthor(t *testing.T) {
 		t.Fatalf("reviews = %#v, want 2", reviews)
 	}
 	want := PRReview{
-		ID: 1, Author: "alice", AuthorAvatar: "https://avatars/alice",
-		State: "APPROVED", Body: "lgtm",
+		ID: 1, AuthorID: "U_101", Author: "alice", AuthorAvatar: "https://avatars/alice", AuthorAssociation: "COLLABORATOR",
+		State: "APPROVED", HeadSHA: "head-current", Body: "lgtm",
 		CreatedAt: time.Date(2026, 1, 5, 10, 0, 0, 0, time.UTC),
 	}
 	if reviews[0] != want {
@@ -342,6 +343,7 @@ func TestGHClient_FetchBranchProtection(t *testing.T) {
 		resp         ghResponse
 		wantHasRule  bool
 		wantRequired int
+		wantChecks   []RequiredStatusCheck
 		wantErr      bool
 	}{
 		{
@@ -351,6 +353,15 @@ func TestGHClient_FetchBranchProtection(t *testing.T) {
 				Stdout: `{"required_pull_request_reviews":{"required_approving_review_count":2}}`,
 			},
 			wantHasRule: true, wantRequired: 2,
+		},
+		{
+			name: "rule with required status contexts and integration constraints",
+			resp: ghResponse{
+				Prefix: "api repos/",
+				Stdout: `{"required_status_checks":{"contexts":["legacy-ci"],"checks":[{"context":"build","app_id":15368}]},"required_pull_request_reviews":{"required_approving_review_count":1}}`,
+			},
+			wantHasRule: true, wantRequired: 1,
+			wantChecks: []RequiredStatusCheck{{Context: "build", AppID: 15368}, {Context: "legacy-ci"}},
 		},
 		{
 			name:        "rule without a review requirement",
@@ -399,8 +410,56 @@ func TestGHClient_FetchBranchProtection(t *testing.T) {
 				t.Errorf("required count = %d, want %d",
 					got.RequiredApprovingReviewCount, tc.wantRequired)
 			}
+			if !reflect.DeepEqual(got.RequiredStatusChecks, tc.wantChecks) {
+				t.Errorf("required checks = %#v, want %#v", got.RequiredStatusChecks, tc.wantChecks)
+			}
 		})
 	}
+}
+
+func TestGHClient_FetchWorkflowCompletionRuleInventory(t *testing.T) {
+	calls := newFakeGH(t,
+		ghResponse{
+			Prefix: "api repos/acme/widget/branches/main/protection",
+			Stdout: `{"required_status_checks":{"contexts":["legacy-ci"],"checks":[{"context":"build","app_id":15368}]}}`,
+		},
+		ghResponse{
+			Prefix: "api --paginate repos/acme/widget/rulesets?includes_parents=true&per_page=100&targets=branch",
+			Stdout: `{"id":7,"enforcement":"active"}
+{"id":8,"enforcement":"evaluate"}`,
+		},
+		ghResponse{
+			Prefix: "api repos/acme/widget/rulesets/7?includes_parents=true",
+			Stdout: `{"id":7,"target":"branch","source_type":"Organization","enforcement":"active","conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},"rules":[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"ruleset-ci","integration_id":41}]}},{"type":"workflows","parameters":{"workflows":[{"repository_id":123,"path":".github/workflows/required.yml","ref":"main","sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}}]}`,
+		},
+		ghResponse{Prefix: "api /repos/acme/widget", Stdout: `{"default_branch":"main"}`},
+	)
+
+	inventory, err := NewGHClient().FetchWorkflowCompletionRuleInventory(context.Background(), "acme", "widget", "main", "")
+	if err != nil {
+		t.Fatalf("FetchWorkflowCompletionRuleInventory: %v", err)
+	}
+	wantChecks := []RequiredStatusCheck{{Context: "build", AppID: 15368}, {Context: "legacy-ci"}, {Context: "ruleset-ci", AppID: 41}}
+	if !reflect.DeepEqual(inventory.RequiredChecks, wantChecks) {
+		t.Fatalf("required checks = %#v, want %#v", inventory.RequiredChecks, wantChecks)
+	}
+	wantWorkflows := []RequiredWorkflow{{
+		RepositoryID: 123, Path: ".github/workflows/required.yml", Ref: "main",
+		SHA: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+	}}
+	if !reflect.DeepEqual(inventory.RequiredWorkflows, wantWorkflows) {
+		t.Fatalf("required workflows = %#v, want %#v", inventory.RequiredWorkflows, wantWorkflows)
+	}
+	recorded := calls(t)
+	if len(recorded) != 4 {
+		t.Fatalf("GitHub CLI calls = %d, want branch protection, ruleset inventory, one active detail, and default branch", len(recorded))
+	}
+	assertGHArgv(t, recorded, 0, []string{"api", "repos/acme/widget/branches/main/protection"})
+	assertGHArgv(t, recorded, 1, []string{
+		"api", "--paginate", "repos/acme/widget/rulesets?includes_parents=true&per_page=100&targets=branch", "--jq", ".[]",
+	})
+	assertGHArgv(t, recorded, 2, []string{"api", "repos/acme/widget/rulesets/7?includes_parents=true"})
+	assertGHArgv(t, recorded, 3, []string{"api", "/repos/acme/widget"})
 }
 
 func TestGHClient_ListPRFiles(t *testing.T) {

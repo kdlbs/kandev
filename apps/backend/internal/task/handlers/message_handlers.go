@@ -388,6 +388,8 @@ func (h *MessageHandlers) registerHTTP(router *gin.Engine) {
 	api.GET("/agent-sessions/:id/messages", h.httpListMessages)
 	api.GET("/task-sessions/:id/messages", h.httpListMessages) // Alias for SSR compatibility
 	api.GET("/task-sessions/:id/messages/:message_id/shell-output", h.httpGetShellOutput)
+	api.GET("/task-sessions/:id/activity-groups/:group_id", h.httpTimelineMembers)
+	api.GET("/task-sessions/:id/subagents/:message_id/children", h.httpTimelineMembers)
 }
 
 func (h *MessageHandlers) httpGetShellOutput(c *gin.Context) {
@@ -652,6 +654,10 @@ func (h *MessageHandlers) httpListMessages(c *gin.Context) {
 	}
 	params, ok := h.parseListMessageParams(c)
 	if !ok {
+		return
+	}
+	if c.Query("projection") == service.TimelineProjection {
+		h.httpTimeline(c, params)
 		return
 	}
 	resp, err := h.fetchMessages(c.Request.Context(), sessionID, params)
@@ -1961,7 +1967,7 @@ func (h *MessageHandlers) forwardMessageAsSteer(
 		return
 	}
 	if errors.Is(err, orchestrator.ErrSessionRecoveryRequired) {
-		h.markDeliveryMessageBlocked(ctx, deliverySubmissionID)
+		h.markDeliveryMessageBlocked(ctx, sessionID, deliverySubmissionID)
 		return
 	}
 	if !isAgentReportedError(err) {
@@ -2039,7 +2045,7 @@ func (h *MessageHandlers) forwardMessageAsPrompt(
 		}
 		if err != nil {
 			if errors.Is(err, orchestrator.ErrSessionRecoveryRequired) {
-				h.markDeliveryMessageBlocked(ctx, projection.deliverySubmissionID)
+				h.markDeliveryMessageBlocked(ctx, sessionID, projection.deliverySubmissionID)
 				return
 			}
 			if isPromptErrorOwnedByRecovery(err) {
@@ -2118,7 +2124,7 @@ func (h *MessageHandlers) forwardMessageAsPrompt(
 	}
 	if err != nil {
 		if errors.Is(err, orchestrator.ErrSessionRecoveryRequired) {
-			h.markDeliveryMessageBlocked(ctx, deliverySubmissionID)
+			h.markDeliveryMessageBlocked(ctx, sessionID, deliverySubmissionID)
 			return
 		}
 		// Don't create a prompt error message if the agent itself reported the error.
@@ -2139,31 +2145,17 @@ func (h *MessageHandlers) forwardMessageAsPrompt(
 // delivery once the runtime comes up instead of being reported as failed.
 // Returns true when the message was queued, so the caller must not also
 // report promptErr as an error.
-func (h *MessageHandlers) markDeliveryMessageBlocked(ctx context.Context, messageID string) {
+func (h *MessageHandlers) markDeliveryMessageBlocked(ctx context.Context, sessionID, messageID string) {
 	if messageID == "" || h.service == nil {
 		return
 	}
-	message, err := h.service.GetMessage(ctx, messageID)
-	if err != nil || message == nil {
-		h.logger.Warn("failed to load saved prompt for delivery recovery status",
-			zap.String("message_id", messageID), zap.Error(err))
-		return
-	}
-	if message.AuthorType != models.MessageAuthorUser {
-		return
-	}
-	metadata := make(map[string]interface{}, len(message.Metadata)+1)
-	for key, value := range message.Metadata {
-		metadata[key] = value
-	}
-	if metadata[models.MessageMetaKeyDeliveryStatus] == models.MessageDeliveryStatusBlocked {
-		return
-	}
-	metadata[models.MessageMetaKeyDeliveryStatus] = models.MessageDeliveryStatusBlocked
-	message.Metadata = metadata
-	if err := h.service.UpdateMessage(ctx, message); err != nil {
+	if _, err := h.service.SetUserMessageDeliveryStatus(
+		ctx, messageID, sessionID, models.MessageDeliveryStatusBlocked,
+	); err != nil {
 		h.logger.Warn("failed to persist saved prompt delivery recovery status",
-			zap.String("message_id", messageID), zap.Error(err))
+			zap.String("session_id", sessionID),
+			zap.String("message_id", messageID),
+			zap.Error(err))
 	}
 }
 
@@ -2445,6 +2437,8 @@ func (h *MessageHandlers) waitForSessionReady(ctx context.Context, sessionID str
 }
 
 type wsListMessagesRequest struct {
+	Projection    string `json:"projection"`
+	Around        string `json:"around"`
 	TaskSessionID string `json:"session_id"`
 	Limit         int    `json:"limit"`
 	Before        string `json:"before"`
@@ -2620,6 +2614,9 @@ func (h *MessageHandlers) wsListMessages(ctx context.Context, msg *ws.Message) (
 		req.Limit = service.DefaultMessagesPageSize
 	}
 
+	if req.Projection == service.TimelineProjection {
+		return h.wsTimeline(ctx, msg, req)
+	}
 	request := service.ListMessagesRequest{
 		TaskSessionID: req.TaskSessionID,
 		Limit:         req.Limit,

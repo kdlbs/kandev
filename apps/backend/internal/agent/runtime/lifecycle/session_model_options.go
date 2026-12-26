@@ -164,11 +164,14 @@ func startupOptionValue(catalog *CachedModelState, agentID, id, value string) (r
 	}
 	if codexSpeed && isCodexSpeedSelect(option) {
 		switch value {
-		case "on", boolStringTrue, codexFast:
+		case boolStringOn, boolStringTrue, codexFast:
 			return codexFast, option.CurrentValue == codexFast
 		case boolStringFalse, boolStringOff:
 			return boolStringOff, option.CurrentValue == boolStringOff
 		}
+	}
+	if choice, ok := onOffSelectValue(option, value); ok {
+		return choice, option.CurrentValue == choice
 	}
 	return value, false
 }
@@ -191,12 +194,12 @@ func uniqueConfigOption(catalog *CachedModelState, id string) (*streams.ConfigOp
 }
 
 func restoreRuntimeConfigOptionValue(catalog *CachedModelState, id, value string) string {
-	option, found := uniqueConfigOption(catalog, id)
-	if !found || option.Type != "boolean" {
-		return value
-	}
-	requested, _ := startupBooleanValue(value, "")
-	return requested
+	return restoreRuntimeConfigOptionValueForAgent("", catalog, id, value)
+}
+
+func restoreRuntimeConfigOptionValueForAgent(agentID string, catalog *CachedModelState, id, value string) string {
+	resolved, _, _, _ := launchSettingAvailability(agentID, catalog, id, value)
+	return resolved
 }
 
 type runtimeConfigRestoreCatalog struct {
@@ -344,19 +347,42 @@ func runtimeConfigRestoreModel(
 	return ""
 }
 
-const codexFast = "fast"
+const (
+	configOptionTypeSelect = "select"
+	codexFast              = "fast"
+)
 
 func isCodexSpeedSelect(option *streams.ConfigOption) bool {
-	if option.Type != "select" || option.Category != "speed" || len(option.Options) != 2 {
+	if option.Type != configOptionTypeSelect || option.Category != "speed" || len(option.Options) != 2 {
 		return false
 	}
 	first, second := option.Options[0].Value, option.Options[1].Value
 	return (first == boolStringOff && second == codexFast) || (first == codexFast && second == boolStringOff)
 }
 
+// onOffSelectValue maps a canonical boolean to a select whose only choices are
+// on and off. Any other choice set keeps its literal values.
+func onOffSelectValue(option *streams.ConfigOption, value string) (string, bool) {
+	if option.Type != configOptionTypeSelect || len(option.Options) != 2 {
+		return "", false
+	}
+	first, second := option.Options[0].Value, option.Options[1].Value
+	if (first != boolStringOn || second != boolStringOff) && (first != boolStringOff || second != boolStringOn) {
+		return "", false
+	}
+	switch value {
+	case boolStringTrue:
+		return boolStringOn, true
+	case boolStringFalse:
+		return boolStringOff, true
+	default:
+		return "", false
+	}
+}
+
 func startupBooleanValue(value, current string) (string, bool) {
 	switch value {
-	case "on", boolStringTrue:
+	case boolStringOn, boolStringTrue:
 		return boolStringTrue, current == boolStringTrue
 	case boolStringOff, boolStringFalse:
 		return boolStringFalse, current == boolStringFalse

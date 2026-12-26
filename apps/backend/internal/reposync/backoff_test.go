@@ -79,8 +79,20 @@ func TestBuildFailureDirectiveSuspendsOnlyPermanentGitHubFailures(t *testing.T) 
 
 	gitLab := BuildFailureDirective(FailureInput{Provider: ProviderGitLab, IntervalSeconds: 60}, errors.New("forbidden"), now, func(time.Duration) time.Duration { return 0 })
 	assert.False(t, gitLab.Suspended)
-	assert.Equal(t, string(github.FailureTransient), gitLab.Class)
+	assert.Equal(t, string(authcircuit.FailureClassTransient), gitLab.Class)
 	assert.NotNil(t, gitLab.NextAttemptAt)
+}
+
+func TestBuildFailureDirectiveUsesAuthCircuitForPluginProviders(t *testing.T) {
+	now := time.Date(2026, 8, 29, 7, 0, 0, 0, time.UTC)
+	directive := BuildFailureDirective(
+		FailureInput{Provider: "azure_devops", IntervalSeconds: 60},
+		ErrConnectionRequired, now, func(time.Duration) time.Duration { return 0 },
+	)
+	assert.False(t, directive.Suspended)
+	assert.Equal(t, authcircuit.FailureClassConfig, directive.CircuitClass)
+	assert.Equal(t, string(authcircuit.FailureClassConfig), directive.Class)
+	require.NotNil(t, directive.NextAttemptAt)
 }
 
 func TestBuildFailureDirectiveKeepsGitLabAuthCircuitRetry(t *testing.T) {

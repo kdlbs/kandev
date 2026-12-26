@@ -399,6 +399,8 @@ use a separate `Cmd/Ctrl+Enter` shortcut or the visible submit action.
 
    To change the order temporarily, select **Repository order** next to **Refresh**. A check marks the current order. **Default** marks your saved choice. The temporary order stays active while you search, filter, or refresh. Close the picker to restore your default.
 
+   Typing searches GitHub and GitLab for any repository you can access, not only the most recently active ones. While the search runs, the picker shows a loading row and keeps matches it already has. If a provider's search fails, its error appears with **Retry**, and matches from the other sources stay available. The "No repositories found" message appears only when every search finished without a match or an error.
+
    To add a supported URL, paste it into the picker and press Enter. Public GitHub repository branches, pull requests, and issues, plus public `gitlab.com` branches, are available without credentials. Private access and authenticated provider actions require a working connection.
 
    On a phone, the contents button opens a sheet with the same source choices. Use **Back** to return to the list and **Done** to close the sheet. Leave the selection empty to start in a scratch workspace. Files persist across sessions for that task.
@@ -1381,7 +1383,13 @@ A workflow sets task steps, prompts, agent profiles, session rules, and automati
 - Choose **Custom** to set step prompts, agent profiles, session behavior, auto-start actions, transitions, and WIP limits.
 - Keep a **Review** or **Do nothing** step when a person must approve the work.
 
-[Workflow Tips](workflow-tips.md#build-a-custom-workflow) explains templates, step settings, transitions, and safe authoring. For reset recovery, see [Workflow Tips](workflow-tips.md#recover-from-a-context-reset-failure). Use [Workflow import and export](workflow-import-export.md) to copy definitions, or [Workflow sync](workflow-sync.md) to keep them in a GitHub repository.
+[Workflow Tips](workflow-tips.md#build-a-custom-workflow) explains templates,
+step settings, transitions, and safe authoring, including [pull-request
+completion conditions and blocked-step
+recovery](workflow-tips.md#gate-step-completion-with-pull-request-evidence).
+For reset recovery, see [Workflow Tips](workflow-tips.md#recover-from-a-context-reset-failure).
+Use [Workflow import and export](workflow-import-export.md) to copy definitions,
+or [Workflow sync](workflow-sync.md) to keep them in a GitHub repository.
 
 ### Queue and session limits
 

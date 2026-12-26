@@ -136,6 +136,24 @@ for (const restart of [false, true]) {
             },
           )
           .toBe("ready");
+        await expect
+          .poll(
+            async () => {
+              try {
+                return (await apiClient.getTaskSession(sessionId)).session.recovery_summary
+                  ?.connection;
+              } catch (error) {
+                // Treat transient transport resets during backend startup as pending.
+                if (isFetchTransportError(error)) return "transport-unavailable";
+                throw error;
+              }
+            },
+            {
+              timeout: 150_000,
+              message: "Waiting for startup recovery to settle the stopped Kubernetes session",
+            },
+          )
+          .toBe("stopped");
       }
       const ws = watchWs(testPage);
       await testPage.goto(`/t/${task.id}`);

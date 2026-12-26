@@ -7,6 +7,8 @@ import {
 } from "../../helpers/git-helper";
 import { expectControlHeight, expectTouchControl } from "../../helpers/control-sizing";
 import { getDockviewGroupWidth, resizeColumnViaSplitview } from "../../helpers/dockview-resize";
+import { checkNarrowDockCommitGeometry } from "./changes-panel-narrow-dock";
+import { switchMobileTaskView } from "../../helpers/mobile-task-views";
 import path from "node:path";
 
 test.describe("Commit file navigation", () => {
@@ -45,12 +47,13 @@ test.describe("Commit file navigation", () => {
       makeGitEnv(backend.tmpDir),
     );
     git.createFile("navigation-older.ts", "export const older = true;\n");
+    git.createFile("navigation-two.ts", "old line\n".repeat(150));
     git.stageAll();
     const olderSha = git.commit("Add earlier navigation history");
     git.createFile("navigation-one.ts", "export const one = 1;\n");
-    git.createFile("navigation-two.ts", "navigation two\n");
+    git.createFile("navigation-two.ts", "navigation two\n".repeat(705));
     git.stageAll();
-    const sha = git.commit("Add commit navigation files");
+    const sha = git.commit("Add commit navigation files with a deliberately long subject");
     git.createFile("navigation-one.ts", "export const one = 2;\n");
 
     // Seed history before the session mounts and fetches its initial commit
@@ -92,11 +95,22 @@ test.describe("Commit file navigation", () => {
       await expect.poll(rowContentWidth).toBe(contentWidth);
     };
 
+    // @covers AC-UI-COMMIT-FILE-NAV-001.14
+    await checkNarrowDockCommitGeometry(testPage, prCapture, session.changes, session.changes);
     await resizeRowContentWidth(299);
+    await testPage.mouse.move(0, 0);
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expectControlHeight(toggle, 34);
+    await expectControlHeight(toggle, 18);
     await expectControlHeight(openCommit, 16);
-    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(42);
+    expect((await row.boundingBox())!.height).toBeLessThanOrEqual(26);
+    await expect(row.getByTestId("commit-stats")).toHaveText("+706 -150");
+    const subject = toggle.locator("span.truncate");
+    const narrowWidth = (await subject.boundingBox())!.width;
+    expect(narrowWidth).toBeGreaterThan(64);
+    await prCapture.screenshot("commit-summary-299", { locator: row });
+    await toggle.click();
+    await toggle.press("Shift+Tab");
+    await testPage.mouse.move(0, 0);
 
     await resizeRowContentWidth(300);
     await expectControlHeight(toggle, 18);
@@ -104,6 +118,9 @@ test.describe("Commit file navigation", () => {
     expect((await row.boundingBox())!.height).toBeLessThanOrEqual(26);
 
     await resizeRowContentWidth(368);
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect((await subject.boundingBox())!.width).toBeGreaterThan(narrowWidth);
+    await toggle.click();
     await expectControlHeight(toggle, 18);
     await expectControlHeight(openCommit, 16);
     expect((await row.boundingBox())!.height).toBeLessThanOrEqual(26);
@@ -212,6 +229,19 @@ test.describe("Commit file navigation", () => {
 
     await expect(selectedHeader).toBeFocused({ timeout: 15_000 });
     await expect(selectedHeader).toHaveAttribute("aria-expanded", "true");
+
+    await testPage.setViewportSize({ width: 767, height: 851 });
+    await switchMobileTaskView(testPage, /Changes$/);
+    const commits = testPage.getByTestId("commits-section-collapse-toggle");
+    await expect(commits).toBeVisible();
+    if ((await commits.getAttribute("aria-expanded")) === "false") await commits.click();
+    await expect(toggle).toHaveCSS("flex-direction", "row");
+    await expectTouchControl(openCommit);
+    await testPage.setViewportSize({ width: 768, height: 851 });
+    await session.clickTab("Changes");
+    await session.expandCommitsSection();
+    await expect(toggle).toHaveCSS("flex-direction", "row");
+    await expectControlHeight(openCommit, 16);
   });
 
   test("uses touch-sized commit controls on a coarse-pointer tablet", async ({

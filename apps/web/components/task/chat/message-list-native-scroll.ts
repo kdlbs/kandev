@@ -586,6 +586,10 @@ export function findMessageRow(
   if (!itemKey) return null;
   const exact = scrollRoot.querySelector<HTMLElement>(`[id="msg-${CSS.escape(itemKey)}"]`);
   if (exact) return exact;
+  const inspected = scrollRoot.querySelector<HTMLElement>(
+    `[data-activity-entry="${CSS.escape(itemKey)}"]`,
+  );
+  if (inspected) return inspected;
   const member = (id: string) =>
     scrollRoot.querySelector<HTMLElement>(`[data-activity-members~="${CSS.escape(id)}"]`);
   return (
@@ -2602,7 +2606,7 @@ function useInitialScrollPosition({
     isVisible,
     envSwitchPlacementToken,
   );
-  useEffect(
+  useLayoutEffect(
     () =>
       runInitialScrollPositionEffect({
         scrollRef,

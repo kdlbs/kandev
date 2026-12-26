@@ -12,6 +12,10 @@ export function spriteFocusFlow() {
       apiClient,
       seedData,
     }, testInfo) => {
+      const phone = (page.viewportSize()?.width ?? 0) < 600;
+      await page.setViewportSize(
+        phone ? { width: 390, height: 844 } : { width: 1280, height: 800 },
+      );
       const task = await createSettledHistoryTask(apiClient, seedData, "Sprite recovery");
       const sibling =
         state === "warm"
@@ -120,7 +124,9 @@ export function spriteFocusFlow() {
         });
       });
       await page.goto(linkToTask(task.id, { sessionId: task.session_id }));
-      const waking = page.getByText("Waking up the workspace…", { exact: true });
+      const waking = page
+        .locator("[role=status]:not(.sr-only)")
+        .filter({ hasText: "Waking up the workspace…" });
       if (state === "unknown") {
         const message = page
           .getByRole("status")
@@ -134,7 +140,9 @@ export function spriteFocusFlow() {
       }
       if (state !== "stopped") {
         try {
-          await expect(waking).toBeVisible();
+          await expect(cloud.getByTestId("executor-settings-button-spinner")).toBeVisible();
+          await expect(waking).not.toBeVisible();
+          await expect(page.getByTestId("remote-continuity-warning")).not.toBeVisible();
           await expect(cloud).toHaveAttribute(
             "aria-label",
             state === "warm" ? /Standby/ : /Sleeping/,
@@ -170,12 +178,28 @@ export function spriteFocusFlow() {
       if (sibling) {
         await showEnvironment(sibling.session_id);
         await page.goto(linkToTask(task.id, { sessionId: sibling.session_id }));
-        await expect(
-          page
-            .getByText(/Kandev is checking the agent after a restart/)
-            .filter({ visible: true })
-            .first(),
-        ).toBeVisible();
+        await expect(page.getByTestId("executor-recovery-progress")).toHaveText(
+          "Session check in progress",
+        );
+        await expect(page.getByText(/Kandev is checking the agent after a restart/)).toHaveCount(0);
+        if (!phone) {
+          await page.mouse.move(0, 0);
+          await cloud.focus();
+          await page.keyboard.press("Enter");
+          const retry = page
+            .getByTestId("executor-settings-popover")
+            .getByRole("button", { name: "Retry" });
+          await expect(retry).toBeVisible();
+          for (
+            let attempt = 0;
+            attempt < 8 && !(await retry.evaluate((element) => element === document.activeElement));
+            attempt++
+          ) {
+            await page.keyboard.press("Tab");
+          }
+          await expect(retry).toBeFocused();
+          await page.keyboard.press("Escape");
+        }
         await assertNoDocumentHorizontalOverflow(page);
         await expect(page.getByText("Couldn't start a session", { exact: true })).toHaveCount(0);
         await expect(page.getByText("Session recovery failed", { exact: true })).toHaveCount(0);

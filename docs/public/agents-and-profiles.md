@@ -107,9 +107,36 @@ Provider support differs, and Kandev shows only what the connected runtime verif
 - **Codex ACP with negotiated ACP v2** reports detached terminals and child sessions from live background snapshots. Kandev retains available terminal output and exit status. This ACP adapter does not expose workload controls.
 - **OpenCode ACP** reports a detached shell launch with its native shell identity. A confirmed launch enters History as **Unknown** immediately because the runtime cannot verify that the shell is still active; it does not count as a running job. On an eligible OpenCode v2 runtime (2.2.0 or later), Kandev supplies its integration plugin and can move that same job to its reported completed, failed, or interrupted outcome when the native shell exits. Without the plugin, or on any other runtime, the job stays inspectable and its later activity remains unknown. Neither path provides live output or process controls, and the original launch banner stays in the tool message. OpenCode ACP also reports background child sessions when the connected runtime reports child-session updates. A confirmed child appears as an expandable card in chat and contributes one Active job while it runs. Expanding it shows its own and nested children's tool activity, including calls that arrive after the parent turn returns. When OpenCode reports its outcome, the card shows that result and the job moves to History as completed, failed, or interrupted without adding a parent reply. If the native session is replaced or the connection is lost before an outcome, active child cards and jobs retire as Unknown without claiming completion.
 - **Cursor ACP** reports background subagents when the CLI supports child lifecycle notifications. A child appears in Active while it runs and moves to History when Cursor reports its outcome. Cursor can deliver the result in the original chat turn.
+- **Oh My Pi (`omp`)** reports `bash`, `eval`, and `task` calls that it moves to the background. See [Oh My Pi background jobs](#oh-my-pi-background-jobs).
 - **Other ACP agents** keep their existing behavior when they do not report background lifecycle.
 
 A bounded probe or reconnect can also leave a job unknown. Unknown activity is neither a successful completion nor a verified running job, and retained history stays reachable after the active count reaches zero.
+
+#### Oh My Pi background jobs
+
+Oh My Pi keeps its turn open while a background job runs, then continues in the same turn when the job finishes. Kandev shows the job in **Active** until then:
+
+- A `bash` job shows its full command.
+- An `eval` job shows its cell title, or its language and first line of code when it has no title.
+- A `task` call shows one subagent entry, even when it starts several agents.
+
+A finished job moves to **History** as completed, failed, or interrupted. `bash` and `eval` jobs then show the output that Oh My Pi reported, and long output keeps only its end. The entry for a `task` call has no result text. The agent may summarize the results in its reply, but does not always do so.
+
+A `task` call can run some agents in the background and wait for others. If the call itself fails, its message in chat shows the failure and any error that Oh My Pi reported. The entry in Background Work keeps the outcome of the background agents, so it can still show **Completed**.
+
+A message that you send while a job runs waits in the queue until the turn ends.
+
+Limits:
+
+- You cannot stop a job or send it input from Background Work, and its output appears only after it finishes.
+- If you cancel the turn, the job can keep running, but Oh My Pi reports on jobs only during a turn. Soon after the cancellation, the job becomes **Unknown**. What happens next depends on when it ends:
+  - If the job is still running when you send the next message, it returns to **Running** and can finish normally.
+  - If the job ends before that, it stays **Unknown** and its output does not appear in Background Work. The agent can still get the result. Changes to the task's MCP packages then wait until you use **Restart session**.
+- A crash or lost connection can leave a job **Unknown** or **Ended**, even if it finished.
+- Changes to the task's MCP packages wait while a job is running or **Unknown**, because applying them restarts Oh My Pi. To apply them without waiting, use [**Restart session**](sessions-and-review.md#manage-session-state), which also ends the job.
+- The `task` message in chat may not show successful results, even from agents that the call waited for.
+- After you cancel a turn, or if it fails, a tool message in chat can show the wrong state or lack its error. The job in Background Work is not affected. If a `task` message still shows as running, changes to the task's MCP packages wait until you use **Restart session**.
+- Commands that a shell starts with `&`, and Oh My Pi named services, do not appear.
 
 #### Pause OpenCode wakeups
 
@@ -1164,9 +1191,10 @@ task, a rate limit, exhausted quota, overloaded or unavailable provider, or
 model capacity error that stops a turn which already produced output or edited
 files performs **Try next agent** once for
 you after the turn settles. The next candidate continues from the saved task
-context; the failed request is not sent again. If the same candidate fails the
-same way again in that chain, or no candidate is left, the session waits for
-you as before.
+context; the failed request is not sent again. This also covers a turn that the
+agent started itself, for example after a background job finished. If the same
+candidate fails the same way again in that chain, or no candidate is left, the
+session waits for you as before.
 
 The same dynamic profile editor can also turn on **Retry a failed route
 automatically** and set its limit (1 to 3, default 1). When a rate limit,
@@ -1309,9 +1337,18 @@ avoid exposing part of a credential.
 ### Handle a quiet agent turn
 
 After five minutes without turn output, Chat shows **Still waiting for the
-agent.** or identifies the tool it is waiting on. The turn stays active.
+agent.** or identifies the tool it is waiting on. If the turn resumes and goes
+quiet again, Chat shows a new notice. The turn stays active.
 Silence alone does not mean the agent failed or that it is safe to repeat the
 instruction.
+
+Copilot can post its final message and keep the turn open while a shell command
+still runs. Chat then shows **Still waiting on a background command.** Select
+**Background** above the message box to see the command. Copilot continues when
+the command ends. Kandev cannot stop one Copilot command separately, and
+**Cancel turn** can leave the command running. To stop it, end its process on the
+machine that runs the agent.
+The command's reported exit code also appears on its original chat card.
 
 Select **Cancel turn** to request cancellation. The control stays disabled and
 shows a progress indicator until the request settles, including after a page reload.

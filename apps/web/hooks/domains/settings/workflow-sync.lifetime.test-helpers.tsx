@@ -63,10 +63,26 @@ function mockedTaskResponse(
   return tasks.get(taskId) ?? blockerTask(workspace);
 }
 
+// SYNC_PROVIDERS_RESPONSE is the built-in sync provider catalog: the dialog
+// picker reads it on open, and like the status reads below it is incidental
+// UI data, so it stays out of the request log the lifetime tests count.
+const SYNC_PROVIDERS_RESPONSE = {
+  providers: [
+    { id: "github", plugin_contributed: false },
+    { id: "gitlab", plugin_contributed: false },
+  ],
+};
+
 function staticResponse(pathname: string) {
   if (pathname === "/api/v1/system/logs/frontend-errors") return Promise.resolve();
   if (pathname === "/api/v1/github/status") {
     return Promise.resolve({ authenticated: false, github_host: "github.com" });
+  }
+  if (
+    pathname === "/api/v1/workflow-sync/providers" ||
+    pathname === "/api/v1/prompt-sync/providers"
+  ) {
+    return Promise.resolve(SYNC_PROVIDERS_RESPONSE);
   }
   return undefined;
 }

@@ -14,7 +14,7 @@ import (
 	"github.com/kandev/kandev/internal/db/dialect"
 )
 
-const currentSSOSchemaVersion = 2
+const currentSSOSchemaVersion = 3
 
 const ssoSchemaLockKey int64 = 0x4b616e6465765353
 
@@ -85,9 +85,19 @@ func (s *Store) runSSOSchemaMigration(ctx context.Context) error {
 		if err := applySSOSchemaV2(ctx, tx); err != nil {
 			return err
 		}
-		if err := writeSSOSchemaVersion(ctx, tx, currentSSOSchemaVersion); err != nil {
+		version = 2
+	}
+	if version < 3 {
+		if err := applySSOSchemaV3(ctx, tx); err != nil {
 			return err
 		}
+		version = 3
+	}
+	if version != currentSSOSchemaVersion {
+		return fmt.Errorf("unsupported SSO schema version %d", version)
+	}
+	if err := writeSSOSchemaVersion(ctx, tx, currentSSOSchemaVersion); err != nil {
+		return err
 	}
 	if err := validateSSOSchema(ctx, tx); err != nil {
 		return err
@@ -321,6 +331,20 @@ var ssoSchemaV2Columns = []ssoSchemaV2Column{
 	{"auth_sso_binding_revisions", "slot_revision", "TEXT NOT NULL DEFAULT ''"},
 }
 
+func applySSOSchemaV3(ctx context.Context, tx *sqlx.Tx) error {
+	columns, err := db.TableColumns(tx, "auth_sso_binding_revisions")
+	if err != nil {
+		return fmt.Errorf("read auth_sso_binding_revisions columns for SSO schema v3: %w", err)
+	}
+	if !columns["coverage_sha256"] {
+		if _, err := tx.ExecContext(ctx, `ALTER TABLE auth_sso_binding_revisions
+			ADD COLUMN coverage_sha256 TEXT NOT NULL DEFAULT ''`); err != nil {
+			return fmt.Errorf("add SSO schema v3 coverage column: %w", err)
+		}
+	}
+	return nil
+}
+
 func applySSOSchemaV2(ctx context.Context, tx *sqlx.Tx) error {
 	timestampType := "DATETIME"
 	if dialect.IsPostgres(tx.DriverName()) {
@@ -373,7 +397,7 @@ func validateSSOSchema(ctx context.Context, conn ssoSchemaQuerier) error {
 		"auth_sso_mode":                {"id", "mode", "revision", "updated_at"},
 		"auth_mutation_guard":          {"id", "sequence"},
 		"auth_sso_bindings":            {"id", "plugin_id", "provider_id", "issuer", "canonical_origin", "admission_groups_json", "revision", "enabled", "suspended", "pending_write_id", "pending_write_revision"},
-		"auth_sso_binding_revisions":   {"binding_id", "revision", "config_sha256", "approved_digest", "slot_revision"},
+		"auth_sso_binding_revisions":   {"binding_id", "revision", "config_sha256", "approved_digest", "slot_revision", "coverage_sha256"},
 		"auth_sso_browser_generations": {"browser_id", "generation"},
 		"auth_sso_attempts":            {"id", "binding_id", "state_sha256", "browser_sha256", "intent", "binding_revision", "package_digest", "runtime_generation", "nonce", "expires_at", "browser_generation", "predecessor_session_id", "predecessor_user_id", "credential_revision", "anonymous_marker", "consumed_at", "status", "start_sequence"},
 		"auth_sso_links":               {"id", "binding_id", "issuer", "subject", "user_id", "mapped_org_admin", "credential_provenance", "link_generation", "last_sequence"},
@@ -427,6 +451,9 @@ func validateSSOSchema(ctx context.Context, conn ssoSchemaQuerier) error {
 }
 
 func validateSSOSchemaV2Shape(ctx context.Context, conn ssoSchemaQuerier) error {
+	if err := validateSSOSchemaV3Shape(ctx, conn); err != nil {
+		return err
+	}
 	for _, table := range []string{"auth_sso_user_watermarks", "auth_sso_retired_subjects"} {
 		columns, err := db.TableSchemaContext(ctx, conn, table)
 		if err != nil {
@@ -448,6 +475,17 @@ func validateSSOSchemaV2Shape(ctx context.Context, conn ssoSchemaQuerier) error 
 				return fmt.Errorf("SSO table %s has unexpected column %s", table, column.Name)
 			}
 		}
+	}
+	return nil
+}
+
+func validateSSOSchemaV3Shape(ctx context.Context, conn ssoSchemaQuerier) error {
+	columns, err := db.TableColumns(conn, "auth_sso_binding_revisions")
+	if err != nil {
+		return fmt.Errorf("read SSO binding revisions columns: %w", err)
+	}
+	if !columns["coverage_sha256"] {
+		return fmt.Errorf("SSO binding revisions are missing coverage_sha256")
 	}
 	return nil
 }

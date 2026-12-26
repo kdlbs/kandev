@@ -194,3 +194,32 @@ func TestDuplicateRecoveryResultCannotOverwriteRetrackedOutcome(t *testing.T) {
 	assertRecoveryCount(t, fields, "not_retracked_duplicate_execution", 0)
 	assertRecoveryCount(t, fields, "not_retracked_unknown", 0)
 }
+
+// @covers AC-PLATFORM-RUNTIME-FAILURE-ATTRIBUTION-001.4
+func TestRecoverySummaryCountsRecordedResourceAbsence(t *testing.T) {
+	for _, runtime := range []agentruntime.Runtime{agentruntime.RuntimeSSH, agentruntime.RuntimeRemoteDocker} {
+		t.Run(string(runtime), func(t *testing.T) {
+			log, logs := newObservedRecoveryManagerLogger(t)
+			row := &models.ExecutorRunning{TaskID: "task-1", SessionID: "session-1", Runtime: runtime}
+			registry := NewExecutorRegistry(log)
+			registry.Register(remoteRecoveryOutcomeBackend(row, RecoveryOutcomeRecordedResourceAbsent))
+			mgr := NewManager(
+				newTestRegistry(), &MockEventBus{}, registry, &MockCredentialsManager{}, &MockProfileResolver{}, nil,
+				ExecutorFallbackWarn, "", log,
+			)
+			cleanupManagerStopCh(t, mgr)
+			t.Cleanup(func() { _ = mgr.Stop() })
+			mgr.SetExecutorRunningWriter(&listingWriter{rows: []*models.ExecutorRunning{row}})
+			mgr.SetRecoveryDeadline(5 * time.Second)
+
+			require.NoError(t, mgr.Start(context.Background()))
+
+			fields := recoveryOutcomeFields(t, logs)
+			assertRecoveryCount(t, fields, "candidate_count", 1)
+			assertRecoveryCount(t, fields, "not_retracked_count", 1)
+			assertRecoveryCount(t, fields, "not_retracked_unknown", 0)
+			assertRecoveryCount(t, fields, "not_retracked_no_matching_instance", 0)
+			assertRecoveryCount(t, fields, "not_retracked_recorded_resource_absent", 1)
+		})
+	}
+}

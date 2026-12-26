@@ -207,6 +207,16 @@ func TestSpritesForegroundWake(t *testing.T) {
 			}(row.SessionID)
 		}
 		<-wakeEntered
+		require.Eventually(t, func() bool {
+			fixture.mgr.remoteWakeMu.Lock()
+			defer fixture.mgr.remoteWakeMu.Unlock()
+			for _, op := range fixture.mgr.remoteWakes {
+				if len(op.waiters) == len(fixture.rows) {
+					return true
+				}
+			}
+			return false
+		}, time.Second, time.Millisecond, "both viewers must join the shared wake")
 		for _, cancel := range cancelers {
 			cancel()
 		}

@@ -37,6 +37,7 @@ const (
 	dockerAgentctlInstancePortMax   = 41100
 	boolStringTrue                  = "true"
 	boolStringFalse                 = "false"
+	boolStringOn                    = "on"
 	boolStringOff                   = "off"
 	e2eDockerScopeEnv               = "KANDEV_E2E_DOCKER_SCOPE"
 	e2eDockerScopeLabel             = "kandev.e2e.run"

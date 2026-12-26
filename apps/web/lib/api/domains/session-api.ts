@@ -8,6 +8,47 @@ import type {
 } from "@/lib/types/http";
 import { getWebSocketClient } from "@/lib/ws/connection";
 import type { NativeMCPDiagnosticPayload } from "@/lib/prepare/native-mcp-diagnostic";
+import type { TimelineWindow } from "@/lib/types/session-timeline";
+
+export type { TimelineWindow };
+
+export function readTimelinePage(
+  sessionId: string,
+  params: { before?: string; around?: string },
+  signal?: AbortSignal,
+) {
+  const query = new URLSearchParams({ projection: "timeline_v1", sort: "desc", limit: "20" });
+  if (params.before) query.set("before", params.before);
+  if (params.around) query.set("around", params.around);
+  return fetchJson<TimelineWindow>(
+    `/api/v1/task-sessions/${encodeURIComponent(sessionId)}/messages?${query}`,
+    { cache: "no-store", init: { signal } },
+  );
+}
+
+export type MemberQuery = {
+  kind: "activity" | "children";
+  owner: string;
+  epoch: string;
+  before?: string;
+  after?: string;
+  around?: string;
+  summaryOnly?: boolean;
+};
+
+export function readTimelineMembers(sessionId: string, params: MemberQuery, signal: AbortSignal) {
+  const id = encodeURIComponent(params.owner);
+  const route = params.kind === "activity" ? `activity-groups/${id}` : `subagents/${id}/children`;
+  const query = new URLSearchParams({ limit: "50", epoch: params.epoch });
+  if (params.before) query.set("before", params.before);
+  if (params.after) query.set("after", params.after);
+  if (params.around) query.set("around", params.around);
+  if (params.summaryOnly) query.set("summary_only", "true");
+  return fetchJson<TimelineWindow>(
+    `/api/v1/task-sessions/${encodeURIComponent(sessionId)}/${route}?${query}`,
+    { cache: "no-store", init: { signal } },
+  );
+}
 
 export type ShellCommandOutput = {
   exit_code?: number;

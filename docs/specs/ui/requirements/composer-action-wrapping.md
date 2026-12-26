@@ -38,8 +38,8 @@ toolbar without it taking a row of its own.
 - **AC-UI-COMPOSER-ACTION-WRAP-001.7:** When status and utility controls cannot
   fit on one row, they shall wrap without clipped or overlapping targets.
   Phone targets shall remain at least 44 CSS pixels in both dimensions.
-  Empty groups shall reserve no space. Terminal notices shall retain their
-  full-width region above actions. Changing width or control visibility shall
+  Empty groups shall reserve no space. Terminal notices shall follow the
+  [inline notice contract](mobile-task-action-bar.md). Changing width or control visibility shall
   preserve actions, disclosure state, utility order, and saved preferences.
 
 ## Out of scope

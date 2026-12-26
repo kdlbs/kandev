@@ -4,6 +4,7 @@ import { test } from "../../fixtures/test-base";
 import { expectClaudeBackgroundShellOutput } from "./claude-background-terminal-exit.helpers";
 
 let terminalSignalFile = "";
+let releaseProvider: (() => Promise<void>) | undefined;
 
 test.describe("Claude background shell output (desktop)", () => {
   test.describe.configure({ retries: 0 });
@@ -11,16 +12,16 @@ test.describe("Claude background shell output (desktop)", () => {
   test.beforeAll(async ({ backend }) => {
     terminalSignalFile = path.join(backend.tmpDir, `claude-shell-output-${Date.now()}.signal`);
     fs.rmSync(terminalSignalFile, { force: true });
-    await backend.restart({
+    releaseProvider = await backend.useEnv({
       KANDEV_MOCK_PROVIDERS: "claude-acp",
       E2E_MOCK_AGENT_CLAUDE_BRIDGE_VERSION: "0.109.0",
       E2E_MOCK_AGENT_CLAUDE_TERMINAL_SIGNAL_FILE: terminalSignalFile,
     });
   });
 
-  test.afterAll(async ({ backend }) => {
+  test.afterAll(async () => {
     fs.rmSync(terminalSignalFile, { force: true });
-    await backend.restart();
+    await releaseProvider?.();
   });
 
   test("streams output while running and retains it after exit", async ({

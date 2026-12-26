@@ -283,7 +283,12 @@ func (b bootStateBuilder) taskDetailInitialState(
 	state := map[string]any{}
 	b.addTaskDetailResourceState(ctx, state, task, settings, hasSettings)
 	b.addTaskDetailKanbanState(ctx, state, task, taskDTO)
+	b.timeline = b.timeline && activeSession != nil && activeSession.ID == activeSessionID &&
+		activeSession.TaskID == task.ID && !activeSession.IsPassthrough
 	b.addTaskDetailActiveTaskState(ctx, state, taskDTO, activeSessionID)
+	if state["history_mode"] == "deferred" {
+		b.addTaskTimeline(ctx, state, activeSession, settings.Settings.UnreadDivider)
+	}
 	var projections bootSessionRuntimeProvider
 	if b.p.orchestratorSvc != nil {
 		projections = b.p.orchestratorSvc
@@ -291,6 +296,25 @@ func (b bootStateBuilder) taskDetailInitialState(
 	b.addTaskDetailSessionsState(ctx, state, task.ID, sessions, activeSession, activeSessionID, projections)
 	b.addTaskDetailAgentsState(ctx, state)
 	return state
+}
+
+func (b bootStateBuilder) addTaskTimeline(ctx context.Context, state map[string]any, session *taskmodels.TaskSession, unread bool) {
+	limit := 20
+	if unread && session.LastReadMessageID != "" {
+		limit = 50
+	}
+	window, err := b.p.taskSvc.ReadTimeline(ctx, taskservice.TimelineRequest{SessionID: session.ID, Limit: limit})
+	if err != nil {
+		b.logBootError("project task detail timeline", err)
+		return
+	}
+	// Leave the raw cache absent so older clients still request their own window.
+	state["timelineBoot"] = map[string]any{"sessionId": session.ID, "window": window}
+	state["history_mode"] = window.Projection
+	state["turns"] = taskDetailTurnWindowState(session.ID, taskmodels.MessageTurnWindow{
+		Turns:    window.Turns,
+		Coverage: &taskmodels.MessageTurnCoverage{MessageIDs: []string{}, ActiveTurnID: window.ActiveTurnID},
+	})
 }
 
 func (b bootStateBuilder) addTaskDetailResourceState(
@@ -399,6 +423,13 @@ func (b bootStateBuilder) addTaskDetailActiveTaskState(
 		b.logBootError("list task detail message turn window", err)
 		return
 	}
+	// Never expose a partial run. The route seeds compact history separately
+	// when the selected session supports it.
+	if b.timeline && window.HasMore {
+		delete(state, "turns")
+		state["history_mode"] = "deferred"
+		return
+	}
 	apiMessages := make([]*v1.Message, 0, len(window.Messages))
 	for i := len(window.Messages) - 1; i >= 0; i-- {
 		if window.Messages[i] != nil {
@@ -413,9 +444,10 @@ func (b bootStateBuilder) addTaskDetailActiveTaskState(
 		"bySession": map[string]any{activeSessionID: apiMessages},
 		"metaBySession": map[string]any{
 			activeSessionID: map[string]any{
-				"isLoading":    false,
-				"hasMore":      window.HasMore,
-				"oldestCursor": oldest,
+				"historyInitialized": true,
+				"isLoading":          false,
+				"hasMore":            window.HasMore,
+				"oldestCursor":       oldest,
 			},
 		},
 	}

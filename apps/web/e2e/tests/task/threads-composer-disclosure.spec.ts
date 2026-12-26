@@ -101,7 +101,8 @@ for (const zoom of [1, 0.9]) {
     }, testInfo) => {
       test.setTimeout(180_000);
       const { task } = await seedLongThreadQuestion(apiClient, seedData);
-      await apiClient.seedAgentMessages(task.session_id!, 35, "Question history");
+      // The history must fit the first timeline window, which also holds the appended reply.
+      await apiClient.seedAgentMessages(task.session_id!, 12, "Question history");
       await seedThreadPresentation(apiClient, { layout: "grid", autoHideComposer });
       await withNativeThreadZoom(backend.frontendUrl, zoom, testInfo, async (page) => {
         const messagesLoaded = watchWs(page).waitForResponse("message.list", {
@@ -115,7 +116,7 @@ for (const zoom of [1, 0.9]) {
         await expect(tile.getByTestId("clarification-option")).toHaveCount(3);
         await expect(tile.getByTestId("chat-input-editor")).toBeVisible();
         const list = tile.locator(".chat-message-list");
-        await expect(list.getByText("Question history 35", { exact: true })).toHaveCount(1);
+        await expect(list.getByText("Question history 12", { exact: true })).toHaveCount(1);
         expect((await list.boundingBox())!.height).toBeGreaterThanOrEqual(79);
         await expect
           .poll(() => list.evaluate((el) => el.scrollHeight - el.scrollTop - el.clientHeight))
@@ -426,7 +427,8 @@ test("preserves history and bottom following while the footer changes height", a
   await expect(list.getByText("History marker 35", { exact: true })).toHaveCount(1);
   await expect
     .poll(() => list.evaluate((el) => el.scrollHeight - el.clientHeight))
-    .toBeGreaterThan(1000);
+    // One timeline window holds 20 rows, which bounds the loaded scroll range.
+    .toBeGreaterThan(500);
   await list.evaluate((el) => {
     el.scrollTop = el.scrollHeight;
   });

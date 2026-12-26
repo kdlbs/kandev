@@ -72,11 +72,31 @@ describe("TaskDependencyChip", () => {
   it("shows a related-only summary and a Related section without dependency status", () => {
     renderChip([task({ id: "a", related: [{ id: "b", title: "Related task" }] })], "a");
     const chip = screen.getByTestId(CHIP_TESTID);
-    expect(chip.textContent).toContain("1 related task");
+    expect(chip.textContent).toBe("1 related");
     fireEvent.click(chip);
     expect(screen.getByText("Related")).toBeTruthy();
     const entry = screen.getByText("Related task");
     expect(entry.closest("a")?.getAttribute("href")).toBe("/t/b");
+  });
+
+  it.each([
+    ["failed", true],
+    ["pending", false],
+  ] as const)("marks only a halted chain in red (%s)", (blockedReason, red) => {
+    renderChip(
+      [
+        task({
+          id: "b",
+          blocked: true,
+          blockedReason,
+          dependsOn: [{ id: "a", title: "A", status: blockedReason }],
+        }),
+      ],
+      "b",
+    );
+    const { className } = screen.getByTestId(CHIP_TESTID);
+    expect(className.includes("text-red-600")).toBe(red);
+    expect(className).not.toContain("bg-primary");
   });
 
   it("renders both directions with counts", () => {

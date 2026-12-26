@@ -52,12 +52,18 @@ steps:
       When including diagrams (architecture, sequence, flowcharts, etc.), always use mermaid syntax in code blocks.
 
       IMPORTANT: Save your design using the create_task_plan_kandev MCP tool with the task_id provided in the session context.
-      After saving the plan, STOP and wait for user review. The user will review your design in the UI and may edit it.
+      The user will review your saved design in the UI and may edit it.
       Do not create any other files during this phase — only use the MCP tool to save the plan.
+
+      Submit the saved design for human review. Leave approval to the user.
+      Only after success, call step_complete_kandev as your final action. If blocked or waiting for feedback, stop without signaling.
+    auto_advance_requires_signal: true
     events:
       on_enter:
         - type: enable_plan_mode
         - type: auto_start_agent
+      on_turn_complete:
+        - type: move_to_next
 
   - id: review
     name: Review
