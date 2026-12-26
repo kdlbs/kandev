@@ -744,12 +744,144 @@ screenshots were captured and visually inspected at 1024x768 and 375x812.
     "digest": "c49f6d8f4e2a0d845de2878e11ceaaa910238ed3621b0375f16741eaaa1dc0ca",
     "command": "(cd apps && pnpm --filter @kandev/web exec vitest run lib/api/domains/agent-subscriptions-api.test.ts lib/state/slices/agent-subscriptions/agent-subscriptions-slice.test.ts hooks/domains/task/use-task-subscriptions.test.ts)",
     "observed": "All 9 API, slice and hook tests passed; counts stay task/session scoped, exclude ended rows and update on removal.",
-    "evidence": ["/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.web-check.AalSpPlN.log"],
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.web-check.AalSpPlN.log"
+    ],
     "sha256": {
       "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.web-check.AalSpPlN.log": "462f486cd9fb6763b968f030671d42d3a151d4374e9886b1d1285fbf1238ced3"
     },
     "verdict": "pass",
     "resolution": "Bound current bell-count results to the canonical current plan digest."
+  },
+  {
+    "id": "panel-api",
+    "attempt": 5,
+    "revision": "7788301f07 + working tree",
+    "digest": "91749c1fcb7b5a53deb9c8ec9731f07825191b01866f6792c76e70252da1ec77",
+    "command": "Focused task GET/DELETE handler and workspace WebSocket tests; subscription API/slice/hook tests, typecheck and lint; backend PR automation summary test.",
+    "observed": "Task GET/DELETE authorization and removal, workspace event forwarding, PR automation summaries, API/slice/hook tests, typecheck, lint and changed-Go lint passed.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.4iccH5Ve.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.web-check.AalSpPlN.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-ke3swmps/log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.4iccH5Ve.log": "d6b7c747eacbc400c04e17ac968c59c0b3c820a70ad47a30c235e785a8776e29",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.web-check.AalSpPlN.log": "462f486cd9fb6763b968f030671d42d3a151d4374e9886b1d1285fbf1238ced3",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-ke3swmps/log": "57380b1b5479cf76047874a376628614fa45181151bb82cbcce70226700ec64e"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the panel API, client and automation-summary evidence to the current plan digest."
+  },
+  {
+    "id": "panel-states",
+    "attempt": 7,
+    "revision": "7788301f07 + working tree",
+    "digest": "91749c1fcb7b5a53deb9c8ec9731f07825191b01866f6792c76e70252da1ec77",
+    "command": "Managed desktop subscriptions-panel.spec.ts and mobile-subscriptions-panel.spec.ts; inspect the eight current PR captures in run.q7k1bjk5.",
+    "observed": "Desktop E2E passed 10/10 and phone E2E passed 7/7. The independent reviewer passed all eight error, empty, populated and History captures; the phone divider remains below all tab labels. Populated GET and DELETE are stubbed, so this is UI evidence only.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.e2e.Isc8rCog.log",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/manifest.json",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-error.png",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-empty.png",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-populated.png",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-history.png",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-error.png",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-empty.png",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-populated.png",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-history.png"
+    ],
+    "proof_environment": "Managed headless Chromium desktop and 375x812 phone viewport; permanent phone E2E ran under mobile-chrome.",
+    "simulated_provider": "Error reads fail until Retry. Populated GET and DELETE responses are stubbed.",
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.e2e.Isc8rCog.log": "f3b73dffbc2a86ab4f0b48336193e30124538be4dd91e6fe0a799733a7df146b",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/manifest.json": "565843ac1037fc33309207e827409a32464e06e4dcaddd72e57eece197707fe7",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-error.png": "c1db78158f94bc67e415c0b462efd028e39e2cd9c2a413c6e979ecf83ebae8ac",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-empty.png": "2eb04fbf5e4a93a7ad308cc87251deb392dc3048e442100044c4437d164c21c1",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-populated.png": "39f98c453166024814a444942de54c40278df23711707870e613f3805dedddd0",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-history.png": "0a31dae48e48c66a210ed6dc75b69691e83dea72d54a7a9ab3d227d07301c991",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-error.png": "5bc04b89d3a2c7bc407fdf16ad7ba0b22087bf98ae6b9e9c6970b99c70f1e9ba",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-empty.png": "77c88b96866f39de04e94bcd6183f7f0ffb02686c4948a2c38180af32d089c0b",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-populated.png": "ca2ff39e50880c03aea7e2569b40538a099d5474dc1328ed92eb37c7b5645df1",
+      "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-history.png": "bd8ddbe117dd86ce3a84d614a4fe9a37f20cbdd997c73d96015b344f0a1a2a72"
+    },
+    "review": {
+      "desktop/error": {
+        "capture": "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-error.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One error message and one Retry action make the recovery step obvious.",
+        "visual_verdict": "pass",
+        "visual": "Error copy and Retry are legible with no clipping."
+      },
+      "desktop/empty": {
+        "capture": "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The empty state explains how task watchers are created.",
+        "visual_verdict": "pass",
+        "visual": "The tabs, counts and empty-state copy are aligned and readable."
+      },
+      "desktop/populated": {
+        "capture": "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-populated.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The watcher, target and wake state are visible together.",
+        "visual_verdict": "pass",
+        "visual": "The tab labels and divider are aligned; the populated row remains legible."
+      },
+      "desktop/history": {
+        "capture": "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--desktop-history.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The history row makes the removal reason explicit.",
+        "visual_verdict": "pass",
+        "visual": "History content is readable beneath the selected tab."
+      },
+      "phone/error": {
+        "capture": "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-error.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The error state presents one touch-sized Retry action.",
+        "visual_verdict": "pass",
+        "visual": "Error copy and Retry fit the phone width without clipping."
+      },
+      "phone/empty": {
+        "capture": "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The three tabs remain available above concise empty-state guidance.",
+        "visual_verdict": "pass",
+        "visual": "The empty copy wraps cleanly with no horizontal overflow."
+      },
+      "phone/populated": {
+        "capture": "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-populated.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The watcher card and Remove action are clear.",
+        "visual_verdict": "pass",
+        "visual": "All tab labels fit above the divider; the card is contained with no horizontal overflow."
+      },
+      "phone/history": {
+        "capture": "apps/web/.pr-assets-history/run.q7k1bjk5/assets/subscriptions-pr-capture--phone-history.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "History identifies the ended watcher and removal reason.",
+        "visual_verdict": "pass",
+        "visual": "The tabs and history card remain readable and contained at 375px."
+      }
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the panel-state and rendered-review evidence to the archived captures whose hashes match the Task 04 receipt."
+  },
+  {
+    "id": "bell-counts",
+    "attempt": 5,
+    "revision": "7788301f07 + working tree",
+    "digest": "91749c1fcb7b5a53deb9c8ec9731f07825191b01866f6792c76e70252da1ec77",
+    "command": "(cd apps && pnpm --filter @kandev/web exec vitest run lib/api/domains/agent-subscriptions-api.test.ts lib/state/slices/agent-subscriptions/agent-subscriptions-slice.test.ts hooks/domains/task/use-task-subscriptions.test.ts)",
+    "observed": "All 9 API, slice and hook tests passed; counts stay task/session scoped, exclude ended rows and update on removal.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.web-check.AalSpPlN.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.web-check.AalSpPlN.log": "462f486cd9fb6763b968f030671d42d3a151d4374e9886b1d1285fbf1238ced3"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the bell-count checks to the current plan digest."
   }
 ]
 ```
@@ -759,10 +891,10 @@ screenshots were captured and visually inspected at 1024x768 and 375x812.
 ```json
 {
   "code_complete": true,
-  "progress": "Task 04 local scenarios pass, including the phone tab-divider geometry regression. API, client, typecheck, lint, documentation and desktop/phone Playwright checks passed; error, empty, populated and History captures were reviewed on both viewports.",
+  "progress": "Task 04 local scenarios pass, including the phone tab-divider geometry regression. API, client, typecheck, lint, documentation and desktop/phone Playwright checks passed; all eight current error, empty, populated and History captures were reviewed.",
   "files": "apps/backend/internal/task/handlers/agent_subscriptions_handlers.go; apps/backend/internal/gateway/websocket/task_notifications.go; apps/backend/internal/backendapp/gateway.go; apps/web/lib/api/domains/agent-subscriptions-api.ts; apps/web/lib/state/slices/agent-subscriptions; apps/web/hooks/domains/task/use-task-subscriptions.ts; apps/web/components/task/subscriptions; apps/web/components/task/mobile; apps/web/components/task/session-tab.tsx; apps/web/src/locales/*/task.json; apps/web/e2e/tests/chat/subscriptions-panel.spec.ts; apps/web/e2e/tests/chat/mobile-subscriptions-panel.spec.ts; docs/public/agent-communication.md",
   "evidence": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-test.4iccH5Ve.log; /Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.backend-lint.SARDMCVJ.log; /Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.web-test.7OO15uHO.log; /Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.e2e.yWRU63cd.log; /Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.e2e.cLiAlo2R.log; apps/web/.pr-assets/manifest.json",
-  "remaining": "Task 04 cannot close until 01-subscription-core satisfies its finishes_after gate. Its admission-postgres scenario has no local DSN and no CI result for this working revision; do not start a local PostgreSQL container without approval.",
-  "next": "Obtain the focused sibling recheck, then open the authorized draft PR. Keep Task 04 in_progress until Task 01's admission-postgres evidence passes on the PR head."
+  "remaining": "Task 04 cannot close until 01-subscription-core satisfies its finishes_after gate. Both PostgreSQL tests passed on prior PR head 252c2d42d8; merged-head CI confirmation remains pending. Do not start a local PostgreSQL container.",
+  "next": "After the PostgreSQL tests pass on the merged PR head, refresh plan context and close Task 04 only if can_finish is true; keep Task 05 open until task 03 is completed."
 }
 ```

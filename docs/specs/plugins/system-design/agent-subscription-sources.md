@@ -11,6 +11,9 @@ requirements:
 
 # Plugin Agent Subscription Sources System Design
 
+Delivery status: this is a future extension. Plugin subscription sources are
+not shipped in PR 6188; their implementation work remains pending.
+
 ## Purpose and boundaries
 
 The plugin system owns the `subscription_sources` manifest contribution, the

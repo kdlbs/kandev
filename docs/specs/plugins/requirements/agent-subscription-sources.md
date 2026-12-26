@@ -10,6 +10,9 @@ owners:
 
 ## Overview
 
+Delivery status: plugin subscription sources are a planned capability and are
+not shipped in PR 6188. The implementation work remains pending.
+
 A plugin can contribute its own subscription sources: kinds of things that
 agents can watch, with events the plugin defines. Examples are a deployment
 that succeeds or fails, a Bitbucket pull request whose build finishes, or a

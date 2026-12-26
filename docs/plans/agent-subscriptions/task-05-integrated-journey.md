@@ -2,7 +2,7 @@
 id: "05-integrated-journey"
 specification_version: 1
 title: "Integrated subscription journey"
-status: pending
+status: in_progress
 wave: 4
 depends_on:
   - "02-mcp-tools"
@@ -55,6 +55,21 @@ bell and history, and removes a subscription.
 - On desktop and phone the journey passes end to end on the integrated
   candidate, including persisted readback after reload.
 
+## Work order
+
+- Implement desktop and phone Playwright journeys using the mock agent and the
+  real subscription GET and DELETE APIs; do not stub either endpoint.
+- The coordinator calls `subscribe_kandev` for the worker session with the
+  `settled` event. Verify Watching on the coordinator task and Watched by on
+  the worker task, plus the coordinator's session bell.
+- Let the worker complete a scripted turn. Verify exactly one persisted wake
+  reaches the coordinator and the subscription's wake count increments once.
+- Reload the coordinator task and verify both the wake and subscription remain.
+  Remove the subscription through Watching and confirm it appears in History
+  with `removed_by_user` and the bell clears.
+- Keep this task open while its `finishes_after` dependency on task 03 is
+  unresolved, even if its acceptance checks pass.
+
 ## ASCII UI preview
 
 See [plan UI-02 through UI-05](plan.md#ascii-ui-preview). This order checks
@@ -70,6 +85,11 @@ indicators against those structures.
     "apps/web/e2e/tests/chat/agent-subscriptions.spec.ts",
     "apps/web/e2e/tests/chat/mobile-agent-subscriptions.spec.ts",
     "apps/web/e2e/tests/chat/agent-subscriptions-helpers.ts",
+    "apps/web/e2e/fixtures/test-base.ts",
+    "apps/web/e2e/helpers/api-client.ts",
+    "apps/web/e2e/helpers/causal-waits.ts",
+    "apps/web/e2e/helpers/session.ts",
+    "apps/web/e2e/pages/session-page.ts",
     "apps/backend/cmd/mock-agent/script.go",
     "apps/backend/internal/orchestrator/agent_subscriptions.go",
     "apps/backend/internal/orchestrator/agent_subscriptions_eval_session.go",
@@ -88,8 +108,6 @@ indicators against those structures.
     "apps/web/lib/state/slices/agent-subscriptions/agent-subscriptions-slice.ts",
     "apps/web/lib/ws/handlers/agent-subscriptions.ts",
     "apps/backend/internal/backendapp/helpers.go",
-    "apps/backend/internal/backendapp/task_change_request_read.go",
-    "apps/backend/internal/backendapp/task_change_request_read_test.go",
     "apps/web/components/task/mobile/mobile-task-view-switcher.tsx",
     "apps/web/components/task/mobile/session-mobile-layout.test.tsx",
     "apps/web/components/task/task-page-inner.tsx",
@@ -132,6 +150,8 @@ indicators against those structures.
     "docs/public/coverage.json",
     "apps/backend/internal/task/handlers/agent_subscriptions_handlers_test.go",
     "apps/backend/internal/task/repository/sqlite/agent_subscriptions.go",
+    "apps/backend/internal/backendapp/task_change_request_read.go",
+    "apps/backend/internal/backendapp/task_change_request_read_test.go",
     "apps/backend/internal/events/types.go",
     "apps/backend/internal/gateway/websocket/agent_subscription_notifications_test.go",
     "apps/web/lib/api/domains/agent-subscriptions-api.ts",
@@ -155,17 +175,6 @@ indicators against those structures.
     "apps/web/src/locales/zh-tw/task.json",
     "apps/web/e2e/tests/chat/subscriptions-panel.spec.ts",
     "apps/web/e2e/tests/chat/mobile-subscriptions-panel.spec.ts",
-    "apps/backend/internal/orchestrator/agent_subscriptions_eval_change_request.go",
-    "apps/backend/internal/orchestrator/agent_subscriptions_eval_change_request_test.go",
-    "apps/backend/internal/orchestrator/event_handlers_github.go",
-    "apps/backend/internal/orchestrator/event_handlers_gitlab.go",
-    "apps/backend/internal/github/models.go",
-    "apps/backend/internal/github/service_pr_unwatched.go",
-    "apps/backend/internal/github/service_pr_unwatched_test.go",
-    "apps/backend/internal/gitlab/models.go",
-    "apps/backend/internal/gitlab/poller.go",
-    "apps/backend/internal/gitlab/poller_lifecycle_test.go",
-    "apps/backend/internal/gitlab/store_mr_automation.go",
     "apps/backend/internal/backendapp/gateway.go",
     "apps/backend/internal/task/models/agent_subscription.go",
     "apps/backend/internal/task/repository/sqlite/agent_subscriptions_test.go",
@@ -176,7 +185,6 @@ indicators against those structures.
     "apps/backend/internal/orchestrator/agent_subscriptions_reconcile.go",
     "apps/backend/internal/orchestrator/agent_subscriptions_reconcile_test.go",
     "apps/backend/internal/orchestrator/event_handlers_lifecycle_dispatch.go",
-    "apps/backend/internal/orchestrator/event_handlers_github_pr_automation.go",
     "apps/backend/internal/backendapp/notification_webpush.go",
     "apps/backend/internal/orchestrator/event_handlers_agent.go",
     "apps/backend/internal/orchestrator/messagequeue/service.go",
@@ -185,15 +193,6 @@ indicators against those structures.
     "apps/backend/internal/orchestrator/agent_subscriptions_metrics.go",
     "apps/backend/internal/task/repository/sqlite/task_transfer.go",
     "docs/agent-observability.md",
-    "apps/backend/internal/orchestrator/event_handlers_gitlab_mr_ci_automation.go",
-    "apps/backend/internal/orchestrator/event_handlers_gitlab_mr_automation.go",
-    "apps/backend/internal/github/check_summary.go",
-    "apps/backend/internal/github/poller.go",
-    "apps/backend/internal/github/service_inbox_refresh.go",
-    "apps/backend/internal/github/service_task_pr_detach.go",
-    "apps/backend/internal/gitlab/store.go",
-    "apps/backend/internal/gitlab/service_task_mr_link.go",
-    "apps/backend/internal/gitlab/service_mr_automation_auth.go",
     "apps/backend/internal/gateway/websocket/task_notifications.go",
     "apps/backend/internal/task/handlers/task_handlers.go",
     "apps/web/lib/ws/router.ts",
@@ -238,14 +237,16 @@ indicators against those structures.
       ],
       "owner": "05-integrated-journey",
       "cadence": "integrated",
-      "setup": "Mock-agent task T1 with coordinator session A and worker session B, and a linked mock PR with one per-PR automation switch enabled. A second task T2 whose session C subscribes to B.",
-      "action": "A runs an e2e:mcp:kandev-subscriptions:subscribe_kandev script for B settled. Before opening any panel, check A's tab or row. Open the Subscriptions panel on T1 and follow the PR automation row's link. B runs a short turn and settles. Reload. Remove C's subscription from T1's Watched by and confirm. Navigate to T2 and open its History.",
-      "expected": "A's bell shows 1 live, before the panel opens. Watching shows A watching B and the PR automation row opens the existing PR menu. Watched by lists C from T2. After B settles, A's chat shows exactly one wake naming B, the settled event, the subscription ID and the occurrence ID, and last wake updates live. State survives reload. The removed row disappears from T1 and appears in T2's History with removed_by_user.",
+      "setup": "Two mock-agent tasks in one workspace: coordinator session A and worker session B.",
+      "action": "A calls subscribe_kandev for B with the settled event. Verify A's bell and the Watching panel on A's task; open B's task and verify the Watched by row. Let B complete a scripted turn. Verify exactly one persisted wake in A and the subscription wake count. Reload A's task and confirm the wake and subscription remain. Remove the subscription from A's Watching tab and confirm it appears in History.",
+      "expected": "The coordinator bell shows one active subscription. Watching lists A watching B, and Watched by lists A on B's task. After B settles, A's chat displays one durable wake containing the target, settled event, subscription ID and occurrence ID; the subscription wake count is one. Reload preserves the wake and active row. Confirming removal clears the bell and moves the row to History with removed_by_user.",
       "check": "Managed Playwright: agent-subscriptions.spec.ts (chromium) and mobile-agent-subscriptions.spec.ts (mobile-chrome), with UI review against UI-02 to UI-05",
       "surfaces": [
-        "desktop/populated",
+        "desktop/watching",
+        "desktop/watched-by",
         "desktop/history",
-        "phone/populated",
+        "phone/watching",
+        "phone/watched-by",
         "phone/history"
       ]
     }
@@ -296,4 +297,82 @@ See the scenario inputs.
 
 ## Results
 
-Pending.
+```json
+[
+  {
+    "id": "subscription-journey",
+    "attempt": 1,
+    "revision": "7788301f07 + working tree",
+    "digest": "6d6e13c44f523fe3b40884890e0e9320470c85a42a5a6378bb45d0f5273f0d51",
+    "command": "(cd apps/web && pnpm e2e:run --host --shards 1 --project chromium e2e/tests/chat/agent-subscriptions.spec.ts); (cd apps/web && pnpm e2e:run --host --shards 1 --project mobile-chrome e2e/tests/chat/mobile-agent-subscriptions.spec.ts)",
+    "observed": "Both mock-agent journeys passed with real subscription GET and DELETE routes. The coordinator subscribed to the worker through subscribe_kandev, the worker settled, and exactly one persisted subscription-origin wake was verified. Watching, Watched by, the session bell, reload persistence, removal and History were verified on desktop and phone; the bell cleared after removal.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/.last-run.json",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/.last-run.json",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watching.png",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watched-by.png",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-history.png",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watching.png",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watched-by.png",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-history.png"
+    ],
+    "proof_environment": "Managed headless Chromium desktop and mobile-chrome phone viewport.",
+    "simulated_provider": "Mock agent; GET and DELETE subscription endpoints were not stubbed.",
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/.last-run.json": "91d1c43004802cd49950d78eb11c8fa7d05da8ffffe219a8b13b2f561bc00903",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/.last-run.json": "91d1c43004802cd49950d78eb11c8fa7d05da8ffffe219a8b13b2f561bc00903",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watching.png": "c59c4090ac346ddebe2d4e230aa5c3ee3f5aca81597c58e6ddbce6e1f20bf3da",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watched-by.png": "79e40904e370f8bce80099466a820a6252586f35391629e47255fad9b5fe76c8",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-history.png": "19f2aadfcfd1b5ac71c80a22e4d30673190e6afb7a6ea9ed6ae487d820551cb0",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watching.png": "dcf1395bcc9b1b0d4f0df2ff48f7dea69f6c7864230539d308fe03117282b5e5",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watched-by.png": "e2e17a6ccf8e9a59006455e1d5c6494dabe233a2d4b5d70a732b52586b78acdd",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-history.png": "db27539e64e3033acb571d514ba4bc1f126b7ce25fe79795f70684cdd9c002ea"
+    },
+    "review": {
+      "desktop/watching": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watching.png",
+        "simplicity": "The active watcher and its target, event and wake state are easy to scan.",
+        "visual": "The row is fully visible with no clipping or overlap.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/watched-by": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watched-by.png",
+        "simplicity": "The subscriber and watched session are identified in one focused row.",
+        "visual": "The row and subscriber detail are fully visible with no clipping.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/history": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-history.png",
+        "simplicity": "The ended watcher and removal reason are easy to distinguish.",
+        "visual": "The History row is fully visible with no clipping or overlap.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/watching": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watching.png",
+        "simplicity": "The active watcher, event and remove action remain clear on the narrow screen.",
+        "visual": "The row fits the phone viewport without horizontal overflow or clipping.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/watched-by": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watched-by.png",
+        "simplicity": "The subscriber detail is readable beneath the watched session.",
+        "visual": "The wrapped subscriber detail stays inside the row without clipping.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/history": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-history.png",
+        "simplicity": "The ended state and removal reason are readable at phone width.",
+        "visual": "The History row fits the phone viewport without overflow or clipping.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "verdict": "pass"
+  }
+]
+```

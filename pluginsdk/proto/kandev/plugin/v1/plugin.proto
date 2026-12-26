@@ -17,8 +17,6 @@ service Plugin {
   // Optional automation adapter extension. Old plugins return Unimplemented.
   rpc DescribeAutomationCondition(AutomationConditionRequest) returns (AutomationConditionResponse);
   rpc VerifyAutomationWebhook(AutomationWebhookRequest) returns (AutomationWebhookResponse);
-  // Optional target description for plugin-owned agent subscription sources.
-  rpc DescribeSubscriptionTarget(SubscriptionTargetRequest) returns (SubscriptionTargetResponse);
   // Browser-originated calls reach this method only through Kandev's
   // authenticated declared-action route. Context is host-verified; body is
   // bounded untrusted JSON.
@@ -239,8 +237,6 @@ service Host {
   // Workspace-authorized retained agent turn timing. The request selects exactly
   // one task or session and uses the shared bounded exact-read snapshot.
   rpc ListSessionTurnsExact(ListSessionTurnsExactRequest) returns (ListSessionTurnsExactResponse);
-  rpc ReportSubscriptionOccurrenceExact(ReportSubscriptionOccurrenceExactRequest) returns (ReportSubscriptionOccurrenceExactResponse);
-  rpc ListSubscriptionTargetsExact(ListSubscriptionTargetsExactRequest) returns (ListSubscriptionTargetsExactResponse);
 
   rpc GetState(GetStateRequest) returns (GetStateResponse);
   rpc SetState(SetStateRequest) returns (SetStateResponse);
@@ -3228,30 +3224,6 @@ message AutomationWebhookResponse {
   bytes data = 3;
 }
 
-message SubscriptionTargetRequest {
-  string workspace_id = 1;
-  string source_key = 2;
-  bytes ref = 3;
-  string purpose = 4;
-}
-
-message SubscriptionOccurrence {
-  string event = 1;
-  string occurrence_key = 2;
-  string summary = 3;
-}
-
-message SubscriptionTargetResponse {
-  string status = 1;
-  string reason = 2;
-  string target_key = 3;
-  string label = 4;
-  string url = 5;
-  string current_state = 6;
-  repeated SubscriptionOccurrence current = 7;
-  string terminal_event = 8;
-}
-
 // Exact Host reads are workspace-explicit and use a cursor bound to the
 // installation, capability revision, query, and immutable response snapshot.
 message ExactReadPage {
@@ -3549,44 +3521,6 @@ message ListSessionTurnsExactRequest {
 message ListSessionTurnsExactResponse {
   repeated SessionTurnObservation items = 1;
   ExactReadPageInfo page_info = 2;
-}
-
-message ReportSubscriptionOccurrenceExactRequest {
-  string request_id = 1;
-  string workspace_id = 2;
-  string idempotency_key = 3;
-  uint64 approval_revision = 4;
-  string manifest_digest = 5;
-  string source_key = 6;
-  string target_key = 7;
-  string event = 8;
-  string occurrence_key = 9;
-  string summary = 10;
-}
-
-message ReportSubscriptionOccurrenceExactResponse {
-  HostCommandResult result = 1;
-}
-
-message ListSubscriptionTargetsExactRequest {
-  string request_id = 1;
-  string workspace_id = 2;
-  uint64 approval_revision = 3;
-  string manifest_digest = 4;
-  string source_key = 5;
-  string cursor = 6;
-  int32 limit = 7;
-}
-
-message SubscriptionTargetEntry {
-  string target_key = 1;
-  bytes ref = 2;
-  repeated string events = 3;
-}
-
-message ListSubscriptionTargetsExactResponse {
-  repeated SubscriptionTargetEntry targets = 1;
-  string next_cursor = 2;
 }
 
 message LiveUsageSource {

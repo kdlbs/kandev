@@ -30,27 +30,9 @@ runtime:
     windows-amd64: "server/plugin-windows-amd64.exe"
 
 capabilities:
-  api_read:
-    [
-      "messages",
-      "managed_agent_conversations",
-      "tasks",
-      "sessions",
-      "interactions",
-      "automations",
-      "session_usage",
-    ]
+  api_read: ["messages", "managed_agent_conversations", "tasks", "sessions", "interactions", "automations", "session_usage"]
   events: ["task.created"]
-  api_write:
-    [
-      "tasks",
-      "managed_agent_conversations",
-      "execution",
-      "interactions",
-      "automations",
-      "session_usage",
-      "agent_subscription_sources",
-    ]
+  api_write: ["tasks", "managed_agent_conversations", "execution", "interactions", "automations", "session_usage"]
   agent_invoke: true
   state: true
   secrets: true
@@ -244,23 +226,6 @@ reference_sources:
     kind_label: "Pull request"
     order: 50
 
-subscription_sources:
-  - key: deploy
-    label: Deployment
-    description: A service deployment in one environment.
-    events:
-      - { name: succeeded, label: Succeeded }
-      - { name: failed, label: Failed }
-    terminal_events:
-      - { name: decommissioned, label: Decommissioned }
-    ref_schema:
-      type: object
-      properties:
-        env: { type: string, enum: [staging, prod] }
-        service: { type: string }
-      required: [env, service]
-      additionalProperties: false
-
 agent_tools:
   - name: test_echo
     description: Echoes test input and invocation context for plugin MCP tests
@@ -347,9 +312,6 @@ webhooks:
     description: "Public counterpart of test-hook for exercising the anonymous auth-gate opt-in"
     method: "POST"
     access: public
-  - key: "subscription-report"
-    description: "Reports a deployment occurrence through the Host subscription API"
-    method: "POST"
 
 ui:
   file_viewers:

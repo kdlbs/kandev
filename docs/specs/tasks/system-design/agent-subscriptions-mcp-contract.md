@@ -8,6 +8,9 @@ requirements:
 
 # Agent Subscriptions System Design, Part 2: MCP Contract
 
+Delivery status: PR 6188 exposes session and task targets only. GitHub and
+GitLab change-request targets and plugin sources are not shipped yet.
+
 ## Purpose and boundaries
 
 This part defines the exact agent-facing contract: the built-in package,

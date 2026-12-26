@@ -10,6 +10,10 @@ owners:
 
 ## Overview
 
+Delivery status: PR 6188 ships session and task subscriptions only. GitHub and
+GitLab change-request events are deferred to a later PR, and plugin
+subscription sources are not shipped yet.
+
 Agent subscriptions let an agent session ask Kandev to wake it when something
 it does not control changes: another session in the same task finishes or
 needs input, another task ends, or a linked pull request or merge request

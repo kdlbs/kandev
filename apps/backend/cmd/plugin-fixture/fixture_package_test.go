@@ -60,7 +60,6 @@ func TestFixtureManifest_ParsesAndValidates(t *testing.T) {
 	require.Contains(t, m.Capabilities.APIRead, "interactions")
 	require.Contains(t, m.Capabilities.APIWrite, "execution")
 	require.Contains(t, m.Capabilities.APIWrite, "interactions")
-	require.Contains(t, m.Capabilities.APIWrite, "agent_subscription_sources")
 	for _, key := range []string{
 		"managed-conversation-status", "managed-conversation-inputs", "managed-conversation-enqueue",
 		"managed-conversation-cancel", "managed-conversation-pause", "managed-conversation-resume",
@@ -82,21 +81,12 @@ func TestFixtureManifest_ParsesAndValidates(t *testing.T) {
 	require.Equal(t, "list_findings", m.AgentTools[1].Name)
 	require.Equal(t, "complete_report", m.AgentTools[2].Name)
 
-	require.Len(t, m.SubscriptionSources, 1)
-	require.Equal(t, "deploy", m.SubscriptionSources[0].Key)
-	require.Equal(t, []string{"succeeded", "failed"}, []string{
-		m.SubscriptionSources[0].Events[0].Name,
-		m.SubscriptionSources[0].Events[1].Name,
-	})
-	require.Len(t, m.SubscriptionSources[0].TerminalEvents, 1)
-	require.Equal(t, "decommissioned", m.SubscriptionSources[0].TerminalEvents[0].Name)
-	require.Len(t, m.Webhooks, 3)
+	require.Len(t, m.Webhooks, 2)
 	require.Equal(t, "test-hook", m.Webhooks[0].Key)
 	require.Equal(t, "POST", m.Webhooks[0].Method)
 	require.Equal(t, manifest.WebhookAccessAuthenticated, m.Webhooks[0].EffectiveAccess(m.APIVersion), "test-hook exercises the private (auth-gated) webhook path")
 	require.Equal(t, "public-hook", m.Webhooks[1].Key)
 	require.Equal(t, manifest.WebhookAccessPublic, m.Webhooks[1].EffectiveAccess(m.APIVersion), "public-hook exercises the anonymous auth-gate opt-in")
-	require.Equal(t, "subscription-report", m.Webhooks[2].Key)
 }
 
 func TestManagedConversationEnsureReturnsOpaqueTaskAndSessionIDs(t *testing.T) {
@@ -379,36 +369,19 @@ func fixtureExactHost(manager *fixtureManagedConversationManager, queries *fixtu
 
 type fixtureHost struct {
 	pluginsdk.Host
-	manager             *fixtureManagedConversationManager
-	queries             *fixtureExactQueries
-	execution           *fixtureExecutionCommands
-	interactions        *fixtureInteractionCommands
-	capability          *pluginsdk.CapabilityContext
-	subscriptionSources pluginsdk.SubscriptionSourceReporter
+	manager      *fixtureManagedConversationManager
+	queries      *fixtureExactQueries
+	execution    *fixtureExecutionCommands
+	interactions *fixtureInteractionCommands
+	capability   *pluginsdk.CapabilityContext
 }
 
 func (h *fixtureHost) GetCapabilityContext(context.Context, string) (*pluginsdk.CapabilityContext, error) {
 	return h.capability, nil
 }
 
-func (h *fixtureHost) GetConfig(context.Context) (map[string]any, error) {
-	return map[string]any{}, nil
-}
-
-func (*fixtureHost) SetSecret(context.Context, string, string) error {
-	return nil
-}
-
-func (*fixtureHost) GetSecret(context.Context, string) (string, bool, error) {
-	return "", false, nil
-}
-
 func (h *fixtureHost) UpdateTaskExact(context.Context, pluginsdk.ExactTaskUpdate) (*pluginsdk.CommandResult, *pluginsdk.Task, error) {
 	return nil, nil, nil
-}
-
-func (h *fixtureHost) SubscriptionSources() pluginsdk.SubscriptionSourceReporter {
-	return h.subscriptionSources
 }
 
 func (h *fixtureHost) ManagedAgentConversations() pluginsdk.ManagedAgentConversationManager {
