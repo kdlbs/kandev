@@ -291,6 +291,7 @@ type ssoUpgradeCheck struct {
 	ProbeDigest   string            `json:"probe_digest"`
 	MatchBaseline bool              `json:"match_baseline"`
 	Details       map[string]string `json:"details,omitempty"`
+	tableDigests  map[string]string
 }
 
 type ssoUpgradeTarget struct {

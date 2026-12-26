@@ -487,7 +487,7 @@ func (h *ssoUpgradeHarness) recordCheckpoint(t *testing.T, cell *ssoUpgradeCellR
 	check := &ssoUpgradeCheck{
 		Revision: build.Revision, SchemaVersion: target.schemaVersion(t), TableCount: len(digests), TableDigest: ssoOverallDigest(digests),
 		FileDigest: ssoOverallDigest(snapshot.Files), ProbeDigest: probeDigest,
-		MatchBaseline: match, Details: details,
+		MatchBaseline: match, Details: details, tableDigests: digests,
 	}
 	if check.Details == nil {
 		check.Details = map[string]string{}
