@@ -123,15 +123,19 @@ event for settlement. [Handoff recovery design](session-recovery-convergence.md#
 
 `background_work_updated` qualifies as a nonterminal control when its projection
 and retention proofs pass. The orchestrator writes the workload state and output
-to the background workload and run records before the generic event effect
-completes. Those records serve later reads. A failed workload write is logged, and
-the completed effect prevents a repeat from the retained payload. Each event repeats the output so far,
-so retaining projected copies multiplies storage by the number of updates.
+to the background workload and run records, which serve later reads. Each event
+repeats the output so far, so retaining projected copies multiplies storage by the
+number of updates.
 
 `background_work_output` qualifies under the same proofs, as canonical output. The
 orchestrator appends each chunk to the workload record, which keeps the latest
-200 KiB, before the effect completes. A failed append is logged and the retained
-chunk is not replayed.
+200 KiB.
+
+With the in-memory event bus, both writes finish before the generic event effect
+completes. Over NATS, publish returns before the orchestrator handles the event,
+so the effect can complete first. In both modes a completed effect prevents
+replay. A failed write is logged and is not repeated from the retained payload,
+and compaction does not change that.
 
 ### Accounting evidence in control payloads
 
