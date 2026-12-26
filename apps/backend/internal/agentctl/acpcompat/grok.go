@@ -7,6 +7,8 @@ import (
 	"math"
 	"strings"
 
+	"github.com/Masterminds/semver/v3"
+
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 )
 
@@ -14,6 +16,7 @@ const (
 	GrokAgentID = "grok-acp"
 
 	GrokReasoningEffortOptionID = "reasoning_effort"
+	GrokFastOptionID            = "fast"
 	GrokReasoningEffortMetaKey  = "reasoningEffort"
 
 	grokReasoningCategory  = "thought_level"
@@ -24,6 +27,22 @@ const (
 	grokTotalTokens        = "totalTokens"
 	modelOptionID          = "model"
 )
+
+// ObservedAgentVersion prefers the standard version and accepts Grok's
+// metadata version only when it is a valid semantic version.
+func ObservedAgentVersion(agentID, standard string, meta map[string]any) string {
+	if strings.TrimSpace(standard) != "" {
+		return standard
+	}
+	if agentID != GrokAgentID {
+		return ""
+	}
+	version, _ := meta["agentVersion"].(string)
+	if _, err := semver.StrictNewVersion(version); err != nil {
+		return ""
+	}
+	return version
+}
 
 // Model is the provider-neutral subset of an ACP model entry needed by
 // compatibility normalization.
@@ -37,6 +56,18 @@ type Model struct {
 type ContextWindow struct {
 	Used int64
 	Size int64
+}
+
+// HasAdvertisedModelOption reports whether the agent sent its model selector as
+// an ACP config option. Such a session owns its whole option set; model metadata
+// must not add controls to it.
+func HasAdvertisedModelOption(options []streams.ConfigOption) bool {
+	for _, option := range options {
+		if option.Advertised && (option.ID == modelOptionID || option.Category == modelOptionID) {
+			return true
+		}
+	}
+	return false
 }
 
 // NormalizeSessionConfig merges observed Grok model metadata into canonical
@@ -63,7 +94,7 @@ func NormalizeSessionConfig(
 			out = append(out, *modelOption)
 		}
 	}
-	if !hasOption(out, GrokReasoningEffortOptionID) {
+	if !HasAdvertisedModelOption(out) && !hasOption(out, GrokReasoningEffortOptionID) {
 		if effort, _ := buildReasoningOption(models, currentModelID, ""); effort != nil {
 			out = append(out, *effort)
 		}
@@ -71,8 +102,10 @@ func NormalizeSessionConfig(
 	return out
 }
 
-// ConfigAfterModelChange rebuilds model-dependent Grok options and identifies
-// values confirmed by the successful switch or advertised for the target model.
+// ConfigAfterModelChange drops the previous model's dependent Grok options. A
+// session without an advertised model selector rebuilds reasoning effort from
+// metadata and identifies values confirmed by the switch or advertised for the
+// target model.
 func ConfigAfterModelChange(
 	agentID string,
 	config []streams.ConfigOption,
@@ -85,11 +118,16 @@ func ConfigAfterModelChange(
 	previousEffort := ""
 	out := make([]streams.ConfigOption, 0, len(config))
 	for _, option := range config {
-		if option.ID == GrokReasoningEffortOptionID {
+		switch option.ID {
+		case GrokReasoningEffortOptionID:
 			previousEffort = option.CurrentValue
-			continue
+		case GrokFastOptionID:
+		default:
+			out = append(out, option)
 		}
-		out = append(out, option)
+	}
+	if HasAdvertisedModelOption(out) {
+		return out, nil
 	}
 	effort, verified := buildReasoningOption(models, modelID, previousEffort)
 	if effort != nil {

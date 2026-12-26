@@ -992,6 +992,10 @@ type ConfigOption struct {
 	// Catalog carries the provider's bounded group structure and verified
 	// composition bindings. Options stays the flat compatibility projection.
 	Catalog *modelcatalog.Catalog `json:"catalog,omitempty"`
+
+	// Advertised marks an option the agent sent as an ACP config option, as
+	// opposed to one synthesized from metadata. It stays inside agentctl.
+	Advertised bool `json:"-"`
 }
 
 // ConfigOptionValue represents a selectable value for a ConfigOption.

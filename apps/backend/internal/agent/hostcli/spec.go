@@ -37,6 +37,8 @@ type Spec struct {
 	Executable string
 	// VersionArgs are appended to the executable to print its version.
 	VersionArgs []string
+	// VersionParser handles a vendor-specific version response when set.
+	VersionParser func(string) (string, error)
 	// ModelSource selects the documented model listing, if any.
 	ModelSource ModelSource
 }

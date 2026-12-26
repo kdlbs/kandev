@@ -138,10 +138,12 @@ function pickerChoices({
   currentModelId,
   disabled,
   goneModelLabel,
+  requireModelChoice,
 }: ModelPickerProps) {
   const modelConfig = configOptions.find(isModelConfigOption);
   const modelOptions = profileModelOptions(models, discovery ? undefined : modelConfig);
-  const currentModel = profile.model || modelConfig?.currentValue || currentModelId || null;
+  const fallbackModel = requireModelChoice ? null : modelConfig?.currentValue || currentModelId;
+  const currentModel = profile.model || fallbackModel || null;
   const allowCustomModel = Boolean(discovery?.allows_custom_model);
   const modelIsGone = Boolean(
     profile.model && !disabled && !modelOptions.some((m) => m.id === profile.model),
@@ -160,6 +162,7 @@ function pickerChoices({
 type ModelPickerProps = {
   fieldState?: ProfileFieldState;
   fusion?: ReturnType<typeof useCopilotFusionPicker>;
+  requireModelChoice?: boolean;
   profile: ProfileFormData;
   models: ModelEntry[];
   currentModelId: string | undefined;

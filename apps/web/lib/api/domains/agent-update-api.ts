@@ -266,6 +266,16 @@ export async function listAgentUpdateJobs(
   return fetchJson<{ jobs: AgentUpdateJob[] }>("/api/v1/agent-update/jobs", options);
 }
 
+/** Drops the cached Grok native update check and returns fresh statuses. */
+export async function retryGrokUpdateCheck(
+  options?: ApiRequestOptions,
+): Promise<{ statuses: AgentUpdateStatus[] }> {
+  return fetchJson<{ statuses: AgentUpdateStatus[] }>("/api/v1/agent-update/grok-acp/retry", {
+    ...options,
+    init: { method: "POST", ...(options?.init ?? {}) },
+  });
+}
+
 export async function getAgentUpdateJob(
   jobId: string,
   options?: ApiRequestOptions,

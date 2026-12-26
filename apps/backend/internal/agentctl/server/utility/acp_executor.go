@@ -1255,7 +1255,7 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 		return nil, err
 	}
 	if err := applyAntigravityAuth(ctx, conn, agentID, authPolicy, initResp, consent); err != nil {
-		return probeAuthFailure(initResp, err)
+		return probeAuthFailure(agentID, initResp, err)
 	}
 
 	sessionResp, err := conn.NewSession(ctx, acp.NewSessionRequest{
@@ -1267,7 +1267,7 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	}
 	method := acpcompat.ZCodeCredentialCheckMethod(agentID, initResp.AuthMethods)
 	if err := acpclient.CheckZCodeCredentials(ctx, conn, method, sessionResp.ConfigOptions); err != nil {
-		return probeAuthFailure(initResp, err)
+		return probeAuthFailure(agentID, initResp, err)
 	}
 	updates.setSessionID(sessionResp.SessionId)
 
@@ -1321,7 +1321,7 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 	// an empty Commands slice.
 	waitForProbeCommands(ctx, updates)
 
-	out := buildInitProbeFields(initResp)
+	out := buildInitProbeFields(agentID, initResp)
 	applySessionProbeFields(out, sessionResp, agentID)
 	out.Commands = updates.commandsSnapshot()
 	return out, nil
@@ -1329,7 +1329,7 @@ func (e *ACPInferenceExecutor) probeACPSessionWithContext(
 
 // buildInitProbeFields populates agent info, protocol version, capabilities and
 // auth methods from an ACP initialize response.
-func buildInitProbeFields(initResp acp.InitializeResponse) *ProbeResponse {
+func buildInitProbeFields(agentID string, initResp acp.InitializeResponse) *ProbeResponse {
 	out := &ProbeResponse{
 		ProtocolVersion: int(initResp.ProtocolVersion),
 		LoadSession:     initResp.AgentCapabilities.LoadSession,
@@ -1343,6 +1343,7 @@ func buildInitProbeFields(initResp acp.InitializeResponse) *ProbeResponse {
 		out.AgentName = initResp.AgentInfo.Name
 		out.AgentVersion = initResp.AgentInfo.Version
 	}
+	out.AgentVersion = acpcompat.ObservedAgentVersion(agentID, out.AgentVersion, initResp.Meta)
 	for _, m := range initResp.AuthMethods {
 		id, name, desc, meta := acpclient.AuthMethodFields(m)
 		if id == "" && name == "" {
@@ -1405,6 +1406,7 @@ func applySessionCompatibility(out *ProbeResponse, agentID string) {
 			CurrentValue: option.CurrentValue,
 			Category:     option.Category,
 			Catalog:      option.Catalog,
+			Advertised:   true,
 		}
 		for _, choice := range option.Options {
 			converted.Options = append(converted.Options, streams.ConfigOptionValue{
@@ -1974,7 +1976,7 @@ func inferenceClientInfo(agentID, fallbackName string, policy *acpcompat.AuthPol
 	return &acp.Implementation{Name: fallbackName, Version: "1.0.0"}
 }
 
-func probeAuthFailure(initResp acp.InitializeResponse, err error) (*ProbeResponse, error) {
+func probeAuthFailure(agentID string, initResp acp.InitializeResponse, err error) (*ProbeResponse, error) {
 	message := err.Error()
 	if !isAuthRequiredError(err) {
 		var rpc *acp.RequestError
@@ -1983,7 +1985,7 @@ func probeAuthFailure(initResp acp.InitializeResponse, err error) (*ProbeRespons
 		}
 		message = rpc.Message
 	}
-	out := buildInitProbeFields(initResp)
+	out := buildInitProbeFields(agentID, initResp)
 	out.Success = false
 	out.FailureCode = ProbeFailureAuthenticationRequired
 	out.Error = message

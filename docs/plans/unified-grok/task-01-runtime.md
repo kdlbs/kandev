@@ -1,0 +1,179 @@
+---
+id: "01-runtime"
+specification_version: 1
+title: "Detect and check unified Grok"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-AGENTS-GROK-001
+acceptance_criteria:
+  - AC-AGENTS-GROK-001.1
+  - AC-AGENTS-GROK-001.2
+system_design:
+  - ../../specs/agents/system-design/unified-grok.md
+---
+
+# Detect and check unified Grok
+
+## Summary
+
+Only distinct providers appear. Installation verifies 2.x and check results use native versions without any install side effect.
+
+## In scope
+
+Use DisplayOrder 13 for Grok and 20 for Cursor. Test same-target aliases and independent wrappers reporting unified versions. Remove the Grok npm source, link unified guidance and cover LocalInstallAgent versus the copyable Unix InstallScript. Implement the native context and explicit Retry invalidation through a scoped POST /agent-update/grok-acp/retry under the existing settings authorization. Test unknown TTL bypass, in-flight stale completions, config/channel changes and manual ownership. Verify both production handshake consumers (Adapter.Initialize and buildInitProbeFields) prefer standard version then Grok-only _meta.agentVersion. Assert host CLI readback, EffectiveVersion and running/installed mismatch through controller status.
+
+Implement GrokACP discovery, prepare script, NativeUpdateCheckAgent and guidance. Exercise missing, current, newer, timeout, malformed and conflicting results then retry. Use the linked design and expand scenario inputs for any additional touched files before collecting proof.
+
+## Out of scope
+
+Automatic upgrades, copying secrets and unrelated provider behavior.
+
+## Acceptance
+
+- Only distinct providers appear. Installation verifies 2.x and check results use native versions without any install side effect.
+- Exercise the failure and recovery case described under Risks.
+
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/agent/agents/cursor_acp.go",
+    "apps/backend/internal/agent/agents/cursor_acp_test.go",
+    "apps/backend/internal/agent/agents/detect.go",
+    "apps/backend/internal/agent/agents/executor_launch.go",
+    "apps/backend/internal/agent/agents/executor_launch_test.go",
+    "apps/backend/internal/agent/agents/grok_acp.go",
+    "apps/backend/internal/agent/agents/grok_acp_test.go",
+    "apps/backend/internal/agent/agents/grok_install.go",
+    "apps/backend/internal/agent/agents/grok_install_test.go",
+    "apps/backend/internal/agent/agents/grok_update_check.go",
+    "apps/backend/internal/agent/agents/grok_update_check_test.go",
+    "apps/backend/internal/agent/agents/native_update_check.go",
+    "apps/backend/internal/agent/agents/runtime_update_sources.go",
+    "apps/backend/internal/agent/discovery/host_cli.go",
+    "apps/backend/internal/agent/hostcli/spec.go",
+    "apps/backend/internal/agent/hostcli/version.go",
+    "apps/backend/internal/agent/registry/runtime_update_coverage_test.go",
+    "apps/backend/internal/agent/settings/controller/agent_install.go",
+    "apps/backend/internal/agent/settings/controller/agent_runtime_coverage_test.go",
+    "apps/backend/internal/agent/settings/controller/agent_update_native_check_cache_test.go",
+    "apps/backend/internal/agent/settings/controller/agent_update_native_check_test.go",
+    "apps/backend/internal/agent/settings/controller/native_update_check_runner.go",
+    "apps/backend/internal/agent/settings/controller/native_update_check_status.go",
+    "apps/backend/internal/agent/settings/handlers/agent_settings_org_scope_test.go",
+    "apps/backend/internal/agent/settings/handlers/agent_update_handlers_test.go",
+    "apps/backend/internal/agent/settings/handlers/handlers.go",
+    "apps/backend/internal/agent/settings/handlers/interim_settings_interlock_test.go",
+    "apps/backend/internal/agentctl/acpcompat/grok.go",
+    "apps/backend/internal/agentctl/acpcompat/grok_test.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go",
+    "apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_grok_test.go",
+    "apps/backend/internal/agentctl/server/process/manager.go",
+    "apps/backend/internal/agentctl/server/process/manager_launch_verify_test.go",
+    "apps/backend/internal/agentctl/server/utility/acp_executor.go",
+    "apps/backend/internal/agentctl/server/utility/acp_executor_test.go"
+  ],
+  "scenarios": [
+    {
+      "id": "runtime",
+      "ac": [
+        "AC-AGENTS-GROK-001.1",
+        "AC-AGENTS-GROK-001.2"
+      ],
+      "owner": "01-runtime",
+      "setup": "Use fake PATH entries for Grok 1.x, 2.x with public 1.x metadata, aliases and independent Cursor. Stub the installer and native check.",
+      "action": "Implement GrokACP discovery, prepare script, NativeUpdateCheckAgent and guidance. Exercise missing, current, newer, timeout, malformed and conflicting results then retry. Use DisplayOrder 13 for Grok and 20 for Cursor. Test same-target aliases and independent wrappers reporting unified versions. Remove the Grok npm source, link unified guidance and cover LocalInstallAgent versus the copyable Unix InstallScript. Implement the native context and explicit Retry invalidation through a scoped POST /agent-update/grok-acp/retry under the existing settings authorization. Test unknown TTL bypass, in-flight stale completions, config/channel changes and manual ownership. Verify both production handshake consumers (Adapter.Initialize and buildInitProbeFields) prefer standard version then Grok-only _meta.agentVersion. Assert host CLI readback, EffectiveVersion and running/installed mismatch through controller status.",
+      "expected": "Only distinct providers appear. Installation verifies 2.x and check results use native versions without any install side effect.",
+      "check": "(cd apps/backend && go test -trimpath -run 'Grok|CursorACP|RuntimeUpdateCoverage|AgentRuntimeCoverage|NativeUpdateCheck' ./internal/agent/agents ./internal/agent/registry ./internal/agent/discovery ./internal/agent/settings/controller ./internal/agent/settings/handlers ./internal/agentctl/acpcompat ./internal/agentctl/server/utility ./internal/agentctl/server/adapter/transport/acp) Retain assertion output at the nonvisual Go boundary.",
+      "surfaces": [],
+      "cadence": "early",
+      "risk": "high"
+    }
+  ]
+}
+```
+
+## Verification
+
+Use fake PATH entries for Grok 1.x, 2.x with public 1.x metadata, aliases and independent Cursor. Stub the installer and native check. Implement GrokACP discovery, prepare script, NativeUpdateCheckAgent and guidance. Exercise missing, current, newer, timeout, malformed and conflicting results then retry. Only distinct providers appear. Installation verifies 2.x and check results use native versions without any install side effect. Preserve evidence of both outcomes including the failure described below.
+
+```bash
+(cd apps/backend && go test -trimpath -run 'Grok|CursorACP|RuntimeUpdateCoverage|AgentRuntimeCoverage|NativeUpdateCheck' ./internal/agent/agents ./internal/agent/registry ./internal/agent/discovery ./internal/agent/settings/controller ./internal/agent/settings/handlers ./internal/agentctl/acpcompat ./internal/agentctl/server/utility ./internal/agentctl/server/adapter/transport/acp)
+```
+
+## Files likely touched
+
+- `apps/backend/internal/agent/agents/grok_acp.go`
+- `apps/backend/internal/agent/agents/grok_acp_test.go`
+- `apps/backend/internal/agent/agents/runtime_update_sources.go`
+- `apps/backend/internal/agent/agents/native_update_check.go`
+- `apps/backend/internal/agent/agents/grok_update_check.go`
+- `apps/backend/internal/agent/agents/grok_update_check_test.go`
+- `apps/backend/internal/agent/agents/cursor_acp.go`
+- `apps/backend/internal/agent/agents/detect.go`
+- `apps/backend/internal/agent/settings/controller/native_update_check_runner.go`
+- `apps/backend/internal/agent/agents/cursor_acp_test.go`
+- `apps/backend/internal/agent/registry/runtime_update_coverage_test.go`
+- `apps/backend/internal/agent/settings/controller/agent_runtime_coverage_test.go`
+- `apps/backend/internal/agent/settings/controller/native_update_check_status.go`
+- `apps/backend/internal/agent/settings/controller/agent_update_native_check_cache_test.go`
+- `apps/backend/internal/agent/settings/controller/agent_install.go`
+- `apps/backend/internal/agent/settings/handlers/handlers.go`
+- `apps/backend/internal/agent/settings/handlers/agent_update_handlers_test.go`
+- `apps/backend/internal/agent/discovery/host_cli.go`
+- `apps/backend/internal/agentctl/acpcompat/grok.go`
+- `apps/backend/internal/agentctl/acpcompat/grok_test.go`
+- `apps/backend/internal/agentctl/server/utility/acp_executor.go`
+- `apps/backend/internal/agentctl/server/utility/acp_executor_test.go`
+- `apps/backend/internal/agentctl/server/adapter/transport/acp/adapter.go`
+- `apps/backend/internal/agentctl/server/adapter/transport/acp/dialect_grok_test.go`
+
+## Dependencies
+
+None
+
+## Risks
+
+An npm comparison can hide updates. Assert exact argv and retry after replacing the executable.
+
+## Parallelism
+
+sequential
+
+## Inputs
+
+Use the linked design, the scenario fixtures and existing adjacent tests.
+
+## Results
+
+Focused backend checks passed for the installer, discovery, native update status, authorization and diagnostic probe before the verified local launch selection was added. The live adapter regression also passed. The final candidate requires the checks recorded in Resume.
+
+```json
+[
+  {
+    "id": "runtime",
+    "attempt": 1,
+    "revision": "e26a97c8b120 with working tree inputs",
+    "digest": "bde278f702804291707a36e4834bfd12e0f9d2986019fc3cbdde75d2b3aef61f",
+    "observed": "The final focused backend batch passed. The previously failing process workload test passed with inherited workload identity removed. The executor launch regression refused an unverified provider before starting it.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/backend.log",
+      "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/process-clean.log",
+      "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/executor-launch.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/backend.log": "05b0b6e67b9b8c3dfae4b34bde6b87663c5239e1fd240d9b9f3d44b9a4e0c606",
+      "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/process-clean.log": "8278532991f8ede34a639702a74ff0ff9f0b237785506eebd9bf6b1b45341489",
+      "/root/.cache/kdev-control/runs/unified-grok-handoff.uAVr9l/executor-launch.log": "0740a918b385935fe2b6c791953dfb1739a93a5d0eae568eec9dd9cf610c73fe"
+    }
+  }
+]
+```
