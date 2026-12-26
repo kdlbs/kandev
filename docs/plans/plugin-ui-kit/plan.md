@@ -154,6 +154,13 @@ used the locked SDK candidate. Package verification passed. SHA-256 values follo
 - Reports lockfile `c9e2ef85b52e46f54282555f52afb0b51f8f270c6438c62c7c747e4b9bb8ecc0`
 - Reports archive `f05ed3942c54d4ed88525c6ffa4893ff2a9c088d87521138aa3c9d560f3c372d`
 
+The desktop regression first reproduced a blocked click on a neighboring
+field. After the menu fix, both installed plugins accepted typing on the
+first click. Escape and keyboard selection returned focus to the trigger.
+The same managed Chromium and mobile-chrome commands in orders 02 and 03
+passed again, including rotation and touch selection. The rebuilt local
+archive matched the digest above.
+
 Hosted source verification and release compatibility remain open.
 
 ## Risks

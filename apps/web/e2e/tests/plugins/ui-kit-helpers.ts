@@ -113,6 +113,21 @@ async function inspectPhone(page: Page, button: Locator) {
   await expect(menu).toBeHidden();
 }
 
+async function clickAway(page: Page, button: Locator) {
+  // Give either installed plugin a neighboring field without changing its bundle.
+  await button.evaluate((trigger) => trigger.after(document.createElement("input")));
+  const field = page.locator("section > button + input");
+  await button.click();
+  const menu = page.getByRole("menu", { name: preview });
+  await expect(menu).toBeVisible();
+  await field.click();
+  await expect(menu).not.toBeAttached();
+  await expect(field).toBeFocused();
+  await page.keyboard.type("abc");
+  await expect(field).toHaveValue("abc");
+  await field.evaluate((input) => input.remove());
+}
+
 async function inspectDesktop(page: Page, button: Locator) {
   const size = page.viewportSize()!;
   for (const width of [639, 640, 767, 768]) {
@@ -121,6 +136,7 @@ async function inspectDesktop(page: Page, button: Locator) {
     if (width === 639) await capture(page, "narrow-fine");
   }
   await page.setViewportSize(size);
+  await clickAway(page, button);
   await button.focus();
   await page.keyboard.press("Shift+Tab");
   await page.keyboard.press("Tab");

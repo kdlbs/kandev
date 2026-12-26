@@ -235,6 +235,12 @@ Missing host export failed first. Invalid input now disables the trigger. An old
 
 Both managed projects passed after correcting the archive platform list, category metadata, exact selectors, simulated bundle URL and edge coordinates. Phone geometry measured after entrance motion. Twelve component tests passed including once-only activation and live English to Portuguese state retention. Browser checks exercised localized startup, menu dismissal, loading, empty, retry and removal.
 
+Follow-up verification
+
+Missing host export failed first. Invalid input now disables the trigger. An older host renders the unavailable message with the list intact on both layouts.
+
+Desktop click-away now focuses the neighboring field and accepts typed text. Escape and keyboard selection restore trigger focus. Phone touch selection and rotation passed. Before the fix Chromium reported the page intercepted pointer events.
+
 ```json
 [
   {
@@ -514,6 +520,260 @@ Both managed projects passed after correcting the archive platform list, categor
       },
       "desktop/narrow-fine": {
         "capture": "/root/.cache/kdev-control/runs/r02/named/desktop/narrow-fine.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A fine pointer can use the phone layout.",
+        "visual_verdict": "pass",
+        "visual": "The trigger and list fit the narrow content area."
+      }
+    }
+  },
+  {
+    "id": "menu-guard",
+    "attempt": 2,
+    "resolution": "Allowed desktop pointer events outside the menu and checked focus and touch behavior again.",
+    "revision": "3fe3d86ae6f74fa0b7e3b21bcf4c77b993275179 + working tree",
+    "digest": "7fc591837732de030e49a91d97883be3b7024c46b6df14e84a62da64fbcac2c5",
+    "observed": "Missing host export failed first. Invalid input now disables the trigger. An older host renders the unavailable message with the list intact on both layouts.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/log",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/log",
+      "/root/.cache/kdev-control/runs/r02/focus-red/desktop/log",
+      "/root/.cache/kdev-control/runs/r02/focus-red/context",
+      "/root/.cache/kdev-control/runs/r02/focus-unit",
+      "/root/.cache/kdev-control/runs/r02/focus-stable"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/log": "9b1f46a36dc648df25ea3f9b39abd7df67010e094b1ff4ab602a3163ff40227d",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/log": "108d7ab3cbf19dd3e7607fa0fc727abb1b216cc38218cdb939049e378347c8e6",
+      "/root/.cache/kdev-control/runs/r02/focus-red/desktop/log": "96e72ffa426616495c160f6f64e43b35f237b556d08ecc14d72a4a7a14b69c0b",
+      "/root/.cache/kdev-control/runs/r02/focus-red/context": "4b857b213579d4fb521b314227a92312769019b8bf2e21bdc52921575121492e",
+      "/root/.cache/kdev-control/runs/r02/focus-unit": "246e285fdd8eee3aa80ddd072b237c06b0475024238b1925a4cf03ffdfcc2014",
+      "/root/.cache/kdev-control/runs/r02/focus-stable": "6413f7de95e9a33d266b5d08cf25985bfb84879e900fe4858a76c3cf7b1481fb",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/unavailable.png": "52ff46a347f8b3cb590ea3761d8fdde772f9521f0a3ab2310fb51474ce7418bd",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/unavailable.png": "0e04bdebad48641ede4197a06f99c2a617cd24f2d6abd08f132cf2c7b4f20e18",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/disabled.png": "ca77076d302c37236c973af329ab4ac4f868ffcd210bc32398b3293cef077026",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/disabled.png": "e6fb951b80b3cb8698fc0f0e4e7fbd7a603e7638d9e030a26fd3a9e9b60d5a62"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/unavailable": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/unavailable.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The remaining sample still works without the menu.",
+        "visual_verdict": "pass",
+        "visual": "Plain inline status replaces the unavailable trigger."
+      },
+      "phone/unavailable": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/unavailable.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The remaining sample still works without the menu.",
+        "visual_verdict": "pass",
+        "visual": "Plain inline status replaces the unavailable trigger."
+      },
+      "desktop/disabled": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/disabled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Ambiguous input leaves no actionable choice.",
+        "visual_verdict": "pass",
+        "visual": "The inactive trigger is muted without hiding the sample."
+      },
+      "phone/disabled": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/disabled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Ambiguous input leaves no actionable choice.",
+        "visual_verdict": "pass",
+        "visual": "The inactive trigger is muted without hiding the sample."
+      }
+    }
+  },
+  {
+    "id": "gallery-preview",
+    "attempt": 2,
+    "resolution": "Allowed desktop pointer events outside the menu and checked focus and touch behavior again.",
+    "revision": "3fe3d86ae6f74fa0b7e3b21bcf4c77b993275179 + working tree",
+    "digest": "7fc591837732de030e49a91d97883be3b7024c46b6df14e84a62da64fbcac2c5",
+    "observed": "Desktop click-away now focuses the neighboring field and accepts typed text. Escape and keyboard selection restore trigger focus. Phone touch selection and rotation passed. Before the fix Chromium reported the page intercepted pointer events.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/log",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/log",
+      "/root/.cache/kdev-control/runs/r02/focus-red/desktop/log",
+      "/root/.cache/kdev-control/runs/r02/focus-red/context",
+      "/root/.cache/kdev-control/runs/r02/focus-unit",
+      "/root/.cache/kdev-control/runs/r02/focus-stable"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/log": "9b1f46a36dc648df25ea3f9b39abd7df67010e094b1ff4ab602a3163ff40227d",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/log": "108d7ab3cbf19dd3e7607fa0fc727abb1b216cc38218cdb939049e378347c8e6",
+      "/root/.cache/kdev-control/runs/r02/focus-red/desktop/log": "96e72ffa426616495c160f6f64e43b35f237b556d08ecc14d72a4a7a14b69c0b",
+      "/root/.cache/kdev-control/runs/r02/focus-red/context": "4b857b213579d4fb521b314227a92312769019b8bf2e21bdc52921575121492e",
+      "/root/.cache/kdev-control/runs/r02/focus-unit": "246e285fdd8eee3aa80ddd072b237c06b0475024238b1925a4cf03ffdfcc2014",
+      "/root/.cache/kdev-control/runs/r02/focus-stable": "6413f7de95e9a33d266b5d08cf25985bfb84879e900fe4858a76c3cf7b1481fb",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/light-results.png": "d1b36f64279c9461fcc991924cf5be831c3ff1da1379b954bdfa4e1dda88f119",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/dark-menu.png": "43047ca691bdd5460a9a896a504fc4802affb038aa465d722b2c6282aa14909b",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/translated-menu.png": "ed7cf1b03d4c7840aa21211752d3186a720ef353a6e64e68262af18d4e10f916",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/loading.png": "004dc7feca19666f495974aac5809719a97dabdcbe0d712a85cfbf97ac51ee53",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/empty.png": "3250acfd59cb6963c4a7a1385b9c359c0ff4278b40e5614ff1518961c03039f1",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/error.png": "715f705b1e8e43f7e49b494bbf17af042151247640251d60741f6d89dc7c5d44",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/recovered.png": "a4bf16131df6e1b368a4166d79f6903fce041dcf9905a033f859e7ac6d3aa229",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/dismissed.png": "a4bf16131df6e1b368a4166d79f6903fce041dcf9905a033f859e7ac6d3aa229",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/removed.png": "7dfdf6d80ab4e06280c54c436f573b86685acdadc32225f62961abc715456c95",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/light-results.png": "e67db1f7204b00bd365f4e5bc36dd909ba7e031dd07f4e1d67103bfeb1dde4fd",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/dark-menu.png": "d0c731fa710726419cc94efb5c8b91d7b26a608ef162a0e6d288ecebc5dda2d8",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/translated-menu.png": "6bfbf26df3ff47e7157a39ab93cf7136969ca79b2b03149b86d01b4e71b0d8c3",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/loading.png": "fc81ea942eef94adb3514202e547e4821ba344995b6bbc1dca5f19e4e97381c6",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/empty.png": "76295fcd6e5aad92ce11bac5baeb879e55c96f53451c5393705868679d02a19e",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/error.png": "81ab0d999ef6a29ad9c960db134edf4dad7197af4a2938e45abc31f5991b176e",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/recovered.png": "8e70f023aec46404afa6b503b5c18af8cf87d5758bd29e365d0793af4a6c30f4",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/dismissed.png": "4ce9b5bcf9fb2ef5f2c7d5df00e7b369cde8c8059a34d351305ba7a258c242dd",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/removed.png": "54cc4153bafb0f860c4524eddf52afd9a4e653032189d100679f7cc0a3b9f466",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/rotated.png": "61c3989fb9c29cb214c9fe1acc3c8f0df44ee9052a02973b7400f5b443ec5d60",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/scrolled.png": "be2574db2c5390b8ac9219b1c5a83f062b1edd773c117e365317b7770a98ec88",
+      "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/narrow-fine.png": "db3946f6c8fe089915f2eff60ce75bbf8b5c351f269cce85841d51161e351af9"
+    },
+    "verdict": "pass",
+    "review": {
+      "desktop/light-results": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/light-results.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The preview action precedes the sample list.",
+        "visual_verdict": "pass",
+        "visual": "The heading and secondary rows are distinct on the light background."
+      },
+      "desktop/dark-menu": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/dark-menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A single list presents the available choices.",
+        "visual_verdict": "pass",
+        "visual": "The disabled Save row is muted and choices remain legible on dark surfaces."
+      },
+      "desktop/translated-menu": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/translated-menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Portuguese action names identify the same choices.",
+        "visual_verdict": "pass",
+        "visual": "The longer translated labels fit inside the menu."
+      },
+      "desktop/loading": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/loading.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Loading replaces the list without losing Preview.",
+        "visual_verdict": "pass",
+        "visual": "The progress indicator and label are visible."
+      },
+      "desktop/empty": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No results is distinct from failure.",
+        "visual_verdict": "pass",
+        "visual": "The empty label fits without competing rows."
+      },
+      "desktop/error": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/error.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Preview remains reachable after failure.",
+        "visual_verdict": "pass",
+        "visual": "The failure is visually distinct from list content."
+      },
+      "desktop/recovered": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/recovered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry returns to results in the same page.",
+        "visual_verdict": "pass",
+        "visual": "The failure message clears and the list is visible."
+      },
+      "desktop/dismissed": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/dismissed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Dismissal leaves the original rows in place.",
+        "visual_verdict": "pass",
+        "visual": "The menu no longer obscures the list."
+      },
+      "desktop/removed": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/removed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Returning home requires no cleanup action.",
+        "visual_verdict": "pass",
+        "visual": "The sample destination is gone from navigation."
+      },
+      "phone/light-results": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/light-results.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The preview action precedes the sample list.",
+        "visual_verdict": "pass",
+        "visual": "The heading and secondary rows are distinct on the light background."
+      },
+      "phone/dark-menu": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/dark-menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "A single list presents the available choices.",
+        "visual_verdict": "pass",
+        "visual": "The disabled Save row is muted and choices remain legible on dark surfaces."
+      },
+      "phone/translated-menu": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/translated-menu.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Portuguese action names identify the same choices.",
+        "visual_verdict": "pass",
+        "visual": "The longer translated labels fit inside the menu."
+      },
+      "phone/loading": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/loading.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Loading replaces the list without losing Preview.",
+        "visual_verdict": "pass",
+        "visual": "The progress indicator and label are visible."
+      },
+      "phone/empty": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No results is distinct from failure.",
+        "visual_verdict": "pass",
+        "visual": "The empty label fits without competing rows."
+      },
+      "phone/error": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/error.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Preview remains reachable after failure.",
+        "visual_verdict": "pass",
+        "visual": "The failure is visually distinct from list content."
+      },
+      "phone/recovered": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/recovered.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Retry returns to results in the same page.",
+        "visual_verdict": "pass",
+        "visual": "The failure message clears and the list is visible."
+      },
+      "phone/dismissed": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/dismissed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Dismissal leaves the original rows in place.",
+        "visual_verdict": "pass",
+        "visual": "The menu no longer obscures the list."
+      },
+      "phone/removed": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/removed.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Returning home requires no cleanup action.",
+        "visual_verdict": "pass",
+        "visual": "The sample destination is gone from navigation."
+      },
+      "phone/rotated": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/rotated.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Rotation preserves the open choice list.",
+        "visual_verdict": "pass",
+        "visual": "The landscape menu stays within the viewport."
+      },
+      "phone/scrolled": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/phone/scrolled.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The last sample can be reached in the body.",
+        "visual_verdict": "pass",
+        "visual": "Navigation stays above the list and the last row is visible."
+      },
+      "desktop/narrow-fine": {
+        "capture": "/root/.cache/kdev-control/runs/r02/focus-gallery/desktop/narrow-fine.png",
         "simplicity_verdict": "pass",
         "simplicity": "A fine pointer can use the phone layout.",
         "visual_verdict": "pass",

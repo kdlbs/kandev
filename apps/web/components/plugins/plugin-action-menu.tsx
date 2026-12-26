@@ -11,6 +11,7 @@ import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 
 export function PluginActionMenu({ label, items }: PluginActionMenuProps) {
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
+  const touchLayout = isMobile || !isFinePointer;
   const valid =
     label.trim() &&
     items.length > 0 &&
@@ -18,7 +19,7 @@ export function PluginActionMenu({ label, items }: PluginActionMenuProps) {
     new Set(items.map((item) => item.id)).size === items.length;
 
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={touchLayout ? undefined : false}>
       <DropdownMenuTrigger asChild disabled={!valid}>
         <Button type="button" variant="outline" className="phone-action max-w-full">
           <span className="truncate">{label}</span>
@@ -31,7 +32,7 @@ export function PluginActionMenu({ label, items }: PluginActionMenuProps) {
             <DropdownMenuItem
               key={item.id}
               disabled={item.disabled}
-              className={isMobile || !isFinePointer ? "min-h-[44px]" : undefined}
+              className={touchLayout ? "min-h-[44px]" : undefined}
               onSelect={() => item.onSelect()}
             >
               <span className="wrap-anywhere">{item.label}</span>
