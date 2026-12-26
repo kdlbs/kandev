@@ -63,6 +63,11 @@ See the [entry design](../system-design/workflow-completion.md), [continuity des
 
 - **AC-TASKS-STEP-AUTHORITY-010.1:** Repeated delivery of one outstanding request shall produce one actionable notification across restarts. Distinct instructions, evidence and unresolved findings shall survive revision changes. Old successes shall never authorize newer work. Operators shall be able to measure duplicate work without message content. A delivered legacy correction shall require acknowledgment before fresh completion and shall never close an unrelated typed finding.
 
+### REQ-TASKS-STEP-AUTHORITY-011: Keep agent review offers advisory
+
+- **AC-TASKS-STEP-AUTHORITY-011.1:** When the previous owner offers review, the next owner shall retain the same completion rules as for an ordinary handoff. A missing, negative or outdated agent verdict and open review findings alone shall never prevent an otherwise eligible transition. This applies to existing requests after restart. A fresh valid completion shall advance once without rewriting review history.
+- **AC-TASKS-STEP-AUTHORITY-011.2:** The workflow shall continue to enforce configured signals and change request conditions, including human approval. Owner, current visit, clarification and new work protections shall remain effective. An agent verdict shall neither satisfy these controls nor trigger movement. Stale or unauthorized verdicts shall still fail without changing review evidence.
+
 ## Exclusions
 
 No new workflow stage, named-role detection, inferred verdict, automatic publication, promotion, approval of runs, merge, deployment, quota changes or universal process control. Verification confers no additional permissions.

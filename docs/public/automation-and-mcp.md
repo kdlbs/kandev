@@ -1285,6 +1285,11 @@ The HTTP equivalent is `POST /api/v1/tasks/:id/workspace-sources`, with `{ "sour
 
 `step_complete_kandev` is registered and discoverable in every task-mode session, and in Office sessions per ADR 0015. Kandev includes its completion instruction, and acts on its signal, only on steps whose auto-advance action explicitly requires that signal: on Kanban boards this is opt-in per step, while office-default's `work` step ships with the requirement on. A user message arriving before transition can cancel that automatic move.
 
+Set `review_request: true` to offer independent review on the next step.
+The default is `false`. An offer leaves the destination's completion rules
+unchanged. An agent verdict records review evidence. It cannot satisfy a
+required human approval or advance the task on its own.
+
 For a routed workflow entry, only the conversation selected to execute the
 current step can submit a new completion signal. Other conversations can still
 send findings to that owner, but their own signal is rejected before it changes
