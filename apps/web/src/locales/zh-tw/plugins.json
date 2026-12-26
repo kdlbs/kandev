@@ -346,5 +346,20 @@
   "themesAvailable_one": "{{count}} 個可用主題",
   "themesAvailable_other": "{{count}} 個可用主題",
   "sortBy": "排序方式",
-  "noThemesMatch": "沒有與搜尋條件匹配的主題。"
+  "noThemesMatch": "沒有與搜尋條件匹配的主題。",
+  "uiBlocked": "啟動恢復模式已阻止瀏覽器外掛。",
+  "uiActive": "已啟用版本 {{version}}",
+  "uiDisabled": "已停用版本 {{version}}",
+  "uiPending": "待稽核版本 {{version}}",
+  "uiRepair": "請檢查安裝並重試。",
+  "uiTrying": "正在試用…",
+  "uiFailed": "此標籤頁無法載入新版本。",
+  "uiLoaded": "已在此標籤頁載入",
+  "uiReview": "稽核版本",
+  "uiRollback": "稽核回滾",
+  "uiDiscard": "放棄更新",
+  "uiRemove": "為所有使用者移除此外掛及其儲存的資料？",
+  "uiDigest": "SHA-256 摘要 {{digest}}",
+  "uiWarning": "此程式碼將在所有使用者的頁面中執行，並能存取他們的登入工作階段。請僅在信任此來源時繼續。",
+  "uiTrust": "信任並試用"
 }

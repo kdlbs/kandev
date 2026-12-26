@@ -42,6 +42,9 @@ func (r *Registry) Load(s store.Store) error {
 	byID := make(map[string]*store.Record, len(records))
 	var migrationErrs []error
 	for _, rec := range records {
+		if rec.PackageKind != "" {
+			continue
+		}
 		migrated := cloneRecord(rec)
 		changed := false
 		if migrated.InstallationID == "" {
@@ -94,6 +97,9 @@ func (r *Registry) List() []*store.Record {
 
 // Add inserts or replaces the record for record.ID.
 func (r *Registry) Add(record *store.Record) {
+	if record.PackageKind != "" {
+		return
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.byID[record.ID] = cloneRecord(record)

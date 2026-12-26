@@ -1,0 +1,423 @@
+---
+id: "01-format"
+specification_version: 1
+title: "Validate portable browser archives"
+status: done
+wave: 1
+depends_on: []
+finishes_after: []
+plan: plan.md
+requirements:
+  - REQ-PLUGINS-UI-ONLY-001
+acceptance_criteria:
+  - AC-PLUGINS-UI-ONLY-001.1
+  - AC-PLUGINS-UI-ONLY-001.2
+system_design:
+  - ../../specs/plugins/system-design/ui-only.md
+---
+
+# Task 01: Validate portable browser archives
+
+## Summary
+
+Build and verify the exact profile while leaving production admission closed. Reuse manifest validation and pkgtar with a distinct positive branch.
+
+## In scope
+
+Add strict presence checks, canonical entry validation, both packing modes and verifier expected-kind handling. Preserve raw member metadata through validation. Exercise isolated extraction via a dedicated verified UI path. Keep generic Install and registration closed to this kind until 02 routes it safely.
+
+## Out of scope
+
+Service state, trust and browser imports.
+
+## Acceptance
+
+- A valid archive round trips with identical manifest and JS on both packing paths. Invalid inputs leave no extracted files.
+
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/cmd/plugin-pack/pack.go",
+    "apps/backend/cmd/plugin-pack/pack_test.go",
+    "apps/backend/cmd/plugin-package-verify/main.go",
+    "apps/backend/cmd/plugin-package-verify/main_test.go",
+    "apps/backend/internal/plugins/manifest/manifest.go",
+    "apps/backend/internal/plugins/manifest/validate.go",
+    "apps/backend/internal/plugins/manifest/runtime.go",
+    "apps/backend/internal/plugins/manifest/min_version_policy.go",
+    "apps/backend/internal/plugins/manifest/manifest_test.go",
+    "apps/backend/internal/plugins/manifest/themes_test.go",
+    "apps/backend/internal/plugins/pkgtar/pkgtar.go",
+    "apps/backend/internal/plugins/pkgtar/pkgtar_test.go",
+    "apps/backend/cmd/plugin-pack/links_unix.go",
+    "apps/backend/cmd/plugin-pack/links_windows.go",
+    "apps/backend/cmd/plugin-pack/links_other.go",
+    "apps/backend/internal/plugins/manifest/ui_only.go",
+    "apps/backend/internal/plugins/manifest/ui_only_test.go",
+    "apps/backend/internal/plugins/pkgtar/ui_only.go",
+    "apps/backend/internal/plugins/pkgtar/ui_only_test.go",
+    "apps/backend/internal/plugins/pkgtar/themes.go",
+    "apps/backend/internal/plugins/pkgtar/theme_test.go",
+    "apps/backend/internal/plugins/pkgtar/pkgtartest/pkgtartest.go",
+    "apps/backend/internal/plugins/manifest/semver.go"
+  ],
+  "scenarios": [
+    {
+      "id": "portable",
+      "owner": "01-format",
+      "ac": [
+        "AC-PLUGINS-UI-ONLY-001.1"
+      ],
+      "setup": "Use a test floor and a minimal registering JS package plus malformed copies.",
+      "action": "Pack normally and platform-only, verify kind, extract privately. Try absent entry, links, duplicate digest, changed bytes, extra server file, traversal, runtime, capabilities, null kind and too-low minimum.",
+      "expected": "Both valid modes produce the same file set and checksums. Every invalid case fails at its relevant boundary before execution.",
+      "check": "TestUIOnlyProfile in manifest/ui_only_test.go and TestUIOnlyArchive in pack_test.go, pkgtar/ui_only_test.go and verifier main_test.go. Retain case output, member hashes and empty failure destinations.",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early"
+    },
+    {
+      "id": "legacy",
+      "owner": "01-format",
+      "ac": [
+        "AC-PLUGINS-UI-ONLY-001.2"
+      ],
+      "setup": "Use existing managed, theme, remote and static manifest fixtures and a binary with a missing foreign executable.",
+      "action": "Remove the discriminator and host binary independently. Compare host extraction against full Verify and check existing profiles.",
+      "expected": "No implicit UI-only admission. Verify rejects missing declarations' files, Install permits only the existing foreign omission. Other profile results match base.",
+      "check": "TestUIOnlyLegacyMatrix in pkgtar/ui_only_test.go plus existing TestInstall_LegacyMultiPlatformPackageMayOmitForeignExecutable and TestValidate_RejectsManagedManifestWithNoExecutables. Record verdict by profile.",
+      "surfaces": [],
+      "risk": "high",
+      "cadence": "early"
+    }
+  ]
+}
+```
+
+## Verification
+
+Run from the root with the [plan prerequisites](plan.md#tests).
+A platform-only filter could hide a server payload. Put an undeclared server binary beside the valid entry and require rejection before filtering.
+Nonvisual. Retain verbose per-case results and independent readback.
+Keep private evidence per attempt with fixture hashes, revision and verdict.
+
+```bash
+set -e
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v ./cmd/plugin-pack ./cmd/plugin-package-verify ./internal/plugins/manifest ./internal/plugins/pkgtar -run 'Test(UIOnly|Pack_PlatformOnly|Validate_Managed|Validate_RejectsManaged|Verify_|Install_(LegacyMultiPlatform|MissingHostPlatform)|ExpectedKind|RunVerifies)')
+```
+
+## Files likely touched
+
+- `apps/backend/cmd/plugin-pack/pack.go`
+- `apps/backend/cmd/plugin-pack/pack_test.go`
+- `apps/backend/cmd/plugin-package-verify/main.go`
+- `apps/backend/cmd/plugin-package-verify/main_test.go`
+- `apps/backend/internal/plugins/manifest/manifest.go`
+- `apps/backend/internal/plugins/manifest/validate.go`
+- `apps/backend/internal/plugins/manifest/runtime.go`
+- `apps/backend/internal/plugins/manifest/min_version_policy.go`
+- `apps/backend/internal/plugins/manifest/manifest_test.go`
+- `apps/backend/internal/plugins/pkgtar/pkgtar.go`
+- `apps/backend/internal/plugins/pkgtar/pkgtar_test.go`
+
+## Dependencies
+
+None.
+
+## Risks
+
+A platform-only filter could hide a server payload. Put an undeclared server binary beside the valid entry and require rejection before filtering.
+
+## Parallelism
+
+sequential
+
+## Inputs
+
+[Requirements](../../specs/plugins/requirements/ui-only.md) and
+[design](../../specs/plugins/system-design/ui-only.md) for the IDs above.
+Include any additional wiring and fixtures in scenario inputs before proof.
+
+## Results
+
+Ran the Verification command above and the same four packages without the
+test filter on the local uncommitted changes over the recorded revision.
+The input digest includes new files. The archive checks are nonvisual.
+
+Before implementation, the same packages with `-run TestUIOnly` accepted
+unknown kinds, treated the portable manifest as remote and required a host
+executable for platform-only packing. The explicit profile and the isolated
+test floor resolved those failures. A subsequent focused
+`-run TestUIOnlySourceLinks` in `./cmd/plugin-pack` exposed a hard-linked
+source passing as regular. The opened-file link count check fixed it.
+Both regressions passed in the final run. Production admission stays closed.
+
+```json
+[
+  {
+    "id": "portable",
+    "attempt": 1,
+    "revision": "541bf02107880d4de5260bfc8061e718392d781d",
+    "digest": "786d744d625b03702bf42d33c737af9f5b54cfcd26fcdda24fe8381739e5c6e3",
+    "observed": "Both modes yielded identical archives and extracted bytes with the injected 9.0.0 floor. The verifier distinguished ui-only from plugin and theme. Invalid members and digests left empty destinations. Unset floor, unknown or older host, registration and generic installation refused the profile.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/command",
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/sources.sha256",
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/green.log",
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/packages.log",
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/red.log",
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/links-red.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/command": "fb62a6427df18abeefd95ddb94616f84361752f485260443c8ea960b4a0adb4c",
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/sources.sha256": "ac9f322a4e7a83fb4afd54ef2410eef061b4c35ff0811d7e77c6d24e134d0bd9",
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/green.log": "c5345e1274c8cebe3f5f96d1a235d7d998967e151ec613cbacc025aa0f19b36d",
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/packages.log": "27f0b43759bf0fe443f1a368cef94566c7ea45dab43d134fa7d4d5577bcd2d0e",
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/red.log": "02d689c96bebaa5e15845ae08404a31b8e61b74a447e0722ce1a07bde79bc6b9",
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/links-red.log": "c4ba9c222ad1db35e2eef9eaed5159bf2d04cf1738ad282db4234647023a5e9c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "legacy",
+    "attempt": 1,
+    "revision": "541bf02107880d4de5260bfc8061e718392d781d",
+    "digest": "e650d936e2f63467c408ec68bec7de277aa5b215c24a69cf557f32ca7ee18104",
+    "observed": "The filtered suite passed. The unfiltered manifest suite failed TestThemeProfileFieldDecisions because PackageKind lacked an explicit decision.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/pre-theme/packages.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/pre-theme/packages.log": "12a5979aa2b928483b5d9e8196bcd00839a76c5dd9f07de08e46cef412119291"
+    },
+    "verdict": "fail"
+  },
+  {
+    "id": "legacy",
+    "attempt": 2,
+    "revision": "541bf02107880d4de5260bfc8061e718392d781d",
+    "digest": "786d744d625b03702bf42d33c737af9f5b54cfcd26fcdda24fe8381739e5c6e3",
+    "observed": "Managed and theme archives verified and installed. Remote and static manifests inspected successfully but stayed outside archive installation. Missing kind did not infer UI-only. Missing host failed. A missing declared foreign executable failed full verification and passed host installation.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/command",
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/sources.sha256",
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/green.log",
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/packages.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/command": "fb62a6427df18abeefd95ddb94616f84361752f485260443c8ea960b4a0adb4c",
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/sources.sha256": "ac9f322a4e7a83fb4afd54ef2410eef061b4c35ff0811d7e77c6d24e134d0bd9",
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/green.log": "c5345e1274c8cebe3f5f96d1a235d7d998967e151ec613cbacc025aa0f19b36d",
+      "~/.cache/kdev-control/runs/6215-08dfcd52/01/packages.log": "27f0b43759bf0fe443f1a368cef94566c7ea45dab43d134fa7d4d5577bcd2d0e"
+    },
+    "verdict": "pass",
+    "resolution": "Recorded PackageKind as denied in the exhaustive theme field test and reran both commands."
+  },
+  {
+    "id": "portable",
+    "attempt": 2,
+    "revision": "541bf02107880d4de5260bfc8061e718392d781d",
+    "digest": "d9ed470ecaabeb5a7846ef794f4acc0bf0b1ee97b047881ae8aa5835cb93001e",
+    "observed": "Both packing modes round-tripped the injected profile. A 255-byte basename worked. Longer and reserved names, truncated member padding, missing EOF blocks and bad gzip checksums failed without extraction. Extra complete zero blocks passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6215-round2-a/A04.sha256",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated4",
+      "~/.cache/kdev-control/runs/6215-round2-a/corrections-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/format4",
+      "~/.cache/kdev-control/runs/6215-round2-a/format4focused"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6215-round2-a/A04.sha256": "b59fb1ea0b59f589f8926358753edd4481c9a630def7d05016506c94fe7f8522",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated4": "9e4520404331e10a4c9aa5c9a32b502abea50ed548428e6c1ac98edd5a1687f0",
+      "~/.cache/kdev-control/runs/6215-round2-a/corrections-red": "28d81529078f2a73fe74ab090ec6a4b5fbda41c84fcabb7e53a51570619fe608",
+      "~/.cache/kdev-control/runs/6215-round2-a/format4": "8b96dc6cef7e59ef3ab298be2baa9297a012dba6ed95da42f95bd55be543b1e8",
+      "~/.cache/kdev-control/runs/6215-round2-a/format4focused": "77b388f8a0d0f884799cacf967b4a83c44a1d4c0599ad5555625791117ff9683"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after correcting portable names, tar termination, legacy manifest links and archive replacement."
+  },
+  {
+    "id": "legacy",
+    "attempt": 3,
+    "revision": "541bf02107880d4de5260bfc8061e718392d781d",
+    "digest": "d9ed470ecaabeb5a7846ef794f4acc0bf0b1ee97b047881ae8aa5835cb93001e",
+    "observed": "The managed, theme, remote and static profile matrix passed. Confined legacy manifest links worked in both modes. Escapes failed and the prior archive remained intact. The unchanged managed fixture was exercised alongside the UI-only install.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6215-round2-a/A04.sha256",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated4",
+      "~/.cache/kdev-control/runs/6215-round2-a/corrections-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/format4",
+      "~/.cache/kdev-control/runs/6215-round2-a/format4focused",
+      "~/.cache/kdev-control/runs/6215-round2-a/history4",
+      "~/.cache/kdev-control/runs/6215-round2-a/run4.py",
+      "~/.cache/kdev-control/runs/6215-round2-a/old/kandev"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6215-round2-a/A04.sha256": "b59fb1ea0b59f589f8926358753edd4481c9a630def7d05016506c94fe7f8522",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated4": "9e4520404331e10a4c9aa5c9a32b502abea50ed548428e6c1ac98edd5a1687f0",
+      "~/.cache/kdev-control/runs/6215-round2-a/corrections-red": "28d81529078f2a73fe74ab090ec6a4b5fbda41c84fcabb7e53a51570619fe608",
+      "~/.cache/kdev-control/runs/6215-round2-a/format4": "8b96dc6cef7e59ef3ab298be2baa9297a012dba6ed95da42f95bd55be543b1e8",
+      "~/.cache/kdev-control/runs/6215-round2-a/format4focused": "77b388f8a0d0f884799cacf967b4a83c44a1d4c0599ad5555625791117ff9683",
+      "~/.cache/kdev-control/runs/6215-round2-a/history4": "e3e75bcf3f439f1cf0e6061c3ceb48a6a9eb94ead373dafc33df3d0ce89cee4e",
+      "~/.cache/kdev-control/runs/6215-round2-a/run4.py": "e7b3d3440bcd78e33ddac7fb45a4d342ea65b4edb47661282e5d057280fcb55e",
+      "~/.cache/kdev-control/runs/6215-round2-a/old/kandev": "a9ebe51ea30fe0c2dc8ec8a94b50e1696491b553e5f7e63644734434f7529252"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after correcting portable names, tar termination, legacy manifest links and archive replacement."
+  },
+  {
+    "id": "portable",
+    "attempt": 3,
+    "revision": "541bf02107880d4de5260bfc8061e718392d781d",
+    "digest": "e14407b1faf9a8ad9ad6b45caa08caf614dd605b4651e28c18667999978734b7",
+    "observed": "Both packing modes round-tripped the injected profile. A 255-byte basename worked. Longer and reserved names, truncated member padding, missing EOF blocks and bad gzip checksums failed without extraction. Extra complete zero blocks passed. Orphan PAX metadata failed verification and extraction whether or not a terminator followed it.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6215-round2-a/A06.sha256",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated5",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated6",
+      "~/.cache/kdev-control/runs/6215-round2-a/corrections-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-green",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-green",
+      "~/.cache/kdev-control/runs/6215-round2-a/format6",
+      "~/.cache/kdev-control/runs/6215-round2-a/format6focused"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6215-round2-a/A06.sha256": "382b0476b6a1e374a3488b26c2e213c55f926fb055b2bba12303077cb285b1f2",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated5": "40c576767431f22dc60945bc4f1eeff8d1b3ffcc05f12f8797f7f5957a564b25",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated6": "e5f809ea9a15bd9725a2c994e25035d6fd405d2441321eb502c1a70454b88c84",
+      "~/.cache/kdev-control/runs/6215-round2-a/corrections-red": "28d81529078f2a73fe74ab090ec6a4b5fbda41c84fcabb7e53a51570619fe608",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-red": "b8101b0bd5eccd17c54852b9bf9a518a3d8576437326788b8cf63b0344ec35a9",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-green": "d67ac9bee11b99394476e9e4b400cb2750d5aecd73b45d09de0a09b0b95b1b64",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-red": "28795b0ab7b9ac00907ec24df5effde22f558e68f77d76a204013a695c8aa8b6",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-green": "dc411b200223d70ced56dd1e650c5bd06107913a2f4e517b5f697e1e890ac432",
+      "~/.cache/kdev-control/runs/6215-round2-a/format6": "b85fd986dbaaadbc514ff02a9981ec7db4aa5555c73b53e1d25bfa90292ad0df",
+      "~/.cache/kdev-control/runs/6215-round2-a/format6focused": "1395ce307889025bf0df55d47a419c755c72fb793438eba3e8454228a556ab4e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after rejecting orphan tar metadata and correcting in-tree repacking and output permissions. Fresh installed trials use the host built after the tar correction."
+  },
+  {
+    "id": "legacy",
+    "attempt": 4,
+    "revision": "541bf02107880d4de5260bfc8061e718392d781d",
+    "digest": "e14407b1faf9a8ad9ad6b45caa08caf614dd605b4651e28c18667999978734b7",
+    "observed": "The managed, theme, remote and static profile matrix passed. Confined legacy manifest links worked in both modes. Escapes failed and the prior archive remained intact. Repacking under umask 077 omitted the previous archive, preserved required members and existing output permissions, and kept new output private. The unchanged managed fixture was exercised alongside the UI-only install.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6215-round2-a/A06.sha256",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated5",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated6",
+      "~/.cache/kdev-control/runs/6215-round2-a/corrections-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-green",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-green",
+      "~/.cache/kdev-control/runs/6215-round2-a/format6",
+      "~/.cache/kdev-control/runs/6215-round2-a/format6focused",
+      "~/.cache/kdev-control/runs/6215-round2-a/history5",
+      "~/.cache/kdev-control/runs/6215-round2-a/run5.py",
+      "~/.cache/kdev-control/runs/6215-round2-a/old/kandev"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6215-round2-a/A06.sha256": "382b0476b6a1e374a3488b26c2e213c55f926fb055b2bba12303077cb285b1f2",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated5": "40c576767431f22dc60945bc4f1eeff8d1b3ffcc05f12f8797f7f5957a564b25",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated6": "e5f809ea9a15bd9725a2c994e25035d6fd405d2441321eb502c1a70454b88c84",
+      "~/.cache/kdev-control/runs/6215-round2-a/corrections-red": "28d81529078f2a73fe74ab090ec6a4b5fbda41c84fcabb7e53a51570619fe608",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-red": "b8101b0bd5eccd17c54852b9bf9a518a3d8576437326788b8cf63b0344ec35a9",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-green": "d67ac9bee11b99394476e9e4b400cb2750d5aecd73b45d09de0a09b0b95b1b64",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-red": "28795b0ab7b9ac00907ec24df5effde22f558e68f77d76a204013a695c8aa8b6",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-green": "dc411b200223d70ced56dd1e650c5bd06107913a2f4e517b5f697e1e890ac432",
+      "~/.cache/kdev-control/runs/6215-round2-a/format6": "b85fd986dbaaadbc514ff02a9981ec7db4aa5555c73b53e1d25bfa90292ad0df",
+      "~/.cache/kdev-control/runs/6215-round2-a/format6focused": "1395ce307889025bf0df55d47a419c755c72fb793438eba3e8454228a556ab4e",
+      "~/.cache/kdev-control/runs/6215-round2-a/history5": "fc1104f4399378df5c456e23cf767e8cbbcb7c3fd35de478b08d4d907d2ae975",
+      "~/.cache/kdev-control/runs/6215-round2-a/run5.py": "9199bf40d7decc3a52ec198354a2ba0f127a0db9a1ccb080830e37af2335d298",
+      "~/.cache/kdev-control/runs/6215-round2-a/old/kandev": "a9ebe51ea30fe0c2dc8ec8a94b50e1696491b553e5f7e63644734434f7529252"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed after rejecting orphan tar metadata and correcting in-tree repacking and output permissions. Fresh installed trials use the host built after the tar correction."
+  },
+  {
+    "id": "portable",
+    "attempt": 4,
+    "revision": "541bf02107880d4de5260bfc8061e718392d781d",
+    "digest": "ac397f907eee899cb8756d7f86b77516f15281e560c63c1d8a142610675595a0",
+    "observed": "Both packing modes round-tripped the injected profile. A 255-byte basename worked. Longer and reserved names, truncated member padding, missing EOF blocks and bad gzip checksums failed without extraction. Extra complete zero blocks passed. Orphan PAX metadata failed verification and extraction whether or not a terminator followed it.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6215-round2-a/A09.sha256",
+      "~/.cache/kdev-control/runs/6215-round2-a/plugins10-all",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated10-plugins",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated10-boot",
+      "~/.cache/kdev-control/runs/6215-round2-a/format9focused",
+      "~/.cache/kdev-control/runs/6215-round2-a/packer8",
+      "~/.cache/kdev-control/runs/6215-round2-a/corrections-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-green",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-green",
+      "~/.cache/kdev-control/runs/6215-round2-a/protected-red-both",
+      "~/.cache/kdev-control/runs/6215-round2-a/protected-green"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6215-round2-a/A09.sha256": "fca436b000fb59b59d50df85c875f666a8a0f6421bc5b94acbd42cd703868266",
+      "~/.cache/kdev-control/runs/6215-round2-a/plugins10-all": "f154c563c68bfb58855cc6eb5b4d87eeb65020438b5a7a761a4ef2403c104d46",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated10-plugins": "4f12a31c3aadc457220df1f329790f61ad16e0d4457263d1fc6d1a5d09f071f9",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated10-boot": "6153f2589ddea6b9f2ceaaa15e52788febe48c375841cffad2b1457396fd2bc2",
+      "~/.cache/kdev-control/runs/6215-round2-a/format9focused": "b3ae9e1426f20e16bf0ddc9e6914455b7b7804cdf62f8cb5738d23dd79c2f6bd",
+      "~/.cache/kdev-control/runs/6215-round2-a/packer8": "dabb12834981e8408fc12a3bb300c4fd96b3af47e50dc96a9241c0e796e1bea8",
+      "~/.cache/kdev-control/runs/6215-round2-a/corrections-red": "28d81529078f2a73fe74ab090ec6a4b5fbda41c84fcabb7e53a51570619fe608",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-red": "b8101b0bd5eccd17c54852b9bf9a518a3d8576437326788b8cf63b0344ec35a9",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-green": "d67ac9bee11b99394476e9e4b400cb2750d5aecd73b45d09de0a09b0b95b1b64",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-red": "28795b0ab7b9ac00907ec24df5effde22f558e68f77d76a204013a695c8aa8b6",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-green": "dc411b200223d70ced56dd1e650c5bd06107913a2f4e517b5f697e1e890ac432",
+      "~/.cache/kdev-control/runs/6215-round2-a/protected-red-both": "64b42772434ee5d1d29aa5e0e8e4bf3e0df21314a6da48a4dc5ccc8855748852",
+      "~/.cache/kdev-control/runs/6215-round2-a/protected-green": "65f084a73d2938736182a345d533dac329d27754429b0572305f3dbbcd04d9da"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed against frozen A09 after fixing final uninstall journal recovery and zero-value Service nil guards; all archive and packer files remain identical to A08."
+  },
+  {
+    "id": "legacy",
+    "attempt": 5,
+    "revision": "541bf02107880d4de5260bfc8061e718392d781d",
+    "digest": "ac397f907eee899cb8756d7f86b77516f15281e560c63c1d8a142610675595a0",
+    "observed": "The managed, theme, remote and static profile matrix passed. Confined legacy manifest links worked in both modes. Escapes failed and the prior archive remained intact. Repacking under umask 077 omitted the previous archive, preserved required members and existing output permissions, kept new output private, preserved declared stylesheet bytes, and handled symlink-plus-parent destination aliases and case-variant output names. Native case-insensitive storage runtime testing is unavailable on Linux. The unchanged managed fixture was exercised alongside the UI-only install.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6215-round2-a/A09.sha256",
+      "~/.cache/kdev-control/runs/6215-round2-a/plugins10-all",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated10-plugins",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated10-boot",
+      "~/.cache/kdev-control/runs/6215-round2-a/format9focused",
+      "~/.cache/kdev-control/runs/6215-round2-a/packer8",
+      "~/.cache/kdev-control/runs/6215-round2-a/corrections-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-green",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-green",
+      "~/.cache/kdev-control/runs/6215-round2-a/protected-red-both",
+      "~/.cache/kdev-control/runs/6215-round2-a/protected-green"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6215-round2-a/A09.sha256": "fca436b000fb59b59d50df85c875f666a8a0f6421bc5b94acbd42cd703868266",
+      "~/.cache/kdev-control/runs/6215-round2-a/plugins10-all": "f154c563c68bfb58855cc6eb5b4d87eeb65020438b5a7a761a4ef2403c104d46",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated10-plugins": "4f12a31c3aadc457220df1f329790f61ad16e0d4457263d1fc6d1a5d09f071f9",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated10-boot": "6153f2589ddea6b9f2ceaaa15e52788febe48c375841cffad2b1457396fd2bc2",
+      "~/.cache/kdev-control/runs/6215-round2-a/format9focused": "b3ae9e1426f20e16bf0ddc9e6914455b7b7804cdf62f8cb5738d23dd79c2f6bd",
+      "~/.cache/kdev-control/runs/6215-round2-a/packer8": "dabb12834981e8408fc12a3bb300c4fd96b3af47e50dc96a9241c0e796e1bea8",
+      "~/.cache/kdev-control/runs/6215-round2-a/corrections-red": "28d81529078f2a73fe74ab090ec6a4b5fbda41c84fcabb7e53a51570619fe608",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-red": "b8101b0bd5eccd17c54852b9bf9a518a3d8576437326788b8cf63b0344ec35a9",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-green": "d67ac9bee11b99394476e9e4b400cb2750d5aecd73b45d09de0a09b0b95b1b64",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-red": "28795b0ab7b9ac00907ec24df5effde22f558e68f77d76a204013a695c8aa8b6",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-green": "dc411b200223d70ced56dd1e650c5bd06107913a2f4e517b5f697e1e890ac432",
+      "~/.cache/kdev-control/runs/6215-round2-a/protected-red-both": "64b42772434ee5d1d29aa5e0e8e4bf3e0df21314a6da48a4dc5ccc8855748852",
+      "~/.cache/kdev-control/runs/6215-round2-a/protected-green": "65f084a73d2938736182a345d533dac329d27754429b0572305f3dbbcd04d9da"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed against frozen A09 after fixing final uninstall journal recovery and zero-value Service nil guards; all archive and packer files remain identical to A08."
+  }
+]
+```

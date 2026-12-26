@@ -126,6 +126,9 @@ func buildShiftAlteredKeySet() map[string]bool {
 // described in docs/specs/plugins/requirements/plugins.md. It returns nil if the manifest
 // is well-formed, or a joined error describing every violation found.
 func (m *Manifest) Validate() error {
+	if m.PackageKind != "" {
+		return errors.New("explicit package kind requires verified archive admission")
+	}
 	var errs []error
 	errs = append(errs, m.validateIdentity()...)
 	errs = append(errs, m.validateVersion()...)

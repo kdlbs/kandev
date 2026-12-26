@@ -346,5 +346,20 @@
   "themesAvailable_one": "{{count}} theme available",
   "themesAvailable_other": "{{count}} themes available",
   "sortBy": "Sort by",
-  "noThemesMatch": "No themes match your search."
+  "noThemesMatch": "No themes match your search.",
+  "uiBlocked": "Startup recovery is blocking browser plugins.",
+  "uiActive": "Active version {{version}}",
+  "uiDisabled": "Disabled version {{version}}",
+  "uiPending": "Pending review of {{version}}",
+  "uiRepair": "Check the installation and retry.",
+  "uiTrying": "Trying this version…",
+  "uiFailed": "This tab could not load the new version.",
+  "uiLoaded": "Loaded in this tab",
+  "uiReview": "Review version",
+  "uiRollback": "Review rollback",
+  "uiDiscard": "Discard update",
+  "uiRemove": "Remove this plugin and its saved data for all users?",
+  "uiDigest": "SHA-256 digest {{digest}}",
+  "uiWarning": "This code will run in every user’s page and can access their signed-in session. Only continue if you trust this source.",
+  "uiTrust": "Trust and try"
 }

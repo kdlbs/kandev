@@ -36,9 +36,11 @@ const (
 	manifestFileName  = "manifest.yaml"
 	checksumsFileName = "checksums.txt"
 
-	// maxManifestSize caps how much of manifest.yaml Inspect will read into
+	// MaxPackageBytes bounds compressed and expanded package data.
+	MaxPackageBytes = 200 << 20
+	// MaxManifestSize caps how much of manifest.yaml Inspect will read into
 	// memory before giving up.
-	maxManifestSize = 1 << 20 // 1 MiB
+	MaxManifestSize = 1 << 20 // 1 MiB
 )
 
 // maxPackageFileSize caps any single file's size during Install, and
@@ -49,8 +51,8 @@ const (
 // instead of allocating real 200MB payloads; production defaults are
 // unchanged.
 var (
-	maxPackageFileSize  int64 = 200 << 20 // 200 MiB
-	maxPackageTotalSize int64 = 200 << 20 // 200 MiB
+	maxPackageFileSize  int64 = MaxPackageBytes // 200 MiB
+	maxPackageTotalSize int64 = MaxPackageBytes // 200 MiB
 )
 
 // Sentinel errors returned (wrapped) by Install. Use errors.Is to check for
@@ -97,11 +99,15 @@ type VerifyResult struct {
 }
 
 // Inspect streams r (a kandev plugin tar.gz package), extracts only
-// manifest.yaml into memory (capped at maxManifestSize), and parses +
+// manifest.yaml into memory (capped at MaxManifestSize), and parses +
 // validates it. It performs no checksum verification and writes nothing to
 // disk; it exists to preview a package's declared capabilities before
 // installing it.
 func Inspect(r io.Reader) (*manifest.Manifest, error) {
+	return UIOnlyPolicy{}.inspect(r)
+}
+
+func (p UIOnlyPolicy) inspect(r io.Reader) (*manifest.Manifest, error) {
 	tr, closeReader, err := openTarGz(r)
 	if err != nil {
 		return nil, err
@@ -123,17 +129,17 @@ func Inspect(r io.Reader) (*manifest.Manifest, error) {
 		if err != nil || name != manifestFileName {
 			continue
 		}
-		return parseManifestEntry(tr, hdr.Size)
+		return p.parseManifestEntry(tr, hdr.Size)
 	}
 }
 
 // parseManifestEntry reads a manifest.yaml tar entry (capped at
-// maxManifestSize) and parses + validates it.
-func parseManifestEntry(tr *tar.Reader, size int64) (*manifest.Manifest, error) {
-	if size > maxManifestSize {
-		return nil, fmt.Errorf("pkgtar: %s exceeds max size of %d bytes", manifestFileName, maxManifestSize)
+// MaxManifestSize) and parses + validates it.
+func (p UIOnlyPolicy) parseManifestEntry(tr *tar.Reader, size int64) (*manifest.Manifest, error) {
+	if size > MaxManifestSize {
+		return nil, fmt.Errorf("pkgtar: %s exceeds max size of %d bytes", manifestFileName, MaxManifestSize)
 	}
-	data, err := readCapped(tr, maxManifestSize)
+	data, err := readCapped(tr, MaxManifestSize)
 	if err != nil {
 		return nil, fmt.Errorf("pkgtar: reading %s: %w", manifestFileName, err)
 	}
@@ -141,7 +147,7 @@ func parseManifestEntry(tr *tar.Reader, size int64) (*manifest.Manifest, error) 
 	if err != nil {
 		return nil, fmt.Errorf("pkgtar: parsing %s: %w", manifestFileName, err)
 	}
-	if err := m.Validate(); err != nil {
+	if err := p.validate(m); err != nil {
 		return nil, fmt.Errorf("pkgtar: invalid %s: %w", manifestFileName, err)
 	}
 	return m, nil
@@ -160,7 +166,7 @@ func parseManifestEntry(tr *tar.Reader, size int64) (*manifest.Manifest, error) 
 //     executables to 0755, then atomically rename into place. Fails with
 //     ErrVersionExists if destRoot/<id>/<version> already exists.
 func Install(r io.Reader, destRoot string) (*InstallResult, error) {
-	files, verified, err := verifyArchive(r, false)
+	files, verified, err := (UIOnlyPolicy{}).verifyArchive(r, false)
 	if err != nil {
 		return nil, err
 	}
@@ -187,33 +193,38 @@ func Install(r io.Reader, destRoot string) (*InstallResult, error) {
 // executable, extract files, or write to disk, so central registry automation
 // can validate multi-platform packages safely.
 func Verify(r io.Reader) (*VerifyResult, error) {
-	_, result, err := verifyArchive(r, true)
+	return UIOnlyPolicy{}.Verify(r)
+}
+
+func (p UIOnlyPolicy) Verify(r io.Reader) (*VerifyResult, error) {
+	_, result, err := p.verifyArchive(r, true)
 	return result, err
 }
 
-func verifyArchive(r io.Reader, requireAllExecutables bool) (map[string][]byte, *VerifyResult, error) {
-	files, err := readProfileArchive(r)
+func (p UIOnlyPolicy) verifyArchive(r io.Reader, requireAllExecutables bool) (map[string][]byte, *VerifyResult, error) {
+	files, m, err := p.readProfileArchive(r)
 	if err != nil {
 		return nil, nil, err
 	}
-	if err := verifyPackageIntegrity(files); err != nil {
+	if err := verifyPackageIntegrity(files, m.PackageKind == manifest.UIOnlyKind); err != nil {
 		return nil, nil, err
 	}
-	m, err := validatePackageManifest(files, requireAllExecutables)
-	if err != nil {
-		return nil, nil, err
+	if m.PackageKind != manifest.UIOnlyKind {
+		if err := validatePackageFiles(m, files, requireAllExecutables); err != nil {
+			return nil, nil, err
+		}
 	}
 	return files, &VerifyResult{Manifest: m}, nil
 }
 
 // verifyPackageIntegrity requires checksums.txt and verifies every other
 // package file against its SHA-256 entries.
-func verifyPackageIntegrity(files map[string][]byte) error {
+func verifyPackageIntegrity(files map[string][]byte, strict bool) error {
 	checksumsData, ok := files[checksumsFileName]
 	if !ok {
 		return ErrMissingChecksums
 	}
-	checks, err := parseChecksums(checksumsData)
+	checks, err := parseChecksums(checksumsData, strict)
 	if err != nil {
 		return err
 	}
@@ -223,26 +234,12 @@ func verifyPackageIntegrity(files map[string][]byte) error {
 	return nil
 }
 
-// validateInstallManifest parses manifest.yaml out of files, validates it,
-// requires it to be runtime-managed, and resolves the current host
-// platform's executable path (which must itself be present in files).
-func validatePackageManifest(files map[string][]byte, requireAllExecutables bool) (*manifest.Manifest, error) {
-	manifestData, ok := files[manifestFileName]
-	if !ok {
-		return nil, fmt.Errorf("%w: missing %s", ErrManifestInvalid, manifestFileName)
-	}
-	m, err := manifest.Parse(manifestData)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrManifestInvalid, err)
-	}
-	if err := m.Validate(); err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrManifestInvalid, err)
-	}
+func validatePackageFiles(m *manifest.Manifest, files map[string][]byte, requireAllExecutables bool) error {
 	if m.IsThemeDistribution() {
-		return m, validateThemeFiles(m, files)
+		return validateThemeFiles(m, files)
 	}
 	if !m.IsManaged() {
-		return nil, fmt.Errorf("%w: manifest is not runtime-managed (runtime.type must be \"binary\")", ErrManifestInvalid)
+		return fmt.Errorf("%w: manifest is not runtime-managed (runtime.type must be \"binary\")", ErrManifestInvalid)
 	}
 	if requireAllExecutables {
 		missing := make([]string, 0, len(m.Runtime.Executables))
@@ -252,10 +249,10 @@ func validatePackageManifest(files map[string][]byte, requireAllExecutables bool
 			}
 		}
 		if len(missing) > 0 {
-			return nil, fmt.Errorf("%w: declared executables not found in package: %s", ErrManifestInvalid, strings.Join(missing, ", "))
+			return fmt.Errorf("%w: declared executables not found in package: %s", ErrManifestInvalid, strings.Join(missing, ", "))
 		}
 	}
-	return m, nil
+	return nil
 }
 
 func validateInstallManifest(files map[string][]byte, m *manifest.Manifest) (*manifest.Manifest, string, error) {
@@ -521,7 +518,7 @@ func cleanArchivePath(name string) (string, error) {
 
 // parseChecksums parses "sha256  path" lines (sha256sum-style: hex digest,
 // whitespace, path) into a map of clean path -> lowercase hex digest.
-func parseChecksums(data []byte) (map[string]string, error) {
+func parseChecksums(data []byte, strict bool) (map[string]string, error) {
 	checks := make(map[string]string)
 	scanner := bufio.NewScanner(bytes.NewReader(data))
 	for scanner.Scan() {
@@ -536,6 +533,9 @@ func parseChecksums(data []byte) (map[string]string, error) {
 		name, err := cleanArchivePath(fields[1])
 		if err != nil {
 			return nil, err
+		}
+		if _, exists := checks[name]; strict && (exists || name != fields[1] || name == checksumsFileName) {
+			return nil, fmt.Errorf("pkgtar: invalid checksum entry %q", fields[1])
 		}
 		checks[name] = strings.ToLower(fields[0])
 	}

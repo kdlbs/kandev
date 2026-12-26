@@ -26,4 +26,17 @@ func TestThemeNotificationReachesConnectedClients(t *testing.T) {
 	default:
 		t.Fatal("theme invalidation was not delivered")
 	}
+
+	const action = "plugin.ui_only_changed"
+	if err := eventBus.Publish(ctx, action, bus.NewEvent(action, "plugins", struct{}{})); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case msg := <-hub.broadcast:
+		if msg.Action != action {
+			t.Fatalf("unexpected action %s", msg.Action)
+		}
+	default:
+		t.Fatal("UI-only invalidation was not delivered")
+	}
 }

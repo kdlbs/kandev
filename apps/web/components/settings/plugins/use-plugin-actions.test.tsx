@@ -481,3 +481,19 @@ it("explains a changed removal target and requests reconciliation", async () => 
   expect(result.current.themeRevision).toBe(1);
   expect(result.current.themeBusy.size).toBe(0);
 });
+
+// @covers AC-PLUGINS-UI-ONLY-003.1
+it("keeps a pending UI-only receipt out of the legacy registry", async () => {
+  const plugin = {
+    ...activeRecord({ status: "disabled", ui: undefined }),
+    package_kind: "ui-only" as const,
+  };
+  installPluginUpload.mockResolvedValue({ plugin });
+  const { result } = renderHook(
+    () => ({ actions: usePluginActions(), items: useAppStore((s) => s.plugins.items) }),
+    { wrapper },
+  );
+  await act(async () => result.current.actions.submitInstallFile(new File([], "trial.tar.gz")));
+  expect(result.current.items).toEqual([]);
+  expect(loadPlugins).not.toHaveBeenCalled();
+});

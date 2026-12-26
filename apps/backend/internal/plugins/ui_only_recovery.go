@@ -1,0 +1,216 @@
+package plugins
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/google/uuid"
+	"go.uber.org/zap"
+)
+
+type uiSelection struct {
+	Installation string
+	Revision     uint64
+}
+
+func uiRevision(root *os.Root, id string) (uiSelection, error) {
+	if _, err := root.Lstat(filepath.Join(uiDir, id)); os.IsNotExist(err) {
+		return uiSelection{}, nil
+	}
+	r, err := loadUI(root, id)
+	if err != nil {
+		return uiSelection{}, err
+	}
+	return uiSelection{r.Installation, r.Revision}, nil
+}
+
+type uiOwner struct {
+	Installation string
+	Descriptor   uiDescriptor
+}
+
+const ownerFile = ".owner.json"
+
+func writeUIOwner(root *os.Root, dir, installation string, d *uiDescriptor) error {
+	data, err := json.Marshal(uiOwner{installation, *d})
+	if err != nil {
+		return err
+	}
+	return root.WriteFile(filepath.Join(dir, ownerFile), data, 0600)
+}
+
+func uiOwned(root *os.Root, dir, installation, id, version string) *uiDescriptor {
+	fi, err := root.Lstat(dir)
+	if err != nil || !fi.IsDir() {
+		return nil
+	}
+	data, err := uiRead(root, filepath.Join(dir, ownerFile), 1<<20)
+	var owner uiOwner
+	if err != nil || json.Unmarshal(data, &owner) != nil || owner.Installation != installation || owner.Descriptor.ID != id || owner.Descriptor.Version != version {
+		return nil
+	}
+	return &owner.Descriptor
+}
+
+// Startup runs before any extraction. Later pruning runs under the ID writer
+// and cannot see in-flight private staging directories.
+func (s *Service) prepareUIRoot(dir string) {
+	s.uiOnly.blocked = uiMarker(dir)
+	if s.registry != nil {
+		for _, r := range s.registry.List() {
+			if s.uiReserved(r.ID) {
+				s.registry.Remove(r.ID)
+			}
+		}
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return
+	}
+	defer root.Close()
+	entries, err := uiDirs(root, uiDir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		id := entry.Name()
+		if removed, ok := strings.CutPrefix(id, uiRemovalPrefix); ok && entry.Type().IsRegular() {
+			if s.uiOnly.floor != "" {
+				cleanUIRemoval(root, removed)
+			}
+			continue
+		}
+		if !entry.IsDir() {
+			continue
+		}
+		if token, ok := strings.CutPrefix(id, ".stage-"); ok && uuid.Validate(token) == nil && s.uiOnly.floor != "" {
+			_ = root.RemoveAll(filepath.Join(uiDir, id))
+			continue
+		}
+		if s.uiOnly.floor == "" || !uiID.MatchString(id) || s.uiCollision(id) {
+			continue
+		}
+		r, err := loadUI(root, id)
+		if err == nil {
+			s.recoverUI(root, r)
+		}
+	}
+}
+
+func uiDirs(root *os.Root, name string) ([]os.DirEntry, error) {
+	fi, err := root.Lstat(name)
+	if err != nil || !fi.IsDir() {
+		return nil, errUIConflict
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return f.ReadDir(-1)
+}
+
+func (s *Service) pruneUI(root *os.Root, r *uiRecord) {
+	base := filepath.Join(uiDir, r.ID, "versions")
+	entries, err := uiDirs(root, base)
+	if err != nil {
+		return
+	}
+	keep := map[string]bool{}
+	for _, d := range []*uiDescriptor{r.Current, r.Previous, r.Pending} {
+		if d != nil {
+			keep[d.Version] = true
+		}
+	}
+	for _, entry := range entries {
+		v := entry.Name()
+		if keep[v] || !entry.IsDir() {
+			continue
+		}
+		dir := filepath.Join(base, v)
+		d := uiOwned(root, dir, r.Installation, r.ID, v)
+		if d == nil {
+			continue
+		}
+		if err := s.deleteUIVersion(root, r, d); err != nil {
+			s.log.Warn("UI-only cleanup deferred", zap.String("plugin_id", r.ID))
+		}
+	}
+}
+
+func (s *Service) recoverUI(root *os.Root, r *uiRecord) {
+	base := filepath.Join(uiDir, r.ID)
+	entries, err := uiDirs(root, base)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if token, ok := strings.CutPrefix(entry.Name(), ".save-"); ok && uuid.Validate(token) == nil && entry.Type().IsRegular() {
+			_ = root.Remove(filepath.Join(base, entry.Name()))
+		}
+	}
+	s.pruneUI(root, r)
+}
+
+func removeOwnedUI(root *os.Root, r *uiRecord) error {
+	base := filepath.Join(uiDir, r.ID, "versions")
+	entries, err := uiDirs(root, base)
+	if _, statErr := root.Lstat(base); os.IsNotExist(statErr) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		dir := filepath.Join(base, entry.Name())
+		if uiOwned(root, dir, r.Installation, r.ID, entry.Name()) == nil {
+			return errUIConflict
+		}
+		if err = root.RemoveAll(dir); err != nil {
+			return err
+		}
+	}
+	return root.Remove(base)
+}
+
+const uiRemovalPrefix = ".remove-"
+
+func uiRemovalPath(id string) string {
+	return filepath.Join(uiDir, uiRemovalPrefix+id)
+}
+
+func cleanUIRemoval(root *os.Root, id string) {
+	if !uiID.MatchString(id) {
+		return
+	}
+	if _, err := root.Lstat(filepath.Join(uiDir, id)); !os.IsNotExist(err) {
+		return
+	}
+	journal := uiRemovalPath(id)
+	if _, err := readUIRecord(root, journal, id, true); err == nil {
+		_ = root.Remove(journal)
+	}
+}
+
+func finishUIRemoval(root *os.Root, id string) error {
+	base := filepath.Join(uiDir, id)
+	entries, err := uiDirs(root, base)
+	if err != nil {
+		return err
+	}
+	if len(entries) != 1 || entries[0].Name() != uiRecordFile || !entries[0].Type().IsRegular() {
+		return errUIConflict
+	}
+	// Keep the removal record reachable until the directory is gone.
+	journal := uiRemovalPath(id)
+	if err := root.Rename(filepath.Join(base, uiRecordFile), journal); err != nil {
+		return err
+	}
+	if err := root.Remove(base); err != nil {
+		return err
+	}
+	cleanUIRemoval(root, id)
+	return nil
+}

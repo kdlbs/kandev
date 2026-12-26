@@ -346,5 +346,20 @@
   "themesAvailable_one": "{{count}} 个可用主题",
   "themesAvailable_other": "{{count}} 个可用主题",
   "sortBy": "排序方式",
-  "noThemesMatch": "没有与搜索条件匹配的主题。"
+  "noThemesMatch": "没有与搜索条件匹配的主题。",
+  "uiBlocked": "启动恢复模式已阻止浏览器插件。",
+  "uiActive": "已启用版本 {{version}}",
+  "uiDisabled": "已禁用版本 {{version}}",
+  "uiPending": "待审核版本 {{version}}",
+  "uiRepair": "请检查安装并重试。",
+  "uiTrying": "正在试用…",
+  "uiFailed": "此标签页无法加载新版本。",
+  "uiLoaded": "已在此标签页加载",
+  "uiReview": "审核版本",
+  "uiRollback": "审核回滚",
+  "uiDiscard": "放弃更新",
+  "uiRemove": "为所有用户移除此插件及其保存的数据？",
+  "uiDigest": "SHA-256 摘要 {{digest}}",
+  "uiWarning": "此代码将在所有用户的页面中运行，并能访问他们的登录会话。请仅在信任此来源时继续。",
+  "uiTrust": "信任并试用"
 }

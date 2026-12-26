@@ -53,6 +53,7 @@ type userStateCleanupStore interface {
 //     (e.g. proxies checking a plugin's manifest/capabilities without
 //     going through Service's error-wrapping Get).
 type Service struct {
+	uiOnly                                uiLifecycle
 	recoverSSHClone                       sshCloneRecovery
 	themes                                themeState
 	themeReviews                          themeReviewStore
@@ -910,6 +911,7 @@ func (s *Service) SetPluginsDir(dir string) error {
 	// Keep package installation rooted correctly even when binding setup fails
 	// and the caller continues in degraded mode.
 	s.pluginsDir = dir
+	s.prepareUIRoot(dir)
 	s.approvals = newApprovalLedger(dir)
 	hostDir := filepath.Join(dir, ".host")
 	if err := removeLegacyConversationFiles(hostDir); err != nil {

@@ -65,7 +65,7 @@ func (s *Service) installMarketplaceUpdate(ctx context.Context, entry marketplac
 	installed, ok := s.registry.Get(entry.ID)
 	installedTheme := ok && installed.IsThemeDistribution()
 	if !installedTheme && entry.Kind != manifest.DistributionKindTheme {
-		return s.InstallFromURL(ctx, entry.PackageURL)
+		return s.installURL(ctx, entry.PackageURL, false)
 	}
 	if entry.Kind != manifest.DistributionKindTheme || (ok && !installedTheme) {
 		return nil, fmt.Errorf("theme_profile: selected release disagrees with installed package kind")

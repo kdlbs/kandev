@@ -1,7 +1,11 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect } from "react";
 import { useAppStore, useAppStoreApi } from "@/components/state-provider";
+import { useWebSocketClient } from "@/lib/ws/connection";
+import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
+import { startUI, stopUI, refreshUI } from "./ui-only";
+import { buildHostApi } from "./host-api";
 import { bootPlugins } from "./boot";
 import type { ActivePlugin } from "./types";
 import type { SidebarGroupingProvider } from "@kdlbs/plugin-sdk";
@@ -28,6 +32,25 @@ export function PluginBootBridge({ plugins, sidebarGroupings }: PluginBootBridge
   const store = useAppStoreApi();
   const connectionStatus = useAppStore((state) => state.connection.status);
   const scope = useAppStore(sidebarTaskPageScope);
+  const admin = useIsAdmin();
+  const client = useWebSocketClient();
+  const authenticated = useAppStore((s) => s.auth.mode === "disabled" || s.auth.authenticated);
+  const account = useAppStore((s) => s.auth.user?.id);
+  useLayoutEffect(() => {
+    if (!authenticated || connectionStatus !== "connected") return;
+    startUI((id) => buildHostApi(id, store), admin);
+    const event = "plugin.ui_only_changed";
+    const refresh = () => void refreshUI();
+    const unsubscribe = client?.on(event, refresh);
+    window.addEventListener(event, refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      unsubscribe?.();
+      window.removeEventListener(event, refresh);
+      window.removeEventListener("focus", refresh);
+      stopUI();
+    };
+  }, [store, admin, client, authenticated, account, connectionStatus]);
 
   useEffect(() => {
     bootPlugins({ plugins, sidebarGroupings }, store);

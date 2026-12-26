@@ -354,5 +354,20 @@
   "themesAvailable_one": "{{count}} thème disponible",
   "themesAvailable_other": "{{count}} thèmes disponibles",
   "sortBy": "Trier par",
-  "noThemesMatch": "Aucun thème ne correspond à votre recherche."
+  "noThemesMatch": "Aucun thème ne correspond à votre recherche.",
+  "uiBlocked": "La récupération au démarrage bloque les extensions du navigateur.",
+  "uiActive": "Version active {{version}}",
+  "uiDisabled": "Version désactivée {{version}}",
+  "uiPending": "Version {{version}} à vérifier",
+  "uiRepair": "Vérifiez l’installation et réessayez.",
+  "uiTrying": "Essai en cours…",
+  "uiFailed": "Cet onglet n’a pas pu charger la nouvelle version.",
+  "uiLoaded": "Chargée dans cet onglet",
+  "uiReview": "Vérifier la version",
+  "uiRollback": "Vérifier le retour en arrière",
+  "uiDiscard": "Ignorer la mise à jour",
+  "uiRemove": "Supprimer cette extension et ses données pour tous les utilisateurs ?",
+  "uiDigest": "Empreinte SHA-256 {{digest}}",
+  "uiWarning": "Ce code s’exécutera sur la page de chaque utilisateur et pourra accéder à sa session. Continuez uniquement si la source est fiable.",
+  "uiTrust": "Faire confiance et essayer"
 }

@@ -394,3 +394,17 @@ func TestPluginActivePluginsAdapterIncludesActiveAndErrorOnly(t *testing.T) {
 		t.Fatalf("ActivePlugins() record = %+v, want EventSubjects=[task.created]", rec)
 	}
 }
+
+// @covers AC-PLUGINS-UI-ONLY-002.3
+func TestUIOnlyBoot(t *testing.T) {
+	svc := newTestPluginsService(t)
+	legacy := installTestPluginForBoot(t, svc, "hello", true)
+	injected := *legacy
+	injected.ID = "outline"
+	injected.PackageKind = "ui-only"
+	svc.Registry().Add(&injected)
+	got := bootActivePlugins(routeParams{services: &Services{Plugins: svc}})
+	if len(got) != 1 || got[0].ID != "hello" {
+		t.Fatalf("unexpected legacy projection: %+v", got)
+	}
+}

@@ -44,6 +44,7 @@ type PackOptions struct {
 	// for tests).
 	GOOS   string
 	GOARCH string
+	output string // source-relative destination, if inside the package
 }
 
 // Pack reads every file under dir (which must contain manifest.yaml) and
@@ -52,14 +53,40 @@ type PackOptions struct {
 // executables for platforms other than the resolved GOOS/GOARCH are
 // excluded.
 func Pack(dir string, w io.Writer, opts PackOptions) error {
-	files, err := collectPackageFiles(dir, opts)
+	return packWithPolicy(dir, w, opts, pkgtar.UIOnlyPolicy{})
+}
+
+func packWithPolicy(dir string, w io.Writer, opts PackOptions, policy pkgtar.UIOnlyPolicy) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = root.Close() }()
+	data, portable, err := readSource(root, manifestFileName, pkgtar.MaxManifestSize)
+	if err != nil {
+		return err
+	}
+	m, err := manifest.Parse(data)
+	if err != nil {
+		return err
+	}
+	if opts.output != "" && sourceMember(root, m, opts.output) {
+		return fmt.Errorf("plugin-pack: output conflicts with package member %s", opts.output)
+	}
+	if m.PackageKind == manifest.UIOnlyKind {
+		if !portable {
+			return fmt.Errorf("plugin-pack: invalid UI-only manifest source")
+		}
+		return packUIOnly(root, w, data, m, policy, opts.output)
+	}
+	files, err := collectPackageFiles(dir, opts, m, data)
 	if err != nil {
 		return err
 	}
 	if _, ok := files[manifestFileName]; !ok {
 		return fmt.Errorf("plugin-pack: %s not found under %s", manifestFileName, dir)
 	}
-	if err := verifyThemePackage(files); err != nil {
+	if err := verifyThemePackage(m, files); err != nil {
 		return err
 	}
 	if err := pkgtartest.WritePackage(w, files); err != nil {
@@ -68,14 +95,94 @@ func Pack(dir string, w io.Writer, opts PackOptions) error {
 	return nil
 }
 
+func readSource(root *os.Root, name string, limit int64) ([]byte, bool, error) {
+	info, err := root.Lstat(name)
+	if err != nil {
+		return nil, false, err
+	}
+	linked := info.Mode()&os.ModeSymlink != 0
+	if linked && name == manifestFileName {
+		info, err = root.Stat(name)
+		if err != nil {
+			return nil, false, err
+		}
+	}
+	if !info.Mode().IsRegular() || info.Size() > limit {
+		return nil, false, fmt.Errorf("plugin-pack: invalid source %s", name)
+	}
+	f, err := root.Open(name)
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = f.Close() }()
+	opened, err := f.Stat()
+	if err != nil || !os.SameFile(info, opened) {
+		return nil, false, fmt.Errorf("plugin-pack: source changed %s", name)
+	}
+	data, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if err != nil {
+		return nil, false, err
+	}
+	if int64(len(data)) > limit {
+		return nil, false, fmt.Errorf("plugin-pack: oversized %s", name)
+	}
+	return data, !linked && opened.Mode()&0111 == 0 && singleLink(f, opened), nil
+}
+
+func packUIOnly(root *os.Root, w io.Writer, data []byte, m *manifest.Manifest, policy pkgtar.UIOnlyPolicy, output string) error {
+	if err := m.ValidateUIOnly(policy.Floor); err != nil {
+		return err
+	}
+	entry := strings.TrimPrefix(m.UI.Bundle, "/")
+	files := map[string][]byte{manifestFileName: data}
+	err := fs.WalkDir(root.FS(), ".", func(name string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() && (name == "." || name == "ui") {
+			return nil
+		}
+		if name == output {
+			return nil
+		}
+		if name != manifestFileName && name != entry {
+			return fmt.Errorf("plugin-pack: unexpected UI-only source %q", name)
+		}
+		if name == manifestFileName {
+			return nil
+		}
+		data, portable, err := readSource(root, name, pkgtar.MaxPackageBytes-int64(len(data)))
+		if err != nil {
+			return err
+		}
+		if !portable {
+			return fmt.Errorf("plugin-pack: invalid UI-only source %q", name)
+		}
+		files[name] = data
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	var buf bytes.Buffer
+	if err := pkgtartest.WritePackage(&buf, files); err != nil {
+		return err
+	}
+	if _, err := policy.Verify(bytes.NewReader(buf.Bytes())); err != nil {
+		return err
+	}
+	_, err = buf.WriteTo(w)
+	return err
+}
+
 // collectPackageFiles walks dir and reads every regular file into a
 // package-relative-path -> contents map, optionally filtering out
 // non-host-platform server/ executables (see hostExecutable).
-func collectPackageFiles(dir string, opts PackOptions) (map[string][]byte, error) {
+func collectPackageFiles(dir string, opts PackOptions, m *manifest.Manifest, raw []byte) (map[string][]byte, error) {
 	var hostPlatformKey string
 	var hostExecPath string
 	if opts.PlatformOnly {
-		platformKey, execPath, err := hostExecutable(dir, opts)
+		platformKey, execPath, err := hostExecutable(m, opts)
 		if err != nil {
 			return nil, err
 		}
@@ -96,21 +203,23 @@ func collectPackageFiles(dir string, opts PackOptions) (map[string][]byte, error
 			return fmt.Errorf("plugin-pack: relative path for %s: %w", path, err)
 		}
 		rel = filepath.ToSlash(rel)
+		if rel == opts.output {
+			return nil
+		}
 		if rel == checksumsFileName {
 			return fmt.Errorf("plugin-pack: %s must not be pre-supplied in %s; it is generated", rel, dir)
 		}
 		if opts.PlatformOnly && isServerExecutable(rel) && rel != hostExecPath {
 			return nil
 		}
-		data, err := os.ReadFile(path)
+		data := raw
+		if rel != manifestFileName {
+			data, err = os.ReadFile(path)
+		} else if opts.PlatformOnly {
+			data, err = filterManifestExecutables(m, hostPlatformKey, hostExecPath)
+		}
 		if err != nil {
 			return fmt.Errorf("plugin-pack: reading %s: %w", rel, err)
-		}
-		if opts.PlatformOnly && rel == manifestFileName {
-			data, err = filterManifestExecutables(data, hostPlatformKey, hostExecPath)
-			if err != nil {
-				return err
-			}
 		}
 		files[rel] = data
 		return nil
@@ -125,11 +234,7 @@ func collectPackageFiles(dir string, opts PackOptions) (map[string][]byte, error
 // retained by -platform-only. pkgtar validates every declared executable, so
 // removing files without removing their declarations would make the package
 // invalid even though the host executable is present.
-func filterManifestExecutables(data []byte, hostPlatformKey, hostExecPath string) ([]byte, error) {
-	m, err := manifest.Parse(data)
-	if err != nil {
-		return nil, fmt.Errorf("plugin-pack: parsing %s: %w", manifestFileName, err)
-	}
+func filterManifestExecutables(m *manifest.Manifest, hostPlatformKey, hostExecPath string) ([]byte, error) {
 	m.Runtime.Executables = map[string]string{
 		hostPlatformKey: hostExecPath,
 	}
@@ -140,10 +245,10 @@ func filterManifestExecutables(data []byte, hostPlatformKey, hostExecPath string
 	return filtered, nil
 }
 
-// hostExecutable parses dir/manifest.yaml and resolves the platform key and
+// hostExecutable resolves the platform key and
 // runtime.executables path for opts.GOOS/opts.GOARCH (defaulting to
 // runtime.GOOS/runtime.GOARCH).
-func hostExecutable(dir string, opts PackOptions) (string, string, error) {
+func hostExecutable(m *manifest.Manifest, opts PackOptions) (string, string, error) {
 	goos := opts.GOOS
 	if goos == "" {
 		goos = runtime.GOOS
@@ -153,14 +258,6 @@ func hostExecutable(dir string, opts PackOptions) (string, string, error) {
 		goarch = runtime.GOARCH
 	}
 
-	data, err := os.ReadFile(filepath.Join(dir, manifestFileName))
-	if err != nil {
-		return "", "", fmt.Errorf("plugin-pack: reading %s for -platform-only: %w", manifestFileName, err)
-	}
-	m, err := manifest.Parse(data)
-	if err != nil {
-		return "", "", fmt.Errorf("plugin-pack: parsing %s: %w", manifestFileName, err)
-	}
 	platformKey := goos + "-" + goarch
 	execPath, ok := m.ExecutableFor(goos, goarch)
 	if !ok {
@@ -176,36 +273,172 @@ func isServerExecutable(rel string) bool {
 	return strings.HasPrefix(rel, serverDirPrefix)
 }
 
+func resolveOutput(out string) (string, error) {
+	// Split preserves the path to the parent for symlink resolution.
+	parent, base := filepath.Split(out)
+	if base == "" || base == "." || base == ".." {
+		return "", fmt.Errorf("plugin-pack: invalid output %s", out)
+	}
+	if parent == "" {
+		parent = "."
+	}
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return "", fmt.Errorf("plugin-pack: creating output dir: %w", err)
+	}
+	parent, err := filepath.EvalSymlinks(parent)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Abs(filepath.Join(parent, base))
+}
+
+func outputMember(dir, out string) (string, error) {
+	source, err := os.Stat(dir)
+	if err != nil {
+		return "", err
+	}
+	for parent := filepath.Dir(out); ; parent = filepath.Dir(parent) {
+		info, err := os.Stat(parent)
+		if err != nil {
+			return "", err
+		}
+		if os.SameFile(source, info) {
+			rel, err := filepath.Rel(parent, out)
+			if err != nil {
+				return "", err
+			}
+			return existingMemberSpelling(dir, rel)
+		}
+		if filepath.Dir(parent) == parent {
+			return "", nil
+		}
+	}
+}
+
+// The walk uses names stored in the directory. Resolve aliases by file
+// identity so distinct files on case-sensitive storage stay in the archive.
+func existingMemberSpelling(dir, rel string) (string, error) {
+	parts := strings.Split(rel, string(filepath.Separator))
+	for i, part := range parts {
+		actual, err := existingChildSpelling(dir, part)
+		if err != nil {
+			return "", err
+		}
+		parts[i] = actual
+		dir = filepath.Join(dir, actual)
+	}
+	return strings.Join(parts, "/"), nil
+}
+
+func existingChildSpelling(parent, name string) (string, error) {
+	info, err := os.Lstat(filepath.Join(parent, name))
+	if os.IsNotExist(err) {
+		return name, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		return "", err
+	}
+	spelling := name
+	for _, entry := range entries {
+		if entry.Name() == name {
+			return name, nil
+		}
+		if strings.EqualFold(entry.Name(), name) {
+			if other, statErr := entry.Info(); statErr == nil && os.SameFile(info, other) {
+				spelling = entry.Name()
+			}
+		}
+	}
+	return spelling, nil
+}
+
+func sourceMember(root *os.Root, m *manifest.Manifest, output string) bool {
+	names := append([]string{manifestFileName, checksumsFileName, m.Icon, m.UI.Bundle}, m.UI.Styles...)
+	for _, exe := range m.Runtime.Executables {
+		names = append(names, exe)
+	}
+	for _, app := range m.UI.WebApps {
+		names = append(names, app.Entry)
+	}
+	for _, theme := range m.Themes {
+		names = append(names, theme.Path)
+	}
+	dest, _ := root.Stat(output)
+	for _, name := range names {
+		if name == "" {
+			continue
+		}
+		name = filepath.ToSlash(filepath.Clean(strings.TrimPrefix(name, "/")))
+		if name == output {
+			return true
+		}
+		if dest != nil {
+			if info, err := root.Stat(name); err == nil && os.SameFile(info, dest) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // packToFile packs dir into a fresh file at out (creating parent
 // directories as needed), overwriting any existing file.
 func packToFile(dir, out string, platformOnly bool) error {
-	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
-		return fmt.Errorf("plugin-pack: creating output dir: %w", err)
-	}
-	f, err := os.Create(out)
+	out, err := resolveOutput(out)
 	if err != nil {
-		return fmt.Errorf("plugin-pack: creating %s: %w", out, err)
-	}
-	defer func() { _ = f.Close() }()
-
-	if err := Pack(dir, f, PackOptions{PlatformOnly: platformOnly}); err != nil {
 		return err
 	}
-	return f.Close()
+	dir, err = filepath.EvalSymlinks(dir)
+	if err != nil {
+		return err
+	}
+	output, err := outputMember(dir, out)
+	if err != nil {
+		return err
+	}
+	var archive bytes.Buffer
+	if err := Pack(dir, &archive, PackOptions{PlatformOnly: platformOnly, output: output}); err != nil {
+		return err
+	}
+	var prior os.FileInfo
+	if info, err := os.Lstat(out); err == nil {
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("plugin-pack: invalid output %s", out)
+		}
+		prior = info
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(out), ".plugin-pack-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(f.Name()) }()
+	if _, err = archive.WriteTo(f); err == nil && prior != nil {
+		err = f.Chmod(prior.Mode().Perm())
+	}
+	closeErr := f.Close()
+	if err != nil {
+		return err
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	return os.Rename(f.Name(), out)
 }
 
-func verifyThemePackage(files map[string][]byte) error {
-	m, err := manifest.Parse(files[manifestFileName])
-	if err != nil {
-		return err
-	}
+func verifyThemePackage(m *manifest.Manifest, files map[string][]byte) error {
 	if !m.IsThemeDistribution() {
 		return nil
 	}
 	var archive bytes.Buffer
-	if err = pkgtartest.WritePackage(&archive, files); err != nil {
+	if err := pkgtartest.WritePackage(&archive, files); err != nil {
 		return err
 	}
-	_, err = pkgtar.Verify(&archive)
+	_, err := pkgtar.Verify(&archive)
 	return err
 }

@@ -55,11 +55,17 @@ func ReadThemeDirectory(dir string) (*manifest.Manifest, map[string]*themes.Defi
 	if err != nil {
 		return nil, nil, err
 	}
-	if err = verifyPackageIntegrity(files); err != nil {
+	if err = verifyPackageIntegrity(files, false); err != nil {
 		return nil, nil, err
 	}
-	m, err := validatePackageManifest(files, false)
+	m, err := manifest.Parse(files[manifestFileName])
 	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %v", ErrManifestInvalid, err)
+	}
+	if err := m.Validate(); err != nil {
+		return nil, nil, fmt.Errorf("%w: %v", ErrManifestInvalid, err)
+	}
+	if err := validatePackageFiles(m, files, false); err != nil {
 		return nil, nil, err
 	}
 	if !m.IsThemeDistribution() {
@@ -116,35 +122,41 @@ func readThemeDirectoryFiles(root *os.Root) (map[string][]byte, error) {
 
 // A bounded compressed spool lets manifest discovery precede allocation of
 // expanded files even when the manifest is the last archive entry.
-func readProfileArchive(r io.Reader) (map[string][]byte, error) {
+func (p UIOnlyPolicy) readProfileArchive(r io.Reader) (map[string][]byte, *manifest.Manifest, error) {
 	spool, err := os.CreateTemp("", "kandev-package-*")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() { _ = spool.Close(); _ = os.Remove(spool.Name()) }()
-	const compressedLimit = 200 << 20
+	const compressedLimit = MaxPackageBytes
 	size, err := io.Copy(spool, io.LimitReader(r, compressedLimit+1))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if size > compressedLimit {
-		return nil, fmt.Errorf("pkgtar: compressed size limit exceeded")
+		return nil, nil, fmt.Errorf("pkgtar: compressed size limit exceeded")
 	}
 	if _, err = spool.Seek(0, io.SeekStart); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	m, err := Inspect(spool)
+	m, err := p.inspect(spool)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrManifestInvalid, err)
+		return nil, nil, fmt.Errorf("%w: %v", ErrManifestInvalid, err)
 	}
 	if _, err = spool.Seek(0, io.SeekStart); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if m.IsThemeDistribution() {
+	var files map[string][]byte
+	switch {
+	case m.PackageKind == manifest.UIOnlyKind:
+		files, err = readUIOnly(spool, m)
+	case m.IsThemeDistribution():
 		if size > MaxThemePackageBytes {
-			return nil, fmt.Errorf("theme_size: compressed size limit exceeded")
+			return nil, nil, fmt.Errorf("theme_size: compressed size limit exceeded")
 		}
-		return readArchiveLimited(spool, themes.MaxDefinitionBytes, MaxThemePackageBytes, 128)
+		files, err = readArchiveLimited(spool, themes.MaxDefinitionBytes, MaxThemePackageBytes, 128)
+	default:
+		files, err = readArchive(spool)
 	}
-	return readArchive(spool)
+	return files, m, err
 }

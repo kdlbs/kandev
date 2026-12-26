@@ -108,6 +108,9 @@ func (s *Service) scanDirSideloads() (added []string, errs []SyncError) {
 			continue
 		}
 		id := entry.Name()
+		if id == uiDir {
+			continue
+		}
 		if _, ok := s.registry.Get(id); ok {
 			continue // already registered, not a sideload candidate
 		}
@@ -179,6 +182,15 @@ const manifestFileName = "manifest.yaml"
 // requires it to be runtime-managed with a matching id, and persists a
 // fresh StatusDisabled record for it.
 func (s *Service) registerSideload(id, version string) error {
+	lock := s.lifecycleLocks.lockFor(id)
+	lock.Lock()
+	defer lock.Unlock()
+	if s.uiReserved(id) {
+		return errUIConflict
+	}
+	if _, ok := s.registry.Get(id); ok {
+		return errUIConflict
+	}
 	versionDir := filepath.Join(s.pluginsDir, id, version)
 	data, err := os.ReadFile(filepath.Join(versionDir, manifestFileName))
 	if err != nil {
@@ -187,6 +199,9 @@ func (s *Service) registerSideload(id, version string) error {
 	m, err := manifest.Parse(data)
 	if err != nil {
 		return fmt.Errorf("parse %s: %w", manifestFileName, err)
+	}
+	if m.PackageKind == manifest.UIOnlyKind {
+		return fmt.Errorf("disabled UI-only discovery requires a verified archive")
 	}
 	if err := m.Validate(); err != nil {
 		return fmt.Errorf("invalid %s: %w", manifestFileName, err)
@@ -254,7 +269,13 @@ func (s *Service) installTarball(ctx context.Context, path string) (string, erro
 	}
 	defer func() { _ = f.Close() }()
 
-	rec, installErr := s.Install(ctx, f)
+	var rec *store.Record
+	var installErr error
+	if s.uiOnly.floor != "" {
+		rec, installErr = s.routePackage(ctx, f, "drop")
+	} else {
+		rec, installErr = s.Install(ctx, f)
+	}
 	if rec == nil {
 		return "", installErr
 	}

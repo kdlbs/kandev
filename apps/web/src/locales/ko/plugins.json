@@ -346,5 +346,20 @@
   "themesAvailable_one": "사용 가능한 테마 {{count}}개",
   "themesAvailable_other": "사용 가능한 테마 {{count}}개",
   "sortBy": "정렬 기준",
-  "noThemesMatch": "검색과 일치하는 테마가 없습니다."
+  "noThemesMatch": "검색과 일치하는 테마가 없습니다.",
+  "uiBlocked": "시작 복구 설정이 브라우저 플러그인을 차단합니다.",
+  "uiActive": "활성 버전 {{version}}",
+  "uiDisabled": "비활성 버전 {{version}}",
+  "uiPending": "{{version}} 검토 대기 중",
+  "uiRepair": "설치를 확인하고 다시 시도하세요.",
+  "uiTrying": "시험 실행 중…",
+  "uiFailed": "이 탭에서 새 버전을 불러오지 못했습니다.",
+  "uiLoaded": "이 탭에서 로드됨",
+  "uiReview": "버전 검토",
+  "uiRollback": "롤백 검토",
+  "uiDiscard": "업데이트 버리기",
+  "uiRemove": "모든 사용자의 플러그인과 저장 데이터를 삭제할까요?",
+  "uiDigest": "SHA-256 다이제스트 {{digest}}",
+  "uiWarning": "모든 사용자의 페이지에서 코드가 실행되고 로그인 세션에 접근할 수 있습니다. 출처를 신뢰할 때만 계속하세요.",
+  "uiTrust": "신뢰하고 실행"
 }

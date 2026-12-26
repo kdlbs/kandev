@@ -1,5 +1,7 @@
 "use client";
 
+import { useUIInventory } from "@/lib/plugins/ui-only";
+import { UIOnlyRow } from "./ui-only-row";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { IconRefresh } from "@tabler/icons-react";
@@ -291,6 +293,7 @@ function PluginList({
   const { t } = useTranslation();
   const { items, loaded, loading, error } = list;
   const needsSetup = usePluginSetupStatus(items);
+  const ui = useUIInventory();
 
   if (error) {
     return (
@@ -308,7 +311,7 @@ function PluginList({
     );
   }
 
-  if (loaded && items.length === 0) {
+  if (loaded && items.length === 0 && !ui.items.length && !ui.blocked) {
     return (
       <div className="rounded-lg border border-dashed border-border/70 p-6 text-sm text-muted-foreground">
         {t("plugins:noPluginsYet")}
@@ -318,6 +321,9 @@ function PluginList({
 
   return (
     <div className="divide-y divide-border/60">
+      {ui.blocked && <p role="status">{t("plugins:uiBlocked")}</p>}
+      {canManage &&
+        ui.items.map((item) => <UIOnlyRow key={item.Installation ?? item.ID} item={item} />)}
       {items.map((plugin) => {
         const rowUpdate: PluginRowUpdateState = {
           latest: updates.latestById.get(plugin.id),

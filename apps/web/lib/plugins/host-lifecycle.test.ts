@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
-import { loadPlugins, unloadPlugin } from "./host";
+import { loadPlugins, loadReviewedPlugin, unloadPlugin } from "./host";
 import { pluginRegistry } from "./registry";
 import type { ActivePlugin, PluginHostApi, PluginRegistry } from "./types";
 
@@ -20,7 +20,7 @@ vi.mock("@/lib/config", () => ({
 }));
 
 type FakeWindow = Window & {
-  registerKandevPlugin: (id: string, plugin: unknown) => void;
+  registerKandevPlugin: (id: string, plugin: unknown, moduleUrl?: string) => void;
 };
 
 function makeHostFactory(pluginId: string): PluginHostApi {
@@ -89,8 +89,8 @@ function activePlugin(overrides: Partial<ActivePlugin> = {}): ActivePlugin {
   };
 }
 
-function registerFake(id: string, plugin: unknown) {
-  (window as unknown as FakeWindow).registerKandevPlugin(id, plugin);
+function registerFake(id: string, plugin: unknown, moduleUrl?: string) {
+  (window as unknown as FakeWindow).registerKandevPlugin(id, plugin, moduleUrl);
 }
 
 function fakeImporterFor(
@@ -446,4 +446,104 @@ describe("plugin registration staging", () => {
       expect.objectContaining({ id: "stage-v1-nav" }),
     );
   });
+});
+
+// @covers AC-PLUGINS-UI-ONLY-003.1
+it("withholds a reviewed contribution until promotion and fences a late response", async () => {
+  const id = "outline-trial";
+  const gate = deferred();
+  const promote = vi.fn(() => gate.promise);
+  const importer = async (url: string) =>
+    registerFake(
+      id,
+      {
+        initialize(registry: PluginRegistry) {
+          registry.registerNavItem({ id: "outline-nav", label: "Outline", path: "/outline" });
+        },
+      },
+      url,
+    );
+  const load = loadReviewedPlugin(
+    activePlugin({ id, bundleUrl: "/trial.js" }),
+    makeHostFactory,
+    { confirm: promote },
+    importer,
+    1000,
+  );
+  try {
+    await vi.waitFor(() => expect(promote).toHaveBeenCalledTimes(1));
+    expect(pluginRegistry.getNavItems().some((item) => item.id === "outline-nav")).toBe(false);
+    unloadPlugin(id, { evictCache: true });
+    gate.resolve();
+    await expect(load).rejects.toThrow();
+    expect(pluginRegistry.getNavItems().some((item) => item.id === "outline-nav")).toBe(false);
+  } finally {
+    gate.resolve();
+    unloadPlugin(id, { evictCache: true });
+  }
+});
+
+it("releases a canceled import and rejects its registration during a retry", async () => {
+  const id = "outline-suspended";
+  const first = deferred();
+  const second = deferred();
+  const firstStarted = deferred();
+  const retryStarted = deferred();
+  const abort = new AbortController();
+  const canRegister = (url: string, label: string) => {
+    const register = (
+      window as unknown as {
+        registerKandevPlugin(id: string, plugin: unknown, url: string): void;
+      }
+    ).registerKandevPlugin;
+    register(
+      id,
+      {
+        initialize(registry: PluginRegistry) {
+          registry.registerNavItem({ id: "suspended-nav", label, path: "/outline" });
+        },
+      },
+      url,
+    );
+  };
+  const cancel = loadReviewedPlugin(
+    activePlugin({ id, bundleUrl: "blob:old-trial" }),
+    makeHostFactory,
+    { confirm: async () => {}, signal: abort.signal },
+    async (url) => {
+      firstStarted.resolve();
+      await first.promise;
+      canRegister(url, "Canceled");
+    },
+    1000,
+  );
+  await firstStarted.promise;
+  abort.abort();
+  const onCanceled = expect(cancel).rejects.toThrow();
+  const retry = loadReviewedPlugin(
+    activePlugin({ id, bundleUrl: "blob:new-trial" }),
+    makeHostFactory,
+    { confirm: async () => {} },
+    async (url) => {
+      retryStarted.resolve();
+      await second.promise;
+      canRegister(url, "Reviewed");
+    },
+    1000,
+  );
+  try {
+    await onCanceled;
+    await retryStarted.promise;
+    first.resolve();
+    await first.promise;
+    second.resolve();
+    await retry;
+    expect(pluginRegistry.getNavItems()).toContainEqual(
+      expect.objectContaining({ id: "suspended-nav", label: "Reviewed" }),
+    );
+  } finally {
+    first.resolve();
+    second.resolve();
+    unloadPlugin(id, { evictCache: true });
+  }
 });

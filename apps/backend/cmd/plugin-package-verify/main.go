@@ -24,10 +24,14 @@ type output struct {
 }
 
 func run(args []string, stdout, stderr io.Writer) int {
+	return runWithPolicy(args, stdout, stderr, pkgtar.UIOnlyPolicy{})
+}
+
+func runWithPolicy(args []string, stdout, stderr io.Writer, policy pkgtar.UIOnlyPolicy) int {
 	flags := flag.NewFlagSet("plugin-package-verify", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	archivePath := flags.String("archive", "", "path to the plugin package")
-	expectedKind := flags.String("expected-kind", "", "expected package kind: plugin, theme")
+	expectedKind := flags.String("expected-kind", "", "expected package kind: plugin, theme, ui-only")
 	expectedID := flags.String("expected-id", "", "curated plugin ID")
 	expectedVersion := flags.String("expected-version", "", "normalized release version")
 	if err := flags.Parse(args); err != nil {
@@ -43,7 +47,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		writeError(stderr, "open package: %v\n", err)
 		return 1
 	}
-	verified, err := pkgtar.Verify(archive)
+	verified, err := policy.Verify(archive)
 	closeErr := archive.Close()
 	if err != nil {
 		writeError(stderr, "verify package: %v\n", err)
@@ -66,7 +70,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 
 	kind := "plugin"
-	if verified.Manifest.IsThemeDistribution() {
+	if verified.Manifest.PackageKind == manifest.UIOnlyKind {
+		kind = manifest.UIOnlyKind
+	} else if verified.Manifest.IsThemeDistribution() {
 		kind = "theme"
 	}
 	if *expectedKind != "" && *expectedKind != kind {
