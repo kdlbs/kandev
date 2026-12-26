@@ -46,6 +46,9 @@ func (f *fakeGitHubObservationLinks) RegisterObservationPRByURLForWorkspace(
 	}
 	for _, pr := range f.prs {
 		if pr.TaskID == taskID && pr.RepositoryID == repositoryID && pr.PRNumber == 42 {
+			if pr.DetachedAt != nil {
+				return pr, false, github.ErrTaskPRObservationSuppressed
+			}
 			return pr, false, nil
 		}
 	}
@@ -130,6 +133,53 @@ func TestTaskChangeCoordinatorObservationSelectsAmongDuplicates(t *testing.T) {
 				require.Equal(t, outcome, result.Outcome)
 				require.Equal(t, []mcphandlers.TaskChangeLink{{Provider: "github", RepositoryID: tc.want, Number: 42}}, result.Links)
 			}
+		})
+	}
+}
+
+func TestTaskChangeCoordinatorObservationReusesExistingAssociation(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		detached bool
+		outcome  string
+	}{
+		{name: "active association is reused", outcome: mcphandlers.TaskChangeLinkOutcomeAlreadyLinked},
+		{name: "detached association stays suppressed", detached: true, outcome: mcphandlers.TaskChangeLinkOutcomeSuppressed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			taskSvc, repos := newTaskChangeCoordinatorHarness(t)
+			seedTaskChangeCoordinatorTask(t, repos, "ws-1", "task-1", "repo-other", "https://github.com", "acme", "api")
+			for _, id := range []string{"repo-oldest", "repo-newest"} {
+				require.NoError(t, repos.CreateRepository(context.Background(), &models.Repository{
+					ID: id, WorkspaceID: "ws-1", Name: id, LocalPath: "/checkouts/" + id, Provider: "github",
+					ProviderHost: "https://github.com", ProviderOwner: "acme", ProviderName: "site",
+				}))
+				require.NoError(t, repos.CreateTaskRepository(context.Background(), &models.TaskRepository{
+					TaskID: "task-1", RepositoryID: id, Position: 1,
+				}))
+			}
+			// The association sits on the later attached entry, so attachment
+			// order alone would choose the other one.
+			existing := &github.TaskPR{
+				ID: "existing", TaskID: "task-1", RepositoryID: "repo-newest", PRNumber: 42,
+				PRURL: "https://github.com/acme/site/pull/42", Source: github.TaskPRSourceObservation,
+			}
+			if tc.detached {
+				now := time.Now().UTC()
+				existing.DetachedAt = &now
+			}
+			provider := &fakeGitHubObservationLinks{fakeGitHubChangeLinks: &fakeGitHubChangeLinks{prs: []*github.TaskPR{existing}}}
+			coordinator := taskChangeLinkCoordinator{tasks: taskSvc, github: provider}
+			ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "user-1"})
+
+			result, err := coordinator.ManageTaskChangeRequest(ctx, mcphandlers.TaskChangeLinkRequest{
+				Operation: "link", TaskID: "task-1", AssociationMode: "observation",
+				URL: "https://github.com/acme/site/pull/42",
+			})
+			require.NoError(t, err)
+			require.Equal(t, tc.outcome, result.Outcome)
+			require.Len(t, provider.prs, 1, "registration must not create a second association")
+			require.Equal(t, "repo-newest", provider.prs[0].RepositoryID)
 		})
 	}
 }

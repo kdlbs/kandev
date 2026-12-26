@@ -50,9 +50,13 @@ distinct local paths to reproduce this.
 
 In `apps/backend/internal/backendapp/task_change_link_coordinator.go`:
 
-- `resolveObservationRepository` returns the first match in `task.Repositories`
-  order. Without an attached match it returns the oldest match by creation time.
-  A repository added later therefore does not change the choice on replay.
+- `resolveObservationRepository` first asks the GitHub service which matching
+  repository already holds this task's association for the PR number, active or
+  detached (`ExistingTaskPRRepositoryID`). If one does, it is selected. Otherwise
+  it reads the task's attachments with `ListTaskRepositories`, which returns read
+  errors, and picks the first attached match, then the oldest match by creation
+  time. A failed attachment read returns `unavailable`. `GetTask` would hide that
+  error and fall back to the oldest entry.
 - `verifyObservationTarget` checks that the selected ID is still among the live
   matches. It no longer counts them.
 
@@ -64,6 +68,7 @@ per PR. No new outcome, schema, service or provider change is needed.
 | --- | --- |
 | 0 | `unavailable` |
 | 1 | Selected |
+| 2 or more, one holds the task's association | That entry (active before detached) |
 | 2 or more, any attached | First attached match |
 | 2 or more, none attached | Oldest match |
 
@@ -75,6 +80,10 @@ AC-INTEGRATIONS-CHAT-PR-002.2:
 - New `TestTaskChangeCoordinatorObservationSelectsAmongDuplicates` covers one
   attached match and no attached match through the resolver and verifier, with
   replay. It fails before the correction with `unavailable`.
+- New `TestTaskChangeCoordinatorObservationReusesExistingAssociation` puts the
+  association on the later attached entry. An active row returns `already_linked`
+  and a detached row returns `suppressed`, with no second row. It fails with
+  `linked` when the lookup is disabled.
 - Remove the superseded `ambiguous repository` case from
   `TestTaskChangeCoordinatorObservationURLFailsClosed`. Its unknown, suppressed,
   unavailable and verifier cases remain and cover
@@ -100,6 +109,6 @@ its mobile counterpart cover registration through the PR menu in CI.
 
 ## Risks
 
-- Attaching a different matching entry after registration changes the choice, so
-  a replay can add a second row for the same PR. This needs two entries for one
-  GitHub repository and an attachment change, and the extra row can be unlinked.
+- `ExistingTaskPRRepositoryID` returns the first candidate whose row is active
+  or detached. Two rows for one PR on different entries would need a legacy
+  duplicate created before this change. Such a row is outside this work order.

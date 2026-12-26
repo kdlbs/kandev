@@ -96,6 +96,10 @@ type githubObservationLinkProvider interface {
 	RegisterExistingPRByURLForWorkspace(context.Context, string, string, string, string, string) (*github.TaskPR, error)
 }
 
+type githubExistingPRRepositoryProvider interface {
+	ExistingTaskPRRepositoryID(context.Context, string, []string, int) (string, error)
+}
+
 type githubDetailedObservationLinkProvider interface {
 	RegisterObservationPRByURLForWorkspace(
 		context.Context, string, string, string, string, string, github.ObservationTargetVerifier,
@@ -266,16 +270,35 @@ func (c taskChangeLinkCoordinator) resolveObservationRepository(
 	if len(matches) == 0 {
 		return nil, github.ErrTaskPRObservationUnavailable
 	}
-	return selectObservationRepository(task, matches), nil
+	attachments, err := c.tasks.ListTaskRepositories(ctx, task.ID)
+	if err != nil {
+		return nil, github.ErrTaskPRObservationUnavailable
+	}
+	ids := make([]string, 0, len(matches))
+	for _, match := range matches {
+		ids = append(ids, match.ID)
+	}
+	if provider, ok := c.github.(githubExistingPRRepositoryProvider); ok {
+		existingID, err := provider.ExistingTaskPRRepositoryID(ctx, task.ID, ids, identity.Number)
+		if err != nil {
+			return nil, github.ErrTaskPRObservationUnavailable
+		}
+		for _, match := range matches {
+			if existingID != "" && match.ID == existingID {
+				return match, nil
+			}
+		}
+	}
+	return selectObservationRepository(attachments, matches), nil
 }
 
 // selectObservationRepository picks one of several workspace entries for the
-// same GitHub repository. Branch discovery keys associations by the attached
-// repository, so preferring it keeps one association per pull request. The
-// oldest entry is the stable choice when none is attached. matches must not be
-// empty.
-func selectObservationRepository(task *models.Task, matches []*models.Repository) *models.Repository {
-	for _, attached := range task.Repositories {
+// same GitHub repository when the task holds no association for the pull
+// request yet. Branch discovery keys associations by the attached repository,
+// so preferring it keeps one association per pull request. The oldest entry is
+// the stable choice when none is attached. matches must not be empty.
+func selectObservationRepository(attachments []*models.TaskRepository, matches []*models.Repository) *models.Repository {
+	for _, attached := range attachments {
 		for _, match := range matches {
 			if attached.RepositoryID == match.ID {
 				return match
