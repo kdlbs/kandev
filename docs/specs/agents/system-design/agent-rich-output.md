@@ -298,6 +298,8 @@ changes. Native controls use localized names and host callbacks.
 
 ## Provider identity
 
+Codex MCP opening updates follow the same rules as opening calls.
+
 Keep `<provider>/<tool>` and arguments through completion. Promote tracked
 calls before result normalization, preserving accumulated output. Retain
 historic `kandev: <tool>_kandev` and nested `raw_input.args`/`arguments` helpers.

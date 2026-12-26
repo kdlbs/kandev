@@ -26,23 +26,11 @@ func (s *Service) reconcilePendingQueueDispatchesOnStartup(ctx context.Context) 
 	for i := range pending {
 		dispatch := &pending[i]
 		msg := &dispatch.Message
-		if dispatch.Accepted {
-			if err := s.messageQueue.DeletePendingQueueDispatch(ctx, msg); err != nil {
-				return fmt.Errorf("acknowledge accepted queue dispatch %s: %w", msg.ID, err)
-			}
-			continue
-		}
-		completed, err := s.completedQueueDispatch(ctx, dispatch)
+		settled, err := s.settleConfirmedQueueClaim(ctx, dispatch)
 		if err != nil {
-			return fmt.Errorf("verify queue dispatch %s: %w", msg.ID, err)
+			return err
 		}
-		if completed {
-			if err := s.resolveCompletedQueueBlock(ctx, dispatch); err != nil {
-				return fmt.Errorf("resolve completed queue dispatch %s: %w", msg.ID, err)
-			}
-			if err := s.messageQueue.AcknowledgeDurablePendingQueueDispatch(ctx, msg); err != nil {
-				return fmt.Errorf("acknowledge completed queue dispatch %s: %w", msg.ID, err)
-			}
+		if settled {
 			continue
 		}
 		_, findErr := s.messageQueue.FindEntryByID(ctx, msg.ID)
@@ -61,10 +49,7 @@ func (s *Service) reconcilePendingQueueDispatchesOnStartup(ctx context.Context) 
 				}
 				continue
 			}
-			recoveryErr := &sessionRecoveryRequiredError{
-				Block: &models.SessionRecoveryBlock{Reason: unknownQueueDispatchRecoveryReason},
-			}
-			if err := s.recordSessionRecoveryBlock(ctx, msg.SessionID, "queue_dispatch", recoveryErr); err != nil {
+			if err := s.blockUnknownQueueDispatch(ctx, msg.SessionID); err != nil {
 				return fmt.Errorf("park pending queue dispatch %s for recovery: %w", msg.ID, err)
 			}
 			s.logger.Warn("parked queued dispatch with unknown pre-crash delivery outcome",
@@ -220,4 +205,34 @@ func (s *Service) restoreOneQueueDispatchForRecovery(
 		return fmt.Errorf("restore recovered queue dispatch %s: %w", claim.Message.ID, err)
 	}
 	return nil
+}
+
+func (s *Service) settleConfirmedQueueClaim(ctx context.Context, claim *messagequeue.PendingQueueDispatch) (bool, error) {
+	msg := &claim.Message
+	if claim.Accepted {
+		if err := s.messageQueue.DeletePendingQueueDispatch(ctx, msg); err != nil {
+			return false, fmt.Errorf("acknowledge accepted queue dispatch %s: %w", msg.ID, err)
+		}
+		return true, nil
+	}
+	completed, err := s.completedQueueDispatch(ctx, claim)
+	if err != nil {
+		return false, fmt.Errorf("verify queue dispatch %s: %w", msg.ID, err)
+	}
+	if !completed {
+		return false, nil
+	}
+	if err := s.resolveCompletedQueueBlock(ctx, claim); err != nil {
+		return false, fmt.Errorf("resolve completed queue dispatch %s: %w", msg.ID, err)
+	}
+	if err := s.messageQueue.AcknowledgeDurablePendingQueueDispatch(ctx, msg); err != nil {
+		return false, fmt.Errorf("acknowledge completed queue dispatch %s: %w", msg.ID, err)
+	}
+	return true, nil
+}
+
+func (s *Service) blockUnknownQueueDispatch(ctx context.Context, sessionID string) error {
+	return s.recordSessionRecoveryBlock(ctx, sessionID, "queue_dispatch", &sessionRecoveryRequiredError{
+		Block: &models.SessionRecoveryBlock{Reason: unknownQueueDispatchRecoveryReason},
+	})
 }

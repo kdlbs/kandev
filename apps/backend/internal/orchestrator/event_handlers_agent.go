@@ -1237,6 +1237,9 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 			nativeAsyncOwned = true
 		}
 	}
+	if session != nil {
+		s.observeBackgroundActivity(ctx, data.TaskID, data.SessionID, data.DeliveryStreamID, data.DeliverySequence, data.BackgroundActivity, session.State)
+	}
 	handled, manualAction, lowDiskData := s.handleReadyLowDiskStop(ctx, data, session, turnAtEventFire)
 	if handled {
 		if manualAction {
@@ -1316,7 +1319,7 @@ func (s *Service) handleAgentReady(ctx context.Context, data watcher.AgentEventD
 	// on_turn_complete handling below, exactly as if no move had been armed.
 	// Fresh moves are claimed with an exact-row comparison before application.
 	// See pending_move_reaper.go.
-	if s.handlePendingMoveAtAgentReady(ctx, data.TaskID, data.SessionID, session) {
+	if s.handlePendingMoveAtAgentReady(ctx, data.TaskID, data.SessionID, session, workflowEffectFromContext(completionCtx)) {
 		return
 	}
 

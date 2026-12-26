@@ -2,6 +2,15 @@ package streams
 
 import "time"
 
+// BackgroundActivityMetadata carries the aggregate evidence from a live provider.
+const BackgroundActivityMetadata = "background_activity"
+
+const (
+	BackgroundActivityActive  = "active"
+	BackgroundActivityEmpty   = "empty"
+	BackgroundActivityUnknown = "unknown"
+)
+
 // BackgroundWorkKind identifies a workload whose lifecycle was recognized by
 // an adapter. It is deliberately separate from ToolKind: ToolKind is shared
 // presentation data, while this value is adapter-issued provenance used for

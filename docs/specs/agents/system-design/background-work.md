@@ -179,10 +179,11 @@ Teardown, stale-runtime cleanup, and idle reclaim attempt settlement before
 a successor launches. Owned teardown passes the stopped execution ID.
 Resume invokes settlement under the lifecycle fence after successful cleanup.
 
-Startup settlement follows runtime recovery and session reconciliation. After
-a verified stop, terminal row status preserves evidence if reconciliation
-clears the PID. Live or failed probes keep work open. Idle reclaim handles
-released runtimes without restart.
+Startup settles after runtime recovery. Stopped rows retain evidence after
+PID clearing. A skipped cleanup needs local death proof and a repair matching
+execution and timestamp. The idle reaper retries unfinished settlement under
+the lifecycle lock for the same stopped execution. Live, uncertain or
+recovering owners keep their jobs open.
 
 An event handler never waits on the lifecycle lock because `agent.stopped` may
 be published by its owner. That owner settles before relaunch; otherwise a
