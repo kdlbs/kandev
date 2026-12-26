@@ -133,7 +133,7 @@ func RepositoryMatchesGitHubPullRequest(repo *taskmodels.Repository, identity Gi
 	return strings.EqualFold(owner, identity.Owner) && strings.EqualFold(name, identity.Repo)
 }
 
-// ObservationTargetVerifier lets the composition boundary recheck the unique
+// ObservationTargetVerifier lets the composition boundary recheck the selected
 // workspace repository target after the provider read and before commit.
 type ObservationTargetVerifier func(
 	ctx context.Context, workspaceID, taskID, repositoryID string, identity GitHubPullRequestURLIdentity,

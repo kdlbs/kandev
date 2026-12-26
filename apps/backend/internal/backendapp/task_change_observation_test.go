@@ -92,6 +92,48 @@ func TestTaskChangeCoordinatorObservationURLRegistersOutsideTaskCheckout(t *test
 	require.Len(t, replayed.Links, 1)
 }
 
+func TestTaskChangeCoordinatorObservationSelectsAmongDuplicates(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		attachNewest bool
+		want         string
+	}{
+		{name: "prefers the attached entry over an older one", attachNewest: true, want: "repo-newest"},
+		{name: "uses the oldest entry when none is attached", want: "repo-oldest"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			taskSvc, repos := newTaskChangeCoordinatorHarness(t)
+			seedTaskChangeCoordinatorTask(t, repos, "ws-1", "task-1", "repo-other", "https://github.com", "acme", "api")
+			for _, id := range []string{"repo-oldest", "repo-newest"} {
+				require.NoError(t, repos.CreateRepository(context.Background(), &models.Repository{
+					ID: id, WorkspaceID: "ws-1", Name: id, LocalPath: "/checkouts/" + id, Provider: "github",
+					ProviderHost: "https://github.com", ProviderOwner: "acme", ProviderName: "site",
+				}))
+			}
+			if tc.attachNewest {
+				require.NoError(t, repos.CreateTaskRepository(context.Background(), &models.TaskRepository{
+					TaskID: "task-1", RepositoryID: "repo-newest", Position: 1,
+				}))
+			}
+			provider := &fakeGitHubObservationLinks{fakeGitHubChangeLinks: &fakeGitHubChangeLinks{}}
+			coordinator := taskChangeLinkCoordinator{tasks: taskSvc, github: provider}
+			ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "user-1"})
+
+			for _, outcome := range []string{
+				mcphandlers.TaskChangeLinkOutcomeLinked, mcphandlers.TaskChangeLinkOutcomeAlreadyLinked,
+			} {
+				result, err := coordinator.ManageTaskChangeRequest(ctx, mcphandlers.TaskChangeLinkRequest{
+					Operation: "link", TaskID: "task-1", AssociationMode: "observation",
+					URL: "https://github.com/acme/site/pull/42",
+				})
+				require.NoError(t, err)
+				require.Equal(t, outcome, result.Outcome)
+				require.Equal(t, []mcphandlers.TaskChangeLink{{Provider: "github", RepositoryID: tc.want, Number: 42}}, result.Links)
+			}
+		})
+	}
+}
+
 func TestTaskChangeCoordinatorObservationFailurePreservesExistingLinks(t *testing.T) {
 	taskSvc, repos := newTaskChangeCoordinatorHarness(t)
 	seedTaskChangeCoordinatorTask(t, repos, "ws-1", "task-1", "repo-1", "https://github.com", "acme", "api")
@@ -114,32 +156,6 @@ func TestTaskChangeCoordinatorObservationFailurePreservesExistingLinks(t *testin
 }
 
 func TestTaskChangeCoordinatorObservationURLFailsClosed(t *testing.T) {
-	t.Run("ambiguous repository", func(t *testing.T) {
-		taskSvc, repos := newTaskChangeCoordinatorHarness(t)
-		seedTaskChangeCoordinatorTask(t, repos, "ws-1", "task-1", "repo-1", "https://github.com", "acme", "api")
-		now := time.Now().UTC()
-		for _, repo := range []*models.Repository{
-			{ID: "repo-a", WorkspaceID: "ws-1", Provider: "github", ProviderHost: "https://github.com",
-				ProviderOwner: "acme", ProviderName: "site", ProviderScope: "scope-a", ProviderRepoID: "1",
-				CreatedAt: now, UpdatedAt: now},
-			{ID: "repo-b", WorkspaceID: "ws-1", Provider: "github", ProviderHost: "https://github.com",
-				ProviderOwner: "acme", ProviderName: "site", ProviderScope: "scope-b", ProviderRepoID: "2",
-				CreatedAt: now, UpdatedAt: now},
-		} {
-			require.NoError(t, repos.CreateRepository(context.Background(), repo))
-		}
-		provider := &fakeGitHubObservationLinks{fakeGitHubChangeLinks: &fakeGitHubChangeLinks{}}
-		coordinator := taskChangeLinkCoordinator{tasks: taskSvc, github: provider}
-		ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "user-1"})
-		result, err := coordinator.ManageTaskChangeRequest(ctx, mcphandlers.TaskChangeLinkRequest{
-			Operation: "link", TaskID: "task-1", AssociationMode: "observation",
-			URL: "https://github.com/acme/site/pull/42",
-		})
-		require.NoError(t, err)
-		require.Equal(t, mcphandlers.TaskChangeLinkOutcomeUnavailable, result.Outcome)
-		require.Empty(t, provider.linkedURL, "ambiguous target must not reach provider")
-	})
-
 	t.Run("unknown repository", func(t *testing.T) {
 		taskSvc, repos := newTaskChangeCoordinatorHarness(t)
 		seedTaskChangeCoordinatorTask(t, repos, "ws-1", "task-1", "repo-1", "https://github.com", "acme", "api")

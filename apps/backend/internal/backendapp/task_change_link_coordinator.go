@@ -1,10 +1,12 @@
 package backendapp
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/kandev/kandev/internal/auth/authn"
@@ -261,10 +263,28 @@ func (c taskChangeLinkCoordinator) resolveObservationRepository(
 		return nil, github.ErrTaskPRObservationUnavailable
 	}
 	matches := observationRepositoriesForIdentity(repositories, identity)
-	if len(matches) != 1 {
+	if len(matches) == 0 {
 		return nil, github.ErrTaskPRObservationUnavailable
 	}
-	return matches[0], nil
+	return selectObservationRepository(task, matches), nil
+}
+
+// selectObservationRepository picks one of several workspace entries for the
+// same GitHub repository. Branch discovery keys associations by the attached
+// repository, so preferring it keeps one association per pull request. The
+// oldest entry is the stable choice when none is attached. matches must not be
+// empty.
+func selectObservationRepository(task *models.Task, matches []*models.Repository) *models.Repository {
+	for _, attached := range task.Repositories {
+		for _, match := range matches {
+			if attached.RepositoryID == match.ID {
+				return match
+			}
+		}
+	}
+	return slices.MinFunc(matches, func(a, b *models.Repository) int {
+		return cmp.Or(a.CreatedAt.Compare(b.CreatedAt), cmp.Compare(a.ID, b.ID))
+	})
 }
 
 func observationRepositoriesForIdentity(
@@ -291,11 +311,12 @@ func (c taskChangeLinkCoordinator) verifyObservationTarget(
 	if err != nil {
 		return github.ErrTaskPRObservationUnavailable
 	}
-	matches := observationRepositoriesForIdentity(repositories, identity)
-	if len(matches) != 1 || matches[0].ID != repositoryID {
-		return github.ErrTaskPRObservationUnavailable
+	for _, match := range observationRepositoriesForIdentity(repositories, identity) {
+		if match.ID == repositoryID {
+			return nil
+		}
 	}
-	return nil
+	return github.ErrTaskPRObservationUnavailable
 }
 
 func (c taskChangeLinkCoordinator) registerObservation(
