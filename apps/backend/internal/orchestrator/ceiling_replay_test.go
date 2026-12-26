@@ -852,9 +852,9 @@ func TestDrainDeferredCeilingLaunches_StillDeferredThenSucceedsOnceSlotFrees(t *
 	svc.sessionCeiling.release("drain-session-a")
 	svc.drainDeferredCeilingLaunches(ctx)
 
-	require.False(t, models.HasCeilingDeferredIntent(&models.Task{Metadata: map[string]interface{}{
-		models.MetaKeyDeferredLaunch: deferredLaunchOf(t, svc, "drain-task-b"),
-	}}), "a successful replay must clear the ceiling record")
+	settled, err := repo.GetTask(ctx, "drain-task-b")
+	require.NoError(t, err)
+	require.NotContains(t, settled.Metadata, models.MetaKeyDeferredLaunch)
 
 	published := events.last()
 	require.NotNil(t, published, "a successful replay must publish task.updated so the WS-driven UI clears the queued state")
