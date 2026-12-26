@@ -15,9 +15,9 @@ import {
   REASON_PROMPT,
   REASON_LOADING_DEPENDENCIES,
   REASON_LOADING_FULL_TASK,
-} from "./task-create-dialog-footer";
+} from "./task-create-dialog-footer-state";
 import { t } from "@/lib/i18n";
-import type { ButtonKind, TaskCreateDialogFooterProps } from "./task-create-dialog-footer";
+import type { ButtonKind, TaskCreateDialogFooterProps } from "./task-create-dialog-footer-state";
 
 const KIND_START: ButtonKind = "start-task";
 const KIND_UPDATE: ButtonKind = "update";
@@ -36,11 +36,12 @@ function makeProps(
     hasTitle: true,
     hasDescription: true,
     hasRepositorySelection: true,
-    hasAllBranches: true,
+    branchBlockedReason: null,
     agentProfileId: "agent-1",
     workspaceId: "ws-1",
     effectiveWorkflowId: "wf-1",
     executorHint: null,
+    isScratchWorkspace: false,
     noCompatibleAgent: false,
     agentCompatState: "compatible",
     selectedAgentProfileName: null,
@@ -116,11 +117,23 @@ describe("computeDisabledReason (start-task)", () => {
     );
   });
 
-  it("flags missing branch", () => {
-    expect(computeDisabledReason(makeProps({ hasAllBranches: false }), KIND_START)).toBe(
-      REASON_BRANCH,
-    );
-  });
+  // @covers AC-TASKS-CREATE-DISABLED-REASON-001.2
+  it.each([
+    REASON_BRANCH,
+    "task:loadingRepositories",
+    "task:repositorySelectionUnavailable",
+  ] as const)(
+    "reports %s at the branch check without overriding earlier reasons",
+    (branchBlockedReason) => {
+      const props = makeProps({ branchBlockedReason });
+      expect(isNativeSubmitDisabled(props)).toBe(true);
+      expect(computeDisabledReason(props, KIND_START)).toBe(branchBlockedReason);
+      expect(computeDisabledReason({ ...props, hasTitle: false }, KIND_START)).toBe(REASON_TITLE);
+      expect(computeDisabledReason({ ...props, hasDescription: false }, KIND_DEFAULT)).toBe(
+        branchBlockedReason,
+      );
+    },
+  );
 
   it("flags missing workspace in create mode", () => {
     expect(computeDisabledReason(makeProps({ workspaceId: null }), KIND_START)).toBe(
@@ -241,7 +254,7 @@ describe("computeDisabledReason (default)", () => {
           isSessionMode: true,
           hasTitle: false,
           hasRepositorySelection: false,
-          hasAllBranches: false,
+          branchBlockedReason: REASON_BRANCH,
         }),
         KIND_DEFAULT,
       ),

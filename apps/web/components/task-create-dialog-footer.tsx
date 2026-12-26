@@ -1,9 +1,20 @@
 "use client";
 
-import { memo, useRef, useState } from "react";
+import { memo, useId, useRef, useState } from "react";
 import type { PointerEvent } from "react";
-import type { AgentCompatState } from "@/components/task-create-dialog-types";
+import { cn } from "@/lib/utils";
 import {
+  computeFooterState,
+  resolveDisabledReason,
+  REASON_PROVIDER,
+  REASON_BRANCH_ERROR,
+  REASON_TITLE,
+  REASON_PROMPT,
+  type TaskCreateDialogFooterProps,
+} from "./task-create-dialog-footer-state";
+import {
+  IconAlertCircle,
+  IconArrowUp,
   IconLoader2,
   IconFileInvoice,
   IconSend,
@@ -23,6 +34,11 @@ import { SHORTCUTS } from "@/lib/keyboard/constants";
 import { KeyboardShortcutTooltip } from "@/components/keyboard-shortcut-tooltip";
 import { useTranslation } from "react-i18next";
 import { TaskCreateDialogSupportingNotice } from "@/components/task-create-dialog-supporting-notice";
+
+export {
+  isNativeSubmitDisabled,
+  type TaskCreateDialogFooterProps,
+} from "./task-create-dialog-footer-state";
 
 type UpdateButtonProps = {
   isCreatingTask: boolean;
@@ -66,9 +82,9 @@ function UpdateButton({
 }
 
 type StartTaskSplitButtonProps = {
+  reasonId?: string;
   isCreatingTask: boolean;
   disabled: boolean;
-  altDisabled: boolean;
   isEditMode: boolean;
   onAltAction: () => void;
   onPlanModeAction?: () => void;
@@ -77,25 +93,26 @@ type StartTaskSplitButtonProps = {
 
 type StartTaskMobileOptionsProps = Pick<
   StartTaskSplitButtonProps,
-  "altDisabled" | "compactPhone" | "isEditMode" | "onAltAction" | "onPlanModeAction"
->;
+  "isEditMode" | "onAltAction" | "onPlanModeAction"
+> & { altDisabled: boolean };
 
 function StartTaskMobileOptions({
   altDisabled,
-  compactPhone,
   isEditMode,
   onAltAction,
   onPlanModeAction,
 }: StartTaskMobileOptionsProps) {
   const { t } = useTranslation();
-  if (compactPhone) return null;
   return (
-    <>
+    <div className={isEditMode ? "contents" : "flex flex-wrap gap-2 md:hidden"}>
       {onPlanModeAction && (
         <Button
           type="button"
           variant="outline"
-          className="phone-action w-full cursor-pointer gap-1.5 md:hidden"
+          className={cn(
+            "phone-action cursor-pointer gap-1.5 md:hidden",
+            isEditMode ? "w-full" : "flex-1",
+          )}
           disabled={altDisabled}
           onClick={onPlanModeAction}
           data-testid="mobile-plan-mode"
@@ -107,7 +124,10 @@ function StartTaskMobileOptions({
       <Button
         type="button"
         variant="outline"
-        className="phone-action w-full cursor-pointer gap-1.5 md:hidden"
+        className={cn(
+          "phone-action cursor-pointer gap-1.5 md:hidden",
+          isEditMode ? "w-full" : "flex-1",
+        )}
         disabled={altDisabled}
         onClick={onAltAction}
         data-testid="mobile-create-without-agent"
@@ -115,7 +135,7 @@ function StartTaskMobileOptions({
         <IconPlus className="h-3.5 w-3.5" />
         {isEditMode ? t("task:updateTask") : t("task:createOnly")}
       </Button>
-    </>
+    </div>
   );
 }
 
@@ -161,7 +181,7 @@ function StartTaskOverflowOptions({
           className={
             compactPhone
               ? "phone-action ml-1 flex h-11 w-11 flex-none cursor-pointer items-center justify-center border-l border-primary-foreground/20 p-0"
-              : "-ml-px hidden h-full cursor-pointer rounded-l-none border-l border-primary-foreground/20 px-2 md:flex"
+              : "-ml-px hidden h-auto cursor-pointer rounded-l-none border-l border-primary-foreground/20 px-2 md:flex"
           }
           disabled={disabled}
           data-testid="submit-start-agent-chevron"
@@ -198,9 +218,9 @@ function StartTaskOverflowOptions({
 }
 
 function StartTaskSplitButton({
+  reasonId,
   isCreatingTask,
   disabled,
-  altDisabled,
   isEditMode,
   onAltAction,
   onPlanModeAction,
@@ -213,46 +233,37 @@ function StartTaskSplitButton({
       className={
         compactPhone
           ? "flex min-w-0 flex-1 items-center"
-          : "flex w-full flex-col gap-2 md:w-auto md:gap-0"
+          : "flex w-full md:inline-flex md:w-auto md:self-start"
       }
     >
-      <div
-        className={compactPhone ? "flex min-w-0 flex-1" : "flex w-full md:inline-flex md:w-auto"}
+      <Button
+        type="submit"
+        aria-describedby={reasonId}
+        variant="default"
+        className="phone-action min-w-0 flex-1 cursor-pointer gap-1.5 max-md:whitespace-normal md:rounded-r-none md:border-r-0"
+        disabled={disabled}
+        data-testid="submit-start-agent"
       >
-        <Button
-          type="submit"
-          variant="default"
-          className="phone-action min-w-0 flex-1 cursor-pointer gap-1.5 md:rounded-r-none md:border-r-0"
-          disabled={disabled}
-          data-testid="submit-start-agent"
-        >
-          {isCreatingTask ? (
-            <IconLoader2 className="h-3.5 w-3.5 animate-spin" />
-          ) : (
-            <IconSend className="h-3.5 w-3.5" />
-          )}
-          {isCreatingTask ? t("task:starting") : t("task:startTask")}
-        </Button>
-        <StartTaskOverflowOptions
-          disabled={disabled}
-          isEditMode={isEditMode}
-          onAltAction={onAltAction}
-          onPlanModeAction={onPlanModeAction}
-          compactPhone={compactPhone}
-        />
-      </div>
-      <StartTaskMobileOptions
-        altDisabled={altDisabled}
-        compactPhone={compactPhone}
+        {isCreatingTask ? (
+          <IconLoader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : (
+          <IconSend className="h-3.5 w-3.5" />
+        )}
+        {isCreatingTask ? t("task:starting") : t("task:startTask")}
+      </Button>
+      <StartTaskOverflowOptions
+        disabled={disabled}
         isEditMode={isEditMode}
         onAltAction={onAltAction}
         onPlanModeAction={onPlanModeAction}
+        compactPhone={compactPhone}
       />
     </div>
   );
 }
 
 type DefaultSubmitButtonProps = {
+  reasonId?: string;
   isCreatingSession: boolean;
   isCreatingTask: boolean;
   isSessionMode: boolean;
@@ -263,6 +274,7 @@ type DefaultSubmitButtonProps = {
 };
 
 function DefaultSubmitButton({
+  reasonId,
   isCreatingSession,
   isCreatingTask,
   isSessionMode,
@@ -274,14 +286,15 @@ function DefaultSubmitButton({
   const { t } = useTranslation();
   const planModeStyle =
     isCreateMode && !hasDescription
-      ? "bg-blue-600 border-blue-500 text-white hover:bg-blue-700 hover:text-white"
+      ? "bg-blue-600 md:border-blue-500 text-white hover:bg-blue-700 hover:text-white"
       : "";
 
   return (
     <Button
       type="submit"
+      aria-describedby={reasonId}
       variant="default"
-      className={`phone-action w-full cursor-pointer gap-1.5 md:w-auto ${planModeStyle}`}
+      className={`phone-action w-full cursor-pointer gap-1.5 max-md:whitespace-normal md:w-auto ${planModeStyle}`}
       disabled={
         disabled || isCreatingSession || isCreatingTask || (isSessionMode ? !hasDescription : false)
       }
@@ -310,230 +323,19 @@ function DefaultSubmitButton({
   );
 }
 
-export type TaskCreateDialogFooterProps = {
-  isSessionMode: boolean;
-  isCreateMode: boolean;
-  isEditMode: boolean;
-  autoTitle?: boolean;
-  isTaskStarted: boolean;
-  isCreatingSession: boolean;
-  isCreatingTask: boolean;
-  hasTitle: boolean;
-  hasDescription: boolean;
-  hasRepositorySelection: boolean;
-  /**
-   * True when every selected repo has a base branch picked (and the URL flow's
-   * branch, if active). Was previously `branch: string` for the single-repo
-   * primary; now aggregated upstream because each row has its own branch.
-   */
-  hasAllBranches: boolean;
-  agentProfileId: string;
-  workspaceId: string | null;
-  effectiveWorkflowId: string | null;
-  executorHint: string | null;
-  executorSourceNotice?: string | null;
-  compactPhone?: boolean;
-  isMobileViewport?: boolean;
-  noCompatibleAgent: boolean;
-  agentCompatState: AgentCompatState;
-  selectedAgentProfileName: string | null;
-  executorProfileName: string | null;
-  onCancel: () => void;
-  onUpdateWithoutAgent: () => void;
-  onCreateWithoutAgent: () => void;
-  onCreateWithPlanMode?: () => void;
-  /**
-   * Externally-supplied reason that the submit buttons are disabled (e.g. an
-   * async bootstrap step from a feature wrapper hasn't finished yet). When set,
-   * every submit variant is disabled and the tooltip shows this string instead
-   * of the usual missing-field reason.
-   */
-  submitBlockedReason?: string | null;
-  /** Edit-mode dependency projection and candidate list have loaded. */
-  editDependenciesReady?: boolean;
-  /** Edit-mode canonical task record is accepted and current. */
-  editCanonicalReady?: boolean;
-};
-
-function isMissingWorkflowCtx(
-  isCreateMode: boolean,
-  workspaceId: string | null,
-  effectiveWorkflowId: string | null,
-) {
-  return isCreateMode && (!workspaceId || !effectiveWorkflowId);
-}
-
-function computeBaseDisabled(props: TaskCreateDialogFooterProps) {
-  const missingCtx = isMissingWorkflowCtx(
-    props.isCreateMode,
-    props.workspaceId,
-    props.effectiveWorkflowId,
-  );
-  return (
-    props.isCreatingTask ||
-    (!props.autoTitle && !props.hasTitle) ||
-    (props.autoTitle && !props.hasDescription) ||
-    !props.hasRepositorySelection ||
-    !props.hasAllBranches ||
-    missingCtx ||
-    props.noCompatibleAgent ||
-    (props.isEditMode && props.editDependenciesReady === false) ||
-    (props.isEditMode && props.editCanonicalReady === false)
-  );
-}
-
-export type ButtonKind = "update" | "start-task" | "default";
-
-// Catalog keys, not copy. `computeDisabledReason` is a pure helper with no
-// access to `t`, so it returns the key and the component resolves it at render
-// (the repo-wide pattern for module-scope tables). Keeping these as keys also
-// preserves the identity comparisons in the unit tests.
-export const REASON_TITLE = "task:reasonAddTaskTitle";
-export const REASON_PROMPT = "task:reasonAddTaskPrompt";
-export const REASON_REPO = "task:reasonSelectRepository";
-export const REASON_BRANCH = "task:reasonSelectBranch";
-export const REASON_WORKSPACE = "task:reasonSelectWorkspace";
-export const REASON_WORKFLOW = "task:reasonSelectWorkflow";
-export const REASON_AGENT = "task:reasonSelectAgent";
-export const REASON_DESCRIPTION = "task:reasonAddSessionDescription";
-export const REASON_NO_COMPATIBLE_AGENT = "task:noCompatibleAgentProfileFor";
-export const REASON_SELECTED_AGENT_INCOMPATIBLE = "task:selectedAgentNotConfiguredFor";
-export const REASON_SELECTED_AGENT_UNAVAILABLE = "task:selectedAgentProfileUnavailable";
-export const REASON_LOADING_DEPENDENCIES = "task:loadingDependencies";
-export const REASON_LOADING_FULL_TASK = "task:loadingFullTaskDetails";
-
-/**
- * Resolve what `computeDisabledReason` returned. Reasons this component owns are
- * catalog keys; `submitBlockedReason` is human text supplied by the caller and
- * passes through untouched.
- */
-export function resolveDisabledReason(
-  t: (key: string, options?: Record<string, unknown>) => string,
-  reason: string | null | undefined,
-  executorProfileName: string | null,
-  agentProfileName: string | null = null,
-): string | undefined {
-  if (!reason) return undefined;
-  if (!reason.startsWith("task:")) return reason;
-  return t(reason, {
-    target: executorProfileName ? `“${executorProfileName}”` : t("task:thisExecutor"),
-    agent: agentProfileName ?? t("task:selectedAgentProfileFallback"),
-  });
-}
-
-/** The compatibility reason must name what the agent column shows. */
-function compatReason(props: TaskCreateDialogFooterProps): string | null {
-  if (props.agentCompatState === "selected-incompatible") {
-    return REASON_SELECTED_AGENT_INCOMPATIBLE;
-  }
-  if (props.agentCompatState === "selected-unavailable") {
-    return REASON_SELECTED_AGENT_UNAVAILABLE;
-  }
-  if (props.noCompatibleAgent) return REASON_NO_COMPATIBLE_AGENT;
-  return null;
-}
-
-// eslint-disable-next-line complexity -- the dialog reports the first blocking field in one ordered contract.
-function baseReason(props: TaskCreateDialogFooterProps): string | null {
-  if (props.autoTitle && !props.hasDescription) return REASON_PROMPT;
-  if (!props.autoTitle && !props.hasTitle) return REASON_TITLE;
-  if (!props.hasRepositorySelection) return REASON_REPO;
-  if (!props.hasAllBranches) return REASON_BRANCH;
-  if (props.isCreateMode && !props.workspaceId) return REASON_WORKSPACE;
-  if (props.isCreateMode && !props.effectiveWorkflowId) return REASON_WORKFLOW;
-  const compat = compatReason(props);
-  if (compat) return compat;
-  if (props.isEditMode && props.editCanonicalReady === false) {
-    return REASON_LOADING_FULL_TASK;
-  }
-  if (props.isEditMode && props.editDependenciesReady === false) {
-    return REASON_LOADING_DEPENDENCIES;
-  }
-  return null;
-}
-
-function sessionDefaultReason(props: TaskCreateDialogFooterProps): string | null {
-  const compat = compatReason(props);
-  if (compat) return compat;
-  if (!props.agentProfileId) return REASON_AGENT;
-  if (!props.hasDescription) return REASON_DESCRIPTION;
-  return null;
-}
-
-export function computeDisabledReason(
-  props: TaskCreateDialogFooterProps,
-  kind: ButtonKind,
-): string | null {
-  if (props.isCreatingTask) return null;
-  if (props.submitBlockedReason) return props.submitBlockedReason;
-  if (kind === "update") {
-    if (props.isEditMode && props.editCanonicalReady === false) {
-      return REASON_LOADING_FULL_TASK;
-    }
-    if (props.isEditMode && props.editDependenciesReady === false) {
-      return REASON_LOADING_DEPENDENCIES;
-    }
-    return props.hasTitle ? null : REASON_TITLE;
-  }
-  if (kind === "default" && props.isSessionMode) return sessionDefaultReason(props);
-  const base = baseReason(props);
-  if (base) return base;
-  if (kind === "start-task" && !props.agentProfileId) return REASON_AGENT;
-  return null;
-}
-
-function resolveButtonKind(props: TaskCreateDialogFooterProps, showStartTask: boolean): ButtonKind {
-  if (props.isTaskStarted) return "update";
-  if (showStartTask) return "start-task";
-  return "default";
-}
-
-function computeFooterState(props: TaskCreateDialogFooterProps) {
-  const showStartTask =
-    (props.isCreateMode && props.hasDescription) ||
-    Boolean(props.isEditMode && props.agentProfileId);
-  const blocked = Boolean(props.submitBlockedReason);
-  const altDisabled = computeBaseDisabled(props) || blocked;
-  const splitDisabled = altDisabled || !props.agentProfileId;
-  // Session mode previously only gated on missing agent — it ignored
-  // noCompatibleAgent, so a user who switched executor after picking an
-  // agent could still submit a known-incompatible combination. The reason
-  // text already surfaces REASON_NO_COMPATIBLE_AGENT in this branch (see
-  // sessionDefaultReason), so the disable gate needs to match.
-  const sessionDisabled = !props.agentProfileId || props.noCompatibleAgent;
-  const defaultDisabled = (props.isSessionMode ? sessionDisabled : altDisabled) || blocked;
-
-  const disabledReason = computeDisabledReason(props, resolveButtonKind(props, showStartTask));
-
-  return { showStartTask, splitDisabled, altDisabled, defaultDisabled, disabledReason };
-}
-
-export function isNativeSubmitDisabled(props: TaskCreateDialogFooterProps): boolean {
-  const { showStartTask, splitDisabled, defaultDisabled } = computeFooterState(props);
-  if (props.isTaskStarted) {
-    return (
-      props.isCreatingTask ||
-      !props.hasTitle ||
-      (props.isEditMode && props.editDependenciesReady === false) ||
-      (props.isEditMode && props.editCanonicalReady === false)
-    );
-  }
-  return showStartTask ? splitDisabled : defaultDisabled;
-}
-
 type SubmitActionProps = {
+  reasonId?: string;
   props: TaskCreateDialogFooterProps;
   showStartTask: boolean;
   splitDisabled: boolean;
-  altDisabled: boolean;
   defaultDisabled: boolean;
 };
 
 function SubmitAction({
+  reasonId,
   props,
   showStartTask,
   splitDisabled,
-  altDisabled,
   defaultDisabled,
 }: SubmitActionProps) {
   if (props.isTaskStarted) {
@@ -550,9 +352,9 @@ function SubmitAction({
   if (showStartTask) {
     return (
       <StartTaskSplitButton
+        reasonId={reasonId}
         isCreatingTask={props.isCreatingTask}
         disabled={splitDisabled}
-        altDisabled={altDisabled}
         isEditMode={props.isEditMode}
         onAltAction={props.isEditMode ? props.onUpdateWithoutAgent : props.onCreateWithoutAgent}
         onPlanModeAction={props.onCreateWithPlanMode}
@@ -562,6 +364,7 @@ function SubmitAction({
   }
   return (
     <DefaultSubmitButton
+      reasonId={reasonId}
       isCreatingSession={props.isCreatingSession}
       isCreatingTask={props.isCreatingTask}
       isSessionMode={props.isSessionMode}
@@ -573,46 +376,150 @@ function SubmitAction({
   );
 }
 
-export const TaskCreateDialogFooter = memo(function TaskCreateDialogFooter(
-  props: TaskCreateDialogFooterProps,
-) {
+function showRepository(button: HTMLButtonElement, key: string) {
+  const controls = button.form?.elements;
+  const manager = controls?.namedItem("taskRepositories");
+  if (manager instanceof HTMLButtonElement) {
+    manager.click();
+    return;
+  }
+  const repo =
+    controls?.namedItem(`taskRepositoryRetry-${key}`) ??
+    controls?.namedItem(`taskRepository-${key}`);
+  if (repo instanceof HTMLButtonElement) {
+    repo.focus();
+    repo.scrollIntoView({ block: "nearest" });
+  }
+}
+
+function focusTaskTitle(button: HTMLButtonElement) {
+  const title = button.form?.elements.namedItem("taskTitle");
+  if (!(title instanceof HTMLInputElement)) return;
+  title.focus({ preventScroll: true });
+  title.scrollIntoView({ block: "nearest" });
+}
+
+function guidanceLiveMode(reason: string | null, mobile?: boolean) {
+  const rowAlert = reason === REASON_PROVIDER || (reason === REASON_BRANCH_ERROR && !mobile);
+  return rowAlert ? "off" : "polite";
+}
+
+function FooterGuidance({
+  props,
+  reasonId,
+  reason,
+  guidance,
+}: {
+  props: TaskCreateDialogFooterProps;
+  reasonId: string;
+  reason: string | null;
+  guidance?: string;
+}) {
+  const { compactPhone, isMobileViewport, executorHint, executorSourceNotice } = props;
+  if (props.isSessionMode || props.isTaskStarted) return null;
+  const hideRoutineHint = isMobileViewport && guidance && !props.isScratchWorkspace;
+  const notice = !compactPhone && (
+    <TaskCreateDialogSupportingNotice
+      executorHint={hideRoutineHint ? null : executorHint}
+      executorSourceNotice={executorSourceNotice}
+      className={props.isCreateMode ? undefined : "md:self-center"}
+    />
+  );
+  if (!props.isCreateMode) return notice;
+  let focus;
+  if (reason === REASON_TITLE) focus = focusTaskTitle;
+  if (reason === REASON_PROMPT) focus = props.onFocusPrompt;
+  const row = props.blockedRemote;
+  if (row && reason === props.branchBlockedReason) {
+    focus = (button: HTMLButtonElement) => showRepository(button, row.key);
+  }
+  return (
+    <div className="contents md:mr-auto md:flex md:min-w-0 md:flex-col md:justify-center md:gap-0.5">
+      {notice}
+      <div
+        id={reasonId}
+        role="status"
+        aria-atomic="true"
+        // The repository row already announces connection failures as alerts.
+        aria-live={guidanceLiveMode(reason, isMobileViewport)}
+        className="min-w-0 max-h-[calc(5lh+1rem)] overflow-y-auto overscroll-contain text-sm font-medium leading-5 [overflow-wrap:anywhere] empty:sr-only md:order-first"
+      >
+        {guidance && <GuidanceMessage text={guidance} focus={focus} />}
+      </div>
+    </div>
+  );
+}
+
+function GuidanceMessage({
+  text,
+  focus,
+}: {
+  text: string;
+  focus?: (button: HTMLButtonElement) => void;
+}) {
+  const style =
+    "flex items-center gap-2 text-start max-md:rounded-lg max-md:bg-amber-500/10 max-md:px-3 max-md:py-2 max-md:text-amber-950 dark:max-md:text-amber-100";
+  const message = (
+    <>
+      <IconAlertCircle
+        aria-hidden
+        className="size-[18px] shrink-0 text-amber-700 dark:text-amber-400"
+      />
+      <span className="min-w-0">{text}</span>
+    </>
+  );
+  if (!focus) return <div className={style}>{message}</div>;
+  return (
+    <button
+      type="button"
+      className={cn(
+        style,
+        "cursor-pointer max-md:min-h-11 max-md:w-full hover:underline underline-offset-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+      )}
+      onClick={(event) => focus(event.currentTarget)}
+    >
+      {message}
+      <IconArrowUp
+        aria-hidden
+        className="ml-auto size-4 shrink-0 text-amber-700 dark:text-amber-400 md:hidden"
+      />
+    </button>
+  );
+}
+
+function FooterActions({
+  props,
+  state,
+  disabled,
+  reasonId,
+  disabledDescription,
+}: {
+  props: TaskCreateDialogFooterProps;
+  state: ReturnType<typeof computeFooterState>;
+  disabled: boolean;
+  reasonId?: string;
+  disabledDescription?: string;
+}) {
   const { t } = useTranslation();
   const {
-    isSessionMode,
-    isTaskStarted,
     isCreatingSession,
     isCreatingTask,
-    executorHint,
-    executorSourceNotice,
     onCancel,
     compactPhone,
     isMobileViewport = false,
   } = props;
-  const { showStartTask, splitDisabled, altDisabled, defaultDisabled, disabledReason } =
-    computeFooterState(props);
-  const disabledDescription = resolveDisabledReason(
-    t,
-    disabledReason,
-    props.executorProfileName,
-    props.selectedAgentProfileName,
-  );
+  const { showStartTask, splitDisabled, defaultDisabled } = state;
+  const phoneRow = compactPhone || (props.isCreateMode && isMobileViewport);
 
   return (
-    <>
-      {!compactPhone && !isSessionMode && !isTaskStarted && (
-        <TaskCreateDialogSupportingNotice
-          executorHint={executorHint}
-          executorSourceNotice={executorSourceNotice}
-          className="md:self-center"
-        />
-      )}
+    <div className={phoneRow ? "flex min-w-0 items-center gap-2" : "contents"}>
       <DialogClose asChild>
         <Button
           type="button"
           variant="outline"
           onClick={onCancel}
           disabled={isCreatingSession || isCreatingTask}
-          className={`phone-action cursor-pointer border-0 md:w-auto md:border ${compactPhone ? "w-auto shrink-0 px-3" : "w-full"}`}
+          className={`phone-action cursor-pointer border-0 md:w-auto md:border ${phoneRow ? "w-auto shrink-0 px-3" : "w-full"}`}
           data-testid="submit-cancel"
         >
           {t("common:cancel")}
@@ -620,23 +527,73 @@ export const TaskCreateDialogFooter = memo(function TaskCreateDialogFooter(
       </DialogClose>
       <KeyboardShortcutTooltip
         shortcut={SHORTCUTS.SUBMIT}
-        description={disabledDescription}
-        enabled={!isMobileViewport || Boolean(disabledDescription)}
+        description={props.isCreateMode ? undefined : disabledDescription}
+        enabled={
+          props.isCreateMode
+            ? !isMobileViewport && !disabled
+            : !isMobileViewport || Boolean(disabledDescription)
+        }
         showShortcut={!isMobileViewport}
       >
         <span
-          className={compactPhone ? "inline-flex min-w-0 flex-1" : "inline-flex w-full md:w-auto"}
+          className={phoneRow ? "inline-flex min-w-0 flex-1" : "inline-flex w-full md:w-auto"}
           data-testid="submit-start-agent-wrapper"
         >
           <SubmitAction
+            reasonId={reasonId}
             props={props}
             showStartTask={showStartTask}
             splitDisabled={splitDisabled}
-            altDisabled={altDisabled}
             defaultDisabled={defaultDisabled}
           />
         </span>
       </KeyboardShortcutTooltip>
-    </>
+    </div>
+  );
+}
+
+export const TaskCreateDialogFooter = memo(function TaskCreateDialogFooter(
+  props: TaskCreateDialogFooterProps,
+) {
+  const { t } = useTranslation();
+  const state = computeFooterState(props);
+  const { disabledReason, showStartTask, altDisabled } = state;
+  const disabledDescription = resolveDisabledReason(
+    t,
+    disabledReason,
+    props.executorProfileName,
+    props.selectedAgentProfileName,
+    props.blockedRemote?.name,
+  );
+
+  const reasonId = useId();
+  const disabled = showStartTask ? state.splitDisabled : state.defaultDisabled;
+  const guidance = props.isCreateMode && disabled ? disabledDescription : undefined;
+  return (
+    <div
+      className={props.isCreateMode ? "flex w-full min-w-0 flex-col gap-2 md:contents" : "contents"}
+    >
+      <FooterGuidance
+        props={props}
+        reasonId={reasonId}
+        guidance={guidance}
+        reason={disabledReason}
+      />
+      <FooterActions
+        props={props}
+        state={state}
+        disabled={disabled}
+        reasonId={guidance ? reasonId : undefined}
+        disabledDescription={disabledDescription}
+      />
+      {showStartTask && !props.compactPhone && !props.isTaskStarted && (
+        <StartTaskMobileOptions
+          altDisabled={altDisabled}
+          isEditMode={props.isEditMode}
+          onAltAction={props.isEditMode ? props.onUpdateWithoutAgent : props.onCreateWithoutAgent}
+          onPlanModeAction={props.onCreateWithPlanMode}
+        />
+      )}
+    </div>
   );
 });

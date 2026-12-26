@@ -1572,6 +1572,8 @@
   "reasonAddSessionDescription": "添加会话描述",
   "reasonAddTaskPrompt": "添加任务提示词",
   "reasonAddTaskTitle": "添加任务标题",
+  "reasonNoRemoteBranches": "未找到 {{repository}} 的分支。请更换或移除此仓库。",
+  "reasonRemoteBranchesFailed": "无法加载 {{repository}} 的分支。请重试。",
   "reasonSelectAgent": "选择智能体",
   "reasonSelectBranch": "选择分支",
   "reasonSelectRepository": "选择仓库",

@@ -1572,6 +1572,8 @@
   "reasonAddSessionDescription": "新增工作階段描述",
   "reasonAddTaskPrompt": "新增任務提示詞",
   "reasonAddTaskTitle": "新增任務標題",
+  "reasonNoRemoteBranches": "未找到 {{repository}} 的分支。請更換或移除此儲存庫。",
+  "reasonRemoteBranchesFailed": "無法載入 {{repository}} 的分支。請重試。",
   "reasonSelectAgent": "選擇代理程式",
   "reasonSelectBranch": "選擇分支",
   "reasonSelectRepository": "選擇儲存庫",

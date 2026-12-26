@@ -5,6 +5,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useImperativeHandle,
   useRef,
   useState,
   memo,
@@ -12,6 +13,7 @@ import {
   useMemo,
   type ReactNode,
 } from "react";
+import { flushSync } from "react-dom";
 import { Textarea } from "@kandev/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@kandev/ui/tooltip";
 import { IconPaperclip } from "@tabler/icons-react";
@@ -438,6 +440,8 @@ export const InlineTaskName = memo(function InlineTaskName({
       value={value}
       onChange={(e) => onChange(clampChange(e))}
       placeholder={t("task:taskName")}
+      // The footer uses this form control name to focus the title.
+      name="taskTitle"
       data-testid="task-title-input"
       className="w-full min-w-0 max-w-full border border-input bg-input/20 dark:bg-input/30 text-sm font-medium rounded-md px-3 py-2 placeholder:text-muted-foreground/70 outline-none focus-visible:border-ring transition-colors"
     />
@@ -615,26 +619,16 @@ function AttachButton({ onClick, disabled }: { onClick: () => void; disabled?: b
   );
 }
 
-type DescriptionInputOptions = {
-  initialDescription: string;
-  autoFocus: boolean | undefined;
-  descriptionValueRef: React.RefObject<TaskFormInputsHandle | null>;
-  onDescriptionChange: (hasContent: boolean) => void;
-  onDescriptionValueChange?: (value: string) => void;
-  attachments: FileAttachment[];
-  clearAttachments: () => void;
-  resetAttachmentClaims?: () => void;
-};
+type DescriptionInputOptions = Pick<
+  TaskFormInputsProps,
+  "initialDescription" | "autoFocus" | "onDescriptionChange" | "onDescriptionValueChange"
+>;
 
 function useDescriptionInput({
   initialDescription,
   autoFocus,
-  descriptionValueRef,
   onDescriptionChange,
   onDescriptionValueChange,
-  attachments,
-  clearAttachments,
-  resetAttachmentClaims,
 }: DescriptionInputOptions) {
   const [description, setDescription] = useState(initialDescription);
   const descriptionRef = useRef(initialDescription);
@@ -655,25 +649,6 @@ function useDescriptionInput({
     },
     [onDescriptionChange, onDescriptionValueChange],
   );
-
-  useEffect(() => {
-    const ref = descriptionValueRef as React.MutableRefObject<TaskFormInputsHandle | null>;
-    if (ref) {
-      ref.current = {
-        getValue: () => descriptionRef.current,
-        setValue: setDescriptionValue,
-        getAttachments: () => attachments,
-        clearAttachments,
-        resetAttachmentClaims,
-      };
-    }
-  }, [
-    attachments,
-    clearAttachments,
-    descriptionValueRef,
-    resetAttachmentClaims,
-    setDescriptionValue,
-  ]);
 
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -1132,12 +1107,8 @@ export const TaskFormInputs = memo(function TaskFormInputs({
     useDescriptionInput({
       initialDescription,
       autoFocus,
-      descriptionValueRef,
       onDescriptionChange,
       onDescriptionValueChange,
-      attachments,
-      clearAttachments,
-      resetAttachmentClaims,
     });
   useEffect(() => {
     onAttachmentsChange?.(attachments);
@@ -1186,6 +1157,30 @@ export const TaskFormInputs = memo(function TaskFormInputs({
     textareaRef.current.focus();
     return true;
   }, [promptReferencesEnabled, textareaRef]);
+  useImperativeHandle(
+    descriptionValueRef,
+    () => ({
+      getValue: () => descriptionRef.current,
+      setValue: setDescriptionValue,
+      getAttachments: () => attachments,
+      clearAttachments,
+      resetAttachmentClaims,
+      focus: () => {
+        // Keep focus within the tap event so phone browsers can open the keyboard.
+        if (isLaunchPromptPreview) flushSync(() => setIsLaunchPromptPreview(false));
+        focusComposer();
+      },
+    }),
+    [
+      attachments,
+      clearAttachments,
+      descriptionRef,
+      focusComposer,
+      isLaunchPromptPreview,
+      resetAttachmentClaims,
+      setDescriptionValue,
+    ],
+  );
   useEffect(() => {
     if (!promptReferencesEnabled || !autoFocus) return;
     const input = referenceInputRef.current;

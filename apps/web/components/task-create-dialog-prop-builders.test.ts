@@ -6,6 +6,7 @@ import type {
 } from "./task-create-dialog-types";
 import {
   computeHasAllBranches,
+  computeBranchBlockedReason,
   localRepositoryCreationEnabled,
   resolveDialogLaunchPreview,
   resolveWorkflowName,
@@ -20,6 +21,7 @@ function formState(overrides: Partial<DialogFormState>): DialogFormState {
     useRemote: false,
     repositories: [],
     remoteRepos: [],
+    branchesByUrl: { settled: () => false },
     ...overrides,
   } as DialogFormState;
 }
@@ -116,30 +118,20 @@ describe("computeHasAllBranches provider readiness", () => {
       provider: "bitbucket",
     };
 
-    expect(
-      computeHasAllBranches(
-        formState({
-          repositorySelections: [selection],
-          remoteProviderReadiness: { bitbucket: "unavailable" },
-        }),
-      ),
-    ).toBe(false);
-    expect(
-      computeHasAllBranches(
-        formState({
-          repositorySelections: [selection],
-          remoteProviderReadiness: { bitbucket: "ready" },
-        }),
-      ),
-    ).toBe(true);
-    expect(
-      computeHasAllBranches(
-        formState({
-          repositorySelections: [selection],
-          remoteProviderReadiness: undefined,
-        }),
-      ),
-    ).toBe(false);
+    for (const [readiness, reason] of [
+      ["unavailable", "task:repositorySelectionUnavailable"],
+      ["failed", "task:repositorySelectionUnavailable"],
+      [undefined, "task:repositorySelectionUnavailable"],
+      ["loading", "task:loadingRepositories"],
+      ["ready", null],
+    ] as const) {
+      const state = formState({
+        repositorySelections: [selection],
+        remoteProviderReadiness: readiness && { bitbucket: readiness },
+      });
+      expect(computeHasAllBranches(state)).toBe(reason === null);
+      expect(computeBranchBlockedReason(state)).toBe(reason);
+    }
   });
 
   it("does not gate a supported pasted URL on provider catalog readiness", () => {

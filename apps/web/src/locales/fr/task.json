@@ -1715,6 +1715,8 @@
   "reasonAddSessionDescription": "Ajoutez une description de session",
   "reasonAddTaskPrompt": "Ajoutez un prompt de tâche",
   "reasonAddTaskTitle": "Ajoutez un titre de tâche",
+  "reasonNoRemoteBranches": "Aucune branche trouvée pour {{repository}}. Modifiez ou retirez ce dépôt.",
+  "reasonRemoteBranchesFailed": "Impossible de charger les branches de {{repository}}. Réessayez.",
   "reasonSelectAgent": "Sélectionnez un agent",
   "reasonSelectBranch": "Sélectionnez une branche",
   "reasonSelectRepository": "Sélectionnez un dépôt",

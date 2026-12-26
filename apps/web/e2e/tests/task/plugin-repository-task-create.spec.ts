@@ -151,6 +151,7 @@ test.describe("first-use plugin repository task creation", () => {
     testPage,
     apiClient,
     seedData,
+    prCapture,
   }) => {
     test.setTimeout(120_000);
     await removeFixtureRepositories(apiClient, seedData.workspaceId);
@@ -174,14 +175,13 @@ test.describe("first-use plugin repository task creation", () => {
     await expect(dialog.getByTestId("submit-start-agent-chevron")).toBeDisabled();
     await expect(dialog.getByTestId("remote-repo-chip-trigger")).toContainText("TEAM/fixture");
     await expect(dialog.getByTestId("remote-branch-chip-trigger")).toContainText(FIXTURE_BRANCH);
+    const reason = "The repository provider is unavailable. Check the connection and try again.";
     await expect(
-      testPage.getByText(
-        "The repository provider is unavailable. Check the connection and try again.",
-        {
-          exact: true,
-        },
-      ),
+      dialog.getByTestId("task-create-form-body").getByText(reason, { exact: true }),
     ).toBeVisible();
+    await expect(dialog.getByTestId("submit-start-agent")).toHaveAccessibleDescription(reason);
+    await expect(dialog.getByTestId("task-create-dialog-footer")).toContainText(reason);
+    await prCapture.screenshot("provider-unavailable");
     const response = await apiClient.rawRequest("POST", "/api/v1/tasks", {
       workspace_id: seedData.workspaceId,
       workflow_id: seedData.workflowId,

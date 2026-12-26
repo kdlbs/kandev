@@ -1631,6 +1631,8 @@
   "reasonAddSessionDescription": "セッション説明を追加",
   "reasonAddTaskPrompt": "タスクプロンプトを追加",
   "reasonAddTaskTitle": "タスクタイトルを追加",
+  "reasonNoRemoteBranches": "{{repository}} にブランチがありません。リポジトリを変更するか削除してください。",
+  "reasonRemoteBranchesFailed": "{{repository}} のブランチを読み込めませんでした。もう一度お試しください。",
   "reasonSelectAgent": "エージェントを選択",
   "reasonSelectBranch": "ブランチを選択",
   "reasonSelectRepository": "リポジトリを選択",

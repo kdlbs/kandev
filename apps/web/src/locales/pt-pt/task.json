@@ -1573,6 +1573,8 @@
   "reasonAddSessionDescription": "Adicione uma descrição à sessão",
   "reasonAddTaskPrompt": "Adicione um prompt à tarefa",
   "reasonAddTaskTitle": "Adicione um título à tarefa",
+  "reasonNoRemoteBranches": "Não foram encontrados branches em {{repository}}. Altere ou remova este repositório.",
+  "reasonRemoteBranchesFailed": "Não foi possível carregar os branches de {{repository}}. Tente novamente.",
   "reasonSelectAgent": "Selecione um agente",
   "reasonSelectBranch": "Selecione um branch",
   "reasonSelectRepository": "Selecione um repositório",
