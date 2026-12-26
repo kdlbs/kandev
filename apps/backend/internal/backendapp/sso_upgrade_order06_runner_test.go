@@ -285,6 +285,7 @@ func (h *ssoUpgradeHarness) runSSOOrder06InstalledCheckpoint(
 		require.NoError(t, runtime.close())
 		runtime, err = h.boot(t.Context(), h.candidate, target, cell)
 		require.NoError(t, err)
+		runtime.pluginSv.StartActivePlugins(t.Context())
 		require.Equal(t, sso06PinnedPackageTreeDigest, mustSSOOrder06PackageDigest(t, runtime))
 	}
 	candidate, probes := h.assertSSOOrder06InstalledCandidate(
@@ -331,6 +332,7 @@ func (h *ssoUpgradeHarness) verifySSOOrder06PersistedLocalSession(
 	require.NoError(t, runtime.close())
 	runtime, err = h.boot(t.Context(), h.candidate, target, cell)
 	require.NoError(t, err)
+	runtime.pluginSv.StartActivePlugins(t.Context())
 	defer func() { require.NoError(t, runtime.close()) }()
 	require.Equal(t, sso06PinnedPackageTreeDigest, mustSSOOrder06PackageDigest(t, runtime))
 	identity, valid, err := runtime.authSvc.ResolveSessionToken(t.Context(), token, "127.0.0.1")
