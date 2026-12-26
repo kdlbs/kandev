@@ -95,9 +95,7 @@ describe("ToolCallMessage status icon", () => {
       { tool_call_id: "c1", status: "approved" },
       "permission_request",
     );
-    const { container } = render(
-      <ToolCallMessage comment={call} permissionMessage={request} />,
-    );
+    const { container } = render(<ToolCallMessage comment={call} permissionMessage={request} />);
 
     expect(container.querySelector(".tabler-icon-check")).toBeNull();
     expect(container.querySelector(".tabler-icon-x")).toBeTruthy();
@@ -114,9 +112,7 @@ describe("ToolCallMessage status icon", () => {
       { tool_call_id: "c1", status: "approved" },
       "permission_request",
     );
-    const { container } = render(
-      <ToolCallMessage comment={call} permissionMessage={request} />,
-    );
+    const { container } = render(<ToolCallMessage comment={call} permissionMessage={request} />);
 
     expect(container.querySelector(".tabler-icon-check")).toBeNull();
     expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy();
