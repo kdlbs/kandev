@@ -80,6 +80,15 @@ bytes of each file, then hash the UTF-8 JSON array of those two SHA-256 hex
 digests in timing, native order. Require the job and artifact receipts for both
 shards to match the report pairs loaded by the comparison.
 
+The CLI is diagnostic and retains full coverage. The offline feasibility
+API can evaluate a standalone frontend workflow with independently verified
+producer receipts, mandatory policy and an exact project and path manifest
+provided by a trusted caller. Review-first runs use the labeled
+`full-ci.yml` caller and its `Frontend full suite` child. The evaluator
+recognizes the child's qualified job names for diagnostics. Admission and
+the exact reusable workflow producer are unverified by this replay path,
+so those runs retain full coverage.
+
 Use analyzeShardReports for both native and timing pairs. Compare cases by
 exact project, normalized path and full test name with multiplicity. Attach
 outcomes and retry history to that identity. Keep collection errors at

@@ -134,8 +134,11 @@ git diff --check
 ### Selection benchmark only after a go
 
 Require private A4_INPUT with verified checkouts, trusted policy and
-attributable shard pairs, plus a private RUN directory. Refresh the
-comparison and recheck the verdict before execution.
+attributable shard pairs, plus a private RUN directory. The CLI invocation
+below produces diagnostics and retains full coverage. A future go decision
+requires a trusted caller with independently verified inputs and an exact
+manifest. Review-first full CI remains diagnostic in this replay because
+its labeled admission and reusable producer are unverified.
 
 ```bash
 node .github/scripts/affected-vitest.mjs --input "${A4_INPUT:?}" --controls --output "${RUN:?}/comparison.json"
@@ -439,6 +442,46 @@ Cost boundary in the linked design and the original A4 report pairs.
     },
     "verdict": "pass",
     "resolution": "Bind each shard receipt to both consumed report files. Verified the affected scripts and reused the unchanged runtime evidence."
+  },
+  {
+    "id": "cost",
+    "attempt": 4,
+    "revision": "4469be3fcb with receipt and replay review corrections",
+    "digest": "c7cd1f001b8649b501c3d7fa7feab60083648f805870880c74474b068fbca000",
+    "observed": "The standalone replay cost and workflow contract checks passed. The exact reusable frontend job names are visible without modeling savings for unverified admissions.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/combined.log",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/contract.log",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/history"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/combined.log": "b309c32ac317aa23bf13d1c9146aceef5431f342f3f7a6bdf730867d72c19cc2",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/contract.log": "f70474bb9d3d4b78369d133e47904bb1ef43bd0a69dec6649003a49c7b092484",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/history": "da05e79bff9481db522d97741eacab6cf2695abc0efcba849c5c64d29dbad59b"
+    },
+    "verdict": "pass",
+    "resolution": "Verified report receipts, tree identity, workflow provenance and fallback attribution. Reused the unchanged runtime evidence."
+  },
+  {
+    "id": "profile",
+    "attempt": 5,
+    "revision": "4469be3fcb with receipt and replay review corrections",
+    "digest": "c7cd1f001b8649b501c3d7fa7feab60083648f805870880c74474b068fbca000",
+    "observed": "The change only affects the offline evaluator and its proof. Frontend and worker inputs stayed unchanged. Retained the prior six timing runs and matching profile outcomes. The rejected import trial stays out of the candidate.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/pairs/summary",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/pairs/restoration",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/scripts.sha256",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/runtime-inputs"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/pairs/summary": "593b180bcd65e07238f542a5a470d0ed169fe7cf5496ccf2c22e3aa4ff1d7c71",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/pairs/restoration": "628e1ad151078d4ab8abb4ef48fca6a54ef68a5e8c4db395e26aed16b4ad7e65",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/scripts.sha256": "85ab61c90995658ddd212f34d7d2f65b29a4d289838855973aa688af0011d790",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/runtime-inputs": "9549496a4750f7aa0523e49713108f8179cc54ecda96089d24550ba300af32c6"
+    },
+    "verdict": "pass",
+    "resolution": "Verified report receipts, tree identity, workflow provenance and fallback attribution. Reused the unchanged runtime evidence."
   }
 ]
 ```

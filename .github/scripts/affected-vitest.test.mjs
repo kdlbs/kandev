@@ -26,9 +26,11 @@ import {
   analyzeShardReports,
   buildWebGraph,
   collectNativeQueries,
+  compareProjectTrees,
   extractJobEvidence,
   loadShardArtifacts,
   projectCosts,
+  replayPrSample,
   runNativeQuery,
   summarizeGroup,
   verifyCumulativeCandidate,
@@ -1422,6 +1424,8 @@ function analyzeFixtureEdit(fixture, repoPath, editedContent, options = {}) {
     baseContents: { [repoPath]: original },
     candidateOverrides: { [repoPath]: editedContent },
     catalog,
+    changed: options.changed,
+    baseCatalog: options.baseCatalog,
     native: options.native ?? {
       status: "ok",
       catalog: { entries: catalog },
@@ -1500,6 +1504,22 @@ test("broad-fallback audits unchanged host importer, five single-file edits and 
     const tally = { sole: 0, concurrent: 0 };
     for (const result of results.values()) tally[result.hostImporter.status] += 1;
     assert.deepEqual(tally, { sole: 3, concurrent: 2 });
+    const scorer = fiveEdits[0];
+    const checkedCatalog = { entries: fixture.catalogEntries };
+    const raw = {
+      status: "ok",
+      catalog: checkedCatalog,
+      queries: [{
+        status: "ok",
+        related: [path.join(fixture.root, scorer.path)],
+        matches: [fixture.catalogEntries[0].identity],
+      }],
+    };
+    const withoutPolicy = analyzeFixtureEdit(fixture, scorer.path, scorer.edited, {
+      changed: raw, baseCatalog: fixture.catalogEntries, native: raw,
+    });
+    assert.ok(withoutPolicy.reasons.some(reason => reason.code === "missing-policy"));
+    assert.equal(withoutPolicy.hostImporter.status, "concurrent");
 
     // Constrained literal target set, proven disjoint from an unrelated edit.
     const bounded = createAmbiguityFixture(
@@ -2197,4 +2217,125 @@ test("native-candidate separates two-tree exclusions, missing units and project 
   } finally {
     rmSync(fixture.root, { recursive: true, force: true });
   }
+});
+
+// @covers AC-PLATFORM-VITEST-SELECTION-001.1
+test("Git comparison rejects incomplete history and unsafe paths", (t) => {
+  const root = makeTemp("vs-history-");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const base = initFixtureGit(root, { "apps/web/src/a.test.ts": "export {};\n" });
+  writeFile(path.join(root, "apps/web/src/a.test.ts"), "export const test = true;\n");
+  runGit(root, ["commit", "-qam", "edit test"]);
+  const head = runGit(root, ["rev-parse", "HEAD"]);
+  const merge = makeMergeCommit(root, base, head);
+  const event = { pull_request: { base: { sha: base }, head: { sha: head } } };
+  const input = { repoRoot: root, event, merge };
+  assert.equal(verifyCumulativeCandidate(input).verified, true);
+  writeFile(path.join(root, ".git/shallow"), base + "\n");
+  assert.equal(verifyCumulativeCandidate(input).reasons[0].code, "unverified-history");
+  rmSync(path.join(root, ".git/shallow"));
+  writeFile(path.join(root, "apps/web/src/unsafe\nname.test.ts"), "export {};\n");
+  runGit(root, ["add", "."]);
+  runGit(root, ["commit", "-qm", "add unsafe path"]);
+  const unsafe = runGit(root, ["rev-parse", "HEAD"]);
+  const blocked = verifyCumulativeCandidate({
+    repoRoot: root,
+    event: { pull_request: { base: { sha: base }, head: { sha: unsafe } } },
+    merge: makeMergeCommit(root, base, unsafe),
+  });
+  assert.equal(blocked.reasons[0].code, "unsafe-path");
+});
+
+// @covers AC-PLATFORM-VITEST-SELECTION-001.1
+test("Git tree inventory compares project paths and rejects unrepresentable entries", { skip: process.platform === "win32" }, (t) => {
+  const root = makeTemp("vs-trees-");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const rules = ["scripts/vitest-project-selection.ts", "vitest.config.ts"];
+  const file = "src/café space.test.ts";
+  const excluded = "e2e/tests/example.spec.ts";
+  const base = initFixtureGit(root, {
+    ...Object.fromEntries(rules.map(rule => ["apps/web/" + rule, readFileSync(path.join(REAL_WEB_ROOT, rule))])),
+    "apps/web/scripts/vitest-reviewed-projects.json": JSON.stringify({ node: [file], browser: [] }),
+    ["apps/web/" + file]: "export {};\n",
+    "apps/web/src/old.test.ts": "export {};\n",
+  });
+  rmSync(path.join(root, "apps/web/src/old.test.ts"));
+  writeFile(path.join(root, "apps/web", excluded), "export {};\n");
+  runGit(root, ["add", "-A"]);
+  runGit(root, ["commit", "-qm", "replace unit with E2E spec"]);
+  const merge = runGit(root, ["rev-parse", "HEAD"]);
+  const candidate = { verified: true, base, merge, changedPaths: ["apps/web/" + excluded, "README.md"] };
+  const catalog = [{ identity: "node:" + file, path: file }];
+  const unknown = { baseCatalog: null, verifiedExclusions: [] };
+  assert.deepEqual(compareProjectTrees(root, candidate, catalog), {
+    baseCatalog: [catalog[0], { identity: "browser-locales:src/old.test.ts", path: "src/old.test.ts" }],
+    verifiedExclusions: [excluded],
+  });
+  assert.deepEqual(compareProjectTrees(root, candidate, [{ ...catalog[0], path: "src/wrong.test.ts" }]), unknown);
+
+  const commitVariant = () => {
+    runGit(root, ["add", "-A"]);
+    runGit(root, ["commit", "-qm", "vary tree inputs"]);
+    return { ...candidate, merge: runGit(root, ["rev-parse", "HEAD"]) };
+  };
+  writeFile(path.join(root, "apps/web", rules[1]), "export default {};\n");
+  assert.deepEqual(compareProjectTrees(root, commitVariant(), catalog), unknown);
+  runGit(root, ["checkout", "--detach", merge]);
+
+  // A non-UTF-8 Git path is distinct from a string containing U+FFFD.
+  const unrepresentable = Buffer.concat([Buffer.from(root + "/apps/web/src/"), Buffer.from([255]), Buffer.from(".test.ts")]);
+  writeFileSync(unrepresentable, "export {};\n");
+  const invalid = commitVariant();
+  assert.deepEqual(compareProjectTrees(root, invalid, [
+    ...catalog, { identity: "browser-locales:src/�.test.ts", path: "src/�.test.ts" },
+  ]), unknown);
+  runGit(root, ["checkout", "--detach", merge]);
+  writeFile(path.join(root, "apps/web/e2e/tests", "unsafe\\name.spec.ts"), "export {};\n");
+  assert.deepEqual(compareProjectTrees(root, commitVariant(), catalog), unknown);
+});
+
+// @covers AC-PLATFORM-VITEST-SELECTION-001.3
+test("replay rejects foreign metadata before running candidate tests", async (t) => {
+  const root = makeTemp("vs-replay-metadata-");
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const { fixture, run, jobs } = costFixture();
+  const writeJson = (file, value) => writeFile(path.join(root, file), JSON.stringify(value));
+  for (const [index, pair] of fixture.pairs.entries()) {
+    writeJson("test-results-" + (index + 1) + ".json", pair.native);
+    writeJson("frontend-timing-" + (index + 1) + ".json", pair.timing);
+  }
+  writeJson("frontend-timing-input.json", fixture.snapshot);
+  writeJson("run.json", { ...run, workflow_id: 20 });
+  writeJson("jobs.json", jobs);
+  const metadata = { runId: run.id, attempt: run.run_attempt, sourceSha: fixture.snapshot.sourceSha,
+    eventName: run.event, workflowId: 20, headSha: run.head_sha };
+  for (const [override, reason] of [
+    [{ eventName: "push" }, "foreign-event"],
+    [{ workflowId: 21 }, "foreign-workflow"],
+    [{ headSha: "b".repeat(40) }, "foreign-head"],
+    [{ attempt: 2 }, "run-attempt-mismatch"],
+    [{ artifacts: [{ files: [{ path: "test-results-2.json", sha256: SHA_A }] }] }, "artifact-file-digest-mismatch"],
+  ]) {
+    writeJson("metadata.json", { ...metadata, ...override });
+    const sample = await replayPrSample({ inputDir: root, entry: { dir: "." } });
+    assert.ok(sample.blocked.some(item => item.code === reason), reason);
+  }
+});
+
+// @covers AC-PLATFORM-VITEST-SELECTION-002.1
+test("qualified full-CI shard jobs are diagnostic until the admitted producer is verified", () => {
+  const { run, jobs } = costFixture();
+  const parent = { ...run, path: ".github/workflows/full-ci.yml", repository: { full_name: "kdlbs/kandev" } };
+  const children = jobs.jobs.map(job => ({ ...job, name: "Frontend full suite / " + job.name }));
+  const reported = extractJobEvidence({ run: parent, jobs: children });
+  assert.equal(reported.available, false);
+  assert.deepEqual([reported.shards[1].jobId, reported.shards[2].jobId], children.map(job => job.id));
+  assert.ok(reported.missing.includes("admitted frontend producer proof unavailable"));
+  for (const wrong of [{ ...parent, path: ".github/workflows/other.yml" }, { ...parent, event: "push" }]) {
+    assert.equal(extractJobEvidence({ run: wrong, jobs: children }).shards[1], null);
+  }
+  const foreignJob = { ...children[1], name: "Foreign suite / Frontend Tests (2/2)" };
+  assert.equal(extractJobEvidence({ run: parent, jobs: [children[0], foreignJob] }).shards[2], null);
+  const earlier = { ...children[1], run_attempt: 2 };
+  assert.equal(extractJobEvidence({ run: parent, jobs: [children[0], earlier] }).available, false);
 });

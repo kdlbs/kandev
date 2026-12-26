@@ -92,6 +92,10 @@ function safeRelativePath(value) {
   );
 }
 
+function safeGitPath(value) {
+  return safeRelativePath(value) && !/[\x00-\x1f\x7f\ufffd]/.test(value);
+}
+
 function readBoundedBytes(file, maxBytes = MAX_DOCUMENT_BYTES) {
   const info = statSync(file);
   if (!info.isFile()) throw new Error(`not a regular file: ${file}`);
@@ -312,7 +316,7 @@ export function verifyCumulativeCandidate({
       { encoding: "buffer", maxBuffer: 64 * 1024 * 1024 },
     );
     const changes = parseRawDiff(raw);
-    if (changes.some(({ path }) => !safeRelativePath(path) || /[\x00-\x1f\x7f\ufffd]/.test(path))) {
+    if (changes.some(({ path }) => !safeGitPath(path))) {
       return full("unsafe-path", "unrepresentable changed path");
     }
     if (changes.length === 0) {
@@ -2355,15 +2359,7 @@ export function analyzeCandidate({
           unboundedReasons: edge.unboundedReasons,
         });
       }
-      const hostReasonCount = reasons.filter((reason) => reason.code === "host-importer-unbounded").length;
-      const nonHostReasons = reasons.filter((reason) => reason.code !== "host-importer-unbounded").length;
-      hostImporter = {
-        status: nonHostReasons === 0 && hostReasonCount > 0 ? "sole" : "concurrent",
-        detail: nonHostReasons === 0
-          ? "host.ts computed importer is the only fallback cause"
-          : `host.ts computed importer overlaps ${nonHostReasons} other fallback cause(s)`,
-        edges: hostEdges,
-      };
+      hostImporter = { status: "unbounded", edges: hostEdges };
     }
     for (const edge of ambiguousImports.filter((candidateEdge) => !candidateEdge.hostImporter)) {
       if (edge.status === "proven-disjoint") continue;
@@ -2472,6 +2468,16 @@ export function analyzeCandidate({
   }
   if (resolvedCatalog && conservativeMatches !== null && reasons.length === 0 && conservativeMatches.length === resolvedCatalog.count) {
     addReason(reasons, "selection-is-full", "conservative union already includes every discovered test");
+  }
+  if (hostImporter.status === "unbounded") {
+    const otherReasons = reasons.filter(reason => reason.code !== "host-importer-unbounded").length;
+    hostImporter = {
+      ...hostImporter,
+      status: otherReasons === 0 ? "sole" : "concurrent",
+      detail: otherReasons === 0
+        ? "host.ts computed importer is the only fallback cause"
+        : `host.ts computed importer overlaps ${otherReasons} other fallback cause(s)`,
+    };
   }
   const proposalMode = !resolvedCatalog
     ? "unknown"
@@ -3289,6 +3295,11 @@ export function extractJobEvidence({ run = null, jobs = null, metadata = null } 
   const jobList = Array.isArray(jobs) ? jobs : Array.isArray(jobs?.jobs) ? jobs.jobs : [];
   const missing = [];
   const identityMismatches = [];
+  const reusableCaller = run?.path === ".github/workflows/full-ci.yml" &&
+    run.event === "pull_request" && run.repository?.full_name === "kdlbs/kandev";
+  const standaloneCaller = run?.path == null || run.path === ".github/workflows/frontend-tests.yml";
+  if (reusableCaller) missing.push("admitted frontend producer proof unavailable");
+  if (!reusableCaller && !standaloneCaller) missing.push("unrecognized frontend workflow caller");
   if (!jobList.length) missing.push("missing jobs metadata");
   if (!run) {
     missing.push("missing workflow run metadata");
@@ -3354,10 +3365,9 @@ export function extractJobEvidence({ run = null, jobs = null, metadata = null } 
 
   const shards = {};
   for (const shard of [1, 2]) {
-    const history = jobList.filter((job) => {
-      const name = String(job.name ?? "");
-      return name === `Frontend Tests (${shard}/2)` || new RegExp(`^Frontend Tests \\(${shard}/2\\)$`).test(name);
-    });
+    const childName = `Frontend Tests (${shard}/2)`;
+    const expectedName = reusableCaller ? `Frontend full suite / ${childName}` : childName;
+    const history = (reusableCaller || standaloneCaller) ? jobList.filter(job => job.name === expectedName) : [];
     const latest = Math.max(...history.map(job => Number(job.run_attempt ?? 0)));
     const matches = history.filter(job => Number(job.run_attempt ?? 0) === latest);
     if (matches.length !== 1) {
@@ -4213,7 +4223,8 @@ export async function replayPrSample({
   let evidence = compare(analysis.proposal.selected);
   const jobEvidence = extractJobEvidence({ run: runRead.value, jobs: jobsRead.value, metadata });
   const provenance = trusted.provenance;
-  const bound = jobEvidence.available && provenance?.producer?.workflowId === runRead.value?.workflow_id &&
+  const bound = jobEvidence.available && runRead.value?.path === ".github/workflows/frontend-tests.yml" &&
+    provenance?.producer?.workflowId === runRead.value?.workflow_id &&
     provenance?.producer?.workflowPath === runRead.value?.path && runRead.value?.event === candidate.eventName &&
     provenance?.producer?.repository === runRead.value?.repository?.full_name && runRead.value?.head_sha === candidate.head &&
     [1, 2].every(shard => provenance?.jobs?.find(job => job.shard === shard)?.jobId === jobEvidence.shards[shard]?.jobId);
@@ -4693,6 +4704,7 @@ export async function runReplayCli(argv = process.argv.slice(2), options = {}) {
       help: [
         "Usage: node .github/scripts/affected-vitest.mjs --input DIR --output FILE [--controls]",
         "Reads only bounded JSON replay inputs; never executes downloaded scripts.",
+        "Diagnostic only. A feasibility go requires independently verified inputs from a trusted caller.",
       ].join("\n"),
       exitCode: 0,
     };
@@ -4860,7 +4872,8 @@ export function selectionFeasibility({ kind, verified, bounded, provenance, reas
 // selector to decide whether a missing test was intentionally excluded.
 export function compareProjectTrees(repoRoot, candidate, catalog) {
   const unknown = { baseCatalog: null, verifiedExclusions: [] };
-  if (!candidate.verified || !catalog) return unknown;
+  if (!candidate.verified || !catalog || !Array.isArray(candidate.changedPaths) ||
+      !candidate.changedPaths.every(safeGitPath)) return unknown;
   const trustedWeb = fileURLToPath(new URL("../../apps/web/", import.meta.url));
   const read = (rev, file) => runGit(repoRoot, ["show", rev + ":apps/web/" + file]);
   try {
@@ -4872,9 +4885,13 @@ export function compareProjectTrees(repoRoot, candidate, catalog) {
       const reviewed = JSON.parse(read(rev, "scripts/vitest-reviewed-projects.json"));
       const node = new Set(reviewed.node);
       const browser = new Set(reviewed.browser);
-      const files = runGit(repoRoot, ["ls-tree", "-r", "-z", "--name-only", rev, "--", "apps/web"]);
+      const raw = runGit(repoRoot, ["ls-tree", "-r", "-z", "--name-only", rev, "--", "apps/web"], { encoding: "buffer" });
+      const decoded = raw.toString("utf8");
+      if (!raw.equals(Buffer.from(decoded, "utf8"))) return unknown;
+      const files = decoded.split("\0");
+      if (files.pop() !== "" || files.some(repoPath => !safeGitPath(repoPath))) return unknown;
       const entries = [];
-      for (const repoPath of files.split("\0")) {
+      for (const repoPath of files) {
         const file = repoToWeb(repoPath);
         if (!file || !TEST_FILE.test(file) || /^e2e\/(?:.*\.spec\.ts$|fixtures\/|pages\/)/.test(file) ||
             file === "scripts/debug-start-production.test.mjs") continue;
@@ -4884,7 +4901,7 @@ export function compareProjectTrees(repoRoot, candidate, catalog) {
       }
       inventories.push(entries);
     }
-    const ids = entries => entries.map(entry => entry.identity).sort();
+    const ids = entries => entries.map(entry => JSON.stringify([entry.identity, entry.path])).sort();
     if (canonicalJson(ids(inventories[1])) !== canonicalJson(ids(catalog))) return unknown;
     const verifiedExclusions = candidate.changedPaths.map(repoToWeb).filter(p => /^e2e\/.*\.spec\.ts$/.test(p));
     return { baseCatalog: inventories[0], verifiedExclusions };

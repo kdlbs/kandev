@@ -358,6 +358,69 @@ Candidate boundary in the linked design and the A4 fixtures.
     },
     "verdict": "pass",
     "resolution": "Bind each shard receipt to both consumed report files. Verified the affected scripts and reused the unchanged runtime evidence."
+  },
+  {
+    "id": "candidate",
+    "attempt": 4,
+    "revision": "4469be3fcb with receipt and replay review corrections",
+    "digest": "1e98a9e9e406df3fd75f154aab8812cebdd3a823a36ace4be1c76909d05f5c0a",
+    "observed": "Combined suite and archive replay passed. Git fixtures exercised shallow history, unsafe bytes, changed project rules, exact project and path membership, and verified E2E exclusions.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/combined.log",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/scripts.sha256",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/history"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/combined.log": "b309c32ac317aa23bf13d1c9146aceef5431f342f3f7a6bdf730867d72c19cc2",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/scripts.sha256": "85ab61c90995658ddd212f34d7d2f65b29a4d289838855973aa688af0011d790",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/history": "da05e79bff9481db522d97741eacab6cf2695abc0efcba849c5c64d29dbad59b"
+    },
+    "verdict": "pass",
+    "resolution": "Verified report receipts, tree identity, workflow provenance and fallback attribution. Reused the unchanged runtime evidence."
+  },
+  {
+    "id": "runtime",
+    "attempt": 4,
+    "revision": "4469be3fcb with receipt and replay review corrections",
+    "digest": "1e98a9e9e406df3fd75f154aab8812cebdd3a823a36ace4be1c76909d05f5c0a",
+    "observed": "Seeded omission, collection, transitive failure and retry regressions passed in the full combined suite.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/combined.log",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/contract.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/combined.log": "b309c32ac317aa23bf13d1c9146aceef5431f342f3f7a6bdf730867d72c19cc2",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/contract.log": "f70474bb9d3d4b78369d133e47904bb1ef43bd0a69dec6649003a49c7b092484"
+    },
+    "verdict": "pass",
+    "resolution": "Verified report receipts, tree identity, workflow provenance and fallback attribution. Reused the unchanged runtime evidence."
+  },
+  {
+    "id": "feasibility",
+    "attempt": 4,
+    "revision": "4469be3fcb with receipt and replay review corrections",
+    "digest": "1e98a9e9e406df3fd75f154aab8812cebdd3a823a36ace4be1c76909d05f5c0a",
+    "observed": "Both report digests must match trusted receipts. Foreign replay metadata and foreign jobs or attempts block proof. Qualified reusable child jobs remain diagnostic with incomplete admission and producer proof. The CLI continues to retain full coverage.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/red",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/host-red",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/green",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/combined.log",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/history",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/cli",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/red"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/red": "149391311b0d96f08f2a9781c4518a6688f4af7ed0fd3c2915c911f1c07d5ee0",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/host-red": "3ee259c7c422a8bcbb462dfadc73daac146fddd3d4fc973b9d553e7cf5af1954",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/green": "48fde2777a76c231d4294a10c1edd08b73e8d1265a1a65af17d5d196e1f43ce4",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/combined.log": "b309c32ac317aa23bf13d1c9146aceef5431f342f3f7a6bdf730867d72c19cc2",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/history": "da05e79bff9481db522d97741eacab6cf2695abc0efcba849c5c64d29dbad59b",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/batch/cli": "3a3d86b2ff4652ac1217fad1b2341db349f6a88b41ed8a4a14e822c46254de20",
+      "/root/.cache/kdev-control/runs/vs.LV8EQX/fix/red": "15f5f8ce08ef38eea7813249ad4ad57bc266d5aa146f7053c1beb94ab39dbab0"
+    },
+    "verdict": "pass",
+    "resolution": "Verified report receipts, tree identity, workflow provenance and fallback attribution. Reused the unchanged runtime evidence."
   }
 ]
 ```
