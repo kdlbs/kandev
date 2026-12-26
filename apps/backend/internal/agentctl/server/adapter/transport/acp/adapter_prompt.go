@@ -19,7 +19,7 @@ import (
 
 const maxNativeAttachmentBytes int64 = 8 << 20
 
-const claudeCancelQueueDrainTimeout = 250 * time.Millisecond
+const cancelQueueDrainTimeout = 250 * time.Millisecond
 
 // Prompt sends a prompt to the agent.
 // If pending context is set (from SetPendingContext), it will be prepended to the message.
@@ -171,7 +171,11 @@ func (a *Adapter) sendPrompt(
 	// Every prompt-ending path must close the honest inspection window for a
 	// launch whose provider ends delivery with this prompt. Success settles
 	// before the complete event below; this covers error and cancel returns.
-	defer a.settleUnverifiedOpenCodeBackgroundWork(sessionID)
+	defer func() {
+		if !turn.outputCleanupQueued {
+			a.settleUnverifiedOpenCodeBackgroundWork(sessionID)
+		}
+	}()
 	a.markPromptSentForSuggestion(turn)
 
 	contentBlocks[0] = acp.TextBlock(finalMessage)
@@ -246,6 +250,10 @@ func (a *Adapter) sendPrompt(
 		if errors.As(waitErr, &providerErr) && providerErr.rpcSettled && a.claimPromptTurnCompletion(turn) {
 			a.syncNotifQueue()
 			providerErr.usage = a.promptUsageForTerminal(sessionID, nil, true)
+			a.settleUnverifiedOpenCodeBackgroundWork(sessionID)
+			a.cancelPromptEndToolCalls(sessionID)
+		} else {
+			a.queueAbandonedPromptCleanup(turn, sessionID)
 		}
 		promptSpan.RecordError(waitErr)
 		promptSpan.End()
@@ -278,6 +286,10 @@ func (a *Adapter) sendPrompt(
 		a.emitNativeRetryFailure(conn, sessionID, turn, *nativeRetryTimeout)
 		return nil
 	}
+	if err != nil && errors.Is(context.Cause(traceCtx), ErrTurnCancelNotAcknowledged) {
+		// Cancel can reach the join deadline before this waiter does.
+		return a.abandonCancelledPrompt(turn, sessionID)
+	}
 	if err != nil {
 		// The SDK guarantees that notifications received before this prompt RPC
 		// settles reached enqueueACPUpdate, but our worker processes them
@@ -289,6 +301,10 @@ func (a *Adapter) sendPrompt(
 		if !errors.Is(err, errPromptAbandonedAfterCancel) {
 			failureUsage = a.promptUsageForTerminal(sessionID, nil, true)
 		}
+		// Cleanup removes launches that this snapshot must still report.
+		capacityContinuation := a.capacityContinuationSnapshot(turn, notificationsDrained)
+		a.settleUnverifiedOpenCodeBackgroundWork(sessionID)
+		a.cancelPromptEndToolCalls(sessionID)
 		if a.dialect.continuationError != nil && a.dialect.continuationError(err) {
 			if a.dialect.continuationSupportForError != nil {
 				if support := a.dialect.continuationSupportForError(err); support != "" {
@@ -323,7 +339,7 @@ func (a *Adapter) sendPrompt(
 		}
 		if providerError, ok := a.antigravityPromptProviderError(normalizedErr); ok && disposition != "" {
 			a.sendRetainedPromptError(
-				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason, failureUsage,
+				sessionID, promptGeneration, capacityContinuation, disposition, providerError, syntheticReason, failureUsage,
 			)
 			return nil
 		}
@@ -339,7 +355,7 @@ func (a *Adapter) sendPrompt(
 				if remote && disposition != "" {
 					mergeAllowlistedProviderErrorMetadata(providerError, err, a.agentID, "")
 					a.sendRetainedPromptError(
-						sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason,
+						sessionID, promptGeneration, capacityContinuation, disposition, providerError, syntheticReason,
 						failureUsage,
 					)
 					return nil
@@ -349,7 +365,7 @@ func (a *Adapter) sendPrompt(
 		}
 		if providerError, ok := a.retainedACPApplicationError(normalizedErr); ok && disposition != "" {
 			a.sendRetainedPromptError(
-				sessionID, promptGeneration, turn, notificationsDrained, disposition, providerError, syntheticReason, failureUsage,
+				sessionID, promptGeneration, capacityContinuation, disposition, providerError, syntheticReason, failureUsage,
 			)
 			return nil
 		}
@@ -792,19 +808,10 @@ func (a *Adapter) CancelWithEvidence(ctx context.Context) (bool, error) {
 	if turn := a.currentPromptTurn(); turn != nil {
 		turn.quotaNoticeCancelled.Store(true)
 	}
-	a.prepareSessionCancel(sessionID)
-	name, version := a.connectedAgentIdentity()
-	orderedClaudeCleanup := verifiedClaudeTerminalBridge(a.agentID, name, version)
-	if !orderedClaudeCleanup {
-		a.cancelActiveToolCalls(sessionID)
-	}
-
 	cancelErr := conn.Cancel(ctx, acp.CancelNotification{
 		SessionId: acp.SessionId(sessionID),
 	})
-	if orderedClaudeCleanup {
-		a.waitForClaudeCancelCleanup(ctx, sessionID)
-	}
+	a.waitForCancelCleanup(ctx, sessionID)
 	if cancelErr != nil {
 		span.RecordError(cancelErr)
 		// Still wake the in-flight prompt waiter so sendPrompt can exit within
@@ -829,12 +836,13 @@ func (a *Adapter) CancelWithEvidence(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
-func (a *Adapter) waitForClaudeCancelCleanup(ctx context.Context, sessionID string) {
-	drained := a.syncNotifQueueThenBounded(ctx, claudeCancelQueueDrainTimeout, func() {
+func (a *Adapter) waitForCancelCleanup(ctx context.Context, sessionID string) {
+	drained := a.syncNotifQueueThenBounded(ctx, cancelQueueDrainTimeout, func() {
+		a.prepareSessionCancel(sessionID)
 		a.cancelActiveToolCalls(sessionID)
 	})
 	if !drained {
-		a.logger.Warn("Claude cancellation cleanup remains queued behind ACP notifications",
+		a.logger.Warn("cancellation cleanup remains queued behind ACP notifications",
 			zap.String("session_id", sessionID))
 	}
 }
@@ -906,7 +914,7 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 		default:
 			backgroundWork := a.endUnconfirmedClaudeBackgroundShellLocked(payload, tcID)
 			toCancel[tcID] = cancelledToolCall{payload: payload, backgroundWork: backgroundWork}
-			a.retireToolCallLocked(sessionID, tcID)
+			a.retireCancelledToolCallLocked(sessionID, tcID, payload)
 			a.forgetPromptHandoffToolLocked(tcID)
 		}
 	}

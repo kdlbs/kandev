@@ -61,11 +61,17 @@ func (a *Adapter) loadSessionWithReplay(
 	conn *acp.ClientSideConnection,
 	req acp.LoadSessionRequest,
 ) (acp.LoadSessionResponse, error) {
-	a.mu.Lock()
-	a.isLoadingSession = true
-	a.loadingSessionID = string(req.SessionId)
-	a.loadReplayPlan = nil
-	a.mu.Unlock()
+	// Updates queued before the load are live, so the worker must handle them
+	// before it starts to treat updates as replayed history.
+	if !a.syncNotifQueueThen(func() {
+		a.mu.Lock()
+		a.isLoadingSession = true
+		a.loadingSessionID = string(req.SessionId)
+		a.loadReplayPlan = nil
+		a.mu.Unlock()
+	}) {
+		return acp.LoadSessionResponse{}, context.Canceled
+	}
 	ctx, span := shared.TraceProtocolRequest(ctx, shared.ProtocolACP, a.agentID, "session.load")
 	defer span.End()
 	span.SetAttributes(attribute.String("session_id", string(req.SessionId)))

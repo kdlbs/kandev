@@ -28,18 +28,24 @@ type retiredToolCallKey struct {
 // retireToolCallLocked records positive evidence that a provider-local call was
 // retired in this exact native session binding. Callers hold a.mu.
 func (a *Adapter) retireToolCallLocked(sessionID, toolCallID string) {
+	a.retireCancelledToolCallLocked(sessionID, toolCallID, nil)
+}
+
+// retireCancelledToolCallLocked also keeps the bounded payload of a call the
+// adapter cancelled, so a late result still has its card data.
+func (a *Adapter) retireCancelledToolCallLocked(sessionID, toolCallID string, payload *streams.NormalizedPayload) {
 	if sessionID == "" || toolCallID == "" ||
 		(a.sessionID != "" && a.sessionID != sessionID) {
 		return
 	}
 	if a.retiredToolCalls == nil {
-		a.retiredToolCalls = make(map[retiredToolCallKey]struct{})
+		a.retiredToolCalls = make(map[retiredToolCallKey]*streams.NormalizedPayload)
 	}
 	a.retiredToolCalls[retiredToolCallKey{
 		sessionID:        sessionID,
 		nativeGeneration: a.nativeGeneration,
 		toolCallID:       toolCallID,
-	}] = struct{}{}
+	}] = streams.PrepareToolEvent(AgentEvent{Type: streams.EventTypeToolUpdate, NormalizedPayload: payload}).NormalizedPayload.Snapshot()
 }
 
 func (a *Adapter) clearRetiredToolCallLocked(sessionID, toolCallID string) {
@@ -51,6 +57,19 @@ func (a *Adapter) clearRetiredToolCallLocked(sessionID, toolCallID string) {
 		nativeGeneration: a.nativeGeneration,
 		toolCallID:       toolCallID,
 	})
+}
+
+// takeCancelledToolPayloadLocked returns the payload once, for the first final
+// result. Background work stays retired, so a late frame cannot revive it.
+// Callers hold a.mu.
+func (a *Adapter) takeCancelledToolPayloadLocked(sessionID, toolCallID string) *streams.NormalizedPayload {
+	key := retiredToolCallKey{sessionID: sessionID, nativeGeneration: a.nativeGeneration, toolCallID: toolCallID}
+	payload := a.retiredToolCalls[key]
+	if payload == nil || payload.BackgroundWork() != nil {
+		return nil
+	}
+	a.retiredToolCalls[key] = nil
+	return payload
 }
 
 func (a *Adapter) isRetiredToolCallLocked(sessionID, toolCallID string) bool {
@@ -899,6 +918,10 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		(a.isRetiredToolCallLocked(sessionID, toolCallID) ||
 			(emittedToolCallID != "" && emittedToolCallID != toolCallID &&
 				a.isRetiredToolCallLocked(sessionID, emittedToolCallID)))
+	if retiredToolUpdate && !isMonitorRegistrationCandidate &&
+		(status == toolStatusError || status == toolStatusComplete || status == toolStatusCancelled) {
+		payload = a.takeCancelledToolPayloadLocked(sessionID, toolCallID)
+	}
 	monitorCommand := ""
 	// Codex can open an MCP call with an update instead of a tool_call frame.
 	if a.agentID == codexAgentID && payload == nil && hasMCPFrame && !retiredToolUpdate {

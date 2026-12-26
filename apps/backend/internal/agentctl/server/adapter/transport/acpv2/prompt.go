@@ -34,6 +34,7 @@ type promptTurn struct {
 	configurationCommand *configurationCommandTracker
 	configurationResult  *streams.ConfigurationCommandResult
 	providerError        *streams.ProviderError
+	openCalls            []openToolCall
 }
 
 type admittedPrompt struct {
@@ -298,6 +299,7 @@ func (a *Adapter) loseAcceptedTurn(turn *promptTurn, message string) error {
 	a.project(func(batch *eventBatch) {
 		if a.turn == turn {
 			a.blocked = true
+			a.cancelOpenToolCalls(turn, batch)
 			finishTurn(turn, string(wire.StopReasonError), message, nil, false, batch)
 		}
 	})
@@ -307,6 +309,7 @@ func (a *Adapter) loseAcceptedTurn(turn *promptTurn, message string) error {
 func (a *Adapter) settleTurn(turn *promptTurn, batch *eventBatch) {
 	if turn.userMessage != "" && turn.messageID != "" && turn.userMessage != turn.messageID {
 		a.blocked = true
+		a.cancelOpenToolCalls(turn, batch)
 		finishTurn(turn, string(wire.StopReasonError), "ACP v2 acknowledged a different user message", nil, false, batch)
 		return
 	}
@@ -316,6 +319,9 @@ func (a *Adapter) settleTurn(turn *promptTurn, batch *eventBatch) {
 	turn.backgroundActivity = a.backgroundActivity()
 	if turn.backgroundActivity != "" {
 		a.state.backgroundReported = turn.backgroundActivity
+	}
+	if wire.StopReason(turn.stopReason) != wire.StopReasonEndTurn {
+		a.cancelOpenToolCalls(turn, batch)
 	}
 	switch wire.StopReason(turn.stopReason) {
 	case wire.StopReasonError:

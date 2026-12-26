@@ -358,6 +358,9 @@ func (a *Adapter) projectTool(
 		return false
 	}
 	a.setToolEvent(event, old, patch, content, id, known, state)
+	if a.turn != nil {
+		a.turn.trackToolCall(openToolCall{session: session, id: patch.ToolCallID}, known, event.ToolStatus)
+	}
 	return true
 }
 
@@ -980,6 +983,8 @@ func toolStatus(status string) string {
 		return toolStatusCompleted
 	case "failed":
 		return toolStatusError
+	case toolStatusCancelled:
+		return toolStatusCancelled
 	case "pending":
 		return "started"
 	default:
