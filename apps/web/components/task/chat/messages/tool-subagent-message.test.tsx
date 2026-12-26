@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { sessionId as toSessionId, taskId as toTaskId, type Message } from "@/lib/types/http";
 import type { ToolCallMetadata } from "@/components/task/chat/types";
 import { isSubagentEffectivelyActive, ToolSubagentMessage } from "./tool-subagent-message";
+import { MessageItem } from "../message-list-shared";
 
 afterEach(cleanup);
 
@@ -675,4 +676,50 @@ it("surfaces a nested permission once even when the provider also includes it in
   expect(actions?.controls).toHaveLength(1);
   expect(actions?.remaining.size).toBe(0);
   expect(actions?.children?.get(parent)).toEqual([child]);
+});
+
+describe("subagent in-progress completion label", () => {
+  it.each([
+    ["its own turn", "turn-1"],
+    ["no turn", null],
+    ["a later turn", "turn-2"],
+  ])("does not show Completed while %s is the active turn", (_name, activeTurnId) => {
+    const call: Message = {
+      id: "m2",
+      session_id: toSessionId("s1"),
+      task_id: toTaskId("t1"),
+      turn_id: "turn-1",
+      author_type: "agent",
+      type: "tool_call",
+      content: "probe",
+      created_at: "2026-12-25T12:00:00Z",
+      metadata: {
+        tool_call_id: "c2",
+        status: IN_PROGRESS,
+        normalized: {
+          kind: "subagent_task",
+          subagent_task: { description: "probe", subagent_type: "task" },
+        },
+      },
+    } as Message;
+
+    render(
+      <MessageItem
+        item={{ type: "message", message: call }}
+        sessionId="s1"
+        permissionsByToolCallId={new Map()}
+        childrenByParentToolCallId={new Map()}
+        isTranscriptTailGroup={false}
+        activeTurnId={activeTurnId}
+        onScrollToMessage={() => {}}
+      />,
+    );
+
+    expect(screen.queryByLabelText(COMPLETED)).toBeNull();
+    if (activeTurnId === "turn-1") {
+      expect(screen.getByText(WORKING)).toBeTruthy();
+    } else {
+      expect(screen.getByLabelText(UNKNOWN)).toBeTruthy();
+    }
+  });
 });
