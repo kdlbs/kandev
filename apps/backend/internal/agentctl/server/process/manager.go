@@ -437,6 +437,7 @@ type Manager struct {
 	lifetimeCtx              context.Context
 	lifetimeCancel           context.CancelFunc
 	mainReapPending          atomic.Bool
+	openCodeServers          atomic.Pointer[[]openCodeServer]
 	startupEvidenceMu        sync.Mutex
 	startupGeneration        uint64
 	startupEvidence          *types.ManagedStartupEvidence
@@ -552,7 +553,7 @@ func (m *Manager) CloseAdmissionIfIdle() bool {
 	m.admissionMu.Lock()
 	defer m.admissionMu.Unlock()
 	activeOperations := m.admissionCount
-	if m.agentStreamAdmissions > 0 && m.Status() == StatusStopped && !m.mainReapPending.Load() {
+	if m.agentStreamAdmissions > 0 && m.Status() == StatusStopped && !m.providerCleanupPending() {
 		activeOperations -= m.agentStreamAdmissions
 	}
 	if m.stopping || m.stopInProgress.Load() > 0 || activeOperations != 0 || m.passthrough.Live() ||
@@ -2837,7 +2838,7 @@ func removeEnvEntry(env []string, key string) []string {
 }
 
 func (m *Manager) installPreparedRuntime(prepared *managedruntime.PreparedRuntime) error {
-	if m.mainReapPending.Load() {
+	if m.providerCleanupPending() {
 		return errors.New("previous managed runtime descendants are still owned")
 	}
 	if m.preparedRuntime != nil {
@@ -4315,7 +4316,7 @@ func (m *Manager) closeInstanceCleanupHooks() error {
 }
 
 func (m *Manager) closePreparedRuntimeOwnersAfterTeardown() error {
-	if m.mainReapPending.Load() {
+	if m.providerCleanupPending() {
 		return errors.New("retain private managed runtime while process descendants remain owned")
 	}
 	if m.cmd != nil && m.cmd.Process != nil && m.processGroupAlive(m.cmd.Process.Pid) {

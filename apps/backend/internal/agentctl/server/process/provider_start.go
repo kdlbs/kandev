@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sync/atomic"
 
+	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/managedruntime"
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/types"
@@ -228,6 +229,12 @@ func (m *Manager) startOneShotWithWorkspace(workspace bool) error {
 
 // validateProviderStart runs under startMu before any process or adapter changes.
 func (m *Manager) validateProviderStart(prepared *managedruntime.PreparedRuntime, expectedRevision, expectedStopGeneration *uint64) error {
+	if m.stopInProgress.Load() > 0 && m.cfg.AgentType == agents.OpenCodeACPAgentID {
+		return ErrManagerStopping
+	}
+	if m.openCodeServers.Load() != nil {
+		return errors.New("previous OpenCode server cleanup is pending")
+	}
 	if m.passthrough.Live() {
 		return fmt.Errorf("passthrough agent is already running")
 	}
