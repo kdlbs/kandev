@@ -1003,7 +1003,7 @@ SSH cleanup removes the per-session runtime directory. When reclamation is enabl
 
 Failed cleanup remains retryable across a backend restart. Kandev does not sweep arbitrary files from the shared temporary directory during archive or delete. Existing Kubernetes claims remain for deliberate cleanup. The task can disappear from the UI before cleanup finishes.
 
-**Reset Environment** uses a separate teardown path. For Sprites, the current reset request can lose the profile credential context and report success while leaving the provider sandbox behind. After a Sprites reset, inspect **Settings > Executors > Sprites.dev** and explicitly destroy the old sandbox there if it remains. See [Executors](executors.md#spritesdev) for the executor-specific lifecycle.
+**Reset Environment** uses a separate teardown path. Sprites reset first uses the launch-time token reference saved with the task environment, then falls back to the profile's current token. A typed 404 or exact `sprite not found` response from that fallback may refer to another account, so Kandev reports a cleanup error and keeps the environment record for retry. Restore the launch credential or the matching profile token before retrying. See [Executors](executors.md#spritesdev) for the executor-specific lifecycle.
 
 Before archive, delete, reset, or manual cleanup:
 
@@ -1172,7 +1172,7 @@ drawer mirrors it as the saved left sequence followed by the saved right sequenc
 | Disk total exceeds filesystem expectation                 | Separate `data` and `backups` rows                                 | Backups are counted twice in the UI total; use volume metrics for capacity decisions                                                                                                                                                                          |
 | Legacy `/tmp/kandev-agent/*` uses disk                    | Process inventory and open-file references for the exact directory | This is data from older Kandev versions, not a current Storage resource. Stop Kandev, confirm no live process references the target, then remove only the confirmed-inactive legacy directory through host administration.                                    |
 | Archived task's remote resource remains                   | Backend, Docker/Kubernetes/SSH/Sprites, and provider logs          | Cleanup is asynchronous and bounded. SSH task directories remain when reclamation is off or Git safety checks skip them. Existing Kubernetes claims are retained by design; for other leftovers, verify work is preserved, then remove the exact resource manually |
-| Sprites reset removed the environment but not the sandbox | **Settings > Executors > Sprites.dev**                             | Current reset can omit the provider credential during destroy; find the old Kandev-named sandbox and destroy it explicitly                                                                                                                                    |
+| Sprites reset reports that a sandbox is not found | Task environment credential reference and current profile token | A profile-fallback 404 does not prove that the sandbox is gone; restore the launch credential or matching profile token and retry. If the sandbox was created out of band or no longer exists, ask an administrator to verify and remove the exact resource. |
 
 ## Related pages
 

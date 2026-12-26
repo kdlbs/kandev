@@ -14,6 +14,7 @@ import {
   defaultLinearState,
   defaultOfficeState,
   defaultFeaturesState,
+  defaultEnvironmentSetupState,
   defaultAuthState,
   defaultAutomationsState,
   defaultCoordinatorsState,
@@ -140,6 +141,7 @@ export const defaultState = {
   linearIssueWatches: defaultLinearState.linearIssueWatches,
   office: defaultOfficeState.office,
   agentProjects: defaultAgentProjectsState.agentProjects,
+  environmentSetup: defaultEnvironmentSetupState.environmentSetup,
   features: defaultFeaturesState.features,
   auth: defaultAuthState.auth,
   sessionHostnames: defaultAuthState.sessionHostnames,
@@ -555,6 +557,12 @@ export function mergeInitialState(initialState?: HydrationState): DefaultState {
       },
     },
     inboxHistory: { ...defaultState.inboxHistory, ...initialState.inboxHistory },
+    environmentSetup: {
+      byProfileId: {
+        ...defaultState.environmentSetup.byProfileId,
+        ...(initialState.environmentSetup?.byProfileId ?? {}),
+      },
+    },
     features: { ...defaultState.features, ...initialState.features },
     auth: { ...defaultState.auth, ...initialState.auth },
     ...mergeSessionHostnamesState(initialState),

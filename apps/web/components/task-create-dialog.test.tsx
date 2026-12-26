@@ -148,6 +148,7 @@ vi.mock("@/components/task-create-dialog-handlers", () => ({
 
 function getDialogStoreState() {
   return {
+    features: { environmentSetup: false },
     userSettings: { taskCreateLastUsed: null, autoFocusNewTasks },
     repositorySets: {
       itemsByWorkspaceId: { [DEFAULT_WORKSPACE_ID]: [], [SECOND_WORKSPACE_ID]: [] },

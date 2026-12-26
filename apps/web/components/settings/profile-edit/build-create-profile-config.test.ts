@@ -1,3 +1,4 @@
+import { parseSpriteResources } from "./sprite-resources";
 import { describe, expect, it } from "vitest";
 import {
   buildProfileConfig,
@@ -13,6 +14,7 @@ function input(overrides: Partial<BuildProfileConfigInput> = {}): BuildProfileCo
     isLocalDocker: false,
     authMode: "managed",
     networkPolicyRules: [],
+    spriteResources: parseSpriteResources(),
     remoteCredentials: [],
     configBundleIds: [],
     agentEnvVars: {},

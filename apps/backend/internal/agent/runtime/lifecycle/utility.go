@@ -7,6 +7,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agent/agents"
 	"github.com/kandev/kandev/internal/agent/settings/cliflags"
+	settingsmodels "github.com/kandev/kandev/internal/agent/settings/models"
 	"github.com/kandev/kandev/internal/agentctl/server/utility"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/common/launchwrapper"
@@ -106,6 +107,103 @@ func (m *Manager) ExecuteInferencePrompt(ctx context.Context, sessionID, agentID
 	return client.InferencePrompt(ctx, req)
 }
 
+// buildProfileInferencePromptRequest builds the one-shot utility request from
+// an already resolved profile. It applies the agent profile environment, the
+// executor profile environment and selected executor authentication methods so
+// checking a different agent on a remote profile uses the credentials a launch
+// of that agent would receive.
+func (m *Manager) buildProfileInferencePromptRequest(
+	ctx context.Context,
+	execution *AgentExecution,
+	profile *AgentProfileInfo,
+	agentName string,
+	agentConfig agents.Agent,
+	ia agents.InferenceAgent,
+	prompt string,
+	executorProfileConfig map[string]string,
+	workspaceID string,
+	executorEnvVars []settingsmodels.ProfileEnvVar,
+) (*utility.PromptRequest, error) {
+	cfg := ia.InferenceConfig()
+	gatewayAuth, providerKeyEnvVar, providerKey, err := m.resolveProviderGatewayAuth(
+		ctx, profile, agentConfig, execution.RuntimeName)
+	if err != nil {
+		return nil, err
+	}
+	flags, err := cliflags.Resolve(profile.CLIFlags)
+	if err != nil {
+		return nil, fmt.Errorf("resolve profile cli flags: %w", err)
+	}
+	var prefix []string
+	if profile.CommandPrefix != "" {
+		if err := cliflags.ValidateCommandPrefix(profile.CommandPrefix); err != nil {
+			return nil, err
+		}
+		prefix, err = cliflags.Tokenise(profile.CommandPrefix)
+		if err != nil {
+			return nil, err
+		}
+	}
+	envVars := mergeUtilityProfileEnvVars(executorEnvVars, profile.EnvVars)
+	env, err := m.ResolveUtilityProfileEnvironment(ctx, agentName, envVars)
+	if err != nil {
+		return nil, err
+	}
+	if providerKey != "" && providerKeyEnvVar != "" {
+		env[providerKeyEnvVar] = providerKey // profile-declared provider key wins
+	}
+	selectedAuthEnv, err := m.resolveExecutorSelectedAuthEnv(ctx, agentConfig, executorProfileConfig, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	for key, value := range selectedAuthEnv {
+		env[key] = value
+	}
+	command, err := m.resolveSessionInferenceCommand(ctx, ia, execution)
+	if err != nil {
+		return nil, fmt.Errorf("resolve inference command: %w", err)
+	}
+	autoApprove := profile.AutoApprove
+	workDir := execution.WorkspacePath
+	return &utility.PromptRequest{
+		Prompt: prompt, AgentID: agentName, Model: profile.Model, Mode: profile.Mode,
+		AutoApprovePermissions: &autoApprove,
+		InferenceConfig: &utility.InferenceConfigDTO{
+			Protocol: cfg.Protocol, Command: command.Args(), ModelFlag: cfg.ModelFlag.Args(), WorkDir: workDir,
+			Env: env, StripEnv: agents.StripEnvFor(ia), CLIFlags: flags, LaunchWrapper: launchwrapper.Profile(prefix),
+			ProviderGatewayAuth: gatewayAuth, OperatorDefined: cfg.OperatorDefined,
+		},
+	}, nil
+}
+
+func mergeUtilityProfileEnvVars(base, override []settingsmodels.ProfileEnvVar) []settingsmodels.ProfileEnvVar {
+	if len(base) == 0 {
+		return override
+	}
+	if len(override) == 0 {
+		return base
+	}
+	byKey := make(map[string]settingsmodels.ProfileEnvVar, len(base)+len(override))
+	order := make([]string, 0, len(base)+len(override))
+	add := func(value settingsmodels.ProfileEnvVar) {
+		if _, exists := byKey[value.Key]; !exists {
+			order = append(order, value.Key)
+		}
+		byKey[value.Key] = value
+	}
+	for _, value := range base {
+		add(value)
+	}
+	for _, value := range override {
+		add(value)
+	}
+	merged := make([]settingsmodels.ProfileEnvVar, 0, len(order))
+	for _, key := range order {
+		merged = append(merged, byKey[key])
+	}
+	return merged
+}
+
 // ExecuteInferenceProfilePrompt resolves a profile once at dispatch time and
 // applies its model, mode, config options, environment, flags, prefix, and
 // permission policy to a session-bound utility call.
@@ -125,9 +223,6 @@ func (m *Manager) ExecuteInferenceProfilePrompt(ctx context.Context, sessionID, 
 	if sessionID == "" {
 		return nil, fmt.Errorf("session_id is required")
 	}
-	// The registry is keyed by the agent name (claude-acp, codex-acp, ...),
-	// while AgentID is the agents row's generated UUID. AgentName is empty only
-	// for resolvers that never populated it, whose AgentID is already a name.
 	agentName := profile.AgentName
 	if agentName == "" {
 		agentName = profile.AgentID
@@ -150,52 +245,19 @@ func (m *Manager) ExecuteInferenceProfilePrompt(ctx context.Context, sessionID, 
 		return nil, fmt.Errorf("no execution available for session %s: %w", sessionID, err)
 	}
 	ctx = m.executionSecretContext(ctx, execution)
-	gatewayAuth, providerKeyEnvVar, providerKey, err := m.resolveProviderGatewayAuth(
-		ctx, profile, agentConfig, execution.RuntimeName)
-	if err != nil {
-		return nil, err
-	}
 	client, releaseClient := execution.AcquireAgentCtlClient()
 	defer releaseClient()
 	if client == nil {
 		return nil, fmt.Errorf("agentctl client not available for session %s", sessionID)
 	}
-	flags, err := cliflags.Resolve(profile.CLIFlags)
-	if err != nil {
-		return nil, fmt.Errorf("resolve profile cli flags: %w", err)
-	}
-	var prefix []string
-	if profile.CommandPrefix != "" {
-		if err := cliflags.ValidateCommandPrefix(profile.CommandPrefix); err != nil {
-			return nil, err
-		}
-		prefix, err = cliflags.Tokenise(profile.CommandPrefix)
-		if err != nil {
-			return nil, err
-		}
-	}
-	env, err := m.ResolveUtilityProfileEnvironment(ctx, agentName, profile.EnvVars)
+	req, err := m.buildProfileInferencePromptRequest(
+		ctx, execution, profile, agentName, agentConfig, ia, prompt,
+		nil, execution.WorkspaceID, nil,
+	)
 	if err != nil {
 		return nil, err
 	}
-	if providerKey != "" && providerKeyEnvVar != "" {
-		env[providerKeyEnvVar] = providerKey // profile-declared provider key wins
-	}
-	command, err := m.resolveSessionInferenceCommand(ctx, ia, execution)
-	if err != nil {
-		return nil, fmt.Errorf("resolve inference command: %w", err)
-	}
-	autoApprove := profile.AutoApprove
-	return client.InferencePrompt(ctx, &utility.PromptRequest{
-		Prompt: prompt, AgentID: agentName, Model: profile.Model, Mode: profile.Mode,
-		AutoApprovePermissions: &autoApprove,
-		InferenceConfig: &utility.InferenceConfigDTO{
-			Protocol: cfg.Protocol,
-			Command:  command.Args(), ModelFlag: cfg.ModelFlag.Args(), WorkDir: execution.WorkspacePath,
-			Env: env, StripEnv: agents.StripEnvFor(ia), CLIFlags: flags, LaunchWrapper: launchwrapper.Profile(prefix),
-			ProviderGatewayAuth: gatewayAuth, OperatorDefined: cfg.OperatorDefined,
-		},
-	})
+	return client.InferencePrompt(ctx, req)
 }
 
 // ListInferenceAgents returns agents that support inference with their models.

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/kandev/kandev/internal/sshconnections"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -52,6 +51,7 @@ import (
 	editorcontroller "github.com/kandev/kandev/internal/editors/controller"
 	editorhandlers "github.com/kandev/kandev/internal/editors/handlers"
 	"github.com/kandev/kandev/internal/entityrefs"
+	environmentsetup "github.com/kandev/kandev/internal/environmentsetup"
 	"github.com/kandev/kandev/internal/events/bus"
 	reachabilitypkg "github.com/kandev/kandev/internal/executors/reachability"
 	externalmcp "github.com/kandev/kandev/internal/externalagent/mcp"
@@ -98,6 +98,7 @@ import (
 	"github.com/kandev/kandev/internal/sentry"
 	spriteshandlers "github.com/kandev/kandev/internal/sprites"
 	sshhandlers "github.com/kandev/kandev/internal/ssh"
+	"github.com/kandev/kandev/internal/sshconnections"
 	"github.com/kandev/kandev/internal/startup"
 	systemsvc "github.com/kandev/kandev/internal/system"
 	"github.com/kandev/kandev/internal/system/maintenance"
@@ -1935,6 +1936,9 @@ func configureTaskHandler(p routeParams, taskH *taskhandlers.TaskHandlers, hando
 	if p.services != nil && p.services.OfficeSvcs != nil && p.services.OfficeSvcs.Dashboard != nil {
 		taskH.SetOfficeTaskPolicy(p.services.OfficeSvcs.Dashboard)
 	}
+	if p.services != nil && p.services.EnvironmentSetup != nil {
+		taskH.SetAgentReadinessEvaluator(p.services.EnvironmentSetup)
+	}
 	if p.services != nil && p.services.User != nil {
 		taskH.SetTaskCreateLastUsedRecorder(p.services.User)
 		taskH.SetQuickChatLastUsedRecorder(p.services.User)
@@ -2063,6 +2067,13 @@ func registerTaskRoutes(
 	taskhandlers.RegisterRepositoryBranchPolicyRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)
 	taskhandlers.RegisterExecutorRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)
 	taskhandlers.RegisterExecutorProfileRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.agentList, p.log)
+	if p.services != nil && p.services.EnvironmentSetup != nil {
+		if recoverErr := p.services.EnvironmentSetup.Recover(p.ctx); recoverErr != nil {
+			p.log.Warn("environment setup recovery failed", zap.Error(recoverErr))
+		}
+		p.services.EnvironmentSetup.Start(p.ctx)
+		environmentsetup.RegisterRoutes(p.router, p.services.EnvironmentSetup, p.log)
+	}
 	p.registerLLMProxyCatalogRoutes(p.router)
 	taskhandlers.RegisterEnvironmentRoutes(p.router, p.gateway.Dispatcher, p.taskSvc, p.log)
 	var referenceValidators []entityrefs.SubmissionValidator
@@ -3008,6 +3019,7 @@ func registerMCPAndDebugRoutes(
 			p.addCleanup(func() error { stopRetention(); return nil })
 		}
 	}
+	mcpHandlers.SetEnvironmentSetupService(p.services.EnvironmentSetup)
 	mcpHandlers.SetPromptReader(p.services.Prompts)
 	mcpHandlers.SetPromptWriter(p.services.Prompts, func() bool { return p.authSvc != nil && p.authSvc.Mode() != auth.ModeDisabled })
 	mcpHandlers.SetPromptTransfer(p.services.Prompts)
@@ -3226,6 +3238,7 @@ func runGracefulShutdown(
 	lifecycleMgr *lifecycle.Manager,
 	runCleanups func(),
 	log *logger.Logger,
+	setupShutdown ...interface{ Shutdown(context.Context) error },
 ) []error {
 	start := time.Now()
 	var shutdownErrs []error
@@ -3238,6 +3251,17 @@ func runGracefulShutdown(
 	// can be created after the server begins closing its listeners.
 	if listeners != nil {
 		listeners.Stop()
+	}
+	for _, setup := range setupShutdown {
+		if setup == nil {
+			continue
+		}
+		setupCtx, setupCancel := context.WithTimeout(context.Background(), agentShutdownTimeout)
+		if err := setup.Shutdown(setupCtx); err != nil {
+			shutdownErrs = append(shutdownErrs, err)
+			log.Error("Environment setup shutdown error", zap.Error(err))
+		}
+		setupCancel()
 	}
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), httpShutdownTimeout)

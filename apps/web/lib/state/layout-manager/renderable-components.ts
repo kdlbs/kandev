@@ -25,6 +25,7 @@ export const RENDERABLE_COMPONENT_NAMES = [
   "plan",
   "todos",
   "environment",
+  "environment-setup",
   "background-work",
   "task-graph",
   "pr-detail",

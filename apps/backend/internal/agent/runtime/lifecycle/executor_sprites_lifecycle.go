@@ -2,7 +2,9 @@ package lifecycle
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -53,7 +55,7 @@ func (r *SpritesExecutor) StopInstance(ctx context.Context, instance *ExecutorIn
 			token = r.resolveTokenFromMetadata(ctx, instance)
 		}
 		if token != "" {
-			r.runTerminalCleanupScript(ctx, token, spriteBackend(getMetadataString(instance.Metadata, MetadataKeySpriteBackend)), sprites.New(token).Sprite(spriteName), instance)
+			r.runTerminalCleanupScript(ctx, token, spriteBackend(getMetadataString(instance.Metadata, MetadataKeySpriteBackend)), r.newSpritesClient(token).Sprite(spriteName), instance)
 		}
 	}
 
@@ -70,30 +72,32 @@ func (r *SpritesExecutor) StopInstance(ctx context.Context, instance *ExecutorIn
 		return nil
 	}
 
-	r.mu.RLock()
-	token := r.tokens[instance.InstanceID]
-	r.mu.RUnlock()
+	token, profileFallback := r.tokenForDestroy(ctx, instance)
 	if token == "" {
-		token = r.resolveTokenFromMetadata(ctx, instance)
-	}
-	if token == "" {
+		r.forgetSpriteToken(instance.InstanceID)
 		r.logger.Warn("no cached API token for sprite instance, cannot destroy",
 			zap.String("instance_id", instance.InstanceID))
-		return nil
+		return fmt.Errorf("cannot destroy sprite %q: no API token is available", spriteName)
 	}
-	client := sprites.New(token)
+	client := r.newSpritesClient(token)
 	sprite := client.Sprite(spriteName)
 	r.runTerminalCleanupScript(ctx, token, spriteBackend(getMetadataString(instance.Metadata, MetadataKeySpriteBackend)), sprite, instance)
 	if err := sprite.Destroy(); err != nil {
+		var apiErr *sprites.APIError
+		r.forgetSpriteToken(instance.InstanceID)
+		providerNotFound := spritesutil.IsNotFound(err) || (errors.As(err, &apiErr) && apiErr.StatusCode == http.StatusNotFound)
+		if providerNotFound && !profileFallback {
+			r.logger.Info("sprite already destroyed", zap.String(MetadataKeySpriteName, spriteName),
+				zap.String("stop_reason", instance.StopReason))
+			return nil
+		}
 		r.logger.Warn("failed to destroy sprite",
 			zap.String(MetadataKeySpriteName, spriteName),
 			zap.Error(safeSpriteProviderError(err)))
 		return fmt.Errorf("failed to destroy sprite: %w", safeSpriteProviderError(err))
 	}
 
-	r.mu.Lock()
-	delete(r.tokens, instance.InstanceID)
-	r.mu.Unlock()
+	r.forgetSpriteToken(instance.InstanceID)
 
 	r.logger.Info("sprite destroyed", zap.String(MetadataKeySpriteName, spriteName),
 		zap.String("stop_reason", instance.StopReason))
@@ -260,24 +264,77 @@ func (r *SpritesExecutor) spriteStatus(ctx context.Context, token, spriteName st
 }
 
 // resolveTokenFromMetadata resolves the Sprites API token from the secret store
-// using the secret ID persisted in metadata. This handles the post-restart case
-// where the in-memory token cache is empty. On success, the token is cached.
+// using the secret ID persisted in metadata, or from an in-memory literal token
+// override. This handles the post-restart case where the in-memory token cache
+// is empty. On success, the token is cached.
 func (r *SpritesExecutor) resolveTokenFromMetadata(ctx context.Context, instance *ExecutorInstance) string {
-	if r.secretStore == nil || instance == nil {
+	if instance == nil {
 		return ""
 	}
-	secretID := getMetadataString(instance.Metadata, "env_secret_id_SPRITES_API_TOKEN")
-	if secretID == "" {
-		return ""
+	secretID := getMetadataString(instance.Metadata, MetadataKeySpritesTokenSecret)
+	if r.secretStore != nil && secretID != "" {
+		revealed, err := revealGlobalSecret(ctx, r.secretStore, secretID)
+		if err == nil && revealed != "" {
+			r.cacheSpriteToken(instance.InstanceID, revealed)
+			return revealed
+		}
 	}
-	revealed, err := revealGlobalSecret(ctx, r.secretStore, secretID)
-	if err != nil || revealed == "" {
-		return ""
+	token := strings.TrimSpace(getMetadataString(instance.Metadata, MetadataKeySpritesAPIToken))
+	if token != "" {
+		r.cacheSpriteToken(instance.InstanceID, token)
+	}
+	return token
+}
+
+func (r *SpritesExecutor) tokenForDestroy(ctx context.Context, instance *ExecutorInstance) (string, bool) {
+	if instance == nil {
+		return "", false
+	}
+	if hasSpritesTokenMetadata(instance.Metadata) {
+		if token := r.resolveTokenFromMetadata(ctx, instance); token != "" {
+			return token, getMetadataBool(instance.Metadata, MetadataKeySpritesTokenProfileFallback)
+		}
+	}
+	r.mu.RLock()
+	token := r.tokens[instance.InstanceID]
+	r.mu.RUnlock()
+	if token != "" {
+		return token, false
+	}
+	token = r.resolveProfileFallbackToken(ctx, instance.Metadata)
+	return token, token != ""
+}
+
+func hasSpritesTokenMetadata(metadata map[string]interface{}) bool {
+	return strings.TrimSpace(getMetadataString(metadata, MetadataKeySpritesTokenSecret)) != "" ||
+		strings.TrimSpace(getMetadataString(metadata, MetadataKeySpritesAPIToken)) != "" ||
+		strings.TrimSpace(getMetadataString(metadata, MetadataKeySpritesTokenProfileFallbackSecret)) != "" ||
+		strings.TrimSpace(getMetadataString(metadata, MetadataKeySpritesTokenProfileFallbackAPIToken)) != ""
+}
+
+func (r *SpritesExecutor) resolveProfileFallbackToken(ctx context.Context, metadata map[string]interface{}) string {
+	secretID := strings.TrimSpace(getMetadataString(metadata, MetadataKeySpritesTokenProfileFallbackSecret))
+	if secretID != "" && r.secretStore != nil {
+		if revealed, err := revealGlobalSecret(ctx, r.secretStore, secretID); err == nil && revealed != "" {
+			return revealed
+		}
+	}
+	return strings.TrimSpace(getMetadataString(metadata, MetadataKeySpritesTokenProfileFallbackAPIToken))
+}
+
+func (r *SpritesExecutor) cacheSpriteToken(instanceID, token string) {
+	if strings.TrimSpace(instanceID) == "" || strings.TrimSpace(token) == "" {
+		return
 	}
 	r.mu.Lock()
-	r.tokens[instance.InstanceID] = revealed
+	r.tokens[instanceID] = token
 	r.mu.Unlock()
-	return revealed
+}
+
+func (r *SpritesExecutor) forgetSpriteToken(instanceID string) {
+	r.mu.Lock()
+	delete(r.tokens, instanceID)
+	r.mu.Unlock()
 }
 
 func nonZeroTimePtr(t time.Time) *time.Time {

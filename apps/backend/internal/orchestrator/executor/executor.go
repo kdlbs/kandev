@@ -727,6 +727,10 @@ type LaunchAgentRequest struct {
 
 	// Setup script from executor profile (runs in execution environment before agent starts)
 	SetupScript string
+	// EnvironmentSetup carries resolved remote environment setup scripts for
+	// this launch. Server-owned; never accepted from clients or persisted in
+	// session metadata.
+	EnvironmentSetup *lifecycle.EnvironmentSetupLaunch
 
 	// CopyFiles is the per-repository copy_files spec resolved from
 	// Repository.CopyFiles. Used by the worktree path (host-side copy via
@@ -1291,6 +1295,11 @@ type Executor struct {
 	// (unset) means the coordinator feature is off or this executor was
 	// never wired with it — a coordinator-origin task then fails to start.
 	coordinators CoordinatorLookup
+
+	// environmentSetupReader resolves saved/candidate remote environment setup
+	// scripts at launch and authorizes the setup task's MCP capability. Nil
+	// while features.environmentSetup is off.
+	environmentSetupReader EnvironmentSetupReader
 
 	gitCredentialIssuer            GitCredentialLeaseIssuer
 	gitCredentialBrokerURL         string

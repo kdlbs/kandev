@@ -361,6 +361,11 @@ func compareSSOOrder04Snapshots(
 	if err != nil {
 		return err
 	}
+	environmentTables, err := ssoEnvironmentSetupTableAdditions(expected, current)
+	if err != nil {
+		return err
+	}
+	featureTables = mergeSSOTableSets(featureTables, environmentTables)
 	expected, err = ssoExpectedCandidateTemplateSnapshot(expected, current, expectedRevision, featureTables)
 	if err != nil {
 		return err
@@ -388,6 +393,9 @@ func compareSSOOrder04Snapshots(
 			return fmt.Errorf("table %s was removed", name)
 		}
 		additions := mergeSSOColumnAdditions(ssoOrder04AddedColumns[name], featureColumns[name])
+		if environmentSetupTokenColumnAdded(expectedTable, actual) {
+			additions = mergeSSOColumnAdditions(additions, ssoEnvironmentSetupTokenColumns)
+		}
 		if authV3 {
 			additions = mergeSSOColumnAdditions(additions, ssoOrder05CoverageColumn[name])
 		}
@@ -451,6 +459,19 @@ func testSSOOrder04Comparator(t *testing.T) {
 		mutated := ssoOrder04CandidateFixture(control, "candidate")
 		delete(mutated.Tables, "org_deletions")
 		require.ErrorContains(t, compareSSOOrder04Snapshots(control, mutated, ssoUpgradeOrder04ControlRevision, "candidate", nil), "added table set changed")
+	})
+	t.Run("environment setup tables are allowed only as a complete empty set", func(t *testing.T) {
+		mutated := ssoOrder04CandidateFixture(control, "candidate")
+		for _, name := range ssoEnvironmentSetupTableNames {
+			mutated.Tables[name] = ssoTableData{}
+		}
+		require.NoError(t, compareSSOOrder04Snapshots(control, mutated, ssoUpgradeOrder04ControlRevision, "candidate", nil))
+
+		delete(mutated.Tables, ssoEnvironmentSetupTableNames[0])
+		require.ErrorContains(t, compareSSOOrder04Snapshots(control, mutated, ssoUpgradeOrder04ControlRevision, "candidate", nil), "is missing")
+
+		mutated.Tables[ssoEnvironmentSetupTableNames[0]] = ssoTableData{Rows: [][]ssoCellValue{{{Kind: "string", Value: "unexpected"}}}}
+		require.ErrorContains(t, compareSSOOrder04Snapshots(control, mutated, ssoUpgradeOrder04ControlRevision, "candidate", nil), "must be empty")
 	})
 	t.Run("unexpected-column", func(t *testing.T) {
 		mutated := ssoOrder04CandidateFixture(control, "candidate")

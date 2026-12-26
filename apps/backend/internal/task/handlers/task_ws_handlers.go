@@ -213,6 +213,14 @@ func (h *TaskHandlers) wsCreateTask(ctx context.Context, msg *ws.Message) (*ws.M
 		h.logger.Error("failed to read task completion approval policy", zap.Error(approvalErr))
 		return ws.NewError(msg.ID, msg.Action, ws.ErrorCodeInternalError, "Failed to create task", nil)
 	}
+	if req.StartAgent {
+		if blocked := h.checkCreateStartReadiness(
+			ctx, req.WorkspaceID, req.WorkflowID, req.AgentProfileID,
+			req.ExecutorProfileID, req.ExecutorID, req.WorkflowAgentOverrides,
+		); blocked != nil {
+			return agentReadinessBlockedWS(msg, blocked)
+		}
+	}
 	result, err := h.service.CreateTask(ctx, &service.CreateTaskRequest{
 		WorkspaceID:                 req.WorkspaceID,
 		WorkflowID:                  req.WorkflowID,

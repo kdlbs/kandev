@@ -13,6 +13,15 @@ const QUICK_CHAT_PLACEHOLDER_TITLE = "Quick Chat";
 const MANAGED_PLUGIN_ID_KEY = "kandev.plugin_id";
 const MANAGED_EPHEMERAL_KEY = "kandev.ephemeral";
 
+// i18n-exempt: wire values. Ephemeral tasks with these origins have their own
+// UI and lifecycle, so they never back a quick-chat tab.
+const NON_QUICK_CHAT_ORIGINS = new Set([
+  "automation_run",
+  "coordinator",
+  "environment_setup",
+  "environment_check",
+]);
+
 function readMetadataString(
   metadata: Record<string, unknown> | null | undefined,
   key: string,
@@ -34,14 +43,14 @@ function isManagedConversationEvent(payload: TaskEventPayload): boolean {
  * not back one.
  *
  * Mirrors the backend's restorable-quick-chat rules (see
- * `IsRestorableQuickChatTask`): ephemeral, not workflow-bound, not an
- * automation run. A task with no primary session yet is skipped — the tab is
+ * `IsRestorableQuickChatTask`): ephemeral, not workflow-bound, and not owned
+ * by another feature. A task with no primary session yet is skipped — the tab is
  * keyed by session id, and a later event carries it once the agent launches.
  */
 export function quickChatSessionFromTaskEvent(payload: TaskEventPayload): QuickChatSession | null {
   if (!payload.is_ephemeral) return null;
   if (payload.workflow_id) return null;
-  if (payload.origin === "automation_run") return null;
+  if (payload.origin && NON_QUICK_CHAT_ORIGINS.has(payload.origin)) return null;
   if (isManagedConversationEvent(payload)) return null;
   const sessionId = payload.primary_session_id;
   const workspaceId = payload.workspace_id;

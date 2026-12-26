@@ -577,6 +577,10 @@ export type BackendMessageMap = SessionBackendMessageMap &
     "executor.profile.created": BackendMessage<"executor.profile.created", ExecutorProfilePayload>;
     "executor.profile.updated": BackendMessage<"executor.profile.updated", ExecutorProfilePayload>;
     "executor.profile.deleted": BackendMessage<"executor.profile.deleted", { id: string }>;
+    "executor.environment_setup.updated": BackendMessage<
+      "executor.environment_setup.updated",
+      { executor_profile_id: string; profile_id?: string; executor_id?: string }
+    >;
     "executor.prepare.progress": BackendMessage<
       "executor.prepare.progress",
       PrepareProgressPayload

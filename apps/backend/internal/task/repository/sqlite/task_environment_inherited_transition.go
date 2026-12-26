@@ -151,12 +151,12 @@ func (r *Repository) loadInheritedTransitionCanonicalTx(
 	err := tx.QueryRowContext(ctx, r.db.Rebind(`
 		SELECT id, task_id, executor_type, executor_id, executor_profile_id,
 			container_id, COALESCE(container_bootstrap_nonce_secret_id, ''),
-			COALESCE(container_control_auth_token_secret_id, ''), sandbox_id,
+			COALESCE(container_control_auth_token_secret_id, ''), COALESCE(sprites_token_secret_id, ''), sandbox_id,
 			status, COALESCE(materialization_session_id, ''), updated_at
 		FROM task_environments WHERE task_id = ? AND retired_at IS NULL
 	`), taskID).Scan(&canonical.ID, &canonical.TaskID, &canonical.ExecutorType, &canonical.ExecutorID,
 		&canonical.ExecutorProfileID, &canonical.ContainerID, &canonical.ContainerBootstrapNonceSecretID,
-		&canonical.ContainerControlAuthTokenSecretID, &canonical.SandboxID, &canonical.Status,
+		&canonical.ContainerControlAuthTokenSecretID, &canonical.SpritesTokenSecretID, &canonical.SandboxID, &canonical.Status,
 		&canonical.MaterializerID, &canonical.ClaimUpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -170,12 +170,12 @@ func (r *Repository) loadInheritedTransitionCanonicalTx(
 	err = tx.QueryRowContext(ctx, r.db.Rebind(`
 		SELECT id, task_id, executor_type, executor_id, executor_profile_id,
 			container_id, COALESCE(container_bootstrap_nonce_secret_id, ''),
-			COALESCE(container_control_auth_token_secret_id, ''), sandbox_id,
+			COALESCE(container_control_auth_token_secret_id, ''), COALESCE(sprites_token_secret_id, ''), sandbox_id,
 			status, COALESCE(materialization_session_id, ''), updated_at
 		FROM task_environments WHERE task_id = ? AND retired_at IS NULL
 	`), taskID).Scan(&canonical.ID, &canonical.TaskID, &canonical.ExecutorType, &canonical.ExecutorID,
 		&canonical.ExecutorProfileID, &canonical.ContainerID, &canonical.ContainerBootstrapNonceSecretID,
-		&canonical.ContainerControlAuthTokenSecretID, &canonical.SandboxID, &canonical.Status,
+		&canonical.ContainerControlAuthTokenSecretID, &canonical.SpritesTokenSecretID, &canonical.SandboxID, &canonical.Status,
 		&canonical.MaterializerID, &canonical.ClaimUpdatedAt)
 	if err != nil {
 		return nil, fmt.Errorf("reload canonical child environment: %w", err)
@@ -192,6 +192,7 @@ type inheritedTransitionCanonical struct {
 	ContainerID                       string
 	ContainerBootstrapNonceSecretID   string
 	ContainerControlAuthTokenSecretID string
+	SpritesTokenSecretID              string
 	SandboxID                         string
 	Status                            string
 	MaterializerID                    string
@@ -204,6 +205,7 @@ func (canonical *inheritedTransitionCanonical) effectiveExecutorType() (models.E
 		ExecutorProfileID: canonical.ExecutorProfileID, ContainerID: canonical.ContainerID,
 		ContainerBootstrapNonceSecretID:   canonical.ContainerBootstrapNonceSecretID,
 		ContainerControlAuthTokenSecretID: canonical.ContainerControlAuthTokenSecretID,
+		SpritesTokenSecretID:              canonical.SpritesTokenSecretID,
 		SandboxID:                         canonical.SandboxID,
 	}).EffectiveExecutorType()
 }
@@ -300,6 +302,7 @@ type inheritedTransitionSource struct {
 	ContainerID                       string
 	ContainerBootstrapNonceSecretID   string
 	ContainerControlAuthTokenSecretID string
+	SpritesTokenSecretID              string
 	SandboxID                         string
 	ArchivedAt                        sql.NullTime
 }
@@ -310,6 +313,7 @@ func (source *inheritedTransitionSource) effectiveExecutorType() (models.Executo
 		ExecutorProfileID: source.ExecutorProfileID, ContainerID: source.ContainerID,
 		ContainerBootstrapNonceSecretID:   source.ContainerBootstrapNonceSecretID,
 		ContainerControlAuthTokenSecretID: source.ContainerControlAuthTokenSecretID,
+		SpritesTokenSecretID:              source.SpritesTokenSecretID,
 		SandboxID:                         source.SandboxID,
 	}).EffectiveExecutorType()
 }
@@ -323,11 +327,11 @@ func (r *Repository) loadInheritedTransitionSourceTx(
 	err := tx.QueryRowContext(ctx, r.db.Rebind(`
 		SELECT e.task_id, e.executor_type, e.executor_id, e.executor_profile_id,
 			e.container_id, COALESCE(e.container_bootstrap_nonce_secret_id, ''),
-			COALESCE(e.container_control_auth_token_secret_id, ''), e.sandbox_id, t.archived_at
+			COALESCE(e.container_control_auth_token_secret_id, ''), COALESCE(e.sprites_token_secret_id, ''), e.sandbox_id, t.archived_at
 		FROM task_environments e JOIN tasks t ON t.id = e.task_id WHERE e.id = ?
 	`), environmentID).Scan(&source.TaskID, &source.ExecutorType, &source.ExecutorID,
 		&source.ExecutorProfileID, &source.ContainerID, &source.ContainerBootstrapNonceSecretID,
-		&source.ContainerControlAuthTokenSecretID, &source.SandboxID, &source.ArchivedAt)
+		&source.ContainerControlAuthTokenSecretID, &source.SpritesTokenSecretID, &source.SandboxID, &source.ArchivedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

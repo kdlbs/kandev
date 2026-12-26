@@ -1,3 +1,4 @@
+import { parseSpriteResources } from "./sprite-resources";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useProfileFormState } from "@/app/settings/executors/[profileId]/page";
@@ -69,6 +70,8 @@ const profile: ExecutorProfile = {
     "workspace.size": "20Gi",
     "workspace.storage_class": "fast",
     "workspace.access_modes": '["ReadWriteMany"]',
+    sprites_max_ram_gb: "8",
+    sprites_auto_idle: "suspend",
     sprites_network_policy_rules: '[{"domain":"saved.example","action":"allow"}]',
     remote_credentials: '["credential-1"]',
     agent_config_bundles: '["bundle-1"]',
@@ -106,6 +109,7 @@ function editEveryProfileField(form: ReturnType<typeof useProfileFormState>) {
     podTemplateYaml: "edited pod template",
     workspaceSize: "1Gi",
   });
+  form.setSpriteResources({ ...form.spriteResources, memoryGb: "32", autoIdle: "warm" });
   form.updateEnvVar(0, "value", "edited value");
   form.addEnvVar({ key: "NEW_ENV", mode: "value", value: "new", secretId: "" });
   form.setSpritesSecretId("edited-sprites-secret");
@@ -151,6 +155,7 @@ describe("executor profile reset", () => {
       kubernetesProfile: form.kubernetesProfile,
       envVarRows: form.envVarRows,
       spritesSecretId: form.spritesSecretId,
+      spriteResources: form.spriteResources,
       networkPolicyRules: form.networkPolicyRules,
       authMode: form.authMode,
       authModeInvalid: form.authModeInvalid,
@@ -176,6 +181,7 @@ describe("executor profile reset", () => {
       kubernetesProfile: parseKubernetesProfileConfig(profile.config),
       envVarRows: envVarsToRows(profile.env_vars),
       spritesSecretId: deriveSpritesSecretId(profile.env_vars),
+      spriteResources: parseSpriteResources(profile.config),
       networkPolicyRules: parseNetworkPolicyRules(profile.config),
       authMode: null,
       authModeInvalid: false,

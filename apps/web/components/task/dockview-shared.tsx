@@ -29,6 +29,7 @@ import { PanelRoot, PanelBody } from "./panel-primitives";
 import { ContextMenuTab } from "./tab-context-menu";
 import { ChangesTab } from "./changes-tab";
 import { PlanTab } from "./plan-tab";
+import { EnvironmentSetupTab } from "./environment-setup/environment-setup-tab";
 import { PreviewFileTab, PreviewDiffTab, PreviewCommitTab, PinnedDefaultTab } from "./preview-tab";
 import { SessionTab } from "./session-tab";
 import { TerminalTab } from "./terminal-tab";
@@ -157,6 +158,7 @@ export const dockviewTabComponents: Record<
   permanentTab: PermanentTab,
   changesTab: ChangesTab,
   planTab: PlanTab,
+  environmentSetupTab: EnvironmentSetupTab,
   sessionTab: SessionTab,
   terminalTab: TerminalTab,
   previewFileTab: PreviewFileTab,

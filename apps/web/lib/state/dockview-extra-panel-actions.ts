@@ -89,6 +89,7 @@ function buildTranscriptActions(set: StoreSet, get: StoreGet) {
  * todos) via shared placement rules, plus
  * `closePluginPanels` which removes every open panel contributed by a plugin.
  */
+// eslint-disable-next-line max-lines-per-function -- one action table for built-in side panels.
 function buildSidePanelActions(get: StoreGet) {
   return {
     addPlanPanel: (opts?: SidePanelOpts) => {
@@ -142,6 +143,21 @@ function buildSidePanelActions(get: StoreGet) {
         centerGroupId,
         { id: "environment", component: "environment", title: panelTitle("environment") },
         opts,
+      );
+    },
+    addEnvironmentSetupPanel: (opts?: SidePanelOpts) => {
+      const { api, centerGroupId } = get();
+      if (!api) return;
+      addSidePanel(
+        api,
+        centerGroupId,
+        {
+          id: "environment-setup",
+          component: "environment-setup",
+          title: panelTitle("environment-setup"),
+          tabComponent: "environmentSetupTab",
+        },
+        { inCenter: true, ...opts },
       );
     },
     addTaskGraphPanel: (opts?: SidePanelOpts) => {

@@ -189,6 +189,7 @@ export function buildDialogFormBodyProps(
     mcpInheritedSelections: setup.mcpInheritedSelections,
     mcpSelectionRecovery: setup.mcpSelectionRecovery,
     initialWorkspaceLayoutMode: setup.initialWorkspaceLayoutMode,
+    environmentSetupReadiness: setup.environmentSetupReadiness,
   };
 }
 
@@ -240,6 +241,7 @@ export function buildDialogFooterProps(
       workflowAgentOverridesBlockedReason ??
       setup.executorOwnershipBlockedReason ??
       (computed.executorSourcePolicy?.incompatible ? computed.sourcePolicyReason : null),
+    startBlockedReason: props.submitBlockedReason ? null : setup.readinessBlockedReason,
     editDependenciesReady: setup.isEditMode ? setup.editDependencies.ready : undefined,
     editCanonicalReady: setup.isEditMode ? setup.editCanonicalReady : undefined,
   };

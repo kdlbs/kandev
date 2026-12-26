@@ -499,11 +499,12 @@ func TestCutoverPreservesManagedCloneSourceIdentity(t *testing.T) {
 	}
 }
 
-func TestCutover_PreservesLegacyDockerCredentialReferences(t *testing.T) {
+func TestCutover_PreservesEnvironmentCredentialReferences(t *testing.T) {
 	db := openLegacyDB(t)
 	for _, column := range []string{
 		"container_bootstrap_nonce_secret_id TEXT DEFAULT ''",
 		"container_control_auth_token_secret_id TEXT DEFAULT ''",
+		"sprites_token_secret_id TEXT NOT NULL DEFAULT ''",
 	} {
 		if _, err := db.Exec("ALTER TABLE task_environments ADD COLUMN " + column); err != nil {
 			t.Fatalf("add legacy credential column: %v", err)
@@ -517,9 +518,9 @@ func TestCutover_PreservesLegacyDockerCredentialReferences(t *testing.T) {
 			id, task_id, repository_id, executor_type, executor_id, executor_profile_id,
 			control_port, status, workspace_path, container_id,
 			container_bootstrap_nonce_secret_id, container_control_auth_token_secret_id,
-			sandbox_id, task_dir_name, created_at, updated_at
-		) VALUES (?, ?, ?, 'local_docker', 'docker', '', 0, 'ready', '/workspace', 'container-1', ?, ?, '', '', ?, ?)`),
-		seed.envID, seed.taskID, seed.repoID, "bootstrap-secret", "control-secret", now, now); err != nil {
+			sprites_token_secret_id, sandbox_id, task_dir_name, created_at, updated_at
+		) VALUES (?, ?, ?, 'local_docker', 'docker', '', 0, 'ready', '/workspace', 'container-1', ?, ?, ?, '', '', ?, ?)`),
+		seed.envID, seed.taskID, seed.repoID, "bootstrap-secret", "control-secret", "sprites-secret", now, now); err != nil {
 		t.Fatalf("seed legacy Docker environment: %v", err)
 	}
 
@@ -536,6 +537,9 @@ func TestCutover_PreservesLegacyDockerCredentialReferences(t *testing.T) {
 	}
 	if env.ContainerControlAuthTokenSecretID != "control-secret" {
 		t.Fatalf("ContainerControlAuthTokenSecretID = %q, want control-secret", env.ContainerControlAuthTokenSecretID)
+	}
+	if env.SpritesTokenSecretID != "sprites-secret" {
+		t.Fatalf("SpritesTokenSecretID = %q, want sprites-secret", env.SpritesTokenSecretID)
 	}
 }
 

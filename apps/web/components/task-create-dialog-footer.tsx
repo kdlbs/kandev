@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- footer keeps split-button and status projection together. */
 "use client";
 
 import { memo, useRef, useState } from "react";
@@ -69,6 +70,7 @@ type StartTaskSplitButtonProps = {
   isCreatingTask: boolean;
   disabled: boolean;
   altDisabled: boolean;
+  startBlocked?: boolean;
   isEditMode: boolean;
   onAltAction: () => void;
   onPlanModeAction?: () => void;
@@ -77,11 +79,17 @@ type StartTaskSplitButtonProps = {
 
 type StartTaskMobileOptionsProps = Pick<
   StartTaskSplitButtonProps,
-  "altDisabled" | "compactPhone" | "isEditMode" | "onAltAction" | "onPlanModeAction"
+  | "altDisabled"
+  | "startBlocked"
+  | "compactPhone"
+  | "isEditMode"
+  | "onAltAction"
+  | "onPlanModeAction"
 >;
 
 function StartTaskMobileOptions({
   altDisabled,
+  startBlocked = false,
   compactPhone,
   isEditMode,
   onAltAction,
@@ -96,7 +104,7 @@ function StartTaskMobileOptions({
           type="button"
           variant="outline"
           className="phone-action w-full cursor-pointer gap-1.5 md:hidden"
-          disabled={altDisabled}
+          disabled={altDisabled || startBlocked}
           onClick={onPlanModeAction}
           data-testid="mobile-plan-mode"
         >
@@ -121,13 +129,14 @@ function StartTaskMobileOptions({
 
 function StartTaskOverflowOptions({
   disabled,
+  startBlocked = false,
   isEditMode,
   onAltAction,
   onPlanModeAction,
   compactPhone,
 }: Pick<
   StartTaskSplitButtonProps,
-  "disabled" | "isEditMode" | "onAltAction" | "onPlanModeAction" | "compactPhone"
+  "disabled" | "startBlocked" | "isEditMode" | "onAltAction" | "onPlanModeAction" | "compactPhone"
 >) {
   const { t } = useTranslation();
   const portalContainer = useTaskCreateDialogPopoverContainer();
@@ -176,7 +185,8 @@ function StartTaskOverflowOptions({
       >
         {onPlanModeAction && (
           <DropdownMenuItem
-            onClick={onPlanModeAction}
+            onClick={startBlocked ? undefined : onPlanModeAction}
+            disabled={startBlocked}
             className="cursor-pointer whitespace-nowrap focus:bg-muted/80 hover:bg-muted/80"
             data-testid="submit-plan-mode"
           >
@@ -201,6 +211,7 @@ function StartTaskSplitButton({
   isCreatingTask,
   disabled,
   altDisabled,
+  startBlocked = false,
   isEditMode,
   onAltAction,
   onPlanModeAction,
@@ -234,7 +245,8 @@ function StartTaskSplitButton({
           {isCreatingTask ? t("task:starting") : t("task:startTask")}
         </Button>
         <StartTaskOverflowOptions
-          disabled={disabled}
+          disabled={disabled && !(startBlocked && !altDisabled)}
+          startBlocked={startBlocked}
           isEditMode={isEditMode}
           onAltAction={onAltAction}
           onPlanModeAction={onPlanModeAction}
@@ -243,6 +255,7 @@ function StartTaskSplitButton({
       </div>
       <StartTaskMobileOptions
         altDisabled={altDisabled}
+        startBlocked={startBlocked}
         compactPhone={compactPhone}
         isEditMode={isEditMode}
         onAltAction={onAltAction}
@@ -349,6 +362,8 @@ export type TaskCreateDialogFooterProps = {
    * of the usual missing-field reason.
    */
   submitBlockedReason?: string | null;
+  /** Blocks starting an agent while keeping save-without-starting available. */
+  startBlockedReason?: string | null;
   /** Edit-mode dependency projection and candidate list have loaded. */
   editDependenciesReady?: boolean;
   /** Edit-mode canonical task record is accepted and current. */
@@ -460,12 +475,18 @@ function sessionDefaultReason(props: TaskCreateDialogFooterProps): string | null
   return null;
 }
 
-export function computeDisabledReason(
+export // eslint-disable-next-line complexity -- ordered submit blocking contract.
+function computeDisabledReason(
   props: TaskCreateDialogFooterProps,
   kind: ButtonKind,
 ): string | null {
   if (props.isCreatingTask) return null;
   if (props.submitBlockedReason) return props.submitBlockedReason;
+  if (kind === "start-task" && props.startBlockedReason) {
+    const baseBlocked = baseReason(props);
+    if (baseBlocked) return baseBlocked;
+    return props.startBlockedReason;
+  }
   if (kind === "update") {
     if (props.isEditMode && props.editCanonicalReady === false) {
       return REASON_LOADING_FULL_TASK;
@@ -493,15 +514,17 @@ function computeFooterState(props: TaskCreateDialogFooterProps) {
     (props.isCreateMode && props.hasDescription) ||
     Boolean(props.isEditMode && props.agentProfileId);
   const blocked = Boolean(props.submitBlockedReason);
+  const startBlocked = Boolean(props.startBlockedReason);
   const altDisabled = computeBaseDisabled(props) || blocked;
-  const splitDisabled = altDisabled || !props.agentProfileId;
+  const splitDisabled = altDisabled || startBlocked || !props.agentProfileId;
   // Session mode previously only gated on missing agent — it ignored
   // noCompatibleAgent, so a user who switched executor after picking an
   // agent could still submit a known-incompatible combination. The reason
   // text already surfaces REASON_NO_COMPATIBLE_AGENT in this branch (see
   // sessionDefaultReason), so the disable gate needs to match.
   const sessionDisabled = !props.agentProfileId || props.noCompatibleAgent;
-  const defaultDisabled = (props.isSessionMode ? sessionDisabled : altDisabled) || blocked;
+  const defaultDisabled =
+    (props.isSessionMode ? sessionDisabled : altDisabled) || blocked || startBlocked;
 
   const disabledReason = computeDisabledReason(props, resolveButtonKind(props, showStartTask));
 
@@ -553,6 +576,7 @@ function SubmitAction({
         isCreatingTask={props.isCreatingTask}
         disabled={splitDisabled}
         altDisabled={altDisabled}
+        startBlocked={Boolean(props.startBlockedReason)}
         isEditMode={props.isEditMode}
         onAltAction={props.isEditMode ? props.onUpdateWithoutAgent : props.onCreateWithoutAgent}
         onPlanModeAction={props.onCreateWithPlanMode}

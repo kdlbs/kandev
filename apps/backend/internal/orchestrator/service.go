@@ -2548,6 +2548,15 @@ func (s *Service) SetTaskAccessChecker(check func(ctx context.Context, taskID st
 }
 
 // SetTaskLifecycleDeleter wires durable task cleanup for automation rollback.
+// SetEnvironmentSetupReader wires remote environment setup resolution into
+// the executor and MCP capability projection.
+func (s *Service) SetEnvironmentSetupReader(reader executor.EnvironmentSetupReader) {
+	if s == nil || s.executor == nil {
+		return
+	}
+	s.executor.SetEnvironmentSetupReader(reader)
+}
+
 func (s *Service) SetTaskLifecycleDeleter(deleter taskLifecycleDeleter) {
 	s.taskLifecycleDeleter = deleter
 }

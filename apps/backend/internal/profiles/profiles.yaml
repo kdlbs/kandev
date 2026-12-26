@@ -182,6 +182,14 @@ features:
     dev:  "false"
     e2e:  "false"
 
+  # Remote environment setup: saved scripts, agent proposals, clean checks,
+  # agent checks and workflow readiness. Off in every shipped profile until
+  # real-provider validation is complete; restart required.
+  KANDEV_FEATURES_ENVIRONMENT_SETUP:
+    prod: "false"
+    dev:  "false"
+    e2e:  "false"
+
 # ── Mock providers ────────────────────────────────────────────────
 # Swap real third-party services for in-memory fakes. Production
 # leaves all of these unset (real APIs). Dev opts into the mock agent

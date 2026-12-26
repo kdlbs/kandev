@@ -64,6 +64,9 @@ describe("quickChatSessionFromTaskEvent", () => {
     ["a non-ephemeral task", { is_ephemeral: false }],
     ["a workflow-bound ephemeral task", { workflow_id: "wf-1" }],
     ["an automation run", { origin: "automation_run" }],
+    ["a coordinator conversation", { origin: "coordinator" }],
+    ["an environment setup task", { origin: "environment_setup" }],
+    ["an environment check task", { origin: "environment_check" }],
     [
       "a managed agent conversation",
       { metadata: { "kandev.plugin_id": "plugin-coordinator", "kandev.ephemeral": true } },

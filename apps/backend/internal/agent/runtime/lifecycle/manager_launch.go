@@ -70,9 +70,22 @@ var (
 	ErrInitialPromptInputSuperseded = errors.New("initial prompt input is owned by another launch")
 )
 
+func workspaceOnlyNoAgentRequest(req *LaunchRequest) bool {
+	return req != nil && !req.StartAgent && !req.IsPassthrough &&
+		strings.TrimSpace(executionProfileID(req)) == ""
+}
+
 // resolveAgentProfile resolves the agent profile and returns the agent type name and profile info.
 func (m *Manager) resolveAgentProfile(ctx context.Context, req *LaunchRequest) (string, *AgentProfileInfo, error) {
 	profileID := executionProfileID(req)
+	if workspaceOnlyNoAgentRequest(req) {
+		if m.profileResolver != nil {
+			if info, err := m.profileResolver.ResolveProfile(ctx, profileID); err == nil && info != nil {
+				return info.AgentName, info, nil
+			}
+		}
+		return "", nil, nil
+	}
 	if m.profileResolver == nil {
 		// Fallback: treat AgentProfileID as agent type directly (for backward compat)
 		m.logger.Warn("no profile resolver configured, using profile ID as agent type",
@@ -119,6 +132,9 @@ func (m *Manager) validateManagedToolPolicyAdmission(ctx context.Context, req *L
 	agentTypeName, _, err := m.resolveAgentProfile(ctx, req)
 	if err != nil {
 		return fmt.Errorf("resolve agent for managed tool policy: %w", err)
+	}
+	if strings.TrimSpace(agentTypeName) == "" {
+		return fmt.Errorf("%w: managed tool policy requires an agent profile", ErrManagedToolPolicyUnsupported)
 	}
 	if m.registry == nil {
 		return fmt.Errorf("%w: agent registry is unavailable", ErrManagedToolPolicyUnsupported)
@@ -1068,10 +1084,13 @@ func (m *Manager) applyLocalRuntimeCommand(
 	resumingNativeConversation bool,
 ) (*acpcompat.AuthPolicy, map[string]string, []string, []string, error) {
 	if runtime != agentruntime.RuntimeStandalone {
-		if acpcompat.IsAntigravity(agentConfig.ID()) {
+		if agentConfig != nil && acpcompat.IsAntigravity(agentConfig.ID()) {
 			args = antigravityruntime.FilterDangerouslySkipPermissions(args, false)
 			continueArgs = antigravityruntime.FilterDangerouslySkipPermissions(continueArgs, false)
 		}
+		return nil, nil, args, continueArgs, nil
+	}
+	if agentConfig == nil {
 		return nil, nil, args, continueArgs, nil
 	}
 	var env map[string]string
@@ -1412,28 +1431,30 @@ func (m *Manager) newProgressCallbackForPreparation(taskID, sessionID, preparati
 	return func(step PrepareStep, stepIndex int, totalSteps int) {
 		m.eventPublisher.PublishPrepareProgress(sessionID, &PrepareProgressEventPayload{
 			Transfer: step.Transfer, Sequence: sequence.Add(1),
-			TaskID:               taskID,
-			SessionID:            sessionID,
-			PreparationID:        preparationID,
-			PreparationStartedAt: preparationStartedAtString(preparationStartedAt),
-			StepName:             step.Name,
-			StepKind:             step.Kind,
-			MCPProvider:          step.MCPProvider,
-			MCPServerID:          step.MCPServerID,
-			Diagnostic:           normalizeCursorMCPDiagnostic(step.Diagnostic),
-			RemotePlatform:       step.RemotePlatform,
-			FailureCode:          step.FailureCode,
-			StepCommand:          step.Command,
-			StepIndex:            stepIndex,
-			TotalSteps:           totalSteps,
-			Status:               string(step.Status),
-			Output:               step.Output,
-			Error:                step.Error,
-			Warning:              step.Warning,
-			WarningDetail:        step.WarningDetail,
-			StartedAt:            step.StartedAt,
-			EndedAt:              step.EndedAt,
-			Timestamp:            time.Now().UTC().Format(time.RFC3339Nano),
+			TaskID:                       taskID,
+			SessionID:                    sessionID,
+			PreparationID:                preparationID,
+			PreparationStartedAt:         preparationStartedAtString(preparationStartedAt),
+			StepName:                     step.Name,
+			StepKind:                     step.Kind,
+			MCPProvider:                  step.MCPProvider,
+			MCPServerID:                  step.MCPServerID,
+			Diagnostic:                   normalizeCursorMCPDiagnostic(step.Diagnostic),
+			RemotePlatform:               step.RemotePlatform,
+			FailureCode:                  step.FailureCode,
+			StepCommand:                  step.Command,
+			EnvironmentSetupKind:         step.EnvironmentSetupKind,
+			EnvironmentSetupRepositoryID: step.EnvironmentSetupRepositoryID,
+			StepIndex:                    stepIndex,
+			TotalSteps:                   totalSteps,
+			Status:                       string(step.Status),
+			Output:                       step.Output,
+			Error:                        step.Error,
+			Warning:                      step.Warning,
+			WarningDetail:                step.WarningDetail,
+			StartedAt:                    step.StartedAt,
+			EndedAt:                      step.EndedAt,
+			Timestamp:                    time.Now().UTC().Format(time.RFC3339Nano),
 		})
 	}
 }
@@ -1839,7 +1860,7 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		DeliveryStreamID:                 reqWithWorktree.DeliveryStreamID,
 		DeliveryIncarnationID:            reqWithWorktree.DeliveryIncarnationID,
 		DeliveryHarnessGeneration:        reqWithWorktree.DeliveryHarnessGeneration,
-		CopilotNativeSessionEvents:       m.copilotNativeLaunchAllowed(rt, agentConfig.ID(), reqWithWorktree.DeliveryStreamID),
+		CopilotNativeSessionEvents:       m.copilotNativeLaunchAllowed(rt, launchAgentType(agentConfig), reqWithWorktree.DeliveryStreamID),
 		SessionNotices:                   m.sessionNoticeLaunchAllowed(reqWithWorktree.DeliveryStreamID),
 		DurableJournalHostRoot:           m.dataDir,
 		DurableJournalOwnerID:            journalOwnerID,
@@ -1847,8 +1868,8 @@ func (m *Manager) launchBuildExecutorRequest(ctx context.Context, executionID st
 		ProjectWritableRoots:             projectRoots,
 		WorkspaceExcludedRoots:           append([]string(nil), reqWithWorktree.DetachedWorkspaceRoots...),
 		TaskWorkspaceRoot:                m.taskWorkspaceRootForLaunch(reqWithWorktree),
-		Protocol:                         string(agentConfig.Runtime().Protocol),
-		CodexAppServerEnabled:            agentConfig.Enabled() && agentConfig.Runtime().Protocol == agent.ProtocolCodexAppServer,
+		Protocol:                         protocolForAgent(agentConfig),
+		CodexAppServerEnabled:            agentConfig != nil && agentConfig.Enabled() && agentConfig.Runtime() != nil && agentConfig.Runtime().Protocol == agent.ProtocolCodexAppServer,
 		Env:                              env,
 		StateLayout:                      reqWithWorktree.StateLayout,
 		StateLayoutKnown:                 reqWithWorktree.StateLayoutKnown,
@@ -2383,26 +2404,10 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 	// StartAgentProcess() would fail with "no agent command configured".
 	// Promote it in place so the agent subprocess can start against the
 	// existing agentctl instance.
-	if execution.AgentCommand == "" {
-		requiresCreation, err := m.joinedWorkspacePromotionRequiresCreation(ctx, execution, req)
+	if execution.AgentCommand == "" && !workspaceOnlyNoAgentRequest(req) {
+		execution, err = m.promoteJoinedWorkspaceExecution(ctx, execution, req)
 		if err != nil {
 			return nil, err
-		}
-		if req.startsSuccessorGeneration() || requiresCreation {
-			value, err = m.doCoalescedExecution(ctx, req.SessionID, func(sharedCtx context.Context) (interface{}, error) {
-				return m.launchInternal(sharedCtx, req)
-			})
-			if err != nil {
-				return nil, err
-			}
-			execution = value.(*AgentExecution)
-		} else {
-			if err := m.adoptPromotionLLMProxyIntent(ctx, req, execution); err != nil {
-				return nil, err
-			}
-			if err := m.promoteWorkspaceExecution(ctx, execution, req); err != nil {
-				return nil, err
-			}
 		}
 	}
 	if err := validateLaunchInitialPromptInput(execution, req); err != nil {
@@ -2417,6 +2422,31 @@ func (m *Manager) Launch(ctx context.Context, req *LaunchRequest) (*AgentExecuti
 		m.trackActivity(executionActivityKey(execution.ID), activityLease)
 	}
 	execution.bindSuccessorGenerationOwner(ctx, req)
+	return execution, nil
+}
+
+// promoteJoinedWorkspaceExecution gives a joined workspace-only execution its
+// agent command, or replaces it when the request needs a new execution.
+func (m *Manager) promoteJoinedWorkspaceExecution(ctx context.Context, execution *AgentExecution, req *LaunchRequest) (*AgentExecution, error) {
+	requiresCreation, err := m.joinedWorkspacePromotionRequiresCreation(ctx, execution, req)
+	if err != nil {
+		return nil, err
+	}
+	if req.startsSuccessorGeneration() || requiresCreation {
+		value, err := m.doCoalescedExecution(ctx, req.SessionID, func(sharedCtx context.Context) (interface{}, error) {
+			return m.launchInternal(sharedCtx, req)
+		})
+		if err != nil {
+			return nil, err
+		}
+		return value.(*AgentExecution), nil
+	}
+	if err := m.adoptPromotionLLMProxyIntent(ctx, req, execution); err != nil {
+		return nil, err
+	}
+	if err := m.promoteWorkspaceExecution(ctx, execution, req); err != nil {
+		return nil, err
+	}
 	return execution, nil
 }
 
@@ -2723,6 +2753,31 @@ func projectPreparedWorktrees(result *EnvPrepareResult, primaryRepositoryID stri
 	return nil, ""
 }
 
+// resolveLaunchAgentConfig returns the enabled agent config that may run this
+// launch. A workspace-only prepare launch has no agent process, so it has none.
+func (m *Manager) resolveLaunchAgentConfig(req *LaunchRequest, agentTypeName string, profileInfo *AgentProfileInfo) (agents.Agent, error) {
+	if agentTypeName == "" {
+		return nil, nil
+	}
+	agentConfig, err := m.resolveLaunchableAgent(agentTypeName)
+	if err != nil {
+		return nil, err
+	}
+	if !agentConfig.Enabled() {
+		return nil, fmt.Errorf("agent type %q is disabled", agentTypeName)
+	}
+	if err := validateProjectDelegationLaunch(req, profileInfo, agentConfig); err != nil {
+		return nil, err
+	}
+	if err := validateProjectWorkspaceAgent(req, profileInfo, agentConfig); err != nil {
+		return nil, err
+	}
+	if err := validateManagedToolPolicyProvider(req.McpProfile, agentTypeName, agentConfig.Runtime()); err != nil {
+		return nil, err
+	}
+	return agentConfig, nil
+}
+
 func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*AgentExecution, error) {
 	release, err := m.admitExecutorCreation(ctx, launchPolicyType(req), getMetadataString(req.Metadata, MetadataKeyExecutorProfileID))
 	if err != nil {
@@ -2759,20 +2814,8 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 	defer releaseOpenCodeAdmission()
 
 	// 2. Get agent config from registry
-	agentConfig, err := m.resolveLaunchableAgent(agentTypeName)
+	agentConfig, err := m.resolveLaunchAgentConfig(req, agentTypeName, profileInfo)
 	if err != nil {
-		return nil, err
-	}
-	if !agentConfig.Enabled() {
-		return nil, fmt.Errorf("agent type %q is disabled", agentTypeName)
-	}
-	if err := validateProjectDelegationLaunch(req, profileInfo, agentConfig); err != nil {
-		return nil, err
-	}
-	if err := validateProjectWorkspaceAgent(req, profileInfo, agentConfig); err != nil {
-		return nil, err
-	}
-	if err := validateManagedToolPolicyProvider(req.McpProfile, agentTypeName, agentConfig.Runtime()); err != nil {
 		return nil, err
 	}
 	if err := m.resolveAgentAuthMode(req, agentConfig, profileInfo); err != nil {
@@ -3021,6 +3064,18 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		shipRemoteCopyfilesForLaunch(ctx, m.logger, &reqWithWorktree, execInstance.Client, runtimeProgress, progressRecorder)
 	}
 
+	// Run approved remote environment setup after every repository is
+	// materialized and before the agent process starts.
+	if setupErr := m.runEnvironmentSetupStage(ctx, &reqWithWorktree, execInstance, workspacePath, progressRecorder); setupErr != nil {
+		rollbackErr := m.stopLaunchRuntimeOnRollback(context.WithoutCancel(ctx), rt, execInstance, nil)
+		if execInstance != nil && execInstance.Client != nil {
+			execInstance.Client.Close()
+		}
+		err = errors.Join(setupErr, rollbackErr)
+		m.publishLaunchPrepareCompleted(req, prepResult, progressRecorder, workspacePath, false, err)
+		return nil, err
+	}
+
 	// Build the in-memory AgentExecution from the runtime instance. Extracted
 	// to keep launchInternal under the cyclomatic-complexity budget.
 	execution, err := m.buildExecutionFromInstance(ctx, &reqWithWorktree, execReq, execInstance, rt, profileInfo, agentConfig, prepResult)
@@ -3077,7 +3132,6 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 			return nil, err
 		}
 	}
-
 	m.logger.Debug("agentctl execution created (agent not started)",
 		zap.String("execution_id", execution.ID),
 		zap.String("task_id", req.TaskID),
@@ -3157,7 +3211,7 @@ func validateProjectWorkspaceAgent(req *LaunchRequest, profileInfo *AgentProfile
 	}
 	capability, supported := agentConfig.(agents.ProjectWorkspaceDirectoriesAgent)
 	if !supported || !capability.SupportsProjectWorkspaceDirectories() {
-		return fmt.Errorf("agent type %q cannot receive project workspace write access", agentConfig.ID())
+		return fmt.Errorf("the selected agent cannot receive project workspace write access")
 	}
 	return nil
 }
@@ -3387,6 +3441,13 @@ func (m *Manager) retainedExecutionMetadataForSession(ctx context.Context, sessi
 	return value, found
 }
 
+func launchAgentType(agentConfig agents.Agent) string {
+	if agentConfig == nil {
+		return ""
+	}
+	return agentConfig.ID()
+}
+
 // buildExecutionFromInstance turns the spawned ExecutorInstance + request shape
 // into an in-memory *AgentExecution ready for Add. Pulled out of launchInternal
 // to keep the orchestration loop's cyclomatic complexity within the linter budget.
@@ -3481,6 +3542,9 @@ func (m *Manager) buildExecutionAgentCommand(
 	ctx context.Context, req *LaunchRequest, execReq *ExecutorCreateRequest, profile *AgentProfileInfo,
 	agentConfig agents.Agent, runtime agentruntime.Runtime, preferNative bool,
 ) (agentCommands, error) {
+	if agentConfig == nil {
+		return agentCommands{}, nil
+	}
 	// Use the exact selection that admission validated. Re-resolving here
 	// could start a different package or family after executor preparation.
 	// Retained/legacy recovery requests that carry no runtime identity fall

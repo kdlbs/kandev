@@ -117,6 +117,7 @@ export class PrAssetCapture {
   private readonly outputDir: string;
   private readonly enabled: boolean;
   private readonly testSlug: string;
+  private readonly testFileName: string;
   private readonly assets: AssetEntry[] = [];
   private recordingName: string | null = null;
   private recordingInterval: ReturnType<typeof setInterval> | null = null;
@@ -128,6 +129,7 @@ export class PrAssetCapture {
     this.outputDir = opts?.outputDir ?? DEFAULT_OUTPUT_DIR;
     const fileSlug = getTestSlug(testFile);
     const captureKey = sanitizeName(opts?.captureKey ?? "");
+    this.testFileName = `${fileSlug}.spec.ts`;
     this.testSlug = captureKey ? `${fileSlug}-${captureKey}` : fileSlug;
 
     if (this.enabled) {
@@ -148,9 +150,7 @@ export class PrAssetCapture {
 
   /**
    * Captures one asset. `opts.page` overrides the constructor page so a single
-   * capture instance can shoot several clients in one test (a cross-device spec
-   * drives two). Using a second instance instead would not work: flush() clears
-   * this spec's existing manifest entries, so the last flush would win.
+   * capture instance can shoot several clients (a cross-device spec drives two).
    */
   async screenshot(
     name: string,
@@ -178,7 +178,7 @@ export class PrAssetCapture {
       type: "screenshot",
       format: "png",
       file: fileName,
-      test: `${this.testSlug}.spec.ts`,
+      test: this.testFileName,
       caption: opts?.caption,
     });
   }
@@ -235,7 +235,7 @@ export class PrAssetCapture {
       type: "recording",
       format: "gif",
       file: fileName,
-      test: `${this.testSlug}.spec.ts`,
+      test: this.testFileName,
       caption: opts?.caption,
     });
   }
@@ -252,8 +252,9 @@ export class PrAssetCapture {
 
     withManifestLock(this.outputDir, () => {
       const manifest = readManifest(this.outputDir);
-      // Remove stale entries from this test.
-      manifest.assets = manifest.assets.filter((a) => a.test !== `${this.testSlug}.spec.ts`);
+      // Replace stale entries for this capture while preserving other test captures.
+      const filePrefix = `${this.testSlug}--`;
+      manifest.assets = manifest.assets.filter((asset) => !asset.file.startsWith(filePrefix));
       manifest.assets.push(...this.assets);
       writeManifest(this.outputDir, manifest);
     });

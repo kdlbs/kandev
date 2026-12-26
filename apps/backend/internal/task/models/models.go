@@ -3392,7 +3392,11 @@ type TaskEnvironment struct {
 	// agentctl control-token reference for a running Docker container. It is
 	// deliberately separate from a session's agent runtime/auth metadata.
 	ContainerControlAuthTokenSecretID string `json:"-"`
-	SandboxID                         string `json:"sandbox_id,omitempty"`
+	// SpritesTokenSecretID identifies the encrypted Sprites API token used to
+	// allocate this environment's sandbox. It is internal and never returned
+	// through TaskEnvironment.ToAPI.
+	SpritesTokenSecretID string `json:"-"`
+	SandboxID            string `json:"sandbox_id,omitempty"`
 
 	// TaskDirName is the semantic directory name for the task (e.g. "fix-bug_ab12").
 	// Set when the task uses the multi-repo task-directory layout
@@ -3430,7 +3434,7 @@ func (te *TaskEnvironment) EffectiveExecutorType() (ExecutorType, bool) {
 		return executorType, true
 	}
 	if te.ExecutorID != "" || te.ExecutorProfileID != "" || te.ContainerID != "" || te.SandboxID != "" ||
-		te.ContainerBootstrapNonceSecretID != "" || te.ContainerControlAuthTokenSecretID != "" {
+		te.ContainerBootstrapNonceSecretID != "" || te.ContainerControlAuthTokenSecretID != "" || te.SpritesTokenSecretID != "" {
 		return "", false
 	}
 	return ExecutorTypeLocal, true

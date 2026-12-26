@@ -231,6 +231,32 @@ func TestBuildContainerConfig_ImageDefaultsToRuntime(t *testing.T) {
 	}
 }
 
+func TestBuildContainerConfig_WorkspaceOnlyAgentUsesDefaultRuntime(t *testing.T) {
+	cm := newCMTest(t)
+	cfg := ContainerConfig{
+		InstanceID: "0123456789abcdef",
+		TaskID:     "task-setup",
+	}
+	got, err := cm.buildContainerConfig(cfg)
+	if err != nil {
+		t.Fatalf("buildContainerConfig: %v", err)
+	}
+	if got.Image != "kandev/multi-agent:latest" {
+		t.Errorf("Image = %q, want kandev/multi-agent:latest", got.Image)
+	}
+	if got.WorkingDir != "/workspace" {
+		t.Errorf("WorkingDir = %q, want /workspace", got.WorkingDir)
+	}
+	cfg.ImageTagOverride = "kandev-agent:e2e"
+	got, err = cm.buildContainerConfig(cfg)
+	if err != nil {
+		t.Fatalf("buildContainerConfig with image override: %v", err)
+	}
+	if got.Image != "kandev-agent:e2e" {
+		t.Errorf("Image = %q, want profile override kandev-agent:e2e", got.Image)
+	}
+}
+
 // TestBuildContainerConfig_SecurityOptNilByDefault verifies AC-1: a profile
 // with AllowUserNamespaces off (the default) produces SecurityOpt == nil,
 // byte-identical to today's launch.

@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/google/uuid"
 	"go.uber.org/zap"
 
+	runtimefacade "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/authz"
 	"github.com/kandev/kandev/internal/system/metrics"
@@ -27,6 +29,9 @@ type EnvironmentDestroyer interface {
 	// environment, not a bare container ID: the ID alone does not say which
 	// daemon owns it, and a remote Docker container lives on another host.
 	DestroyContainer(ctx context.Context, env *models.TaskEnvironment) error
+	// DestroySandbox tears down the environment's sandbox. executionID resolves
+	// a cached provider token; metadata can carry a token secret reference for
+	// callers whose token cache is empty after a restart.
 	DestroySandbox(ctx context.Context, sandboxID, executionID string) error
 	DestroyWorktree(ctx context.Context, worktreeID string) error
 	// PushEnvironmentBranch best-effort pushes the current branch of the environment's
@@ -40,6 +45,13 @@ type EnvironmentDestroyer interface {
 
 type pluginExecutorEnvironmentDestroyer interface {
 	DestroyPluginExecutorEnvironment(ctx context.Context, env *models.TaskEnvironment) error
+}
+
+// sandboxMetadataDestroyer is the optional richer sandbox teardown contract.
+// Adapters that know how to pass provider token metadata implement it; older
+// test doubles fall back to DestroySandbox.
+type sandboxMetadataDestroyer interface {
+	DestroySandboxWithMetadata(ctx context.Context, sandboxID, executionID string, metadata map[string]interface{}) error
 }
 
 type pluginExecutorEnvironmentStatusReader interface {
@@ -572,8 +584,15 @@ func (s *Service) teardownEnvironmentResourcesWithWorktrees(
 		if err := contextError(); err != nil {
 			return err
 		}
-		if err := s.envDestroyer.DestroySandbox(ctx, env.SandboxID, ""); err != nil {
-			errs = append(errs, fmt.Errorf("destroy sandbox %s: %w", env.SandboxID, err))
+		executionID, metadata := s.sandboxDestroyTarget(ctx, env)
+		var destroyErr error
+		if destroyer, ok := s.envDestroyer.(sandboxMetadataDestroyer); ok {
+			destroyErr = destroyer.DestroySandboxWithMetadata(ctx, env.SandboxID, executionID, metadata)
+		} else {
+			destroyErr = s.envDestroyer.DestroySandbox(ctx, env.SandboxID, executionID)
+		}
+		if destroyErr != nil {
+			errs = append(errs, fmt.Errorf("destroy sandbox %s: %w", env.SandboxID, destroyErr))
 		}
 	}
 	if includeWorktrees {
@@ -587,6 +606,113 @@ func (s *Service) teardownEnvironmentResourcesWithWorktrees(
 		return err
 	}
 	return errors.Join(errs...)
+}
+
+// sandboxDestroyTarget resolves the latest execution ID and token metadata for
+// a sandbox. The task environment carries its launch-time secret reference
+// beyond session cleanup; matching running-row metadata supports older rows.
+// The current profile is only a fallback and cannot prove that a 404 belongs to
+// this sandbox's account.
+func (s *Service) sandboxDestroyTarget(
+	ctx context.Context,
+	env *models.TaskEnvironment,
+) (string, map[string]interface{}) {
+	metadata := map[string]interface{}{}
+	executionID := ""
+	if s.executors == nil || env == nil {
+		return executionID, metadata
+	}
+	if rows, err := s.executors.ListExecutorsRunningByTaskID(ctx, env.TaskID); err == nil {
+		for _, row := range rows {
+			if row == nil {
+				continue
+			}
+			if name, _ := row.Metadata[runtimefacade.MetadataKeySpriteName].(string); name != env.SandboxID {
+				continue
+			}
+			executionID = row.AgentExecutionID
+			copySandboxTokenMetadata(metadata, row.Metadata)
+			break
+		}
+	}
+	if secretID := strings.TrimSpace(env.SpritesTokenSecretID); secretID != "" {
+		metadata[runtimefacade.MetadataKeySpritesTokenSecret] = secretID
+		delete(metadata, runtimefacade.MetadataKeySpritesAPIToken)
+	}
+	profile, err := s.executors.GetExecutorProfile(ctx, env.ExecutorProfileID)
+	if hasSandboxTokenMetadata(metadata) {
+		if err == nil && profile != nil {
+			for key, value := range spritesProfileTokenFallbackMetadata(profile.EnvVars) {
+				metadata[key] = value
+			}
+		}
+		return executionID, metadata
+	}
+	if err != nil || profile == nil {
+		return executionID, metadata
+	}
+	for key, value := range spritesProfileTokenMetadata(profile.EnvVars) {
+		metadata[key] = value
+	}
+	return executionID, metadata
+}
+
+func spritesProfileTokenFallbackMetadata(envVars []models.ProfileEnvVar) map[string]interface{} {
+	for _, envVar := range envVars {
+		if strings.TrimSpace(envVar.Key) != spritesTokenEnvKey {
+			continue
+		}
+		metadata := map[string]interface{}{}
+		switch {
+		case strings.TrimSpace(envVar.SecretID) != "":
+			metadata[runtimefacade.MetadataKeySpritesTokenProfileFallbackSecret] = strings.TrimSpace(envVar.SecretID)
+		case strings.TrimSpace(envVar.Value) != "":
+			metadata[runtimefacade.MetadataKeySpritesTokenProfileFallbackAPIToken] = strings.TrimSpace(envVar.Value)
+		default:
+			return metadata
+		}
+		return metadata
+	}
+	return nil
+}
+
+func spritesProfileTokenMetadata(envVars []models.ProfileEnvVar) map[string]interface{} {
+	for _, envVar := range envVars {
+		if strings.TrimSpace(envVar.Key) != spritesTokenEnvKey {
+			continue
+		}
+		metadata := map[string]interface{}{}
+		switch {
+		case strings.TrimSpace(envVar.SecretID) != "":
+			metadata[runtimefacade.MetadataKeySpritesTokenSecret] = strings.TrimSpace(envVar.SecretID)
+		case strings.TrimSpace(envVar.Value) != "":
+			metadata[runtimefacade.MetadataKeySpritesAPIToken] = strings.TrimSpace(envVar.Value)
+		default:
+			return metadata
+		}
+		metadata[runtimefacade.MetadataKeySpritesTokenProfileFallback] = true
+		return metadata
+	}
+	return nil
+}
+
+// copySandboxTokenMetadata carries only the provider token reference needed for
+// teardown, leaving runtime scripts and other launch metadata behind.
+func copySandboxTokenMetadata(dst, src map[string]interface{}) {
+	for _, key := range []string{runtimefacade.MetadataKeySpritesTokenSecret, runtimefacade.MetadataKeySpritesAPIToken} {
+		if value, ok := src[key].(string); ok && strings.TrimSpace(value) != "" {
+			dst[key] = value
+		}
+	}
+}
+
+func hasSandboxTokenMetadata(metadata map[string]interface{}) bool {
+	for _, key := range []string{runtimefacade.MetadataKeySpritesTokenSecret, runtimefacade.MetadataKeySpritesAPIToken} {
+		if value, ok := metadata[key].(string); ok && strings.TrimSpace(value) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func environmentHasResources(env *models.TaskEnvironment, includeWorktrees bool, worktreeIDs []string) bool {

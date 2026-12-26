@@ -123,7 +123,9 @@ func (e *Executor) defaultExecutorID(ctx context.Context, workspaceID string) (s
 
 // executorConfig holds resolved executor configuration.
 type executorConfig struct {
-	ExecutorID        string
+	ExecutorID string
+	// ProfileID is the concrete executor profile selected for this launch.
+	ProfileID         string
 	ExecutorType      string
 	ImplicitSelection bool
 	ExecutorCfg       map[string]string // The executor record's Config map (docker_host, etc.)
@@ -386,6 +388,7 @@ func (e *Executor) applyProfile(ctx context.Context, profileID string, cfg *exec
 		metadata["executor_id"] = profile.ExecutorID
 	}
 
+	cfg.ProfileID = profile.ID
 	cfg.SetupScript = profile.PrepareScript
 	cfg.CleanupScript = profile.CleanupScript
 	cfg.ProfileEnvVars = append([]models.ProfileEnvVar(nil), profile.EnvVars...)
@@ -480,6 +483,13 @@ var profileConfigAuthoritativeKeys = []string{
 	lifecycle.MetadataKeyDockerTmpSize,
 	lifecycle.MetadataKeyDockerLogMaxSize,
 	lifecycle.MetadataKeyDockerLogMaxFiles,
+	// Sprite size and idle behavior set the provider bill, so a task must not
+	// exceed what its profile chose.
+	lifecycle.MetadataKeySpritesMaxCPUs,
+	lifecycle.MetadataKeySpritesMaxRAMGb,
+	lifecycle.MetadataKeySpritesMaxDiskGb,
+	lifecycle.MetadataKeySpritesAutoIdle,
+	lifecycle.MetadataKeySpritesIdleTimeoutMs,
 }
 
 // clearAuthoritativeMetadataKeys blanks every profile-owned key in the

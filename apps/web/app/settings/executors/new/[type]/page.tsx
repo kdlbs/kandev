@@ -47,6 +47,8 @@ import { DockerNetworkCard } from "@/components/settings/profile-edit/docker-net
 import { buildProfileConfig } from "@/components/settings/profile-edit/build-create-profile-config";
 import { dockerNetworksInvalidReasonKey } from "@/components/settings/profile-edit/build-docker-network-config";
 import { useDockerNetworksFormState } from "@/components/settings/profile-edit/use-docker-networks-form-state";
+import { SpriteResourcesCard } from "@/components/settings/profile-edit/sprite-resources-card";
+import { parseSpriteResources } from "@/components/settings/profile-edit/sprite-resources";
 import { NetworkPoliciesCard } from "@/components/settings/profile-edit/sprites-sections";
 import { RemoteCredentialsCard } from "@/components/settings/profile-edit/remote-credentials-card";
 import {
@@ -175,6 +177,7 @@ function useCreateProfileFormState(executorType: ExecutorType) {
   const [dockerfile, setDockerfile] = useState("");
   const [imageTag, setImageTag] = useState("");
   const [allowUserNamespaces, setAllowUserNamespaces] = useState(false);
+  const [spriteResources, setSpriteResources] = useState(() => parseSpriteResources());
   const dockerNetworks = useDockerNetworksFormState(undefined);
   const [builtDockerImage, setBuiltDockerImage] = useState<DockerBuildSuccess | null>(null);
   const mcpPolicyErrorKey = useMemo(() => validateMcpPolicy(mcpPolicy), [mcpPolicy]);
@@ -251,6 +254,8 @@ function useCreateProfileFormState(executorType: ExecutorType) {
     setImageTag,
     allowUserNamespaces,
     setAllowUserNamespaces,
+    spriteResources,
+    setSpriteResources,
     ...dockerNetworks,
     recordDockerBuildSuccess,
     dockerImageBuilt,
@@ -258,10 +263,7 @@ function useCreateProfileFormState(executorType: ExecutorType) {
     setGitUserName: remote.setGitUserName,
     gitUserEmail: remote.gitUserEmail,
     setGitUserEmail: remote.setGitUserEmail,
-    isRemote: flags.isRemote,
-    isDocker: flags.isDocker,
-    isLocalDocker: flags.isLocalDocker,
-    isSprites: flags.isSprites,
+    ...flags,
     mcpPolicyErrorKey,
     buildEnvVars,
     prepareDesc,
@@ -320,14 +322,7 @@ function CreateProfileSections({
     <>
       <ExecutorOwnerChoice value={form.owner} onChange={form.setOwner} creating baseline="" />
       <ProfileDetailsCard name={form.name} baselineName="" onNameChange={form.setName} />
-      {form.isSprites && (
-        <SpritesApiKeyCard
-          secretId={form.spritesSecretId}
-          baselineSecretId={null}
-          onSecretIdChange={form.setSpritesSecretId}
-          secrets={secrets.filter((secret) => secret.owner_kind !== "org")}
-        />
-      )}
+      <CreateSpritesSections form={form} secrets={secrets} />
       {form.isDocker && (
         <>
           <DockerfileBuildCard
@@ -406,6 +401,31 @@ function CreateProfileSections({
   );
 }
 
+function CreateSpritesSections({
+  form,
+  secrets,
+}: {
+  form: ReturnType<typeof useCreateProfileFormState>;
+  secrets: ReturnType<typeof useSecrets>["items"];
+}) {
+  if (!form.isSprites) return null;
+  return (
+    <>
+      <SpritesApiKeyCard
+        secretId={form.spritesSecretId}
+        baselineSecretId={null}
+        onSecretIdChange={form.setSpritesSecretId}
+        secrets={secrets.filter((secret) => secret.owner_kind !== "org")}
+      />
+      <SpriteResourcesCard
+        value={form.spriteResources}
+        baseline={parseSpriteResources()}
+        onChange={form.setSpriteResources}
+      />
+    </>
+  );
+}
+
 function CreateRemoteCredentialsSection({
   executorType,
   form,
@@ -457,6 +477,7 @@ function buildCreateProfilePayload(form: ReturnType<typeof useCreateProfileFormS
       isLocalDocker: form.isLocalDocker,
       authMode: form.authMode,
       networkPolicyRules: form.networkPolicyRules,
+      spriteResources: form.spriteResources,
       remoteCredentials: form.remoteCredentials,
       configBundleIds: form.configBundleIds,
       agentEnvVars: form.agentEnvVars,

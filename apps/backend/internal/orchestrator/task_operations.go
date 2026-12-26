@@ -650,6 +650,9 @@ func (s *Service) resolvePreparedSessionDynamicRoute(
 		return route, err
 	}
 	route.session = session
+	if strings.TrimSpace(session.AgentProfileID) == "" {
+		return route, nil
+	}
 	resolved, routeClaimed, err := s.resolveExecutionForLaunchSession(ctx, session)
 	if err != nil {
 		route.resolutionErr = err
@@ -6521,6 +6524,27 @@ func (s *Service) StopSessionSynchronously(ctx context.Context, sessionID string
 		return err
 	}
 	s.clearLowDiskResumeAfterUserAction(ctx, sessionID)
+	s.clearDynamicUnclassifiedStreakForStop(ctx, sessionID)
+	s.settleBackgroundWork(ctx, sessionID, stoppedExecutionID)
+	return nil
+}
+
+// CompleteSessionSynchronously stops a finished session's runtime and records
+// COMPLETED with no error text, so a normal completion renders as completed.
+func (s *Service) CompleteSessionSynchronously(ctx context.Context, sessionID string, reason string, force bool) error {
+	if s.lspLeases != nil {
+		s.lspLeases.StopLSPLeasesForSession(sessionID)
+	}
+	stoppedExecutionID := ""
+	if s.agentManager != nil {
+		executionID, err := s.agentManager.GetExecutionIDForSession(ctx, sessionID)
+		if err == nil {
+			stoppedExecutionID = executionID
+		}
+	}
+	if err := s.executor.CompleteSessionSynchronously(ctx, sessionID, reason, force); err != nil {
+		return err
+	}
 	s.clearDynamicUnclassifiedStreakForStop(ctx, sessionID)
 	s.settleBackgroundWork(ctx, sessionID, stoppedExecutionID)
 	return nil

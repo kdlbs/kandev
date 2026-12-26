@@ -177,6 +177,9 @@ func compareSSOUpgradeSnapshots(
 	for name, expectedTable := range expected.Tables {
 		actual := current.Tables[name]
 		allowedColumns := mergeSSOColumnAdditions(addedColumns[name], featureColumns[name])
+		if environmentSetupTokenColumnAdded(expectedTable, actual) {
+			allowedColumns = mergeSSOColumnAdditions(allowedColumns, ssoEnvironmentSetupTokenColumns)
+		}
 		// Full candidate startup adds these columns after the pinned control.
 		// Historical restores and auth-only fault probes keep the old profile schema.
 		if fullStartup {
@@ -557,9 +560,14 @@ func normalizeSSOAction(value string) string {
 	}
 }
 
-// Full repository startup creates empty MCP and usage tables after the pinned
-// control revision. Auth-store-only retries must still match the prior schema.
+// Full repository startup creates new MCP, usage, and environment setup tables
+// after the pinned control revision. Auth-store-only retries keep their prior schema.
 func compareSSOCandidateTableSet(expected, current *ssoSnapshot, revision string, additions map[string]bool) error {
+	environmentTables, err := ssoEnvironmentSetupTableAdditions(expected, current)
+	if err != nil {
+		return err
+	}
+	additions = mergeSSOTableSets(additions, environmentTables)
 	if revision == ssoUpgradeControlRevision {
 		full := map[string]bool{"agent_provider_mcp_bindings": true, "task_builtin_mcp_applications": true}
 		maps.Copy(full, ssoCandidateUsageTables)

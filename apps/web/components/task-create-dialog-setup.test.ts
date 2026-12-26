@@ -41,6 +41,7 @@ vi.mock("@/hooks/use-prompt-result-delivery", () => ({
 vi.mock("@/components/toast-provider", () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock("@/components/state-provider", () => {
   const getState = () => ({
+    features: { environmentSetup: false },
     userSettings: { agentGeneratedTaskTitles: mocks.agentGeneratedTaskTitles },
     upsertRepository: vi.fn(),
     setRepositoryBranchPolicies: vi.fn(),

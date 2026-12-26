@@ -169,6 +169,14 @@ func (a *environmentDestroyerAdapter) DestroySandbox(ctx context.Context, sandbo
 	return a.lifecycle.DestroySandbox(ctx, sandboxID, executionID)
 }
 
+func (a *environmentDestroyerAdapter) DestroySandboxWithMetadata(
+	ctx context.Context,
+	sandboxID, executionID string,
+	metadata map[string]interface{},
+) error {
+	return a.lifecycle.DestroySandboxWithMetadata(ctx, sandboxID, executionID, metadata)
+}
+
 func (a *environmentDestroyerAdapter) DestroyWorktree(ctx context.Context, worktreeID string) error {
 	receipt, err := a.worktrees.RemoveByIDWithReceipt(ctx, worktreeID)
 	if err != nil {

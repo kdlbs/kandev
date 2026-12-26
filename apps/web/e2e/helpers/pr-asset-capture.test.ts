@@ -102,6 +102,7 @@ describe("PrAssetCapture.flush", () => {
       desktopKey: undefined,
       mobileKey: undefined,
       expectedFiles: ["desktop-capture--workbench.png", "mobile-capture--filters.png"],
+      expectedTests: ["desktop-capture.spec.ts", "mobile-capture.spec.ts"],
     },
     {
       scenario: "separate capture keys in one spec file",
@@ -113,6 +114,7 @@ describe("PrAssetCapture.flush", () => {
         "packaged-plugin-desktop--workbench.png",
         "packaged-plugin-mobile--filters.png",
       ],
+      expectedTests: ["packaged-plugin.spec.ts", "packaged-plugin.spec.ts"],
     },
   ])("retains assets from $scenario", async (testCase) => {
     const desktop = new PrAssetCapture(fakePage("desktop pixels"), testCase.desktopFile, {
@@ -131,6 +133,7 @@ describe("PrAssetCapture.flush", () => {
 
     expect(readManifest().assets.map((asset) => asset.file)).toEqual(testCase.expectedFiles);
     expect(readManifest().assets.map((asset) => asset.name)).toEqual(["workbench", "filters"]);
+    expect(readManifest().assets.map((asset) => asset.test)).toEqual(testCase.expectedTests);
     expect(fs.readFileSync(path.join(outputDir, testCase.expectedFiles[0]), "utf8")).toBe(
       "desktop pixels",
     );

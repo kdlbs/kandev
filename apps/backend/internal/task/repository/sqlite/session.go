@@ -958,7 +958,7 @@ func (r *Repository) bindReadySharedGroupEnvironment(
 	       COALESCE(e.task_id, ''), COALESCE(e.executor_type, ''), COALESCE(e.executor_id, ''),
 	       COALESCE(e.executor_profile_id, ''), COALESCE(e.container_id, ''),
 	       COALESCE(e.container_bootstrap_nonce_secret_id, ''),
-	       COALESCE(e.container_control_auth_token_secret_id, ''), COALESCE(e.sandbox_id, '')
+	       COALESCE(e.container_control_auth_token_secret_id, ''), COALESCE(e.sprites_token_secret_id, ''), COALESCE(e.sandbox_id, '')
 		FROM task_workspace_groups g
 		JOIN task_workspace_group_members m
 		  ON m.workspace_group_id = g.id AND m.task_id = ? AND m.released_at IS NULL
@@ -968,7 +968,7 @@ func (r *Repository) bindReadySharedGroupEnvironment(
 		&environmentID, &status, &materializationSessionID, &claimUpdatedAt, &ownerID,
 		&environment.ExecutorType, &environment.ExecutorID, &environment.ExecutorProfileID,
 		&environment.ContainerID, &environment.ContainerBootstrapNonceSecretID,
-		&environment.ContainerControlAuthTokenSecretID, &environment.SandboxID,
+		&environment.ContainerControlAuthTokenSecretID, &environment.SpritesTokenSecretID, &environment.SandboxID,
 	)
 	if errors.Is(err, sql.ErrNoRows) || environmentID == "" {
 		return fmt.Errorf("%w: shared workspace group is unavailable", models.ErrWorkspaceReuseUnsafe)
@@ -1080,6 +1080,7 @@ type canonicalTaskWorkspace struct {
 	ContainerID                       string
 	ContainerBootstrapNonceSecretID   string
 	ContainerControlAuthTokenSecretID string
+	SpritesTokenSecretID              string
 	SandboxID                         string
 	Status                            string
 	MaterializerID                    string
@@ -1092,6 +1093,7 @@ func (workspace *canonicalTaskWorkspace) effectiveExecutorType() (models.Executo
 		ExecutorProfileID: workspace.ExecutorProfileID, ContainerID: workspace.ContainerID,
 		ContainerBootstrapNonceSecretID:   workspace.ContainerBootstrapNonceSecretID,
 		ContainerControlAuthTokenSecretID: workspace.ContainerControlAuthTokenSecretID,
+		SpritesTokenSecretID:              workspace.SpritesTokenSecretID,
 		SandboxID:                         workspace.SandboxID,
 	}).EffectiveExecutorType()
 }
@@ -1105,13 +1107,13 @@ func (r *Repository) loadCanonicalTaskWorkspaceForSessionTx(
 	err := tx.QueryRowContext(ctx, r.db.Rebind(`
 		SELECT id, executor_type, executor_id, executor_profile_id,
 			container_id, COALESCE(container_bootstrap_nonce_secret_id, ''),
-			COALESCE(container_control_auth_token_secret_id, ''), sandbox_id,
+			COALESCE(container_control_auth_token_secret_id, ''), COALESCE(sprites_token_secret_id, ''), sandbox_id,
 			status, COALESCE(materialization_session_id, ''), updated_at
 		FROM task_environments WHERE task_id = ? AND retired_at IS NULL
 	`), taskID).Scan(
 		&workspace.ID, &workspace.ExecutorType, &workspace.ExecutorID, &workspace.ExecutorProfileID,
 		&workspace.ContainerID, &workspace.ContainerBootstrapNonceSecretID,
-		&workspace.ContainerControlAuthTokenSecretID, &workspace.SandboxID,
+		&workspace.ContainerControlAuthTokenSecretID, &workspace.SpritesTokenSecretID, &workspace.SandboxID,
 		&workspace.Status, &workspace.MaterializerID, &workspace.ClaimUpdatedAt,
 	)
 	if err != nil {
@@ -1123,13 +1125,13 @@ func (r *Repository) loadCanonicalTaskWorkspaceForSessionTx(
 	if err := tx.QueryRowContext(ctx, r.db.Rebind(`
 		SELECT executor_type, executor_id, executor_profile_id,
 			container_id, COALESCE(container_bootstrap_nonce_secret_id, ''),
-			COALESCE(container_control_auth_token_secret_id, ''), sandbox_id,
+			COALESCE(container_control_auth_token_secret_id, ''), COALESCE(sprites_token_secret_id, ''), sandbox_id,
 			status, COALESCE(materialization_session_id, ''), updated_at
 		FROM task_environments WHERE id = ? AND retired_at IS NULL
 	`), workspace.ID).Scan(
 		&workspace.ExecutorType, &workspace.ExecutorID, &workspace.ExecutorProfileID,
 		&workspace.ContainerID, &workspace.ContainerBootstrapNonceSecretID,
-		&workspace.ContainerControlAuthTokenSecretID, &workspace.SandboxID,
+		&workspace.ContainerControlAuthTokenSecretID, &workspace.SpritesTokenSecretID, &workspace.SandboxID,
 		&workspace.Status, &workspace.MaterializerID, &workspace.ClaimUpdatedAt,
 	); err != nil {
 		return nil, fmt.Errorf("reload canonical task workspace: %w", err)

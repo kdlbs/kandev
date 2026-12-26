@@ -13,6 +13,7 @@ import type {
   GitIdentityState,
 } from "@/components/settings/profile-edit/remote-credentials-card";
 import { buildSaveConfig } from "@/components/settings/profile-edit/serialize-executor-config";
+import { parseSpriteResources } from "@/components/settings/profile-edit/sprite-resources";
 import { useGitIdentityState } from "@/components/settings/profile-edit/use-git-identity-state";
 
 // Kandev-owned plugin executor profile keys. An empty value asks the backend to
@@ -41,6 +42,7 @@ export function pluginCredentialConfig(form: PluginCredentialForm): Record<strin
     isRemote: true,
     isSprites: false,
     networkPolicyRules: [],
+    spriteResources: parseSpriteResources(),
     isDocker: false,
     isLocalDocker: false,
     dockerfile: "",

@@ -513,6 +513,7 @@ test.describe("PR status badge", () => {
     const card = kanban.taskCardInColumn(task.title, inboxStep.id);
     await expect(card).toBeVisible();
     const icon = kanban.board.getByTestId(`pr-task-icon-${task.id}`);
+    await expect(icon).toHaveAttribute("aria-label", /pending/i);
     await expect(icon).toHaveClass(/text-yellow-500/);
 
     let releaseWorkspacePRs = () => undefined;

@@ -243,6 +243,9 @@ const (
 	ExecutorProfileCreated = "executor.profile.created"
 	ExecutorProfileUpdated = "executor.profile.updated"
 	ExecutorProfileDeleted = "executor.profile.deleted"
+	// ExecutorEnvironmentSetupUpdated invalidates the profile's environment
+	// setup read model; clients refetch the profile-scoped snapshot.
+	ExecutorEnvironmentSetupUpdated = "executor.environment_setup.updated"
 )
 
 // Event types for executor preparation

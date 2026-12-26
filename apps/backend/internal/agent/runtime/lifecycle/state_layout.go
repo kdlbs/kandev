@@ -30,6 +30,21 @@ const (
 	// MetadataKeySpritesControlToken authenticates the Sprite controller
 	// process started by the prepare script.
 	MetadataKeySpritesControlToken = "sprites_control_token"
+	// MetadataKeySpritesTokenSecret is the global secret reference for the
+	// Sprites API token copied from the executor profile environment.
+	MetadataKeySpritesTokenSecret = "env_secret_id_SPRITES_API_TOKEN"
+	// MetadataKeySpritesAPIToken carries a literal profile token for an
+	// in-memory destroy call when no secret reference is configured.
+	MetadataKeySpritesAPIToken = "sprites_api_token"
+	// MetadataKeySpritesTokenProfileFallback marks destroy credentials sourced
+	// from the current profile rather than the metadata bound to the sandbox.
+	MetadataKeySpritesTokenProfileFallback = "kandev_sprites_token_profile_fallback"
+	// MetadataKeySpritesTokenProfileFallbackSecret carries a current profile
+	// secret reference alongside an unavailable resource-bound secret.
+	MetadataKeySpritesTokenProfileFallbackSecret = "sprites_token_profile_fallback_secret"
+	// MetadataKeySpritesTokenProfileFallbackAPIToken carries a current profile
+	// token alongside an unavailable resource-bound secret for immediate cleanup.
+	MetadataKeySpritesTokenProfileFallbackAPIToken = "sprites_token_profile_fallback_api_token"
 	// MetadataKeySSHStateRoot is the managed SSH task state root.
 	MetadataKeySSHStateRoot = "ssh_state_root"
 

@@ -285,6 +285,7 @@ executor, or change physical workspace ownership.
 
 - [Task completion and follow-ups](../../../plans/task-completion/plan.md)
 - [Workspace restoration after completion](../../../plans/completed-workspace-restoration/plan.md)
+- [Remote environment setup review fixes](../../../plans/remote-environment-setup-review-fixes/plan.md)
 - [Remove native coordination controls](../../../plans/remove-native-coordination-ui/plan.md)
 - [Completion policy consolidation](../../../plans/completion-policy-consolidation/plan.md)
 

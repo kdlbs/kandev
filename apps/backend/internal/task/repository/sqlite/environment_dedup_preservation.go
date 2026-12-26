@@ -46,6 +46,7 @@ func preserveDuplicateEnvironmentChildren(ctx context.Context, tx *sqlx.Tx, task
  COALESCE(workspace_path,'') AS workspace_path,ownership_generation,status,
  (COALESCE(container_id,'')!='' OR COALESCE(sandbox_id,'')!='' OR COALESCE(control_port,0)!=0
  OR COALESCE(container_bootstrap_nonce_secret_id,'')!='' OR COALESCE(container_control_auth_token_secret_id,'')!=''
+	OR COALESCE(sprites_token_secret_id,'')!=''
  OR COALESCE(materialization_session_id,'')!='') AS has_resources
  FROM task_environments WHERE task_id=? AND retired_at IS NULL`), taskID)
 	if err != nil {

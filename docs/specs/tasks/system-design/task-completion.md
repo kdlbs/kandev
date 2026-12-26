@@ -531,14 +531,13 @@ Assert a second agent response, unchanged session count and history, and no
 task reopen or duplicate completion. Include a retired non-primary session and
 active clarification regression. Run against freshly built production assets.
 
-For workspace restoration, use a real retained checkout and a completed session
-with no live execution. Prove passive Files/Git/terminal access, unchanged
-conversation state, and later explicit Resume on desktop and phone. Test all
-three terminal states, shared environments, cache reuse, missing mixed repository
-inventory, permissions, cleanup races, and provider identity preservation at the
-appropriate unit/integration boundary. Inject one bounded restore failure for
-the UI recovery test; do not mock successful workspace restoration in the happy
-path. Exact regression names and commands belong to the linked fix package.
+For workspace restoration, use a real retained checkout and completed session
+with no live runtime. Prove passive Files/Git/terminal access, unchanged
+conversation state, and later explicit Resume on desktop and phone. Cover all
+terminal states, shared environments, cache reuse, mixed repository inventory,
+permissions, cleanup races, and provider identity at the appropriate boundary.
+Inject one bounded UI failure; keep successful restoration real. Exact
+regression names and commands belong to the linked fix package.
 
 ## Related decisions
 
@@ -553,6 +552,7 @@ path. Exact regression names and commands belong to the linked fix package.
 
 - [Task completion and follow-ups](../../../plans/task-completion/plan.md)
 - [Workspace restoration after completion](../../../plans/completed-workspace-restoration/plan.md)
+- [Remote environment setup review fixes](../../../plans/remote-environment-setup-review-fixes/plan.md)
 - [Completion policy consolidation](../../../plans/completion-policy-consolidation/plan.md)
 
 ## Proposed coordination extension

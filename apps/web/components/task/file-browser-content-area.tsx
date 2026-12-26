@@ -69,6 +69,7 @@ export function FileBrowserContentArea(props: FileBrowserContentAreaProps) {
     isLoadingTree: props.isLoadingTree,
     tree: props.tree,
     loadError: props.loadError,
+    environmentEnded: props.environmentEnded,
     onRetry: props.onRetry,
     workspaceRestoration: props.workspaceRestoration,
     onRestoreWorkspace: props.onRestoreWorkspace,

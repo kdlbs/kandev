@@ -109,6 +109,17 @@ func (m *Manager) GetContainerLiveStatus(ctx context.Context, containerID string
 // resolve a cached API token when one exists; if no token is cached, the sprite's
 // metadata-resolver fallback kicks in.
 func (m *Manager) DestroySandbox(ctx context.Context, sandboxID, executionID string) error {
+	return m.DestroySandboxWithMetadata(ctx, sandboxID, executionID, nil)
+}
+
+// DestroySandboxWithMetadata destroys a Sprites sandbox using caller-supplied
+// token metadata (secret reference or literal token) when the in-memory token
+// cache is empty, for example after a backend restart or setup save.
+func (m *Manager) DestroySandboxWithMetadata(
+	ctx context.Context,
+	sandboxID, executionID string,
+	metadata map[string]interface{},
+) error {
 	if sandboxID == "" {
 		return nil
 	}
@@ -125,9 +136,19 @@ func (m *Manager) DestroySandbox(ctx context.Context, sandboxID, executionID str
 	// destruction path, so set StopReasonTaskDeleted explicitly — the
 	// empty StopReason this previously sent was silently treated as a
 	// preserve-on-stop signal and the sandbox was never destroyed.
+	instanceMetadata := make(map[string]interface{}, len(metadata)+1)
+	for key, value := range metadata {
+		// Direct sandbox destruction must not run the profile cleanup script;
+		// terminal stops already run it before teardown.
+		if key == MetadataKeyCleanupScript {
+			continue
+		}
+		instanceMetadata[key] = value
+	}
+	instanceMetadata[MetadataKeySpriteName] = sandboxID
 	instance := &ExecutorInstance{
 		InstanceID: executionID,
-		Metadata:   map[string]interface{}{MetadataKeySpriteName: sandboxID},
+		Metadata:   instanceMetadata,
 		StopReason: StopReasonTaskDeleted,
 	}
 	return m.stopWorkspaceRuntime(ctx, spritesExec, instance, true)

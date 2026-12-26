@@ -52,6 +52,7 @@ func finalTaskEnvironmentsDDL(tableName string) string {
 			container_id TEXT DEFAULT '',
 			container_bootstrap_nonce_secret_id TEXT DEFAULT '',
 			container_control_auth_token_secret_id TEXT DEFAULT '',
+			sprites_token_secret_id TEXT NOT NULL DEFAULT '',
 			sandbox_id TEXT DEFAULT '',
 			task_dir_name TEXT DEFAULT '',
 			created_at TIMESTAMP NOT NULL,
@@ -192,7 +193,8 @@ func (r *Repository) cutoverLegacyEnvironmentColumns(tx *sqlx.Tx) (map[string]bo
 	columns := make(map[string]bool, 8)
 	for _, column := range []string{
 		"repository_id", "worktree_id", "worktree_path", "worktree_branch",
-		"container_bootstrap_nonce_secret_id", "container_control_auth_token_secret_id", "retired_at", "worktree_preparation_root",
+		"container_bootstrap_nonce_secret_id", "container_control_auth_token_secret_id", "sprites_token_secret_id",
+		"retired_at", "worktree_preparation_root",
 	} {
 		has, err := r.columnExists(tx, "task_environments", column)
 		if err != nil {

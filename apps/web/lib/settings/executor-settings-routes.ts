@@ -1,3 +1,5 @@
+import { executorProfileDiscoveryTarget } from "@/lib/settings-discovery/dynamic-targets";
+
 type ExecutorRouteIdentity = {
   id: string;
   type?: string | null;
@@ -15,4 +17,9 @@ export function executorConnectionSettingsPath(executor: ExecutorRouteIdentity):
 
 export function executorProfileSettingsPath(profileId: string): string {
   return `/settings/executors/${encodeURIComponent(profileId)}`;
+}
+
+export function executorProfileCredentialsPath(profileId: string): string {
+  const target = executorProfileDiscoveryTarget(profileId, "remote-credentials");
+  return `${executorProfileSettingsPath(profileId)}#${target}`;
 }
