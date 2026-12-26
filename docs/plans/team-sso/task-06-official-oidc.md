@@ -999,6 +999,13 @@ python3 .github/scripts/sso-test-results.py verify upgrade \
   --candidate-overlay "${KANDEV_SSO_EDITOR_OVERLAY_FILE:?}"
 ```
 
+For a focused SQLite rerun, pass one exact `--cell` value such as
+`sqlite/local/tenancy-off` or `sqlite/legacy-plugin/tenancy-on`. The JSONL and
+report must contain exactly the root and selected cell; the same independent
+build-input and checkpoint checks apply. Omit `--postgres-major` for SQLite.
+This profile diagnoses an individual cell and does not replace the required
+ten-cell matrix. A selected PostgreSQL cell still requires its exact major.
+
 Require TestSSOUpgradeCompatibility plus exactly the ten named cell paths
 above. Require TestSSOUpgradeManifestPinsHistoricalRevision/06 and
 TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order06 with both

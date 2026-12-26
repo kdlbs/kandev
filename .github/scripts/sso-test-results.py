@@ -1077,9 +1077,9 @@ def verify_package_results(
         raise ValueError(f"{suite}: " + "; ".join(failures))
 
 
-def verify_upgrade_order06_events(events: list[dict[str, Any]]) -> None:
+def verify_upgrade_order06_events(events: list[dict[str, Any]], cell_names: tuple[str, ...] = UPGRADE_CELLS) -> None:
     root = "TestSSOUpgradeCompatibility"
-    expected = (root,) + tuple(f"{root}/{name}" for name in UPGRADE_CELLS)
+    expected = (root,) + tuple(f"{root}/{name}" for name in cell_names)
     verify_package_results(events, {ACCESS_UI_PACKAGE: frozenset(expected)}, "upgrade-06 matrix")
     package_starts = [
         event for event in events
@@ -1101,7 +1101,7 @@ def verify_upgrade_order06_events(events: list[dict[str, Any]]) -> None:
     ]
     if not run_indexes or package_start_index >= min(run_indexes):
         raise ValueError("upgrade-06 matrix package start must precede test runs")
-    expected_terminals = [f"{root}/{name}" for name in UPGRADE_CELLS] + [root]
+    expected_terminals = [f"{root}/{name}" for name in cell_names] + [root]
     observed_terminals = [
         event.get("Test") for event in events
         if event.get("Package") == ACCESS_UI_PACKAGE and event.get("Action") in ("pass", "fail", "skip")
@@ -1285,7 +1285,7 @@ def verify_refresh(events: list[dict[str, Any]]) -> None:
 
 def verify_upgrade_report(
     path: Path, order: str, prior: str, candidate: str, postgres_major: str | None = None,
-    order06_inputs: dict[str, Any] | None = None,
+    order06_inputs: dict[str, Any] | None = None, order06_cells: tuple[str, ...] = UPGRADE_CELLS,
 ) -> None:
     report = json.loads(path.read_text(encoding="utf-8"))
     expected_fixture = f"upgrade-{order}-prior-1"
@@ -1299,10 +1299,13 @@ def verify_upgrade_report(
     if report.get("candidate_revision") != candidate:
         raise ValueError(f"upgrade report candidate = {report.get('candidate_revision')!r}, want {candidate!r}")
     cells = report.get("cells")
-    if not isinstance(cells, dict) or set(cells) != set(UPGRADE_CELLS):
+    expected_cells = order06_cells if order == "06" else UPGRADE_CELLS
+    if order != "06" and order06_cells != UPGRADE_CELLS:
+        raise ValueError("single-cell upgrade verification is only supported for Order 06")
+    if not isinstance(cells, dict) or set(cells) != set(expected_cells):
         found = sorted(cells) if isinstance(cells, dict) else cells
-        raise ValueError(f"upgrade report cells = {found!r}, want exactly {sorted(UPGRADE_CELLS)!r}")
-    for name in UPGRADE_CELLS:
+        raise ValueError(f"upgrade report cells = {found!r}, want exactly {sorted(expected_cells)!r}")
+    for name in expected_cells:
         probes = cells[name].get("baseline_probes", {})
         if not probes.get("engine_version"):
             raise ValueError(f"upgrade report cell {name} has no engine version")
@@ -1324,7 +1327,9 @@ def verify_upgrade_report(
     if order == "06":
         if order06_inputs is None:
             raise ValueError("Order 06 upgrade verification requires independent build inputs")
-        verify_order06_upgrade_report(report, cells, prior, candidate, postgres_major, order06_inputs)
+        verify_order06_upgrade_report(
+            report, cells, prior, candidate, postgres_major, order06_inputs, expected_cells,
+        )
 
 
 def sha256_file(path: Path, description: str) -> str:
@@ -1515,7 +1520,7 @@ def go_json_digest(value: Any) -> str:
 
 def verify_order06_upgrade_report(
     report: dict[str, Any], cells: dict[str, Any], prior: str, candidate: str, postgres_major: str | None,
-    order06_inputs: dict[str, Any],
+    order06_inputs: dict[str, Any], cell_names: tuple[str, ...] = UPGRADE_CELLS,
 ) -> None:
     provenance = report.get("provenance")
     if not isinstance(provenance, dict):
@@ -1558,7 +1563,10 @@ def verify_order06_upgrade_report(
     if provenance.get("editor_overlay_sha256") != order06_inputs.get("editor_overlay_sha256"):
         raise ValueError("Order 06 editor overlay does not match its independent source file")
 
-    if postgres_major not in {"16", "18"}:
+    has_postgres = any(name.startswith("postgres/") for name in cell_names)
+    if has_postgres and postgres_major not in {"16", "18"}:
+        raise ValueError(f"Order 06 PostgreSQL major {postgres_major!r} is unsupported")
+    if postgres_major is not None and postgres_major not in {"16", "18"}:
         raise ValueError(f"Order 06 PostgreSQL major {postgres_major!r} is unsupported")
     expected_retry_effects = {
         "auth-interrupt-before-commit": 0,
@@ -1569,7 +1577,10 @@ def verify_order06_upgrade_report(
         "auth-post-commit-retry-2": 1,
     }
     revisions = {"prior": prior, "control": UPGRADE_CONTROL_REVISIONS["06"], "candidate": candidate}
-    for name in UPGRADE_CELLS:
+    if not isinstance(cells, dict) or set(cells) != set(cell_names):
+        found = sorted(cells) if isinstance(cells, dict) else cells
+        raise ValueError(f"Order 06 cell report = {found!r}, want exactly {sorted(cell_names)!r}")
+    for name in cell_names:
         cell = cells[name]
         engine = name.split("/", 1)[0]
         prefix = f"upgrade report cell {name}"
@@ -2654,6 +2665,7 @@ def verify_command(args: argparse.Namespace) -> None:
     events = load_events(args.jsonl)
     if args.kind == "upgrade":
         order06_inputs = None
+        order06_cells = UPGRADE_CELLS
         if args.order == "06":
             if any(value is None for value in (
                 args.checkout, args.evidence_dir, args.editor_overlay, args.candidate_overlay,
@@ -2661,18 +2673,22 @@ def verify_command(args: argparse.Namespace) -> None:
                 raise ValueError(
                     "Order 06 upgrade verification requires checkout, evidence directory and overlay files"
                 )
-            verify_upgrade_order06_events(events)
+            if args.cell is not None:
+                order06_cells = (args.cell,)
+            verify_upgrade_order06_events(events, order06_cells)
             order06_inputs = collect_order06_build_inputs(
                 args.checkout, args.evidence_dir, args.editor_overlay, args.candidate_overlay,
                 args.prior, args.candidate,
             )
         else:
+            if args.cell is not None:
+                raise ValueError("--cell is only supported with Order 06 upgrade verification")
             expected = ("TestSSOUpgradeCompatibility",) + tuple(
                 f"TestSSOUpgradeCompatibility/{name}" for name in UPGRADE_CELLS
             )
             verify_exact_selectors(events, expected, "upgrade matrix")
         verify_upgrade_report(
-            args.report, args.order, args.prior, args.candidate, args.postgres_major, order06_inputs,
+            args.report, args.order, args.prior, args.candidate, args.postgres_major, order06_inputs, order06_cells,
         )
     elif args.kind == "recovery":
         verify_exact_selectors(events, ("TestOfflineRecoveryPostgresFence",) + RECOVERY_SELECTORS, "PostgreSQL recovery fence")
@@ -2741,6 +2757,7 @@ def main(argv: list[str] | None = None) -> int:
     verify.add_argument("--prior")
     verify.add_argument("--candidate")
     verify.add_argument("--postgres-major", choices=("16", "18"))
+    verify.add_argument("--cell", choices=UPGRADE_CELLS)
     verify.add_argument("--checkout")
     verify.add_argument("--evidence-dir", type=Path)
     verify.add_argument("--editor-overlay", type=Path)
@@ -2762,9 +2779,13 @@ def main(argv: list[str] | None = None) -> int:
             }[args.suite]
             print(selector_regex(selectors))
             return 0
+        if args.cell is not None and not (args.kind == "upgrade" and args.order == "06"):
+            parser.error("--cell is only supported with Order 06 upgrade verification")
         if args.kind == "upgrade" and any(value is None for value in (args.report, args.order, args.prior, args.candidate)):
             parser.error("upgrade verification requires --report, --order, --prior and --candidate")
-        if args.kind == "upgrade" and args.order == "06" and args.postgres_major is None:
+        if args.kind == "upgrade" and args.order == "06" and args.postgres_major is None and (
+            args.cell is None or args.cell.startswith("postgres/")
+        ):
             parser.error("order 06 upgrade verification requires --postgres-major 16 or 18")
         elif args.kind == "managed-slot-06" and any(
             value is None for value in (args.candidate, args.checkout, args.recorded_head)

@@ -11,6 +11,7 @@ import unittest
 import zlib
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest.mock import patch
 
 
 SCRIPT_PATH = Path(__file__).with_name("sso-test-results.py")
@@ -176,10 +177,11 @@ def upgrade_negative_06_events():
     return events
 
 
-def upgrade_order06_events():
+def upgrade_order06_events(cell_names=None):
     package = "github.com/kandev/kandev/internal/backendapp"
     root = "TestSSOUpgradeCompatibility"
-    children = [f"{root}/{name}" for name in RESULTS.UPGRADE_CELLS]
+    selected = RESULTS.UPGRADE_CELLS if cell_names is None else cell_names
+    children = [f"{root}/{name}" for name in selected]
     events = [{"Action": "start", "Package": package}, {"Action": "run", "Package": package, "Test": root}]
     for test in children:
         events.extend([
@@ -1315,7 +1317,10 @@ class Upgrade06MatrixEventTests(unittest.TestCase):
         overlay_path.write_text(json.dumps({"Replace": replacements}), encoding="utf-8")
         return overlay_path
 
-    def run_checker(self, events, mutate_report=None, mutate_overlay=None):
+    def run_checker(
+        self, events, mutate_report=None, mutate_overlay=None, selected_cell=None, report_cell_names=None,
+        postgres_major="16", use_fixture_inputs=False,
+    ):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "upgrade-06.jsonl"
             report_path = Path(directory) / "upgrade-06.json"
@@ -1356,13 +1361,20 @@ class Upgrade06MatrixEventTests(unittest.TestCase):
                     "control": control_overlay,
                     "candidate": candidate_overlay,
                 })
-            trusted_inputs = RESULTS.collect_order06_build_inputs(
-                checkout, evidence_dir, editor_overlay, candidate_overlay, prior, candidate,
-            )
             report = order06_upgrade_report()
             report["prior_revision"] = prior
             report["control_revision"] = RESULTS.UPGRADE_CONTROL_REVISIONS["06"]
             report["candidate_revision"] = candidate
+            if report_cell_names is not None:
+                report["cells"] = {name: report["cells"][name] for name in report_cell_names}
+            if use_fixture_inputs:
+                trusted_inputs = order06_trusted_inputs(report)
+                trusted_inputs["prior"]["revision"] = prior
+                trusted_inputs["candidate"]["revision"] = candidate
+            else:
+                trusted_inputs = RESULTS.collect_order06_build_inputs(
+                    checkout, evidence_dir, editor_overlay, candidate_overlay, prior, candidate,
+                )
             role_revisions = {
                 "prior": prior,
                 "control": RESULTS.UPGRADE_CONTROL_REVISIONS["06"],
@@ -1395,19 +1407,50 @@ class Upgrade06MatrixEventTests(unittest.TestCase):
             report_path.write_text(json.dumps(report), encoding="utf-8")
             path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
             output = io.StringIO()
+            command = [
+                "verify", "upgrade", "--order", "06", "--prior", prior, "--candidate", candidate,
+                "--jsonl", str(path), "--report", str(report_path),
+                "--checkout", str(checkout), "--evidence-dir", str(evidence_dir),
+                "--editor-overlay", str(editor_overlay), "--candidate-overlay", str(candidate_overlay),
+            ]
+            if selected_cell is not None:
+                command.extend(("--cell", selected_cell))
+            if postgres_major is not None:
+                command.extend(("--postgres-major", postgres_major))
             with redirect_stdout(output), redirect_stderr(output):
-                status = RESULTS.main([
-                    "verify", "upgrade", "--order", "06", "--prior", prior, "--candidate", candidate,
-                    "--postgres-major", "16", "--jsonl", str(path), "--report", str(report_path),
-                    "--checkout", str(checkout), "--evidence-dir", str(evidence_dir),
-                    "--editor-overlay", str(editor_overlay), "--candidate-overlay", str(candidate_overlay),
-                ])
+                if use_fixture_inputs:
+                    with patch.object(RESULTS, "collect_order06_build_inputs", return_value=trusted_inputs):
+                        status = RESULTS.main(command)
+                else:
+                    status = RESULTS.main(command)
             return status, output.getvalue()
 
     def test_exact_package_and_cell_hierarchy_passes(self):
         status, output = self.run_checker(upgrade_order06_events())
         self.assertEqual(0, status, output)
         self.assertIn("upgrade", output)
+
+    def test_selected_sqlite_cell_uses_exact_events_and_report_scope(self):
+        cell = "sqlite/legacy-plugin/tenancy-on"
+        events = upgrade_order06_events((cell,))
+        status, output = self.run_checker(
+            events, selected_cell=cell, report_cell_names=(cell,), postgres_major=None, use_fixture_inputs=True,
+        )
+        self.assertEqual(0, status, output)
+        self.assertIn("upgrade", output)
+
+        status, output = self.run_checker(
+            events, report_cell_names=(cell,), postgres_major="16", use_fixture_inputs=True,
+        )
+        self.assertEqual(1, status)
+        self.assertIn("missing required tests", output)
+
+        status, output = self.run_checker(
+            events, selected_cell=cell,
+            report_cell_names=(cell, "sqlite/local/tenancy-off"), postgres_major=None, use_fixture_inputs=True,
+        )
+        self.assertEqual(1, status)
+        self.assertIn("want exactly", output)
 
     def test_build_inputs_require_exact_overlay_inventory_and_replacement_sources(self):
         checkout = Path(__file__).resolve().parents[2]
