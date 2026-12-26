@@ -44,6 +44,7 @@ Automatic upgrades, copying secrets and unrelated provider behavior.
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/launcher/local_agent_path_test.go",
     "apps/backend/internal/agent/agents/cursor_acp.go",
     "apps/backend/internal/agent/agents/cursor_acp_test.go",
     "apps/backend/internal/agent/agents/detect.go",
@@ -117,6 +118,8 @@ Use fake PATH entries for Grok 1.x, 2.x with public 1.x metadata, aliases and in
 ```bash
 (cd apps/backend && go test -trimpath -run 'Grok|CursorACP|RuntimeUpdateCoverage|AgentRuntimeCoverage|NativeUpdateCheck' ./internal/agent/agents ./internal/agent/registry ./internal/agent/discovery ./internal/agent/settings/controller ./internal/agent/settings/handlers ./internal/agentctl/acpcompat ./internal/agentctl/server/utility ./internal/agentctl/server/adapter/transport/acp)
 ```
+
+The launcher PATH cases use scripted Cursor executables. Recheck them with `(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 -run '^TestLocalAgentPath' ./internal/launcher)`.
 
 ## Files likely touched
 
@@ -198,6 +201,40 @@ Focused backend checks passed for the installer, discovery, native update status
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/runtime.log": "c215883a82aa5587ae14d441f7cf4024145c93a264b54fd448aab9f88c4a8b82"
+    }
+  },
+  {
+    "id": "runtime",
+    "attempt": 3,
+    "revision": "0b9c625a5085",
+    "digest": "2cb019b8e40191a14e78921078be8aaffbac787bcdd0a225b8357c58bef7730a",
+    "observed": "Full CI shard 4 and the focused reproduction failed six launcher PATH tests. The Cursor scripts lacked the date-and-build version response required by discovery.",
+    "verdict": "fail",
+    "resolution": "Preserved the failure before adapting the fixture.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/review6282-0b9/delivery-launcher-red.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/review6282-0b9/delivery-launcher-red.log": "8ff50c3bbed0a315301594400fb65d92e7cc8e6b708f74c262281e362f0ce0c4"
+    }
+  },
+  {
+    "id": "runtime",
+    "attempt": 4,
+    "revision": "0b9c625a5085 plus the launcher test fixture correction",
+    "digest": "77d4a3ae8c00f6625977b2a7089b90cc3fecd4107f3d672d7ceae8311ff728a1",
+    "observed": "All launcher PATH tests passed with fts5 and the race detector after the scripts answered the Cursor version probe. The previous focused Grok runtime results still apply to unchanged runtime code.",
+    "verdict": "pass",
+    "resolution": "Corrected the launcher test fixture. Compared the executable sources and reused unaffected evidence.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/runtime.log",
+      "/root/.cache/kdev-control/runs/review6282-0b9/delivery-fixture-delta.log",
+      "/root/.cache/kdev-control/runs/review6282-0b9/delivery-launcher-green.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/runtime.log": "c215883a82aa5587ae14d441f7cf4024145c93a264b54fd448aab9f88c4a8b82",
+      "/root/.cache/kdev-control/runs/review6282-0b9/delivery-fixture-delta.log": "064ca60e58c72873e9c76e4ab543a51b895d0cc9c685852c9f55e912aee9c62c",
+      "/root/.cache/kdev-control/runs/review6282-0b9/delivery-launcher-green.log": "d57446d1e60b5f99b9df9eb43b18504312917b5206c10171fd85806bcb6243e8"
     }
   }
 ]
