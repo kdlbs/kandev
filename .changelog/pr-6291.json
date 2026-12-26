@@ -1,0 +1,1 @@
+{"schemaVersion": 2, "summary": "Retry runtime now works when a Docker task's first agent start fails: Kandev keeps the container instead of removing it."}
