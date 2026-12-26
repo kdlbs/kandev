@@ -18,16 +18,15 @@ import (
 )
 
 const (
-	subscriptionErrorInvalidArgument   = "invalid_argument"
-	subscriptionErrorNoSession         = "no_session"
-	subscriptionErrorNotFound          = "not_found"
-	subscriptionErrorSelfTarget        = "self_target"
-	subscriptionErrorTargetEnded       = "target_ended"
-	subscriptionErrorUnsupportedEvent  = "unsupported_event"
-	subscriptionErrorWouldNeverSettle  = "would_never_settle"
-	subscriptionErrorLimitReached      = "limit_reached"
-	subscriptionErrorSourceUnavailable = "source_unavailable"
-	subscriptionErrorUnavailable       = "unavailable"
+	subscriptionErrorInvalidArgument  = "invalid_argument"
+	subscriptionErrorNoSession        = "no_session"
+	subscriptionErrorNotFound         = "not_found"
+	subscriptionErrorSelfTarget       = "self_target"
+	subscriptionErrorTargetEnded      = "target_ended"
+	subscriptionErrorUnsupportedEvent = "unsupported_event"
+	subscriptionErrorWouldNeverSettle = "would_never_settle"
+	subscriptionErrorLimitReached     = "limit_reached"
+	subscriptionErrorUnavailable      = "unavailable"
 )
 
 var subscriptionEvents = []string{"failed", "needs_input", "settled"}
@@ -68,7 +67,7 @@ type subscriptionRequest struct {
 }
 
 func parseSubscriptionRequest(msg *ws.Message) (*subscriptionRequest, *ws.Message, error) {
-	fields, err := subscriptionPayload(msg, "target", "events", "ref")
+	fields, err := subscriptionPayload(msg, "target", "events")
 	if err != nil {
 		response, responseErr := subscriptionToolError(msg, subscriptionErrorInvalidArgument, err.Error())
 		return nil, response, responseErr
@@ -83,14 +82,6 @@ func parseSubscriptionRequest(msg *ws.Message) (*subscriptionRequest, *ws.Messag
 		response, responseErr := subscriptionToolError(msg, subscriptionErrorInvalidArgument, err.Error())
 		return nil, response, responseErr
 	}
-	if kind == models.AgentSubscriptionTargetPlugin {
-		response, responseErr := subscriptionToolError(
-			msg,
-			subscriptionErrorSourceUnavailable,
-			"Plugin subscription sources are unavailable. Use list_subscriptions_kandev with sources=true.",
-		)
-		return nil, response, responseErr
-	}
 	events, err := parseSubscriptionEvents(fields["events"])
 	if err != nil {
 		code := subscriptionErrorInvalidArgument
@@ -100,9 +91,6 @@ func parseSubscriptionRequest(msg *ws.Message) (*subscriptionRequest, *ws.Messag
 			return nil, response, responseErr
 		}
 		response, responseErr := subscriptionToolError(msg, code, err.Error())
-		return nil, response, responseErr
-	}
-	if response, responseErr := validateSubscriptionRef(msg, fields, kind); response != nil || responseErr != nil {
 		return nil, response, responseErr
 	}
 	return &subscriptionRequest{kind: kind, target: targetID, events: events}, nil, nil
@@ -200,15 +188,9 @@ func (h *Handlers) handleUnsubscribeAgent(ctx context.Context, msg *ws.Message) 
 }
 
 func (h *Handlers) handleListAgentSubscriptions(ctx context.Context, msg *ws.Message) (*ws.Message, error) {
-	fields, err := subscriptionPayload(msg, "sources")
+	_, err := subscriptionPayload(msg)
 	if err != nil {
 		return subscriptionToolError(msg, subscriptionErrorInvalidArgument, err.Error())
-	}
-	sources := false
-	if raw, ok := fields["sources"]; ok {
-		if strings.TrimSpace(string(raw)) == "null" || json.Unmarshal(raw, &sources) != nil {
-			return subscriptionToolError(msg, subscriptionErrorInvalidArgument, "sources must be a boolean.")
-		}
 	}
 	principal, response, err := h.subscriptionPrincipal(ctx, msg)
 	if response != nil || err != nil {
@@ -229,9 +211,6 @@ func (h *Handlers) handleListAgentSubscriptions(ctx context.Context, msg *ws.Mes
 		items = append(items, agentSubscriptionListItem(row))
 	}
 	payload := map[string]any{"subscriptions": items}
-	if sources {
-		payload["sources"] = []any{}
-	}
 	return ws.NewResponse(msg.ID, msg.Action, payload)
 }
 
@@ -337,13 +316,6 @@ func parseSubscriptionTarget(target string) (models.AgentSubscriptionTargetKind,
 		}
 		return models.AgentSubscriptionTargetTask, value, nil
 	}
-	if prefix == "plugin" {
-		pluginID, sourceKey, ok := strings.Cut(value, "/")
-		if !ok || !validSubscriptionTargetID(pluginID) || !validSubscriptionTargetID(sourceKey) || strings.Contains(sourceKey, "/") {
-			return "", "", errors.New("plugin target must use plugin:<plugin_id>/<source_key>")
-		}
-		return models.AgentSubscriptionTargetPlugin, value, nil
-	}
 	if strings.HasPrefix(target, "https://") {
 		return "", "", errors.New("change-request subscriptions are not available yet")
 	}
@@ -399,32 +371,6 @@ func containsString(values []string, target string) bool {
 
 func subscriptionEventsMessage() string {
 	return "Event is unsupported for this target. Valid events: failed, needs_input, settled."
-}
-
-func validateSubscriptionRef(
-	msg *ws.Message,
-	fields map[string]json.RawMessage,
-	kind models.AgentSubscriptionTargetKind,
-) (*ws.Message, error) {
-	ref, present := fields["ref"]
-	if kind != models.AgentSubscriptionTargetPlugin {
-		if present {
-			return subscriptionToolError(msg, subscriptionErrorInvalidArgument, "ref is only valid for a plugin target.")
-		}
-		return nil, nil
-	}
-	if !present {
-		return subscriptionToolError(msg, subscriptionErrorInvalidArgument, "ref is required for a plugin target.")
-	}
-	refFields, err := objectFields(ref)
-	if err != nil || refFields == nil {
-		return subscriptionToolError(msg, subscriptionErrorInvalidArgument, "ref must be an object.")
-	}
-	return subscriptionToolError(
-		msg,
-		subscriptionErrorSourceUnavailable,
-		"Plugin subscription sources are unavailable. Use list_subscriptions_kandev with sources=true.",
-	)
 }
 
 func subscriptionPayload(msg *ws.Message, allowed ...string) (map[string]json.RawMessage, error) {
@@ -540,9 +486,6 @@ func agentSubscriptionListItem(subscription *models.AgentSubscription) map[strin
 	if subscriptionPending(subscription) {
 		item["pending"] = true
 	}
-	if subscription.TargetKind == models.AgentSubscriptionTargetPlugin && len(subscription.TargetRef) > 0 {
-		item["ref"] = subscription.TargetRef
-	}
 	return item
 }
 
@@ -556,8 +499,6 @@ func agentSubscriptionTarget(subscription *models.AgentSubscription) string {
 		if subscription.TargetURL != "" {
 			return subscription.TargetURL
 		}
-	case models.AgentSubscriptionTargetPlugin:
-		return subscription.TargetKey
 	}
 	return subscription.TargetKey
 }

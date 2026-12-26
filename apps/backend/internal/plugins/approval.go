@@ -138,14 +138,10 @@ func ManifestCapabilityDigest(m manifest.Manifest) string {
 		sort.Strings(sorted)
 		providers = strings.Join(sorted, ",")
 	}
-	sources, err := canonicalSubscriptionSources(m.SubscriptionSources)
-	if err != nil {
-		return ""
-	}
-	if len(managedTools) == 0 && providers == "" && sources == "" {
+	if len(managedTools) == 0 && providers == "" {
 		return CanonicalApprovalDigest(canonical...)
 	}
-	parts := make([]string, 0, 3)
+	parts := make([]string, 0, 2)
 	parts = append(parts, strings.Join(canonical, "\x00"))
 	if providers != "" {
 		parts = append(parts, providers)
@@ -158,68 +154,7 @@ func ManifestCapabilityDigest(m manifest.Manifest) string {
 		}
 		parts = append(parts, string(encoded))
 	}
-	if sources != "" {
-		parts = append(parts, sources)
-	}
 	return CanonicalApprovalDigest(parts...)
-}
-
-func canonicalSubscriptionSources(sources []manifest.SubscriptionSource) (string, error) {
-	if len(sources) == 0 {
-		return "", nil
-	}
-	type canonicalSource struct {
-		Key            string                             `json:"key"`
-		Label          string                             `json:"label"`
-		LabelKey       string                             `json:"label_key,omitempty"`
-		Description    string                             `json:"description"`
-		DescriptionKey string                             `json:"description_key,omitempty"`
-		Events         []manifest.SubscriptionSourceEvent `json:"events"`
-		TerminalEvents []manifest.SubscriptionSourceEvent `json:"terminal_events,omitempty"`
-		RefSchema      json.RawMessage                    `json:"ref_schema"`
-	}
-
-	ordered := make([]manifest.SubscriptionSource, len(sources))
-	copy(ordered, sources)
-	sort.Slice(ordered, func(i, j int) bool {
-		if ordered[i].Key != ordered[j].Key {
-			return ordered[i].Key < ordered[j].Key
-		}
-		return ordered[i].Label < ordered[j].Label
-	})
-	canonical := make([]canonicalSource, len(ordered))
-	for index, source := range ordered {
-		events := canonicalSubscriptionEvents(source.Events)
-		terminalEvents := canonicalSubscriptionEvents(source.TerminalEvents)
-		refSchema, err := json.Marshal(source.RefSchema)
-		if err != nil {
-			return "", err
-		}
-		canonical[index] = canonicalSource{
-			Key: source.Key, Label: source.Label, LabelKey: source.LabelKey,
-			Description: source.Description, DescriptionKey: source.DescriptionKey,
-			Events: events, TerminalEvents: terminalEvents, RefSchema: refSchema,
-		}
-	}
-	encoded, err := json.Marshal(canonical)
-	if err != nil {
-		return "", err
-	}
-	return string(encoded), nil
-}
-
-func canonicalSubscriptionEvents(events []manifest.SubscriptionSourceEvent) []manifest.SubscriptionSourceEvent {
-	ordered := append([]manifest.SubscriptionSourceEvent(nil), events...)
-	sort.Slice(ordered, func(i, j int) bool {
-		if ordered[i].Name != ordered[j].Name {
-			return ordered[i].Name < ordered[j].Name
-		}
-		if ordered[i].Label != ordered[j].Label {
-			return ordered[i].Label < ordered[j].Label
-		}
-		return ordered[i].LabelKey < ordered[j].LabelKey
-	})
-	return ordered
 }
 
 // ManifestCapabilityIDs returns the exact capability IDs declared by an

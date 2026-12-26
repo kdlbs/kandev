@@ -2,7 +2,7 @@
 id: "06-plugin-source-protocol"
 specification_version: 1
 title: "Plugin subscription source protocol"
-status: done
+status: pending
 wave: 1
 depends_on: []
 finishes_after: []
@@ -17,6 +17,13 @@ system_design:
 ---
 
 # Task 06: Plugin subscription source protocol
+
+## Current disposition
+
+Plugin sources are not shipped in PR 6188. The implementation and its
+verification are preserved on the local branch
+`feature/agent-subscription-plugin-sources` at `252c2d42d8`; resume this order
+from that branch when plugin-source work is authorized.
 
 ## Summary
 
@@ -161,6 +168,10 @@ None. It shares no files with tasks 01 to 05.
 
 ## Results
 
+The earlier implementation and its evidence remain on
+`feature/agent-subscription-plugin-sources`. Those historical receipts do not
+describe the current PR, which does not ship plugin sources.
+
 TDD: Initial RED failures were observed for manifest parsing and validation,
 the protocol descriptors and caller classification, clone and digest
 behavior, and the fixture source/report path. SDK transport tests were added
@@ -219,7 +230,9 @@ the Task 06 `lint-go-changed` command, and `git diff --check`.
     "digest": "40cdcea81c5c635651b7c5b99f7952b7f6a8e1a9bf872b870c68a3a4bf7481b8",
     "command": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/plugins/manifest -run 'TestSubscriptionSources|TestManifestClone|TestValidate' && go test -trimpath -tags fts5 -count=1 ./internal/plugins -run TestManifestCapabilityDigest && go test -trimpath -tags fts5 -count=1 ./cmd/plugin-fixture)",
     "observed": "Manifest validation, clone isolation, capability digest behavior and the fixture package passed on the current candidate.",
-    "evidence": ["/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"],
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"
+    ],
     "sha256": {
       "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log": "dd8a392dbbd56fdb97675ba1343db655528d6182856de6dbe9dee408a448080e"
     },
@@ -251,7 +264,9 @@ the Task 06 `lint-go-changed` command, and `git diff --check`.
     "digest": "3f9898dafdd50455754a08aaf4d4a08682ae9b9a84f12584b4de540914caf0f3",
     "command": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/plugins/manifest -run 'TestSubscriptionSources|TestManifestClone|TestValidate' && go test -trimpath -tags fts5 -count=1 ./internal/plugins -run TestManifestCapabilityDigest && go test -trimpath -tags fts5 -count=1 ./cmd/plugin-fixture)",
     "observed": "Manifest validation, clone isolation, capability digest behavior and the fixture package passed on the current candidate.",
-    "evidence": ["/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"],
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"
+    ],
     "sha256": {
       "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log": "dd8a392dbbd56fdb97675ba1343db655528d6182856de6dbe9dee408a448080e"
     },
@@ -283,7 +298,9 @@ the Task 06 `lint-go-changed` command, and `git diff --check`.
     "digest": "4bf94cbde03e37a930d45bc3e228b2ad77576831f1de1f390cfdea77ae6bd6f3",
     "command": "(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/plugins/manifest -run 'TestSubscriptionSources|TestManifestClone|TestValidate' && go test -trimpath -tags fts5 -count=1 ./internal/plugins -run TestManifestCapabilityDigest && go test -trimpath -tags fts5 -count=1 ./cmd/plugin-fixture)",
     "observed": "Manifest validation, clone isolation, capability digest behavior and the fixture package passed on the current candidate.",
-    "evidence": ["/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"],
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"
+    ],
     "sha256": {
       "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log": "dd8a392dbbd56fdb97675ba1343db655528d6182856de6dbe9dee408a448080e"
     },

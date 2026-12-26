@@ -11,6 +11,10 @@ requirements:
 
 # Agent Subscriptions System Design
 
+Delivery status: PR 6188 ships session and task subscriptions only.
+Change-request events are deferred to a later PR. Plugin subscription sources
+are specified as a future extension and are not shipped yet.
+
 ## Purpose and boundaries
 
 The task system owns subscription identity, evaluation of session and task
