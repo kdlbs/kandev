@@ -76,6 +76,8 @@ On a mismatch disable observation, let queued observations drain and
 recheck the PR and attempt history. For any lost current work restore
 quick evidence and obtain explicit authorization before retrying Full CI.
 Never treat a proposal as permission to cancel or as proof of saved time.
+Keep the GitHub App-bound `Full CI Gate` status required on `main`
+throughout rollout and rollback while review-first CI is enabled.
 
 A completed failed review signal whose event-time artifact matches one current
 PR head publishes `pending`, invalidating any earlier green status until a

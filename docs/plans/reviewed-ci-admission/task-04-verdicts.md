@@ -350,6 +350,44 @@ Use existing workflow contract and fake API fixtures.
       "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/admission.log": "0a37c11dcc59ba93ba5bea4faeb98e8c3377b50b0ebdcbf83e237a6bc5b7e6ce"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "sso-lanes",
+    "attempt": 7,
+    "revision": "PR #6269 independent review fixes",
+    "digest": "4616b1e46fbd66aea70856b1851c9f73cdc16ee9029f69669c66e24b62f308eb",
+    "resolution": "Reran focused suites on the refreshed association correction.",
+    "observed": "Full, manual and direct PR keys differed. Only the repeated quick key matched. A/B/C and A/C/B retain all three distinct heads.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/ci-gates.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/admission.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/gate.log": "c8e8785c2c89a00441f1b2dbe6dd564a510d4ecea521da9739fa653b59690fdc",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/ci-gates.log": "17d9e9a13b385e467b6ca4ffca69e70d2a4e5bafd7fba5bd10473bcf84f7fc9d",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/admission.log": "4a8f16a78dd68ebb3ba9d75e42dc8eaa1e009ffd4919ab298d22950137cd1b2d"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "cancel-verdict",
+    "attempt": 7,
+    "revision": "PR #6269 independent review fixes",
+    "digest": "4616b1e46fbd66aea70856b1851c9f73cdc16ee9029f69669c66e24b62f308eb",
+    "resolution": "Reran focused suites on the refreshed association correction.",
+    "observed": "Distinct collected cancellation tests verified rejection of cancelled evidence and replacement of a previously green status. Workflow contract and admission tests passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/ci-gates.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/admission.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/gate.log": "c8e8785c2c89a00441f1b2dbe6dd564a510d4ecea521da9739fa653b59690fdc",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/ci-gates.log": "17d9e9a13b385e467b6ca4ffca69e70d2a4e5bafd7fba5bd10473bcf84f7fc9d",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/admission.log": "4a8f16a78dd68ebb3ba9d75e42dc8eaa1e009ffd4919ab298d22950137cd1b2d"
+    },
+    "verdict": "pass"
   }
 ]
 ```

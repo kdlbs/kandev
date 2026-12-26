@@ -101,6 +101,14 @@ runs on main are deliberately outside the PR cleanup allowlist.
 
 ## Decisions
 
+2026-12-26. Independent review of PR #6269 found that GitHub can refresh a
+run's PR association after a head update. For AC-CI-VERIFY-006.2, accept a
+matching live-head association only with independent and unique commit
+ownership of the immutable run head. Keep exact historical association
+evidence for the closed, unmerged fallback. Verify open and closed cases,
+missing or shared ownership, conflicting SHAs and association drift. Keep
+the required Full CI Gate during rollout and rollback in review-first mode.
+
 2026-12-26. PR #6269 review identified a closed, unmerged PR lookup gap
 and a duplicate cancellation test name. Accept an empty commit lookup for
 read-only observation only when the run has a single verified association

@@ -333,6 +333,40 @@ Extend existing contract fixtures in the listed files.
       "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/ci-gates.log": "79a3715b255dc97dd5378e239a3ff037d1e96f46d5076dd05cbdf47453ba91a6"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "push-guard",
+    "attempt": 8,
+    "revision": "PR #6269 independent review fixes",
+    "digest": "a0c4fca2a68943b34f362b790d9a0e39ef6464f92fc2498c1c832cce477057bc",
+    "resolution": "Reran focused suites on the refreshed association correction.",
+    "observed": "The original push allocated a resolver. The guarded YAML skips ordinary pushes and non-main dispatch and retains signals, PRs and groups.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/ci-gates.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/gate.log": "c8e8785c2c89a00441f1b2dbe6dd564a510d4ecea521da9739fa653b59690fdc",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/ci-gates.log": "17d9e9a13b385e467b6ca4ffca69e70d2a4e5bafd7fba5bd10473bcf84f7fc9d"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "hold-order",
+    "attempt": 8,
+    "revision": "PR #6269 independent review fixes",
+    "digest": "a0c4fca2a68943b34f362b790d9a0e39ef6464f92fc2498c1c832cce477057bc",
+    "resolution": "Reran focused suites on the refreshed association correction.",
+    "observed": "Green became pending for four writes through repeated and cancelled events. Manual reconciliation restored success. Conflicting and stale signals added no writes. Unique same-repository stale association returned no target. Conflicting base and missing event-time SHA raised errors.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/ci-gates.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/gate.log": "c8e8785c2c89a00441f1b2dbe6dd564a510d4ecea521da9739fa653b59690fdc",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/ci-gates.log": "17d9e9a13b385e467b6ca4ffca69e70d2a4e5bafd7fba5bd10473bcf84f7fc9d"
+    },
+    "verdict": "pass"
   }
 ]
 ```

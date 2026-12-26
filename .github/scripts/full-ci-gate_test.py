@@ -280,8 +280,9 @@ class CleanupTests(unittest.TestCase):
         self.latest = {}
         self.final = None
 
-    def candidate(self, workflow="full-ci.yml", head=HEAD_B, **changes):
-        item = run(workflow, MERGE_B, head=head, run_id=len(self.rows)+1, status="queued", conclusion=None)
+    def candidate(self, workflow="full-ci.yml", head=HEAD_B, association_head=None, **changes):
+        item = run(workflow, MERGE_B, head=head, association_head=association_head,
+                   run_id=len(self.rows)+1, status="queued", conclusion=None)
         item.update(repository={"id": BASE_REPO_ID, "full_name": self.api.repository}, run_attempt=2)
         item.update(changes)
         self.rows.append(item)
@@ -354,6 +355,30 @@ class CleanupTests(unittest.TestCase):
         self.assertCountEqual(self.observe(), [(1, 2), (2, 2)])
         self.owners = [pull(number=43)]
         self.assertEqual(self.observe(), [])
+
+    def test_refreshed_cleanup_association_requires_unique_commit_owner(self):
+        item = self.candidate("backend-tests.yml", head=HEAD_B, association_head=HEAD_A)
+        self.candidate("backend-tests.yml", head=HEAD_B, association_head=MERGE_A)
+        self.candidate("backend-tests.yml", head=HEAD_A)
+        for action, state, merged in (("synchronize", "open", False), ("closed", "closed", True),
+                                      ("closed", "closed", False)):
+            with self.subTest(action=action, merged=merged):
+                self.current.update(state=state, merged=merged)
+                self.event = {"action": action, "pull_request": copy.deepcopy(self.current)}
+                self.owners = [self.current]
+                expected = [(1, 2)] if state == "open" else [(1, 2), (3, 2)]
+                self.assertCountEqual(self.observe(), expected)
+                self.assertIn(f"/repos/kdlbs/kandev/commits/{HEAD_B}/pulls", self.reads)
+                self.owners = [self.current, pull(number=43)]
+                self.assertEqual(self.observe(), [])
+                self.owners = []
+                self.assertEqual(self.observe(), [(3, 2)] if state == "closed" and not merged else [])
+                self.owners = [self.current]
+                changed = copy.deepcopy(item)
+                changed["pull_requests"][0]["head"]["sha"] = HEAD_B
+                self.latest[1] = changed
+                self.assertEqual(self.observe(), [] if state == "open" else [(3, 2)])
+                self.latest.clear()
 
     def test_cleanup_races(self):
         item = self.candidate()

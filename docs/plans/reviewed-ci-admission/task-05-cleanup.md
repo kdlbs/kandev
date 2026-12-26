@@ -62,7 +62,7 @@ Exclude historical sweeps and all workflow_run gate runs, privileged teardown, m
       "setup": "Same branch in two forks, old and current heads, missing or conflicting associations, shared commits, duplicate IDs and truncated pages",
       "action": "Enumerate each allowlisted workflow across pages with denied and unrelated controls in unset, invalid, observe, closed-full, closed-all and closed-and-superseded modes",
       "expected": "Only uniquely proven obsolete native PR runs within the enabled scope are selected, observation adds no writes and incomplete evidence causes no mutation",
-      "check": "full-ci-gate_test.py test_cleanup_inventory and test_closed_unmerged_cleanup_requires_explicit_run_association assert exact run and attempt lists with no writes",
+      "check": "full-ci-gate_test.py test_cleanup_inventory, test_closed_unmerged_cleanup_requires_explicit_run_association and test_refreshed_cleanup_association_requires_unique_commit_owner verify run attribution and GET-only access",
       "surfaces": [],
       "risk": "high",
       "cadence": "early"
@@ -389,6 +389,59 @@ Use existing workflow contract and fake API fixtures.
     "sha256": {
       "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/gate.log": "51391ba421f9030eac85695ab9125ffe3ed97977c43675ce0e169222e6a02a1e",
       "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-fixup/ci-gates.log": "79a3715b255dc97dd5378e239a3ff037d1e96f46d5076dd05cbdf47453ba91a6"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "cleanup-proof",
+    "attempt": 6,
+    "revision": "PR #6269 independent review fixes",
+    "digest": "20f824a44aa0f095268e59d9217e11f3a6e71f585a672a585e90d7112548abb0",
+    "resolution": "Reran focused suites on the refreshed association correction.",
+    "observed": "Refreshed associations accepted only with unique ownership of the immutable run SHA. Unrelated heads, shared owners and missing evidence excluded runs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/ci-gates.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/red.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/gate.log": "c8e8785c2c89a00441f1b2dbe6dd564a510d4ecea521da9739fa653b59690fdc",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/ci-gates.log": "17d9e9a13b385e467b6ca4ffca69e70d2a4e5bafd7fba5bd10473bcf84f7fc9d",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/red.log": "83219f576e1c0adb4791ce1ef17489865c204eb60a7bb4ae2986bebe317ea5fc"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "cleanup-race",
+    "attempt": 6,
+    "revision": "PR #6269 independent review fixes",
+    "digest": "20f824a44aa0f095268e59d9217e11f3a6e71f585a672a585e90d7112548abb0",
+    "resolution": "Reran focused suites on the refreshed association correction.",
+    "observed": "Changed attempt, association or PR identity removed the proposed target before reporting. All calls were GET.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/ci-gates.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/gate.log": "c8e8785c2c89a00441f1b2dbe6dd564a510d4ecea521da9739fa653b59690fdc",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/ci-gates.log": "17d9e9a13b385e467b6ca4ffca69e70d2a4e5bafd7fba5bd10473bcf84f7fc9d"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "cleanup-burst",
+    "attempt": 6,
+    "revision": "PR #6269 independent review fixes",
+    "digest": "20f824a44aa0f095268e59d9217e11f3a6e71f585a672a585e90d7112548abb0",
+    "resolution": "Reran focused suites on the refreshed association correction.",
+    "observed": "Repeated observations protected current and unrelated work. Existing holds survived.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/ci-gates.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/gate.log": "c8e8785c2c89a00441f1b2dbe6dd564a510d4ecea521da9739fa653b59690fdc",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/ci-gates.log": "17d9e9a13b385e467b6ca4ffca69e70d2a4e5bafd7fba5bd10473bcf84f7fc9d"
     },
     "verdict": "pass"
   }

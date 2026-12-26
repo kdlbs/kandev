@@ -1208,16 +1208,18 @@ def cleanup_candidate(api: GitHubApi, pull: dict[str, Any], workflow: str,
         or not isinstance(associations, list)
     ):
         return False
-    if associations and (
-        len(associations) != 1 or not pull_association_matches(associations[0], pull)
-        or associations[0]["head"].get("sha") != sha
-    ):
-        return False
+    associated_sha = None
+    if associations:
+        if len(associations) != 1 or not pull_association_matches(associations[0], pull):
+            return False
+        associated_sha = associations[0]["head"].get("sha")
+        if associated_sha not in (sha, head["sha"]):
+            return False
     owners = api.list_pull_requests_for_commit(sha)
     # The commit lookup omits closed, unmerged PRs. Observation can use
     # a verified run association when the lookup reports no other owner.
     if not owners and pull["state"] == "closed" and pull["merged"] is False:
-        return bool(associations)
+        return associated_sha == sha
     return len(owners) == 1 and pull_association_matches(owners[0], pull)
 
 
