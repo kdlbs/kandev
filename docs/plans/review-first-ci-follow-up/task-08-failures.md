@@ -28,7 +28,7 @@ Go cases. A green local contract or aggregate job is not original-path proof.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["scripts/upgrade/run.test.mjs","scripts/upgrade/workflow-contract.test.mjs",".github/workflows/upgrade-regression.yml",".github/workflows/sso-account-lifecycle-validation.yml",".github/workflows/lint-harness-files.yml",".github/workflows/backend-tests.yml","apps/backend/internal/auth/store/sso_schema.go","apps/backend/internal/orchestrator/low_disk_resume_dispatch_test.go","apps/backend/internal/agentctl/server/process/blocking_send_sites_test.go"],"scenarios":[{"id":"local-prerequisites","ac":["AC-CI-VERIFY-004.3"],"owner":"08-failures","setup":"Pinned workspace dependencies and Go","action":"Run the upgrade, SSO, harness and backend workflow contracts","expected":"Control selection, report production requirements and missing tool handling pass locally","check":"Named local test reports and workflow syntax","surfaces":[]},{"id":"matched-hosted","ac":["AC-CI-VERIFY-004.3"],"owner":"08-failures","setup":"Exact affected job and baseline/candidate revisions with retained artifacts","action":"Compare original failure and fresh matching result for each engine, workflow and selector","expected":"The original assertion executes and passes, or the case stays open with a reproducible defect","check":"Process/report artifacts and exact Go test events","verification_kind":"hosted","prerequisites":["Auth/schema owner disposition and naturally available or separately authorized matching hosted runs"],"surfaces":[]}]}
+{"version":1,"inputs":["scripts/upgrade/run.test.mjs","scripts/upgrade/workflow-contract.test.mjs",".github/scripts/sso_test_results_test.py","scripts/lint-plan-artifacts.test.py",".github/scripts/backend-tests-workflow-contract_test.py","scripts/check-workflows.py",".github/workflows/upgrade-regression.yml",".github/workflows/sso-account-lifecycle-validation.yml",".github/workflows/lint-harness-files.yml",".github/workflows/backend-tests.yml","apps/backend/internal/auth/store/sso_schema.go","apps/backend/internal/orchestrator/low_disk_resume_dispatch_test.go","apps/backend/internal/agentctl/server/process/blocking_send_sites_test.go"],"scenarios":[{"id":"local-prerequisites","ac":["AC-CI-VERIFY-004.3"],"owner":"08-failures","setup":"Local Node and Python with workflow validation tooling","action":"Run the upgrade, SSO, harness and backend workflow contracts and validate workflow syntax","expected":"Control selection, report production requirements and missing tool handling pass locally","check":"Named local test reports and workflow syntax","surfaces":[]},{"id":"matched-hosted","ac":["AC-CI-VERIFY-004.3"],"owner":"08-failures","setup":"Exact affected job and baseline/candidate revisions with retained artifacts","action":"Compare original failure and fresh matching result for each engine, workflow and selector","expected":"The original assertion executes and passes, or the case stays open with a reproducible defect","check":"Process/report artifacts and exact Go test events","verification_kind":"hosted","prerequisites":["Auth/schema owner disposition and naturally available or separately authorized matching hosted runs"],"surfaces":[]}]}
 ```
 
 ## Verification
@@ -65,6 +65,10 @@ both engines.
 ```
 
 ## Results
+
+```json
+[{"id":"local-prerequisites","attempt":1,"observed":"2026-12-26","revision":"6bd3e3b8fea6083c8a77771dc49d51be2d044833","digest":"2c85cf79202ac46a8dc3cda7feacde7895dcee704aef68a10ba83e2d1a09a5a2","verdict":"pass","evidence":["docs/plans/review-first-ci-follow-up/evidence/2026-12-26-review-local-checks.md"],"sha256":{"docs/plans/review-first-ci-follow-up/evidence/2026-12-26-review-local-checks.md":"305e35ac8fbc17ecb1219e6ea0dea002618ff467104f478b31272b36a4750f78"}}]
+```
 
 - Landed harness changes: the SSO workflow no longer requires `rg` and
   explicitly checks the upgrade report; the plan-artifact test checks

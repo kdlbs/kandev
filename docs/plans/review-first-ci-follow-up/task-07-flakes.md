@@ -32,7 +32,7 @@ original-context proof.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/web/e2e/playwright.config.ts","apps/web/e2e/fixtures/backend.ts","apps/web/e2e/helpers/git-helper.ts","apps/web/e2e/helpers/git-helper.test.ts","apps/web/e2e/scripts/run-planned-shard.ts","apps/web/e2e/tests/task/mobile-changes-panel.spec.ts","apps/web/e2e/tests/integrations/mobile-linear-watch-dialog-ownership.spec.ts","apps/web/e2e/tests/integrations/linear-watch-dialog-test.ts","apps/web/e2e/tests/kanban/mobile-task-workspace-move.spec.ts","apps/web/e2e/tests/plugins/sidebar-plugin-grouping-state.spec.ts","apps/web/e2e/tests/task/mobile-agent-worktree-adoption.spec.ts","apps/web/e2e/helpers/agent-worktree-adoption.ts","apps/web/e2e/tests/review/mobile-walkthrough.spec.ts","apps/backend/internal/agentctl/server/process/manager_rescan.go"],"scenarios":[{"id":"first-attempts","ac":["AC-CI-VERIFY-004.2"],"owner":"07-flakes","setup":"Fresh pinned build and source-bound exact shards","action":"Repeat the five targets ten times with no retries, then replay each original shard separately","expected":"All selected first attempts pass with repository scope, dialog ownership, moves, removals and edits intact","check":"Playwright project, case selection, attempts and manifests","surfaces":[]},{"id":"adoption-correlation","ac":["AC-CI-VERIFY-004.2"],"owner":"07-flakes","setup":"Mobile test-owned checkout; existing attachment check before the status timer","action":"Open the adopted Changes root in isolation and after walkthrough","expected":"Status arrives for the same session and removal succeeds; if it fails, correlate the rescan and both directory values before assigning a cause","check":"Session-scoped event, browser trace and agentctl warning","surfaces":[]}]}
+{"version":1,"inputs":["apps/web/e2e/playwright.config.ts","apps/web/e2e/fixtures/backend.ts","apps/web/e2e/helpers/git-helper.ts","apps/web/e2e/helpers/git-helper.test.ts","apps/web/e2e/scripts/plan-shards.ts","apps/web/e2e/scripts/run-e2e.sh","apps/web/e2e/scripts/run-planned-shard.sh","apps/web/e2e/scripts/run-planned-shard.ts","apps/web/e2e/scripts/planned-subshards.ts","apps/web/e2e/scripts/resource-guard.sh","apps/web/e2e/tests/task/mobile-changes-panel.spec.ts","apps/web/e2e/tests/integrations/mobile-linear-watch-dialog-ownership.spec.ts","apps/web/e2e/tests/integrations/linear-watch-dialog-test.ts","apps/web/e2e/tests/kanban/mobile-task-workspace-move.spec.ts","apps/web/e2e/tests/plugins/sidebar-plugin-grouping-state.spec.ts","apps/web/e2e/tests/task/mobile-agent-worktree-adoption.spec.ts","apps/web/e2e/helpers/agent-worktree-adoption.ts","apps/web/e2e/tests/review/mobile-walkthrough.spec.ts","apps/backend/internal/agentctl/server/process/manager_rescan.go"],"scenarios":[{"id":"first-attempts","ac":["AC-CI-VERIFY-004.2"],"owner":"07-flakes","setup":"Fresh pinned build and source-bound exact shards","action":"Repeat the five targets ten times with no retries, then replay each original shard separately","expected":"All selected first attempts pass with repository scope, dialog ownership, moves, removals and edits intact","check":"Playwright project, case selection, attempts, manifests and source process count","surfaces":[]},{"id":"adoption-correlation","ac":["AC-CI-VERIFY-004.2"],"owner":"07-flakes","setup":"Mobile test-owned checkout; existing attachment check before the status timer","action":"Open the adopted Changes root in isolation and after walkthrough","expected":"Status arrives for the same session and removal succeeds; if it fails, correlate the rescan and both directory values before assigning a cause","check":"Session-scoped event, browser trace and agentctl warning","surfaces":[]}]}
 ```
 
 ## Verification
@@ -40,18 +40,21 @@ original-context proof.
 ```bash
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm exec vitest run e2e/helpers/git-helper.test.ts)
-pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome tests/task/mobile-agent-worktree-adoption.spec.ts -- --retries=0
-(canonical_tmp=$(cd "${TMPDIR:-/tmp}" && pwd -P) && TMPDIR="$canonical_tmp" E2E_DEBUG=1 pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome tests/task/mobile-agent-worktree-adoption.spec.ts -- --retries=0)
+pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome tests/task/mobile-agent-worktree-adoption.spec.ts -- --retries=0 --trace=retain-on-failure
+(canonical_tmp=$(cd "${TMPDIR:-/tmp}" && pwd -P) && TMPDIR="$canonical_tmp" E2E_DEBUG=1 pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome tests/task/mobile-agent-worktree-adoption.spec.ts -- --retries=0 --trace=retain-on-failure)
 XDG_CONFIG_HOME="${PRIVATE_XDG_DIR:?private directory without Git configuration}" pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome tests/integrations/mobile-linear-watch-dialog-ownership.spec.ts -- --retries=0 --grep 'phone Linear update completion'
 (cd apps/web && pnpm exec tsx e2e/scripts/plan-shards.ts --profile "${TIMING_PROFILE:?verified absolute timing profile path}" --output-dir "${OUTPUT_DIR:?private absolute output directory}")
 pnpm --dir apps/web e2e:run --host --reuse-build --project mobile-chrome tests/task/mobile-changes-panel.spec.ts tests/integrations/mobile-linear-watch-dialog-ownership.spec.ts tests/kanban/mobile-task-workspace-move.spec.ts tests/task/mobile-agent-worktree-adoption.spec.ts -- --retries=0 --repeat-each=10 --grep 'keeps repository actions scoped|phone Linear update completion|moves a task from a visible action|shows a reported worktree'
 pnpm --dir apps/web e2e:run --host --reuse-build --project chromium tests/plugins/sidebar-plugin-grouping-state.spec.ts -- --retries=0 --repeat-each=10 --grep 'normal Save as and disclosure edits'
-(cd apps/web && E2E_SHARD="${SHARD:?original shard}" bash e2e/scripts/run-planned-shard.sh "${MANIFEST:?validated manifest}" -- --retries=0)
+(cd apps/web && E2E_SHARD="${SHARD:?original shard}" E2E_RUNNER_PROCESSES="${SOURCE_PROCESSES:?recorded source shard process count}" bash e2e/scripts/run-planned-shard.sh "${MANIFEST:?validated manifest}" -- --retries=0)
 ```
 
 Use the validated runner/fixture environment, one shard at a time; compare
-current discovery before using archived selectors. Audit report attempts
-because suite-scoped retry overrides can defeat the CLI option.
+current discovery before using archived selectors. Check the replay's process
+count and test partition against the source shard metadata. Leave exact replay
+proof open if the source count is unknown or the runner's resource limits
+prevent a match. Audit report attempts because suite-scoped retry overrides
+can defeat the CLI option.
 If the attachment succeeds but status never arrives, capture the same-session
 `work_dir` and `current_work_dir` from agentctl and check the relationship
 between the paths and the request ordering. A backend 422 from another
