@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -31,6 +32,17 @@ func ssoUpgradeCells() []ssoUpgradeCell {
 		)
 	}
 	return cells
+}
+
+func setSSOUpgradeFeatureEnvironment(t *testing.T, mode ssoUpgradeMode) {
+	t.Helper()
+	for name, enabled := range map[string]bool{
+		"KANDEV_FEATURES_AUTH":          mode.Auth,
+		"KANDEV_FEATURES_MULTI_TENANCY": mode.MultiTenancy,
+		"KANDEV_FEATURES_USAGE_HISTORY": mode.UsageHistory,
+	} {
+		t.Setenv(name, strconv.FormatBool(enabled))
+	}
 }
 
 func selectSSOUpgradeCells(cells []ssoUpgradeCell, requested string) ([]ssoUpgradeCell, error) {
@@ -217,6 +229,7 @@ func testSSOUpgradeCompatibility(t *testing.T) {
 	for _, cell := range cells {
 		cell := cell
 		t.Run(cell.Name, func(t *testing.T) {
+			setSSOUpgradeFeatureEnvironment(t, cell.Mode)
 			harness.runUpgradeCell(t, cell)
 		})
 	}

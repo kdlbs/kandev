@@ -21,6 +21,7 @@ func TestSSOOrder06CandidateInstallationCheckpoint(t *testing.T) {
 	}
 	target := newSSOUpgradeTarget(t, "sqlite")
 	cell := ssoUpgradeCell{Name: "sqlite/local/tenancy-off", Engine: "sqlite", Mode: ssoUpgradeMode{Auth: true, UsageHistory: true}}
+	setSSOUpgradeFeatureEnvironment(t, cell.Mode)
 	harness := &ssoUpgradeHarness{candidate: ssoUpgradeBuild{Name: "candidate", Revision: strings.Repeat("a", 40)}}
 	runtime, err := harness.boot(t.Context(), harness.candidate, target, cell)
 	require.NoError(t, err)

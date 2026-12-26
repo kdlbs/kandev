@@ -553,6 +553,7 @@ func TestSSOOrder06UnsupportedOptInUsesPost05ComparatorAndExactFileAllowlist(t *
 
 func TestSSOOrder06PostCommitRetryComparisonAcceptsV3Control(t *testing.T) {
 	cell := ssoUpgradeCell{Name: "sqlite/auth-off/no-tenancy", Engine: "sqlite", Mode: ssoUpgradeMode{UsageHistory: true}}
+	setSSOUpgradeFeatureEnvironment(t, cell.Mode)
 	target := newSSOUpgradeTarget(t, cell.Engine)
 	target.applyPriorSchema(t)
 	target.seed(t, cell)
@@ -575,6 +576,7 @@ func TestSSOOrder06PostCommitRetryComparisonAcceptsV3Control(t *testing.T) {
 
 func TestSSOOrder06PreExpansionFaultRetriesMeasureOneAuthV3Effect(t *testing.T) {
 	cell := ssoUpgradeCell{Name: "sqlite/local/tenancy-off", Engine: "sqlite", Mode: ssoUpgradeMode{Auth: true, UsageHistory: true}}
+	setSSOUpgradeFeatureEnvironment(t, cell.Mode)
 	target := newSSOUpgradeTarget(t, cell.Engine)
 	target.applyPriorSchema(t)
 	target.seed(t, cell)
@@ -606,6 +608,7 @@ func TestSSOOrder06PreExpansionFaultRetriesMeasureOneAuthV3Effect(t *testing.T) 
 
 func TestSSOOrder06RestartParityPreservesPersistedLocalSessionAndIsolatesProbeWrites(t *testing.T) {
 	cell := ssoUpgradeCell{Name: "sqlite/local/tenancy-off", Engine: "sqlite", Mode: ssoUpgradeMode{Auth: true, UsageHistory: true}}
+	setSSOUpgradeFeatureEnvironment(t, cell.Mode)
 	candidateRevision := strings.Repeat("a", 40)
 	harness := &ssoUpgradeHarness{candidate: ssoUpgradeBuild{Name: "candidate", Revision: candidateRevision}}
 	target := newSSOUpgradeTarget(t, cell.Engine)
@@ -650,6 +653,7 @@ func TestSSOOrder06RestartParityPreservesPersistedLocalSessionAndIsolatesProbeWr
 func TestSSOOrder06InstalledRestartParityRejectsUnrelatedRowsWithoutRewriting(t *testing.T) {
 	candidateRevision := strings.Repeat("a", 40)
 	cell := ssoUpgradeCell{Name: "sqlite/auth-off/no-tenancy", Engine: "sqlite", Mode: ssoUpgradeMode{UsageHistory: true}}
+	setSSOUpgradeFeatureEnvironment(t, cell.Mode)
 	for _, testCase := range []struct {
 		name         string
 		restartCount int
