@@ -3,6 +3,7 @@ import type { BackendContext } from "../../fixtures/backend";
 import type { SeedData } from "../../fixtures/test-base";
 import type { ApiClient } from "../../helpers/api-client";
 import { expectImageDialogContained } from "./rich-output-image-helpers";
+import { watchWs } from "../../helpers/causal-waits";
 import { SessionPage } from "../../pages/session-page";
 
 export async function checkCodexRichOutput(
@@ -29,17 +30,30 @@ export async function checkCodexRichOutput(
       "Codex rich output",
       profile.id,
       {
-        description: "/e2e:codex-rich-output-update-first",
+        description: 'e2e:message("Codex fixture ready.")',
         workflow_id: seedData.workflowId,
         workflow_step_id: seedData.startStepId,
         repository_ids: [seedData.repositoryId],
       },
     );
     taskId = task.id;
+    const ws = watchWs(page);
+    const subscribed = ws.waitForResponse("session.conversation.subscribe", {
+      requestWhere: (payload) => payload.session_id === task.session_id,
+    });
     await page.goto(`/t/${task.id}`);
     const session = new SessionPage(page);
     await session.waitForLoad();
-    await session.waitForChatIdle({ timeout: 60_000 });
+    await subscribed;
+    await session.waitForDirectInput(30_000);
+    const delivered = ws.waitForEvent("session.message.added", {
+      where: (payload) =>
+        payload.session_id === task.session_id &&
+        typeof payload.content === "string" &&
+        payload.content.includes("show_rich_output_kandev"),
+    });
+    await session.sendMessageViaButton("/e2e:codex-rich-output-update-first");
+    await delivered;
     for (const reload of [false, true]) {
       if (reload) {
         await page.reload();
@@ -60,6 +74,7 @@ export async function checkCodexRichOutput(
         await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
       ).toBe(true);
     }
+    await checkFailedPreview(page, session);
     const cards = session.activeChat().getByTestId("rich-output-file");
     await cards.filter({ hasText: "Generated mockup" }).scrollIntoViewIfNeeded();
     await capture("preview");
@@ -85,4 +100,18 @@ export async function checkCodexRichOutput(
       await backend.restart();
     }
   }
+}
+
+async function checkFailedPreview(page: Page, session: SessionPage) {
+  await session.waitForDirectInput(30_000);
+  await session.sendMessageViaButton("/e2e:codex-rich-output-update-first-failure");
+  const chat = session.activeChat();
+  const error = chat.getByTestId("rich-output-error-trigger");
+  await expect(error).toBeVisible({ timeout: 15_000 });
+  await expect(chat.getByTestId("rich-output")).toHaveCount(1);
+
+  await page.reload();
+  await session.waitForLoad();
+  await expect(error).toBeVisible();
+  await expect(chat.getByTestId("rich-output")).toHaveCount(1);
 }

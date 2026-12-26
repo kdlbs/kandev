@@ -10,11 +10,10 @@ import (
 )
 
 func TestCodexMCPUpdateFirstRichOutput(t *testing.T) {
-	a := newTestAdapter()
-	a.agentID = codexAgentID
+	a := newTestAdapterForAgent(codexAgentID)
 	a.sessionID = "session-1"
-	a.normalizer = NewNormalizer(codexAgentID)
-	a.dialect = newACPDialect(codexAgentID)
+	other := newTestAdapterForAgent(codexAgentID)
+	other.sessionID = "session-2"
 	frames := []string{
 		`{"sessionId":"session-1","update":{"_meta":{"is_mcp_tool_call":true},"kind":"execute","rawInput":{"server":"kandev-rich-output","tool":"show_rich_output_kandev","arguments":{"version":2,"catalog_version":1,"title":"Mockups","spec":{"root":"preview","elements":{"preview":{"type":"FilePreview","props":{"path":"previews/mockup.png"},"children":[]}}}}},"sessionUpdate":"tool_call_update","status":"in_progress","title":"kandev-rich-output: show_rich_output_kandev","toolCallId":"image-preview"}}`,
 		`{"sessionId":"session-1","update":{"rawOutput":{"result":{"content":[{"type":"text","text":"Rich output accepted."}],"structuredContent":null,"_meta":null},"error":null},"sessionUpdate":"tool_call_update","status":"completed","toolCallId":"image-preview"}}`,
@@ -22,6 +21,14 @@ func TestCodexMCPUpdateFirstRichOutput(t *testing.T) {
 	for i, frame := range frames {
 		var notification acpsdk.SessionNotification
 		require.NoError(t, json.Unmarshal([]byte(frame), &notification))
+		if i == 1 {
+			unmatched := notification
+			unmatched.SessionId = "session-2"
+			other.handleACPUpdate(unmatched, 0)
+			for _, event := range drainEvents(other) {
+				require.False(t, event.NormalizedPayload != nil && event.NormalizedPayload.IsMCPTool())
+			}
+		}
 		a.handleACPUpdate(notification, 0)
 		events := drainEvents(a)
 		require.Len(t, events, 1)

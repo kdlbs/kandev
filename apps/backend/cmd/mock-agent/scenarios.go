@@ -95,6 +95,8 @@ var scenarioRegistry = map[string]func(e *emitter){
 	"agent-worktree-reported":              scenarioAgentWorktreeReported,
 	"agent-project-create-worker":          scenarioAgentProjectCreateWorker,
 	"agent-project-worker-report":          scenarioAgentProjectWorkerReport,
+
+	"codex-rich-output-update-first-failure": scenarioCodexRichOutputUpdateFirstFailure,
 }
 
 // steerSetupHoldMillis is how long steer-fold-setup and steer-defer-setup

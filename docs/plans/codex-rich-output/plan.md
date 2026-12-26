@@ -46,4 +46,7 @@ Task 02 owns focused adapter tests and desktop/phone rich-output replay checks.
 
 Focused ACP tests, 15 renderer tests, and managed Chromium desktop and phone
 tests passed. The browser cases verify inline rendering, reload, image viewer
-interaction and a missing preview alongside a valid image.
+interaction and a missing preview alongside a valid image. PR fixup verified
+that the browser is subscribed before the fixture starts and checked the tool
+error before and after reload on both viewports. The focused ACP run also
+covered ordinary shell execution and independent sessions reusing a wire ID.
