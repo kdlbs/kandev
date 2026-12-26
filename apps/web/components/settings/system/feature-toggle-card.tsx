@@ -41,10 +41,10 @@ export function FeatureToggleCard({
       <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 space-y-2">
           <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-            {flag.label}
+            {flagLabel(flag, t)}
             <FlagBadges flag={flag} />
           </CardTitle>
-          <p className="text-sm text-muted-foreground">{flag.description}</p>
+          <p className="text-sm text-muted-foreground">{flagDescription(flag, t)}</p>
         </div>
         <FeatureToggleSwitch
           flag={flag}
@@ -64,7 +64,7 @@ export function FeatureToggleCard({
           </p>
         )}
         {flag.risk_description && (
-          <p className="text-sm leading-6 text-muted-foreground">{flag.risk_description}</p>
+          <p className="text-sm leading-6 text-muted-foreground">{flagRiskDescription(flag, t)}</p>
         )}
         {unavailable && <UnavailableNotice flag={flag} />}
         <FlagMetadata flag={flag} />
@@ -131,7 +131,7 @@ function FeatureToggleSwitch({
       data-settings-dirty={isDirty}
       disabled={disabled}
       onCheckedChange={onChange}
-      aria-label={t("system:featureToggleSwitchLabel", { label: flag.label })}
+      aria-label={t("system:featureToggleSwitchLabel", { label: flagLabel(flag, t) })}
       className="cursor-pointer disabled:cursor-not-allowed"
     />
   );
@@ -192,4 +192,22 @@ function sourceLabel(flag: RuntimeFlagState, t: TFunction): string {
   if (flag.source === "env") return t("system:featureToggleSourceEnv");
   if (flag.source === "override") return t("system:featureToggleSourceOverride");
   return t("system:featureToggleSourceDefault");
+}
+
+/** The flag's label/description/risk text is authored in Go (registry.go) as
+    English source copy. The catalog is a translation layer keyed by flag key;
+    `defaultValue` keeps the backend string for any locale without an entry, so
+    an untranslated or future flag still renders its English text. */
+function flagLabel(flag: RuntimeFlagState, t: TFunction): string {
+  return t(`system:featureToggleFlag.${flag.key}.label`, { defaultValue: flag.label });
+}
+
+function flagDescription(flag: RuntimeFlagState, t: TFunction): string {
+  return t(`system:featureToggleFlag.${flag.key}.description`, { defaultValue: flag.description });
+}
+
+function flagRiskDescription(flag: RuntimeFlagState, t: TFunction): string {
+  return t(`system:featureToggleFlag.${flag.key}.riskDescription`, {
+    defaultValue: flag.risk_description,
+  });
 }
