@@ -44,29 +44,46 @@ func buildReviewComponents(p routeParams) reviewComponents {
 	// auth disabled) are unaffected.
 	service.SetTaskAuthorizer(p.taskSvc.AuthorizeTaskAccess)
 
+	profileLookup := reviewProfileLookup{profiles: p.agentSettingsRepo, execution: p.services.DynamicProfileResolver}
 	resolver := review.NewResolver(
-		reviewProfileLookup{profiles: p.agentSettingsRepo, execution: p.services.DynamicProfileResolver},
+		profileLookup,
 		reviewUtilityLookup{agents: p.services.Utility},
 		reviewDefaultsLookup{settings: p.services.User},
 	)
 	runner := review.NewRunner(review.RunnerDeps{
-		Store:            service,
-		Resolver:         resolver,
-		Changes:          handlers.NewReviewChangeSource(p.lifecycleMgr, reviewSessionReader{repo: p.taskRepo}),
-		Inference:        reviewInference{session: p.lifecycleMgr, host: p.hostUtilityMgr, profiles: p.services.DynamicProfileResolver},
+		Store:    service,
+		Resolver: resolver,
+		Changes:  handlers.NewReviewChangeSource(p.lifecycleMgr, reviewLocalSessionReader(p)),
+		Inference: reviewInference{session: p.lifecycleMgr, host: p.hostUtilityMgr,
+			profiles: p.services.DynamicProfileResolver, originProfiles: profileLookup},
 		InferenceContext: reviewInferenceContext(p.taskRepo),
 		Prompts:          review.NewTemplatePromptBuilder(reviewTemplateSource{agents: p.services.Utility, engine: utilitytemplate.NewEngine()}),
 		TaskContext:      reviewTaskContext{tasks: p.taskSvc},
 		Sessions:         reviewSessionLookup{sessions: p.taskRepo},
 		Logger:           p.log,
+		Origins:          reviewOriginLookup{sessions: p.taskRepo},
+		// Off by default: a workflow-step review may otherwise run on the
+		// writer's own model, which is the existing behavior.
+		ExcludeWorkflowWriter: p.features.ReviewWriterExclusion,
 	})
 	return reviewComponents{service: service, runner: runner}
+}
+
+// reviewLocalSessionReader reads the current workspace through lifecycle when
+// it is wired, so a nil manager keeps the persisted-path fallback.
+func reviewLocalSessionReader(p routeParams) reviewSessionReader {
+	reader := reviewSessionReader{repo: p.taskRepo}
+	if p.lifecycleMgr != nil {
+		reader.workspaces = p.lifecycleMgr
+	}
+	return reader
 }
 
 // reviewSessionReader supplies the base commit and branch a cumulative diff is
 // computed against, mirroring sessionReaderAdapter in gateway.go.
 type reviewSessionReader struct {
-	repo reviewSessionGetter
+	repo       reviewSessionGetter
+	workspaces reviewWorkspaceInspector
 }
 
 type reviewSessionGetter interface {
@@ -128,7 +145,10 @@ func (l reviewProfileLookup) ReviewerProfile(ctx context.Context, profileID stri
 	}
 	var route *review.ReviewerRoute
 	if l.execution != nil {
-		execution, err := l.execution.ResolveExecutionDetails(ctx, "", profileID)
+		execution, err := l.execution.ResolveExecutionDetails(reviewExecutionContext(ctx), "", profileID)
+		if errors.Is(err, agentruntime.ErrExecutionCandidateExcluded) {
+			return review.ReviewerProfile{}, false, fmt.Errorf("%w: %w", review.ErrNoDistinctReviewer, err)
+		}
 		if err != nil {
 			return review.ReviewerProfile{}, false, err
 		}
@@ -248,9 +268,10 @@ func (s reviewTemplateSource) ResolveTemplate(_ context.Context, template string
 // when that session has no live execution — a review must still work on a task
 // whose agent is not currently running.
 type reviewInference struct {
-	session  sessionInferenceRunner
-	host     *hostutility.Manager
-	profiles reviewExecutionResolver
+	session        sessionInferenceRunner
+	host           *hostutility.Manager
+	profiles       reviewExecutionResolver
+	originProfiles review.OriginProfileLookup
 }
 
 type sessionInferenceRunner interface {
@@ -261,9 +282,25 @@ type sessionProfileInferenceRunner interface {
 	ExecuteInferenceProfilePrompt(ctx context.Context, sessionID, profileID, prompt string) (*agentctlutil.PromptResponse, error)
 }
 
+type sessionProfileModelInferenceRunner interface {
+	ExecuteInferenceProfileModelPrompt(ctx context.Context, sessionID, profileID, model, prompt string) (*agentctlutil.PromptResponse, error)
+}
+
 func (r reviewInference) Run(ctx context.Context, identity review.ReviewerIdentity, sessionID, prompt string) (*review.PromptResult, error) {
+	ctx = reviewExecutionContext(ctx)
 	prepared := reviewPromptRoute(identity)
 	response, err := utilityservice.ExecuteProfilePrompt(ctx, r.profiles, prepared, func(attempt context.Context, id string) (*agentctlutil.PromptResponse, error) {
+		if review.OriginExclusionActive(attempt) && prepared.Model == "" {
+			// A fallback candidate with no model inherits the same-agent default.
+			model, known := review.ReviewerEffectiveModel(attempt, prepared.AgentCLI, "")
+			if !known {
+				return nil, fmt.Errorf("%w: reviewer model is unavailable", review.ErrAgentUnavailable)
+			}
+			prepared.Model = model
+		}
+		if err := r.validateReviewExecution(attempt, id, prepared.AgentCLI, prepared.Model); err != nil {
+			return nil, err
+		}
 		concrete := identity
 		concrete.ProfileID = id
 		concrete.AgentID, concrete.Model = prepared.AgentCLI, prepared.Model
@@ -309,7 +346,7 @@ func (r reviewInference) runConcrete(ctx context.Context, identity review.Review
 	var result *hostutility.PromptResult
 	var err error
 	if identity.ProfileID != "" {
-		result, err = r.host.ExecuteProfilePrompt(ctx, identity.ProfileID, prompt)
+		result, err = r.host.ExecuteProfileModelPrompt(ctx, identity.ProfileID, reviewDispatchModel(ctx, identity), prompt)
 	} else {
 		result, err = r.host.ExecutePrompt(ctx, identity.AgentID, identity.Model, identity.Mode, prompt)
 	}
@@ -329,6 +366,13 @@ func (r reviewInference) runConcrete(ctx context.Context, identity review.Review
 func (r reviewInference) runSession(ctx context.Context, identity review.ReviewerIdentity, sessionID, prompt string) (*agentctlutil.PromptResponse, error) {
 	if identity.ProfileID == "" {
 		return r.session.ExecuteInferencePrompt(ctx, sessionID, identity.AgentID, identity.Model, prompt)
+	}
+	if model := reviewDispatchModel(ctx, identity); model != "" {
+		modelRunner, ok := r.session.(sessionProfileModelInferenceRunner)
+		if !ok {
+			return nil, fmt.Errorf("%w: review executor cannot run the checked reviewer model", review.ErrAgentUnavailable)
+		}
+		return modelRunner.ExecuteInferenceProfileModelPrompt(ctx, sessionID, identity.ProfileID, model, prompt)
 	}
 	profileRunner, ok := r.session.(sessionProfileInferenceRunner)
 	if !ok {

@@ -68,6 +68,7 @@ Kandev host, which retain their own plugin-system ownership.
 - [Injected Skill Naming](requirements/injected-skill-naming.md)
 - [Mock-agent slow command duration syntax](requirements/mock-agent-slow-duration.md)
 - [Native Code Review](requirements/native-code-review.md)
+- [Native Code Review Writer Exclusion](requirements/native-code-review-writer-exclusion.md)
 - [No Silent Model Fallback](requirements/no-silent-model-fallback.md)
 - [Harness session continuity](requirements/harness-session-continuity.md) (draft)
 - [Agent MCP Timeout Budgets](requirements/mcp-timeout-budgets.md)
@@ -95,6 +96,7 @@ Kandev host, which retain their own plugin-system ownership.
 ### System design
 
 - [Rich diff preview](system-design/rich-diff-preview.md)
+- [Native code review writer exclusion](system-design/native-code-review-writer-exclusion.md)
 - [Agent Resume and Runtime Recovery](system-design/agent-resume-runtime-recovery.md)
 - [ACP version negotiation](system-design/acp-v2-preview.md)
 - [OpenCode integration and context usage](system-design/opencode-kandev-plugin.md)
