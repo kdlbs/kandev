@@ -180,7 +180,7 @@ outside-pointer racing. Verify rendered desktop (1280px) and phone (390px and
 make build-web
 (cd apps/web && pnpm e2e:run --host --shards 1 --project chromium tests/task/background-work-viewer.spec.ts tests/task/background-work-narrow-toolbar.spec.ts)
 (cd apps/web && pnpm e2e:raw --project=mobile-chrome tests/task/mobile-background-work-viewer.spec.ts)
-(cd apps/web && pnpm e2e:raw --project=chromium --project=mobile-chrome tests/task/claude-monitor-lifecycle.spec.ts tests/task/omp-background-work.spec.ts)
+(cd apps/web && pnpm e2e:raw --project=chromium --project=mobile-chrome tests/task/claude-monitor-lifecycle.spec.ts tests/task/omp-background-work.spec.ts tests/task/mobile-claude-monitor-lifecycle.spec.ts tests/task/mobile-omp-background-work.spec.ts)
 ```
 
 ## Files likely touched

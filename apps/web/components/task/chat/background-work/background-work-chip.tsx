@@ -289,7 +289,7 @@ function MobileSummaryDrawer({
 }) {
   const { t } = useTranslation();
   return (
-    <Drawer open={open && !hidden} onOpenChange={onOpenChange}>
+    <Drawer autoFocus open={open && !hidden} onOpenChange={onOpenChange}>
       <DrawerTrigger asChild>{children}</DrawerTrigger>
       {!hidden && (
         <DrawerContent

@@ -310,10 +310,12 @@ describe("BackgroundWorkChip phone details", () => {
       mockWorkloads = [workload({ work_id: WORK_ID, state: "running" })];
       render(<BackgroundWorkChip sessionId={SESSION_ID} />);
       const chip = screen.getByTestId(CHIP_TEST_ID);
+      chip.focus();
       fireEvent.click(chip);
-      expect(await screen.findByTestId(SUMMARY_DRAWER_TEST_ID)).toBeTruthy();
+      const summaryDrawer = await screen.findByTestId(SUMMARY_DRAWER_TEST_ID);
       expect(screen.getByTestId(CHIP_TEST_ID)).toBe(chip);
       expect(screen.getByTestId("background-work-summary-close")).toBeTruthy();
+      await waitFor(() => expect(summaryDrawer.contains(document.activeElement)).toBe(true));
 
       fireEvent.click(screen.getByTestId(SUMMARY_OPEN_BUTTON_TEST_ID));
       expect(await screen.findByTestId(DRAWER_DETAIL_TEST_ID)).toBeTruthy();
@@ -322,6 +324,9 @@ describe("BackgroundWorkChip phone details", () => {
       fireEvent.click(screen.getByTestId(DRAWER_BACK_TEST_ID));
       expect(await screen.findByTestId(SUMMARY_DRAWER_TEST_ID)).toBeTruthy();
       expect(screen.queryByTestId(DRAWER_DETAIL_TEST_ID)).toBeNull();
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByTestId(SUMMARY_OPEN_BUTTON_TEST_ID)),
+      );
 
       fireEvent.click(screen.getByTestId(SUMMARY_OPEN_BUTTON_TEST_ID));
       expect(await screen.findByTestId(DRAWER_DETAIL_TEST_ID)).toBeTruthy();
