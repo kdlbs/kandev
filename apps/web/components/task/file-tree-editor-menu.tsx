@@ -86,6 +86,7 @@ export function FileTreeEditorProvider({
         editorId,
         filePath: target.filePath,
         worktreeId: target.worktreeId,
+        worktreeDir: target.worktreeDir,
         isDirectory: node.is_dir,
       });
     },

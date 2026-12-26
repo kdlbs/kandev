@@ -162,6 +162,16 @@ func validateRemoteRecoveryAbsenceAttempt(entry *remoteRecoveryRetry, attemptRec
 	if !sameRemoteRecoveryRecordOwner(entry.record, attemptRecord) || attemptRecord.UpdatedAt.IsZero() {
 		return errors.New("remote recovery attempt did not retain its observed runtime row")
 	}
+	// A deferred probe reads a refreshed row. Its absence evidence must
+	// describe the launch that acquired the guard, even if the execution ID
+	// and numeric PID were reused.
+	if entry.record.Runtime == agentruntime.RuntimeSSH {
+		original, originalOK := sshLaunchReceiptForRecord(entry.record)
+		observed, observedOK := sshLaunchReceiptForRecord(attemptRecord)
+		if !originalOK || !observedOK || original == nil || observed == nil || *observed != *original {
+			return errors.New("remote recovery SSH launch receipt changed or is missing")
+		}
+	}
 	return nil
 }
 

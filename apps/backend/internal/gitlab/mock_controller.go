@@ -51,6 +51,7 @@ func (c *MockController) RegisterRoutes(router *gin.Engine) {
 	api.POST("/files", c.seedFiles)
 	api.POST("/repo-files", c.seedRepoFiles)
 	api.POST("/commits", c.seedCommits)
+	api.POST("/projects", c.seedProjects)
 	api.DELETE("/reset", c.reset)
 
 	// The agentctl GitLab creator uses the upstream REST v4 shape. Keeping
@@ -424,4 +425,23 @@ func (c *MockController) reset(ctx *gin.Context) {
 	}
 	mock.Reset()
 	ctx.JSON(http.StatusOK, gin.H{"reset": true})
+}
+
+type mockProjectsRequest struct {
+	Projects []Project `json:"projects"`
+}
+
+// seedProjects adds projects that the recent list and search can return.
+func (c *MockController) seedProjects(ctx *gin.Context) {
+	var req mockProjectsRequest
+	if err := ctx.ShouldBindJSON(&req); err != nil {
+		ctx.JSON(http.StatusBadRequest, gin.H{"error": "projects required"})
+		return
+	}
+	mock, ok := c.mockClient(ctx)
+	if !ok {
+		return
+	}
+	mock.SeedProjects(req.Projects)
+	ctx.JSON(http.StatusOK, gin.H{"seeded": len(req.Projects)})
 }

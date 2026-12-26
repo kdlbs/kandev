@@ -168,7 +168,7 @@ function remoteRelevance(repository: RemoteRepository, query: string): number {
   if (!needle) return 0;
   const nameTier = nameRelevance(repository.fullName, needle);
   if (nameTier >= 0) return nameTier;
-  return [repository.fullName, repository.url, repository.providerHost]
+  return [repository.fullName, repository.displayName, repository.url, repository.providerHost]
     .filter((value): value is string => Boolean(value))
     .some((value) => value.toLowerCase().includes(needle))
     ? 4

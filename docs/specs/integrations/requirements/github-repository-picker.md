@@ -118,7 +118,7 @@ I type, so that I do not have to recall and type an exact `owner/repo` path.
 
 - Changing the workspace repository chips used by task creation and automation
   "Repository access" (registered and discovered repositories with branches).
-- Server-side repository search beyond the existing accessible-repository list
-  limit; the typed `owner/name` entry covers repositories outside that list.
+- Finding repositories outside the initially loaded list, which
+  [remote repository search](remote-repository-search.md) defines.
 - Repository selection for GitLab, Azure DevOps, Jira, Linear, or plugin
   watches.

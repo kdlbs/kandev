@@ -129,6 +129,7 @@ func (a *Adapter) finishPromptTurn(turn *promptTurnState) {
 	a.recordPromptFinishedForSuggestionLocked(turn)
 	if a.promptTurn == turn {
 		a.promptTurn = nil
+		a.armOMPGraceIfIdle()
 	}
 	releaseGate := turn.gateOwned
 	turn.gateOwned = false
@@ -153,6 +154,7 @@ func (a *Adapter) invalidatePromptTurnOwnership(turn *promptTurnState) {
 		return
 	}
 	a.promptTurn = nil
+	a.armOMPGraceIfIdle()
 	releaseGate := turn.gateOwned
 	turn.gateOwned = false
 	a.promptTurnMu.Unlock()

@@ -20,7 +20,7 @@ import {
 } from "./reading-stability-helpers";
 
 async function runningElapsedSeconds(status: Locator) {
-  const duration = await status.locator(".tabular-nums").innerText();
+  const duration = await status.getByTestId("turn-elapsed-time").innerText();
   let seconds = 0;
   const multipliers: Record<string, number> = { h: 3600, m: 60, s: 1 };
   for (const [, value, unit] of duration.matchAll(/(\d+)([hms])/g)) {
@@ -89,8 +89,8 @@ async function verifyLiveHeaderStates(
     return { label, prefix };
   }
 
-  const before = await label.boundingBox();
   await checkHeaderAlignment(group, "desktop-rest");
+  const before = await label.boundingBox();
   await group.hover();
   await expect(group.locator(".tabler-icon-chevron-right")).toHaveCSS("opacity", "1");
   await checkHeaderAlignment(group, "desktop-hover");
@@ -100,6 +100,29 @@ async function verifyLiveHeaderStates(
   await expect(group.locator(".tabler-icon-chevron-right")).toHaveCSS("opacity", "1");
   await checkHeaderAlignment(group, "desktop-focus");
   return { label, prefix };
+}
+
+const WORKING = "Working...";
+
+function workingRow(chat: Locator) {
+  return chat.locator('[role="status"][aria-label]').filter({ hasText: /Working/ });
+}
+
+function activityHeaderRow(group: Locator) {
+  return group.locator("xpath=..");
+}
+
+/** The tool row carries the live status between calls, with no separate Working row. */
+async function expectWorkingInHeader(chat: Locator, group: Locator, count: number) {
+  const row = activityHeaderRow(group);
+  await expect(group.getByTestId("activity-description")).toHaveText(WORKING);
+  await expect(group.getByTestId("activity-operation-count")).toHaveText(String(count));
+  await expect(group.locator(".spinner-grid")).toBeVisible();
+  await expect(row.getByTestId("activity-live-status")).toHaveText(WORKING);
+  await expect(group).toHaveAccessibleName("Activity");
+  await expect(group).toHaveAccessibleDescription(WORKING);
+  await expect(row.getByRole("timer", { name: "duration" })).toHaveText(/\d+s/);
+  await expect(workingRow(chat)).toHaveCount(0);
 }
 
 export function activityCases(phone: boolean) {
@@ -433,32 +456,24 @@ function liveActivity(phone: boolean) {
       const group = chat.getByTestId("activity-toggle");
       await expect(group).toHaveAttribute("aria-expanded", "false");
       const initial = await group.elementHandle();
-      const { label, prefix } = await verifyLiveHeaderStates(group, phone, page, prCapture);
+      const { prefix } = await verifyLiveHeaderStates(group, phone, page, prCapture);
+      await expect(workingRow(chat)).toHaveCount(0);
+      const elapsedDuringCall = await runningElapsedSeconds(activityHeaderRow(group));
       await activateAtViewport(group, phone, "Enter");
       await expect(chat.getByTestId("tool-execute-command")).toHaveText("ls docs");
       await checkHeaderAlignment(group, prefix + "-open");
       await activateAtViewport(group, phone, "Enter");
       await writeFile(secondCall, "finish first command");
-      await expect(label).toContainText("Ran 2 commands");
-      // Replay a long interval through the same message update as live chat.
-      await page.evaluate((sid) => {
-        const store = (window as Window & { __KANDEV_E2E_STORE__: { getState(): AppState } })
-          .__KANDEV_E2E_STORE__;
-        const state = store.getState();
-        const [first, last] = state.messages.bySession[sid].filter(
-          (m) => m.type === "tool_execute",
-        );
-        state.updateMessage({
-          ...last,
-          updated_at: new Date(Date.parse(first.created_at) + 1737000).toISOString(),
-        });
-      }, task.session_id);
-      await expect(label).toHaveText("Ran 2 commands · 28m 57s");
-      await prCapture.screenshot(prefix + "-command-summary", {
-        locator: group,
-        caption: `${prefix === "phone" ? "Phone" : "Desktop"} readable command duration`,
+      await expectWorkingInHeader(chat, group, 2);
+      expect(await group.evaluate((node, original) => node === original, initial)).toBe(true);
+      expect(await runningElapsedSeconds(activityHeaderRow(group))).toBeGreaterThanOrEqual(
+        elapsedDuringCall,
+      );
+      await prCapture.screenshot(prefix + "-between-calls", {
+        locator: chat,
+        caption: "The same row shows Working and elapsed time between calls",
       });
-      await checkHeaderAlignment(group, prefix + "-settled");
+      await checkHeaderAlignment(group, prefix + "-between-calls");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
@@ -466,15 +481,14 @@ function liveActivity(phone: boolean) {
       await expect(chat.getByTestId("activity-command")).toHaveCount(2);
       await writeFile(baseCalls, "start remaining calls");
       await expect(chat.getByTestId("activity-command")).toHaveCount(7);
-      await expect(group).toContainText("Ran 7 commands");
-      await expect(group.locator("code")).toHaveText("pnpm test");
+      await expectWorkingInHeader(chat, group, 7);
       expect(await group.evaluate((node, original) => node === original, initial)).toBe(true);
       await activateAtViewport(group, phone);
       await expect(group).toHaveAttribute("aria-expanded", "false");
-      await expect(group.locator("code")).toHaveText("pnpm test");
+      await expectWorkingInHeader(chat, group, 7);
       await prCapture.screenshot(phone ? "phone-latest" : "desktop-latest", {
         locator: chat,
-        caption: "Collapsed tools retain the last command between calls",
+        caption: "Collapsed tools show Working between calls",
       });
       const thoughtSequence = ws.waitForEvent("session.message.added", {
         where: (payload) => payload.session_id === task.session_id && payload.type === "thinking",
@@ -543,7 +557,7 @@ function liveActivity(phone: boolean) {
         expect(collapsedTextMetrics.scrollWidth).toBeGreaterThan(collapsedTextMetrics.clientWidth);
       await expect(group).toHaveAttribute("aria-expanded", "false");
       await expect(group.getByTestId("activity-operation-count")).toHaveText("7");
-      await expect(chat.getByRole("status", { name: /Working/ })).toHaveCount(0);
+      await expect(workingRow(chat)).toHaveCount(0);
       const surface = phone ? "phone" : "desktop";
       await prCapture.screenshot(`${surface}-thinking-collapsed`, {
         caption: "The collapsed activity header starts with the latest distinct Thinking summary",
@@ -577,7 +591,7 @@ function liveActivity(phone: boolean) {
       await activateAtViewport(group, phone);
       await expect(group).toHaveAttribute("aria-expanded", "true");
       await expect(currentSummary).toHaveText(latestSummary);
-      await expect(chat.getByRole("status", { name: /Working/ })).toHaveCount(0);
+      await expect(workingRow(chat)).toHaveCount(0);
       const originalViewport = page.viewportSize();
       if (!originalViewport) throw new Error("Thinking summary viewport is unavailable");
       if (phone) {
@@ -667,12 +681,8 @@ function liveActivity(phone: boolean) {
       await writeFile(editFinish, "complete edit");
       await editCompleted;
       await writeFile(gap, "hold completed calls");
-      await expect(group).toContainText("8 tool calls");
-      await expect(group.locator(".spinner-grid")).toHaveCount(0);
-      const working = chat.getByRole("status", { name: /Working/ });
-      await expect(working).toBeVisible();
-      await expect(working).toContainText(/\d+s/);
-      const elapsedBeforeReconnect = await runningElapsedSeconds(working);
+      await expectWorkingInHeader(chat, group, 8);
+      const elapsedBeforeReconnect = await runningElapsedSeconds(activityHeaderRow(group));
       await prCapture.screenshot(`${surface}-gap`, {
         caption: "Working and elapsed time remain visible during a quiet interval",
       });
@@ -682,15 +692,11 @@ function liveActivity(phone: boolean) {
       await reconnectedSession.waitForLoad();
       const reconnectedChat = reconnectedSession.activeChat();
       const reconnectedGroup = reconnectedChat.getByTestId("activity-toggle");
-      await expect(reconnectedGroup).toContainText("8 tool calls");
+      await expectWorkingInHeader(reconnectedChat, reconnectedGroup, 8);
       await expect(reconnectedGroup).not.toContainText("1 failed");
-      await expect(reconnectedGroup.locator(".spinner-grid")).toHaveCount(0);
-      const reconnectedWorking = reconnectedChat.getByRole("status", { name: /Working/ });
-      await expect(reconnectedWorking).toBeVisible();
-      await expect(reconnectedWorking).toContainText(/\d+s/);
-      expect(await runningElapsedSeconds(reconnectedWorking)).toBeGreaterThanOrEqual(
-        elapsedBeforeReconnect,
-      );
+      expect(
+        await runningElapsedSeconds(activityHeaderRow(reconnectedGroup)),
+      ).toBeGreaterThanOrEqual(elapsedBeforeReconnect);
       await prCapture.screenshot(`${surface}-reconnected`, {
         caption: "Reconnect retains the gap status and elapsed time",
       });
@@ -733,7 +739,7 @@ function liveActivity(phone: boolean) {
         idleChat.getByText("The new session has no tool activity.", { exact: true }),
       ).toBeVisible();
       await expect(idleChat.getByTestId("activity-toggle")).toHaveCount(0);
-      await expect(idleChat.getByRole("status", { name: /Working/ })).toHaveCount(0);
+      await expect(workingRow(idleChat)).toHaveCount(0);
     } finally {
       await Promise.all([
         writeFile(start, "start first call"),
@@ -749,11 +755,90 @@ function liveActivity(phone: boolean) {
     }
   });
 
-  test("Thinking replaces Working until later prose", async ({
+  test("keeps a running foreground group as the live owner when later prose follows", async ({
     testPage: page,
     apiClient: api,
     seedData: seed,
     backend,
+    prCapture,
+  }) => {
+    test.setTimeout(60_000);
+    const start = path.join(backend.tmpDir, randomUUID());
+    const finish = path.join(backend.tmpDir, randomUUID());
+    const release = path.join(backend.tmpDir, randomUUID());
+    const task = await api.createTaskWithAgent(
+      seed.workspaceId,
+      "Keep the active command status",
+      seed.agentProfileId,
+      {
+        description: [
+          'e2e:message("Waiting for the command.")',
+          `e2e:await_file(${JSON.stringify(start)})`,
+          'e2e:shell_stream({"action":"start","id":"docs","command":"ls docs"})',
+          `e2e:await_file(${JSON.stringify(finish)})`,
+          'e2e:shell_stream({"action":"finish","id":"docs","stdout":"guides","exit_code":0})',
+          `e2e:await_file(${JSON.stringify(release)})`,
+        ].join("\n"),
+        workflow_id: seed.workflowId,
+        workflow_step_id: seed.startStepId,
+        repository_ids: [seed.repositoryId],
+      },
+    );
+    try {
+      await page.goto("/t/" + task.id);
+      const session = new SessionPage(page);
+      await session.waitForLoad();
+      const chat = session.activeChat();
+      if (!task.session_id) throw new Error("Missing live activity session");
+      await expect(chat.getByText("Waiting for the command.", { exact: true })).toBeVisible();
+
+      const group = chat.getByTestId("activity-toggle");
+      await writeFile(start, "start command");
+      await expect(group).toHaveCount(1);
+      await expect(group.getByTestId("activity-description")).toHaveText("Running command");
+
+      const laterProse = "The agent added prose while the command remains active.";
+      await api.seedSessionMessage(task.session_id, { type: "message", content: laterProse });
+      await expect(chat.getByText(laterProse, { exact: true })).toBeVisible();
+      await expect(group.locator("[data-testid=activity-active-indicator]")).toHaveAttribute(
+        "aria-hidden",
+        "true",
+      );
+      await expect(group).toHaveAccessibleName("Activity");
+      await expect(group).toHaveAccessibleDescription("Running command");
+      await expect(activityHeaderRow(group).getByTestId("activity-live-status")).toHaveText(
+        "Running command",
+      );
+      await expect(activityHeaderRow(group).getByRole("timer", { name: "duration" })).toHaveText(
+        /\d+s/,
+      );
+      await expect(workingRow(chat)).toHaveCount(0);
+      const surface = phone ? "phone" : "desktop";
+      await prCapture.screenshot(`${surface}-running-before-prose`, {
+        locator: chat,
+        caption: "A running group keeps the sole live cue before newer prose",
+      });
+
+      await writeFile(finish, "finish command");
+      await expect(group.getByTestId("activity-active-indicator")).toHaveCount(0);
+      const working = workingRow(chat);
+      await expect(working).toBeVisible();
+      await expect(working.getByTestId("turn-elapsed-time")).toHaveText(/\d+s/);
+    } finally {
+      await Promise.all([
+        writeFile(start, "start command"),
+        writeFile(finish, "finish command"),
+        writeFile(release, "release"),
+      ]);
+    }
+  });
+
+  test("the live status moves between the tool row and its own row at prose", async ({
+    testPage: page,
+    apiClient: api,
+    seedData: seed,
+    backend,
+    prCapture,
   }) => {
     test.setTimeout(60_000);
     const start = path.join(backend.tmpDir, randomUUID());
@@ -781,14 +866,12 @@ function liveActivity(phone: boolean) {
       const chat = session.activeChat();
       if (!task.session_id) throw new Error("Missing live activity session");
       await expect(chat.getByText("Waiting for activity", { exact: true })).toBeVisible();
-      const working = chat.getByRole("status", { name: /Working/ });
+      const working = workingRow(chat);
       await expect(working).toBeVisible();
 
       await writeFile(start, "start tool");
       const group = chat.getByTestId("activity-toggle");
-      await expect(group).toContainText("Ran 1 command");
-      await expect(group.locator(".spinner-grid")).toHaveCount(0);
-      await expect(working).toBeVisible();
+      await expectWorkingInHeader(chat, group, 1);
 
       const thinkingText = "Reviewing the completed tool result";
       await api.seedSessionMessage(task.session_id, { type: "thinking", content: thinkingText });
@@ -805,7 +888,36 @@ function liveActivity(phone: boolean) {
       await api.seedSessionMessage(task.session_id, { type: "message", content: laterProse });
       await expect(chat.getByText(laterProse, { exact: true })).toBeVisible();
       await expect(group.locator(".spinner-grid")).toHaveCount(0);
+      await expect(group.getByTestId("turn-elapsed-time")).toHaveCount(0);
       await expect(working).toBeVisible();
+      await expect(working.getByTestId("turn-elapsed-time")).toHaveText(/\d+s/);
+      const surface = phone ? "phone" : "desktop";
+      await working.scrollIntoViewIfNeeded();
+      await expect(working).toBeInViewport();
+      await prCapture.screenshot(`${surface}-after-message`, {
+        locator: chat,
+        caption: "A newer message moves Working to its own row",
+      });
+
+      // Replay a long interval through the same message update as live chat.
+      await page.evaluate((sid) => {
+        const store = (window as Window & { __KANDEV_E2E_STORE__: { getState(): AppState } })
+          .__KANDEV_E2E_STORE__;
+        const state = store.getState();
+        const messages = state.messages.bySession[sid];
+        const first = messages.find((m) => m.type === "tool_execute")!;
+        const last = messages.findLast((m) => m.type === "thinking")!;
+        state.updateMessage({
+          ...last,
+          updated_at: new Date(Date.parse(first.created_at) + 1737000).toISOString(),
+        });
+      }, task.session_id);
+      await expect(group.getByTestId("activity-description")).toHaveText("Ran 1 command · 28m 57s");
+      await prCapture.screenshot(`${surface}-command-summary`, {
+        locator: group,
+        caption: `${phone ? "Phone" : "Desktop"} readable command duration`,
+      });
+      await checkHeaderAlignment(group, `${surface}-settled`);
     } finally {
       await writeFile(start, "start tool");
       await writeFile(release, "release");
@@ -842,15 +954,14 @@ function liveActivity(phone: boolean) {
       const chat = session.activeChat();
       const group = chat.getByTestId("activity-toggle");
       await expect(chat.getByText("Activity can be interrupted.", { exact: true })).toBeVisible();
-      await expect(group).toContainText("Ran 1 command");
+      await expectWorkingInHeader(chat, group, 1);
       const cancel = chat.getByTestId("cancel-agent-button");
       await expect(cancel).toBeVisible();
       if (phone) expect((await cancel.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await expect(chat.getByRole("status", { name: /Working/ })).toBeVisible();
       await (phone ? cancel.tap() : cancel.click());
       await session.waitForChatIdle({ timeout: 30_000 });
       await expect(group.locator(".spinner-grid")).toHaveCount(0);
-      await expect(chat.getByRole("status", { name: /Working/ })).toHaveCount(0);
+      await expect(workingRow(chat)).toHaveCount(0);
       await expect(group).toContainText("Ran 1 command");
     } finally {
       await writeFile(release, "release");

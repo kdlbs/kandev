@@ -281,6 +281,9 @@ func (m *Manager) pinForegroundRemoteRecoveryOwner(
 	ctx context.Context,
 	entry *remoteRecoveryRetry,
 ) (*RemoteRecoverySnapshot, error) {
+	m.remoteRecoveryMu.Lock()
+	pinned := &remoteRecoveryRetry{record: entry.record, snapshot: entry.snapshot}
+	m.remoteRecoveryMu.Unlock()
 	attemptCtx, cancel := m.remoteAttemptContext(ctx)
 	defer cancel()
 	current, err := m.remoteRecoverySnapshot(attemptCtx, entry.record.SessionID)
@@ -291,10 +294,11 @@ func (m *Manager) pinForegroundRemoteRecoveryOwner(
 		m.removeRemoteRecovery(entry, true)
 		return nil, errRemoteRecoveryFenced
 	}
-	if entry.snapshot == nil && !m.pinRemoteRecoverySnapshot(entry, current) {
-		return nil, errRemoteRecoveryFenced
-	}
-	if !sameRemoteRecoveryOwner(entry.snapshot, current, entry.record) {
+	if pinned.snapshot == nil {
+		if !m.pinRemoteRecoverySnapshot(entry, current) {
+			return nil, errRemoteRecoveryFenced
+		}
+	} else if !sameRemoteRecoveryOwner(pinned.snapshot, current, entry.record) && !sshReplaySettledPinnedOwner(pinned, current) {
 		m.removeRemoteRecovery(entry, true)
 		return nil, errRemoteRecoveryFenced
 	}

@@ -30,6 +30,8 @@ The same rule applies to the ACP reset path and the process-restart fallback. Fr
 
 If one captured field cannot be restored, Kandev reports a restoration error. A workflow reset does not send its automatic prompt with a partial configuration.
 
+The [versioned launch settings decision](2026-12-25-versioned-launch-settings.md) refines this rule: an option value that the replacement session verifiably does not offer is skipped, and is not a restoration error.
+
 Provider convergence events remain authoritative for the state that the provider accepted. Kandev does not fabricate restored state and cannot roll back the completed conversation reset.
 
 MCP attachments remain session-construction inputs and use their existing resolution path. Authentication, credentials, CLI flags, environment values, executor selection, and profile identity are not ACP runtime configuration.

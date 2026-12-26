@@ -99,6 +99,56 @@ test.describe("Workflow settings on mobile", () => {
     await assertWorkflowStepPhoneLayout(testPage, panel, "In Progress");
   });
 
+  // @covers AC-UI-PROMPT-EDITOR-RESIZE-001.3, AC-UI-PROMPT-EDITOR-RESIZE-001.5
+  test("resizes the step instructions editor by touch drag", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }) => {
+    const workflow = await apiClient.createWorkflow(seedData.workspaceId, "Mobile Instructions");
+    const step = await apiClient.createWorkflowStep(workflow.id, "Working", 0, {
+      is_start_step: true,
+    });
+    const updated = await apiClient.rawRequest("PUT", `/api/v1/workflow/steps/${step.id}`, {
+      id: step.id,
+      prompt: "Check high-risk assumptions early.\n".repeat(8).trimEnd(),
+    });
+    expect(updated.ok, await updated.text()).toBe(true);
+
+    const page = new WorkflowSettingsPage(testPage);
+    await page.goto(seedData.workspaceId);
+    const card = await page.findWorkflowCard("Mobile Instructions");
+    const panel = await page.selectStep(card, "Working", true);
+    const editor = panel.getByTestId(`workflow-step-prompt-${step.id}`);
+    const monaco = editor.locator(".monaco-editor");
+    const handle = editor.getByTestId("prompt-editor-resize-handle");
+    await expect(monaco).toBeVisible({ timeout: 10_000 });
+    const monacoHeight = async () => (await monaco.boundingBox())?.height ?? 0;
+    await expect.poll(monacoHeight).toBeGreaterThan(100);
+    const fitted = await monacoHeight();
+
+    await handle.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    const box = (await handle.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(43.5);
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    const touch = await testPage.context().newCDPSession(testPage);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    for (const offset of [40, 80, 120]) {
+      await touch.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x, y: y + offset }],
+      });
+    }
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+
+    await expect.poll(monacoHeight).toBeCloseTo(fitted + 120, 0);
+    await expect(page.floatingSave).toBeHidden();
+    expect(
+      await testPage.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    ).toBe(false);
+  });
+
   test("edits the completion sentence in a contained touch sheet", async ({
     testPage,
     apiClient,

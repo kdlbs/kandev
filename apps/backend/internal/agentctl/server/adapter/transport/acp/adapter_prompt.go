@@ -227,6 +227,7 @@ func (a *Adapter) sendPrompt(
 			SessionId: acp.SessionId(sessionID),
 			Prompt:    contentBlocks,
 		})
+		a.logPromptRequestError(sessionID, err)
 	}()
 
 	var nativeRetryTimeout *nativeRetryNotice

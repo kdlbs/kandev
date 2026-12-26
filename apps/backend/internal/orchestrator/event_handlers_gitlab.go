@@ -76,6 +76,7 @@ func (s *Service) handleGitLabTaskMRUpdated(ctx context.Context, event *bus.Even
 	s.startTaskMRLifecycleAutomationWithObservation(
 		ctx, payload.TaskMR, taskMRReviewerObservationFromEvent(payload),
 	)
+	s.handleTaskPRWorkflowEvent(ctx, gitlabTaskChange(payload.TaskMR))
 	return nil
 }
 

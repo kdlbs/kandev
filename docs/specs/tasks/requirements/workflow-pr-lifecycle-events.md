@@ -10,8 +10,8 @@ owners:
 
 ## Overview
 
-A workflow step can react to the task's linked GitHub pull request being merged
-or closed, without an agent turn. Today a merge reaches a task only through an
+A workflow step can react to the task's linked GitHub pull request or GitLab
+merge request being merged or closed, without an agent turn. Today a merge reaches a task only through an
 agent: the per-PR "prompt on merged" automation messages the task's agent, which
 must then call `step_complete_kandev`, and the "Pull request merged" automation
 starts a separate agent run that archives the task. When the agent session is
@@ -30,9 +30,11 @@ workflow transition so a merged task can enter a Done step whose
 ## Terminology
 
 - **Linked PR:** A GitHub pull request attached to the task through
-  `github_task_prs` and not detached. Multi-repository tasks can have several.
-- **PR poller:** The GitHub integration that publishes `github.task_pr.updated`
-  when a linked PR's stored data changes.
+  `github_task_prs` and not detached, or a GitLab merge request attached through
+  `gitlab_task_mrs`. A task can have several, from both providers.
+- **PR poller:** The GitHub or GitLab integration that publishes
+  `github.task_pr.updated` or `gitlab.task_mr.updated` when it refreshes a linked
+  PR's stored data.
 - **PR event step:** A workflow step that declares `on_pr_merged` or
   `on_pr_closed` actions.
 
@@ -84,10 +86,20 @@ closed, independent of agent turns and message delivery.
 - **AC-TASKS-WORKFLOW-PR-EVENTS-001.8:** Steps that declare neither event, the
   per-PR lifecycle prompts, and the "Pull request merged" automation shall
   behave as before.
+- **AC-TASKS-WORKFLOW-PR-EVENTS-001.9:** A linked GitLab merge request shall
+  raise the same events under the same criteria as a linked GitHub pull request.
+  `on_pr_merged` shall wait for every linked PR of both providers, and shall not
+  run when the linked set of either provider cannot be read.
+- **AC-TASKS-WORKFLOW-PR-EVENTS-001.10:** When these events move a task whose
+  conversation is in an active turn to a step that admits it immediately, keeps
+  that conversation without a context reset, and has
+  `on_enter: auto_start_agent`, the active turn shall continue and the step's
+  prompt shall be delivered exactly once after it ends. The end of that turn
+  shall not complete the destination step.
 
 ## Out of scope
 
-- GitLab merge requests and other repository providers.
+- Repository providers other than GitHub and GitLab.
 - A native archive or complete action for the "Pull request merged"
   automation.
 - Evaluating PR state when a task enters a step; only poller-reported changes
@@ -99,3 +111,4 @@ closed, independent of agent turns and message delivery.
 ## Implementation plans
 
 - [Workflow PR lifecycle events](../../../plans/workflow-pr-lifecycle-events/plan.md)
+- [Moves during an active turn](../../../plans/busy-parent-move-auto-start/plan.md)

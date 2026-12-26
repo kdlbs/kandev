@@ -2,11 +2,19 @@
 
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 
 const MODULE_PATH = path.join(__dirname, 'pr-docs.cjs');
 const validator = require(MODULE_PATH);
+
+function exceptionFence(runId, state = 'pending') {
+  return {
+    state,
+    target_url: `https://github.com/kdlbs/kandev/actions/runs/${runId}`,
+  };
+}
 
 test('documentation coverage validator exposes the path and artifact APIs', () => {
   assert.equal(fs.existsSync(MODULE_PATH), true);
@@ -1172,6 +1180,35 @@ test('GitHub client retries status writes with the original request payload', as
   assert.equal(calls, 2);
   assert.deepEqual(requests[1], requests[0]);
   assert.equal(JSON.parse(requests[0].body).context, 'PR documentation coverage (merge group reevaluation)');
+});
+
+test('GitHub client reads the newest matching exception fence status', async () => {
+  const requests = [];
+  const client = new validator.GitHubClient({
+    owner: 'kdlbs',
+    repo: 'kandev',
+    token: 'token',
+    fetchImpl: async url => {
+      requests.push(url);
+      return {
+        ok: true,
+        status: 200,
+        async text() {
+          return JSON.stringify([
+            { context: 'another status', state: 'success' },
+            { context: 'PR documentation coverage exception fence', state: 'pending', target_url: 'run-101' },
+            { context: 'PR documentation coverage exception fence', state: 'success', target_url: 'run-100' },
+          ]);
+        },
+      };
+    },
+  });
+
+  const status = await client.getLatestCommitStatus(SHA_B, 'PR documentation coverage exception fence');
+
+  assert.equal(status.state, 'pending');
+  assert.equal(status.target_url, 'run-101');
+  assert.match(requests[0], new RegExp(`/commits/${SHA_B}/statuses\\?per_page=100&page=1$`));
 });
 
 test('GitHub client uses a due primary rate-limit reset', async () => {
@@ -2767,6 +2804,416 @@ test('label-triggered runs reevaluate affected merge groups independently', asyn
   ]);
 });
 
+// @covers AC-CI-VERIFY-003.1
+test('PR pending phase marks the current head before group reevaluation', async () => {
+  const statuses = [];
+  const client = {
+    async getPullRequest() {
+      return pullRequest(42, SHA_C);
+    },
+    async listFiles() {
+      assert.fail('pending phase must not evaluate PR contents');
+    },
+    async createCommitStatus(sha, status, context) {
+      statuses.push({ sha, state: status.state, context, targetUrl: status.targetUrl });
+    },
+  };
+
+  const result = await validator.run({
+    client,
+    env: {
+      GITHUB_REPOSITORY: 'kdlbs/kandev',
+      GITHUB_RUN_ID: '99',
+      GITHUB_SERVER_URL: 'https://github.com',
+    },
+    event: {
+      action: 'unlabeled',
+      label: { name: 'no-docs-allow' },
+      pull_request: { number: 42 },
+    },
+    eventName: 'pull_request_target',
+    phase: 'pr-pending',
+    writeSummary: () => {},
+  });
+
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(statuses, [
+    {
+      sha: SHA_C,
+      state: 'pending',
+      context: 'PR documentation coverage exception fence',
+      targetUrl: 'https://github.com/kdlbs/kandev/actions/runs/99',
+    },
+    {
+      sha: SHA_C,
+      state: 'pending',
+      context: undefined,
+      targetUrl: 'https://github.com/kdlbs/kandev/actions/runs/99',
+    },
+  ]);
+});
+
+// @covers AC-CI-VERIFY-003.1
+test('group reevaluation phase updates affected groups without publishing the PR status', async t => {
+  const outputDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'kandev-pr-docs-'));
+  const outputPath = path.join(outputDirectory, 'github-output');
+  t.after(() => fs.rmSync(outputDirectory, { force: true, recursive: true }));
+  const statuses = [];
+  const client = {
+    async getPullRequest() {
+      return pullRequest(42, SHA_C);
+    },
+    async listFiles() {
+      return [{ filename: 'apps/backend/runtime.go', status: 'modified' }];
+    },
+    async listMergeQueueEntries() {
+      return [{
+        baseCommit: { oid: SHA_A },
+        headCommit: { oid: SHA_C },
+        pullRequest: { number: 42, headRefOid: SHA_C },
+      }];
+    },
+    async createCommitStatus(sha, status, context) {
+      statuses.push({ sha, state: status.state, context });
+    },
+  };
+
+  const result = await validator.run({
+    client,
+    env: { GITHUB_OUTPUT: outputPath },
+    event: {
+      action: 'unlabeled',
+      label: { name: 'no-docs-allow' },
+      pull_request: { number: 42 },
+    },
+    eventName: 'pull_request_target',
+    phase: 'group-reevaluation',
+    writeLog: () => {},
+    writeSummary: () => {},
+  });
+
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.result.affectedGroups.length, 1);
+  assert.equal(result.result.status, 'failure');
+  assert.deepEqual(statuses, [
+    { sha: SHA_C, state: 'pending', context: 'PR documentation coverage (merge group reevaluation)' },
+    { sha: SHA_C, state: 'failure', context: 'PR documentation coverage (merge group reevaluation)' },
+  ]);
+  assert.equal(fs.readFileSync(outputPath, 'utf8'), 'verdict=failure\n');
+});
+
+// @covers AC-CI-VERIFY-003.1
+test('group reevaluation exports an error when queue evidence is unavailable', async t => {
+  const outputDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'kandev-pr-docs-'));
+  const outputPath = path.join(outputDirectory, 'github-output');
+  t.after(() => fs.rmSync(outputDirectory, { force: true, recursive: true }));
+  const statuses = [];
+  const client = {
+    async getPullRequest() {
+      return pullRequest(42, SHA_C);
+    },
+    async listMergeQueueEntries() {
+      throw new Error('merge queue API unavailable');
+    },
+    async createCommitStatus(sha, status) {
+      statuses.push({ sha, state: status.state });
+    },
+  };
+
+  const result = await validator.run({
+    client,
+    env: { GITHUB_OUTPUT: outputPath },
+    event: {
+      action: 'unlabeled',
+      label: { name: 'no-docs-allow' },
+      pull_request: { number: 42 },
+    },
+    eventName: 'pull_request_target',
+    phase: 'group-reevaluation',
+    writeLog: () => {},
+    writeSummary: () => {},
+  });
+
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.result.status, 'error');
+  assert.deepEqual(statuses, []);
+  assert.equal(fs.readFileSync(outputPath, 'utf8'), 'verdict=error\n');
+});
+
+// @covers AC-CI-VERIFY-003.1
+test('group reevaluation fails closed when the exception is removed during evaluation', async () => {
+  const statuses = [];
+  const snapshots = [
+    pullRequest(42, SHA_C, ['no-docs-allow']),
+    pullRequest(42, SHA_C, ['no-docs-allow']),
+    pullRequest(42, SHA_C),
+    pullRequest(42, SHA_C),
+    pullRequest(42, SHA_C),
+  ];
+  let metadataCalls = 0;
+  const client = {
+    async getPullRequest() {
+      return snapshots[Math.min(metadataCalls++, snapshots.length - 1)];
+    },
+    async listFiles() {
+      return [{ filename: 'apps/backend/runtime.go', status: 'modified' }];
+    },
+    async listMergeQueueEntries() {
+      return [{
+        baseCommit: { oid: SHA_A },
+        headCommit: { oid: SHA_C },
+        pullRequest: { number: 42, headRefOid: SHA_C },
+      }];
+    },
+    async createCommitStatus(sha, status, context) {
+      statuses.push({ sha, state: status.state, context });
+    },
+  };
+
+  const result = await validator.run({
+    client,
+    env: {},
+    event: {
+      action: 'unlabeled',
+      label: { name: 'no-docs-allow' },
+      pull_request: { number: 42 },
+    },
+    eventName: 'pull_request_target',
+    phase: 'group-reevaluation',
+    writeLog: () => {},
+    writeSummary: () => {},
+  });
+
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.result.affectedGroups[0].ok, false);
+  assert.equal(result.result.status, 'failure');
+  assert.deepEqual(statuses.map(status => status.state), ['pending', 'failure']);
+  assert.deepEqual(
+    statuses.map(status => status.context),
+    [
+      'PR documentation coverage (merge group reevaluation)',
+      'PR documentation coverage (merge group reevaluation)',
+    ],
+  );
+});
+
+// @covers AC-CI-VERIFY-003.1
+test('PR final phase fails the run but preserves its own status after group reevaluation failed', async () => {
+  const statuses = [];
+  const client = {
+    async getPullRequest() {
+      return pullRequest(42, SHA_C);
+    },
+    async getLatestCommitStatus() {
+      return exceptionFence('99');
+    },
+    async listFiles() {
+      return [{ filename: 'docs/guide.md', status: 'modified' }];
+    },
+    async createCommitStatus(sha, status, context) {
+      statuses.push({ sha, state: status.state, context });
+    },
+  };
+
+  const result = await validator.run({
+    client,
+    env: {
+      PR_DOCS_GROUP_RESULT: 'failure',
+      GITHUB_REPOSITORY: 'kdlbs/kandev',
+      GITHUB_RUN_ID: '99',
+      GITHUB_SERVER_URL: 'https://github.com',
+    },
+    event: {
+      action: 'unlabeled',
+      label: { name: 'no-docs-allow' },
+      pull_request: { number: 42 },
+    },
+    eventName: 'pull_request_target',
+    phase: 'pull-request',
+    writeLog: () => {},
+    writeSummary: () => {},
+  });
+
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.result.ok, false);
+  assert.match(result.result.errors.join('; '), /Affected merge-group reevaluation/);
+  assert.deepEqual(statuses, [
+    { sha: SHA_C, state: 'pending', context: undefined },
+    { sha: SHA_C, state: 'success', context: 'PR documentation coverage exception fence' },
+    { sha: SHA_C, state: 'success', context: 'PR documentation coverage' },
+  ]);
+});
+
+// @covers AC-CI-VERIFY-003.1
+test('PR final phase publishes an error when group reevaluation could not finish', async () => {
+  const statuses = [];
+  const client = {
+    async getPullRequest() {
+      return pullRequest(42, SHA_C);
+    },
+    async getLatestCommitStatus() {
+      return exceptionFence('99');
+    },
+    async listFiles() {
+      return [{ filename: 'docs/guide.md', status: 'modified' }];
+    },
+    async createCommitStatus(sha, status, context) {
+      statuses.push({ sha, state: status.state, context });
+    },
+  };
+
+  const result = await validator.run({
+    client,
+    env: {
+      PR_DOCS_GROUP_RESULT: 'error',
+      GITHUB_REPOSITORY: 'kdlbs/kandev',
+      GITHUB_RUN_ID: '99',
+      GITHUB_SERVER_URL: 'https://github.com',
+    },
+    event: {
+      action: 'unlabeled',
+      label: { name: 'no-docs-allow' },
+      pull_request: { number: 42 },
+    },
+    eventName: 'pull_request_target',
+    phase: 'pull-request',
+    writeLog: () => {},
+    writeSummary: () => {},
+  });
+
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.result.status, 'error');
+  assert.deepEqual(statuses, [
+    { sha: SHA_C, state: 'pending', context: undefined },
+    { sha: SHA_C, state: 'error', context: 'PR documentation coverage exception fence' },
+    { sha: SHA_C, state: 'error', context: 'PR documentation coverage' },
+  ]);
+});
+
+// @covers AC-CI-PR-DOCS-003.1
+test('ordinary PR publication stays fenced until the exception generation reports a group error', async () => {
+  const statuses = [];
+  const client = {
+    async getPullRequest() {
+      return pullRequest(42, SHA_C, ['no-docs-allow']);
+    },
+    async listFiles() {
+      assert.fail('the no-docs exception should avoid changed-file reads');
+    },
+    async getLatestCommitStatus(sha, context) {
+      assert.equal(sha, SHA_C);
+      const matches = statuses.filter(status => status.context === context);
+      return matches.at(-1) ?? null;
+    },
+    async createCommitStatus(sha, status, context) {
+      statuses.push({
+        context: context ?? 'PR documentation coverage',
+        sha,
+        state: status.state,
+        target_url: status.targetUrl,
+      });
+    },
+  };
+  const runEnvironment = runId => ({
+    GITHUB_REPOSITORY: 'kdlbs/kandev',
+    GITHUB_RUN_ID: String(runId),
+    GITHUB_SERVER_URL: 'https://github.com',
+  });
+
+  await validator.run({
+    client,
+    env: runEnvironment(100),
+    event: {
+      action: 'labeled',
+      label: { name: 'no-docs-allow' },
+      pull_request: { number: 42 },
+    },
+    eventName: 'pull_request_target',
+    phase: 'pr-pending',
+    writeSummary: () => {},
+  });
+  await validator.run({
+    client,
+    env: runEnvironment(101),
+    event: { action: 'synchronize', pull_request: { number: 42 } },
+    eventName: 'pull_request_target',
+    phase: 'all',
+    writeSummary: () => {},
+  });
+
+  assert.equal(
+    statuses.some(status => status.context === 'PR documentation coverage' && status.state === 'success'),
+    false,
+  );
+
+  const final = await validator.run({
+    client,
+    env: { ...runEnvironment(100), PR_DOCS_GROUP_RESULT: 'error' },
+    event: {
+      action: 'labeled',
+      label: { name: 'no-docs-allow' },
+      pull_request: { number: 42 },
+    },
+    eventName: 'pull_request_target',
+    phase: 'pull-request',
+    writeSummary: () => {},
+  });
+
+  assert.equal(final.exitCode, 1);
+  assert.equal(statuses.at(-1).context, 'PR documentation coverage');
+  assert.equal(statuses.at(-1).state, 'error');
+  assert.equal(
+    statuses.some(status => status.context === 'PR documentation coverage' && status.state === 'success'),
+    false,
+  );
+  assert.equal(
+    statuses.filter(status => status.context === 'PR documentation coverage exception fence').at(-1).state,
+    'error',
+  );
+});
+
+// @covers AC-CI-PR-DOCS-003.1
+test('a late final writer cannot publish after a newer exception generation', async () => {
+  const statuses = [];
+  const client = {
+    async getPullRequest() {
+      return pullRequest(42, SHA_C);
+    },
+    async getLatestCommitStatus() {
+      return exceptionFence('102');
+    },
+    async listFiles() {
+      return [{ filename: 'docs/guide.md', status: 'modified' }];
+    },
+    async createCommitStatus(sha, status, context) {
+      statuses.push({ sha, state: status.state, context });
+    },
+  };
+
+  const result = await validator.run({
+    client,
+    env: {
+      PR_DOCS_GROUP_RESULT: 'success',
+      GITHUB_REPOSITORY: 'kdlbs/kandev',
+      GITHUB_RUN_ID: '101',
+      GITHUB_SERVER_URL: 'https://github.com',
+    },
+    event: {
+      action: 'labeled',
+      label: { name: 'no-docs-allow' },
+      pull_request: { number: 42 },
+    },
+    eventName: 'pull_request_target',
+    phase: 'pull-request',
+    writeLog: () => {},
+    writeSummary: () => {},
+  });
+
+  assert.equal(result.exitCode, 1);
+  assert.match(result.result.errors.join('; '), /generation is no longer current/);
+  assert.deepEqual(statuses, []);
+});
+
 // @covers AC-CI-PR-DOCS-002.1, AC-CI-PR-DOCS-002.5, AC-CI-PR-DOCS-003.9
 test('label addition with an absent merge queue preserves override success after queue lookup', async () => {
   const events = [];
@@ -2909,7 +3356,7 @@ test('queue lookup failure leaves the PR status pending until error and logs a b
 });
 
 // @covers AC-CI-PR-DOCS-003.9, AC-CI-PR-DOCS-003.10
-test('an affected group failure does not change the PR-head coverage decision', async () => {
+test('an affected group failure does not overwrite the PR-head override verdict', async () => {
   const statuses = [];
   const summaries = [];
   const entries = [

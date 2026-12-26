@@ -150,8 +150,9 @@ type Manager struct {
 	// the caller a shell, a file write, or a port preview. Reading a
 	// transcript and running a command in the worktree are different
 	// permissions, so they get different checks.
-	sessionExecCheck  func(ctx context.Context, sessionID string) error
-	executorAdmission func(context.Context, string, string, string) (context.Context, error)
+	sessionExecCheck   func(ctx context.Context, sessionID string) error
+	launchPendingCheck func(sessionID string) bool
+	executorAdmission  func(context.Context, string, string, string) (context.Context, error)
 
 	// mistralVibeLogin resolves the read-only Vibe login for the launch
 	// guard. Wired to the process-environment resolver in NewManager; tests
@@ -637,6 +638,7 @@ func NewManager(
 		return exists && current == execution && mgr.runtimeExecutionCurrent(execution)
 	}
 	mgr.streamManager.onDeliveryReconciliationPhase = mgr.recordDeliveryReconciliationPhase
+	mgr.streamManager.restoreSSHDelivery = mgr.reconnectSSHDelivery
 	mgr.streamManager.onRuntimeStorageProbe = mgr.applyRuntimeStorageProbe
 	mgr.streamManager.onRuntimeStoragePressure = mgr.applyRuntimeStoragePressure
 	mgr.streamManager.onRuntimeStorageDetached = mgr.retireRuntimeStorageObservation
@@ -827,6 +829,13 @@ func (m *Manager) SetSessionAccessChecker(check func(ctx context.Context, sessio
 // terminal, shell, file-write, VS Code and port-preview surfaces.
 func (m *Manager) SetSessionExecAccessChecker(check func(ctx context.Context, sessionID string) error) {
 	m.sessionExecCheck = check
+}
+
+// SetLaunchPendingCheck installs the read that reports whether a session has an
+// accepted launch still in progress. Set once during startup wiring, before the
+// HTTP server accepts connections.
+func (m *Manager) SetLaunchPendingCheck(check func(sessionID string) bool) {
+	m.launchPendingCheck = check
 }
 
 // CheckSessionExecAccess authorizes an execution-capable session operation.
