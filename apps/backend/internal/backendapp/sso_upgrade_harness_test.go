@@ -598,7 +598,12 @@ func (h *ssoUpgradeHarness) boot(ctx context.Context, build ssoUpgradeBuild, tar
 	}
 	rt.pluginSv = pluginSvc
 	if h.order == "06" {
-		pluginSvc.StartActivePlugins(ctx)
+		pluginRecordPath := filepath.Join(target.home, "plugins", sso06PluginID+".yml")
+		if _, statErr := os.Stat(pluginRecordPath); statErr == nil {
+			pluginSvc.StartActivePlugins(ctx)
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			return fail(fmt.Errorf("inspect installed OIDC record: %w", statErr))
+		}
 	}
 	if pluginCleanup != nil {
 		rt.cleanups = append(rt.cleanups, pluginCleanup)
