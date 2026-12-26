@@ -48,7 +48,7 @@ jobs:
       - name: Check out the trusted workflow revision
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
-          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || 'refs/heads/main' }}
+          ref: ${{ github.event_name == 'pull_request_target' && github.workflow_sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || 'refs/heads/main' }}
           persist-credentials: false
 
       - name: Download the completed review signal
@@ -156,7 +156,7 @@ jobs:
       - name: Check out the trusted workflow revision
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
-          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || 'refs/heads/main' }}
+          ref: ${{ github.event_name == 'pull_request_target' && github.workflow_sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || 'refs/heads/main' }}
           persist-credentials: false
 
       - name: Recompute exact candidate evidence and publish status
@@ -186,7 +186,7 @@ jobs:
       - name: Check out the trusted workflow revision
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
+          ref: ${{ github.workflow_sha }}
           persist-credentials: false
 
       - name: Cancel only this PR's obsolete Full CI runs
