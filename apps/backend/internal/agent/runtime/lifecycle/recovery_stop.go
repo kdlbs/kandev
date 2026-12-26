@@ -34,7 +34,7 @@ func continuesInSameWorkspace(reason string) bool {
 }
 
 // rollsBackOwnAllocation reports whether reason undoes a launch. Compute that
-// the launch only attached to stays.
+// the launch attached to or already handed off stays.
 func rollsBackOwnAllocation(reason string) bool {
 	return reason == StopReasonAgentBootstrapFailed || reason == StopReasonCancelledResume
 }
@@ -59,9 +59,13 @@ func shouldPreserveKubernetesRuntime(execution *AgentExecution, reason string) b
 		(execution.isResumedSession && reason == StopReasonAgentBootstrapFailed)
 }
 
+// taskOwnsDockerContainer reports whether the container outlives this attempt.
+func taskOwnsDockerContainer(execution *AgentExecution) bool {
+	return execution.attachedExistingCompute || execution.workspaceHandedOff.Load()
+}
+
 // shouldPreserveRemoteDockerRuntime retains an established remote workspace.
-// Bootstrap failure only preserves compute this attempt actually attached to;
-// a fresh allocation still rolls back destructively.
+// A fresh allocation that was never handed off still rolls back destructively.
 func shouldPreserveRemoteDockerRuntime(execution *AgentExecution, reason string) bool {
 	if execution == nil || execution.RuntimeName != executor.NameRemoteDocker {
 		return false
@@ -69,11 +73,11 @@ func shouldPreserveRemoteDockerRuntime(execution *AgentExecution, reason string)
 	if continuesInSameWorkspace(reason) {
 		return true
 	}
-	return rollsBackOwnAllocation(reason) && execution.attachedExistingCompute
+	return rollsBackOwnAllocation(reason) && taskOwnsDockerContainer(execution)
 }
 
-// shouldPreserveDockerRuntime retains a Local Docker container this attempt
-// attached to. A fresh allocation still rolls back destructively.
+// shouldPreserveDockerRuntime retains an established Local Docker container.
+// A fresh allocation that was never handed off still rolls back destructively.
 func shouldPreserveDockerRuntime(execution *AgentExecution, reason string) bool {
 	if execution == nil || execution.RuntimeName != executor.NameDocker {
 		return false
@@ -81,7 +85,7 @@ func shouldPreserveDockerRuntime(execution *AgentExecution, reason string) bool 
 	if continuesInSameWorkspace(reason) {
 		return true
 	}
-	return rollsBackOwnAllocation(reason) && execution.attachedExistingCompute
+	return rollsBackOwnAllocation(reason) && taskOwnsDockerContainer(execution)
 }
 
 func shouldPreserveRecoverableRuntime(execution *AgentExecution, reason string) bool {
