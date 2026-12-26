@@ -36,10 +36,15 @@ A **blocker** is a condition that currently disables that action before submissi
   A preparation or policy restriction shall take priority over missing input.
   With manual titles, request a missing title. With automatic titles, request
   a missing prompt. Distinguish an unavailable repository provider from a
-  missing branch. Preserve the [agent compatibility explanation](task-create-agent-executor-compatibility.md).
+  missing branch. While remote branches load, explain the wait. If none are
+  available or the request fails, identify the affected repository and offer
+  a way to change or remove it, or retry a failed request.
+  Preserve the [agent compatibility explanation](task-create-agent-executor-compatibility.md).
 - **AC-TASKS-CREATE-DISABLED-REASON-001.3:** When input or readiness changes,
   the dialog shall replace the reason with the next applicable reason or
   remove it immediately when ready. It shall preserve focus and draft content.
+  A late response shall apply the usual branch choice even with the repository
+  sheet closed. Preserve a manual branch selection.
   While submitting, it shall show progress without obsolete instructions.
   Blocked activation by touch, mouse or keyboard shall create zero tasks.
   A valid start shall still create one task.

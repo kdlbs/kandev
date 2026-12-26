@@ -22,6 +22,7 @@ import type {
   RemoteRepositoryProvider,
   UseRemoteRepositoriesResult,
 } from "@/hooks/domains/integrations/use-remote-repositories";
+import type { MixedRepositoryChipsState } from "./task-create-dialog-mixed-repository-types";
 import type { PRInfo } from "@/hooks/domains/github/use-pr-info-by-url";
 import type { TaskRemoteRepoRow } from "@/components/task-create-dialog-types";
 import { RemoteProviderConnectionError } from "./task-create-dialog-remote-provider-error";
@@ -85,14 +86,45 @@ export type RemoteRepoChipProps = {
  * The branch pill is the shared `Pill` primitive over the per-URL branches
  * the parent loads via `branchesByUrl`.
  */
-export function RemoteRepoChip({
+export function RemoteRepoChip(props: RemoteRepoChipProps) {
+  useRowBranchAutoSelect(props);
+  return <RemoteRepoChipView {...props} />;
+}
+
+/** Keep branch selection mounted while the phone sheet hides its rows. */
+export function MixedRemoteBranchSelections({
+  rows,
+  fs,
+}: {
+  rows: TaskRemoteRepoRow[];
+  fs: MixedRepositoryChipsState;
+}) {
+  return rows.map((row) => <MixedRemoteBranchSelection key={row.key} row={row} fs={fs} />);
+}
+
+function MixedRemoteBranchSelection({
+  row,
+  fs,
+}: {
+  row: TaskRemoteRepoRow;
+  fs: MixedRepositoryChipsState;
+}) {
+  useRowBranchAutoSelect({
+    row,
+    branches: fs.branchesByUrl.branches(row.url),
+    prInfo: fs.prInfoByUrl.info(row.url),
+    onBranchChange: (branch) => fs.updateRemoteRepo(row.key, { branch }),
+  });
+  return null;
+}
+
+export function RemoteRepoChipView({
   workspaceId,
   executorProfileId,
   onOptionsChange,
   row,
   branches,
   branchesLoading,
-  prInfo,
   resolutionError,
   connectionUnavailable = false,
   accessibleRepos,
@@ -103,8 +135,7 @@ export function RemoteRepoChip({
   onRemove,
   repositoryLocked,
   branchLocked,
-}: RemoteRepoChipProps) {
-  useRowBranchAutoSelect({ row, branches, prInfo, onBranchChange });
+}: Omit<RemoteRepoChipProps, "prInfo">) {
   return (
     <div
       className="flex min-w-0 max-w-full flex-col items-start gap-1"
@@ -146,6 +177,7 @@ export function RemoteRepoChip({
       </span>
       <RepositoryOptionsSummary options={row.checkoutOptions} />
       <RemoteRepoError
+        rowKey={row.key}
         connectionUnavailable={connectionUnavailable}
         resolutionError={resolutionError}
         onRetry={onRetry}
@@ -155,10 +187,12 @@ export function RemoteRepoChip({
 }
 
 function RemoteRepoError({
+  rowKey,
   connectionUnavailable,
   resolutionError,
   onRetry,
 }: {
+  rowKey: string;
   connectionUnavailable: boolean;
   resolutionError?: Error;
   onRetry?: () => void;
@@ -167,12 +201,20 @@ function RemoteRepoError({
     return <RemoteProviderConnectionError onRetry={onRetry} />;
   }
   if (resolutionError && onRetry) {
-    return <RemoteResolutionError error={resolutionError} onRetry={onRetry} />;
+    return <RemoteResolutionError rowKey={rowKey} error={resolutionError} onRetry={onRetry} />;
   }
   return null;
 }
 
-function RemoteResolutionError({ error, onRetry }: { error: Error; onRetry: () => void }) {
+function RemoteResolutionError({
+  rowKey,
+  error,
+  onRetry,
+}: {
+  rowKey: string;
+  error: Error;
+  onRetry: () => void;
+}) {
   const { t } = useTranslation();
   return (
     <span className="flex max-w-full items-center gap-2 text-xs text-destructive" role="alert">
@@ -183,6 +225,7 @@ function RemoteResolutionError({ error, onRetry }: { error: Error; onRetry: () =
         type="button"
         variant="outline"
         className="cursor-pointer"
+        name={`taskRepositoryRetry-${rowKey}`}
         aria-label={t("task:retryRemoteRepositoryResolution")}
         onClick={onRetry}
       >

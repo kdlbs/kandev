@@ -64,6 +64,7 @@ export function RemoteRepoPill({
       type="button"
       disabled={disabled}
       onClick={usesTouchDrawer ? () => setOpen(true) : undefined}
+      name={`taskRepository-${row.key}`}
       data-testid="remote-repo-chip-trigger"
       className={cn(
         "h-7 inline-flex items-center gap-1.5 rounded-md px-2.5 text-xs bg-transparent",

@@ -21,6 +21,7 @@ function formState(overrides: Partial<DialogFormState>): DialogFormState {
     useRemote: false,
     repositories: [],
     remoteRepos: [],
+    branchesByUrl: { settled: () => false },
     ...overrides,
   } as DialogFormState;
 }

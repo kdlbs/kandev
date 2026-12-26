@@ -1678,6 +1678,8 @@
   "reasonAddSessionDescription": "Àďď à śēśśĩōń ďēśćŕĩƥţĩōń",
   "reasonAddTaskPrompt": "Àďď à ţàśķ ƥŕōḿƥţ",
   "reasonAddTaskTitle": "Àďď à ţàśķ ţĩţĺē",
+  "reasonNoRemoteBranches": "Ńō ƀŕàńćĥēś ƒōũńď ƒōŕ {{repository}}. Ćĥàńĝē ōŕ ŕēḿōvē ţĥĩś ŕēƥōśĩţōŕŷ.",
+  "reasonRemoteBranchesFailed": "Ćōũĺď ńōţ ĺōàď ƀŕàńćĥēś ƒōŕ {{repository}}. Ţŕŷ àĝàĩń.",
   "reasonSelectAgent": "Śēĺēćţ àń àĝēńţ",
   "reasonSelectBranch": "Śēĺēćţ à ƀŕàńćĥ",
   "reasonSelectRepository": "Śēĺēćţ à ŕēƥōśĩţōŕŷ",

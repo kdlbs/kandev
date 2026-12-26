@@ -1678,6 +1678,8 @@
   "reasonAddSessionDescription": "Add a session description",
   "reasonAddTaskPrompt": "Add a task prompt",
   "reasonAddTaskTitle": "Add a task title",
+  "reasonNoRemoteBranches": "No branches found for {{repository}}. Change or remove this repository.",
+  "reasonRemoteBranchesFailed": "Could not load branches for {{repository}}. Try again.",
   "reasonSelectAgent": "Select an agent",
   "reasonSelectBranch": "Select a branch",
   "reasonSelectRepository": "Select a repository",

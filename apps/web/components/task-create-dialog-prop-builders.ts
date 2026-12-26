@@ -11,6 +11,7 @@
 import type { TaskCreateDialogProps } from "@/components/task-create-dialog";
 import type { useTaskCreateDialogSetup } from "@/components/task-create-dialog-setup";
 import type {
+  TaskRemoteRepoRow,
   DialogFormBodyProps,
   DialogFormState,
   TaskCreateWorkflowStepsResult,
@@ -23,12 +24,17 @@ import {
   computeRunnerEditable,
   computeRunnerIneligibleReason,
 } from "@/components/task-create-dialog-helpers";
+import { extractRepoName } from "@/lib/utils";
 import { isPickerRemoteProviderUnavailable } from "@/components/task-create-dialog-remote-provider-readiness";
 import {
   REASON_BRANCH,
+  REASON_LOADING_BRANCHES,
+  REASON_EMPTY_BRANCHES,
+  REASON_BRANCH_ERROR,
   REASON_LOADING_PROVIDER,
   REASON_PROVIDER,
   type BranchBlockedReason,
+  type TaskCreateDialogFooterProps,
 } from "./task-create-dialog-footer-state";
 
 export function computeHasAllBranches(fs: DialogFormState): boolean {
@@ -40,24 +46,51 @@ function isScratchWorkspace(fs: DialogFormState): boolean {
 }
 
 export function computeBranchBlockedReason(fs: DialogFormState): BranchBlockedReason | null {
-  if (isScratchWorkspace(fs)) return null;
-  if (fs.repositorySelections)
-    return selectedSourceBlockedReason(fs.repositorySelections, fs.remoteProviderReadiness);
-  if (fs.useRemote) {
-    const rows = fs.remoteRepos.filter((r) => r.url.trim() !== "");
-    return rows.length > 0 && rows.every((r) => !!r.branch) ? null : REASON_BRANCH;
-  }
-  return fs.repositories.length > 0 &&
-    fs.repositories.every((r) => Boolean(r.baseBranch || r.branch))
-    ? null
-    : REASON_BRANCH;
+  return branchGuidance(fs).branchBlockedReason;
 }
 
-function selectedSourceBlockedReason(
-  selections: NonNullable<DialogFormState["repositorySelections"]>,
+type BranchGuidance = Pick<TaskCreateDialogFooterProps, "branchBlockedReason" | "blockedRemote">;
+
+function branchGuidance(fs: DialogFormState): BranchGuidance {
+  if (isScratchWorkspace(fs)) return { branchBlockedReason: null };
+  if (fs.repositorySelections) {
+    const selected = fs.repositorySelections.filter(hasSelectedSourceValue);
+    const provider = blockedProvider(selected, fs.remoteProviderReadiness);
+    if (provider) return { branchBlockedReason: provider };
+    const missing = selected.find((row) => !hasSelectedSourceBranch(row));
+    if (missing?.kind === "remote") return remoteBranchGuidance(fs, missing);
+    return { branchBlockedReason: missing || !selected.length ? REASON_BRANCH : null };
+  }
+  if (fs.useRemote) {
+    const rows = fs.remoteRepos.filter((r) => r.url.trim() !== "");
+    const missing = rows.find((row) => !row.branch);
+    if (missing) return remoteBranchGuidance(fs, missing);
+    return { branchBlockedReason: rows.length ? null : REASON_BRANCH };
+  }
+  const ready =
+    fs.repositories.length > 0 && fs.repositories.every((r) => r.baseBranch || r.branch);
+  return { branchBlockedReason: ready ? null : REASON_BRANCH };
+}
+
+function remoteBranchGuidance(fs: DialogFormState, row: TaskRemoteRepoRow): BranchGuidance {
+  const { url, key } = row;
+  const cache = fs.branchesByUrl;
+  if (!cache.settled(url) || fs.prInfoByUrl.loading(url)) {
+    return { branchBlockedReason: REASON_LOADING_BRANCHES };
+  }
+  const failed = cache.error(url) || fs.prInfoByUrl.error(url);
+  if (!failed && cache.branches(url).length) return { branchBlockedReason: REASON_BRANCH };
+  const name = row.fullName || extractRepoName(url.split(/[?#]/)[0]);
+  return {
+    branchBlockedReason: failed ? REASON_BRANCH_ERROR : REASON_EMPTY_BRANCHES,
+    blockedRemote: { key, name },
+  };
+}
+
+function blockedProvider(
+  selected: NonNullable<DialogFormState["repositorySelections"]>,
   readiness: DialogFormState["remoteProviderReadiness"],
 ): BranchBlockedReason | null {
-  const selected = selections.filter(hasSelectedSourceValue);
   for (const row of selected) {
     if (
       row.kind === "remote" &&
@@ -67,7 +100,7 @@ function selectedSourceBlockedReason(
       return readiness?.[row.provider] === "loading" ? REASON_LOADING_PROVIDER : REASON_PROVIDER;
     }
   }
-  return selected.length > 0 && selected.every(hasSelectedSourceBranch) ? null : REASON_BRANCH;
+  return null;
 }
 
 function hasSelectedSourceValue(
@@ -244,7 +277,7 @@ export function buildDialogFooterProps(
     hasTitle: fs.hasTitle,
     hasDescription: fs.hasDescription,
     hasRepositorySelection: computed.hasRepositorySelection,
-    branchBlockedReason: computeBranchBlockedReason(fs),
+    ...branchGuidance(fs),
     agentProfileId: computed.effectiveAgentProfileId,
     workspaceId: props.workspaceId,
     effectiveWorkflowId: computed.effectiveWorkflowId ?? null,
