@@ -66,7 +66,8 @@ vi.mock("@/hooks/domains/integrations/use-remote-repositories", () => ({
 // in turn renders RemoteRepoChip — a heavy popover with its own GitHub
 // hook. Stub the chip here so tests for this row stay focused on the
 // branching logic (workspace chips vs. remote chips vs. folder picker).
-vi.mock("./task-create-dialog-remote-repo-chip", () => ({
+vi.mock("./task-create-dialog-remote-repo-chip", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./task-create-dialog-remote-repo-chip")>()),
   RemoteRepoChip: () => <div data-testid="remote-repo-chip" />,
   selectedRemoteRepositoryIdentity: () => null,
 }));
