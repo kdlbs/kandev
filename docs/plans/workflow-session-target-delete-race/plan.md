@@ -33,6 +33,7 @@ change other steps even when the delete is refused.
 - Other concurrent edits of a targeted step, such as removing its agent profile
   or moving it after the step that targets it.
 - Repairing targets that already name a deleted step.
+- A delete that overlaps a workflow import or sync.
 
 ## Work orders
 

@@ -11,7 +11,7 @@ requirements:
 ## Purpose and boundaries
 
 A step can name an earlier step as its session target. This design keeps that
-name valid when step writes overlap a step delete. The
+name valid when an ordinary step create or update overlaps a step delete. The
 [profile session lifecycle design](workflow-profile-session-lifecycle.md) owns
 target selection and routing.
 
@@ -37,12 +37,15 @@ lock, the repository checks again:
 Import and sync validate the complete step set first and write it in document
 order, where a target can follow the step that names it. They use
 `Repository.CreateStep`, `UpdateStep`, and `DeleteStep`, which skip this check.
+A step delete that overlaps an import or sync can therefore still leave a target
+to a deleted step. The earlier validation does not cover that overlap.
 
 ## Failure and verification
 
 A refused write rolls back and publishes no step event. Controller tests run the
 competing request between validation and the write. PostgreSQL tests hold the
-lock in one transaction until the other request waits for it.
+lock in one transaction until the other request waits for it, with and without a
+workspace row. A sync test updates a step before the new step that it targets.
 
 ## Related sources
 
