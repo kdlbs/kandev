@@ -3312,6 +3312,7 @@
   "taskCreationDiscardUnknownWarning": "O envio anterior pode já ter criado uma tarefa. Um novo envio pode criar uma tarefa separada.",
   "taskCreationDiscardKnownTaskWarning": "A tarefa anterior permanece no Kandev. Um novo envio cria uma tarefa separada.",
   "taskCreationKeepRecovery": "Manter recuperação",
+  "storageAdvisoryTitle": "Armazenamento quase cheio",
   "storageAdvisoryUsage": "Disco com {{usage}}% usado",
   "storageAdvisoryHighUsage": "Utilização elevada do disco: {{usage}}% usado",
   "storageAdvisoryRemoteUsage": "{{executor}}: disco com {{usage}}% usado",

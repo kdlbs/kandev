@@ -3281,6 +3281,7 @@
   "taskCreationDiscardUnknownWarning": "이미 작업이 생성되었을 수 있습니다. 새로 제출하면 별도의 작업이 생성될 수 있습니다.",
   "taskCreationDiscardKnownTaskWarning": "이전 작업은 Kandev에 남습니다. 새로 제출하면 별도의 작업이 생성됩니다.",
   "taskCreationKeepRecovery": "복구 유지",
+  "storageAdvisoryTitle": "저장 공간이 거의 가득 찼습니다",
   "storageAdvisoryUsage": "디스크 사용량 {{usage}}%",
   "storageAdvisoryHighUsage": "디스크 사용량 높음: {{usage}}%",
   "storageAdvisoryRemoteUsage": "{{executor}}: 디스크 사용량 {{usage}}%",

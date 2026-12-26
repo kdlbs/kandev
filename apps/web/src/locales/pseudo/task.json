@@ -3311,6 +3311,7 @@
   "taskCreationDiscardUnknownWarning": "Ĩţ ḿàŷ àĺŕēàďŷ ĥàvē ćŕēàţēď à ţàśķ. À ńēŵ śũƀḿĩśśĩōń ćàń ćŕēàţē à śēƥàŕàţē ţàśķ.",
   "taskCreationDiscardKnownTaskWarning": "Ţĥē ēàŕĺĩēŕ ţàśķ śţàŷś ĩń Ķàńďēv. À ńēŵ śũƀḿĩśśĩōń ćŕēàţēś à śēƥàŕàţē ţàśķ.",
   "taskCreationKeepRecovery": "Ķēēƥ ŕēćōvēŕŷ",
+  "storageAdvisoryTitle": "Śţōŕàĝē àĺḿōśţ ƒũĺĺ",
   "storageAdvisoryUsage": "Ďĩśķ {{usage}}% ũśēď",
   "storageAdvisoryHighUsage": "Ĥĩĝĥ ďĩśķ ũśàĝē: {{usage}}% ũśēď",
   "storageAdvisoryRemoteUsage": "{{executor}}: ďĩśķ {{usage}}% ũśēď",

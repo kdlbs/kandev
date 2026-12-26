@@ -3312,6 +3312,7 @@
   "taskCreationDiscardUnknownWarning": "之前的提交可能已创建任务。再次提交可能会创建单独的任务。",
   "taskCreationDiscardKnownTaskWarning": "之前的任务会保留在 Kandev 中。再次提交会创建单独的任务。",
   "taskCreationKeepRecovery": "继续恢复",
+  "storageAdvisoryTitle": "存储空间即将用尽",
   "storageAdvisoryUsage": "磁盘已使用 {{usage}}%",
   "storageAdvisoryHighUsage": "磁盘使用率较高：{{usage}}%",
   "storageAdvisoryRemoteUsage": "{{executor}}：磁盘已使用 {{usage}}%",

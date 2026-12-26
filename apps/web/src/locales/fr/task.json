@@ -3414,6 +3414,7 @@
   "taskCreationDiscardUnknownWarning": "Elle a peut-être déjà créé une tâche. Une nouvelle soumission peut créer une tâche distincte.",
   "taskCreationDiscardKnownTaskWarning": "La tâche précédente reste dans Kandev. Une nouvelle soumission crée une tâche distincte.",
   "taskCreationKeepRecovery": "Conserver la récupération",
+  "storageAdvisoryTitle": "Stockage presque plein",
   "storageAdvisoryUsage": "Disque utilisé à {{usage}} %",
   "storageAdvisoryHighUsage": "Utilisation élevée du disque : {{usage}} % utilisé",
   "storageAdvisoryRemoteUsage": "{{executor}} : disque utilisé à {{usage}} %",

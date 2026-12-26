@@ -55,7 +55,8 @@ test("shows a live 90% advisory above the composer and clears below 85%", async 
   notify?.({ ...base, state: "warning", revision: 1 });
   const notice = testPage.getByTestId("session-delivery-storage-notice");
   await expect(notice).toHaveCount(1);
-  await expect(notice).toContainText("Disk 90% used");
+  await expect(notice).toContainText("Storage almost full");
+  await expect(notice.getByLabel("Disk 90% used")).toHaveText("90%");
   await expect(testPage.getByTestId("session-delivery-storage-settings")).toHaveAttribute(
     "href",
     "/settings/system/storage",

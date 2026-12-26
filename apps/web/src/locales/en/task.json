@@ -3312,6 +3312,7 @@
   "taskCreationDiscardUnknownWarning": "It may already have created a task. A new submission can create a separate task.",
   "taskCreationDiscardKnownTaskWarning": "The earlier task stays in Kandev. A new submission creates a separate task.",
   "taskCreationKeepRecovery": "Keep recovery",
+  "storageAdvisoryTitle": "Storage almost full",
   "storageAdvisoryUsage": "Disk {{usage}}% used",
   "storageAdvisoryHighUsage": "High disk usage: {{usage}}% used",
   "storageAdvisoryRemoteUsage": "{{executor}}: disk {{usage}}% used",

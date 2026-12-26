@@ -167,7 +167,7 @@ export function triggerLabel(
       {effort && (
         <>
           {" "}
-          <span className="max-w-[45%] shrink-0 truncate text-muted-foreground">{effort}</span>
+          <span className="min-w-0 truncate text-muted-foreground">{effort}</span>
         </>
       )}
     </span>

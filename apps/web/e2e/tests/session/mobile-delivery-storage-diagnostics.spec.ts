@@ -58,7 +58,9 @@ test("keeps the phone advisory compact with 44px controls", async ({
   notify?.(base);
   const notice = testPage.getByTestId("session-delivery-storage-notice");
   await expect(notice).toHaveCount(1);
-  await expect(notice).toContainText("sprites: Disk 95% used");
+  await expect(notice).toContainText("sprites:");
+  await expect(notice).toContainText("Storage almost full");
+  await expect(notice.getByLabel("Disk 95% used")).toHaveText("95%");
   await expect(testPage.getByTestId("session-delivery-storage-settings")).toHaveCount(0);
   const details = testPage.getByTestId("session-delivery-storage-details");
   expect((await details.boundingBox())!.height).toBeGreaterThanOrEqual(44);

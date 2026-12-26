@@ -3312,6 +3312,7 @@
   "taskCreationDiscardUnknownWarning": "タスクがすでに作成されている可能性があります。新しく送信すると別のタスクが作成される場合があります。",
   "taskCreationDiscardKnownTaskWarning": "以前のタスクは Kandev に残ります。新しく送信すると別のタスクが作成されます。",
   "taskCreationKeepRecovery": "復旧を続ける",
+  "storageAdvisoryTitle": "ストレージの空き容量が残りわずかです",
   "storageAdvisoryUsage": "ディスク使用率 {{usage}}%",
   "storageAdvisoryHighUsage": "ディスク使用率が高い: {{usage}}%",
   "storageAdvisoryRemoteUsage": "{{executor}}：ディスク使用率 {{usage}}%",
