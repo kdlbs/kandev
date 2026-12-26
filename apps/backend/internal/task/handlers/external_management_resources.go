@@ -500,12 +500,8 @@ func (r *ExternalManagementResources) CreateWorkflowStep(
 	if _, err := r.authorizeWorkflowStepWrite(ctx, binding, workspaceID, workflowID, stepOptIns...); err != nil {
 		return nil, err
 	}
-	steps, err := r.workflows.ListStepsByWorkflow(ctx, workflowcontroller.ListStepsRequest{WorkflowID: workflowID})
-	if err != nil {
-		return nil, err
-	}
 	req.WorkflowID = workflowID
-	req.Position = len(steps.Steps)
+	req.Position = nil
 	if req.Events != nil {
 		if err := r.authorizeStepTaskReferences(ctx, binding, *req.Events); err != nil {
 			return nil, err

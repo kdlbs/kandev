@@ -39,6 +39,21 @@ settings draft and Save interactions retain their existing contract.
   workflow authorization, sync-managed immutability, and session-target order
   restrictions. Rejection shall not disclose a foreign workflow's step data.
 
+### REQ-TASKS-WORKFLOW-STEP-ORDERING-002: Default position of a new step
+
+**Intent:** Add a step without first reading the board to find its end.
+
+#### Acceptance criteria
+
+- **AC-TASKS-WORKFLOW-STEP-ORDERING-002.1:** When a create request omits the
+  position, the system shall place the new step after every existing step of the
+  workflow, or at position zero in an empty workflow. A session target that
+  names an existing step shall be validated against that end position.
+- **AC-TASKS-WORKFLOW-STEP-ORDERING-002.2:** When a create request gives a
+  position, including zero, the system shall store that position unchanged.
+- **AC-TASKS-WORKFLOW-STEP-ORDERING-002.3:** Concurrent create requests that
+  omit the position shall receive distinct positions.
+
 ## Related contracts
 
 - [Task completion](task-completion.md), especially
@@ -54,3 +69,4 @@ settings draft and Save interactions retain their existing contract.
 ## Implementation plans
 
 - [Workflow step reorder atomicity](../../../plans/workflow-step-reorder-atomicity/plan.md)
+- [Workflow step default position](../../../plans/workflow-step-default-position/plan.md)

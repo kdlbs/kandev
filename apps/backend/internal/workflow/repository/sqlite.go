@@ -660,7 +660,23 @@ func (r *Repository) CreateStep(ctx context.Context, step *models.WorkflowStep) 
 // CreateStepWithDemotedStartSteps creates a new workflow step and returns any
 // previously-start steps demoted as part of the same transaction.
 func (r *Repository) CreateStepWithDemotedStartSteps(ctx context.Context, step *models.WorkflowStep) ([]*models.WorkflowStep, error) {
-	return r.createStepWithDemotedStartSteps(ctx, step, nil)
+	return r.createStepWithDemotedStartSteps(ctx, step, nil, false)
+}
+
+// AppendStepWithDemotedStartSteps creates a step after the last step of its
+// workflow and sets step.Position to the assigned position. The position is
+// read in the insert transaction, so concurrent appends get distinct positions.
+func (r *Repository) AppendStepWithDemotedStartSteps(ctx context.Context, step *models.WorkflowStep) ([]*models.WorkflowStep, error) {
+	return r.createStepWithDemotedStartSteps(ctx, step, nil, true)
+}
+
+const nextStepPositionQuery = `SELECT COALESCE(MAX(position), -1) + 1 FROM workflow_steps WHERE workflow_id = ?`
+
+// NextStepPosition returns the position after the last step of a workflow.
+func (r *Repository) NextStepPosition(ctx context.Context, workflowID string) (int, error) {
+	var position int
+	err := r.db.GetContext(ctx, &position, r.db.Rebind(nextStepPositionQuery), workflowID)
+	return position, err
 }
 
 // CreateStepWithDemotedStartStepsIfWorkflowUnchanged creates a step only while
@@ -668,7 +684,7 @@ func (r *Repository) CreateStepWithDemotedStartSteps(ctx context.Context, step *
 func (r *Repository) CreateStepWithDemotedStartStepsIfWorkflowUnchanged(
 	ctx context.Context, step *models.WorkflowStep, expectedWorkflow time.Time,
 ) ([]*models.WorkflowStep, error) {
-	return r.createStepWithDemotedStartSteps(ctx, step, &expectedWorkflow)
+	return r.createStepWithDemotedStartSteps(ctx, step, &expectedWorkflow, false)
 }
 
 // lockWorkflowRowForStepWrite serializes step creation with workflow deletion
@@ -700,15 +716,28 @@ func (r *Repository) lockWorkflowRowForStepWrite(
 	return nil
 }
 
+// demoteStartStepsForCreate clears the other start steps when the new step is
+// the start step.
+func (r *Repository) demoteStartStepsForCreate(
+	ctx context.Context, tx *sqlx.Tx, step *models.WorkflowStep, expectedWorkflow *time.Time,
+) ([]*models.WorkflowStep, error) {
+	if !step.IsStartStep {
+		return nil, nil
+	}
+	if expectedWorkflow == nil {
+		return r.demoteOtherStartSteps(ctx, tx, step.WorkflowID, step.ID, step.UpdatedAt)
+	}
+	return r.demoteOtherStartStepsIfWorkflowUnchanged(ctx, tx, step.WorkflowID, step.ID, step.UpdatedAt, *expectedWorkflow)
+}
+
 func (r *Repository) createStepWithDemotedStartSteps(
-	ctx context.Context, step *models.WorkflowStep, expectedWorkflow *time.Time,
+	ctx context.Context, step *models.WorkflowStep, expectedWorkflow *time.Time, appendToEnd bool,
 ) ([]*models.WorkflowStep, error) {
 	if step.ID == "" {
 		step.ID = uuid.New().String()
 	}
-	now := time.Now().UTC()
-	step.CreatedAt = now
-	step.UpdatedAt = now
+	step.CreatedAt = time.Now().UTC()
+	step.UpdatedAt = step.CreatedAt
 	step.ProfileSessionStartPolicy = taskmodels.NormalizeWorkflowProfileSessionStartPolicy(string(step.ProfileSessionStartPolicy))
 	step.ProfileSessionEndPolicy = taskmodels.NormalizeWorkflowProfileSessionEndPolicy(string(step.ProfileSessionEndPolicy))
 	sessionTargetJSON, err := marshalSessionTarget(step.SessionTarget)
@@ -737,17 +766,15 @@ func (r *Repository) createStepWithDemotedStartSteps(
 	if err := r.lockWorkflowRowForStepWrite(ctx, tx, step.WorkflowID, expectedWorkflow); err != nil {
 		return nil, err
 	}
-
-	var demoted []*models.WorkflowStep
-	if step.IsStartStep {
-		if expectedWorkflow == nil {
-			demoted, err = r.demoteOtherStartSteps(ctx, tx, step.WorkflowID, step.ID, now)
-		} else {
-			demoted, err = r.demoteOtherStartStepsIfWorkflowUnchanged(ctx, tx, step.WorkflowID, step.ID, now, *expectedWorkflow)
-		}
-		if err != nil {
+	if appendToEnd {
+		if err := tx.GetContext(ctx, &step.Position, tx.Rebind(nextStepPositionQuery), step.WorkflowID); err != nil {
 			return nil, err
 		}
+	}
+
+	demoted, err := r.demoteStartStepsForCreate(ctx, tx, step, expectedWorkflow)
+	if err != nil {
+		return nil, err
 	}
 
 	insertQuery := `

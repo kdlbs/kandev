@@ -542,6 +542,25 @@ func (s *Service) CreateStep(ctx context.Context, step *models.WorkflowStep) err
 // CreateStepWithStartStepUpdates creates a new workflow step and returns any
 // other workflow steps whose start-step flag was cleared.
 func (s *Service) CreateStepWithStartStepUpdates(ctx context.Context, step *models.WorkflowStep) ([]*models.WorkflowStep, error) {
+	return s.createStep(ctx, step, s.repo.CreateStepWithDemotedStartSteps)
+}
+
+// AppendStepWithStartStepUpdates creates a workflow step after the last step
+// of its workflow, ignoring step.Position, and returns any other steps whose
+// start-step flag was cleared.
+func (s *Service) AppendStepWithStartStepUpdates(ctx context.Context, step *models.WorkflowStep) ([]*models.WorkflowStep, error) {
+	return s.createStep(ctx, step, s.repo.AppendStepWithDemotedStartSteps)
+}
+
+// NextStepPosition returns the position after the last step of a workflow.
+func (s *Service) NextStepPosition(ctx context.Context, workflowID string) (int, error) {
+	return s.repo.NextStepPosition(ctx, workflowID)
+}
+
+func (s *Service) createStep(
+	ctx context.Context, step *models.WorkflowStep,
+	insert func(context.Context, *models.WorkflowStep) ([]*models.WorkflowStep, error),
+) ([]*models.WorkflowStep, error) {
 	if err := s.authorizeExecutorMutation(ctx, step.WorkflowID); err != nil {
 		return nil, err
 	}
@@ -552,7 +571,7 @@ func (s *Service) CreateStepWithStartStepUpdates(ctx context.Context, step *mode
 	if step.ID == "" {
 		step.ID = uuid.New().String()
 	}
-	demoted, err := s.repo.CreateStepWithDemotedStartSteps(ctx, step)
+	demoted, err := insert(ctx, step)
 	if err != nil {
 		s.logger.Error("failed to create step", zap.String("workflow_id", step.WorkflowID), zap.Error(err))
 		return nil, err
