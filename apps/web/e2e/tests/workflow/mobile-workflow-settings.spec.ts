@@ -111,7 +111,7 @@ test.describe("Workflow settings on mobile", () => {
     });
     const updated = await apiClient.rawRequest("PUT", `/api/v1/workflow/steps/${step.id}`, {
       id: step.id,
-      prompt: "Check high-risk assumptions early and reuse valid evidence. ".repeat(3),
+      prompt: "Check high-risk assumptions early.\n".repeat(8).trimEnd(),
     });
     expect(updated.ok, await updated.text()).toBe(true);
 
