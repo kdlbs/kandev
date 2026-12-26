@@ -43,6 +43,7 @@ Activation, deployment, external adapter work and uncoordinated edits to shared 
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6270.json",
     "apps/backend/internal/launcher/maintenance_sso.go",
     "apps/backend/internal/launcher/maintenance_sso_backup.go",
     "apps/backend/internal/launcher/maintenance_sso_digest.go",
@@ -152,6 +153,25 @@ Use the linked design, the plan's pinned revisions and the scenario inputs above
       "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/green-01EJhW/log": "edf69e495370b9e61afa1a8e1b635e8986f66c7a500f3a2251efba2adda22361",
       "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/node.log": "962872d7c5ee66afd705083f3bdca761a147f637fc278923abd8a70d15d700ac"
     }
+  },
+  {
+    "id": "roundtrip",
+    "attempt": 2,
+    "verdict": "pass",
+    "observed": "Official v0.110.0 and the rebuilt candidate each started twice on the same live target per engine. Original cookie and bearer, stable database and session identities, owner, invalid credential denials and intervening task writes passed at 1/1.",
+    "revision": "fedbd45f8240cf0d0848416fc023b13adb502b79-dirty",
+    "digest": "e85db020c34ea420478c2eb6edeb63268384306d256ae8bdc34fcd3ddac46d60",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/baseline-attempt-03/go-test.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/green-pr-7Hv2Oa/log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/node-pr.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/baseline-attempt-03/go-test.log": "1ae62a352096316417f3aa23793bfaed0dcdec1a7d378d29b823d34315d27f80",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/green-pr-7Hv2Oa/log": "78387078a1857819fe323d0a314a9faf532632b656f84efcd1a7b926c42504ca",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/node-pr.log": "9d18cd458bb87f1eba5569b9c35c28d2eae7021b62eca2112c7579391645f86f"
+    },
+    "resolution": "Added the PR 6270 upgrade warning to the verified inputs. Repeated the four-start check on both engines and the runner tests with unchanged binaries."
   }
 ]
 ```
