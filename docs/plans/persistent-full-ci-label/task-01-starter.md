@@ -134,6 +134,44 @@ REQ-CI-VERIFY-001, quick prerequisites and checkout design.
       "/root/.cache/kdev-control/runs/full-ci-starter.541hGn/green-admission": "e614234cfe0d06674c0e52090cf3d4c3a17affdfd7ca64d61bed8bc6661793a2"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "start-once",
+    "attempt": 2,
+    "revision": "7f4ae53f6",
+    "digest": "76b33b3786f30388611f1bb81b5672c435d12efa84b5dcc96d68782b6e99731a",
+    "resolution": "nonvisual",
+    "observed": "114 gate tests pass again after a plan wording correction. No code changed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/full-ci-starter.541hGn/head-gate",
+      "/root/.cache/kdev-control/runs/full-ci-starter.541hGn/head-contract",
+      "/root/.cache/kdev-control/runs/full-ci-starter.541hGn/head-admission"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/full-ci-starter.541hGn/head-gate": "ed4d61453957ac147e10c523a507797911e448ebe5bec6832beb42f53c16f66e",
+      "/root/.cache/kdev-control/runs/full-ci-starter.541hGn/head-contract": "a9cc2a0868020a36b82e646be7d52d2e4e22ac4c3f9f414079269f7725c63b56",
+      "/root/.cache/kdev-control/runs/full-ci-starter.541hGn/head-admission": "396e870e2c58473d254a24184c469e660a3714b88eaac49ee88528ba9fad0add"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "never-start",
+    "attempt": 2,
+    "revision": "7f4ae53f6",
+    "digest": "76b33b3786f30388611f1bb81b5672c435d12efa84b5dcc96d68782b6e99731a",
+    "resolution": "nonvisual",
+    "observed": "The gate denial table, 17 contract tests and the admission tests pass again after a plan wording correction. No code changed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/full-ci-starter.541hGn/head-gate",
+      "/root/.cache/kdev-control/runs/full-ci-starter.541hGn/head-contract",
+      "/root/.cache/kdev-control/runs/full-ci-starter.541hGn/head-admission"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/full-ci-starter.541hGn/head-gate": "ed4d61453957ac147e10c523a507797911e448ebe5bec6832beb42f53c16f66e",
+      "/root/.cache/kdev-control/runs/full-ci-starter.541hGn/head-contract": "a9cc2a0868020a36b82e646be7d52d2e4e22ac4c3f9f414079269f7725c63b56",
+      "/root/.cache/kdev-control/runs/full-ci-starter.541hGn/head-admission": "396e870e2c58473d254a24184c469e660a3714b88eaac49ee88528ba9fad0add"
+    },
+    "verdict": "pass"
   }
 ]
 ```
