@@ -73,10 +73,16 @@ for the same head is not started again, and a failed set needs targeted
 recovery. Until maintainers enable review-first CI, the existing automatic
 checks continue to run.
 
-If `main` advances while a PR head stays the same, the quick checks can still
-describe the previous merge revision. Update the PR branch from `main` (or
-merge/rebase the current `main` into it). Apply the same recovery to existing
-PRs during rollout.
+Movement of `main` alone does not require a branch update, rebase or another CI
+run while the PR head, the tested merge SHA and the successful checks for that
+SHA are unchanged. GitHub's `BLOCKED` merge state can mean an outstanding check
+or review; it is not by itself a conflict.
+
+If GitHub regenerates the test merge SHA, earlier results do not count for the
+new SHA, and `Full CI Gate` stays pending and names the check. Let running jobs
+for the new SHA finish and retry only a diagnosed failed one. A rerun keeps its
+original SHA, so if nothing ran for the new SHA, update the PR branch.
+
 
 ## Bug Reports
 

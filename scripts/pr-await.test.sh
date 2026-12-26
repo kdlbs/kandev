@@ -981,13 +981,16 @@ out="$(run_await "$d" 12 --interval-sec 1 --quiet 2>/dev/null)" && rc=0 || rc=$?
 grep -q '3 poll' <<<"$out" || fail "required context should settle after it materializes" "$out"
 pass "a required context that materializes allows the terminal verdict"
 
-# --- a base that advanced leaves the merge result untested -----------------
+# --- an advanced base alone is ancestry, not a finding ----------------------
 d="$(make_tmp_dir)"; setup_fake "$d"
 snapshot "$d" 1 20 0 0 true aaaaaaaaaaaa '{"pr":{"base_advanced_since_head":true}}'
 out="$(run_await "$d" 12 --interval-sec 1 --quiet 2>/dev/null)" && rc=0 || rc=$?
-[[ "$rc" -eq 1 ]] || fail "base_advanced_since_head must prevent a clean verdict, got $rc" "$out"
-grep -qi 'base advanced' <<<"$out" || fail "should report the advanced base" "$out"
-pass "an advanced base is reported and prevents a clean verdict"
+[[ "$rc" -eq 0 ]] || fail "base_advanced_since_head alone must not block a green head, got $rc" "$out"
+grep -q 'clean at this head' <<<"$out" || fail "should report a clean head" "$out"
+grep -qi 'did not run against' <<<"$out" \
+  && fail "ancestry cannot prove that checks missed the tested base" "$out"
+grep -qi 'base advanced' <<<"$out" || fail "should still note the advanced base" "$out"
+pass "an advanced base is noted without blocking a green head"
 
 d="$(make_tmp_dir)"; setup_fake "$d"
 skipped_checks="$(jq -nc '[range(10) | {name:("Skipped \(.)"), workflow:"ci", status:"completed", conclusion:"skipped"}]')"
@@ -996,14 +999,22 @@ extra="$(jq -nc --argjson terminal "$skipped_checks" \
 snapshot "$d" 1 20 0 0 true aaaaaaaaaaaa "$extra"
 snapshot "$d" 2 20 0 0 true aaaaaaaaaaaa "$extra"
 out="$(run_await "$d" 12 --interval-sec 1 --quiet --format json 2>/dev/null)" && rc=0 || rc=$?
-[[ "$rc" -eq 1 ]] || fail "advanced-base JSON report should exit 1, got $rc" "$out"
+[[ "$rc" -eq 0 ]] || fail "advanced-base JSON report should exit 0, got $rc" "$out"
 jq -e '
   .check_count == 30 and .passed_check_count == 20
   and .skipped_check_count == 10 and .neutral_check_count == 0
   and .failed_check_count == 0 and .pending_check_count == 0
-  and (.finding_reasons | index("base_advanced"))
-' <<<"$out" >/dev/null || fail "JSON must expose counts and the advanced-base reason" "$out"
-pass "JSON reports separate check counts and explicit terminal findings"
+  and .finding_reasons == [] and .summary.pr.base_advanced_since_head == true
+' <<<"$out" >/dev/null || fail "JSON must expose counts without an advanced-base finding" "$out"
+pass "JSON reports separate check counts and keeps the base relationship"
+
+d="$(make_tmp_dir)"; setup_fake "$d"
+snapshot "$d" 1 20 0 1 true aaaaaaaaaaaa '{"pr":{"base_advanced_since_head":true}}'
+out="$(run_await "$d" 12 --interval-sec 1 --deadline-min 0 --quiet --format json 2>/dev/null)" && rc=0 || rc=$?
+[[ "$rc" -eq 2 ]] || fail "a pending check must still block with an advanced base, got $rc" "$out"
+jq -e '.finding_reasons == ["pending_checks"]' <<<"$out" >/dev/null \
+  || fail "the pending check is the only blocker" "$out"
+pass "an advanced base does not hide or relabel a pending check"
 
 # --- approval-required must belong to the current head ---------------------
 d="$(make_tmp_dir)"; setup_fake "$d"
@@ -1211,7 +1222,7 @@ pass "a garbage merge-state read still yields parseable JSON"
 # --- a comment-only finding gets an accurate NEXT message -------------------
 # Zero failed checks and zero unresolved threads must not be reported as
 # "fix 0 failed check(s) and 0 thread(s)" when an actionable issue comment
-# (or a blocking review, conflict, or advanced base) is the actual finding.
+# (or a blocking review or conflict) is the actual finding.
 d="$(make_tmp_dir)"; setup_fake "$d"
 snapshot "$d" 1 20 0 0 true aaaaaaaaaaaa '{"actionable_issue_comment_count":1}'
 out="$(run_await "$d" 12 --interval-sec 1 --quiet 2>/dev/null)" && rc=0 || rc=$?

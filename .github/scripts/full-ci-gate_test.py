@@ -2162,22 +2162,34 @@ class FullCiGateTests(unittest.TestCase):
         self.assertEqual(result.state, "pending")
         self.assertIn("candidate revision", result.description)
 
-    def test_existing_pr_base_advance_requires_branch_refresh_before_full_request(self):
+    def test_live_base_tip_movement_keeps_exact_sha_evidence_current(self):
+        """@covers AC-CI-VERIFY-002.1"""
+        api = FakeApi()
+        api.live_base_sha = BASE_B
+        add_quick_checks(api, review_first=True)
+        add_full_ci(api)
+
+        result = MODULE.evaluate_pull(api, pull(), review_first=True)
+
+        self.assertEqual(result.state, "success")
+
+    def test_regenerated_merge_sha_names_the_pending_check_without_branch_advice(self):
+        """@covers AC-CI-VERIFY-002.1"""
         api = FakeApi(pull_requests=[pull(HEAD_A, MERGE_B, base=BASE_B)])
-        add_quick_checks(api, sha=MERGE_A, head=HEAD_A, base=BASE_A, review_first=True)
+        add_quick_checks(api, sha=MERGE_A, head=HEAD_A, base=BASE_B, review_first=True)
         add_full_ci(api, sha=MERGE_B, head=HEAD_A, base=BASE_B)
 
         result = MODULE.evaluate_pull(api, pull(HEAD_A, MERGE_B, base=BASE_B), review_first=True)
 
         self.assertEqual(result.state, "pending")
-        self.assertIn("update the PR branch", result.description)
-        self.assertNotIn("run-full-ci", result.description)
-
-        add_quick_checks(api, sha=MERGE_B, head=HEAD_B, base=BASE_B, review_first=True)
-        add_full_ci(api, sha=MERGE_B, head=HEAD_B, base=BASE_B, run_id=31)
-        refreshed = MODULE.evaluate_pull(api, pull(HEAD_B, MERGE_B, base=BASE_B), review_first=True)
-
-        self.assertEqual(refreshed.state, "success")
+        check = MODULE.REVIEW_FIRST_QUICK_CHECKS[0]
+        self.assertIn(f"{check.job} has not verified the tested candidate revision.", result.description)
+        self.assertIn("If its run is done, update the branch.", result.description)
+        for advice in ("main", "run-full-ci"):
+            self.assertNotIn(advice, result.description)
+        for name in (item.job for item in MODULE.checks_for_pull(True)):
+            longest = result.description.replace(check.job, name)
+            self.assertLessEqual(len(longest), 140, longest)
 
     def test_ambiguous_direct_workflow_associations_cannot_satisfy_a_check(self):
         api = FakeApi()
