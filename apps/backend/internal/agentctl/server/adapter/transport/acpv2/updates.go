@@ -145,13 +145,7 @@ func (a *Adapter) projectRootUpdate(
 ) bool {
 	switch value := update.(type) {
 	case *wire.StateUpdate:
-		a.state.recordProviderActivity(value)
-		a.state.backgroundComplete = allowSynthetic && completeBackgroundList(value)
-		a.projectBackgroundSnapshot(&a.state, a.session, value, batch)
-		a.observeForeground(value, batch)
-		if allowSynthetic && a.turn == nil {
-			a.observeUnsolicitedRootState(value, batch, requireFreshCycle)
-		}
+		a.projectRootState(value, batch, allowSynthetic, requireFreshCycle)
 	case *wire.ConfigOptionUpdate:
 		a.projectSettings(value.ConfigOptions, "", map[string]any{
 			streams.ConfigOptionsSourceKey: streams.ConfigOptionsSourceProviderUpdate,
@@ -166,6 +160,21 @@ func (a *Adapter) projectRootUpdate(
 		return false
 	}
 	return true
+}
+
+func (a *Adapter) projectRootState(update *wire.StateUpdate, batch *eventBatch, live, requireFreshCycle bool) {
+	before := a.backgroundActivity()
+	start := len(batch.events)
+	a.state.recordProviderActivity(update)
+	a.state.backgroundComplete = live && completeBackgroundList(update)
+	a.projectBackgroundSnapshot(&a.state, a.session, update, batch)
+	a.observeForeground(update, batch)
+	if live && a.turn == nil {
+		a.observeUnsolicitedRootState(update, batch, requireFreshCycle)
+	}
+	if live {
+		a.emitEmptyBackgroundEvidenceWithoutDelta(batch, start, before)
+	}
 }
 
 func (a *Adapter) noteUnsolicitedForegroundActivity(

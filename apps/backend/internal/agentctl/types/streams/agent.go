@@ -137,7 +137,7 @@ const (
 	// canonical projection.
 	EventTypeContextCompactionObservation = "context_compaction_observation"
 
-	// EventTypeBackgroundWorkUpdated carries an update for an agent background workload.
+	// EventTypeBackgroundWorkUpdated carries a workload update or a change in session background activity evidence.
 	EventTypeBackgroundWorkUpdated = "background_work_updated"
 
 	// EventTypeBackgroundWorkOutput carries a chunk of stdout/stderr from an active background workload.

@@ -421,20 +421,38 @@ func (a *Adapter) backgroundActivity() string {
 		return ""
 	}
 	if !a.state.backgroundComplete {
-		return "unknown"
+		return streams.BackgroundActivityUnknown
 	}
 	for key, work := range a.state.backgroundWork {
 		if key.session == a.session && work.listed && work.observation.State == streams.RunStateRunning {
-			return "active"
+			return streams.BackgroundActivityActive
 		}
 	}
-	return "empty"
+	return streams.BackgroundActivityEmpty
 }
 
 func (a *Adapter) addBackgroundActivity(data map[string]any) {
 	if activity := a.backgroundActivity(); activity != "" {
-		data["background_activity"] = activity
+		data[streams.BackgroundActivityMetadata] = activity
 	}
+}
+
+// A complete empty report can clear activity without a job delta or a turn.
+func (a *Adapter) emitEmptyBackgroundEvidenceWithoutDelta(batch *eventBatch, start int, before string) {
+	activity := a.backgroundActivity()
+	if activity != streams.BackgroundActivityEmpty || activity == before {
+		return
+	}
+	for _, event := range batch.events[start:] {
+		if event.SessionID == string(a.session) &&
+			(event.Type == streams.EventTypeBackgroundWorkUpdated || event.Data[streams.BackgroundActivityMetadata] == activity) {
+			return
+		}
+	}
+	batch.add(streams.AgentEvent{
+		Type: streams.EventTypeBackgroundWorkUpdated, SessionID: string(a.session),
+		Data: map[string]any{streams.BackgroundActivityMetadata: activity},
+	})
 }
 
 // Compute the aggregate after projecting every delta from this notification.

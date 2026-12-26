@@ -6,6 +6,7 @@ import (
 
 	"go.uber.org/zap"
 
+	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/events/bus"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
@@ -78,10 +79,15 @@ func removeTaskSessionParkedLocked(tst *taskParkedState, sessionID string) {
 
 type parkedProjectionTransition struct {
 	parked       bool
+	process      bool
 	revision     uint64
 	taskParked   bool
 	taskRevision uint64
 	taskChanged  bool
+}
+
+func (st *parkedSessionState) hasProviderActivity() bool {
+	return st.activity == streams.BackgroundActivityActive || st.activity == streams.BackgroundActivityEmpty
 }
 
 // serviceBackgroundProbeAdapter is the production BackgroundProbe: it
@@ -221,8 +227,8 @@ func recomputeParkedLocked(
 	}
 	newParked := attested && st.lastSample == executor.ProbeResultLive && state == models.TaskSessionStateWaitingForInput
 	process := newParked
-	if st.activity == "active" || st.activity == "empty" {
-		newParked = st.activity == "active" && state == models.TaskSessionStateWaitingForInput
+	if st.hasProviderActivity() {
+		newParked = st.activity == streams.BackgroundActivityActive && state == models.TaskSessionStateWaitingForInput
 		process = false
 	}
 	changed = newParked != st.parked || process != st.process
@@ -255,7 +261,7 @@ func (s *Service) settleParkedProjectionSync(ctx context.Context, taskID, sessio
 	}
 	s.parkedMu.Lock()
 	current := s.parkedStates[sessionID]
-	known := current != nil && (current.activity == "active" || current.activity == "empty")
+	known := current != nil && current.hasProviderActivity()
 	s.parkedMu.Unlock()
 	attested := s.ObservedDetachedLaunch(sessionID)
 	if known || !attested {
@@ -305,7 +311,7 @@ func (s *Service) settleParkedProjectionSync(ctx context.Context, taskID, sessio
 	if !changed {
 		return
 	}
-	s.publishParkedTransition(ctx, taskID, sessionID, transition.parked, transition.revision)
+	s.publishParkedTransition(ctx, taskID, sessionID, transition)
 	if transition.taskChanged {
 		s.publishTaskParkedTransition(ctx, taskID, transition.taskParked, transition.taskRevision)
 	}
@@ -332,12 +338,12 @@ func (s *Service) applySettledParkedSample(
 			return parkedProjectionTransition{}, false
 		}
 		st = s.parkedStateLocked(sessionID)
-	} else if st.evidenceVersion != evidenceVersion || st.revision != dispatchRevision || st.activity == "active" || st.activity == "empty" {
+	} else if st.evidenceVersion != evidenceVersion || st.revision != dispatchRevision || st.hasProviderActivity() {
 		return parkedProjectionTransition{}, false
 	}
 
 	parked, revision, changed := recomputeParkedLocked(st, true, sample, true, state)
-	transition := parkedProjectionTransition{parked: parked, revision: revision}
+	transition := parkedProjectionTransition{parked: parked, process: st.process, revision: revision}
 	if !changed {
 		return transition, false
 	}
@@ -511,19 +517,18 @@ func (s *Service) applyParkedTransition(
 		st.evidenceVersion++
 	}
 	parked, revision, changed := recomputeParkedLocked(st, attested, sample, hasSample, state)
-	var taskParked, taskChanged bool
-	var taskRevision uint64
+	transition := parkedProjectionTransition{parked: parked, process: st.process, revision: revision}
 	if changed {
-		taskParked, taskRevision, taskChanged = s.recomputeTaskParkedLocked(taskID, sessionID, parked)
+		transition.taskParked, transition.taskRevision, transition.taskChanged = s.recomputeTaskParkedLocked(taskID, sessionID, parked)
 	}
 	s.parkedMu.Unlock()
 
 	if !changed {
 		return
 	}
-	s.publishParkedTransition(ctx, taskID, sessionID, parked, revision)
-	if taskChanged {
-		s.publishTaskParkedTransition(ctx, taskID, taskParked, taskRevision)
+	s.publishParkedTransition(ctx, taskID, sessionID, transition)
+	if transition.taskChanged {
+		s.publishTaskParkedTransition(ctx, taskID, transition.taskParked, transition.taskRevision)
 	}
 	if parked && attested {
 		s.maybeStartParkedSamplingLoop(taskID, sessionID)
@@ -555,20 +560,20 @@ func (s *Service) pruneParkedTerminalState(taskID, sessionID string) {
 // session.activity_changed) for a parked transition (AC-68, D1). Task-06
 // adds the conditional task.updated publish and the full DTO wiring; this is
 // the session-only half AC-68 itself observes.
-func (s *Service) publishParkedTransition(ctx context.Context, taskID, sessionID string, parked bool, revision uint64) {
+func (s *Service) publishParkedTransition(ctx context.Context, taskID, sessionID string, transition parkedProjectionTransition) {
 	if s.eventBus == nil || sessionID == "" {
 		return
 	}
-	_, currentRevision, process := s.ParkedActivitySnapshot(sessionID)
-	if currentRevision != revision && parked {
+	_, currentRevision := s.ParkedSnapshot(sessionID)
+	if currentRevision != transition.revision && transition.parked {
 		return
 	}
 	eventData := map[string]interface{}{
-		"parked_on_process":         parked && process,
+		"parked_on_process":         transition.process,
 		metaKeyTaskID:               taskID,
 		metaKeySessionID:            sessionID,
-		"parked_on_background_work": parked,
-		"revision":                  revision,
+		"parked_on_background_work": transition.parked,
+		"revision":                  transition.revision,
 		"parked_epoch":              s.parkedEpoch,
 	}
 	if err := s.eventBus.Publish(ctx, events.TaskSessionActivityChanged,
@@ -576,8 +581,8 @@ func (s *Service) publishParkedTransition(ctx context.Context, taskID, sessionID
 		s.logger.Warn("publish parked_on_background_work transition failed",
 			zap.String("task_id", taskID),
 			zap.String("session_id", sessionID),
-			zap.Bool("parked_on_background_work", parked),
-			zap.Uint64("revision", revision),
+			zap.Bool("parked_on_background_work", transition.parked),
+			zap.Uint64("revision", transition.revision),
 			zap.Error(err))
 	}
 }
@@ -731,7 +736,7 @@ func (s *Service) runParkedSamplingLoop(ctx context.Context, taskID, sessionID s
 func (s *Service) sampleParkedSessionTick(ctx context.Context, taskID, sessionID string) bool {
 	s.parkedMu.Lock()
 	st, ok := s.parkedStates[sessionID]
-	if !ok || !st.parked || st.activity == "active" {
+	if !ok || !st.parked || st.activity == streams.BackgroundActivityActive {
 		s.parkedMu.Unlock()
 		return false
 	}
@@ -774,17 +779,16 @@ func (s *Service) sampleParkedSessionTick(ctx context.Context, taskID, sessionID
 		return keep
 	}
 	parked, revision, changed := recomputeParkedLocked(st, attested, result, true, session.State)
-	var taskParked, taskChanged bool
-	var taskRevision uint64
+	transition := parkedProjectionTransition{parked: parked, process: st.process, revision: revision}
 	if changed {
-		taskParked, taskRevision, taskChanged = s.recomputeTaskParkedLocked(taskID, sessionID, parked)
+		transition.taskParked, transition.taskRevision, transition.taskChanged = s.recomputeTaskParkedLocked(taskID, sessionID, parked)
 	}
 	s.parkedMu.Unlock()
 
 	if changed {
-		s.publishParkedTransition(ctx, taskID, sessionID, parked, revision)
-		if taskChanged {
-			s.publishTaskParkedTransition(ctx, taskID, taskParked, taskRevision)
+		s.publishParkedTransition(ctx, taskID, sessionID, transition)
+		if transition.taskChanged {
+			s.publishTaskParkedTransition(ctx, taskID, transition.taskParked, transition.taskRevision)
 		}
 	}
 	return parked
@@ -793,7 +797,7 @@ func (s *Service) sampleParkedSessionTick(ctx context.Context, taskID, sessionID
 // Both ready and stream settlement carry the same delivery position. Apply
 // later workload changes even if the session has already returned to waiting.
 func (s *Service) observeBackgroundActivity(ctx context.Context, taskID, sessionID, stream string, seq uint64, activity string, state models.TaskSessionState) {
-	if sessionID == "" || (activity != "empty" && activity != "active" && activity != "unknown") {
+	if sessionID == "" || (activity != streams.BackgroundActivityEmpty && activity != streams.BackgroundActivityActive && activity != streams.BackgroundActivityUnknown) {
 		return
 	}
 	s.parkedMu.Lock()

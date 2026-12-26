@@ -195,6 +195,21 @@ func TestWireBackgroundUnknownAndEmptySnapshots(t *testing.T) {
 	}
 }
 
+func TestWireBackgroundEvidenceWithoutJobDelta(t *testing.T) {
+	fixture := backgroundFixture(t)
+	fixture.update(fixtureSession, backgroundState(nil, false))
+
+	// No job has ever been listed, so there is no workload row to update.
+	fixture.update(fixtureSession, backgroundState([]any{}, true))
+	events := backgroundEventsBeforeMarker(fixture, "first-empty-list")
+	require.Len(t, events, 1)
+	require.Nil(t, events[0].BackgroundWork)
+	require.Equal(t, "empty", events[0].Data["background_activity"])
+
+	fixture.update(fixtureSession, backgroundState([]any{}, true))
+	require.Empty(t, backgroundEventsBeforeMarker(fixture, "repeated-empty-list"))
+}
+
 func TestWireSubagentBackgroundStateIsNormalized(t *testing.T) {
 	fixture := backgroundFixture(t)
 	addBackgroundChild(fixture, "child-a", "launch-a")

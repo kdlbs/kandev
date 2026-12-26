@@ -19,7 +19,10 @@ For .1 and .2, inspect the root ACP v2 state in the same ordered batch as
 projectBackgroundSnapshot. Carry an explicit empty indication on the owning
 completion, including settleUnsolicitedNotification. A repeated empty list
 can produce zero workload deltas. Preserve the indication through both ready
-and stream paths before settlement. Only trust a live complete snapshot from
+and stream paths before settlement. When a report first confirms empty and
+has neither an owning completion nor a workload delta, carry it on the
+background event stream with no workload record. It updates session activity without opening
+or completing a turn. Only trust a live complete snapshot from
 a verified provider with tracking enabled, initially Claude ACP v2. Validate
 presence, supported kinds and identity before filtering. Absence, partial
 coverage, child state, disabled tracking and replay cannot prove emptiness.

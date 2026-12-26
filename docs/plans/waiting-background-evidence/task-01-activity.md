@@ -87,9 +87,12 @@ parked-background-work browser specs with narrow and translated labels.
     "apps/backend/internal/agentctl/server/process/probe/probe.go",
     "apps/backend/internal/agentctl/server/process/probe/probe_test.go",
     "apps/backend/internal/agentctl/server/process/probe/provider.go",
+    "apps/backend/internal/agentctl/types/streams/agent.go",
+    "apps/backend/internal/agentctl/types/streams/background_work.go",
     "apps/backend/internal/orchestrator/event_handlers_agent.go",
     "apps/backend/internal/orchestrator/event_handlers_background_work.go",
     "apps/backend/internal/orchestrator/event_handlers_streaming.go",
+    "apps/backend/internal/orchestrator/parked_evidence_test.go",
     "apps/backend/internal/orchestrator/parked_projection.go",
     "apps/backend/internal/orchestrator/parked_projection_test.go",
     "apps/backend/internal/orchestrator/watcher/watcher.go",
@@ -572,6 +575,129 @@ Include any additional touched sources, translations and tests before recording 
       "~/.cache/kdev-control/runs/parked-9a8aa699/rebase-go.log": "ce38b0a4da30a37555c5ecd14de675cd92907372e937c22a60e82ffe516d70fe"
     },
     "resolution": "Simplified the frontend selectors and merge branches to pass the commit lint limits, then reran frontend tests and browser journeys. Backend inputs kept the rebased Go evidence."
+  },
+  {
+    "id": "empty",
+    "attempt": 4,
+    "revision": "6e86e1003fee + fixup bound by digest",
+    "digest": "43d739679a29a326820dd78b88f8391c3296f227f180b3e1218113486b80e21f",
+    "observed": "The idle empty-list regression first produced no event. A metadata-only background event now clears the projection without an extra probe.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-green.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-idle-red.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-acp-final.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-desktop.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-phone.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/empty": {
+        "capture": "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-desk/claude-shell-identity--desktop-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "No extra control remains after completion.",
+        "visual_verdict": "pass",
+        "visual": "The finished check and clear composer agree after reload."
+      },
+      "phone/empty": {
+        "capture": "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-phone/mobile-claude-shell-identity--phone-empty.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The completed command stays in history with no active chip.",
+        "visual_verdict": "pass",
+        "visual": "The text field and action row fit below the transcript."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-acp-final.log": "9ab1f2c32334e56c3031ad0eda46479e5656db544cbfb9c3ce78a8b89e106dce",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-green.log": "46da16d98a9551c87039808b7f0529b532951c8bc5eee6d0805ca96a5db41262",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-idle-red.log": "bc29cabb815e540f73960942d25ac21e2cc3036f5e2d2633b4161ae2893e5c66",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-desk/claude-shell-identity--desktop-empty.png": "0ca94fb54739c166e112b95540faa344bc7478b1b85db8bc02384cd601c4b135",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-desktop.log": "e46f08373e58820d2eb42d2926bf660319dfbde18d5e078fca74b0a401def79a",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-phone.log": "c587896185a80c11d6f057968fede2cad1403f565e4b9740ce3ecb52756c6449",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-phone/mobile-claude-shell-identity--phone-empty.png": "b9a7d6afbcec6f22027a713548b5680fdb106aaf1b604dba4efd73df07ecc30e"
+    },
+    "resolution": "Addressed PR review feedback and reran the affected Go checks. Reused the visual review because layout and copy were unchanged."
+  },
+  {
+    "id": "active",
+    "attempt": 4,
+    "revision": "6e86e1003fee + fixup bound by digest",
+    "digest": "43d739679a29a326820dd78b88f8391c3296f227f180b3e1218113486b80e21f",
+    "observed": "An active job observation survives later foreground chunks and remains the authority when the turn settles.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-green.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-idle-red.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-acp-final.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-desktop.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-phone.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/active": {
+        "capture": "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-desk/claude-shell-identity--desktop-live.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Only the named job appears in the activity popover.",
+        "visual_verdict": "pass",
+        "visual": "The violet spinner agrees with the count and the job label fits."
+      },
+      "phone/active": {
+        "capture": "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-phone/mobile-claude-shell-identity--phone-live.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One named row links to job details.",
+        "visual_verdict": "pass",
+        "visual": "The title, timer, chevron and close control fit in the sheet."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-acp-final.log": "9ab1f2c32334e56c3031ad0eda46479e5656db544cbfb9c3ce78a8b89e106dce",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-green.log": "46da16d98a9551c87039808b7f0529b532951c8bc5eee6d0805ca96a5db41262",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-idle-red.log": "bc29cabb815e540f73960942d25ac21e2cc3036f5e2d2633b4161ae2893e5c66",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-desk/claude-shell-identity--desktop-live.png": "e88237880ecbd96d102412b06293fda6441489da32c7864f5fe49a6c43cb8511",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-desktop.log": "e46f08373e58820d2eb42d2926bf660319dfbde18d5e078fca74b0a401def79a",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-phone.log": "c587896185a80c11d6f057968fede2cad1403f565e4b9740ce3ecb52756c6449",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-phone/mobile-claude-shell-identity--phone-live.png": "2e6b54022ff0c6b18778054c03d2a8383aa8d92f072a75aff5f2d934bf0534ba"
+    },
+    "resolution": "Addressed PR review feedback and reran the affected Go checks. Reused the visual review because layout and copy were unchanged."
+  },
+  {
+    "id": "fallback",
+    "attempt": 4,
+    "revision": "6e86e1003fee + fixup bound by digest",
+    "digest": "43d739679a29a326820dd78b88f8391c3296f227f180b3e1218113486b80e21f",
+    "observed": "The activity event keeps the process source and parked flag in the same revision. Switching from probe evidence to a provider job advances the session revision without changing the task aggregate.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-green.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-idle-red.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-acp-final.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-desktop.log",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-phone.log"
+    ],
+    "verdict": "pass",
+    "review": {
+      "desktop/fallback": {
+        "capture": "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-desk/parked-background-work--process-details.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Process detected explains the spinner without offering job controls.",
+        "visual_verdict": "pass",
+        "visual": "The two-line description fits above the composer."
+      },
+      "phone/fallback": {
+        "capture": "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-phone/mobile-parked-background-work--process-details.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The sheet explains why job details are absent without adding actions.",
+        "visual_verdict": "pass",
+        "visual": "The title and wrapped description fit with margins on both sides."
+      }
+    },
+    "sha256": {
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-acp-final.log": "9ab1f2c32334e56c3031ad0eda46479e5656db544cbfb9c3ce78a8b89e106dce",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-green.log": "46da16d98a9551c87039808b7f0529b532951c8bc5eee6d0805ca96a5db41262",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/fix-idle-red.log": "bc29cabb815e540f73960942d25ac21e2cc3036f5e2d2633b4161ae2893e5c66",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-desk/parked-background-work--process-details.png": "57cdc1f5621f7554f7849eeff434c8551b80c0bdf3123ac180f362037b378db4",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-desktop.log": "e46f08373e58820d2eb42d2926bf660319dfbde18d5e078fca74b0a401def79a",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-phone.log": "c587896185a80c11d6f057968fede2cad1403f565e4b9740ce3ecb52756c6449",
+      "~/.cache/kdev-control/runs/parked-9a8aa699/lint-fix-phone/mobile-parked-background-work--process-details.png": "089d6b85848334a24276970db76b985e3803696d11186b46914b6f1d16aea3f5"
+    },
+    "resolution": "Addressed PR review feedback and reran the affected Go checks. Reused the visual review because layout and copy were unchanged."
   }
 ]
 ```
