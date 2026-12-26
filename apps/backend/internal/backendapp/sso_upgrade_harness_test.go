@@ -719,7 +719,7 @@ func (h *ssoUpgradeHarness) runBuildAction(
 	}
 	requestData, err := json.Marshal(request)
 	require.NoError(t, err)
-	command := exec.Command(binary, "-test.run=^TestSSOPriorUpgradeBaselineRunner$")
+	command := exec.Command(binary, "-test.v", "-test.run=^TestSSOPriorUpgradeBaselineRunner$")
 	command.Dir = filepath.Join(build.SourceDir, "apps/backend/internal/backendapp")
 	command.Env = append(os.Environ(), "KANDEV_SSO_UPGRADE_PRIOR_RUNNER=1")
 	command.Stdin = bytes.NewReader(requestData)
