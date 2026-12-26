@@ -107,7 +107,8 @@ test("working file views retain live session, diff, and exact staged targets", a
   await expect(restore).toBeVisible();
   await expect(session.changesFileRow(DOC_FILE)).toBeVisible();
   await capture(page, "desktop-fallback");
-  await restore.click();
+  await restore.press("Enter");
+  await expect(trigger).toBeFocused();
   await expect(restore).toHaveCount(0);
   await page.reload();
   await session.waitForLoad();

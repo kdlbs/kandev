@@ -187,13 +187,14 @@ export function ChangesPanelBody(props: ChangesPanelBodyProps) {
       scroll={false}
       className="flex flex-col overflow-hidden md:p-2.5 md:has-[[data-grouped-by-root=true]]:pt-0"
     >
-      {choice.visible && <ChangesViewPicker choice={choice} />}
+      {choice.visible && <ChangesViewPicker choice={choice} fallbackFocus={scrollElement} />}
       <ComparisonTargetNotice
         comparisonTargets={props.comparisonTargets}
         comparisonUnavailable={props.comparisonUnavailable}
       />
       <div
         ref={setScrollElement}
+        tabIndex={-1}
         className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden [--changes-gutter:0.5rem] md:[--changes-gutter:0.625rem] md:-mx-2.5 px-[var(--changes-gutter)] max-md:pb-2"
         data-testid="changes-panel-scroll-owner"
       >
