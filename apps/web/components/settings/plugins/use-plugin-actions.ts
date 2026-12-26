@@ -57,39 +57,11 @@ function withStatus(plugin: PluginRecord, status: PluginStatus): PluginRecord {
   return { ...plugin, status };
 }
 
-/**
- * Loads a plugin's UI bundle into the running app, if it declares one.
- * Unloads any previous registrations first — a first-time load is a safe
- * no-op through `unloadPlugin` since nothing is registered yet.
- *
- * `evictCache` controls whether the cached bundle registration is dropped
- * before reloading:
- * - Install/update (`afterInstall`) passes `evictCache: true`: the backend
- *   install endpoint is also how an update is applied, so without eviction an
- *   update would leave the prior version's nav/route/slot registrations in
- *   place alongside the new ones (e.g. a duplicated top-bar widget), and
- *   `loadPlugins` would skip re-importing the bundle and re-run the old
- *   version's `initialize()` against the new registry entry.
- * - Plain enable (`handleEnable`) passes `evictCache: false`: the disable path
- *   intentionally keeps the cached registration (see `unloadPlugin`'s doc) so
- *   a same-tab disable→enable cycle can reuse it without depending on the
- *   browser re-executing the bundle's module-eval side effect — the
- *   `bundleUrl` is unchanged, so a forced re-import would silently return the
- *   already-evaluated module without calling `registerKandevPlugin` again.
- */
-async function loadIfActive(
-  record: PluginRecord,
-  storeApi: StoreApi<AppState>,
-  evictCache: boolean,
-) {
+async function loadIfActive(record: PluginRecord, storeApi: StoreApi<AppState>) {
   if (record.status !== "active") return;
   const active = toActivePlugin(record);
   if (!active) return;
-  if (evictCache) {
-    unloadPlugin(record.id, { evictCache: true, transition: "reload" });
-  } else {
-    unloadPlugin(record.id, { transition: "reload" });
-  }
+  // The host keys imports by versioned URL and retires the previous runtime only after publication.
   await loadPlugins([active], (pluginId) => buildHostApi(pluginId, storeApi));
 }
 
@@ -109,7 +81,7 @@ function useEnableDisableActions(upsertPlugin: (p: PluginRecord) => void) {
       await enablePlugin(plugin.id);
       const updated = withStatus(plugin, "active");
       upsertPlugin(updated);
-      await loadIfActive(updated, storeApi, false);
+      await loadIfActive(updated, storeApi);
     } catch (err) {
       try {
         const refreshed = await getPlugin(plugin.id, { cache: "no-store" });
@@ -230,7 +202,7 @@ function useInstallAction(upsertPlugin: (p: PluginRecord) => void) {
   // "installed" toast, so it takes priority over the success toast.
   const afterInstall = async ({ plugin, warning }: InstallResult) => {
     upsertPlugin(plugin);
-    await loadIfActive(plugin, storeApi, true);
+    await loadIfActive(plugin, storeApi);
     if (warning) {
       toast.warning(warning);
     } else {

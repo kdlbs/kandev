@@ -11,7 +11,7 @@ the user still see the old view? Can an action already sent to Go finish?
 Can the agent continue? These questions have different owners.
 
 This [R04 audit](https://github.com/kdlbs/kandev/issues/6218) covers the
-[Changes candidate at 8639e0482e87](https://github.com/kdlbs/kandev/tree/8639e0482e8755d3796bea63fb50d7fce82a95df)
+[Changes candidate at 72e8a4d5b970](https://github.com/kdlbs/kandev/tree/72e8a4d5b970df89bf261b6c3e3b334d33d7b899)
 for [the workbench epic](https://github.com/kdlbs/kandev/issues/6215).
 The candidate includes an optional SDK method. Release and compatibility with
 installed clients remain separate checks. Source links below are relative to
@@ -40,13 +40,15 @@ It changes neither contract. The following limits apply even to official plugins
   cancellation of displaced work until commit. A failed candidate can leave
   the published runtime intact. [Loader tests](../../apps/web/lib/plugins/host-lifecycle.test.ts#L271-L372)
   cover invalid Changes replacement and failed initialization.
-- **Settings takes a different path.** For an active UI package,
-  [loadIfActive](../../apps/web/components/settings/plugins/use-plugin-actions.ts#L80-L94)
-  calls [unloadPlugin](../../apps/web/lib/plugins/host.ts#L502-L515) first.
-  [After install](../../apps/web/components/settings/plugins/use-plugin-actions.ts#L228-L239)
-  it evicts the cached registration. Plain re-enable can reuse it. If the
-  next import fails after unload, there is no previous registration to restore.
-  Neither path coordinates a commit across tabs or with the package store.
+- **Settings uses the same loader.** [Install and update](../../apps/web/components/settings/plugins/use-plugin-actions.ts#L201-L206)
+  and [enable](../../apps/web/components/settings/plugins/use-plugin-actions.ts#L78-L84)
+  pass active UI packages to [loadIfActive](../../apps/web/components/settings/plugins/use-plugin-actions.ts#L60-L66).
+  [Settings tests](../../apps/web/components/settings/plugins/use-plugin-actions.test.tsx#L110-L151)
+  verify that loading starts without unloading first. A changed bundle URL
+  triggers a fresh import. The previous runtime can survive a failed update
+  in this tab. Explicit disable and uninstall still call
+  [unloadPlugin](../../apps/web/lib/plugins/host.ts#L502-L515). Keeping the
+  previous UI does not roll back the backend or synchronize other tabs.
 - **Work in flight.** [Registry work](../../apps/web/lib/plugins/registry-work-lifecycle.ts)
   races cancellation and checks the signal before returning results.
   [Load resources](../../apps/web/lib/plugins/host-runtime-resources.ts)
@@ -59,7 +61,8 @@ It changes neither contract. The following limits apply even to official plugins
   checks file membership within repository and staged or unstaged section.
   Exceptions and invalid output fall back to native files. The
   [picker](../../apps/web/components/task/changes-view-choice.tsx) lets the
-  user clear a missing provider choice. Retaining it allows later reuse.
+  user clear a missing provider choice and [returns focus](../../apps/web/components/task/changes-view-choice.tsx#L326-L335)
+  to the picker trigger or the supplied fallback. Retaining the choice allows later reuse.
   This protects navigation when control returns to React. A hung callback
   can also prevent the user from reaching that picker.
 

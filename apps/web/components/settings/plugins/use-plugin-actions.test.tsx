@@ -111,7 +111,7 @@ beforeEach(() => {
 });
 
 describe("usePluginActions — install/update", () => {
-  it("unloads the plugin's previous registrations before reloading it, so an update doesn't leave duplicate slot registrations", async () => {
+  it("hands the versioned update to the host without retiring the published runtime", async () => {
     const plugin = activeRecord();
     installPluginFromUrl.mockResolvedValue({ plugin });
 
@@ -122,14 +122,11 @@ describe("usePluginActions — install/update", () => {
     });
 
     await waitFor(() => expect(loadPlugins).toHaveBeenCalledTimes(1));
-    expect(unloadPlugin).toHaveBeenCalledWith(plugin.id, {
-      evictCache: true,
-      transition: "reload",
-    });
-
-    const unloadOrder = unloadPlugin.mock.invocationCallOrder[0];
-    const loadOrder = loadPlugins.mock.invocationCallOrder[0];
-    expect(unloadOrder).toBeLessThan(loadOrder);
+    expect(unloadPlugin).not.toHaveBeenCalled();
+    expect(loadPlugins).toHaveBeenCalledWith(
+      [expect.objectContaining({ bundleUrl: "/api/plugins/acme-tools/bundle?v=2.0.0" })],
+      expect.any(Function),
+    );
   });
 });
 
@@ -144,17 +141,11 @@ describe("usePluginActions — enable", () => {
     });
 
     await waitFor(() => expect(loadPlugins).toHaveBeenCalledTimes(1));
-    // Enable must unload without evicting the cache — eviction is reserved
-    // for install/update, where the bundle content actually changed.
-    expect(unloadPlugin).toHaveBeenCalledWith(plugin.id, { transition: "reload" });
-    expect(unloadPlugin).not.toHaveBeenCalledWith(plugin.id, {
-      evictCache: true,
-      transition: "reload",
-    });
-
-    const unloadOrder = unloadPlugin.mock.invocationCallOrder[0];
-    const loadOrder = loadPlugins.mock.invocationCallOrder[0];
-    expect(unloadOrder).toBeLessThan(loadOrder);
+    expect(unloadPlugin).not.toHaveBeenCalled();
+    expect(loadPlugins).toHaveBeenCalledWith(
+      [expect.objectContaining({ bundleUrl: "/api/plugins/acme-tools/bundle?v=2.0.0" })],
+      expect.any(Function),
+    );
   });
 
   it("clears a stale failure diagnostic after an errored plugin is enabled", async () => {

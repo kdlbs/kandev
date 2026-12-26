@@ -1,6 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useSyncExternalStore, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  type Ref,
+  useSyncExternalStore,
+  useState,
+} from "react";
 import { IconCheck, IconChevronDown, IconX } from "@tabler/icons-react";
 import { Button } from "@kandev/ui/button";
 import {
@@ -198,13 +206,22 @@ function OptionLabel({ option }: { option: ViewOption }) {
   );
 }
 
-function ChoiceControl({ choice, label }: { choice: ViewChoice; label: string }) {
+function ChoiceControl({
+  choice,
+  label,
+  triggerRef,
+}: {
+  choice: ViewChoice;
+  label: string;
+  triggerRef: Ref<HTMLButtonElement>;
+}) {
   const { t } = useTranslation();
   const { isMobile, isFinePointer } = useResponsiveBreakpoint();
   const [open, setOpen] = useState(false);
   const touch = isMobile || !isFinePointer;
   const trigger = (
     <Button
+      ref={triggerRef}
       type="button"
       variant="ghost"
       size="sm"
@@ -283,14 +300,21 @@ function ChoiceControl({ choice, label }: { choice: ViewChoice; label: string })
   );
 }
 
-export function ChangesViewPicker({ choice }: { choice: ViewChoice }) {
+export function ChangesViewPicker({
+  choice,
+  fallbackFocus,
+}: {
+  choice: ViewChoice;
+  fallbackFocus?: HTMLElement | null;
+}) {
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const { t } = useTranslation();
   const label = t("task:changesWorkingFiles");
   return (
     <div className="shrink-0 text-xs max-md:px-2">
       <div className="flex items-center justify-between gap-1">
         <span className="text-muted-foreground">{label}</span>
-        <ChoiceControl choice={choice} label={label} />
+        <ChoiceControl triggerRef={triggerRef} choice={choice} label={label} />
       </div>
       {choice.unavailable && (
         <div className="flex items-center flex-wrap justify-between gap-x-1">
@@ -302,7 +326,11 @@ export function ChangesViewPicker({ choice }: { choice: ViewChoice }) {
             variant="link"
             size="sm"
             className="cursor-pointer px-0 h-7 max-md:h-11 [@media(pointer:coarse)]:h-11"
-            onClick={() => choice.select(DEFAULT_KEY)}
+            onClick={() => {
+              const target = choice.options.length > 1 ? triggerRef.current : fallbackFocus;
+              choice.select(DEFAULT_KEY);
+              target?.focus();
+            }}
           >
             {t("task:changesRestoreDefault")}
           </Button>

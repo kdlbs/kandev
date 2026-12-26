@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { act, cleanup, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { pluginRegistry } from "@/lib/plugins/registry";
@@ -120,7 +121,21 @@ it("reprojects the committed generation and recovers after a provider disappears
   act(() => pluginRegistry.unregisterPlugin(owner));
   expect(result.current.unavailable).toBe(true);
   expect(result.current.options).toHaveLength(1);
-  act(() => result.current.select(result.current.options[0].key));
+  function Panel() {
+    const choice = useChoice();
+    const [list, setList] = useState<HTMLDivElement | null>(null);
+    return (
+      <>
+        {choice.visible && <ChangesViewPicker choice={choice} fallbackFocus={list} />}
+        <div ref={setList} tabIndex={-1} data-testid="files" />
+      </>
+    );
+  }
+  render(<Panel />);
+  const restore = screen.getByRole("button", { name: "Restore default" });
+  restore.focus();
+  act(() => restore.click());
+  expect(document.activeElement).toBe(screen.getByTestId("files"));
   publish();
   expect(result.current.view).toBeUndefined();
   expect(result.current.unavailable).toBe(false);
