@@ -473,6 +473,13 @@ func TestSSOOrder06TableDigestsIgnoreColumnOrder(t *testing.T) {
 		},
 	}}
 	require.Equal(t, ssoOrder06TableDigests(first), ssoOrder06TableDigests(reordered))
+
+	changedSessionValue := cloneSSOSnapshot(first)
+	changedTable := changedSessionValue.Tables["auth_sessions"]
+	changedTable.Rows[0][2] = ssoCellValue{Kind: "string", Value: "oidc"}
+	changedSessionValue.Tables["auth_sessions"] = changedTable
+	require.NotEqual(t, ssoOrder06TableDigests(first), ssoOrder06TableDigests(changedSessionValue),
+		"canonical column order must retain named session values in the digest")
 }
 
 func TestSSOOrder06MainlineControlRequiresStrictZeroDelta(t *testing.T) {
