@@ -212,4 +212,13 @@ func TestTransferFenceRejectsDeletedRegistration(t *testing.T) {
 	if !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
 		t.Fatalf("UpsertTaskMR error = %v, want ErrTaskRepositoryPlacementChanged", err)
 	}
+	// A workspace without any registration cannot tell a deleted one apart.
+	if _, err := store.db.Exec(`DELETE FROM repositories`); err != nil {
+		t.Fatal(err)
+	}
+	_, err = (&Service{}).persistTaskMRLink(ctx, store, "ws-source", &TaskMR{TaskID: "task-1", RepositoryID: "repo-source",
+		Host: "https://gitlab.com", ProjectPath: "acme/widgets", MRIID: 7, State: "opened"}, nil)
+	if !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		t.Fatalf("persistTaskMRLink error = %v, want ErrTaskRepositoryPlacementChanged", err)
+	}
 }

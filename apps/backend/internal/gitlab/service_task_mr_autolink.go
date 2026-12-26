@@ -81,6 +81,7 @@ func (s *Service) AutoLinkMRForBranch(
 		return nil, ErrTaskMRNotFound
 	}
 	association := taskMRFromStatus(taskID, repositoryID, client.Host(), projectPath, status)
+	association.expectedWorkspaceID = workspaceID
 	if err := store.UpsertTaskMR(ctx, association); err != nil {
 		return nil, fmt.Errorf("upsert task MR: %w", err)
 	}

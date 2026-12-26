@@ -3719,7 +3719,7 @@
   "workspaceMoveErrorProfileMapping": "此任务使用了特定于工作区的智能体配置。移动前请改用在所有位置都可用的智能体配置。",
   "workspaceMoveErrorPendingStep": "排队或延迟的步骤移动没有匹配的目标步骤。请先处理，或选择具有匹配步骤的工作流。",
   "workspaceMoveErrorCleanupActive": "任务清理或恢复正在进行。请等待其完成。",
-  "workspaceMoveErrorRepositoryMapping": "此任务的每个仓库在目标工作区中都必须恰好有一个匹配项。请在目标工作区中添加缺少的仓库，移除重复项，并确认其提供商已连接，然后重试。如果有关联的拉取请求或合并请求，还请确认目标仓库的提供商主机和路径相同。",
+  "workspaceMoveErrorRepositoryMapping": "此任务的每个仓库在目标工作区中都必须恰好有一个匹配项。请在目标工作区中添加缺少的仓库，移除重复项，并确认其提供商已连接，然后重试。如果有关联的拉取请求或合并请求，还请确认目标仓库的提供商主机和路径相同。如果任务包含多个仓库或文件夹，目标工作区中各仓库的名称也必须相同。",
   "workspaceMoveErrorRepositoryBusy": "此任务的仓库仍有正在进行或未确认的工作。请停止其会话，关闭其终端和其他工作区工具，等待待处理的工作完成，然后重试。如果仍未解决，请将任务保留在当前工作区。",
   "workspaceMoveErrorRepositoryContext": "此任务的仓库或对话无法在其他工作区中完整保留。请将任务保留在当前工作区。",
   "workspaceMoveErrorIdempotency": "此请求与之前的移动请求冲突。请先检查任务再重试。",

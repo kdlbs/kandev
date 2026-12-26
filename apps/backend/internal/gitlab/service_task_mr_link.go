@@ -234,6 +234,7 @@ func (s *Service) LinkWatchedMR(ctx context.Context, e *NewReviewMREvent, taskID
 		return err
 	}
 	association := taskMRFromStatus(taskID, repositoryID, client.Host(), projectPath, status)
+	association.expectedWorkspaceID = workspaceID
 	if err := store.UpsertReviewWatchTaskMR(ctx, e.ReviewWatchID, e.WatchGeneration, association); err != nil {
 		return fmt.Errorf("upsert review watch task MR: %w", err)
 	}
@@ -244,6 +245,7 @@ func (s *Service) LinkWatchedMR(ctx context.Context, e *NewReviewMREvent, taskID
 func (s *Service) persistTaskMRLink(
 	ctx context.Context, store *Store, workspaceID string, association *TaskMR, mr *MR,
 ) (*TaskMR, error) {
+	association.expectedWorkspaceID = workspaceID
 	if err := store.UpsertTaskMR(ctx, association); err != nil {
 		return nil, fmt.Errorf("upsert task MR: %w", err)
 	}

@@ -134,6 +134,19 @@ func repositoryAdmissions() []repositoryAdmission {
 		VALUES ('queued', 'session-stopped', 'task-repository-transfer')`, `DELETE FROM queued_messages`)
 	add("deferred launch", busy, `UPDATE tasks SET metadata = '{"deferred_launch":{"prompt":"later"}}' WHERE id = 'task-repository-transfer'`,
 		`UPDATE tasks SET metadata = '{}' WHERE id = 'task-repository-transfer'`)
+	for _, table := range []string{
+		"github_issue_watch_tasks", "github_review_pr_tasks", "gitlab_issue_watch_tasks", "gitlab_review_mr_tasks",
+		"jira_issue_watch_tasks", "linear_issue_watch_tasks", "sentry_issue_watch_tasks",
+	} {
+		admissions = append(admissions, repositoryAdmission{
+			name: "owned by a watch in " + table, reason: repoerrors.TaskTransferWorkspaceRelationUnmapped,
+			admit: func(t *testing.T, repo *Repository, taskID string) {
+				mustExecTransferTest(t, repo, `CREATE TABLE `+table+` (id TEXT PRIMARY KEY, task_id TEXT NOT NULL)`)
+				mustExecTransferTest(t, repo, `INSERT INTO `+table+` (id, task_id) VALUES ('watched', ?)`, taskID)
+			},
+			settle: func(t *testing.T, repo *Repository) { mustExecTransferTest(t, repo, `DELETE FROM `+table) },
+		})
+	}
 	return admissions
 }
 
@@ -158,14 +171,23 @@ func runRepositoryQuiescenceScenario(t *testing.T, newRepo func(*testing.T) *Rep
 				t.Fatalf("TransferTask with admitted work = %v (reason %q), want %q", err, reason, tc.reason)
 			}
 			fixture.assertUnmoved(t, before)
-			if results := repositoryTransferAuditResults(t, fixture.repo, command.IdempotencyKey); strings.Join(results, ",") != "conflict" {
-				t.Fatalf("audit = %v, want one non-barrier conflict row", results)
+			// Work settles by itself, so its refusal leaves the operation retryable.
+			// Someone has to resolve a relation first, which ends the operation.
+			audit := "conflict"
+			if tc.reason == repoerrors.TaskTransferWorkspaceRelationUnmapped {
+				audit = "failed"
+			}
+			if results := repositoryTransferAuditResults(t, fixture.repo, command.IdempotencyKey); strings.Join(results, ",") != audit {
+				t.Fatalf("audit = %v, want one %s row", results, audit)
 			}
 
 			tc.settle(t, fixture.repo)
+			if audit == "failed" {
+				command.IdempotencyKey += "-resolved"
+			}
 			command.RepositoryProof = fixture.proof(t, "ws-destination", forwardRepositoryMapping())
 			if _, err := fixture.repo.TransferTask(ctx, command); err != nil {
-				t.Fatalf("same-key transfer after the work settled: %v", err)
+				t.Fatalf("transfer after the work settled: %v", err)
 			}
 			if fixture.placement(t) != "ws-destination" {
 				t.Fatal("settled task did not move")

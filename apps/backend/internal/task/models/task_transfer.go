@@ -135,9 +135,7 @@ type TaskTransferRepositoryAttachment struct {
 	BaseBranch     string
 	CheckoutBranch string
 	Position       int
-	// RelativePath replaces the name of the registration when it is set.
-	RelativePath string
-	Metadata     string
+	Metadata       string
 }
 
 // TaskTransferRepositoryEnvironment is one environment reachable from the task

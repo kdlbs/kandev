@@ -651,6 +651,9 @@ func (s *Store) UpsertTaskMR(ctx context.Context, tm *TaskMR) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := repositoryfence.EnsureWorkspaceTx(ctx, tx, tm.TaskID, tm.expectedWorkspaceID); err != nil {
+		return err
+	}
 	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, tm.TaskID, tm.RepositoryID); err != nil {
 		return err
 	}

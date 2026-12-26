@@ -181,6 +181,12 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   and an unknown registration is refused once the workspace has known ones. Not
   changed: a session without a repository, read before a move, may continue. It
   has read nothing from the source and uses the destination's attachments.
+- **Independent review, round 7:** five findings, all addressed with tests. A
+  task with several workspace entries now moves only to registrations with equal
+  names, which replaces the derivation of checkout names from rounds 5 and 6.
+  Tasks owned by an issue or review watch are refused, because the watch deletes
+  its tasks by ID. Merge request links check the workspace they were resolved
+  in.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 

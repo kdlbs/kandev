@@ -19,7 +19,10 @@ identity in its canonical provider/host scope; use verified remote identity
 only where no stronger identity exists. Never downgrade a mismatched
 authoritative ID to a URL match. Local registrations must resolve to the same
 physical Git backing. Require a unique one-to-one mapping for the complete
-set of registrations; equal display names do not count.
+set of registrations; equal display names do not count as evidence.
+Workspace entries are named after registrations, so a task with several
+repositories or folders also needs equal names, and a further repository linked
+into a local workspace root needs the same registered directory.
 
 Preflight expensive reads outside SQL. Bind the proof to source placement,
 the exact repository/environment/checkout inventory, and registration
@@ -106,6 +109,10 @@ to the moving task do not block it.
   registration would change. Absent markers are not
   ownership proof. Do not rewrite markers, relabel legacy roots, relocate
   storage, materialize a checkout, run setup or run Git hooks as part of a move.
+- **Watches:** An issue or review watch deletes the tasks it created by ID when
+  their issue or change request closes and when it is reset. Refuse a
+  repository-backed task that such a watch still records as
+  `workspace_relation_unmapped`.
 - **Conversation:** A supported stopped Local/Worktree session must have
   proved teardown and usable native continuation data independent of source
   compute, read by the same rules a resume uses. A waiting conversation with

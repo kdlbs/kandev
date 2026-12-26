@@ -39,7 +39,7 @@ func newTransferQuiescenceGuard(
 func transferQuiescenceGuards() []transferQuiescenceGuard {
 	claims := newTransferQuiescenceGuard("task_environment_recovery_claims", transferReachEnvironment, `1 = 1`)
 	claims.reason = repoerrors.TaskTransferCleanupActive
-	return []transferQuiescenceGuard{
+	guards := []transferQuiescenceGuard{
 		claims,
 		newTransferQuiescenceGuard(transferTableTaskSessions, transferReachTask, `state IN (?, ?, ?)`,
 			models.TaskSessionStateCreated, models.TaskSessionStateStarting, models.TaskSessionStateRunning),
@@ -72,6 +72,17 @@ func transferQuiescenceGuards() []transferQuiescenceGuard {
 		newTransferQuiescenceGuard("queue_dispatch_claims", transferReachSession, `1 = 1`),
 		newTransferQuiescenceGuard("queue_send_now_claims", transferReachSession, `1 = 1`),
 	}
+	// A watch deletes the tasks it created when their issue or change request
+	// closes and when it is reset, whichever workspace they are in by then.
+	for _, table := range []string{
+		"github_issue_watch_tasks", "github_review_pr_tasks", "gitlab_issue_watch_tasks", "gitlab_review_mr_tasks",
+		"jira_issue_watch_tasks", "linear_issue_watch_tasks", "sentry_issue_watch_tasks",
+	} {
+		watched := newTransferQuiescenceGuard(table, transferReachTask, `1 = 1`)
+		watched.reason = repoerrors.TaskTransferWorkspaceRelationUnmapped
+		guards = append(guards, watched)
+	}
+	return guards
 }
 
 // transferUnfinishedTurnContent selects captured turns whose content is still

@@ -245,9 +245,9 @@ credentials must work in the new workspace without being copied:
   workspace. A provider repository matches the same repository on the
   same provider host; a local repository matches the same Git repository on
   disk. A self-hosted provider needs a connection there. Kandev
-  does not add missing repositories for you. Repositories and folders of
-  one task need different names there, because its workspace entries are named
-  after them. Linked pull requests and merge
+  does not add missing repositories for you. If the task has several
+  repositories or folders, each repository also needs the same name there,
+  because its place in the task's workspace is named after it. Linked pull requests and merge
   requests also need the destination workspace to be connected to the same
   provider host, with the repository under the same path. Public GitHub needs no
   connection of its own, and a pull request from a fork can stay in the parent
@@ -255,6 +255,8 @@ credentials must work in the new workspace without being copied:
 - Nothing can still be using the repositories. Stop the task's sessions, close
   its terminals, and wait for queued messages, background work, reviews, and
   cleanup to finish.
+- A task that an issue or review watch created stays in the watch's workspace,
+  because the watch can still delete it.
 - A conversation that is waiting for your next message must be resumable. If its
   agent kept nothing to resume from, the task cannot move.
 - Files and branches already created for the task must belong to a local Git

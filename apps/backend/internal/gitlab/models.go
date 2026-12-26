@@ -414,6 +414,8 @@ type TaskMR struct {
 	ClosedAt              *time.Time `json:"closed_at,omitempty" db:"closed_at"`
 	LastSyncedAt          *time.Time `json:"last_synced_at,omitempty" db:"last_synced_at"`
 	UpdatedAt             time.Time  `json:"updated_at" db:"updated_at"`
+	// expectedWorkspaceID is the workspace the association was resolved in.
+	expectedWorkspaceID string
 }
 
 // TaskMRsResponse is the shape returned by GET /workspaces/:id/task-mrs.

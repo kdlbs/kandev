@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"slices"
 	"strings"
 
@@ -73,56 +74,42 @@ func (s *Service) prepareTaskTransferRepositoryProof(
 			delete(mapping, sourceID)
 		}
 	}
-	dropUnusableCheckoutNames(snapshot, mapping)
+	dropRelocatedCheckouts(snapshot, mapping)
 	return &models.TaskTransferRepositoryProof{
 		Snapshot: *snapshot, Mapping: mapping,
 		Storage: proveTransferStorage(ctx, command.ExpectedSourceWorkspaceID, command.TaskID, snapshot, mapping, &backing),
 	}, nil
 }
 
-// dropUnusableCheckoutNames leaves repositories unmapped whose checkouts could
-// not be created under the destination registrations although they can be under
-// the source ones. Renaming a destination registration resolves it.
-func dropUnusableCheckoutNames(snapshot *models.TaskTransferRepositorySnapshot, mapping map[string]string) {
-	source, destination, ok := transferBranchInputs(snapshot, mapping)
-	if !ok {
-		return
+// dropRelocatedCheckouts leaves repositories unmapped whose workspace entry
+// would change with the registration. Entries are named after registrations, so
+// a task with several of them keeps its layout only under equal names. Next to
+// a local workspace root, the entry of a further local repository is a link to
+// the registered directory, which has to stay the same one.
+func dropRelocatedCheckouts(snapshot *models.TaskTransferRepositorySnapshot, mapping map[string]string) {
+	registrations := transferRegistrationsByID(snapshot)
+	several := len(snapshot.Attachments)+len(snapshot.FolderNames) > 1
+	linked := slices.ContainsFunc(snapshot.Environments, func(environment models.TaskTransferRepositoryEnvironment) bool {
+		return environment.WorkspacePath != "" && models.IsLocalWorkspaceExecutorType(environment.ExecutorType)
+	})
+	first := math.MaxInt
+	for _, attachment := range snapshot.Attachments {
+		first = min(first, attachment.Position)
 	}
-	before := usableCheckoutNames(snapshot, source)
-	after := usableCheckoutNames(snapshot, destination)
-	for index, attachment := range snapshot.Attachments {
-		if before[index] && !after[index] {
+	for _, attachment := range snapshot.Attachments {
+		target, mapped := mapping[attachment.RepositoryID]
+		if !mapped {
+			continue
+		}
+		source, destination := registrations[attachment.RepositoryID], registrations[target]
+		renamed := several && source.Name != destination.Name
+		unnamed := worktree.SanitizeRepoDirName(destination.Name) == "" && worktree.SanitizeRepoDirName(source.Name) != ""
+		relinked := linked && attachment.Position > first && source.LocalPath != "" &&
+			!sameResolvedPath(source.LocalPath, destination.LocalPath)
+		if renamed || unnamed || relinked {
 			delete(mapping, attachment.RepositoryID)
 		}
 	}
-}
-
-// usableCheckoutNames reports for each attachment whether its workspace entry
-// has a valid name of its own. The first branch of a repository is named after
-// its registration and every further one also after the branch.
-func usableCheckoutNames(snapshot *models.TaskTransferRepositorySnapshot, inputs []worktree.BranchIdentityInput) []bool {
-	registered := transferRegistrationsByID(snapshot)
-	plans := worktree.BuildBranchIdentityPlans(inputs)
-	names, taken := make([]string, len(inputs)), map[string]int{}
-	for _, folder := range snapshot.FolderNames {
-		taken[folder]++
-	}
-	for index, attachment := range snapshot.Attachments {
-		name := worktree.SanitizeRepoDirName(registered[inputs[index].RepositoryID].Name)
-		if name != "" && plans[index].PathSlug != "" {
-			name += "-" + plans[index].PathSlug
-		}
-		if attachment.RelativePath != "" {
-			name = attachment.RelativePath
-		}
-		names[index] = name
-		taken[name]++
-	}
-	usable := make([]bool, len(names))
-	for index, name := range names {
-		usable[index] = name != "" && taken[name] == 1
-	}
-	return usable
 }
 
 func transferRegistrationsByID(snapshot *models.TaskTransferRepositorySnapshot) map[string]models.TaskTransferRepositoryRegistration {

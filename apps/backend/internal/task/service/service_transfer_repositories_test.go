@@ -2,9 +2,11 @@ package service
 
 import (
 	"context"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/kandev/kandev/internal/auth/authn"
@@ -68,9 +70,9 @@ func TestServiceTransferTaskReportsAmbiguousRepositoryMapping(t *testing.T) {
 	}
 }
 
-// Checkouts are named after their registration. Two destination registrations
-// that share one directory name could not be checked out for the same task.
-func TestServiceTransferTaskReportsCollidingCheckoutNames(t *testing.T) {
+// Checkouts are named after their registration, so other names would relocate
+// the checkouts of a task with several repositories.
+func TestServiceTransferTaskReportsRenamedCheckouts(t *testing.T) {
 	svc, _, repo := createTestService(t)
 	task := seedServiceTaskTransfer(t, repo, "owner-1")
 	named := func(id, workspaceID, providerName, name string) *models.Repository {
@@ -80,7 +82,7 @@ func TestServiceTransferTaskReportsCollidingCheckoutNames(t *testing.T) {
 	}
 	seedServiceTransferRepositories(t, repo, task.ID,
 		named("source-a", "transfer-ws-source", "a", "service-a"), named("source-b", "transfer-ws-source", "b", "service-b"),
-		named("destination-a", "transfer-ws-destination", "a", "api/service"), named("destination-b", "transfer-ws-destination", "b", "api-service"))
+		named("destination-a", "transfer-ws-destination", "a", "service-a"), named("destination-b", "transfer-ws-destination", "b", "docs"))
 	ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "owner-1", Role: authn.RoleMember})
 
 	_, err := svc.TransferTask(ctx, serviceTaskTransferCommand(task))
@@ -97,34 +99,37 @@ func TestServiceTransferTaskReportsCollidingCheckoutNames(t *testing.T) {
 	}
 }
 
-func TestDropUnusableCheckoutNames(t *testing.T) {
-	attachment := func(id, repositoryID, branch, path string, position int) models.TaskTransferRepositoryAttachment {
-		return models.TaskTransferRepositoryAttachment{ID: id, RepositoryID: repositoryID, BaseBranch: "main", CheckoutBranch: branch,
-			RelativePath: path, Position: position}
-	}
+func TestDropRelocatedCheckouts(t *testing.T) {
+	both := []models.TaskTransferRepositoryAttachment{{ID: "1", RepositoryID: "service"}, {ID: "2", RepositoryID: "docs", Position: 1}}
+	shared, other := t.TempDir(), t.TempDir()
 	for name, tc := range map[string]struct {
 		attachments []models.TaskTransferRepositoryAttachment
 		folders     []string
-		// names are the destination names of the repositories service and docs.
-		service, docs string
-		mapped        int
+		executor    models.ExecutorType
+		// service and docs are the destination names, docsPath the destination
+		// directory of docs.
+		service, docs, docsPath string
+		want                    []string
 	}{
-		"distinct names":   {[]models.TaskTransferRepositoryAttachment{attachment("1", "service", "", "", 0), attachment("2", "docs", "", "", 1)}, nil, "api", "docs", 2},
-		"name of a branch": {[]models.TaskTransferRepositoryAttachment{attachment("1", "service", "", "", 0), attachment("2", "service", "dev", "", 1), attachment("3", "docs", "", "", 2)}, nil, "api", "api-dev", 0},
-		"name of a folder": {[]models.TaskTransferRepositoryAttachment{attachment("1", "service", "", "", 0)}, []string{"notes"}, "notes", "docs", 1},
-		"no usable name":   {[]models.TaskTransferRepositoryAttachment{attachment("1", "service", "", "", 0), attachment("2", "docs", "", "", 1)}, nil, "工具", "docs", 1},
-		"explicit paths":   {[]models.TaskTransferRepositoryAttachment{attachment("1", "service", "", "left", 0), attachment("2", "docs", "", "right", 1)}, nil, "same", "same", 2},
+		"same names":                  {both, nil, models.ExecutorTypeWorktree, "service", "docs", other, []string{"docs", "service"}},
+		"renamed next to another":     {both, nil, models.ExecutorTypeWorktree, "api", "docs", other, []string{"docs"}},
+		"renamed next to a folder":    {both[:1], []string{"notes"}, models.ExecutorTypeWorktree, "api", "docs", other, []string{"docs"}},
+		"renamed on its own":          {both[:1], nil, models.ExecutorTypeWorktree, "api", "docs", other, []string{"docs", "service"}},
+		"name without a directory":    {both[:1], nil, models.ExecutorTypeWorktree, "工具", "docs", other, []string{"docs"}},
+		"local link to its directory": {both, nil, models.ExecutorTypeLocal, "service", "docs", shared, []string{"docs", "service"}},
+		"local link elsewhere":        {both, nil, models.ExecutorTypeLocal, "service", "docs", other, []string{"service"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			snapshot := &models.TaskTransferRepositorySnapshot{
-				Registrations: []models.TaskTransferRepositoryRegistration{{ID: "service", Name: "service"}, {ID: "docs", Name: "docs"}},
-				Candidates:    []models.TaskTransferRepositoryRegistration{{ID: "service-dst", Name: tc.service}, {ID: "docs-dst", Name: tc.docs}},
+				Registrations: []models.TaskTransferRepositoryRegistration{{ID: "service", Name: "service", LocalPath: shared}, {ID: "docs", Name: "docs", LocalPath: shared}},
+				Candidates:    []models.TaskTransferRepositoryRegistration{{ID: "service-dst", Name: tc.service, LocalPath: other}, {ID: "docs-dst", Name: tc.docs, LocalPath: tc.docsPath}},
 				Attachments:   tc.attachments, FolderNames: tc.folders,
+				Environments: []models.TaskTransferRepositoryEnvironment{{ID: "env", ExecutorType: string(tc.executor), WorkspacePath: shared}},
 			}
 			mapping := map[string]string{"service": "service-dst", "docs": "docs-dst"}
-			dropUnusableCheckoutNames(snapshot, mapping)
-			if len(mapping) != tc.mapped {
-				t.Fatalf("mapping = %v, want %d entries", mapping, tc.mapped)
+			dropRelocatedCheckouts(snapshot, mapping)
+			if got := slices.Sorted(maps.Keys(mapping)); !slices.Equal(got, tc.want) {
+				t.Fatalf("mapped = %v, want %v", got, tc.want)
 			}
 		})
 	}
