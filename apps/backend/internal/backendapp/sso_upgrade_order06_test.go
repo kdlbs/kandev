@@ -474,6 +474,13 @@ func TestSSOOrder06TableDigestsIgnoreColumnOrder(t *testing.T) {
 	}}
 	require.Equal(t, ssoOrder06TableDigests(first), ssoOrder06TableDigests(reordered))
 
+	changedSessionOwner := cloneSSOSnapshot(first)
+	ownerTable := changedSessionOwner.Tables["auth_sessions"]
+	ownerTable.Rows[0][1] = ssoCellValue{Kind: "string", Value: "user-2"}
+	changedSessionOwner.Tables["auth_sessions"] = ownerTable
+	require.NotEqual(t, ssoOrder06TableDigests(first), ssoOrder06TableDigests(changedSessionOwner),
+		"canonical column order must retain auth_sessions.user_id in the digest")
+
 	changedSessionValue := cloneSSOSnapshot(first)
 	changedTable := changedSessionValue.Tables["auth_sessions"]
 	changedTable.Rows[0][2] = ssoCellValue{Kind: "string", Value: "oidc"}
