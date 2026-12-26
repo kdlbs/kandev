@@ -2,7 +2,7 @@
 id: 01-preserve-workspace
 specification_version: 1
 title: Preserve Docker workspaces during agent replacement
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 plan: plan.md
@@ -299,6 +299,57 @@ end-to-end successful fallback. No further retry or completion is claimed.
     "attempt": 2,
     "revision": "e26a97c8b120a4639dcf083cc0116c36fa4cb116 (dirty inputs)",
     "digest": "6629c4d207c4f45b72d394cb589fc6827dabfa143196bfeaccece00801dcd5be",
+    "observed": "Final six-case managed matrix passed, including Local and Remote Docker account fallback. Successor output persists after reload, the same container and sentinel survive, and explicit task deletion removes the container.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.4dXNEuAp.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.4dXNEuAp.log": "edfac945f6261deaf53f40da11275e94f87de0819de4bff46e529f036824e496"
+    },
+    "verdict": "pass",
+    "resolution": "Fixed replacement guard ownership and Local Docker retained journal initialization; refreshed focused race and full live matrix evidence on the final inputs."
+  },
+  {
+    "id": "01-preserve-workspace-retention",
+    "attempt": 3,
+    "revision": "be01b8d1bfb90eaf66b4225341ef96c9cd9de95c (dirty inputs)",
+    "digest": "a14b77e403cbfae8c881a008c9a707d033f40aeb2c390801fe38e63ba22795ed",
+    "observed": "Internal replacement retention, allocation rollback and explicit cleanup pass focused race checks. Replacement launch failure reuses only the owning session guard.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-resumed-race.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-replacement-guard-red.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-resumed-race.log": "5c09a897d17de7ba3e20d6eafcd0eb50ae8fe7012dcccc6a9bc391fc5168c57d",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-replacement-guard-red.log": "8aa30c11c55d8a8cbf6c6304a401718aa5f3ba7422511233528e67287c6889e2"
+    },
+    "verdict": "pass",
+    "resolution": "Fixed replacement guard ownership and Local Docker retained journal initialization; refreshed focused race and full live matrix evidence on the final inputs."
+  },
+  {
+    "id": "01-preserve-workspace-journal",
+    "attempt": 3,
+    "revision": "be01b8d1bfb90eaf66b4225341ef96c9cd9de95c (dirty inputs)",
+    "digest": "a14b77e403cbfae8c881a008c9a707d033f40aeb2c390801fe38e63ba22795ed",
+    "observed": "Local and Remote Docker existing journals reopen; new sibling paths initialize. Docker API path errors fail closed. Local regression failed before the fix and passes with race detection.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/local-journal-red.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/local-journal-green.log",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-resumed-race.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/local-journal-red.log": "b9184f626f49bb980a3a96e92c6db2af12104359d0b182936b7bb9cc1a115248",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/local-journal-green.log": "6bec8b187309600601344348cc8673194b2341b93b2a21552963e6083a40fc0d",
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-resumed-race.log": "5c09a897d17de7ba3e20d6eafcd0eb50ae8fe7012dcccc6a9bc391fc5168c57d"
+    },
+    "verdict": "pass",
+    "resolution": "Fixed replacement guard ownership and Local Docker retained journal initialization; refreshed focused race and full live matrix evidence on the final inputs."
+  },
+  {
+    "id": "01-preserve-workspace-journey",
+    "attempt": 3,
+    "revision": "be01b8d1bfb90eaf66b4225341ef96c9cd9de95c (dirty inputs)",
+    "digest": "a14b77e403cbfae8c881a008c9a707d033f40aeb2c390801fe38e63ba22795ed",
     "observed": "Final six-case managed matrix passed, including Local and Remote Docker account fallback. Successor output persists after reload, the same container and sentinel survive, and explicit task deletion removes the container.",
     "evidence": [
       "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.4dXNEuAp.log"

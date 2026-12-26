@@ -2,7 +2,7 @@
 id: 02-reconnect-delivery
 specification_version: 1
 title: Reconnect Remote Docker delivery after transport loss
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 plan: plan.md
@@ -304,6 +304,51 @@ end-to-end successful fallback. No further retry or completion is claimed.
     "attempt": 2,
     "revision": "e26a97c8b120a4639dcf083cc0116c36fa4cb116 (dirty inputs)",
     "digest": "a0b696eb60a965b0b2b54dccc1cf08ff8f354567aaa7d8988ea3ce4592fa4701",
+    "observed": "Final six-case managed matrix passed disconnect, sustained outage, backend restart, and restart plus disconnect. Each retained its execution/container and displayed one recovered answer after reload.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.4dXNEuAp.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.4dXNEuAp.log": "edfac945f6261deaf53f40da11275e94f87de0819de4bff46e529f036824e496"
+    },
+    "verdict": "pass",
+    "resolution": "Fixed replacement guard ownership and Local Docker retained journal initialization; refreshed focused race and full live matrix evidence on the final inputs."
+  },
+  {
+    "id": "02-reconnect-delivery-reconnect",
+    "attempt": 4,
+    "revision": "be01b8d1bfb90eaf66b4225341ef96c9cd9de95c (dirty inputs)",
+    "digest": "d089cb834a66a8920e152e94852a63970886def1c05a050d441a48dbe54b5c78",
+    "observed": "Authenticated staged reconnect and delivery transport budget pass the focused race selection on final production inputs.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-remote-race.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-remote-race.log": "7d44144a317f5b40f36051063d76f102754dea60ecbf7accea3e7225b602f56f"
+    },
+    "verdict": "pass",
+    "resolution": "Fixed replacement guard ownership and Local Docker retained journal initialization; refreshed focused race and full live matrix evidence on the final inputs."
+  },
+  {
+    "id": "02-reconnect-delivery-ownership",
+    "attempt": 4,
+    "revision": "be01b8d1bfb90eaf66b4225341ef96c9cd9de95c (dirty inputs)",
+    "digest": "d089cb834a66a8920e152e94852a63970886def1c05a050d441a48dbe54b5c78",
+    "observed": "Stop, cancellation, competing connection and late abort controls pass race checks. Reconnect does not create containers or resend the prompt.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-remote-race.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/docker-recovery-remote-race.log": "7d44144a317f5b40f36051063d76f102754dea60ecbf7accea3e7225b602f56f"
+    },
+    "verdict": "pass",
+    "resolution": "Fixed replacement guard ownership and Local Docker retained journal initialization; refreshed focused race and full live matrix evidence on the final inputs."
+  },
+  {
+    "id": "02-reconnect-delivery-journey",
+    "attempt": 3,
+    "revision": "be01b8d1bfb90eaf66b4225341ef96c9cd9de95c (dirty inputs)",
+    "digest": "d089cb834a66a8920e152e94852a63970886def1c05a050d441a48dbe54b5c78",
     "observed": "Final six-case managed matrix passed disconnect, sustained outage, backend restart, and restart plus disconnect. Each retained its execution/container and displayed one recovered answer after reload.",
     "evidence": [
       "/Users/cfl12/.cache/kdev-control/runs/docker-recovery/tmp/kandev-run.e2e.4dXNEuAp.log"
