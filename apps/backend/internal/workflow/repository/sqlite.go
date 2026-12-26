@@ -653,14 +653,14 @@ func (r *Repository) GetSystemTemplates(ctx context.Context) ([]*models.Workflow
 
 // CreateStep creates a new workflow step.
 func (r *Repository) CreateStep(ctx context.Context, step *models.WorkflowStep) error {
-	_, err := r.CreateStepWithDemotedStartSteps(ctx, step)
+	_, err := r.createStepWithDemotedStartSteps(ctx, step, nil, false)
 	return err
 }
 
 // CreateStepWithDemotedStartSteps creates a new workflow step and returns any
 // previously-start steps demoted as part of the same transaction.
 func (r *Repository) CreateStepWithDemotedStartSteps(ctx context.Context, step *models.WorkflowStep) ([]*models.WorkflowStep, error) {
-	return r.createStepWithDemotedStartSteps(ctx, step, nil)
+	return r.createStepWithDemotedStartSteps(ctx, step, nil, true)
 }
 
 // CreateStepWithDemotedStartStepsIfWorkflowUnchanged creates a step only while
@@ -668,7 +668,7 @@ func (r *Repository) CreateStepWithDemotedStartSteps(ctx context.Context, step *
 func (r *Repository) CreateStepWithDemotedStartStepsIfWorkflowUnchanged(
 	ctx context.Context, step *models.WorkflowStep, expectedWorkflow time.Time,
 ) ([]*models.WorkflowStep, error) {
-	return r.createStepWithDemotedStartSteps(ctx, step, &expectedWorkflow)
+	return r.createStepWithDemotedStartSteps(ctx, step, &expectedWorkflow, true)
 }
 
 // lockWorkflowRowForStepWrite serializes step creation with workflow deletion
@@ -700,8 +700,22 @@ func (r *Repository) lockWorkflowRowForStepWrite(
 	return nil
 }
 
+// demoteStartStepsForCreate clears the other start steps when the new step is
+// the start step.
+func (r *Repository) demoteStartStepsForCreate(
+	ctx context.Context, tx *sqlx.Tx, step *models.WorkflowStep, expectedWorkflow *time.Time,
+) ([]*models.WorkflowStep, error) {
+	if !step.IsStartStep {
+		return nil, nil
+	}
+	if expectedWorkflow == nil {
+		return r.demoteOtherStartSteps(ctx, tx, step.WorkflowID, step.ID, step.UpdatedAt)
+	}
+	return r.demoteOtherStartStepsIfWorkflowUnchanged(ctx, tx, step.WorkflowID, step.ID, step.UpdatedAt, *expectedWorkflow)
+}
+
 func (r *Repository) createStepWithDemotedStartSteps(
-	ctx context.Context, step *models.WorkflowStep, expectedWorkflow *time.Time,
+	ctx context.Context, step *models.WorkflowStep, expectedWorkflow *time.Time, requireTarget bool,
 ) ([]*models.WorkflowStep, error) {
 	if step.ID == "" {
 		step.ID = uuid.New().String()
@@ -737,17 +751,13 @@ func (r *Repository) createStepWithDemotedStartSteps(
 	if err := r.lockWorkflowRowForStepWrite(ctx, tx, step.WorkflowID, expectedWorkflow); err != nil {
 		return nil, err
 	}
+	if err := requireSessionTargetStep(ctx, tx, step, requireTarget); err != nil {
+		return nil, err
+	}
 
-	var demoted []*models.WorkflowStep
-	if step.IsStartStep {
-		if expectedWorkflow == nil {
-			demoted, err = r.demoteOtherStartSteps(ctx, tx, step.WorkflowID, step.ID, now)
-		} else {
-			demoted, err = r.demoteOtherStartStepsIfWorkflowUnchanged(ctx, tx, step.WorkflowID, step.ID, now, *expectedWorkflow)
-		}
-		if err != nil {
-			return nil, err
-		}
+	demoted, err := r.demoteStartStepsForCreate(ctx, tx, step, expectedWorkflow)
+	if err != nil {
+		return nil, err
 	}
 
 	insertQuery := `
@@ -910,7 +920,7 @@ func (r *Repository) GetStep(ctx context.Context, id string) (*models.WorkflowSt
 
 // UpdateStep updates an existing workflow step.
 func (r *Repository) UpdateStep(ctx context.Context, step *models.WorkflowStep) error {
-	_, err := r.UpdateStepWithDemotedStartSteps(ctx, step)
+	_, err := r.updateStepWithDemotedStartSteps(ctx, step, &step.IsStartStep, nil, nil, false)
 	return err
 }
 
@@ -922,7 +932,7 @@ func (r *Repository) UpdateStepWithDemotedStartSteps(ctx context.Context, step *
 
 // UpdateStepWithDemotedStartStepsIntent preserves omitted start selection in the update transaction.
 func (r *Repository) UpdateStepWithDemotedStartStepsIntent(ctx context.Context, step *models.WorkflowStep, isStartStep *bool) ([]*models.WorkflowStep, error) {
-	return r.updateStepWithDemotedStartSteps(ctx, step, isStartStep, nil, nil)
+	return r.updateStepWithDemotedStartSteps(ctx, step, isStartStep, nil, nil, true)
 }
 
 // UpdateStepWithDemotedStartStepsIfUnchanged updates a step and any start-step
@@ -930,11 +940,11 @@ func (r *Repository) UpdateStepWithDemotedStartStepsIntent(ctx context.Context, 
 func (r *Repository) UpdateStepWithDemotedStartStepsIfUnchanged(
 	ctx context.Context, step *models.WorkflowStep, expectedWorkflow, expectedStep time.Time,
 ) ([]*models.WorkflowStep, error) {
-	return r.updateStepWithDemotedStartSteps(ctx, step, &step.IsStartStep, &expectedWorkflow, &expectedStep)
+	return r.updateStepWithDemotedStartSteps(ctx, step, &step.IsStartStep, &expectedWorkflow, &expectedStep, true)
 }
 
 func (r *Repository) updateStepWithDemotedStartSteps(
-	ctx context.Context, step *models.WorkflowStep, isStartStep *bool, expectedWorkflow, expectedStep *time.Time,
+	ctx context.Context, step *models.WorkflowStep, isStartStep *bool, expectedWorkflow, expectedStep *time.Time, requireTarget bool,
 ) ([]*models.WorkflowStep, error) {
 	step.UpdatedAt = time.Now().UTC()
 	step.ProfileSessionStartPolicy = taskmodels.NormalizeWorkflowProfileSessionStartPolicy(string(step.ProfileSessionStartPolicy))
@@ -959,6 +969,9 @@ func (r *Repository) updateStepWithDemotedStartSteps(
 	}
 	defer func() { _ = tx.Rollback() }()
 	if err := r.lockOfficeEligibilityScopes(ctx, tx.Tx, nil, []string{step.ID}, []string{step.WorkflowID}); err != nil {
+		return nil, err
+	}
+	if err := requireSessionTargetStep(ctx, tx, step, requireTarget); err != nil {
 		return nil, err
 	}
 
@@ -1203,23 +1216,7 @@ func (r *Repository) ClearStepReferences(ctx context.Context, workflowID, stepID
 	}
 
 	for _, step := range steps {
-		modified := false
-		var changed bool
-		step.Events.OnTurnStart, changed = removeStepReferences(step.Events.OnTurnStart, func(action models.OnTurnStartAction) bool {
-			return action.Type == models.OnTurnStartMoveToStep && referencesStep(action.Config, stepID)
-		})
-		modified = modified || changed
-		step.Events.OnTurnComplete, changed = removeStepReferences(step.Events.OnTurnComplete, func(action models.OnTurnCompleteAction) bool {
-			return action.Type == models.OnTurnCompleteMoveToStep && referencesStep(action.Config, stepID)
-		})
-		modified = modified || changed
-		step.Events, changed = clearGenericStepReferences(step.Events, stepID)
-		modified = modified || changed
-		if step.PullFromStepID == stepID {
-			step.PullFromStepID = ""
-			modified = true
-		}
-		if modified {
+		if clearStepReferences(step, stepID) {
 			if err := r.UpdateStep(ctx, step); err != nil {
 				return fmt.Errorf("failed to clear step reference from step %s: %w", step.ID, err)
 			}
@@ -1227,6 +1224,28 @@ func (r *Repository) ClearStepReferences(ctx context.Context, workflowID, stepID
 	}
 
 	return nil
+}
+
+// clearStepReferences drops every transition and pull reference from step to
+// stepID and reports whether anything changed.
+func clearStepReferences(step *models.WorkflowStep, stepID string) bool {
+	modified := false
+	var changed bool
+	step.Events.OnTurnStart, changed = removeStepReferences(step.Events.OnTurnStart, func(action models.OnTurnStartAction) bool {
+		return action.Type == models.OnTurnStartMoveToStep && referencesStep(action.Config, stepID)
+	})
+	modified = modified || changed
+	step.Events.OnTurnComplete, changed = removeStepReferences(step.Events.OnTurnComplete, func(action models.OnTurnCompleteAction) bool {
+		return action.Type == models.OnTurnCompleteMoveToStep && referencesStep(action.Config, stepID)
+	})
+	modified = modified || changed
+	step.Events, changed = clearGenericStepReferences(step.Events, stepID)
+	modified = modified || changed
+	if step.PullFromStepID == stepID {
+		step.PullFromStepID = ""
+		modified = true
+	}
+	return modified
 }
 
 func removeStepReferences[T any](actions []T, shouldRemove func(T) bool) ([]T, bool) {
@@ -1287,6 +1306,13 @@ func (r *Repository) DeleteStep(ctx context.Context, id string) error {
 	if err := r.lockOfficeEligibilityScopes(ctx, tx, nil, []string{id}, nil); err != nil {
 		return err
 	}
+	if err := r.deleteStepTx(ctx, tx, id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (r *Repository) deleteStepTx(ctx context.Context, tx *sql.Tx, id string) error {
 	cleanupQuery := `
 		UPDATE tasks
 		SET queued_for_step_id = '', queued_at = NULL, wip_admitted = 1, metadata = `
@@ -1316,7 +1342,7 @@ func (r *Repository) DeleteStep(ctx context.Context, id string) error {
 	if rows == 0 {
 		return fmt.Errorf("%w: %s", models.ErrWorkflowStepNotFound, id)
 	}
-	return tx.Commit()
+	return nil
 }
 
 // ListStepsByWorkflow returns all workflow steps for a workflow.
