@@ -195,11 +195,9 @@ readiness have independent deadlines; the latter covers probes and reads.
 `session.recover` accepts these actions:
 
 - `resume` retries the current worktree and provider conversation.
-- `fresh_start` clears the running token. Gate both token sources in
-  `applyRunningRecordToResumeRequest` on `RecoveryAction`, including route
-  and ACP mirrors. Preserve prompt suppression and generation rules.
-  For waiting sessions use synchronous startup and guarded rollback so a
-  start error reaches recovery before readiness polling.
+- `fresh_start` skips both token sources and preserves prompt and generation
+  rules. Waiting sessions use synchronous startup and guarded rollback.
+  Shutdown interruption uses the shared cleanup without a failure transition.
 - `runtime_retry` keeps its current managed-runtime behavior.
 - `resume_new_branch` resumes the current provider conversation and permits
   replacement of only a confirmed unrecoverable worktree branch.

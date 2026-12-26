@@ -192,6 +192,8 @@ func (e *Executor) resolveSessionMCPProfile(ctx context.Context, taskID string, 
 // written between tool calls.
 const claudeACPAgentID = "claude-acp"
 
+const agentProcessStartupTimeout = 5 * time.Minute
+
 // reconcilePostMessageCapability offers post_message_kandev exactly when the
 // session's current agent is Claude ACP and the profile can ask operator
 // questions. A profile prepared for a different agent is corrected here.
@@ -414,7 +416,7 @@ func (e *Executor) runAgentProcessAsyncWithObservation(
 			startParent = ctx
 			updateCtx = ctx
 		}
-		startCtx, cancel := context.WithTimeout(startParent, 5*time.Minute)
+		startCtx, cancel := context.WithTimeout(startParent, agentProcessStartupTimeout)
 		defer cancel()
 
 		if observationSite != "" {

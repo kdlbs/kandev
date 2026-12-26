@@ -1660,12 +1660,16 @@ func (e *Executor) resumeSession(
 			startCtx := ctx
 			if waitingFreshStart {
 				var cancel context.CancelFunc
-				startCtx, cancel = context.WithTimeout(ctx, 5*time.Minute)
+				startCtx, cancel = context.WithTimeout(ctx, agentProcessStartupTimeout)
 				defer cancel()
 			}
 			if err := e.agentManager.StartAgentProcess(startCtx, resp.AgentExecutionID); err != nil {
 				cleanup := true
 				if waitingFreshStart {
+					if errors.Is(err, lifecycle.ErrAgentStartupInterruptedByShutdown) {
+						e.handleInterruptedStartup(ctx, task.ID, session.ID, resp.AgentExecutionID, resumeAttemptID)
+						return execution, err
+					}
 					handled, safe := e.routeFreshStartFailure(ctx, execution, resumeAttemptID, err)
 					if handled {
 						return execution, routingerr.SanitizeError(err)

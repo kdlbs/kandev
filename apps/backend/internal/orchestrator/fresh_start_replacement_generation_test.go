@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
 	"github.com/kandev/kandev/internal/orchestrator/executor"
 	"github.com/kandev/kandev/internal/orchestrator/watcher"
 	"github.com/kandev/kandev/internal/task/models"
@@ -180,7 +181,7 @@ func TestRecoverSessionFreshStartLaunchesReplacementGeneration(t *testing.T) {
 }
 
 func TestRecoverSessionFreshStartAfterReset(t *testing.T) {
-	for _, outcome := range []string{"failure", "cancel", "successor", "first", "replacement"} {
+	for _, outcome := range []string{"failure", "shutdown", "cancel", "successor", "first", "replacement"} {
 		t.Run(outcome, func(t *testing.T) { checkFreshStartAfterReset(t, outcome) })
 	}
 }
@@ -206,6 +207,9 @@ func checkFreshStartAfterReset(t *testing.T, outcome string) {
 		return &executor.LaunchAgentResponse{AgentExecutionID: "candidate"}, nil
 	}
 	fault := errors.New("fresh bootstrap rejected")
+	if outcome == "shutdown" {
+		fault = errors.Join(lifecycle.ErrAgentStartupInterruptedByShutdown, context.Canceled)
+	}
 	agent.startAgentProcessFunc = func(ctx context.Context, id string) error {
 		attemptID = executor.ResumeAttemptIDFromContext(ctx)
 		switch outcome {
@@ -243,6 +247,11 @@ func checkFreshStartAfterReset(t *testing.T, outcome string) {
 	}
 	require.ErrorContains(t, err, fault.Error())
 	switch outcome {
+	case "shutdown":
+		require.Equal(t, models.TaskSessionStateStarting, current.State)
+		require.Empty(t, current.ErrorMessage)
+		_, found := models.LoadLastAgentError(current.Metadata)
+		require.False(t, found)
 	case "cancel":
 		require.Equal(t, models.TaskSessionStateCancelled, current.State)
 	case "successor":

@@ -104,7 +104,7 @@ No migration, settings unlock, new provider protocol or rendered changes.
       "owner": "01-recover",
       "setup": "Waiting reset failure with stale provider identity and no running record",
       "action": "Fail process startup during fresh recovery",
-      "expected": "Original cause returned within five seconds, persisted waiting state and retry possible",
+      "expected": "Ordinary startup fault returns the cause and restores waiting. Shutdown interruption cleans up without projecting a startup fault.",
       "check": "Go recovery service and repository assertions",
       "surfaces": []
     },
@@ -130,14 +130,15 @@ Run the focused checks before and after the change. Record the failing assertion
 and final output for each scenario. The highest risk is apparent success while
 loading a discarded ID. Inspect the captured request before simulating readiness.
 For failure, release a blocked process start with a sentinel error, assert the
-caller finishes within five seconds without Stop and reload the row. Repeat
+caller finishes within five seconds without Stop and reload the row. Check
+that shutdown interruption leaves the startup state and error history intact. Repeat
 with cancellation and a newer attempt installed before release. Check cleanup
 targets only the obsolete execution. Reopen persisted state after successful
 replacement and assert no duplicate prompt or generation. API and UI share
 the recovery service. No scheduler or queue policy changes.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/orchestrator/executor -run '^TestApplyRunningRecordToResumeRequest_')
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/orchestrator/executor -run '^Test(ApplyRunningRecordToResumeRequest_|InterruptedStartupProjection)')
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 ./internal/orchestrator -run '^Test(RecoverSessionFreshStart|FreshStartAfterAuthBootstrapFailure|FreshStartSessionCreated)')
 git diff --check
 ```
@@ -183,6 +184,11 @@ Both commands in Verification passed on the working tree. The first covers
 tokens and the second covers replacement, failure and supersession, including
 the existing auth dispatch retry. Formatting and `git diff --check` passed.
 The fake provider and SQLite exercise service behavior without a browser.
+
+PR review identified a shutdown interruption case. The new service regression
+failed on the original branch because it restored waiting during shutdown.
+After routing interruption through shared cleanup, both focused Go commands
+passed again. Earlier receipts apply to the original implementation.
 
 ```json
 [
@@ -239,6 +245,66 @@ The fake provider and SQLite exercise service behavior without a browser.
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/6252-fresh-start/service.log": "2e1a725ddbbf02bcb7856d3588d8087005e858a665b8b3671c3b9193717eaedf"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "tokens",
+    "attempt": 2,
+    "resolution": "Reran on the shutdown fixup after the original receipt was superseded.",
+    "revision": "e8cdda821107+dirty",
+    "digest": "3c280c7b2c8ab1fea17ce0d7cdaeb38b0ecd54785a08d986e8488aa55425a512",
+    "observed": "Fresh start omitted metadata, route and running IDs. Ordinary resume and continuation preserved their respective identity and prompt rules.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6258-fixup/executor.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6258-fixup/executor.log": "f36a4ea5c3f73ee834204c9124383339410159499acd939dc489c8042ccd7102"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "replacement",
+    "attempt": 2,
+    "resolution": "Reran on the shutdown fixup after the original receipt was superseded.",
+    "revision": "e8cdda821107+dirty",
+    "digest": "3c280c7b2c8ab1fea17ce0d7cdaeb38b0ecd54785a08d986e8488aa55425a512",
+    "observed": "First and replacement launches sent no old ID or prompt. Duplicate session creation kept generation 1 or 2 respectively. After runtime deletion the ACP mirror held only the new ID.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6258-fixup/orchestrator.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6258-fixup/orchestrator.log": "30b373fc5ec0778755bd07c7f24181fcbfc0c357ef57809f96989e4c41dfb038"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "failure",
+    "attempt": 2,
+    "resolution": "Reran on the shutdown fixup after the original receipt was superseded.",
+    "revision": "e8cdda821107+dirty",
+    "digest": "3c280c7b2c8ab1fea17ce0d7cdaeb38b0ecd54785a08d986e8488aa55425a512",
+    "observed": "A rejected process start returned the provider cause within the deadline, persisted it with WAITING_FOR_INPUT and cleaned up the candidate. Shutdown interruption used shared cleanup and preserved the startup state and error history.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6258-fixup/orchestrator.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6258-fixup/orchestrator.log": "30b373fc5ec0778755bd07c7f24181fcbfc0c357ef57809f96989e4c41dfb038"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "superseded",
+    "attempt": 2,
+    "resolution": "Reran on the shutdown fixup after the original receipt was superseded.",
+    "revision": "e8cdda821107+dirty",
+    "digest": "3c280c7b2c8ab1fea17ce0d7cdaeb38b0ecd54785a08d986e8488aa55425a512",
+    "observed": "Cancellation and a newer STARTING attempt survived a stale failure. Only the candidate was stopped.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6258-fixup/orchestrator.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6258-fixup/orchestrator.log": "30b373fc5ec0778755bd07c7f24181fcbfc0c357ef57809f96989e4c41dfb038"
     },
     "verdict": "pass"
   }

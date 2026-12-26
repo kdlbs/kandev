@@ -82,7 +82,7 @@ unchanged. No browser layout or provider account is required.
 
 Both focused Go commands in Task 01 passed, including ordinary resume,
 replacement persistence, startup rollback, cancellation and supersession.
-The changed Go files passed formatting and the diff check passed.
+The changed Go files passed formatting and the diff check passed. The focused suites passed again after covering shutdown interruption.
 
 ## Risks
 
