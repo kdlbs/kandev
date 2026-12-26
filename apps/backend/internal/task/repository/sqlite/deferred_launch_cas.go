@@ -74,8 +74,8 @@ func (r *Repository) GetTaskDeferredLaunch(
 //
 // The transaction, row lock and update query are the ones setMetadataKeyIfStamp
 // already uses: one BeginTxx, then lockMetadataRow (SELECT … FOR UPDATE on
-// Postgres, a transaction-scoped read on SQLite), then the json_set / jsonb_set
-// single-key update, then commit. Only the comparison predicate is new.
+// Postgres, a transaction-scoped read on SQLite), then a single-key update or
+// removal, then commit.
 //
 // A lost comparison is reported through lostCompare with a nil error, and that
 // distinction is the point: a lost compare is an ordinary, expected race whose
@@ -119,11 +119,6 @@ func (r *Repository) setTaskDeferredLaunchIfUnchanged(
 	if value == nil {
 		return false, false, false, fmt.Errorf("deferred launch value must not be nil for task %s", taskID)
 	}
-	payload, err := json.Marshal(value)
-	if err != nil {
-		return false, false, false, fmt.Errorf("failed to serialize deferred launch record: %w", err)
-	}
-
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
 		return false, false, false, err
@@ -134,7 +129,7 @@ func (r *Repository) setTaskDeferredLaunchIfUnchanged(
 	if err != nil {
 		return false, false, false, err
 	}
-	_, found, err := decodeDeferredLaunch(metadata)
+	current, found, err := decodeDeferredLaunch(metadata)
 	if err != nil {
 		return false, false, false, err
 	}
@@ -147,18 +142,18 @@ func (r *Repository) setTaskDeferredLaunchIfUnchanged(
 		return false, true, false, nil
 	}
 
-	result, err := tx.ExecContext(ctx,
-		r.db.Rebind(metadataKeyUpdateQuery("tasks", r.db.DriverName())),
-		metadataKeyUpdateArgs(r.db.DriverName(), models.MetaKeyDeferredLaunch, string(payload), r.nowUTC(), taskID)...)
-	if err != nil {
+	// A present empty object still owns automatic starts. Remove the key
+	// when clearing the last ceiling fields, under the same lock as the comparison.
+	if len(value) == 0 && current[models.CeilingDeferredKey] == true {
+		removed, err := r.removeTaskMetadataKeyWithExecutor(ctx, tx, taskID, models.MetaKeyDeferredLaunch)
+		if err != nil {
+			return false, false, false, err
+		}
+		if !removed {
+			return false, false, false, fmt.Errorf("deferred launch missing during clear for task %s", taskID)
+		}
+	} else if err := r.writeDeferredLaunchLocked(ctx, tx, taskID, value); err != nil {
 		return false, false, false, err
-	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return false, false, false, err
-	}
-	if rows == 0 {
-		return false, false, false, fmt.Errorf("task not found: %s", taskID)
 	}
 	if expectedOwner != "" {
 		released, releaseErr := r.removeTaskMetadataKeyIfValueWithExecutor(

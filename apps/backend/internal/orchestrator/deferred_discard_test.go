@@ -307,6 +307,7 @@ func TestDiscardDeferredCeilingLaunchKeepsSuccessorAutomationOwner(t *testing.T)
 	task, err := f.repo.GetTask(ctx, f.taskID)
 	require.NoError(t, err)
 	require.Equal(t, "successor-run", task.Metadata[models.MetaKeyAutomationStartOwned])
+	require.NotContains(t, task.Metadata, models.MetaKeyDeferredLaunch)
 }
 
 func TestDiscardDeferredCeilingLaunchLeavesExistingSessionUntouched(t *testing.T) {
@@ -367,9 +368,7 @@ func TestDiscardDeferredCeilingLaunchReleasesStoppedRetryOwner(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, models.AutomationStartOwned(task.Metadata),
 		"the exact stopped retry ledger must release its matching initial-start marker")
-	stored, _, err := base.repo.GetTaskDeferredLaunch(ctx, taskID)
-	require.NoError(t, err)
-	require.False(t, models.HasCeilingDeferredIntent(&models.Task{Metadata: map[string]interface{}{models.MetaKeyDeferredLaunch: stored}}))
+	require.NotContains(t, task.Metadata, models.MetaKeyDeferredLaunch)
 	stoppedRun, err := base.autoStore.GetRun(ctx, runID)
 	require.NoError(t, err)
 	require.Equal(t, automation.RunStatusFailed, stoppedRun.Status)

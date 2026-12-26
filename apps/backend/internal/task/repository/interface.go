@@ -175,6 +175,7 @@ type TaskRepository interface {
 	GetTaskDeferredLaunch(ctx context.Context, taskID string) (map[string]interface{}, interface{}, error)
 	// SetTaskDeferredLaunchIfUnchanged writes the deferred_launch record only
 	// when the stored value still matches prior (from GetTaskDeferredLaunch).
+	// An empty replacement clears a ceiling deferral by removing the key.
 	// A lost comparison is reported through lostCompare with a nil error: it
 	// is an ordinary, expected race whose handling is to re-read and re-apply,
 	// not a failure.

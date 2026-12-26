@@ -150,12 +150,15 @@ func TestSetTaskDeferredLaunchRejectsAStalePresentPrior(t *testing.T) {
 	}
 
 	record[models.CeilingReasonCodeKey] = "ceiling"
-	stored, lost, err := repo.SetTaskDeferredLaunchIfUnchanged(ctx, "cas-stale", prior, record)
-	if err != nil {
-		t.Fatalf("stale compare reported as an error: %v", err)
+	for _, replacement := range []map[string]interface{}{record, {}} {
+		stored, lost, err := repo.SetTaskDeferredLaunchIfUnchanged(ctx, "cas-stale", prior, replacement)
+		if err != nil || stored || !lost {
+			t.Fatalf("stale write = (stored=%v, lost=%v, err=%v), want (false, true, nil)", stored, lost, err)
+		}
 	}
-	if stored || !lost {
-		t.Fatalf("stale write = (stored=%v, lost=%v), want (false, true)", stored, lost)
+	after, _, err := repo.GetTaskDeferredLaunch(ctx, "cas-stale")
+	if err != nil || after[models.CeilingQueuedAtKey] != json.Number("2") {
+		t.Fatalf("successor changed: record=%v err=%v", after, err)
 	}
 }
 
@@ -234,14 +237,16 @@ func TestClearTaskDeferredLaunchAndReleaseOwnershipRollsBackBothWrites(t *testin
 		t.Fatalf("create owner-clear failure trigger: %v", err)
 	}
 
-	stored, lostCompare, released, err := repo.ClearTaskDeferredLaunchAndReleaseOwnershipIfUnchanged(
-		ctx, "cas-discard-rollback", prior, map[string]interface{}{"wip_deferred": true}, "run-1",
-	)
-	if err == nil {
-		t.Fatalf("ClearTaskDeferredLaunchAndReleaseOwnershipIfUnchanged = (%v, %v, %v, nil), want a trigger error", stored, lostCompare, released)
-	}
-	if stored || lostCompare || released {
-		t.Fatalf("ClearTaskDeferredLaunchAndReleaseOwnershipIfUnchanged = (%v, %v, %v, %v), want no reported writes", stored, lostCompare, released, err)
+	for _, replacement := range []map[string]interface{}{{"wip_deferred": true}, {}} {
+		stored, lostCompare, released, err := repo.ClearTaskDeferredLaunchAndReleaseOwnershipIfUnchanged(
+			ctx, "cas-discard-rollback", prior, replacement, "run-1",
+		)
+		if err == nil {
+			t.Fatalf("ClearTaskDeferredLaunchAndReleaseOwnershipIfUnchanged = (%v, %v, %v, nil), want a trigger error", stored, lostCompare, released)
+		}
+		if stored || lostCompare || released {
+			t.Fatalf("ClearTaskDeferredLaunchAndReleaseOwnershipIfUnchanged = (%v, %v, %v, %v), want no reported writes", stored, lostCompare, released, err)
+		}
 	}
 
 	after, _, readErr := repo.GetTaskDeferredLaunch(ctx, "cas-discard-rollback")

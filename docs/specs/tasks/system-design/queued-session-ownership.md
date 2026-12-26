@@ -1,5 +1,5 @@
 ---
-status: draft
+status: current
 system: tasks
 requirements:
   - REQ-TASKS-QUEUED-SESSION-OWNERSHIP-001
@@ -103,10 +103,14 @@ helpers and writes when unused; retain any code with a demonstrated independent
 lifecycle purpose. Existing metadata remains inert without a schema migration
 or destructive backfill. Do not remove background-work or Office parking.
 
-The shared eligibility predicate still handles deferred launch metadata. Absent,
-null, or empty objects represent no pending launch. `stripCeilingRecordKeys`
-produces empty objects after settlement. Preserve nonempty-record validation;
-do not weaken the replay parser to fix status inspection.
+For passive inspection, absent, null and empty objects imply no pending launch.
+Preserve replay validation and startup ownership checks for legacy records.
+
+For AC 002.7, when `stripCeilingRecordKeys` leaves no keys,
+`setTaskDeferredLaunchIfUnchanged` removes `deferred_launch` after the locked
+prior comparison, in the same transaction as any conditional owner release.
+Persist nonempty remainders intact. This lets `launchDeferredTask` fall through
+on a later promotion without relaxing validation or erasing a successor.
 
 A queued destination remains owned by its accepted launch. Opening it cannot
 create another resume. A different selected session can recover with available
