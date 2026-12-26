@@ -283,15 +283,16 @@ type ssoUpgradeCellReport struct {
 }
 
 type ssoUpgradeCheck struct {
-	Revision      string            `json:"revision"`
-	SchemaVersion string            `json:"schema_version"`
-	TableCount    int               `json:"table_count"`
-	TableDigest   string            `json:"table_digest"`
-	FileDigest    string            `json:"file_digest"`
-	ProbeDigest   string            `json:"probe_digest"`
-	MatchBaseline bool              `json:"match_baseline"`
-	Details       map[string]string `json:"details,omitempty"`
-	tableDigests  map[string]string
+	Revision       string            `json:"revision"`
+	SchemaVersion  string            `json:"schema_version"`
+	TableCount     int               `json:"table_count"`
+	TableDigest    string            `json:"table_digest"`
+	FileDigest     string            `json:"file_digest"`
+	ProbeDigest    string            `json:"probe_digest"`
+	MatchBaseline  bool              `json:"match_baseline"`
+	Details        map[string]string `json:"details,omitempty"`
+	tableDigests   map[string]string
+	tableRowCounts map[string]int
 }
 
 type ssoUpgradeTarget struct {

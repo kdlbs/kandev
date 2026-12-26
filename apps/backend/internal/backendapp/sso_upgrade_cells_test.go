@@ -487,7 +487,14 @@ func (h *ssoUpgradeHarness) recordCheckpoint(t *testing.T, cell *ssoUpgradeCellR
 	check := &ssoUpgradeCheck{
 		Revision: build.Revision, SchemaVersion: target.schemaVersion(t), TableCount: len(digests), TableDigest: ssoOverallDigest(digests),
 		FileDigest: ssoOverallDigest(snapshot.Files), ProbeDigest: probeDigest,
-		MatchBaseline: match, Details: details, tableDigests: digests,
+		MatchBaseline: match, Details: details,
+	}
+	if h.order == "06" && (name == "upgrade" || name == "upgrade-installed") {
+		check.tableDigests = digests
+		check.tableRowCounts = make(map[string]int, len(snapshot.Tables))
+		for table, data := range snapshot.Tables {
+			check.tableRowCounts[table] = len(data.Rows)
+		}
 	}
 	if check.Details == nil {
 		check.Details = map[string]string{}

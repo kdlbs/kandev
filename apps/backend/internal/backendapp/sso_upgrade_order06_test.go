@@ -277,8 +277,13 @@ func validateSSOOrder06Evidence(evidence ssoOrder06Evidence, expected ssoOrder06
 				differentTables[table] = true
 			}
 		}
-		return fmt.Errorf("installed and absent OIDC package checkpoints do not isolate package files: tables %v, digests %s and %s",
-			sortedSSOKeys(differentTables), withoutPackage.TableDigest, withPackage.TableDigest)
+		details := make([]string, 0, len(differentTables))
+		for _, table := range sortedSSOKeys(differentTables) {
+			details = append(details, fmt.Sprintf("%s rows=%d/%d", table,
+				withoutPackage.tableRowCounts[table], withPackage.tableRowCounts[table]))
+		}
+		return fmt.Errorf("installed and absent OIDC package checkpoints do not isolate package files: %v, digests %s and %s",
+			details, withoutPackage.TableDigest, withPackage.TableDigest)
 	}
 	if withoutPackage.Details["oidc_plugin_installed"] != "false" ||
 		withPackage.Details["oidc_plugin_installed"] != "true" ||
