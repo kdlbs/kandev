@@ -70,7 +70,9 @@ keeps its output or error text. A cancelled call stays cancelled when its turn e
     "apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_child.go",
     "apps/backend/internal/task/repository/session_repository_test.go",
     "apps/backend/internal/task/repository/sqlite/conversation_receipts.go",
-    "apps/backend/internal/task/service/turn_tool_status_test.go"
+    "apps/backend/internal/task/service/turn_tool_status_test.go",
+    "apps/web/e2e/tests/kubernetes/kubernetes-failure-recovery.spec.ts",
+    "docs/specs/agents/requirements/acp-prompt-cancellation.md"
   ],
   "scenarios": [
     {
@@ -193,8 +195,8 @@ task storage and orchestrator packages.
   {
     "id": "prompt-end-calls",
     "attempt": 1,
-    "revision": "d1c0eb9543750277d4b01765a0d2293e4e1e8707+dirty",
-    "digest": "f9aea1b710576866fec0d2e4a3df80860f5da400519bc10506b4f3deb972968f",
+    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "digest": "77c10eab716bb49bc6de2dbce595bb3b3fa8820a6170e2ac27cc52f3d36c5174",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED left the calls in_progress. GREEN cancelled them before the terminal event, and the subagent stayed active.",
     "evidence": [
@@ -203,15 +205,15 @@ task storage and orchestrator packages.
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/acp-cancel-races/red1.log": "79132f612da9c7da03cb6c93337324cb43c30600008c85494bd409dc8615c63d",
-      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "9743f5e42418770cc8d6a4a9fa1d5ec5614e604feb2bde74fdf512001d16cbb9"
+      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "4e27f162844fe0b65b1916a2b645e21bd3f756a1488c8be4089a1ec93f3cf40f"
     },
     "verdict": "pass"
   },
   {
     "id": "capacity-evidence",
     "attempt": 1,
-    "revision": "d1c0eb9543750277d4b01765a0d2293e4e1e8707+dirty",
-    "digest": "f9aea1b710576866fec0d2e4a3df80860f5da400519bc10506b4f3deb972968f",
+    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "digest": "77c10eab716bb49bc6de2dbce595bb3b3fa8820a6170e2ac27cc52f3d36c5174",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED settled the launch after the error event. GREEN settled it first and still reported unaccounted background work. Taking the snapshot after cleanup made the test fail.",
     "evidence": [
@@ -220,15 +222,15 @@ task storage and orchestrator packages.
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/acp-cancel-races/red1.log": "79132f612da9c7da03cb6c93337324cb43c30600008c85494bd409dc8615c63d",
-      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "9743f5e42418770cc8d6a4a9fa1d5ec5614e604feb2bde74fdf512001d16cbb9"
+      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "4e27f162844fe0b65b1916a2b645e21bd3f756a1488c8be4089a1ec93f3cf40f"
     },
     "verdict": "pass"
   },
   {
     "id": "late-result",
     "attempt": 1,
-    "revision": "d1c0eb9543750277d4b01765a0d2293e4e1e8707+dirty",
-    "digest": "f9aea1b710576866fec0d2e4a3df80860f5da400519bc10506b4f3deb972968f",
+    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "digest": "77c10eab716bb49bc6de2dbce595bb3b3fa8820a6170e2ac27cc52f3d36c5174",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED had no payload for generic, shell, and file edit calls. GREEN kept the payload and text once, and no call became active.",
     "evidence": [
@@ -237,15 +239,15 @@ task storage and orchestrator packages.
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/acp-cancel-races/red1.log": "79132f612da9c7da03cb6c93337324cb43c30600008c85494bd409dc8615c63d",
-      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "9743f5e42418770cc8d6a4a9fa1d5ec5614e604feb2bde74fdf512001d16cbb9"
+      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "4e27f162844fe0b65b1916a2b645e21bd3f756a1488c8be4089a1ec93f3cf40f"
     },
     "verdict": "pass"
   },
   {
     "id": "native-retry-launch",
     "attempt": 1,
-    "revision": "d1c0eb9543750277d4b01765a0d2293e4e1e8707+dirty",
-    "digest": "f9aea1b710576866fec0d2e4a3df80860f5da400519bc10506b4f3deb972968f",
+    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "digest": "77c10eab716bb49bc6de2dbce595bb3b3fa8820a6170e2ac27cc52f3d36c5174",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED reported the launch as cancelled. GREEN reported it as unknown before the error event.",
     "evidence": [
@@ -254,15 +256,15 @@ task storage and orchestrator packages.
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/acp-cancel-races/red-native-retry.log": "de6dd2955974df20b0027a077c22af687606ce5d2e0106c273c4b4cbc63b1b1b",
-      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "9743f5e42418770cc8d6a4a9fa1d5ec5614e604feb2bde74fdf512001d16cbb9"
+      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "4e27f162844fe0b65b1916a2b645e21bd3f756a1488c8be4089a1ec93f3cf40f"
     },
     "verdict": "pass"
   },
   {
     "id": "stored-status",
     "attempt": 1,
-    "revision": "d1c0eb9543750277d4b01765a0d2293e4e1e8707+dirty",
-    "digest": "f9aea1b710576866fec0d2e4a3df80860f5da400519bc10506b4f3deb972968f",
+    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "digest": "77c10eab716bb49bc6de2dbce595bb3b3fa8820a6170e2ac27cc52f3d36c5174",
     "command": "cd apps/backend && go test -trimpath -count=1 ./internal/task/repository/... -run 'CompletePendingToolCallsForTurn|ToolCompletion|MessageCRUD' && go test -trimpath -count=1 ./internal/task/service -run 'TestCompleteTurn'",
     "observed": "RED stored cancelled as complete. GREEN kept cancelled and error, and in_progress still became complete.",
     "evidence": [
@@ -274,8 +276,8 @@ task storage and orchestrator packages.
     "sha256": {
       "~/.cache/kdev-control/runs/acp-cancel-races/red4.log": "6c6b17423938d9403a14f0b746607eb9048b07575f97c0bb0d1009b07cbfb734",
       "~/.cache/kdev-control/runs/acp-cancel-races/red5.log": "40d0a3530e0b2205bcc569e7c2d9e728d2cb5996e3fdc1b8462f6ddd07e59fcd",
-      "~/.cache/kdev-control/runs/acp-cancel-races/repository.log": "ff63a2dd6f831ead09906aadabc8f995902b2f30398fff1c228b971e1eee4564",
-      "~/.cache/kdev-control/runs/acp-cancel-races/service.log": "6fcfdc42dd1d52addf87239d16eb774d7e5e893b33c629d8248b32d729c93041"
+      "~/.cache/kdev-control/runs/acp-cancel-races/repository.log": "5d2a0bb152c1678b6235dce576a393fd2ef1598256a1305f823be3824f0ce88a",
+      "~/.cache/kdev-control/runs/acp-cancel-races/service.log": "85f584176d9ddffd4d8be6e9debe29b0bda9d0669beac114ecc9b5b289b770a2"
     },
     "verdict": "pass"
   }

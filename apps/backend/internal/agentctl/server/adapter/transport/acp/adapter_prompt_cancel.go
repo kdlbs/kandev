@@ -370,7 +370,7 @@ func (a *Adapter) queueAbandonedPromptCleanup(turn *promptTurnState, sessionID s
 		if owns {
 			keep := a.successorGeneration(turn)
 			a.retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID, keep)
-			a.cancelActiveToolCallsPreservingHandoff(sessionID, true, keep)
+			a.settleActiveToolCalls(sessionID, true, keep, toolStatusCancelled)
 		}
 	})
 }

@@ -175,8 +175,8 @@ No work order. The branch must contain [PR 6251](https://github.com/kdlbs/kandev
   {
     "id": "concurrent-cancel",
     "attempt": 1,
-    "revision": "d1c0eb9543750277d4b01765a0d2293e4e1e8707+dirty",
-    "digest": "4317b85b1be41dcf58bfac5ca760d77a14e247a66d9a880bd5c34f24287f6163",
+    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "digest": "6c07e79df1ad294f8b323eb84deca44e6c1b25221f1bb051ee28e540269d87ba",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED panicked with close of closed channel. GREEN returned from every overlapping Cancel for one second of rounds with 16 callers.",
     "evidence": [
@@ -185,15 +185,15 @@ No work order. The branch must contain [PR 6251](https://github.com/kdlbs/kandev
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/acp-cancel-races/red2.log": "8837eb2da27783d660a625a62f46ce9f84db1699c25424d2aa8028d28e73aace",
-      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "9743f5e42418770cc8d6a4a9fa1d5ec5614e604feb2bde74fdf512001d16cbb9"
+      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "4e27f162844fe0b65b1916a2b645e21bd3f756a1488c8be4089a1ec93f3cf40f"
     },
     "verdict": "pass"
   },
   {
     "id": "blocked-output",
     "attempt": 1,
-    "revision": "d1c0eb9543750277d4b01765a0d2293e4e1e8707+dirty",
-    "digest": "4317b85b1be41dcf58bfac5ca760d77a14e247a66d9a880bd5c34f24287f6163",
+    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "digest": "6c07e79df1ad294f8b323eb84deca44e6c1b25221f1bb051ee28e540269d87ba",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED blocked session/cancel or the next prompt for 2 s. GREEN delivered both with nothing reading, then the earlier output before turn_started.",
     "evidence": [
@@ -202,15 +202,15 @@ No work order. The branch must contain [PR 6251](https://github.com/kdlbs/kandev
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/acp-cancel-races/red1.log": "79132f612da9c7da03cb6c93337324cb43c30600008c85494bd409dc8615c63d",
-      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "9743f5e42418770cc8d6a4a9fa1d5ec5614e604feb2bde74fdf512001d16cbb9"
+      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "4e27f162844fe0b65b1916a2b645e21bd3f756a1488c8be4089a1ec93f3cf40f"
     },
     "verdict": "pass"
   },
   {
     "id": "byte-wait-order",
     "attempt": 1,
-    "revision": "d1c0eb9543750277d4b01765a0d2293e4e1e8707+dirty",
-    "digest": "4317b85b1be41dcf58bfac5ca760d77a14e247a66d9a880bd5c34f24287f6163",
+    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "digest": "6c07e79df1ad294f8b323eb84deca44e6c1b25221f1bb051ee28e540269d87ba",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED reported cancelled and then complete. GREEN reported only complete, with its payload.",
     "evidence": [
@@ -219,15 +219,15 @@ No work order. The branch must contain [PR 6251](https://github.com/kdlbs/kandev
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/acp-cancel-races/red1.log": "79132f612da9c7da03cb6c93337324cb43c30600008c85494bd409dc8615c63d",
-      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "9743f5e42418770cc8d6a4a9fa1d5ec5614e604feb2bde74fdf512001d16cbb9"
+      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "4e27f162844fe0b65b1916a2b645e21bd3f756a1488c8be4089a1ec93f3cf40f"
     },
     "verdict": "pass"
   },
   {
     "id": "result-before-load",
     "attempt": 1,
-    "revision": "d1c0eb9543750277d4b01765a0d2293e4e1e8707+dirty",
-    "digest": "4317b85b1be41dcf58bfac5ca760d77a14e247a66d9a880bd5c34f24287f6163",
+    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "digest": "6c07e79df1ad294f8b323eb84deca44e6c1b25221f1bb051ee28e540269d87ba",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED dropped the queued result. GREEN completed the call. Existing load suppression tests also passed.",
     "evidence": [
@@ -236,7 +236,7 @@ No work order. The branch must contain [PR 6251](https://github.com/kdlbs/kandev
     ],
     "sha256": {
       "~/.cache/kdev-control/runs/acp-cancel-races/red1.log": "79132f612da9c7da03cb6c93337324cb43c30600008c85494bd409dc8615c63d",
-      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "9743f5e42418770cc8d6a4a9fa1d5ec5614e604feb2bde74fdf512001d16cbb9"
+      "~/.cache/kdev-control/runs/acp-cancel-races/acp-full.log": "4e27f162844fe0b65b1916a2b645e21bd3f756a1488c8be4089a1ec93f3cf40f"
     },
     "verdict": "pass"
   }

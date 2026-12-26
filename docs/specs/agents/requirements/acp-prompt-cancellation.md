@@ -67,7 +67,8 @@ outcome, so that I can decide what to do next.
   error text. The result shall not start a turn or reopen the call.
 - **AC-AGENTS-ACP-PROMPT-CANCELLATION-002.3:** When a turn ends, a stored
   cancelled call shall stay cancelled. A stored call with no final status shall
-  still become complete.
+  still become complete. A call left open by a turn that the agent ends with
+  `end_turn` shall also become complete.
 
 ## Out of scope
 

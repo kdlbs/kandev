@@ -391,7 +391,7 @@ func (a *Adapter) sendPrompt(
 	}
 	a.settleClaudeSubagents(sessionID, promptGeneration, stopReason, a.promptTurnWasHandedOff(turn))
 
-	// Cancel any tool calls still in-flight (e.g. a denied permission leaves the
+	// Settle any tool calls still in-flight (e.g. a denied permission leaves the
 	// tool_call without a terminal status update from the agent).
 	continuationSafety := a.continuationSafetySnapshot(turn)
 	capacityContinuation := a.capacityContinuationSnapshot(turn, notificationsDrained)
@@ -399,7 +399,7 @@ func (a *Adapter) sendPrompt(
 	// unknown before the generic sweep: no later terminal frame can arrive, so
 	// they must neither be reported as cancelled nor keep fencing new prompts.
 	a.settleUnverifiedOpenCodeBackgroundWork(sessionID)
-	a.cancelPromptEndToolCalls(sessionID)
+	a.settlePromptEndToolCalls(sessionID, stopReason)
 
 	// Drop any Cursor `cursor/task` metadata for this session that never matched
 	// a subagent tool_call this turn.
@@ -841,7 +841,7 @@ func (a *Adapter) waitForCancelCleanup(ctx context.Context, sessionID string, st
 	drained := a.syncNotifQueueThenBounded(ctx, cancelQueueDrainTimeout, func() {
 		keep := a.successorGeneration(stopped)
 		a.retireAllUnverifiedOpenCodeBackgroundLaunches(sessionID, keep)
-		a.cancelActiveToolCallsPreservingHandoff(sessionID, false, keep)
+		a.settleActiveToolCalls(sessionID, false, keep, toolStatusCancelled)
 	})
 	if !drained {
 		a.logger.Warn("cancellation cleanup remains queued behind ACP notifications",
@@ -880,20 +880,58 @@ func (a *Adapter) prepareSessionCancel(sessionID string) {
 // when the subagent finishes seconds later. Leaving the entry in
 // activeToolCalls lets that authoritative terminal update land naturally.
 func (a *Adapter) cancelActiveToolCalls(sessionID string) {
-	a.cancelActiveToolCallsPreservingHandoff(sessionID, false, 0)
+	a.settleActiveToolCalls(sessionID, false, 0, toolStatusCancelled)
 }
 
 // cancelPromptEndToolCalls preserves background work inherited from a
 // handed-off predecessor. Explicit cancellation also preserves work with an
 // exact terminal binding while cancelling ordinary active calls.
 func (a *Adapter) cancelPromptEndToolCalls(sessionID string) {
-	a.cancelActiveToolCallsPreservingHandoff(sessionID, true, 0)
+	a.settleActiveToolCalls(sessionID, true, 0, toolStatusCancelled)
 }
 
-func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
+// settlePromptEndToolCalls finishes the calls left open by a prompt that the
+// agent answered. After end_turn the agent reports no failure, so they complete.
+func (a *Adapter) settlePromptEndToolCalls(sessionID, stopReason string) {
+	status := toolStatusCancelled
+	if stopReason == string(acp.StopReasonEndTurn) {
+		status = toolStatusComplete
+	}
+	a.settleActiveToolCalls(sessionID, true, 0, status)
+}
+
+// dropSettledPermissionToolNamesLocked keeps permission names only for the
+// calls of this session that stay open. Callers hold a.mu.
+func (a *Adapter) dropSettledPermissionToolNamesLocked(sessionID string, open map[string]*streams.NormalizedPayload) {
+	for key := range a.antigravityPermissionToolNames {
+		if key.sessionID != sessionID {
+			continue
+		}
+		if _, preserve := open[key.toolCallID]; !preserve {
+			delete(a.antigravityPermissionToolNames, key)
+		}
+	}
+}
+
+// toolCallOutlivesPromptLocked reports whether the work of a call can still
+// deliver its own result. Callers hold a.mu.
+func (a *Adapter) toolCallOutlivesPromptLocked(toolCallID string, payload *streams.NormalizedPayload) bool {
+	// A completed detached shell keeps its exact binding so the qualified
+	// bridge's later tool-scoped exit can settle the workload.
+	if a.preservesVerifiedClaudeBackgroundShell(payload) && payload.BackgroundWork().WorkID == toolCallID {
+		return true
+	}
+	if payload != nil && payload.Kind() == streams.ToolKindSubagentTask {
+		return true
+	}
+	return a.toolCallHasActiveOpenCodeChildLocked(toolCallID)
+}
+
+func (a *Adapter) settleActiveToolCalls(
 	sessionID string,
 	preserveHandoff bool,
 	successor uint64,
+	status string,
 ) {
 	a.mu.Lock()
 	if !preserveHandoff {
@@ -910,27 +948,18 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 	toCancel := make(map[string]cancelledToolCall)
 	preserved := make(map[string]*streams.NormalizedPayload)
 	for tcID, payload := range a.activeToolCalls {
-		switch {
-		case successor != 0 && a.toolCallGenerations[tcID] == successor:
+		kept := successor != 0 && a.toolCallGenerations[tcID] == successor ||
+			preserveHandoff && a.isPromptHandoffToolProtectedLocked(tcID) ||
+			monitorToolCallIDs[tcID] ||
+			a.toolCallOutlivesPromptLocked(tcID, payload)
+		if kept {
 			preserved[tcID] = payload
-		case preserveHandoff && a.isPromptHandoffToolProtectedLocked(tcID):
-			preserved[tcID] = payload
-		case monitorToolCallIDs[tcID]:
-			preserved[tcID] = payload
-		case a.preservesVerifiedClaudeBackgroundShell(payload) && payload.BackgroundWork().WorkID == tcID:
-			// A completed detached shell keeps its exact binding so the qualified
-			// bridge's later tool-scoped exit can settle the workload.
-			preserved[tcID] = payload
-		case payload != nil && payload.Kind() == streams.ToolKindSubagentTask:
-			preserved[tcID] = payload
-		case a.toolCallHasActiveOpenCodeChildLocked(tcID):
-			preserved[tcID] = payload
-		default:
-			backgroundWork := a.endUnconfirmedClaudeBackgroundShellLocked(payload, tcID)
-			toCancel[tcID] = cancelledToolCall{payload: payload, backgroundWork: backgroundWork}
-			a.retireCancelledToolCallLocked(sessionID, tcID, payload)
-			a.forgetPromptHandoffToolLocked(tcID)
+			continue
 		}
+		backgroundWork := a.endUnconfirmedClaudeBackgroundShellLocked(payload, tcID)
+		toCancel[tcID] = cancelledToolCall{payload: payload, backgroundWork: backgroundWork}
+		a.retireCancelledToolCallLocked(sessionID, tcID, payload)
+		a.forgetPromptHandoffToolLocked(tcID)
 	}
 	a.activeToolCalls = preserved
 	var idleReader *claudeMonitorCompletionReader
@@ -940,28 +969,22 @@ func (a *Adapter) cancelActiveToolCallsPreservingHandoff(
 		}
 		idleReader = a.releaseIdleClaudeMonitorReaderLocked(sessionID, state)
 	}
-	for key := range a.antigravityPermissionToolNames {
-		if key.sessionID != sessionID {
-			continue
-		}
-		if _, preserve := preserved[key.toolCallID]; !preserve {
-			delete(a.antigravityPermissionToolNames, key)
-		}
-	}
+	a.dropSettledPermissionToolNamesLocked(sessionID, preserved)
 	a.mu.Unlock()
 	if idleReader != nil {
 		_ = idleReader.Close()
 	}
 
 	for toolCallID, cancelled := range toCancel {
-		a.logger.Debug("cancelling active tool call",
+		a.logger.Debug("settling active tool call",
+			zap.String("status", status),
 			zap.String("session_id", sessionID),
 			zap.String("tool_call_id", toolCallID))
 		a.sendUpdate(AgentEvent{
 			Type:              streams.EventTypeToolUpdate,
 			SessionID:         sessionID,
 			ToolCallID:        toolCallID,
-			ToolStatus:        toolStatusCancelled,
+			ToolStatus:        status,
 			NormalizedPayload: cancelled.payload,
 			BackgroundWork:    cancelled.backgroundWork,
 		})

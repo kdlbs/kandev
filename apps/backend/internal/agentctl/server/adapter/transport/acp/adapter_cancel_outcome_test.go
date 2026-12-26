@@ -35,6 +35,31 @@ func TestPromptFailureClosesOpenToolCalls(t *testing.T) {
 	require.Empty(t, toolStatuses(events, "subagent-1"))
 }
 
+// @covers AC-AGENTS-ACP-PROMPT-CANCELLATION-002.3
+func TestPromptEndStatusOfUnfinishedCall(t *testing.T) {
+	for reason, want := range map[acpsdk.StopReason]string{
+		acpsdk.StopReasonEndTurn:   toolStatusComplete,
+		acpsdk.StopReasonCancelled: toolStatusCancelled,
+		acpsdk.StopReasonRefusal:   toolStatusCancelled,
+	} {
+		t.Run(string(reason), func(t *testing.T) {
+			a := newTestAdapter()
+			peer := &cancelPeer{prompt: func(p *cancelPeer, request acpsdk.PromptRequest) (acpsdk.PromptResponse, error) {
+				err := p.open(request, "read-1", acpsdk.ToolKindRead)
+				return acpsdk.PromptResponse{StopReason: reason}, err
+			}}
+			connectCancelPeer(t, a, peer)
+
+			require.NoError(t, a.Prompt(t.Context(), "go", nil, 1))
+
+			statuses := toolStatuses(drainEvents(a), "read-1")
+			require.NotEmpty(t, statuses)
+			require.Equal(t, want, statuses[len(statuses)-1])
+			require.False(t, isActiveToolCall(a, "read-1"))
+		})
+	}
+}
+
 // @covers AC-AGENTS-ACP-PROMPT-CANCELLATION-002.1
 func TestAbandonedPromptClosesLateToolCall(t *testing.T) {
 	a := newTestAdapter()

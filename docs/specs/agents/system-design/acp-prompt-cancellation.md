@@ -89,6 +89,9 @@ Every path where the turn owns completion runs
 after queued updates and before a terminal event that the adapter emits. A
 handed-off predecessor closes nothing. The existing preservation rules apply.
 
+When the agent answers a prompt with `end_turn`, the same sweep reports the
+calls left open as `complete`. Every other outcome reports them as `cancelled`.
+
 A cancel or abandon barrier can run after the next prompt has started. It leaves
 the calls of that prompt open. Each active call records the prompt generation
 that opened it.
