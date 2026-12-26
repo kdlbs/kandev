@@ -70,7 +70,7 @@ func TestCreateStepRefusesSessionTargetDeletedAfterValidation(t *testing.T) {
 	interleaveOnce(svc, func() { require.NoError(t, controller.DeleteStep(ctx, "source")) })
 
 	_, err := controller.CreateStep(ctx, CreateStepRequest{
-		WorkflowID: "wf", Name: "Dependent", Position: 2, SessionTarget: sourceTarget(),
+		WorkflowID: "wf", Name: "Dependent", Position: intPtr(2), SessionTarget: sourceTarget(),
 	})
 	require.ErrorIs(t, err, models.ErrWorkflowStepNotFound)
 
@@ -103,7 +103,7 @@ func TestDeleteStepRefusesSessionTargetCreatedAfterValidation(t *testing.T) {
 	ctx := context.Background()
 	interleaveOnce(svc, func() {
 		_, err := controller.CreateStep(ctx, CreateStepRequest{
-			WorkflowID: "wf", Name: "Dependent", Position: 2, SessionTarget: sourceTarget(),
+			WorkflowID: "wf", Name: "Dependent", Position: intPtr(2), SessionTarget: sourceTarget(),
 		})
 		require.NoError(t, err)
 	})

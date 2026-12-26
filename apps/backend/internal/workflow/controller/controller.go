@@ -130,9 +130,10 @@ func (c *Controller) CreateStepsFromTemplate(ctx context.Context, req CreateStep
 
 // CreateStepRequest is the request for creating a single workflow step.
 type CreateStepRequest struct {
-	WorkflowID                  string                       `json:"workflow_id"`
-	Name                        string                       `json:"name"`
-	Position                    int                          `json:"position"`
+	WorkflowID string `json:"workflow_id"`
+	Name       string `json:"name"`
+	// Position is zero-based; nil appends the step after the last one.
+	Position                    *int                         `json:"position,omitempty"`
 	Color                       string                       `json:"color"`
 	StageType                   *models.StageType            `json:"stage_type,omitempty"`
 	Prompt                      string                       `json:"prompt,omitempty"`
@@ -195,7 +196,6 @@ func (c *Controller) CreateStep(ctx context.Context, req CreateStepRequest) (*Ge
 	step := &models.WorkflowStep{
 		WorkflowID:      req.WorkflowID,
 		Name:            req.Name,
-		Position:        req.Position,
 		Color:           req.Color,
 		Prompt:          req.Prompt,
 		AllowManualMove: req.AllowManualMove,
@@ -248,10 +248,23 @@ func (c *Controller) CreateStep(ctx context.Context, req CreateStepRequest) (*Ge
 	if req.PullFromStepID != nil {
 		step.PullFromStepID = strings.TrimSpace(*req.PullFromStepID)
 	}
+	createStep := c.svc.CreateStepWithStartStepUpdates
+	if req.Position != nil {
+		step.Position = *req.Position
+	} else {
+		// Reference validation compares positions, so it needs the end position
+		// before the insert transaction assigns the final one.
+		position, err := c.svc.NextStepPosition(ctx, req.WorkflowID)
+		if err != nil {
+			return nil, err
+		}
+		step.Position = position
+		createStep = c.svc.AppendStepWithStartStepUpdates
+	}
 	if err := c.ValidateStepReferences(ctx, step); err != nil {
 		return nil, err
 	}
-	demotedStartSteps, err := c.svc.CreateStepWithStartStepUpdates(ctx, step)
+	demotedStartSteps, err := createStep(ctx, step)
 	if err != nil {
 		return nil, err
 	}

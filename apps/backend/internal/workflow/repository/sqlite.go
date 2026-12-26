@@ -655,14 +655,30 @@ func (r *Repository) GetSystemTemplates(ctx context.Context) ([]*models.Workflow
 // pull source. Callers must validate the complete step set first (templates,
 // import and sync). Single-step writes use CreateStepWithDemotedStartSteps.
 func (r *Repository) CreateStep(ctx context.Context, step *models.WorkflowStep) error {
-	_, err := r.createStepWithDemotedStartSteps(ctx, step, nil, false)
+	_, err := r.createStepWithDemotedStartSteps(ctx, step, nil, false, false)
 	return err
 }
 
 // CreateStepWithDemotedStartSteps creates a new workflow step and returns any
 // previously-start steps demoted as part of the same transaction.
 func (r *Repository) CreateStepWithDemotedStartSteps(ctx context.Context, step *models.WorkflowStep) ([]*models.WorkflowStep, error) {
-	return r.createStepWithDemotedStartSteps(ctx, step, nil, true)
+	return r.createStepWithDemotedStartSteps(ctx, step, nil, true, false)
+}
+
+// AppendStepWithDemotedStartSteps creates a step after the last step of its
+// workflow and sets step.Position to the assigned position. The position is
+// read in the insert transaction, so concurrent appends get distinct positions.
+func (r *Repository) AppendStepWithDemotedStartSteps(ctx context.Context, step *models.WorkflowStep) ([]*models.WorkflowStep, error) {
+	return r.createStepWithDemotedStartSteps(ctx, step, nil, true, true)
+}
+
+const nextStepPositionQuery = `SELECT COALESCE(MAX(position), -1) + 1 FROM workflow_steps WHERE workflow_id = ?`
+
+// NextStepPosition returns the position after the last step of a workflow.
+func (r *Repository) NextStepPosition(ctx context.Context, workflowID string) (int, error) {
+	var position int
+	err := r.db.GetContext(ctx, &position, r.db.Rebind(nextStepPositionQuery), workflowID)
+	return position, err
 }
 
 // CreateStepWithDemotedStartStepsIfWorkflowUnchanged creates a step only while
@@ -670,7 +686,7 @@ func (r *Repository) CreateStepWithDemotedStartSteps(ctx context.Context, step *
 func (r *Repository) CreateStepWithDemotedStartStepsIfWorkflowUnchanged(
 	ctx context.Context, step *models.WorkflowStep, expectedWorkflow time.Time,
 ) ([]*models.WorkflowStep, error) {
-	return r.createStepWithDemotedStartSteps(ctx, step, &expectedWorkflow, true)
+	return r.createStepWithDemotedStartSteps(ctx, step, &expectedWorkflow, true, false)
 }
 
 // lockWorkflowRowForStepWrite serializes step creation with workflow deletion
@@ -717,7 +733,7 @@ func (r *Repository) demoteStartStepsForCreate(
 }
 
 func (r *Repository) createStepWithDemotedStartSteps(
-	ctx context.Context, step *models.WorkflowStep, expectedWorkflow *time.Time, requireReferences bool,
+	ctx context.Context, step *models.WorkflowStep, expectedWorkflow *time.Time, requireReferences, appendToEnd bool,
 ) ([]*models.WorkflowStep, error) {
 	if step.ID == "" {
 		step.ID = uuid.New().String()
@@ -727,18 +743,9 @@ func (r *Repository) createStepWithDemotedStartSteps(
 	step.UpdatedAt = now
 	step.ProfileSessionStartPolicy = taskmodels.NormalizeWorkflowProfileSessionStartPolicy(string(step.ProfileSessionStartPolicy))
 	step.ProfileSessionEndPolicy = taskmodels.NormalizeWorkflowProfileSessionEndPolicy(string(step.ProfileSessionEndPolicy))
-	sessionTargetJSON, err := marshalSessionTarget(step.SessionTarget)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal session target: %w", err)
-	}
-	completionConditionsJSON, err := marshalCompletionConditions(step.CompletionConditions)
+	sessionTargetJSON, completionConditionsJSON, eventsJSON, err := marshalStepColumns(step)
 	if err != nil {
 		return nil, err
-	}
-
-	eventsJSON, err := json.Marshal(step.Events)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal events: %w", err)
 	}
 
 	tx, err := r.db.BeginTxx(ctx, r.officeCompletionTxOptions())
@@ -752,6 +759,11 @@ func (r *Repository) createStepWithDemotedStartSteps(
 
 	if err := r.lockWorkflowRowForStepWrite(ctx, tx, step.WorkflowID, expectedWorkflow); err != nil {
 		return nil, err
+	}
+	if appendToEnd {
+		if err := tx.GetContext(ctx, &step.Position, tx.Rebind(nextStepPositionQuery), step.WorkflowID); err != nil {
+			return nil, err
+		}
 	}
 	if err := requireStepReferences(ctx, tx, step, requireReferences); err != nil {
 		return nil, err
@@ -794,6 +806,23 @@ func (r *Repository) createStepWithDemotedStartSteps(
 		return nil, err
 	}
 	return demoted, nil
+}
+
+// marshalStepColumns encodes the JSON columns of a workflow step insert.
+func marshalStepColumns(step *models.WorkflowStep) (sessionTargetJSON, completionConditionsJSON interface{}, eventsJSON []byte, err error) {
+	sessionTargetJSON, err = marshalSessionTarget(step.SessionTarget)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("failed to marshal session target: %w", err)
+	}
+	completionConditionsJSON, err = marshalCompletionConditions(step.CompletionConditions)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	eventsJSON, err = json.Marshal(step.Events)
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("failed to marshal events: %w", err)
+	}
+	return sessionTargetJSON, completionConditionsJSON, eventsJSON, nil
 }
 
 // normalizeStageType returns a string fit for the workflow_steps.stage_type
