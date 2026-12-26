@@ -298,6 +298,10 @@ func PrepareUnitGrantSchemaInTransaction(ctx context.Context, tx *sqlx.Tx, targe
 	if version == targetVersion {
 		return validateUnitGrantSchemaVersion(ctx, tx, version)
 	}
+	return expandUnitGrantSchema(ctx, tx, version, targetVersion, markerCreated)
+}
+
+func expandUnitGrantSchema(ctx context.Context, tx *sqlx.Tx, version, targetVersion int, markerCreated bool) error {
 	if version == 0 {
 		if !markerCreated {
 			return fmt.Errorf("persisted SSO unit grant schema version 0 is invalid")

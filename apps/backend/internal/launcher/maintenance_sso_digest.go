@@ -41,41 +41,8 @@ func sqliteSSOPrepareDigest(ctx context.Context, conn interface {
 		if object.kind != "table" || strings.HasPrefix(object.name, "sqlite_") {
 			continue
 		}
-		query := `SELECT * FROM ` + quoteSQLiteIdentifier(object.name)
-		rowSet, err := conn.QueryContext(ctx, query)
-		if err != nil {
+		if err := digestSQLiteTable(ctx, conn, object.name, hashRows); err != nil {
 			return "", "", err
-		}
-		columns, err := rowSet.Columns()
-		if err != nil {
-			_ = rowSet.Close()
-			return "", "", err
-		}
-		encodedRows := make([]string, 0)
-		for rowSet.Next() {
-			values := make([]any, len(columns))
-			destinations := make([]any, len(columns))
-			for i := range values {
-				destinations[i] = &values[i]
-			}
-			if err := rowSet.Scan(destinations...); err != nil {
-				_ = rowSet.Close()
-				return "", "", err
-			}
-			encoded, err := json.Marshal(values)
-			if err != nil {
-				_ = rowSet.Close()
-				return "", "", err
-			}
-			encodedRows = append(encodedRows, string(encoded))
-		}
-		if err := errors.Join(rowSet.Err(), rowSet.Close()); err != nil {
-			return "", "", err
-		}
-		sort.Strings(encodedRows)
-		writeDigestFields(hashRows, object.name, strings.Join(columns, ","))
-		for _, row := range encodedRows {
-			writeDigestFields(hashRows, row)
 		}
 	}
 	var sequenceTable bool
@@ -109,4 +76,46 @@ func writeDigestFields(writer io.Writer, fields ...string) {
 		_, _ = io.WriteString(writer, field)
 	}
 	_, _ = io.WriteString(writer, "\n")
+}
+
+func digestSQLiteTable(ctx context.Context, conn interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, table string, hashRows io.Writer) error {
+	query := `SELECT * FROM ` + quoteSQLiteIdentifier(table)
+	rowSet, err := conn.QueryContext(ctx, query)
+	if err != nil {
+		return err
+	}
+	columns, err := rowSet.Columns()
+	if err != nil {
+		_ = rowSet.Close()
+		return err
+	}
+	encodedRows := make([]string, 0)
+	for rowSet.Next() {
+		values := make([]any, len(columns))
+		destinations := make([]any, len(columns))
+		for i := range values {
+			destinations[i] = &values[i]
+		}
+		if err := rowSet.Scan(destinations...); err != nil {
+			_ = rowSet.Close()
+			return err
+		}
+		encoded, err := json.Marshal(values)
+		if err != nil {
+			_ = rowSet.Close()
+			return err
+		}
+		encodedRows = append(encodedRows, string(encoded))
+	}
+	if err := errors.Join(rowSet.Err(), rowSet.Close()); err != nil {
+		return err
+	}
+	sort.Strings(encodedRows)
+	writeDigestFields(hashRows, table, strings.Join(columns, ","))
+	for _, row := range encodedRows {
+		writeDigestFields(hashRows, row)
+	}
+	return nil
 }

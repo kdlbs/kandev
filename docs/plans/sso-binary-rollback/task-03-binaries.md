@@ -45,10 +45,14 @@ Activation, deployment, external adapter work and uncoordinated edits to shared 
   "inputs": [
     ".changelog/pr-6270.json",
     "apps/backend/internal/launcher/maintenance_sso.go",
+    "apps/backend/internal/launcher/maintenance_sso_identity_unix.go",
+    "apps/backend/internal/launcher/maintenance_sso_identity_windows.go",
+    "apps/backend/internal/launcher/maintenance_sso_identity_test.go",
     "apps/backend/internal/launcher/maintenance_sso_backup.go",
     "apps/backend/internal/launcher/maintenance_sso_digest.go",
     "apps/backend/internal/launcher/maintenance_sso_postgres.go",
     "apps/backend/internal/auth/service_sso_access.go",
+    "apps/backend/internal/auth/offline_recovery.go",
     "apps/backend/internal/auth/service_sso_controls.go",
     "apps/backend/internal/auth/store/store.go",
     "apps/backend/internal/backendapp/auth.go",
@@ -58,6 +62,8 @@ Activation, deployment, external adapter work and uncoordinated edits to shared 
     "apps/backend/internal/orgunit/store.go",
     "apps/backend/internal/orgunit/unit_member_access.go",
     "apps/backend/internal/auth/store/sso_schema_validation.go",
+    "apps/backend/internal/db/schema.go",
+    "apps/backend/internal/auth/store/schema.go",
     "apps/backend/internal/db/schema_checks.go",
     "apps/backend/internal/orgunit/sso_grants_checks.go",
     "apps/backend/internal/backendapp/services.go",
@@ -172,6 +178,25 @@ Use the linked design, the plan's pinned revisions and the scenario inputs above
       "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/node-pr.log": "9d18cd458bb87f1eba5569b9c35c28d2eae7021b62eca2112c7579391645f86f"
     },
     "resolution": "Added the PR 6270 upgrade warning to the verified inputs. Repeated the four-start check on both engines and the runner tests with unchanged binaries."
+  },
+  {
+    "id": "roundtrip",
+    "attempt": 3,
+    "verdict": "pass",
+    "observed": "Official v0.110.0 and the rebuilt candidate each started twice on the same live target per engine. Original cookie and bearer, stable database and session identities, owner, invalid credential denials and intervening task writes passed at 1/1.",
+    "revision": "d303b030c8fc44e290f4be01eae84179865a856c-dirty",
+    "digest": "ff4960be94981971dc171394d196cd5501b63ece2e139760cbf75385d6d62207",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/baseline-attempt-03/go-test.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/green-repair-ChUl6P/log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/node-batch.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/baseline-attempt-03/go-test.log": "1ae62a352096316417f3aa23793bfaed0dcdec1a7d378d29b823d34315d27f80",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/green-repair-ChUl6P/log": "7b9ce6e803873e577d53b1a721a102f610256ecb38855cf09e16d784c7b376b2",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/node-batch.log": "7cd076f41b91622a17dfcb5c7632a2cb98e2841e0af94980f35eafe7b542c1c4"
+    },
+    "resolution": "Rebuilt the repaired candidate and repeated all four starts on each engine. Retained the pinned original failure."
   }
 ]
 ```

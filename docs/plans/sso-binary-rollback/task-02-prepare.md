@@ -83,6 +83,8 @@ Phone uses the existing settings list then a single scrolling page with wrapped 
     "apps/backend/internal/db/sqlguard/exemptions.json",
     "apps/backend/internal/orgunit/sso_grants_projection_test.go",
     "apps/backend/internal/auth/store/sso_schema_validation.go",
+    "apps/backend/internal/db/schema.go",
+    "apps/backend/internal/auth/store/schema.go",
     "apps/backend/internal/db/schema_checks.go",
     "apps/backend/internal/backendapp/services.go",
     "apps/backend/internal/backendapp/sso_upgrade_prepared_test.go",
@@ -101,6 +103,7 @@ Phone uses the existing settings list then a single scrolling page with wrapped 
     "apps/backend/internal/auth/store/sso_schema_test.go",
     "apps/backend/internal/orgunit/sso_grants_test.go",
     "apps/backend/internal/auth/service_sso_access.go",
+    "apps/backend/internal/auth/offline_recovery.go",
     "apps/backend/internal/auth/service_sso_controls.go",
     "apps/backend/internal/auth/service_sso_cleanup.go",
     "apps/backend/internal/auth/service_sso_refresh.go",
@@ -119,6 +122,9 @@ Phone uses the existing settings list then a single scrolling page with wrapped 
     "apps/backend/internal/launcher/maintenance_auth_recovery_run.go",
     "apps/backend/internal/launcher/maintenance_auth_recovery.go",
     "apps/backend/internal/launcher/maintenance_sso.go",
+    "apps/backend/internal/launcher/maintenance_sso_identity_unix.go",
+    "apps/backend/internal/launcher/maintenance_sso_identity_windows.go",
+    "apps/backend/internal/launcher/maintenance_sso_identity_test.go",
     "apps/backend/internal/launcher/maintenance_sso_test.go",
     "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go",
     "apps/backend/internal/backendapp/sso_upgrade_order02_test.go",
@@ -193,7 +199,7 @@ Phone uses the existing settings list then a single scrolling page with wrapped 
       "setup": "Both engines, stopped legacy targets, distinct wrong target, private snapshots and isolated restore destinations.",
       "action": "Try app-only authority, wrong owner, swapped identity, missing, corrupt and stale backups, failed restore and post-check drift. Rehearse offline recovery using the matching host and assets, including a split profile and later writes.",
       "expected": "No mutation on refusal. Compare restored schema, row digests, credentials and access before allowing preparation. Quarantine originals, prevent overwrite of newer writes and retain redacted identity and verification receipt. No restore in binary proof.",
-      "check": "TestSSOPrepareBackup",
+      "check": "TestSSOPrepareBackup and TestSSOPrepareFileIdentity",
       "owner": "02-prepare",
       "surfaces": []
     },
@@ -221,6 +227,7 @@ Run from the root with private disposable databases. Require named cases on both
 ```bash
 set -euo pipefail
 test -n "$KANDEV_TEST_POSTGRES_DSN"
+(cd apps/backend/internal/launcher && GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go test -c -o "${TMPDIR:-/tmp}/identity.exe" maintenance_sso_identity_windows.go maintenance_sso_identity_test.go)
 test -n "$KANDEV_TEST_POSTGRES_MAINTENANCE_DSN"
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run 'Test(SSOPrepare|SSOOrder|SSOUpgradeComparator|SSOCandidateSchema)' ./internal/launcher ./internal/backendapp)
 (cd apps/backend && go test -race -trimpath -tags fts5 -count=1 -run '^TestSSOPrepareAtomic$' ./internal/launcher)
@@ -443,6 +450,139 @@ Use the linked design, the plan's pinned revisions and the scenario inputs above
       "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/matrix04-icnpko50/report.json": "2fb92491ddf3cb6cba799c2b5c7a2c9dff53e2759e1d6d5f9f812a8423c32dbf",
       "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/matrix05-91d73nw_/report.json": "26f171cf9b6329553b0de532acfec660e25ed87bb7772d355fa8fdf8b194967a"
     }
+  },
+  {
+    "id": "atomic",
+    "attempt": 2,
+    "verdict": "pass",
+    "observed": "Both engines rolled back after auth and grant changes, cancellation and process exit. Retry committed once. CLI rejected mismatched confirmation and repeated preparation kept one backup.",
+    "revision": "d303b030c8fc44e290f4be01eae84179865a856c-dirty",
+    "digest": "b96c4f13d29674f019486ec075d32c1fced9a3279409b02a4400c32f725e1612",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-roles.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-race.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-roles.log": "9868804264cc9acfdfbda24a68df12544d810147e9deac0f5c115d1c1e3a8608",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-race.log": "f8bfa43300766765bf6ee47b4b7abc6a1517b097074a6ff8a5f966197da997bf"
+    },
+    "resolution": "Rechecked preparation, recovery, file identity, strict upgrade reports and browser behavior after the review fixes."
+  },
+  {
+    "id": "recovery",
+    "attempt": 2,
+    "verdict": "pass",
+    "observed": "Both engines repaired 2/absent, 3/absent, 2/1, 3/1 and 1/2 without startup. Prepared retry and active refusal passed.",
+    "revision": "d303b030c8fc44e290f4be01eae84179865a856c-dirty",
+    "digest": "b96c4f13d29674f019486ec075d32c1fced9a3279409b02a4400c32f725e1612",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-roles.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-packages.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-roles.log": "9868804264cc9acfdfbda24a68df12544d810147e9deac0f5c115d1c1e3a8608",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-packages.log": "ea14e9bf51d8487a9aa48b594c6db348fb2e10a16ed595258f36b522d2a7a3a0"
+    },
+    "resolution": "Rechecked preparation, recovery, file identity, strict upgrade reports and browser behavior after the review fixes."
+  },
+  {
+    "id": "draft",
+    "attempt": 2,
+    "verdict": "pass",
+    "observed": "Saved inactive drafts survived reload. The stale tab kept its edit after a 409 and saved after refresh on both viewports.",
+    "revision": "d303b030c8fc44e290f4be01eae84179865a856c-dirty",
+    "digest": "b96c4f13d29674f019486ec075d32c1fced9a3279409b02a4400c32f725e1612",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-packages.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/auth.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/mobile-chrome.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-packages.log": "ea14e9bf51d8487a9aa48b594c6db348fb2e10a16ed595258f36b522d2a7a3a0",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/auth.log": "ef21a006a86ae51f3925b2a461650dcd54b1b39a5aae4fd62cca4ed7dc3c5295",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/mobile-chrome.log": "2e54c1949b3ec0bddadd548ca3efdbfcc15fb1c4e64f32881eddfc69d1a2ef3c",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/auth/auth-team-sso--rollback-pr-9c667-can-save-and-reload-a-draft-auth/desktop-draft.png": "f2a7aa6bf648df4ce7eee632c1f0f2b8550cde86e5eaf69792d68311530ed5cf",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/mobile-chrome/auth-mobile-team-sso--roll-0aeb8-load-a-draft-in-legacy-mode-mobile-chrome/phone-draft.png": "cd80e528ec36d4e5e2fd7b62cedc232184a7a406ac5aa4c32b3ec9eea0caf3b9",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/auth/auth-team-sso--rollback-pr-9c667-can-save-and-reload-a-draft-auth/desktop-stale.png": "4d2169aef7f1a6c831ab3aec717d5739676dcdeaf2bc73916a0cedbb6bcb9a51",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/mobile-chrome/auth-mobile-team-sso--roll-0aeb8-load-a-draft-in-legacy-mode-mobile-chrome/phone-stale.png": "1777907d73b6a751efe6ebd7001b76feff9e1d933b6550131df1e87c3cf540cd"
+    },
+    "review": {
+      "desktop/draft": {
+        "capture": "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/auth/auth-team-sso--rollback-pr-9c667-can-save-and-reload-a-draft-auth/desktop-draft.png",
+        "simplicity": "The selected provider shows a disabled draft and its callback after reload.",
+        "visual": "Provider tabs, draft status and callback copy control remain distinct. The content is clear of the settings sidebar.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/draft": {
+        "capture": "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/mobile-chrome/auth-mobile-team-sso--roll-0aeb8-load-a-draft-in-legacy-mode-mobile-chrome/phone-draft.png",
+        "simplicity": "The selected provider shows a disabled draft and its callback after reload.",
+        "visual": "Provider tabs, draft status and callback copy control remain distinct. The phone layout wraps labels into one column.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/stale": {
+        "capture": "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/auth/auth-team-sso--rollback-pr-9c667-can-save-and-reload-a-draft-auth/desktop-stale.png",
+        "simplicity": "The conflict explains the newer revision and offers keep or discard while preserving the edited domain.",
+        "visual": "The outlined conflict panel appears above the retained domain entry with both recovery actions visible. The content is clear of the settings sidebar.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/stale": {
+        "capture": "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/mobile-chrome/auth-mobile-team-sso--roll-0aeb8-load-a-draft-in-legacy-mode-mobile-chrome/phone-stale.png",
+        "simplicity": "The conflict explains the newer revision and offers keep or discard while preserving the edited domain.",
+        "visual": "The outlined conflict panel appears above the retained domain entry with both recovery actions visible. The phone layout wraps labels into one column.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Rechecked preparation, recovery, file identity, strict upgrade reports and browser behavior after the review fixes."
+  },
+  {
+    "id": "backup",
+    "attempt": 2,
+    "verdict": "pass",
+    "observed": "SQLite snapshot and PostgreSQL custom dump matched their isolated restores. A separate application owner reopened the prepared PostgreSQL target. Changed backups, changed rows and unsafe host state were refused. File replacement was detected on Linux. Windows amd64 identity tests cross-compiled only.",
+    "revision": "d303b030c8fc44e290f4be01eae84179865a856c-dirty",
+    "digest": "b96c4f13d29674f019486ec075d32c1fced9a3279409b02a4400c32f725e1612",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-roles.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-windows.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/docs.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-roles.log": "9868804264cc9acfdfbda24a68df12544d810147e9deac0f5c115d1c1e3a8608",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-windows.log": "5fcced063b3b51e13203457a8a6fb7333dc1083af648ac64721e5fd52ffcf92e",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/docs.log": "ced9fe1bbd2692ad89ac17af81003d94a645fda32d01040f4e27df119ae9b968"
+    },
+    "resolution": "Rechecked preparation, recovery, file identity, strict upgrade reports and browser behavior after the review fixes."
+  },
+  {
+    "id": "reports",
+    "attempt": 2,
+    "verdict": "pass",
+    "observed": "Verified ten cells for each pinned Order 01–05. Strict comparator and negative report tests passed.",
+    "revision": "d303b030c8fc44e290f4be01eae84179865a856c-dirty",
+    "digest": "b96c4f13d29674f019486ec075d32c1fced9a3279409b02a4400c32f725e1612",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-packages.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/strict-batch.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix01-jlx2cq7j/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix02-hj_rlmcg/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix03-ncvtzit_/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix04-z_aqbarq/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix05-t_sbod9n/report.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-packages.log": "ea14e9bf51d8487a9aa48b594c6db348fb2e10a16ed595258f36b522d2a7a3a0",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/strict-batch.log": "a62cba3e79e1872004e3e07f4102856d9b120ed92b16c3bd14e46398f1c6e550",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix01-jlx2cq7j/report.json": "8de55546ff029c5b5e4ab099eaf03b68ca3c13a5dd46fa9dc151aebc0073e4db",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix02-hj_rlmcg/report.json": "5e59333114b9e8b149782a99f8719e74e6a441c9d5801dd95b764ff996fed197",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix03-ncvtzit_/report.json": "2f44e2234e68eef7e9bd064fa5fb9fc48dc43e23b5e94acaa6fe5a9acbd07fe8",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix04-z_aqbarq/report.json": "d7837834bc37484fa5f83c1c99b1c82d398dbb5ab4c8bd1af5f41e0f2ebbdaa6",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix05-t_sbod9n/report.json": "ef8168e24520e0c779f9ba3526f4cf9f24864a7529924cebb4edfb62c1f69248"
+    },
+    "resolution": "Rechecked preparation, recovery, file identity, strict upgrade reports and browser behavior after the review fixes."
   }
 ]
 ```

@@ -85,6 +85,8 @@ Phone uses the existing settings list then a single scrolling page with wrapped 
     "apps/backend/internal/backendapp/sso_unit_grants_test.go",
     "apps/backend/internal/orgunit/sso_grants_projection_test.go",
     "apps/backend/internal/auth/store/sso_schema_validation.go",
+    "apps/backend/internal/db/schema.go",
+    "apps/backend/internal/auth/store/schema.go",
     "apps/backend/internal/db/schema_checks.go",
     "apps/backend/internal/backendapp/services.go",
     "apps/backend/internal/backendapp/sso_upgrade_prepared_test.go",
@@ -104,6 +106,7 @@ Phone uses the existing settings list then a single scrolling page with wrapped 
     "apps/backend/internal/auth/store/sso_schema_test.go",
     "apps/backend/internal/orgunit/sso_grants_test.go",
     "apps/backend/internal/auth/service_sso_access.go",
+    "apps/backend/internal/auth/offline_recovery.go",
     "apps/backend/internal/auth/service_sso_controls.go",
     "apps/backend/internal/auth/service_sso_cleanup.go",
     "apps/backend/internal/auth/service_sso_refresh.go",
@@ -145,9 +148,9 @@ Phone uses the existing settings list then a single scrolling page with wrapped 
         "AC-AUTH-ROLLBACK-001.1"
       ],
       "setup": "SQLite and PostgreSQL 16, fresh and populated legacy across auth off without tenancy and local or old plugin with tenancy off/on. Include inactive adapter.",
-      "action": "Boot, interrupt between stores, retry twice. Exercise setup, password, invite, session expiry, PAT rotation on a second token, old plugin callback, inactive install, config and removal.",
-      "expected": "Compare schema, mode, principal, credentials, settings, links and session snapshots. Only v1 additions and intended writes occur. Old plugin still signs in and inactive adapter provides no login.",
-      "check": "TestOrdinarySSOStartupPreservesSupportedAuthVersions, TestOrdinarySSOStartupRejectsCoverageVersionMismatches, TestSSOLegacyPluginProcess, and TestSSOUpgradeCompatibility",
+      "action": "Boot, interrupt between stores, retry twice. Exercise setup, password, invite, session expiry, PAT rotation on a second token, offline local password recovery, old plugin callback, inactive install, config and removal.",
+      "expected": "Compare schema, mode, principal, credentials, settings, links and session snapshots. Only v1 additions and intended writes occur. A required index on another table fails before auth store replay or preparation writes. Recovery commits the audit, password and account revocations together on ordinary and prepared profiles. An audit failure rolls back all three. Old plugin still signs in and inactive adapter provides no login.",
+      "check": "TestOfflineRecoveryRotatesOnlySelectedLocalAuthority, TestOfflineRecoveryAuditFailureRollsBackCredentialAndRevocations, TestOrdinarySSOStartupPreservesSupportedAuthVersions, TestOrdinarySSOStartupRejectsCoverageVersionMismatches, TestSSOSchemaRejectsMisplacedIndex, TestSSOLegacyPluginProcess, and TestSSOUpgradeCompatibility",
       "owner": "01-ordinary",
       "surfaces": []
     },
@@ -232,6 +235,9 @@ Run from the root with private disposable databases. Require named cases on both
 ```bash
 set -euo pipefail
 test -n "$KANDEV_TEST_POSTGRES_DSN"
+for engine in sqlite postgres; do
+  (cd apps/backend && KANDEV_SSO_TEST_ENGINE="$engine" go test -trimpath -tags fts5 -count=1 -v -run '^TestOfflineRecovery' ./internal/auth)
+done
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run 'Test(ProductionSSOMode|ValidateSSOStoragePair|SSOSchema|OrdinarySSO|OrdinaryUnit|SSOUnitGrant|SSOGrantSources|SSOControl)' ./internal/backendapp ./internal/auth/store ./internal/orgunit ./internal/auth ./internal/auth/httpapi)
 (cd apps && pnpm install --frozen-lockfile)
 (cd apps/web && pnpm exec playwright install chromium)
@@ -422,6 +428,133 @@ Use the linked design, the plan's pinned revisions and the scenario inputs above
       "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/qualified-packages.log": "4c31dc30b48b5ea69bbc756493540ea40be6e731b9b3da0595de1e31771f8c8d",
       "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/matrix05-91d73nw_/report.json": "26f171cf9b6329553b0de532acfec660e25ed87bb7772d355fa8fdf8b194967a"
     }
+  },
+  {
+    "id": "startup",
+    "attempt": 2,
+    "verdict": "pass",
+    "observed": "The pinned prior and matched controls passed ordinary upgrade, restart and unsupported opt-in on both engines across auth-off, local and legacy login cells. Both engines refused misplaced indexes before base DDL or preparation. Password recovery and audit-trigger rollback preserved the profile on 1/1, 2/2 and 3/2.",
+    "revision": "d303b030c8fc44e290f4be01eae84179865a856c-dirty",
+    "digest": "6b023d2ab8ae6cc9a52d6a1fe109eb0f7d2f6787e7a8a20601c0b895961847f0",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-packages.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/adjacent-sqlite.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/adjacent-postgres.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/recovery-final-postgres.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/recovery-final-sqlite.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/clean-lint2.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-guard.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/plugins.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix01-jlx2cq7j/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix02-hj_rlmcg/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix03-ncvtzit_/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix04-z_aqbarq/report.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-packages.log": "ea14e9bf51d8487a9aa48b594c6db348fb2e10a16ed595258f36b522d2a7a3a0",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/adjacent-sqlite.log": "f5813080c045761ba8b808fe77c236991e3b8e6f60891fd0dbfeeeca1e29080c",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/adjacent-postgres.log": "5d44474cff9b28373e4b08d83103d791f36e054ce9fd083389268d5fa0a6529d",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/recovery-final-postgres.log": "17d4d0294bf59852b668c5eaef45d729b187cc39caf056f18546945ba68767d8",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/recovery-final-sqlite.log": "a378ceec41b8ec6cce9f77198941d4e99ba1c98245632c9033bbb92e07a33b9d",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/clean-lint2.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-guard.log": "934d85c40455afe2742a404dfe37f4a810d99762648361b39b12aeba231f1934",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/plugins.log": "5c5444ae1cb42d5c8371e6981b7e2cdacb30331eaad4813eede9395e189fe8f3",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix01-jlx2cq7j/report.json": "8de55546ff029c5b5e4ab099eaf03b68ca3c13a5dd46fa9dc151aebc0073e4db",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix02-hj_rlmcg/report.json": "5e59333114b9e8b149782a99f8719e74e6a441c9d5801dd95b764ff996fed197",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix03-ncvtzit_/report.json": "2f44e2234e68eef7e9bd064fa5fb9fc48dc43e23b5e94acaa6fe5a9acbd07fe8",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix04-z_aqbarq/report.json": "d7837834bc37484fa5f83c1c99b1c82d398dbb5ab4c8bd1af5f41e0f2ebbdaa6"
+    },
+    "resolution": "Rechecked the auth preflight and local recovery changes with both databases. Retained the original baseline failure and unaffected plugin and conformance evidence."
+  },
+  {
+    "id": "access",
+    "attempt": 2,
+    "verdict": "pass",
+    "observed": "Manual viewer access stayed effective over retained inactive maintainer rows on 1/1, 2/2 and 3/2. Referenced units and target-only rules blocked deletion. Workspace, audience and tenant checks passed.",
+    "revision": "d303b030c8fc44e290f4be01eae84179865a856c-dirty",
+    "digest": "6b023d2ab8ae6cc9a52d6a1fe109eb0f7d2f6787e7a8a20601c0b895961847f0",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-packages.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/retained.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/conformance.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-packages.log": "ea14e9bf51d8487a9aa48b594c6db348fb2e10a16ed595258f36b522d2a7a3a0",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/retained.log": "ce48ced1a4b14fb3857c353ab07702f967955c695eec373f99837ce9b4c99c8b",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/conformance.log": "d6645581fffd57e66a41c7670d68531626918d39885338780b5c89d54ee38e6b"
+    },
+    "resolution": "Rechecked the auth preflight and local recovery changes with both databases. Retained the original baseline failure and unaffected plugin and conformance evidence."
+  },
+  {
+    "id": "controls",
+    "attempt": 2,
+    "verdict": "pass",
+    "observed": "Both ordinary profiles denied admin deep links. Binding and draft requests returned 403. Prepared operator checks passed.",
+    "revision": "d303b030c8fc44e290f4be01eae84179865a856c-dirty",
+    "digest": "6b023d2ab8ae6cc9a52d6a1fe109eb0f7d2f6787e7a8a20601c0b895961847f0",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-packages.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/auth.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/mobile-chrome.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-packages.log": "ea14e9bf51d8487a9aa48b594c6db348fb2e10a16ed595258f36b522d2a7a3a0",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/auth.log": "ef21a006a86ae51f3925b2a461650dcd54b1b39a5aae4fd62cca4ed7dc3c5295",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/mobile-chrome.log": "2e54c1949b3ec0bddadd548ca3efdbfcc15fb1c4e64f32881eddfc69d1a2ef3c",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/auth/auth-team-sso--rollback-un-596da-and-rejects-direct-requests-auth/desktop-denied.png": "3461cf2dc97b89c43a785165124bd43cd915a8dfaaa77eed345db0433746eec6",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/mobile-chrome/auth-mobile-team-sso--roll-148de--the-phone-deep-link-denied-mobile-chrome/phone-denied.png": "4360d1b278ec6251fb7238fb725bf65fc806e7fed85f758ae42a67d9308e9731"
+    },
+    "review": {
+      "desktop/denied": {
+        "capture": "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/auth/auth-team-sso--rollback-un-596da-and-rejects-direct-requests-auth/desktop-denied.png",
+        "simplicity": "The restricted page offers a return to settings without a draft editor.",
+        "visual": "The heading, explanation and return action fit without clipping. The content is clear of the settings sidebar.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/denied": {
+        "capture": "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-repair-jbvBm4/mobile-chrome/auth-mobile-team-sso--roll-148de--the-phone-deep-link-denied-mobile-chrome/phone-denied.png",
+        "simplicity": "The restricted page offers a return to settings without a draft editor.",
+        "visual": "The heading, explanation and return action fit without clipping. The phone layout wraps labels into one column.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "resolution": "Rechecked the auth preflight and local recovery changes with both databases. Retained the original baseline failure and unaffected plugin and conformance evidence."
+  },
+  {
+    "id": "baseline",
+    "attempt": 2,
+    "verdict": "pass",
+    "observed": "Before product edits, the third start of official v0.110.0 on both live targets rejected SSO schema version 3 after the pinned main build.",
+    "revision": "2d07ee808dc921f337e3140f275a9f67c0155d0a-dirty",
+    "digest": "6b023d2ab8ae6cc9a52d6a1fe109eb0f7d2f6787e7a8a20601c0b895961847f0",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/baseline-attempt-03/go-test.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/release-v0.110.0/kandev-linux-x64.tar.gz.sha256"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/baseline-attempt-03/go-test.log": "1ae62a352096316417f3aa23793bfaed0dcdec1a7d378d29b823d34315d27f80",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/release-v0.110.0/kandev-linux-x64.tar.gz.sha256": "86fa442575ffb34f7f0ed7e6ea2d4ee88c865d8d7c44e10f6143bb9fb50876ba"
+    },
+    "resolution": "Rechecked the auth preflight and local recovery changes with both databases. Retained the original baseline failure and unaffected plugin and conformance evidence."
+  },
+  {
+    "id": "expanded",
+    "attempt": 2,
+    "verdict": "pass",
+    "observed": "The populated 2/2 upgrade stayed at 2/2. Explicit expansion and restart preserved 3/2 legacy access. Active production mode was rejected for each version.",
+    "revision": "d303b030c8fc44e290f4be01eae84179865a856c-dirty",
+    "digest": "6b023d2ab8ae6cc9a52d6a1fe109eb0f7d2f6787e7a8a20601c0b895961847f0",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-packages.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix05-t_sbod9n/report.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/batch-packages.log": "ea14e9bf51d8487a9aa48b594c6db348fb2e10a16ed595258f36b522d2a7a3a0",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/review-matrix05-t_sbod9n/report.json": "ef8168e24520e0c779f9ba3526f4cf9f24864a7529924cebb4edfb62c1f69248"
+    },
+    "resolution": "Rechecked the auth preflight and local recovery changes with both databases. Retained the original baseline failure and unaffected plugin and conformance evidence."
   }
 ]
 ```

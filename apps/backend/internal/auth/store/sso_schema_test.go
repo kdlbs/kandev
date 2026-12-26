@@ -258,9 +258,9 @@ func TestSSOSchemaCatalogReadFailureIsNotTreatedAsAbsence(t *testing.T) {
 			if err := s.db.Close(); err != nil {
 				t.Fatalf("close schema database: %v", err)
 			}
-			current, err := existingSSOSchemaIsCurrent(context.Background(), s.db)
-			if err == nil || current {
-				t.Fatalf("closed-catalog read current=%v err=%v, want an explicit catalog error", current, err)
+			version, err := s.preflightSSOSchema(context.Background())
+			if err == nil || version != 0 {
+				t.Fatalf("closed-catalog read version=%d err=%v, want an explicit catalog error", version, err)
 			}
 		})
 	}
@@ -284,7 +284,7 @@ func TestAuthSSOStartupRejectsGrantSchemaWithoutAuthSchema(t *testing.T) {
 				id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL)`); err != nil {
 				t.Fatalf("create unit grant marker: %v", err)
 			}
-			if err := s.migrateSSOSchema(); err == nil || !strings.Contains(err.Error(), "unit grant schema exists") {
+			if err := s.initSchema(); err == nil || !strings.Contains(err.Error(), "unit grant schema exists") {
 				t.Fatalf("auth startup error = %v, want mixed-pair refusal", err)
 			}
 			for _, table := range []string{"auth_sso_schema_version", "auth_sso_mode", "auth_mutation_guard"} {
@@ -456,5 +456,45 @@ func TestSSOSchemaV3RollbackKeepsVersionTwoAfterDDL(t *testing.T) {
 	if err := s.db.Get(&coverageColumns, `SELECT COUNT(*) FROM pragma_table_info('auth_sso_binding_revisions')
 		WHERE name = 'coverage_sha256'`); err != nil || coverageColumns != 1 {
 		t.Fatalf("coverage column count after retry = %d err=%v, want 1", coverageColumns, err)
+	}
+}
+
+func TestSSOSchemaRejectsMisplacedIndex(t *testing.T) {
+	for _, engine := range []string{"sqlite", "postgres"} {
+		t.Run(engine, func(t *testing.T) {
+			s := newOrdinaryStoreForEngine(t, engine)
+			for _, statement := range []string{
+				`DROP INDEX idx_auth_sessions_user`,
+				`DROP INDEX idx_auth_sso_audit_operation`,
+				`CREATE TABLE unrelated_audit (operation_id TEXT)`,
+				`CREATE UNIQUE INDEX idx_auth_sso_audit_operation ON unrelated_audit(operation_id)`,
+			} {
+				if _, err := s.db.Exec(statement); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := New(s.db, s.db); err == nil || !strings.Contains(err.Error(), "idx_auth_sso_audit_operation") {
+				t.Errorf("ordinary replay with misplaced index = %v, want index refusal", err)
+			}
+			ctx := context.Background()
+			if exists, err := db.IndexExistsContext(ctx, s.db, "idx_auth_sessions_user"); err != nil || exists {
+				t.Errorf("base schema changed before index refusal: exists=%v err=%v", exists, err)
+			}
+			tx, err := s.db.BeginTxx(ctx, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = tx.Rollback() }()
+			if err := PrepareSSOSchemaInTransaction(ctx, tx, 3); err == nil || !strings.Contains(err.Error(), "idx_auth_sso_audit_operation") {
+				t.Errorf("preparation with misplaced index = %v, want index refusal", err)
+			}
+			// Inspect the caller's transaction before rollback so late validation cannot mask writes.
+			if version, err := readSSOSchemaVersion(ctx, tx); err != nil || version != 1 {
+				t.Errorf("marker after refusal = %d, err=%v", version, err)
+			}
+			if exists, err := db.TableExists(tx, "auth_sso_user_watermarks"); err != nil || exists {
+				t.Errorf("v2 table after refusal exists=%v, err=%v", exists, err)
+			}
+		})
 	}
 }

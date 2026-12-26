@@ -227,48 +227,11 @@ func ssoRollbackExpectVersions(t *testing.T, target *ssoRollbackTarget, expected
 	t.Helper()
 	var authVersion, grantVersion int
 	var identity, session string
-	const sessionQuery = "SELECT id FROM auth_sessions"
+
 	if target.engine == "postgres" {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		conn, err := pgx.ConnectConfig(ctx, target.pgConfig.Copy())
-		if err != nil {
-			t.Fatalf("connect PostgreSQL schema probe: %v", err)
-		}
-		defer conn.Close(context.Background())
-		if err := conn.QueryRow(ctx, "SELECT oid::text FROM pg_database WHERE datname=current_database()").Scan(&identity); err != nil {
-			t.Fatal(err)
-		}
-		if err := conn.QueryRow(ctx, sessionQuery).Scan(&session); err != nil {
-			t.Fatal(err)
-		}
-		if err := conn.QueryRow(ctx, "SELECT version FROM auth_sso_schema_version WHERE id = 1").Scan(&authVersion); err != nil {
-			t.Fatalf("read PostgreSQL auth SSO version: %v", err)
-		}
-		if err := conn.QueryRow(ctx, "SELECT version FROM sso_unit_grant_schema_version WHERE id = 1").Scan(&grantVersion); err != nil {
-			t.Fatalf("read PostgreSQL grant SSO version: %v", err)
-		}
+		identity, session, authVersion, grantVersion = postgresRollbackState(t, target)
 	} else {
-		info, err := os.Stat(target.dbPath)
-		if err != nil {
-			t.Fatal(err)
-		}
-		st := info.Sys().(*syscall.Stat_t)
-		identity = fmt.Sprintf("%d/%d", st.Dev, st.Ino)
-		conn, err := sql.Open("sqlite3", "file:"+target.dbPath+"?mode=ro")
-		if err != nil {
-			t.Fatalf("open SQLite schema probe: %v", err)
-		}
-		defer conn.Close()
-		if err := conn.QueryRow(sessionQuery).Scan(&session); err != nil {
-			t.Fatal(err)
-		}
-		if err := conn.QueryRow("SELECT version FROM auth_sso_schema_version WHERE id = 1").Scan(&authVersion); err != nil {
-			t.Fatalf("read SQLite auth SSO version: %v", err)
-		}
-		if err := conn.QueryRow("SELECT version FROM sso_unit_grant_schema_version WHERE id = 1").Scan(&grantVersion); err != nil {
-			t.Fatalf("read SQLite grant SSO version: %v", err)
-		}
+		identity, session, authVersion, grantVersion = sqliteRollbackState(t, target)
 	}
 	if target.identity == "" {
 		target.identity, target.session = identity, session
@@ -312,7 +275,7 @@ func ssoRollbackFileSHA256(binary string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("open binary for hash: %w", err)
 	}
-	defer file.Close()
+	defer func() { _ = file.Close() }()
 	hash := sha256.New()
 	if _, err := io.Copy(hash, file); err != nil {
 		return "", fmt.Errorf("hash binary: %w", err)
@@ -375,4 +338,55 @@ func ssoRollbackNonce(t *testing.T) string {
 		t.Fatalf("generate test identity: %v", err)
 	}
 	return hex.EncodeToString(value[:])
+}
+
+func postgresRollbackState(t *testing.T, target *ssoRollbackTarget) (identity, session string, authVersion, grantVersion int) {
+	t.Helper()
+	const sessionQuery = "SELECT id FROM auth_sessions"
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	conn, err := pgx.ConnectConfig(ctx, target.pgConfig.Copy())
+	if err != nil {
+		t.Fatalf("connect PostgreSQL schema probe: %v", err)
+	}
+	defer func() { _ = conn.Close(context.Background()) }()
+	if err := conn.QueryRow(ctx, "SELECT oid::text FROM pg_database WHERE datname=current_database()").Scan(&identity); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.QueryRow(ctx, sessionQuery).Scan(&session); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.QueryRow(ctx, "SELECT version FROM auth_sso_schema_version WHERE id = 1").Scan(&authVersion); err != nil {
+		t.Fatalf("read PostgreSQL auth SSO version: %v", err)
+	}
+	if err := conn.QueryRow(ctx, "SELECT version FROM sso_unit_grant_schema_version WHERE id = 1").Scan(&grantVersion); err != nil {
+		t.Fatalf("read PostgreSQL grant SSO version: %v", err)
+	}
+	return identity, session, authVersion, grantVersion
+}
+
+func sqliteRollbackState(t *testing.T, target *ssoRollbackTarget) (identity, session string, authVersion, grantVersion int) {
+	t.Helper()
+	const sessionQuery = "SELECT id FROM auth_sessions"
+	info, err := os.Stat(target.dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := info.Sys().(*syscall.Stat_t)
+	identity = fmt.Sprintf("%d/%d", st.Dev, st.Ino)
+	conn, err := sql.Open("sqlite3", "file:"+target.dbPath+"?mode=ro")
+	if err != nil {
+		t.Fatalf("open SQLite schema probe: %v", err)
+	}
+	defer func() { _ = conn.Close() }()
+	if err := conn.QueryRow(sessionQuery).Scan(&session); err != nil {
+		t.Fatal(err)
+	}
+	if err := conn.QueryRow("SELECT version FROM auth_sso_schema_version WHERE id = 1").Scan(&authVersion); err != nil {
+		t.Fatalf("read SQLite auth SSO version: %v", err)
+	}
+	if err := conn.QueryRow("SELECT version FROM sso_unit_grant_schema_version WHERE id = 1").Scan(&grantVersion); err != nil {
+		t.Fatalf("read SQLite grant SSO version: %v", err)
+	}
+	return identity, session, authVersion, grantVersion
 }

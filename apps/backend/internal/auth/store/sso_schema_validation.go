@@ -60,69 +60,7 @@ func nullableSSOColumn(name, typeName string) ssoColumnExpectation {
 }
 
 func validateSSOColumnDefinitions(ctx context.Context, conn ssoSchemaQuerier, version int) error {
-	expected := map[string][]ssoColumnExpectation{
-		"auth_sso_schema_version": {
-			ssoColumn("id", "integer", 1, ""), ssoColumn("version", "integer", 0, ""),
-		},
-		"auth_sessions": {
-			ssoColumn("id", "text", 1, ""), ssoColumn("user_id", "text", 0, ""),
-			ssoColumn("token_sha256", "text", 0, ""), ssoColumn("credential_provenance", "text", 0, "'legacy'"),
-			ssoColumn("created_at", "timestamp", 0, ""), ssoColumn("expires_at", "timestamp", 0, ""),
-			ssoColumn("last_seen_at", "timestamp", 0, ""), ssoColumn("user_agent", "text", 0, "''"),
-			ssoColumn("ip", "text", 0, "''"), ssoColumn("sso_browser_sha256", "text", 0, "''"),
-			ssoColumn("sso_generation", "bigint", 0, "0"),
-		},
-		"auth_sso_mode": {
-			ssoColumn("id", "integer", 1, ""), ssoColumn("mode", "text", 0, ""),
-			ssoColumn("revision", "bigint", 0, ""), ssoColumn("updated_at", "timestamp", 0, ""),
-		},
-		"auth_mutation_guard": {ssoColumn("id", "integer", 1, "")},
-		"auth_sso_bindings": {
-			ssoColumn("id", "text", 1, ""), ssoColumn("plugin_id", "text", 0, ""),
-			ssoColumn("provider_id", "text", 0, ""), ssoColumn("issuer", "text", 0, ""),
-			ssoColumn("authorization_endpoint", "text", 0, ""), ssoColumn("canonical_origin", "text", 0, ""),
-			ssoColumn("client_id", "text", 0, ""), ssoColumn("group_claim", "text", 0, ""),
-			ssoColumn("default_role", "text", 0, ""), ssoColumn("admission_domains_json", "text", 0, ""),
-			ssoColumn("admission_groups_json", "text", 0, ""), ssoColumn("role_rules_json", "text", 0, ""),
-			ssoColumn("trust_unverified_email", "boolean", 0, "false"), ssoColumn("sync_role", "boolean", 0, "false"),
-			ssoColumn("client_secret_ref", "text", 0, ""), ssoColumn("org_id", "text", 0, ""),
-			ssoColumn("scope_kind", "text", 0, ""), ssoColumn("package_digest", "text", 0, ""),
-			ssoColumn("revision", "bigint", 0, ""), ssoColumn("enabled", "boolean", 0, "false"),
-			ssoColumn("created_at", "timestamp", 0, ""), ssoColumn("updated_at", "timestamp", 0, ""),
-		},
-		"auth_sso_binding_revisions": {
-			ssoColumn("binding_id", "text", 1, ""), ssoColumn("revision", "bigint", 2, ""),
-			ssoColumn("config_sha256", "text", 0, ""), ssoColumn("approved_digest", "text", 0, ""),
-			ssoColumn("created_at", "timestamp", 0, ""),
-		},
-		"auth_sso_browser_generations": {
-			ssoColumn("browser_id", "text", 1, ""), ssoColumn("generation", "bigint", 0, ""),
-			ssoColumn("updated_at", "timestamp", 0, ""),
-		},
-		"auth_sso_attempts": {
-			ssoColumn("id", "text", 1, ""), ssoColumn("binding_id", "text", 0, ""),
-			ssoColumn("state_sha256", "text", 0, ""), ssoColumn("browser_sha256", "text", 0, ""),
-			ssoColumn("intent", "text", 0, ""), ssoColumn("binding_revision", "bigint", 0, ""),
-			ssoColumn("package_digest", "text", 0, "''"), ssoColumn("runtime_generation", "bigint", 0, "0"),
-			ssoColumn("nonce", "text", 0, ""), ssoColumn("expires_at", "timestamp", 0, ""),
-			ssoColumn("browser_generation", "bigint", 0, ""),
-			ssoColumn("predecessor_session_id", "text", 0, "''"), ssoColumn("predecessor_user_id", "text", 0, "''"),
-			ssoColumn("credential_revision", "text", 0, "''"), ssoColumn("anonymous_marker", "text", 0, "''"),
-			nullableSSOColumn("consumed_at", "timestamp"), ssoColumn("status", "text", 0, "'pending'"),
-		},
-		"auth_sso_links": {
-			ssoColumn("id", "text", 1, ""), ssoColumn("binding_id", "text", 0, ""),
-			ssoColumn("issuer", "text", 0, ""), ssoColumn("subject", "text", 0, ""),
-			ssoColumn("user_id", "text", 0, ""), ssoColumn("mapped_org_admin", "boolean", 0, "false"),
-			ssoColumn("credential_provenance", "text", 0, ""), ssoColumn("created_at", "timestamp", 0, ""),
-		},
-		"auth_sso_audit_events": {
-			ssoColumn("id", "text", 1, ""), ssoColumn("operation_id", "text", 0, ""),
-			ssoColumn("actor_user_id", "text", 0, "''"), ssoColumn("kind", "text", 0, ""),
-			ssoColumn("binding_id", "text", 0, "''"), ssoColumn("user_id", "text", 0, "''"),
-			ssoColumn("outcome", "text", 0, ""), ssoColumn("created_at", "timestamp", 0, ""),
-		},
-	}
+	expected := ssoV1Columns()
 	if version >= 2 {
 		expected["auth_mutation_guard"] = append(expected["auth_mutation_guard"], ssoColumn("sequence", "bigint", 0, "0"))
 		expected["auth_sso_bindings"] = append(expected["auth_sso_bindings"],
@@ -311,43 +249,31 @@ func ssoCheckMatches(definition string, want ssoSchemaCheck) bool {
 }
 
 func validateSSOIndexes(ctx context.Context, conn ssoSchemaQuerier, versionOne bool) error {
-	uniqueIndexes := map[string]string{
-		"idx_auth_sso_bindings_provider":      "plugin_id, provider_id",
-		"idx_auth_sso_attempts_state":         "state_sha256",
-		"idx_auth_sso_links_subject":          "binding_id, issuer, subject",
-		"idx_auth_sso_links_user":             "binding_id, user_id",
-		"idx_auth_sso_binding_revisions_pair": "binding_id, revision",
-		"idx_auth_sso_audit_operation":        "operation_id",
+	type indexSpec struct {
+		name, table string
+		unique      bool
+		columns     []string
 	}
-	indexes := map[string]string{
-		"idx_auth_sso_attempts_browser": "browser_sha256, expires_at",
-		"idx_auth_sso_links_account":    "user_id",
+	indexes := []indexSpec{
+		{"idx_auth_sso_bindings_provider", "auth_sso_bindings", true, []string{"plugin_id", "provider_id"}},
+		{"idx_auth_sso_attempts_state", "auth_sso_attempts", true, []string{"state_sha256"}},
+		{"idx_auth_sso_links_subject", "auth_sso_links", true, []string{"binding_id", "issuer", "subject"}},
+		{"idx_auth_sso_links_user", "auth_sso_links", true, []string{"binding_id", "user_id"}},
+		{"idx_auth_sso_binding_revisions_pair", "auth_sso_binding_revisions", true, []string{"binding_id", "revision"}},
+		{"idx_auth_sso_audit_operation", "auth_sso_audit_events", true, []string{"operation_id"}},
+		{"idx_auth_sso_attempts_browser", "auth_sso_attempts", false, []string{"browser_sha256", "expires_at"}},
+		{"idx_auth_sso_links_account", "auth_sso_links", false, []string{"user_id"}},
 	}
 	if !versionOne {
-		indexes["idx_auth_sso_audit_binding_sequence"] = "binding_id, sequence"
+		indexes = append(indexes, indexSpec{"idx_auth_sso_audit_binding_sequence", "auth_sso_audit_events", false, []string{"binding_id", "sequence"}})
 	}
-	for index, expected := range uniqueIndexes {
-		definition, err := db.IndexDefinitionContext(ctx, conn, index)
+	for _, idx := range indexes {
+		matches, err := db.PlainIndexMatchesContext(ctx, conn, idx.table, idx.name, idx.unique, idx.columns...)
 		if err != nil {
-			return fmt.Errorf("validate SSO index %s: %w", index, err)
+			return fmt.Errorf("validate SSO index %s: %w", idx.name, err)
 		}
-		normalized := strings.ToLower(strings.Join(strings.Fields(definition), " "))
-		if !strings.Contains(normalized, "unique") {
-			return fmt.Errorf("SSO index %s is not unique", index)
-		}
-		if !ssoIndexColumnsMatch(normalized, expected) || strings.Contains(normalized, " where ") || strings.Contains(normalized, " include ") {
-			return fmt.Errorf("SSO index %s has incompatible definition", index)
-		}
-	}
-	for index, expected := range indexes {
-		definition, err := db.IndexDefinitionContext(ctx, conn, index)
-		if err != nil {
-			return fmt.Errorf("validate SSO index %s: %w", index, err)
-		}
-		normalized := strings.ToLower(strings.Join(strings.Fields(definition), " "))
-		if strings.Contains(normalized, "unique") || !ssoIndexColumnsMatch(normalized, expected) ||
-			strings.Contains(normalized, " where ") || strings.Contains(normalized, " include ") {
-			return fmt.Errorf("SSO index %s has incompatible definition", index)
+		if !matches {
+			return fmt.Errorf("SSO index %s has incompatible definition on %s", idx.name, idx.table)
 		}
 	}
 	return nil
@@ -372,8 +298,69 @@ func validateSSOSingletonRows(ctx context.Context, conn ssoSchemaQuerier) error 
 	return nil
 }
 
-func ssoIndexColumnsMatch(definition, columns string) bool {
-	compactDefinition := strings.NewReplacer(" ", "", "`", "", "\"", "").Replace(definition)
-	compactColumns := strings.NewReplacer(" ", "", "`", "", "\"", "").Replace(columns)
-	return strings.Contains(compactDefinition, "("+compactColumns+")")
+func ssoV1Columns() map[string][]ssoColumnExpectation {
+	expected := map[string][]ssoColumnExpectation{
+		"auth_sso_schema_version": {
+			ssoColumn("id", "integer", 1, ""), ssoColumn("version", "integer", 0, ""),
+		},
+		"auth_sessions": {
+			ssoColumn("id", "text", 1, ""), ssoColumn("user_id", "text", 0, ""),
+			ssoColumn("token_sha256", "text", 0, ""), ssoColumn("credential_provenance", "text", 0, "'legacy'"),
+			ssoColumn("created_at", "timestamp", 0, ""), ssoColumn("expires_at", "timestamp", 0, ""),
+			ssoColumn("last_seen_at", "timestamp", 0, ""), ssoColumn("user_agent", "text", 0, "''"),
+			ssoColumn("ip", "text", 0, "''"), ssoColumn("sso_browser_sha256", "text", 0, "''"),
+			ssoColumn("sso_generation", "bigint", 0, "0"),
+		},
+		"auth_sso_mode": {
+			ssoColumn("id", "integer", 1, ""), ssoColumn("mode", "text", 0, ""),
+			ssoColumn("revision", "bigint", 0, ""), ssoColumn("updated_at", "timestamp", 0, ""),
+		},
+		"auth_mutation_guard": {ssoColumn("id", "integer", 1, "")},
+		"auth_sso_bindings": {
+			ssoColumn("id", "text", 1, ""), ssoColumn("plugin_id", "text", 0, ""),
+			ssoColumn("provider_id", "text", 0, ""), ssoColumn("issuer", "text", 0, ""),
+			ssoColumn("authorization_endpoint", "text", 0, ""), ssoColumn("canonical_origin", "text", 0, ""),
+			ssoColumn("client_id", "text", 0, ""), ssoColumn("group_claim", "text", 0, ""),
+			ssoColumn("default_role", "text", 0, ""), ssoColumn("admission_domains_json", "text", 0, ""),
+			ssoColumn("admission_groups_json", "text", 0, ""), ssoColumn("role_rules_json", "text", 0, ""),
+			ssoColumn("trust_unverified_email", "boolean", 0, "false"), ssoColumn("sync_role", "boolean", 0, "false"),
+			ssoColumn("client_secret_ref", "text", 0, ""), ssoColumn("org_id", "text", 0, ""),
+			ssoColumn("scope_kind", "text", 0, ""), ssoColumn("package_digest", "text", 0, ""),
+			ssoColumn("revision", "bigint", 0, ""), ssoColumn("enabled", "boolean", 0, "false"),
+			ssoColumn("created_at", "timestamp", 0, ""), ssoColumn("updated_at", "timestamp", 0, ""),
+		},
+		"auth_sso_binding_revisions": {
+			ssoColumn("binding_id", "text", 1, ""), ssoColumn("revision", "bigint", 2, ""),
+			ssoColumn("config_sha256", "text", 0, ""), ssoColumn("approved_digest", "text", 0, ""),
+			ssoColumn("created_at", "timestamp", 0, ""),
+		},
+		"auth_sso_browser_generations": {
+			ssoColumn("browser_id", "text", 1, ""), ssoColumn("generation", "bigint", 0, ""),
+			ssoColumn("updated_at", "timestamp", 0, ""),
+		},
+		"auth_sso_attempts": {
+			ssoColumn("id", "text", 1, ""), ssoColumn("binding_id", "text", 0, ""),
+			ssoColumn("state_sha256", "text", 0, ""), ssoColumn("browser_sha256", "text", 0, ""),
+			ssoColumn("intent", "text", 0, ""), ssoColumn("binding_revision", "bigint", 0, ""),
+			ssoColumn("package_digest", "text", 0, "''"), ssoColumn("runtime_generation", "bigint", 0, "0"),
+			ssoColumn("nonce", "text", 0, ""), ssoColumn("expires_at", "timestamp", 0, ""),
+			ssoColumn("browser_generation", "bigint", 0, ""),
+			ssoColumn("predecessor_session_id", "text", 0, "''"), ssoColumn("predecessor_user_id", "text", 0, "''"),
+			ssoColumn("credential_revision", "text", 0, "''"), ssoColumn("anonymous_marker", "text", 0, "''"),
+			nullableSSOColumn("consumed_at", "timestamp"), ssoColumn("status", "text", 0, "'pending'"),
+		},
+		"auth_sso_links": {
+			ssoColumn("id", "text", 1, ""), ssoColumn("binding_id", "text", 0, ""),
+			ssoColumn("issuer", "text", 0, ""), ssoColumn("subject", "text", 0, ""),
+			ssoColumn("user_id", "text", 0, ""), ssoColumn("mapped_org_admin", "boolean", 0, "false"),
+			ssoColumn("credential_provenance", "text", 0, ""), ssoColumn("created_at", "timestamp", 0, ""),
+		},
+		"auth_sso_audit_events": {
+			ssoColumn("id", "text", 1, ""), ssoColumn("operation_id", "text", 0, ""),
+			ssoColumn("actor_user_id", "text", 0, "''"), ssoColumn("kind", "text", 0, ""),
+			ssoColumn("binding_id", "text", 0, "''"), ssoColumn("user_id", "text", 0, "''"),
+			ssoColumn("outcome", "text", 0, ""), ssoColumn("created_at", "timestamp", 0, ""),
+		},
+	}
+	return expected
 }

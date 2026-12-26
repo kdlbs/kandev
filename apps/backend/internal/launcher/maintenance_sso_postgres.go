@@ -38,19 +38,19 @@ func runPostgresSSOPrepare(ctx context.Context, cfg *config.Config, homeDir stri
 		fmt.Fprintln(os.Stderr, "[kandev] target confirmation or compatibility acknowledgement failed; database state was not changed")
 		return 1
 	}
-	if source.profile.Mode != "legacy" {
+	if source.profile.Mode != ssoLegacyMode {
 		fmt.Fprintln(os.Stderr, "[kandev] preparation is refused unless the validated SSO mode is legacy")
 		return 1
 	}
 	if source.profile.AuthVersion == 3 && source.profile.GrantVersion == 2 {
-		fmt.Fprintln(os.Stdout, "SSO storage is already prepared as auth 3 / grants 2 in legacy mode; no database changes were made.")
+		fmt.Println("SSO storage is already prepared as auth 3 / grants 2 in legacy mode; no database changes were made.")
 		return 0
 	}
 	if err := preparePostgresSSOPair(ctx, source, args.RecoveryUser, secret, args.ControlDB); err != nil {
 		fmt.Fprintln(os.Stderr, "[kandev] PostgreSQL SSO preparation did not complete; check ALLOW_CONNECTIONS from the control database and inspect the retained recovery evidence before retrying")
 		return 1
 	}
-	fmt.Fprintln(os.Stdout, "SSO storage prepared as auth 3 / grants 2 in legacy mode. Existing credentials and access were preserved.")
+	fmt.Println("SSO storage prepared as auth 3 / grants 2 in legacy mode. Existing credentials and access were preserved.")
 	return 0
 }
 
@@ -89,7 +89,7 @@ func inspectPostgresSSOPrepareTarget(ctx context.Context, cfg *config.Config, ho
 		cfg.Database.Host, cfg.Database.Port, cfg.Database.SSLMode, info.SystemID, info.Database, info.DatabaseOID,
 		profile.AuthVersion, profile.GrantVersion, profile.Mode+"|"+profile.SchemaSHA256+"|"+profile.RowsSHA256)
 	token := sha256.Sum256([]byte(identity))
-	return &ssoPrepareSource{cfg: cfg, engine: "postgres", homeDir: homeDir, profile: profile,
+	return &ssoPrepareSource{cfg: cfg, engine: postgresDriver, homeDir: homeDir, profile: profile,
 		targetToken: hex.EncodeToString(token[:]), postgresInfo: info}, nil
 }
 
@@ -115,14 +115,9 @@ func preparePostgresSSOPair(ctx context.Context, source *ssoPrepareSource, recov
 		return err
 	}
 	defer closePinnedRecoveryDatabase(controlPool, controlConn)
-	controlInfo, err := readPostgresControlInfo(ctx, controlConn)
-	if err != nil || controlInfo.InRecovery || !controlInfo.Superuser || controlInfo.SystemID != source.postgresInfo.SystemID {
-		return errors.New("PostgreSQL control connection did not prove the inspected primary")
+	if err := checkSSOPrepareControl(ctx, source, controlConn); err != nil {
+		return err
 	}
-	if err := verifyPostgresTargetCatalog(ctx, controlConn, source.postgresInfo, true); err != nil {
-		return errors.New("PostgreSQL target catalog identity changed after inspection")
-	}
-
 	if err := verifyPostgresSSOPrepareSource(ctx, source, recoveryUser, secret); err != nil {
 		return err
 	}
@@ -222,6 +217,10 @@ func commitPostgresSSOPrepare(ctx context.Context, source *ssoPrepareSource, con
 	if err := prepareSSOPairInTransaction(ctx, targetConn, source.profile.SchemaSHA256, source.profile.RowsSHA256, source.cfg.Database.User, nil); err != nil {
 		return err
 	}
+	return recordPostgresSSOPrepareResult(ctx, source, targetConn, backupDir)
+}
+
+func recordPostgresSSOPrepareResult(ctx context.Context, source *ssoPrepareSource, targetConn *sqlx.Conn, backupDir string) error {
 	final, err := readSSOPrepareProfile(ctx, pinnedSSOPrepareConn{targetConn})
 	if err != nil {
 		return err
@@ -230,7 +229,7 @@ func commitPostgresSSOPrepare(ctx context.Context, source *ssoPrepareSource, con
 	if err != nil {
 		return fmt.Errorf("digest prepared PostgreSQL profile: %w", err)
 	}
-	if final.AuthVersion != 3 || final.GrantVersion != 2 || final.Mode != "legacy" {
+	if final.AuthVersion != 3 || final.GrantVersion != 2 || final.Mode != ssoLegacyMode {
 		return fmt.Errorf("prepared SSO pair is auth %d / grants %d in %s mode", final.AuthVersion, final.GrantVersion, final.Mode)
 	}
 	return writeSSOPrepareReceipt(backupDir, source, final)
@@ -340,6 +339,10 @@ func preparePostgresSSOPreflightLocks(ctx context.Context, tx *sqlx.Tx) error {
 			return fmt.Errorf("PostgreSQL target has table activity; no schema was changed")
 		}
 	}
+	return checkSSOPrepareActivity(ctx, tx)
+}
+
+func checkSSOPrepareActivity(ctx context.Context, tx *sqlx.Tx) error {
 	var active, prepared, subscriptions int
 	if err := tx.GetContext(ctx, &active, `SELECT COUNT(*) FROM pg_stat_activity
 		WHERE datid = (SELECT oid FROM pg_database WHERE datname = current_database()) AND pid <> pg_backend_pid()`); err != nil || active != 0 {
@@ -364,7 +367,7 @@ func ssoprepareDatabaseDigest(ctx context.Context, conn interface {
 	ssoPrepareQueryer
 	db.ContextSchemaQuerier
 }) (string, string, error) {
-	if conn.DriverName() == "pgx" {
+	if conn.DriverName() == ssoPGXDriver {
 		return postgresSSOPrepareDigest(ctx, conn)
 	}
 	return sqliteSSOPrepareDigest(ctx, conn)
@@ -485,4 +488,16 @@ func closeSSOTargetAdmission(ctx context.Context, control *sqlx.Conn, info postg
 	}
 	_, err := control.ExecContext(ctx, "ALTER DATABASE "+quotePostgresIdentifier(info.Database)+" WITH ALLOW_CONNECTIONS FALSE")
 	return err
+}
+
+func checkSSOPrepareControl(ctx context.Context, source *ssoPrepareSource, controlConn *sqlx.Conn) error {
+	controlInfo, err := readPostgresControlInfo(ctx, controlConn)
+	if err != nil || controlInfo.InRecovery || !controlInfo.Superuser || controlInfo.SystemID != source.postgresInfo.SystemID {
+		return errors.New("PostgreSQL control connection did not prove the inspected primary")
+	}
+	if err := verifyPostgresTargetCatalog(ctx, controlConn, source.postgresInfo, true); err != nil {
+		return errors.New("PostgreSQL target catalog identity changed after inspection")
+	}
+
+	return nil
 }

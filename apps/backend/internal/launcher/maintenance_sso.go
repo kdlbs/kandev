@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"time"
 
@@ -21,6 +20,10 @@ import (
 	"github.com/kandev/kandev/internal/orgunit"
 )
 
+const (
+	ssoPGXDriver  = "pgx"
+	ssoLegacyMode = string(authstore.SSOModeLegacy)
+)
 const maintenanceAuthPrepareSSOHelp = `kandev maintenance auth prepare-sso — offline SSO schema preparation
 
 Usage:
@@ -62,6 +65,11 @@ type maintenanceAuthPrepareSSOArgs struct {
 
 func parseMaintenanceAuthPrepareSSOArgs(argv []string) (maintenanceAuthPrepareSSOArgs, error) {
 	var out maintenanceAuthPrepareSSOArgs
+	switches := map[string]*bool{"--execute": &out.Execute, "--confirm-offline": &out.ConfirmOffline, "--accept-no-v0-110-rollback": &out.AcceptNoV0110Rollback}
+	values := map[string]*string{
+		"--home-dir": &out.HomeDir, "--confirm-target": &out.ConfirmTarget,
+		"--recovery-user": &out.RecoveryUser, "--control-db": &out.ControlDB,
+	}
 	seen := make(map[string]bool)
 	for i := 0; i < len(argv); i++ {
 		arg := argv[i]
@@ -70,27 +78,15 @@ func parseMaintenanceAuthPrepareSSOArgs(argv []string) (maintenanceAuthPrepareSS
 			return out, nil
 		}
 		name, value, hasValue := strings.Cut(arg, "=")
-		switch name {
-		case "--execute":
-			if hasValue || seen[name] {
+		if flag, ok := switches[name]; ok {
+			if hasValue || *flag {
 				return out, fmt.Errorf("maintenance auth prepare-sso flag %q may be provided once without a value", name)
 			}
-			seen[name], out.Execute = true, true
+			*flag = true
 			continue
-		case "--confirm-offline":
-			if hasValue || seen[name] {
-				return out, fmt.Errorf("maintenance auth prepare-sso flag %q may be provided once without a value", name)
-			}
-			seen[name], out.ConfirmOffline = true, true
-			continue
-		case "--accept-no-v0-110-rollback":
-			if hasValue || seen[name] {
-				return out, fmt.Errorf("maintenance auth prepare-sso flag %q may be provided once without a value", name)
-			}
-			seen[name], out.AcceptNoV0110Rollback = true, true
-			continue
-		case "--home-dir", "--confirm-target", "--recovery-user", "--control-db":
-		default:
+		}
+		dest, ok := values[name]
+		if !ok {
 			return out, fmt.Errorf("unknown maintenance auth prepare-sso flag %q", arg)
 		}
 		if seen[name] {
@@ -102,27 +98,22 @@ func parseMaintenanceAuthPrepareSSOArgs(argv []string) (maintenanceAuthPrepareSS
 			return out, err
 		}
 		i = valueIndex
-		switch name {
-		case "--home-dir":
-			out.HomeDir = value
-		case "--confirm-target":
-			out.ConfirmTarget = value
-		case "--recovery-user":
-			out.RecoveryUser = value
-		case "--control-db":
-			out.ControlDB = value
-		}
+		*dest = value
 	}
+	return out, validatePrepareFlags(out)
+}
+
+func validatePrepareFlags(out maintenanceAuthPrepareSSOArgs) error {
 	if strings.TrimSpace(out.HomeDir) == "" {
-		return out, errors.New("maintenance auth prepare-sso requires --home-dir")
+		return errors.New("maintenance auth prepare-sso requires --home-dir")
 	}
 	if out.Execute && (out.ConfirmTarget == "" || !out.ConfirmOffline || !out.AcceptNoV0110Rollback) {
-		return out, errors.New("maintenance auth prepare-sso --execute requires --confirm-target, --confirm-offline, and --accept-no-v0-110-rollback")
+		return errors.New("maintenance auth prepare-sso --execute requires --confirm-target, --confirm-offline, and --accept-no-v0-110-rollback")
 	}
 	if !out.Execute && (out.ConfirmTarget != "" || out.ConfirmOffline || out.AcceptNoV0110Rollback) {
-		return out, errors.New("maintenance auth prepare-sso acknowledgements require --execute")
+		return errors.New("maintenance auth prepare-sso acknowledgements require --execute")
 	}
-	return out, nil
+	return nil
 }
 
 type ssoPrepareProfile struct {
@@ -140,14 +131,14 @@ type ssoPrepareQuerier interface {
 
 type pinnedSSOPrepareConn struct{ *sqlx.Conn }
 
-func (pinnedSSOPrepareConn) DriverName() string { return "pgx" }
+func (pinnedSSOPrepareConn) DriverName() string { return ssoPGXDriver }
 
 func (p pinnedSSOPrepareConn) Query(query string, args ...any) (*sql.Rows, error) {
-	return p.Conn.QueryContext(context.Background(), query, args...)
+	return p.QueryContext(context.Background(), query, args...)
 }
 
 func (p pinnedSSOPrepareConn) QueryRow(query string, args ...any) *sql.Row {
-	return p.Conn.QueryRowContext(context.Background(), query, args...)
+	return p.QueryRowContext(context.Background(), query, args...)
 }
 
 type ssoPrepareSource struct {
@@ -181,7 +172,7 @@ func runMaintenanceAuthPrepareSSOCommand(args maintenanceAuthPrepareSSOArgs) int
 	}
 	defer func() { _ = owner.Close() }()
 	ctx := context.Background()
-	if cfg.Database.Driver == "postgres" {
+	if cfg.Database.Driver == postgresDriver {
 		if args.RecoveryUser == "" || args.RecoveryUser == cfg.Database.User || !trustedRecoveryEndpoint(cfg.Database) {
 			fmt.Fprintln(os.Stderr, "[kandev] PostgreSQL preparation requires a separate maintenance role and a trusted configured endpoint")
 			return 1
@@ -198,6 +189,10 @@ func runMaintenanceAuthPrepareSSOCommand(args maintenanceAuthPrepareSSOArgs) int
 		fmt.Fprintln(os.Stderr, "[kandev] SSO preparation supports only initialized SQLite or qualified PostgreSQL")
 		return 1
 	}
+	return runSQLiteSSOPrepare(ctx, cfg, homeDir, args)
+}
+
+func runSQLiteSSOPrepare(ctx context.Context, cfg *config.Config, homeDir string, args maintenanceAuthPrepareSSOArgs) int {
 	source, err := inspectSQLiteSSOPrepareTarget(cfg, homeDir)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "[kandev] SSO preparation inspection refused; database state was not changed")
@@ -211,43 +206,43 @@ func runMaintenanceAuthPrepareSSOCommand(args maintenanceAuthPrepareSSOArgs) int
 		fmt.Fprintln(os.Stderr, "[kandev] target confirmation or compatibility acknowledgement failed; database state was not changed")
 		return 1
 	}
-	if source.profile.Mode != "legacy" {
+	if source.profile.Mode != ssoLegacyMode {
 		fmt.Fprintln(os.Stderr, "[kandev] preparation is refused unless the validated SSO mode is legacy")
 		return 1
 	}
 	if source.profile.AuthVersion == 3 && source.profile.GrantVersion == 2 {
-		fmt.Fprintln(os.Stdout, "SSO storage is already prepared as auth 3 / grants 2 in legacy mode; no database changes were made.")
+		fmt.Println("SSO storage is already prepared as auth 3 / grants 2 in legacy mode; no database changes were made.")
 		return 0
 	}
 	if err := prepareSQLiteSSOPair(ctx, source, homeDir); err != nil {
 		fmt.Fprintln(os.Stderr, "[kandev] SSO preparation did not complete; inspect the retained recovery evidence before retrying")
 		return 1
 	}
-	fmt.Fprintln(os.Stdout, "SSO storage prepared as auth 3 / grants 2 in legacy mode. Existing credentials and access were preserved.")
+	fmt.Println("SSO storage prepared as auth 3 / grants 2 in legacy mode. Existing credentials and access were preserved.")
 	return 0
 }
 
 func printSSOPrepareInspection(source *ssoPrepareSource) {
-	if source.engine == "postgres" {
-		fmt.Fprintf(os.Stdout, "Target: PostgreSQL %s at %s:%d (cluster %s, database OID %d)\n", source.postgresInfo.Database,
+	if source.engine == postgresDriver {
+		fmt.Printf("Target: PostgreSQL %s at %s:%d (cluster %s, database OID %d)\n", source.postgresInfo.Database,
 			source.cfg.Database.Host, source.cfg.Database.Port, source.postgresInfo.SystemID, source.postgresInfo.DatabaseOID)
 	} else {
-		fmt.Fprintf(os.Stdout, "Target: SQLite %s (device %d, inode %d)\n", source.databasePath, source.fileDevice, source.fileInode)
+		fmt.Printf("Target: SQLite %s (device %d, inode %d)\n", source.databasePath, source.fileDevice, source.fileInode)
 	}
-	fmt.Fprintf(os.Stdout, "Schema pair: auth %d / grants %d; mode: %q\n", source.profile.AuthVersion, source.profile.GrantVersion, source.profile.Mode)
+	fmt.Printf("Schema pair: auth %d / grants %d; mode: %q\n", source.profile.AuthVersion, source.profile.GrantVersion, source.profile.Mode)
 	switch {
-	case source.profile.Mode != "legacy":
-		fmt.Fprintln(os.Stdout, "Unsupported mode. Keep the host stopped and preserve this target for investigation.")
+	case source.profile.Mode != ssoLegacyMode:
+		fmt.Println("Unsupported mode. Keep the host stopped and preserve this target for investigation.")
 		return
 	case source.profile.AuthVersion == 3 && source.profile.GrantVersion == 2:
-		fmt.Fprintln(os.Stdout, "Already prepared. No storage change is needed. Official v0.110.0 cannot open this database.")
+		fmt.Println("Already prepared. No storage change is needed. Official v0.110.0 cannot open this database.")
 	case source.profile.AuthVersion != source.profile.GrantVersion:
-		fmt.Fprintln(os.Stdout, "Interrupted expansion. Keep hosts stopped and complete offline preparation before restarting.")
+		fmt.Println("Interrupted expansion. Keep hosts stopped and complete offline preparation before restarting.")
 	default:
-		fmt.Fprintln(os.Stdout, "Ordinary startup is supported. Preparation is optional and enables staging only.")
+		fmt.Println("Ordinary startup is supported. Preparation is optional and enables staging only.")
 	}
-	fmt.Fprintf(os.Stdout, "Target confirmation: %s\n", source.targetToken)
-	fmt.Fprintln(os.Stdout, "Inspection only. Preparation will make official v0.110.0 refuse this database, even without Team SSO activation.")
+	fmt.Printf("Target confirmation: %s\n", source.targetToken)
+	fmt.Println("Inspection only. Preparation will make official v0.110.0 refuse this database, even without Team SSO activation.")
 }
 
 func validateSSOPrepareExecutionAck(args maintenanceAuthPrepareSSOArgs, source *ssoPrepareSource) error {
@@ -269,11 +264,7 @@ func inspectSQLiteSSOPrepareTarget(cfg *config.Config, homeDir string) (*ssoPrep
 	if err := rejectSymlinkComponents(path); err != nil {
 		return nil, err
 	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return nil, err
-	}
-	device, inode, ok := stableFileIdentity(info)
+	device, inode, ok := stableFileIdentity(path)
 	if !ok {
 		return nil, errors.New("SQLite file identity is unavailable")
 	}
@@ -326,6 +317,10 @@ func readSSOPrepareProfile(ctx context.Context, conn ssoPrepareQuerier) (ssoPrep
 	if err := conn.GetContext(ctx, &profile.Mode, `SELECT mode FROM auth_sso_mode WHERE id = 1`); err != nil {
 		return profile, fmt.Errorf("read validated SSO mode: %w", err)
 	}
+	return readSSOPrepareGrantProfile(ctx, conn, profile, grantMarker)
+}
+
+func readSSOPrepareGrantProfile(ctx context.Context, conn ssoPrepareQuerier, profile ssoPrepareProfile, grantMarker bool) (ssoPrepareProfile, error) {
 	if !grantMarker && profile.AuthVersion == 1 {
 		return profile, errors.New("finish ordinary startup before SSO preparation")
 	}
@@ -340,15 +335,15 @@ func readSSOPrepareProfile(ctx context.Context, conn ssoPrepareQuerier) (ssoPrep
 		if err := orgunit.ValidateUnitGrantSchemaInTransaction(ctx, conn, profile.GrantVersion); err != nil {
 			return profile, err
 		}
-	} else {
-		for _, table := range []string{"sso_unit_grants", "sso_unit_link_authority", "sso_unit_user_grant_generations", "sso_unit_rule_targets"} {
-			exists, checkErr := db.TableExistsContext(ctx, conn, table)
-			if checkErr != nil {
-				return profile, checkErr
-			}
-			if exists {
-				return profile, fmt.Errorf("unit grant marker is missing while table %s exists", table)
-			}
+		return profile, nil
+	}
+	for _, table := range []string{"sso_unit_grants", "sso_unit_link_authority", "sso_unit_user_grant_generations", "sso_unit_rule_targets"} {
+		exists, checkErr := db.TableExistsContext(ctx, conn, table)
+		if checkErr != nil {
+			return profile, checkErr
+		}
+		if exists {
+			return profile, fmt.Errorf("unit grant marker is missing while table %s exists", table)
 		}
 	}
 	return profile, nil
@@ -370,37 +365,8 @@ func prepareSQLiteSSOPair(ctx context.Context, source *ssoPrepareSource, homeDir
 	if err != nil {
 		return err
 	}
-	if err := verifySQLiteSnapshotAndForeignKeys(ctx, backupPath); err != nil {
+	if err := verifySQLiteSSOBackup(ctx, source, backupPath, backupDir); err != nil {
 		return err
-	}
-	restorePath := filepath.Join(backupDir, "restore-check.sqlite")
-	if err := copyPrivateRegularFile(backupPath, restorePath); err != nil {
-		return fmt.Errorf("stage isolated SQLite restore check: %w", err)
-	}
-	backupDB, err := openSQLiteSnapshotSSOPrepare(backupPath)
-	if err != nil {
-		return err
-	}
-	backupProfile, err := readSSOPrepareProfile(ctx, backupDB)
-	if err == nil {
-		backupProfile.SchemaSHA256, backupProfile.RowsSHA256, err = sqliteSSOPrepareDigest(ctx, backupDB)
-	}
-	_ = backupDB.Close()
-	if err != nil || backupProfile.SchemaSHA256 != source.profile.SchemaSHA256 || backupProfile.RowsSHA256 != source.profile.RowsSHA256 ||
-		backupProfile.AuthVersion != source.profile.AuthVersion || backupProfile.GrantVersion != source.profile.GrantVersion || backupProfile.Mode != source.profile.Mode {
-		return errors.New("SQLite recovery snapshot did not match the inspected source")
-	}
-	restoreDB, err := openSQLiteSnapshotSSOPrepare(restorePath)
-	if err != nil {
-		return err
-	}
-	restored, restoreErr := readSSOPrepareProfile(ctx, restoreDB)
-	if restoreErr == nil {
-		restored.SchemaSHA256, restored.RowsSHA256, restoreErr = sqliteSSOPrepareDigest(ctx, restoreDB)
-	}
-	_ = restoreDB.Close()
-	if restoreErr != nil || !sameSSOPrepareProfile(restored, source.profile) {
-		return errors.New("isolated SQLite restore did not match the frozen source schema and rows")
 	}
 	if err := copySSOPrepareHostState(source.cfg, backupDir); err != nil {
 		return err
@@ -408,6 +374,10 @@ func prepareSQLiteSSOPair(ctx context.Context, source *ssoPrepareSource, homeDir
 	if err := verifySQLiteSourceIdentity(source); err != nil {
 		return err
 	}
+	return commitSQLiteSSOPrepare(ctx, source, backupDir, backupPath, backupDigest)
+}
+
+func commitSQLiteSSOPrepare(ctx context.Context, source *ssoPrepareSource, backupDir, backupPath, backupDigest string) error {
 	database, err := openExistingSQLiteSSOPrepare(source.databasePath)
 	if err != nil {
 		return err
@@ -430,7 +400,7 @@ func prepareSQLiteSSOPair(ctx context.Context, source *ssoPrepareSource, homeDir
 	if err != nil {
 		return fmt.Errorf("digest prepared SQLite profile: %w", err)
 	}
-	if final.AuthVersion != 3 || final.GrantVersion != 2 || final.Mode != "legacy" {
+	if final.AuthVersion != 3 || final.GrantVersion != 2 || final.Mode != ssoLegacyMode {
 		return fmt.Errorf("prepared SSO pair is auth %d / grants %d in %s mode", final.AuthVersion, final.GrantVersion, final.Mode)
 	}
 	return writeSSOPrepareReceipt(backupDir, source, final)
@@ -446,7 +416,7 @@ func prepareSSOPairInTransaction(ctx context.Context, database ssoPrepareBeginne
 		return fmt.Errorf("begin atomic SSO preparation: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if tx.DriverName() == "pgx" {
+	if tx.DriverName() == ssoPGXDriver {
 		if err := preparePostgresSSOPreflightLocks(ctx, tx); err != nil {
 			return err
 		}
@@ -455,51 +425,23 @@ func prepareSSOPairInTransaction(ctx context.Context, database ssoPrepareBeginne
 	if err != nil {
 		return err
 	}
-	if profile.Mode != "legacy" {
+	if profile.Mode != ssoLegacyMode {
 		return fmt.Errorf("refuse SSO preparation in %q mode", profile.Mode)
 	}
-	if expectedSchema != "" || expectedRows != "" {
-		schema, rows, err := ssoprepareDatabaseDigest(ctx, tx)
-		if err != nil {
-			return err
-		}
-		if schema != expectedSchema || rows != expectedRows {
-			return errors.New("database changed after its recovery snapshot was verified")
-		}
+	if err := verifySSOSnapshotDigest(ctx, tx, expectedSchema, expectedRows); err != nil {
+		return err
 	}
 	if profile.AuthVersion == 3 && profile.GrantVersion == 2 {
 		return nil
 	}
-	if tx.DriverName() == "pgx" && applicationRole != "" {
-		// New tables and indexes must be usable by the application after restart.
-		if _, err := tx.ExecContext(ctx, "SET LOCAL ROLE "+quotePostgresIdentifier(applicationRole)); err != nil {
-			return errors.New("cannot assume the configured application role")
-		}
-	}
-	if err := authstore.LockAuthMutation(ctx, tx); err != nil {
-		return fmt.Errorf("lock existing auth mutation guard: %w", err)
-	}
-	if err := authstore.PrepareSSOSchemaInTransaction(ctx, tx, 3); err != nil {
-		return fmt.Errorf("prepare auth SSO schema: %w", err)
-	}
-	if afterPhase != nil {
-		if err := afterPhase("auth"); err != nil {
-			return err
-		}
-	}
-	if err := orgunit.PrepareUnitGrantSchemaInTransaction(ctx, tx, 2); err != nil {
-		return fmt.Errorf("prepare unit grant SSO schema: %w", err)
-	}
-	if afterPhase != nil {
-		if err := afterPhase("grants"); err != nil {
-			return err
-		}
+	if err := expandSSOPair(ctx, tx, applicationRole, afterPhase); err != nil {
+		return err
 	}
 	final, err := readSSOPrepareProfile(ctx, tx)
 	if err != nil {
 		return err
 	}
-	if final.AuthVersion != 3 || final.GrantVersion != 2 || final.Mode != "legacy" {
+	if final.AuthVersion != 3 || final.GrantVersion != 2 || final.Mode != ssoLegacyMode {
 		return fmt.Errorf("prepared SSO pair is auth %d / grants %d in %s mode", final.AuthVersion, final.GrantVersion, final.Mode)
 	}
 	if err := tx.Commit(); err != nil {
@@ -513,30 +455,11 @@ func verifySQLiteSourceIdentity(source *ssoPrepareSource) error {
 	if err != nil || path != source.databasePath {
 		return errors.New("configured SQLite target path changed after inspection")
 	}
-	info, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
-	device, inode, ok := stableFileIdentity(info)
+	device, inode, ok := stableFileIdentity(path)
 	if !ok || device != source.fileDevice || inode != source.fileInode {
 		return errors.New("configured SQLite target file identity changed after inspection")
 	}
 	return nil
-}
-
-func stableFileIdentity(info os.FileInfo) (uint64, uint64, bool) {
-	value := reflect.ValueOf(info.Sys())
-	if value.Kind() == reflect.Pointer {
-		value = value.Elem()
-	}
-	if value.Kind() != reflect.Struct {
-		return 0, 0, false
-	}
-	deviceField, inodeField := value.FieldByName("Dev"), value.FieldByName("Ino")
-	if !deviceField.IsValid() || !inodeField.IsValid() || !deviceField.CanUint() || !inodeField.CanUint() {
-		return 0, 0, false
-	}
-	return deviceField.Uint(), inodeField.Uint(), true
 }
 
 func openExistingSQLiteSSOPrepare(path string) (*sqlx.DB, error) {
@@ -587,4 +510,81 @@ func verifySQLiteSnapshotAndForeignKeys(ctx context.Context, path string) error 
 		return errors.New("SQLite recovery snapshot contains foreign key violations")
 	}
 	return rows.Err()
+}
+
+func verifySQLiteSSOBackup(ctx context.Context, source *ssoPrepareSource, backupPath, backupDir string) error {
+	if err := verifySQLiteSnapshotAndForeignKeys(ctx, backupPath); err != nil {
+		return err
+	}
+	restorePath := filepath.Join(backupDir, "restore-check.sqlite")
+	if err := copyPrivateRegularFile(backupPath, restorePath); err != nil {
+		return fmt.Errorf("stage isolated SQLite restore check: %w", err)
+	}
+	backupDB, err := openSQLiteSnapshotSSOPrepare(backupPath)
+	if err != nil {
+		return err
+	}
+	backupProfile, err := readSSOPrepareProfile(ctx, backupDB)
+	if err == nil {
+		backupProfile.SchemaSHA256, backupProfile.RowsSHA256, err = sqliteSSOPrepareDigest(ctx, backupDB)
+	}
+	_ = backupDB.Close()
+	if err != nil || !sameSSOPrepareProfile(backupProfile, source.profile) {
+		return errors.New("SQLite recovery snapshot did not match the inspected source")
+	}
+	restoreDB, err := openSQLiteSnapshotSSOPrepare(restorePath)
+	if err != nil {
+		return err
+	}
+	restored, restoreErr := readSSOPrepareProfile(ctx, restoreDB)
+	if restoreErr == nil {
+		restored.SchemaSHA256, restored.RowsSHA256, restoreErr = sqliteSSOPrepareDigest(ctx, restoreDB)
+	}
+	_ = restoreDB.Close()
+	if restoreErr != nil || !sameSSOPrepareProfile(restored, source.profile) {
+		return errors.New("isolated SQLite restore did not match the frozen source schema and rows")
+	}
+	return nil
+}
+
+func expandSSOPair(ctx context.Context, tx *sqlx.Tx, applicationRole string, afterPhase func(string) error) error {
+	if tx.DriverName() == ssoPGXDriver && applicationRole != "" {
+		// New tables and indexes must be usable by the application after restart.
+		if _, err := tx.ExecContext(ctx, "SET LOCAL ROLE "+quotePostgresIdentifier(applicationRole)); err != nil {
+			return errors.New("cannot assume the configured application role")
+		}
+	}
+	if err := authstore.LockAuthMutation(ctx, tx); err != nil {
+		return fmt.Errorf("lock existing auth mutation guard: %w", err)
+	}
+	if err := authstore.PrepareSSOSchemaInTransaction(ctx, tx, 3); err != nil {
+		return fmt.Errorf("prepare auth SSO schema: %w", err)
+	}
+	if afterPhase != nil {
+		if err := afterPhase("auth"); err != nil {
+			return err
+		}
+	}
+	if err := orgunit.PrepareUnitGrantSchemaInTransaction(ctx, tx, 2); err != nil {
+		return fmt.Errorf("prepare unit grant SSO schema: %w", err)
+	}
+	if afterPhase != nil {
+		if err := afterPhase("grants"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func verifySSOSnapshotDigest(ctx context.Context, tx *sqlx.Tx, expectedSchema, expectedRows string) error {
+	if expectedSchema != "" || expectedRows != "" {
+		schema, rows, err := ssoprepareDatabaseDigest(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if schema != expectedSchema || rows != expectedRows {
+			return errors.New("database changed after its recovery snapshot was verified")
+		}
+	}
+	return nil
 }

@@ -17,50 +17,29 @@ const currentSSOSchemaVersion = 3
 
 const ssoSchemaLockKey int64 = 0x4b616e6465765353
 
-func (s *Store) migrateSSOSchema() error {
-	ctx := context.Background()
+// preflightSSOSchema validates persisted profiles before any auth schema writes.
+// Only a host without SSO storage may initialize version one.
+func (s *Store) preflightSSOSchema(ctx context.Context) (int, error) {
 	version, exists, err := readExistingSSOSchemaVersion(ctx, s.db)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	if exists {
 		if err := validateSSOSchemaVersion(ctx, s.db, version); err != nil {
-			return err
+			return 0, err
 		}
-		s.ssoSchemaVersion = version
-		return nil
+		return version, nil
 	}
 	for _, table := range []string{"sso_unit_grant_schema_version", "sso_unit_grants", "sso_unit_link_authority", "sso_unit_user_grant_generations", "sso_unit_rule_targets"} {
 		exists, err := db.TableExists(s.db, table)
 		if err != nil {
-			return fmt.Errorf("check SSO unit grants before auth initialization: %w", err)
+			return 0, fmt.Errorf("check SSO unit grants before auth initialization: %w", err)
 		}
 		if exists {
-			return errors.New("auth SSO schema marker is missing while SSO unit grant schema exists")
+			return 0, errors.New("auth SSO schema marker is missing while SSO unit grant schema exists")
 		}
 	}
-	if err := rejectPartialSSOSchema(ctx, s.db); err != nil {
-		return err
-	}
-	if err := s.initializeSSOSchemaV1(ctx); err != nil {
-		return err
-	}
-	s.ssoSchemaVersion = 1
-	return nil
-}
-
-func existingSSOSchemaIsCurrent(ctx context.Context, conn *sqlx.DB) (bool, error) {
-	version, exists, err := readExistingSSOSchemaVersion(ctx, conn)
-	if err != nil {
-		return false, err
-	}
-	if !exists {
-		return false, nil
-	}
-	if err := validateSSOSchemaVersion(ctx, conn, version); err != nil {
-		return false, err
-	}
-	return true, nil
+	return 0, rejectPartialSSOSchema(ctx, s.db)
 }
 
 func readExistingSSOSchemaVersion(ctx context.Context, conn *sqlx.DB) (int, bool, error) {
@@ -162,9 +141,18 @@ func PrepareSSOSchemaInTransaction(ctx context.Context, tx *sqlx.Tx, targetVersi
 	if version > targetVersion {
 		return fmt.Errorf("unsupported SSO schema version %d", version)
 	}
-	if version == targetVersion {
-		return validateSSOSchemaVersion(ctx, tx, version)
+	if version > 0 {
+		if err := validateSSOSchemaVersion(ctx, tx, version); err != nil {
+			return err
+		}
+		if version == targetVersion {
+			return nil
+		}
 	}
+	return expandSSOSchema(ctx, tx, version, targetVersion, markerCreated)
+}
+
+func expandSSOSchema(ctx context.Context, tx *sqlx.Tx, version, targetVersion int, markerCreated bool) error {
 	if version == 0 {
 		if !markerCreated {
 			return errors.New("persisted SSO schema version 0 is invalid")

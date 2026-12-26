@@ -78,6 +78,12 @@ Local Linux amd64 verification on 2026-12-26 used SQLite and disposable PostgreS
 
 Order 04 initially rejected the independent org_deletions table. The corrected comparator requires its exact schema without accepting grant v2. The first shared PostgreSQL historical import lacked session replication privileges. The isolated matrix used a disposable maintenance cluster. Backup and restore used a separate unprivileged application owner and maintenance login. An earlier shared database cleanup timed out and a test role initially lacked schema creation in the default database. The qualified race and package checks passed with isolated targets. Preflight, browser and harness development failures are retained in the private run directory. No hosted dispatch, publication, activation or Order 06 change.
 
+### Review repairs on d303b030c8fc
+
+The ordinary recovery case reproduced the missing audit column on SQLite and PostgreSQL. Failure injection now requires the audit trigger to fire, and the success and rollback paths check the persisted 1/1, 2/2 and 3/2 pairs. The misplaced-index case first reproduced acceptance by both engines, then exposed an earlier base schema write. Both checks now run before migrations. The private evidence directory retains recovery-red-*.log, idx-red.log and idx-startup-red.log.
+
+The Linux file identity test checks reopen and replacement. The Windows test cross-compiled for amd64. Native Windows execution remains unverified. The first historical rerun lost its disposable PostgreSQL cluster during Order 05. Its logs remain separate from the replacement run. The PR contains sanitized desktop and phone examples. Hosted checks remain separate from local evidence.
+
 ## Risks
 
 Shared SSO checks encode automatic expansion. Use the approved per-order profiles above. A mixed fleet cannot safely cross the preparation boundary. Treat unverified binary identity, unavailable engines and incomplete coverage as blockers.

@@ -160,8 +160,7 @@ func TestOrdinaryUnitStartupRejectsMissingGrantsAfterAuthExpansion(t *testing.T)
 					conn = sqlx.NewDb(raw, "sqlite3")
 					t.Cleanup(func() { _ = conn.Close() })
 				}
-				auth, err := authstore.New(conn, conn)
-				if err != nil {
+				if _, err := authstore.New(conn, conn); err != nil {
 					t.Fatalf("auth store: %v", err)
 				}
 				tx, err := conn.BeginTxx(context.Background(), nil)
@@ -175,7 +174,7 @@ func TestOrdinaryUnitStartupRejectsMissingGrantsAfterAuthExpansion(t *testing.T)
 				if err := tx.Commit(); err != nil {
 					t.Fatalf("commit auth v%d: %v", authVersion, err)
 				}
-				auth, err = authstore.New(conn, conn)
+				auth, err := authstore.New(conn, conn)
 				if err != nil {
 					t.Fatalf("reopen auth store: %v", err)
 				}

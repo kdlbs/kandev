@@ -212,7 +212,7 @@ func privateStateDigest(root string) (string, error) {
 			return err
 		}
 		if info.IsDir() {
-			fmt.Fprintf(hash, "dir %q\n", rel)
+			_, _ = fmt.Fprintf(hash, "dir %q\n", rel)
 			return nil
 		}
 		if !info.Mode().IsRegular() {
@@ -222,7 +222,7 @@ func privateStateDigest(root string) (string, error) {
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(hash, "file %q %t %d\n", rel, info.Mode()&0111 != 0, info.Size())
+		_, _ = fmt.Fprintf(hash, "file %q %t %d\n", rel, info.Mode()&0111 != 0, info.Size())
 		_, err = io.Copy(hash, f)
 		return errors.Join(err, f.Close())
 	})

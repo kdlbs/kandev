@@ -440,7 +440,7 @@ func ssoRollbackVerifyContinuity(t *testing.T, account ssoRollbackAccount, baseU
 		if err != nil {
 			t.Fatal(err)
 		}
-		response.Body.Close()
+		_ = response.Body.Close()
 		if response.StatusCode != http.StatusUnauthorized {
 			t.Fatalf("invalid %s workspace read returned %d", credential, response.StatusCode)
 		}
@@ -559,7 +559,7 @@ func ssoRollbackJSONRequest(t *testing.T, client *http.Client, method, url strin
 	if err != nil {
 		t.Fatalf("%s %s: %v", method, request.URL.Path, err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	responseBody, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if err != nil {
 		t.Fatalf("read %s response: %v", request.URL.Path, err)
@@ -587,7 +587,7 @@ func ssoRollbackRequireIdentityWithPAT(t *testing.T, client *http.Client, baseUR
 	if err != nil {
 		t.Fatalf("PAT auth/me request: %v", err)
 	}
-	defer response.Body.Close()
+	defer func() { _ = response.Body.Close() }()
 	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if err != nil {
 		t.Fatalf("read PAT auth/me response: %v", err)
