@@ -2,6 +2,7 @@ package orchestrator
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,18 +30,18 @@ func (r *agentSubscriptionAdmissionHookRepo) AdmitAgentSubscription(
 }
 
 type agentSubscriptionBaselineHookRepo struct {
-	Repository *sqliterepo.Repository
-	reads      int
-	afterRead  func(context.Context)
+	Repository       *sqliterepo.Repository
+	targetSessionID  string
+	targetReads      atomic.Int32
+	beforeSecondRead func(context.Context)
 }
 
 func (r *agentSubscriptionBaselineHookRepo) GetTaskSession(
 	ctx context.Context,
 	sessionID string,
 ) (*models.TaskSession, error) {
-	r.reads++
-	if r.reads == 2 && r.afterRead != nil {
-		r.afterRead(ctx)
+	if sessionID == r.targetSessionID && r.targetReads.Add(1) == 2 {
+		r.beforeSecondRead(ctx)
 	}
 	return r.Repository.GetTaskSession(ctx, sessionID)
 }
@@ -102,6 +103,7 @@ func TestAgentSubscriptionAdmissionEvaluatesConditionStartedBeforeInsert(t *test
 
 // @covers AC-TASKS-AGENT-SUBSCRIPTIONS-001.1, AC-TASKS-AGENT-SUBSCRIPTIONS-002.4
 func TestAgentSubscriptionAdmissionReadsStateAfterBaseline(t *testing.T) {
+	const targetSessionID = "target-session"
 	fixture := newLifecycleDeliveryFixture(t, false)
 	ctx := context.Background()
 	require.NoError(t, fixture.repo.CreateTask(ctx, &models.Task{
@@ -109,18 +111,19 @@ func TestAgentSubscriptionAdmissionReadsStateAfterBaseline(t *testing.T) {
 		Title: "Target", State: "in_progress", Priority: "medium",
 	}))
 	require.NoError(t, fixture.repo.CreateTaskSession(ctx, &models.TaskSession{
-		ID: "target-session", TaskID: "target-task", State: models.TaskSessionStateRunning,
+		ID: targetSessionID, TaskID: "target-task", State: models.TaskSessionStateRunning,
 	}))
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 	fixture.service.repo = newRepoDouble(&agentSubscriptionBaselineHookRepo{
-		Repository: fixture.repo,
-		afterRead: func(ctx context.Context) {
+		Repository:      fixture.repo,
+		targetSessionID: targetSessionID,
+		beforeSecondRead: func(ctx context.Context) {
 			require.NoError(t, fixture.repo.UpdateTaskSessionState(
-				ctx, "target-session", models.TaskSessionStateFailed, "",
+				ctx, targetSessionID, models.TaskSessionStateFailed, "",
 			))
 			require.NoError(t, fixture.repo.CreateTurn(ctx, &models.Turn{
 				ID: "failed-after-baseline", TaskID: "target-task",
-				TaskSessionID: "target-session", StartedAt: now,
+				TaskSessionID: targetSessionID, StartedAt: now,
 			}))
 		},
 	})
@@ -130,7 +133,7 @@ func TestAgentSubscriptionAdmissionReadsStateAfterBaseline(t *testing.T) {
 			WorkspaceID: "ws1", SubscriberTaskID: "t1", SubscriberSessionID: "s1",
 			TargetKind: models.AgentSubscriptionTargetSession,
 			TargetKey:  "session:target-session", TargetTaskID: "target-task",
-			TargetSessionID: "target-session", Events: []string{agentSubscriptionEventFailed},
+			TargetSessionID: targetSessionID, Events: []string{agentSubscriptionEventFailed},
 		},
 	)
 	require.NoError(t, err)
