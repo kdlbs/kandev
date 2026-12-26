@@ -440,7 +440,7 @@ func (s *Service) dispatchReservedRetryLaunch(ctx context.Context, run *automati
 			return true
 		}
 		prompt := recoveredContinuationPrompt(snapshot)
-		s.dispatchAutomationRun(ctx, a.ID, task.ID, session.ID, run.ID, run.ThreadAction, run.ThreadReason, "recovered continuation", func() (automation.RunDispatch, error) {
+		s.dispatchAutomationRun(ctx, a.ID, a.WorkspaceID, task.ID, session.ID, run.ID, run.ThreadAction, run.ThreadReason, "recovered continuation", func() (automation.RunDispatch, error) {
 			return s.promptAutomationContinuation(ctx, task, session, prompt, run.ID, nil)
 		}, nil, true)
 		return true

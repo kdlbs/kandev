@@ -192,6 +192,12 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   watch that has not recorded its task yet, and so are per-pull-request
   automation tasks and hidden automation runs. A resume holds its task before
   ceiling admission can defer it.
+- **Independent review, round 9:** four findings, all fixed with tests. A
+  full-row task write from a snapshot read before a move is refused under the
+  task lock, whatever path it takes. A task whose first start an automation still
+  owns is busy. Starting a session for a workflow step holds its task before
+  admission. A failed GitLab watch or automation creation deletes its task only
+  in the workspace it was created in.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 

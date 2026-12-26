@@ -132,9 +132,20 @@ func (r *Repository) readTaskCompletionMoveSourceTx(
 ) (models.Task, error) {
 	current := models.Task{ID: taskID, WorkflowID: workflowID, WorkflowStepID: stepID}
 	err := tx.QueryRowContext(ctx, r.db.Rebind(`
-		SELECT state, execution_grade, wip_admitted = 1, COALESCE(queued_for_step_id, '') FROM tasks WHERE id = ?
-	`), taskID).Scan(&current.State, &current.ExecutionGrade, &current.WIPAdmitted, &current.QueuedForStepID)
+		SELECT workspace_id, state, execution_grade, wip_admitted = 1, COALESCE(queued_for_step_id, '') FROM tasks WHERE id = ?
+	`), taskID).Scan(&current.WorkspaceID, &current.State, &current.ExecutionGrade, &current.WIPAdmitted, &current.QueuedForStepID)
 	return current, err
+}
+
+// refuseMovedTaskSnapshot stops a full-row write whose snapshot was read before
+// the task moved to another workspace. Its workspace and workflow would undo the
+// move and leave the task's repositories behind.
+func refuseMovedTaskSnapshot(current, candidate *models.Task) error {
+	if current.WorkspaceID == "" || candidate.WorkspaceID == "" || current.WorkspaceID == candidate.WorkspaceID {
+		return nil
+	}
+	return fmt.Errorf("%w: %w: task %s is no longer in workspace %s",
+		repoerrors.ErrWorkflowResolutionConflict, repoerrors.ErrTaskRepositoryPlacementChanged, candidate.ID, candidate.WorkspaceID)
 }
 
 func (r *Repository) checkRequiredSubtaskAssignmentsTx(ctx context.Context, tx *sql.Tx, taskID string) error {

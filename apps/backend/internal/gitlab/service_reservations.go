@@ -17,14 +17,15 @@ func (s *Service) ReserveReviewMRTask(ctx context.Context, watchID string, gener
 	return store.ReserveReviewMRTaskForGeneration(ctx, watchID, generation, projectPath, iid, mrURL)
 }
 
-// AssignReviewMRTaskID stamps the claim with the freshly-created task id.
-func (s *Service) AssignReviewMRTaskID(ctx context.Context, watchID string, generation int64, projectPath string, iid int, taskID string) error {
+// AssignReviewMRTaskID stamps the claim with the id of the task just created in
+// workspaceID.
+func (s *Service) AssignReviewMRTaskID(ctx context.Context, workspaceID, watchID string, generation int64, projectPath string, iid int, taskID string) error {
 	store := s.requireStore()
 	if store == nil {
 		return errStoreUnavailable
 	}
 	err := store.AssignReviewMRTaskIDForGeneration(ctx, watchID, generation, projectPath, iid, taskID)
-	return s.cleanupTaskAfterOwnershipLoss(ctx, taskID, err)
+	return s.cleanupTaskAfterOwnershipLoss(ctx, workspaceID, taskID, err)
 }
 
 // ReleaseReviewMRTask undoes a reservation (used after task-create failure).
@@ -45,14 +46,15 @@ func (s *Service) ReserveIssueWatchTask(ctx context.Context, watchID string, gen
 	return store.ReserveIssueWatchTaskForGeneration(ctx, watchID, generation, projectPath, iid, issueURL)
 }
 
-// AssignIssueWatchTaskID stamps the claim with the freshly-created task id.
-func (s *Service) AssignIssueWatchTaskID(ctx context.Context, watchID string, generation int64, projectPath string, iid int, taskID string) error {
+// AssignIssueWatchTaskID stamps the claim with the id of the task just created in
+// workspaceID.
+func (s *Service) AssignIssueWatchTaskID(ctx context.Context, workspaceID, watchID string, generation int64, projectPath string, iid int, taskID string) error {
 	store := s.requireStore()
 	if store == nil {
 		return errStoreUnavailable
 	}
 	err := store.AssignIssueWatchTaskIDForGeneration(ctx, watchID, generation, projectPath, iid, taskID)
-	return s.cleanupTaskAfterOwnershipLoss(ctx, taskID, err)
+	return s.cleanupTaskAfterOwnershipLoss(ctx, workspaceID, taskID, err)
 }
 
 // ReleaseIssueWatchTask undoes a reservation.
@@ -64,7 +66,7 @@ func (s *Service) ReleaseIssueWatchTask(ctx context.Context, watchID string, gen
 	return store.ReleaseIssueWatchTaskForGeneration(ctx, watchID, generation, projectPath, iid)
 }
 
-func (s *Service) cleanupTaskAfterOwnershipLoss(ctx context.Context, taskID string, attachErr error) error {
+func (s *Service) cleanupTaskAfterOwnershipLoss(ctx context.Context, workspaceID, taskID string, attachErr error) error {
 	if !errors.Is(attachErr, ErrWatchOwnershipLost) {
 		return attachErr
 	}
@@ -74,7 +76,13 @@ func (s *Service) cleanupTaskAfterOwnershipLoss(ctx context.Context, taskID stri
 	if deleter == nil {
 		return fmt.Errorf("%w: task deleter not configured", attachErr)
 	}
-	if err := deleter.DeleteTask(ctx, taskID); err != nil {
+	remove := deleter.DeleteTask
+	if created, ok := deleter.(CreatedTaskDeleter); ok {
+		remove = func(ctx context.Context, taskID string) error {
+			return created.DeleteCreatedTask(ctx, taskID, workspaceID)
+		}
+	}
+	if err := remove(ctx, taskID); err != nil {
 		return fmt.Errorf("%w: delete unowned task: %v", attachErr, err)
 	}
 	return attachErr

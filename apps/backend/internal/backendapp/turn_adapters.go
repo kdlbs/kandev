@@ -179,6 +179,11 @@ func (a *taskDeleterAdapter) DeleteTask(ctx context.Context, taskID string) erro
 	return a.translateDeleteErr(a.svc.DeleteTaskWithLifecycle(ctx, taskID))
 }
 
+// DeleteCreatedTask satisfies gitlab.CreatedTaskDeleter.
+func (a *taskDeleterAdapter) DeleteCreatedTask(ctx context.Context, taskID, workspaceID string) error {
+	return a.translateDeleteErr(a.svc.DeleteCreatedTask(ctx, taskID, workspaceID))
+}
+
 // DeleteTaskWithReason satisfies github.TaskDeleterWithReason so cleanup
 // attribution survives the lifecycle coordinator when one is configured.
 func (a *taskDeleterAdapter) DeleteTaskWithReason(ctx context.Context, taskID, reason string) error {

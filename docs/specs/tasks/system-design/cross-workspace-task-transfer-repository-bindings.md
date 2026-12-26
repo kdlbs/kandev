@@ -168,6 +168,9 @@ ownership, not just the registration's scope; do not carry any previously
 issued usable source credential across an admitted transfer. A redemption checks
 placement again after the provider answered, before it releases the credential.
 
+A write of the whole task row carries the workspace and workflow of its
+snapshot. Compare that workspace with the locked row and refuse a snapshot read
+before the move.
 A row keeps its identity across a move, so a write that names only the row ID
 also names the registration it was prepared for: poll results, watch resume and
 attachment compensation skip or refuse a rebound row. So do provider refreshes

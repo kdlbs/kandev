@@ -1476,6 +1476,9 @@ func (r *Repository) updateTaskTx(
 	if err != nil {
 		return "", 0, err
 	}
+	if err := refuseMovedTaskSnapshot(&current, task); err != nil {
+		return "", 0, err
+	}
 	if err := r.admitCompletionTx(ctx, tx, admission, task); err != nil {
 		return "", 0, err
 	}
@@ -3622,6 +3625,9 @@ func (r *Repository) UpdateTaskIfWorkflowStepHasCapacity(ctx context.Context, ta
 	if err != nil {
 		return err
 	}
+	if err := refuseMovedTaskSnapshot(&current, task); err != nil {
+		return err
+	}
 	task.ExecutionGrade = current.ExecutionGrade
 
 	// Always an arrival into targetStepID (the fallback promotion path used
@@ -3815,6 +3821,9 @@ func (r *Repository) guardPromotionCompletion(ctx context.Context, tx *sql.Tx, t
 	}
 	current, err := r.readTaskCompletionMoveSourceTx(ctx, tx, task.ID, fromWorkflowID, fromStepID)
 	if err != nil {
+		return "", "", err
+	}
+	if err := refuseMovedTaskSnapshot(&current, task); err != nil {
 		return "", "", err
 	}
 	task.ExecutionGrade = current.ExecutionGrade

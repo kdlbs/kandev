@@ -63,6 +63,13 @@ type TaskDeleterWithReason interface {
 	DeleteTaskWithReason(ctx context.Context, taskID, reason string) error
 }
 
+// CreatedTaskDeleter is an optional extension of TaskDeleter that compensates a
+// failed creation: it deletes the task only while the task is still in the
+// workspace it was created in.
+type CreatedTaskDeleter interface {
+	DeleteCreatedTask(ctx context.Context, taskID, workspaceID string) error
+}
+
 // TaskSessionChecker checks whether the user genuinely engaged with a task.
 type TaskSessionChecker interface {
 	HasUserAuthoredMessage(ctx context.Context, taskID string) (bool, error)

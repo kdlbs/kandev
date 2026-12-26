@@ -277,7 +277,9 @@ func (s *Service) hasPendingCoordinatorPermissions(ctx context.Context, sessionI
 // automation firing. It deliberately stays off repoStore so repository
 // implementations cannot accidentally perform lifecycle-blind deletion.
 type taskLifecycleDeleter interface {
-	DeleteTaskWithLifecycle(ctx context.Context, id string) error
+	// DeleteCreatedTask deletes the task only while it is still in the workspace
+	// it was created in.
+	DeleteCreatedTask(ctx context.Context, id, workspaceID string) error
 }
 
 // automationRunRetention names the runs whose workspaces have aged out, and
@@ -674,13 +676,13 @@ func (s *Service) createAutomationTaskLocked(ctx context.Context, evt *automatio
 		continuationSession == nil {
 		operationService, operationOK := s.automationService.(automationRetryOperation)
 		if !operationOK {
-			s.deleteAbandonedTask(ctx, a.ID, task.ID)
+			s.deleteAbandonedTask(ctx, a.ID, a.WorkspaceID, task.ID)
 			s.recordFailedRun(ctx, evt, "retry operation ledger unavailable")
 			return
 		}
 		if err := operationService.CommitRetryTaskOperation(ctx, evt.RunID,
 			evt.RetryGroupGeneration, retryOperation.LeaseToken, task.ID); err != nil {
-			s.deleteAbandonedTask(ctx, a.ID, task.ID)
+			s.deleteAbandonedTask(ctx, a.ID, a.WorkspaceID, task.ID)
 			s.recordFailedRun(ctx, evt, err.Error())
 			return
 		}
@@ -712,7 +714,7 @@ func (s *Service) createAutomationTaskLocked(ctx context.Context, evt *automatio
 				zap.String("task_id", task.ID),
 				zap.Error(err))
 			if action != automation.ThreadActionResumed {
-				s.deleteAbandonedTask(ctx, a.ID, task.ID)
+				s.deleteAbandonedTask(ctx, a.ID, a.WorkspaceID, task.ID)
 			}
 			s.recordFailedRun(ctx, evt, err.Error())
 			return
@@ -1090,7 +1092,7 @@ func (s *Service) prepareAutomationTask(
 	}
 	if prSubject != "" {
 		if err := s.recordPRContinuation(ctx, a.ID, prSubject, task.ID); err != nil {
-			s.deleteAbandonedTask(ctx, a.ID, task.ID)
+			s.deleteAbandonedTask(ctx, a.ID, a.WorkspaceID, task.ID)
 			return nil, nil, action, reasons, err
 		}
 		return task, nil, action, reasons, nil
@@ -1100,11 +1102,11 @@ func (s *Service) prepareAutomationTask(
 	}
 	state, ok := s.automationService.(automationContinuationState)
 	if !ok {
-		s.deleteAbandonedTask(ctx, a.ID, task.ID)
+		s.deleteAbandonedTask(ctx, a.ID, a.WorkspaceID, task.ID)
 		return nil, nil, action, reasons, fmt.Errorf("automation continuation state is unavailable")
 	}
 	if err := state.SetContinuationTaskID(ctx, a.ID, task.ID); err != nil {
-		s.deleteAbandonedTask(ctx, a.ID, task.ID)
+		s.deleteAbandonedTask(ctx, a.ID, a.WorkspaceID, task.ID)
 		return nil, nil, action, reasons, err
 	}
 	if action == automation.ThreadActionReplaced {
@@ -1372,7 +1374,7 @@ func sameAutomationRepositoryIDs(taskRepos []*models.TaskRepository, expected []
 // do not implement the extension yet.
 func (s *Service) dispatchAutomationRun(
 	ctx context.Context,
-	automationID, taskID, sessionID, runID string,
+	automationID, workspaceID, taskID, sessionID, runID string,
 	action automation.ThreadAction,
 	reason, operation string,
 	dispatch func() (automation.RunDispatch, error),
@@ -1420,16 +1422,16 @@ func (s *Service) dispatchAutomationRun(
 			zap.String("task_id", taskID), zap.String("session_id", sessionID), zap.Error(err))
 	}
 	if !preserveTaskOnFailure {
-		s.cleanupFailedAutomationTask(ctx, automationID, taskID, action)
+		s.cleanupFailedAutomationTask(ctx, automationID, workspaceID, taskID, action)
 	}
 	return true
 }
 
-func (s *Service) cleanupFailedAutomationTask(ctx context.Context, automationID, taskID string, action automation.ThreadAction) {
+func (s *Service) cleanupFailedAutomationTask(ctx context.Context, automationID, workspaceID, taskID string, action automation.ThreadAction) {
 	if action == automation.ThreadActionResumed {
 		return
 	}
-	s.deleteAbandonedTask(ctx, automationID, taskID)
+	s.deleteAbandonedTask(ctx, automationID, workspaceID, taskID)
 }
 
 // bindAutomationRun records a dispatch result for legacy callers that do not
@@ -1569,7 +1571,7 @@ func (s *Service) dispatchAutomationContinuation(ctx context.Context, a *automat
 		}
 		return result, nil
 	}
-	if s.dispatchAutomationRun(ctx, a.ID, task.ID, session.ID, runID, action, reason, "continuation", dispatch, restoreIfUncommitted, false) {
+	if s.dispatchAutomationRun(ctx, a.ID, a.WorkspaceID, task.ID, session.ID, runID, action, reason, "continuation", dispatch, restoreIfUncommitted, false) {
 		return s.retryRunHasExactBinding(ctx, runID)
 	}
 
@@ -1782,7 +1784,7 @@ func (s *Service) autoStartAutomationTaskForRun(
 	if runID != "" {
 		run = &automationRunLaunch{RunID: runID, ThreadAction: action, ThreadReason: reason}
 	}
-	if s.dispatchAutomationRun(ctx, a.ID, task.ID, "", runID, action, reason, "auto-start", func() (automation.RunDispatch, error) {
+	if s.dispatchAutomationRun(ctx, a.ID, a.WorkspaceID, task.ID, "", runID, action, reason, "auto-start", func() (automation.RunDispatch, error) {
 		dispatch, err := s.startAutomationTask(ctx, a, task, workflowStepID, run)
 		if err != nil {
 			if s.retainFixedProfileAutomationStart(ctx, a, task, runID, action, reason, err) {
@@ -2225,7 +2227,7 @@ func (s *Service) recordFailedRunError(ctx context.Context, evt *automation.Auto
 // A missing lifecycle deleter is a composition error. Skipping deletion is
 // safer than falling back to repository deletion, which would strand workspace
 // group state and cleanup metadata.
-func (s *Service) deleteAbandonedTask(ctx context.Context, automationID, taskID string) {
+func (s *Service) deleteAbandonedTask(ctx context.Context, automationID, workspaceID, taskID string) {
 	if s.retryTaskCleanupOwned(ctx, taskID) {
 		return
 	}
@@ -2237,7 +2239,7 @@ func (s *Service) deleteAbandonedTask(ctx context.Context, automationID, taskID 
 			zap.String("task_id", taskID))
 		return
 	}
-	if err := s.taskLifecycleDeleter.DeleteTaskWithLifecycle(ctx, taskID); err != nil {
+	if err := s.taskLifecycleDeleter.DeleteCreatedTask(ctx, taskID, workspaceID); err != nil {
 		s.logger.Error("failed to delete the task of an unrecorded automation run",
 			zap.String("automation_id", automationID),
 			zap.String("task_id", taskID),

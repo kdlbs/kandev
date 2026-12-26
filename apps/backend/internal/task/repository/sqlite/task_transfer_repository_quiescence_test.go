@@ -132,6 +132,8 @@ func repositoryAdmissions() []repositoryAdmission {
 		`UPDATE task_session_background_runs SET state = 'completed' WHERE id = 'run'`)
 	add("queued message", busy, `INSERT INTO queued_messages (id, session_id, task_id)
 		VALUES ('queued', 'session-stopped', 'task-repository-transfer')`, `DELETE FROM queued_messages`)
+	add("start owned by an automation", busy, `UPDATE tasks SET metadata = '{"automation_start_owned":"run-1"}' WHERE id = 'task-repository-transfer'`,
+		`UPDATE tasks SET metadata = '{}' WHERE id = 'task-repository-transfer'`)
 	add("deferred launch", busy, `UPDATE tasks SET metadata = '{"deferred_launch":{"prompt":"later"}}' WHERE id = 'task-repository-transfer'`,
 		`UPDATE tasks SET metadata = '{}' WHERE id = 'task-repository-transfer'`)
 	for _, table := range []string{

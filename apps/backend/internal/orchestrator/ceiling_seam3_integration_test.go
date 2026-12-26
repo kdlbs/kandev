@@ -156,6 +156,43 @@ func TestStartSessionForWorkflowStep_PreConsultationRefusalOverCeiling(t *testin
 	}
 }
 
+// @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.8
+
+// The refused admission persists a step of the workspace the session was read
+// in, so the task has to stay there until then.
+func TestStartSessionForWorkflowStep_DeferralHoldsTheTask(t *testing.T) {
+	repo := setupTestRepo(t)
+	seedSession(t, repo, "t1", "s1", "step1")
+	if _, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws1' WHERE id = 't1'`); err != nil {
+		t.Fatal(err)
+	}
+	reserved := func() (count int) {
+		if err := repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations WHERE session_id = 's1'`).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		return count
+	}
+	stepGetter := newMockStepGetter()
+	stepGetter.steps["step2"] = &wfmodels.WorkflowStep{ID: "step2", WorkflowID: "wf1"}
+	stepGetter.steps["foreign"] = &wfmodels.WorkflowStep{ID: "foreign", WorkflowID: "wf-other"}
+	svc := createTestServiceWithScheduler(repo, stepGetter, newMockTaskRepo(), &mockAgentManager{})
+	during := 0
+	svc.sessionCeiling = newSessionCeilingController(1, admittedListerFunc(func() ([]string, error) {
+		during = reserved()
+		return []string{"another-session"}, nil
+	}), nil)
+
+	if err := svc.StartSessionForWorkflowStep(context.Background(), "t1", "s1", "foreign"); err == nil || during != 0 {
+		t.Fatalf("start in another workflow = %v after %d admissions, want a refusal before admission", err, during)
+	}
+	if err := svc.StartSessionForWorkflowStep(context.Background(), "t1", "s1", "step2"); !errors.Is(err, errSeam3WorkflowStepEnsureDeferred) {
+		t.Fatalf("StartSessionForWorkflowStep = %v, want a deferral", err)
+	}
+	if during != 1 || reserved() != 0 {
+		t.Fatalf("reservations during admission = %d and after it = %d, want 1 and 0", during, reserved())
+	}
+}
+
 // TestStartSessionForWorkflowStep_PreConsultReservationReleasedWhenResumeFails
 // closes the coverage gap ccdac03c2 left at StartSessionForWorkflowStep's own
 // pre-consult gate (admitOrDeferWorkflowStepEnsure): that commit moved this

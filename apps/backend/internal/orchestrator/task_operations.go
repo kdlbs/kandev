@@ -4834,6 +4834,7 @@ func (s *Service) WaitForSessionPromptable(ctx context.Context, taskID, sessionI
 // step's prompt_prefix, prompt_suffix, and plan_mode settings combined with the task description.
 func (s *Service) StartSessionForWorkflowStep(ctx context.Context, taskID, sessionID, workflowStepID string) error {
 	ctx = withWorkflowMetaCache(ctx)
+	callerCtx := ctx
 	entryBinding := ceilingEntryBindingFromContext(ctx)
 	s.logger.Debug("starting session for workflow step",
 		zap.String("task_id", taskID),
@@ -4856,6 +4857,13 @@ func (s *Service) StartSessionForWorkflowStep(ctx context.Context, taskID, sessi
 	if err != nil {
 		return fmt.Errorf("failed to get session: %w", err)
 	}
+	// A refused admission persists a deferred step start, and an admitted one
+	// writes the task's new step.
+	ctx, releaseTask, err := s.executor.HoldTaskForSession(ctx, session)
+	if err != nil {
+		return err
+	}
+	defer releaseTask()
 	if err := s.validateWorkflowAutoStartAdmission(ctx, session); err != nil {
 		return err
 	}
@@ -4866,6 +4874,9 @@ func (s *Service) StartSessionForWorkflowStep(ctx context.Context, taskID, sessi
 	dbTask, err := s.repo.GetTask(ctx, taskID)
 	if err != nil {
 		return fmt.Errorf("failed to get task: %w", err)
+	}
+	if step.WorkflowID != "" && dbTask.WorkflowID != "" && step.WorkflowID != dbTask.WorkflowID {
+		return fmt.Errorf("workflow step %s does not belong to the workflow of task %s", workflowStepID, taskID)
 	}
 	derivedEntryBinding := false
 	replayWorkflowStepBinding := entryBinding != nil &&
@@ -4926,6 +4937,14 @@ func (s *Service) StartSessionForWorkflowStep(ctx context.Context, taskID, sessi
 		return err
 	}
 	preConsultRes.consume()
+
+	// The running session keeps the task in place while it is prompted, so the
+	// prompt does not depend on the hold.
+	releaseTask()
+	ctx = callerCtx
+	if entryBinding != nil {
+		ctx = withCeilingEntryBinding(ctx, entryBinding)
+	}
 
 	// Apply conditional session settings after a manual resume and before the
 	// step prompt. The helper reloads the session so a resume-created runtime

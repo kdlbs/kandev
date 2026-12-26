@@ -29,7 +29,7 @@ func (f *fakeGitLabWatchService) LinkWatchedMR(_ context.Context, e *gitlab.NewR
 func (f *fakeGitLabWatchService) ReserveReviewMRTask(context.Context, string, int64, string, int, string) (bool, error) {
 	return f.reviewReserved, nil
 }
-func (f *fakeGitLabWatchService) AssignReviewMRTaskID(_ context.Context, watchID string, _ int64, project string, iid int, taskID string) error {
+func (f *fakeGitLabWatchService) AssignReviewMRTaskID(_ context.Context, _, watchID string, _ int64, project string, iid int, taskID string) error {
 	if f.assignErr != nil {
 		return f.assignErr
 	}
@@ -47,7 +47,7 @@ func (f *fakeGitLabWatchService) DisableReviewWatchWithError(_ context.Context, 
 func (f *fakeGitLabWatchService) ReserveIssueWatchTask(context.Context, string, int64, string, int, string) (bool, error) {
 	return f.issueReserved, nil
 }
-func (f *fakeGitLabWatchService) AssignIssueWatchTaskID(_ context.Context, watchID string, _ int64, project string, iid int, taskID string) error {
+func (f *fakeGitLabWatchService) AssignIssueWatchTaskID(_ context.Context, _, watchID string, _ int64, project string, iid int, taskID string) error {
 	f.assigned = append(f.assigned, watchID+":"+project+":"+taskID)
 	return nil
 }

@@ -44,6 +44,14 @@ func (r *Repository) AddTaskToWorkflow(ctx context.Context, taskID, workflowID, 
 	if err != nil {
 		return err
 	}
+	var targetWorkspaceID string
+	if err := tx.QueryRowContext(ctx, r.db.Rebind(`SELECT COALESCE(MAX(workspace_id), '') FROM workflows WHERE id = ?`),
+		workflowID).Scan(&targetWorkspaceID); err != nil {
+		return err
+	}
+	if err := refuseMovedTaskSnapshot(&current, &models.Task{ID: taskID, WorkspaceID: targetWorkspaceID}); err != nil {
+		return err
+	}
 	candidate := models.Task{
 		ID: taskID, State: current.State, WorkflowID: workflowID, WorkflowStepID: workflowStepID, WIPAdmitted: true,
 	}

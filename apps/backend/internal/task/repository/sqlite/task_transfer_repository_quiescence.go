@@ -225,6 +225,8 @@ func (r *Repository) validateTransferEnvironmentsSettled(ctx context.Context, tx
 	return nil
 }
 
+// validateTransferDeferredLaunch refuses a task whose first or next start is
+// still owed by the session ceiling or by the automation that created it.
 func (r *Repository) validateTransferDeferredLaunch(ctx context.Context, tx *sqlx.Tx, taskID string) error {
 	var metadata string
 	if err := tx.GetContext(ctx, &metadata, r.db.Rebind(
@@ -240,6 +242,15 @@ func (r *Repository) validateTransferDeferredLaunch(ctx context.Context, tx *sql
 	}
 	if raw, ok := decoded[models.MetaKeyDeferredLaunch]; ok && strings.TrimSpace(string(raw)) != jsonNull {
 		return repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "task launch is deferred")
+	}
+	var owner interface{}
+	if raw, ok := decoded[models.MetaKeyAutomationStartOwned]; ok {
+		if err := json.Unmarshal(raw, &owner); err != nil {
+			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "task launch state is unreadable")
+		}
+	}
+	if models.AutomationStartOwned(map[string]interface{}{models.MetaKeyAutomationStartOwned: owner}) {
+		return repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "an automation has not started the task yet")
 	}
 	return nil
 }

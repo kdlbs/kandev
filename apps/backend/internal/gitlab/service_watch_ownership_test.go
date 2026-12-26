@@ -3,6 +3,7 @@ package gitlab
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	taskservice "github.com/kandev/kandev/internal/task/service"
@@ -22,9 +23,17 @@ func (d *barrierCascadeDeleter) DeleteTaskTree(_ context.Context, id string, cas
 	return &taskservice.CascadeOutcome{}, nil
 }
 
+// ownershipTaskDeleter accepts only compensation in the workspace of the watch.
 type ownershipTaskDeleter struct{ deleted chan string }
 
 func (d *ownershipTaskDeleter) DeleteTask(_ context.Context, id string) error {
+	return fmt.Errorf("task %s deleted without its workspace", id)
+}
+
+func (d *ownershipTaskDeleter) DeleteCreatedTask(_ context.Context, id, workspaceID string) error {
+	if workspaceID != "workspace-a" {
+		return fmt.Errorf("task %s deleted in workspace %q", id, workspaceID)
+	}
 	d.deleted <- id
 	return nil
 }
@@ -61,7 +70,7 @@ func newReviewOwnershipFixture(t *testing.T, cascade *barrierCascadeDeleter, tas
 			return service.ReserveReviewMRTask(ctx, watch.ID, generation, "group/project", iid, "url")
 		},
 		assign: func(ctx context.Context, generation int64, iid int, taskID string) error {
-			return service.AssignReviewMRTaskID(ctx, watch.ID, generation, "group/project", iid, taskID)
+			return service.AssignReviewMRTaskID(ctx, watch.WorkspaceID, watch.ID, generation, "group/project", iid, taskID)
 		},
 		reset:  func(ctx context.Context) (int, error) { return service.ResetReviewWatch(ctx, watch.ID) },
 		delete: func(ctx context.Context) error { return service.DeleteReviewWatch(ctx, watch.ID) },
@@ -95,7 +104,7 @@ func newIssueOwnershipFixture(t *testing.T, cascade *barrierCascadeDeleter, task
 			return service.ReserveIssueWatchTask(ctx, watch.ID, generation, "group/project", iid, "url")
 		},
 		assign: func(ctx context.Context, generation int64, iid int, taskID string) error {
-			return service.AssignIssueWatchTaskID(ctx, watch.ID, generation, "group/project", iid, taskID)
+			return service.AssignIssueWatchTaskID(ctx, watch.WorkspaceID, watch.ID, generation, "group/project", iid, taskID)
 		},
 		reset:  func(ctx context.Context) (int, error) { return service.ResetIssueWatch(ctx, watch.ID) },
 		delete: func(ctx context.Context) error { return service.DeleteIssueWatch(ctx, watch.ID) },
