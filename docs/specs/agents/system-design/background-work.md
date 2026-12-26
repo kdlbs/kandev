@@ -381,24 +381,25 @@ and fresh evidence can return it to Active.
 
 ### Composer and independent entry
 
-`ChatStatusBar` shares one `useBackgroundWork` subscription. Replace
-`BackgroundWorkChip` among its actions with a full-width nonmodal
-`RunningWorkSummary` below them. Keep the composer mounted. Scope expansion
-to the session. Focus Close on opening. Close or Escape inside restores
-the pill and focus. Typing preserves expansion.
+`ChatStatusBar` keeps `BackgroundWorkChip` mounted with one
+`useBackgroundWork` subscription and no layout shift. Desktop fine pointers
+toggle a nonmodal `@kandev/ui/popover` (`side="top"`, `align="start"`,
+`w-96`, `max-w-[calc(100vw-1rem)]`) around `RunningWorkSummary` without a
+desktop Close button; chip toggle, Escape, or outside click dismisses it.
+Phone and coarse pointers (`isMobile || !isFinePointer`) open an inset bottom
+`Drawer` with `View all` beside a 44px Close button. Opening full-height
+inspection closes the summary drawer first so drawers never stack; `Back`
+reopens it while the job runs. Scope open state to the session.
 
-Use the shared quiet status item with a localized plural accessible name.
-Put View all beside Close. Bound the scrolling list to available height.
-Each button combines GridSpinner, compact title and optional muted elapsed
-time. Retain accessible action, full title and kind plus visible Monitor.
-Share one visible clock, omit missing, invalid or future started_at and
-reset on run replacement. Avoid live timer announcements. Keep inspection
-mounted independently of the running count.
+Keep the quiet status chip with localized plural name and active muted fill
+while open. Cap list scroll height (`max-h-56`). Rows show GridSpinner,
+compact title, visible Monitor, and optional elapsed time from one clock
+(omit missing, invalid, or future `started_at`; reset on run replacement; no
+live timer announcements). Keep inspection independent of running count.
 
-The desktop panel menu calls `addBackgroundWorkPanel({sessionId, inCenter: true})`
-for a managed session even when empty. The phone Views picker closes before
-opening the same overview. Both routes use the selected session throughout.
-Passthrough sessions use their existing entry rules.
+Desktop panel menu calls `addBackgroundWorkPanel({sessionId, inCenter: true})`
+even when empty; phone Views picker closes before opening the same overview.
+Both use the selected session. Passthrough sessions keep existing entry rules.
 
 ### Overview tabs and details
 
@@ -455,24 +456,18 @@ clear anchor, and the panel-width bound.
 
 ### Phone composition and focus
 
-Keep full-height phone inspection. A job opens detail
-in the same surface with Back. Back restores the source tab, search, scroll,
-and row focus. If a summary detail's job leaves the running list, Back opens
-the overview on Active for a waiting job or History for terminal or unknown
-work.
+Keep full-height phone inspection with `Back` restoring tab, search, scroll,
+and row focus (or overview Active/History if a summary job stopped running).
+Use `useResponsiveBreakpoint` and `TaskDependencyChip`/`mobile-picker-sheet.tsx`
+precedents: fixed header, `100dvh` inspection, one scroll owner, safe-area
+clearance, and 44px touch targets (28px on desktop toolbars). Phone shell
+details wrap full commands with a touch copy action.
 
-Use `useResponsiveBreakpoint` and the `mobile-picker-sheet.tsx` precedent.
-Keep the fixed header, `100dvh` inspection, one scroll region, safe-area and
-keyboard clearance, and 44px phone/coarse-pointer targets. A phone shell detail
-shows the full wrapped command and a touch-sized copy action by the command.
-The desktop toolbar uses ordinary 28px controls.
-
-If the final running job leaves an open summary, dismiss the summary and
-restore displaced focus to the stable composer control. A detail
-or overview remains inspectable. Dismissal from Views returns to its trigger.
-Updates preserve drafts without admission or layout
-change. Localize labels, plurals, focus names, and feedback in every supported
-catalog. Generate Traditional Chinese with the existing conversion tool.
+When the final running job leaves an open popover or drawer, dismiss it and
+return displaced focus to the composer while keeping open inspection, drafts,
+and admission unchanged. Localize all labels, plurals, focus names, and
+feedback across catalogs (generate Traditional Chinese with the conversion
+tool).
 
 ## Observability and validation boundaries
 
