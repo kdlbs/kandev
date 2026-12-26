@@ -444,6 +444,59 @@ Use existing workflow contract and fake API fixtures.
       "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/ci-gates.log": "17d9e9a13b385e467b6ca4ffca69e70d2a4e5bafd7fba5bd10473bcf84f7fc9d"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "cleanup-proof",
+    "attempt": 7,
+    "revision": "PR #6269 main refresh",
+    "digest": "c8c2b181b8fd81a7b19b17a12ca7b86de60b21354ec326e2869b6ce588d5eb30",
+    "resolution": "Reran focused suites after merging main updates to the SSO workflow (#6270).",
+    "observed": "Refreshed associations accepted only with unique ownership of the immutable run SHA. Unrelated heads, shared owners and missing evidence excluded runs. Gate (100/100), workflow contract (15/15) and SSO result (41/41) tests passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/ci-gates.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/sso.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/gate.log": "bf4c7ec990371c9c6ff2d48af26709c1b07f1b4cfaabe5a63e74a3fa31c850a9",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/ci-gates.log": "4ea54dde0e7521b586a2c021ecfe0b440e2264a39691a86a74cc1000137bf8ac",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/sso.log": "7725ac5e0a8e16f1d5918c0c564f404cad7f1ba1efd6abde0263ec89fcb1f477"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "cleanup-race",
+    "attempt": 7,
+    "revision": "PR #6269 main refresh",
+    "digest": "c8c2b181b8fd81a7b19b17a12ca7b86de60b21354ec326e2869b6ce588d5eb30",
+    "resolution": "Reran focused suites after merging main updates to the SSO workflow (#6270).",
+    "observed": "Changed attempt, association or PR identity removed the proposed target before reporting. All calls were GET.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/ci-gates.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/gate.log": "bf4c7ec990371c9c6ff2d48af26709c1b07f1b4cfaabe5a63e74a3fa31c850a9",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/ci-gates.log": "4ea54dde0e7521b586a2c021ecfe0b440e2264a39691a86a74cc1000137bf8ac"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "cleanup-burst",
+    "attempt": 7,
+    "revision": "PR #6269 main refresh",
+    "digest": "c8c2b181b8fd81a7b19b17a12ca7b86de60b21354ec326e2869b6ce588d5eb30",
+    "resolution": "Reran focused suites after merging main updates to the SSO workflow (#6270).",
+    "observed": "Repeated observations protected current and unrelated work. Existing holds survived.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/ci-gates.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/gate.log": "bf4c7ec990371c9c6ff2d48af26709c1b07f1b4cfaabe5a63e74a3fa31c850a9",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/ci-gates.log": "4ea54dde0e7521b586a2c021ecfe0b440e2264a39691a86a74cc1000137bf8ac"
+    },
+    "verdict": "pass"
   }
 ]
 ```

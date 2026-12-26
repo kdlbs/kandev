@@ -388,6 +388,44 @@ Use existing workflow contract and fake API fixtures.
       "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-refresh/admission.log": "4a8f16a78dd68ebb3ba9d75e42dc8eaa1e009ffd4919ab298d22950137cd1b2d"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "sso-lanes",
+    "attempt": 8,
+    "revision": "PR #6269 main refresh",
+    "digest": "274566e324bc165f8cf2b409b56f661fb295c14590db60340a13bb514d3cac32",
+    "resolution": "Reran focused suites after merging main updates to the SSO workflow (#6270).",
+    "observed": "Full, manual and direct PR keys differed. Only the repeated quick key matched. A/B/C and A/C/B retain all three distinct heads. All 15 ci-gates and 41 SSO result tests passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/ci-gates.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/sso.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/ci-gates.log": "4ea54dde0e7521b586a2c021ecfe0b440e2264a39691a86a74cc1000137bf8ac",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/sso.log": "7725ac5e0a8e16f1d5918c0c564f404cad7f1ba1efd6abde0263ec89fcb1f477"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "cancel-verdict",
+    "attempt": 8,
+    "revision": "PR #6269 main refresh",
+    "digest": "274566e324bc165f8cf2b409b56f661fb295c14590db60340a13bb514d3cac32",
+    "resolution": "Reran focused suites after merging main updates to the SSO workflow (#6270).",
+    "observed": "Distinct collected cancellation tests verified rejection of cancelled evidence and replacement of a previously green status. Gate (100/100), workflow contract (15/15), admission (40/40) and pinning (11/11) tests passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/gate.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/ci-gates.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/admission.log",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/pinning.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/gate.log": "bf4c7ec990371c9c6ff2d48af26709c1b07f1b4cfaabe5a63e74a3fa31c850a9",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/ci-gates.log": "4ea54dde0e7521b586a2c021ecfe0b440e2264a39691a86a74cc1000137bf8ac",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/admission.log": "a756ea5aff8f6418bf7d2048750ebf731a89efd2d153ce21dc062c5c20ed111f",
+      "/root/.cache/kdev-control/runs/reviewed-ci-admission/pr-6269-main-ebed523ac4/pinning.log": "9ea8ad879c3216fc9214e99b89f14fafaae24b7b44c5eb8249af74ba1a5ad7b2"
+    },
+    "verdict": "pass"
   }
 ]
 ```
