@@ -11,7 +11,6 @@ import {
 import { cn } from "@/lib/utils";
 import type { Message, SessionNotice } from "@/lib/types/http";
 import type { StatusMetadata } from "@/components/task/chat/types";
-import { sanitizeSessionErrorDetails } from "@/lib/session-error-details";
 import { useAppStore } from "@/components/state-provider";
 import { useTranslation } from "react-i18next";
 import { t } from "@/lib/i18n";
@@ -22,6 +21,8 @@ import {
 import { CopilotInterruptionMessage } from "./copilot-interruption-message";
 import { SessionNoticeMessage } from "./session-notice-message";
 import { SimpleStatusMessage } from "./simple-status-message";
+import { safeProviderLabel, safeProviderModelId } from "./safe-provider-label";
+import { LaunchSettingsNotice } from "./launch-settings-notice";
 
 const UNKNOWN_TASK_KEY = "task:unknown";
 
@@ -50,6 +51,7 @@ interface ErrorMetadata extends StatusMetadata {
   original_branch?: string;
   new_branch?: string;
   base_branch?: string;
+  options?: unknown;
 }
 
 function getStatusStyle(isError: boolean, isWarning: boolean) {
@@ -209,7 +211,7 @@ function getStatusMessage(
         ? safeProviderModelId(metadata.effective_model_id)
         : "";
     const model = confirmedModelId
-      ? safeProviderModelLabel(metadata.effective_model_name) || confirmedModelId
+      ? safeProviderLabel(metadata.effective_model_name) || confirmedModelId
       : "";
     return model
       ? t("task:providerRestoredResumeSuccessWithModel", { model })
@@ -218,27 +220,6 @@ function getStatusMessage(
   const statusNotice = getStatusNoticeMessage(metadata);
   if (statusNotice) return statusNotice;
   return metadata?.message || comment.content || statusLine || t("task:statusUpdate");
-}
-
-function safeProviderModelLabel(value: unknown): string {
-  if (
-    typeof value !== "string" ||
-    value === "" ||
-    value.length > 256 ||
-    value.trim() !== value ||
-    /[\u0000-\u001f\u007f]/.test(value) ||
-    sanitizeSessionErrorDetails(value, 256) !== value
-  ) {
-    return "";
-  }
-  return value;
-}
-
-function safeProviderModelId(value: unknown): string {
-  if (typeof value !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:/+\-\x5b\x5d]{0,255}$/u.test(value)) {
-    return "";
-  }
-  return safeProviderModelLabel(value);
 }
 
 function isErrorStatus(comment: Message, metadata: ErrorMetadata | undefined): boolean {
@@ -476,6 +457,9 @@ type SpecialStatusArguments = {
 };
 
 function renderSpecialStatusMessage(args: SpecialStatusArguments): ReactElement | null {
+  if (args.metadata?.kind === "launch_settings_unavailable") {
+    return <LaunchSettingsNotice options={args.metadata.options} />;
+  }
   if (args.metadata?.kind === "session_notice" && args.metadata.session_notice) {
     return <SessionNoticeMessage {...args.metadata.session_notice} />;
   }

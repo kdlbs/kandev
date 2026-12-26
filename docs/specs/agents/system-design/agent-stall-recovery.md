@@ -4,7 +4,7 @@ system: agents
 requirements:
   - REQ-AGENTS-AGENT-STALL-RECOVERY-001
 created: 2026-09-02
-updated: 2026-10-20
+updated: 2026-12-24
 owners:
   - Kandev
 ---
@@ -38,10 +38,11 @@ advisory notice and preserves controlled cancellation.
 - `SessionManager.markPromptDispatched` and the execution store record the
   current accepted generation after `triggerPrompt` succeeds.
 - `recordActivity` in `manager_events.go` classifies content and metadata.
-- The prompt waiter watchdog publishes at most one stall per generation. A
-  dispatch-only prompt has no waiter. The lifecycle `Manager` owns one loop,
-  started with the manager and joined by `Stop`, that applies the same check
-  to every execution with a pending dispatched prompt, once per generation.
+- The prompt waiter watchdog publishes at most one stall per silence, which is
+  identified by prompt generation and activity epoch. A dispatch-only prompt
+  has no waiter. The lifecycle `Manager` owns one loop, started with the
+  manager and joined by `Stop`, that applies the same check to every execution
+  with a pending dispatched prompt.
 - `handleAgentStalled` in the orchestrator validates current ownership and
   writes the existing neutral notice with the `agent.cancel` action.
 - Existing cancellation services own protocol cancellation, bounded escalation,
@@ -129,8 +130,22 @@ timestamp across the entire scoped turn without reading tool payloads. This
 read projection does not change stored metadata or require a migration, and
 query failures propagate rather than supplying incorrect evidence. Both live
 events and reload therefore resolve notices independently of the loaded page.
-The advisory message remains persisted and the watchdog still publishes at
-most once per prompt generation; resolution adds no automatic cancellation.
+The advisory message remains persisted; resolution adds no automatic
+cancellation.
+
+### Repeated silence
+
+`reportPromptStall` skips a snapshot whose activity epoch was already reported.
+`waitForPromptDone` keeps the last reported epoch locally. The dispatch-only loop
+keeps the generation and epoch per execution. Genuine agent progress and
+delivered steering advance the epoch; metadata does not. Steering restarts the
+silence interval without counting as agent output or resolving the prior notice.
+
+### Background command copy
+
+`handleAgentStalled` uses the active tool title when present. Otherwise, if
+`turnActivity` holds a running shell for the stalled execution, the notice uses
+fixed background-command copy. It never reads the command text.
 
 ## Desktop and phone
 
@@ -144,8 +159,8 @@ surface. No new animation or alert decoration is needed.
 
 ## Diagnostic snapshot
 
-Extend the existing first-stall structured log. Emit at most one record per
-execution/prompt generation before any subsequent user cancellation. Capture
+Extend the existing stall structured log. Emit at most one record per silence
+before any subsequent user cancellation. Capture
 from in-memory or already authenticated state; do not perform provider I/O
 while holding the activity or cancellation lock.
 

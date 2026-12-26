@@ -1004,7 +1004,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 		) {
 			background := payload.BackgroundWork()
 			payload.SetBackgroundWorkIdentity(background.Kind, background.WorkID, background.Detached, true)
-			claudeTerminalObservation = claudeBackgroundTerminalObservation(
+			claudeTerminalObservation = detachedShellEndObservation(
 				payload, emittedToolCallID, time.Now().UTC(),
 			)
 			claudeOutputFinishID = background.WorkID
@@ -1016,7 +1016,7 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 				result = normalizedResult
 			}
 		}
-		a.normalizer.NormalizeToolResult(payload, result)
+		a.normalizer.NormalizeToolResult(payload, a.ompCardOutput(status, result))
 	}
 	var shellExitCode *int
 	if payload != nil && payload.ShellExec() != nil && payload.ShellExec().Output != nil {
@@ -1114,12 +1114,19 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	if parentToolCallID == "" {
 		parentToolCallID = a.toolCallParents[emittedToolCallID]
 	}
+	var copilotShellSettlement *AgentEvent
+	copilotShellLaunched := false
+	if status == toolStatusComplete {
+		copilotShellSettlement, copilotShellLaunched = a.trackCopilotShellLocked(
+			sessionID, emittedToolCallID, parentToolCallID, payload, tcu.RawOutput,
+		)
+	}
 
 	if isTerminal {
 		delete(a.antigravityPermissionToolNames, permissionToolNameKey{
 			sessionID: sessionID, toolCallID: toolCallID,
 		})
-		if payload == nil || !payload.IsActiveBackgroundWork() {
+		if payload == nil || !payload.IsActiveBackgroundWork() || copilotShellLaunched {
 			if _, tracked := a.activeToolCalls[emittedToolCallID]; tracked {
 				a.retireToolCallLocked(sessionID, toolCallID)
 				if emittedToolCallID != toolCallID {
@@ -1154,6 +1161,9 @@ func (a *Adapter) convertToolCallResultUpdateForGeneration(
 	}
 	earlyMonitorSettlement.sendBackgroundWork(a)
 	taskStopMonitorSettlement.send(a)
+	if copilotShellSettlement != nil {
+		a.sendUpdate(*copilotShellSettlement)
+	}
 	a.trackToolCallLineage(emittedToolCallID, parentToolCallID)
 
 	// ScheduleWakeup tracking: tool_call_update is where rawInput.prompt and

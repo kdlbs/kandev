@@ -105,3 +105,51 @@ completed submissions, explicit uncertain errors, persisted recovery-block proje
 retry suppression. Stop and reconnect recovery remain available on desktop and mobile. Focused
 lifecycle/agentctl/orchestrator race tests, web lint and i18n checks, and mobile recovery coverage
 pass. The full browser matrix remains environment-dependent.
+
+### Standard SSH recovery
+
+The original reconciliation window expired before the SSH watchdog detected a broken connection.
+On an isolated SSH executor, a 30-second socket outage or a 90-second network pause left the
+answer missing. A 30-second pause that preserved TCP already recovered.
+
+SSH now allows up to five minutes for transport recovery. Each attempt checks the current client
+against the original submission. The focused lifecycle race tests cover client replacement,
+concurrent retries, cancellation and retained terminal evidence in `ssh_delivery_reattach_test.go`.
+All eight SSH cases produced one answer and one terminal event from a single prompt. These runs
+used a scripted ACP agent with durable delivery v1. A separate test build allowed ACP v2
+negotiation on SSH and passed the same eight cases. Standard SSH still uses ACP v1.
+
+### Keeping the session usable after replay
+
+After a backend-only restart during a 90-second outage, the first answer appeared but the
+next prompt failed on both protocols. The final owner check rejected the revision change
+caused by replay. It now verifies the same submission and its complete SQL projection before
+keeping the connection. The check still rejects a changed route, submission or extra revision.
+
+The focused lifecycle race tests passed, including `TestSSHDeliveryRecoveryKeepsOwnerAfterReplay`
+and `TestDeliveryReconcileWaitsOnlyForRemainingWindow`. Run the following in `apps/backend`.
+
+```bash
+go test -trimpath -p 1 -race -gcflags='github.com/kandev/kandev/internal/agent/runtime/lifecycle=-l -dwarf=false' -run '^Test(SSH(StreamDrop|RecoveryOmitted|LiveDeliveryRecovery|DeliveryRecovery)|DeliveryReconcil|RemoteSettledReattach|DurableAckReplacement|DurableAdoptionReplay|DeliveryReplayCursor|DeliveryAck|QuietRecoveredStream|StreamDropReattach|RemoteRecoverySettlesStoppedRetainedAgent)' -count=1 ./internal/agent/runtime/lifecycle
+```
+
+In the isolated SSH reruns, both protocols completed the second prompt on the same connection
+after a backend-only restart. Concurrent retries during a 30-second ACP v1 outage and a
+90-second ACP v2 outage also preserved the session. Each run saved both distinct answers once.
+
+### Retry during the outage
+
+The focused lifecycle race tests also cover Retry during a 90-second outage, cancellation
+while Stop holds the lifecycle lock and a failed attachment after replay. Retry retains the
+launch guard and must prove settlement before it can attach. The orchestrator tests check
+the SSH deadline, cancellation and the unchanged timeout for other executors.
+
+```bash
+go test -trimpath -p 1 -race -gcflags='github.com/kandev/kandev/internal/agent/runtime/lifecycle=-l -dwarf=false' -gcflags='github.com/kandev/kandev/internal/orchestrator=-l -dwarf=false' -run '^TestRetry(Session|LegacySession)Delivery' -count=1 ./internal/orchestrator
+```
+
+On both the standard SSH executor and the ACP v2 test build, two Retry requests started
+five seconds into a 90-second socket outage. Each request returned `settled` after recovery.
+Each session saved the answer once and continued on the same connection. The first turn
+had one terminal event. All 35 ACP v1 events and all 31 ACP v2 events had distinct sequence
+numbers and reached projection. Both backend-only restart cases also passed again.

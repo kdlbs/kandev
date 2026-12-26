@@ -326,6 +326,49 @@ describe("QueuedGhostMessage Escape handling", () => {
 });
 
 describe("QueuedGhostMessage workflow badge", () => {
+  it("identifies a workflow wait in the queue", () => {
+    render(
+      <QueuedGhostMessage
+        entry={entry({
+          id: "wfwait_wake_wait_123",
+          queued_by: "server",
+          metadata: {
+            workflow_wait_id: "wait_123",
+            workflow_wait_settlement_id: "settle_wait_123",
+            workflow_wait_kind: "ci",
+          },
+        })}
+        canEdit={false}
+        onSave={async () => {}}
+        onRemove={() => {}}
+      />,
+    );
+    expect(screen.getByTestId("workflow-message-badge").textContent).toBe("Workflow · CI");
+  });
+
+  it.each([
+    ["user", "wfwait_wake_wait_123"],
+    ["server", "other"],
+  ])("ignores unverified %s wait metadata", (queued_by, id) => {
+    render(
+      <QueuedGhostMessage
+        entry={entry({
+          id,
+          queued_by,
+          metadata: {
+            workflow_wait_id: "wait_123",
+            workflow_wait_settlement_id: "settle_wait_123",
+            workflow_wait_kind: "ci",
+          },
+        })}
+        canEdit={false}
+        onSave={async () => {}}
+        onRemove={() => {}}
+      />,
+    );
+    expect(screen.queryByTestId("workflow-message-badge")).toBeNull();
+  });
+
   it("renders workflow metadata as a workflow step badge", () => {
     render(
       <QueuedGhostMessage

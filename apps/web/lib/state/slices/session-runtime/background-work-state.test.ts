@@ -78,6 +78,20 @@ describe("background workload store merges", () => {
     expect(workload!.revision).toBe(3);
   });
 
+  it.each(["running", "completed"] as const)(
+    "accepts later live evidence that an unknown workload is %s",
+    (state) => {
+      store
+        .getState()
+        .setBackgroundWorkloads(SESSION_ID, [observation({ state: "unknown", revision: 2 })]);
+      store.getState().updateBackgroundWorkload(SESSION_ID, observation({ state, revision: 3 }));
+
+      const [workload] = store.getState().backgroundWork.workloadsBySessionId[SESSION_ID]!;
+      expect(workload!.state).toBe(state);
+      expect(workload!.revision).toBe(3);
+    },
+  );
+
   it("keeps static support but clears availability when a committed projection omits capabilities", () => {
     store.getState().setBackgroundWorkloads(SESSION_ID, [observation()]);
 

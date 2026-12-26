@@ -219,7 +219,7 @@ test.describe("Background work viewer on a phone", () => {
     const chip = testPage.getByTestId("background-work-chip");
     await expect(chip).toBeVisible({ timeout: 30_000 });
     await expect(chip).toHaveAccessibleName("1 Background Job");
-    await expect(chip).toHaveText("Background 1");
+    await expect(chip).toHaveText("1 background");
     await prCapture.screenshot("composer-background-pill", {
       caption: "Running job count above the composer",
     });

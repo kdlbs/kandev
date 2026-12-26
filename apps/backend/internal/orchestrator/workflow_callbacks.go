@@ -390,7 +390,7 @@ func (c *autoStartAgentCallback) queueStepPromptIfBusy(
 		zap.String("task_id", task.ID),
 		zap.String("session_id", session.ID),
 		zap.String("workflow_step_id", step.ID))
-	c.drainIfTurnEnded(ctx, session.ID)
+	c.svc.drainIfTurnEnded(ctx, session.ID)
 	return true, nil
 }
 
@@ -399,15 +399,15 @@ func (c *autoStartAgentCallback) queueStepPromptIfBusy(
 // queue, and no later turn end would deliver it. The drain takes the session
 // guard, so it is skipped when the caller already holds it; that caller drains
 // the queue itself once it settles the turn.
-func (c *autoStartAgentCallback) drainIfTurnEnded(ctx context.Context, sessionID string) {
+func (s *Service) drainIfTurnEnded(ctx context.Context, sessionID string) {
 	if workflowProfileSwitchGuardIsHeld(ctx, sessionID) || cancelInFlightGuardHeldForSession(ctx, sessionID) {
 		return
 	}
-	latest, err := c.svc.repo.GetTaskSession(ctx, sessionID)
+	latest, err := s.repo.GetTaskSession(ctx, sessionID)
 	if err != nil || latest == nil || sessionMidTurn(latest) {
 		return
 	}
-	c.svc.drainQueuedMessageForPromptableSession(ctx, sessionID)
+	s.drainQueuedMessageForPromptableSession(ctx, sessionID)
 }
 
 func sessionMidTurn(session *taskmodels.TaskSession) bool {

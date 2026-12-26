@@ -229,6 +229,22 @@ func sameRemoteRecoveryPinnedOwnership(initial, current *RemoteRecoverySnapshot,
 		sameRemoteRecoveryDelivery(initial, current)
 }
 
+// Terminal replay can settle the pinned SSH submission before attachment
+// is published. Only that single revision change can advance the owner proof.
+func sshReplaySettledPinnedOwner(entry *remoteRecoveryRetry, current *RemoteRecoverySnapshot) bool {
+	initial := entry.snapshot
+	if entry.record.Runtime != agentruntime.RuntimeSSH || initial == nil ||
+		!initial.RecoverySourcePresent || !initial.RecoverableDeliveryPending ||
+		(initial.RecoveryPhase != models.AgentDeliveryRecoveryUncertain && initial.RecoveryPhase != models.AgentDeliveryRecoveryReconnecting) {
+		return false
+	}
+	expected := *initial
+	expected.RecoveryPhase = models.AgentDeliveryRecoverySettled
+	expected.RecoverableDeliveryPending = false
+	expected.RecoveryRevision++
+	return sameRemoteRecoveryPinnedOwnership(&expected, current, entry.record)
+}
+
 func sameRemoteRecoveryIdentity(initial, current *RemoteRecoverySnapshot) bool {
 	return initial.TaskID == current.TaskID && initial.SessionID == current.SessionID &&
 		initial.AgentExecutionID == current.AgentExecutionID && initial.Runtime == current.Runtime &&

@@ -24,6 +24,47 @@ var (
 	ErrGitLabClientNotConfigured = errors.New("GitLab is not authenticated; configure a GitLab connection for the workspace")
 )
 
+// ErrProviderUnavailable marks a stored sync config whose provider is no
+// longer contributed by an installed, active plugin. Like the
+// client-not-configured sentinels it is a configuration failure: retrying
+// cannot fix a plugin that was removed or deactivated. Its message is
+// locally generated — never a provider response body — so the sanitizers
+// keep it as is.
+var ErrProviderUnavailable = errors.New("sync provider is no longer available; install or enable the plugin that contributes it, or choose another provider")
+
+// ErrConnectionRequired marks a plugin-contributed sync whose workspace has
+// no usable integration connection: the contributing plugin returned
+// credential-unavailable. Retrying cannot fix a connection nobody created,
+// so it is a configuration failure with an actionable message.
+var ErrConnectionRequired = errors.New("provider connection is not configured for the workspace; connect the provider to sync")
+
+// ErrCredentialRejected marks a fetch the provider rejected (401/403): the
+// connection's stored secret is bad or revoked. Updating the connection
+// fixes it, so it is an authentication failure.
+var ErrCredentialRejected = errors.New("provider rejected the workspace credential; update the provider connection")
+
+// ErrBranchNotFound marks a configured branch the source repository does not
+// have. It is a configuration failure: the branch must be corrected.
+var ErrBranchNotFound = errors.New("repository branch was not found; check the configured branch")
+
+// ErrSyncDirectoryNotFound marks a configured sync directory the source
+// repository does not have. It is a configuration failure: the path must be
+// corrected. An existing but empty directory is not this failure — it applies
+// an empty file set, matching the built-in providers.
+var ErrSyncDirectoryNotFound = errors.New("sync directory was not found in the repository; check the configured path")
+
+// safeSentinelMessages are the locally generated failure messages the
+// sanitizers preserve. Every entry is constant — never provider response
+// body or user input — so a stored message can be matched exactly.
+var safeSentinelMessages = []string{
+	GitHubConnectionFailureMessage,
+	ErrProviderUnavailable.Error(),
+	ErrConnectionRequired.Error(),
+	ErrCredentialRejected.Error(),
+	ErrBranchNotFound.Error(),
+	ErrSyncDirectoryNotFound.Error(),
+}
+
 // classifyError maps a sync failure to an authcircuit.FailureClass. Typed
 // provider API errors carry the HTTP status, which is the boundary between a
 // bad credential, a bad configuration, and a temporary provider failure.
@@ -31,8 +72,14 @@ func classifyError(err error) authcircuit.FailureClass {
 	if err == nil {
 		return authcircuit.FailureClassNone
 	}
-	if errors.Is(err, github.ErrGitHubHostMismatch) || errors.Is(err, ErrGitHubClientNotConfigured) || errors.Is(err, ErrGitLabClientNotConfigured) {
+	if errors.Is(err, github.ErrGitHubHostMismatch) || errors.Is(err, ErrGitHubClientNotConfigured) ||
+		errors.Is(err, ErrGitLabClientNotConfigured) || errors.Is(err, ErrProviderUnavailable) ||
+		errors.Is(err, ErrConnectionRequired) || errors.Is(err, ErrBranchNotFound) ||
+		errors.Is(err, ErrSyncDirectoryNotFound) {
 		return authcircuit.FailureClassConfig
+	}
+	if errors.Is(err, ErrCredentialRejected) {
+		return authcircuit.FailureClassAuth
 	}
 
 	var ghErr *github.GitHubAPIError
@@ -92,6 +139,14 @@ func SafeErrorMessage(err error, generic string) string {
 		errors.Is(err, github.ErrGitHubNotConfigured) || errors.Is(err, github.ErrGitHubConnectionInvalid) {
 		return GitHubConnectionFailureMessage
 	}
+	if errors.Is(err, ErrProviderUnavailable) {
+		return ErrProviderUnavailable.Error()
+	}
+	for _, sentinel := range []error{ErrConnectionRequired, ErrCredentialRejected, ErrBranchNotFound, ErrSyncDirectoryNotFound} {
+		if errors.Is(err, sentinel) {
+			return sentinel.Error()
+		}
+	}
 	var ghErr *github.GitHubAPIError
 	if errors.As(err, &ghErr) {
 		return fmt.Sprintf("GitHub request failed with HTTP status %d", ghErr.StatusCode)
@@ -106,8 +161,13 @@ func SafeErrorMessage(err error, generic string) string {
 // SafeStoredErrorMessage sanitizes an error value read back from storage,
 // keeping only the exact safe summaries SafeErrorMessage writes.
 func SafeStoredErrorMessage(message, generic string) string {
-	if message == "" || message == generic || message == GitHubConnectionFailureMessage {
+	if message == "" || message == generic {
 		return message
+	}
+	for _, safe := range safeSentinelMessages {
+		if message == safe {
+			return message
+		}
 	}
 	for _, prefix := range []string{
 		"GitHub request failed with HTTP status ",

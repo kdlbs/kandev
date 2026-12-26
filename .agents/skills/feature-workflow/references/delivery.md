@@ -8,6 +8,12 @@ Final delivery reuses that PR. For an already ready PR skip promotion and
 verify [live CI evidence](ci.md#exact-github-actions-evidence) and late feedback.
 Check the candidate and approval again after the wait.
 
+For review-first CI, wait for the full set only after the current reviewed
+candidate has been requested. Confirm the label, exact PR association, source
+head SHA and tested merge SHA before treating `Full CI Gate` as delivery
+evidence. If label access is unavailable, the maintainer handoff in
+[CI instructions](ci.md#review-first-full-verification) is the next action.
+
 Check the active workflow step, assigned reviewer and outstanding requests
 on entry. For any change to reviewed inputs, follow [renewal](renewal.md).
 When authorized, send the request to the reviewer before yielding. On a
