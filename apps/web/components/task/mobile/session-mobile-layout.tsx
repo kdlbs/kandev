@@ -35,6 +35,7 @@ import { MobileTerminalPane } from "./mobile-terminal-pane";
 import { MobileSessionsPicker } from "./mobile-sessions-section";
 import { BackgroundWorkMobilePanel } from "../chat/background-work/background-work-mobile-surface";
 import { EnvironmentMobileArea } from "../environment/environment-panel";
+import { SubscriptionsMobileArea } from "../subscriptions/subscriptions-mobile-area";
 import { SessionPanelContent } from "@kandev/ui/pannel-session";
 import { useSessionLayoutState } from "@/hooks/use-session-layout-state";
 import { useVisualViewportOffset } from "@/hooks/use-visual-viewport-offset";
@@ -321,6 +322,7 @@ type MobilePanelAreaProps = {
   handleOpenFile: (file: OpenFileTab) => void;
   handleCloseFileViewer?: () => void;
   handlePanelChangeAndClearSheet: (panel: MobileSessionPanel) => void;
+  handleCloseSubscriptions: () => void;
   onNavigateToPrompt: (messageId: string) => PluginOpenMessageResult;
   onScrollTargetConsumed?: (messageId: string) => void;
   mobileScrollTarget: PendingMessageScrollTarget | null;
@@ -373,6 +375,7 @@ export function MobilePanelArea({
   handleOpenFile,
   handleCloseFileViewer,
   handlePanelChangeAndClearSheet,
+  handleCloseSubscriptions,
   onNavigateToPrompt,
   onScrollTargetConsumed = () => {},
   mobileScrollTarget,
@@ -436,6 +439,7 @@ export function MobilePanelArea({
         />
       )}
       {currentMobilePanel === "environment" && <EnvironmentMobileArea />}
+      {renderMobileSubscriptionsPanel(currentMobilePanel, activeTaskId, handleCloseSubscriptions)}
       {currentMobilePanel === "background-work" && (
         <MobileBackgroundWorkArea
           sessionId={effectiveSessionId}
@@ -454,6 +458,15 @@ export function MobilePanelArea({
       />
     </div>
   );
+}
+
+function renderMobileSubscriptionsPanel(
+  currentMobilePanel: MobileSessionPanel,
+  taskId: string | null,
+  onClose: () => void,
+) {
+  if (currentMobilePanel !== "subscriptions") return null;
+  return <SubscriptionsMobileArea taskId={taskId} onClose={onClose} />;
 }
 
 function MobilePlanPanel({ taskId }: { taskId: string | null }) {
@@ -977,6 +990,7 @@ export const SessionMobileLayout = memo(function SessionMobileLayout(
           handleOpenFile={handleOpenFile}
           handleCloseFileViewer={handleCloseFileViewer}
           handlePanelChangeAndClearSheet={handlePanelChangeAndClearTarget}
+          handleCloseSubscriptions={() => handlePanelChangeAndClearTarget("chat")}
           onNavigateToPrompt={handleNavigateToPrompt}
           onScrollTargetConsumed={handleMobileScrollTargetConsumed}
           mobileScrollTarget={mobileScrollTarget}

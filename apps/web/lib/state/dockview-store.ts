@@ -294,6 +294,7 @@ type DockviewStore = {
   closePluginPanels: (pluginId: string) => void;
   addTodosPanel: (opts?: { groupId?: string; quiet?: boolean; inCenter?: boolean }) => void;
   addEnvironmentPanel: (opts?: { groupId?: string; quiet?: boolean; inCenter?: boolean }) => void;
+  addSubscriptionsPanel: (opts?: { groupId?: string; quiet?: boolean; inCenter?: boolean }) => void;
   /** Open (or focus) the Task graph tab beside Chat. */
   addTaskGraphPanel: (opts?: { groupId?: string; quiet?: boolean; inCenter?: boolean }) => void;
   addBackgroundWorkPanel: (opts?: {

@@ -3885,10 +3885,14 @@ func (s *Service) subscribeStartupEvents() {
 	s.subscribeWorkflowCompletionEvents()
 	s.subscribeWorkflowProcessEvents()
 	s.subscribeRuntimeRecoveryEvents()
+	s.subscribeAgentSubscriptionEvents()
 }
 
 func (s *Service) startBackgroundRecovery(ctx context.Context) {
 	s.recoverPendingNativeUsageObservations(ctx)
+	if err := s.reconcileAgentSubscriptions(ctx); err != nil {
+		s.logger.Warn("agent subscription startup reconciliation failed", zap.Error(err))
+	}
 	if lifecycleCtx := s.recoveryLifecycleContext(); lifecycleCtx != nil {
 		s.startWorkflowWaitRecovery(lifecycleCtx)
 		s.startWorkflowCompletionRecovery(lifecycleCtx)

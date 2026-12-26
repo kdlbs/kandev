@@ -59,6 +59,7 @@ type TaskHandlers struct {
 	agentProfileRecentUseRecorder agentProfileRecentUseRecorder
 	repositoryRecentUseRecorder   repositoryRecentUseRecorder
 	sidebarSettingsReader         sidebarTaskSettingsReader
+	taskPRAutomationSummaryReader TaskPRAutomationSummaryReader
 	onTaskCreatedWithPR           func(ctx context.Context, taskID, sessionID, prURL, branch string)
 	officeTaskPolicy              OfficeTaskPolicy
 	externalAgents                ExternalAgentAgentLister
@@ -231,6 +232,10 @@ func (h *TaskHandlers) SetSidebarTaskSettingsReader(reader sidebarTaskSettingsRe
 	h.sidebarSettingsReader = reader
 }
 
+func (h *TaskHandlers) SetTaskPRAutomationSummaryReader(reader TaskPRAutomationSummaryReader) {
+	h.taskPRAutomationSummaryReader = reader
+}
+
 func (h *TaskHandlers) recordSuccessfulTaskCreateProfileAsync(ctx context.Context, profileID string) {
 	if h.agentProfileRecentUseRecorder == nil || profileID == "" {
 		return
@@ -324,6 +329,8 @@ func (h *TaskHandlers) registerHTTP(router *gin.Engine) {
 	api.GET("/workspaces/:id/tasks/by-external-id", h.httpGetTaskByExternalID)
 	api.DELETE("/workspaces/:id/tasks/by-external-id", h.httpReleaseTaskExternalID)
 	api.GET("/tasks/:id", h.httpGetTask)
+	api.GET("/tasks/:id/subscriptions", h.httpGetAgentSubscriptions)
+	api.DELETE("/agent-subscriptions/:id", h.httpDeleteAgentSubscription)
 	api.GET("/tasks/:id/management-claim", h.httpGetTaskManagementClaim)
 	api.POST("/tasks/:id/management-claim", h.httpChangeTaskManagementClaim)
 	api.GET("/tasks/:id/completion-gate", h.httpGetTaskCompletionGate)

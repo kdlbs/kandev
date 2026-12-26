@@ -239,5 +239,11 @@ var ErrTaskHierarchyConflict = errors.New("task has children at final deletion; 
 // ErrChatTaskWriteScope reports that an Office chat no longer has write scope for a task.
 var ErrChatTaskWriteScope = errors.New("task out of scope")
 
+// ErrAgentSubscriptionLimit reports that a subscriber reached the active-row limit.
+var ErrAgentSubscriptionLimit = errors.New("active subscription limit reached")
+
+// ErrAgentSubscriptionWouldNeverSettle reports a settled watch cycle that is self-blocking.
+var ErrAgentSubscriptionWouldNeverSettle = errors.New("settled subscription would never complete")
+
 // ErrRepositoryActiveTaskSessions reports a conditional delete blocked by active sessions.
 var ErrRepositoryActiveTaskSessions = errors.New("repository has active task sessions")

@@ -1229,6 +1229,8 @@
   "builtinMcp.packages.walkthroughs.description": "创建和阅读变更的引导式说明。",
   "builtinMcp.packages.diagnostics.label": "诊断",
   "builtinMcp.packages.diagnostics.description": "检查运行时信息和诊断日志。",
+  "builtinMcp.packages.subscriptions.label": "订阅",
+  "builtinMcp.packages.subscriptions.description": "关注会话和任务，并在状态变化时收到唤醒消息。",
   "builtinMcp.scopeChanged": "工作区已更改。创建任务前，请重新打开工具包选择。",
   "builtinMcp.creationConsent": "这些选择将在创建任务时保存。",
   "builtinMcp.packageLabel": "内置工具包",

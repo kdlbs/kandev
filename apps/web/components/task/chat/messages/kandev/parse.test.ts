@@ -53,6 +53,7 @@ describe("extractKandevStem", () => {
     "kandev-rich-output",
     "kandev-walkthroughs",
     "kandev-diagnostics",
+    "kandev-subscriptions",
   ])("recognizes the exact %s server in supported serialized formats", (server) => {
     for (const name of [
       `${server}/show_rich_output_kandev`,

@@ -22,6 +22,7 @@ const KANDEV_SERVER_NAMES = [
   "kandev-rich-output",
   "kandev-walkthroughs",
   "kandev-diagnostics",
+  "kandev-subscriptions",
   "kandev",
 ] as const;
 const KANDEV_NAMESPACES = KANDEV_SERVER_NAMES.flatMap((server) => [

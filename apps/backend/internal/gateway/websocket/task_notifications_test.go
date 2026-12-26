@@ -174,6 +174,9 @@ func TestTaskEventBroadcaster_TransferReconcilesSourceAndDestination(t *testing.
 		"task_id": "task-transfer", "workspace_id": "ws-destination",
 		"workflow_id": "wf-destination", "source_workspace_id": "ws-source",
 		"source_workflow_id": "wf-source", "old_workflow_id": "wf-source",
+		"agent_subscriptions": []map[string]interface{}{{
+			"subscriber_session_id": "source-session", "entry_id": "source-entry",
+		}},
 	}
 	_ = eventBus.Publish(ctx, events.TaskUpdated,
 		bus.NewEvent(events.TaskUpdated, "test", payload))
@@ -182,6 +185,8 @@ func TestTaskEventBroadcaster_TransferReconcilesSourceAndDestination(t *testing.
 	if destination.Action != ws.ActionTaskUpdated {
 		t.Fatalf("destination transfer action = %q, want task.updated", destination.Action)
 	}
+	require.NotContains(t, string(destination.Payload), "agent_subscriptions",
+		"internal queue and session IDs must not reach destination workspace clients")
 	select {
 	case source := <-hub.broadcast:
 		t.Fatalf("global destination reader received source tombstone: %s", source.Action)
@@ -256,7 +261,7 @@ func TestTaskEventBroadcaster_NoDuplicateSubscriptions(t *testing.T) {
 	//
 	// Update this number when adding or removing event subscriptions in
 	// RegisterTaskNotifications — it is intentionally exact.
-	const wantSubscriptions = 80
+	const wantSubscriptions = 81
 	if got := len(b.subscriptions); got != wantSubscriptions {
 		t.Errorf("RegisterTaskNotifications created %d subscriptions, want %d — "+
 			"did an event get subscribed twice?", got, wantSubscriptions)

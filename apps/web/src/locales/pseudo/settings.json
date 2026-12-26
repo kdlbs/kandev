@@ -1229,6 +1229,8 @@
   "builtinMcp.packages.walkthroughs.description": "Ćŕēàţē àńď ŕēàď ĝũĩďēď ēxƥĺàńàţĩōńś ōƒ ćĥàńĝēś.",
   "builtinMcp.packages.diagnostics.label": "Ďĩàĝńōśţĩćś",
   "builtinMcp.packages.diagnostics.description": "Ĩńśƥēćţ ŕũńţĩḿē ĩńƒōŕḿàţĩōń àńď ďĩàĝńōśţĩć ĺōĝś.",
+  "builtinMcp.packages.subscriptions.label": "Śũƀśćŕĩƥţĩōńś",
+  "builtinMcp.packages.subscriptions.description": "Ŵàţćĥ śēśśĩōńś àńď ţàśķś àńď ĝēţ ŵōķēń ŵĥēń ţĥēĩŕ śţàţē ćĥàńĝēś.",
   "builtinMcp.scopeChanged": "Ţĥē ŵōŕķśƥàćē ćĥàńĝēď. Ŕēōƥēń ƥàćķàĝē ćĥōĩćēś ƀēƒōŕē ćŕēàţĩńĝ ţĥē ţàśķ.",
   "builtinMcp.creationConsent": "Ţĥēśē ćĥōĩćēś àŕē śàvēď ŵĥēń ŷōũ ćŕēàţē ţĥē ţàśķ.",
   "builtinMcp.packageLabel": "Ɓũĩĺţ-ĩń ƥàćķàĝē",

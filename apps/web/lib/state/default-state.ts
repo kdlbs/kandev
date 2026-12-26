@@ -2,6 +2,7 @@ import type { ThemeInventory } from "@/lib/theme/theme-types";
 import { defaultPRAttentionState } from "./slices/pr-attention/pr-attention-slice";
 import { mapSidebarWorkspaces } from "./slices/ui/sidebar-workspace-state";
 import {
+  defaultAgentSubscriptionsState,
   defaultKanbanState,
   defaultWorkspaceState,
   defaultSettingsState,
@@ -42,6 +43,7 @@ import {
 import { mergeAgentProjectsState } from "./slices/agent-projects/hydration";
 
 export const defaultState = {
+  agentSubscriptions: defaultAgentSubscriptionsState.agentSubscriptions,
   themeInventory: null as ThemeInventory | null,
   kanban: defaultKanbanState.kanban,
   kanbanMulti: defaultKanbanState.kanbanMulti,

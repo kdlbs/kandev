@@ -1942,6 +1942,11 @@ func configureTaskHandler(p routeParams, taskH *taskhandlers.TaskHandlers, hando
 		taskH.SetRepositoryRecentUseRecorder(p.services.User)
 		taskH.SetSidebarTaskSettingsReader(p.services.User)
 	}
+	if p.services != nil {
+		taskH.SetTaskPRAutomationSummaryReader(newTaskChangeRequestReader(
+			p.taskSvc, p.services.GitHub, p.services.GitLab,
+		))
+	}
 	if handoffSvc != nil {
 		taskH.SetHandoffService(handoffSvc)
 	}
@@ -3053,6 +3058,7 @@ func registerMCPAndDebugRoutes(
 	mcpHandlers.SetTaskChangeRequestAutomationService(newTaskChangeRequestAutomationCoordinator(
 		p.taskSvc, p.services.GitHub, p.services.GitLab, p.eventBus, p.log,
 	))
+	mcpHandlers.SetAgentSubscriptionService(p.orchestratorSvc)
 	mcpHandlers.SetTaskChangeLinkService(taskChangeLinkCoordinator{
 		tasks: p.taskSvc, github: p.services.GitHub, gitlab: p.services.GitLab,
 		logger: p.log, singleUserIdentity: taskChangeLinkIdentityResolver(p.authSvc),

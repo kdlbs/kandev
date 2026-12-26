@@ -59,6 +59,7 @@ import {
   type TaskNavigationReadRecovery,
 } from "@/components/task/task-navigation-read-feedback";
 import { TaskPageEntryFeedback } from "@/components/task/task-page-entry-feedback";
+import { useTaskSubscriptions } from "@/hooks/domains/task/use-task-subscriptions";
 import { useAutomaticRecoveryChatOwner } from "@/hooks/domains/session/use-automatic-recovery-chat-owner";
 import { useWorkspaceScope } from "@/components/workspace-scope-provider";
 import { useInOffice } from "@/hooks/use-in-office";
@@ -412,6 +413,11 @@ function useTaskMoveError(taskId?: string) {
   return { taskMoveError, clearTaskMoveError, reportTaskMoveError };
 }
 
+function TaskSubscriptionsLoader({ taskId }: { taskId: string }) {
+  useTaskSubscriptions(taskId);
+  return null;
+}
+
 export function TaskPageInner(props: TaskPageInnerProps) {
   const { effectiveSessionId, task, merged, sessionPanel, archivedValue, isMobile, ensureSession } =
     props;
@@ -451,6 +457,7 @@ export function TaskPageInner(props: TaskPageInnerProps) {
               className="relative flex h-full min-h-0 w-full flex-col overflow-hidden bg-background"
               style={hasPageLevelMobileFeedback ? PAGE_LEVEL_MOBILE_FEEDBACK_STYLE : undefined}
             >
+              <TaskSubscriptionsLoader taskId={task.id} />
               <TaskPageCommandSurfaces
                 taskProps={taskProps}
                 debugEntries={debugEntries}

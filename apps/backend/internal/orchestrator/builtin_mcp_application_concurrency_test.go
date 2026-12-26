@@ -203,7 +203,13 @@ func TestBuiltinApplicationRevertBeforeReplacementDoesNotRestartProvider(t *test
 	require.NoError(t, err)
 	profile, err := svc.executor.PrepareTaskSessionMCPProfile(context.Background(), "task", &models.TaskSession{ID: "session", TaskID: "task"}, false)
 	require.NoError(t, err)
-	profile.BuiltinPackages.Packages = []p.PackageID{p.PackageCore, p.PackageRichOutput, p.PackageWalkthroughs, p.PackageDiagnostics}
+	profile.BuiltinPackages.Packages = []p.PackageID{
+		p.PackageCore,
+		p.PackageRichOutput,
+		p.PackageWalkthroughs,
+		p.PackageDiagnostics,
+		p.PackageSubscriptions,
+	}
 	delete(profile.BuiltinPackages.Origins, p.PackageConfiguration)
 	sealed, err := p.MarshalBuiltinBinding(profile)
 	require.NoError(t, err)

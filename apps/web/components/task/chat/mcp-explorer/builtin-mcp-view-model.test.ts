@@ -52,12 +52,13 @@ it("lists a future addition and removal without manufacturing attachment evidenc
   const value = view();
   value.desired = {
     ...manifest,
-    packages: ["core", "configuration"],
-    origins: { core: "required", configuration: "task" },
+    packages: ["core", "configuration", "subscriptions"],
+    origins: { core: "required", configuration: "task", subscriptions: "task" },
   };
   expect(builtinPendingPackages(value)).toEqual([
     { id: "configuration", action: "add" },
     { id: "walkthroughs", action: "remove" },
+    { id: "subscriptions", action: "add" },
   ]);
   expect(value.bound?.manifest.packages).toEqual(["core", "walkthroughs"]);
   expect(value.history).toBeUndefined();
@@ -112,7 +113,13 @@ it.each(["session", "task", "workspace", "execution"])(
 
 it("marks exact reserved native identities, not unrelated hyphenated names", async () => {
   const { isReservedBuiltinName } = await import("./builtin-mcp-view-model");
-  for (const name of ["kandev", "kandev-configuration", " KANDEV-WALKTHROUGHS ", "kandev.legacy"])
+  for (const name of [
+    "kandev",
+    "kandev-configuration",
+    " KANDEV-WALKTHROUGHS ",
+    "kandev-subscriptions",
+    "kandev.legacy",
+  ])
     expect(isReservedBuiltinName(name)).toBe(true);
   for (const name of ["kandev-example", "kandev-core", "kandev-rich-output-extra"])
     expect(isReservedBuiltinName(name)).toBe(false);

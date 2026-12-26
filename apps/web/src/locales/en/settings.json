@@ -1229,6 +1229,8 @@
   "builtinMcp.packages.walkthroughs.description": "Create and read guided explanations of changes.",
   "builtinMcp.packages.diagnostics.label": "Diagnostics",
   "builtinMcp.packages.diagnostics.description": "Inspect runtime information and diagnostic logs.",
+  "builtinMcp.packages.subscriptions.label": "Subscriptions",
+  "builtinMcp.packages.subscriptions.description": "Watch sessions and tasks and get woken when their state changes.",
   "builtinMcp.scopeChanged": "The workspace changed. Reopen package choices before creating the task.",
   "builtinMcp.creationConsent": "These choices are saved when you create the task.",
   "builtinMcp.packageLabel": "Built-in package",

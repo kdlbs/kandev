@@ -37,7 +37,7 @@ func TestAutomationMCPOptionsPreserveOriginsWithoutConfiguration(t *testing.T) {
 	encoded, err := json.Marshal(options)
 	require.NoError(t, err)
 	require.NotContains(t, string(encoded), "private.example.test")
-	require.Len(t, options.Packages, 5)
+	require.Len(t, options.Packages, 6)
 	_, err = svc.mcpOptionsWithInheritance(t.Context(), "workspace", "profile", []string{"foreign"})
 	require.ErrorIs(t, err, ErrRepositoryNotInWorkspace)
 }

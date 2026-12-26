@@ -18,6 +18,7 @@ const (
 	PackageRichOutput    PackageID = "rich-output"
 	PackageWalkthroughs  PackageID = "walkthroughs"
 	PackageDiagnostics   PackageID = "diagnostics"
+	PackageSubscriptions PackageID = "subscriptions"
 )
 
 // BuiltinManifest is the backend-owned package selection bound to an execution.
@@ -123,7 +124,7 @@ func (m *BuiltinManifest) validOrigin(id PackageID) bool {
 func PackageEligible(id PackageID, surface Surface) bool {
 	switch surface {
 	case SurfaceKanbanTask, SurfaceAutomation:
-		return id == PackageCore || id == PackageConfiguration || id == PackageRichOutput || id == PackageWalkthroughs || id == PackageDiagnostics
+		return id == PackageCore || id == PackageConfiguration || id == PackageRichOutput || id == PackageWalkthroughs || id == PackageDiagnostics || id == PackageSubscriptions
 	case SurfaceOfficeTask:
 		return id == PackageCore || id == PackageRichOutput
 	case SurfaceConfiguration:

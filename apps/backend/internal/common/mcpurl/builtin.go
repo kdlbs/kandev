@@ -98,7 +98,7 @@ func validEndpoint(endpoint string) bool {
 	}
 	if len(parts) == 4 && parts[0] == "" && (parts[1] == "mcp" || parts[1] == "sse" || parts[1] == "message") && parts[2] == "packages" {
 		switch parts[3] {
-		case "core", "configuration", "rich-output", "walkthroughs", "diagnostics":
+		case "core", "configuration", "rich-output", "walkthroughs", "diagnostics", "subscriptions":
 			return true
 		}
 	}

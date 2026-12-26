@@ -2,6 +2,7 @@
 
 import {
   IconBrandVscode,
+  IconBell,
   IconDeviceDesktop,
   IconFileText,
   IconFolder,
@@ -326,6 +327,28 @@ function BackgroundWorkMenuItems({
   );
 }
 
+function SubscriptionsPanelMenuItem({
+  taskId,
+  groupId,
+}: {
+  taskId: string | null;
+  groupId: string;
+}) {
+  const { t } = useTranslation();
+  const addSubscriptionsPanel = useDockviewStore((s) => s.addSubscriptionsPanel);
+  if (!taskId) return null;
+  return (
+    <DropdownMenuItem
+      onClick={() => addSubscriptionsPanel({ groupId })}
+      className={MENU_ITEM_CLASS}
+      data-testid="add-panel-subscriptions"
+    >
+      <IconBell className={MENU_ICON_CLASS} />
+      {t("task:subscriptions.title")}
+    </DropdownMenuItem>
+  );
+}
+
 /** Renders the dockview "+" menu: session/terminal reopen entries, browser,
  * VS Code, plan, port-forwarding toggle, plugin task panels, task canvases,
  * todos, changes/files, review panels, and repository scripts. */
@@ -406,6 +429,7 @@ export function AddPanelMenuItems({
           {t("task:environmentPanel")}
         </DropdownMenuItem>
       )}
+      <SubscriptionsPanelMenuItem taskId={state.taskId} groupId={groupId} />
       {!state.hasChanges && (
         <DropdownMenuItem onClick={() => addChangesPanel(groupId)} className={MENU_ITEM_CLASS}>
           <IconGitBranch className={MENU_ICON_CLASS} />

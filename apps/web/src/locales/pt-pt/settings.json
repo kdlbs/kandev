@@ -1229,6 +1229,8 @@
   "builtinMcp.packages.walkthroughs.description": "Criar e ler explicações guiadas das alterações.",
   "builtinMcp.packages.diagnostics.label": "Diagnóstico",
   "builtinMcp.packages.diagnostics.description": "Consultar informações de execução e registos de diagnóstico.",
+  "builtinMcp.packages.subscriptions.label": "Subscrições",
+  "builtinMcp.packages.subscriptions.description": "Acompanhe sessões e tarefas para receber uma mensagem quando o estado mudar.",
   "builtinMcp.scopeChanged": "A área de trabalho mudou. Reabra as escolhas de pacotes antes de criar a tarefa.",
   "builtinMcp.creationConsent": "Estas escolhas são guardadas quando cria a tarefa.",
   "builtinMcp.packageLabel": "Pacote integrado",

@@ -22,7 +22,11 @@ func (choices *BuiltinPackageChoices) UnmarshalJSON(data []byte) error {
 	if err != nil || token != json.Delim('{') {
 		return ErrBuiltinPolicyInvalid
 	}
-	result := make(BuiltinPackageChoices)
+	result := make(BuiltinPackageChoices, len(*choices))
+	for id, value := range *choices {
+		result[id] = value
+	}
+	seen := make(map[mcpprofile.PackageID]struct{})
 	for decoder.More() {
 		token, err = decoder.Token()
 		key, ok := token.(string)
@@ -30,9 +34,10 @@ func (choices *BuiltinPackageChoices) UnmarshalJSON(data []byte) error {
 			return ErrBuiltinPolicyInvalid
 		}
 		id := mcpprofile.PackageID(key)
-		if _, duplicate := result[id]; duplicate {
+		if _, duplicate := seen[id]; duplicate {
 			return ErrBuiltinPolicyInvalid
 		}
+		seen[id] = struct{}{}
 		var value string
 		if decoder.Decode(&value) != nil {
 			return ErrBuiltinPolicyInvalid

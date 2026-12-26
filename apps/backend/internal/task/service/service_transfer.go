@@ -283,5 +283,8 @@ func (s *Service) publishTaskTransferUpdate(ctx context.Context, receipt *models
 		"source_step_id":        receipt.SourceStepID,
 		"preservation_digest":   receipt.PreservationDigest,
 	}
+	if len(receipt.AgentSubscriptions) > 0 {
+		extra["agent_subscriptions"] = receipt.AgentSubscriptions
+	}
 	s.publishTaskEventWithExtra(ctx, events.TaskUpdated, task, nil, extra, receipt.SourceWorkflowID)
 }

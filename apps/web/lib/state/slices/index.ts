@@ -1,4 +1,13 @@
 // Export slice creators
+export {
+  createAgentSubscriptionsSlice,
+  defaultAgentSubscriptionsState,
+} from "./agent-subscriptions/agent-subscriptions-slice";
+export type {
+  AgentSubscriptionsSlice,
+  AgentSubscriptionsSliceActions,
+  AgentSubscriptionsSliceState,
+} from "./agent-subscriptions/agent-subscriptions-slice";
 export { createKanbanSlice, defaultKanbanState } from "./kanban/kanban-slice";
 export { createWorkspaceSlice, defaultWorkspaceState } from "./workspace/workspace-slice";
 export { createSettingsSlice, defaultSettingsState } from "./settings/settings-slice";
