@@ -177,14 +177,15 @@ func (h *ssoUpgradeHarness) runSSOOrder06UnsupportedOptIn(
 ) {
 	t.Helper()
 	target := newSSOUpgradeTarget(t, cell.Engine)
-	h.restoreSnapshot(t, target, cell, baseline.snapshot(t))
+	baselineSnapshot := baseline.snapshot(t)
+	h.restoreSnapshot(t, target, cell, baselineSnapshot)
 	extraFiles := target.seedDeclaredV2Plugin(t)
 	preBoot := target.snapshot(t)
 	runtime, err := h.boot(t.Context(), h.candidate, target, cell)
 	require.NoError(t, err)
 	snapshot := target.snapshot(t)
-	require.NoError(t, compareSSOOrder06UnsupportedOptIn(controls[1], preBoot, snapshot,
-		h.control.Revision, h.candidate.Revision, extraFiles))
+	require.NoError(t, compareSSOOrder06UnsupportedOptIn(controls[1], baselineSnapshot, preBoot, snapshot,
+		h.prior.Revision, h.control.Revision, h.candidate.Revision, extraFiles))
 	target.assertSchemaVersion(t, h.candidate.Revision)
 	probes := runtime.probes(t, cell)
 	require.Equal(t, baselineProbes, probes, "unsupported v2 declaration changed legacy behavior")

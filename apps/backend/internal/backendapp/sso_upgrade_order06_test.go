@@ -132,17 +132,18 @@ func compareSSOOrder06Snapshots(
 }
 
 func compareSSOOrder06UnsupportedOptIn(
-	control, preBoot, candidate *ssoSnapshot,
-	controlRevision, candidateRevision string,
+	control, baseline, preBoot, candidate *ssoSnapshot,
+	priorRevision, controlRevision, candidateRevision string,
 	declaredFiles map[string]bool,
 ) error {
-	if control == nil || preBoot == nil || candidate == nil {
-		return fmt.Errorf("control, pre-boot and candidate snapshots are required")
+	if control == nil || baseline == nil || preBoot == nil || candidate == nil {
+		return fmt.Errorf("control, baseline, pre-boot and candidate snapshots are required")
 	}
-	expected := cloneSSOSnapshot(control)
+	expectedPreBoot := cloneSSOSnapshot(baseline)
+	expectedCandidate := cloneSSOSnapshot(control)
 	seen := make(map[string]bool, len(declaredFiles))
 	for path, digest := range preBoot.Files {
-		if _, present := expected.Files[path]; present {
+		if _, present := expectedPreBoot.Files[path]; present {
 			continue
 		}
 		if !declaredFiles[path] {
@@ -151,7 +152,8 @@ func compareSSOOrder06UnsupportedOptIn(
 		if digest == "" {
 			return fmt.Errorf("declared file %s has no digest", path)
 		}
-		expected.Files[path] = digest
+		expectedPreBoot.Files[path] = digest
+		expectedCandidate.Files[path] = digest
 		seen[path] = true
 	}
 	for path, allowed := range declaredFiles {
@@ -159,10 +161,10 @@ func compareSSOOrder06UnsupportedOptIn(
 			return fmt.Errorf("declared file %s is missing from the pre-boot snapshot", path)
 		}
 	}
-	if err := compareSSOOrder06Snapshots(expected, preBoot, controlRevision, controlRevision, nil); err != nil {
+	if err := compareSSOOrder06Snapshots(expectedPreBoot, preBoot, priorRevision, priorRevision, nil); err != nil {
 		return fmt.Errorf("declared v2 state before boot: %w", err)
 	}
-	return compareSSOOrder06Snapshots(expected, candidate, controlRevision, candidateRevision, nil)
+	return compareSSOOrder06Snapshots(expectedCandidate, candidate, controlRevision, candidateRevision, nil)
 }
 
 func compareSSOOrder06InstalledCheckpoint(
@@ -422,10 +424,13 @@ func TestSSOOrder06MainlineControlRequiresStrictZeroDelta(t *testing.T) {
 
 func TestSSOOrder06UnsupportedOptInUsesPost05ComparatorAndExactFileAllowlist(t *testing.T) {
 	controlRevision := ssoUpgradeOrder06ControlRevision
+	priorRevision := ssoUpgradeOrder06PriorRevision
 	candidateRevision := strings.Repeat("a", 40)
 	control := ssoOrder05Candidate(ssoOrder05BaseSnapshot(controlRevision))
 	control.Tables["kandev_meta"] = setSSOOrder06Version(control.Tables["kandev_meta"], controlRevision)
-	preBoot := cloneSSOSnapshot(control)
+	baseline := cloneSSOSnapshot(control)
+	baseline.Tables["kandev_meta"] = setSSOOrder06Version(baseline.Tables["kandev_meta"], priorRevision)
+	preBoot := cloneSSOSnapshot(baseline)
 	preBoot.Files["plugins/declared-v2-plugin.yml"] = "600:record"
 	preBoot.Files["plugins/declared-v2-plugin/1.0.0/server/plugin"] = "755:binary"
 	candidate := cloneSSOSnapshot(preBoot)
@@ -436,13 +441,13 @@ func TestSSOOrder06UnsupportedOptInUsesPost05ComparatorAndExactFileAllowlist(t *
 	}
 
 	require.NoError(t, compareSSOOrder06UnsupportedOptIn(
-		control, preBoot, candidate, controlRevision, candidateRevision, declared,
+		control, baseline, preBoot, candidate, priorRevision, controlRevision, candidateRevision, declared,
 	))
 
 	undeclared := cloneSSOSnapshot(preBoot)
 	undeclared.Files["plugins/unrelated.yml"] = "600:unrelated"
 	require.ErrorContains(t, compareSSOOrder06UnsupportedOptIn(
-		control, undeclared, candidate, controlRevision, candidateRevision, declared,
+		control, baseline, undeclared, candidate, priorRevision, controlRevision, candidateRevision, declared,
 	), "unexpected home file")
 }
 
