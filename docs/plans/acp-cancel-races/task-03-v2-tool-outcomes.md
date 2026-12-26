@@ -68,6 +68,7 @@ leaves no ordinary call running.
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/provider_replacement.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/tools.go",
     "apps/backend/internal/agentctl/server/adapter/transport/acpv2/updates.go",
+    "apps/backend/internal/agentctl/server/process/probe/groups_test.go",
     "apps/backend/internal/task/repository/session_repository_test.go",
     "apps/backend/internal/task/repository/sqlite/conversation_receipts.go",
     "apps/backend/internal/task/service/turn_tool_status_test.go",
@@ -159,8 +160,8 @@ runs. The `v2-preserved-work` scenario exposes it.
   {
     "id": "v2-turn-outcomes",
     "attempt": 1,
-    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
-    "digest": "700dac44d304070478f764de4f6930a64547b9d2c917562c434f2c7fc674a1ea",
+    "revision": "18cdae480c0085d8a746ee315e33443df388ac33+dirty",
+    "digest": "1ad7194b0597f04a6a774ece88771c35dec3de4397d69adec30dad815d77ac61",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acpv2",
     "observed": "RED left the call running for each unsuccessful outcome. GREEN cancelled it before the terminal event, and end_turn did not change.",
     "evidence": [
@@ -176,8 +177,8 @@ runs. The `v2-preserved-work` scenario exposes it.
   {
     "id": "v2-preserved-work",
     "attempt": 1,
-    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
-    "digest": "700dac44d304070478f764de4f6930a64547b9d2c917562c434f2c7fc674a1ea",
+    "revision": "18cdae480c0085d8a746ee315e33443df388ac33+dirty",
+    "digest": "1ad7194b0597f04a6a774ece88771c35dec3de4397d69adec30dad815d77ac61",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acpv2",
     "observed": "GREEN cancelled only the plain and foreground terminal calls. Background terminal, child session, and nested calls stayed running.",
     "evidence": [
@@ -193,8 +194,8 @@ runs. The `v2-preserved-work` scenario exposes it.
   {
     "id": "v2-late-result",
     "attempt": 1,
-    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
-    "digest": "700dac44d304070478f764de4f6930a64547b9d2c917562c434f2c7fc674a1ea",
+    "revision": "18cdae480c0085d8a746ee315e33443df388ac33+dirty",
+    "digest": "1ad7194b0597f04a6a774ece88771c35dec3de4397d69adec30dad815d77ac61",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acpv2",
     "observed": "GREEN showed the late error text without a turn, and kept a cancelled status that the agent reported.",
     "evidence": [

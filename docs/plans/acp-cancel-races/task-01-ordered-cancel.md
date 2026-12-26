@@ -175,7 +175,7 @@ No work order. The branch must contain [PR 6251](https://github.com/kdlbs/kandev
   {
     "id": "concurrent-cancel",
     "attempt": 1,
-    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "revision": "18cdae480c0085d8a746ee315e33443df388ac33+dirty",
     "digest": "6c07e79df1ad294f8b323eb84deca44e6c1b25221f1bb051ee28e540269d87ba",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED panicked with close of closed channel. GREEN returned from every overlapping Cancel for one second of rounds with 16 callers.",
@@ -192,7 +192,7 @@ No work order. The branch must contain [PR 6251](https://github.com/kdlbs/kandev
   {
     "id": "blocked-output",
     "attempt": 1,
-    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "revision": "18cdae480c0085d8a746ee315e33443df388ac33+dirty",
     "digest": "6c07e79df1ad294f8b323eb84deca44e6c1b25221f1bb051ee28e540269d87ba",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED blocked session/cancel or the next prompt for 2 s. GREEN delivered both with nothing reading, then the earlier output before turn_started.",
@@ -209,7 +209,7 @@ No work order. The branch must contain [PR 6251](https://github.com/kdlbs/kandev
   {
     "id": "byte-wait-order",
     "attempt": 1,
-    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "revision": "18cdae480c0085d8a746ee315e33443df388ac33+dirty",
     "digest": "6c07e79df1ad294f8b323eb84deca44e6c1b25221f1bb051ee28e540269d87ba",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED reported cancelled and then complete. GREEN reported only complete, with its payload.",
@@ -226,7 +226,7 @@ No work order. The branch must contain [PR 6251](https://github.com/kdlbs/kandev
   {
     "id": "result-before-load",
     "attempt": 1,
-    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "revision": "18cdae480c0085d8a746ee315e33443df388ac33+dirty",
     "digest": "6c07e79df1ad294f8b323eb84deca44e6c1b25221f1bb051ee28e540269d87ba",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED dropped the queued result. GREEN completed the call. Existing load suppression tests also passed.",

@@ -18,7 +18,7 @@ import (
 func TestListTurnProcessGroups_RealDescendantOwnGroup(t *testing.T) {
 	skipUnlessRealTreeSupported(t)
 
-	turnStartedAt := time.Now()
+	turnStartedAt := turnStartBeforeSpawn()
 	child := startRealChild(t, true)
 	agentctlPGID, err := unix.Getpgid(os.Getpid())
 	if err != nil {
@@ -76,7 +76,7 @@ func TestListTurnProcessGroups_FindsAgentOwnedProcessAfterAgentExit(t *testing.T
 	child := exec.Command("sleep", "30")
 	child.Env = environmentWithSessionAndProviderID(sessionID, processManagerID)
 	withOwnProcessGroup(child)
-	turnStartedAt := time.Now()
+	turnStartedAt := turnStartBeforeSpawn()
 	if err := child.Start(); err != nil {
 		t.Fatalf("spawn session child: %v", err)
 	}
@@ -134,4 +134,11 @@ func environmentWithSessionAndProviderID(sessionID, processManagerID string) []s
 	}
 	filtered = append(filtered, kandevSessionIDEnvVar+"="+sessionID)
 	return append(filtered, ProviderWorkloadEnvKey+"="+processManagerID)
+}
+
+// turnStartBeforeSpawn leaves room for the error in start times rebuilt from
+// process-table ticks, which can place a child spawned immediately after the
+// turn start before it.
+func turnStartBeforeSpawn() time.Time {
+	return time.Now().Add(-100 * time.Millisecond)
 }

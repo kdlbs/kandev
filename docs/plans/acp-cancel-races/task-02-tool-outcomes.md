@@ -195,7 +195,7 @@ task storage and orchestrator packages.
   {
     "id": "prompt-end-calls",
     "attempt": 1,
-    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "revision": "18cdae480c0085d8a746ee315e33443df388ac33+dirty",
     "digest": "77c10eab716bb49bc6de2dbce595bb3b3fa8820a6170e2ac27cc52f3d36c5174",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED left the calls in_progress. GREEN cancelled them before the terminal event, and the subagent stayed active.",
@@ -212,7 +212,7 @@ task storage and orchestrator packages.
   {
     "id": "capacity-evidence",
     "attempt": 1,
-    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "revision": "18cdae480c0085d8a746ee315e33443df388ac33+dirty",
     "digest": "77c10eab716bb49bc6de2dbce595bb3b3fa8820a6170e2ac27cc52f3d36c5174",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED settled the launch after the error event. GREEN settled it first and still reported unaccounted background work. Taking the snapshot after cleanup made the test fail.",
@@ -229,7 +229,7 @@ task storage and orchestrator packages.
   {
     "id": "late-result",
     "attempt": 1,
-    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "revision": "18cdae480c0085d8a746ee315e33443df388ac33+dirty",
     "digest": "77c10eab716bb49bc6de2dbce595bb3b3fa8820a6170e2ac27cc52f3d36c5174",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED had no payload for generic, shell, and file edit calls. GREEN kept the payload and text once, and no call became active.",
@@ -246,7 +246,7 @@ task storage and orchestrator packages.
   {
     "id": "native-retry-launch",
     "attempt": 1,
-    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "revision": "18cdae480c0085d8a746ee315e33443df388ac33+dirty",
     "digest": "77c10eab716bb49bc6de2dbce595bb3b3fa8820a6170e2ac27cc52f3d36c5174",
     "command": "cd apps/backend && go test -trimpath -race -count=1 ./internal/agentctl/server/adapter/transport/acp",
     "observed": "RED reported the launch as cancelled. GREEN reported it as unknown before the error event.",
@@ -263,7 +263,7 @@ task storage and orchestrator packages.
   {
     "id": "stored-status",
     "attempt": 1,
-    "revision": "f9757c61ac29fcfbd86820275fbeb074ad23d5e0+dirty",
+    "revision": "18cdae480c0085d8a746ee315e33443df388ac33+dirty",
     "digest": "77c10eab716bb49bc6de2dbce595bb3b3fa8820a6170e2ac27cc52f3d36c5174",
     "command": "cd apps/backend && go test -trimpath -count=1 ./internal/task/repository/... -run 'CompletePendingToolCallsForTurn|ToolCompletion|MessageCRUD' && go test -trimpath -count=1 ./internal/task/service -run 'TestCompleteTurn'",
     "observed": "RED stored cancelled as complete. GREEN kept cancelled and error, and in_progress still became complete.",
