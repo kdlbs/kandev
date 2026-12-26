@@ -31,6 +31,16 @@ ORDER06_PRIOR_SOURCE_DIGEST = "941ca63d0bea532581dae0d8846d6057d5dd74abb9eff1b7d
 ORDER06_ARCHIVE_DIGEST = "6f5b27262014c6d271dbec9eb4f67501ead2ea362424acc4e9bdefaa7cda84b1"
 ORDER06_ARCHIVE_BYTES = 30950541
 ORDER06_PACKAGE_TREE = "sha256:b0cd6f053486344ac7f346bfbe36416ae931a06d5855e7a99948679009480e64"
+ORDER06_EDITOR_SOURCE = "apps/backend/internal/editors/store/sqlite.go"
+ORDER06_OVERLAY_TEST_FILES = (
+    "sso_upgrade_harness_test.go",
+    "sso_upgrade_snapshot_test.go",
+    "sso_upgrade_seed_test.go",
+    "sso_upgrade_prior_runner_test.go",
+    "sso_upgrade_access_test.go",
+    "sso_upgrade_legacy_test.go",
+    "sso_upgrade_overlay_support_test.go",
+)
 UPGRADE_CELLS = tuple(
     f"{engine}/{mode}"
     for engine in ("sqlite", "postgres")
@@ -1328,6 +1338,124 @@ def sha256_file(path: Path, description: str) -> str:
     return digest.hexdigest()
 
 
+def git_blob_sha256(checkout: Path, revision: str, relative_path: str) -> str:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(checkout), "show", f"{revision}:{relative_path}"],
+            check=True,
+            capture_output=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise ValueError(f"cannot read Order 06 build source {revision}:{relative_path}: {error}") from error
+    return hashlib.sha256(result.stdout).hexdigest()
+
+
+def validate_order06_replacement_source(
+    checkout: Path, candidate: str, relative_path: str, replacement: Path, role: str,
+) -> str:
+    expected = git_blob_sha256(checkout, candidate, relative_path)
+    actual = sha256_file(replacement, f"{role} overlay replacement source")
+    if actual != expected:
+        raise ValueError(f"Order 06 {role} overlay replacement source differs from candidate Git blob: {relative_path}")
+    return actual
+
+
+def read_order06_overlay(path: Path, description: str) -> dict[str, str]:
+    def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"duplicate key {key!r}")
+            result[key] = value
+        return result
+
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=reject_duplicate_keys)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as error:
+        raise ValueError(f"cannot read Order 06 {description}: {path}: {error}") from error
+    if not isinstance(raw, dict) or set(raw) != {"Replace"} or not isinstance(raw.get("Replace"), dict):
+        raise ValueError(f"Order 06 {description} must contain only a Replace map")
+    replacements = raw["Replace"]
+    if any(not isinstance(source, str) or not isinstance(target, str) for source, target in replacements.items()):
+        raise ValueError(f"Order 06 {description} has a malformed Replace map")
+    if not replacements or any(not Path(source).is_absolute() or not Path(target).is_absolute() for source, target in replacements.items()):
+        raise ValueError(f"Order 06 {description} requires absolute replacement paths")
+    return replacements
+
+
+def order06_overlay_relative_path(source: str) -> str | None:
+    path = Path(source)
+    suffixes = (ORDER06_EDITOR_SOURCE,) + tuple(
+        f"apps/backend/internal/backendapp/{name}" for name in ORDER06_OVERLAY_TEST_FILES
+    )
+    for relative in suffixes:
+        relative_parts = Path(relative).parts
+        if path.parts[-len(relative_parts) :] == relative_parts:
+            return relative
+    return None
+
+
+def validate_order06_overlay(
+    checkout: Path, overlay_path: Path, editor_overlay: Path, revision: str, candidate: str, role: str,
+) -> dict[str, str]:
+    replacements = read_order06_overlay(overlay_path, f"{role} build overlay")
+    expected_relatives = {ORDER06_EDITOR_SOURCE}
+    if role in {"prior", "control"}:
+        expected_relatives.update(
+            f"apps/backend/internal/backendapp/{name}" for name in ORDER06_OVERLAY_TEST_FILES
+        )
+    sources_by_relative: dict[str, str] = {}
+    roots: set[Path] = set()
+    for source, target in replacements.items():
+        relative = order06_overlay_relative_path(source)
+        if relative is None or relative not in expected_relatives or relative in sources_by_relative:
+            raise ValueError(f"Order 06 {role} overlay replacement inventory is invalid")
+        source_path = Path(source)
+        relative_parts = Path(relative).parts
+        root = source_path
+        for _ in relative_parts:
+            root = root.parent
+        roots.add(root)
+        sources_by_relative[relative] = source
+
+        if relative == ORDER06_EDITOR_SOURCE:
+            expected_target = editor_overlay.resolve(strict=True)
+            expected_source_digest = git_blob_sha256(checkout, revision, relative)
+            if source_path.exists():
+                actual_source_digest = sha256_file(source_path, f"{role} pinned editor input")
+                if actual_source_digest != expected_source_digest:
+                    raise ValueError(f"Order 06 {role} editor overlay input does not match pinned source")
+        else:
+            expected_target = (checkout / relative).resolve(strict=True)
+            validate_order06_replacement_source(checkout, candidate, relative, expected_target, role)
+        if Path(target).resolve(strict=True) != expected_target:
+            raise ValueError(f"Order 06 {role} overlay replacement source is not the approved file: {relative}")
+
+        source_file = Path(source)
+        if relative == "apps/backend/internal/backendapp/sso_upgrade_overlay_support_test.go":
+            try:
+                git_blob_sha256(checkout, revision, relative)
+            except ValueError:
+                if source_file.exists():
+                    raise ValueError(f"Order 06 {role} overlay unexpectedly replaces historical source: {relative}")
+            else:
+                raise ValueError(f"Order 06 {role} overlay support file unexpectedly exists in the pinned source: {revision}")
+        else:
+            expected_source_digest = git_blob_sha256(checkout, revision, relative)
+            if source_file.exists():
+                actual_source_digest = sha256_file(source_file, f"{role} pinned overlay input")
+                if actual_source_digest != expected_source_digest:
+                    raise ValueError(f"Order 06 {role} overlay input does not match pinned source: {relative}")
+    if set(sources_by_relative) != expected_relatives:
+        raise ValueError(f"Order 06 {role} overlay replacement inventory is incomplete")
+    if len(roots) != 1:
+        raise ValueError(f"Order 06 {role} overlay inputs do not share one pinned source root")
+    return {
+        relative: sha256_file(Path(replacements[source]), f"{role} overlay replacement source")
+        for relative, source in sources_by_relative.items()
+    }
+
+
 def git_tree_for_revision(checkout: Path, revision: str) -> str:
     try:
         result = subprocess.run(
@@ -1346,13 +1474,27 @@ def collect_order06_build_inputs(
     checkout: Path, evidence_dir: Path, editor_overlay: Path, candidate_overlay: Path,
     prior: str, candidate: str,
 ) -> dict[str, Any]:
+    checkout = Path(checkout).resolve(strict=True)
+    evidence_dir = Path(evidence_dir).resolve(strict=True)
     artifacts = {
         "prior": (evidence_dir / "prior-binaries/prior-backendapp.test", evidence_dir / "prior-binaries/overlay.json"),
         "control": (evidence_dir / "control-binaries/base-control-backendapp.test", evidence_dir / "control-binaries/control-overlay.json"),
         "candidate": (evidence_dir / "candidate-backendapp.test", candidate_overlay),
     }
     revisions = {"prior": prior, "control": UPGRADE_CONTROL_REVISIONS["06"], "candidate": candidate}
+    editor_overlay = Path(editor_overlay).resolve(strict=True)
+    candidate_overlay = Path(candidate_overlay).resolve(strict=True)
     result: dict[str, Any] = {"editor_overlay_sha256": sha256_file(editor_overlay, "editor overlay source")}
+    overlay_paths = {
+        "prior": evidence_dir / "prior-binaries/overlay.json",
+        "control": evidence_dir / "control-binaries/control-overlay.json",
+        "candidate": candidate_overlay,
+    }
+    replacement_sources: dict[str, dict[str, str]] = {}
+    for role, overlay_path in overlay_paths.items():
+        replacement_sources[role] = validate_order06_overlay(
+            checkout, overlay_path, editor_overlay, revisions[role], candidate, role,
+        )
     for role, revision in revisions.items():
         binary_path, overlay_path = artifacts[role]
         result[role] = {
@@ -1360,6 +1502,7 @@ def collect_order06_build_inputs(
             "source_tree": git_tree_for_revision(checkout, revision),
             "binary_sha256": sha256_file(binary_path, f"{role} executed binary"),
             "build_overlay_sha256": sha256_file(overlay_path, f"{role} build overlay"),
+            "replacement_source_sha256": replacement_sources[role],
         }
     return result
 
@@ -1467,7 +1610,7 @@ def verify_order06_upgrade_report(
                 "disabled": "invalid_credentials",
                 "wrong": "invalid_credentials",
                 "suspended-tenant": "org_unavailable" if "tenancy-on" in name else "not-applicable",
-                "legacy-plugin": "accepted" if "legacy-plugin" in name else "not-applicable",
+                "legacy-plugin": "ok:seed-user-legacy" if "legacy-plugin" in name else "not-applicable",
             }
             for login, expected in required_logins.items():
                 if logins.get(login) != expected:
@@ -1616,6 +1759,11 @@ def verify_order06_upgrade_report(
                 raise ValueError(f"{prefix} {absent_name} probes changed after package installation")
             if absent["file_digest"] == installed["file_digest"]:
                 raise ValueError(f"{prefix} {absent_name} did not record package installation files")
+        restore = checkpoints["matched-prior-restore"]
+        matched_prior = checkpoints["base-control"]
+        for field in ("table_count", "table_digest", "file_digest"):
+            if restore[field] != matched_prior[field]:
+                raise ValueError(f"{prefix} matched prior restore {field} differs from its matching prior checkpoint")
 
 
 def verify_order03_upgrade_report(cells: dict[str, Any], prior: str, candidate: str) -> None:

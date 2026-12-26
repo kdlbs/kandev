@@ -3,6 +3,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import re
 import subprocess
 import struct
 import tempfile
@@ -501,7 +502,7 @@ def order06_upgrade_report():
                 "disabled": "invalid_credentials",
                 "wrong": "invalid_credentials",
                 "suspended-tenant": "org_unavailable" if "tenancy-on" in cell_name else "not-applicable",
-                "legacy-plugin": "accepted" if "legacy-plugin" in cell_name else "not-applicable",
+                "legacy-plugin": "ok:seed-user-legacy" if "legacy-plugin" in cell_name else "not-applicable",
             }
             probes["credentials"] = {
                 "session-valid": "ok:seed-user-admin",
@@ -883,7 +884,10 @@ class SSOTestResultsTests(unittest.TestCase):
             reject(lambda r: r["cells"]["sqlite/local/tenancy-off"]["baseline_probes"]["logins"].__setitem__("admin-old", "invalid_credentials"), "baseline login admin-old")
             reject(lambda r: r["cells"]["sqlite/local/tenancy-off"]["checkpoints"]["matched-prior-restore"].__setitem__("file_digest", "not-a-digest"), "invalid file_digest")
             reject(lambda r: r["cells"]["sqlite/legacy-plugin/tenancy-off"]["baseline_probes"]["logins"].__setitem__("legacy-plugin", "denied"), "baseline login legacy-plugin")
+            reject(lambda r: r["cells"]["sqlite/legacy-plugin/tenancy-off"]["baseline_probes"]["logins"].__setitem__("legacy-plugin", "accepted"), "baseline login legacy-plugin")
             reject(lambda r: r["cells"]["sqlite/local/tenancy-off"]["checkpoints"]["baseline"].__setitem__("probe_digest", "f" * 64), "does not match the recorded probe data")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["matched-prior-restore"].__setitem__("table_digest", "f" * 64), "matched prior restore table_digest differs")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["matched-prior-restore"].__setitem__("file_digest", "f" * 64), "matched prior restore file_digest differs")
             def change_prior_tree_and_references(candidate):
                 candidate["provenance"]["prior"]["source_tree"] = "9" * 40
                 for cell_report in candidate["cells"].values():
@@ -1276,7 +1280,42 @@ class UpgradeNegative06ResultsTests(unittest.TestCase):
 class Upgrade06MatrixEventTests(unittest.TestCase):
     PACKAGE = "github.com/kandev/kandev/internal/backendapp"
 
-    def run_checker(self, events, mutate_report=None):
+    @staticmethod
+    def git_bytes(checkout, revision, relative):
+        return subprocess.run(
+            ["git", "-C", str(checkout), "show", f"{revision}:{relative}"],
+            check=True,
+            capture_output=True,
+        ).stdout
+
+    def write_historical_overlay(self, checkout, evidence_dir, editor_overlay, role, revision):
+        if role == "prior":
+            overlay_path = evidence_dir / "prior-binaries/overlay.json"
+            source_root = evidence_dir / "prior-source"
+        else:
+            overlay_path = evidence_dir / "control-binaries/control-overlay.json"
+            source_root = evidence_dir / "control-source"
+        replacements = {}
+        relative_files = [
+            f"apps/backend/internal/backendapp/{name}"
+            for name in RESULTS.ORDER06_OVERLAY_TEST_FILES
+        ] + [RESULTS.ORDER06_EDITOR_SOURCE]
+        for relative in relative_files:
+            source = source_root / relative
+            try:
+                data = self.git_bytes(checkout, revision, relative)
+            except subprocess.CalledProcessError:
+                self.assertEqual("apps/backend/internal/backendapp/sso_upgrade_overlay_support_test.go", relative)
+            else:
+                source.parent.mkdir(parents=True, exist_ok=True)
+                source.write_bytes(data)
+            replacement = editor_overlay if relative == RESULTS.ORDER06_EDITOR_SOURCE else checkout / relative
+            replacements[str(source.resolve())] = str(replacement.resolve())
+        overlay_path.parent.mkdir(parents=True, exist_ok=True)
+        overlay_path.write_text(json.dumps({"Replace": replacements}), encoding="utf-8")
+        return overlay_path
+
+    def run_checker(self, events, mutate_report=None, mutate_overlay=None):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "upgrade-06.jsonl"
             report_path = Path(directory) / "upgrade-06.json"
@@ -1290,12 +1329,9 @@ class Upgrade06MatrixEventTests(unittest.TestCase):
             candidate_overlay = evidence_dir / "candidate-overlay.json"
             for artifact, data in (
                 (prior_binary, b"prior helper binary"),
-                (prior_overlay, b'{"Replace":{"prior":"overlay"}}'),
                 (control_binary, b"control helper binary"),
-                (control_overlay, b'{"Replace":{"control":"overlay"}}'),
                 (candidate_binary, b"candidate test binary"),
                 (editor_overlay, b"fixed editor source"),
-                (candidate_overlay, b'{"Replace":{"candidate":"overlay"}}'),
             ):
                 artifact.parent.mkdir(parents=True, exist_ok=True)
                 artifact.write_bytes(data)
@@ -1305,6 +1341,21 @@ class Upgrade06MatrixEventTests(unittest.TestCase):
                 ["git", "-C", str(checkout), "rev-parse", "HEAD"],
                 check=True, capture_output=True, text=True,
             ).stdout.strip()
+            prior_overlay = self.write_historical_overlay(checkout, evidence_dir, editor_overlay, "prior", prior)
+            control_overlay = self.write_historical_overlay(
+                checkout, evidence_dir, editor_overlay, "control", RESULTS.UPGRADE_CONTROL_REVISIONS["06"],
+            )
+            candidate_overlay.write_text(json.dumps({
+                "Replace": {
+                    str((checkout / RESULTS.ORDER06_EDITOR_SOURCE).resolve()): str(editor_overlay.resolve()),
+                },
+            }), encoding="utf-8")
+            if mutate_overlay is not None:
+                mutate_overlay({
+                    "prior": prior_overlay,
+                    "control": control_overlay,
+                    "candidate": candidate_overlay,
+                })
             trusted_inputs = RESULTS.collect_order06_build_inputs(
                 checkout, evidence_dir, editor_overlay, candidate_overlay, prior, candidate,
             )
@@ -1357,6 +1408,55 @@ class Upgrade06MatrixEventTests(unittest.TestCase):
         status, output = self.run_checker(upgrade_order06_events())
         self.assertEqual(0, status, output)
         self.assertIn("upgrade", output)
+
+    def test_build_inputs_require_exact_overlay_inventory_and_replacement_sources(self):
+        checkout = Path(__file__).resolve().parents[2]
+        relative = "apps/backend/internal/backendapp/sso_upgrade_cells_test.go"
+        source = self.git_bytes(checkout, "HEAD", relative)
+        with tempfile.TemporaryDirectory() as directory:
+            replacement = Path(directory) / "replacement.go"
+            replacement.write_bytes(source)
+            digest = RESULTS.validate_order06_replacement_source(checkout, "HEAD", relative, replacement, "test")
+            self.assertEqual(hashlib.sha256(source).hexdigest(), digest)
+            replacement.write_bytes(source + b"// changed\n")
+            with self.assertRaisesRegex(ValueError, "differs from candidate Git blob"):
+                RESULTS.validate_order06_replacement_source(checkout, "HEAD", relative, replacement, "test")
+
+        def drop_historical_replacement(overlays):
+            overlay = json.loads(overlays["prior"].read_text(encoding="utf-8"))
+            overlay["Replace"].pop(next(iter(overlay["Replace"])))
+            overlays["prior"].write_text(json.dumps(overlay), encoding="utf-8")
+
+        with self.assertRaisesRegex(ValueError, "replacement inventory"):
+            self.run_checker(upgrade_order06_events(), mutate_overlay=drop_historical_replacement)
+
+        def substitute_candidate_overlay(overlays):
+            overlays["candidate"].write_text('{"Replace":{}}', encoding="utf-8")
+
+        with self.assertRaisesRegex(ValueError, "absolute replacement paths"):
+            self.run_checker(upgrade_order06_events(), mutate_overlay=substitute_candidate_overlay)
+
+        def cleanup_temporary_control_sources(overlays):
+            source_root = overlays["control"].parent.parent / "control-source"
+            for path in sorted(source_root.rglob("*"), reverse=True):
+                if path.is_file():
+                    path.unlink()
+                elif path.is_dir():
+                    path.rmdir()
+            source_root.rmdir()
+
+        status, output = self.run_checker(
+            upgrade_order06_events(), mutate_overlay=cleanup_temporary_control_sources,
+        )
+        self.assertEqual(0, status, output)
+
+    def test_overlay_inventory_matches_the_go_build_helper(self):
+        checkout = Path(__file__).resolve().parents[2]
+        source_path = checkout / "apps/backend/internal/backendapp/sso_upgrade_harness_test.go"
+        source = source_path.read_text(encoding="utf-8")
+        function = source.split("func ssoUpgradePriorOverlayTestFiles()", 1)[1].split("\n}", 1)[0]
+        self.assertEqual(list(RESULTS.ORDER06_OVERLAY_TEST_FILES), re.findall(r'"([^"]+)"', function))
+        self.assertIn(RESULTS.ORDER06_EDITOR_SOURCE, source)
 
     def test_report_rejects_provenance_fields_that_match_only_copied_references(self):
         def mutate_prior_tree(report):

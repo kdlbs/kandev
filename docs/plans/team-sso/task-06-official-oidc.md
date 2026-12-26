@@ -989,7 +989,14 @@ go06() {
 go06 '^(TestSSOUpgradeComparatorRejectsUnapprovedDifferences|TestSSOUpgradeManifestPinsHistoricalRevision)$/^(order06|06)$' > "$e/negative.jsonl"
 python3 .github/scripts/sso-test-results.py verify upgrade-negative-06 --jsonl "$e/negative.jsonl"
 go06 '^TestSSOUpgradeCompatibility$' > "$e/upgrade-06.jsonl"
-python3 .github/scripts/sso-test-results.py verify upgrade --order 06 --prior "$KANDEV_SSO_UPGRADE_PRIOR_REVISION" --candidate "$(git rev-parse HEAD)" --postgres-major "$KANDEV_SSO_UPGRADE_POSTGRES_MAJOR" --jsonl "$e/upgrade-06.jsonl" --report "${KANDEV_SSO_UPGRADE_REPORT:?}"
+test "${KANDEV_SSO_UPGRADE_CANDIDATE_BINARY_OUTPUT:?}" = "$e/candidate-backendapp.test"
+test -s "$KANDEV_SSO_UPGRADE_CANDIDATE_BINARY_OUTPUT"
+python3 .github/scripts/sso-test-results.py verify upgrade \
+  --order 06 --prior "$KANDEV_SSO_UPGRADE_PRIOR_REVISION" --candidate "$(git rev-parse HEAD)" \
+  --postgres-major "$KANDEV_SSO_UPGRADE_POSTGRES_MAJOR" --jsonl "$e/upgrade-06.jsonl" \
+  --report "${KANDEV_SSO_UPGRADE_REPORT:?}" --checkout "$(git rev-parse --show-toplevel)" \
+  --evidence-dir "$e" --editor-overlay "${KANDEV_SSO_EDITOR_OVERLAY_SOURCE:?}" \
+  --candidate-overlay "${KANDEV_SSO_EDITOR_OVERLAY_FILE:?}"
 ```
 
 Require TestSSOUpgradeCompatibility plus exactly the ten named cell paths
@@ -1532,15 +1539,49 @@ The normal pre-commit and commit-message hooks passed with `bypass: false`;
 the private hook log is included with the focused test output in the current
 handoff bundle.
 
+### Order 06 report and overlay provenance correction · 2026-12-26
+
+The legacy-mode baseline now requires the host probe's actual successful
+result, `ok:seed-user-legacy`. The matched prior restore must have the same
+table count, canonical table digest and home-file digest as the matching
+zero-delta control checkpoint. Regression cases reject the old `accepted`
+value and well-formed replacement table and file digests.
+
+The report collector now requires the exact eight prior/control overlay
+replacements and the single candidate editor-clock replacement. It checks each
+replacement target against the candidate Git blob, verifies pinned source
+inputs against their historical Git blobs when those temporary files remain,
+and rejects malformed or extra map entries. The historical build tree may be
+removed by Go test cleanup before report collection; its overlay path and
+pinned Git source remain bound in that case. The documented CLI invocation
+now supplies the checkout, evidence directory and both overlay paths, and
+checks the candidate binary output before validation.
+
+Local verification on the sealed source candidate passed the complete result
+checker suite (76 tests). A focused source-collector replay accepted the prior
+archived build inputs with eight replacements per historical overlay and one
+candidate replacement; it read the recorded legacy result from the prior
+SQLite cell. The synthetic CLI regression accepted the actual legacy value
+and rejected an incomplete overlay and changed restore digests. A separate
+Git-blob hash regression rejected changed replacement bytes. The archived
+SQLite report and build outputs remain historical evidence: this checker
+correction did not rerun or relabel the runtime test.
+
+The updated source snapshot and logs are retained at
+`/root/.cache/kdev-control/runs/team-sso-06-harness-corrections-20261226-v7/`.
+The stale 01–05 prerequisite receipts still block implementation handoff. The
+ten-cell SQLite/PostgreSQL matrix, issuer exchange, approved transport and
+routable issuer remain open. No remote action ran.
+
 ## Resume
 
 ```json
 {
   "code_complete": true,
-  "progress": "Completed the issuer-independent Order 06 host and harness corrections, including per-boot strict parity, measured auth v3 retries, canonical Order 06 table digests, package event chronology checks, and the policy editor reapproval regression. Updated Results and kept the order open for independent and integrated gates.",
+  "progress": "Completed the issuer-independent Order 06 host and harness corrections, including strict per-boot parity, measured auth v3 retries, exact overlay and source provenance, restore digest binding, canonical table digests, package event chronology, and the policy editor reapproval regression. Results and Resume record the open integrated gates.",
   "files": "apps/backend/internal/backendapp/sso_upgrade_order06_runner_test.go, apps/backend/internal/backendapp/sso_upgrade_order06_test.go, apps/backend/internal/backendapp/sso_upgrade_cells_test.go, .github/scripts/sso-test-results.py, .github/scripts/sso_test_results_test.py, apps/web/components/settings/sso/sso-policy-editor.tsx, apps/web/components/settings/sso/sso-policy-editor.test.tsx, docs/plans/team-sso/task-06-official-oidc.md, and the other 51 source paths in the final snapshot",
-  "evidence": "/root/.cache/kdev-control/runs/team-sso-06-harness-corrections-20261226-v6/review-handoff.md and snapshot.json, source-59.tar, ui-policy-vitest.log, commit-hook.log, and SHA256SUMS in the same directory; unchanged Go/checker evidence is retained in v5",
+  "evidence": "/root/.cache/kdev-control/runs/team-sso-06-harness-corrections-20261226-v7/review-handoff.md, snapshot.json, source-59.tar, checker-suite.log, actual-overlay-collection.log, and SHA256SUMS; prior Go runtime evidence remains separately sealed in v5",
   "remaining": "Independent review is pending. Orders 01–05 are stale for the current inputs. The ten-cell SQLite/PostgreSQL matrix, 24 issuer-exchange leaves, Start-time invalid-scope and offline-access controls, and approved artifact transport and routable issuer evidence remain open.",
-  "next": "Send the exact final source inventory to the assigned reviewer after the active review completes. Keep hosted refresh and integrated issuer execution on hold until the prerequisite receipts and infrastructure are approved."
+  "next": "Send the exact v7 source inventory and regression evidence to the assigned reviewer. Keep hosted refresh and integrated issuer execution on hold until the prerequisite receipts and infrastructure are approved."
 }
 ```
