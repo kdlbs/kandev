@@ -350,19 +350,25 @@ subscription and mutations, and components only read. Request identity guards
 discard late responses after a selection change.
 
 - **Profile page:** a section component with status, repositories, agents and
-  scripts. It is extracted because the page is near its file limit. Starting and
-  launch-failed run states come from the persisted snapshot; failure offers
-  Retry. A finished, failed or cancelled run with `cleanup_error` shows one
-  short line and one Retry removal button. A launch-failed run can show both its
-  launch reason and a cleanup error.
-- **Setup dialog:** the existing responsive dialog pattern, full height on phone.
-- **Task page:** an Environment setup panel beside chat on desktop and a panel
-  destination on phone, present for tasks with a run, including the Saved stage
-  after the run finishes. The panel renders the stage from the read model, so
-  reload and other devices agree. Starting follows run updates without waiting
-  on the launch request. The Saved stage shows the same one-line cleanup error
-  and Retry action as the profile page. After confirmed release, Files shows
-  the ended state only when it has no loaded tree or workspace restoration.
+  scripts. It follows the connection cards and precedes provider resource lists,
+  whose length is unbounded. It is extracted because the page is near its file
+  limit. Starting and launch-failed run states come from the persisted snapshot;
+  failure offers Retry. A finished, failed or cancelled run with `cleanup_error`
+  shows one short line and one Retry removal button. A launch-failed run can
+  show both its launch reason and a cleanup error.
+- **Setup dialog:** the existing responsive dialog pattern, full height on
+  phone.
+- **Task page:** an Environment setup tab in the center group next to the agent
+  session on desktop and a panel destination on phone, present for tasks with a
+  run, including the Saved stage after the run finishes. The tab opens in the
+  background and shows a dot while a proposal waits for review and the panel is
+  hidden. The panel renders the stage from the read model, so reload and other
+  devices agree. Starting follows run updates without waiting on the launch
+  request. The Saved stage shows the same one-line cleanup error and Retry
+  action as the profile page. After confirmed release, Files shows the ended
+  state only when it has no loaded tree or workspace restoration.
+- **Quick Chat:** setup and check tasks are ephemeral but never become Quick
+  Chat tabs, in both the session list and live task events.
 - **Task creation:** readiness rows feed the existing blocked-reason and submit
   guards.
 

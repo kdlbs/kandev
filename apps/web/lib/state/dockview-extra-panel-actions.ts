@@ -155,8 +155,9 @@ function buildSidePanelActions(get: StoreGet) {
           id: "environment-setup",
           component: "environment-setup",
           title: panelTitle("environment-setup"),
+          tabComponent: "environmentSetupTab",
         },
-        opts,
+        { inCenter: true, ...opts },
       );
     },
     addTaskGraphPanel: (opts?: SidePanelOpts) => {

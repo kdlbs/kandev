@@ -156,6 +156,7 @@ export const PANEL_REGISTRY: Record<string, Omit<LayoutPanel, "id"> & { titleKey
     component: "environment-setup",
     title: "Environment setup",
     titleKey: "task:panelEnvironmentSetup",
+    tabComponent: "environmentSetupTab",
   },
   "background-work": {
     component: "background-work",
