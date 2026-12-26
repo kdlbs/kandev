@@ -188,3 +188,43 @@ func TestTransferResumeRefusesSessionReadBeforeMove(t *testing.T) {
 	release()
 	require.Zero(t, reservations())
 }
+
+// A session prepared from a task read before a move would join the destination
+// with the source workspace's credentials.
+func TestTransferPrepareSessionRefusesTaskReadBeforeMove(t *testing.T) {
+	ctx := context.Background()
+	fixture := newExecutorMissingCheckoutRecoveryFixture(t, "stale-prepare")
+	model, err := fixture.taskRepo.GetTask(ctx, fixture.taskID)
+	require.NoError(t, err)
+	stale := model.ToAPI()
+	require.NoError(t, fixture.taskRepo.CreateWorkspace(ctx, &models.Workspace{ID: "workspace-moved", Name: "Moved"}))
+	_, err = fixture.taskRepo.DB().ExecContext(ctx, `UPDATE tasks SET workspace_id = 'workspace-moved' WHERE id = ?`, fixture.taskID)
+	require.NoError(t, err)
+	before, err := fixture.taskRepo.ListTaskSessions(ctx, fixture.taskID)
+	require.NoError(t, err)
+	exec := newTestExecutor(t, &mockAgentManager{}, fixture.taskRepo)
+	_, err = exec.PrepareSession(ctx, stale, "profile-recovery", "", "", "")
+	require.ErrorIs(t, err, ErrTaskMovedBeforeLaunch)
+	after, err := fixture.taskRepo.ListTaskSessions(ctx, fixture.taskID)
+	require.NoError(t, err)
+	require.Len(t, after, len(before))
+}
+
+// Only the resume attempt may cancel an agent start that outlives the resume.
+func TestUnheldContextOutlivesNestedHolds(t *testing.T) {
+	attempt, cancelAttempt := context.WithCancel(context.Background())
+	outer, releaseOuter := context.WithCancel(attempt)
+	outer = withUnheldContext(outer, attempt)
+	inner, releaseInner := context.WithCancel(outer)
+	type key struct{}
+	inner = context.WithValue(withUnheldContext(inner, outer), key{}, "kept")
+	releaseInner()
+	releaseOuter()
+	require.Error(t, inner.Err())
+	unheld, cancelUnheld := context.WithCancel(unheldContext(inner))
+	defer cancelUnheld()
+	require.NoError(t, unheld.Err())
+	require.Equal(t, "kept", unheld.Value(key{}))
+	cancelAttempt()
+	<-unheld.Done()
+}

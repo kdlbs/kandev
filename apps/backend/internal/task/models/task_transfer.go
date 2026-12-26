@@ -175,6 +175,7 @@ func (s TaskTransferRepositorySlot) HasStorage() bool {
 // TaskTransferRepositoryRegistration is the identity and revision of one
 // repository registration.
 type TaskTransferRepositoryRegistration struct {
+	Name           string
 	ID             string
 	WorkspaceID    string
 	SourceType     string

@@ -498,6 +498,7 @@ func (r *Repository) readTransferRepositoryRegistrations(
 ) ([]models.TaskTransferRepositoryRegistration, error) {
 	var rows []struct {
 		ID             string    `db:"id"`
+		Name           string    `db:"name"`
 		WorkspaceID    string    `db:"workspace_id"`
 		SourceType     string    `db:"source_type"`
 		LocalPath      string    `db:"local_path"`
@@ -512,7 +513,7 @@ func (r *Repository) readTransferRepositoryRegistrations(
 		Deleted        bool      `db:"deleted"`
 		UpdatedAt      time.Time `db:"updated_at"`
 	}
-	query := `SELECT id, workspace_id, COALESCE(source_type, '') AS source_type, COALESCE(local_path, '') AS local_path,
+	query := `SELECT id, name, workspace_id, COALESCE(source_type, '') AS source_type, COALESCE(local_path, '') AS local_path,
 		COALESCE(provider, '') AS provider, COALESCE(provider_host, '') AS provider_host,
 		COALESCE(provider_scope, '') AS provider_scope, COALESCE(provider_repo_id, '') AS provider_repo_id,
 		COALESCE(provider_owner, '') AS provider_owner, COALESCE(provider_name, '') AS provider_name,
@@ -524,7 +525,7 @@ func (r *Repository) readTransferRepositoryRegistrations(
 	registrations := make([]models.TaskTransferRepositoryRegistration, 0, len(rows))
 	for _, row := range rows {
 		registrations = append(registrations, models.TaskTransferRepositoryRegistration{
-			ID: row.ID, WorkspaceID: row.WorkspaceID, SourceType: row.SourceType, LocalPath: row.LocalPath,
+			ID: row.ID, Name: row.Name, WorkspaceID: row.WorkspaceID, SourceType: row.SourceType, LocalPath: row.LocalPath,
 			Provider: row.Provider, ProviderHost: row.ProviderHost, ProviderScope: row.ProviderScope,
 			ProviderRepoID: row.ProviderRepoID, ProviderOwner: row.ProviderOwner, ProviderName: row.ProviderName,
 			RemoteURL: row.RemoteURL, DefaultBranch: row.DefaultBranch, Deleted: row.Deleted, UpdatedAt: row.UpdatedAt.UTC(),

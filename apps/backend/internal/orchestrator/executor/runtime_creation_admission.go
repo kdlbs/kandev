@@ -31,12 +31,53 @@ func (e *Executor) admitRuntimeCreation(ctx context.Context, task *v1.Task, sess
 	if err != nil {
 		return nil, nil, err
 	}
-	return held, func() {
+	return withUnheldContext(held, ctx), func() {
 		if err := release(context.WithoutCancel(ctx)); err != nil {
 			e.logger.Warn("failed to release runtime creation; it expires on its own",
 				zap.String("task_id", task.ID), zap.String("session_id", sessionID), zap.Error(err))
 		}
 	}, nil
+}
+
+type unheldContextKey struct{}
+
+// withUnheldContext remembers the context a hold was taken under. Only the
+// outermost one outlives every hold.
+func withUnheldContext(held, original context.Context) context.Context {
+	if outer, ok := original.Value(unheldContextKey{}).(context.Context); ok {
+		original = outer
+	}
+	return context.WithValue(held, unheldContextKey{}, original)
+}
+
+// unheldContext returns ctx with the lifetime it had before any hold, for work
+// that outlives its caller, such as an agent start that only its resume attempt
+// may cancel.
+func unheldContext(ctx context.Context) context.Context {
+	original, ok := ctx.Value(unheldContextKey{}).(context.Context)
+	if !ok {
+		return ctx
+	}
+	return lifetimeContext{Context: original, values: ctx}
+}
+
+// lifetimeContext takes its lifetime from the embedded context and its values
+// from another.
+type lifetimeContext struct {
+	context.Context
+	values context.Context
+}
+
+func (c lifetimeContext) Value(key any) any { return c.values.Value(key) }
+
+// HoldTask keeps a task in the workspace it was read in while its next session
+// is selected, created and launched.
+func (e *Executor) HoldTask(ctx context.Context, model *models.Task) (context.Context, func(), error) {
+	task := model.ToAPI()
+	if e == nil || task == nil {
+		return ctx, func() {}, nil
+	}
+	return e.admitRuntimeCreation(ctx, task, "")
 }
 
 // HoldTaskForSession keeps the task of a session in its workspace while the

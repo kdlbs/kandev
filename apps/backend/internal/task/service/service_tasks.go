@@ -2373,8 +2373,17 @@ func (s *Service) UpdateTask(ctx context.Context, id string, req *UpdateTaskRequ
 }
 
 func (s *Service) updateTask(ctx context.Context, id string, req *UpdateTaskRequest, admission *completion.Admission) (*models.Task, error) {
-	if err := s.validateTaskUpdateInput(ctx, id, req); err != nil {
+	workspaceID, err := s.validateTaskUpdateInput(ctx, id, req)
+	if err != nil {
 		return nil, err
+	}
+	if req.Repositories != nil {
+		held, release, err := s.holdTaskRepositories(ctx, id, workspaceID)
+		if err != nil {
+			return nil, err
+		}
+		defer release()
+		ctx = held
 	}
 	task, assignee, replacement, err := s.prepareTaskUpdate(ctx, id, req)
 	if err != nil {
@@ -2394,32 +2403,34 @@ func (s *Service) updateTask(ctx context.Context, id string, req *UpdateTaskRequ
 	return s.finishTaskUpdate(ctx, id, req, replacement, result)
 }
 
-func (s *Service) validateTaskUpdateInput(ctx context.Context, id string, req *UpdateTaskRequest) error {
-	if err := s.authorizeTaskScope(ctx, id, authz.ScopeTaskWrite); err != nil {
-		return err
+// validateTaskUpdateInput returns the workspace the caller was authorized for.
+func (s *Service) validateTaskUpdateInput(ctx context.Context, id string, req *UpdateTaskRequest) (string, error) {
+	workspaceID, err := s.authorizeTaskScopeWorkspace(ctx, id, authz.ScopeTaskWrite)
+	if err != nil {
+		return "", err
 	}
 	if req.ExecutionGrade != nil {
 		if err := sessioncapacity.ValidateGrade(*req.ExecutionGrade); err != nil {
-			return err
+			return "", err
 		}
 	}
 	if err := validateTaskFlagNote(req.FlagNote); err != nil {
-		return err
+		return "", err
 	}
 	if err := refuseReservedMetadata(req.Metadata, req.AllowReservedMetadata); err != nil {
-		return err
+		return "", err
 	}
 	if req.Title != nil {
 		if err := validateTaskTitle(*req.Title); err != nil {
-			return err
+			return "", err
 		}
 	}
 	if req.Priority != nil {
 		if err := ValidateTaskPriority(*req.Priority); err != nil {
-			return err
+			return "", err
 		}
 	}
-	return nil
+	return workspaceID, nil
 }
 
 func (s *Service) prepareTaskUpdate(

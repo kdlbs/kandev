@@ -1007,6 +1007,11 @@ func (s *Service) startCreatedSession(
 		}
 		return nil, fmt.Errorf("session is not in CREATED or WAITING_FOR_INPUT state (current: %s)", session.State)
 	}
+	ctx, releaseTask, err := s.executor.HoldTaskForSession(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseTask()
 	if err := s.validateClaimedCeilingBinding(ctx, taskID, options.ceilingEntryBinding); err != nil {
 		return nil, err
 	}
@@ -1148,11 +1153,6 @@ func (s *Service) startCreatedSession(
 	}
 	s.recordManualOverrideIfAdmitted(ctx, taskID, sessionID, seam2Res.manualOverride, seam2Res.population, seam2Res.populationKnown, seam2Res.ceiling)
 
-	ctx, releaseTask, err := s.executor.HoldTaskForSession(ctx, session)
-	if err != nil {
-		return nil, err
-	}
-	defer releaseTask()
 	if effectiveProfileID, err = s.resolveDynamicLaunchExecution(ctx, session, effectiveProfileID, true); err != nil {
 		return nil, err
 	}
@@ -2022,6 +2022,12 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 		if err != nil {
 			return nil, err
 		}
+		held, releaseTask, err := s.executor.HoldTask(ctx, task)
+		if err != nil {
+			return nil, err
+		}
+		defer releaseTask()
+		ctx = held
 		if task != nil && task.AgentProjectID != "" {
 			release, admitted := s.TryAdmitProjectTask(taskID)
 			if !admitted {

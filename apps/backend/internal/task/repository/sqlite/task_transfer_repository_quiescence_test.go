@@ -351,7 +351,7 @@ func runPlacementReservationScenario(t *testing.T, prepare func(*testing.T, *rep
 	ctx := context.Background()
 	fixture := newRepositoryTransferFixture(t, newRepoForWorkflowSourceTests(t))
 	prepare(t, fixture)
-	_, release, err := fixture.repo.ReserveTaskPlacement(ctx, fixture.task.ID, "ws-source")
+	held, release, err := fixture.repo.ReserveTaskPlacement(ctx, fixture.task.ID, "ws-source")
 	if err != nil {
 		t.Fatalf("ReserveTaskPlacement: %v", err)
 	}
@@ -365,6 +365,9 @@ func runPlacementReservationScenario(t *testing.T, prepare func(*testing.T, *rep
 	}
 	if err := release(ctx); err != nil {
 		t.Fatalf("release: %v", err)
+	}
+	if held.Err() == nil {
+		t.Fatal("the held context outlived its release")
 	}
 	if _, err := fixture.repo.TransferTask(ctx, command); err != nil {
 		t.Fatalf("TransferTask after attachment: %v", err)

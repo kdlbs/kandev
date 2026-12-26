@@ -3,9 +3,11 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/worktree"
 )
 
 type taskTransferRepositorySnapshotReader interface {
@@ -70,10 +72,29 @@ func (s *Service) prepareTaskTransferRepositoryProof(
 			delete(mapping, sourceID)
 		}
 	}
+	dropCollidingCheckoutNames(snapshot, mapping)
 	return &models.TaskTransferRepositoryProof{
 		Snapshot: *snapshot, Mapping: mapping,
 		Storage: proveTransferStorage(ctx, command.ExpectedSourceWorkspaceID, command.TaskID, snapshot, mapping, &backing),
 	}, nil
+}
+
+// dropCollidingCheckoutNames leaves repositories unmapped whose destination
+// registrations would share one checkout directory name although the source ones
+// did not. Renaming a destination registration resolves it.
+func dropCollidingCheckoutNames(snapshot *models.TaskTransferRepositorySnapshot, mapping map[string]string) {
+	names := map[string]string{}
+	for _, registration := range append(slices.Clone(snapshot.Registrations), snapshot.Candidates...) {
+		names[registration.ID] = worktree.SanitizeRepoDirName(registration.Name)
+	}
+	for source, target := range mapping {
+		for otherSource, otherTarget := range mapping {
+			if source != otherSource && names[target] != "" && names[target] == names[otherTarget] && names[source] != names[otherSource] {
+				delete(mapping, source)
+				break
+			}
+		}
+	}
 }
 
 // transferRegistrationsEquivalent applies the new-task identity rules. A local

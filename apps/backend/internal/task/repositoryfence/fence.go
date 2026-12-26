@@ -18,6 +18,8 @@ import (
 // another workspace. A registration the task still has attached is accepted: a
 // transfer rebinds every attachment, so only a task moved before transfers
 // rebound repositories can hold one, and its owner must stay able to use it.
+// Deleting the source workspace removes its registrations, so an unknown
+// registration is refused as well once the task has known ones.
 func EnsureRepositoryTx(ctx context.Context, tx *sqlx.Tx, taskID, repositoryID string) error {
 	if taskID == "" || repositoryID == "" {
 		return nil
@@ -28,10 +30,13 @@ func EnsureRepositoryTx(ctx context.Context, tx *sqlx.Tx, taskID, repositoryID s
 	var foreign bool
 	if err := tx.QueryRowContext(ctx, tx.Rebind(`
 		SELECT EXISTS (
-			SELECT 1 FROM tasks t JOIN repositories r ON r.id = ?
-			WHERE t.id = ? AND t.workspace_id <> '' AND r.workspace_id <> '' AND r.workspace_id <> t.workspace_id
-			  AND NOT EXISTS (SELECT 1 FROM task_repositories tr WHERE tr.task_id = t.id AND tr.repository_id = r.id)
-		)`), repositoryID, taskID).Scan(&foreign); err != nil {
+			SELECT 1 FROM tasks t LEFT JOIN repositories r ON r.id = ?
+			WHERE t.id = ? AND t.workspace_id <> ''
+			  AND ((r.workspace_id <> '' AND r.workspace_id <> t.workspace_id)
+				OR (r.id IS NULL AND EXISTS (SELECT 1 FROM task_repositories other
+					JOIN repositories registered ON registered.id = other.repository_id WHERE other.task_id = t.id)))
+			  AND NOT EXISTS (SELECT 1 FROM task_repositories tr WHERE tr.task_id = t.id AND tr.repository_id = ?)
+		)`), repositoryID, taskID, repositoryID).Scan(&foreign); err != nil {
 		return fmt.Errorf("check task repository placement: %w", err)
 	}
 	if foreign {

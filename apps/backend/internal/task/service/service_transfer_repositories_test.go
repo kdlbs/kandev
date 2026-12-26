@@ -68,6 +68,35 @@ func TestServiceTransferTaskReportsAmbiguousRepositoryMapping(t *testing.T) {
 	}
 }
 
+// Checkouts are named after their registration. Two destination registrations
+// that share one directory name could not be checked out for the same task.
+func TestServiceTransferTaskReportsCollidingCheckoutNames(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	task := seedServiceTaskTransfer(t, repo, "owner-1")
+	named := func(id, workspaceID, providerName, name string) *models.Repository {
+		registration := githubTransferRegistration(id, workspaceID)
+		registration.ProviderName, registration.Name = providerName, name
+		return registration
+	}
+	seedServiceTransferRepositories(t, repo, task.ID,
+		named("source-a", "transfer-ws-source", "a", "service-a"), named("source-b", "transfer-ws-source", "b", "service-b"),
+		named("destination-a", "transfer-ws-destination", "a", "api/service"), named("destination-b", "transfer-ws-destination", "b", "api-service"))
+	ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "owner-1", Role: authn.RoleMember})
+
+	_, err := svc.TransferTask(ctx, serviceTaskTransferCommand(task))
+	if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != repoerrors.TaskTransferRepositoryMappingRequired {
+		t.Fatalf("TransferTask error = %v, want repository_mapping_required", err)
+	}
+	if _, err := repo.DB().Exec(`UPDATE repositories SET name = 'service-b' WHERE id = 'destination-b'`); err != nil {
+		t.Fatal(err)
+	}
+	command := serviceTaskTransferCommand(task)
+	command.IdempotencyKey += "-renamed"
+	if _, err := svc.TransferTask(ctx, command); err != nil {
+		t.Fatalf("TransferTask after renaming: %v", err)
+	}
+}
+
 func TestPrepareTaskTransferRepositoryProofMapsEquivalentRegistrations(t *testing.T) {
 	gitDir := initServiceTransferGit(t)
 	otherGitDir := initServiceTransferGit(t)

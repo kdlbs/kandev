@@ -166,6 +166,13 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   before it persists a dynamic route. Losing a reservation cancels the work. A
   waiting conversation needs the resume token of its last execution, and a
   self-hosted repository needs a usable connection even without a pull request.
+- **Independent review, round 5:** nine findings, eight fixed with tests. Every
+  session start now holds the task from its first read, route actions hold it
+  until their successor is admitted, repository replacement holds it for the
+  whole update, and a registration deleted with its workspace is refused.
+  Destination registrations that share a checkout name leave the task unmapped.
+  Not changed: a stored provider repository ID stays authoritative over its
+  name, as it is for new tasks, so that renamed repositories still match.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 

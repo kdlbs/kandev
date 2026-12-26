@@ -700,6 +700,12 @@ func TestRepositoryChangesRefuseTaskMovedAfterAuthorization(t *testing.T) {
 			_, err := svc.AdoptWorktree(ctx, AdoptWorktreeRequest{TaskID: "task-replacement", Path: t.TempDir()})
 			return err
 		},
+		"replace": func(ctx context.Context, svc *Service) error {
+			title := "Renamed"
+			_, err := svc.UpdateTask(ctx, "task-replacement", &UpdateTaskRequest{
+				Title: &title, Repositories: []TaskRepositoryInput{{RepositoryID: "new-a", BaseBranch: "main"}}})
+			return err
+		},
 		"base branch": func(ctx context.Context, svc *Service) error {
 			_, err := svc.UpdateRepositoryBaseBranch(ctx, UpdateRepositoryBaseBranchRequest{
 				TaskID: "task-replacement", TaskRepositoryID: "link-original-a", BaseBranch: "main"})
@@ -725,6 +731,9 @@ func TestRepositoryChangesRefuseTaskMovedAfterAuthorization(t *testing.T) {
 			}}
 			if err := change(ctx, svc); !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) || !errors.Is(err, repoerrors.ErrTaskNotFound) {
 				t.Fatalf("stale change error = %v, want a missing task", err)
+			}
+			if task, err := repo.GetTask(context.Background(), "task-replacement"); err != nil || task.Title == "Renamed" {
+				t.Fatalf("task = %+v, %v; want its title unchanged", task, err)
 			}
 			links, err := repo.ListTaskRepositories(context.Background(), "task-replacement")
 			if err != nil || len(links) != 2 || links[0].BaseBranch != "release" {

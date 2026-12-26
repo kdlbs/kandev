@@ -64,9 +64,9 @@ to the moving task do not block it.
   source context before its first persistent write, it must first acquire
   an existing visible launch/environment reservation with the expected task
   workspace. Where the product cannot prove this, do not
-  admit that shape. Launch and resume take that reservation in
-  `task_runtime_creations` before they resolve repositories, which can use
-  credentials and clone, and hold it until the execution is registered or rolled
+  admit that shape. Session preparation, launch, resume and
+  dynamic route actions take that reservation in `task_runtime_creations` before
+  they read repositories or persist launch state, and hold it until the execution is registered or rolled
   back. Attaching, adopting,
   removing or rebasing a task's repositories and creating its first branch take
   the same reservation, in the workspace their caller was authorized for, before

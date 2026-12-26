@@ -65,6 +65,9 @@ func TestDynamicRouteActionCandidateSwitchConflictRequiresRecovery(t *testing.T)
 				require.NotNil(t, route)
 				require.Equal(t, int64(2), route.Generation, "the resolver must claim the successor before the session write")
 				require.Equal(t, "candidate-b", route.ExecutionProfileID)
+				var held int
+				require.NoError(t, repo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations WHERE session_id = ?`, session.ID).Scan(&held))
+				require.Equal(t, 1, held, "a claimed route must hold its task until the session records it")
 
 				switch scenario {
 				case "revision_conflict":

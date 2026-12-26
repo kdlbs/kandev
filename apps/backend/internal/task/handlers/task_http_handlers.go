@@ -2492,7 +2492,7 @@ func (h *TaskHandlers) httpUpdateTaskRepository(c *gin.Context) {
 		BaseBranch:       body.BaseBranch,
 	})
 	if err != nil {
-		if errors.Is(err, service.ErrTaskRepositoryNotFound) {
+		if isTaskRepositoryMissing(err) {
 			c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 			return
 		}
@@ -2518,6 +2518,11 @@ func (h *TaskHandlers) httpUpdateTaskRepository(c *gin.Context) {
 	c.JSON(http.StatusOK, taskRepo)
 }
 
+// isTaskRepositoryMissing also covers a task that left the caller's workspace.
+func isTaskRepositoryMissing(err error) bool {
+	return errors.Is(err, service.ErrTaskRepositoryNotFound) || errors.Is(err, repoerrors.ErrTaskNotFound)
+}
+
 // httpDetachTaskRepository handles DELETE /tasks/:id/repositories/:repo_id.
 // It removes only the task attachment; files, branch, and pull requests stay.
 func (h *TaskHandlers) httpDetachTaskRepository(c *gin.Context) {
@@ -2526,7 +2531,7 @@ func (h *TaskHandlers) httpDetachTaskRepository(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"detached": true})
 		return
 	}
-	if errors.Is(err, service.ErrTaskRepositoryNotFound) {
+	if isTaskRepositoryMissing(err) {
 		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
 		return
 	}

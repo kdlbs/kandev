@@ -245,7 +245,8 @@ credentials must work in the new workspace without being copied:
   workspace. A provider repository matches the same repository on the
   same provider host; a local repository matches the same Git repository on
   disk. A self-hosted provider needs a connection there. Kandev
-  does not add missing repositories for you. Linked pull requests and merge
+  does not add missing repositories for you. Repositories of one task need
+  different names there, because their checkout folders are named after them. Linked pull requests and merge
   requests also need the destination workspace to be connected to the same
   provider host, with the repository under the same path. Public GitHub needs no
   connection of its own, and a pull request from a fork can stay in the parent

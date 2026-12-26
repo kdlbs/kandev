@@ -197,3 +197,20 @@ func TestPostgresTransferFenceKeepsMRMovedBeforeUnlink(t *testing.T) {
 		t.Fatalf("links after the stale unlink = %d, %v; want 1", links, err)
 	}
 }
+
+// Deleting the source workspace after a move removes its registrations. A
+// provider answer that still names one must not be stored on the task.
+func TestTransferFenceRejectsDeletedRegistration(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t)
+	if _, err := store.db.Exec(`INSERT INTO tasks (id, workspace_id) VALUES ('task-1', 'ws-destination');
+		INSERT INTO repositories (id, workspace_id) VALUES ('repo-destination', 'ws-destination');
+		INSERT INTO task_repositories (task_id, repository_id) VALUES ('task-1', 'repo-destination')`); err != nil {
+		t.Fatal(err)
+	}
+	err := store.UpsertTaskMR(ctx, &TaskMR{TaskID: "task-1", RepositoryID: "repo-source", Host: "https://gitlab.com",
+		ProjectPath: "acme/widgets", MRIID: 7, MRTitle: "Change", HeadBranch: "feature", BaseBranch: "main", State: "opened"})
+	if !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		t.Fatalf("UpsertTaskMR error = %v, want ErrTaskRepositoryPlacementChanged", err)
+	}
+}

@@ -33,7 +33,8 @@ func runtimeCreationLifetime() time.Duration { return 2 * constants.AgentLaunchT
 // AdmitRuntimeCreation reserves the creation of one runtime before it reads
 // secrets or starts a process. It refuses a workspace that the task has left,
 // and a workspace transfer waits for the returned release. The work must use
-// the returned context, which is canceled if the reservation is lost.
+// the returned context, which ends with the release or when the reservation is
+// lost.
 func (r *Repository) AdmitRuntimeCreation(
 	ctx context.Context, taskID, sessionID, expectedWorkspaceID string,
 ) (context.Context, func(context.Context) error, error) {
@@ -103,6 +104,7 @@ func (r *Repository) reserveTaskPlacement(
 	})
 	return held, func(ctx context.Context) error {
 		stopRenewal()
+		cancel(context.Canceled)
 		_, err := r.db.ExecContext(ctx, r.db.Rebind(`DELETE FROM task_runtime_creations WHERE id = ?`), id)
 		return err
 	}, nil
