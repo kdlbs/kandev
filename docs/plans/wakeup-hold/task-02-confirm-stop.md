@@ -475,6 +475,54 @@ None.
     },
     "verdict": "pass",
     "resolution": "Refreshed Send Now and cancellation ownership evidence on the rebased code."
+  },
+  {
+    "id": "generic-stop",
+    "attempt": 9,
+    "revision": "5fedbf3404ec",
+    "digest": "aedef2298bd768ea9b7554a7df484cfef72cb99da0b552fec6d9e62fd9594458",
+    "command": "See Verification and linked evidence.",
+    "observed": "Rerun after the PR review fixes: the work order verification commands passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-02-pr6251-fixup.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/task-02-pr6251-fixup.txt": "6958f81e7547474d727fad1af398f7bdea13f221d847f99db2009160ecbe4624"
+    },
+    "verdict": "pass",
+    "resolution": "Inputs changed by the PR 6251 review and CI fixes; verification was rerun."
+  },
+  {
+    "id": "native-stop",
+    "attempt": 9,
+    "revision": "5fedbf3404ec",
+    "digest": "aedef2298bd768ea9b7554a7df484cfef72cb99da0b552fec6d9e62fd9594458",
+    "command": "See Verification and linked evidence.",
+    "observed": "Rerun after the PR review fixes: the work order verification commands passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-02-pr6251-fixup.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/task-02-pr6251-fixup.txt": "6958f81e7547474d727fad1af398f7bdea13f221d847f99db2009160ecbe4624"
+    },
+    "verdict": "pass",
+    "resolution": "Inputs changed by the PR 6251 review and CI fixes; verification was rerun."
+  },
+  {
+    "id": "replace-any",
+    "attempt": 10,
+    "revision": "5fedbf3404ec",
+    "digest": "aedef2298bd768ea9b7554a7df484cfef72cb99da0b552fec6d9e62fd9594458",
+    "command": "See Verification and linked evidence.",
+    "observed": "Rerun after the PR review fixes: the work order verification commands passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-02-pr6251-fixup.txt"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/task-02-pr6251-fixup.txt": "6958f81e7547474d727fad1af398f7bdea13f221d847f99db2009160ecbe4624"
+    },
+    "verdict": "pass",
+    "resolution": "Inputs changed by the PR 6251 review and CI fixes; verification was rerun."
   }
 ]
 ```
