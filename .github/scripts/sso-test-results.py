@@ -1469,6 +1469,8 @@ def validate_order06_overlay(
             validate_order06_replacement_source(checkout, candidate, relative, expected_target, role)
         if Path(target).resolve(strict=True) != expected_target:
             raise ValueError(f"Order 06 {role} overlay replacement source is not the approved file: {relative}")
+        if target != str(expected_target):
+            raise ValueError(f"Order 06 {role} overlay replacement target is not canonical: {relative}")
 
         source_file = Path(source)
         if relative == "apps/backend/internal/backendapp/sso_upgrade_overlay_support_test.go":

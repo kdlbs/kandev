@@ -3,6 +3,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import re
 import subprocess
 import struct
@@ -1439,6 +1440,104 @@ class Upgrade06MatrixEventTests(unittest.TestCase):
                 else:
                     status = RESULTS.main(command)
             return status, output.getvalue()
+
+    @staticmethod
+    def symlink_parent_component_target(target, alias_root):
+        target = target.resolve(strict=True)
+        alias_root.mkdir(parents=True)
+        parent_link = alias_root / "through-target-parent"
+        parent_link.symlink_to(target.parent, target_is_directory=True)
+        alias = parent_link / ".." / target.parent.name / target.name
+        if alias.resolve(strict=True) != target:
+            raise AssertionError("symlink-parent target must resolve to the approved file")
+        go_cleaned = Path(os.path.normpath(str(alias)))
+        if go_cleaned == target:
+            raise AssertionError("Go's lexical path cleaning must reach a different file")
+        go_cleaned.parent.mkdir(parents=True, exist_ok=True)
+        go_cleaned.write_bytes(b"not the approved overlay replacement")
+        return alias
+
+    def test_candidate_editor_overlay_target_must_be_canonical_in_validator_and_cli(self):
+        checkout = Path(__file__).resolve().parents[2]
+        candidate = subprocess.run(
+            ["git", "-C", str(checkout), "rev-parse", "HEAD"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        pinned = self.git_bytes(checkout, candidate, RESULTS.ORDER06_EDITOR_SOURCE)
+        expected_overlay = patch_editor_source(pinned.decode("utf-8")).encode("utf-8")
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            editor_overlay = root / "editors-store-fixed-time.go"
+            editor_overlay.write_bytes(expected_overlay)
+            source = (checkout / RESULTS.ORDER06_EDITOR_SOURCE).resolve(strict=True)
+            alias_target = self.symlink_parent_component_target(editor_overlay, root / "candidate-target-alias")
+            overlay_path = root / "candidate-overlay.json"
+            overlay_path.write_text(json.dumps({
+                "Replace": {str(source): str(alias_target)},
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "overlay replacement target is not canonical"):
+                RESULTS.validate_order06_overlay(
+                    checkout, overlay_path, editor_overlay, candidate, candidate, "candidate",
+                )
+
+        def substitute_candidate_target(overlays):
+            overlay = json.loads(overlays["candidate"].read_text(encoding="utf-8"))
+            source, target = next(iter(overlay["Replace"].items()))
+            alias_target = self.symlink_parent_component_target(
+                Path(target), overlays["candidate"].parent / "candidate-target-alias",
+            )
+            overlay["Replace"] = {source: str(alias_target)}
+            overlays["candidate"].write_text(json.dumps(overlay), encoding="utf-8")
+
+        status, output = self.run_checker(
+            upgrade_order06_events(), mutate_overlay=substitute_candidate_target,
+        )
+        self.assertEqual(1, status)
+        self.assertIn("candidate overlay replacement target is not canonical", output)
+
+    def test_historical_helper_overlay_target_must_be_canonical_in_validator_and_cli(self):
+        checkout = Path(__file__).resolve().parents[2]
+        candidate = subprocess.run(
+            ["git", "-C", str(checkout), "rev-parse", "HEAD"],
+            check=True, capture_output=True, text=True,
+        ).stdout.strip()
+        prior = RESULTS.ORDER06_PRIOR_REVISION
+
+        def alias_historical_helper_target(overlay_path, alias_root):
+            overlay = json.loads(overlay_path.read_text(encoding="utf-8"))
+            relative = "apps/backend/internal/backendapp/sso_upgrade_harness_test.go"
+            source = next(key for key in overlay["Replace"] if Path(key).as_posix().endswith(relative))
+            alias_target = self.symlink_parent_component_target(
+                Path(overlay["Replace"][source]), alias_root,
+            )
+            overlay["Replace"][source] = str(alias_target)
+            overlay_path.write_text(json.dumps(overlay), encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            editor_overlay = root / "editors-store-fixed-time.go"
+            pinned = self.git_bytes(checkout, candidate, RESULTS.ORDER06_EDITOR_SOURCE)
+            editor_overlay.write_text(patch_editor_source(pinned.decode("utf-8")), encoding="utf-8")
+            overlay_path = self.write_historical_overlay(
+                checkout, root / "evidence", editor_overlay, "prior", prior,
+            )
+            alias_historical_helper_target(overlay_path, root / "prior-target-alias")
+            with self.assertRaisesRegex(ValueError, "prior overlay replacement target is not canonical"):
+                RESULTS.validate_order06_overlay(
+                    checkout, overlay_path, editor_overlay, prior, candidate, "prior",
+                )
+
+        def substitute_prior_target(overlays):
+            alias_historical_helper_target(
+                overlays["prior"], overlays["prior"].parent / "prior-target-alias",
+            )
+
+        status, output = self.run_checker(
+            upgrade_order06_events(), mutate_overlay=substitute_prior_target,
+        )
+        self.assertEqual(1, status)
+        self.assertIn("prior overlay replacement target is not canonical", output)
 
     def test_exact_package_and_cell_hierarchy_passes(self):
         status, output = self.run_checker(upgrade_order06_events())
