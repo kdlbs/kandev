@@ -2333,9 +2333,9 @@ func (s *Service) startTask(ctx context.Context, taskID string, agentProfileID s
 			}
 		}
 	}
-	if sessionID == "" && opts.reusePreparedPrimary && !isOfficeTask && explicitStartRoute == nil {
+	if sessionID == "" && !isOfficeTask && explicitStartRoute == nil {
 		var releasePrepared func()
-		sessionID, releasePrepared, err = s.claimPreparedDependencyPrimary(ctx, task.ID, agentProfileID, executorID, executorProfileID)
+		sessionID, releasePrepared, err = s.claimReusablePreparedPrimary(ctx, task.ID, agentProfileID, executorID, executorProfileID, opts)
 		if err != nil {
 			return nil, err
 		}

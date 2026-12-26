@@ -49,6 +49,14 @@ By default, the message goes to the task's primary session. To target another se
 
 An explicit spawn creates a distinct session even when the workflow step is configured to reuse an earlier session.
 
+There is one exception. Opening a task that has not started yet prepares a session without starting an agent. A spawn starts that session, and returns its ID, when all of these are true:
+
+- It is the task's only session and has no conversation.
+- It uses the same agent profile and executor as the spawn.
+- No workflow step has recorded it as its session.
+
+The started session keeps the model and options it was prepared with.
+
 Kandev selects the spawn profile in this order:
 
 1. The supplied profile, which takes precedence over workflow profiles and session targets.
@@ -57,7 +65,7 @@ Kandev selects the spawn profile in this order:
 
 If no profile is available, normal launch defaults or errors apply. Ordinary workflow launches keep their configured profile precedence and session reuse.
 
-The returned `agent_profile_id` is the actual profile persisted and launched on the distinct new session.
+The returned `agent_profile_id` is the actual profile persisted and launched on the returned session.
 
 Additional spawns preserve the workflow's existing source-session binding, including when the current step pins a profile. Later workflow steps can still target the original conversation.
 
@@ -624,7 +632,7 @@ These tools complement cross-task communication for common coordination patterns
 | `list_task_sessions_kandev` | List a task's sessions to find the `session_id` for the two tools above |
 | `list_related_tasks_kandev` | Discover parent / child / sibling / blocker task IDs |
 | `create_task_kandev` | Delegate work to a new subtask; returns the new task's ID |
-| `spawn_session_kandev` | Start another session on an existing task; returns `{task_id, session_id, state, agent_profile_id}`, where `agent_profile_id` is the actual profile used by the distinct new session; use the `session_id` field to message the new session directly |
+| `spawn_session_kandev` | Start another session on an existing task; returns `{task_id, session_id, state, agent_profile_id}`, where `agent_profile_id` is the actual profile used by the returned session; use the `session_id` field to message the new session directly |
 | `move_task_kandev` | Hand off a task to a workflow step with optional one-time entry options for the receiving agent |
 | `create_task_plan_kandev` | Record an agreed implementation plan (both tasks can create/update their own plans) |
 | `get_task_plan_kandev` | Read the whole plan or an exact bounded range using `offset`/`limit`; pin later pages with `expected_version` |

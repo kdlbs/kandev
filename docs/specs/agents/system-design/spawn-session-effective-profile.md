@@ -13,7 +13,8 @@ requirements:
 Implement [the spawn-session requirement](../requirements/spawn-session-effective-profile.md)
 at the core backend MCP handler boundary. An explicit request for an additional
 session creates a distinct session even when the active workflow step targets
-an existing session with reuse. Ordinary workflow launch routing remains valid.
+an existing session with reuse. The only exception is an unused
+[prepared initial session](#prepared-initial-session). Ordinary workflow launch routing remains valid.
 The repair adds no API field, storage schema, plugin, executor policy, or
 deployment requirement.
 
@@ -43,6 +44,35 @@ Ordinary workflow and selector-backed launches still record their source session
 The ceiling start payload persists this intent and restores it on replay; an
 older payload without the field retains ordinary recording behavior. The flag
 is not accepted or exposed through the public session-launch JSON schema.
+
+## Prepared initial session
+
+Opening a task can prepare a session without starting an agent. That session
+consumes the task's one-time initial runtime seed. A later explicit spawn
+therefore starts this session when it is still an unused shell, instead of
+adding a sibling that lacks the inherited model and options.
+
+`startTask` attempts this claim for launches marked
+`PreserveWorkflowSourceBinding`, the existing server-only spawn marker. The
+ceiling payload already persists the marker, so a deferred spawn applies the
+same rule on replay. No request field or schema is added.
+
+The claim reuses the prepared-primary checks and session lifecycle lock in
+`dependency_prepared_session.go`. Under the lock, a spawn also requires that:
+
+- The primary is the task's only session.
+- Neither the task's workflow session route nor the current step's source
+  binding names it.
+
+The lock is held through launch. A concurrent spawn then observes a started
+session and creates its own. An ineligible or active session is not an error for
+a spawn; allocation falls through to a distinct session. Repository read errors
+still fail the launch. The dependency-launch consumer keeps its current rules,
+including its active-session error.
+
+Moving seed consumption from preparation to first start was rejected. The
+prepared tab would show a different configuration from the one it later runs,
+and the task would still gain a duplicate session.
 
 ## Profile and failure behavior
 
