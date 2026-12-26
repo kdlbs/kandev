@@ -151,7 +151,7 @@ func TestSubscribeKandevSessionUpsertAndList(t *testing.T) {
 	require.NotContains(t, row, "last_at")
 
 	withSources := callAgentSubscription(t, f.handler.handleListAgentSubscriptions, ctx, ws.ActionMCPListSubscriptions, map[string]any{"sources": true})
-	require.Equal(t, []any{}, subscriptionResponsePayload(t, withSources)["sources"])
+	requireSubscriptionToolError(t, withSources, subscriptionErrorInvalidArgument)
 }
 
 func TestListSubscriptionsKandevIncludesWakeMetadata(t *testing.T) {
@@ -228,8 +228,8 @@ func TestSubscriptionToolErrorCodes(t *testing.T) {
 		{"unknown argument", map[string]any{"target": "task:x", "events": []string{"failed"}, "task_id": "forged"}, subscriptionErrorInvalidArgument},
 		{"unsupported event", map[string]any{"target": "task:" + f.targetTask.ID, "events": []string{"ready"}}, subscriptionErrorUnsupportedEvent},
 		{"ref on task", map[string]any{"target": "task:" + f.targetTask.ID, "events": []string{"failed"}, "ref": map[string]any{}}, subscriptionErrorInvalidArgument},
-		{"plugin source", map[string]any{"target": "plugin:plugin/deploy", "events": []string{"failed"}, "ref": map[string]any{}}, subscriptionErrorSourceUnavailable},
-		{"plugin event", map[string]any{"target": "plugin:plugin/deploy", "events": []string{"deployment_complete"}}, subscriptionErrorSourceUnavailable},
+		{"plugin target not supported", map[string]any{"target": "plugin:plugin/deploy", "events": []string{"failed"}, "ref": map[string]any{}}, subscriptionErrorInvalidArgument},
+		{"change-request target not supported", map[string]any{"target": "https://github.com/kdlbs/kandev/pull/1", "events": []string{"failed"}}, subscriptionErrorInvalidArgument},
 		{"self session", map[string]any{"target": "session:" + f.senderSession.ID, "events": []string{"failed"}}, subscriptionErrorSelfTarget},
 		{"own task settled", map[string]any{"target": "task:" + f.senderTask.ID, "events": []string{"settled"}}, subscriptionErrorWouldNeverSettle},
 	}

@@ -59,9 +59,9 @@ publicly.
 
 - PR and MR URL targets and their `state` values, which task 03 adds. Until
   then a URL target returns `invalid_argument`.
-- `plugin:` targets and source listing, which task 07 adds. Until then a
-  `plugin:` target returns `source_unavailable`, and `sources: true`
-  returns `"sources":[]`.
+- `plugin:` targets and source listing, which task 07 adds. In this PR,
+  `plugin:` targets and the `sources` argument are unsupported and return
+  `invalid_argument`.
 
 ## Acceptance
 
@@ -359,7 +359,9 @@ evidence. It cannot complete any phase before task 01 does.
     "digest": "539f080f82d42c8f544dcfec6ecf60c3700f9064177ce5b334643a4ea28a90f3",
     "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/mcp/handlers ./internal/task/handlers -run 'Subscri')",
     "observed": "Subscribe, re-subscribe, admission rejection and exact contract error-code cases passed under the race detector.",
-    "evidence": ["/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"],
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"
+    ],
     "sha256": {
       "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log": "dd8a392dbbd56fdb97675ba1343db655528d6182856de6dbe9dee408a448080e"
     },
@@ -373,7 +375,9 @@ evidence. It cannot complete any phase before task 01 does.
     "digest": "539f080f82d42c8f544dcfec6ecf60c3700f9064177ce5b334643a4ea28a90f3",
     "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/mcp/handlers ./internal/task/handlers -run 'Subscri')",
     "observed": "Unsubscribe ownership, repeated removal, per-session list contents and response bounds passed under the race detector.",
-    "evidence": ["/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"],
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"
+    ],
     "sha256": {
       "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log": "dd8a392dbbd56fdb97675ba1343db655528d6182856de6dbe9dee408a448080e"
     },
@@ -387,7 +391,9 @@ evidence. It cannot complete any phase before task 01 does.
     "digest": "6158a255e3b720f53ef37573840f8bd35d306810da591e9afee1326e5abb9eee",
     "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/mcp/handlers ./internal/task/handlers -run 'Subscri')",
     "observed": "Subscribe, re-subscribe, admission rejection and exact contract error-code cases passed under the race detector.",
-    "evidence": ["/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"],
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"
+    ],
     "sha256": {
       "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log": "dd8a392dbbd56fdb97675ba1343db655528d6182856de6dbe9dee408a448080e"
     },
@@ -401,7 +407,9 @@ evidence. It cannot complete any phase before task 01 does.
     "digest": "6158a255e3b720f53ef37573840f8bd35d306810da591e9afee1326e5abb9eee",
     "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/mcp/handlers ./internal/task/handlers -run 'Subscri')",
     "observed": "Unsubscribe ownership, repeated removal, per-session list contents and response bounds passed under the race detector.",
-    "evidence": ["/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"],
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"
+    ],
     "sha256": {
       "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log": "dd8a392dbbd56fdb97675ba1343db655528d6182856de6dbe9dee408a448080e"
     },
@@ -415,7 +423,9 @@ evidence. It cannot complete any phase before task 01 does.
     "digest": "088b1cb00f00d26c92c858980fa087d4f490285fb134783ef4c57ca8a88a6102",
     "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/mcp/handlers ./internal/task/handlers -run 'Subscri')",
     "observed": "Subscribe, re-subscribe, admission rejection and exact contract error-code cases passed under the race detector.",
-    "evidence": ["/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"],
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"
+    ],
     "sha256": {
       "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log": "dd8a392dbbd56fdb97675ba1343db655528d6182856de6dbe9dee408a448080e"
     },
@@ -429,12 +439,118 @@ evidence. It cannot complete any phase before task 01 does.
     "digest": "088b1cb00f00d26c92c858980fa087d4f490285fb134783ef4c57ca8a88a6102",
     "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/mcp/handlers ./internal/task/handlers -run 'Subscri')",
     "observed": "Unsubscribe ownership, repeated removal, per-session list contents and response bounds passed under the race detector.",
-    "evidence": ["/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"],
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log"
+    ],
     "sha256": {
       "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.backend-test.PYUmZv0K.log": "dd8a392dbbd56fdb97675ba1343db655528d6182856de6dbe9dee408a448080e"
     },
     "verdict": "pass",
     "resolution": "Bound the completed list and removal suite to the canonical current plan digest."
+  },
+  {
+    "id": "mcp-package",
+    "attempt": 4,
+    "revision": "7788301f0798fd0f3e836155141e6aec7673fe3f + working tree",
+    "digest": "dd923d8c32c3117673cafb249814ab4533ba045ae6bf4ae0ef81ade549fe443f",
+    "command": "Focused backend MCP policy, URL, catalog, prompt and handler tests; plugin SDK, host and fixture suites; web MCP tests, typecheck, lint and i18n checks; managed desktop and phone MCP automation E2E.",
+    "observed": "Backend MCP packages and handlers passed, including rejection of plugin targets and source-listing arguments. Web MCP tests passed (6 files, 94 tests); typecheck, lint and i18n checks passed. Desktop E2E passed 10 tests and phone E2E passed 7, including MCP automation selection.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.web-check.AalSpPlN.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.e2e.Isc8rCog.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "dd8a392dbbd56fdb97675ba1343db655528d6182856de6dbe9dee408a448080e",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.web-check.AalSpPlN.log": "462f486cd9fb6763b968f030671d42d3a151d4374e9886b1d1285fbf1238ced3",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.e2e.Isc8rCog.log": "f3b73dffbc2a86ab4f0b48336193e30124538be4dd91e6fe0a799733a7df146b"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed all MCP-package evidence after removing plugin targets and sources from the shipped contract."
+  },
+  {
+    "id": "mcp-subscribe",
+    "attempt": 6,
+    "revision": "7788301f0798fd0f3e836155141e6aec7673fe3f + working tree",
+    "digest": "dd923d8c32c3117673cafb249814ab4533ba045ae6bf4ae0ef81ade549fe443f",
+    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/mcp/handlers ./internal/task/handlers -run 'Subscri')",
+    "observed": "Subscribe, re-subscribe, admission rejection and exact contract error cases passed under the race detector. Plugin targets and the deferred source-listing argument are rejected as invalid_argument.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "dd8a392dbbd56fdb97675ba1343db655528d6182856de6dbe9dee408a448080e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed handler evidence for the sessions-and-tasks-only MCP target contract."
+  },
+  {
+    "id": "mcp-unsubscribe-list",
+    "attempt": 6,
+    "revision": "7788301f0798fd0f3e836155141e6aec7673fe3f + working tree",
+    "digest": "dd923d8c32c3117673cafb249814ab4533ba045ae6bf4ae0ef81ade549fe443f",
+    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/mcp/handlers ./internal/task/handlers -run 'Subscri')",
+    "observed": "Unsubscribe ownership, repeated removal, per-session list contents, response bounds and absence of source-listing output passed under the race detector.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "dd8a392dbbd56fdb97675ba1343db655528d6182856de6dbe9dee408a448080e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed list and removal evidence against the current supported-target contract."
+  },
+  {
+    "id": "mcp-package",
+    "attempt": 5,
+    "revision": "7788301f07 + working tree",
+    "digest": "dd923d8c32c3117673cafb249814ab4533ba045ae6bf4ae0ef81ade549fe443f",
+    "command": "Focused backend MCP policy, catalog, prompt and handler tests; plugin SDK/host/fixture compatibility tests; web MCP tests, typecheck, lint and i18n; desktop and phone MCP automation E2E.",
+    "observed": "Backend tests passed, including rejection of plugin targets and source-listing arguments. Web MCP tests passed (6 files, 94 tests); typecheck, lint and i18n passed. Desktop E2E passed 10 tests and phone E2E passed 7.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.web-check.AalSpPlN.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.e2e.Isc8rCog.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.web-check.AalSpPlN.log": "462f486cd9fb6763b968f030671d42d3a151d4374e9886b1d1285fbf1238ced3",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.e2e.Isc8rCog.log": "f3b73dffbc2a86ab4f0b48336193e30124538be4dd91e6fe0a799733a7df146b"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the full MCP package evidence to the current proof-log hash."
+  },
+  {
+    "id": "mcp-subscribe",
+    "attempt": 7,
+    "revision": "7788301f07 + working tree",
+    "digest": "dd923d8c32c3117673cafb249814ab4533ba045ae6bf4ae0ef81ade549fe443f",
+    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/mcp/handlers ./internal/task/handlers -run 'Subscri')",
+    "observed": "Subscribe, re-subscribe, admission rejection and exact contract error cases passed under the race detector. Plugin targets and the deferred source-listing argument are rejected as invalid_argument.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the handler evidence to the current proof-log hash."
+  },
+  {
+    "id": "mcp-unsubscribe-list",
+    "attempt": 7,
+    "revision": "7788301f07 + working tree",
+    "digest": "dd923d8c32c3117673cafb249814ab4533ba045ae6bf4ae0ef81ade549fe443f",
+    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/mcp/handlers ./internal/task/handlers -run 'Subscri')",
+    "observed": "Unsubscribe ownership, repeated removal, per-session list contents, response bounds and absence of source-listing output passed under the race detector.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log": "e0c5064ab55aa3254d1b1f0e02f420c1b718998d114dfce409c662e4a617795e"
+    },
+    "verdict": "pass",
+    "resolution": "Rebound the list and removal evidence to the current proof-log hash."
   }
 ]
 ```
@@ -444,10 +560,10 @@ evidence. It cannot complete any phase before task 01 does.
 ```json
 {
   "code_complete": true,
-  "progress": "Task 02 implementation and its three focused scenarios are locally complete. The initial E2E cleanup failure is retained; canonical-TMPDIR reruns passed.",
+  "progress": "Task 02 local scenarios pass on the sessions-and-tasks-only contract. Plugin targets and source listing are unsupported in this PR. The initial E2E cleanup failure is retained; canonical-TMPDIR reruns passed.",
   "files": "apps/backend/internal/agent/mcpconfig; apps/backend/internal/common/mcpurl; apps/backend/internal/mcp/profile; apps/backend/internal/mcp/server; apps/backend/internal/mcp/handlers/agent_subscriptions.go; apps/backend/internal/sysprompt; apps/web/lib/state/slices/session-runtime/builtin-mcp-validation.ts; apps/web/components/task/chat/mcp-explorer; apps/web/components/task/chat/messages/kandev/parse.ts; docs/public/agent-communication.md; docs/public/automation-and-mcp.md; docs/public/coverage.json",
-  "evidence": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.go-test.1Ar1ZDCT.log; /Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.web-test.CwrF9Mle.log; /Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.web-check.Q4gG6Pkd.log; /Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-panel-review/kandev-run.e2e.Nwc54kpV.log",
-  "remaining": "Task 02 cannot close until 01-subscription-core satisfies its finishes_after gate. Its admission-postgres scenario has no local DSN and no CI result for this working revision; do not start a local PostgreSQL container without approval.",
-  "next": "After a confirmed postgres-boot CI result for the tested revision is available, refresh plan context and next, then close Task 02 only if the dependency and all local evidence are current and can_finish is true."
+  "evidence": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kdev-verify-pzx7lmzc/log; /Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.web-check.AalSpPlN.log; /Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.e2e.Isc8rCog.log",
+  "remaining": "Task 02 cannot close until 01-subscription-core satisfies its finishes_after gate. The prior PR-head PostgreSQL run passed both tests, but confirmation on the merged PR head is pending. Do not start a local PostgreSQL container.",
+  "next": "After the merged PR-head PostgreSQL result is recorded, refresh plan context and next, then close Task 02 only if its dependency and evidence gates are satisfied."
 }
 ```

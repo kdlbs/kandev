@@ -29,6 +29,14 @@ by a plugin. Kandev wakes the subscribing session with a durable queued
 message when the subscribed event happens. A task panel shows which session
 watches what.
 
+## Current PR scope
+
+PR 6188 ships subscriptions to task sessions and tasks only. GitHub and GitLab
+change-request events remain in Task 03 for a later PR. Plugin subscription
+sources are not shipped; Tasks 06 to 08 remain pending. The Task 06 protocol
+implementation is preserved locally on
+`feature/agent-subscription-plugin-sources`.
+
 Order:
 
 1. Core service, storage, session and task evaluation, and delivery. Every
@@ -358,7 +366,7 @@ UI-05: Phone (375px), opened from the task views sheet. AC 005.8.
 - [ ] [Task 03: Change-request events on GitHub and GitLab](task-03-change-request-events.md)
 - [ ] [Task 04: Subscriptions panel](task-04-subscriptions-panel.md)
 - [ ] [Task 05: Integrated subscription journey](task-05-integrated-journey.md)
-- [x] [Task 06: Plugin subscription source protocol](task-06-plugin-source-protocol.md)
+- [ ] [Task 06: Plugin subscription source protocol](task-06-plugin-source-protocol.md)
 - [ ] [Task 07: Plugin sources in Kandev](task-07-plugin-sources-host.md)
 - [ ] [Task 08: Plugin subscription rows and journey](task-08-plugin-subscription-panel.md)
 
@@ -370,9 +378,11 @@ documentation checks passed. Desktop and phone automation MCP E2E passed
 (8 and 5 tests); the latest subscriptions-panel E2E passed 2 desktop and 2
 phone tests. The populated-panel cases stub both subscription GET and DELETE,
 so they prove the UI confirmation and History presentation, not storage,
-authorization or live-update behavior. Task 05 remains the integrated journey.
-The phone tab-divider geometry regression passed. Fresh error, empty, populated
-and History captures were reviewed on desktop and phone.
+authorization or live-update behavior. Task 05's integrated mock-agent journey
+now passes on desktop and phone with real subscription GET and DELETE routes;
+it remains open because Task 03 is still a finish dependency. The phone
+tab-divider geometry regression passed. Fresh error, empty, populated and
+History captures were reviewed on desktop and phone.
 
 The initial managed E2E cleanup failure is retained in both affected work
 orders. The original temporary log was not preserved, so the exact OS cause is

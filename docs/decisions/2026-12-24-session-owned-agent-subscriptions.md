@@ -6,6 +6,11 @@
 
 ## Context
 
+Delivery status: this ADR describes the planned extension points as well as
+the initial delivery. PR 6188 ships session and task subscriptions only;
+GitHub/GitLab change-request events are deferred, and plugin sources are not
+shipped yet.
+
 Agents that coordinate work need to react to changes they do not control:
 another agent session finishing its turn, a sibling task being archived, or
 a pull request's checks finishing. Today an agent can only poll through MCP
