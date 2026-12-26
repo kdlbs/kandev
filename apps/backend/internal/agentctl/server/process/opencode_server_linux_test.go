@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"testing"
 	"time"
@@ -27,6 +28,18 @@ func init() {
 	}
 	switch os.Args[1] {
 	case "acp":
+		if mode == "fallback" {
+			// The replacement must not start while the preview server is alive.
+			if data, err := os.ReadFile("preview.pid"); err == nil {
+				pid, err := strconv.Atoi(string(data))
+				if err != nil || processAlive(pid) {
+					panic("preview server still alive at fallback")
+				}
+			}
+			startDetachedHelper("0", false)
+			os.Args = []string{os.Args[0], "-test.run=^TestACPPreviewProcessPeer$"}
+			return
+		}
 		port := "0"
 		if mode == "different" {
 			port = "1234"
@@ -89,10 +102,24 @@ func startServerFixture(t *testing.T, mode string) serverFixture {
 	cfg.AgentArgs = append(fixtureArgs(), "acp", "--print-logs")
 	cfg.AgentEnv = append(os.Environ(), serverFixtureEnv+"="+mode)
 	cfg.RequiresProcessKill = true
+	if mode == "fallback" {
+		cfg.PreferACPV2 = true
+		cfg.AgentEnv = append(cfg.AgentEnv, "KANDEV_ACP_PREVIEW_PEER=v1 selection", "KANDEV_ACP_PREVIEW_TRANSITIONS=launches.txt")
+	}
 	mgr := newRestartManager(t, cfg)
 	startRestartManager(t, mgr)
 	f := acceptServerFixture(t, listener)
 	f.mgr = mgr
+	if mode == "fallback" {
+		require.NoError(t, os.WriteFile(dir+"/preview.pid", []byte(strconv.Itoa(f.pid)), 0o600))
+		generation := mgr.ProcessGeneration()
+		_, next, err := mgr.InitializeAdapter(t.Context(), mgr.GetAdapter(), generation)
+		require.NoError(t, err)
+		require.Greater(t, next, generation)
+		require.False(t, processAlive(f.pid))
+		f = acceptServerFixture(t, listener)
+		f.mgr = mgr
+	}
 	if other != nil {
 		f.other = acceptServerFixture(t, other).conn
 	}
@@ -123,7 +150,7 @@ func acceptServerFixture(t *testing.T, listener *net.UnixListener) serverFixture
 
 // @covers AC-PLATFORM-AGENTCTL-INSTANCE-STOP-001.11
 func TestOpenCodeServerStop(t *testing.T) {
-	for _, mode := range []string{"stalled", "provider", "natural", "preview"} {
+	for _, mode := range []string{"stalled", "provider", "natural", "preview", "fallback"} {
 		t.Run(mode, func(t *testing.T) {
 			f := startServerFixture(t, mode)
 			launcher := f.mgr.agentPID()
@@ -165,7 +192,9 @@ func TestOpenCodeServerOwnership(t *testing.T) {
 		id, err := processidentity.Capture(control.pid)
 		require.NoError(t, err)
 		server := openCodeServer{identity: id, pidfd: -1}
-		require.Error(t, server.stop(t.Context()))
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		require.ErrorIs(t, server.stop(ctx), context.Canceled)
 		control.assertResponsive(t)
 		server.identity.BirthToken += "0"
 		require.NoError(t, server.stop(t.Context()))
@@ -194,6 +223,32 @@ func TestOpenCodeServerOwnership(t *testing.T) {
 
 // @covers AC-PLATFORM-AGENTCTL-INSTANCE-STOP-001.12
 func TestOpenCodeServerRetry(t *testing.T) {
+	t.Run("replacement", func(t *testing.T) {
+		f := startServerFixture(t, "stalled")
+		source, err := f.mgr.ProviderReplacementSource()
+		require.NoError(t, err)
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		require.ErrorIs(t, f.mgr.RetireProviderReplacement(ctx, source), context.Canceled)
+		stale := source
+		stale.ProcessGeneration++
+		require.Error(t, f.mgr.RetireProviderReplacement(t.Context(), stale))
+		f.assertResponsive(t)
+		require.NoError(t, f.mgr.RetireProviderReplacement(t.Context(), source))
+		require.False(t, processAlive(f.pid))
+		require.True(t, f.mgr.ProviderTerminationConfirmed())
+	})
+	t.Run("reclaim", func(t *testing.T) {
+		f := startServerFixture(t, "stalled")
+		_, release, err := f.mgr.BeginAgentStream(t.Context())
+		require.NoError(t, err)
+		defer release()
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		require.ErrorIs(t, f.mgr.StopAgentProcess(ctx), context.Canceled)
+		require.True(t, f.mgr.CloseAdmissionIfIdle())
+	})
+
 	f := startServerFixture(t, "stalled")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -203,6 +258,12 @@ func TestOpenCodeServerRetry(t *testing.T) {
 	require.False(t, f.mgr.ProviderTerminationConfirmed())
 	require.Error(t, f.mgr.closePreparedRuntimeOwnersAfterTeardown())
 	require.ErrorContains(t, f.mgr.Start(context.Background()), "OpenCode server cleanup is pending")
+	// Model a temporary failure to acquire the handle at capture time.
+	servers := f.mgr.openCodeServers.Load()
+	require.NotNil(t, servers)
+	require.Len(t, *servers, 1)
+	(*servers)[0].close()
+	(*servers)[0].pidfd = -1
 	require.NoError(t, f.mgr.StopAgentProcess(context.Background()))
 	require.False(t, processAlive(f.pid))
 	require.True(t, f.mgr.ProviderTerminationConfirmed())

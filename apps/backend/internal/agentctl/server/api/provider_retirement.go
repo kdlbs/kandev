@@ -32,7 +32,9 @@ func (s *Server) retirePreparedProvider(ctx context.Context, storage *journal.Jo
 	if err := s.mcpServer.RetireBuiltinGeneration(receipt.SourceBindingID); err != nil {
 		return receipt, err
 	}
-	if s.procMgr.Status() == process.StatusRunning || (receipt.PreviousOperationID != "" && s.procMgr.Status() == process.StatusError) {
+	status := s.procMgr.Status()
+	if status == process.StatusRunning || receipt.PreviousOperationID != "" && status == process.StatusError ||
+		status == process.StatusStopped && !s.procMgr.ProviderTerminationConfirmed() {
 		stop := s.procMgr.RetireProviderReplacement
 		if receipt.PreviousOperationID != "" {
 			stop = s.procMgr.RetireProviderReplacementCandidate

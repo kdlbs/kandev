@@ -53,8 +53,9 @@ set `RequiresProcessKill: true` in its `Runtime()` config.
 OpenCode can start a private `serve --stdio --port 0` child in its own OS
 session. Before closing the ACP launcher, the process manager checks the
 direct parent relationship, executable, arguments and process identities.
-Only a pidfd pinned during that check can authorize a signal after the
-launcher exits. Group cleanup still handles the launcher and its group.
+Signal only through a pidfd for that verified child. If opening it failed,
+recheck the retained birth identity after opening a fresh pidfd on retry.
+Group cleanup still handles the launcher and its group.
 
 Provider stop, instance teardown and ACP preview retirement must account for
 every verified private server. Pending exit confirmation blocks replacement

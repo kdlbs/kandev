@@ -37,13 +37,16 @@ Make stop success depend on confirmed exit of each verified private server.
 - Retry in `finishStoppedProvider`. Guard `ProviderTerminationConfirmed`,
   start admission and prepared runtime release until pending ownership clears.
   Preserve normal group handling and provider-only workspace resources.
-  Update the scoped cleanup guide to describe the Linux exception.
+  Keep idle delivery streams reclaimable. Permit a matching replacement
+  receipt to retry pending cleanup. Retry a stopping Sprite owner through
+  the control API after the instance listener closes. Update the cleanup guide.
 
 ## Out of scope
 
 No live task operations, host quota changes, new idle policy, generic
 descendant killing, provider protocol changes or cross-restart discovery.
-No user interface changes. This work runs entirely inside agentctl.
+No user interface changes. Sprite Resume uses the existing owner-scoped
+control call when the old instance is already stopping.
 
 ## Acceptance
 
@@ -60,6 +63,10 @@ No user interface changes. This work runs entirely inside agentctl.
 {
   "version": 1,
   "inputs": [
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_journal.go",
+    "apps/backend/internal/agent/runtime/lifecycle/executor_sprites_operations_test.go",
+    "apps/backend/internal/agentctl/server/api/provider_retirement.go",
+    "apps/backend/internal/agentctl/server/process/provider_protocol.go",
     "apps/backend/internal/agentctl/server/process/manager.go",
     "apps/backend/internal/agentctl/server/process/provider_replacement.go",
     "apps/backend/internal/agentctl/server/process/managed_startup_evidence.go",
@@ -134,6 +141,7 @@ pending and retry outcomes in the private run directory.
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^TestOpenCodeServerOwnership$' ./internal/agentctl/server/process)
 (cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^(TestOpenCodeServer(Stop|Ownership|Retry)|TestLegacyRestart|TestLegacyRestartReplacesLaunchScopedPluginLease|TestSessionShutdownPendingCleanup|TestProviderTerminationRequiresCompletedReaping|TestWaitForProcessExit_ReapsProcessGroupAfterLeaderExit|TestStopInstanceRetainsPortAfterProcessTeardownFailure)$' ./internal/agentctl/server/process ./internal/agentctl/server/instance)
 (cd apps/backend && go test -trimpath -tags fts5 -race -count=1 -run '^(TestOpenCodeServer(Stop|Ownership|Retry)|TestMCPProviderReplacementConcurrentWorkspaceStart)$' ./internal/agentctl/server/process)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -run '^(TestProviderReplacementControlFencesConfigurationAndStop|TestMCPProviderReplacementRejectsNewProviderRequests|TestProviderReplacementRejectsStaleControlCatalog|TestRemoteContinuitySpritesReclaimsOnlyStoppedJournalOwner|TestSpriteJournalOwnerReclaimRequiresResumeAttempt)$' ./internal/agentctl/server/process ./internal/agentctl/server/api ./internal/agent/runtime/lifecycle)
 make -C apps/backend build-agentctl
 git diff --check
 ```
@@ -188,6 +196,12 @@ The isolated binary check used a private Go test overlay and a temporary
 home. Injecting EMFILE into inotify_init1 with strace produced a live
 server at the session deadline. The manager stopped it without a prompt.
 No user task, workspace policy or host resource limit changed.
+
+Review exposed incomplete retries after a temporary pidfd failure, during
+replacement and through idle reclaim. The regressions failed before the
+corrections and passed afterward. The negotiated fallback fixture checked
+the original server at replacement launch. The race and build checks and
+the isolated inotify failure reproduction also passed again.
 
 ```json
 [
@@ -252,6 +266,73 @@ No user task, workspace policy or host resource limit changed.
       "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/red.log": "5cf18ca8f22881bf6107baf139484ede80e8952665e5328f599eab392c1c2e3a",
       "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/red-full.log": "263ea8a7f0de996559540d0e021e461c18bc69adca8c185f5e92721494592db5",
       "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/red-preview.log": "4c449a3bbf888e6c85cc721a95f0af9d76eecc81f26ddb362f73d5966adae3c2"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "isolate-owner",
+    "attempt": 2,
+    "revision": "b910a70f5793d17e37a089696d15d8eb229730bf + unstaged worktree",
+    "digest": "7647b244f86635ad2180f9a3c17a254f00b03897e1d6def8bd47d8ef287a520b",
+    "observed": "A stale retained birth token left the control responsive after a new pidfd opened. The unrelated provider, sibling launch and same-launcher control also survived.",
+    "resolution": "Check the original birth identity after reopening the pidfd. Close mismatches without signaling.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/ownership.log",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/race.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/ownership.log": "3fa6bc0a83fd94a6fbb101be64b019bc75db999799f37b7dc8089ec9c29df34b",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/race.log": "4f2226972e0085e686edfbb88636c236ae6a3f5f6ef11eb5a24331c04944967c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "retry-stop",
+    "attempt": 2,
+    "revision": "b910a70f5793d17e37a089696d15d8eb229730bf + unstaged worktree",
+    "digest": "7647b244f86635ad2180f9a3c17a254f00b03897e1d6def8bd47d8ef287a520b",
+    "observed": "The initial interrupted cleanup blocked start and release. A new pidfd allowed retry. Stale replacement tuples were rejected. A matching tuple, idle stream reclaim and Sprite owner retry with the old listener closed passed.",
+    "resolution": "Retry handle acquisition and allow pending cleanup through existing retirement and owner-scoped reclaim paths.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/red2.log",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/combined.log",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/adjacent.log",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/race.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/red2.log": "67e4af8a1da8b69277aaba1063298ff1624b34c0e8f2867551fb69304f4753e2",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/combined.log": "0dfbe0c7097205aa044130f14b984b6e7d50173754d3b2dd3a8d22bbcdb82a67",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/adjacent.log": "b276ff15ce1e1d006898ddd89cf40c51da786f4244a1ebdb3b9ccbbfaa1485b4",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/race.log": "4f2226972e0085e686edfbb88636c236ae6a3f5f6ef11eb5a24331c04944967c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "stop-detached-server",
+    "attempt": 2,
+    "revision": "b910a70f5793d17e37a089696d15d8eb229730bf + unstaged worktree",
+    "digest": "7647b244f86635ad2180f9a3c17a254f00b03897e1d6def8bd47d8ef287a520b",
+    "observed": "The preview server exited before the negotiated v1 replacement started. Both generations were stopped. Real OpenCode again stalled after inotify failure and the detached child exited on teardown.",
+    "resolution": "Exercise the ACP negotiation and verify the preview PID at replacement launch. Recheck full teardown after the retry changes.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/fallback.log",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/stop.log",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/combined.log",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/race.log",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/build.log",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/diff.log",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/real-final.log",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/real-syscalls.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/fallback.log": "bdd009a795bcc630327bc925ea66df5d39edc1b844c20caab3a8d85adf00d395",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/stop.log": "24688091b62ba3c21ea93737c9e1a8c66d211bfe8bde2ce78518d416a3ea05e8",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/combined.log": "0dfbe0c7097205aa044130f14b984b6e7d50173754d3b2dd3a8d22bbcdb82a67",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/race.log": "4f2226972e0085e686edfbb88636c236ae6a3f5f6ef11eb5a24331c04944967c",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/build.log": "98255d5b662e2ef4db98fd49e2e363c1f10216c5c97fdd27ae6a8e1dcc3b53ab",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/diff.log": "d01365ca96778761ef88ce996c1625320c928aeba2873d2f9f35759bb0532a77",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/real-final.log": "dc1a61b763c13447a6df0c49a8c256646a7ff9a527f70e6d273c5328d968d0ad",
+      "~/.cache/kdev-control/runs/opencode-cleanup-7a331d2f95-4a06ee1f/retry/real-syscalls.log": "58adda436e338cf6c640a92f339f56cb325fd2abeefa07df3878affb08ccddc0"
     },
     "verdict": "pass"
   }

@@ -105,7 +105,7 @@ func pinOpenCodeServer(childrenPath, child string, launcher os.FileInfo) (openCo
 		server.close()
 		return openCodeServer{}, false, err
 	}
-	// Without a pidfd the birth identity only allows observation of exit.
+	// Retain the verified birth identity even if the handle is temporarily unavailable.
 	return server, true, openErr
 }
 
@@ -166,9 +166,11 @@ func (m *Manager) reapOpenCodeServers(ctx context.Context) error {
 	return errors.Join(failures...)
 }
 
-func (s openCodeServer) stop(ctx context.Context) error {
+func (s *openCodeServer) stop(ctx context.Context) error {
 	if s.pidfd < 0 {
-		return s.checkUnpinnedExit()
+		if err := s.repin(ctx); err != nil || s.pidfd < 0 {
+			return err
+		}
 	}
 	exited, err := s.exited(0)
 	if err != nil || exited {
@@ -190,15 +192,26 @@ func (s openCodeServer) stop(ctx context.Context) error {
 	return ctx.Err()
 }
 
-func (s openCodeServer) checkUnpinnedExit() error {
-	state, err := processidentity.Inspect(s.identity)
-	if err != nil {
+// repin never infers parentage from an orphan. Only a previously verified
+// server can get here. Inspect its birth identity after opening the handle
+// so PID reuse cannot redirect the signal to the new occupant.
+func (s *openCodeServer) repin(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if state == processidentity.StateExited || state == processidentity.StateReused {
+	fd, openErr := unix.PidfdOpen(s.identity.PID, 0)
+	state, err := processidentity.Inspect(s.identity)
+	if err == nil && state == processidentity.StateAlive && openErr == nil {
+		s.pidfd = fd
 		return nil
 	}
-	return errors.New("cannot signal server without a pidfd")
+	if openErr == nil {
+		_ = unix.Close(fd)
+	}
+	if err == nil && (state == processidentity.StateExited || state == processidentity.StateReused) {
+		return nil
+	}
+	return errors.Join(errors.New("cannot verify OpenCode server for pidfd retry"), openErr, err)
 }
 
 func (s openCodeServer) exited(timeoutMillis int) (bool, error) {

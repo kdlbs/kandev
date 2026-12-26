@@ -70,7 +70,7 @@ is OS process lifetime. No rendered surface or browser journey changes.
 ## Verification results
 
 All three scenarios in the [work order](task-01-reap-server.md#results)
-passed on Linux. The focused process and instance checks, race detector,
+passed on Linux. The process, instance, API and Sprite retry checks, race detector,
 agentctl build and diff checks passed. An isolated run with OpenCode 2.3.2
 also confirmed that teardown removed the server after a simulated failure
 to create a file watcher.

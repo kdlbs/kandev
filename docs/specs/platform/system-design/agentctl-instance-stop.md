@@ -178,7 +178,9 @@ Unsupported launch shapes, including wrappers with no direct match, keep
 existing group cleanup. An already absent launcher grants no new authority.
 Do not search for reparented servers. If inspection of a known candidate
 fails, report the gap without signaling that candidate. A verified identity
-without a usable pidfd permits exit observation only.
+without a usable pidfd permits exit observation only. If the handle becomes
+available later, revalidate the captured boot ID, start time, group and
+session after opening it. Close a mismatched handle without signaling.
 
 ### Stop and retry
 
@@ -193,7 +195,12 @@ replacement. Unknown state cannot establish exit.
 Join server and main-process errors. Keep outstanding server ownership in
 the manager until exit, closing each handle once. Include that pending
 state in provider termination, new generation admission and prepared
-runtime release guards. Main-group success alone cannot clear it.
+runtime release guards. Main-group success alone cannot clear it. An idle delivery stream must
+not block reclaim from retrying server cleanup. A retiring replacement
+receipt may retry a stopped provider only while cleanup is pending and
+the original source tuple matches. For a stopping Sprite instance, Resume
+can retry through the owner-checked control endpoint even after its
+instance listener closes.
 `finishStoppedProvider` retries outstanding cleanup under the same lock,
 even when the original group is gone. Cancellation or a failed signal
 leaves the unresolved owner available to the next stop. A duplicate stop

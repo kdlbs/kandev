@@ -553,7 +553,7 @@ func (m *Manager) CloseAdmissionIfIdle() bool {
 	m.admissionMu.Lock()
 	defer m.admissionMu.Unlock()
 	activeOperations := m.admissionCount
-	if m.agentStreamAdmissions > 0 && m.Status() == StatusStopped && !m.providerCleanupPending() {
+	if m.agentStreamAdmissions > 0 && m.Status() == StatusStopped && !m.mainReapPending.Load() {
 		activeOperations -= m.agentStreamAdmissions
 	}
 	if m.stopping || m.stopInProgress.Load() > 0 || activeOperations != 0 || m.passthrough.Live() ||

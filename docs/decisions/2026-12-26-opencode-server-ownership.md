@@ -23,8 +23,12 @@ transferred to a new generation or reconstructed from a PID after restart.
 ## Consequences
 
 An unconfirmed stop can retain the instance for retry. A missing parent
-relationship cannot be recovered by scanning for orphans. This narrows the
-supported case to the observed launch shape. The
+relationship cannot be recovered by scanning for orphans. If the launcher
+exits before capture, termination can be confirmed for the managed group
+even though an unverified server survives. A temporary handle acquisition
+failure permits a retry only for a server verified before launcher exit.
+After opening the new handle, recheck the original birth identity before
+signaling. The
 [original-owner proof](2026-11-02-agent-process-group-termination-proof.md)
 for durable delivery continues to describe the original group only.
 
