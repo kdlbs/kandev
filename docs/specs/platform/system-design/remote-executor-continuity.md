@@ -162,3 +162,30 @@ These thresholds govern presentation only. Measure from foreground activation or
 Follow [active session recovery ownership](../../../decisions/2026-09-20-active-session-recovery-owner.md). In summarizeRecoveryView and ComposerStatusNotices derive one presentation shared with RemoteContinuitySummary. Suppress only correlated guard duplicates in EnsureSessionError and the generic recovery card. Keep genuine startup failures, active quota prerequisites and history gaps visible. The transient region includes a draft-only editor using existing session storage. Guard Enter, send, shortcuts, queued dispatch and continuation controls at admission as well as in the UI. Never claim a draft is saved until persisted. Preserve prior error details in the transcript. Clear stale state on verified recovery and ignore replies for another selection.
 
 Keep the cloud tied to workspace evidence, explicitly label the selected session in ExecutorEnvironmentDisclosure and mark affected entries in desktop tabs and the phone switcher with accessible status. Use one polite status region per selected session. Reuse RecoveryDetailsControl for keyboard popover and touch drawer with focus return. Use an inset bottom drawer with fixed title, one scroll body, dynamic viewport limit and safe-area clearance. Preserve transcript position and draft through dismissal and resize. Keep 28px desktop controls, at least 44px phone or coarse targets, wrapping labels and localized copy in all locales.
+
+## Docker recovery corrections
+
+For AC-PLATFORM-REMOTE-CONTINUITY-003.3, classify internal replacement reasons in
+`recovery_stop.go` and share named constants with orchestration. Preserve both
+Docker runtimes for account fallback, transient retry, readiness recovery and
+rejected grants. Cancelled startup follows `attachedExistingCompute`, like
+bootstrap rollback. Keep explicit cleanup destructive. Preserve runtime tracking
+when process stop is unconfirmed. Replacement launch-failure settlement reuses
+the worker's session-specific cancel-guard ownership; it must not reacquire that
+same lock or borrow ownership from another session. In `prepareRemoteDockerReconnectJournal`, verify
+the volume and owner before checking the canonical session journal path through
+the Docker API. Existing paths request reopen, absent paths request initialization;
+inspection errors block. Local Docker uses the same path check when inferring initialization, preserving explicit reopen decisions. Agentctl still validates journal ownership and contents.
+
+For AC-PLATFORM-REMOTE-CONTINUITY-001.1 and 001.2, Remote Docker implements the
+existing `deliveryInstanceReconnector` contract using the authenticated attachment
+portion of restart recovery. Stage the connection without publishing it; retain
+`RemoteInstanceRefresh` commit/abort semantics under manager lifecycle ownership.
+Stop, cancellation and another published connection win over late attachment.
+Abort closes only staged resources. Reuse the SSH recovery budget in
+`deliveryBudget` for disconnected Remote Docker peers. Never create compute,
+start an agent or resend the prompt in this path. Preserve legacy delivery
+semantics and require durable evidence for journaled streams.
+
+The [Docker recovery fix package](../../../plans/docker-recovery-fixes/plan.md)
+records regressions and race verification for these corrections.

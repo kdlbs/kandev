@@ -1977,7 +1977,7 @@ func (s *Service) stopDynamicRelaunchPredecessor(ctx context.Context, agentExecu
 	if s.lspLeases != nil {
 		s.lspLeases.StopLSPLeasesForExecution(agentExecutionID)
 	}
-	err := s.executor.StopExecution(ctx, agentExecutionID, "dynamic route fallback", true)
+	err := s.executor.StopExecution(ctx, agentExecutionID, agentruntime.StopReasonDynamicRouteFallback, true)
 	if err == nil {
 		return true
 	}
