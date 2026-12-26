@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/orchestrator/messagequeue"
 	"github.com/kandev/kandev/internal/task/models"
 	wfrepo "github.com/kandev/kandev/internal/workflow/repository"
@@ -14,6 +15,8 @@ import (
 
 func TestWakeupHold_ArmsBeforeStopAndPersistsHeld(t *testing.T) {
 	fixture := newCancelTurnFixture(t)
+	eventBus := &recordingEventBus{}
+	fixture.svc.eventBus = eventBus
 	fixture.agentMgr.currentPromptGeneration.Store(7)
 	armedBeforeStop := false
 	fixture.agentMgr.cancelAgentFunc = func(ctx context.Context, sessionID string) error {
@@ -55,6 +58,22 @@ func TestWakeupHold_ArmsBeforeStopAndPersistsHeld(t *testing.T) {
 	if session.State != models.TaskSessionStateWaitingForInput {
 		t.Fatalf("session state = %q, want WAITING_FOR_INPUT", session.State)
 	}
+	var stateEvents []map[string]interface{}
+	for _, published := range eventBus.events {
+		if published.subject != events.TaskSessionStateChanged {
+			continue
+		}
+		data, ok := published.event.Data.(map[string]interface{})
+		require.True(t, ok)
+		stateEvents = append(stateEvents, data)
+	}
+	require.NotEmpty(t, stateEvents)
+	latestMetadata, ok := stateEvents[len(stateEvents)-1]["session_metadata"].(map[string]interface{})
+	require.True(t, ok, "the final session state event must include session metadata")
+	latestHold, err := decodeWakeupHoldMetadata(latestMetadata[models.SessionMetaKeyWakeupHold])
+	require.NoError(t, err)
+	require.Equal(t, models.WakeupHoldStateHeld, latestHold.State,
+		"open clients must receive the finalized hold instead of the earlier arming projection")
 }
 
 func TestWakeupHold_StopRecordsCancellationMessageWithoutActiveTurn(t *testing.T) {

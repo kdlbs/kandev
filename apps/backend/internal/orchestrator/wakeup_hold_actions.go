@@ -83,6 +83,9 @@ func (s *Service) AllowWakeups(ctx context.Context, sessionID, revision string) 
 	if hold.State != models.WakeupHoldStateHeld {
 		return errors.New("only a held wakeup can be allowed")
 	}
+	if err := s.clearLegacyOpenCodeWakeupPause(ctx, sessionID, hold.Revision); err != nil {
+		return err
+	}
 	updated, err := s.compareAndSetWakeupHold(ctx, sessionID, raw, nil)
 	if err != nil {
 		return err

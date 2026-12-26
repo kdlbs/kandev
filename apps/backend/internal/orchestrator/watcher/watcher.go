@@ -32,7 +32,9 @@ type TaskEventData struct {
 
 // AgentEventData contains data from agent events
 type AgentEventData struct {
-	RecoveryMode              string                                `json:"-"`
+	RecoveryMode string `json:"-"`
+	// UnownedFailure marks a failure whose history entry must not join the active turn.
+	UnownedFailure            bool                                  `json:"-"`
 	RecoveryAttemptsStarted   int                                   `json:"-"`
 	RecoveryDisposition       string                                `json:"-"`
 	RecoveryPhase             string                                `json:"-"`

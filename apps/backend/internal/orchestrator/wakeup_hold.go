@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -14,6 +15,58 @@ import (
 
 type wakeupHoldMetadataCAS interface {
 	SetSessionMetadataKeyIfJSONValue(context.Context, string, string, any, any) (bool, error)
+}
+
+func (s *Service) clearLegacyOpenCodeWakeupPause(
+	ctx context.Context,
+	sessionID, revision string,
+) error {
+	stopID, legacyRevision := strings.CutPrefix(revision, models.WakeupHoldLegacyRevisionPrefix)
+	if !legacyRevision || stopID == "" {
+		return nil
+	}
+	session, err := s.repo.GetTaskSession(ctx, sessionID)
+	if err != nil {
+		return fmt.Errorf("read legacy OpenCode wakeup pause: %w", err)
+	}
+	if session == nil {
+		return errors.New("read legacy OpenCode wakeup pause: session is unavailable")
+	}
+	legacyRaw, exists := session.Metadata[models.OpenCodeWakeupMetadataKey]
+	if !exists || legacyRaw == nil {
+		return nil
+	}
+	legacy, ok := legacyRaw.(map[string]interface{})
+	if !ok || legacy["stop"] != stopID {
+		return nil
+	}
+	reader, ok := s.repo.(interface {
+		LatestManualStop(context.Context, string) (string, error)
+	})
+	if !ok {
+		return errors.New("read legacy OpenCode wakeup pause: latest manual stop is unavailable")
+	}
+	latestStopID, err := reader.LatestManualStop(ctx, sessionID)
+	if err != nil {
+		return fmt.Errorf("read latest manual stop for legacy OpenCode wakeup pause: %w", err)
+	}
+	if latestStopID != stopID {
+		return nil
+	}
+	cas, ok := s.repo.(wakeupHoldMetadataCAS)
+	if !ok {
+		return errors.New("clear legacy OpenCode wakeup pause: metadata compare-and-set is unavailable")
+	}
+	updated, err := cas.SetSessionMetadataKeyIfJSONValue(
+		ctx, sessionID, models.OpenCodeWakeupMetadataKey, legacyRaw, nil,
+	)
+	if err != nil {
+		return fmt.Errorf("clear legacy OpenCode wakeup pause: %w", err)
+	}
+	if !updated {
+		return errors.New("clear legacy OpenCode wakeup pause: metadata changed concurrently")
+	}
+	return nil
 }
 
 func (s *Service) beginWakeupHold(
@@ -183,6 +236,11 @@ func (s *Service) releaseWakeupHoldAfterPromptAccepted(
 	}
 	raw, exists := session.Metadata[models.SessionMetaKeyWakeupHold]
 	if !exists || raw == nil || wakeupHoldRevision(session) != expectedRevision {
+		return
+	}
+	if err := s.clearLegacyOpenCodeWakeupPause(ctx, sessionID, expectedRevision); err != nil {
+		s.logger.Warn("failed to clear legacy OpenCode wakeup pause after accepted prompt",
+			zap.String("session_id", sessionID), zap.String("revision", expectedRevision), zap.Error(err))
 		return
 	}
 	cas, ok := s.repo.(wakeupHoldMetadataCAS)

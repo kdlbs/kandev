@@ -78,6 +78,8 @@ describe("background output window bookkeeping", () => {
     const s = store.getState();
     s.setBackgroundWorkloads("s", [work]);
     s.setBackgroundWorkloads("other", [work]);
+    s.setTurnProcessGroups("s", { status: "unknown" });
+    s.setTurnProcessGroups("other", { status: "unknown" });
     const generation = store.getState().backgroundWork.outputWindowsBySessionId.s!.one!.generation;
     const other = store.getState().backgroundWork.outputWindowsBySessionId.other!.one!;
     s.setBackgroundWorkloads("s", []);
@@ -88,11 +90,16 @@ describe("background output window bookkeeping", () => {
     );
     s.clearBackgroundWork("s");
     expect(store.getState().backgroundWork.outputWindowsBySessionId.s).toBeUndefined();
+    expect(store.getState().backgroundWork.turnProcessGroupsBySessionId.s).toBeUndefined();
+    expect(store.getState().backgroundWork.turnProcessGroupsBySessionId.other).toEqual({
+      status: "unknown",
+    });
     s.setBackgroundWorkloads("s", [work]);
     store.setState((draft) => {
       purgeSessionRuntimeState(draft, "s");
     });
     expect(store.getState().backgroundWork.outputWindowsBySessionId.s).toBeUndefined();
+    expect(store.getState().backgroundWork.turnProcessGroupsBySessionId.s).toBeUndefined();
     expect(store.getState().backgroundWork.outputWindowsBySessionId.other!.one).toEqual(other);
   });
 });

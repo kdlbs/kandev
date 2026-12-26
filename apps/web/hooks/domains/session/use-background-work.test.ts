@@ -1,6 +1,9 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
-import type { WorkloadRunObservation } from "@/lib/types/background-work";
+import type {
+  TurnProcessGroupListResponse,
+  WorkloadRunObservation,
+} from "@/lib/types/background-work";
 import type { BackgroundWorkState } from "@/lib/state/slices/session-runtime/types";
 
 const SESSION_ID = "session-1";
@@ -45,6 +48,13 @@ const setActiveBackgroundWorkload = vi.fn((sessionId: string, workId: string) =>
     },
   };
 });
+const setTurnProcessGroups = vi.fn((sessionId: string, snapshot: TurnProcessGroupListResponse) => {
+  const backgroundWork = storeState.backgroundWork as Record<string, unknown>;
+  backgroundWork.turnProcessGroupsBySessionId = {
+    ...((backgroundWork.turnProcessGroupsBySessionId as Record<string, unknown>) || {}),
+    [sessionId]: snapshot,
+  };
+});
 
 vi.mock("@/components/state-provider", () => ({
   useAppStore: (selector: (state: Record<string, unknown>) => unknown) =>
@@ -60,11 +70,24 @@ vi.mock("@/components/state-provider", () => ({
       setBackgroundWorkLoading,
       setBackgroundWorkloads,
       setActiveBackgroundWorkload,
+      setTurnProcessGroups,
     }),
   }),
 }));
 
 import { useBackgroundWork } from "./use-background-work";
+
+function resetBackgroundWorkStore() {
+  vi.clearAllMocks();
+  storeState = {
+    backgroundWork: {
+      workloadsBySessionId: {},
+      turnProcessGroupsBySessionId: {},
+      activeWorkIdBySessionId: {},
+      loadingBySessionId: {},
+    },
+  };
+}
 
 describe("useBackgroundWork fetching", () => {
   beforeEach(() => {
@@ -73,6 +96,7 @@ describe("useBackgroundWork fetching", () => {
     storeState = {
       backgroundWork: {
         workloadsBySessionId: {},
+        turnProcessGroupsBySessionId: {},
         activeWorkIdBySessionId: {},
         loadingBySessionId: {},
       },
@@ -140,6 +164,7 @@ describe("useBackgroundWork request generations", () => {
     storeState = {
       backgroundWork: {
         workloadsBySessionId: {},
+        turnProcessGroupsBySessionId: {},
         activeWorkIdBySessionId: {},
         loadingBySessionId: {},
       },
@@ -180,16 +205,7 @@ describe("useBackgroundWork request generations", () => {
 });
 
 describe("useBackgroundWork snapshot refresh", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    storeState = {
-      backgroundWork: {
-        workloadsBySessionId: {},
-        activeWorkIdBySessionId: {},
-        loadingBySessionId: {},
-      },
-    };
-  });
+  beforeEach(resetBackgroundWorkStore);
 
   it("does not report initial loading without a fetched session", () => {
     const { result } = renderHook(() => useBackgroundWork(null));
@@ -223,6 +239,10 @@ describe("useBackgroundWork snapshot refresh", () => {
       expect(setBackgroundWorkloads).toHaveBeenCalledWith(SESSION_ID, mockWorkloads);
     });
   });
+});
+
+describe("useBackgroundWork held process-group refresh", () => {
+  beforeEach(resetBackgroundWorkStore);
 
   it("refreshes the process-group snapshot when a hold is set", async () => {
     listBackgroundWorkloads
@@ -268,10 +288,83 @@ describe("useBackgroundWork snapshot refresh", () => {
     rerender({ version: 1 });
 
     await waitFor(() => expect(listBackgroundWorkloads).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(setTurnProcessGroups).toHaveBeenLastCalledWith(
+        SESSION_ID,
+        expect.objectContaining({ status: "known", hold_revision: "hold-1" }),
+      ),
+    );
+    rerender({ version: 2 });
     await waitFor(() => {
       expect(result.current.turnProcessGroupStatus).toBe("known");
     });
     expect(result.current.workloads.map((work) => work.work_id)).toEqual([
+      "turn-process-group:opaque-handle",
+    ]);
+  });
+});
+
+describe("useBackgroundWork shared process-group snapshots", () => {
+  beforeEach(resetBackgroundWorkStore);
+
+  it("shares the winning held process-group snapshot between chip and panel hooks", async () => {
+    storeState.taskSessions = {
+      items: {
+        [SESSION_ID]: {
+          metadata: {
+            wakeup_hold: { revision: "hold-1", state: "held" },
+          },
+        },
+      },
+    };
+    const pending: Array<
+      (value: {
+        workloads: WorkloadRunObservation[];
+        turn_process_groups: TurnProcessGroupListResponse;
+      }) => void
+    > = [];
+    listBackgroundWorkloads.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          pending.push(resolve);
+        }),
+    );
+    const chip = renderHook(() => useBackgroundWork(SESSION_ID));
+    const panel = renderHook(() => useBackgroundWork(SESSION_ID));
+    await waitFor(() => expect(pending).toHaveLength(2));
+
+    await act(async () => {
+      pending[0]?.({
+        workloads: [],
+        turn_process_groups: { status: "known", hold_revision: "hold-1", groups: [] },
+      });
+    });
+    await act(async () => {
+      pending[1]?.({
+        workloads: [],
+        turn_process_groups: {
+          status: "known",
+          hold_revision: "hold-1",
+          groups: [
+            {
+              handle: "opaque-handle",
+              command: "sleep 31",
+              started_at: "2026-12-24T20:00:00Z",
+              stop_available: true,
+            },
+          ],
+        },
+      });
+    });
+    chip.rerender();
+    panel.rerender();
+
+    expect(chip.result.current.turnProcessGroupStatus).toBe("known");
+    expect(panel.result.current.turnProcessGroupStatus).toBe("known");
+    expect(chip.result.current.workloads.map((work) => work.work_id)).toEqual([
+      "turn-process-group:opaque-handle",
+    ]);
+    expect(panel.result.current.workloads.map((work) => work.work_id)).toEqual([
       "turn-process-group:opaque-handle",
     ]);
   });
@@ -316,6 +409,7 @@ describe("useBackgroundWork calculations", () => {
       workloadsBySessionId: {
         [SESSION_ID]: mockWorkloads,
       },
+      turnProcessGroupsBySessionId: {},
       activeWorkIdBySessionId: {
         [SESSION_ID]: "work-2",
       },
@@ -374,6 +468,7 @@ describe("useBackgroundWork history views", () => {
           },
         ],
       },
+      turnProcessGroupsBySessionId: {},
       activeWorkIdBySessionId: {},
       loadingBySessionId: {},
     };
@@ -420,6 +515,7 @@ describe("useBackgroundWork actions", () => {
           },
         ],
       },
+      turnProcessGroupsBySessionId: {},
       activeWorkIdBySessionId: {
         [SESSION_ID]: "work-1",
       },

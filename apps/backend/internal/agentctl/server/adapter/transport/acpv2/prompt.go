@@ -358,29 +358,9 @@ func (a *Adapter) CancelWithEvidence(ctx context.Context) (bool, error) {
 	scope := a.scope
 	a.mu.Unlock()
 	if turn == nil {
-		if b, ok := a.OpenCodePluginScheduledBinding(); ok {
-			if err := a.acquire(ctx); err != nil {
-				return false, err
-			}
-			a.mu.Lock()
-			same := a.turn == nil && a.scope == scope
-			a.mu.Unlock()
-			if !same {
-				a.release()
-				return false, errors.New("automatic turn changed before interrupt")
-			}
-			handled, err := a.InterruptAutomatic(ctx, b)
-			if handled && err == nil {
-				a.mu.Lock()
-				if a.scope == scope {
-					a.retireInteractionScopeLocked("explicit_cancel")
-				}
-				a.mu.Unlock()
-			}
-			a.release()
-			if handled {
-				return err == nil, err
-			}
+		accepted, attempted, err := a.cancelScheduledPlugin(ctx, scope)
+		if attempted {
+			return accepted, err
 		}
 		return false, a.cancelInteractionScope(ctx, scope)
 	}
@@ -406,6 +386,36 @@ func (a *Adapter) CancelWithEvidence(ctx context.Context) (bool, error) {
 	cancelCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	return false, safeRPCError("cancel", a.client.Cancel(cancelCtx, wire.CancelSessionNotification{SessionID: turn.session}))
+}
+
+func (a *Adapter) cancelScheduledPlugin(ctx context.Context, scope *interactionScope) (bool, bool, error) {
+	binding, ok := a.OpenCodePluginScheduledBinding()
+	if !ok {
+		return false, false, nil
+	}
+	if err := a.acquire(ctx); err != nil {
+		return false, true, err
+	}
+	a.mu.Lock()
+	same := a.turn == nil && a.scope == scope
+	a.mu.Unlock()
+	if !same {
+		a.release()
+		return false, true, errors.New("automatic turn changed before interrupt")
+	}
+	handled, err := a.InterruptAutomatic(ctx, binding)
+	if handled && err == nil {
+		a.mu.Lock()
+		if a.scope == scope {
+			a.retireInteractionScopeLocked("explicit_cancel")
+		}
+		a.mu.Unlock()
+	}
+	a.release()
+	if !handled {
+		return false, false, nil
+	}
+	return err == nil, true, err
 }
 
 // cancelInteractionScope forwards one explicit interrupt for a live root

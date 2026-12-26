@@ -3,7 +3,11 @@ import type {
   BuiltinMCPManifest,
   BuiltinMCPAcceptedBinding,
 } from "@/lib/types/builtin-mcp";
-import type { WorkloadRunObservation, WorkloadOutputChunk } from "@/lib/types/background-work";
+import type {
+  TurnProcessGroupListResponse,
+  WorkloadRunObservation,
+  WorkloadOutputChunk,
+} from "@/lib/types/background-work";
 import type {
   WorkspaceRestorationAttempt,
   WorkspaceRestorationState,
@@ -594,6 +598,7 @@ export type LaunchWarningState = {
 
 export type BackgroundWorkState = {
   workloadsBySessionId: Record<string, WorkloadRunObservation[]>;
+  turnProcessGroupsBySessionId: Record<string, TurnProcessGroupListResponse>;
   outputWindowsBySessionId: Record<string, Record<string, BackgroundOutputWindow>>;
   nextOutputWindowGeneration: number;
   activeWorkIdBySessionId: Record<string, string>;
@@ -780,6 +785,7 @@ export type SessionRuntimeSliceActions = ConfigurationFeedback.ConfigurationFeed
   clearLaunchWarning: (sessionId: string) => void;
   beginBackgroundWorkRead: (sessionId: string) => number;
   setBackgroundWorkloads: (sessionId: string, workloads: WorkloadRunObservation[]) => void;
+  setTurnProcessGroups: (sessionId: string, snapshot: TurnProcessGroupListResponse) => void;
   updateBackgroundWorkload: (sessionId: string, workload: WorkloadRunObservation) => void;
   appendBackgroundWorkloadOutput: (sessionId: string, chunk: WorkloadOutputChunk) => void;
   setActiveBackgroundWorkload: (sessionId: string, workId: string) => void;

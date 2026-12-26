@@ -192,7 +192,7 @@ function preserveLiveWorkloads(
 async function readBackgroundWorkloads(
   store: ReturnType<typeof useAppStoreApi>,
   sessionId: string,
-): Promise<{ failed: boolean; processGroups: TurnProcessGroupListResponse }> {
+): Promise<boolean> {
   const generation = store.getState().beginBackgroundWorkRead(sessionId);
   const baseline =
     store.getState().backgroundWork.workloadsBySessionId[sessionId] ?? EMPTY_WORKLOADS;
@@ -200,7 +200,7 @@ async function readBackgroundWorkloads(
     store.getState().backgroundWork.readGenerationBySessionId[sessionId] === generation;
   try {
     const response = await listBackgroundWorkloads(sessionId);
-    if (!ownsRead()) return { failed: false, processGroups: UNKNOWN_PROCESS_GROUPS };
+    if (!ownsRead()) return false;
     const current =
       store.getState().backgroundWork.workloadsBySessionId[sessionId] ?? EMPTY_WORKLOADS;
     store
@@ -209,14 +209,15 @@ async function readBackgroundWorkloads(
         sessionId,
         preserveLiveWorkloads(response.workloads ?? [], baseline, current),
       );
-    return {
-      failed: false,
-      processGroups: response.turn_process_groups ?? UNKNOWN_PROCESS_GROUPS,
-    };
+    store
+      .getState()
+      .setTurnProcessGroups(sessionId, response.turn_process_groups ?? UNKNOWN_PROCESS_GROUPS);
+    return false;
   } catch {
-    if (!ownsRead()) return { failed: false, processGroups: UNKNOWN_PROCESS_GROUPS };
+    if (!ownsRead()) return false;
     store.getState().setBackgroundWorkLoading(sessionId, false);
-    return { failed: true, processGroups: UNKNOWN_PROCESS_GROUPS };
+    store.getState().setTurnProcessGroups(sessionId, UNKNOWN_PROCESS_GROUPS);
+    return true;
   }
 }
 
@@ -267,12 +268,9 @@ function useSessionWorkloadReads({
   settle: (target: string, failed: boolean) => void;
 }) {
   const holdActive = wakeupHold?.state === "held" || wakeupHold?.state === "blocked";
-  const [processGroupRead, setProcessGroupRead] = useState<{
-    sessionId: string;
-    response: TurnProcessGroupListResponse;
-  } | null>(null);
-  const currentSnapshot =
-    processGroupRead?.sessionId === sessionId ? processGroupRead.response : null;
+  const currentSnapshot = useAppStore((state) =>
+    sessionId ? (state.backgroundWork.turnProcessGroupsBySessionId[sessionId] ?? null) : null,
+  );
   const currentResponse = holdActive
     ? (currentSnapshot ?? UNKNOWN_PROCESS_GROUPS)
     : NOT_APPLICABLE_PROCESS_GROUPS;
@@ -287,10 +285,9 @@ function useSessionWorkloadReads({
   const fetchWorkloads = useCallback(async () => {
     if (!detailActive || !sessionId) return;
     const requestId = (latestFetchIdRef.current += 1);
-    const result = await readBackgroundWorkloads(store, sessionId);
+    const failed = await readBackgroundWorkloads(store, sessionId);
     if (requestId !== latestFetchIdRef.current) return;
-    setProcessGroupRead({ sessionId, response: result.processGroups });
-    settle(sessionId, result.failed);
+    settle(sessionId, failed);
   }, [detailActive, sessionId, settle, store]);
 
   useEffect(() => {

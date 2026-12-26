@@ -5228,10 +5228,19 @@ func (s *Service) persistRecoveryStatusMessage(
 	// A captured failed-turn ID keeps the recovery entry on the turn that
 	// failed; when none was captured (e.g. a bootstrap failure with no active
 	// turn) fall back to the lazy active-turn resolution.
-	if turnID == "" && data.RecoveryMode != recoveryModeContinue {
+	if turnID == "" && !data.UnownedFailure && data.RecoveryMode != recoveryModeContinue {
 		turnID = s.getActiveTurnID(data.SessionID)
 	}
 	messageID := recoveryStatusMessageID(data.SessionID, agentFailureStamp(data))
+	if data.UnownedFailure {
+		writer, ok := s.messageCreator.(lifecycleRecoveryNoticeMessageCreator)
+		if !ok {
+			return errors.New("recovery message writer cannot create a lifecycle message")
+		}
+		return writer.CreateSessionLifecycleMessageIdempotent(
+			ctx, messageID, data.TaskID, statusMsg, data.SessionID, string(v1.MessageTypeStatus), meta,
+		)
+	}
 	if err := s.messageCreator.CreateSessionMessageIdempotent(
 		ctx,
 		messageID,

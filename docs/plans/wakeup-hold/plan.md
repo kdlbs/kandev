@@ -174,7 +174,7 @@ locale, and public-doc files.
 
 ## Verification results
 
-The branch is rebased onto `origin/main` at `382d234e7f` (#6238). Tasks 01–05
+The branch is rebased onto `origin/main` at `2d07ee808d`. Tasks 01–05
 are implemented with current receipts. Copilot `system.notification` completion
 settles only the matching tracked shell once; lifecycle projection keeps the
 cancelled turn Ready and held, without adding turn content or releasing the
@@ -185,10 +185,13 @@ only an accepted user prompt releases the hold. The recovery regressions from
 npx cache binaries as uncertain and excludes orphaned npx-cache processes when
 npx-based MCP servers are configured.
 
-The #6174 shard-16 recovery failure came from asserting on a
-`session-recovery-resolved` DOM row that the UI does not render. The desktop and
-phone recovery specs now verify persisted resolution metadata and the
-provider-restored notice while retaining the saved-override and ACP-identity
+The #6174 shard-16 recovery failure was a bootstrap history ownership race: a
+delayed identified failure could be committed before a turn owner existed, then
+replayed after a successor turn appeared. The repair correctly avoided attaching
+that failure to the successor but also skipped persisting its lifecycle history
+row. The backend now persists the identified status without a turn owner when
+ownership is ambiguous, and the desktop and phone E2E checks still require the
+`session-recovery-resolved` row alongside saved-override and ACP-identity
 assertions. Fresh builds passed 7 desktop and 5 phone E2E tests, including
 wakeup hold, surviving-command stop, OpenCode background work, and recovery.
 The reported #6174 lint job was cancelled before its steps and has no lint

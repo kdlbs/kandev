@@ -295,7 +295,7 @@ func (m *Manager) restoreLegacyOpenCodeWakeupHold(
 		return nil
 	}
 	hold := &models.WakeupHold{
-		Revision:      "legacy-" + stop,
+		Revision:      models.WakeupHoldLegacyRevisionPrefix + stop,
 		TurnStartedAt: session.UpdatedAt,
 		State:         models.WakeupHoldStateHeld,
 	}
@@ -523,6 +523,9 @@ func (m *Manager) guardWakeupHoldRetirementRace(
 }
 
 func isHeldWakeupTurnContent(event agentctl.AgentEvent) bool {
+	if event.Type == streams.EventTypeTurnStarted && streams.IsOpencodeScheduledTurnData(event.Data) {
+		return true
+	}
 	if _, ok := turnContentEventTypes[event.Type]; !ok ||
 		event.ProviderDiagnosticCandidate || isTerminalToolUpdate(event) || isStatuslessToolUpdate(event) {
 		return false

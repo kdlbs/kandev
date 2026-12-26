@@ -13,6 +13,7 @@ import (
 	"github.com/kandev/kandev/internal/agentctl/server/config"
 	"github.com/kandev/kandev/internal/agentctl/server/process/probe"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/common/processidentity"
 	"github.com/kandev/kandev/internal/common/securityutil"
 )
 
@@ -55,6 +56,18 @@ type turnProcessGroupInventoryState struct {
 	groups            map[turnProcessGroupKey]probe.TurnProcessGroup
 }
 
+type turnProcessGroupListSnapshot struct {
+	processGeneration uint64
+	processManagerID  string
+	agentIdentity     *processidentity.Identity
+	agentPID          int
+	agentPGID         int
+	agentLive         bool
+	agentctlPGID      int
+	mcpCommands       []probe.MCPCommand
+	inventory         turnProcessGroupInventoryState
+}
+
 func (m *Manager) ListTurnProcessGroups(
 	ctx context.Context,
 	req streams.TurnProcessGroupListRequest,
@@ -68,97 +81,131 @@ func (m *Manager) ListTurnProcessGroups(
 		return unknown
 	}
 
-	processGeneration := m.ProcessGeneration()
-	processManagerID := m.ProcessManagerID()
-	agentIdentity := m.liveAgentProcessIdentity()
-	agentPID, agentPGID := 0, 0
-	agentLive := agentIdentity != nil
-	if agentLive {
-		agentPID, agentPGID = agentIdentity.PID, agentIdentity.GroupID
+	snapshot, ok := m.captureTurnProcessGroupListSnapshot(req)
+	if !ok {
+		return unknown
+	}
+	groupInventory, err := probe.ListTurnProcessGroupInventory(
+		snapshot.agentPID, snapshot.agentPGID, snapshot.agentctlPGID, req.TurnStartedAt,
+		snapshot.processManagerID, snapshot.mcpCommands, groupsFromInventory(snapshot.inventory.groups),
+	)
+	if err != nil || ctx.Err() != nil || !m.turnProcessGroupListSnapshotCurrent(snapshot) {
+		return unknown
+	}
+	if !m.storeTurnProcessGroupInventory(snapshot, groupInventory) {
+		return unknown
+	}
+	response := m.buildTurnProcessGroupListResponse(req, snapshot, groupInventory)
+	if ctx.Err() != nil || !m.turnProcessGroupListSnapshotCurrent(snapshot) {
+		m.invalidateTurnProcessGroupHandles(snapshot.processGeneration, snapshot.processManagerID)
+		return unknown
+	}
+	return response
+}
+
+func (m *Manager) captureTurnProcessGroupListSnapshot(
+	req streams.TurnProcessGroupListRequest,
+) (turnProcessGroupListSnapshot, bool) {
+	snapshot := turnProcessGroupListSnapshot{
+		processGeneration: m.ProcessGeneration(),
+		processManagerID:  m.ProcessManagerID(),
+	}
+	snapshot.agentIdentity = m.liveAgentProcessIdentity()
+	snapshot.agentLive = snapshot.agentIdentity != nil
+	if snapshot.agentLive {
+		snapshot.agentPID = snapshot.agentIdentity.PID
+		snapshot.agentPGID = snapshot.agentIdentity.GroupID
 	}
 	m.mu.RLock()
-	var mcpCommands []probe.MCPCommand
 	if m.cfg != nil {
-		mcpCommands = append(mcpCommands, configuredMCPCommands(m.cfg.McpServers)...)
+		snapshot.mcpCommands = append(snapshot.mcpCommands, configuredMCPCommands(m.cfg.McpServers)...)
 	}
 	if m.adapterCfg != nil {
-		mcpCommands = append(mcpCommands, adapterMCPCommands(m.adapterCfg.McpServers)...)
+		snapshot.mcpCommands = append(snapshot.mcpCommands, adapterMCPCommands(m.adapterCfg.McpServers)...)
 	}
 	m.mu.RUnlock()
-
-	inventoryState, found := m.turnProcessGroupInventorySnapshot(processGeneration, processManagerID)
-	if !found {
-		return unknown
-	}
-	if !agentLive {
-		if !inventoryState.captured {
-			return unknown
-		}
-		agentPID = 0
-		agentPGID = inventoryState.agentPGID
-	}
-
-	agentctlPGID, err := probe.CurrentProcessGroupID()
-	if err != nil || agentctlPGID <= 0 {
-		return unknown
-	}
-	recorded := groupsFromInventory(inventoryState.groups)
-	groupInventory, err := probe.ListTurnProcessGroupInventory(
-		agentPID, agentPGID, agentctlPGID, req.TurnStartedAt, processManagerID, mcpCommands, recorded,
+	var found bool
+	snapshot.inventory, found = m.turnProcessGroupInventorySnapshot(
+		snapshot.processGeneration, snapshot.processManagerID,
 	)
-	if err != nil || ctx.Err() != nil {
-		return unknown
+	if !found {
+		return turnProcessGroupListSnapshot{}, false
 	}
-	if m.ProcessGeneration() != processGeneration || m.ProcessManagerID() != processManagerID {
-		return unknown
+	if !snapshot.agentLive {
+		if !snapshot.inventory.captured {
+			return turnProcessGroupListSnapshot{}, false
+		}
+		snapshot.agentPGID = snapshot.inventory.agentPGID
 	}
-	currentAgent := m.liveAgentProcessIdentity()
-	if agentLive && !sameAgentProcessIdentity(agentIdentity, currentAgent) {
-		return unknown
+	var err error
+	snapshot.agentctlPGID, err = probe.CurrentProcessGroupID()
+	if err != nil || snapshot.agentctlPGID <= 0 {
+		return turnProcessGroupListSnapshot{}, false
 	}
-	if agentLive && !m.storeLiveTurnProcessGroups(
-		processGeneration, processManagerID, agentPID, agentPGID, groupInventory,
-	) {
-		return unknown
-	}
-	if !agentLive && !m.storeRetainedTurnProcessGroups(
-		processGeneration, processManagerID, groupInventory,
-	) {
-		return unknown
-	}
+	return snapshot, true
+}
 
-	matches := matchTurnProcessGroups(groupInventory.Groups, req.Candidates)
-	responseStatus := streams.TurnProcessGroupListUnknown
-	if agentLive && groupInventory.Complete {
-		responseStatus = streams.TurnProcessGroupListKnown
+func (m *Manager) turnProcessGroupListSnapshotCurrent(snapshot turnProcessGroupListSnapshot) bool {
+	if m.ProcessGeneration() != snapshot.processGeneration ||
+		m.ProcessManagerID() != snapshot.processManagerID {
+		return false
+	}
+	return !snapshot.agentLive ||
+		sameAgentProcessIdentity(snapshot.agentIdentity, m.liveAgentProcessIdentity())
+}
+
+func (m *Manager) storeTurnProcessGroupInventory(
+	snapshot turnProcessGroupListSnapshot,
+	inventory probe.TurnProcessGroupInventory,
+) bool {
+	if snapshot.agentLive {
+		return m.storeLiveTurnProcessGroups(
+			snapshot.processGeneration, snapshot.processManagerID,
+			snapshot.agentPID, snapshot.agentPGID, inventory,
+		)
+	}
+	return m.storeRetainedTurnProcessGroups(
+		snapshot.processGeneration, snapshot.processManagerID, inventory,
+	)
+}
+
+func (m *Manager) buildTurnProcessGroupListResponse(
+	req streams.TurnProcessGroupListRequest,
+	snapshot turnProcessGroupListSnapshot,
+	inventory probe.TurnProcessGroupInventory,
+) streams.TurnProcessGroupListResponse {
+	status := streams.TurnProcessGroupListUnknown
+	if snapshot.agentLive && inventory.Complete {
+		status = streams.TurnProcessGroupListKnown
 	}
 	response := streams.TurnProcessGroupListResponse{
-		Status: responseStatus,
-		Groups: make([]streams.TurnProcessGroup, 0, len(groupInventory.Groups)),
+		Status: status,
+		Groups: make([]streams.TurnProcessGroup, 0, len(inventory.Groups)),
 	}
-	for i, group := range groupInventory.Groups {
+	matches := matchTurnProcessGroups(inventory.Groups, req.Candidates)
+	for index, group := range inventory.Groups {
 		key := turnProcessGroupKey{
 			leaderPID: group.LeaderPID, processGroupID: group.ProcessGroupID,
 			startTimeDatum: group.StartTimeDatum,
 		}
 		handle := m.turnProcessGroupHandle(key)
-		match := matches[i]
+		match := matches[index]
 		identity := turnProcessGroupIdentity{
-			agentPID:          inventoryState.agentPID,
+			agentPID:          snapshot.inventory.agentPID,
 			agentPGID:         group.AgentPGID,
-			agentctlPGID:      agentctlPGID,
+			agentctlPGID:      snapshot.agentctlPGID,
 			leaderPID:         group.LeaderPID,
 			processGroupID:    group.ProcessGroupID,
 			startTimeDatum:    group.StartTimeDatum,
-			processGeneration: processGeneration,
-			processManagerID:  processManagerID,
+			processGeneration: snapshot.processGeneration,
+			processManagerID:  snapshot.processManagerID,
 			members:           append([]probe.ProcessIdentity(nil), group.Members...),
 			stopAvailable:     match.stopAvailable,
-			allowAgentAbsent:  inventoryState.captured || !agentLive,
+			allowAgentAbsent:  snapshot.inventory.captured || !snapshot.agentLive,
 			turnStartedAt:     req.TurnStartedAt,
 		}
-		if agentLive {
-			identity.agentPID = agentPID
+		if snapshot.agentLive {
+			identity.agentPID = snapshot.agentPID
 			identity.allowAgentAbsent = false
 		}
 		m.turnProcessGroupMu.Lock()
@@ -174,14 +221,6 @@ func (m *Manager) ListTurnProcessGroups(
 			MatchedWorkID: match.workID,
 			StopAvailable: match.stopAvailable,
 		})
-	}
-	if currentAgent := m.liveAgentProcessIdentity(); agentLive && !sameAgentProcessIdentity(agentIdentity, currentAgent) {
-		m.invalidateTurnProcessGroupHandles(processGeneration, processManagerID)
-		return unknown
-	}
-	if m.ProcessGeneration() != processGeneration || m.ProcessManagerID() != processManagerID || ctx.Err() != nil {
-		m.invalidateTurnProcessGroupHandles(processGeneration, processManagerID)
-		return unknown
 	}
 	return response
 }
@@ -309,34 +348,12 @@ func (m *Manager) StopTurnProcessGroup(ctx context.Context, handle string) error
 		return errTurnProcessGroupStale
 	}
 
-	agentPID, current := m.turnProcessGroupAgentPID(identity)
-	if !current {
-		return errTurnProcessGroupStale
-	}
-	agentctlPGID, err := probe.CurrentProcessGroupID()
-	if err != nil || agentctlPGID != identity.agentctlPGID ||
-		(identity.agentPGID > 0 && identity.processGroupID == identity.agentPGID) ||
-		identity.processGroupID == identity.agentctlPGID {
-		return errTurnProcessGroupStale
-	}
-
-	state, err := probe.InspectTurnProcessGroup(
-		agentPID, identity.agentPGID, agentctlPGID, identity.leaderPID, identity.processGroupID,
-		identity.startTimeDatum, agentPID == 0 && identity.allowAgentAbsent,
-	)
+	hasMembers, agentctlPGID, err := m.inspectTurnProcessGroupForStop(identity, 0)
 	if err != nil {
-		return errTurnProcessGroupUnconfirmed
+		return err
 	}
-	if len(state.Members) == 0 {
+	if !hasMembers {
 		return nil
-	}
-	if !matchesAgentProcessGroup(state.AgentPGID, identity.agentPGID) || !state.LeaderMatches ||
-		!hasOriginalProcessGroupMember(state.Members, identity.members) {
-		return errTurnProcessGroupStale
-	}
-	_, current = m.turnProcessGroupAgentPID(identity)
-	if !current || !m.hasVerifiedTurnProcessGroup(identity) {
-		return errTurnProcessGroupStale
 	}
 	if err := m.terminateProcessGroup(identity.processGroupID); err != nil {
 		if m.turnProcessGroupExited(identity) {
@@ -344,6 +361,13 @@ func (m *Manager) StopTurnProcessGroup(ctx context.Context, handle string) error
 		}
 		return errTurnProcessGroupUnconfirmed
 	}
+	return m.waitAndEscalateTurnProcessGroupStop(identity, agentctlPGID)
+}
+
+func (m *Manager) waitAndEscalateTurnProcessGroupStop(
+	identity turnProcessGroupIdentity,
+	agentctlPGID int,
+) error {
 	termCtx, cancelTerm := context.WithTimeout(context.Background(), processGroupTerminateGrace)
 	exited, waitErr := m.waitTurnProcessGroupExit(termCtx, identity)
 	cancelTerm()
@@ -354,29 +378,78 @@ func (m *Manager) StopTurnProcessGroup(ctx context.Context, handle string) error
 		return nil
 	}
 
-	agentPID, current = m.turnProcessGroupAgentPID(identity)
-	if !current {
-		return errTurnProcessGroupStale
+	hasMembers, _, err := m.inspectTurnProcessGroupForStop(identity, agentctlPGID)
+	if err != nil {
+		return err
 	}
-	state, err = probe.InspectTurnProcessGroup(
+	if !hasMembers {
+		return nil
+	}
+	return m.killTurnProcessGroup(identity)
+}
+
+func (m *Manager) inspectTurnProcessGroupForStop(
+	identity turnProcessGroupIdentity,
+	agentctlPGID int,
+) (bool, int, error) {
+	agentPID, agentctlPGID, err := m.turnProcessGroupStopBoundary(identity, agentctlPGID)
+	if err != nil {
+		return false, agentctlPGID, err
+	}
+	state, err := probe.InspectTurnProcessGroup(
 		agentPID, identity.agentPGID, agentctlPGID, identity.leaderPID, identity.processGroupID,
 		identity.startTimeDatum, agentPID == 0 && identity.allowAgentAbsent,
 	)
 	if err != nil {
-		return errTurnProcessGroupUnconfirmed
+		return false, agentctlPGID, errTurnProcessGroupUnconfirmed
 	}
 	if len(state.Members) == 0 {
-		return nil
+		return false, agentctlPGID, nil
 	}
-	_, current = m.turnProcessGroupAgentPID(identity)
-	if !current || !matchesAgentProcessGroup(state.AgentPGID, identity.agentPGID) || !state.LeaderMatches ||
-		!hasOriginalProcessGroupMember(state.Members, identity.members) {
-		return errTurnProcessGroupStale
+	if !verifiedTurnProcessGroupMembers(state, identity) || !m.turnProcessGroupStopStillCurrent(identity) {
+		return false, agentctlPGID, errTurnProcessGroupStale
 	}
-	_, current = m.turnProcessGroupAgentPID(identity)
-	if !current || !m.hasVerifiedTurnProcessGroup(identity) {
-		return errTurnProcessGroupStale
+	return true, agentctlPGID, nil
+}
+
+func (m *Manager) turnProcessGroupStopBoundary(
+	identity turnProcessGroupIdentity,
+	agentctlPGID int,
+) (int, int, error) {
+	agentPID, current := m.turnProcessGroupAgentPID(identity)
+	if !current {
+		return 0, agentctlPGID, errTurnProcessGroupStale
 	}
+	if agentctlPGID == 0 {
+		var err error
+		agentctlPGID, err = probe.CurrentProcessGroupID()
+		if err != nil || agentctlPGID <= 0 {
+			return 0, agentctlPGID, errTurnProcessGroupStale
+		}
+	}
+	if agentctlPGID != identity.agentctlPGID ||
+		(identity.agentPGID > 0 && identity.processGroupID == identity.agentPGID) ||
+		identity.processGroupID == identity.agentctlPGID {
+		return 0, agentctlPGID, errTurnProcessGroupStale
+	}
+	return agentPID, agentctlPGID, nil
+}
+
+func verifiedTurnProcessGroupMembers(
+	state probe.TurnProcessGroupState,
+	identity turnProcessGroupIdentity,
+) bool {
+	return matchesAgentProcessGroup(state.AgentPGID, identity.agentPGID) &&
+		state.LeaderMatches &&
+		hasOriginalProcessGroupMember(state.Members, identity.members)
+}
+
+func (m *Manager) turnProcessGroupStopStillCurrent(identity turnProcessGroupIdentity) bool {
+	_, current := m.turnProcessGroupAgentPID(identity)
+	return current && m.hasVerifiedTurnProcessGroup(identity)
+}
+
+func (m *Manager) killTurnProcessGroup(identity turnProcessGroupIdentity) error {
 	if err := m.killProcessGroup(identity.processGroupID); err != nil {
 		if m.turnProcessGroupExited(identity) {
 			return nil
@@ -385,7 +458,7 @@ func (m *Manager) StopTurnProcessGroup(ctx context.Context, handle string) error
 	}
 	killCtx, cancelKill := context.WithTimeout(context.Background(), processDefaultExitGrace)
 	defer cancelKill()
-	exited, waitErr = m.waitTurnProcessGroupExit(killCtx, identity)
+	exited, waitErr := m.waitTurnProcessGroupExit(killCtx, identity)
 	if waitErr != nil {
 		return waitErr
 	}

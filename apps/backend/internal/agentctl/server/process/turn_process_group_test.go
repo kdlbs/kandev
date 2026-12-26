@@ -558,7 +558,7 @@ func TestNewAgentProcessGenerationRejectsOldTurnProcessGroupHandles(t *testing.T
 }
 
 func TestStopTurnProcessGroup_StopsOnlySelectedGroup(t *testing.T) {
-	startedAt := time.Now()
+	startedAt := time.Now().Add(-time.Second)
 	selected := startTurnGroupProcess(t, "sleep 30")
 	sibling := startTurnGroupProcess(t, "sleep 31")
 	manager := newTurnGroupTestManager(t)
@@ -622,7 +622,7 @@ func TestStopTurnProcessGroup_StopsOnlySelectedGroup(t *testing.T) {
 }
 
 func TestStopTurnProcessGroup_EscalatesWhenShellIgnoresSIGTERM(t *testing.T) {
-	startedAt := time.Now()
+	startedAt := time.Now().Add(-time.Second)
 	shell := startTurnGroupProcess(t, "trap '' TERM; while :; do sleep 1; done")
 	manager := newTurnGroupTestManager(t)
 

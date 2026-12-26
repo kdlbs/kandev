@@ -286,3 +286,100 @@ func TestWakeupHoldResumeRejectsChangedRevisionBeforeDispatch(t *testing.T) {
 	require.Equal(t, replacement.Revision, hold.Revision)
 	require.False(t, hold.ResumeRequested)
 }
+
+func TestAllowWakeupsClearsOnlyTheMatchingLegacyOpenCodePause(t *testing.T) {
+	tests := []struct {
+		name        string
+		holdStop    string
+		legacyStop  string
+		latestStop  string
+		preserveOld bool
+	}{
+		{
+			name: "matching latest manual stop", holdStop: "stop-current",
+			legacyStop: "stop-current", latestStop: "stop-current",
+		},
+		{
+			name: "stale legacy pause", holdStop: "stop-old",
+			legacyStop: "stop-old", latestStop: "stop-current", preserveOld: true,
+		},
+		{
+			name: "newer legacy pause", holdStop: "stop-old",
+			legacyStop: "stop-new", latestStop: "stop-new", preserveOld: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctx := context.Background()
+			repo := setupTestRepo(t)
+			seedTaskAndSession(t, repo, "task-allow-legacy", "session-allow-legacy", models.TaskSessionStateWaitingForInput)
+			require.NoError(t, repo.CreateTurn(ctx, &models.Turn{
+				ID: "turn-" + tt.latestStop, TaskID: "task-allow-legacy",
+				TaskSessionID: "session-allow-legacy", StartedAt: time.Now().UTC(),
+			}))
+			require.NoError(t, repo.CompleteTurn(ctx, "turn-"+tt.latestStop))
+			require.NoError(t, repo.CreateMessage(ctx, &models.Message{
+				ID: tt.latestStop, TaskID: "task-allow-legacy", TaskSessionID: "session-allow-legacy",
+				TurnID: "turn-" + tt.latestStop, AuthorType: models.MessageAuthorAgent,
+				Type: models.MessageTypeStatus, Metadata: map[string]interface{}{"cancelled": true},
+			}))
+
+			hold := &models.WakeupHold{
+				Revision: models.WakeupHoldLegacyRevisionPrefix + tt.holdStop,
+				State:    models.WakeupHoldStateHeld,
+			}
+			require.NoError(t, repo.SetSessionMetadataKey(ctx, "session-allow-legacy", models.SessionMetaKeyWakeupHold, hold))
+			legacy := map[string]interface{}{"stop": tt.legacyStop, "mode": "paused"}
+			require.NoError(t, repo.SetSessionMetadataKey(ctx, "session-allow-legacy", models.OpenCodeWakeupMetadataKey, legacy))
+			svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+
+			require.NoError(t, svc.AllowWakeups(ctx, "session-allow-legacy", hold.Revision))
+			session, err := repo.GetTaskSession(ctx, "session-allow-legacy")
+			require.NoError(t, err)
+			if tt.preserveOld {
+				require.Equal(t, legacy, session.Metadata[models.OpenCodeWakeupMetadataKey],
+					"a stale release must not erase a newer or no-longer-current native pause")
+			} else {
+				require.Nil(t, session.Metadata[models.OpenCodeWakeupMetadataKey],
+					"releasing the matching legacy hold must remove the pause that restart migration would restore")
+			}
+		})
+	}
+}
+
+func TestAcceptedPromptClearsMatchingLegacyOpenCodePause(t *testing.T) {
+	ctx := context.Background()
+	repo := setupTestRepo(t)
+	seedTaskAndSession(t, repo, "task-accepted-legacy", "session-accepted-legacy", models.TaskSessionStateWaitingForInput)
+	require.NoError(t, repo.CreateTurn(ctx, &models.Turn{
+		ID: "turn-stop-accepted", TaskID: "task-accepted-legacy",
+		TaskSessionID: "session-accepted-legacy", StartedAt: time.Now().UTC(),
+	}))
+	require.NoError(t, repo.CompleteTurn(ctx, "turn-stop-accepted"))
+	require.NoError(t, repo.CreateMessage(ctx, &models.Message{
+		ID: "stop-accepted", TaskID: "task-accepted-legacy", TaskSessionID: "session-accepted-legacy",
+		TurnID: "turn-stop-accepted", AuthorType: models.MessageAuthorAgent,
+		Type: models.MessageTypeStatus, Metadata: map[string]interface{}{"cancelled": true},
+	}))
+
+	hold := &models.WakeupHold{
+		Revision: models.WakeupHoldLegacyRevisionPrefix + "stop-accepted",
+		State:    models.WakeupHoldStateHeld,
+	}
+	require.NoError(t, repo.SetSessionMetadataKey(
+		ctx, "session-accepted-legacy", models.SessionMetaKeyWakeupHold, hold,
+	))
+	require.NoError(t, repo.SetSessionMetadataKey(
+		ctx, "session-accepted-legacy", models.OpenCodeWakeupMetadataKey,
+		map[string]interface{}{"stop": "stop-accepted", "mode": "paused"},
+	))
+	svc := createTestService(repo, newMockStepGetter(), newMockTaskRepo())
+
+	svc.releaseWakeupHoldAfterPromptAccepted(ctx, "session-accepted-legacy", hold.Revision)
+
+	session, err := repo.GetTaskSession(ctx, "session-accepted-legacy")
+	require.NoError(t, err)
+	require.Nil(t, session.Metadata[models.SessionMetaKeyWakeupHold])
+	require.Nil(t, session.Metadata[models.OpenCodeWakeupMetadataKey],
+		"an accepted prompt must not let recovery re-migrate the native pause")
+}

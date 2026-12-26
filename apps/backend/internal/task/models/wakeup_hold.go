@@ -3,6 +3,7 @@ package models
 import "time"
 
 const SessionMetaKeyWakeupHold = "wakeup_hold"
+const WakeupHoldLegacyRevisionPrefix = "legacy-"
 
 type WakeupHoldState string
 

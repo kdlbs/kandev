@@ -12646,6 +12646,13 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 	}
 	if wakeupHold != nil {
 		s.publishWakeupHold(sessionID, wakeupHold)
+		taskID := ""
+		if prepared.session != nil {
+			taskID = prepared.session.TaskID
+		}
+		publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		s.publishWakeupHoldSessionState(publishCtx, taskID, sessionID)
+		cancel()
 	}
 	if continuation != nil {
 		taskID := ""
