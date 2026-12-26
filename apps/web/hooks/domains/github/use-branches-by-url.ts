@@ -44,6 +44,7 @@ type URLState = {
 export type UseBranchesByURLResult = {
   branches: (url: string) => Branch[];
   loading: (url: string) => boolean;
+  settled: (url: string) => boolean;
   error: (url: string) => Error | undefined;
   ensure: (url: string) => void;
   /**
@@ -199,7 +200,8 @@ function useURLStateAccessors(state: Record<string, URLState>) {
     (rawUrl: string): Error | undefined => state[rawUrl.trim()]?.error,
     [state],
   );
-  return { branches, loading, error };
+  const settled = useCallback((url: string) => state[url.trim()]?.loading === false, [state]);
+  return { branches, loading, error, settled };
 }
 
 export function useBranchesByURL(workspaceId: string | null = null): UseBranchesByURLResult {
@@ -317,9 +319,9 @@ export function useBranchesByURL(workspaceId: string | null = null): UseBranches
     });
   }, []);
 
-  const { branches, loading, error } = useURLStateAccessors(state);
+  const accessors = useURLStateAccessors(state);
 
-  return { branches, loading, error, ensure, clear };
+  return { ...accessors, ensure, clear };
 }
 
 type BranchRequest = (signal: AbortSignal) => Promise<{ branches?: Array<{ name: string }> }>;

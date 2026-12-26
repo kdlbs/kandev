@@ -1,3 +1,5 @@
+import type { Page } from "@playwright/test";
+import { openTaskRepositoryPicker } from "../../helpers/task-repository-picker";
 import fs from "node:fs";
 import path from "node:path";
 import type { TaskCreateLastUsedApi } from "../../../lib/types/http";
@@ -14,6 +16,65 @@ import { dwell } from "../../helpers/causal-waits";
 useRegularMode();
 
 test.describe("Create task workspace repository picker on mobile", () => {
+  // @covers AC-TASKS-CREATE-DISABLED-REASON-001.2, AC-TASKS-CREATE-DISABLED-REASON-001.3
+  test("selects a delayed remote branch with the repository sheet closed", async ({
+    testPage,
+    apiClient,
+    prCapture,
+  }) => {
+    const gate = Promise.withResolvers<void>();
+    await testPage.route(/\/github\/repos\/octo\/notes\/branches(?:\?|$)/, async (route) => {
+      await gate.promise;
+      await route.fulfill({ json: { branches: [{ name: "release" }] } });
+    });
+    try {
+      await apiClient.saveUserSettings({ agent_generated_task_titles: false });
+      const { dialog, status, start } = await addRemoteToDraft(testPage);
+      await expect(status).toHaveText("Loading branches…");
+      await expect(start).toBeDisabled();
+      await expect(start).toHaveAccessibleDescription("Loading branches…");
+      await prCapture.screenshot("branches-loading");
+      gate.resolve();
+      await expect(start).toBeEnabled();
+      await expect(status).toBeEmpty();
+      await expect(start).not.toHaveAttribute("aria-describedby");
+      await expect(dialog.getByTestId("task-title-input")).toHaveValue("Review release notes");
+      await prCapture.screenshot("branches-ready");
+      await dialog.getByTestId("mobile-repository-manager").tap();
+      await expect(testPage.getByTestId("remote-branch-chip-trigger")).toContainText("release");
+      await expect(testPage.getByTestId("branch-chip-trigger")).toContainText("main");
+    } finally {
+      gate.resolve();
+    }
+  });
+
+  // @covers AC-TASKS-CREATE-DISABLED-REASON-001.2, AC-TASKS-CREATE-DISABLED-REASON-001.3
+  test("identifies an empty remote and opens the repository sheet for recovery", async ({
+    testPage,
+    apiClient,
+    prCapture,
+  }) => {
+    await apiClient.saveUserSettings({ agent_generated_task_titles: false });
+    await testPage.route(/\/github\/repos\/octo\/notes\/branches(?:\?|$)/, (route) =>
+      route.fulfill({ json: { branches: [] } }),
+    );
+    const { dialog, status, start } = await addRemoteToDraft(testPage);
+    const reason = "No branches found for octo/notes. Change or remove this repository.";
+    await expect(status).toHaveText(reason);
+    await expect(start).toBeDisabled();
+    await expect(start).toHaveAccessibleDescription(reason);
+    await expect(status).toBeInViewport({ ratio: 1 });
+    await prCapture.screenshot("branches-empty");
+    await status.getByRole("button", { name: reason }).tap();
+    const sheet = testPage.getByTestId("mobile-repository-management");
+    await expect(sheet.getByTestId("remote-branch-chip-trigger")).toBeDisabled();
+    await sheet.getByTestId("remote-chip-remove").tap();
+    await testPage.getByTestId("mobile-repository-done").tap();
+    await expect(start).toBeEnabled();
+    await expect(status).toBeEmpty();
+    await expect(dialog.getByTestId("task-description-input")).toContainText("Compare releases");
+  });
+
   test("opens parent workspace help and persists the selected layout", async ({
     testPage,
     apiClient,
@@ -265,3 +326,22 @@ test("keeps the translated action usable with larger text in dark mode", async (
   await add.press("Enter");
   await expect(sheet.getByTestId("workspace-source-menu-options")).toBeVisible();
 });
+
+async function addRemoteToDraft(page: Page) {
+  const mobile = new MobileKanbanPage(page);
+  await mobile.goto();
+  await mobile.mobileFab.tap();
+  const dialog = page.getByTestId("create-task-dialog");
+  await dialog.getByTestId("task-title-input").fill("Review release notes");
+  await dialog.getByTestId("task-description-input").fill("Compare releases");
+  const start = dialog.getByTestId("submit-start-agent");
+  await expect(start).toBeEnabled();
+  await openTaskRepositoryPicker(page, { mobile: true });
+  const input = page.getByTestId("task-repository-picker-input");
+  await input.fill("https://github.com/octo/notes");
+  await input.press("Enter");
+  await expect(page.getByTestId("mobile-repository-sheet-content")).toBeHidden();
+  await expect(dialog.getByTestId("mobile-repository-manager")).toContainText("+1");
+  const status = dialog.getByTestId("task-create-dialog-footer").getByRole("status");
+  return { dialog, start, status };
+}

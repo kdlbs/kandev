@@ -12,6 +12,7 @@ export type TaskCreateDialogFooterProps = {
   hasDescription: boolean;
   hasRepositorySelection: boolean;
   branchBlockedReason: BranchBlockedReason | null;
+  blockedRemote?: { key: string; name: string | null };
   agentProfileId: string;
   workspaceId: string | null;
   effectiveWorkflowId: string | null;
@@ -81,7 +82,13 @@ export const REASON_REPO = "task:reasonSelectRepository";
 export const REASON_BRANCH = "task:reasonSelectBranch";
 export const REASON_PROVIDER = "task:repositorySelectionUnavailable";
 export const REASON_LOADING_PROVIDER = "task:loadingRepositories";
+export const REASON_LOADING_BRANCHES = "task:loadingBranches";
+export const REASON_EMPTY_BRANCHES = "task:reasonNoRemoteBranches";
+export const REASON_BRANCH_ERROR = "task:reasonRemoteBranchesFailed";
 export type BranchBlockedReason =
+  | typeof REASON_LOADING_BRANCHES
+  | typeof REASON_EMPTY_BRANCHES
+  | typeof REASON_BRANCH_ERROR
   | typeof REASON_BRANCH
   | typeof REASON_PROVIDER
   | typeof REASON_LOADING_PROVIDER;
@@ -105,9 +112,13 @@ export function resolveDisabledReason(
   reason: string | null | undefined,
   executorProfileName: string | null,
   agentProfileName: string | null = null,
+  repository?: string | null,
 ): string | undefined {
   if (!reason) return undefined;
   if (!reason.startsWith("task:")) return reason;
+  if (reason === REASON_EMPTY_BRANCHES || reason === REASON_BRANCH_ERROR) {
+    return t(reason, { repository: repository || t("task:remoteRepository") });
+  }
   return t(reason, {
     target: executorProfileName ? `“${executorProfileName}”` : t("task:thisExecutor"),
     agent: agentProfileName ?? t("task:selectedAgentProfileFallback"),

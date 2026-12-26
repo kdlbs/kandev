@@ -7,6 +7,7 @@ import {
   computeFooterState,
   resolveDisabledReason,
   REASON_PROVIDER,
+  REASON_BRANCH_ERROR,
   REASON_TITLE,
   REASON_PROMPT,
   type TaskCreateDialogFooterProps,
@@ -375,11 +376,32 @@ function SubmitAction({
   );
 }
 
+function showRepository(button: HTMLButtonElement, key: string) {
+  const controls = button.form?.elements;
+  const manager = controls?.namedItem("taskRepositories");
+  if (manager instanceof HTMLButtonElement) {
+    manager.click();
+    return;
+  }
+  const repo =
+    controls?.namedItem(`taskRepositoryRetry-${key}`) ??
+    controls?.namedItem(`taskRepository-${key}`);
+  if (repo instanceof HTMLButtonElement) {
+    repo.focus();
+    repo.scrollIntoView({ block: "nearest" });
+  }
+}
+
 function focusTaskTitle(button: HTMLButtonElement) {
   const title = button.form?.elements.namedItem("taskTitle");
   if (!(title instanceof HTMLInputElement)) return;
   title.focus({ preventScroll: true });
   title.scrollIntoView({ block: "nearest" });
+}
+
+function guidanceLiveMode(reason: string | null, mobile?: boolean) {
+  const rowAlert = reason === REASON_PROVIDER || (reason === REASON_BRANCH_ERROR && !mobile);
+  return rowAlert ? "off" : "polite";
 }
 
 function FooterGuidance({
@@ -407,6 +429,10 @@ function FooterGuidance({
   let focus;
   if (reason === REASON_TITLE) focus = focusTaskTitle;
   if (reason === REASON_PROMPT) focus = props.onFocusPrompt;
+  const row = props.blockedRemote;
+  if (row && reason === props.branchBlockedReason) {
+    focus = (button: HTMLButtonElement) => showRepository(button, row.key);
+  }
   return (
     <div className="contents md:mr-auto md:flex md:min-w-0 md:flex-col md:justify-center md:gap-0.5">
       {notice}
@@ -415,7 +441,7 @@ function FooterGuidance({
         role="status"
         aria-atomic="true"
         // The repository row already announces connection failures as alerts.
-        aria-live={reason === REASON_PROVIDER ? "off" : "polite"}
+        aria-live={guidanceLiveMode(reason, isMobileViewport)}
         className="min-w-0 max-h-[calc(5lh+1rem)] overflow-y-auto overscroll-contain text-sm font-medium leading-5 [overflow-wrap:anywhere] empty:sr-only md:order-first"
       >
         {guidance && <GuidanceMessage text={guidance} focus={focus} />}
@@ -537,6 +563,7 @@ export const TaskCreateDialogFooter = memo(function TaskCreateDialogFooter(
     disabledReason,
     props.executorProfileName,
     props.selectedAgentProfileName,
+    props.blockedRemote?.name,
   );
 
   const reasonId = useId();

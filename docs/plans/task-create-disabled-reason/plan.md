@@ -95,6 +95,12 @@ to the title or prompt. Preserve the existing submit rules. Repeat all six
 scenarios, especially phone, desktop and long-reason. Retain the previous
 captures and attempts in the work order.
 
+2026-12-26. The user asked to fix both remote branch cases found in
+PR #6193. For AC-TASKS-CREATE-DISABLED-REASON-001.2 and .3, distinguish
+a pending request, an empty list and a failed request. Keep selection active
+when the phone sheet closes. Recheck keyboard and touch recovery with a
+valid local repository and a second remote repository.
+
 ## Tests
 
 For AC-TASKS-CREATE-DISABLED-REASON-001.2 and .3, extend
@@ -111,11 +117,11 @@ AC-TASKS-CREATE-DISABLED-REASON-001.
 
 | View | Project and existing test | Scenario | Criteria |
 | --- | --- | --- | --- |
-| UI-01, UI-04 | chromium, task/create-task-disabled-tooltip.spec.ts and task/agent-generated-task-titles.spec.ts, empty, valid, cleared and automatic titles | desktop | .1-.4 |
+| UI-01, UI-04 | chromium, task/create-task-disabled-tooltip.spec.ts and task/agent-generated-task-titles.spec.ts, manual and automatic titles, remote failure and empty list | desktop | .1-.4 |
 | UI-04 | chromium, task/plugin-repository-task-create.spec.ts, inactive provider | provider | .2, .3 |
 | UI-04 | chromium, improve-kandev.spec.ts, preparation and retry | preparation | .2-.4 |
 | UI-02, UI-04 | mobile-chrome, mobile-improve-kandev.spec.ts, blocked fork and issue recovery | preparation | .2-.4 |
-| UI-02, UI-03 | mobile-chrome, task/mobile-task-create-composition.spec.ts and task/mobile-create-task-repository-selection.spec.ts, touch submission, scratch workspace and short viewport | phone | .1, .3-.5 |
+| UI-02, UI-03 | mobile-chrome, task/mobile-task-create-composition.spec.ts and task/mobile-create-task-repository-selection.spec.ts, touch submission, scratch workspace, delayed and empty branches and short viewport | phone | .1-.5 |
 | UI-02, UI-04 | mobile-chrome, task/mobile-create-task-agent-compatibility.spec.ts, locked workflow | long-reason | .2, .5 |
 
 ## Work orders

@@ -16,7 +16,8 @@ import {
   type RepoChipProps,
 } from "@/components/task-create-dialog-workspace-repo-chips";
 import {
-  RemoteRepoChip,
+  RemoteRepoChipView,
+  MixedRemoteBranchSelections,
   selectedRemoteRepositoryIdentity,
 } from "@/components/task-create-dialog-remote-repo-chip";
 import {
@@ -155,21 +156,17 @@ export function MixedRepositoryChips(props: MixedRepositoryChipsProps) {
       discoveryActions={props.discoveryActions}
     />
   );
-  if (mobile) {
-    return (
-      <MobileMixedRepositorySurface
-        props={props}
-        localRows={localRows}
-        accessible={accessible}
-        selections={selections}
-        selectionRows={selectionRows}
-        actions={actions}
-        onOpenRepositoryPicker={onOpenRepositoryPicker}
-      />
-    );
-  }
-
-  return (
+  const surface = mobile ? (
+    <MobileMixedRepositorySurface
+      props={props}
+      localRows={localRows}
+      accessible={accessible}
+      selections={selections}
+      selectionRows={selectionRows}
+      actions={actions}
+      onOpenRepositoryPicker={onOpenRepositoryPicker}
+    />
+  ) : (
     <DesktopMixedRepositoryChips
       selectionsCount={selections.length}
       repositories={props.repositories}
@@ -197,6 +194,12 @@ export function MixedRepositoryChips(props: MixedRepositoryChipsProps) {
       sourceActionPlacement={props.sourceActionPlacement}
       sourceActionTarget={props.sourceActionTarget}
     />
+  );
+  return (
+    <>
+      <MixedRemoteBranchSelections rows={remoteRows} fs={props.fs} />
+      {surface}
+    </>
   );
 }
 
@@ -555,14 +558,13 @@ function RemoteSelectionChip({
     .filter((identity): identity is string => Boolean(identity));
   const connectionUnavailable = isRemoteProviderConnectionUnavailable(row, accessible);
   return (
-    <RemoteRepoChip
+    <RemoteRepoChipView
       row={row}
       workspaceId={workspaceId}
       executorProfileId={fs.executorProfileId}
       onOptionsChange={(checkoutOptions) => fs.updateRemoteRepo(row.key, { checkoutOptions })}
       branches={fs.branchesByUrl.branches(row.url)}
       branchesLoading={fs.branchesByUrl.loading(row.url)}
-      prInfo={fs.prInfoByUrl.info(row.url)}
       resolutionError={fs.branchesByUrl.error(row.url) ?? fs.prInfoByUrl.error(row.url)}
       connectionUnavailable={connectionUnavailable}
       accessibleRepos={accessible}

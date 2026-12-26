@@ -84,7 +84,8 @@ vi.mock("@/components/task-create-dialog-repository-branch-data", () => ({
 }));
 
 vi.mock("@/components/task-create-dialog-remote-repo-chip", () => ({
-  RemoteRepoChip: ({ row }: { row: { key: string } }) => (
+  MixedRemoteBranchSelections: () => null,
+  RemoteRepoChipView: ({ row }: { row: { key: string } }) => (
     <div data-testid="mixed-remote-row">{row.key}</div>
   ),
   selectedRemoteRepositoryIdentity: () => null,
@@ -125,6 +126,7 @@ function makeFs(): DialogFormState {
     branchesByUrl: {
       branches: () => [],
       loading: () => false,
+      settled: () => true,
       error: () => undefined,
       ensure: vi.fn(),
     },

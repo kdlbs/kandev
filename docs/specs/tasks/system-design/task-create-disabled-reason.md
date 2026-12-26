@@ -51,9 +51,15 @@ disabled and submission is idle. Match `isNativeSubmitDisabled` and leave
    with the row's connection error. Only a genuine branch gap gets
    `task:reasonSelectBranch`. Keep the existing exemptions for no repository,
    folders, empty drafts that allow no source and URLs without a provider.
+   For the first remote row without a branch, read the branch and pull
+   request caches. Distinguish loading, a failed request and an empty list.
+   Use the repository name in the message. Keep the existing per-row branch
+   selection effect mounted with the draft, outside the mobile sheet.
+   Preserve explicit picks and the priority of a pull request head over
+   the default branch. Skip this check when the row already has a branch.
 4. Pass the cause at the existing branch check in create mode. Do not promote
    it above caller or title reasons. Use `resolveDisabledReason` for translated
-   keys and profile names. Reuse existing translations in every locale.
+   keys and profile names. Localize branch recovery messages in each supported locale.
 
 ## Footer
 
@@ -65,6 +71,9 @@ attention icon. Use a tinted background on phones. For a missing title
 or prompt, make the message a button with an upward arrow on phones.
 The button must have type `button`. Focus the named title in the same form
 or use the prompt handle to return from preview and focus the editor.
+For an empty remote, focus its repository control. For a failed lookup,
+focus its Retry button. On touch layouts open the repository sheet for
+either action. Use the same form and the stable row key.
 Only explicit activation moves focus. Other reasons stay informational.
 
 Avoid announcing the same provider error twice. When the row already
