@@ -195,8 +195,11 @@ readiness have independent deadlines; the latter covers probes and reads.
 `session.recover` accepts these actions:
 
 - `resume` retries the current worktree and provider conversation.
-- `fresh_start` keeps its current behavior and clears the provider resume
-  identity before a new conversation starts.
+- `fresh_start` clears the running token. Gate both token sources in
+  `applyRunningRecordToResumeRequest` on `RecoveryAction`, including route
+  and ACP mirrors. Preserve prompt suppression and generation rules.
+  For waiting sessions use synchronous startup and guarded rollback so a
+  start error reaches recovery before readiness polling.
 - `runtime_retry` keeps its current managed-runtime behavior.
 - `resume_new_branch` resumes the current provider conversation and permits
   replacement of only a confirmed unrecoverable worktree branch.
@@ -223,18 +226,15 @@ request error. Existing consumers can still treat it as an `Error`.
 
 ## Session identity
 
-`resume_new_branch` uses the existing `TaskSession`. It does not clear
-`task_sessions.metadata.acp.session_id` or `executors_running.resume_token`.
-The executor passes the same provider resume identity to agent launch after
-workspace preparation succeeds.
+`resume_new_branch` keeps the task session, ACP metadata and running token.
+Launch restores that identity after workspace preparation.
 
 The guarded transition to `STARTING` and the per-session resume lock remain the
 state ownership boundary. A failed relaunch carries `STARTING` as the expected
 source state through the orchestrator callback and persistence compare-and-set.
 Rollback is rejected after any concurrent state transition, including a new
 `RUNNING` owner. If the prior state was `RUNNING` or `STARTING`, failure records
-`FAILED` because no live agent was recovered. Only **Start fresh** can
-intentionally remove the stored provider identity before launch.
+`FAILED` because no live agent was recovered. Only **Start fresh** discards provider identity.
 
 ### Live conversation identity
 
