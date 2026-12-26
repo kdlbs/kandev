@@ -3862,5 +3862,10 @@
   "recoverySessionAttention": "対応が必要",
   "recoverySessionStatusLabel": "{{session}}: {{status}}",
   "recoveryFactsSession": "選択中のセッション: {{session}}",
+  "changesWorkingFiles": "作業ファイル",
+  "changesViewDefault": "デフォルト",
+  "changesViewUnavailable": "ビューを利用できません。",
+  "changesRestoreDefault": "デフォルトに戻す",
+  "changesViewNotSaved": "このブラウザーにビューを保存できませんでした。",
   "changesRecoveryPaused": "セッションの再接続中は、保存された変更が最新ではありません。復元後に更新されます。"
 }

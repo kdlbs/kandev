@@ -414,6 +414,13 @@ export type TaskListFacetContext = PluginSDK.TaskListFacetContext;
 export type TaskListFacetRegistration = PluginSDK.TaskListFacetRegistration;
 export type TaskListFacetValue = PluginSDK.TaskListFacetValue;
 
+/** Working file presentation in Changes, scoped to one repository and section. */
+export type ChangesViewFile = PluginSDK.ChangesViewFile;
+export type ChangesViewInput = PluginSDK.ChangesViewInput;
+export type ChangesViewGroup = PluginSDK.ChangesViewGroup;
+export type ChangesViewResult = PluginSDK.ChangesViewResult;
+export type ChangesViewRegistration = PluginSDK.ChangesViewRegistration;
+
 /** One entry returned by `host.storage.list`. */
 export type PluginStorageEntry = PluginSDK.PluginStorageEntry;
 

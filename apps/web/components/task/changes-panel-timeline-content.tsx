@@ -68,6 +68,7 @@ function WorkingTreeSections({
 }) {
   return (
     <ChangesWorkingTree
+      view={props.view}
       rootLinks={props.rootLinks}
       rootOrder={props.rootOrder}
       filtering={!!props.fileQuery?.trim()}

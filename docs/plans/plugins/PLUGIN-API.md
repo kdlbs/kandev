@@ -1552,6 +1552,7 @@ interface PluginRegistry {
   // "Task filters" below.
   registerTaskFilter(registration: TaskFilterRegistration): void;
   registerTaskListFacet(registration: TaskListFacetRegistration): void;
+  registerChangesView?(registration: ChangesViewRegistration): void;
 }
 
 interface IntegrationSettingsRegistration {
@@ -2132,6 +2133,49 @@ plugin is unavailable, the list and controls temporarily use their built-in defa
 the saved selection remains intact and resumes when the plugin registers again. The host
 catches callback errors and revokes registrations and active subscriptions on unload.
 
+### Working file views in Changes
+
+`registerChangesView?` adds an opt-in layout for `core.changes.workingFiles`.
+The registry binds the plugin owner. A v1 descriptor needs a unique local ID
+matching `^[a-z0-9]+(?:-[a-z0-9]+)*$`, a nonblank label and a synchronous,
+pure `render` function. Duplicate or malformed registrations reject the
+candidate generation. A failed update keeps the prior view available.
+
+In the UI bundle of a separate plugin repository, feature-detect the method
+in `initialize`. This example sorts files by relative path inside each section.
+
+```ts
+import type { PluginRegistry } from "@kdlbs/plugin-sdk";
+
+export function initialize(registry: PluginRegistry) {
+  registry.registerChangesView?.({
+    version: 1,
+    id: "by-path",
+    label: "By path",
+    render({ files }) {
+      const sorted = [...files].sort((a, b) => a.path.localeCompare(b.path));
+      return {
+        kind: "groups",
+        groups: [{ id: "paths", label: "Paths", fileIds: sorted.map((file) => file.id) }],
+      };
+    },
+  });
+}
+```
+
+Kandev calls `render(input: ChangesViewInput)` once per nonempty filtered
+repository and staging section. Readonly input contains `repositoryName`,
+`section` (`"staged"` or `"unstaged"`) and `files` with opaque `id`, relative
+`path` and `status`. Return a `ChangesViewResult` of `{ kind: "native" }`
+for the user's flat or tree layout, or ordered, nonempty groups with unique
+IDs and nonblank plain text labels. Use each input ID exactly once within its
+call. A throw, promise or invalid result restores the native layout across
+the working list. Git actions, selection, history and comparisons stay with
+the host. The callback runs as trusted same-origin JavaScript.
+
+See the [authoring example](../../public/plugins-authoring.md#group-working-files-in-changes)
+and [SDK release policy](../../decisions/2026-10-09-published-plugin-sdk.md).
+
 ### Complete saved-sidebar groupings
 
 Complete sidebar classification is manifest-owned, not a browser registration.
@@ -2177,7 +2221,8 @@ re-render when registrations change. Every registration records the owning
 `getSettingsRoutes()`, `getSlotComponents(slot)`, `getWsHandlers(action)`,
 `getPluginName(pluginId)` (display name recorded by `forPlugin(id, name)`, used
 for derived page-chrome titles), `getTaskPanels()` / `getTaskPanel(pluginId, id)`,
-and `getTaskMenuActions(group?)`, and `getTaskListFacets()` (each facet with its owning plugin id).
+`getTaskMenuActions(group?)`, `getTaskListFacets()` and `getChangesViews()`.
+The latter returns committed plugin views sorted by owner and local ID.
 `unregisterWsHandler(pluginId, action, handler)` removes exactly one WS handler (used by `host.storage.subscribe`'s returned
 unsubscribe) without disturbing the plugin's other registrations.
 

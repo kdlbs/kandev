@@ -71,7 +71,15 @@ const sharedFiles: ChangedFile[] = [
   },
 ];
 
-function WorkingTreeOwner({ contextKey }: { contextKey: string }) {
+function WorkingTreeOwner({
+  contextKey,
+  files = sharedFiles,
+  view,
+}: {
+  contextKey: string;
+  files?: ChangedFile[];
+  view?: React.ComponentProps<typeof ChangesWorkingTree>["view"];
+}) {
   const noop = () => {};
   return (
     <TooltipProvider>
@@ -93,7 +101,8 @@ function WorkingTreeOwner({ contextKey }: { contextKey: string }) {
         }
         hasUnstaged
         hasStaged={false}
-        unstagedFiles={sharedFiles}
+        unstagedFiles={files}
+        view={view}
         stagedFiles={[]}
         pendingStageFiles={new Set()}
         onOpenDiff={noop}
@@ -174,4 +183,50 @@ it("opens PRs without toggling the repository", () => {
   expect(link.getAttribute("target")).toBe("_blank");
   fireEvent.click(link);
   expect(repositoryToggle("frontend").getAttribute(ARIA_EXPANDED)).toBe("true");
+});
+
+// @covers AC-PLUGINS-CHANGES-VIEWS-001.3 AC-PLUGINS-CHANGES-VIEWS-001.5
+it("targets the displayed range after replacement", () => {
+  const files = ["a", "b", "c"].map((path) => ({ ...sharedFiles[0], path }));
+  const mounted = render(<WorkingTreeOwner contextKey={TASK_A_ENV_A} files={files} />);
+  const row = (name: string) => screen.getByTestId("file-row-" + name);
+  fireEvent.click(row("a"), { ctrlKey: true });
+  const sorted = [files[0], files[2], files[1]];
+  const view = {
+    key: "layer",
+    unstaged: new Map([
+      [
+        "frontend",
+        [
+          { id: "first", label: "First", files: sorted.slice(0, 2) },
+          { id: "last", label: "Last", files: sorted.slice(2) },
+        ],
+      ],
+    ]),
+    staged: new Map(),
+  };
+  mounted.rerender(<WorkingTreeOwner contextKey={TASK_A_ENV_A} files={sorted} view={view} />);
+  expect(row("a").getAttribute(DATA_SELECTED)).toBe(TRUE_ATTRIBUTE);
+  expect(screen.getAllByRole("heading").map((el) => el.textContent)).toEqual(["First", "Last"]);
+  fireEvent.click(row("c"), { shiftKey: true });
+  expect(row("a").getAttribute(DATA_SELECTED)).toBe(TRUE_ATTRIBUTE);
+  expect(row("c").getAttribute(DATA_SELECTED)).toBe(TRUE_ATTRIBUTE);
+  expect(row("b").getAttribute(DATA_SELECTED)).toBe(NOT_SELECTED);
+});
+
+// @covers AC-PLUGINS-CHANGES-VIEWS-001.3
+it("selects only the matching repository when grouped rows share a path", () => {
+  const files = sharedFiles.map((file) => ({ ...file, path: "same.ts" }));
+  const view = {
+    key: "layer",
+    unstaged: new Map(
+      files.map((file) => [file.repositoryName!, [{ id: "g", label: "Group", files: [file] }]]),
+    ),
+    staged: new Map(),
+  };
+  render(<WorkingTreeOwner contextKey={TASK_A_ENV_A} files={files} view={view} />);
+  const [first, second] = screen.getAllByTestId("file-row-same.ts");
+  fireEvent.click(second, { ctrlKey: true });
+  expect(first.getAttribute(DATA_SELECTED)).toBe(NOT_SELECTED);
+  expect(second.getAttribute(DATA_SELECTED)).toBe(TRUE_ATTRIBUTE);
 });

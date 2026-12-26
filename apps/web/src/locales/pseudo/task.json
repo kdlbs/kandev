@@ -3862,5 +3862,10 @@
   "recoverySessionAttention": "Ńēēďś àţţēńţĩōń",
   "recoverySessionStatusLabel": "{{session}}: {{status}}",
   "recoveryFactsSession": "Śēĺēćţēď śēśśĩōń: {{session}}",
+  "changesWorkingFiles": "Ŵōŕķĩńĝ ƒĩĺēś",
+  "changesViewDefault": "Ďēƒàũĺţ",
+  "changesViewUnavailable": "Vĩēŵ ũńàvàĩĺàƀĺē.",
+  "changesRestoreDefault": "Ŕēśţōŕē ďēƒàũĺţ",
+  "changesViewNotSaved": "Ţĥĩś vĩēŵ ćōũĺď ńōţ ƀē śàvēď ĩń ţĥĩś ƀŕōŵśēŕ.",
   "changesRecoveryPaused": "Śàvēď ćĥàńĝēś àŕē ōũţ ōƒ ďàţē ŵĥĩĺē ţĥē śēśśĩōń ŕēćōńńēćţś. À ŕēƒŕēśĥ ŕũńś àƒţēŕ ŕēćōvēŕŷ."
 }

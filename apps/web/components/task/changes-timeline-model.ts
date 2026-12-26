@@ -1,6 +1,7 @@
 import { groupByRepositoryName } from "@/lib/group-by-repo";
 import type { VisibleRow } from "@/hooks/use-tree";
 import { changedFileTargetFromSelectionKey } from "./changes-timeline-selection";
+import type { ChangesViewGroup } from "./changes-view-projection";
 import type { ChangedFile } from "./changes-panel-helpers";
 import type { RootPullRequest } from "./changes-root-pull-requests";
 import {
@@ -28,7 +29,21 @@ export type {
 
 type ChangesLayout = "flat" | "tree";
 
+export type WorkingFileView = {
+  key: string;
+  staged: ReadonlyMap<string, ChangesViewGroup[]>;
+  unstaged: ReadonlyMap<string, ChangesViewGroup[]>;
+};
+
 export type ChangesTimelineRow =
+  | {
+      kind: "view-group";
+      key: string;
+      variant: ChangesFileSection;
+      repositoryName: string;
+      label: string;
+      skipFocus: true;
+    }
   | {
       kind: "section";
       inlineFile?: ChangedFile;
@@ -74,6 +89,8 @@ export type ChangesTimelineRow =
   | ChangesHistoryTimelineRow;
 
 export type ChangesTimelineSectionInput = {
+  viewKey?: string;
+  groupsByRepository?: ReadonlyMap<string, ChangesViewGroup[]>;
   variant: ChangesFileSection;
   files: ChangedFile[];
   /** Complete section size; defaults to the filtered file count when absent. */
@@ -192,8 +209,13 @@ function appendWorkingTreeSectionRows(
   const key = rowKey("section", repositoryName, section.variant);
   const collapsed = options.collapsedSections?.has(key) ?? section.collapsed;
   const count = section.count ?? section.files.length;
+  const groups = section.groupsByRepository?.get(repositoryName);
   const inlineFile =
-    options.compactFolders && options.layout === "tree" && count === 1 && section.files.length === 1
+    !groups &&
+    options.compactFolders &&
+    options.layout === "tree" &&
+    count === 1 &&
+    section.files.length === 1
       ? section.files[0]
       : undefined;
   rows.push({
@@ -206,7 +228,19 @@ function appendWorkingTreeSectionRows(
     collapsed,
   });
   if (collapsed) return;
-  if (!inlineFile)
+  if (groups) {
+    for (const group of groups) {
+      rows.push({
+        kind: "view-group",
+        key: rowKey("view-group", section.viewKey, repositoryName, section.variant, group.id),
+        variant: section.variant,
+        repositoryName,
+        label: group.label,
+        skipFocus: true,
+      });
+      appendFlatFiles(rows, section.variant, repositoryName, group.files);
+    }
+  } else if (!inlineFile)
     appendWorkingTreeFiles({
       rows,
       section,
@@ -239,17 +273,7 @@ function appendWorkingTreeFiles(options: {
 }): void {
   const { rows, section, files, layout, collapsedDirectories, repositoryName, nested } = options;
   if (layout !== "tree") {
-    for (const file of files) {
-      rows.push({
-        kind: "file",
-        key: rowKey("file", section.variant, repositoryName, file.changeLayer ?? "", file.path),
-        variant: section.variant,
-        file,
-        repositoryName,
-        treeMode: false,
-        indentPx: 0,
-      });
-    }
+    appendFlatFiles(rows, section.variant, repositoryName, files);
     return;
   }
 
@@ -290,6 +314,25 @@ function appendWorkingTreeFiles(options: {
       repositoryName,
       treeMode: true,
       indentPx: (nested ? 12 : 0) + treeRow.depth * 12,
+    });
+  }
+}
+
+function appendFlatFiles(
+  rows: ChangesTimelineRow[],
+  variant: ChangesFileSection,
+  repositoryName: string,
+  files: ChangedFile[],
+) {
+  for (const file of files) {
+    rows.push({
+      kind: "file",
+      key: rowKey("file", variant, repositoryName, file.changeLayer ?? "", file.path),
+      variant,
+      file,
+      repositoryName,
+      treeMode: false,
+      indentPx: 0,
     });
   }
 }

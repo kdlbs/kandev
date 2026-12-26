@@ -13,6 +13,7 @@ import type { OpenDiffOptions } from "@/lib/state/diff-target-types";
 import { FileRow, BulkActionTargetBar } from "./changes-panel-file-row";
 import { FileSectionActions } from "./changes-panel-repo-groups";
 import { splitChangesFilePath } from "./changes-file-tree-model";
+import { estimateChangesTimelineRowSize } from "./changes-timeline-row-size";
 import { TreeDirRow } from "./changes-panel-tree";
 import type { ChangedFile } from "./changes-panel-helpers";
 import type { RootPullRequest } from "./changes-root-pull-requests";
@@ -23,6 +24,7 @@ import {
   type ChangesHistoryTimelineRow,
   type ChangesTimelineRow,
   type ChangesTimelineSectionInput,
+  type WorkingFileView,
 } from "./changes-timeline-model";
 import {
   changedFileTargetsFromSelectionKeys,
@@ -42,6 +44,7 @@ const SECTION_DOT_COLORS: Record<ChangesFileSection, string> = {
 };
 
 type ChangesWorkingTreeProps = {
+  view?: WorkingFileView;
   rootLinks?: ReadonlyMap<string | null, RootPullRequest[]>;
   rootOrder?: string[];
   filtering?: boolean;
@@ -222,6 +225,8 @@ function buildWorkingTreeSections(
   if (props.hasStaged) {
     sections.push({
       variant: "staged",
+      viewKey: props.view?.key,
+      groupsByRepository: props.view?.staged,
       files: props.stagedFiles,
       count: props.stagedCount,
       repositoryCounts: props.stagedRepositoryCounts,
@@ -232,6 +237,8 @@ function buildWorkingTreeSections(
   if (props.hasUnstaged) {
     sections.push({
       variant: "unstaged",
+      viewKey: props.view?.key,
+      groupsByRepository: props.view?.unstaged,
       files: props.unstagedFiles,
       count: props.unstagedCount,
       repositoryCounts: props.unstagedRepositoryCounts,
@@ -267,6 +274,7 @@ function useWorkingTreeRows(
       layout,
       compactFolders,
       props.historyRows,
+      props.view,
       props.rootLinks,
       props.rootOrder,
       props.filtering,
@@ -320,49 +328,6 @@ function useWorkingTreeScrollMargin(props: ChangesWorkingTreeProps, hasUnassigne
   return { anchorRef, scrollMargin };
 }
 
-const DESKTOP_ROW_SIZES: Record<ChangesTimelineRow["kind"], number> = {
-  section: 28,
-  repository: 32,
-  directory: 24,
-  file: 28,
-  selection: 32,
-  "history-section": 28,
-  "history-repository": 28,
-  commit: 34,
-  "commit-directory": 28,
-  "commit-file": 28,
-  "pr-file": 28,
-  "commit-status": 36,
-};
-
-const TOUCH_ROW_SIZES: Record<ChangesTimelineRow["kind"], number> = {
-  section: 44,
-  repository: 44,
-  directory: 44,
-  file: 44,
-  selection: 48,
-  "history-section": 44,
-  "history-repository": 44,
-  commit: 56,
-  "commit-directory": 44,
-  "commit-file": 48,
-  "pr-file": 48,
-  "commit-status": 48,
-};
-
-function estimateChangesTimelineRowSize(row: ChangesTimelineRow, touchMode: boolean): number {
-  const baseSize = (touchMode ? TOUCH_ROW_SIZES : DESKTOP_ROW_SIZES)[row.kind];
-  const paddingBlockEndPx = "paddingBlockEndPx" in row ? (row.paddingBlockEndPx ?? 0) : 0;
-  if (!("groups" in row)) return baseSize + paddingBlockEndPx;
-  const hasSeparateDetailRows =
-    row.kind === "commit" &&
-    row.expanded &&
-    (row.detail.status === "error" || row.detail.status === "loaded");
-  return baseSize + paddingBlockEndPx - (hasSeparateDetailRows ? COMMIT_ROW_FOOTER_PX : 0);
-}
-
-const COMMIT_ROW_FOOTER_PX = 4;
-
 function toggleSetValue<T>(current: Set<T>, value: T): Set<T> {
   const next = new Set(current);
   if (next.has(value)) next.delete(value);
@@ -388,6 +353,14 @@ function renderChangesTimelineRow(args: ChangesTimelineRowRenderArgs) {
   const { row } = args;
   if ("groups" in row) return args.renderHistoryRow?.(row) ?? null;
   switch (row.kind) {
+    case "view-group":
+      return (
+        <h4 className="flex h-6 items-end px-2 pb-0.5 text-xs font-medium text-muted-foreground max-md:h-8 [@media(pointer:coarse)]:h-8">
+          <span className="truncate" title={row.label}>
+            {row.label}
+          </span>
+        </h4>
+      );
     case "section":
       return renderSectionTimelineRow(row, args);
     case "repository":

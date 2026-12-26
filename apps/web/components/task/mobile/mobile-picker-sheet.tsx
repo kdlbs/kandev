@@ -18,6 +18,7 @@ import {
 
 type MobilePickerSheetProps = {
   open: boolean;
+  autoFocus?: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   description?: string;
@@ -62,6 +63,7 @@ function compactShortClass(compactShort: boolean, className: string) {
  */
 export function MobilePickerSheet({
   open,
+  autoFocus,
   onOpenChange,
   title,
   description,
@@ -122,7 +124,7 @@ export function MobilePickerSheet({
                 }
               : (hostedEscape ?? onEscapeKeyDown);
           return (
-            <Drawer open={open} onOpenChange={onOpenChange}>
+            <Drawer open={open} onOpenChange={onOpenChange} autoFocus={autoFocus}>
               {triggerContent}
               <DrawerContent
                 {...contentProps}
@@ -140,7 +142,7 @@ export function MobilePickerSheet({
       </MobileConfirmationHost>
     );
   return (
-    <Drawer open={open} onOpenChange={onOpenChange}>
+    <Drawer open={open} onOpenChange={onOpenChange} autoFocus={autoFocus}>
       {triggerContent}
       <DrawerContent
         className={compactShortClass(compactShort, SHORT_SHEET_DRAWER_CLASS)}

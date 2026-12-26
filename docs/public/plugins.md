@@ -371,6 +371,24 @@ disk on its first restart after upgrading to this version.
 Related: [Authoring a plugin](plugins-authoring.md), [Plugin manifest
 reference](plugins-manifest.md), and [Extending Kandev](extending-kandev.md).
 
+## Group working files in Changes
+
+Open **Changes** in a task. If an enabled plugin provides a view, use
+**Working files** to choose it. On a phone, open **Views** and tap
+**Changes** first. The picker shows which plugin owns each view.
+
+A view can group files within each repository's staged and unstaged lists.
+Search, diffs and Git actions still work in Kandev. Choose **Default** to
+return to your usual flat or tree layout. This browser remembers your choice
+for your account and workspace.
+
+If the view becomes unavailable, Changes shows the default list. Use
+**Restore default** to clear the saved choice, or keep it to resume the
+view when the plugin works again.
+
+Only install plugins you trust. To create a view in your own repository,
+start with the [working files example](plugins-authoring.md#group-working-files-in-changes).
+
 ## Preview files with a plugin
 
 A compatible viewer automatically loads a workspace file when you open it in
