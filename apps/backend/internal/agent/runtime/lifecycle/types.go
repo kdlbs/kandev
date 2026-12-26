@@ -418,6 +418,10 @@ type AgentExecution struct {
 	// Conversation-resume intent is a separate fact and never authorizes or
 	// prevents destructive cleanup.
 	attachedExistingCompute bool
+	// workspaceHandedOff records that agent start was requested for a session.
+	// The task environment then owns the container, so a failed start must not
+	// remove it.
+	workspaceHandedOff atomic.Bool
 	// attemptCreatedAgentctlInstanceID records the exact agentctl helper this
 	// attempt created inside retained compute. It authorizes attempt-local
 	// cleanup only; an empty value means the helper was adopted or pre-existing.

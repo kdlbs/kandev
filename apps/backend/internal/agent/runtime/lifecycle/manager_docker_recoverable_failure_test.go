@@ -49,6 +49,46 @@ func TestDockerRecoverableFailureRetainsEstablishedContainer(t *testing.T) {
 	}
 }
 
+// @covers AC-EXECUTORS-LOCAL-DOCKER-001.4
+// @covers AC-EXECUTORS-REMOTE-DOCKER-001.19
+func TestDockerFailedStartPreservesHandedOffContainer(t *testing.T) {
+	for _, runtimeName := range []executor.Name{executor.NameDocker, executor.NameRemoteDocker} {
+		t.Run(string(runtimeName), func(t *testing.T) {
+			for _, tc := range []struct {
+				name      string
+				sessionID string
+				reason    string
+				force     bool
+			}{
+				{"bootstrap failure", "session", StopReasonAgentBootstrapFailed, false},
+				{"cancelled resume", "session", StopReasonCancelledResume, false},
+				{"task deleted", "session", StopReasonTaskDeleted, true},
+				{"execution without a session", "", StopReasonAgentBootstrapFailed, true},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					log := newTestRegistryLogger()
+					registry := NewExecutorRegistry(log)
+					backend := &stopTrackingExecutor{MockExecutor: MockExecutor{name: runtimeName}}
+					registry.Register(backend)
+					mgr := NewManager(newTestRegistry(), &MockEventBus{}, registry, nil, nil, nil, ExecutorFallbackWarn, "", log)
+					cleanupManagerStopCh(t, mgr)
+					host, port := newAgentctlStatusServer(t, http.StatusOK)
+					execution := &AgentExecution{
+						ID: "execution", TaskID: "task", SessionID: tc.sessionID,
+						RuntimeName: runtimeName, ContainerID: "container",
+						agentctl: agentctl.NewClient(host, port, log),
+					}
+					require.NoError(t, mgr.executionStore.Add(execution))
+
+					require.ErrorContains(t, mgr.StartAgentProcess(context.Background(), execution.ID), "no agent command configured")
+					require.NoError(t, mgr.StopAgentWithReason(context.Background(), execution.ID, tc.reason, true))
+					require.Equal(t, []bool{tc.force}, backend.forces)
+				})
+			}
+		})
+	}
+}
+
 // @covers AC-EXECUTORS-LOCAL-DOCKER-001.2
 func TestDockerAttachedBootstrapFailurePreservesRealContainer(t *testing.T) {
 	engine, server := newRecordingDockerEngine(t)
