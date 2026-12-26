@@ -50,6 +50,9 @@ Provider changes and automatic per-push review.
     ".github/scripts/automatic-review-inputs_test.py",
     ".github/scripts/claude-code-review-workflow-contract_test.py",
     ".github/scripts/claude-initial-review.test.cjs",
+    ".github/scripts/pr-walkthrough-history.sh",
+    ".agents/skills/pr-walkthrough/scripts/pr-walkthrough-context",
+    "docs/specs/ci/system-design/privileged-workflow-inputs.md",
     "scripts/check-workflows.py"
   ],
   "scenarios": [
@@ -62,8 +65,8 @@ Provider changes and automatic per-push review.
       "risk": "high",
       "cadence": "early",
       "setup": "Approved fork at A and an unchanged control",
-      "action": "Move to B during fetch or before posting, repeat with lookup failure and request fresh review",
-      "expected": "No stale post, genuine errors visible, authorized B reviewed once",
+      "action": "Mock movement to B during fetch or before posting, a failed lookup, and the fresh-review route",
+      "expected": "No post after confirmed movement, genuine errors visible, and the authorized fresh-review route remains available",
       "check": "Mock fetch and posting boundaries in automatic-review-inputs_test.py and workflow contracts",
       "surfaces": []
     }
@@ -360,6 +363,19 @@ Independent feedback and Claude initial review design.
     "evidence": ["docs/plans/review-first-ci/evidence/03-review-validation-attempt-20.md"],
     "sha256": {
       "docs/plans/review-first-ci/evidence/03-review-validation-attempt-20.md": "566cf95cc56dccf423105dcbb823101e467ef06de8fce65c4b8f67223b692cc7"
+    }
+  },
+  {
+    "id": "fork-move",
+    "attempt": 21,
+    "observed": "The input fixture preserves history and live-head lookup errors together; confirmed movement still supersedes. Input, posting, workflow, and initial-review tests passed.",
+    "resolution": "Reran the fork review boundaries and corrected the local scope of the scenario.",
+    "verdict": "pass",
+    "revision": "8d86bb49de51566c96a6439a59fc5d1cc4a4b3ba+dirty",
+    "digest": "28eb47357583a796bafaf4aeabc5d75e887be96a23c315261beb1a76cde3d0f6",
+    "evidence": ["docs/plans/review-first-ci/evidence/pr-6239-fixup.md"],
+    "sha256": {
+      "docs/plans/review-first-ci/evidence/pr-6239-fixup.md": "de4db1f53385e467c38e111079a273b20e03fde9f1e031264d408223b0477d76"
     }
   }
 ]

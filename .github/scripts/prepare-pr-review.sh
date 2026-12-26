@@ -61,7 +61,10 @@ if [[ "$VERIFY_CURRENT_HEAD" == 1 ]]; then
     [[ -z "$history_output" ]] || printf '%s\n' "$history_output"
   else
     history_status=$?
-    current_head="$(current_pr_head)" || exit 1
+    if ! current_head="$(current_pr_head)"; then
+      printf '%s\n' "$history_output" >&2
+      exit "$history_status"
+    fi
     if [[ "$current_head" != "$HEAD_SHA" ]]; then
       mark_superseded "$current_head"
     fi

@@ -46,10 +46,12 @@ class GateTests(unittest.TestCase):
             "e2e-tests.yml",
             "sso-account-lifecycle-validation.yml",
         ):
-            self.assertIn(f"uses: ./.github/workflows/{reusable_workflow}", full_ci)
+            use = f"    uses: ./.github/workflows/{reusable_workflow}\n"
+            self.assertIn(use, full_ci)
+            caller = re.split(r"\n  [\w-]+:\n", full_ci.split(use, 1)[1])[0]
+            self.assertIn("    with:\n      full_suite: true\n", caller)
         self.assertIn("vars.KANDEV_REVIEW_FIRST_CI == 'true'", full_ci)
         self.assertIn("needs.admission.outputs.run_sso == 'true'", full_ci)
-        self.assertIn("full_suite: true", full_ci)
         self.assertIn("pull-requests: read", full_ci)
         self.assertNotIn("actions: write", full_ci)
         self.assertNotIn("contents: write", full_ci)
@@ -223,6 +225,28 @@ class GateTests(unittest.TestCase):
                     self.assertIn("if: always()", source)
                     Path(directory, "apps/web/e2e/merged-report.json").unlink()
                     self.assertNotEqual(run({}), 0)
+
+    def test_sso_browser_uses_the_tested_revision_and_contributes_to_verdict(self):
+        workflow = "sso-account-lifecycle-validation.yml"
+        text = (WORKFLOWS / workflow).read_text()
+        browser = text.split("\n  access-ui-browser:\n", 1)[1].split("\n  prerequisite-focused:\n", 1)[0]
+        self.assertIn("if: inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true'", browser)
+        self.assertIn("ref: ${{ github.sha }}", browser)
+        self.assertIn('test "$(git rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"', browser)
+        source, script, results = gate(workflow, "sso-gate")
+        self.assertIn("needs: [validate, prerequisite-focused, access-ui-browser]", source)
+        with tempfile.TemporaryDirectory() as directory:
+            for expected, conclusion in (("true", "success"), ("false", "skipped")):
+                for browser_result in ("success", "skipped", "failure", "cancelled", ""):
+                    env = {
+                        **os.environ,
+                        **dict.fromkeys(results, conclusion),
+                        "EXPECT_RUN": expected,
+                        "BROWSER_RESULT": browser_result,
+                        "GITHUB_OUTPUT": str(Path(directory) / "output"),
+                    }
+                    result = subprocess.run(["bash", "-c", script], env=env, capture_output=True)
+                    self.assertEqual(result.returncode == 0, browser_result == conclusion)
 
     def test_unknown_pr_base_runs_e2e_instead_of_creating_an_exemption(self):
         workflow = (WORKFLOWS / "e2e-tests.yml").read_text()

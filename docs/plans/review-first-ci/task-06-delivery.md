@@ -56,6 +56,7 @@ No live workflow edits, force pushes or unconditional retries.
     ".github/workflows/e2e-tests.yml",
     ".github/workflows/sso-account-lifecycle-validation.yml",
     "scripts/plan.test.py",
+    "scripts/review-handoff.test.py",
     "scripts/plan.py",
     "scripts/pr-state",
     "scripts/pr-state.test.sh",
@@ -534,6 +535,32 @@ Admission and delivery; Evidence and recovery; existing fork hold contract.
     "evidence": ["docs/plans/review-first-ci/evidence/06-delivery-validation-attempt-16.md"],
     "sha256": {
       "docs/plans/review-first-ci/evidence/06-delivery-validation-attempt-16.md": "9108024e2bbf267ef0a9810743323f3fe0bc41152014498ea97c5b03f23f4d6e"
+    }
+  },
+  {
+    "id": "batched-review",
+    "attempt": 17,
+    "observed": "The CI fixture that failed Harness lint now proves delivery against realistic PR and attempt-job data. Negative controls still reject stale, held, and skipped evidence.",
+    "resolution": "Reran plan, review handoff, and collector suites; waiter scripts are unchanged.",
+    "verdict": "pass",
+    "revision": "8d86bb49de51566c96a6439a59fc5d1cc4a4b3ba+dirty",
+    "digest": "e4990dfd11c35c4f0fe3c8837ec599d4b275edc02431d9b54ed92ba95a5a3915",
+    "evidence": ["docs/plans/review-first-ci/evidence/pr-6239-fixup.md"],
+    "sha256": {
+      "docs/plans/review-first-ci/evidence/pr-6239-fixup.md": "de4db1f53385e467c38e111079a273b20e03fde9f1e031264d408223b0477d76"
+    }
+  },
+  {
+    "id": "retry-lineage",
+    "attempt": 17,
+    "observed": "Standalone-only evidence avoids Full CI lookup. A mixed request containing a Full CI obligation still rejects held or failed admissions.",
+    "resolution": "Reran the exact-attempt evidence collector with standalone and mixed obligations.",
+    "verdict": "pass",
+    "revision": "8d86bb49de51566c96a6439a59fc5d1cc4a4b3ba+dirty",
+    "digest": "e4990dfd11c35c4f0fe3c8837ec599d4b275edc02431d9b54ed92ba95a5a3915",
+    "evidence": ["docs/plans/review-first-ci/evidence/pr-6239-fixup.md"],
+    "sha256": {
+      "docs/plans/review-first-ci/evidence/pr-6239-fixup.md": "de4db1f53385e467c38e111079a273b20e03fde9f1e031264d408223b0477d76"
     }
   }
 ]

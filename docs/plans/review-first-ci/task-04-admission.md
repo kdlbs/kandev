@@ -413,6 +413,19 @@ Admission and delivery; existing suite selectors and `ci-gates_test.py`.
       "docs/plans/review-first-ci/evidence/04-admission-validation-attempt-22.md": "949032ada2890d0c15214ff43689f573d89c3fb2e2292b4d2c1c1174817706a3",
       "docs/plans/review-first-ci/evidence/04-admission-validation-attempt-21.md": "2c95073cc0519082ef0caf432555cf315bad387510a9a39524f65b056b516f57"
     }
+  },
+  {
+    "id": "request-matrix",
+    "attempt": 23,
+    "observed": "Sparse retries retain prior admission evidence. The browser job matches SSO selection and its verdict, and all four suite callers enable full-suite mode.",
+    "resolution": "Reran admission, workflow contract, parser, and pinning checks.",
+    "verdict": "pass",
+    "revision": "8d86bb49de51566c96a6439a59fc5d1cc4a4b3ba+dirty",
+    "digest": "b157624b714eb1ee112acf7c538b3f1b301f1282622428340a90886394436769",
+    "evidence": ["docs/plans/review-first-ci/evidence/pr-6239-fixup.md"],
+    "sha256": {
+      "docs/plans/review-first-ci/evidence/pr-6239-fixup.md": "de4db1f53385e467c38e111079a273b20e03fde9f1e031264d408223b0477d76"
+    }
   }
 ]
 ```

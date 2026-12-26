@@ -420,6 +420,19 @@ Evidence and recovery; trusted metadata pattern in `pr-docs.yml`.
     "sha256": {
       "docs/plans/review-first-ci/evidence/05-gate-validation-attempt-23.md": "21b24568820c7eee51f16326e07e1c6280018fdfa220ce017e804d422b302c8b"
     }
+  },
+  {
+    "id": "gate-race",
+    "attempt": 24,
+    "observed": "The gate uses attempt-specific history, selecting the newest result for each job and retaining untouched jobs. Gate and workflow contracts pass; hosted relay proof is unchanged.",
+    "resolution": "Reran gate regressions after adding explicit retry lineage.",
+    "verdict": "pass",
+    "revision": "8d86bb49de51566c96a6439a59fc5d1cc4a4b3ba+dirty",
+    "digest": "a9a7c73b6ce58a1faaccea1185d0a0546f92dbd14383e7be9fc65a702299c2c3",
+    "evidence": ["docs/plans/review-first-ci/evidence/pr-6239-fixup.md"],
+    "sha256": {
+      "docs/plans/review-first-ci/evidence/pr-6239-fixup.md": "de4db1f53385e467c38e111079a273b20e03fde9f1e031264d408223b0477d76"
+    }
   }
 ]
 ```

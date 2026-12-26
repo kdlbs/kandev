@@ -109,7 +109,7 @@ class AutomaticReviewInputsTest(unittest.TestCase):
         )
         gh.chmod(0o755)
         self.env = {
-            **os.environ,
+            **{k: v for k, v in os.environ.items() if k not in {"BASH_ENV", "BASH_FUNC_gh%%"}},
             "PATH": f"{self.gh_bin}{os.pathsep}{os.environ.get('PATH', '')}",
             "GITHUB_REPOSITORY": "fixture/repo",
             "TRUSTED_SHA": self.trusted,
@@ -246,17 +246,20 @@ class AutomaticReviewInputsTest(unittest.TestCase):
         moved_head = self.git(self.origin, "rev-parse", "HEAD").stdout.strip()
         self.git(self.origin, "update-ref", "refs/pull/42/head", moved_head)
 
-        result = self.prepare(
-            "claude-review-fork",
-            workflow="claude-code-review",
-            overrides={"REVIEW_DIR": ".claude-review"},
-            live_heads=[self.head, self.head],
-        )
-
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("fetched PR head does not match HEAD_SHA", result.stderr)
-        outputs = self.directory / "outputs"
-        self.assertNotIn("review_result=superseded", outputs.read_text() if outputs.exists() else "")
+        for recheck in (self.head, "ERROR"):
+            with self.subTest(recheck=recheck):
+                result = self.prepare(
+                    "claude-review-fork",
+                    workflow="claude-code-review",
+                    overrides={"REVIEW_DIR": ".claude-review"},
+                    live_heads=[self.head, recheck],
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("fetched PR head does not match HEAD_SHA", result.stderr)
+                if recheck == "ERROR":
+                    self.assertIn("Unable to verify the current PR head", result.stderr)
+                outputs = self.directory / "outputs"
+                self.assertNotIn("review_result=superseded", outputs.read_text() if outputs.exists() else "")
 
     # @covers AC-CI-VERIFY-003.2
     def test_unavailable_head_lookup_preserves_a_visible_failure(self) -> None:

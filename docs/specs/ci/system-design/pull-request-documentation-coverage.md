@@ -195,11 +195,13 @@ current PR head under the per-PR lane, including a distinct exception-fence
 status whose target URL identifies that workflow run. Then reevaluate affected
 merge groups under a normalized target-branch lane shared with `merge_group`
 jobs. Ordinary PR writers read the latest fence and keep the required PR
-status pending while the current exception generation has no successful group
-result; a recorded group failure or error remains terminal. After group
-publication, reacquire the per-PR lane, reread the current head, base, and
-labels, verify the fence still names this run, and publish its terminal fence
-before the PR-only result. A group reevaluation never writes the PR status. A
+status pending while group reevaluation is unfinished. After group publication,
+reacquire the per-PR lane, reread the current head, base, and labels, verify the
+fence still names this run, and publish its terminal fence before the PR-only
+result. A completed group policy failure fails the workflow and the group
+status without replacing the PR's own verdict. An operational error or
+unconfirmed group result keeps the PR fenced. A group reevaluation never
+writes the PR status. A
 stale generation cannot publish a terminal fence or PR result. If the snapshot
 changes during evaluation, fail without replacing the current generation.
 GitHub retains up to 100 pending jobs in each lane; additional jobs can be

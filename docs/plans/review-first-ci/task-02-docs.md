@@ -303,6 +303,19 @@ Independent feedback; existing PR documentation coverage design.
     "sha256": {
       "docs/plans/review-first-ci/evidence/02-docs-validation-attempt-16.md": "06039c2346818c38c125a6a72a82eebb263be4aa77f3140210bb3511b06f8db9"
     }
+  },
+  {
+    "id": "docs-race",
+    "attempt": 17,
+    "observed": "A completed group failure no longer overwrites a passing PR verdict. Operational and stale-generation cases remain fenced.",
+    "resolution": "Reran the documentation validator and workflow contract after separating group and PR outcomes.",
+    "verdict": "pass",
+    "revision": "8d86bb49de51566c96a6439a59fc5d1cc4a4b3ba+dirty",
+    "digest": "da61cb1cee55972fc71578437b24f1568822f40c11c55483c44efc3b87ce1f08",
+    "evidence": ["docs/plans/review-first-ci/evidence/pr-6239-fixup.md"],
+    "sha256": {
+      "docs/plans/review-first-ci/evidence/pr-6239-fixup.md": "de4db1f53385e467c38e111079a273b20e03fde9f1e031264d408223b0477d76"
+    }
   }
 ]
 ```

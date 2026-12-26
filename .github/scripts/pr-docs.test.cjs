@@ -3039,8 +3039,8 @@ test('PR final phase fails the run but preserves its own status after group reev
   assert.match(result.result.errors.join('; '), /Affected merge-group reevaluation/);
   assert.deepEqual(statuses, [
     { sha: SHA_C, state: 'pending', context: undefined },
-    { sha: SHA_C, state: 'failure', context: 'PR documentation coverage exception fence' },
-    { sha: SHA_C, state: 'failure', context: 'PR documentation coverage' },
+    { sha: SHA_C, state: 'success', context: 'PR documentation coverage exception fence' },
+    { sha: SHA_C, state: 'success', context: 'PR documentation coverage' },
   ]);
 });
 
@@ -3356,7 +3356,7 @@ test('queue lookup failure leaves the PR status pending until error and logs a b
 });
 
 // @covers AC-CI-PR-DOCS-003.9, AC-CI-PR-DOCS-003.10
-test('an affected group failure blocks PR-head override success', async () => {
+test('an affected group failure does not overwrite the PR-head override verdict', async () => {
   const statuses = [];
   const summaries = [];
   const entries = [
@@ -3408,7 +3408,7 @@ test('an affected group failure blocks PR-head override success', async () => {
     { context: 'PR documentation coverage', sha: SHA_C, state: 'pending' },
     { context: 'PR documentation coverage (merge group reevaluation)', sha: SHA_C, state: 'pending' },
     { context: 'PR documentation coverage (merge group reevaluation)', sha: SHA_C, state: 'failure' },
-    { context: 'PR documentation coverage', sha: SHA_C, state: 'failure' },
+    { context: 'PR documentation coverage', sha: SHA_C, state: 'success' },
   ]);
   assert.match(summaries[0], /Pull request result: \*\*override\*\*/);
   assert.match(summaries[0], /Affected merge groups:/);

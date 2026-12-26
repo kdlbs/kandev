@@ -122,15 +122,15 @@ async function listWorkflowRuns(github, owner, repo, workflowId, eventHeadSha) {
   throw new Error("workflow run history is incomplete");
 }
 
-async function listWorkflowJobs(github, owner, repo, runId) {
+async function listWorkflowJobs(github, owner, repo, runId, attempt) {
   const jobs = [];
   let totalCount = null;
   for (let page = 1; page <= 10; page += 1) {
-    const response = await github.rest.actions.listJobsForWorkflowRun({
+    const response = await github.rest.actions.listJobsForWorkflowRunAttempt({
       owner,
       repo,
       run_id: runId,
-      filter: "latest",
+      attempt_number: attempt,
       per_page: 100,
       page,
     });
@@ -196,6 +196,19 @@ function namedJob(jobs, name) {
   return matches[0];
 }
 
+async function latestAdmissionJob(github, owner, repo, run) {
+  const count = run.run_attempt;
+  if (!Number.isInteger(count) || count < 1 || count > 20) {
+    throw new Error("workflow run attempt history is invalid or exceeds the supported limit");
+  }
+  for (let attempt = count; attempt >= 1; attempt -= 1) {
+    const jobs = await listWorkflowJobs(github, owner, repo, run.id, attempt);
+    const marker = namedJob(jobs, FULL_ADMISSION_JOB);
+    if (marker) return marker;
+  }
+  return undefined;
+}
+
 function candidateRevision(job) {
   const steps = Array.isArray(job?.steps) ? job.steps : [];
   const matches = steps.filter((step) =>
@@ -218,8 +231,7 @@ async function previousAdmission(github, owner, repo, workflowId, pull, eventHea
   candidates.sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at));
 
   for (const run of candidates) {
-    const jobs = await listWorkflowJobs(github, owner, repo, run.id);
-    const admitted = namedJob(jobs, FULL_ADMISSION_JOB);
+    const admitted = await latestAdmissionJob(github, owner, repo, run);
     if (!admitted || admitted.conclusion === "skipped") continue;
     const recordedSha = candidateRevision(admitted);
     if (recordedSha && recordedSha !== testedSha) continue;

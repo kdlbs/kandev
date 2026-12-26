@@ -212,8 +212,8 @@ class FakeApi:
             and (branch is None or value.get("head_branch") == branch)
         ]
 
-    def list_jobs(self, run_id):
-        return copy.deepcopy(self.jobs.get(run_id, []))
+    def list_jobs(self, run):
+        return copy.deepcopy(self.jobs.get(run["id"], []))
 
     def list_statuses(self, sha):
         return [
@@ -378,6 +378,23 @@ class FullCiGateTests(unittest.TestCase):
             requests,
             [("GET", "/repos/kdlbs/kandev/actions/workflows/full-ci.yml")],
         )
+
+    def test_attempt_history_retains_untouched_jobs_but_replaces_retried_verdicts(self):
+        api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")
+        marker = job(MODULE.FULL_CI_ADMITTED_JOB, "success")
+        old = job("Retried job", "success")
+        latest = job("Retried job", "failure")
+        attempts = {1: [marker, old], 2: [latest]}
+
+        def request(method, path, params):
+            self.assertEqual(method, "GET")
+            self.assertEqual(params, {"per_page": 100, "page": 1})
+            paths = {f"/repos/kdlbs/kandev/actions/runs/30/attempts/{n}/jobs": n for n in attempts}
+            rows = attempts[paths[path]]
+            return {"total_count": len(rows), "jobs": rows}
+
+        api.request = request
+        self.assertEqual(api.list_jobs({"id": 30, "run_attempt": 2}), [marker, latest])
 
     def test_pull_request_review_history_uses_the_expected_repository_endpoint(self):
         api = MODULE.GitHubApi("kdlbs", "kandev", "token", "https://api.github.com")

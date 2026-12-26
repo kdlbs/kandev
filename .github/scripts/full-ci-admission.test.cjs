@@ -38,6 +38,7 @@ function previousRun(id, overrides = {}) {
     head_repository: { id: 700, name: "kandev", full_name: "contributor/kandev" },
     status: "completed",
     conclusion: "success",
+    run_attempt: 1,
     created_at: `2026-12-23T12:00:${String(id % 60).padStart(2, "0")}Z`,
     pull_requests: [{ number: PULL_NUMBER, head: { sha: HEAD, ref: "topic", repo: { id: 700 } }, base: { ref: "main", sha: BASE, repo: { id: 701 } } }],
     ...overrides,
@@ -53,7 +54,7 @@ function suiteGate(name, conclusion = "success") {
   };
 }
 
-function githubFixture({ pullRequests, runs = [], jobs = {}, files = [], failFiles = false, associated = [] } = {}) {
+function githubFixture({ pullRequests, runs = [], jobs = {}, attemptJobs = {}, files = [], failFiles = false, associated = [] } = {}) {
   const calls = { pull: 0, runs: 0, runFilters: [], jobs: [], files: [], associated: [] };
   const defaultPull = pullRequest({ changed_files: files.length });
   const pullValues = pullRequests ?? [defaultPull];
@@ -90,9 +91,9 @@ function githubFixture({ pullRequests, runs = [], jobs = {}, files = [], failFil
             },
           };
         },
-        listJobsForWorkflowRun: async ({ run_id, page }) => {
-          calls.jobs.push(run_id);
-          const found = jobs[run_id] ?? [];
+        listJobsForWorkflowRunAttempt: async ({ run_id, attempt_number, page }) => {
+          calls.jobs.push([run_id, attempt_number]);
+          const found = attemptJobs[run_id]?.[attempt_number] ?? (attempt_number === 1 ? jobs[run_id] ?? [] : []);
           return {
             data: {
               total_count: found.length,
@@ -335,6 +336,16 @@ test("skipped gate placeholders from an unrelated label do not block admission",
   const result = await request(github);
 
   assert.equal(result.admit, true);
+});
+
+test("sparse retry history still prevents duplicate admission", async () => {
+  const activeRetry = previousRun(25, { run_attempt: 2, status: "in_progress", conclusion: null });
+  const { github, calls } = githubFixture({
+    runs: [activeRetry],
+    attemptJobs: { 25: { 1: [suiteGate("Full CI Request Admitted")], 2: [suiteGate("Retried job")] } },
+  });
+  assert.deepEqual(await request(github), { admit: false, reason: "duplicate-active", runSso: false });
+  assert.deepEqual(calls.jobs, [[25, 2], [25, 1]]);
 });
 
 test("failed admitted work waits for targeted recovery and cancelled work can be replaced", async (t) => {

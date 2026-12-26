@@ -425,6 +425,7 @@ jobs:
 
   access-ui-browser:
     name: 05 / Browser
+    if: inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -435,9 +436,13 @@ jobs:
       - name: Check out the exact candidate commit
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
       - name: Set up Go
         uses: actions/setup-go@5064d95ba18d4a9dda7c4cc67adeb03aea1a2a14 # v7.0.0 + upstream dependency refresh
         with:
@@ -602,7 +607,7 @@ jobs:
 
   sso-gate:
     name: ${{ inputs.full_suite && 'SSO suite verdict' || 'SSO verification verdict' }}
-    needs: [validate, prerequisite-focused]
+    needs: [validate, prerequisite-focused, access-ui-browser]
     if: always()
     runs-on: ubuntu-latest
     outputs:
@@ -619,11 +624,12 @@ jobs:
           EXPECT_RUN: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
           VALIDATE_RESULT: ${{ needs.validate.result }}
           PREREQUISITE_RESULT: ${{ needs['prerequisite-focused'].result }}
+          BROWSER_RESULT: ${{ needs['access-ui-browser'].result }}
         run: |
           set -euo pipefail
           if [[ "${EXPECT_RUN}" == "true" ]]; then expected=success; else expected=skipped; fi
-          if [[ "${VALIDATE_RESULT}" != "${expected}" || "${PREREQUISITE_RESULT}" != "${expected}" ]]; then
-            echo "SSO jobs: expected ${expected}, got validate=${VALIDATE_RESULT}, prerequisite-focused=${PREREQUISITE_RESULT}" >&2
+          if [[ "${VALIDATE_RESULT}" != "${expected}" || "${PREREQUISITE_RESULT}" != "${expected}" || "${BROWSER_RESULT}" != "${expected}" ]]; then
+            echo "SSO jobs: expected ${expected}, got validate=${VALIDATE_RESULT}, prerequisite-focused=${PREREQUISITE_RESULT}, browser=${BROWSER_RESULT}" >&2
             exit 1
           fi
           echo "verdict=success" >> "$GITHUB_OUTPUT"

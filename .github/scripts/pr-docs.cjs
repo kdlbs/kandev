@@ -2389,7 +2389,9 @@ async function run({
                   'An affected merge group does not satisfy documentation coverage.',
                 ],
                 ok: false,
-                status: pullRequestResult.ok ? 'failure' : pullRequestResult.status,
+                status: groupResults.some(groupResult => groupResult.status === 'error')
+                  ? 'error'
+                  : pullRequestResult.ok ? 'failure' : pullRequestResult.status,
               };
             }
           } else if (phase === 'pull-request') {
@@ -2410,7 +2412,7 @@ async function run({
                 ],
                 groupResult: groupResult ?? 'unknown',
                 ok: false,
-                status: pullRequestResult.ok ? status : pullRequestResult.status,
+                status: status === 'error' || pullRequestResult.ok ? status : pullRequestResult.status,
               };
             } else {
               result = pullRequestResult;
@@ -2422,7 +2424,7 @@ async function run({
         result = pullRequestResult;
       }
       if (publishStatus) {
-        const publishedResult = phase === 'pull-request' || isLabelTransition
+        const publishedResult = isLabelTransition && result.status === 'error'
           ? result
           : pullRequestResult;
         const publishedSha = publishedResult.headSha ?? pullRequestResult.headSha ?? pendingSha;

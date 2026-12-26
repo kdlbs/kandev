@@ -162,7 +162,7 @@ class GateApi(Protocol):
         self, workflow: str, head_sha: str | None, event: str, branch: str | None = None
     ) -> list[dict[str, Any]]: ...
 
-    def list_jobs(self, run_id: int) -> list[dict[str, Any]]: ...
+    def list_jobs(self, run: dict[str, Any]) -> list[dict[str, Any]]: ...
 
     def list_statuses(self, sha: str) -> list[dict[str, Any]]: ...
 
@@ -735,7 +735,7 @@ def evaluate_job(
 
     run = runs[0]
     target_url = run.get("html_url")
-    jobs = api.list_jobs(run.get("id"))
+    jobs = api.list_jobs(run)
     job = job_by_name(jobs, check.job)
     if job is None:
         if run.get("status") != "completed":
@@ -773,7 +773,7 @@ def evaluate_full_ci(
     for run in runs:
         target_url = run.get("html_url")
         status = run.get("status")
-        jobs = api.list_jobs(run.get("id"))
+        jobs = api.list_jobs(run)
         admitted = job_by_name(jobs, FULL_CI_ADMITTED_JOB)
         if admitted is None:
             if status != "completed":
@@ -1069,14 +1069,28 @@ class GitHubApi:
             array_key="workflow_runs",
         )
 
-    def list_jobs(self, run_id: int) -> list[dict[str, Any]]:
-        if not isinstance(run_id, int):
+    def list_jobs(self, run: dict[str, Any]) -> list[dict[str, Any]]:
+        run_id = run.get("id")
+        count = run.get("run_attempt")
+        if type(run_id) is not int or run_id < 1:
             raise GateError("GitHub returned a workflow run without an integer ID")
-        return self.list_pages(
-            self.repository_path(f"/actions/runs/{run_id}/jobs"),
-            {"filter": "latest"},
-            array_key="jobs",
-        )
+        if type(count) is not int or not 1 <= count <= 20:
+            raise GateError("GitHub returned invalid or excessive workflow attempt history")
+        latest_by_name: dict[str, list[dict[str, Any]]] = {}
+        for attempt in range(1, count + 1):
+            jobs = self.list_pages(
+                self.repository_path(f"/actions/runs/{run_id}/attempts/{attempt}/jobs"),
+                {},
+                array_key="jobs",
+            )
+            attempt_by_name: dict[str, list[dict[str, Any]]] = {}
+            for job in jobs:
+                name = job.get("name")
+                if not isinstance(name, str) or not name:
+                    raise GateError("GitHub returned a workflow job without a name")
+                attempt_by_name.setdefault(name, []).append(job)
+            latest_by_name.update(attempt_by_name)
+        return [job for jobs in latest_by_name.values() for job in jobs]
 
     def list_statuses(self, sha: str) -> list[dict[str, Any]]:
         if not exact_sha(sha):

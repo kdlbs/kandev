@@ -82,6 +82,12 @@ Confirm the resulting status targets the current open main PR head. Keep
 independent review protection: a missing artifact can leave an older status
 visible until a maintainer reconciles it.
 
+An advance of `main` alone does not trigger a write to every open PR. A
+previously published PR-head status can remain visible until the next trusted
+event or manual reconciliation. Before relying on it, reconcile the PR and
+confirm the gate evaluated the current merge revision. Keep current-revision
+and merge-group checks independently enforced during rollout.
+
 #### Review-first rollout on Kandev PRs
 
 1. After the workflows land on `main`, leave `KANDEV_REVIEW_FIRST_CI` unset.

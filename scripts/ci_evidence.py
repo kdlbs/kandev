@@ -380,7 +380,9 @@ def collect(pr, obligations):
     if not isinstance(tested_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", tested_sha):
         raise ValueError("current PR merge revision is unavailable")
     results, direct_workflows = [], {}
-    parent = admitted_parent(pull, source, source_repo, tested_sha)
+    parent = None
+    if any(item["ci"]["workflow"] in PARENT_JOB_PREFIX for item in obligations):
+        parent = admitted_parent(pull, source, source_repo, tested_sha)
     for item in obligations:
         spec = item["ci"]
         filename = spec["workflow"]

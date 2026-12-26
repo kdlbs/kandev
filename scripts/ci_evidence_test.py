@@ -194,6 +194,33 @@ class CiEvidenceTests(unittest.TestCase):
         self.assertEqual(result[0]["parent_workflow"], "full-ci.yml")
         self.assertEqual(result[0]["parent_job"], "Backend full suite / Backend Tests (1/4)")
 
+    def test_standalone_obligations_ignore_held_or_failed_full_ci(self):
+        obligation = self.obligation("Harness files pass lint")
+        obligation["ci"]["workflow"] = "lint-harness-files.yml"
+        direct = run(run_attempt=1)
+        harness_job = job(301, obligation["ci"]["job"])
+        for parent_status, parent_conclusion in (
+            ("action_required", None), ("completed", "failure")
+        ):
+            parent = run(run_attempt=1, status=parent_status, conclusion=parent_conclusion)
+            parent["id"] = 89
+            admission = job(890, "Admit Full CI Request", conclusion="failure")
+            skipped = skipped_job(891, "Full CI Request Admitted")
+            runs = {"full-ci.yml": [parent], "lint-harness-files.yml": [direct]}
+            attempts = {89: [(1, [admission, skipped])], RUN_ID: [(1, [harness_job])]}
+            with (
+                self.subTest(status=parent_status),
+                patch.object(MODULE, "api", return_value=pull()),
+                patch.object(MODULE, "clean_head", return_value=HEAD),
+                patch.object(MODULE, "workflow_runs", side_effect=lambda name, *_: runs[name]) as lookup,
+                patch.object(MODULE, "run_attempts", side_effect=lambda item: attempts[item["id"]]),
+            ):
+                result = MODULE.collect(PR, [obligation])
+                self.assertEqual(result[0]["job"], harness_job["id"])
+                self.assertEqual([call.args[0] for call in lookup.call_args_list], ["lint-harness-files.yml"])
+                with self.assertRaisesRegex(ValueError, "admission|maintainer approval"):
+                    MODULE.collect(PR, [obligation, self.obligation()])
+
     def test_collector_rejects_failed_and_cancelled_aggregate_runs(self):
         for conclusion in ("failure", "cancelled"):
             with self.subTest(conclusion=conclusion):
