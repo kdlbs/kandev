@@ -571,6 +571,21 @@ func (h *ssoUpgradeHarness) boot(ctx context.Context, build ssoUpgradeBuild, tar
 		}
 		return nil, err
 	}
+	if cfg.Features.Auth != cell.Mode.Auth ||
+		cfg.Features.MultiTenancy != cell.Mode.MultiTenancy ||
+		cfg.Features.UsageHistory != cell.Mode.UsageHistory {
+		for i := len(cleanups) - 1; i >= 0; i-- {
+			if cleanups[i] != nil {
+				_ = cleanups[i]()
+			}
+		}
+		return nil, fmt.Errorf(
+			"resolved feature flags do not match selected SSO upgrade cell %s: got auth=%t multi_tenancy=%t usage_history=%t, want auth=%t multi_tenancy=%t usage_history=%t",
+			cell.Name,
+			cfg.Features.Auth, cfg.Features.MultiTenancy, cfg.Features.UsageHistory,
+			cell.Mode.Auth, cell.Mode.MultiTenancy, cell.Mode.UsageHistory,
+		)
+	}
 	rt := &ssoUpgradeRuntime{target: target, pool: pool, repos: repos, cleanups: cleanups}
 	fail := func(err error) (*ssoUpgradeRuntime, error) {
 		_ = rt.close()

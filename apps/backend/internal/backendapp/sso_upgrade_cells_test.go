@@ -1,6 +1,7 @@
 package backendapp
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -42,6 +43,45 @@ func setSSOUpgradeFeatureEnvironment(t *testing.T, mode ssoUpgradeMode) {
 		"KANDEV_FEATURES_USAGE_HISTORY": mode.UsageHistory,
 	} {
 		t.Setenv(name, strconv.FormatBool(enabled))
+	}
+}
+
+func TestSSOUpgradeBootRejectsEnvironmentOverridesThatDoNotMatchCell(t *testing.T) {
+	cases := []struct {
+		name string
+		cell ssoUpgradeCell
+		env  string
+	}{
+		{
+			name: "auth",
+			cell: ssoUpgradeCell{Name: "sqlite/local/tenancy-off", Engine: "sqlite", Mode: ssoUpgradeMode{Auth: true, UsageHistory: true}},
+			env:  "KANDEV_FEATURES_AUTH",
+		},
+		{
+			name: "multi tenancy",
+			cell: ssoUpgradeCell{Name: "sqlite/local/tenancy-on", Engine: "sqlite", Mode: ssoUpgradeMode{Auth: true, MultiTenancy: true, UsageHistory: true}},
+			env:  "KANDEV_FEATURES_MULTI_TENANCY",
+		},
+		{
+			name: "usage history",
+			cell: ssoUpgradeCell{Name: "sqlite/local/tenancy-off", Engine: "sqlite", Mode: ssoUpgradeMode{Auth: true, UsageHistory: true}},
+			env:  "KANDEV_FEATURES_USAGE_HISTORY",
+		},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			setSSOUpgradeFeatureEnvironment(t, testCase.cell.Mode)
+			t.Setenv(testCase.env, "false")
+			target := newSSOUpgradeTarget(t, "sqlite")
+			harness := &ssoUpgradeHarness{}
+			_, err := harness.boot(
+				context.Background(),
+				ssoUpgradeBuild{Name: "candidate", Revision: strings.Repeat("a", 40)},
+				target,
+				testCase.cell,
+			)
+			require.ErrorContains(t, err, "resolved feature flags do not match selected SSO upgrade cell")
+		})
 	}
 }
 
