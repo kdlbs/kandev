@@ -42,12 +42,15 @@ func (h *ssoUpgradeHarness) runSSOOrder05NormalBoots(
 		require.NoError(t, err)
 		h.assertSSOOrder05Matches(t, baseline, controls[index+1], target, baselineProbes, runtime, cell, nil)
 		require.NoError(t, runtime.close())
-		h.recordCheckpoint(t, report, label, h.candidate, target, target.snapshot(t), baselineProbes, true,
-			map[string]string{
-				"auth_sso_schema_version":       "3",
-				"sso_unit_grant_schema_version": "2",
-				"sso_mode":                      "legacy",
-			})
+		details := map[string]string{
+			"auth_sso_schema_version":       "3",
+			"sso_unit_grant_schema_version": "2",
+			"sso_mode":                      "legacy",
+		}
+		if h.order == "06" {
+			details["oidc_plugin_installed"] = "false"
+		}
+		h.recordCheckpoint(t, report, label, h.candidate, target, target.snapshot(t), baselineProbes, true, details)
 	}
 }
 
@@ -63,13 +66,16 @@ func (h *ssoUpgradeHarness) runSSOOrder05UnsupportedOptIn(
 	require.NoError(t, err)
 	h.assertSSOOrder05Matches(t, baseline, controls[1], target, baselineProbes, runtime, cell, extraFiles)
 	require.NoError(t, runtime.close())
-	h.recordCheckpoint(t, report, "unsupported-opt-in", h.candidate, target, target.snapshot(t), baselineProbes, true,
-		map[string]string{
-			"declared_v2_files":             "1",
-			"legacy_login_unchanged":        "true",
-			"auth_sso_schema_version":       "3",
-			"sso_unit_grant_schema_version": "2",
-		})
+	details := map[string]string{
+		"declared_v2_files":             "1",
+		"legacy_login_unchanged":        "true",
+		"auth_sso_schema_version":       "3",
+		"sso_unit_grant_schema_version": "2",
+	}
+	if h.order == "06" {
+		details["oidc_plugin_installed"] = "false"
+	}
+	h.recordCheckpoint(t, report, "unsupported-opt-in", h.candidate, target, target.snapshot(t), baselineProbes, true, details)
 	require.NotEmpty(t, extraFiles)
 }
 
@@ -79,7 +85,16 @@ func (h *ssoUpgradeHarness) assertSSOOrder05Matches(
 ) {
 	t.Helper()
 	current := target.snapshot(t)
-	require.NoError(t, compareSSOOrder05Snapshots(control, current, h.control.Revision, target.schemaVersion(t), allowedExtraFiles))
+	if h.order == "06" {
+		require.Empty(t, allowedExtraFiles, "Order 06 retry checkpoints do not allow unapproved home files")
+		require.NoError(t, compareSSOOrder06Snapshots(
+			control, current, h.control.Revision, target.schemaVersion(t), nil,
+		))
+	} else {
+		require.NoError(t, compareSSOOrder05Snapshots(
+			control, current, h.control.Revision, target.schemaVersion(t), allowedExtraFiles,
+		))
+	}
 	assertSSOOrder05TablesComplete(t, target)
 	target.assertSchemaVersion(t, h.candidate.Revision)
 	probes := runtime.probes(t, cell)
@@ -128,6 +143,9 @@ func (h *ssoUpgradeHarness) runSSOOrder05AuthFaults(
 	baselineSnapshot := baseline.snapshot(t)
 	interrupted := newSSOUpgradeTarget(t, cell.Engine)
 	h.restoreSnapshot(t, interrupted, cell, baselineSnapshot)
+	if h.order == "06" {
+		rewindSSOOrder06AuthExpansion(t, interrupted, cell.Engine)
+	}
 	installAuthOrder05VersionFailure(t, interrupted)
 	raw := interrupted.rawDB(t)
 	_, err := authstore.New(raw, raw)
@@ -139,6 +157,9 @@ func (h *ssoUpgradeHarness) runSSOOrder05AuthFaults(
 			"failure": "SSO schema version constraint", "auth_sso_schema_version": "2",
 			"outer_version": h.prior.Revision, "retry": "pending",
 		})
+	if h.order == "06" {
+		recordSSOOrder06RetryEffect(t, report, "auth-interrupt-before-commit", interrupted)
+	}
 	removeAuthOrder05VersionFailure(t, interrupted)
 	first, err := authstore.New(raw, raw)
 	require.NoError(t, err)
@@ -148,6 +169,9 @@ func (h *ssoUpgradeHarness) runSSOOrder05AuthFaults(
 	h.recordCheckpoint(t, report, "auth-interrupt-retry-1", h.candidate, interrupted,
 		interrupted.snapshot(t), nil, true,
 		map[string]string{"auth_sso_schema_version": "3", "outer_version": h.prior.Revision, "table_present": "true"})
+	if h.order == "06" {
+		recordSSOOrder06RetryEffect(t, report, "auth-interrupt-retry-1", interrupted)
+	}
 	second, err := authstore.New(raw, raw)
 	require.NoError(t, err)
 	require.NotNil(t, second)
@@ -155,6 +179,9 @@ func (h *ssoUpgradeHarness) runSSOOrder05AuthFaults(
 	h.recordCheckpoint(t, report, "auth-interrupt-retry-2", h.candidate, interrupted,
 		interrupted.snapshot(t), nil, true,
 		map[string]string{"auth_sso_schema_version": "3", "outer_version": h.prior.Revision, "duplicate_rows": "0"})
+	if h.order == "06" {
+		recordSSOOrder06RetryEffect(t, report, "auth-interrupt-retry-2", interrupted)
+	}
 	h.runSSOOrder05PostCommitRetries(t, cell, baseline, controls, baselineProbes, report)
 }
 
@@ -169,6 +196,9 @@ func (h *ssoUpgradeHarness) runSSOOrder05PostCommitRetries(
 		// count and probe history match the control being compared.
 		target := newSSOUpgradeTarget(t, cell.Engine)
 		h.restoreSnapshot(t, target, cell, baselineSnapshot)
+		if h.order == "06" {
+			rewindSSOOrder06AuthExpansion(t, target, cell.Engine)
+		}
 		raw := target.rawDB(t)
 		committed, err := authstore.New(raw, raw)
 		require.NoError(t, err)
@@ -179,6 +209,9 @@ func (h *ssoUpgradeHarness) runSSOOrder05PostCommitRetries(
 			h.recordCheckpoint(t, report, "auth-interrupt-after-commit-before-version-ack", h.candidate, target,
 				target.snapshot(t), nil, true,
 				map[string]string{"auth_sso_schema_version": "3", "outer_version": h.prior.Revision, "table_present": "true"})
+			if h.order == "06" {
+				recordSSOOrder06RetryEffect(t, report, "auth-interrupt-after-commit-before-version-ack", target)
+			}
 		}
 		for range index {
 			runtime, err := h.boot(t.Context(), h.candidate, target, cell)
@@ -187,13 +220,20 @@ func (h *ssoUpgradeHarness) runSSOOrder05PostCommitRetries(
 		}
 		runtime, err := h.boot(t.Context(), h.candidate, target, cell)
 		require.NoError(t, err)
+		checkpointSnapshot := target.snapshot(t)
 		h.assertSSOOrder05Matches(t, baseline, controls[index+1], target, baselineProbes, runtime, cell, nil)
 		require.NoError(t, runtime.close())
-		h.recordCheckpoint(t, report, name, h.candidate, target, target.snapshot(t), baselineProbes, true,
-			map[string]string{
-				"auth_sso_schema_version": "3", "sso_unit_grant_schema_version": "2",
-				"outer_version": h.candidate.Revision, "duplicate_rows": "0",
-			})
+		if h.order != "06" {
+			checkpointSnapshot = target.snapshot(t)
+		}
+		details := map[string]string{
+			"auth_sso_schema_version": "3", "sso_unit_grant_schema_version": "2",
+			"outer_version": h.candidate.Revision, "duplicate_rows": "0",
+		}
+		h.recordCheckpoint(t, report, name, h.candidate, target, checkpointSnapshot, baselineProbes, true, details)
+		if h.order == "06" {
+			recordSSOOrder06RetryEffect(t, report, name, target)
+		}
 	}
 }
 

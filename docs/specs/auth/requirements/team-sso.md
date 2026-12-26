@@ -84,7 +84,23 @@ complete snapshot for one person can contain any subset of those groups.
 
 ### REQ-AUTH-SSO-006: Supported rollout
 
-- **AC-AUTH-SSO-006.1:** The separately distributed official OIDC adapter accepts verified issuer-bound sign-ins and rejects incompatible hosts, invalid tokens and uncertain group results without fallback.
+- **AC-AUTH-SSO-006.1:** On desktop and phone, an operator can save and reload
+  the official OIDC adapter's issuer, client ID, optional scopes, explicit
+  group source and coverage confirmation. The secret stays write-only.
+  Invalid settings identify a correction or retry without enabling sign-in.
+  Installation and draft saves preserve existing access. Only a compatible
+  host and explicitly approved binding can use verified issuer-bound results.
+  Require a complete group set from the selected source, including a known
+  empty set. Missing confirmation, uncertain coverage, invalid tokens and
+  incompatible hosts stop sign-in without fallback. A source confirmation
+  alone never approves policy. Changing approved settings, replacing the
+  bound secret or changing the exact policy group set suspends sign-in and
+  invalidates pending attempts until fresh explicit approval. With the
+  correct credential, admitted members immediately receive mapped access
+  to descendant workspaces. A missing, unrelated or replaced credential
+  removes managed reach while preserving independent manual rights.
+  Reapproval alone restores no managed access. A fresh successful sign-in
+  is required.
 - **AC-AUTH-SSO-006.2:** An operator can follow a rehearsed installation, upgrade, restore and offboarding procedure on SQLite and PostgreSQL. Okta members receive shared maintainer access and a smaller group also manages the organization. Provider support claims require recorded provider evidence.
 - **AC-AUTH-SSO-006.3:** Intermediate upgrades and unactivated installations retain current login behavior and sessions. Only an explicit operator cutover after a successful rehearsal can replace legacy sign-in and require browser reauthentication once. Failed preparation changes no login mode. A retry after lost confirmation cannot repeat invalidation or reopen legacy entry points.
 - **AC-AUTH-SSO-006.4:** Activation is blocked until every active legacy user has a proven independent sign-in path. Remediation preserves account IDs, manual grants and ownership. Eligible members connect explicitly after migration. Privileged and ineligible accounts keep local access without automatic linking or role changes.

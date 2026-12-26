@@ -1758,6 +1758,7 @@
   "ssoErrorCoverageConfirm": "Confirmez que la source de revendication couvre l'ensemble exact de groupes.",
   "ssoErrorCoverageFailed": "Impossible d'approuver la couverture. Vérifiez le mot de passe et la configuration en direct, puis réessayez.",
   "ssoCoverageApproved": "Couverture approuvée pour la révision actuelle.",
+  "ssoCoverageReapprovedSignInRequired": "Couverture approuvée pour la révision actuelle. Les membres doivent se reconnecter pour récupérer leurs accès gérés.",
   "ssoStatusDraft": "Brouillon",
   "ssoStatusInactive": "Désactivée",
   "ssoStatusReady": "Prête au basculement",

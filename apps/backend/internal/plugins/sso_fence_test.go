@@ -215,3 +215,37 @@ func TestSSOConfigDigestTracksLiveIdentityWithoutSecretValues(t *testing.T) {
 		t.Fatalf("config fence error = %v", err)
 	}
 }
+
+func TestSSOConfigSecretRefRequiresTheDeclaredPersistedSlot(t *testing.T) {
+	svc, fsStore, _ := newTestServiceWithVault(t)
+	rec := installConfigPlugin(t, svc, "kandev-plugin-github")
+	if err := svc.UpdateConfig(context.Background(), rec.ID, map[string]any{
+		"github_token": "synthetic-client-secret", "org": "kdlbs",
+	}); err != nil {
+		t.Fatalf("persist secret config: %v", err)
+	}
+
+	ref, err := svc.SSOConfigSecretRef(rec.ID, "github_token")
+	if err != nil || ref != pluginConfigSecretID(rec.ID, "github_token") {
+		t.Fatalf("declared secret ref = %q err=%v", ref, err)
+	}
+	if _, err := svc.SSOConfigSecretRef(rec.ID, "org"); !errors.Is(err, ErrSSOV2Unavailable) {
+		t.Fatalf("nonsecret config field lookup = %v, want refusal", err)
+	}
+	if _, err := svc.SSOConfigSecretRef("kandev-plugin-missing", "github_token"); err == nil {
+		t.Fatal("missing plugin secret reference accepted")
+	}
+
+	for _, value := range []any{
+		"synthetic-client-secret",
+		"vault:plugin:kandev-plugin-other:config:github_token",
+		42,
+	} {
+		if err := fsStore.SetConfig(rec.ID, map[string]any{"github_token": value, "org": "kdlbs"}); err != nil {
+			t.Fatalf("seed malformed persisted secret ref %v: %v", value, err)
+		}
+		if _, err := svc.SSOConfigSecretRef(rec.ID, "github_token"); !errors.Is(err, ErrSSOV2Unavailable) {
+			t.Fatalf("malformed persisted secret ref %v accepted: %v", value, err)
+		}
+	}
+}

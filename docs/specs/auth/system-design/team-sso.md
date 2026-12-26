@@ -16,7 +16,7 @@ requirements:
 
 ## Trust and exchange (REQ-AUTH-SSO-001, REQ-AUTH-SSO-006)
 
-The following v2 behavior applies after the coordinated switch below. Before activation the only live v2 controls are isolated operator preparation and validation. No v2 sign-in or grants.
+Before cutover allow isolated preparation and validation only. No v2 sign-in or grants.
 
 **Operator predicate.** Require an active account with a usable local password, no live external link, a local password session and fresh password proof for sensitive mutations. With tenancy off require the persisted manual admin role. With tenancy on require persisted IsOperator and an active home tenant. Never infer either from the effective role, a PAT, a legacy session or mapped elevation. Inert historical rows do not count as links. Use a separate unlinked authority for preparation. Recheck under lock. Require this predicate for provider reads and writes, approval, activation, policy and mapping edits, native trust changes, relevant flags, recovery tests and changes to recovery authorities. Enforce at every HTTP and socket entry point, including indirect promotion or reset through user management. Deny unauthorized writes before effects. Offline recovery requires host access and an eligible local authority target, never a remote admin override. The offline switch and enrollment verify the same stored authority and fresh local password at the console in place of a browser session.
 
@@ -24,30 +24,45 @@ Require ModeEnabled, completed local setup, explicit canonical HTTPS origin, one
 
 Verify operator-only protections for native install, update, config and flag paths affecting this boundary before enabling. Reject pending edits from an earlier authority at commit. Verify actual loaded revision against approval at activation, discovery, start and commit. Installation with auth off confers no trust. If native code can be replaced outside this boundary by an untrusted tenant, block rollout. Digest binding cannot sandbox native code.
 
-Extend the Plugin service in pluginsdk/proto/kandev/plugin/v1/plugin.proto with optional StartAuthV2 and FinishAuthV2. Require declared auth plus manifest auth_contract=2 and supported RPCs. Unimplemented means unavailable. Example logical payloads for a single call pair follow. Random values are abbreviated.
-
-```json
-{"version":2,"binding":"b7","revision":4,"attempt":"a9","issuer":"https://id.example/oauth2/default","client_id":"web7","redirect_uri":"https://team.example/api/v1/sso/b7/callback","state":"r1","nonce":"n2","group_claim":"groups"}
-{"attempt":"a9","authorization_url":"https://id.example/oauth2/default/v1/authorize?client_id=web7&response_type=code&scope=openid%20email%20groups&redirect_uri=https%3A%2F%2Fteam.example%2Fapi%2Fv1%2Fsso%2Fb7%2Fcallback&state=r1&nonce=n2&code_challenge=c3&code_challenge_method=S256"}
-{"version":2,"binding":"b7","revision":4,"attempt":"a9","state":"r1","code":"q4"}
-{"version":2,"attempt":"a9","issuer":"https://id.example/oauth2/default","subject":"00u7","email":"a@example.org","email_verified":true,"display_name":"A","groups":{"status":"complete","values":["team","platform-admin"]}}
-```
+Require native auth capability, manifest auth_contract=2 and both optional
+`StartAuthV2` and `FinishAuthV2` RPCs in `pluginsdk/proto/kandev/plugin/v1/plugin.proto`.
+Unimplemented means unavailable. Bind both calls to version, binding, revision,
+attempt and state. Start supplies issuer, client, callback, nonce and group
+claim and returns the authorization URL. Finish exchanges the code.
 
 The host passes only typed fields. Plugin private configuration resolves the bound secret. Plugin holds nonce, redirect, revision, state and PKCE verifier per attempt for at most five minutes, consumes once and fails closed on restart. Host validates exact endpoint and unique expected redirect, client, state, nonce, code flow and S256 parameters before redirect. Apply [OIDC Core](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation) and [OAuth security BCP](https://www.rfc-editor.org/rfc/rfc9700.html). Plugin uses bounded TLS discovery and exchange with approved destinations, blocks arbitrary redirects and private network pivots, checks issuer, allowed signing algorithm, signature against issuer keys, audience, authorized party, expiry, issued time and nonce. Reject mismatched UserInfo subject. Never send tokens, cookies, role, org, unit or Kandev credentials across this interface.
 
 Use a success/error oneof. Examples of non-success results are `{"error":"unavailable"}` and `{"error":"invalid_token"}`. Host requires matching version, attempt, exact issuer, nonblank opaque subject, verified valid email and present group envelope. Only complete is usable. Represent complete empty by present complete envelope with zero repeated values. Missing envelope, unspecified status, partial, overage, malformed elements, opaque pagination, timeouts and unproven completeness fail even for admission by domain. Plugin must establish provider-specific completeness for the configured group universe or report incomplete. No coercion, trimming or case folding of group IDs. Deduplicate exact values. Proposed caps of 256 groups, 256 UTF-8 bytes per ID and 128 KiB per response reject overflow without truncation. No generic webhook fallback. In activated mode always consume and reject X-Kandev-Auth-Login and strip plugin Set-Cookie.
+
+### Official OIDC adapter
+
+The separate API 2 plugin uses public SDK v0.10.0 (`AuthV2Handler`),
+minimum host 0.110.0. An absent version check never enables a legacy route.
+`PluginConfigForm` requires issuer, client ID, write-only client secret and
+`group_source` (id_token or userinfo, no default). Extra scopes default empty,
+`group_coverage_confirmed` false. Enforce schema on save. Match issuer and
+client to the binding. For approval verify the stored `vault:` reference
+resolves to the exact `plugin:kandev-plugin-oidc:config:client_secret`
+slot used by GetConfig. Compare its raw ID to `client_secret_ref` before
+reading the revision. Reject unrelated slots even when populated.
+
+Before discovery require confirmed coverage and valid scopes. Append unique
+extras in order to `openid profile email`. Reject offline_access and invalid RFC 6749 syntax. Before deduplication
+limit input to 2 KiB, 16 tokens and 128 bytes per token. Discard refresh tokens. Offer retry after correction.
+
+Use the ID token subject. Fetch same-subject UserInfo for userinfo groups
+or absent token email pair. Reject partial or unverified pairs and conflicting
+emails (exact local part, ASCII case-insensitive domain). Prefer token name.
+Never merge or switch group sources. Require a present inline array from
+the source pinned at Start. Reject overage, referenced groups, pagination
+and malformed indicators without following links. Requalify provider limits
+and mappings before confirming coverage. Silent truncation risk blocks approval.
 
 ## Browser and identity (REQ-AUTH-SSO-002)
 
 Filter SSOProviders and auth.ssoProviders to approved host entries. GET /api/v1/sso/b7/start begins anonymous login only. POST /api/v1/sso/b7/connect requires same-origin CSRF protection, current cookie session and fresh local password proof. No PAT linking. GET callback accepts one code and state or terminal denial. Validate canonical routing via trusted proxy policy, never construct redirects from arbitrary headers. Use fixed local destinations, no-store, no-referrer, host-only Secure HttpOnly SameSite=Lax cookies scoped by instance. Reject wrong origin without touching canonical cookies.
 
 Persist hashed random state, separate browser secret, operation, provider revision, expiry, current user/session or anonymous marker and browser generation. Establish browser identity before start. A cross-site or origin-mismatched start is rejected without changing cookies or canceling existing attempts. Serialize ownership changes for that browser across password, logout, connect and SSO, advancing generation even when a session disappears. Atomically claim once before RPC, then compare generation and session again under lock at commit. A newer same-origin start invalidates only earlier attempts for that browser identity. No lock during network calls. Expired, replayed, swapped, logged-out, canceled and obsolete attempts fail without issuing or clearing a session. Require a fresh start after failure. Return generic localized denial (403), invalid attempt (400) or retry (503) even if storage is unavailable. Never echo plugin text.
-
-Example operator policy at revision 4 follows.
-
-```json
-{"org":"o1","domains":["example.org"],"admit_any":["team"],"admin_any":["platform-admin"],"rules":[{"id":"m1","group":"team","unit":"shared","role":"maintainer"}]}
-```
 
 Require at least one admission constraint. AND configured classes, exact normalized email domain without subdomains, OR within a class. Admin does not imply admission. For domain-only admission complete empty yields member and no grants. With required team missing, deny with no refresh. Check current tenant status and user active state on every path. Store unique (binding, issuer, subject) and (binding, user) in sso_links. Existing link wins independent of email changes, never mutate local email or transfer a link. Ordinary login for an unknown subject with any normalized email collision fails generically. Only the authenticated connect operation may proceed against the caller’s own account. Explicit connect requires same verified account email, same tenant, eligible local member and no conflicting link. Save only the link, then require a fresh SSO login for grants. No guest, manual admin, operator or recovery account connections. Provision new member with org and personal unit, no local password. Prevent adding a local password to SSO-only users by ordinary reset.
 
@@ -73,7 +88,9 @@ Record actor or attempt ID, binding and revision, tenant, ordering information, 
 
 ### Bound configuration and secret changes
 
-Compute the live config digest from canonical validated settings on the host. Include issuer and endpoint settings, client ID, canonical redirect, scopes, group claim and source, coverage confirmation and the bound secret reference and verifiable slot revision. Compare effective config and loaded package identity with the approved tuple for discovery, before Start and Finish dispatch, after the RPC and under `PinSSOV2Binding` for commit. Require matching durable approval and live inputs before granting managed authority. Missing or drifting inputs fail the managed path. Use `secrets.ValueRevisionReader` for slot metadata. Keep plaintext and secret-derived hashes out of approval and evidence.
+Bind issuer, endpoints, client, redirect and claim alongside `SSOConfigDigest`
+(canonical installation metadata, persisted settings and vault references),
+loaded package digest and a separate slot revision. Compare effective config and loaded package identity with the approved tuple for discovery, before Start and Finish dispatch, after the RPC and under `PinSSOV2Binding` for commit. Require matching durable approval and live inputs before granting managed authority. Missing or drifting inputs fail the managed path. Use `secrets.ValueRevisionReader` for slot metadata. Keep plaintext and secret-derived hashes out of approval and evidence.
 
 For any mutation that can affect those inputs, take the host configuration/dispatch write fence and then the auth guard. Revalidate independent local operator authority and expected revision. Commit suspension, an advanced revision, pending write identity and a redacted audit before the first settings or vault write, including a same-slot replacement with identical config bytes. Keep approval fenced through writes, compensation and runtime publication. If suspension cannot commit, abort before configuration effects. If a later write fails, use existing config/vault rollback where possible and keep the new revision suspended across restart. Reapproval requires live readback and fresh local proof. Bind completion to the pending write identity and revision. An abandoned write requires verified recovery under exclusive configuration ownership before clearing it. A Finish that pinned and committed first is invalidated by the later suspension. A Finish that reaches commit after suspension cannot publish a session or grants. Legacy mode keeps its current config semantics.
 
@@ -83,7 +100,24 @@ Order 03 gives the organization-unit store ownership of `sso_unit_grants`, `sso_
 
 The link snapshot stores the binding revision, trusted verification time, nullable deadline, link generation and captured user generation for one v2 link. The user-generation row is explicit for managed authority. Each grant records its binding, link, rule, account, scope, target unit, source role and captured revision and link generation. Index account and target-unit reads. Initial expansion creates empty tables. Only explicit verified authority can populate them.
 
-For every managed read, require enabled auth and durable active SSO, a current enabled and approved binding revision, a matching existing link and account, an active user and applicable active tenant, and matching snapshot and user generations. Use one UTC evaluation time and require `verified_at <= now < valid_until` and `valid_until - verified_at <= 8h`, per the [shared deadline](#authority-deadline-and-revocation). Absent or malformed authority is ineligible. Old generations remain ineligible after re-enable. Instance scope applies only with tenancy off and only to unscoped units and workspaces. A retained tenant assignment under order 02 conveys no managed reach into tenant trees when tenancy is off. With tenancy on, require a nonempty matching organization for the binding, account, grant, units and destination workspace. Resolve current unit IDs and placement. Filter out protected targets, personal ancestors, broken paths and scope mismatches before reducing roles. Apply the same predicate to unit membership, single and bulk reach, assignments and reader audiences. Preserve source origins through those checks and apply the shared workspace-role ordering.
+For every managed read require enabled auth, active SSO, current enabled
+approval and coverage, matching link and active account, valid scope and
+matching snapshot and user generations. At one UTC instant require
+`verified_at <= now < valid_until` and a window of at most eight hours.
+Missing or malformed authority and old generations fail closed after re-enable.
+With tenancy off allow only instance scope on unscoped units and workspaces.
+A retained tenant assignment grants no tenant reach. Otherwise require the
+same active organization for binding, account, grant, units and workspace.
+Check current placement, protected targets, personal ancestors and broken
+paths before reducing by workspace role order. Preserve source origins for
+membership, single and bulk reach, assignments and reader audiences.
+
+Project `b.client_secret_ref` with its revision in `managedGrantBaseSQL`.
+Pass the raw ID through `ManagedBindingApproval` and backend wiring to
+`SSOBindingLiveApproved` for the same live check as sign-in. Use the
+guarded reader for revision metadata. Check each distinct approval tuple
+once per read, never reload bindings per grant or reuse a verdict across
+reads. Reapproval alone creates no managed reach.
 
 Use the same database and `db.Pool.Writer()` handle for both stores. Auth owns verification, revocation and the transaction boundary. Orgunit uses the `*sqlx.Tx` from `WithAuthMutation` for authority and grant writes or readback. Within the database acquire `auth_mutation_guard`, binding, scoped organization, browser, account and link, then affected units in ID order. Keep unit-only transactions off the auth guard. Order 04 consumes the 03 snapshot for both mapped-admin and unit authority. [SQLite transactions](https://www.sqlite.org/lang_transaction.html), [PostgreSQL locking](https://www.postgresql.org/docs/18/explicit-locking.html)
 
@@ -91,7 +125,10 @@ Restrict unit deletion with a database reference from the managed grant to its t
 
 Under the shared auth-to-unit lock order, recheck tenant, deletion authorization and scoped references before committing a durable deletion marker. Count already-marked tenants as deleting when enforcing the last-tenant rule. Rule targets have restricted unit references even with zero grants. Every affected grant or policy writer checks tenant eligibility and absence of the marker in its transaction. The marker survives interruption and fences new references while existing workspace, account, secret and unit cleanup runs idempotently. An authorized retry resumes by the same tenant ID. Recheck references and remove the marker and tenant in the same final transaction. Retain the unit restriction.
 
-Order 04 owns the scoped, audited operator API for removing or retargeting the selected rule, clearing a selected revoked link's grant references or retiring the selected binding through the existing fresh-local-operator controls. Remove only references associated with that action. A remaining current rule target still blocks deletion and is cleared through a rule or binding change. Preserve unrelated and manual rows and apply the existing binding-revision invalidation policy. For deletion, order 03 adds the guard and proves scoped cleanup with seeded data. Order 04 uses isolated seeded v2 coverage for the writers. Production use requires the order 07 gate.
+Use the audited fresh-local-operator API to retarget or remove one rule,
+clear a revoked link's grant references or retire a binding. Apply revision
+invalidation and preserve manual and unrelated rows. Remaining targets still
+block deletion. Exercise cleanup and writes only on seeded fixtures before cutover.
 
 ## Surfaces (REQ-AUTH-SSO-005)
 
@@ -145,11 +182,14 @@ touch actions usable at narrow widths. See the [work order](../../../plans/team-
 
 ### Compatible expansion
 
-AC-AUTH-SSO-006.5 applies equally to orders 01–06 and the final installation before opt-in. With auth off retain the existing unscoped installation and settings. With local auth retain password and token behavior. With legacy SSO retain plugin discovery, callbacks and links. Preserve supported tenancy modes and disabled or suspended states. Do not initialize setup, require a provider, rewrite existing identity or grant rows, change credential validity or advance browser generation on upgrade.
+At every upgrade before opt-in (006.5), preserve unscoped auth-off,
+local password and token access, legacy discovery, callbacks and links in
+all supported tenancy modes. Retain disabled and suspended states, settings,
+setup, browser generation, credentials, identities, data and grants.
 
 Serialize additive migrations on the database writer. Within one transaction per version create missing tables, nullable or compatible defaulted columns and indexes, verify their expected shape, then record completion in the same commit. A retry after interruption rechecks the committed version and shape, rolls forward only missing steps and never duplicates sources, resets mode or reapplies session invalidation. Do not drop or repurpose legacy fields. Keep provider configuration and compatibility checks outside ordinary startup. A failed optional prerequisite disables only the opt-in. Report the reason and remediation to the operator and continue serving the proven current mode. Distinguish unsupported opt-in from damaged activation metadata. An ambiguous committed security state requires recovery from verified state, never a guess that v1 is safe.
 
-Orders 01–06 remain deployable independently in sequence. Add only backward-compatible schema, including an explicit legacy mode initialized once by the order 02 migration. Treat unversioned browser sessions as generation zero while legacy mode is active. Schema version never selects v2. Until order 07 there is no production transition writer. Keep existing boot discovery, webhook bridge, session resolution, local login, PATs and setup unchanged. New adapter uses private RPCs only. Test v2 with isolated fixtures and seeded mode, never a production bypass flag. Staged settings cannot publish buttons, issue credentials or affect authorization. Unknown, unreadable or unexpectedly missing mode after expansion fails closed. From the first expansion, mode-aware intermediate builds refuse an activated database outside test fixtures. Fence older binaries operationally before switching.
+Order 02 initializes legacy mode once. Treat unversioned browser sessions as generation zero while legacy mode is active. Schema version never selects v2. Until order 07 there is no production transition writer. Keep existing boot discovery, webhook bridge, session resolution, local login, PATs and setup unchanged. New adapter uses private RPCs only. Test v2 with isolated fixtures and seeded mode, never a production bypass flag. Staged settings cannot publish buttons, issue credentials or affect authorization. Unknown, unreadable or unexpectedly missing mode after expansion fails closed. From the first expansion, mode-aware intermediate builds refuse an activated database outside test fixtures. Fence older binaries operationally before switching.
 
 ### Account preflight
 

@@ -277,6 +277,7 @@ type managedGrantCandidate struct {
 	BindingOrgID             string         `db:"binding_org_id"`
 	BindingScopeKind         string         `db:"binding_scope_kind"`
 	BindingPluginID          string         `db:"binding_plugin_id"`
+	BindingClientSecretRef   string         `db:"binding_client_secret_ref"`
 	BindingPackageDigest     string         `db:"binding_package_digest"`
 	ConfigSHA256             string         `db:"config_sha256"`
 	ApprovedDigest           string         `db:"approved_digest"`
@@ -301,6 +302,7 @@ const managedGrantBaseSQL = `SELECT g.binding_id, g.link_id, g.rule_id, g.user_i
 	a.user_generation AS authority_user_generation,
 	b.revision AS current_binding_revision, b.enabled AS binding_enabled, b.suspended AS binding_suspended,
 	b.org_id AS binding_org_id, b.scope_kind AS binding_scope_kind, b.plugin_id AS binding_plugin_id,
+	b.client_secret_ref AS binding_client_secret_ref,
 	b.package_digest AS binding_package_digest, b.admission_groups_json, b.role_rules_json,
 	rev.config_sha256, rev.approved_digest, rev.slot_revision AS binding_slot_revision,
 	rev.coverage_sha256,
@@ -381,27 +383,57 @@ func (s *Store) filterEligibleManagedCandidates(
 	placement managedPlacement, units map[string]unitNode,
 ) []managedGrantCandidate {
 	eligible := make([]managedGrantCandidate, 0, len(candidates))
+	approvals := make(map[managedBindingApprovalKey]bool)
 	for _, candidate := range candidates {
-		if s.managedCandidateEligible(ctx, candidate, now, tenancyEnabled, placement, units) {
+		if s.managedCandidateEligible(ctx, candidate, now, tenancyEnabled, placement, units, approvals) {
 			eligible = append(eligible, candidate)
 		}
 	}
 	return eligible
 }
 
-func (s *Store) bindingApprovalCurrent(ctx context.Context, candidate managedGrantCandidate) bool {
+type managedBindingApprovalKey struct {
+	bindingID       string
+	pluginID        string
+	clientSecretRef string
+	packageDigest   string
+	configSHA256    string
+	approvedDigest  string
+	slotRevision    string
+	bindingRevision int64
+}
+
+func managedBindingApprovalKeyFor(candidate managedGrantCandidate) managedBindingApprovalKey {
+	return managedBindingApprovalKey{
+		bindingID: candidate.BindingID, pluginID: candidate.BindingPluginID,
+		clientSecretRef: candidate.BindingClientSecretRef, packageDigest: candidate.BindingPackageDigest,
+		configSHA256: candidate.ConfigSHA256, approvedDigest: candidate.ApprovedDigest,
+		slotRevision: candidate.BindingSlotRevision, bindingRevision: candidate.CurrentBindingRevision,
+	}
+}
+
+func (s *Store) bindingApprovalCurrent(
+	ctx context.Context, candidate managedGrantCandidate, results map[managedBindingApprovalKey]bool,
+) bool {
+	key := managedBindingApprovalKeyFor(candidate)
+	if result, found := results[key]; found {
+		return result
+	}
 	s.mu.RLock()
 	check := s.bindingApproval
 	s.mu.RUnlock()
 	if check == nil {
 		return true
 	}
-	return check(ctx, ManagedBindingApproval{
+	result := check(ctx, ManagedBindingApproval{
 		BindingID: candidate.BindingID, PluginID: candidate.BindingPluginID,
-		PackageDigest: candidate.BindingPackageDigest, ConfigSHA256: candidate.ConfigSHA256,
+		ClientSecretRef: candidate.BindingClientSecretRef,
+		PackageDigest:   candidate.BindingPackageDigest, ConfigSHA256: candidate.ConfigSHA256,
 		ApprovedDigest: candidate.ApprovedDigest, SlotRevision: candidate.BindingSlotRevision,
 		BindingRevision: candidate.CurrentBindingRevision,
 	})
+	results[key] = result
+	return result
 }
 
 func uniqueStrings(values []string) []string {
@@ -419,14 +451,15 @@ func uniqueStrings(values []string) []string {
 
 func (s *Store) managedCandidateEligible(
 	ctx context.Context, candidate managedGrantCandidate, now time.Time, tenancyEnabled bool,
-	placement managedPlacement, units map[string]unitNode,
+	placement managedPlacement, units map[string]unitNode, approvals map[managedBindingApprovalKey]bool,
 ) bool {
-	return s.managedCandidateBaseEligible(ctx, candidate, now, tenancyEnabled, units) &&
+	return s.managedCandidateBaseEligible(ctx, candidate, now, tenancyEnabled, units, approvals) &&
 		managedCandidatePlacementEligible(candidate, placement, units)
 }
 
 func (s *Store) managedCandidateBaseEligible(
-	ctx context.Context, candidate managedGrantCandidate, now time.Time, tenancyEnabled bool, units map[string]unitNode,
+	ctx context.Context, candidate managedGrantCandidate, now time.Time, tenancyEnabled bool,
+	units map[string]unitNode, approvals map[managedBindingApprovalKey]bool,
 ) bool {
 	if !managedAuthorityCurrent(candidate, now) {
 		return false
@@ -441,7 +474,7 @@ func (s *Store) managedCandidateBaseEligible(
 	if !managedCandidateBindingMatches(candidate, unitOrg, tenancyEnabled) {
 		return false
 	}
-	if !s.bindingApprovalCurrent(ctx, candidate) {
+	if !s.bindingApprovalCurrent(ctx, candidate, approvals) {
 		return false
 	}
 	return managedCandidateTargetValid(candidate, unitOrg, units)

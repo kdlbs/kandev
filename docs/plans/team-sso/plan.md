@@ -164,15 +164,59 @@ The [order 05 verification](task-05-access-ui.md#verification) specifies the
 empty, invalid, conflict, inactive, suspended, expired, revoked and recovered
 captures and keyboard checks. Labels and spacing are illustrative.
 
-**UI-OIDC-01** stays with the generated OpenID Connect installation form and
-`settings-06` (AC-AUTH-SSO-006.1). Reuse issuer, client ID, write-only
-client secret, optional Extra scopes, explicit Group source and the adapter's
-claim-coverage checkbox. Access Control owns the canonical callback, exact
-claim name, policy IDs and approval of the concrete group set. The adapter
-checkbox describes the claim source. Approval of a binding remains a separate
-operator action. Integrated 06 checks persistence, secret masking, invalid-scope
-recovery and the coverage and suspension handoff at 1440×900 and 390×844 with
-the packaged adapter. [Order 06](task-06-official-oidc.md)
+### UI-OIDC-01
+
+Settings > Plugins > OpenID Connect > Installation settings. AC-AUTH-SSO-006.1,
+`settings-06`. Reuse PluginConfigForm and existing navigation.
+
+```text
+Desktop 1440x900 | saved draft
+Settings         | OpenID Connect > Installation settings
+> Plugins        | Issuer URL           [https://id.example]
+                 | Client ID            [team-app]
+                 | Client secret        [********]
+                 | Extra scopes         [groups]
+                 | Group source         [id_token v]
+                 | [x] Confirm group coverage
+                 | [Save]
+
+Phone 390x844 | new draft
+< Plugins
+OpenID Connect
+Installation settings
+Issuer URL
+[https://id.example]
+Client ID
+[team-app]
+Client secret
+[Enter secret]
+Extra scopes
+[groups]
+Group source
+[Select source v]
+Choose a source
+[ ] Confirm group coverage
+[Save]
+```
+
+Keep one field per row, field order, explicit id_token or userinfo selection, masked
+replacement and a reachable Save. Keep desktop navigation separate. Phone
+scrolls vertically in one pane with back navigation. Preserve nonsecret
+input on failure, announce errors, focus the invalid field, prevent duplicate
+saves while busy and confirm persistence on reload. Use localized host
+feedback. Labels and spacing are illustrative.
+
+```text
+Saving... [Save disabled]       Failed to save [Retry]
+Sign-in unavailable [Retry]    Access Control > Coverage
+After correction: [Save]       Added: team   Removed: old
+                               Suspended [Review and approve]
+```
+
+Access Control owns callback, claim name, exact policy group IDs and approval.
+The checkbox describes source coverage only. No sign-in change on draft save.
+
+[Order 06 checks](task-06-official-oidc.md#verification)
 
 ## Compatibility release gate
 
@@ -372,13 +416,60 @@ negative cases strict. A missing proof remains an open gate.
 
 ### Archive-backed core integration in order 06
 
-After separate execution authorization and verified repository and SDK inputs, the standalone adapter track can prove `protocol` and `package-06` alongside core 03 → 04 → 05. It supplies the reviewed validation archive and producer provenance. Once 05 is accepted, integrated 06 proves `protocol-old-host`, `settings-06` and `upgrade-06` with those exact bytes. Core integration owns the `upgrade-06` GitHub Actions workflow, historical controls and checker. Order `06-official-oidc` depends on `05-access-ui` and finishes after both checkpoints pass. Order `07-deployment` depends on accepted integrated 06. [Order 06](task-06-official-oidc.md)
+[Order 06](task-06-official-oidc.md) consumes the standalone `protocol`
+and `package-06` reports from plugin PR #2. The adapter owner retains source,
+packaging and protocol responsibility. Core first proves `managed-slot-06` with the production live reader and an isolated typed fixture, independently of archive transport and the issuer. Core revalidates the frozen artifacts
+before `protocol-old-host`, `settings-06` and `upgrade-06`. Require the actual
+installed package for each. The 05 fixture plugin cannot establish this.
+Preserve 05 → 06 → 07. Publication, provider qualification and activation
+remain closed.
 
-Extend `.github/workflows/sso-account-lifecycle-validation.yml` and its `.github/scripts/sso-test-results.py` checker with an order 06 profile. Use the exact reviewed core checkout and digest-bound archive from the separately authorized adapter run. Record the approved external repository and full plugin commit, producer workflow/run/attempt/job and artifact ID, the published artifact digest where provided, and the SHA-256 of the exact native adapter archive after retrieval. Record the installed manifest/package identity, released SDK pin and stamped compatible and prior host versions. Verify the archive before installation and prove those exact bytes reached the host installation path. Use approved read-only artifact access on a disposable runner. A missing archive or unavailable access blocks the scenario.
+#### Prerequisite for order 06
 
-Pin the accepted post-05 host and a separately built, unmodified integration base/control at review time. Carry forward the manifest's historical fixture pins and prior probes. Exercise disposable populated SQLite and PostgreSQL on the supported auth/tenancy modes. Compare matched boots with and without the exact archive under legacy-default mode. Cover restart, applicable startup or migration interruption and retry, matched restore, readiness, credentials, actual legacy login, identity/manual-grant/access snapshots and no new provider requirement. Classify only the expected installation metadata and archive differences. Retain the checkout, workflow, archive, historical and control identities, exact test/subtest actions, case checkpoints and artifact hashes in Results.
+The 05 owner supplies original Results and Resume, input digests, reviewed
+head and tested checkout, job and artifact inventories, redacted comparisons,
+browser captures and SHA-256 maps. Match [run 51607485025](https://github.com/kdlbs/kandev/actions/runs/51607485025)
+(12 reported passes at PR head `395851b36f1aad89656dfd980de7ace8d8935ce2`)
+to its actual checkout, squash and current files. Check each attempt and
+artifact independently. Import verified history once through the owner,
+including failures. Do not copy a new digest onto historical proof.
+Merged checkboxes are historical. The merged package still has 24 stale
+attempts and pending 05. Require parent review of the transfer and package
+before integration.
 
-Require negative cases for missing, altered or wrong-source archives, an unsupported stamped host, a report that omits actual install evidence, and missing, skipped or mismatched comparison cells. The checker must reject unexplained changes to legacy mode, data, credentials or grants, by comparing the outcomes as well as checkpoint names. The verified archive test supplements the independent signed protocol and provider evidence. Order 06 ships its compatibility proof through the existing gates. Production activation and publication remain separately authorized.
+Before scheduling anything, the 05 owner inventories each original attempt,
+tested revision, private location, SHA-256 and uncovered assertion. Compare
+the transfer against PR head, squash and current checkout in order. Verify
+the artifact inventories against the uploader's visible files and inspect
+both 05 layouts. The parent reviews the reconciled history and exact gap
+list before authorizing a single refresh. Do not edit the owner's records
+in parallel. Missing history stays explicitly blocked until disposition.
+
+Freeze the shared specs, manifest, workflow, checker, fixture and harness
+inputs before spending CI. Compare each `plan.py context` digest. Shared
+specs invalidate all five orders even if the transfer was valid on #6132.
+Reopen affected orders with the owner, preserve earlier attempts and rerun
+only missing or stale scenarios. Expected scope on this proposal:
+
+- 01 claims, incomplete, upgrade-01.
+- 02 identity, ownership, recovery, legacy, operator, intermediate, upgrade-02.
+- 03 inherit, overlap, validity-03, delete-03, upgrade-03, upgrade-negative-03.
+- 04 replace, rollback, revoke, deadline, invalidation, tenant-delete-fence-04,
+  binding-config-04, upgrade-04.
+- 05 policy, binding-coverage-05, managed-05, connection, accessible-05, upgrade-05.
+
+Propose one separately authorized exact-head run of
+`.github/workflows/sso-account-lifecycle-validation.yml` for these gaps.
+The main-target PR paths include this package. Avoid a duplicate dispatch.
+Reuse focused selectors, ten historical jobs (01–05 × PG16/18, each with
+SQLite), persistence guards and the 05 browser job. Require exact test events,
+both layouts, reviewed captures and manual usability findings where required.
+Retain attempt-specific evidence privately and append Results in dependency
+order. A missing capture, stale input, skipped test or failed comparator
+keeps the gate shut. Require fresh plan handoff ready, 05 scoped closure
+and 06 eligibility via next before integrated execution. If later shared
+edits invalidate proof, stop for parent reassessment of the run budget.
+Keep 06 jobs separately gated until prerequisites are met.
 
 ## Tests
 
@@ -421,12 +512,15 @@ capture and comparison rules. These are Implement gates for 05.
 
 ### Planned order 06 checks
 
-The adapter work-order draft supplies these planned checks. The core 03 scope uses its own grant and compatibility scenarios.
+Core owns the focused managed read, installed host, settings and upgrade checks.
+Protocol and package checks consume producer evidence.
+
+- AC-AUTH-SSO-003.2, AC-AUTH-SSO-004.3 and AC-AUTH-SSO-006.1 / managed-slot-06 → `apps/backend/internal/backendapp/sso_live_config_test.go#TestSSOManagedSlot06` on SQLite and PostgreSQL. Prove matching-slot reach through the real approval projection, managed-only loss on slot drift, manual preservation and recovery only after new sign-in. Require the [exact checker cases](task-06-official-oidc.md#managed-slot-06).
 
 - AC-AUTH-SSO-006.1 / protocol → external `server/oidc_test.go#TestOIDCExchange`, with the SDK check and `scripts/verify-oidc-results.mjs` asserting the Go JSONL root and all required case paths and their parents in the order 06 protocol result gate. The checker rejects the no-match control. [Order 06](task-06-official-oidc.md)
 - AC-AUTH-SSO-006.1 / package-06 → external `make verify-test-package` and Kandev `cmd/plugin-package-verify`, with the validation artifact ID and read-back archive SHA-256.
-- AC-AUTH-SSO-006.1 / protocol-old-host → post-05 disposable package-install and typed-exchange smoke with the exact archive SHA-256, using stamped pre-v2, unstamped legacy, compatible unactivated and seeded v2 controls.
-- AC-AUTH-SSO-006.1 / settings-06 → post-05 settings smoke at 1440x900 and 390x844 and the protocol fixture's invalid-scope case, covering the controls in the planned UI-OIDC-01 preview. [Order 06](task-06-official-oidc.md)
+- AC-AUTH-SSO-006.1 / protocol-old-host → backendapp TestSSOOIDC06, post-05 disposable package-install and typed-exchange smoke with the exact archive SHA-256, using stamped pre-v2, unstamped legacy, compatible unactivated and seeded v2 controls.
+- AC-AUTH-SSO-006.1 / settings-06 → TestSSOOIDC06/settings and @sso06-settings in auth/team-sso.spec.ts (auth) and auth/mobile-team-sso.spec.ts (mobile-chrome), post-05 settings smoke at 1440x900 and 390x844 and the protocol fixture's invalid-scope case, covering the controls in the planned UI-OIDC-01 preview. [Order 06](task-06-official-oidc.md)
 - AC-AUTH-SSO-006.5 / upgrade-06 → apps/backend/internal/backendapp/auth_plugin_bridge_test.go#TestSSOUpgradeCompatibility (core integration after 05, archive-backed order 06 profile and strict evidence checker)
 
 ### Rollout checks
@@ -456,11 +550,15 @@ Integrated 06 plans the `settings-06` installation-form smoke on the post-05 hos
 - [x] [Task 02: Enforce admission, linking and recovery](task-02-account-lifecycle.md)
 - [x] [Task 03: Preserve independent membership sources](task-03-unit-sources.md)
 - [x] [Task 04: Reconcile each successful login atomically](task-04-refresh.md)
-- [ ] [Task 05: Configure and inspect team access](task-05-access-ui.md)
-- [ ] [Task 06: Deliver the separate OIDC adapter](task-06-official-oidc.md)
+- [x] [Task 05: Configure and inspect team access](task-05-access-ui.md)
+- [ ] [Task 06: Verify the packaged OIDC adapter on the host](task-06-official-oidc.md)
 - [ ] [Task 07: Gate activation and rehearse recovery](task-07-deployment.md)
 
 ## Verification results
+
+[Run 51644449423](https://github.com/kdlbs/kandev/actions/runs/51644449423) attempt 1 passed all 12 prerequisite jobs on `245c6b1e876befd899f90ad88812773e3892fbb8`. The focused selectors, ten populated PostgreSQL 16/18 matrices with SQLite controls, and both five-journey browser projects passed. All 30 prerequisite receipts were current for that tested snapshot at the time, and order 05 was complete; later shared planning edits changed the fingerprints. The [evidence ledger](/root/.cache/kdev-control/runs/team-sso-06-prereq-51644449423-aExA79/evidence-ledger.json) has SHA-256 `b6658407a8e68cb6df21eaa79aac3ea26d046e9cd5b1b38ff286fdd2bd250afb`. Earlier attempts and tested input digests are retained.
+
+On the parent-authorized exact-ref refresh branch `ci/sso06-managed-c572a332`, commit `7d7d7d94cdea3061ce5fa5a6635acfa833cd9bd2` has tree `c572a3327a54fafe0d18b1aa1dbce22e9359279f`. [Run 51711581871](https://github.com/kdlbs/kandev/actions/runs/51711581871) attempt 1 completed all 12 order 01–05 prerequisite jobs and both Order 06 managed-slot PostgreSQL jobs successfully. All 14 artifact ZIP sizes and digests matched GitHub; every retained `SHA256SUMS` entry passed, and the exact committed checker passed 34 profile and negative-control invocations. The two managed-slot artifacts each passed all 19 leaves. The Browser artifact passed both projects; 11 of the 18 required captures are byte-identical to the prior reviewed run, and the 7 changed captures were opened and passed the visual delta recheck. The private [evidence ledger](/root/.cache/kdev-control/runs/team-sso-06-hosted-51711581871/evidence-ledger.json) SHA-256 is `7e90b358abcc78a8cbc83ddb063dc1011da5373b15a3ec672fd35cd82a257eaa`; the [visual delta report](/root/.cache/kdev-control/runs/team-sso-06-hosted-51711581871/browser-visual-delta.md) SHA-256 is `9ac5c9f605851d4e07b9667e3e77adc8e3e07d818587edd7ca846b72e1c51ffd`. Order 01–05 receipts now record the verified run against the c572 fingerprints. The current feature checkout has different fingerprints, so these hosted receipts remain historical for this checkout and do not clear its stale prerequisite gate. No integrated Order 06 upgrade or external OIDC exchange ran.
 
 Order 05 Analysis on #6084 passed catalog validation, the 36 specification
 linter tests, specification lint, the documentation reference preflight and
@@ -483,6 +581,48 @@ On fast-forward remediation commit `cf8511ef6a4c6a5d3103ab30f889db8bdad7f911` (p
 On order 04 verification ref `ci/sso04-refresh-a6eb9be6` at exact head `1001f29b366021f1a77232ecdd8f9904be146ee1` (parent `343997c184fcb2a4d9f62fb6cf3319b3e63ce3aa`, base `ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6`), [run 51028755612](https://github.com/kdlbs/kandev/actions/runs/51028755612) attempt 1 completed successfully across the focused job and all eight PostgreSQL 16/18 order jobs. Order 04 refresh artifacts `17535739286` and `17537123005` each passed 135 test passes with zero skips/failures across all seven seeded scenarios on SQLite and PostgreSQL, including comparator and manifest pins; `checker-negative-04.log` ran 34 tests OK in each job. Order 04 upgrade artifacts passed ten cells each on SQLite 3.51.1 and PostgreSQL 16.16/18.7 against prior `d644dac4` and control `ce1d68a2`, with only the expected auth/orgunit interrupt-before-commit checkpoints false, 11 passes per job and zero skips/failures. PostgreSQL 16 job `157547071006` passed `sqlguard` and `storeconformance` persistence guards (`ok ... 211.080s`); PostgreSQL 18 skipped that step by workflow condition. All nine artifact ZIP digests, identities and retained `SHA256SUMS` entries were verified; the independent verification summary is at `~/.cache/kdev-control/runs/team-sso-04-refresh-a6eb9be6-20261222.WM7lyg/verified-run-summary.json` (SHA-256 `477d3d168a76021df0c141b73e2d06737ba80d6841ab2b3b858aa940ae0843e9`). Task 04 is marked done and checked in the manifest. Order-scoped completion via `python3 scripts/plan.py next docs/plans/team-sso --only 04-refresh --json` reports done with no evidence gaps; package-wide `handoff --phase implement` still includes future orders 05-07 and remains blocked by them. No PR, merge or activation occurred in Implement.
 
 ## Decisions
+
+### 2026-12-24, managed grant read review
+
+The parent confirmed the plugin reviewer's two source findings on cabaad17
+and requested a focused amendment to `9616df67`. AC-AUTH-SSO-003.2,
+AC-AUTH-SSO-004.3 and AC-AUTH-SSO-006.1 now have a separate early
+`managed-slot-06` check. A populated unrelated slot can satisfy a revision
+lookup, while the managed read drops the correct reference. Preserve the
+authoritative reference through the joined read and reject unrelated slots
+using existing configuration APIs. Require positive reach before testing loss
+and recovery in `settings-06` and `protocol-old-host`. Keep 05 as the start
+dependency. The new focused proof needs neither external artifact transport
+nor an issuer. No integrated results exist. Recompute the 01–05 input
+manifest on the revised proposal and reconcile the transferred history before
+the single proposed refresh. Later changes to shared reader, workflow or
+checker inputs require fresh evidence for affected scenarios.
+
+### 2026-12-24, order 06 pre-freeze review
+
+Parent review of proposal `5e687cd5` accepts the independent prior and
+control, both layouts and the raw slot distinction. For 006.1 require
+separate output roots and individual review of 14 settings-06 states,
+exact host subcases and a verified producer reader and HTTPS issuer.
+For 006.5 require the exact comparator children and negative controls.
+Repeat all affected checks after the shared edits. No prior attempts for
+06 exist. The [verification contract](task-06-official-oidc.md#verification)
+records the open infrastructure decisions. Keep existing configuration
+APIs and limit any proposed slot correction to the adapter's declared
+credential. No implementation or dispatch authorization follows.
+
+### 2026-12-24, order 06 Analysis
+
+The #5929 core assignment expands AC-AUTH-SSO-006.1 from generic v2
+compatibility to explicit source selection, coverage, rotation and recovery
+with the actual package. Replace the unattempted protocol-only stub with
+external protocol/package checks and integrated host and settings checks.
+Keep AC-AUTH-SSO-006.5 and require installed-byte evidence throughout
+upgrade-06. Repeat affected checks per [prerequisites](#prerequisite-for-order-06).
+Propose #6132 squash as prior and fresh main as separate control. Use public
+SDK v0.10.0 and stamped minimum 0.110.0. This supersedes development
+workspace assumptions. Review the pins and runner access before execution.
+
 
 ### 2026-12-23, order 05 Analysis
 
@@ -539,7 +679,7 @@ A denied former member can retain managed authority for the remainder of eight h
 
 ## Open questions
 
-- Order 01 keeps the existing SDK handshake. Require explicit contract 2, native auth capability and optional RPC support irrespective of the host version string. Determine the distributable adapter’s minimum stamped host in 06 before publication.
+- Order 01 keeps the existing SDK handshake. Require explicit contract 2, native auth capability and optional RPC support irrespective of the host version string. The stamped floor is 0.110.0.
 - Before 02, confirm single binding, independent local authority and group limits. Order 04 uses the eight-hour deadline across credentials and sockets. Before 07 approve or revise the proposed attended enrollment, v1 retirement and one-time browser reauthentication. Preserve current deployment until explicit activation.
-- Before 06, verify external repository ownership, SDK distribution and publication authority. Contributor participation is unconfirmed. No publication is authorized here.
+- Confirm read-only cross-repository artifact transport and an approved HTTPS fixture before 06. No publication is authorized here.
 - Before rollout, prove Okta group completeness and approve any additional provider matrix, including Authentik. Do not infer support from fixture results.

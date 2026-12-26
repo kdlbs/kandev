@@ -82,6 +82,8 @@ type refreshSSOAdapter struct {
 	assertion     auth.SSOV2Assertion
 	state         string
 	states        []string
+	startEntered  chan struct{}
+	startRelease  chan struct{}
 	finishEntered chan struct{}
 	finishRelease chan struct{}
 	pinEntered    chan struct{}
@@ -100,6 +102,10 @@ func (a *refreshSSOAdapter) Resolve(_ context.Context, binding authstore.SSOProv
 }
 
 func (a *refreshSSOAdapter) Start(_ context.Context, _ auth.SSOV2BindingSnapshot, _, state, _ string) (string, error) {
+	if a.startEntered != nil {
+		a.startEntered <- struct{}{}
+		<-a.startRelease
+	}
 	a.state = state
 	a.states = append(a.states, state)
 	return "https://idp.example/authorize", nil
@@ -204,7 +210,7 @@ func newRefreshFixture(t *testing.T, engine string, tenancy bool) *refreshFixtur
 	f.adapter = adapter
 	f.units.SetBindingApprovalChecker(func(ctx context.Context, approval orgunit.ManagedBindingApproval) bool {
 		return f.auth.SSOBindingLiveApproved(ctx, approval.BindingID, approval.PluginID,
-			approval.PackageDigest, approval.ConfigSHA256, approval.ApprovedDigest,
+			approval.ClientSecretRef, approval.PackageDigest, approval.ConfigSHA256, approval.ApprovedDigest,
 			approval.SlotRevision, approval.BindingRevision)
 	})
 

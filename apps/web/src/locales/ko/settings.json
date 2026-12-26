@@ -1736,6 +1736,7 @@
   "ssoErrorCoverageConfirm": "클레임 소스가 정확한 그룹 집합을 포함하는지 확인하세요.",
   "ssoErrorCoverageFailed": "범위를 승인하지 못했습니다. 비밀번호와 실시간 구성을 확인한 후 다시 시도하세요.",
   "ssoCoverageApproved": "현재 리비전의 범위가 승인되었습니다.",
+  "ssoCoverageReapprovedSignInRequired": "현재 리비전의 범위가 승인되었습니다. 관리 액세스를 복원하려면 멤버가 다시 로그인해야 합니다.",
   "ssoStatusDraft": "초안",
   "ssoStatusInactive": "비활성",
   "ssoStatusReady": "전환 준비됨",

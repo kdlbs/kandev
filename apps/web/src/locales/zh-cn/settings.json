@@ -1736,6 +1736,7 @@
   "ssoErrorCoverageConfirm": "确认声明来源覆盖精确群组集合。",
   "ssoErrorCoverageFailed": "无法批准覆盖范围。请检查密码和实时配置，然后重试。",
   "ssoCoverageApproved": "已针对当前修订版批准覆盖范围。",
+  "ssoCoverageReapprovedSignInRequired": "已批准当前修订版的覆盖范围。成员必须重新登录才能恢复受管访问权限。",
   "ssoStatusDraft": "草稿",
   "ssoStatusInactive": "未启用",
   "ssoStatusReady": "可切换",

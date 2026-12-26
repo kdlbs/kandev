@@ -1736,6 +1736,7 @@
   "ssoErrorCoverageConfirm": "Confirme que a origem de reivindicação cobre o conjunto exato de grupos.",
   "ssoErrorCoverageFailed": "Não foi possível aprovar a cobertura. Verifique a palavra-passe e a configuração em direto e tente novamente.",
   "ssoCoverageApproved": "Cobertura aprovada para a revisão atual.",
+  "ssoCoverageReapprovedSignInRequired": "Cobertura aprovada para a revisão atual. Os membros têm de iniciar sessão novamente para recuperar o acesso gerido.",
   "ssoStatusDraft": "Rascunho",
   "ssoStatusInactive": "Inativa",
   "ssoStatusReady": "Pronta para transição",

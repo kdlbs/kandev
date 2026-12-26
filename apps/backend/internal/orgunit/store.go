@@ -22,6 +22,7 @@ import (
 type ManagedBindingApproval struct {
 	BindingID       string
 	PluginID        string
+	ClientSecretRef string
 	PackageDigest   string
 	ConfigSHA256    string
 	ApprovedDigest  string

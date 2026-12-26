@@ -1,9 +1,13 @@
 import base64
+import hashlib
 import importlib.util
 import io
 import json
+import subprocess
+import struct
 import tempfile
 import unittest
+import zlib
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -39,6 +43,152 @@ def unit_grant_events():
                 ]
             )
         events.append({"Action": "pass", "Package": package})
+    return events
+
+
+def managed_slot_events():
+    package = RESULTS.MANAGED_SLOT_PACKAGE
+    events = [{"Action": "start", "Package": package}]
+    root = "TestSSOManagedSlot06"
+    events.append({"Action": "run", "Package": package, "Test": root})
+    for engine in ("sqlite", "postgres"):
+        engine_root = f"{root}/{engine}"
+        events.append({"Action": "run", "Package": package, "Test": engine_root})
+        for leaf in RESULTS.MANAGED_SLOT_LEAVES:
+            name = f"{engine_root}/{leaf}"
+            events.extend(
+                [
+                    {"Action": "run", "Package": package, "Test": name},
+                    {"Action": "pass", "Package": package, "Test": name},
+                ]
+            )
+        events.append({"Action": "pass", "Package": package, "Test": engine_root})
+    events.extend(
+        [
+            {"Action": "pass", "Package": package, "Test": root},
+            {"Action": "pass", "Package": package},
+        ]
+    )
+    return events
+
+
+OIDC06_SCENARIOS = {
+    "handoff": ("exact", "truncated", "appended", "trailer-changed"),
+    "stamped": ("floor", "no-registration"),
+    "unstamped": ("install", "legacy-route", "legacy-header", "restart"),
+    "inactive": (
+        "absent", "empty", "partial", "outage", "restart", "discovery", "start", "callback", "local", "legacy",
+    ),
+    "exchange": (
+        "id-token", "userinfo", "key-rotation", "complete-empty", "concurrent-finish", "replay", "expired", "restart",
+        "state", "revision", "binding", "nonce", "invalid-token", "userinfo-subject", "cancelled", "outage", "destination",
+        "absent-groups", "malformed-groups", "partial", "overage", "distributed", "continuation", "redaction",
+    ),
+    "settings": (
+        "matching-slot", "missing-slot", "wrong-slot", "prefixed-id", "issuer", "client-id", "client-secret",
+        "extra-scopes", "group-source", "confirmation", "managed-descendant", "manual-preserved", "reapproval-only",
+        "fresh-sign-in", "same-slot-rotation", "slot-revision-only", "failed-write-restart", "stale-start", "stale-finish",
+        "stale-callback", "blocked-start", "admission-set", "admin-set", "unit-set", "false-confirmation", "stale-revision",
+        "stale-proof", "reapproval", "same-set", "no-op", "invalid-enum", "required-fields", "browser-schema", "invalid-scopes",
+        "offline-access", "retry",
+    ),
+}
+
+OIDC06_OFFLINE_SCENARIOS = {
+    "handoff": ("exact", "truncated", "appended", "trailer-changed"),
+    "stamped": ("floor", "no-registration"),
+    "unstamped": ("install", "legacy-route", "legacy-header", "restart"),
+    "inactive": (
+        "absent", "empty", "partial", "outage", "restart", "discovery", "start", "callback", "local", "legacy",
+    ),
+    "settings": (
+        "matching-slot", "missing-slot", "wrong-slot", "prefixed-id", "issuer", "client-id", "client-secret",
+        "extra-scopes", "group-source", "confirmation", "false-confirmation", "managed-descendant",
+        "manual-preserved", "reapproval-only", "fresh-sign-in", "same-slot-rotation", "stale-start", "stale-finish",
+        "stale-callback", "blocked-start", "slot-revision-only", "admission-set", "admin-set", "unit-set", "stale-revision",
+        "stale-proof", "reapproval", "same-set", "no-op", "failed-write-restart", "invalid-enum", "required-fields",
+        "browser-schema", "retry",
+    ),
+}
+
+
+def oidc06_events(scenarios=None):
+    package = "github.com/kandev/kandev/internal/backendapp"
+    root = "TestSSOOIDC06"
+    events = [{"Action": "start", "Package": package}, {"Action": "run", "Package": package, "Test": root}]
+    for group, leaves in (OIDC06_SCENARIOS if scenarios is None else scenarios).items():
+        group_name = f"{root}/{group}"
+        events.append({"Action": "run", "Package": package, "Test": group_name})
+        for leaf in leaves:
+            name = f"{group_name}/{leaf}"
+            events.extend(
+                [
+                    {"Action": "run", "Package": package, "Test": name},
+                    {"Action": "pass", "Package": package, "Test": name},
+                ]
+            )
+        events.append({"Action": "pass", "Package": package, "Test": group_name})
+    events.extend([{"Action": "pass", "Package": package, "Test": root}, {"Action": "pass", "Package": package}])
+    return events
+
+
+UPGRADE_NEGATIVE_06_CASES = (
+    "valid", "missing-archive", "altered-archive", "wrong-source", "missing-install", "wrong-installed-binary",
+    "missing-checkpoint", "missing-cell", "wrong-engine", "wrong-prior", "wrong-control", "wrong-candidate",
+    "wrong-overlay", "control-difference", "candidate-control-difference", "auth-marker-value", "orgunit-marker-value", "mode-changed",
+    "existing-row-changed", "extra-install-row", "unexpected-table", "file-change", "setup-changed", "login-changed",
+    "cookie-changed", "pat-changed", "link-changed", "manual-grant-changed", "access-changed", "restore-mismatch",
+    "duplicate-retry", "missing-retry-effect", "extra-retry-effect",
+)
+
+
+def upgrade_negative_06_events():
+    package = "github.com/kandev/kandev/internal/backendapp"
+    root = "TestSSOUpgradeComparatorRejectsUnapprovedDifferences"
+    comparator = f"{root}/order06"
+    manifest = "TestSSOUpgradeManifestPinsHistoricalRevision"
+    manifest_case = f"{manifest}/06"
+    events = [
+        {"Action": "start", "Package": package},
+        {"Action": "run", "Package": package, "Test": root},
+        {"Action": "run", "Package": package, "Test": comparator},
+    ]
+    for case in UPGRADE_NEGATIVE_06_CASES:
+        name = f"{comparator}/{case}"
+        events.extend(
+            [
+                {"Action": "run", "Package": package, "Test": name},
+                {"Action": "pass", "Package": package, "Test": name},
+            ]
+        )
+    events.extend(
+        [
+            {"Action": "pass", "Package": package, "Test": comparator},
+            {"Action": "pass", "Package": package, "Test": root},
+            {"Action": "run", "Package": package, "Test": manifest},
+            {"Action": "run", "Package": package, "Test": manifest_case},
+            {"Action": "pass", "Package": package, "Test": manifest_case},
+            {"Action": "pass", "Package": package, "Test": manifest},
+            {"Action": "pass", "Package": package},
+        ]
+    )
+    return events
+
+
+def upgrade_order06_events():
+    package = "github.com/kandev/kandev/internal/backendapp"
+    root = "TestSSOUpgradeCompatibility"
+    children = [f"{root}/{name}" for name in RESULTS.UPGRADE_CELLS]
+    events = [{"Action": "start", "Package": package}, {"Action": "run", "Package": package, "Test": root}]
+    for test in children:
+        events.extend([
+            {"Action": "run", "Package": package, "Test": test},
+            {"Action": "pass", "Package": package, "Test": test},
+        ])
+    events.extend([
+        {"Action": "pass", "Package": package, "Test": root},
+        {"Action": "pass", "Package": package},
+    ])
     return events
 
 
@@ -326,6 +476,154 @@ def order05_upgrade_report():
     }
 
 
+def order06_upgrade_report():
+    report = json.loads(json.dumps(order05_upgrade_report()))
+    report["fixture_revision"] = "upgrade-06-prior-1"
+    report["control_revision"] = RESULTS.UPGRADE_CONTROL_REVISIONS["06"]
+    for cell_name, cell in report["cells"].items():
+        checkpoints = cell["checkpoints"]
+        cell["engine_version"] = "postgres:16.11" if cell["engine"] == "postgres" else "sqlite:3.51.1"
+        probes = cell["baseline_probes"]
+        probes["engine_version"] = cell["engine_version"]
+        probes["settings"]["seed.setting.workspace_order"] = "manual"
+        if "auth-off" in cell_name:
+            probes["logins"] = {key: "auth-disabled" for key in (
+                "admin-old", "member-new", "disabled", "wrong", "suspended-tenant", "legacy-plugin"
+            )}
+            probes["credentials"] = {key: "auth-disabled" for key in (
+                "session-valid", "session-expired", "session-disabled", "session-revoked", "session-missing",
+                "pat-valid", "pat-expired", "pat-disabled", "pat-revoked",
+            )}
+        else:
+            probes["logins"] = {
+                "admin-old": "ok:seed-user-admin",
+                "member-new": "ok:seed-user-member",
+                "disabled": "invalid_credentials",
+                "wrong": "invalid_credentials",
+                "suspended-tenant": "org_unavailable" if "tenancy-on" in cell_name else "not-applicable",
+                "legacy-plugin": "accepted" if "legacy-plugin" in cell_name else "not-applicable",
+            }
+            probes["credentials"] = {
+                "session-valid": "ok:seed-user-admin",
+                "session-expired": "denied",
+                "session-disabled": "denied",
+                "session-revoked": "denied",
+                "session-missing": "denied",
+                "pat-valid": "ok:seed-user-admin",
+                "pat-expired": "denied",
+                "pat-disabled": "denied",
+                "pat-revoked": "denied",
+            }
+        cell["retry_effects"] = {
+            "auth-interrupt-before-commit": 0,
+            "auth-interrupt-retry-1": 1,
+            "auth-interrupt-retry-2": 1,
+            "auth-interrupt-after-commit-before-version-ack": 1,
+            "auth-post-commit-retry-1": 1,
+            "auth-post-commit-retry-2": 1,
+        }
+        for name in ("base-control", "base-control-restart-1", "base-control-restart-2"):
+            checkpoints[name]["revision"] = RESULTS.UPGRADE_CONTROL_REVISIONS["06"]
+            checkpoints[name]["schema_version"] = RESULTS.UPGRADE_CONTROL_REVISIONS["06"]
+            checkpoints[name]["details"]["schema_delta"] = "0"
+            checkpoints[name]["details"]["matched_startups"] = {
+                "base-control": "1",
+                "base-control-restart-1": "2",
+                "base-control-restart-2": "3",
+            }[name]
+        checkpoints["matched-prior-restore"]["details"].update({
+            "comparison": "strict prior snapshot after the same startup count",
+            "matched_startups": "2",
+        })
+        for name, count in cell["retry_effects"].items():
+            checkpoints[name]["details"].update({
+                "auth_sso_v3_marker_rows": str(count),
+                "retry_origin": "isolated-pre-order05-auth-expansion-copy",
+            })
+        for name in ("upgrade", "restart-1", "restart-2"):
+            absent = checkpoints[name]
+            absent["details"]["oidc_plugin_installed"] = "false"
+            installed = json.loads(json.dumps(absent))
+            installed["file_digest"] = "c" * 64
+            installed["details"].update({
+                "auth_sso_schema_version": "3",
+                "sso_unit_grant_schema_version": "2",
+                "sso_mode": "legacy",
+                "oidc_plugin_installed": "true",
+                "oidc_approval_ledger_empty": "true",
+                "oidc_archive_bytes": str(RESULTS.ORDER06_ARCHIVE_BYTES),
+                "oidc_archive_sha256": "6f5b27262014c6d271dbec9eb4f67501ead2ea362424acc4e9bdefaa7cda84b1",
+                "oidc_package_tree": "sha256:b0cd6f053486344ac7f346bfbe36416ae931a06d5855e7a99948679009480e64",
+            })
+            checkpoints[name + "-installed"] = installed
+    report["provenance"] = {
+        "prior": {
+            "revision": "prior",
+            "source_tree": "1" * 40,
+            "source_digest": RESULTS.ORDER06_PRIOR_SOURCE_DIGEST,
+            "binary_sha256": "a" * 64,
+        },
+        "control": {
+            "revision": RESULTS.UPGRADE_CONTROL_REVISIONS["06"],
+            "source_tree": "2" * 40,
+            "binary_sha256": "b" * 64,
+        },
+        "candidate": {"revision": "candidate", "source_tree": "3" * 40, "binary_sha256": "c" * 64},
+        "editor_overlay_sha256": "d" * 64,
+        "prior_helper_overlay_sha256": "e" * 64,
+        "control_helper_overlay_sha256": "f" * 64,
+        "candidate_overlay_sha256": "1" * 64,
+        "oidc_archive_sha256": RESULTS.ORDER06_ARCHIVE_DIGEST,
+        "oidc_archive_bytes": RESULTS.ORDER06_ARCHIVE_BYTES,
+        "oidc_package_tree": RESULTS.ORDER06_PACKAGE_TREE,
+    }
+    for cell in report["cells"].values():
+        for checkpoint in cell["checkpoints"].values():
+            details = checkpoint["details"]
+            role = {"base-control": "control", "prior": "prior"}.get(details["build"], "candidate")
+            build = report["provenance"][role]
+            details["source_tree"] = build["source_tree"]
+            details["binary_sha256"] = build["binary_sha256"]
+            details["editor_overlay_sha256"] = report["provenance"]["editor_overlay_sha256"]
+            details["build_overlay_sha256"] = {
+                "prior": report["provenance"]["prior_helper_overlay_sha256"],
+                "control": report["provenance"]["control_helper_overlay_sha256"],
+                "candidate": report["provenance"]["candidate_overlay_sha256"],
+            }[role]
+            if role == "prior":
+                details["prior_source_digest"] = build["source_digest"]
+        probe_digest = hashlib.sha256(
+            json.dumps(cell["baseline_probes"], ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        for checkpoint, check in cell["checkpoints"].items():
+            check["table_digest"] = "a" * 64
+            if checkpoint not in {"upgrade-installed", "restart-1-installed", "restart-2-installed"}:
+                check["file_digest"] = "b" * 64
+            check["probe_digest"] = probe_digest if checkpoint in RESULTS.UPGRADE_ORDER06_PROBE_CHECKPOINTS else ""
+        cell["checkpoints"]["upgrade-installed"]["file_digest"] = "c" * 64
+        cell["checkpoints"]["restart-1-installed"]["file_digest"] = "c" * 64
+        cell["checkpoints"]["restart-2-installed"]["file_digest"] = "c" * 64
+    return report
+
+
+def order06_trusted_inputs(report):
+    provenance = report["provenance"]
+    overlays = {
+        "prior": provenance["prior_helper_overlay_sha256"],
+        "control": provenance["control_helper_overlay_sha256"],
+        "candidate": provenance["candidate_overlay_sha256"],
+    }
+    trusted = {"editor_overlay_sha256": provenance["editor_overlay_sha256"]}
+    for role, build in ((name, provenance[name]) for name in ("prior", "control", "candidate")):
+        trusted[role] = {
+            "revision": build["revision"],
+            "source_tree": build["source_tree"],
+            "binary_sha256": build["binary_sha256"],
+            "build_overlay_sha256": overlays[role],
+        }
+    return trusted
+
+
 def refresh_events(include_extra=True):
     package = RESULTS.REFRESH_PACKAGE
     tests = sorted(RESULTS.refresh_required_tests(), key=lambda name: (name.count("/"), name))
@@ -555,6 +853,577 @@ class SSOTestResultsTests(unittest.TestCase):
         finally:
             path.unlink(missing_ok=True)
 
+    def test_order06_upgrade_report_requires_candidate_package_checkpoint_pairs(self):
+        path = Path(__file__).with_suffix(".order06.fixture.json")
+        try:
+            report = order06_upgrade_report()
+            trusted_inputs = order06_trusted_inputs(report)
+            path.write_text(json.dumps(report), encoding="utf-8")
+            RESULTS.verify_upgrade_report(path, "06", "prior", "candidate", "16", trusted_inputs)
+
+            def reject(mutate, pattern):
+                candidate = order06_upgrade_report()
+                mutate(candidate)
+                path.write_text(json.dumps(candidate), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, pattern):
+                    RESULTS.verify_upgrade_report(path, "06", "prior", "candidate", "16", trusted_inputs)
+
+            cell = RESULTS.UPGRADE_CELLS[0]
+            reject(lambda r: r["cells"][cell]["checkpoints"].pop("restart-1-installed"), "checkpoints =")
+            reject(lambda r: r["cells"][cell]["checkpoints"].pop("auth-interrupt-before-commit"), "checkpoints =")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["upgrade-installed"].__setitem__("table_digest", "different"), "invalid table_digest")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["upgrade"]["details"].pop("oidc_plugin_installed"), "oidc_plugin_installed")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["upgrade-installed"]["details"].__setitem__("oidc_archive_sha256", "wrong"), "oidc_archive_sha256")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["upgrade-installed"]["details"].__setitem__("oidc_approval_ledger_empty", "false"), "oidc_approval_ledger_empty")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["restart-2-installed"]["details"].__setitem__("oidc_package_tree", "wrong"), "oidc_package_tree")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["base-control"].__setitem__("match_baseline", False), "match_baseline")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["matched-prior-restore"].__setitem__("match_baseline", False), "match_baseline")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["restart-2"]["details"].__setitem__("auth_sso_schema_version", "2"), "auth_sso_schema_version")
+            reject(lambda r: r["cells"]["sqlite/local/tenancy-off"]["baseline_probes"].__setitem__("auth_mode", "disabled"), "auth/state mode")
+            reject(lambda r: r["cells"]["sqlite/local/tenancy-off"]["baseline_probes"]["logins"].__setitem__("admin-old", "invalid_credentials"), "baseline login admin-old")
+            reject(lambda r: r["cells"]["sqlite/local/tenancy-off"]["checkpoints"]["matched-prior-restore"].__setitem__("file_digest", "not-a-digest"), "invalid file_digest")
+            reject(lambda r: r["cells"]["sqlite/legacy-plugin/tenancy-off"]["baseline_probes"]["logins"].__setitem__("legacy-plugin", "denied"), "baseline login legacy-plugin")
+            reject(lambda r: r["cells"]["sqlite/local/tenancy-off"]["checkpoints"]["baseline"].__setitem__("probe_digest", "f" * 64), "does not match the recorded probe data")
+            def change_prior_tree_and_references(candidate):
+                candidate["provenance"]["prior"]["source_tree"] = "9" * 40
+                for cell_report in candidate["cells"].values():
+                    for checkpoint in cell_report["checkpoints"].values():
+                        if checkpoint["details"]["build"] == "prior":
+                            checkpoint["details"]["source_tree"] = "9" * 40
+
+            reject(change_prior_tree_and_references, "independent build inputs")
+
+            def change_prior_binary_and_references(candidate):
+                candidate["provenance"]["prior"]["binary_sha256"] = "8" * 64
+                for cell_report in candidate["cells"].values():
+                    for checkpoint in cell_report["checkpoints"].values():
+                        if checkpoint["details"]["build"] == "prior":
+                            checkpoint["details"]["binary_sha256"] = "8" * 64
+
+            reject(change_prior_binary_and_references, "independent build inputs")
+
+            def change_editor_overlay_and_references(candidate):
+                candidate["provenance"]["editor_overlay_sha256"] = "7" * 64
+                for cell_report in candidate["cells"].values():
+                    for checkpoint in cell_report["checkpoints"].values():
+                        checkpoint["details"]["editor_overlay_sha256"] = "7" * 64
+
+            reject(change_editor_overlay_and_references, "independent source file")
+
+            def change_prior_helper_overlay_and_references(candidate):
+                candidate["provenance"]["prior_helper_overlay_sha256"] = "6" * 64
+                for cell_report in candidate["cells"].values():
+                    for checkpoint in cell_report["checkpoints"].values():
+                        if checkpoint["details"]["build"] == "prior":
+                            checkpoint["details"]["build_overlay_sha256"] = "6" * 64
+
+            reject(change_prior_helper_overlay_and_references, "independent file")
+
+            def wrong_postgres_major(candidate):
+                pg_cell = candidate["cells"]["postgres/local/tenancy-off"]
+                pg_cell["engine_version"] = "postgres:17.2"
+                pg_cell["baseline_probes"]["engine_version"] = "postgres:17.2"
+
+            reject(wrong_postgres_major, "PostgreSQL major")
+            reject(lambda r: r["cells"][cell]["retry_effects"].__setitem__("auth-interrupt-retry-2", 2), "retry_effects")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["base-control"]["details"].__setitem__("binary_sha256", "wrong"), "recorded build source and binary")
+            reject(lambda r: r["provenance"].__setitem__("oidc_archive_sha256", "wrong"), "reviewed package")
+        finally:
+            path.unlink(missing_ok=True)
+
+    def test_upgrade_cli_accepts_order_06_for_candidate_report(self):
+        stderr = io.StringIO()
+        with redirect_stderr(stderr):
+            with self.assertRaises(SystemExit) as raised:
+                RESULTS.main(["verify", "upgrade", "--order", "06"])
+        self.assertEqual(raised.exception.code, 2)
+        self.assertIn("upgrade verification requires --report, --order, --prior and --candidate", stderr.getvalue())
+
+    def test_upgrade_order06_cli_requires_expected_postgres_major(self):
+        with tempfile.TemporaryDirectory() as directory:
+            jsonl = Path(directory) / "upgrade.jsonl"
+            report = Path(directory) / "upgrade.json"
+            jsonl.write_text("[]\n", encoding="utf-8")
+            report.write_text("{}", encoding="utf-8")
+            stderr = io.StringIO()
+            with redirect_stderr(stderr):
+                with self.assertRaises(SystemExit) as raised:
+                    RESULTS.main([
+                        "verify", "upgrade", "--order", "06", "--prior", "prior", "--candidate", "candidate",
+                        "--jsonl", str(jsonl), "--report", str(report),
+                    ])
+            self.assertEqual(raised.exception.code, 2)
+            self.assertIn("order 06 upgrade verification requires --postgres-major", stderr.getvalue())
+
+
+class ManagedSlotResultsTests(unittest.TestCase):
+    CANDIDATE = "a" * 40
+
+    def test_exact_engine_and_leaf_set_passes_in_order(self):
+        required = RESULTS.managed_slot_required_tests()
+        self.assertEqual(1 + 2 * (1 + len(RESULTS.MANAGED_SLOT_LEAVES)), len(required))
+        for engine in ("sqlite", "postgres"):
+            for leaf in RESULTS.MANAGED_SLOT_LEAVES:
+                self.assertIn(f"TestSSOManagedSlot06/{engine}/{leaf}", required)
+        RESULTS.verify_managed_slot_06(
+            managed_slot_events(), self.CANDIDATE, self.CANDIDATE, self.CANDIDATE
+        )
+
+    def test_missing_duplicate_skipped_unexpected_or_out_of_order_events_fail(self):
+        events = managed_slot_events()
+        leaf = "TestSSOManagedSlot06/sqlite/matching-slot"
+        for mutated, diagnostic in (
+            ([event for event in events if event.get("Test") != leaf], "missing required tests"),
+            ([*events, dict(next(event for event in events if event.get("Test") == leaf and event.get("Action") == "run"))], "duplicate actions"),
+        ):
+            with self.subTest(diagnostic=diagnostic):
+                with self.assertRaisesRegex(ValueError, diagnostic):
+                    RESULTS.verify_managed_slot_06(
+                        mutated, self.CANDIDATE, self.CANDIDATE, self.CANDIDATE
+                    )
+
+        skipped = [dict(event) for event in events]
+        target = next(
+            event for event in skipped
+            if event.get("Test") == leaf and event.get("Action") == "pass"
+        )
+        target["Action"] = "skip"
+        with self.assertRaisesRegex(ValueError, "unexpected skips"):
+            RESULTS.verify_managed_slot_06(
+                skipped, self.CANDIDATE, self.CANDIDATE, self.CANDIDATE
+            )
+
+        unexpected = [dict(event) for event in events]
+        terminal = next(event for event in unexpected if event.get("Test") == "TestSSOManagedSlot06")
+        unexpected.insert(unexpected.index(terminal), {
+            "Action": "run", "Package": RESULTS.MANAGED_SLOT_PACKAGE,
+            "Test": "TestSSOManagedSlot06/sqlite/unexpected",
+        })
+        with self.assertRaisesRegex(ValueError, "unexpected test names"):
+            RESULTS.verify_managed_slot_06(
+                unexpected, self.CANDIDATE, self.CANDIDATE, self.CANDIDATE
+            )
+
+        reordered = managed_slot_events()
+        run_indexes = [
+            index for index, event in enumerate(reordered)
+            if event.get("Test") == "TestSSOManagedSlot06/sqlite/bulk" and event.get("Action") == "run"
+        ]
+        target_index = run_indexes[0]
+        event = reordered.pop(target_index)
+        reordered.insert(target_index + 1, event)
+        with self.assertRaisesRegex(ValueError, "incomplete or invalid sequence"):
+            RESULTS.verify_managed_slot_06(
+                reordered, self.CANDIDATE, self.CANDIDATE, self.CANDIDATE
+            )
+
+    def test_stale_identity_and_missing_package_pass_fail(self):
+        with self.assertRaisesRegex(ValueError, "stale candidate identity"):
+            RESULTS.verify_managed_slot_06(managed_slot_events(), self.CANDIDATE, "b" * 40, self.CANDIDATE)
+        missing_package_pass = [
+            event for event in managed_slot_events()
+            if not (event.get("Action") == "pass" and event.get("Package") == RESULTS.MANAGED_SLOT_PACKAGE and "Test" not in event)
+        ]
+        with self.assertRaisesRegex(ValueError, "package result"):
+            RESULTS.verify_managed_slot_06(
+                missing_package_pass, self.CANDIDATE, self.CANDIDATE, self.CANDIDATE
+            )
+
+    def test_cli_requires_and_checks_all_three_candidate_identities(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "managed-slot-06.jsonl"
+            path.write_text("".join(json.dumps(event) + "\n" for event in managed_slot_events()), encoding="utf-8")
+            args = ["verify", "managed-slot-06", "--jsonl", str(path)]
+            with self.assertRaises(SystemExit):
+                RESULTS.main(args)
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(0, RESULTS.main(args + [
+                    "--candidate", self.CANDIDATE, "--checkout", self.CANDIDATE,
+                    "--recorded-head", self.CANDIDATE,
+                ]))
+            self.assertIn("managed-slot-06", output.getvalue())
+
+
+class OIDC06ResultsTests(unittest.TestCase):
+    PACKAGE = "github.com/kandev/kandev/internal/backendapp"
+    CANDIDATE = "c" * 40
+
+    def run_checker(self, events):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "oidc.jsonl"
+            path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+            output = io.StringIO()
+            with redirect_stdout(output), redirect_stderr(output):
+                status = RESULTS.main(["verify", "oidc", "--jsonl", str(path)])
+            return status, output.getvalue()
+
+    def test_exact_core_oidc_hierarchy_passes(self):
+        events = oidc06_events()
+        self.assertEqual(80, sum(len(leaves) for leaves in OIDC06_SCENARIOS.values()))
+        status, output = self.run_checker(events)
+        self.assertEqual(0, status, output)
+        self.assertIn("oidc", output)
+
+    def test_core_oidc_checker_rejects_missing_duplicate_skip_and_reordered_cases(self):
+        expected = "TestSSOOIDC06/settings/retry"
+        mutations = []
+        mutations.append(([event for event in oidc06_events() if event.get("Test") != expected], "missing required tests"))
+        duplicated = oidc06_events()
+        duplicate_run = next(event for event in duplicated if event.get("Action") == "run" and event.get("Test") == expected)
+        duplicated.insert(duplicated.index(duplicate_run) + 1, dict(duplicate_run))
+        mutations.append((duplicated, "duplicate actions"))
+        skipped = oidc06_events()
+        next(event for event in skipped if event.get("Action") == "pass" and event.get("Test") == expected)["Action"] = "skip"
+        mutations.append((skipped, "unexpected skips"))
+        reordered = oidc06_events()
+        exact_index = next(index for index, event in enumerate(reordered) if event.get("Action") == "run" and event.get("Test") == "TestSSOOIDC06/handoff/exact")
+        truncated_index = next(index for index, event in enumerate(reordered) if event.get("Action") == "run" and event.get("Test") == "TestSSOOIDC06/handoff/truncated")
+        exact_pair = reordered[exact_index : exact_index + 2]
+        truncated_pair = reordered[truncated_index : truncated_index + 2]
+        reordered[exact_index : exact_index + 2] = truncated_pair
+        reordered[truncated_index : truncated_index + 2] = exact_pair
+        mutations.append((reordered, "out of order"))
+        for events, diagnostic in mutations:
+            with self.subTest(diagnostic=diagnostic):
+                status, output = self.run_checker(events)
+                self.assertEqual(1, status)
+                self.assertIn(diagnostic, output)
+
+    def test_core_oidc_checker_rejects_no_match_and_unexpected_leaf(self):
+        status, output = self.run_checker([{"Action": "start", "Package": self.PACKAGE}, {"Action": "pass", "Package": self.PACKAGE}])
+        self.assertEqual(1, status)
+        self.assertIn("missing required tests", output)
+
+        skipped_root = oidc06_events()
+        next(event for event in skipped_root if event.get("Action") == "pass" and event.get("Test") == "TestSSOOIDC06")["Action"] = "skip"
+        status, output = self.run_checker(skipped_root)
+        self.assertEqual(1, status)
+        self.assertIn("unexpected skips", output)
+
+        events = oidc06_events()
+        parent_pass = next(index for index, event in enumerate(events) if event.get("Action") == "pass" and event.get("Test") == "TestSSOOIDC06")
+        events.insert(parent_pass, {"Action": "run", "Package": self.PACKAGE, "Test": "TestSSOOIDC06/handoff/unexpected"})
+        status, output = self.run_checker(events)
+        self.assertEqual(1, status)
+        self.assertIn("unexpected test names", output)
+
+    def test_core_oidc_checker_rejects_missing_parent_wrong_package_and_failed_leaf(self):
+        events = oidc06_events()
+        parent = "TestSSOOIDC06/exchange"
+        status, output = self.run_checker([event for event in events if event.get("Test") != parent])
+        self.assertEqual(1, status)
+        self.assertIn("missing required tests", output)
+
+        events = oidc06_events()
+        target = "TestSSOOIDC06/handoff/exact"
+        next(event for event in events if event.get("Test") == target)["Package"] = "wrong/package"
+        status, output = self.run_checker(events)
+        self.assertEqual(1, status)
+        self.assertIn("unexpected packages", output)
+
+        events = oidc06_events()
+        next(event for event in events if event.get("Action") == "pass" and event.get("Test") == target)["Action"] = "fail"
+        status, output = self.run_checker(events)
+        self.assertEqual(1, status)
+        self.assertIn("failed results", output)
+
+
+class OIDC06OfflineResultsTests(unittest.TestCase):
+    PACKAGE = "github.com/kandev/kandev/internal/backendapp"
+
+    def run_checker(self, events):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "oidc-offline.jsonl"
+            path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+            output = io.StringIO()
+            with redirect_stdout(output), redirect_stderr(output):
+                status = RESULTS.main(["verify", "oidc-offline", "--jsonl", str(path)])
+            return status, output.getvalue()
+
+    def test_exact_offline_oidc_hierarchy_passes(self):
+        events = oidc06_events(OIDC06_OFFLINE_SCENARIOS)
+        self.assertEqual(54, sum(len(leaves) for leaves in OIDC06_OFFLINE_SCENARIOS.values()))
+        status, output = self.run_checker(events)
+        self.assertEqual(0, status, output)
+        self.assertIn("oidc-offline", output)
+
+    def test_offline_checker_rejects_missing_leaf_no_match_and_external_group(self):
+        expected = "TestSSOOIDC06/settings/required-fields"
+        events = oidc06_events(OIDC06_OFFLINE_SCENARIOS)
+        status, output = self.run_checker([event for event in events if event.get("Test") != expected])
+        self.assertEqual(1, status)
+        self.assertIn("missing required tests", output)
+
+        status, output = self.run_checker([
+            {"Action": "start", "Package": self.PACKAGE},
+            {"Action": "pass", "Package": self.PACKAGE},
+        ])
+        self.assertEqual(1, status)
+        self.assertIn("missing required tests", output)
+
+        status, output = self.run_checker(oidc06_events())
+        self.assertEqual(1, status)
+        self.assertIn("unexpected test names", output)
+
+    def test_offline_checker_rejects_skipped_leaf(self):
+        events = oidc06_events(OIDC06_OFFLINE_SCENARIOS)
+        target = "TestSSOOIDC06/settings/required-fields"
+        next(event for event in events if event.get("Action") == "pass" and event.get("Test") == target)["Action"] = "skip"
+        status, output = self.run_checker(events)
+        self.assertEqual(1, status)
+        self.assertIn("unexpected skips", output)
+
+
+class UpgradeNegative06ResultsTests(unittest.TestCase):
+    PACKAGE = "github.com/kandev/kandev/internal/backendapp"
+
+    def run_checker(self, events):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "negative.jsonl"
+            path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+            output = io.StringIO()
+            with redirect_stdout(output), redirect_stderr(output):
+                status = RESULTS.main(["verify", "upgrade-negative-06", "--jsonl", str(path)])
+            return status, output.getvalue()
+
+    def test_exact_upgrade_negative_06_controls_pass(self):
+        status, output = self.run_checker(upgrade_negative_06_events())
+        self.assertEqual(0, status, output)
+        self.assertIn("upgrade-negative-06", output)
+
+    def test_upgrade_negative_06_rejects_missing_duplicate_skipped_and_no_match(self):
+        events = upgrade_negative_06_events()
+        leaf = "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order06/valid"
+        cases = [([event for event in events if event.get("Test") != leaf], "missing required tests")]
+        duplicated = upgrade_negative_06_events()
+        duplicate = next(event for event in duplicated if event.get("Action") == "run" and event.get("Test") == leaf)
+        duplicated.insert(duplicated.index(duplicate) + 1, dict(duplicate))
+        cases.append((duplicated, "duplicate actions"))
+        skipped = upgrade_negative_06_events()
+        next(event for event in skipped if event.get("Action") == "pass" and event.get("Test") == leaf)["Action"] = "skip"
+        cases.append((skipped, "unexpected skips"))
+        cases.append(([{"Action": "start", "Package": self.PACKAGE}, {"Action": "pass", "Package": self.PACKAGE}], "missing required tests"))
+        for events, diagnostic in cases:
+            with self.subTest(diagnostic=diagnostic):
+                status, output = self.run_checker(events)
+                self.assertEqual(1, status)
+                self.assertIn(diagnostic, output)
+
+    def test_upgrade_negative_06_rejects_out_of_order_wrong_package_missing_parent_and_failure(self):
+        events = upgrade_negative_06_events()
+        first = "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order06/valid"
+        second = "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order06/missing-archive"
+        first_index = next(i for i, event in enumerate(events) if event.get("Action") == "run" and event.get("Test") == first)
+        second_index = next(i for i, event in enumerate(events) if event.get("Action") == "run" and event.get("Test") == second)
+        first_pair, second_pair = events[first_index:first_index + 2], events[second_index:second_index + 2]
+        events[first_index:first_index + 2], events[second_index:second_index + 2] = second_pair, first_pair
+        status, output = self.run_checker(events)
+        self.assertEqual(1, status)
+        self.assertIn("out of order", output)
+
+        events = upgrade_negative_06_events()
+        next(event for event in events if event.get("Test") == first)["Package"] = "wrong/package"
+        status, output = self.run_checker(events)
+        self.assertEqual(1, status)
+        self.assertIn("unexpected packages", output)
+
+        events = upgrade_negative_06_events()
+        events = [event for event in events if event.get("Test") != "TestSSOUpgradeManifestPinsHistoricalRevision/06"]
+        status, output = self.run_checker(events)
+        self.assertEqual(1, status)
+        self.assertIn("missing required tests", output)
+
+        events = upgrade_negative_06_events()
+        next(event for event in events if event.get("Action") == "pass" and event.get("Test") == first)["Action"] = "fail"
+        status, output = self.run_checker(events)
+        self.assertEqual(1, status)
+        self.assertIn("failed results", output)
+
+    def test_upgrade_negative_06_brackets_all_test_events_with_package_start_and_pass(self):
+        late_start = upgrade_negative_06_events()
+        start = late_start.pop(0)
+        late_start.insert(2, start)
+        status, output = self.run_checker(late_start)
+        self.assertEqual(1, status, output)
+        self.assertIn("package start must precede test events", output)
+
+        early_pass = upgrade_negative_06_events()
+        package_pass = early_pass.pop()
+        early_pass.insert(-1, package_pass)
+        status, output = self.run_checker(early_pass)
+        self.assertEqual(1, status, output)
+        self.assertIn("package pass must follow test events", output)
+
+
+class Upgrade06MatrixEventTests(unittest.TestCase):
+    PACKAGE = "github.com/kandev/kandev/internal/backendapp"
+
+    def run_checker(self, events, mutate_report=None):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "upgrade-06.jsonl"
+            report_path = Path(directory) / "upgrade-06.json"
+            evidence_dir = Path(directory) / "evidence"
+            prior_binary = evidence_dir / "prior-binaries/prior-backendapp.test"
+            prior_overlay = evidence_dir / "prior-binaries/overlay.json"
+            control_binary = evidence_dir / "control-binaries/base-control-backendapp.test"
+            control_overlay = evidence_dir / "control-binaries/control-overlay.json"
+            candidate_binary = evidence_dir / "candidate-backendapp.test"
+            editor_overlay = evidence_dir / "editor-overlay-source.go"
+            candidate_overlay = evidence_dir / "candidate-overlay.json"
+            for artifact, data in (
+                (prior_binary, b"prior helper binary"),
+                (prior_overlay, b'{"Replace":{"prior":"overlay"}}'),
+                (control_binary, b"control helper binary"),
+                (control_overlay, b'{"Replace":{"control":"overlay"}}'),
+                (candidate_binary, b"candidate test binary"),
+                (editor_overlay, b"fixed editor source"),
+                (candidate_overlay, b'{"Replace":{"candidate":"overlay"}}'),
+            ):
+                artifact.parent.mkdir(parents=True, exist_ok=True)
+                artifact.write_bytes(data)
+            checkout = Path(__file__).resolve().parents[2]
+            prior = RESULTS.ORDER06_PRIOR_REVISION
+            candidate = subprocess.run(
+                ["git", "-C", str(checkout), "rev-parse", "HEAD"],
+                check=True, capture_output=True, text=True,
+            ).stdout.strip()
+            trusted_inputs = RESULTS.collect_order06_build_inputs(
+                checkout, evidence_dir, editor_overlay, candidate_overlay, prior, candidate,
+            )
+            report = order06_upgrade_report()
+            report["prior_revision"] = prior
+            report["control_revision"] = RESULTS.UPGRADE_CONTROL_REVISIONS["06"]
+            report["candidate_revision"] = candidate
+            role_revisions = {
+                "prior": prior,
+                "control": RESULTS.UPGRADE_CONTROL_REVISIONS["06"],
+                "candidate": candidate,
+            }
+            for role in role_revisions:
+                report["provenance"][role].update(trusted_inputs[role])
+                report["provenance"][role].pop("build_overlay_sha256")
+            report["provenance"]["editor_overlay_sha256"] = trusted_inputs["editor_overlay_sha256"]
+            report["provenance"]["prior_helper_overlay_sha256"] = trusted_inputs["prior"]["build_overlay_sha256"]
+            report["provenance"]["control_helper_overlay_sha256"] = trusted_inputs["control"]["build_overlay_sha256"]
+            report["provenance"]["candidate_overlay_sha256"] = trusted_inputs["candidate"]["build_overlay_sha256"]
+            for cell in report["cells"].values():
+                for checkpoint, check in cell["checkpoints"].items():
+                    role = RESULTS.UPGRADE_ORDER06_BUILD_REVISIONS.get(checkpoint, "candidate")
+                    schema_role = RESULTS.UPGRADE_ORDER06_SCHEMA_MARKERS[checkpoint]
+                    check["revision"] = role_revisions[role]
+                    check["schema_version"] = role_revisions[schema_role]
+                    details = check["details"]
+                    details["source_tree"] = trusted_inputs[role]["source_tree"]
+                    details["binary_sha256"] = trusted_inputs[role]["binary_sha256"]
+                    details["editor_overlay_sha256"] = trusted_inputs["editor_overlay_sha256"]
+                    details["build_overlay_sha256"] = trusted_inputs[role]["build_overlay_sha256"]
+                    if details.get("outer_version") == "prior":
+                        details["outer_version"] = prior
+                    elif details.get("outer_version") == "candidate":
+                        details["outer_version"] = candidate
+            if mutate_report is not None:
+                mutate_report(report)
+            report_path.write_text(json.dumps(report), encoding="utf-8")
+            path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+            output = io.StringIO()
+            with redirect_stdout(output), redirect_stderr(output):
+                status = RESULTS.main([
+                    "verify", "upgrade", "--order", "06", "--prior", prior, "--candidate", candidate,
+                    "--postgres-major", "16", "--jsonl", str(path), "--report", str(report_path),
+                    "--checkout", str(checkout), "--evidence-dir", str(evidence_dir),
+                    "--editor-overlay", str(editor_overlay), "--candidate-overlay", str(candidate_overlay),
+                ])
+            return status, output.getvalue()
+
+    def test_exact_package_and_cell_hierarchy_passes(self):
+        status, output = self.run_checker(upgrade_order06_events())
+        self.assertEqual(0, status, output)
+        self.assertIn("upgrade", output)
+
+    def test_report_rejects_provenance_fields_that_match_only_copied_references(self):
+        def mutate_prior_tree(report):
+            report["provenance"]["prior"]["source_tree"] = "9" * 40
+            for cell in report["cells"].values():
+                for checkpoint in cell["checkpoints"].values():
+                    if checkpoint["details"]["build"] == "prior":
+                        checkpoint["details"]["source_tree"] = "9" * 40
+
+        status, output = self.run_checker(upgrade_order06_events(), mutate_prior_tree)
+        self.assertEqual(1, status)
+        self.assertIn("source_tree does not match independent build inputs", output)
+
+        def mutate_control_binary(report):
+            report["provenance"]["control"]["binary_sha256"] = "8" * 64
+            for cell in report["cells"].values():
+                for checkpoint in cell["checkpoints"].values():
+                    if checkpoint["details"]["build"] == "base-control":
+                        checkpoint["details"]["binary_sha256"] = "8" * 64
+
+        status, output = self.run_checker(upgrade_order06_events(), mutate_control_binary)
+        self.assertEqual(1, status)
+        self.assertIn("binary_sha256 does not match independent build inputs", output)
+
+        def mutate_candidate_overlay(report):
+            report["provenance"]["candidate_overlay_sha256"] = "7" * 64
+            for cell in report["cells"].values():
+                for checkpoint in cell["checkpoints"].values():
+                    if checkpoint["details"]["build"] == "candidate":
+                        checkpoint["details"]["build_overlay_sha256"] = "7" * 64
+
+        status, output = self.run_checker(upgrade_order06_events(), mutate_candidate_overlay)
+        self.assertEqual(1, status)
+        self.assertIn("candidate build overlay does not match its independent file", output)
+
+    def test_rejects_wrong_package_package_failure_duplicate_and_extra_cell_events(self):
+        events = upgrade_order06_events()
+        wrong_package = json.loads(json.dumps(events))
+        next(event for event in wrong_package if event.get("Action") == "run" and event.get("Test") == "TestSSOUpgradeCompatibility") ["Package"] = "wrong/package"
+        cases = [(wrong_package, "unexpected packages")]
+
+        package_failure = json.loads(json.dumps(events))
+        package_failure[-1]["Action"] = "fail"
+        cases.append((package_failure, "package result"))
+
+        duplicate = json.loads(json.dumps(events))
+        run = next(event for event in duplicate if event.get("Action") == "run" and event.get("Test") == "TestSSOUpgradeCompatibility/sqlite/local/tenancy-off")
+        duplicate.insert(duplicate.index(run) + 1, dict(run))
+        cases.append((duplicate, "duplicate"))
+
+        extra = json.loads(json.dumps(events))
+        extra.insert(-1, {"Action": "run", "Package": self.PACKAGE, "Test": "TestSSOUpgradeCompatibility/extra"})
+        cases.append((extra, "unexpected test names"))
+
+        for candidate, diagnostic in cases:
+            with self.subTest(diagnostic=diagnostic):
+                status, output = self.run_checker(candidate)
+                self.assertEqual(1, status)
+                self.assertIn(diagnostic, output)
+
+    def test_requires_package_start_and_pass_to_bound_the_test_hierarchy(self):
+        cases = []
+
+        start_after_tests = json.loads(json.dumps(upgrade_order06_events()))
+        package_start = next(event for event in start_after_tests if event.get("Action") == "start")
+        start_after_tests.remove(package_start)
+        start_after_tests.append(package_start)
+        cases.append((start_after_tests, "package start must precede test runs"))
+
+        pass_before_tests = json.loads(json.dumps(upgrade_order06_events()))
+        package_pass = next(
+            event for event in pass_before_tests
+            if event.get("Package") == self.PACKAGE and "Test" not in event and event.get("Action") == "pass"
+        )
+        pass_before_tests.remove(package_pass)
+        pass_before_tests.insert(1, package_pass)
+        cases.append((pass_before_tests, "package pass must follow test results"))
+
+        for candidate, diagnostic in cases:
+            with self.subTest(diagnostic=diagnostic):
+                status, output = self.run_checker(candidate)
+                self.assertEqual(1, status)
+                self.assertIn(diagnostic, output)
+
 
 class RefreshResultsTests(unittest.TestCase):
     def test_refresh_paths_pass_with_both_engines_and_optional_upgrade_controls(self):
@@ -568,6 +1437,25 @@ class RefreshResultsTests(unittest.TestCase):
             with redirect_stdout(output):
                 self.assertEqual(0, RESULTS.main(["verify", "refresh", "--jsonl", str(path)]))
             self.assertIn("refresh", output.getvalue())
+
+    def test_refresh_rejects_order06_upgrade_controls(self):
+        events = refresh_events(include_extra=True)
+        comparator = "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order06"
+        manifest = "TestSSOUpgradeManifestPinsHistoricalRevision/06"
+        events.extend(
+            event
+            for event in upgrade_negative_06_events()
+            if (
+                event.get("Test") == comparator
+                or event.get("Test") == manifest
+                or (
+                    isinstance(event.get("Test"), str)
+                    and event["Test"].startswith(comparator + "/")
+                )
+            )
+        )
+        with self.assertRaisesRegex(ValueError, "unexpected test names"):
+            RESULTS.verify_refresh(events)
 
     def test_refresh_requires_every_named_case_and_engine(self):
         required = RESULTS.refresh_required_tests()
@@ -685,6 +1573,22 @@ class UnitGrantResultsTests(unittest.TestCase):
                     0, RESULTS.main(["verify", "unit-grants", "--jsonl", str(path)])
                 )
             self.assertIn("unit-grants", output.getvalue())
+
+    def test_order06_negative_controls_are_rejected_from_unit_grants(self):
+        results = unit_grant_events()
+        comparator = "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order06"
+        manifest = "TestSSOUpgradeManifestPinsHistoricalRevision/06"
+        results.extend(
+            event
+            for event in upgrade_negative_06_events()
+            if event.get("Test") == manifest
+            or (
+                isinstance(event.get("Test"), str)
+                and event["Test"].startswith(comparator + "/")
+            )
+        )
+        with self.assertRaisesRegex(ValueError, "unexpected test names"):
+            RESULTS.verify_unit_grants(results)
 
     def test_malformed_event_records_fail_closed(self):
         cases = (
@@ -1194,6 +2098,260 @@ class AccessUiBrowserResultsTests(unittest.TestCase):
     def test_browser_verification_requires_both_projects(self):
         with self.assertRaises(SystemExit):
             RESULTS.main(["verify", "access-ui-browser"])
+
+
+class OIDCSettingsBrowserResultsTests(unittest.TestCase):
+    CAPTURES = {
+        "desktop": (
+            "desktop-empty.png", "desktop-invalid.png", "desktop-saving.png",
+            "desktop-saved.png", "desktop-retry.png", "desktop-suspended.png",
+            "desktop-reapproved.png", "desktop-fresh-signin.png",
+        ),
+        "phone": (
+            "phone-empty.png", "phone-invalid.png", "phone-saving.png",
+            "phone-saved.png", "phone-retry.png", "phone-suspended.png",
+            "phone-reapproved.png", "phone-fresh-signin.png",
+        ),
+    }
+    PROJECTS = {"desktop": "auth", "phone": "mobile-chrome"}
+    VIEWPORTS = {"desktop": (1440, 900), "phone": (390, 844)}
+
+    @staticmethod
+    def png(width: int, height: int, seed: int, uniform: bool = False) -> bytes:
+        def chunk(name: bytes, body: bytes) -> bytes:
+            return struct.pack(">I", len(body)) + name + body + struct.pack(">I", zlib.crc32(name + body))
+
+        pixels = bytearray()
+        for y in range(height):
+            pixels.append(0)
+            value = seed if uniform else (seed + y) % 256
+            pixels.extend(bytes((value, (seed * 3) % 256, (value + seed * 7) % 256, 255)) * width)
+        header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+        body = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(bytes(pixels))) + chunk(b"IEND", b"")
+        return body
+
+    @staticmethod
+    def report(project: str) -> dict:
+        return {
+            "errors": [],
+            "suites": [
+                {
+                    "title": "file",
+                    "specs": [
+                        {
+                            "title": "@sso06-settings OpenID Connect installation settings",
+                            "tags": ["sso06-settings"],
+                            "tests": [
+                                {
+                                    "projectName": project,
+                                    "status": "expected",
+                                    "results": [{"status": "passed", "retry": 0}],
+                                }
+                            ],
+                        }
+                    ],
+                }
+            ],
+        }
+
+    def write_evidence(self, directory: str, duplicate_pixels: bool = False) -> tuple[Path, Path, Path, list[Path]]:
+        root = Path(directory)
+        reports: dict[str, Path] = {}
+        captures: list[Path] = []
+        seed = 1
+        for layout, names in self.CAPTURES.items():
+            report = root / f"{layout}.json"
+            report.write_text(json.dumps(self.report(self.PROJECTS[layout])), encoding="utf-8")
+            reports[layout] = report
+            width, height = self.VIEWPORTS[layout]
+            output = root / layout / "spec-output"
+            output.mkdir(parents=True)
+            for name in names:
+                capture = output / name
+                image_seed = 1 if duplicate_pixels else seed
+                capture.write_bytes(self.png(width, height, image_seed))
+                captures.append(capture)
+                seed += 1
+        return reports["desktop"], reports["phone"], root / "capture-map.json", captures
+
+    def verify(self, desktop: Path, phone: Path, capture_map: Path) -> int:
+        return RESULTS.main([
+            "verify", "oidc-browser", "--desktop", str(desktop), "--phone", str(phone),
+            "--capture-map", str(capture_map),
+        ])
+
+    def assert_rejected(self, desktop: Path, phone: Path, capture_map: Path, diagnostic: str) -> None:
+        output = io.StringIO()
+        with redirect_stdout(output), redirect_stderr(output):
+            status = self.verify(desktop, phone, capture_map)
+        self.assertEqual(1, status, output.getvalue())
+        self.assertIn(diagnostic, output.getvalue())
+
+    def test_exact_reports_and_captures_write_capture_map(self):
+        with tempfile.TemporaryDirectory() as directory:
+            desktop, phone, capture_map, captures = self.write_evidence(directory)
+            output = io.StringIO()
+            with redirect_stdout(output):
+                self.assertEqual(0, self.verify(desktop, phone, capture_map))
+            self.assertIn("oidc-browser", output.getvalue())
+            manifest = json.loads(capture_map.read_text(encoding="utf-8"))
+            self.assertEqual(16, len(manifest["captures"]))
+            records = {record["path"]: record for record in manifest["captures"]}
+            self.assertEqual(16, len(records))
+            for capture in captures:
+                relative = capture.relative_to(capture_map.parent).as_posix()
+                record = records[relative]
+                self.assertEqual(hashlib.sha256(capture.read_bytes()).hexdigest(), record["sha256"])
+                self.assertEqual("@sso06-settings OpenID Connect installation settings", record["test"])
+                self.assertIn(record["report"], {"desktop.json", "phone.json"})
+                self.assertTrue(record["state"])
+
+    def test_reports_reject_empty_wrong_project_duplicate_retry_skip_and_error(self):
+        mutations = (
+            (lambda report: report["suites"][0]["specs"].clear(), "no browser tests collected"),
+            (lambda report: report["suites"][0]["specs"][0]["tests"][0].__setitem__("projectName", "wrong"), "browser test project"),
+            (lambda report: report["suites"][0]["specs"][0]["tests"][0]["results"][0].__setitem__("retry", 1), "first attempt"),
+            (lambda report: report["suites"][0]["specs"][0]["tests"][0]["results"][0].__setitem__("status", "skipped"), "result status"),
+            (lambda report: report["suites"][0]["specs"][0]["tests"][0]["results"][0].__setitem__("errors", [{"message": "inner error"}]), "contains test errors"),
+            (lambda report: report["errors"].append({"message": "browser error"}), "browser report contains errors"),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            desktop, phone, capture_map, _ = self.write_evidence(directory)
+            for mutate, diagnostic in mutations:
+                with self.subTest(diagnostic=diagnostic):
+                    report = self.report("auth")
+                    mutate(report)
+                    desktop.write_text(json.dumps(report), encoding="utf-8")
+                    self.assert_rejected(desktop, phone, capture_map, diagnostic)
+            duplicate = self.report("auth")
+            duplicate["suites"][0]["specs"].append(duplicate["suites"][0]["specs"][0])
+            desktop.write_text(json.dumps(duplicate), encoding="utf-8")
+            self.assert_rejected(desktop, phone, capture_map, "exactly one browser test")
+
+    def test_captures_reject_missing_duplicate_hidden_symlink_truncated_wrong_size_blank_and_pixel_reuse(self):
+        with tempfile.TemporaryDirectory() as directory:
+            desktop, phone, capture_map, captures = self.write_evidence(directory)
+            first = captures[0]
+            saved = first.read_bytes()
+            first.unlink()
+            self.assert_rejected(desktop, phone, capture_map, "missing required capture")
+            first.write_bytes(saved)
+
+            duplicate = first.parents[1] / first.name
+            duplicate.write_bytes(saved)
+            self.assert_rejected(desktop, phone, capture_map, "duplicate required capture")
+            duplicate.unlink()
+
+            first.write_bytes(b"\\x89PNG\\r\\n\\x1a\\n")
+            self.assert_rejected(desktop, phone, capture_map, "invalid PNG capture")
+            first.write_bytes(saved)
+
+            width, height = self.VIEWPORTS["desktop"]
+            first.write_bytes(self.png(width - 1, height, 40))
+            self.assert_rejected(desktop, phone, capture_map, "dimensions")
+            first.write_bytes(self.png(width, height, 40, uniform=True))
+            self.assert_rejected(desktop, phone, capture_map, "blank PNG")
+            first.write_bytes(saved)
+
+            hidden = first.parent / ".hidden.png"
+            hidden.write_bytes(saved)
+            self.assert_rejected(desktop, phone, capture_map, "hidden path")
+            hidden.unlink()
+
+            reused = captures[1]
+            reused.write_bytes(saved)
+            self.assert_rejected(desktop, phone, capture_map, "duplicate pixel content")
+            reused.write_bytes(self.png(width, height, 2))
+
+    def test_symlink_component_and_cross_layout_dimensions_are_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            desktop, phone, capture_map, captures = self.write_evidence(directory)
+            capture = captures[0]
+            real = capture.with_name("real.png")
+            capture.rename(real)
+            try:
+                capture.symlink_to(real.name)
+            except OSError as error:
+                self.skipTest(f"symlink creation unavailable: {error}")
+            self.assert_rejected(desktop, phone, capture_map, "symlink component")
+            capture.unlink()
+            real.rename(capture)
+
+            phone_capture = captures[-1]
+            phone_capture.write_bytes(self.png(*self.VIEWPORTS["desktop"], 200))
+            self.assert_rejected(desktop, phone, capture_map, "dimensions")
+
+    def test_all_fourteen_capture_paths_reject_missing_duplicate_and_bad_images(self):
+        with tempfile.TemporaryDirectory() as directory:
+            _, _, _, captures = self.write_evidence(directory)
+            root = Path(directory)
+            for capture in captures:
+                layout = capture.relative_to(root).parts[0]
+                original = capture.read_bytes()
+                with self.subTest(capture=capture.name, condition="missing"):
+                    capture.unlink()
+                    with self.assertRaisesRegex(ValueError, "missing required capture"):
+                        RESULTS._oidc_capture_files(root, layout)
+                    capture.write_bytes(original)
+                with self.subTest(capture=capture.name, condition="duplicate"):
+                    duplicate_dir = capture.parent / "duplicate-control"
+                    duplicate_dir.mkdir()
+                    duplicate = duplicate_dir / capture.name
+                    duplicate.write_bytes(original)
+                    with self.assertRaisesRegex(ValueError, "duplicate required capture"):
+                        RESULTS._oidc_capture_files(root, layout)
+                    duplicate.unlink()
+                    duplicate_dir.rmdir()
+                with self.subTest(capture=capture.name, condition="hidden"):
+                    hidden = capture.parent / f".{capture.name}"
+                    hidden.write_bytes(original)
+                    with self.assertRaisesRegex(ValueError, "hidden path"):
+                        RESULTS._oidc_capture_files(root, layout)
+                    hidden.unlink()
+                with self.subTest(capture=capture.name, condition="symlink"):
+                    target = capture.with_name(f"{capture.stem}-real.png")
+                    capture.rename(target)
+                    try:
+                        capture.symlink_to(target.name)
+                    except OSError as error:
+                        capture.unlink(missing_ok=True)
+                        target.rename(capture)
+                        self.skipTest(f"symlink creation unavailable: {error}")
+                    with self.assertRaisesRegex(ValueError, "symlink component"):
+                        RESULTS._oidc_capture_files(root, layout)
+                    capture.unlink()
+                    target.rename(capture)
+                width, height = self.VIEWPORTS[layout]
+                corruptions = (
+                    (b"", "empty PNG"),
+                    (b"\\x89PNG\\r\\n\\x1a\\n", "invalid PNG capture"),
+                    (original[:-8], "truncated chunk"),
+                    (self.png(width - 1, height, 240), "dimensions"),
+                )
+                for content, diagnostic in corruptions:
+                    with self.subTest(capture=capture.name, condition=diagnostic):
+                        capture.write_bytes(content)
+                        with self.assertRaisesRegex(ValueError, diagnostic):
+                            RESULTS._decode_oidc_png(capture, layout)
+                capture.write_bytes(original)
+
+    def test_checker_requires_reports_and_capture_map(self):
+        with self.assertRaises(SystemExit):
+            RESULTS.main(["verify", "oidc-browser"])
+
+    def test_empty_selection_reports_the_project_failure_before_root_mismatch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            desktop, phone, capture_map, _ = self.write_evidence(directory)
+            negative_root = Path(directory) / "negative"
+            negative_root.mkdir()
+            for layout, project in self.PROJECTS.items():
+                negative = negative_root / f"{layout}.json"
+                report = self.report(project)
+                report["suites"][0]["specs"].clear()
+                negative.write_text(json.dumps(report), encoding="utf-8")
+                selected_desktop = negative if layout == "desktop" else desktop
+                selected_phone = negative if layout == "phone" else phone
+                self.assert_rejected(selected_desktop, selected_phone, capture_map, f"{project}: no browser tests collected")
 
 
 if __name__ == "__main__":

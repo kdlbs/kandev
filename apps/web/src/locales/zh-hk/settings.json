@@ -1736,6 +1736,7 @@
   "ssoErrorCoverageConfirm": "確認聲明來源覆蓋精確羣組集合。",
   "ssoErrorCoverageFailed": "無法批准覆蓋範圍。請檢查密碼和實時設定，然後重試。",
   "ssoCoverageApproved": "已針對目前修訂版批准覆蓋範圍。",
+  "ssoCoverageReapprovedSignInRequired": "已批准目前修訂版的覆蓋範圍。成員必須重新登入才能恢復受管存取權限。",
   "ssoStatusDraft": "草稿",
   "ssoStatusInactive": "未啓用",
   "ssoStatusReady": "可切換",

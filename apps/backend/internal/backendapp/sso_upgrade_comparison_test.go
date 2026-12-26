@@ -731,6 +731,7 @@ func TestSSOUpgradeComparatorRejectsUnapprovedDifferences(t *testing.T) {
 	t.Run("order03", testSSOOrder03Comparator)
 	t.Run("order04", testSSOOrder04Comparator)
 	t.Run("order05", testSSOOrder05Comparator)
+	t.Run("order06", testSSOOrder06Comparator)
 }
 
 func ssoComparisonFixture() (*ssoSnapshot, *ssoSnapshot) {

@@ -94,6 +94,27 @@ func (s *Service) SSOConfigDigest(pluginID string) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
+// SSOConfigSecretRef returns the raw vault ID for one manifest-declared
+// secret config field after confirming the persisted config uses its exact
+// plugin-owned reference.
+func (s *Service) SSOConfigSecretRef(pluginID, field string) (string, error) {
+	rec, err := s.Get(pluginID)
+	if err != nil {
+		return "", err
+	}
+	if !secretPropertyKeys(rec.ConfigSchema)[field] {
+		return "", ErrSSOV2Unavailable
+	}
+	config, err := s.store.GetConfig(pluginID)
+	if err != nil {
+		return "", err
+	}
+	if !isConfigVaultRef(pluginID, field, config[field]) {
+		return "", ErrSSOV2Unavailable
+	}
+	return pluginConfigSecretID(pluginID, field), nil
+}
+
 // WithSSOBindingConfigFence runs fn while holding the same host
 // configuration/dispatch write fence used by config, install and uninstall
 // mutations. Auth takes its durable revision lock inside fn, preserving the

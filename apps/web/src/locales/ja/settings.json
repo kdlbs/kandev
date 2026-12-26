@@ -1736,6 +1736,7 @@
   "ssoErrorCoverageConfirm": "クレームソースが正確なグループ集合をカバーすることを確認してください。",
   "ssoErrorCoverageFailed": "カバレッジを承認できませんでした。パスワードとライブ設定を確認して再試行してください。",
   "ssoCoverageApproved": "現在のリビジョンのカバレッジが承認されました。",
+  "ssoCoverageReapprovedSignInRequired": "現在のリビジョンのカバレッジが承認されました。管理アクセスを回復するには、メンバーが再度サインインする必要があります。",
   "ssoStatusDraft": "下書き",
   "ssoStatusInactive": "非アクティブ",
   "ssoStatusReady": "切り替え準備完了",

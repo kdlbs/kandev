@@ -4,21 +4,33 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import re
+import stat
+import struct
+import subprocess
 import sys
+import zlib
 from pathlib import Path
 from typing import Any
 
 
 CONTROL_REVISION = "b5d683e292bd3982a079a3bc94d930c2961cdced"
+ORDER06_PRIOR_REVISION = "2fa6783a19bb5030ad2b17544837afc8cb75cf63"
 UPGRADE_CONTROL_REVISIONS = {
     "01": CONTROL_REVISION,
     "02": CONTROL_REVISION,
     "03": "2414ef406edbf9efdad0f32394a96f1385e61e52",
     "04": "ce1d68a28be9cee19cbdb1ecbf98771cb3d03fa6",
     "05": "5292bb9219da4b7b86107cfe478bbc5736319ca3",
+    "06": "cabaad17fe37d17665789095db3683ad616fea60",
 }
+ORDER06_PRIOR_SOURCE_DIGEST = "941ca63d0bea532581dae0d8846d6057d5dd74abb9eff1b7d2faaba8954dea1c"
+ORDER06_ARCHIVE_DIGEST = "6f5b27262014c6d271dbec9eb4f67501ead2ea362424acc4e9bdefaa7cda84b1"
+ORDER06_ARCHIVE_BYTES = 30950541
+ORDER06_PACKAGE_TREE = "sha256:b0cd6f053486344ac7f346bfbe36416ae931a06d5855e7a99948679009480e64"
 UPGRADE_CELLS = tuple(
     f"{engine}/{mode}"
     for engine in ("sqlite", "postgres")
@@ -194,6 +206,67 @@ UPGRADE_ORDER05_CHECKPOINTS = frozenset(
     }
 )
 UPGRADE_CHECKPOINTS["05"] = UPGRADE_ORDER05_CHECKPOINTS
+UPGRADE_ORDER06_CHECKPOINTS = frozenset(
+    set(UPGRADE_ORDER05_CHECKPOINTS) | {
+        "upgrade-installed",
+        "restart-1-installed",
+        "restart-2-installed",
+    }
+)
+UPGRADE_CHECKPOINTS["06"] = UPGRADE_ORDER06_CHECKPOINTS
+UPGRADE_ORDER06_MATCH_BASELINE = {
+    checkpoint: checkpoint != "auth-interrupt-before-commit"
+    for checkpoint in UPGRADE_ORDER06_CHECKPOINTS
+}
+UPGRADE_ORDER06_SCHEMA_MARKERS = {
+    "baseline": "prior",
+    "base-control": "control",
+    "base-control-restart-1": "control",
+    "base-control-restart-2": "control",
+    "upgrade": "candidate",
+    "restart-1": "candidate",
+    "restart-2": "candidate",
+    "unsupported-opt-in": "candidate",
+    "matched-prior-restore": "prior",
+    "auth-interrupt-before-commit": "prior",
+    "auth-interrupt-retry-1": "prior",
+    "auth-interrupt-retry-2": "prior",
+    "auth-interrupt-after-commit-before-version-ack": "prior",
+    "auth-post-commit-retry-1": "candidate",
+    "auth-post-commit-retry-2": "candidate",
+    "upgrade-installed": "candidate",
+    "restart-1-installed": "candidate",
+    "restart-2-installed": "candidate",
+}
+UPGRADE_ORDER06_BUILD_REVISIONS = {
+    "baseline": "prior",
+    "base-control": "control",
+    "base-control-restart-1": "control",
+    "base-control-restart-2": "control",
+    "matched-prior-restore": "prior",
+}
+UPGRADE_ORDER06_BUILDS = {
+    "baseline": "prior",
+    "base-control": "base-control",
+    "base-control-restart-1": "base-control",
+    "base-control-restart-2": "base-control",
+    "matched-prior-restore": "prior",
+}
+UPGRADE_ORDER06_PROBE_CHECKPOINTS = frozenset(
+    {
+        "baseline",
+        "upgrade",
+        "restart-1",
+        "restart-2",
+        "unsupported-opt-in",
+        "matched-prior-restore",
+        "auth-post-commit-retry-1",
+        "auth-post-commit-retry-2",
+        "upgrade-installed",
+        "restart-1-installed",
+        "restart-2-installed",
+    }
+)
 UPGRADE_ORDER05_MATCH_BASELINE = {
     checkpoint: checkpoint != "auth-interrupt-before-commit"
     for checkpoint in UPGRADE_ORDER05_CHECKPOINTS
@@ -292,12 +365,58 @@ REFRESH_SCENARIOS = {
     ),
 }
 REFRESH_PACKAGE = "github.com/kandev/kandev/internal/backendapp"
+MANAGED_SLOT_PACKAGE = "github.com/kandev/kandev/internal/backendapp"
+MANAGED_SLOT_LEAVES = (
+    "matching-slot", "single", "bulk", "members", "descendant",
+    "missing-ref", "missing-value", "wrong-existing-slot", "prefixed-ref", "revision-error",
+    "rotation", "manual-preserved", "reapproval-only", "fresh-sign-in", "slot-revision-only",
+    "guarded-reader", "bounded-reads", "inactive", "legacy",
+)
+OIDC06_SCENARIOS = {
+    "handoff": ("exact", "truncated", "appended", "trailer-changed"),
+    "stamped": ("floor", "no-registration"),
+    "unstamped": ("install", "legacy-route", "legacy-header", "restart"),
+    "inactive": (
+        "absent", "empty", "partial", "outage", "restart", "discovery", "start", "callback", "local", "legacy",
+    ),
+    "exchange": (
+        "id-token", "userinfo", "key-rotation", "complete-empty", "concurrent-finish", "replay", "expired", "restart",
+        "state", "revision", "binding", "nonce", "invalid-token", "userinfo-subject", "cancelled", "outage", "destination",
+        "absent-groups", "malformed-groups", "partial", "overage", "distributed", "continuation", "redaction",
+    ),
+    "settings": (
+        "matching-slot", "missing-slot", "wrong-slot", "prefixed-id", "issuer", "client-id", "client-secret",
+        "extra-scopes", "group-source", "confirmation", "managed-descendant", "manual-preserved", "reapproval-only",
+        "fresh-sign-in", "same-slot-rotation", "slot-revision-only", "failed-write-restart", "stale-start", "stale-finish",
+        "stale-callback", "blocked-start", "admission-set", "admin-set", "unit-set", "false-confirmation", "stale-revision",
+        "stale-proof", "reapproval", "same-set", "no-op", "invalid-enum", "required-fields", "browser-schema", "invalid-scopes",
+        "offline-access", "retry",
+    ),
+}
+OIDC06_OFFLINE_SCENARIOS = {
+    "handoff": ("exact", "truncated", "appended", "trailer-changed"),
+    "stamped": ("floor", "no-registration"),
+    "unstamped": ("install", "legacy-route", "legacy-header", "restart"),
+    "inactive": (
+        "absent", "empty", "partial", "outage", "restart", "discovery", "start", "callback", "local", "legacy",
+    ),
+    "settings": (
+        "matching-slot", "missing-slot", "wrong-slot", "prefixed-id", "issuer", "client-id", "client-secret",
+        "extra-scopes", "group-source", "confirmation", "false-confirmation", "managed-descendant",
+        "manual-preserved", "reapproval-only", "fresh-sign-in", "same-slot-rotation", "stale-start", "stale-finish",
+        "stale-callback", "blocked-start", "slot-revision-only", "admission-set", "admin-set", "unit-set", "stale-revision",
+        "stale-proof", "reapproval", "same-set", "no-op", "failed-write-restart", "invalid-enum", "required-fields",
+        "browser-schema", "retry",
+    ),
+}
 REFRESH_ALLOWED_EXTRA_ROOTS = frozenset(
     {
         "TestSSOUpgradeComparatorRejectsUnapprovedDifferences",
         "TestSSOUpgradeManifestPinsHistoricalRevision",
     }
 )
+REFRESH_ORDER06_COMPARATOR = "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order06"
+REFRESH_ORDER06_MANIFEST = "TestSSOUpgradeManifestPinsHistoricalRevision/06"
 
 
 def refresh_required_tests() -> frozenset[str]:
@@ -311,6 +430,14 @@ def refresh_required_tests() -> frozenset[str]:
             for case in cases:
                 tests.add(f"{scenario_root}/{case}")
     return frozenset(tests)
+
+
+def refresh_order06_control_test(test: str) -> bool:
+    return (
+        test == REFRESH_ORDER06_COMPARATOR
+        or test.startswith(REFRESH_ORDER06_COMPARATOR + "/")
+        or test == REFRESH_ORDER06_MANIFEST
+    )
 
 
 UPGRADE_ORDER03_MATCH_BASELINE = {
@@ -940,8 +1067,140 @@ def verify_package_results(
         raise ValueError(f"{suite}: " + "; ".join(failures))
 
 
+def verify_upgrade_order06_events(events: list[dict[str, Any]]) -> None:
+    root = "TestSSOUpgradeCompatibility"
+    expected = (root,) + tuple(f"{root}/{name}" for name in UPGRADE_CELLS)
+    verify_package_results(events, {ACCESS_UI_PACKAGE: frozenset(expected)}, "upgrade-06 matrix")
+    package_starts = [
+        event for event in events
+        if event.get("Package") == ACCESS_UI_PACKAGE and event.get("Action") == "start" and "Test" not in event
+    ]
+    if len(package_starts) != 1:
+        raise ValueError("upgrade-06 matrix requires exactly one backendapp package start")
+    package_start_index = events.index(package_starts[0])
+    observed_runs = [
+        event.get("Test") for event in events
+        if event.get("Package") == ACCESS_UI_PACKAGE and event.get("Action") == "run"
+    ]
+    if observed_runs != list(expected):
+        raise ValueError("upgrade-06 matrix run hierarchy is missing, duplicated or out of order")
+    run_indexes = [
+        index for index, event in enumerate(events)
+        if event.get("Package") == ACCESS_UI_PACKAGE and event.get("Action") == "run"
+        and isinstance(event.get("Test"), str)
+    ]
+    if not run_indexes or package_start_index >= min(run_indexes):
+        raise ValueError("upgrade-06 matrix package start must precede test runs")
+    expected_terminals = [f"{root}/{name}" for name in UPGRADE_CELLS] + [root]
+    observed_terminals = [
+        event.get("Test") for event in events
+        if event.get("Package") == ACCESS_UI_PACKAGE and event.get("Action") in ("pass", "fail", "skip")
+        and isinstance(event.get("Test"), str)
+    ]
+    if observed_terminals != expected_terminals:
+        raise ValueError("upgrade-06 matrix terminal hierarchy is missing, duplicated or out of order")
+    package_pass = next(
+        index for index, event in enumerate(events)
+        if event.get("Package") == ACCESS_UI_PACKAGE and event.get("Action") == "pass" and "Test" not in event
+    )
+    test_terminal_indexes = [
+        index for index, event in enumerate(events)
+        if event.get("Package") == ACCESS_UI_PACKAGE and event.get("Action") in ("pass", "fail", "skip")
+        and isinstance(event.get("Test"), str)
+    ]
+    if test_terminal_indexes and package_pass <= max(test_terminal_indexes):
+        raise ValueError("upgrade-06 matrix package pass must follow test results")
+
+
 def verify_prerequisite_focused(events: list[dict[str, Any]]) -> None:
     verify_package_results(events, PREREQUISITE_FOCUSED_TESTS, "prerequisite-focused")
+
+
+def managed_slot_required_tests() -> frozenset[str]:
+    return ordered_hierarchy_tests("TestSSOManagedSlot06", {
+        "sqlite": MANAGED_SLOT_LEAVES,
+        "postgres": MANAGED_SLOT_LEAVES,
+    })[0]
+
+
+def ordered_hierarchy_tests(root: str, groups: dict[str, tuple[str, ...]]) -> tuple[frozenset[str], list[str], list[str]]:
+    required = {root}
+    run_order = [root]
+    terminal_order: list[str] = []
+    for group, leaves in groups.items():
+        group_name = f"{root}/{group}"
+        required.add(group_name)
+        run_order.append(group_name)
+        for leaf in leaves:
+            name = f"{group_name}/{leaf}"
+            required.add(name)
+            run_order.append(name)
+            terminal_order.append(name)
+        terminal_order.append(group_name)
+    terminal_order.append(root)
+    return frozenset(required), run_order, terminal_order
+
+
+def verify_ordered_hierarchy(
+    events: list[dict[str, Any]], package: str, suite: str, root: str,
+    groups: dict[str, tuple[str, ...]],
+) -> None:
+    required, run_order, terminal_order = ordered_hierarchy_tests(root, groups)
+    verify_package_results(events, {package: required}, suite)
+    observed_runs = [
+        event["Test"] for event in events
+        if event.get("Package") == package and event.get("Action") == "run"
+    ]
+    if observed_runs != run_order:
+        raise ValueError(f"{suite}: run events are missing, duplicated or out of order")
+    observed_terminals = [
+        event["Test"] for event in events
+        if event.get("Package") == package
+        and event.get("Action") in ("pass", "fail", "skip")
+        and isinstance(event.get("Test"), str)
+    ]
+    if observed_terminals != terminal_order:
+        raise ValueError(f"{suite}: terminal events are missing, duplicated or out of order")
+
+
+def verify_managed_slot_06(
+    events: list[dict[str, Any]], candidate: str, checkout: str, recorded_head: str
+) -> None:
+    if not all(re.fullmatch(r"[0-9a-f]{40}", value or "") for value in (candidate, checkout, recorded_head)):
+        raise ValueError("managed-slot-06: candidate identity must use full lowercase commit hashes")
+    if candidate != checkout or candidate != recorded_head:
+        raise ValueError(
+            "managed-slot-06: stale candidate identity: "
+            f"expected={candidate} checkout={checkout} recorded_head={recorded_head}"
+        )
+
+    verify_ordered_hierarchy(
+        events,
+        MANAGED_SLOT_PACKAGE,
+        "managed-slot-06",
+        "TestSSOManagedSlot06",
+        {"sqlite": MANAGED_SLOT_LEAVES, "postgres": MANAGED_SLOT_LEAVES},
+    )
+
+
+def verify_oidc_06(events: list[dict[str, Any]]) -> None:
+    verify_ordered_hierarchy(
+        events,
+        REFRESH_PACKAGE,
+        "oidc",
+        "TestSSOOIDC06",
+        OIDC06_SCENARIOS,
+    )
+
+
+def verify_oidc_06_offline(events: list[dict[str, Any]]) -> None:
+    verify_ordered_hierarchy(
+        events,
+        REFRESH_PACKAGE,
+        "oidc-offline",
+        "TestSSOOIDC06",
+        OIDC06_OFFLINE_SCENARIOS,
+    )
 
 
 def verify_unit_grants(events: list[dict[str, Any]]) -> None:
@@ -969,7 +1228,9 @@ def verify_refresh(events: list[dict[str, Any]]) -> None:
                 package_actions.append(action)
             continue
         root = test.split("/", 1)[0]
-        if test not in required and root not in REFRESH_ALLOWED_EXTRA_ROOTS:
+        if refresh_order06_control_test(test) or (
+            test not in required and root not in REFRESH_ALLOWED_EXTRA_ROOTS
+        ):
             unexpected_tests.append(test)
             continue
         actions = test_actions.setdefault(test, [])
@@ -1012,7 +1273,10 @@ def verify_refresh(events: list[dict[str, Any]]) -> None:
         raise ValueError("refresh: " + "; ".join(failures))
 
 
-def verify_upgrade_report(path: Path, order: str, prior: str, candidate: str) -> None:
+def verify_upgrade_report(
+    path: Path, order: str, prior: str, candidate: str, postgres_major: str | None = None,
+    order06_inputs: dict[str, Any] | None = None,
+) -> None:
     report = json.loads(path.read_text(encoding="utf-8"))
     expected_fixture = f"upgrade-{order}-prior-1"
     if report.get("fixture_revision") != expected_fixture:
@@ -1047,6 +1311,311 @@ def verify_upgrade_report(path: Path, order: str, prior: str, candidate: str) ->
         verify_order04_upgrade_report(cells, prior, candidate)
     if order == "05":
         verify_order05_upgrade_report(cells, prior, candidate)
+    if order == "06":
+        if order06_inputs is None:
+            raise ValueError("Order 06 upgrade verification requires independent build inputs")
+        verify_order06_upgrade_report(report, cells, prior, candidate, postgres_major, order06_inputs)
+
+
+def sha256_file(path: Path, description: str) -> str:
+    digest = hashlib.sha256()
+    try:
+        with path.open("rb") as source:
+            for block in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(block)
+    except OSError as error:
+        raise ValueError(f"cannot read Order 06 {description}: {path}: {error}") from error
+    return digest.hexdigest()
+
+
+def git_tree_for_revision(checkout: Path, revision: str) -> str:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(checkout), "rev-parse", f"{revision}^{{tree}}"],
+            check=True, capture_output=True, text=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise ValueError(f"cannot resolve Order 06 source tree for {revision}: {error}") from error
+    tree = result.stdout.strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", tree):
+        raise ValueError(f"Order 06 source tree for {revision} is invalid")
+    return tree
+
+
+def collect_order06_build_inputs(
+    checkout: Path, evidence_dir: Path, editor_overlay: Path, candidate_overlay: Path,
+    prior: str, candidate: str,
+) -> dict[str, Any]:
+    artifacts = {
+        "prior": (evidence_dir / "prior-binaries/prior-backendapp.test", evidence_dir / "prior-binaries/overlay.json"),
+        "control": (evidence_dir / "control-binaries/base-control-backendapp.test", evidence_dir / "control-binaries/control-overlay.json"),
+        "candidate": (evidence_dir / "candidate-backendapp.test", candidate_overlay),
+    }
+    revisions = {"prior": prior, "control": UPGRADE_CONTROL_REVISIONS["06"], "candidate": candidate}
+    result: dict[str, Any] = {"editor_overlay_sha256": sha256_file(editor_overlay, "editor overlay source")}
+    for role, revision in revisions.items():
+        binary_path, overlay_path = artifacts[role]
+        result[role] = {
+            "revision": revision,
+            "source_tree": git_tree_for_revision(checkout, revision),
+            "binary_sha256": sha256_file(binary_path, f"{role} executed binary"),
+            "build_overlay_sha256": sha256_file(overlay_path, f"{role} build overlay"),
+        }
+    return result
+
+
+def go_json_digest(value: Any) -> str:
+    encoded = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    encoded = encoded.replace("&", "\\u0026").replace("<", "\\u003c").replace(">", "\\u003e")
+    return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def verify_order06_upgrade_report(
+    report: dict[str, Any], cells: dict[str, Any], prior: str, candidate: str, postgres_major: str | None,
+    order06_inputs: dict[str, Any],
+) -> None:
+    provenance = report.get("provenance")
+    if not isinstance(provenance, dict):
+        raise ValueError("upgrade report has no Order 06 build provenance")
+    expected_revisions = {
+        "prior": prior,
+        "control": UPGRADE_CONTROL_REVISIONS["06"],
+        "candidate": candidate,
+    }
+    for role, revision in expected_revisions.items():
+        build = provenance.get(role)
+        if not isinstance(build, dict) or build.get("revision") != revision:
+            raise ValueError(f"Order 06 {role} provenance revision does not match its report pin")
+        trusted = order06_inputs.get(role)
+        if not isinstance(trusted, dict) or trusted.get("revision") != revision:
+            raise ValueError(f"Order 06 independent {role} build inputs are missing")
+        for field in ("source_tree", "binary_sha256"):
+            value = build.get(field)
+            if not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{40}" if field == "source_tree" else r"[0-9a-f]{64}", value):
+                raise ValueError(f"Order 06 {role} provenance has invalid {field}")
+            if value != trusted.get(field):
+                raise ValueError(f"Order 06 {role} {field} does not match independent build inputs")
+        overlay_field = {
+            "prior": "prior_helper_overlay_sha256",
+            "control": "control_helper_overlay_sha256",
+            "candidate": "candidate_overlay_sha256",
+        }[role]
+        if provenance.get(overlay_field) != trusted.get("build_overlay_sha256"):
+            raise ValueError(f"Order 06 {role} build overlay does not match its independent file")
+    if provenance["prior"].get("source_digest") != ORDER06_PRIOR_SOURCE_DIGEST:
+        raise ValueError("Order 06 prior source digest does not match the pinned historical sources")
+    for field, expected in (
+        ("oidc_archive_sha256", ORDER06_ARCHIVE_DIGEST),
+        ("oidc_package_tree", ORDER06_PACKAGE_TREE),
+    ):
+        if provenance.get(field) != expected:
+            raise ValueError(f"Order 06 provenance {field} does not match the reviewed package")
+    if provenance.get("oidc_archive_bytes") != ORDER06_ARCHIVE_BYTES:
+        raise ValueError("Order 06 provenance archive length does not match the reviewed package")
+    if provenance.get("editor_overlay_sha256") != order06_inputs.get("editor_overlay_sha256"):
+        raise ValueError("Order 06 editor overlay does not match its independent source file")
+
+    if postgres_major not in {"16", "18"}:
+        raise ValueError(f"Order 06 PostgreSQL major {postgres_major!r} is unsupported")
+    expected_retry_effects = {
+        "auth-interrupt-before-commit": 0,
+        "auth-interrupt-retry-1": 1,
+        "auth-interrupt-retry-2": 1,
+        "auth-interrupt-after-commit-before-version-ack": 1,
+        "auth-post-commit-retry-1": 1,
+        "auth-post-commit-retry-2": 1,
+    }
+    revisions = {"prior": prior, "control": UPGRADE_CONTROL_REVISIONS["06"], "candidate": candidate}
+    for name in UPGRADE_CELLS:
+        cell = cells[name]
+        engine = name.split("/", 1)[0]
+        prefix = f"upgrade report cell {name}"
+        if not isinstance(cell, dict) or cell.get("engine") != engine:
+            raise ValueError(f"{prefix} engine = {cell.get('engine')!r}, want {engine!r}")
+        probes = cell.get("baseline_probes")
+        if not isinstance(probes, dict):
+            raise ValueError(f"{prefix} has no baseline probe object")
+        engine_version = probes.get("engine_version")
+        if not isinstance(engine_version, str) or engine_version != cell.get("engine_version"):
+            raise ValueError(f"{prefix} engine version provenance is inconsistent")
+        if engine == "postgres":
+            version_match = re.match(r"^postgres:(\d+)(?:\.|$)", engine_version)
+            if not version_match or version_match.group(1) != postgres_major:
+                raise ValueError(f"{prefix} PostgreSQL major differs from requested major {postgres_major}")
+        elif not engine_version.startswith("sqlite:"):
+            raise ValueError(f"{prefix} engine version = {engine_version!r}")
+        if probes.get("readiness") is not True:
+            raise ValueError(f"{prefix} readiness probe did not pass")
+        mode = "disabled" if "auth-off" in name else "enabled"
+        if probes.get("state_mode") != mode or probes.get("auth_mode") != mode:
+            raise ValueError(f"{prefix} auth/state mode is incorrect")
+        if probes.get("admin_count") != "1":
+            raise ValueError(f"{prefix} baseline admin count is not exactly one")
+        settings = probes.get("settings")
+        if not isinstance(settings, dict) or settings.get("seed.setting.theme") != "dark" or settings.get("seed.setting.workspace_order") != "manual":
+            raise ValueError(f"{prefix} baseline settings are incomplete")
+        logins = probes.get("logins")
+        if not isinstance(logins, dict):
+            raise ValueError(f"{prefix} baseline login probes are malformed")
+        if mode == "disabled":
+            if logins.get("admin-old") != "auth-disabled":
+                raise ValueError(f"{prefix} baseline local admin login did not match disabled mode")
+        else:
+            required_logins = {
+                "admin-old": "ok:seed-user-admin",
+                "member-new": "ok:seed-user-member",
+                "disabled": "invalid_credentials",
+                "wrong": "invalid_credentials",
+                "suspended-tenant": "org_unavailable" if "tenancy-on" in name else "not-applicable",
+                "legacy-plugin": "accepted" if "legacy-plugin" in name else "not-applicable",
+            }
+            for login, expected in required_logins.items():
+                if logins.get(login) != expected:
+                    raise ValueError(f"{prefix} baseline login {login} = {logins.get(login)!r}, want {expected!r}")
+        credentials = probes.get("credentials")
+        if not isinstance(credentials, dict):
+            raise ValueError(f"{prefix} baseline credentials are malformed")
+        credential_expected = {
+            "session-valid": "ok:seed-user-admin",
+            "pat-valid": "ok:seed-user-admin",
+            "session-expired": "denied",
+            "session-disabled": "denied",
+            "session-revoked": "denied",
+            "session-missing": "denied",
+            "pat-expired": "denied",
+            "pat-disabled": "denied",
+            "pat-revoked": "denied",
+        }
+        for credential, expected in credential_expected.items():
+            actual = "auth-disabled" if mode == "disabled" else expected
+            if credentials.get(credential) != actual:
+                raise ValueError(f"{prefix} baseline credential {credential} = {credentials.get(credential)!r}, want {actual!r}")
+        links = probes.get("identity_links")
+        if not isinstance(links, dict) or links.get("legacy-subject") != "ok:seed-user-legacy":
+            raise ValueError(f"{prefix} baseline legacy identity link is missing")
+        roles = probes.get("roles")
+        if not isinstance(roles, list) or not any(item.startswith("seed-user-admin|admin|active|") for item in roles if isinstance(item, str)):
+            raise ValueError(f"{prefix} baseline admin role is missing")
+        for field in ("manual_grants", "workspace_access"):
+            values = probes.get(field)
+            if not isinstance(values, list) or not values:
+                raise ValueError(f"{prefix} baseline {field} is empty or malformed")
+        providers = probes.get("sso_providers")
+        if "legacy-plugin" in name and (not isinstance(providers, list) or not providers):
+            raise ValueError(f"{prefix} baseline legacy provider is missing")
+        if providers is not None and not isinstance(providers, list):
+            raise ValueError(f"{prefix} baseline provider list is malformed")
+
+        checkpoints = cell["checkpoints"]
+        baseline_probe = checkpoints["baseline"].get("probe_digest")
+        if not isinstance(baseline_probe, str) or not re.fullmatch(r"[0-9a-f]{64}", baseline_probe):
+            raise ValueError(f"{prefix} baseline probe digest is invalid")
+        if baseline_probe != go_json_digest(probes):
+            raise ValueError(f"{prefix} baseline probe digest does not match the recorded probe data")
+        retry_effects = cell.get("retry_effects")
+        if retry_effects != expected_retry_effects:
+            raise ValueError(f"{prefix} measured retry_effects are missing, duplicated or incorrect")
+        for checkpoint in sorted(UPGRADE_ORDER06_CHECKPOINTS):
+            check = checkpoints[checkpoint]
+            checkpoint_prefix = f"{prefix} checkpoint {checkpoint}"
+            if not isinstance(check, dict):
+                raise ValueError(f"{checkpoint_prefix} is malformed")
+            if check.get("match_baseline") is not UPGRADE_ORDER06_MATCH_BASELINE[checkpoint]:
+                raise ValueError(f"{checkpoint_prefix} match_baseline is incorrect")
+            role = UPGRADE_ORDER06_BUILD_REVISIONS.get(checkpoint, "candidate")
+            expected_revision = revisions[role]
+            if check.get("revision") != expected_revision or check.get("schema_version") != revisions[UPGRADE_ORDER06_SCHEMA_MARKERS[checkpoint]]:
+                raise ValueError(f"{checkpoint_prefix} has the wrong build or schema marker")
+            details = check.get("details")
+            if not isinstance(details, dict):
+                raise ValueError(f"{checkpoint_prefix} has no details object")
+            expected_build = UPGRADE_ORDER06_BUILDS.get(checkpoint, "candidate")
+            if details.get("build") != expected_build or details.get("engine") != engine:
+                raise ValueError(f"{checkpoint_prefix} build/engine is incorrect")
+            provenance_role = "control" if expected_build == "base-control" else expected_build
+            build_provenance = provenance[provenance_role]
+            if details.get("source_tree") != build_provenance.get("source_tree") or details.get("binary_sha256") != build_provenance.get("binary_sha256"):
+                raise ValueError(f"{checkpoint_prefix} is not bound to its recorded build source and binary")
+            if details.get("editor_overlay_sha256") != provenance["editor_overlay_sha256"]:
+                raise ValueError(f"{checkpoint_prefix} is not bound to the reviewed editor overlay")
+            if details.get("build_overlay_sha256") != order06_inputs[provenance_role].get("build_overlay_sha256"):
+                raise ValueError(f"{checkpoint_prefix} is not bound to its independently hashed build overlay")
+            if expected_build == "prior" and details.get("prior_source_digest") != ORDER06_PRIOR_SOURCE_DIGEST:
+                raise ValueError(f"{checkpoint_prefix} is not bound to the pinned prior source digest")
+            expected_probe = baseline_probe if checkpoint in UPGRADE_ORDER06_PROBE_CHECKPOINTS else ""
+            if check.get("probe_digest") != expected_probe:
+                raise ValueError(f"{checkpoint_prefix} probe digest is incorrect")
+            if expected_probe and not re.fullmatch(r"[0-9a-f]{64}", expected_probe):
+                raise ValueError(f"{checkpoint_prefix} probe digest is invalid")
+            if not isinstance(check.get("table_count"), int) or isinstance(check.get("table_count"), bool) or check["table_count"] <= 0:
+                raise ValueError(f"{checkpoint_prefix} has no table count")
+            for field in ("table_digest", "file_digest"):
+                if not isinstance(check.get(field), str) or not re.fullmatch(r"[0-9a-f]{64}", check[field]):
+                    raise ValueError(f"{checkpoint_prefix} has invalid {field}")
+            if checkpoint.startswith("base-control"):
+                count = {"base-control": "1", "base-control-restart-1": "2", "base-control-restart-2": "3"}[checkpoint]
+                if details.get("schema_delta") != "0" or details.get("matched_startups") != count:
+                    raise ValueError(f"{checkpoint_prefix} does not prove zero-delta matched control startup")
+            if checkpoint == "matched-prior-restore" and (
+                details.get("matched_startups") != "2" or "strict prior snapshot" not in details.get("comparison", "")
+            ):
+                raise ValueError(f"{checkpoint_prefix} does not prove a matched prior restore")
+
+            expected_details: dict[str, str] = {}
+            if checkpoint in {"upgrade", "restart-1", "restart-2"}:
+                expected_details.update({
+                    "auth_sso_schema_version": "3", "sso_unit_grant_schema_version": "2",
+                    "sso_mode": "legacy", "oidc_plugin_installed": "false",
+                })
+            if checkpoint in {"upgrade-installed", "restart-1-installed", "restart-2-installed"}:
+                expected_details.update({
+                    "auth_sso_schema_version": "3", "sso_unit_grant_schema_version": "2",
+                    "sso_mode": "legacy", "oidc_plugin_installed": "true",
+                    "oidc_approval_ledger_empty": "true", "oidc_archive_bytes": str(ORDER06_ARCHIVE_BYTES),
+                    "oidc_archive_sha256": ORDER06_ARCHIVE_DIGEST,
+                    "oidc_package_tree": ORDER06_PACKAGE_TREE,
+                })
+            if checkpoint == "unsupported-opt-in":
+                expected_details.update({
+                    "auth_sso_schema_version": "3", "sso_unit_grant_schema_version": "2",
+                    "legacy_login_unchanged": "true", "declared_v2_files": "1",
+                })
+            if checkpoint == "auth-interrupt-before-commit":
+                expected_details.update({"failure": "SSO schema version constraint", "auth_sso_schema_version": "2", "outer_version": prior})
+            if checkpoint in {"auth-interrupt-retry-1", "auth-interrupt-retry-2"}:
+                expected_details.update({"auth_sso_schema_version": "3", "outer_version": prior})
+            if checkpoint == "auth-interrupt-retry-2":
+                expected_details["duplicate_rows"] = "0"
+            if checkpoint == "auth-interrupt-after-commit-before-version-ack":
+                expected_details.update({"auth_sso_schema_version": "3", "outer_version": prior, "table_present": "true"})
+            if checkpoint in {"auth-post-commit-retry-1", "auth-post-commit-retry-2"}:
+                expected_details.update({
+                    "auth_sso_schema_version": "3", "sso_unit_grant_schema_version": "2",
+                    "outer_version": candidate, "duplicate_rows": "0",
+                })
+            if checkpoint in expected_retry_effects:
+                marker_rows = str(expected_retry_effects[checkpoint])
+                expected_details.update({
+                    "auth_sso_v3_marker_rows": marker_rows,
+                    "retry_origin": "isolated-pre-order05-auth-expansion-copy",
+                })
+            for key, expected_value in expected_details.items():
+                if details.get(key) != expected_value:
+                    raise ValueError(f"{checkpoint_prefix} {key} = {details.get(key)!r}, want {expected_value!r}")
+
+        for absent_name, installed_name in (
+            ("upgrade", "upgrade-installed"),
+            ("restart-1", "restart-1-installed"),
+            ("restart-2", "restart-2-installed"),
+        ):
+            absent = checkpoints[absent_name]
+            installed = checkpoints[installed_name]
+            if absent["table_count"] != installed["table_count"] or absent["table_digest"] != installed["table_digest"]:
+                raise ValueError(f"{prefix} {absent_name} table state changed after package installation")
+            if absent["probe_digest"] != installed["probe_digest"]:
+                raise ValueError(f"{prefix} {absent_name} probes changed after package installation")
+            if absent["file_digest"] == installed["file_digest"]:
+                raise ValueError(f"{prefix} {absent_name} did not record package installation files")
 
 
 def verify_order03_upgrade_report(cells: dict[str, Any], prior: str, candidate: str) -> None:
@@ -1304,6 +1873,15 @@ UPGRADE_NEGATIVE_ORDER05_CASES = (
     "file-change",
     "control-difference",
 )
+UPGRADE_NEGATIVE_ORDER06_COMPARATOR = "TestSSOUpgradeComparatorRejectsUnapprovedDifferences/order06"
+UPGRADE_NEGATIVE_ORDER06_CASES = (
+    "valid", "missing-archive", "altered-archive", "wrong-source", "missing-install", "wrong-installed-binary",
+    "missing-checkpoint", "missing-cell", "wrong-engine", "wrong-prior", "wrong-control", "wrong-candidate",
+    "wrong-overlay", "control-difference", "candidate-control-difference", "auth-marker-value", "orgunit-marker-value", "mode-changed",
+    "existing-row-changed", "extra-install-row", "unexpected-table", "file-change", "setup-changed", "login-changed",
+    "cookie-changed", "pat-changed", "link-changed", "manual-grant-changed", "access-changed", "restore-mismatch",
+    "duplicate-retry", "missing-retry-effect", "extra-retry-effect",
+)
 
 
 def upgrade_negative_05_tests() -> frozenset[str]:
@@ -1317,6 +1895,17 @@ def upgrade_negative_05_tests() -> frozenset[str]:
     return frozenset(names)
 
 
+def upgrade_negative_06_tests() -> frozenset[str]:
+    names = {
+        "TestSSOUpgradeComparatorRejectsUnapprovedDifferences",
+        UPGRADE_NEGATIVE_ORDER06_COMPARATOR,
+        "TestSSOUpgradeManifestPinsHistoricalRevision",
+        "TestSSOUpgradeManifestPinsHistoricalRevision/06",
+    }
+    names.update(f"{UPGRADE_NEGATIVE_ORDER06_COMPARATOR}/{case}" for case in UPGRADE_NEGATIVE_ORDER06_CASES)
+    return frozenset(names)
+
+
 def verify_access_ui(events: list[dict[str, Any]]) -> None:
     verify_package_results(events, {ACCESS_UI_PACKAGE: access_ui_required_tests()}, "access-ui")
 
@@ -1325,6 +1914,58 @@ def verify_upgrade_negative_05(events: list[dict[str, Any]]) -> None:
     verify_package_results(
         events, {ACCESS_UI_PACKAGE: upgrade_negative_05_tests()}, "upgrade-negative-05"
     )
+
+
+def verify_upgrade_negative_06(events: list[dict[str, Any]]) -> None:
+    verify_package_results(
+        events, {ACCESS_UI_PACKAGE: upgrade_negative_06_tests()}, "upgrade-negative-06"
+    )
+    comparator = "TestSSOUpgradeComparatorRejectsUnapprovedDifferences"
+    order06 = f"{comparator}/order06"
+    manifest = "TestSSOUpgradeManifestPinsHistoricalRevision"
+    expected_runs = [comparator, order06]
+    expected_runs.extend(f"{order06}/{case}" for case in UPGRADE_NEGATIVE_ORDER06_CASES)
+    expected_runs.extend((manifest, f"{manifest}/06"))
+    expected_terminals = [f"{order06}/{case}" for case in UPGRADE_NEGATIVE_ORDER06_CASES]
+    expected_terminals.extend((order06, comparator, f"{manifest}/06", manifest))
+    observed_runs = [
+        event["Test"] for event in events
+        if event.get("Package") == ACCESS_UI_PACKAGE and event.get("Action") == "run"
+    ]
+    if observed_runs != expected_runs:
+        raise ValueError("upgrade-negative-06: run events are missing, duplicated or out of order")
+    observed_terminals = [
+        event["Test"] for event in events
+        if event.get("Package") == ACCESS_UI_PACKAGE
+        and event.get("Action") in ("pass", "fail", "skip")
+        and isinstance(event.get("Test"), str)
+    ]
+    if observed_terminals != expected_terminals:
+        raise ValueError("upgrade-negative-06: terminal events are missing, duplicated or out of order")
+    package_terminals = [
+        event["Action"] for event in events
+        if event.get("Package") == ACCESS_UI_PACKAGE
+        and "Test" not in event and event.get("Action") in ("start", "pass", "fail", "skip")
+    ]
+    if package_terminals != ["start", "pass"]:
+        raise ValueError(f"upgrade-negative-06: package events = {package_terminals!r}, want ['start', 'pass']")
+    package_start = next(
+        index for index, event in enumerate(events)
+        if event.get("Package") == ACCESS_UI_PACKAGE and "Test" not in event and event.get("Action") == "start"
+    )
+    package_pass = next(
+        index for index, event in enumerate(events)
+        if event.get("Package") == ACCESS_UI_PACKAGE and "Test" not in event and event.get("Action") == "pass"
+    )
+    test_event_indexes = [
+        index for index, event in enumerate(events)
+        if event.get("Package") == ACCESS_UI_PACKAGE and isinstance(event.get("Test"), str)
+        and event.get("Action") in ("run", "pass", "fail", "skip")
+    ]
+    if test_event_indexes and package_start >= min(test_event_indexes):
+        raise ValueError("upgrade-negative-06: package start must precede test events")
+    if test_event_indexes and package_pass <= max(test_event_indexes):
+        raise ValueError("upgrade-negative-06: package pass must follow test events")
 
 
 BROWSER_TAGS = (
@@ -1346,6 +1987,29 @@ BROWSER_CAPTURES = {
         "phone-long-copy.png", "phone-short-landscape.png", "phone-unactivated-login.png",
     ),
 }
+OIDC_BROWSER_CAPTURES = {
+    "desktop": {
+        "desktop-empty.png": "fresh-unselected-source",
+        "desktop-invalid.png": "required-source-error-with-focus",
+        "desktop-saving.png": "held-save-busy-disabled",
+        "desktop-saved.png": "reloaded-values-and-mask",
+        "desktop-retry.png": "mocked-save-rejection-focused-retry",
+        "desktop-suspended.png": "changed-set-suspended-review-action",
+        "desktop-reapproved.png": "fresh-approval-sign-in-required",
+        "desktop-fresh-signin.png": "anonymous-login-with-provider-start-action",
+    },
+    "phone": {
+        "phone-empty.png": "fresh-unselected-source",
+        "phone-invalid.png": "required-source-error-with-focus",
+        "phone-saving.png": "held-save-busy-disabled",
+        "phone-saved.png": "reloaded-values-and-mask",
+        "phone-retry.png": "mocked-save-rejection-focused-retry",
+        "phone-suspended.png": "changed-set-suspended-review-action",
+        "phone-reapproved.png": "fresh-approval-sign-in-required",
+        "phone-fresh-signin.png": "anonymous-login-with-provider-start-action",
+    },
+}
+OIDC_BROWSER_VIEWPORTS = {"desktop": (1440, 900), "phone": (390, 844)}
 
 
 def _playwright_tests(report: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1448,6 +2112,267 @@ def verify_access_ui_browser(desktop: Path, phone: Path) -> None:
     verify_browser_report(phone, "mobile-chrome")
     verify_browser_captures(desktop, "desktop")
     verify_browser_captures(phone, "phone")
+
+
+def _read_oidc_browser_report(path: Path, project: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f"{project}: Playwright report is not a regular file")
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError(f"{project}: invalid Playwright JSON report: {error}") from error
+    if not isinstance(report, dict):
+        raise ValueError(f"{project}: Playwright JSON report must be an object")
+    errors = report.get("errors", [])
+    if not isinstance(errors, list) or errors:
+        raise ValueError(f"{project}: browser report contains errors")
+    tests = _playwright_tests(report)
+    if not tests:
+        raise ValueError(f"{project}: no browser tests collected")
+    if len(tests) != 1:
+        raise ValueError(f"{project}: expected exactly one browser test, collected {len(tests)}")
+    test = tests[0]
+    if test.get("projectName") != project:
+        raise ValueError(f"{project}: browser test project = {test.get('projectName')!r}")
+    title = str(test.get("title", ""))
+    tags = test.get("tags")
+    tag_text = " ".join(str(tag) for tag in tags) if isinstance(tags, list) else ""
+    if "@sso06-settings" not in title and "@sso06-settings" not in tag_text:
+        raise ValueError(f"{project}: browser test {title!r} is missing @sso06-settings")
+    if test.get("status") not in ("expected", "passed"):
+        raise ValueError(f"{project}: @sso06-settings status = {test.get('status')!r}")
+    results = test.get("results")
+    if not isinstance(results, list) or len(results) != 1:
+        raise ValueError(f"{project}: @sso06-settings must have exactly one first-attempt result")
+    result = results[0]
+    if not isinstance(result, dict) or result.get("retry") != 0:
+        raise ValueError(f"{project}: @sso06-settings did not pass on the first attempt")
+    if result.get("status") != "passed":
+        raise ValueError(f"{project}: @sso06-settings result status = {result.get('status')!r}")
+    for owner in (test, result):
+        nested_errors = owner.get("errors", [])
+        if not isinstance(nested_errors, list) or nested_errors or owner.get("error"):
+            raise ValueError(f"{project}: @sso06-settings contains test errors")
+    return report, test
+
+
+def _decode_oidc_png(path: Path, layout: str) -> tuple[str, str, int, int]:
+    try:
+        data = path.read_bytes()
+    except OSError as error:
+        raise ValueError(f"invalid PNG capture {layout}/{path.name}: {error}") from error
+    if not data:
+        raise ValueError(f"empty PNG capture {layout}/{path.name}")
+    signature = b"\x89PNG\r\n\x1a\n"
+    if not data.startswith(signature):
+        raise ValueError(f"invalid PNG capture {layout}/{path.name}: bad signature")
+    cursor = len(signature)
+    header: bytes | None = None
+    image_chunks: list[bytes] = []
+    saw_end = False
+    while cursor < len(data):
+        if cursor + 12 > len(data):
+            raise ValueError(f"invalid PNG capture {layout}/{path.name}: truncated chunk")
+        length = struct.unpack_from(">I", data, cursor)[0]
+        cursor += 4
+        chunk_type = data[cursor : cursor + 4]
+        cursor += 4
+        end = cursor + length
+        if end + 4 > len(data):
+            raise ValueError(f"invalid PNG capture {layout}/{path.name}: truncated chunk data")
+        chunk_data = data[cursor:end]
+        recorded_crc = struct.unpack_from(">I", data, end)[0]
+        if zlib.crc32(chunk_type + chunk_data) != recorded_crc:
+            raise ValueError(f"invalid PNG capture {layout}/{path.name}: bad chunk checksum")
+        cursor = end + 4
+        if chunk_type == b"IHDR":
+            if header is not None or len(chunk_data) != 13 or cursor != 33:
+                raise ValueError(f"invalid PNG capture {layout}/{path.name}: malformed header")
+            header = chunk_data
+        elif chunk_type == b"IDAT":
+            image_chunks.append(chunk_data)
+        elif chunk_type == b"IEND":
+            if chunk_data or cursor != len(data):
+                raise ValueError(f"invalid PNG capture {layout}/{path.name}: malformed end")
+            saw_end = True
+            break
+        elif chunk_type and chunk_type[0] & 0x20 == 0:
+            raise ValueError(f"invalid PNG capture {layout}/{path.name}: unsupported critical chunk")
+    if header is None or not image_chunks or not saw_end:
+        raise ValueError(f"invalid PNG capture {layout}/{path.name}: incomplete PNG")
+    width, height, bit_depth, color_type, compression, filtering, interlace = struct.unpack(">IIBBBBB", header)
+    expected_width, expected_height = OIDC_BROWSER_VIEWPORTS[layout]
+    if (width, height) != (expected_width, expected_height):
+        raise ValueError(
+            f"{layout}/{path.name} dimensions = {width}x{height}, want {expected_width}x{expected_height}"
+        )
+    if bit_depth != 8 or color_type not in (2, 6) or compression != 0 or filtering != 0 or interlace != 0:
+        raise ValueError(f"invalid PNG capture {layout}/{path.name}: unsupported pixel format")
+    channels = 3 if color_type == 2 else 4
+    row_bytes = width * channels
+    decoded_size = height * (row_bytes + 1)
+    try:
+        decompressor = zlib.decompressobj()
+        decoded = decompressor.decompress(b"".join(image_chunks), decoded_size + 1)
+        if len(decoded) > decoded_size or decompressor.unconsumed_tail:
+            raise ValueError(f"invalid PNG capture {layout}/{path.name}: decoded size exceeds the viewport")
+        decoded += decompressor.flush()
+    except zlib.error as error:
+        raise ValueError(f"invalid PNG capture {layout}/{path.name}: image data cannot be decoded") from error
+    if not decompressor.eof or decompressor.unused_data or decompressor.unconsumed_tail:
+        raise ValueError(f"invalid PNG capture {layout}/{path.name}: incomplete image stream")
+    if len(decoded) != height * (row_bytes + 1):
+        raise ValueError(f"invalid PNG capture {layout}/{path.name}: decoded size mismatch")
+
+    pixel_hash = hashlib.sha256()
+    pixel_hash.update(struct.pack(">II", width, height))
+    previous = bytearray(row_bytes)
+    first_pixel: bytes | None = None
+    varied = False
+    position = 0
+    for _ in range(height):
+        filter_kind = decoded[position]
+        position += 1
+        row = bytearray(decoded[position : position + row_bytes])
+        position += row_bytes
+        if filter_kind > 4:
+            raise ValueError(f"invalid PNG capture {layout}/{path.name}: unknown row filter")
+        if filter_kind:
+            for index, value in enumerate(row):
+                left = row[index - channels] if index >= channels else 0
+                above = previous[index]
+                upper_left = previous[index - channels] if index >= channels else 0
+                if filter_kind == 1:
+                    value += left
+                elif filter_kind == 2:
+                    value += above
+                elif filter_kind == 3:
+                    value += (left + above) // 2
+                elif filter_kind == 4:
+                    predictor = left + above - upper_left
+                    left_distance = abs(predictor - left)
+                    above_distance = abs(predictor - above)
+                    upper_left_distance = abs(predictor - upper_left)
+                    if left_distance <= above_distance and left_distance <= upper_left_distance:
+                        value += left
+                    elif above_distance <= upper_left_distance:
+                        value += above
+                    else:
+                        value += upper_left
+                row[index] = value & 0xFF
+        if color_type == 6:
+            pixels = row
+        else:
+            pixels = bytearray()
+            for index in range(0, row_bytes, 3):
+                pixels.extend(row[index : index + 3])
+                pixels.append(255)
+        pixel_hash.update(pixels)
+        if first_pixel is None:
+            first_pixel = bytes(pixels[:4])
+        elif not varied and pixels != first_pixel * width:
+            varied = True
+        previous = row
+    if not varied:
+        raise ValueError(f"blank PNG capture {layout}/{path.name}")
+    return hashlib.sha256(data).hexdigest(), pixel_hash.hexdigest(), width, height
+
+
+def _oidc_capture_files(root: Path, layout: str) -> dict[str, Path]:
+    output = root / layout
+    if output.is_symlink() or not output.is_dir():
+        raise ValueError(f"invalid capture root {layout}: expected a real directory")
+    files: list[Path] = []
+    pending = [output]
+    while pending:
+        directory = pending.pop()
+        try:
+            with os.scandir(directory) as scan:
+                entries = list(scan)
+        except OSError as error:
+            raise ValueError(f"cannot scan capture root {layout}: {error}") from error
+        for entry in entries:
+            path = Path(entry.path)
+            if entry.name.startswith("."):
+                raise ValueError(f"hidden path in {layout} captures: {path.relative_to(root)}")
+            if entry.is_symlink():
+                raise ValueError(f"symlink component in {layout} captures: {path.relative_to(root)}")
+            if entry.is_dir(follow_symlinks=False):
+                pending.append(path)
+            elif entry.is_file(follow_symlinks=False):
+                files.append(path)
+            else:
+                raise ValueError(f"invalid capture entry in {layout}: {path.relative_to(root)}")
+    expected_names = set(OIDC_BROWSER_CAPTURES[layout])
+    by_name: dict[str, list[Path]] = {}
+    for path in files:
+        by_name.setdefault(path.name, []).append(path)
+    missing = sorted(expected_names - set(by_name))
+    if missing:
+        raise ValueError(f"missing required capture {layout}/{missing[0]}")
+    duplicates = sorted(name for name, matches in by_name.items() if len(matches) != 1)
+    if duplicates:
+        raise ValueError(f"duplicate required capture {layout}/{duplicates[0]}")
+    unexpected = sorted(set(by_name) - expected_names)
+    if unexpected:
+        raise ValueError(f"unexpected image in {layout} captures: {unexpected}")
+    return {name: by_name[name][0] for name in sorted(expected_names)}
+
+
+def verify_oidc_browser(desktop: Path, phone: Path, capture_map: Path) -> None:
+    if capture_map.name != "capture-map.json":
+        raise ValueError("oidc-browser capture map must be named capture-map.json")
+    reports = {"desktop": (desktop, "auth"), "phone": (phone, "mobile-chrome")}
+    report_info: dict[str, tuple[Path, dict[str, Any], dict[str, Any], str]] = {}
+    for layout, (path, project) in reports.items():
+        report, test = _read_oidc_browser_report(path, project)
+        report_info[layout] = (path, report, test, hashlib.sha256(path.read_bytes()).hexdigest())
+    if desktop.parent != phone.parent or desktop.parent != capture_map.parent:
+        raise ValueError("oidc-browser reports and capture map must share one evidence root")
+    root = desktop.parent
+    if root.is_symlink() or capture_map.is_symlink():
+        raise ValueError("oidc-browser evidence root and capture map cannot use symlinks")
+
+    captures: list[dict[str, Any]] = []
+    pixel_digests: set[str] = set()
+    for layout in ("desktop", "phone"):
+        report_path, _, test, _ = report_info[layout]
+        capture_files = _oidc_capture_files(root, layout)
+        for name, state in OIDC_BROWSER_CAPTURES[layout].items():
+            path = capture_files[name]
+            raw_digest, pixel_digest, width, height = _decode_oidc_png(path, layout)
+            if pixel_digest in pixel_digests:
+                raise ValueError(f"duplicate pixel content in OIDC browser captures: {layout}/{name}")
+            pixel_digests.add(pixel_digest)
+            captures.append({
+                "height": height,
+                "path": path.relative_to(root).as_posix(),
+                "pixel_sha256": pixel_digest,
+                "project": reports[layout][1],
+                "report": report_path.relative_to(root).as_posix(),
+                "sha256": raw_digest,
+                "state": state,
+                "test": test["title"],
+                "width": width,
+            })
+
+    manifest = {
+        "captures": captures,
+        "reports": [
+            {
+                "path": path.relative_to(root).as_posix(),
+                "project": reports[layout][1],
+                "sha256": report_info[layout][3],
+                "test": report_info[layout][2]["title"],
+            }
+            for layout, (path, _) in reports.items()
+        ],
+        "version": 1,
+    }
+    try:
+        capture_map.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    except OSError as error:
+        raise ValueError(f"cannot write OIDC capture map: {error}") from error
 
 
 def verify_order05_upgrade_report(cells: dict[str, Any], prior: str, candidate: str) -> None:
@@ -1564,6 +2489,12 @@ def selector_regex(selectors: tuple[str, ...]) -> str:
 
 
 def verify_command(args: argparse.Namespace) -> None:
+    if args.kind == "oidc-browser":
+        if args.desktop is None or args.phone is None or args.capture_map is None:
+            raise ValueError("oidc-browser verification requires --desktop, --phone and --capture-map")
+        verify_oidc_browser(args.desktop, args.phone, args.capture_map)
+        print("oidc-browser: exact projects passed on the first attempt and 16 captures were decoded and mapped")
+        return
     if args.kind == "access-ui-browser":
         if args.desktop is None or args.phone is None:
             raise ValueError("access-ui-browser verification requires --desktop and --phone")
@@ -1574,11 +2505,27 @@ def verify_command(args: argparse.Namespace) -> None:
         raise ValueError(f"{args.kind} verification requires --jsonl")
     events = load_events(args.jsonl)
     if args.kind == "upgrade":
-        expected = ("TestSSOUpgradeCompatibility",) + tuple(
-            f"TestSSOUpgradeCompatibility/{name}" for name in UPGRADE_CELLS
+        order06_inputs = None
+        if args.order == "06":
+            if any(value is None for value in (
+                args.checkout, args.evidence_dir, args.editor_overlay, args.candidate_overlay,
+            )):
+                raise ValueError(
+                    "Order 06 upgrade verification requires checkout, evidence directory and overlay files"
+                )
+            verify_upgrade_order06_events(events)
+            order06_inputs = collect_order06_build_inputs(
+                args.checkout, args.evidence_dir, args.editor_overlay, args.candidate_overlay,
+                args.prior, args.candidate,
+            )
+        else:
+            expected = ("TestSSOUpgradeCompatibility",) + tuple(
+                f"TestSSOUpgradeCompatibility/{name}" for name in UPGRADE_CELLS
+            )
+            verify_exact_selectors(events, expected, "upgrade matrix")
+        verify_upgrade_report(
+            args.report, args.order, args.prior, args.candidate, args.postgres_major, order06_inputs,
         )
-        verify_exact_selectors(events, expected, "upgrade matrix")
-        verify_upgrade_report(args.report, args.order, args.prior, args.candidate)
     elif args.kind == "recovery":
         verify_exact_selectors(events, ("TestOfflineRecoveryPostgresFence",) + RECOVERY_SELECTORS, "PostgreSQL recovery fence")
     elif args.kind == "dsn-only":
@@ -1593,12 +2540,22 @@ def verify_command(args: argparse.Namespace) -> None:
         verify_prerequisite_focused(events)
     elif args.kind == "unit-grants":
         verify_unit_grants(events)
+    elif args.kind == "managed-slot-06":
+        if any(value is None for value in (args.candidate, args.checkout, args.recorded_head)):
+            raise ValueError("managed-slot-06 verification requires --candidate, --checkout and --recorded-head")
+        verify_managed_slot_06(events, args.candidate, args.checkout, args.recorded_head)
+    elif args.kind == "oidc":
+        verify_oidc_06(events)
+    elif args.kind == "oidc-offline":
+        verify_oidc_06_offline(events)
     elif args.kind == "refresh":
         verify_refresh(events)
     elif args.kind == "access-ui":
         verify_access_ui(events)
     elif args.kind == "upgrade-negative-05":
         verify_upgrade_negative_05(events)
+    elif args.kind == "upgrade-negative-06":
+        verify_upgrade_negative_06(events)
     print(f"{args.kind}: required selectors passed without skips")
 
 
@@ -1619,19 +2576,31 @@ def main(argv: list[str] | None = None) -> int:
             "usage-history",
             "prerequisite-focused",
             "unit-grants",
+            "managed-slot-06",
+            "oidc",
+            "oidc-offline",
             "refresh",
             "access-ui",
             "upgrade-negative-05",
+            "upgrade-negative-06",
             "access-ui-browser",
+            "oidc-browser",
         ),
     )
     verify.add_argument("--jsonl", type=Path)
     verify.add_argument("--report", type=Path)
-    verify.add_argument("--order", choices=("01", "02", "03", "04", "05"))
+    verify.add_argument("--order", choices=("01", "02", "03", "04", "05", "06"))
     verify.add_argument("--prior")
     verify.add_argument("--candidate")
+    verify.add_argument("--postgres-major", choices=("16", "18"))
+    verify.add_argument("--checkout")
+    verify.add_argument("--evidence-dir", type=Path)
+    verify.add_argument("--editor-overlay", type=Path)
+    verify.add_argument("--candidate-overlay", type=Path)
+    verify.add_argument("--recorded-head")
     verify.add_argument("--desktop", type=Path)
     verify.add_argument("--phone", type=Path)
+    verify.add_argument("--capture-map", type=Path)
     args = parser.parse_args(argv)
     try:
         if args.command == "selector":
@@ -1647,9 +2616,18 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.kind == "upgrade" and any(value is None for value in (args.report, args.order, args.prior, args.candidate)):
             parser.error("upgrade verification requires --report, --order, --prior and --candidate")
-        if args.kind == "access-ui-browser":
+        if args.kind == "upgrade" and args.order == "06" and args.postgres_major is None:
+            parser.error("order 06 upgrade verification requires --postgres-major 16 or 18")
+        elif args.kind == "managed-slot-06" and any(
+            value is None for value in (args.candidate, args.checkout, args.recorded_head)
+        ):
+            parser.error("managed-slot-06 verification requires --candidate, --checkout and --recorded-head")
+        elif args.kind == "access-ui-browser":
             if args.desktop is None or args.phone is None:
                 parser.error("access-ui-browser verification requires --desktop and --phone")
+        elif args.kind == "oidc-browser":
+            if any(value is None for value in (args.desktop, args.phone, args.capture_map)):
+                parser.error("oidc-browser verification requires --desktop, --phone and --capture-map")
         elif args.jsonl is None:
             parser.error(f"{args.kind} verification requires --jsonl")
         verify_command(args)

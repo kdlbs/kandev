@@ -1736,6 +1736,7 @@
   "ssoErrorCoverageConfirm": "Confirm that the claim source covers the exact group set.",
   "ssoErrorCoverageFailed": "Could not approve coverage. Check your password and live configuration, then try again.",
   "ssoCoverageApproved": "Coverage approved for the current revision.",
+  "ssoCoverageReapprovedSignInRequired": "Coverage approved for the current revision. Members must sign in again to restore managed access.",
   "ssoStatusDraft": "Draft",
   "ssoStatusInactive": "Inactive",
   "ssoStatusReady": "Ready for cutover",

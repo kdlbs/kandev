@@ -13,6 +13,8 @@ const AUDITED_SPEC_FIXTURES = new Map([
   ["tests/session/mobile-repeated-native-resume.spec.ts", [DELIVERY_FIXTURE]],
   ["tests/auth/team-sso.spec.ts", [SSO_FIXTURE]],
   ["tests/auth/mobile-team-sso.spec.ts", [SSO_FIXTURE]],
+  ["tests/auth/oidc-settings.spec.ts", []],
+  ["tests/auth/mobile-oidc-settings.spec.ts", []],
 ]);
 
 const VALUE_OPTIONS = new Set([

@@ -273,7 +273,7 @@ function usePolicyActions({
       if (result.ok) {
         state.applyBinding(result.binding, false);
         state.setPreserveDraft(false);
-        return { ok: true };
+        return { ok: true, binding: result.binding };
       }
       state.setPreserveDraft(false);
       if (errorStatus(result.error) === 409) {

@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,6 +31,32 @@ func ssoUpgradeCells() []ssoUpgradeCell {
 		)
 	}
 	return cells
+}
+
+func selectSSOUpgradeCells(cells []ssoUpgradeCell, requested string) ([]ssoUpgradeCell, error) {
+	if requested == "" {
+		return append([]ssoUpgradeCell(nil), cells...), nil
+	}
+	for _, cell := range cells {
+		if cell.Name == requested {
+			return []ssoUpgradeCell{cell}, nil
+		}
+	}
+	return nil, fmt.Errorf("unknown SSO upgrade cell %q", requested)
+}
+
+func TestSSOUpgradeCellSelectorIsOptInAndExact(t *testing.T) {
+	cells := ssoUpgradeCells()
+	all, err := selectSSOUpgradeCells(cells, "")
+	require.NoError(t, err)
+	require.Len(t, all, 10, "the default matrix must preserve all ten cells")
+
+	selected, err := selectSSOUpgradeCells(cells, "sqlite/local/tenancy-off")
+	require.NoError(t, err)
+	require.Equal(t, []ssoUpgradeCell{cells[1]}, selected)
+
+	_, err = selectSSOUpgradeCells(cells, "sqlite/unknown")
+	require.ErrorContains(t, err, "unknown SSO upgrade cell")
 }
 
 // ssoCandidateSchemaAdditions classifies the additive auth and orgunit schema
@@ -102,7 +129,8 @@ func ssoSnapshotHasCoverageColumn(snapshot *ssoSnapshot) bool {
 
 func testSSOUpgradeCompatibility(t *testing.T) {
 	dsn := os.Getenv("KANDEV_TEST_POSTGRES_DSN")
-	if dsn == "" {
+	requestedCell := strings.TrimSpace(os.Getenv(ssoUpgradeCellEnv))
+	if dsn == "" && requestedCell == "" {
 		t.Skip("KANDEV_TEST_POSTGRES_DSN is required; set it to run both engines without skips")
 	}
 	if strings.TrimSpace(os.Getenv(ssoUpgradePriorSourceEnv)) == "" {
@@ -135,8 +163,16 @@ func testSSOUpgradeCompatibility(t *testing.T) {
 		}
 	}
 
-	cells := ssoUpgradeCells()
-	require.Len(t, cells, 10, "order %s requires all ten engine/mode cells", order)
+	cells, err := selectSSOUpgradeCells(ssoUpgradeCells(), requestedCell)
+	require.NoError(t, err)
+	if requestedCell == "" {
+		require.Len(t, cells, 10, "order %s requires all ten engine/mode cells", order)
+	} else {
+		require.Len(t, cells, 1, "focused upgrade selection must include exactly one cell")
+		if cells[0].Engine == "postgres" && dsn == "" {
+			t.Fatalf("KANDEV_TEST_POSTGRES_DSN is required for selected PostgreSQL cell %q", requestedCell)
+		}
+	}
 	expectedNames := map[string]bool{
 		"sqlite/auth-off/no-tenancy":         true,
 		"sqlite/local/tenancy-off":           true,
@@ -155,7 +191,9 @@ func testSSOUpgradeCompatibility(t *testing.T) {
 		require.False(t, seen[cell.Name], "duplicate cell %q", cell.Name)
 		seen[cell.Name] = true
 	}
-	require.Equal(t, len(expectedNames), len(seen))
+	if requestedCell == "" {
+		require.Equal(t, len(expectedNames), len(seen))
+	}
 
 	controlRevision := ssoUpgradeSelectedControlRevision()
 	harness := &ssoUpgradeHarness{
@@ -173,6 +211,9 @@ func testSSOUpgradeCompatibility(t *testing.T) {
 	}
 	harness.preparePriorBinary(t)
 	harness.prepareControlBinary(t)
+	if order == "06" {
+		harness.recordSSOOrder06BuildProvenance(t)
+	}
 	for _, cell := range cells {
 		cell := cell
 		t.Run(cell.Name, func(t *testing.T) {
@@ -223,6 +264,10 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	}
 	if h.order == "05" {
 		h.runSSOOrder05UpgradeCell(t, cell)
+		return
+	}
+	if h.order == "06" {
+		h.runSSOOrder06UpgradeCell(t, cell)
 		return
 	}
 	ctx := t.Context()
@@ -449,6 +494,31 @@ func (h *ssoUpgradeHarness) recordCheckpoint(t *testing.T, cell *ssoUpgradeCellR
 	}
 	check.Details["build"] = build.Name
 	check.Details["engine"] = target.engine
+	if h.order == "06" && h.report.Provenance != nil {
+		var source ssoUpgradeBuildProvenance
+		switch build.Name {
+		case "prior":
+			source = h.report.Provenance.Prior
+			check.Details["prior_source_digest"] = source.SourceDigest
+		case "base-control":
+			source = h.report.Provenance.Control
+		case "candidate":
+			source = h.report.Provenance.Candidate
+		default:
+			t.Fatalf("unknown Order 06 checkpoint build %q", build.Name)
+		}
+		check.Details["source_tree"] = source.SourceTree
+		check.Details["binary_sha256"] = source.BinarySHA256
+		check.Details["editor_overlay_sha256"] = h.report.Provenance.EditorOverlaySHA
+		switch build.Name {
+		case "prior":
+			check.Details["build_overlay_sha256"] = h.report.Provenance.PriorHelperOverlaySHA
+		case "base-control":
+			check.Details["build_overlay_sha256"] = h.report.Provenance.ControlHelperOverlaySHA
+		case "candidate":
+			check.Details["build_overlay_sha256"] = h.report.Provenance.CandidateOverlaySHA
+		}
+	}
 	cell.Checkpoints[name] = check
 }
 

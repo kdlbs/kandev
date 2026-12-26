@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import type { SsoBinding, SsoControlLink } from "@/lib/api/domains/auth-api";
@@ -20,6 +21,7 @@ import { SsoRecoveryPanel } from "./sso-recovery-panel";
 
 type SaveResult = { ok: true; binding: SsoBinding } | { ok: false; error?: unknown };
 type ActionResult = { ok: boolean; error?: unknown };
+type CoverageReapproval = Pick<SsoBinding, "id" | "revision" | "required_groups_sha256">;
 
 type Props = {
   binding: SsoBinding;
@@ -48,12 +50,38 @@ type Props = {
 
 export function SsoPolicyEditor(props: Props) {
   const { isMobile } = useResponsiveBreakpoint();
+  const { t } = useTranslation();
   const editor = useSsoPolicyEditor(props);
+  const [coverageReapprovedFor, setCoverageReapprovedFor] = useState<CoverageReapproval | null>(null);
   const busy = props.busy;
+  const binding = editor.serverBinding;
+  const coverageReapproved =
+    coverageReapprovedFor?.id === binding.id &&
+    coverageReapprovedFor.revision === binding.revision &&
+    coverageReapprovedFor.required_groups_sha256 === binding.required_groups_sha256 &&
+    !binding.suspended &&
+    binding.coverage_approved;
+
+  useEffect(() => {
+    if (coverageReapprovedFor && !coverageReapproved) {
+      setCoverageReapprovedFor(null);
+    }
+  }, [coverageReapproved, coverageReapprovedFor]);
 
   return (
     <div className="flex min-w-0 flex-col gap-4" data-testid="sso-policy-editor">
-      <SsoProviderSummary binding={editor.serverBinding} />
+      <div className="flex min-w-0 flex-col gap-3">
+        <SsoProviderSummary binding={editor.serverBinding} />
+        {coverageReapproved && (
+          <p
+            role="status"
+            className="text-sm text-muted-foreground"
+            data-testid="sso-coverage-reapproved-notice"
+          >
+            {t("settings:ssoCoverageReapprovedSignInRequired")}
+          </p>
+        )}
+      </div>
       {editor.conflict && (
         <PolicyConflictPanel
           binding={editor.conflict}
@@ -111,7 +139,22 @@ export function SsoPolicyEditor(props: Props) {
           />
         </aside>
       </div>
-      <SsoPolicyFooter editor={editor} busy={busy} props={props} />
+      <SsoPolicyFooter
+        editor={editor}
+        busy={busy}
+        props={props}
+        onApproveCoverage={async (password) => {
+          const result = await editor.approveCoverage(password);
+          if (result.ok && result.binding) {
+            setCoverageReapprovedFor({
+              id: result.binding.id,
+              revision: result.binding.revision,
+              required_groups_sha256: result.binding.required_groups_sha256,
+            });
+          }
+          return result;
+        }}
+      />
     </div>
   );
 }
@@ -120,10 +163,16 @@ function SsoPolicyFooter({
   editor,
   busy,
   props,
+  onApproveCoverage,
 }: {
   editor: ReturnType<typeof useSsoPolicyEditor>;
   busy: boolean;
   props: Props;
+  onApproveCoverage: (password: string) => Promise<{
+    ok: boolean;
+    binding?: SsoBinding;
+    error?: unknown;
+  }>;
 }) {
   const { t } = useTranslation();
   return (
@@ -137,7 +186,7 @@ function SsoPolicyFooter({
           ])}
           binding={editor.viewBinding}
           busy={busy}
-          onApprove={editor.approveCoverage}
+          onApprove={onApproveCoverage}
         />
       )}
       <SsoRecoveryPanel
