@@ -661,10 +661,18 @@ func (s *Service) DeleteStep(ctx context.Context, stepID string) error {
 	if err := s.authorizeExecutorMutation(ctx, step.WorkflowID); err != nil {
 		return err
 	}
-	return s.deleteStep(ctx, step.WorkflowID, stepID)
+	if err := s.repo.DeleteStepWithReferences(ctx, step.WorkflowID, stepID); err != nil {
+		s.logger.Error("failed to delete step", zap.String("step_id", stepID), zap.Error(err))
+		return err
+	}
+	s.logger.Info("deleted workflow step and cleared references",
+		zap.String("step_id", stepID),
+		zap.String("workflow_id", step.WorkflowID))
+	return nil
 }
 
-// deleteStep removes a step for an already-authorized internal operation.
+// deleteStep removes a step for an already-authorized internal operation that
+// has validated the complete resulting step set.
 // User-facing mutations must use DeleteStep so they pass executor and access checks.
 func (s *Service) deleteStep(ctx context.Context, workflowID, stepID string) error {
 	// Clear any move_to_step references to this step
