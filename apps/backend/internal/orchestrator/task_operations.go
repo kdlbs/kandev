@@ -4195,6 +4195,11 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 			if s.recordResumeCleanupFailure(resumeCtx, attempt, err) {
 				return nil, decorateResumeFailure(err)
 			}
+			// The executor already settled this startup under its attempt fence.
+			// A second launch failure transition could overwrite a later owner.
+			if execution != nil && options.WaitingFreshStart(session.State) {
+				return nil, decorateResumeFailure(routingerr.SanitizeError(err))
+			}
 			if owned, _ := resumeCtx.Value(continuationOwnedContextKey{}).(bool); owned {
 				return execution, decorateResumeFailure(err)
 			}

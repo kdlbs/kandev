@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kandev/kandev/internal/agent/runtime/lifecycle"
+	"github.com/kandev/kandev/internal/agent/runtime/routingerr"
 	"github.com/kandev/kandev/internal/agentruntime"
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/common/githubhost"
@@ -1654,9 +1655,25 @@ func (e *Executor) resumeSession(
 		}
 	}
 	if startAgent {
-		if options.StartAgentSynchronously && options.RequiredNativeConversationID == "" {
-			if err := e.agentManager.StartAgentProcess(ctx, resp.AgentExecutionID); err != nil {
-				if e.claimForcedExecutionCleanup(session.ID, resp.AgentExecutionID) {
+		waitingFreshStart := options.WaitingFreshStart(resumeInitialState)
+		if (options.StartAgentSynchronously || waitingFreshStart) && options.RequiredNativeConversationID == "" {
+			startCtx := ctx
+			if waitingFreshStart {
+				var cancel context.CancelFunc
+				startCtx, cancel = context.WithTimeout(ctx, 5*time.Minute)
+				defer cancel()
+			}
+			if err := e.agentManager.StartAgentProcess(startCtx, resp.AgentExecutionID); err != nil {
+				cleanup := true
+				if waitingFreshStart {
+					handled, safe := e.routeFreshStartFailure(ctx, execution, resumeAttemptID, err)
+					if handled {
+						return execution, routingerr.SanitizeError(err)
+					}
+					cleanup = safe
+					err = routingerr.SanitizeError(err)
+				}
+				if cleanup && e.claimForcedExecutionCleanup(session.ID, resp.AgentExecutionID) {
 					e.stopUnstartedExecution(ctx, session.ID, resp.AgentExecutionID)
 				}
 				if rollbackErr := e.rollbackResumeStateAfterFailure(
@@ -1671,6 +1688,9 @@ func (e *Executor) resumeSession(
 				ctx, session.ID, resp.AgentExecutionID, "terminal continuation start race",
 			); terminal {
 				return nil, &SessionStateSupersededError{SessionID: session.ID, State: terminalState}
+			}
+			if waitingFreshStart && e.onAgentProcessStarted != nil && ctx.Err() == nil {
+				e.onAgentProcessStarted(ctx, task.ID, session.ID, resp.AgentExecutionID)
 			}
 			if !completedResume && options.RecoveryAction == "" {
 				if err := e.writeTaskInProgressForRuntime(ctx, task.ID, session.ID); err != nil {
@@ -2731,6 +2751,7 @@ func (e *Executor) applyRunningRecordToResumeRequest(
 	startAgent bool,
 	running *models.ExecutorRunning,
 ) *models.ExecutorRunning {
+	restoreNative := startAgent && !req.ForceContextContinuation && req.RecoveryAction != RecoveryActionFreshStart
 	if running == nil {
 		// Archive cleanup tears down the executors_running row entirely, so an
 		// system-cancelled session reaches this point with running == nil. The
@@ -2742,21 +2763,14 @@ func (e *Executor) applyRunningRecordToResumeRequest(
 			session.State == models.TaskSessionStateCompleted ||
 			(session.State == models.TaskSessionStateFailed &&
 				req.SessionSettingsPolicy == ResumeSettingsPolicyProviderRestored)
-		if startAgent && noAutoPromptState {
-			if req.ForceContextContinuation {
-				return nil
-			}
-			if token := persistedSessionResumeToken(session); token != "" {
+		if startAgent && noAutoPromptState && !req.ForceContextContinuation {
+			req.TaskDescription = ""
+			if token := persistedSessionResumeToken(session); restoreNative && token != "" {
 				req.ACPSessionID = token
-				req.TaskDescription = ""
 				e.logger.Info("found persisted session resume token after runtime cleanup",
 					zap.String("task_id", task.ID),
 					zap.String("session_id", session.ID),
 					zap.Bool("has_resume_token", true))
-			} else {
-				// A missing token must still never turn recovery into an automatic
-				// task-description prompt.
-				req.TaskDescription = ""
 			}
 		}
 		return nil
@@ -2787,7 +2801,7 @@ func (e *Executor) applyRunningRecordToResumeRequest(
 		}
 	}
 
-	if token := resumeTokenForExecutionProfile(running, req.AgentProfileID); token != "" && startAgent && !req.ForceContextContinuation {
+	if token := resumeTokenForExecutionProfile(running, req.AgentProfileID); token != "" && restoreNative {
 		req.ACPSessionID = token
 		// Clear TaskDescription so the agent doesn't receive an automatic prompt on resume.
 		// The session context is restored via ACP session/load; sending a prompt here would
