@@ -225,9 +225,8 @@ func (h *ssoUpgradeHarness) runSSOOrder06InstalledPackage(
 	var finalInstallFiles map[string]string
 	var finalArchiveDigest string
 	for _, checkpoint := range checkpoints {
-		control := controls[checkpoint.startupCount]
 		target, candidate, probes, installRoot, installFiles, archiveDigest := h.runSSOOrder06InstalledCheckpoint(
-			t, cell, baseline, control, baselineProbes, report, checkpoint.name, checkpoint.startupCount,
+			t, cell, baseline, controls, baselineProbes, report, checkpoint.name, checkpoint.startupCount,
 		)
 		if finalTarget != nil {
 			require.Equal(t, finalArchiveDigest, archiveDigest)
@@ -272,7 +271,7 @@ func (h *ssoUpgradeHarness) runSSOOrder06InstalledPackage(
 }
 
 func (h *ssoUpgradeHarness) runSSOOrder06InstalledCheckpoint(
-	t *testing.T, cell ssoUpgradeCell, baseline *ssoUpgradeTarget, control *ssoSnapshot,
+	t *testing.T, cell ssoUpgradeCell, baseline *ssoUpgradeTarget, controls map[int]*ssoSnapshot,
 	baselineProbes *ssoCellProbes, report *ssoUpgradeCellReport, name string, startupCount int,
 ) (*ssoUpgradeTarget, *ssoSnapshot, *ssoCellProbes, string, map[string]string, string) {
 	t.Helper()
@@ -280,26 +279,31 @@ func (h *ssoUpgradeHarness) runSSOOrder06InstalledCheckpoint(
 	h.restoreSnapshot(t, target, cell, baseline.snapshot(t))
 	runtime, err := h.boot(t.Context(), h.candidate, target, cell)
 	require.NoError(t, err)
+	preInstall := target.snapshot(t)
+	require.NoError(t, compareSSOOrder06Snapshots(
+		controls[1], preInstall, h.control.Revision, h.candidate.Revision, nil,
+	), "candidate boot before OIDC installation must match the one-boot control")
+	target.assertSchemaVersion(t, h.candidate.Revision)
 	installRoot, installFiles, archiveDigest := installSSOOrder06Package(t, runtime)
+	snapshot := h.assertSSOOrder06InstalledCheckpointState(t, controls[1], target, installFiles)
 	for boot := 1; boot < startupCount; boot++ {
 		require.NoError(t, runtime.close())
 		runtime, err = h.boot(t.Context(), h.candidate, target, cell)
 		require.NoError(t, err)
 		runtime.pluginSv.StartActivePlugins(t.Context())
 		require.Equal(t, sso06PinnedPackageTreeDigest, mustSSOOrder06PackageDigest(t, runtime))
+		snapshot = h.assertSSOOrder06InstalledCheckpointState(t, controls[boot+1], target, installFiles)
 	}
-	candidate, probes := h.assertSSOOrder06InstalledCandidate(
-		t, control, target, runtime, cell, baselineProbes, installFiles,
-	)
-	h.recordCheckpoint(t, report, name, h.candidate, target, candidate, probes, true, order06InstalledDetails(archiveDigest))
+	probes := runtime.probes(t, cell)
+	require.Equal(t, baselineProbes, probes, "OIDC package changed the populated legacy probe results")
+	h.recordCheckpoint(t, report, name, h.candidate, target, snapshot, probes, true, order06InstalledDetails(archiveDigest))
 	require.NoError(t, runtime.close())
-	return target, candidate, probes, installRoot, installFiles, archiveDigest
+	return target, snapshot, probes, installRoot, installFiles, archiveDigest
 }
 
-func (h *ssoUpgradeHarness) assertSSOOrder06InstalledCandidate(
-	t *testing.T, control *ssoSnapshot, target *ssoUpgradeTarget, runtime *ssoUpgradeRuntime,
-	cell ssoUpgradeCell, baselineProbes *ssoCellProbes, installFiles map[string]string,
-) (*ssoSnapshot, *ssoCellProbes) {
+func (h *ssoUpgradeHarness) assertSSOOrder06InstalledCheckpointState(
+	t *testing.T, control *ssoSnapshot, target *ssoUpgradeTarget, installFiles map[string]string,
+) *ssoSnapshot {
 	t.Helper()
 	snapshot := target.snapshot(t)
 	ledgerPath := filepath.Join(target.home, "plugins", "approvals.json")
@@ -307,9 +311,7 @@ func (h *ssoUpgradeHarness) assertSSOOrder06InstalledCandidate(
 		ledgerPath, control, snapshot, h.control.Revision, h.candidate.Revision, installFiles,
 	))
 	target.assertSchemaVersion(t, h.candidate.Revision)
-	probes := runtime.probes(t, cell)
-	require.Equal(t, baselineProbes, probes, "OIDC package changed the populated legacy probe results")
-	return snapshot, probes
+	return snapshot
 }
 
 func (h *ssoUpgradeHarness) verifySSOOrder06PersistedLocalSession(
