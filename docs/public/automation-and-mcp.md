@@ -593,11 +593,13 @@ have the same number.
 
 For a new observation link, send `operation: "link"`,
 `association_mode: "observation"`, and a full GitHub pull request `url`
-instead. The link binds to the calling task and resolves one unique authorized
-repository in the workspace, which may be outside the task checkout. It is
+instead. The link binds to the calling task and resolves an authorized
+repository in the workspace, which may be outside the task checkout. If several
+workspace entries match the pull request, Kandev uses one attached to the task,
+or the oldest entry when none is attached. It is
 idempotent, never changes comparisons or automation, and does not create a PR
 watch. Mixed provider, repository, number, or old-identity fields are rejected;
-unknown or ambiguous targets, revoked access, and detached associations stay
+unknown targets, revoked access, and detached associations stay
 unlinked with a structured `linked`, `already_linked`, `suppressed`, or
 `unavailable` outcome. For example:
 
