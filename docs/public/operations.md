@@ -1108,7 +1108,7 @@ On phones, detailed readings appear together in a **System metrics** card, with 
 
 Enable **Show resource metrics in status bar** to follow the selected task. Local tasks show host readings. A cloud icon marks readings for the selected remote session. Turn on **Collect execution environment metrics** to collect remote samples across the instance. If collection is off, the session disconnects, or a sample expires, dashes replace the remote readings. A zero is a valid measurement.
 
-Open the task cloud to see connection details, CPU, memory and disk usage, and the machine specifications the executor reports. On Linux, visible logical CPUs and a lower CPU quota can both appear. The quota limits how much processor time the session can use. Execution disk usage covers the filesystem mounted at `/`.
+Open the task cloud of a remote task to see connection details, CPU, memory and disk usage, and the machine specifications the executor reports. On Linux, visible logical CPUs and a lower CPU quota can both appear. The quota limits how much processor time the session can use. Execution disk usage covers the filesystem mounted at `/`. The task cloud shows these readings even when **Show resource metrics in status bar** is off. If collection is off, choose **Turn on** there to open the setting.
 
 Collection runs while a connected client subscribes to metrics. Missing platform APIs, insufficient permissions or an invalid disk path can make individual readings unavailable.
 
