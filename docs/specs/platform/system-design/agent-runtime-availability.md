@@ -84,7 +84,8 @@ and monitoring, retire the binding, and follow containment or blocked recovery. 
 unverified ownership are not terminal. They suspend the binding (AC-PLATFORM-AGENT-RUNTIME-AVAILABILITY-002.8):
 publish unavailable with ownership_unverified and refuse new leases, new HTTP requests, and new WebSocket
 connections, but keep the epoch, existing leases, open streams, renewal, and monitoring. Requests over
-already open streams are still sent. No recovery episode starts and no session is reconciled as lost.
+already open streams are still sent. A request sent before the suspension keeps its result, so an
+instance the server created is not discarded. No recovery episode starts and no session is reconciled as lost.
 A later healthy observation publishes the same epoch as available.
 
 A server that answers again is proven, not trusted on its reported values: anything holding the endpoint

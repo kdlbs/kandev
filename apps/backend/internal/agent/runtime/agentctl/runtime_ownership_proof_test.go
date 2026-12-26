@@ -19,8 +19,11 @@ import (
 func provingServer(t *testing.T, held string, authorized *atomic.Int32) *ProvenControlClient {
 	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "" {
+		if credential := r.Header.Get("Authorization"); credential != "" {
 			authorized.Add(1)
+			if credential != "Bearer secret" {
+				t.Errorf("%s carried %q", r.URL.Path, credential)
+			}
 		}
 		switch r.URL.Path {
 		case "/identity":

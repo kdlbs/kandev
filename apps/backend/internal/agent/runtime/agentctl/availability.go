@@ -714,6 +714,17 @@ func (lease *RuntimeLease) CheckCurrent() error {
 	return ErrRuntimeLeaseRetired
 }
 
+// CheckBound rejects results from a retired binding only. The result of a
+// request sent before a suspension stays valid, so callers that would otherwise
+// discard something the server has already created use it instead of
+// CheckCurrent.
+func (lease *RuntimeLease) CheckBound() error {
+	if err := lease.CheckCurrent(); !errors.Is(err, ErrRuntimeUnavailable) {
+		return err
+	}
+	return nil
+}
+
 // NewControlClient constructs a control client without exposing the binding
 // credential to its caller.
 func (lease *RuntimeLease) NewControlClient(log *logger.Logger) *ControlClient {

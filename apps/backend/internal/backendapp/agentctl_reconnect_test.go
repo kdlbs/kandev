@@ -34,6 +34,8 @@ const (
 	// serverImpostor repeats every value the real server reports but does
 	// not hold the credential.
 	serverImpostor
+	// serverUnproving answers everything except ownership challenges.
+	serverUnproving
 )
 
 // reconnectControlServer is a control server whose answers can be switched to
@@ -41,9 +43,10 @@ const (
 // still answers ownership challenges while silent.
 type reconnectControlServer struct {
 	*httptest.Server
-	mode   atomic.Int32
-	claims atomic.Int64
-	probes atomic.Int64
+	mode          atomic.Int32
+	claims        atomic.Int64
+	probes        atomic.Int64
+	proofRequests atomic.Int64
 	// rotated and confirmed track which credentials the server can prove.
 	rotated   atomic.Bool
 	confirmed atomic.Bool
@@ -80,6 +83,11 @@ func (s *reconnectControlServer) serve(w http.ResponseWriter, r *http.Request) {
 			ServerIdentity: serverIdentity, Capabilities: lifecycle.RequiredSurvivalCapabilities, UnownedPeriodMS: 200,
 		})
 	case "/ownership/prove":
+		s.proofRequests.Add(1)
+		if mode == serverUnproving {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		var req struct {
 			Challenge string `json:"challenge"`
 		}
@@ -167,7 +175,17 @@ type adoptedRuntime struct {
 	cleanup      func() error
 }
 
-func adoptReconnectRuntime(t *testing.T) *adoptedRuntime {
+// reconnectFixture is an adoptable control server with the records a restarted
+// backend would hold for it.
+type reconnectFixture struct {
+	server     *reconnectControlServer
+	stopServer func()
+	store      *fakeControlServerStore
+	secrets    secrets.SecretStore
+	cfg        *config.Config
+}
+
+func newReconnectFixture(t *testing.T) *reconnectFixture {
 	t.Helper()
 	shortenLoopIntervals(t)
 	// A missed adoption must not fall through to launching a real agentctl.
@@ -198,14 +216,23 @@ func adoptReconnectRuntime(t *testing.T) *adoptedRuntime {
 	cfg.Agentctl.RecoveryReadTimeout = 250 * time.Millisecond
 	cfg.Agentctl.RecoveryReadRetries = 1
 
+	return &reconnectFixture{
+		server: server, stopServer: stopServer, store: store, secrets: secretStore, cfg: cfg,
+	}
+}
+
+func adoptReconnectRuntime(t *testing.T) *adoptedRuntime {
+	t.Helper()
+	fixture := newReconnectFixture(t)
+	server := fixture.server
 	log := newSurvivalTestLogger(t)
 	runtime := &adoptedRuntime{
 		server: server, availability: agentctlclient.NewAvailability(nil, log),
-		losses: make(chan runtimeLoss, 4), stopServer: stopServer,
+		losses: make(chan runtimeLoss, 4), stopServer: fixture.stopServer,
 	}
 	t.Cleanup(runtime.availability.Stop)
-	result, err := provideAgentctlLauncher(context.Background(), cfg, log, runtime.availability,
-		store, secretStore, agentctlProvisionOptions{
+	result, err := provideAgentctlLauncher(context.Background(), fixture.cfg, log, runtime.availability,
+		fixture.store, fixture.secrets, agentctlProvisionOptions{
 			onRuntimeLoss: func(_ uint64, reason string, safe bool) { runtime.losses <- runtimeLoss{reason, safe} },
 		})
 	if result != nil && result.cleanup != nil {
@@ -355,7 +382,52 @@ func TestAdoptedRuntimeShutdownDuringOutageStopsLoops(t *testing.T) {
 	if err := runtime.cleanup(); err != nil {
 		t.Fatalf("cleanup() = %v", err)
 	}
+	// A silent server never sees an identity probe, so let a leaked monitor
+	// reach one.
+	runtime.server.mode.Store(serverHealthy)
 	expectCountStops(t, &runtime.server.claims, "ownership claims")
 	expectCountStops(t, &runtime.server.probes, "monitor probes")
+	runtime.expectNoLoss(t)
+}
+
+// Renewal is driven without the monitor, so nothing but the renewer's own
+// challenge can keep the credential away from the peer.
+func TestAdoptedOwnershipRenewalProvesTheServerBeforeEveryClaim(t *testing.T) {
+	fixture := newReconnectFixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	result, _ := adoptSurvivingAgentctl(ctx, ctx, fixture.cfg, newSurvivalTestLogger(t),
+		fixture.store, fixture.secrets)
+	if result == nil || result.stopRenewal == nil {
+		t.Fatalf("adoptSurvivingAgentctl() = %+v, want a renewing result", result)
+	}
+	defer result.stopRenewal()
+	server := fixture.server
+	waitForCount(t, &server.claims, 2, "ownership claims")
+
+	server.mode.Store(serverImpostor)
+	// The second challenge after the switch follows any claim already in flight.
+	waitForCount(t, &server.proofRequests, server.proofRequests.Load()+2, "ownership challenges")
+	settled := server.claims.Load()
+	waitForCount(t, &server.proofRequests, server.proofRequests.Load()+4, "ownership challenges")
+	if got := server.claims.Load(); got != settled {
+		t.Fatalf("claims to an unproven peer: %d -> %d", settled, got)
+	}
+}
+
+func TestAdoptedRuntimeUnansweredChallengeIsNotARefusal(t *testing.T) {
+	runtime := adoptReconnectRuntime(t)
+	before, _ := runtime.availability.Snapshot()
+
+	runtime.server.mode.Store(serverUnproving)
+	runtime.waitForStatus(t, agentctlclient.AvailabilityStatusUnavailable)
+	waitForCount(t, &runtime.server.proofRequests, runtime.server.proofRequests.Load()+6, "ownership challenges")
+	runtime.expectNoLoss(t)
+
+	runtime.server.mode.Store(serverHealthy)
+	after := runtime.waitForStatus(t, agentctlclient.AvailabilityStatusAvailable)
+	if after.RuntimeEpoch != before.RuntimeEpoch {
+		t.Fatalf("epoch = %d, want the original %d", after.RuntimeEpoch, before.RuntimeEpoch)
+	}
 	runtime.expectNoLoss(t)
 }

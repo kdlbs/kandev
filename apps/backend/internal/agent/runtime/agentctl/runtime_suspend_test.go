@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/kandev/kandev/internal/common/logger"
+	ws "github.com/kandev/kandev/pkg/websocket"
 )
 
 func splitTestServer(t *testing.T, server *httptest.Server) (string, int) {
@@ -189,9 +191,15 @@ func TestOpenStreamSurvivesSuspension(t *testing.T) {
 	}
 	server := <-connections
 	t.Cleanup(func() { _ = server.Close() })
+	var writes sync.Mutex
+	write := func(message any) error {
+		writes.Lock()
+		defer writes.Unlock()
+		return server.WriteJSON(message)
+	}
 	expectDelivered := func(text string) {
 		t.Helper()
-		if err := server.WriteJSON(AgentEvent{Type: "message_chunk", Text: text}); err != nil {
+		if err := write(AgentEvent{Type: "message_chunk", Text: text}); err != nil {
 			t.Fatal(err)
 		}
 		select {
@@ -204,10 +212,37 @@ func TestOpenStreamSurvivesSuspension(t *testing.T) {
 		}
 	}
 
-	candidate.Suspend()
+	requests := make(chan string, 4)
+	go func() {
+		for {
+			var request ws.Message
+			if server.ReadJSON(&request) != nil {
+				return
+			}
+			requests <- request.Action
+			response, err := ws.NewResponse(request.ID, request.Action, CancelResponse{Success: true})
+			if err != nil || write(response) != nil {
+				return
+			}
+		}
+	}()
+
+	if !candidate.Suspend() {
+		t.Fatal("suspend")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	if err := client.Cancel(ctx); err != nil {
+		t.Fatalf("Cancel() over the open stream = %v", err)
+	}
 	expectDelivered("while suspended")
-	candidate.Resume()
+	if !candidate.Resume() {
+		t.Fatal("resume")
+	}
 	expectDelivered("after resume")
+	if got := len(requests); got != 1 {
+		t.Fatalf("server received %d requests, want exactly one", got)
+	}
 	if !client.HasAgentStream() {
 		t.Fatal("the stream was dropped")
 	}

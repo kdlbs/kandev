@@ -95,8 +95,6 @@ func waitForCount(t *testing.T, counter *atomic.Int64, atLeast int64, what strin
 	}
 }
 
-// expectCountStops fails when counter keeps growing after the loops that feed
-// it were supposed to have been stopped.
 // bootstrapAndRotatedProofs answers a challenge the way a server does around a
 // rotation: with the credential it was adopted with and its replacement.
 func bootstrapAndRotatedProofs(challenge, binding string) []string {
@@ -106,6 +104,8 @@ func bootstrapAndRotatedProofs(challenge, binding string) []string {
 	}
 }
 
+// expectCountStops fails when counter keeps growing after the loops that feed
+// it were supposed to have been stopped.
 func expectCountStops(t *testing.T, counter *atomic.Int64, what string) {
 	t.Helper()
 	time.Sleep(100 * time.Millisecond)

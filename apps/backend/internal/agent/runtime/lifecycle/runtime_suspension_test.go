@@ -2,6 +2,11 @@ package lifecycle
 
 import (
 	"context"
+	"encoding/json"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
 	"testing"
 
 	"github.com/kandev/kandev/internal/agent/executor"
@@ -51,5 +56,46 @@ func TestRuntimeSuspensionKeepsExecutions(t *testing.T) {
 	if execution.FailureCode != "" || len(eventBus.PublishedEvents) != 0 {
 		t.Fatalf("suspension disturbed the execution: failure %q, events %+v",
 			execution.FailureCode, eventBus.PublishedEvents)
+	}
+}
+
+func TestStandaloneInstanceCreatedDuringSuspensionIsKept(t *testing.T) {
+	var candidate *agentctl.RuntimeBindingCandidate
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/instances" {
+			candidate.Suspend()
+			_ = json.NewEncoder(w).Encode(agentctl.CreateInstanceResponse{ID: "std-1", Port: 45678})
+		}
+	}))
+	t.Cleanup(server.Close)
+	host, portText, err := net.SplitHostPort(server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := agentctl.NewRuntimeOwner(nil, newTestLogger(), "boot-one")
+	t.Cleanup(owner.Stop)
+	if candidate, err = owner.PrepareBinding(); err != nil {
+		t.Fatal(err)
+	}
+	if err := candidate.Configure(host, port, "secret", 11, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := candidate.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	standalone := NewStandaloneExecutor(nil, host, port, newTestLogger())
+	standalone.SetRuntimeOwner(owner)
+
+	instance, err := standalone.CreateInstance(context.Background(),
+		&ExecutorCreateRequest{InstanceID: "instance-1", TaskID: "task-1", SessionID: "session-1"})
+	if err != nil {
+		t.Fatalf("CreateInstance() = %v, want the created instance", err)
+	}
+	if instance.StandaloneInstanceID != "std-1" || instance.Client.RuntimeEpoch() != candidate.Epoch() {
+		t.Fatalf("instance = %q at epoch %d", instance.StandaloneInstanceID, instance.Client.RuntimeEpoch())
 	}
 }
