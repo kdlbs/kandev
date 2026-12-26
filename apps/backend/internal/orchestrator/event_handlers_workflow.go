@@ -8538,30 +8538,9 @@ func (s *Service) processOnTurnCompleteViaEngineWithCause(
 		return false
 	}
 	effect := workflowEffectFromContext(ctx)
-	if cause != turnCompletionCauseUserCancellation {
-		blocked, holdErr := s.wakeupHoldBlocksAutomaticContinuation(ctx, session.ID)
-		if holdErr != nil {
-			s.logger.Warn("leaving workflow completion pending because the wakeup hold could not be read",
-				zap.String("session_id", session.ID), zap.Error(holdErr))
-			return false
-		}
-		if blocked {
-			var task *models.Task
-			if agentDeliveryEffectCarriesDeliveryIdentity(effect) {
-				var err error
-				task, err = s.repo.GetTask(ctx, taskID)
-				if err != nil || task == nil {
-					s.logger.Warn("leaving held delivery terminal pending because its task is unavailable",
-						zap.String("task_id", taskID), zap.Error(err))
-					return false
-				}
-			}
-			if !s.recordDeliveryWorkflowNoOp(ctx, task, effect, "not_required") {
-				return false
-			}
-			s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
-			return false
-		}
+	if cause != turnCompletionCauseUserCancellation &&
+		s.wakeupHoldSuppressesWorkflowCompletion(ctx, taskID, session) {
+		return false
 	}
 	if s.suppressTurnCompletionForWorkflowWait(ctx, taskID, session) {
 		s.setSessionWaitingForInput(ctx, taskID, session.ID, session)

@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
+	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/pkg/api/v1"
 	"go.uber.org/zap"
 )
@@ -56,4 +57,36 @@ func (s *Service) handleWakeupHoldBlockFailed(
 			zap.String("revision", revision),
 			zap.Error(err))
 	}
+}
+
+func (s *Service) wakeupHoldSuppressesWorkflowCompletion(
+	ctx context.Context,
+	taskID string,
+	session *models.TaskSession,
+) bool {
+	effect := workflowEffectFromContext(ctx)
+	blocked, err := s.wakeupHoldBlocksAutomaticContinuation(ctx, session.ID)
+	if err != nil {
+		s.logger.Warn("leaving workflow completion pending because the wakeup hold could not be read",
+			zap.String("session_id", session.ID), zap.Error(err))
+		return true
+	}
+	if !blocked {
+		return false
+	}
+
+	var task *models.Task
+	if agentDeliveryEffectCarriesDeliveryIdentity(effect) {
+		task, err = s.repo.GetTask(ctx, taskID)
+		if err != nil || task == nil {
+			s.logger.Warn("leaving held delivery terminal pending because its task is unavailable",
+				zap.String("task_id", taskID), zap.Error(err))
+			return true
+		}
+	}
+	if !s.recordDeliveryWorkflowNoOp(ctx, task, effect, "not_required") {
+		return true
+	}
+	s.setSessionWaitingForInput(ctx, taskID, session.ID, session)
+	return true
 }

@@ -2,7 +2,7 @@
 id: "02-confirm-stop"
 specification_version: 1
 title: "Confirm Stop for every agent-started turn"
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -337,6 +337,98 @@ None.
     },
     "verdict": "pass",
     "resolution": "Reran the integrated lifecycle controls on the merged final code."
+  },
+  {
+    "id": "generic-stop",
+    "attempt": 6,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "9a2b7e2cea1f74fa7d817a2b47b5b09ad74b1ecdfeee5ecdb5d50d5ed17c4923",
+    "command": "cd apps/backend && go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/backendapp -run 'AgentStarted|CopilotAsync|CancelAgent|SendNow|OpenCodeAutomaticCancel'",
+    "observed": "Custom ACP Stop retired an unresponsive agent-started process before success; the next prompt resumed with one delivery.",
+    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task02-lifecycle.EaPxXgmw.log"],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task02-lifecycle.EaPxXgmw.log": "6e3bdb5f49811d3a662ca3ef1ceeb9f41b95424d65fc7dc70efcf8a449d2734c"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the lifecycle race evidence after rebasing onto current origin/main."
+  },
+  {
+    "id": "native-stop",
+    "attempt": 6,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "9a2b7e2cea1f74fa7d817a2b47b5b09ad74b1ecdfeee5ecdb5d50d5ed17c4923",
+    "command": "cd apps/backend && go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/backendapp -run 'AgentStarted|CopilotAsync|CancelAgent|SendNow|OpenCodeAutomaticCancel'; cd apps/backend && go test -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/adapter/transport/codexappserver ./internal/agent/runtime/agentctl ./internal/agentctl/server/api -run 'TurnEndEvidence|CancelEvidence|Cancel'",
+    "observed": "Turn-correlated native interrupt and explicit provider end evidence preserved the process; stale and synthetic completion evidence did not.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task02-lifecycle.EaPxXgmw.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task02-adapters.aDxyf8Oz.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task02-lifecycle.EaPxXgmw.log": "6e3bdb5f49811d3a662ca3ef1ceeb9f41b95424d65fc7dc70efcf8a449d2734c",
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task02-adapters.aDxyf8Oz.log": "2571866be2c59169df43c8a455a0d949e7e1d6fbe7b78d655de3fabdaaa44cbb"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed lifecycle and transport adapter race evidence after rebasing."
+  },
+  {
+    "id": "replace-any",
+    "attempt": 7,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "9a2b7e2cea1f74fa7d817a2b47b5b09ad74b1ecdfeee5ecdb5d50d5ed17c4923",
+    "command": "cd apps/backend && go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/backendapp -run 'AgentStarted|CopilotAsync|CancelAgent|SendNow|OpenCodeAutomaticCancel'",
+    "observed": "Send Now delivered the queued prompt once after confirmed retirement; an unconfirmed exit retained the queue.",
+    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task02-lifecycle.EaPxXgmw.log"],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task02-lifecycle.EaPxXgmw.log": "6e3bdb5f49811d3a662ca3ef1ceeb9f41b95424d65fc7dc70efcf8a449d2734c"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the integrated cancellation and Send Now evidence after rebasing."
+  },
+  {
+    "id": "generic-stop",
+    "attempt": 7,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "04476a3a3ca94768decdfd8b59676f5b81542cedf50186f25344fb6ecc6fc641",
+    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/backendapp -run 'AgentStarted|CopilotAsync|CancelAgent|SendNow|OpenCodeAutomaticCancel'",
+    "observed": "The custom ACP Stop path retired its unresponsive agent-started process before success; the next prompt resumed with one delivery.",
+    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/final/backend/task02-lifecycle.log"],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task02-lifecycle.log": "28bfae73212b6fa1deae71576ce338c61fcb73ca9630553165674dabcacab726"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the focused lifecycle race check against the finalized plan inputs."
+  },
+  {
+    "id": "native-stop",
+    "attempt": 7,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "04476a3a3ca94768decdfd8b59676f5b81542cedf50186f25344fb6ecc6fc641",
+    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/backendapp -run 'AgentStarted|CopilotAsync|CancelAgent|SendNow|OpenCodeAutomaticCancel'; cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/adapter/transport/codexappserver ./internal/agent/runtime/agentctl ./internal/agentctl/server/api -run 'TurnEndEvidence|CancelEvidence|Cancel'",
+    "observed": "Turn-correlated native interrupt and explicit provider end evidence preserved the process; stale and synthetic completion evidence did not.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task02-lifecycle.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task02-adapters.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task02-lifecycle.log": "28bfae73212b6fa1deae71576ce338c61fcb73ca9630553165674dabcacab726",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task02-adapters.log": "37ee8633704ce8a957b2a220e59f3d8d5d64b52888619deaf485b6649594f631"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the lifecycle and transport adapter race checks against the finalized plan inputs."
+  },
+  {
+    "id": "replace-any",
+    "attempt": 8,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "04476a3a3ca94768decdfd8b59676f5b81542cedf50186f25344fb6ecc6fc641",
+    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/backendapp -run 'AgentStarted|CopilotAsync|CancelAgent|SendNow|OpenCodeAutomaticCancel'",
+    "observed": "Send Now delivered the queued prompt once after confirmed retirement; an unconfirmed exit retained the queue.",
+    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/final/backend/task02-lifecycle.log"],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task02-lifecycle.log": "28bfae73212b6fa1deae71576ce338c61fcb73ca9630553165674dabcacab726"
+    },
+    "verdict": "pass",
+    "resolution": "Reran Send Now and cancellation ownership regressions against the finalized plan inputs."
   }
 ]
 ```

@@ -58,38 +58,7 @@ func (s *Service) storeWakeupHold(
 	if session == nil {
 		return errors.New("store wakeup hold: session is unavailable")
 	}
-	var (
-		stored bool
-		err    error
-	)
-	if expected == nil {
-		if current, exists := session.Metadata[models.SessionMetaKeyWakeupHold]; exists {
-			if current != nil {
-				expected = current
-			} else {
-				cas, ok := s.repo.(wakeupHoldMetadataCAS)
-				if !ok {
-					return errors.New("store wakeup hold: metadata compare-and-set is unavailable")
-				}
-				stored, err = cas.SetSessionMetadataKeyIfJSONValue(
-					ctx, session.ID, models.SessionMetaKeyWakeupHold, nil, hold,
-				)
-			}
-		} else {
-			stored, err = s.repo.SetSessionMetadataKeyIfAbsent(
-				ctx, session.ID, models.SessionMetaKeyWakeupHold, hold,
-			)
-		}
-	}
-	if expected != nil {
-		cas, ok := s.repo.(wakeupHoldMetadataCAS)
-		if !ok {
-			return errors.New("store wakeup hold: metadata compare-and-set is unavailable")
-		}
-		stored, err = cas.SetSessionMetadataKeyIfJSONValue(
-			ctx, session.ID, models.SessionMetaKeyWakeupHold, expected, hold,
-		)
-	}
+	stored, err := s.storeWakeupHoldMetadata(ctx, session, expected, hold)
 	if err != nil {
 		return fmt.Errorf("store wakeup hold: %w", err)
 	}
@@ -97,6 +66,39 @@ func (s *Service) storeWakeupHold(
 		return errors.New("store wakeup hold: session metadata changed concurrently")
 	}
 	return nil
+}
+
+func (s *Service) storeWakeupHoldMetadata(
+	ctx context.Context,
+	session *models.TaskSession,
+	expected any,
+	hold *models.WakeupHold,
+) (bool, error) {
+	raw, exists := session.Metadata[models.SessionMetaKeyWakeupHold]
+	if expected != nil {
+		return s.compareAndStoreWakeupHold(ctx, session.ID, expected, hold)
+	}
+	if exists && raw != nil {
+		return s.compareAndStoreWakeupHold(ctx, session.ID, raw, hold)
+	}
+	if exists {
+		return s.compareAndStoreWakeupHold(ctx, session.ID, nil, hold)
+	}
+	return s.repo.SetSessionMetadataKeyIfAbsent(ctx, session.ID, models.SessionMetaKeyWakeupHold, hold)
+}
+
+func (s *Service) compareAndStoreWakeupHold(
+	ctx context.Context,
+	sessionID string,
+	expected, hold any,
+) (bool, error) {
+	cas, ok := s.repo.(wakeupHoldMetadataCAS)
+	if !ok {
+		return false, errors.New("metadata compare-and-set is unavailable")
+	}
+	return cas.SetSessionMetadataKeyIfJSONValue(
+		ctx, sessionID, models.SessionMetaKeyWakeupHold, expected, hold,
+	)
 }
 
 func (s *Service) updateWakeupHold(

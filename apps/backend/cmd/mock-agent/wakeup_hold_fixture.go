@@ -42,7 +42,7 @@ func startWakeupHoldFixtureWorker(e *emitter, signalFile string) {
 		}
 		signal, err := os.ReadFile(signalFile)
 		if err != nil {
-			fmt.Fprintf(logOutput, "mock-agent: failed to read wakeup hold fixture signal: %v\n", err)
+			_, _ = fmt.Fprintf(logOutput, "mock-agent: failed to read wakeup hold fixture signal: %v\n", err)
 			writeWakeupHoldFixtureMarker(signalFile+".done", "done")
 			return
 		}
@@ -61,6 +61,6 @@ func startWakeupHoldFixtureWorker(e *emitter, signalFile string) {
 
 func writeWakeupHoldFixtureMarker(path, value string) {
 	if err := os.WriteFile(path, []byte(value), 0o600); err != nil {
-		fmt.Fprintf(logOutput, "mock-agent: failed to write wakeup hold fixture marker: %v\n", err)
+		_, _ = fmt.Fprintf(logOutput, "mock-agent: failed to write wakeup hold fixture marker: %v\n", err)
 	}
 }

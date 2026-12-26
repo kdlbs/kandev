@@ -39,9 +39,9 @@ func (r *wakeupResumeMessageReaderFixture) GetSessionMessage(
 	if messageID != wakeupResumeMessageID(r.sessionID, r.revision) {
 		return nil, nil
 	}
-	r.mockMessageCreator.mu.Lock()
-	defer r.mockMessageCreator.mu.Unlock()
-	for _, message := range r.mockMessageCreator.userMessages {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, message := range r.userMessages {
 		if message.sessionID == r.sessionID &&
 			message.metadata["wakeup_hold_revision"] == r.revision {
 			return &models.Message{

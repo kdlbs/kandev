@@ -142,7 +142,7 @@ The chat is the only scroll owner. Phone targets are at least 44px.
 
 | Criteria | Evidence |
 | --- | --- |
-| Copilot events 001.1 to .4 | `copilot_native_completion_test.go`: `TestCopilotNativeShellCompletion` |
+| Copilot events 001.1 to .4 | `apps/backend/internal/agentctl/server/adapter/transport/acp/copilot_native_completion_test.go`: `TestCopilotNativeShellCompletion`; `apps/backend/internal/agent/runtime/lifecycle/copilot_native_completion_test.go`: `TestCopilotNativeShellCompletionSettlesCancelledTurnWithoutStartingNewTurn` |
 | Turn settlement 002.12, .13 | `manager_interaction_agent_started_test.go`: `TestAgentStartedCancel`; `TestSendNowAgentStarted` |
 | Hold 001.1 to .7, 002.1, .2, .5 | `manager_wakeup_hold_test.go` and `wakeup_hold_test.go`: `TestWakeupHold_*` |
 | Hold 002.3, .4, .6 and 004 | `TestWakeupHoldActions`; `wakeup-hold.test.tsx` |
@@ -155,12 +155,14 @@ The chat is the only scroll owner. Phone targets are at least 44px.
 | Stop, blocked wakeup, reload, resume, allow | `tests/task/wakeup-hold.spec.ts` | chromium |
 | Same on phone | `tests/task/mobile-wakeup-hold.spec.ts` | mobile-chrome |
 | Stop a surviving command | `tests/task/wakeup-hold-commands.spec.ts`, `mobile-wakeup-hold-commands.spec.ts` | both |
+| Inspect OpenCode background work | `tests/task/opencode-background-work.spec.ts`, `tests/task/mobile-opencode-background-work.spec.ts` | chromium, mobile-chrome |
+| Resume after saved-settings recovery | `tests/session/session-resume-settings-recovery.spec.ts`, `tests/session/mobile-session-resume-settings-recovery.spec.ts` | chromium, mobile-chrome |
 
 ## Work orders
 
-- [ ] [Task 01: Settle Copilot shells from native events](task-01-copilot-completion.md)
-- [ ] [Task 02: Confirm Stop for every agent-started turn](task-02-confirm-stop.md)
-- [ ] [Task 03: Hold sessions after Stop and block wakeups](task-03-hold-guard.md)
+- [x] [Task 01: Settle Copilot shells from native events](task-01-copilot-completion.md)
+- [x] [Task 02: Confirm Stop for every agent-started turn](task-02-confirm-stop.md)
+- [x] [Task 03: Hold sessions after Stop and block wakeups](task-03-hold-guard.md)
 - [ ] [Task 04: Show the hold and resume the agent](task-04-hold-controls.md)
 - [ ] [Task 05: List and stop commands left running](task-05-stop-commands.md)
 

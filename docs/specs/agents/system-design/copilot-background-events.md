@@ -55,8 +55,9 @@ subsequent native report or shell result finds no entry and does nothing.
 
 Settlement emits an update for the original launch call. Lifecycle correlation
 marks it as a settled tool update, so the turn-identity and wakeup-hold guards
-treat it as historical output rather than turn content. Missing or non-integer
-`exitCode` settles the shell as ended with no known outcome.
+treat it as historical output rather than turn content. The report does not
+release or clear a wakeup hold. Missing or non-integer `exitCode` settles the
+shell as ended with no known outcome.
 
 Lost events of this type do not reduce compaction coverage, so
 `copilotNativeEventAffectsCoverage` continues to return false for them.

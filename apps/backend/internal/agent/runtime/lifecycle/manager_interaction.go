@@ -466,40 +466,13 @@ func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExec
 	}
 	snapshot := m.captureCancelPromptSnapshot(execution)
 	if snapshot.agentStarted {
-		// Agent-started cancellation must take the runtime lifecycle lock before
-		// keeping a client lease, otherwise a queued Stop can hold that lock while
-		// waiting for this reader and deadlock cancellation.
 		releaseClient()
-		if err := execution.remoteInstanceLifecycleMu.LockContext(ctx); err != nil {
-			return err
-		}
-		defer execution.remoteInstanceLifecycleMu.Unlock()
-		current := m.captureCancelPromptSnapshot(execution)
-		if snapshot.ownershipConflict || current.ownershipConflict || current.startupGeneration != snapshot.startupGeneration ||
-			current.startupAttemptID != snapshot.startupAttemptID || current.prompt.generation != snapshot.prompt.generation {
-			return ErrPromptActivityNotOwned
-		}
-		if m.agentStartedTurnEndConfirmed(execution, snapshot) {
-			return nil
-		}
-		currentClient, releaseCurrentClient := execution.AcquireAgentCtlClient()
-		if currentClient == nil {
-			return fmt.Errorf("execution %q has no agentctl client", executionID)
-		}
-		if currentClient != client {
-			releaseCurrentClient()
-			return ErrPromptActivityNotOwned
-		}
-		client, releaseClient = currentClient, releaseCurrentClient
+		return m.cancelAgentStartedExecution(ctx, execution, client, snapshot)
 	}
 	defer releaseClient()
 
 	// Hold this lease through escalation and durable submission settlement so a
 	// queued Stop cannot close the transport while cancellation still owns it.
-	if snapshot.agentStarted {
-		return m.cancelAgentStartedTurn(ctx, execution, snapshot, client)
-	}
-
 	m.logger.Info("cancelling agent turn",
 		zap.String("execution_id", executionID),
 		zap.String("task_id", execution.TaskID),
@@ -576,6 +549,37 @@ func (m *Manager) cancelAgentExecution(ctx context.Context, execution *AgentExec
 		zap.String("execution_id", executionID))
 
 	return m.waitForPromptFinishedAfterCancel(ctx, execution, snapshot, client)
+}
+
+func (m *Manager) cancelAgentStartedExecution(
+	ctx context.Context,
+	execution *AgentExecution,
+	originalClient *agentctlclient.Client,
+	snapshot cancelPromptSnapshot,
+) error {
+	if err := execution.remoteInstanceLifecycleMu.LockContext(ctx); err != nil {
+		return err
+	}
+	defer execution.remoteInstanceLifecycleMu.Unlock()
+	current := m.captureCancelPromptSnapshot(execution)
+	if snapshot.ownershipConflict || current.ownershipConflict ||
+		current.startupGeneration != snapshot.startupGeneration ||
+		current.startupAttemptID != snapshot.startupAttemptID ||
+		current.prompt.generation != snapshot.prompt.generation {
+		return ErrPromptActivityNotOwned
+	}
+	if m.agentStartedTurnEndConfirmed(execution, snapshot) {
+		return nil
+	}
+	currentClient, releaseCurrentClient := execution.AcquireAgentCtlClient()
+	if currentClient == nil {
+		return fmt.Errorf("execution %q has no agentctl client", execution.ID)
+	}
+	defer releaseCurrentClient()
+	if currentClient != originalClient {
+		return ErrPromptActivityNotOwned
+	}
+	return m.cancelAgentStartedTurn(ctx, execution, snapshot, currentClient)
 }
 
 // escalateStuckCancel unblocks a SendPrompt that is stuck waiting for a completion

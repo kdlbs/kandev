@@ -15,8 +15,6 @@ import (
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
-const turnProcessGroupWorkIDPrefix = "turn-process-group:"
-
 type TurnProcessGroupDispatcher interface {
 	ListTurnProcessGroups(
 		ctx context.Context,
@@ -46,6 +44,15 @@ func (s *Service) ListTurnProcessGroups(
 			Status: streams.TurnProcessGroupListNotApplicable,
 		}, nil
 	}
+	return s.listActiveTurnProcessGroups(ctx, sessionID, hold, unknown)
+}
+
+func (s *Service) listActiveTurnProcessGroups(
+	ctx context.Context,
+	sessionID string,
+	hold *models.WakeupHold,
+	unknown streams.TurnProcessGroupListResponse,
+) (streams.TurnProcessGroupListResponse, error) {
 	unknown.HoldRevision = hold.Revision
 	if hold.TurnStartedAt.IsZero() || s.backgroundWorkActionDispatcher == nil {
 		return unknown, nil
@@ -59,33 +66,9 @@ func (s *Service) ListTurnProcessGroups(
 		return unknown, nil
 	}
 
-	var candidates []streams.TurnProcessGroupMatchCandidate
-	if s.backgroundWork != nil {
-		workloads, listErr := s.backgroundWork.ListBackgroundWorkloadsBySession(ctx, sessionID)
-		if listErr != nil {
-			return unknown, nil
-		}
-		candidates = make([]streams.TurnProcessGroupMatchCandidate, 0, len(workloads))
-		for _, workload := range workloads {
-			if workload == nil ||
-				streams.NormalizeWorkloadKind(workload.Kind) != streams.WorkloadKindShell ||
-				!streams.WorkloadActionableState(streams.RunState(workload.State)) ||
-				strings.TrimSpace(workload.Command) == "" {
-				continue
-			}
-			startedAt := hold.TurnStartedAt
-			if hold.TurnID == "" || workload.OriginTurnID != hold.TurnID {
-				if workload.StartedAt == nil {
-					continue
-				}
-				startedAt = *workload.StartedAt
-			}
-			candidates = append(candidates, streams.TurnProcessGroupMatchCandidate{
-				WorkID:    workload.ID,
-				Command:   workload.Command,
-				StartedAt: startedAt,
-			})
-		}
+	candidates, err := s.turnProcessGroupCandidates(ctx, sessionID, hold)
+	if err != nil {
+		return unknown, nil
 	}
 	listed, err := dispatcher.ListTurnProcessGroups(ctx, executionID, streams.TurnProcessGroupListRequest{
 		TurnStartedAt: hold.TurnStartedAt,
@@ -107,6 +90,52 @@ func (s *Service) ListTurnProcessGroups(
 	}
 	listed.HoldRevision = hold.Revision
 	return listed, nil
+}
+
+func (s *Service) turnProcessGroupCandidates(
+	ctx context.Context,
+	sessionID string,
+	hold *models.WakeupHold,
+) ([]streams.TurnProcessGroupMatchCandidate, error) {
+	if s.backgroundWork == nil {
+		return nil, nil
+	}
+	workloads, err := s.backgroundWork.ListBackgroundWorkloadsBySession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	candidates := make([]streams.TurnProcessGroupMatchCandidate, 0, len(workloads))
+	for _, workload := range workloads {
+		candidate, include := turnProcessGroupCandidate(workload, hold)
+		if include {
+			candidates = append(candidates, candidate)
+		}
+	}
+	return candidates, nil
+}
+
+func turnProcessGroupCandidate(
+	workload *models.BackgroundWorkload,
+	hold *models.WakeupHold,
+) (streams.TurnProcessGroupMatchCandidate, bool) {
+	if workload == nil ||
+		streams.NormalizeWorkloadKind(workload.Kind) != streams.WorkloadKindShell ||
+		!streams.WorkloadActionableState(streams.RunState(workload.State)) ||
+		strings.TrimSpace(workload.Command) == "" {
+		return streams.TurnProcessGroupMatchCandidate{}, false
+	}
+	startedAt := hold.TurnStartedAt
+	if hold.TurnID == "" || workload.OriginTurnID != hold.TurnID {
+		if workload.StartedAt == nil {
+			return streams.TurnProcessGroupMatchCandidate{}, false
+		}
+		startedAt = *workload.StartedAt
+	}
+	return streams.TurnProcessGroupMatchCandidate{
+		WorkID:    workload.ID,
+		Command:   workload.Command,
+		StartedAt: startedAt,
+	}, true
 }
 
 func (s *Service) executeTurnProcessGroupStop(

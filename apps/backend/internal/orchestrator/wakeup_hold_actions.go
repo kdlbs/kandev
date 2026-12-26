@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"go.uber.org/zap"
 
 	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/task/models"
@@ -120,47 +121,82 @@ func (s *Service) ResumeBlockedWakeup(ctx context.Context, sessionID, revision s
 	defer s.wakeupResumeInFlight.Delete(actionKey)
 	messageID := wakeupResumeMessageID(sessionID, revision)
 	if hold.ResumeRequested {
-		reader, ok := s.messageCreator.(wakeupResumeMessageReader)
-		if !ok {
-			return errors.New("resume wakeup status reader is unavailable")
-		}
-		message, readErr := reader.GetSessionMessage(ctx, messageID)
-		if readErr != nil {
-			return readErr
-		}
-		if message != nil {
-			if message.ID != messageID || message.TaskSessionID != sessionID ||
-				message.AuthorType != models.MessageAuthorUser ||
-				message.Metadata["wakeup_hold_revision"] != revision {
-				return errors.New("resume wakeup message identity is uncertain")
-			}
-			return nil
-		}
-		return s.clearWakeupResumeClaim(context.WithoutCancel(ctx), sessionID, revision)
+		return s.recoverWakeupResumeClaim(ctx, sessionID, revision, messageID)
 	}
-
-	claimed := *hold
-	claimed.ResumeRequested = true
-	updated, err := s.compareAndSetWakeupHold(ctx, sessionID, raw, &claimed)
+	claimed, err := s.claimWakeupResume(ctx, session, raw, hold)
 	if err != nil {
 		return err
 	}
-	if !updated {
-		_, _, current, readErr := s.loadWakeupHoldAction(ctx, sessionID)
-		if readErr == nil && (current == nil || (current.Revision == revision && current.ResumeRequested)) {
-			return nil
-		}
-		return errors.New("wakeup hold revision changed")
+	if claimed == nil {
+		return nil
 	}
-	s.publishWakeupHold(sessionID, &claimed)
-	s.publishWakeupHoldSessionState(ctx, session.TaskID, sessionID)
+	return s.dispatchWakeupResume(ctx, session, sessionID, revision, messageID, claimed)
+}
 
+func (s *Service) recoverWakeupResumeClaim(
+	ctx context.Context,
+	sessionID, revision, messageID string,
+) error {
+	reader, ok := s.messageCreator.(wakeupResumeMessageReader)
+	if !ok {
+		return errors.New("resume wakeup status reader is unavailable")
+	}
+	message, err := reader.GetSessionMessage(ctx, messageID)
+	if err != nil {
+		return err
+	}
+	if message == nil {
+		return s.clearWakeupResumeClaim(context.WithoutCancel(ctx), sessionID, revision)
+	}
+	if message.ID != messageID || message.TaskSessionID != sessionID ||
+		message.AuthorType != models.MessageAuthorUser ||
+		message.Metadata["wakeup_hold_revision"] != revision {
+		return errors.New("resume wakeup message identity is uncertain")
+	}
+	return nil
+}
+
+func (s *Service) claimWakeupResume(
+	ctx context.Context,
+	session *models.TaskSession,
+	raw any,
+	hold *models.WakeupHold,
+) (*models.WakeupHold, error) {
+	claimed := *hold
+	claimed.ResumeRequested = true
+	updated, err := s.compareAndSetWakeupHold(ctx, session.ID, raw, &claimed)
+	if err != nil {
+		return nil, err
+	}
+	if !updated {
+		_, _, current, readErr := s.loadWakeupHoldAction(ctx, session.ID)
+		if readErr == nil && (current == nil ||
+			(current.Revision == hold.Revision && current.ResumeRequested)) {
+			return nil, nil
+		}
+		return nil, errors.New("wakeup hold revision changed")
+	}
+	s.publishWakeupHold(session.ID, &claimed)
+	s.publishWakeupHoldSessionState(ctx, session.TaskID, session.ID)
+	return &claimed, nil
+}
+
+func (s *Service) dispatchWakeupResume(
+	ctx context.Context,
+	session *models.TaskSession,
+	sessionID, revision, messageID string,
+	claimed *models.WakeupHold,
+) error {
 	prompt := buildWakeupResumePrompt(claimed.Blocked)
 	if s.messageCreator == nil {
-		s.clearWakeupResumeClaim(context.WithoutCancel(ctx), sessionID, revision)
+		if clearErr := s.clearWakeupResumeClaim(context.WithoutCancel(ctx), sessionID, revision); clearErr != nil {
+			s.logger.Warn("failed to clear wakeup resume claim without a message creator",
+				zap.String("session_id", sessionID),
+				zap.Error(clearErr))
+		}
 		return errors.New("resume wakeup message creator is not configured")
 	}
-	_, err = s.promptTask(
+	_, err := s.promptTask(
 		ctx, session.TaskID, sessionID, prompt, "", false, nil, true,
 		launchOriginManual,
 		promptTaskOptions{
@@ -178,7 +214,11 @@ func (s *Service) ResumeBlockedWakeup(ctx context.Context, sessionID, revision s
 		return nil
 	}
 	if !wakeupResumeOutcomeMayBeAccepted(err) {
-		s.clearWakeupResumeClaim(context.WithoutCancel(ctx), sessionID, revision)
+		if clearErr := s.clearWakeupResumeClaim(context.WithoutCancel(ctx), sessionID, revision); clearErr != nil {
+			s.logger.Warn("failed to clear wakeup resume claim after prompt failure",
+				zap.String("session_id", sessionID),
+				zap.Error(clearErr))
+		}
 	}
 	return err
 }
@@ -251,11 +291,12 @@ func wakeupResumeOutcomeMayBeAccepted(err error) bool {
 func buildWakeupResumePrompt(blocked *models.BlockedWakeupInfo) string {
 	var message strings.Builder
 	message.WriteString("Kandev blocked an agent wakeup after Stop.")
-	if blocked != nil && blocked.Cause == "scheduled_prompt" {
+	switch {
+	case blocked != nil && blocked.Cause == "scheduled_prompt":
 		message.WriteString(" A scheduled wakeup was withheld.")
-	} else if blocked == nil || strings.TrimSpace(blocked.Title) == "" {
+	case blocked == nil || strings.TrimSpace(blocked.Title) == "":
 		message.WriteString(" Kandev could not identify the job.")
-	} else {
+	default:
 		message.WriteString(" The latest finished job was ")
 		message.WriteString(quoteWakeupResumeField(blocked.Title))
 		if blocked.ExitCode != nil {

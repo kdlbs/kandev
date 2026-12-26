@@ -12640,33 +12640,12 @@ func (s *Service) runExplicitCancellationOwned(ctx context.Context, sessionID st
 		discardWakeupHold()
 		return err
 	}
+	wakeupHold, err = s.finalizeWakeupHoldAfterStop(ctx, sessionID, wakeupHold)
+	if err != nil {
+		return err
+	}
 	if wakeupHold != nil {
-		held := *wakeupHold
-		held.State = models.WakeupHoldStateHeld
-		if err := s.updateWakeupHoldWithFreshContext(ctx, sessionID, wakeupHold, &held); err != nil {
-			session, readErr := s.repo.GetTaskSession(context.WithoutCancel(ctx), sessionID)
-			if readErr != nil || session == nil {
-				return err
-			}
-			raw, exists := session.Metadata[models.SessionMetaKeyWakeupHold]
-			if !exists || raw == nil {
-				wakeupHold = nil
-			} else {
-				current, decodeErr := decodeWakeupHoldMetadata(
-					raw,
-				)
-				if decodeErr != nil || (current.Revision == wakeupHold.Revision &&
-					(current.State != models.WakeupHoldStateBlocked || current.Blocked == nil)) {
-					return err
-				}
-				wakeupHold = current
-			}
-		} else {
-			wakeupHold = &held
-		}
-		if wakeupHold != nil {
-			s.publishWakeupHold(sessionID, wakeupHold)
-		}
+		s.publishWakeupHold(sessionID, wakeupHold)
 	}
 	if continuation != nil {
 		taskID := ""

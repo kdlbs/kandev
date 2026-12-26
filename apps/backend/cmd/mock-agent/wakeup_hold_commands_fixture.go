@@ -36,7 +36,7 @@ func scenarioWakeupHoldCommands(e *emitter) {
 
 	reported, err := startWakeupHoldCommand(wakeupHoldReportedCommand)
 	if err != nil {
-		fmt.Fprintf(logOutput, "mock-agent: failed to start reported hold command: %v\n", err)
+		_, _ = fmt.Fprintf(logOutput, "mock-agent: failed to start reported hold command: %v\n", err)
 		writeWakeupHoldFixtureMarker(signalFile+".ready", "ready")
 		writeWakeupHoldFixtureMarker(signalFile+".done", "done")
 		return
@@ -44,7 +44,7 @@ func scenarioWakeupHoldCommands(e *emitter) {
 	unreported, err := startWakeupHoldCommand(wakeupHoldUnreportedCommand)
 	if err != nil {
 		stopWakeupHoldCommand(reported)
-		fmt.Fprintf(logOutput, "mock-agent: failed to start unreported hold command: %v\n", err)
+		_, _ = fmt.Fprintf(logOutput, "mock-agent: failed to start unreported hold command: %v\n", err)
 		writeWakeupHoldFixtureMarker(signalFile+".ready", "ready")
 		writeWakeupHoldFixtureMarker(signalFile+".done", "done")
 		return

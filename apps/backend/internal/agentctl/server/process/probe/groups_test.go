@@ -81,13 +81,15 @@ func TestListTurnProcessGroups_FindsAgentOwnedProcessAfterAgentExit(t *testing.T
 		t.Fatalf("spawn session child: %v", err)
 	}
 	_, hasSessionEnvironmentReader := platformProcessTableReader().(environmentReader)
-	if runtime.GOOS == "darwin" {
+	switch runtime.GOOS {
+	case "darwin":
 		if hasSessionEnvironmentReader {
 			t.Fatal("Darwin process-table reader must not scan KANDEV_SESSION_ID")
 		}
-	} else if !hasSessionEnvironmentReader {
-		t.Fatal("Linux process-table reader must keep the KANDEV_SESSION_ID capability")
-	} else {
+	default:
+		if !hasSessionEnvironmentReader {
+			t.Fatal("Linux process-table reader must keep the KANDEV_SESSION_ID capability")
+		}
 		envReader := platformProcessTableReader().(environmentReader)
 		matchesSession, err := envReader.HasSessionID(child.Process.Pid, sessionID)
 		if err != nil || !matchesSession {

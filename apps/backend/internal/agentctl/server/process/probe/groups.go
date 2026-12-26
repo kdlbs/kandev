@@ -3,9 +3,7 @@ package probe
 import (
 	"errors"
 	"fmt"
-	"path/filepath"
 	"sort"
-	"strings"
 	"time"
 )
 
@@ -141,18 +139,36 @@ func InspectTurnProcessGroup(
 	allowAgentAbsent bool,
 ) (TurnProcessGroupState, error) {
 	reader := platformProcessTableReader()
-	if reader == nil || (agentPID <= 0 && !allowAgentAbsent) || expectedAgentPGID <= 0 ||
-		agentctlPGID <= 0 || leaderPID <= 0 || pgid <= 0 || leaderPID != pgid || startTimeDatum == 0 {
+	if reader == nil || invalidTurnProcessGroupInspection(
+		agentPID, expectedAgentPGID, agentctlPGID, leaderPID, pgid, startTimeDatum, allowAgentAbsent,
+	) {
 		return TurnProcessGroupState{}, errTurnProcessGroupInventoryUnavailable
 	}
 	table, err := reader.ReadProcessTable()
 	if err != nil {
 		return TurnProcessGroupState{}, fmt.Errorf("%w: %v", errTurnProcessGroupInventoryUnavailable, err)
 	}
-	agentPGID := expectedAgentPGID
+	return inspectTurnProcessGroup(table, agentPID, expectedAgentPGID, leaderPID, pgid, startTimeDatum)
+}
+
+func invalidTurnProcessGroupInspection(
+	agentPID, expectedAgentPGID, agentctlPGID, leaderPID, pgid int,
+	startTimeDatum int64,
+	allowAgentAbsent bool,
+) bool {
+	return (agentPID <= 0 && !allowAgentAbsent) || expectedAgentPGID <= 0 ||
+		agentctlPGID <= 0 || leaderPID <= 0 || pgid <= 0 ||
+		leaderPID != pgid || startTimeDatum == 0
+}
+
+func inspectTurnProcessGroup(
+	table []processInfo,
+	agentPID, agentPGID, leaderPID, pgid int,
+	startTimeDatum int64,
+) (TurnProcessGroupState, error) {
 	if agentPID > 0 {
 		agent, found := processByPID(table, agentPID)
-		if !found || agent.PGID != expectedAgentPGID {
+		if !found || agent.PGID != agentPGID {
 			return TurnProcessGroupState{}, errTurnProcessGroupInventoryUnavailable
 		}
 	}
@@ -187,13 +203,50 @@ func collectTurnProcessGroupInventory(
 		return TurnProcessGroupInventory{}, errTurnProcessGroupInventoryUnavailable
 	}
 
+	agentPID, agentPGID, agentFound, err := resolveTurnProcessGroupAgent(
+		table, agentPID, expectedAgentPGID, recorded,
+	)
+	if err != nil {
+		return TurnProcessGroupInventory{}, errTurnProcessGroupInventoryUnavailable
+	}
+	envReader, canReadEnvironment := reader.(providerEnvironmentReader)
+	turnStart := truncatedTurnStart(reader, turnStartedAt)
+	complete := agentFound
+	descendants := turnProcessGroupDescendants(table, agentPID, agentFound)
+	groupsByIdentity, recordedComplete := collectRecordedTurnProcessGroups(
+		commandReader, table, agentPGID, turnStart, recorded,
+	)
+	complete = complete && recordedComplete
+	if agentFound {
+		liveGroups, liveComplete := collectLiveTurnProcessGroups(
+			envReader, canReadEnvironment, commandReader, table,
+			agentPGID, agentctlPGID, turnStart, providerWorkloadID, descendants,
+		)
+		complete = complete && liveComplete
+		mergeTurnProcessGroups(groupsByIdentity, liveGroups)
+	}
+	mcpInspectionPIDs := turnProcessGroupMCPInspectionPIDs(table, groupsByIdentity, descendants, agentPID)
+	mcpRoots, uncertainMCPProcesses, hasAmbiguousMCP, mcpComplete := matchingMCPProcessIDs(
+		commandReader, table, mcpInspectionPIDs, agentPID, agentctlPGID, mcpCommands,
+	)
+	complete = complete && mcpComplete && !hasAmbiguousMCP
+	groups := filteredTurnProcessGroups(table, groupsByIdentity, mcpRoots, uncertainMCPProcesses)
+	return TurnProcessGroupInventory{Groups: groups, Complete: complete}, nil
+}
+
+func resolveTurnProcessGroupAgent(
+	table []processInfo,
+	agentPID, expectedAgentPGID int,
+	recorded []TurnProcessGroup,
+) (int, int, bool, error) {
 	agentPGID := 0
 	agentFound := false
 	if agentPID > 0 {
 		agent, found := processByPID(table, agentPID)
-		if found && agent.PGID > 0 && (expectedAgentPGID == 0 || agent.PGID == expectedAgentPGID) {
+		agentFound = found && agent.PGID > 0 &&
+			(expectedAgentPGID == 0 || agent.PGID == expectedAgentPGID)
+		if agentFound {
 			agentPGID = agent.PGID
-			agentFound = true
 		}
 	}
 	if !agentFound {
@@ -201,104 +254,177 @@ func collectTurnProcessGroupInventory(
 		agentPGID = expectedAgentPGID
 	}
 	if agentPGID <= 0 {
-		for _, group := range recorded {
-			if group.AgentPGID <= 0 {
-				continue
-			}
-			if agentPGID != 0 && agentPGID != group.AgentPGID {
-				return TurnProcessGroupInventory{}, errTurnProcessGroupInventoryUnavailable
-			}
-			agentPGID = group.AgentPGID
+		var valid bool
+		agentPGID, valid = recordedAgentProcessGroup(recorded)
+		if !valid {
+			return 0, 0, false, errTurnProcessGroupInventoryUnavailable
 		}
 	}
 	if agentPGID <= 0 || (!agentFound && len(recorded) == 0) {
-		return TurnProcessGroupInventory{}, errTurnProcessGroupInventoryUnavailable
+		return 0, 0, false, errTurnProcessGroupInventoryUnavailable
 	}
-	envReader, canReadEnvironment := reader.(providerEnvironmentReader)
-	turnStart := time.Time{}
-	if !turnStartedAt.IsZero() {
-		turnStart = turnStartedAt.Truncate(reader.Resolution())
-	}
-	complete := agentFound
-	descendants := make(map[int]struct{})
-	mcpInspectionPIDs := make(map[int]struct{})
-	if agentFound {
-		for _, process := range transitiveDescendants(table, agentPID) {
-			descendants[process.PID] = struct{}{}
-		}
-	}
+	return agentPID, agentPGID, agentFound, nil
+}
 
-	groupsByIdentity := make(map[turnProcessGroupKey]TurnProcessGroup, len(recorded))
-	for _, previous := range recorded {
-		leader, found := processByPID(table, previous.LeaderPID)
-		if !found || leader.PID != leader.PGID || leader.PGID != previous.ProcessGroupID ||
-			leader.StartTimeDatum != previous.StartTimeDatum || !startedAtOrAfter(leader, turnStart) {
+func recordedAgentProcessGroup(recorded []TurnProcessGroup) (int, bool) {
+	agentPGID := 0
+	for _, group := range recorded {
+		if group.AgentPGID <= 0 {
 			continue
 		}
-		group, include, groupComplete := readTurnProcessGroup(
-			commandReader, table, leader, agentPGID,
-		)
+		if agentPGID != 0 && agentPGID != group.AgentPGID {
+			return 0, false
+		}
+		agentPGID = group.AgentPGID
+	}
+	return agentPGID, true
+}
+
+func truncatedTurnStart(reader processTableReader, startedAt time.Time) time.Time {
+	if startedAt.IsZero() {
+		return time.Time{}
+	}
+	return startedAt.Truncate(reader.Resolution())
+}
+
+func turnProcessGroupDescendants(table []processInfo, agentPID int, agentFound bool) map[int]struct{} {
+	descendants := make(map[int]struct{})
+	if !agentFound {
+		return descendants
+	}
+	for _, process := range transitiveDescendants(table, agentPID) {
+		descendants[process.PID] = struct{}{}
+	}
+	return descendants
+}
+
+func collectRecordedTurnProcessGroups(
+	commandReader processCommandReader,
+	table []processInfo,
+	agentPGID int,
+	turnStart time.Time,
+	recorded []TurnProcessGroup,
+) (map[turnProcessGroupKey]TurnProcessGroup, bool) {
+	groups := make(map[turnProcessGroupKey]TurnProcessGroup, len(recorded))
+	complete := true
+	for _, previous := range recorded {
+		leader, found := processByPID(table, previous.LeaderPID)
+		if !recordedGroupLeaderMatches(leader, found, previous, turnStart) {
+			continue
+		}
+		group, include, groupComplete := readTurnProcessGroup(commandReader, table, leader, agentPGID)
 		complete = complete && groupComplete
 		if include {
-			groupsByIdentity[turnProcessGroupKeyFor(group)] = group
+			groups[turnProcessGroupKeyFor(group)] = group
 		}
 	}
+	return groups, complete
+}
 
-	if agentFound {
-		for _, leader := range table {
-			if !isTurnProcessGroupLeader(leader, turnStart, agentPGID, agentctlPGID) {
-				continue
-			}
-			if _, isDescendant := descendants[leader.PID]; !isDescendant {
-				if !canReadEnvironment || providerWorkloadID == "" {
-					complete = false
-					continue
-				}
-				matchesOwner, err := envReader.HasProviderWorkloadID(leader.PID, providerWorkloadID)
-				if err != nil {
-					complete = false
-					continue
-				}
-				if !matchesOwner || !candidateStillMatches(envReader, leader) {
-					continue
-				}
-			}
+func recordedGroupLeaderMatches(
+	leader processInfo,
+	found bool,
+	previous TurnProcessGroup,
+	turnStart time.Time,
+) bool {
+	return found && leader.PID == leader.PGID && leader.PGID == previous.ProcessGroupID &&
+		leader.StartTimeDatum == previous.StartTimeDatum && startedAtOrAfter(leader, turnStart)
+}
 
-			group, include, groupComplete := readTurnProcessGroup(
-				commandReader, table, leader, agentPGID,
-			)
-			complete = complete && groupComplete
-			if include {
-				groupsByIdentity[turnProcessGroupKeyFor(group)] = group
-			}
+func collectLiveTurnProcessGroups(
+	envReader providerEnvironmentReader,
+	canReadEnvironment bool,
+	commandReader processCommandReader,
+	table []processInfo,
+	agentPGID, agentctlPGID int,
+	turnStart time.Time,
+	providerWorkloadID string,
+	descendants map[int]struct{},
+) (map[turnProcessGroupKey]TurnProcessGroup, bool) {
+	groups := make(map[turnProcessGroupKey]TurnProcessGroup)
+	complete := true
+	for _, leader := range table {
+		if !isTurnProcessGroupLeader(leader, turnStart, agentPGID, agentctlPGID) {
+			continue
+		}
+		owned, ownershipComplete := turnProcessGroupCandidateOwned(
+			envReader, canReadEnvironment, leader, providerWorkloadID, descendants,
+		)
+		complete = complete && ownershipComplete
+		if !owned {
+			continue
+		}
+		group, include, groupComplete := readTurnProcessGroup(commandReader, table, leader, agentPGID)
+		complete = complete && groupComplete
+		if include {
+			groups[turnProcessGroupKeyFor(group)] = group
 		}
 	}
+	return groups, complete
+}
 
-	for _, group := range groupsByIdentity {
-		addMCPInspectionPIDs(mcpInspectionPIDs, table, group, descendants, agentPID)
+func turnProcessGroupCandidateOwned(
+	envReader providerEnvironmentReader,
+	canReadEnvironment bool,
+	leader processInfo,
+	providerWorkloadID string,
+	descendants map[int]struct{},
+) (bool, bool) {
+	if _, isDescendant := descendants[leader.PID]; isDescendant {
+		return true, true
 	}
-	mcpRoots, uncertainMCPProcesses, hasAmbiguousMCP, mcpComplete := matchingMCPProcessIDs(
-		commandReader, table, mcpInspectionPIDs, agentPID, agentctlPGID, mcpCommands,
-	)
-	complete = complete && mcpComplete && !hasAmbiguousMCP
-	excludedMCPProcesses := processAndDescendantIDs(table, mcpRoots)
+	if !canReadEnvironment || providerWorkloadID == "" {
+		return false, false
+	}
+	matchesOwner, err := envReader.HasProviderWorkloadID(leader.PID, providerWorkloadID)
+	if err != nil {
+		return false, false
+	}
+	return matchesOwner && candidateStillMatches(envReader, leader), true
+}
+
+func mergeTurnProcessGroups(
+	target, source map[turnProcessGroupKey]TurnProcessGroup,
+) {
+	for key, group := range source {
+		target[key] = group
+	}
+}
+
+func turnProcessGroupMCPInspectionPIDs(
+	table []processInfo,
+	groups map[turnProcessGroupKey]TurnProcessGroup,
+	descendants map[int]struct{},
+	agentPID int,
+) map[int]struct{} {
+	processIDs := make(map[int]struct{})
+	for _, group := range groups {
+		addMCPInspectionPIDs(processIDs, table, group, descendants, agentPID)
+	}
+	return processIDs
+}
+
+func filteredTurnProcessGroups(
+	table []processInfo,
+	groupsByIdentity map[turnProcessGroupKey]TurnProcessGroup,
+	mcpRoots, uncertainMCPProcesses map[int]struct{},
+) []TurnProcessGroup {
+	excluded := processAndDescendantIDs(table, mcpRoots)
 	for pid := range processAndDescendantIDs(table, uncertainMCPProcesses) {
-		excludedMCPProcesses[pid] = struct{}{}
+		excluded[pid] = struct{}{}
 	}
-	for key, group := range groupsByIdentity {
-		if processGroupContainsAny(group.Members, excludedMCPProcesses) {
-			delete(groupsByIdentity, key)
-		}
-	}
-
 	groups := make([]TurnProcessGroup, 0, len(groupsByIdentity))
-	for _, group := range groupsByIdentity {
-		groups = append(groups, group)
+	for key, group := range groupsByIdentity {
+		if !processGroupContainsAny(group.Members, excluded) {
+			groups = append(groups, group)
+			continue
+		}
+		delete(groupsByIdentity, key)
 	}
 	sort.Slice(groups, func(i, j int) bool {
 		return groups[i].LeaderPID < groups[j].LeaderPID
 	})
-	return TurnProcessGroupInventory{Groups: groups, Complete: complete}, nil
+	return groups
 }
 
 type turnProcessGroupKey struct {
@@ -505,241 +631,4 @@ func processGroupContainsAny(members []ProcessIdentity, processIDs map[int]struc
 		}
 	}
 	return false
-}
-
-func matchConfiguredMCPProcess(args []string, mcpCommands []MCPCommand) (exact, programOnly bool) {
-	if len(args) == 0 {
-		return false, false
-	}
-	args = expandNpmProcessTitle(args)
-	processName := filepath.Base(args[0])
-	for _, command := range mcpCommands {
-		if isExactMCPCommand(args, command) {
-			return true, false
-		}
-		if npxLauncherMatches(args, command) {
-			return true, false
-		}
-		if npxLauncherMayMatch(args, command) {
-			programOnly = true
-		}
-		if npxLauncherProgramMatches(args, command) {
-			programOnly = true
-		}
-		if matchesNpxCacheExecutable(args, command) ||
-			(isNpxCacheProcess(args) && hasConfiguredNpxMCPCommand(mcpCommands)) {
-			programOnly = true
-		}
-		if mayBeInterpreterLaunchedCommand(args, command) {
-			programOnly = true
-		}
-	}
-	for _, command := range mcpCommands {
-		commandName := filepath.Base(strings.TrimSpace(command.Command))
-		if commandName == "" || processName != commandName || isNpxCommand(command.Command) {
-			continue
-		}
-		if len(args)-1 != len(command.Args) {
-			programOnly = true
-			continue
-		}
-		matchesArgs := true
-		for index, argument := range command.Args {
-			if args[index+1] != argument {
-				matchesArgs = false
-				break
-			}
-		}
-		if matchesArgs {
-			return true, false
-		}
-		programOnly = true
-	}
-	return false, programOnly
-}
-
-func isExactMCPCommand(args []string, command MCPCommand) bool {
-	commandName := filepath.Base(strings.TrimSpace(command.Command))
-	if commandName == "" {
-		return false
-	}
-	if filepath.Base(args[0]) == commandName {
-		return equalCommandArguments(args[1:], command.Args)
-	}
-	if len(args) > 1 && strings.TrimSpace(args[1]) == strings.TrimSpace(command.Command) {
-		return equalCommandArguments(args[2:], command.Args)
-	}
-	return false
-}
-
-func mayBeInterpreterLaunchedCommand(args []string, command MCPCommand) bool {
-	if len(args) < 2 {
-		return false
-	}
-	commandName := filepath.Base(strings.TrimSpace(command.Command))
-	return commandName != "" &&
-		filepath.Base(args[1]) == commandName &&
-		strings.TrimSpace(args[1]) != strings.TrimSpace(command.Command)
-}
-
-func equalCommandArguments(actual, expected []string) bool {
-	if len(actual) != len(expected) {
-		return false
-	}
-	for index := range expected {
-		if actual[index] != expected[index] {
-			return false
-		}
-	}
-	return true
-}
-
-func expandNpmProcessTitle(args []string) []string {
-	if len(args) == 0 ||
-		args[0] != "npm exec" && args[0] != "npm x" &&
-			!strings.HasPrefix(args[0], "npm exec ") && !strings.HasPrefix(args[0], "npm x ") {
-		return args
-	}
-	tokens := strings.Fields(args[0])
-	for _, arg := range args[1:] {
-		if arg != "" {
-			tokens = append(tokens, arg)
-		}
-	}
-	return tokens
-}
-
-func isNpxCommand(command string) bool {
-	base := filepath.Base(strings.TrimSpace(command))
-	return base == "npx" || base == "npx.cmd"
-}
-
-func npxLauncherMatches(args []string, command MCPCommand) bool {
-	configuredPackage, configuredArgs, configured := configuredNpxInvocation(command)
-	if !configured || len(args) == 0 {
-		return false
-	}
-	processPackage, processArgs, process := processNpxInvocation(args)
-	if !process || processPackage != configuredPackage {
-		return false
-	}
-	return equalCommandArguments(processArgs, configuredArgs)
-}
-
-func npxLauncherMayMatch(args []string, command MCPCommand) bool {
-	configuredPackage, _, configured := configuredNpxInvocation(command)
-	if !configured || len(args) == 0 {
-		return false
-	}
-	processPackage, _, process := processNpxInvocation(args)
-	return process && processPackage == configuredPackage
-}
-
-func npxLauncherProgramMatches(args []string, command MCPCommand) bool {
-	if _, _, configured := configuredNpxInvocation(command); !configured || len(args) == 0 {
-		return false
-	}
-	switch filepath.Base(args[0]) {
-	case "npx", "npx.cmd":
-		return true
-	case "npm", "npm.cmd":
-		return len(args) == 1 || len(args) > 1 && (args[1] == "exec" || args[1] == "x")
-	default:
-		return len(args) > 1 && isNpxLauncherScript(args[1])
-	}
-}
-
-func configuredNpxInvocation(command MCPCommand) (string, []string, bool) {
-	commandName := filepath.Base(strings.TrimSpace(command.Command))
-	switch commandName {
-	case "npx", "npx.cmd":
-		return parseNpxArguments(command.Args)
-	case "npm", "npm.cmd":
-		if len(command.Args) < 2 || command.Args[0] != "exec" && command.Args[0] != "x" {
-			return "", nil, false
-		}
-		return parseNpxArguments(command.Args[1:])
-	default:
-		return "", nil, false
-	}
-}
-
-func processNpxInvocation(args []string) (string, []string, bool) {
-	if len(args) == 0 {
-		return "", nil, false
-	}
-	switch filepath.Base(args[0]) {
-	case "npx", "npx.cmd":
-		return parseNpxArguments(args[1:])
-	case "npm", "npm.cmd":
-		if len(args) < 3 || args[1] != "exec" && args[1] != "x" {
-			return "", nil, false
-		}
-		return parseNpxArguments(args[2:])
-	default:
-		if len(args) < 2 || !isNpxLauncherScript(args[1]) {
-			return "", nil, false
-		}
-		return parseNpxArguments(args[2:])
-	}
-}
-
-func isNpxLauncherScript(script string) bool {
-	name := filepath.Base(script)
-	return name == "npx" || name == "npx-cli.js" || name == "npx-cli"
-}
-
-func parseNpxArguments(args []string) (string, []string, bool) {
-	packageIndex := 0
-	for packageIndex < len(args) {
-		if args[packageIndex] != "-y" && args[packageIndex] != "--yes" && args[packageIndex] != "--" {
-			break
-		}
-		packageIndex++
-	}
-	if packageIndex >= len(args) || args[packageIndex] == "" {
-		return "", nil, false
-	}
-	packageArgs := args[packageIndex+1:]
-	if len(packageArgs) > 0 && packageArgs[0] == "--" {
-		packageArgs = packageArgs[1:]
-	}
-	return args[packageIndex], packageArgs, true
-}
-
-func matchesNpxCacheExecutable(args []string, command MCPCommand) bool {
-	packageName, _, configured := configuredNpxInvocation(command)
-	if !configured || !isNpxCacheProcess(args) {
-		return false
-	}
-	script := strings.ReplaceAll(args[1], "\\", "/")
-	executableName := filepath.Base(script)
-	expectedName := npxPackageBinaryName(packageName)
-	return executableName == expectedName
-}
-
-func isNpxCacheProcess(args []string) bool {
-	if len(args) < 2 || filepath.Base(args[0]) != "node" {
-		return false
-	}
-	script := strings.ReplaceAll(args[1], "\\", "/")
-	return strings.Contains(script, "/node_modules/.bin/") &&
-		(strings.Contains(script, "/_npx/") || strings.Contains(script, "/.npm/_npx/"))
-}
-
-func hasConfiguredNpxMCPCommand(commands []MCPCommand) bool {
-	for _, command := range commands {
-		if _, _, configured := configuredNpxInvocation(command); configured {
-			return true
-		}
-	}
-	return false
-}
-
-func npxPackageBinaryName(packageName string) string {
-	packageName = strings.TrimSpace(packageName)
-	if versionAt := strings.LastIndex(packageName, "@"); versionAt > strings.LastIndex(packageName, "/") {
-		packageName = packageName[:versionAt]
-	}
-	return filepath.Base(packageName)
 }

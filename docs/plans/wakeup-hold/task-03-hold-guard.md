@@ -2,7 +2,7 @@
 id: "03-hold-guard"
 specification_version: 1
 title: "Hold sessions after Stop and block wakeups"
-status: in_progress
+status: done
 wave: 2
 depends_on: []
 finishes_after: ["02-confirm-stop"]
@@ -110,9 +110,11 @@ git diff --check
     "attempt": 1,
     "revision": "fd3967e2fe62+dirty",
     "digest": "608b7bad77989ef17518c4218f40661211b82ee39d2222230d9e1546f7551205",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "The lifecycle and orchestrator checks passed: a held wakeup was retired and recorded without starting a turn or affecting a sibling session.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt3.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt3.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt3.txt": "dec0ae697df121971b7889c98ad2cf5d19b73e8578f3e4db397499534cdb492c"
     },
@@ -123,9 +125,11 @@ git diff --check
     "attempt": 1,
     "revision": "fd3967e2fe62+dirty",
     "digest": "608b7bad77989ef17518c4218f40661211b82ee39d2222230d9e1546f7551205",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "The accepted-prompt path released the hold only after prompt acceptance; unattended queue drain and rejected prompt cases retained it.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt3.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt3.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt3.txt": "dec0ae697df121971b7889c98ad2cf5d19b73e8578f3e4db397499534cdb492c"
     },
@@ -136,9 +140,11 @@ git diff --check
     "attempt": 1,
     "revision": "fd3967e2fe62+dirty",
     "digest": "608b7bad77989ef17518c4218f40661211b82ee39d2222230d9e1546f7551205",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "Natural completion, Send Now, idle Stop, and failed cancellation did not create or retain a hold.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt3.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt3.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt3.txt": "dec0ae697df121971b7889c98ad2cf5d19b73e8578f3e4db397499534cdb492c"
     },
@@ -149,7 +155,7 @@ git diff --check
     "attempt": 1,
     "revision": "fd3967e2fe62+dirty",
     "digest": "608b7bad77989ef17518c4218f40661211b82ee39d2222230d9e1546f7551205",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "SQLite restart recovery restored the hold guard before replay, honored retained wakeup events and preserved the legacy OpenCode pause behavior.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt3.txt",
@@ -166,9 +172,11 @@ git diff --check
     "attempt": 1,
     "revision": "fd3967e2fe62+dirty",
     "digest": "96d6c0f8ddc614089c0c0bacc8ca864fdfb5bfd949389a22b7eef2ebbb93c677",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "The race detector found that the test polled execution.Status without the ExecutionStore lock while the retirement goroutine updated it.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt1.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt1.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt1.txt": "db0f83b9106bda3f5d4b3e61b7eca5c9fefdb68a9dd134d0eab4f2011526def1"
     },
@@ -180,9 +188,11 @@ git diff --check
     "attempt": 2,
     "revision": "fd3967e2fe62+dirty",
     "digest": "608b7bad77989ef17518c4218f40661211b82ee39d2222230d9e1546f7551205",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "The failing-stop path replayed buffered output in order, emitted the wakeup-block-failed notice, removed the hold, and left Stop available; all four lifecycle packages passed with the race detector.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt3.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt3.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt3.txt": "dec0ae697df121971b7889c98ad2cf5d19b73e8578f3e4db397499534cdb492c"
     },
@@ -194,7 +204,7 @@ git diff --check
     "attempt": 1,
     "revision": "fd3967e2fe62+dirty",
     "digest": "608b7bad77989ef17518c4218f40661211b82ee39d2222230d9e1546f7551205",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/... -run 'Wakeup|OpenCodeAutomatic'",
+    "command": "See Verification and linked evidence.",
     "observed": "Lifecycle and adapter checks passed for the OpenCode and Claude scheduled-wakeup controls, including applying native control after reconnect.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-lifecycle-attempt3.txt",
@@ -211,9 +221,11 @@ git diff --check
     "attempt": 2,
     "revision": "fd3967e2fe62+dirty",
     "digest": "53287d01da92291f2b1f6eed25deae9414db3517f0c4b3c552fd1751f4a723cf",
-    "command": "cd apps/backend && go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "Late output from the stopped turn stayed in history; the retirement and blocked record were each emitted once, no new turn or workflow move occurred, and the sibling session was unaffected.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle.txt": "45c839e796ed7eb3098240de7d4259a79b5000bc849ac3a2edde01343f46a965"
     },
@@ -225,9 +237,11 @@ git diff --check
     "attempt": 2,
     "revision": "fd3967e2fe62+dirty",
     "digest": "53287d01da92291f2b1f6eed25deae9414db3517f0c4b3c552fd1751f4a723cf",
-    "command": "cd apps/backend && go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "The accepted-prompt path released the hold only after acceptance; unattended queue drain and rejected prompts retained it, and cancellation cleanup removed a failed arming hold with a detached bounded context.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle.txt": "45c839e796ed7eb3098240de7d4259a79b5000bc849ac3a2edde01343f46a965"
     },
@@ -239,9 +253,11 @@ git diff --check
     "attempt": 2,
     "revision": "fd3967e2fe62+dirty",
     "digest": "53287d01da92291f2b1f6eed25deae9414db3517f0c4b3c552fd1751f4a723cf",
-    "command": "cd apps/backend && go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "Natural completion, Send Now, idle Stop, failed Stop and failed turn finalization did not leave a hold; request cancellation did not prevent hold cleanup.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle.txt": "45c839e796ed7eb3098240de7d4259a79b5000bc849ac3a2edde01343f46a965"
     },
@@ -253,7 +269,7 @@ git diff --check
     "attempt": 2,
     "revision": "fd3967e2fe62+dirty",
     "digest": "53287d01da92291f2b1f6eed25deae9414db3517f0c4b3c552fd1751f4a723cf",
-    "command": "cd apps/backend && go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "SQLite restart recovery restored the hold before replay, honored retained wakeup events and preserved legacy OpenCode pause behavior.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle.txt",
@@ -271,9 +287,11 @@ git diff --check
     "attempt": 3,
     "revision": "fd3967e2fe62+dirty",
     "digest": "53287d01da92291f2b1f6eed25deae9414db3517f0c4b3c552fd1751f4a723cf",
-    "command": "cd apps/backend && go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "The unconfirmed-exit path replayed buffered output in order, emitted the wakeup-block-failed notice, removed the hold, left the session running and allowed a second Stop.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle.txt": "45c839e796ed7eb3098240de7d4259a79b5000bc849ac3a2edde01343f46a965"
     },
@@ -285,7 +303,7 @@ git diff --check
     "attempt": 2,
     "revision": "fd3967e2fe62+dirty",
     "digest": "53287d01da92291f2b1f6eed25deae9414db3517f0c4b3c552fd1751f4a723cf",
-    "command": "cd apps/backend && go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; cd apps/backend && go test -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/... -run 'Wakeup|OpenCodeAutomatic'",
+    "command": "See Verification and linked evidence.",
     "observed": "OpenCode and Claude scheduled-wakeup controls passed, including adapter reconnect; lifecycle manager tests confirmed scheduled prompts stay blocked while held.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle.txt",
@@ -303,9 +321,11 @@ git diff --check
     "attempt": 3,
     "revision": "fd3967e2fe62+dirty",
     "digest": "4f03a6635d65bb88a2ddd2d69dcd6fbb6241e9e1ee681ec67112eb981e128c36",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "The selected lifecycle, metrics, process, orchestrator, SQLite and backend-adapter tests passed with the race detector. The held wakeup was blocked and the sibling session remained unaffected.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-refresh-lifecycle-20261224.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-refresh-lifecycle-20261224.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-refresh-lifecycle-20261224.txt": "fcbbc12099bc3eaba63425c598e28da335cdb1f9e8142956591d46e7d14a8fa9"
     },
@@ -317,9 +337,11 @@ git diff --check
     "attempt": 3,
     "revision": "fd3967e2fe62+dirty",
     "digest": "4f03a6635d65bb88a2ddd2d69dcd6fbb6241e9e1ee681ec67112eb981e128c36",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "Accepted prompts released the hold only after acceptance; unattended queue drain and rejected prompt cases retained it.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-refresh-lifecycle-20261224.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-refresh-lifecycle-20261224.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-refresh-lifecycle-20261224.txt": "fcbbc12099bc3eaba63425c598e28da335cdb1f9e8142956591d46e7d14a8fa9"
     },
@@ -331,9 +353,11 @@ git diff --check
     "attempt": 3,
     "revision": "fd3967e2fe62+dirty",
     "digest": "4f03a6635d65bb88a2ddd2d69dcd6fbb6241e9e1ee681ec67112eb981e128c36",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "Natural completion, Send Now, idle Stop, cancellation failure and turn-finalization failure did not leave an invalid hold.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-refresh-lifecycle-20261224.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-refresh-lifecycle-20261224.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-refresh-lifecycle-20261224.txt": "fcbbc12099bc3eaba63425c598e28da335cdb1f9e8142956591d46e7d14a8fa9"
     },
@@ -345,7 +369,7 @@ git diff --check
     "attempt": 3,
     "revision": "fd3967e2fe62+dirty",
     "digest": "4f03a6635d65bb88a2ddd2d69dcd6fbb6241e9e1ee681ec67112eb981e128c36",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; cd apps/backend && go test -v -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/... -run 'Wakeup|OpenCodeAutomatic'",
+    "command": "See Verification and linked evidence.",
     "observed": "SQLite restart recovery restored the hold before replay, applied retained events and preserved the legacy OpenCode pause; adapter wakeup-control tests passed.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-refresh-lifecycle-20261224.txt",
@@ -363,9 +387,11 @@ git diff --check
     "attempt": 4,
     "revision": "fd3967e2fe62+dirty",
     "digest": "4f03a6635d65bb88a2ddd2d69dcd6fbb6241e9e1ee681ec67112eb981e128c36",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "The unconfirmed-exit path replayed buffered output in order, emitted the failure notice, removed the hold, left the session running and allowed a second Stop.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-refresh-lifecycle-20261224.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-refresh-lifecycle-20261224.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-refresh-lifecycle-20261224.txt": "fcbbc12099bc3eaba63425c598e28da335cdb1f9e8142956591d46e7d14a8fa9"
     },
@@ -377,7 +403,7 @@ git diff --check
     "attempt": 3,
     "revision": "fd3967e2fe62+dirty",
     "digest": "4f03a6635d65bb88a2ddd2d69dcd6fbb6241e9e1ee681ec67112eb981e128c36",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; cd apps/backend && go test -v -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/... -run 'Wakeup|OpenCodeAutomatic'",
+    "command": "See Verification and linked evidence.",
     "observed": "OpenCode and Claude scheduled-wakeup controls passed, including adapter reconnect; lifecycle and process tests confirmed hold control remained active.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-refresh-lifecycle-20261224.txt",
@@ -395,9 +421,11 @@ git diff --check
     "attempt": 4,
     "revision": "fd3967e2fe62+dirty",
     "digest": "49e4c2c15f95bcc2ff818259a76585d7b100bfdc6d507c9929a624f97707773b",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "The selected lifecycle, metrics, process, orchestrator, SQLite and backend-adapter tests passed with the race detector. The held wakeup was blocked and the sibling session remained unaffected.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle-20261224.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle-20261224.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle-20261224.txt": "fda8c6e22cc3769748809632615b9a43d982de38e2e1ddc43bee2a37cb1a5224"
     },
@@ -409,9 +437,11 @@ git diff --check
     "attempt": 4,
     "revision": "fd3967e2fe62+dirty",
     "digest": "49e4c2c15f95bcc2ff818259a76585d7b100bfdc6d507c9929a624f97707773b",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "Accepted prompts released the hold only after acceptance; unattended queue drain and rejected prompt cases retained it.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle-20261224.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle-20261224.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle-20261224.txt": "fda8c6e22cc3769748809632615b9a43d982de38e2e1ddc43bee2a37cb1a5224"
     },
@@ -423,9 +453,11 @@ git diff --check
     "attempt": 4,
     "revision": "fd3967e2fe62+dirty",
     "digest": "49e4c2c15f95bcc2ff818259a76585d7b100bfdc6d507c9929a624f97707773b",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "Natural completion, Send Now, idle Stop, cancellation failure and turn-finalization failure did not leave an invalid hold.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle-20261224.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle-20261224.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle-20261224.txt": "fda8c6e22cc3769748809632615b9a43d982de38e2e1ddc43bee2a37cb1a5224"
     },
@@ -437,7 +469,7 @@ git diff --check
     "attempt": 4,
     "revision": "fd3967e2fe62+dirty",
     "digest": "49e4c2c15f95bcc2ff818259a76585d7b100bfdc6d507c9929a624f97707773b",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; cd apps/backend && go test -v -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/... -run 'Wakeup|OpenCodeAutomatic'",
+    "command": "See Verification and linked evidence.",
     "observed": "SQLite restart recovery restored the hold before replay, applied retained events and preserved the legacy OpenCode pause; adapter wakeup-control tests passed.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle-20261224.txt",
@@ -455,9 +487,11 @@ git diff --check
     "attempt": 5,
     "revision": "fd3967e2fe62+dirty",
     "digest": "49e4c2c15f95bcc2ff818259a76585d7b100bfdc6d507c9929a624f97707773b",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "The unconfirmed-exit path replayed buffered output in order, emitted the failure notice, removed the hold, left the session running and allowed a second Stop.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle-20261224.txt"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle-20261224.txt"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle-20261224.txt": "fda8c6e22cc3769748809632615b9a43d982de38e2e1ddc43bee2a37cb1a5224"
     },
@@ -469,7 +503,7 @@ git diff --check
     "attempt": 4,
     "revision": "fd3967e2fe62+dirty",
     "digest": "49e4c2c15f95bcc2ff818259a76585d7b100bfdc6d507c9929a624f97707773b",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; cd apps/backend && go test -v -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/... -run 'Wakeup|OpenCodeAutomatic'",
+    "command": "See Verification and linked evidence.",
     "observed": "OpenCode and Claude scheduled-wakeup controls passed, including adapter reconnect; lifecycle and process hold-control tests passed.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/task-03-final-lifecycle-20261224.txt",
@@ -487,9 +521,11 @@ git diff --check
     "attempt": 5,
     "revision": "fd3967e2fe62+dirty",
     "digest": "243705ed59a36e7db115d74d1f3a549c853d9cdabec99aea74a684c20fdbf7da",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "The selected lifecycle, metrics, process, orchestrator, SQLite and backend-adapter tests passed with the race detector. Held wakeups remained blocked.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/kandev-run.go-test.RNwLGdZQ.log"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/kandev-run.go-test.RNwLGdZQ.log"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/kandev-run.go-test.RNwLGdZQ.log": "80d227d39df599237028e1a3e85388e91a8490a32fdc11f05ebd0d864c5420d5"
     },
@@ -501,9 +537,11 @@ git diff --check
     "attempt": 5,
     "revision": "fd3967e2fe62+dirty",
     "digest": "243705ed59a36e7db115d74d1f3a549c853d9cdabec99aea74a684c20fdbf7da",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "Accepted prompts released the hold only after acceptance; unattended queue drain and rejected prompt cases retained it.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/kandev-run.go-test.RNwLGdZQ.log"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/kandev-run.go-test.RNwLGdZQ.log"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/kandev-run.go-test.RNwLGdZQ.log": "80d227d39df599237028e1a3e85388e91a8490a32fdc11f05ebd0d864c5420d5"
     },
@@ -515,9 +553,11 @@ git diff --check
     "attempt": 5,
     "revision": "fd3967e2fe62+dirty",
     "digest": "243705ed59a36e7db115d74d1f3a549c853d9cdabec99aea74a684c20fdbf7da",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "Natural completion, Send Now, idle Stop, cancellation failure and turn-finalization failure did not leave an invalid hold.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/kandev-run.go-test.RNwLGdZQ.log"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/kandev-run.go-test.RNwLGdZQ.log"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/kandev-run.go-test.RNwLGdZQ.log": "80d227d39df599237028e1a3e85388e91a8490a32fdc11f05ebd0d864c5420d5"
     },
@@ -529,7 +569,7 @@ git diff --check
     "attempt": 5,
     "revision": "fd3967e2fe62+dirty",
     "digest": "243705ed59a36e7db115d74d1f3a549c853d9cdabec99aea74a684c20fdbf7da",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; cd apps/backend && go test -v -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/... -run 'Wakeup|OpenCodeAutomatic'",
+    "command": "See Verification and linked evidence.",
     "observed": "SQLite restart recovery restored the hold before replay, applied retained events and preserved the legacy OpenCode pause; adapter wakeup-control tests passed.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/kandev-run.go-test.RNwLGdZQ.log",
@@ -547,9 +587,11 @@ git diff --check
     "attempt": 6,
     "revision": "fd3967e2fe62+dirty",
     "digest": "243705ed59a36e7db115d74d1f3a549c853d9cdabec99aea74a684c20fdbf7da",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "The unconfirmed-exit path replayed buffered output in order, emitted the failure notice, removed the hold, left the session running and allowed a second Stop.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/kandev-run.go-test.RNwLGdZQ.log"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/kandev-run.go-test.RNwLGdZQ.log"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/kandev-run.go-test.RNwLGdZQ.log": "80d227d39df599237028e1a3e85388e91a8490a32fdc11f05ebd0d864c5420d5"
     },
@@ -561,7 +603,7 @@ git diff --check
     "attempt": 5,
     "revision": "fd3967e2fe62+dirty",
     "digest": "243705ed59a36e7db115d74d1f3a549c853d9cdabec99aea74a684c20fdbf7da",
-    "command": "cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; cd apps/backend && go test -v -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/... -run 'Wakeup|OpenCodeAutomatic'",
+    "command": "See Verification and linked evidence.",
     "observed": "OpenCode and Claude scheduled-wakeup controls passed, including adapter reconnect; lifecycle and process hold-control tests passed.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/kandev-run.go-test.RNwLGdZQ.log",
@@ -579,7 +621,7 @@ git diff --check
     "attempt": 6,
     "revision": "53e9dccbfb7f8e77467ba3f4b23700da1d642b49+dirty",
     "digest": "44208d96544092aa50afbd65f331a370d1756cff3cbcc852cee2c5b45c19cd18",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle -run '^(TestWakeupHold_(ConfirmedExitRemainsRetiredAfterBlockedWriteFailure|AllowDuringFailedRetirementReplaysBufferedOutput))$'",
+    "command": "See Verification and linked evidence.",
     "observed": "A late wakeup stayed blocked without adding a turn or affecting a sibling. Confirmed retirement survived a blocked-metadata write failure, and Allow during retirement ended the hold while replaying buffered output.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/final/task-03-lifecycle.log",
@@ -597,7 +639,7 @@ git diff --check
     "attempt": 6,
     "revision": "53e9dccbfb7f8e77467ba3f4b23700da1d642b49+dirty",
     "digest": "44208d96544092aa50afbd65f331a370d1756cff3cbcc852cee2c5b45c19cd18",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle -run '^(TestWakeupHold_(ConfirmedExitRemainsRetiredAfterBlockedWriteFailure|AllowDuringFailedRetirementReplaysBufferedOutput))$'",
+    "command": "See Verification and linked evidence.",
     "observed": "Only an accepted prompt released the hold. Allow during retirement ended the retiring state and replayed buffered output in order while the process remained live.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/final/task-03-lifecycle.log",
@@ -615,9 +657,11 @@ git diff --check
     "attempt": 6,
     "revision": "53e9dccbfb7f8e77467ba3f4b23700da1d642b49+dirty",
     "digest": "44208d96544092aa50afbd65f331a370d1756cff3cbcc852cee2c5b45c19cd18",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "Natural completion, Send Now, idle Stop, cancellation failure, and turn-finalization failure did not leave an invalid hold; cancellation-driven workflow auto-advance was suppressed only while the hold existed.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/final/task-03-lifecycle.log"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/task-03-lifecycle.log"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/final/task-03-lifecycle.log": "18f8aec77f30db070717771e8521151c5304cda3ec767cb1a66edf6848fe09e4"
     },
@@ -629,7 +673,7 @@ git diff --check
     "attempt": 6,
     "revision": "53e9dccbfb7f8e77467ba3f4b23700da1d642b49+dirty",
     "digest": "44208d96544092aa50afbd65f331a370d1756cff3cbcc852cee2c5b45c19cd18",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/... -run 'Wakeup|OpenCodeAutomatic'",
+    "command": "See Verification and linked evidence.",
     "observed": "Restart recovery restored the hold before replay, applied retained events and preserved the legacy OpenCode pause behavior; adapter reconnect controls passed.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/final/task-03-lifecycle.log",
@@ -647,7 +691,7 @@ git diff --check
     "attempt": 7,
     "revision": "53e9dccbfb7f8e77467ba3f4b23700da1d642b49+dirty",
     "digest": "44208d96544092aa50afbd65f331a370d1756cff3cbcc852cee2c5b45c19cd18",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle -run '^(TestWakeupHold_(ConfirmedExitRemainsRetiredAfterBlockedWriteFailure|AllowDuringFailedRetirementReplaysBufferedOutput))$'",
+    "command": "See Verification and linked evidence.",
     "observed": "An unconfirmed exit replayed buffered output in order, emitted the failure notice, removed the hold, left the session running and allowed a second Stop.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/final/task-03-lifecycle.log",
@@ -665,7 +709,7 @@ git diff --check
     "attempt": 6,
     "revision": "53e9dccbfb7f8e77467ba3f4b23700da1d642b49+dirty",
     "digest": "44208d96544092aa50afbd65f331a370d1756cff3cbcc852cee2c5b45c19cd18",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/... -run 'Wakeup|OpenCodeAutomatic'",
+    "command": "See Verification and linked evidence.",
     "observed": "OpenCode and Claude scheduled-wakeup controls passed, including adapter reconnect; scheduled wakeup prompts have their own message sentence and do not render as ordinary job titles.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/final/task-03-lifecycle.log",
@@ -683,9 +727,11 @@ git diff --check
     "attempt": 7,
     "revision": "295305842679a9280da25607aec5f21f5e894310+dirty",
     "digest": "2862cde6b40156901d53c2896dd2ff83ea42ca54e8b1636530a56961d566f928",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "Durable projection and orchestrator regressions passed: stopped-turn output remains attached to its turn, active prompt output projects before hold release, wakeup output adds no turn, and explicit Stop still performs configured workflow completion.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task03-lifecycle.log"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task03-lifecycle.log"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task03-lifecycle.log": "5d0b64f653b69c1d35dee6c37fa1ffdc788ae7d18c8c8918301f2d0cfd8b57f5"
     },
@@ -697,9 +743,11 @@ git diff --check
     "attempt": 7,
     "revision": "295305842679a9280da25607aec5f21f5e894310+dirty",
     "digest": "2862cde6b40156901d53c2896dd2ff83ea42ca54e8b1636530a56961d566f928",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "Single, batched and combined durable projection tests passed for a new prompt before hold release and Resume after generation reset. Only accepted prompts release the hold.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task03-lifecycle.log"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task03-lifecycle.log"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task03-lifecycle.log": "5d0b64f653b69c1d35dee6c37fa1ffdc788ae7d18c8c8918301f2d0cfd8b57f5"
     },
@@ -711,9 +759,11 @@ git diff --check
     "attempt": 7,
     "revision": "295305842679a9280da25607aec5f21f5e894310+dirty",
     "digest": "2862cde6b40156901d53c2896dd2ff83ea42ca54e8b1636530a56961d566f928",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "Hold scope exclusions passed, including natural completion, Send Now, failed cancellation and retained output controls. Wakeup workflow completion is held while user cancellation still completes its configured transition.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task03-lifecycle.log"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task03-lifecycle.log"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task03-lifecycle.log": "5d0b64f653b69c1d35dee6c37fa1ffdc788ae7d18c8c8918301f2d0cfd8b57f5"
     },
@@ -725,7 +775,7 @@ git diff --check
     "attempt": 7,
     "revision": "295305842679a9280da25607aec5f21f5e894310+dirty",
     "digest": "2862cde6b40156901d53c2896dd2ff83ea42ca54e8b1636530a56961d566f928",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/... -run 'Wakeup|OpenCodeAutomatic'",
+    "command": "See Verification and linked evidence.",
     "observed": "SQLite restart recovery restored the hold before replay, honored retained wakeup events and preserved the legacy OpenCode pause behavior; scheduled wakeup adapter controls passed.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task03-lifecycle.log",
@@ -743,9 +793,11 @@ git diff --check
     "attempt": 8,
     "revision": "295305842679a9280da25607aec5f21f5e894310+dirty",
     "digest": "2862cde6b40156901d53c2896dd2ff83ea42ca54e8b1636530a56961d566f928",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "command": "See Verification and linked evidence.",
     "observed": "Unconfirmed retirement replayed buffered events in order, emitted the failure notice, removed the hold, left the session running and allowed a second Stop.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task03-lifecycle.log"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task03-lifecycle.log"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task03-lifecycle.log": "5d0b64f653b69c1d35dee6c37fa1ffdc788ae7d18c8c8918301f2d0cfd8b57f5"
     },
@@ -757,7 +809,7 @@ git diff --check
     "attempt": 7,
     "revision": "295305842679a9280da25607aec5f21f5e894310+dirty",
     "digest": "2862cde6b40156901d53c2896dd2ff83ea42ca54e8b1636530a56961d566f928",
-    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/... -run 'Wakeup|OpenCodeAutomatic'",
+    "command": "See Verification and linked evidence.",
     "observed": "Scheduled wakeup hold controls and adapter reconnect tests passed. Scheduled wakeup prompts retain their own localized transcript sentence.",
     "evidence": [
       "~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task03-lifecycle.log",
@@ -769,6 +821,210 @@ git diff --check
     },
     "verdict": "pass",
     "resolution": "Reran scheduled-wakeup and adapter reconnect checks after the Stop-cause correction."
+  },
+  {
+    "id": "hold-wake",
+    "attempt": 8,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "e252c1bfc5537667fa14fe7c8bbb18ae45a5d148a7908f9ceeb61f3865556971",
+    "command": "See Verification and linked evidence.",
+    "observed": "Held wakeups stayed historical and created no turn; agent-started turns, deferred prompt_ensure and SSH recovery did not wake the held session.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-lifecycle.h0Yfd99K.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-current-main-paths.7e0xcI4P.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-lifecycle.h0Yfd99K.log": "b648c1decadd19a8e9dacd1e6ba88deb8902daec98ee02d25d3d2713d418536e",
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-current-main-paths.7e0xcI4P.log": "4d57b6f25cdd4f8a3db6bf935a2542b3512127b269a3cd4328bf5fa16ce6322a"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed hold and current-main agent-started, SSH-recovery, and deferred-prompt checks."
+  },
+  {
+    "id": "hold-release",
+    "attempt": 8,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "e252c1bfc5537667fa14fe7c8bbb18ae45a5d148a7908f9ceeb61f3865556971",
+    "command": "See Verification and linked evidence.",
+    "observed": "Only an accepted prompt released the hold; unattended queue drain and rejected prompts left it in place.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-lifecycle.h0Yfd99K.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-lifecycle.h0Yfd99K.log": "b648c1decadd19a8e9dacd1e6ba88deb8902daec98ee02d25d3d2713d418536e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed prompt-release and queue-drain race evidence after rebasing."
+  },
+  {
+    "id": "hold-scope",
+    "attempt": 8,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "e252c1bfc5537667fa14fe7c8bbb18ae45a5d148a7908f9ceeb61f3865556971",
+    "command": "See Verification and linked evidence.",
+    "observed": "Natural completion, Send Now and failed Stop did not retain a hold; configured user-Stop completion remained enabled.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-lifecycle.h0Yfd99K.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-lifecycle.h0Yfd99K.log": "b648c1decadd19a8e9dacd1e6ba88deb8902daec98ee02d25d3d2713d418536e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed hold scope exclusions and the explicit-Stop workflow regression after rebasing."
+  },
+  {
+    "id": "hold-restart",
+    "attempt": 8,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "e252c1bfc5537667fa14fe7c8bbb18ae45a5d148a7908f9ceeb61f3865556971",
+    "command": "See Verification and linked evidence.",
+    "observed": "Restart recovery restored holds before event replay and preserved legacy OpenCode pause behavior; native scheduled-wakeup adapter controls passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-lifecycle.h0Yfd99K.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-adapters.CHT6Bycn.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-lifecycle.h0Yfd99K.log": "b648c1decadd19a8e9dacd1e6ba88deb8902daec98ee02d25d3d2713d418536e",
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-adapters.CHT6Bycn.log": "7b179d2fa71e5db28afe33cf6a53c888133b6287da6befe2c4f0c7638f908655"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed SQLite restart and native adapter reconnect evidence after rebasing."
+  },
+  {
+    "id": "hold-unconfirmed",
+    "attempt": 9,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "e252c1bfc5537667fa14fe7c8bbb18ae45a5d148a7908f9ceeb61f3865556971",
+    "command": "See Verification and linked evidence.",
+    "observed": "Unconfirmed retirement replayed buffered events in order, emitted the failure notice, removed the hold and left Stop available.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-lifecycle.h0Yfd99K.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-lifecycle.h0Yfd99K.log": "b648c1decadd19a8e9dacd1e6ba88deb8902daec98ee02d25d3d2713d418536e"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed failure cleanup and buffered-event replay evidence after rebasing."
+  },
+  {
+    "id": "hold-native",
+    "attempt": 8,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "e252c1bfc5537667fa14fe7c8bbb18ae45a5d148a7908f9ceeb61f3865556971",
+    "command": "See Verification and linked evidence.",
+    "observed": "OpenCode and Claude scheduled-wakeup controls, including adapter reconnect, passed while held sessions remained blocked.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-lifecycle.h0Yfd99K.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-adapters.CHT6Bycn.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-lifecycle.h0Yfd99K.log": "b648c1decadd19a8e9dacd1e6ba88deb8902daec98ee02d25d3d2713d418536e",
+      "~/.cache/kdev-control/runs/wakeup-hold/rebased-current-main/kandev-run.task03-adapters.CHT6Bycn.log": "7b179d2fa71e5db28afe33cf6a53c888133b6287da6befe2c4f0c7638f908655"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed native hold-control and reconnect evidence after rebasing."
+  },
+  {
+    "id": "hold-wake",
+    "attempt": 9,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "70c369b01c2a4a9e1ab00053e19e2bb2918afc443d12b99650813aada4919a2a",
+    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/orchestrator ./internal/agent/runtime/lifecycle -run '^(TestMidTurnFailover_AgentStartedTurn|TestMidTurnFailover_HoldAddedBeforeAdmissionDoesNotWakeSession|TestCeilingReplayPromptEnsureStaysDeferredWhileWakeupHeld|TestSSHStreamDropRecoversOriginalSubmission|TestSSHRecoveryReattachesRecordedRemoteProcessWithoutStartingWork|TestWakeupHold_DurableLateOutputDoesNotCreateTurnDuringRetirement|TestWakeupHold_ReconcilesArmingStateOnRestart)$'",
+    "observed": "Held wakeups stayed historical and created no turn. Agent-started turns, deferred prompt_ensure and SSH recovery did not wake the held session.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-lifecycle.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-main-paths.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-lifecycle.log": "6957a35bd4dbaa4f5aa63578d0beaed73f3ded3de26ba734a8cdc51114ae7e0e",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-main-paths.log": "61e4533450195a166b0e02391206f73615bc896a6b0d09f1f22fc4a3aa9401a3"
+    },
+    "verdict": "pass",
+    "resolution": "Reran hold wakeup and merged-main recovery regressions against the finalized plan inputs."
+  },
+  {
+    "id": "hold-release",
+    "attempt": 9,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "70c369b01c2a4a9e1ab00053e19e2bb2918afc443d12b99650813aada4919a2a",
+    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "observed": "Only an accepted user prompt released the hold; unattended queue drain and rejected prompts left it in place.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-lifecycle.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-lifecycle.log": "6957a35bd4dbaa4f5aa63578d0beaed73f3ded3de26ba734a8cdc51114ae7e0e"
+    },
+    "verdict": "pass",
+    "resolution": "Reran prompt-release and queue-drain regressions against the finalized plan inputs."
+  },
+  {
+    "id": "hold-scope",
+    "attempt": 9,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "70c369b01c2a4a9e1ab00053e19e2bb2918afc443d12b99650813aada4919a2a",
+    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "observed": "Natural completion, Send Now and failed Stop did not retain a hold; configured user-Stop completion remained enabled.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-lifecycle.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-lifecycle.log": "6957a35bd4dbaa4f5aa63578d0beaed73f3ded3de26ba734a8cdc51114ae7e0e"
+    },
+    "verdict": "pass",
+    "resolution": "Reran hold scope exclusions and the configured Stop path against the finalized plan inputs."
+  },
+  {
+    "id": "hold-restart",
+    "attempt": 9,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "70c369b01c2a4a9e1ab00053e19e2bb2918afc443d12b99650813aada4919a2a",
+    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/... -run 'Wakeup|OpenCodeAutomatic'",
+    "observed": "Restart recovery restored holds before event replay and preserved legacy OpenCode pause behavior; native scheduled-wakeup controls passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-lifecycle.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-adapters.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-lifecycle.log": "6957a35bd4dbaa4f5aa63578d0beaed73f3ded3de26ba734a8cdc51114ae7e0e",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-adapters.log": "3f7243bbe34cfabed7b6132de9d52953d399dd2a7d71e2aa5d76154c7e6bcf4e"
+    },
+    "verdict": "pass",
+    "resolution": "Reran restart recovery and native adapter reconnect checks against the finalized plan inputs."
+  },
+  {
+    "id": "hold-unconfirmed",
+    "attempt": 10,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "70c369b01c2a4a9e1ab00053e19e2bb2918afc443d12b99650813aada4919a2a",
+    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'",
+    "observed": "Unconfirmed retirement replayed buffered events in order, emitted the failure notice, removed the hold and left Stop available.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-lifecycle.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-lifecycle.log": "6957a35bd4dbaa4f5aa63578d0beaed73f3ded3de26ba734a8cdc51114ae7e0e"
+    },
+    "verdict": "pass",
+    "resolution": "Reran failure cleanup and buffered-event replay against the finalized plan inputs."
+  },
+  {
+    "id": "hold-native",
+    "attempt": 9,
+    "revision": "16cdb3f46f2e135d86965d3ab76727510c23efd2+dirty",
+    "digest": "70c369b01c2a4a9e1ab00053e19e2bb2918afc443d12b99650813aada4919a2a",
+    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -v -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/agent/runtime/lifecycle/metrics ./internal/agentctl/server/process ./internal/orchestrator ./internal/task/repository/sqlite ./internal/backendapp -run 'WakeupHold|Wakeups|OpenCodeStopResume|OpenCodePausedReplay|IdleSuspension|CancelAgent|CancelTurn'; cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/... -run 'Wakeup|OpenCodeAutomatic'",
+    "observed": "OpenCode and Claude scheduled-wakeup controls, including reconnect, passed while held sessions remained blocked.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-lifecycle.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-adapters.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-lifecycle.log": "6957a35bd4dbaa4f5aa63578d0beaed73f3ded3de26ba734a8cdc51114ae7e0e",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task03-adapters.log": "3f7243bbe34cfabed7b6132de9d52953d399dd2a7d71e2aa5d76154c7e6bcf4e"
+    },
+    "verdict": "pass",
+    "resolution": "Reran native scheduled-wakeup controls and adapter reconnect checks against the finalized plan inputs."
   }
 ]
 ```
