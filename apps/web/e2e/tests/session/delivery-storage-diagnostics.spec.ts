@@ -131,7 +131,8 @@ test("shows a live 90% advisory above the composer and clears below 85%", async 
     revision: 4,
   });
   await expect(notice).toContainText("Delivery is blocked: stream limit reached");
-  await expect(notice.locator(".flex.min-w-0.items-baseline")).not.toContainText("95% used");
+  await expect(notice.getByText("Disk 95% used", { exact: true })).toHaveCount(0);
+  await expect(notice.getByLabel("Disk 95% used")).toHaveCount(0);
   await expect(testPage.getByTestId("session-delivery-storage-details-panel")).toContainText(
     "High disk usage: 95% used",
   );
