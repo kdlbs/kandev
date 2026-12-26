@@ -1111,7 +1111,7 @@ func (s *Server) startMCPAttachmentAttempt(ctx context.Context, servers []types.
 	}
 	for index := range entries {
 		if entries[index].ReasonCode == "" && !delivered[entries[index].RuntimeName] {
-			entries[index].ReasonCode = "server_policy"
+			entries[index].ReasonCode = streams.MCPReasonProviderPolicy
 		}
 	}
 	for _, evidence := range streams.MCPResolutionEvidence(attempt.AttemptID, entries, attempt.StartedAt) {

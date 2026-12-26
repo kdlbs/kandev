@@ -1,0 +1,38 @@
+name: Full CI Review Signal
+
+on:
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions: {}
+
+jobs:
+  relay:
+    name: Relay review PR identity
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Write the PR locator
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Review event has no valid pull request number." >&2
+            exit 1
+          fi
+          if [[ ! "$PR_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "Review event has no valid pull request source-head SHA." >&2
+            exit 1
+          fi
+          printf '{"pull_number":%s,"head_sha":"%s"}\n' "$PR_NUMBER" "$PR_HEAD_SHA" > review-event.json
+
+      - name: Upload the read-only review signal
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: full-ci-review-signal
+          path: review-event.json
+          if-no-files-found: error
+          retention-days: 1

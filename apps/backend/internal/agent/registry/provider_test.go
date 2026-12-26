@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/kandev/kandev/internal/agent/agents"
@@ -467,6 +468,61 @@ func TestProvide_E2ECopilotIdentityRequiresBothFlags(t *testing.T) {
 	defer cleanup() //nolint:errcheck
 	if _, ok := reg.Get(agents.CopilotACPAgentID); ok {
 		t.Fatal("Copilot identity must require the explicit E2E flag")
+	}
+}
+
+func TestProvide_E2EOMPIdentity(t *testing.T) {
+	for name, test := range map[string]struct {
+		mockAgent, e2eMock, ompMock string
+		wantMock                    bool
+	}{
+		"both E2E flags":       {mockAgent: "only", e2eMock: "true", ompMock: "true", wantMock: true},
+		"without the OMP flag": {mockAgent: "only", e2eMock: "true"},
+		"without the E2E flag": {mockAgent: "only", ompMock: "true"},
+		"development profile":  {mockAgent: "true", e2eMock: "true", ompMock: "true"},
+		"production registry":  {e2eMock: "true", ompMock: "true"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("KANDEV_MOCK_AGENT", test.mockAgent)
+			t.Setenv("KANDEV_E2E_MOCK", test.e2eMock)
+			t.Setenv("KANDEV_E2E_MOCK_OMP", test.ompMock)
+
+			reg, cleanup, err := Provide(newTestLogger())
+			if err != nil {
+				t.Fatalf("Provide() error: %v", err)
+			}
+			defer cleanup() //nolint:errcheck
+
+			omp, registered := reg.Get("omp-acp")
+			_, isMock := omp.(*agents.MockAgent)
+			if isMock != test.wantMock {
+				t.Fatalf("omp-acp = %T (registered %v), want mock %v", omp, registered, test.wantMock)
+			}
+			if test.mockAgent != "only" {
+				if _, isReal := omp.(*agents.OmpACP); !isReal || !omp.Enabled() {
+					t.Fatalf("omp-acp = %T (registered %v), want the enabled real agent", omp, registered)
+				}
+				command := omp.BuildCommand(agents.CommandOptions{}).Args()
+				if !slices.Equal(command, []string{"omp", "acp"}) {
+					t.Fatalf("omp-acp command = %v, want [omp acp]", command)
+				}
+				return
+			}
+			if !test.wantMock {
+				if registered {
+					t.Fatalf("omp-acp = %T, want no OMP agent in mock-only mode", omp)
+				}
+				return
+			}
+			mock, ok := reg.Get("mock-agent")
+			if !ok {
+				t.Fatal("mock-agent missing")
+			}
+			if !omp.Enabled() || omp.DisplayOrder() <= mock.DisplayOrder() {
+				t.Fatalf("OMP identity enabled=%v order=%d, want enabled and after mock-agent %d",
+					omp.Enabled(), omp.DisplayOrder(), mock.DisplayOrder())
+			}
+		})
 	}
 }
 

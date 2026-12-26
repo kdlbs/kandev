@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/kandev/kandev/internal/common/sshlaunch"
+	"github.com/kandev/kandev/internal/task/models"
 )
 
 // expectedSSHLaunchOwner builds the owner binding a persisted runtime record
@@ -66,9 +67,16 @@ func persistedSSHLaunchReceipt(
 // sshLaunchReceiptForRecord is the recovery-side projection: a record with a
 // present receipt must prove the exact owner, while a legacy record without
 // one remains recoverable through the existing guarded path.
-func sshLaunchReceiptForRecord(recordMetadata map[string]interface{}, taskID, sessionID string) (*sshlaunch.Receipt, bool) {
-	receipt, err := persistedSSHLaunchReceipt(recordMetadata, taskID, sessionID)
+func sshLaunchReceiptForRecord(record *models.ExecutorRunning) (*sshlaunch.Receipt, bool) {
+	receipt, err := persistedSSHLaunchReceipt(record.Metadata, record.TaskID, record.SessionID)
 	if err != nil {
+		return nil, false
+	}
+	if receipt == nil {
+		return nil, true
+	}
+	pid, _, ok := persistedSSHAgentctlTarget(record.Metadata)
+	if !ok || pid != record.PID || receipt.Process.PID != pid {
 		return nil, false
 	}
 	return receipt, true

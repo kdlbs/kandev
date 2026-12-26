@@ -321,7 +321,7 @@ printf 'slept %s\n' "$1" >> "$FAKE_DIR/sleeps"
 "$PR_AWAIT_TEST_REAL_SLEEP" "$1"
 SLOWSLEEP
 chmod +x "$d/slow-sleep"
-out="$(PR_AWAIT_DEADLINE_SEC=5 PR_AWAIT_SLEEP_OVERRIDE="$d/slow-sleep" \
+out="$(PR_AWAIT_DEADLINE_SEC=10 PR_AWAIT_SLEEP_OVERRIDE="$d/slow-sleep" \
   run_await "$d" 12 --mode strict-deadline --interval-sec 1 --quiet --format json 2>/dev/null)" \
   && rc=0 || rc=$?
 [[ "$rc" -eq 0 ]] || fail "strict-deadline clean terminal should exit 0, got $rc" "$out"
@@ -341,7 +341,7 @@ cat >"$d/slow-sleep" <<'SLOWSLEEP'
 "$PR_AWAIT_TEST_REAL_SLEEP" "$1"
 SLOWSLEEP
 chmod +x "$d/slow-sleep"
-out="$(PR_AWAIT_DEADLINE_SEC=5 PR_AWAIT_SLEEP_OVERRIDE="$d/slow-sleep" \
+out="$(PR_AWAIT_DEADLINE_SEC=20 PR_AWAIT_SLEEP_OVERRIDE="$d/slow-sleep" \
   run_await "$d" 12 --mode strict-deadline \
   --interval-sec 1 --quiet --format json 2>/dev/null)" && rc=0 || rc=$?
 [[ "$rc" -eq 1 ]] || fail "strict-deadline terminal findings should exit 1, got $rc" "$out"

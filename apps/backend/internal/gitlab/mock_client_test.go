@@ -234,3 +234,32 @@ func TestMockClientSeedsFilesCommitsAndResetClearsAllState(t *testing.T) {
 		t.Fatal("issue subscription survived reset")
 	}
 }
+
+func TestMockClientSearchProjectsHonorsLimit(t *testing.T) {
+	mock := NewMockClient("https://gitlab.example.com")
+	projects := make([]Project, 0, 101)
+	for i := range 101 {
+		name := "project-" + string(rune('a'+(i/26))) + string(rune('a'+(i%26)))
+		projects = append(projects, Project{
+			ID:                int64(i + 1),
+			PathWithNamespace: "group/" + name,
+			Namespace:         "group",
+			Path:              name,
+			Name:              name,
+		})
+	}
+	mock.SeedProjects(projects)
+
+	gotDefault, err := mock.SearchProjects(t.Context(), "group/", 0)
+	if err != nil || len(gotDefault) != 20 {
+		t.Fatalf("limit=0 got len=%d err=%v, want 20", len(gotDefault), err)
+	}
+	gotCapped, err := mock.SearchProjects(t.Context(), "group/", 500)
+	if err != nil || len(gotCapped) != 100 {
+		t.Fatalf("limit=500 got len=%d err=%v, want 100", len(gotCapped), err)
+	}
+	exact, err := mock.SearchProjects(t.Context(), projects[100].PathWithNamespace, 100)
+	if err != nil || len(exact) != 1 || exact[0].ID != projects[100].ID {
+		t.Fatalf("exact 101st search got %#v err=%v, want project %d", exact, err, projects[100].ID)
+	}
+}

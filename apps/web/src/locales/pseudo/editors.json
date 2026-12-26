@@ -90,6 +90,7 @@
   "toggleWordWrap": "Ţōĝĝĺē ŵōŕď ŵŕàƥ",
   "underlineCmdU": "Ũńďēŕĺĩńē (Ćḿď+Ũ)",
   "failedToOpenEditor": "Ƒàĩĺēď ţō ōƥēń ēďĩţōŕ",
+  "openFileInVscode": "Ōƥēń {{file}} ĩń VŚ Ćōďē",
   "downloadFile": "Ďōŵńĺōàď ƒĩĺē",
   "symlink": "Śŷḿĺĩńķ",
   "failedToOpenFolder": "Ƒàĩĺēď ţō ōƥēń ƒōĺďēŕ",

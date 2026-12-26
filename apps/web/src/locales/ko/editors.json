@@ -90,6 +90,7 @@
   "toggleWordWrap": "줄 바꿈 전환",
   "underlineCmdU": "밑줄 (Cmd+U)",
   "failedToOpenEditor": "편집기를 열지 못했습니다",
+  "openFileInVscode": "VS Code에서 {{file}} 열기",
   "downloadFile": "파일 다운로드",
   "symlink": "심볼릭 링크",
   "failedToOpenFolder": "폴더를 열지 못했습니다",

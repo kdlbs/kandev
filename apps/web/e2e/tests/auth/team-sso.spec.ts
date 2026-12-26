@@ -294,10 +294,13 @@ test.describe.serial("team SSO access", () => {
       animations: "disabled",
     });
 
-    const logout = () =>
-      context.request.post(`${fixture.baseUrl}/api/v1/auth/logout`, {
+    const logout = async () => {
+      // Leave the authenticated SPA first so logout-triggered redirect cannot abort goto("/login").
+      await page.goto("about:blank");
+      return context.request.post(`${fixture.baseUrl}/api/v1/auth/logout`, {
         headers: { Origin: fixture.baseUrl, "Sec-Fetch-Site": "same-origin" },
       });
+    };
     expect((await logout()).ok()).toBeTruthy();
     await page.goto(`${fixture.baseUrl}/login`);
     await page.getByTestId("login-sso-provider-browser").click();
