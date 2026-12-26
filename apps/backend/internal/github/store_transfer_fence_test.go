@@ -81,6 +81,11 @@ func runTransferFencePRScenario(t *testing.T, newStore func(*testing.T) *Store) 
 				TaskPRAutomationOptionsPatch{AutoFixEnabled: &enabled}, false)
 			return err
 		},
+		"automation prompt": func(ctx context.Context, store *Store) error {
+			prompt := "Fix it"
+			_, err := store.UpdateTaskCIOptions(ctx, "task-1", TaskCIOptionsPatch{expectedWorkspaceID: "ws-source", AutoFixPromptOverride: &prompt})
+			return err
+		},
 		"automation state": func(ctx context.Context, store *Store) error {
 			return store.SetTaskPRObservedState(ctx, "task-1", "repo-source", 7, "open")
 		},

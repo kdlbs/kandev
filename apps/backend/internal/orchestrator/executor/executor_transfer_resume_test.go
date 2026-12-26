@@ -172,4 +172,19 @@ func TestTransferResumeRefusesSessionReadBeforeMove(t *testing.T) {
 	_, err = exec.ResumeSession(ctx, session, true)
 	require.ErrorIs(t, err, ErrTaskMovedBeforeLaunch)
 	require.Zero(t, repo.repositoryReads, "repositories were resolved for a stale session")
+
+	_, _, err = exec.HoldTaskForSession(ctx, session)
+	require.ErrorIs(t, err, ErrTaskMovedBeforeLaunch)
+	reservations := func() (count int) {
+		require.NoError(t, fixture.taskRepo.DB().QueryRow(`SELECT COUNT(*) FROM task_runtime_creations`).Scan(&count))
+		return count
+	}
+	require.Zero(t, reservations(), "a refused session kept its reservation")
+	current, err := fixture.taskRepo.GetTaskSession(ctx, fixture.sessionID)
+	require.NoError(t, err)
+	_, release, err := exec.HoldTaskForSession(ctx, current)
+	require.NoError(t, err)
+	require.Equal(t, 1, reservations())
+	release()
+	require.Zero(t, reservations())
 }

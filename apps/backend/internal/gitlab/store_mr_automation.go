@@ -308,6 +308,9 @@ func (s *Store) UpdateTaskMRAutomationOptionsWithMRs(
 	if err := repositoryfence.LockTaskTx(ctx, tx, taskID); err != nil {
 		return nil, err
 	}
+	if err := repositoryfence.EnsureWorkspaceTx(ctx, tx, taskID, patch.expectedWorkspaceID); err != nil {
+		return nil, err
+	}
 	if err := updateTaskMRAutomationOptionsTx(ctx, tx, taskID, patch, reviewerUsername); err != nil {
 		return nil, err
 	}

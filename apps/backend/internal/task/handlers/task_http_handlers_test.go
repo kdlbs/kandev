@@ -2326,8 +2326,8 @@ func TestCommitFreshBranchRollsBackTaskWhenPersistedRepositoriesCannotBeLoaded(t
 
 type movedFreshBranchRepository struct{ freshBranchIdentityRepository }
 
-func (r *movedFreshBranchRepository) ReserveTaskPlacement(context.Context, string, string) (func(context.Context) error, error) {
-	return nil, repoerrors.ErrTaskRepositoryPlacementChanged
+func (r *movedFreshBranchRepository) ReserveTaskPlacement(context.Context, string, string) (context.Context, func(context.Context) error, error) {
+	return nil, nil, repoerrors.ErrTaskRepositoryPlacementChanged
 }
 
 // A task can move as soon as it is created. Its branch is then not created in

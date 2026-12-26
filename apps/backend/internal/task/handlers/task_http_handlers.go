@@ -1898,7 +1898,7 @@ func (h *TaskHandlers) commitFreshBranch(
 		// so skip the destructive checkout and the DELETE+INSERT rewrite.
 		return true
 	}
-	release, err := h.service.ReserveTaskPlacement(c.Request.Context(), taskID, workspaceID)
+	held, release, err := h.service.ReserveTaskPlacement(c.Request.Context(), taskID, workspaceID)
 	if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
 		c.JSON(http.StatusConflict, gin.H{"error": "the task moved to another workspace before its branch was created"})
 		return false
@@ -1910,6 +1910,7 @@ func (h *TaskHandlers) commitFreshBranch(
 		return false
 	}
 	defer release()
+	c.Request = c.Request.WithContext(held)
 	task, err := h.service.GetTask(c.Request.Context(), taskID)
 	if err != nil {
 		h.logger.Error("failed to reload task repositories for fresh branch", zap.String("task_id", taskID), zap.Error(err))

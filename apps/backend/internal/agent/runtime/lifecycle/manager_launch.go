@@ -2790,7 +2790,7 @@ func (m *Manager) launchInternal(ctx context.Context, req *LaunchRequest) (*Agen
 		return nil, err
 	}
 	defer release()
-	releaseCreation, err := m.admitRuntimeCreation(ctx, req.TaskID, req.SessionID, req.WorkspaceID)
+	ctx, releaseCreation, err := m.admitRuntimeCreation(ctx, req.TaskID, req.SessionID, req.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}

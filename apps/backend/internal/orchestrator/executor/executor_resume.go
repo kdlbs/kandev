@@ -1317,7 +1317,7 @@ func (e *Executor) resumeSession(
 		return nil, err
 	}
 	defer unlock()
-	releaseCreation, err := e.admitRuntimeCreation(ctx, task, session.ID)
+	ctx, releaseCreation, err := e.admitRuntimeCreation(ctx, task, session.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -2137,10 +2137,8 @@ func (e *Executor) refreshResumeSessionState(
 			State:     fresh.State,
 		}
 	}
-	// The caller's repository selects credentials and a checkout source. A move
-	// between the caller's read and this one replaced it.
-	if session.RepositoryID != "" && fresh.RepositoryID != "" && session.RepositoryID != fresh.RepositoryID {
-		return fmt.Errorf("%w: session %s", ErrTaskMovedBeforeLaunch, session.ID)
+	if err := refuseSessionReadBeforeMove(session, fresh); err != nil {
+		return err
 	}
 	session.State = fresh.State
 	return nil

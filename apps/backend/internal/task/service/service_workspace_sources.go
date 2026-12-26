@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/kandev/kandev/internal/authz"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -121,11 +122,17 @@ func (s *Service) AttachWorkspaceSources(ctx context.Context, req AttachWorkspac
 	// materializes them into its workspace, so it must be owner-only. Guard
 	// before taking the per-task lock. Denial surfaces as ErrTaskNotFound,
 	// which the HTTP layer already maps to 404.
-	if err := s.authorizeTaskID(ctx, req.TaskID); err != nil {
+	workspaceID, err := s.authorizeTaskScopeWorkspace(ctx, req.TaskID, authz.ScopeWorkspaceRead)
+	if err != nil {
 		return nil, err
 	}
 	unlock := s.lockWorkspaceSources(req.TaskID)
 	defer unlock()
+	ctx, release, err := s.holdTaskRepositories(ctx, req.TaskID, workspaceID)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	task, err := s.tasks.GetTask(ctx, req.TaskID)
 	if err != nil {
 		return nil, fmt.Errorf("get task: %w", err)
@@ -671,17 +678,13 @@ func (s *Service) workspaceSourceExecutorType(ctx context.Context, taskID string
 	return environment.ExecutorType, nil
 }
 
+// commitWorkspaceSourceBatch persists and materializes a batch. Its caller holds
+// the task from before it prepared the batch.
 func (s *Service) commitWorkspaceSourceBatch(ctx context.Context, task *models.Task, batch *models.WorkspaceSourceBatch, cleanupCreated func(context.Context), materialize func(context.Context, string, *models.WorkspaceSourceBatch) (*WorkspaceSourceMaterializationResult, error)) (*AttachWorkspaceSourcesResult, error) {
 	store := s.workspaceSourceStore()
 	if store == nil {
 		return nil, fmt.Errorf("%w: workspace source persistence is unavailable", ErrWorkspaceSourceMaterialize)
 	}
-	release, err := s.ReserveTaskPlacement(ctx, task.ID, task.WorkspaceID)
-	if err != nil {
-		cleanupCreated(context.WithoutCancel(ctx))
-		return nil, err
-	}
-	defer release()
 	if err := store.CreateWorkspaceSourceBatch(ctx, batch); err != nil {
 		cleanupCreated(context.WithoutCancel(ctx))
 		return nil, err

@@ -12,9 +12,10 @@ import (
 )
 
 const (
-	transferColumnGitHubHost = "github_host"
-	transferColumnGitLabHost = "host"
-	transferGitHubPathExpr   = "owner || '/' || repo"
+	transferSourceTypeProvider = "provider"
+	transferColumnGitHubHost   = "github_host"
+	transferColumnGitLabHost   = "host"
+	transferGitHubPathExpr     = "owner || '/' || repo"
 )
 
 // transferProviderConnectionRelation stores the provider host a workspace is
@@ -104,7 +105,33 @@ func validateTransferProviderRecords(
 			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryMappingRequired, "destination is not connected to the provider host")
 		}
 	}
+	for _, target := range mapping {
+		if !transferSelfHostedIsConnected(registrations[target], current.Connections) {
+			return repositoryTransferConflict(repoerrors.TaskTransferRepositoryMappingRequired, "destination is not connected to the provider host")
+		}
+	}
 	return nil
+}
+
+// transferSelfHostedIsConnected requires a usable connection for a registration
+// that can only be cloned through one. Local checkouts and public hosts need
+// none.
+func transferSelfHostedIsConnected(
+	registration models.TaskTransferRepositoryRegistration, connections []models.TaskTransferProviderConnection,
+) bool {
+	if registration.SourceType != transferSourceTypeProvider {
+		return true
+	}
+	switch strings.ToLower(registration.Provider) {
+	case models.RemoteContributionProviderGitHub, models.RemoteContributionProviderGitLab:
+	default:
+		return true
+	}
+	if models.TaskTransferProviderHost(registration.Provider, registration.ProviderHost) ==
+		models.TaskTransferProviderHost(registration.Provider, "") {
+		return true
+	}
+	return transferObservationKeepsHost(models.TaskTransferRepositoryReference{}, registration, connections)
 }
 
 // transferObservedRegistration completes a registration that names no provider,

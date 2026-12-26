@@ -29,13 +29,13 @@ func (w *placementCheckingWriter) UpsertExecutorRunning(_ context.Context, runni
 }
 
 func (w *placementCheckingWriter) AdmitRuntimeCreation(
-	_ context.Context, _, _, expectedWorkspaceID string,
-) (func(context.Context) error, error) {
+	ctx context.Context, _, _, expectedWorkspaceID string,
+) (context.Context, func(context.Context) error, error) {
 	if !w.moveDuringCreation && expectedWorkspaceID != w.taskWorkspaceID {
-		return nil, fmt.Errorf("%w: prepared for %q", repoerrors.ErrTaskRepositoryPlacementChanged, expectedWorkspaceID)
+		return nil, nil, fmt.Errorf("%w: prepared for %q", repoerrors.ErrTaskRepositoryPlacementChanged, expectedWorkspaceID)
 	}
 	w.admitted++
-	return func(context.Context) error { w.admitted--; return nil }, nil
+	return ctx, func(context.Context) error { w.admitted--; return nil }, nil
 }
 
 // @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.8

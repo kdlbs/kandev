@@ -107,14 +107,22 @@ func (s *Service) AdoptWorktree(ctx context.Context, req AdoptWorktreeRequest) (
 	if strings.TrimSpace(req.Path) == "" {
 		return nil, fmt.Errorf("%w: worktree_path is required", ErrWorktreeNotAdoptable)
 	}
+	workspaceID := ""
 	if source == WorktreeAdoptionSourceReported {
-		if err := s.authorizeTaskScope(ctx, req.TaskID, authz.ScopeRepositoryManage); err != nil {
+		var err error
+		if workspaceID, err = s.authorizeTaskScopeWorkspace(ctx, req.TaskID, authz.ScopeRepositoryManage); err != nil {
 			recordWorktreeAdoption(source, worktreeAdoptionResultRejected)
 			return nil, err
 		}
 	}
 	unlock := s.lockWorkspaceSources(req.TaskID)
 	defer unlock()
+	ctx, release, err := s.holdTaskRepositories(ctx, req.TaskID, workspaceID)
+	if err != nil {
+		recordWorktreeAdoption(source, worktreeAdoptionResultRejected)
+		return nil, err
+	}
+	defer release()
 
 	state, err := s.inspectAdoptableWorktree(ctx, req)
 	if err != nil {

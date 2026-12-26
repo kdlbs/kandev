@@ -55,6 +55,12 @@ func runTransferFenceMRScenario(t *testing.T, newStore func(*testing.T) *Store) 
 			return store.UpsertTaskMR(ctx, &TaskMR{TaskID: "task-1", RepositoryID: "repo-source", Host: "https://gitlab.com",
 				ProjectPath: "acme/widgets", MRIID: 7, MRTitle: "Change", HeadBranch: "feature", BaseBranch: "main", State: "opened"})
 		},
+		"automation options": func(ctx context.Context, store *Store) error {
+			prompt := "Fix it"
+			_, err := store.UpdateTaskMRAutomationOptionsWithMRs(ctx, "task-1",
+				TaskMRAutomationPatch{expectedWorkspaceID: "ws-source", AutoFixPromptOverride: &prompt}, nil, nil, TaskMRAutomationSwitchPatch{})
+			return err
+		},
 		"review request state": func(ctx context.Context, store *Store) error {
 			return store.SetTaskMRReviewRequestState(ctx, "task-1", "repo-source", "acme/widgets", 7, true)
 		},

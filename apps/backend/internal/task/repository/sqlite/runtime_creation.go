@@ -9,6 +9,8 @@ import (
 	"github.com/jmoiron/sqlx"
 
 	"github.com/kandev/kandev/internal/common/constants"
+	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
@@ -30,12 +32,11 @@ func runtimeCreationLifetime() time.Duration { return 2 * constants.AgentLaunchT
 
 // AdmitRuntimeCreation reserves the creation of one runtime before it reads
 // secrets or starts a process. It refuses a workspace that the task has left,
-// and a workspace transfer waits for the returned release. The reservation of
-// a controller that stopped before releasing expires; registration of the
-// execution then still checks the workspace.
+// and a workspace transfer waits for the returned release. The work must use
+// the returned context, which is canceled if the reservation is lost.
 func (r *Repository) AdmitRuntimeCreation(
 	ctx context.Context, taskID, sessionID, expectedWorkspaceID string,
-) (func(context.Context) error, error) {
+) (context.Context, func(context.Context) error, error) {
 	return r.reserveTaskPlacement(ctx, taskID, sessionID, func(tx *sqlx.Tx, id string) error {
 		return repositoryfence.EnsureExecutionTx(ctx, tx, taskID, sessionID, id, expectedWorkspaceID)
 	})
@@ -43,39 +44,64 @@ func (r *Repository) AdmitRuntimeCreation(
 
 // ReserveTaskPlacement holds a task in its workspace while work outside a
 // runtime changes the task's repositories, such as attaching or checking out
-// one. It refuses a task that has left the workspace.
+// one. It refuses a task that has left the workspace. Unlike a runtime
+// creation, it also holds a task that has no repository yet or any more.
 func (r *Repository) ReserveTaskPlacement(
 	ctx context.Context, taskID, expectedWorkspaceID string,
-) (func(context.Context) error, error) {
+) (context.Context, func(context.Context) error, error) {
 	return r.reserveTaskPlacement(ctx, taskID, "", func(tx *sqlx.Tx, _ string) error {
 		return repositoryfence.EnsureWorkspaceTx(ctx, tx, taskID, expectedWorkspaceID)
 	})
 }
 
+// validateRepositoryFreeTransfer refuses a task that lost its last repository
+// after preflight or while work on it still holds the task.
+func (r *Repository) validateRepositoryFreeTransfer(ctx context.Context, tx *sqlx.Tx, command models.TaskTransferCommand) error {
+	if command.RepositoryProof != nil {
+		return repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "repository inventory changed since preflight")
+	}
+	var reserved bool
+	if err := tx.GetContext(ctx, &reserved, tx.Rebind(`SELECT EXISTS (
+		SELECT 1 FROM task_runtime_creations WHERE task_id = ? AND session_id = '' AND expires_at > ?)`),
+		command.TaskID, time.Now().Unix()); err != nil {
+		return err
+	}
+	if reserved {
+		return repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "repository work holds the task")
+	}
+	return nil
+}
+
 func (r *Repository) reserveTaskPlacement(
 	ctx context.Context, taskID, sessionID string, admit func(tx *sqlx.Tx, id string) error,
-) (func(context.Context) error, error) {
+) (context.Context, func(context.Context) error, error) {
 	tx, err := r.db.BeginTxx(ctx, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	id, now := uuid.NewString(), time.Now()
+	id := uuid.NewString()
 	if err := admit(tx, id); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	// Admission can wait for the task, so the lifetime starts after it.
+	now := time.Now()
+	expires := now.Add(runtimeCreationLifetime())
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`DELETE FROM task_runtime_creations WHERE expires_at <= ?`), now.Unix()); err != nil {
-		return nil, fmt.Errorf("remove expired runtime creations: %w", err)
+		return nil, nil, fmt.Errorf("remove expired runtime creations: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, tx.Rebind(`INSERT INTO task_runtime_creations (id, task_id, session_id, expires_at)
-		VALUES (?, ?, ?, ?)`), id, taskID, sessionID, now.Add(runtimeCreationLifetime()).Unix()); err != nil {
-		return nil, fmt.Errorf("reserve runtime creation: %w", err)
+		VALUES (?, ?, ?, ?)`), id, taskID, sessionID, expires.Unix()); err != nil {
+		return nil, nil, fmt.Errorf("reserve runtime creation: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	stopRenewal := r.renewRuntimeCreation(context.WithoutCancel(ctx), id, runtimeCreationLifetime()/4)
-	return func(ctx context.Context) error {
+	held, cancel := context.WithCancelCause(ctx)
+	stopRenewal := r.renewRuntimeCreation(context.WithoutCancel(ctx), id, runtimeCreationLifetime()/4, expires, func() {
+		cancel(repoerrors.ErrTaskReservationLost)
+	})
+	return held, func(ctx context.Context) error {
 		stopRenewal()
 		_, err := r.db.ExecContext(ctx, r.db.Rebind(`DELETE FROM task_runtime_creations WHERE id = ?`), id)
 		return err
@@ -83,9 +109,11 @@ func (r *Repository) reserveTaskPlacement(
 }
 
 // renewRuntimeCreation keeps a reservation alive until the returned stop, so
-// that preparation of any length stays reserved. A failed renewal is retried on
-// the next tick, well before the reservation expires.
-func (r *Repository) renewRuntimeCreation(ctx context.Context, id string, interval time.Duration) func() {
+// that preparation of any length stays reserved. It calls lost, and ends, when
+// the reservation is gone or cannot be renewed one interval before it expires.
+func (r *Repository) renewRuntimeCreation(
+	ctx context.Context, id string, interval time.Duration, expires time.Time, lost func(),
+) func() {
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
@@ -97,8 +125,17 @@ func (r *Repository) renewRuntimeCreation(ctx context.Context, id string, interv
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				_, _ = r.db.ExecContext(ctx, r.db.Rebind(`UPDATE task_runtime_creations SET expires_at = ? WHERE id = ?`),
-					time.Now().Add(runtimeCreationLifetime()).Unix(), id)
+			}
+			next := time.Now().Add(runtimeCreationLifetime())
+			held, err := r.extendRuntimeCreation(ctx, id, interval, next)
+			switch {
+			case ctx.Err() != nil:
+				return
+			case err == nil && held:
+				expires = next
+			case err == nil || !time.Now().Add(interval).Before(expires):
+				lost()
+				return
 			}
 		}
 	}()
@@ -106,4 +143,17 @@ func (r *Repository) renewRuntimeCreation(ctx context.Context, id string, interv
 		cancel()
 		<-done
 	}
+}
+
+func (r *Repository) extendRuntimeCreation(ctx context.Context, id string, timeout time.Duration, expires time.Time) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	result, err := r.db.ExecContext(ctx, r.db.Rebind(
+		`UPDATE task_runtime_creations SET expires_at = ? WHERE id = ? AND expires_at > ?`),
+		expires.Unix(), id, time.Now().Unix())
+	if err != nil {
+		return false, err
+	}
+	rows, err := result.RowsAffected()
+	return rows == 1, err
 }

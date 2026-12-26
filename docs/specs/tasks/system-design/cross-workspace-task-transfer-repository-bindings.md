@@ -67,9 +67,12 @@ to the moving task do not block it.
   admit that shape. Launch and resume take that reservation in
   `task_runtime_creations` before they resolve repositories, which can use
   credentials and clone, and hold it until the execution is registered or rolled
-  back. Attaching repositories to a task and creating its first branch take the
-  same reservation for their whole external work. A live holder renews its
-  reservation, so preparation of any length stays covered. Passive runtime creation takes it before it reads secrets or calls a
+  back. Attaching, adopting,
+  removing or rebasing a task's repositories and creating its first branch take
+  the same reservation, in the workspace their caller was authorized for, before
+  they prepare anything. It also holds a task whose last repository is removed
+  meanwhile. A live holder renews its reservation; work whose reservation is
+  lost is canceled. Passive runtime creation takes it before it reads secrets or calls a
   backend. The row
   carries only task, session and expiry. It is removed when creation ends and
   expires on its own if the controller stopped, after which execution

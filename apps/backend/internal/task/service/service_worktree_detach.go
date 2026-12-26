@@ -21,11 +21,17 @@ var ErrPrimaryTaskRepositoryRoot = errors.New("the primary repository root canno
 // DetachTaskRepository removes a non-primary root from the task without
 // touching its files, branch, worktree registration, or linked pull requests.
 func (s *Service) DetachTaskRepository(ctx context.Context, taskID, taskRepositoryID string) error {
-	if err := s.authorizeTaskScope(ctx, taskID, authz.ScopeRepositoryManage); err != nil {
+	workspaceID, err := s.authorizeTaskScopeWorkspace(ctx, taskID, authz.ScopeRepositoryManage)
+	if err != nil {
 		return err
 	}
 	unlock := s.lockWorkspaceSources(taskID)
 	defer unlock()
+	ctx, release, err := s.holdTaskRepositories(ctx, taskID, workspaceID)
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := s.detachTaskRepositoryLocked(ctx, taskID, taskRepositoryID, true); err != nil {
 		return err
 	}
@@ -38,6 +44,11 @@ func (s *Service) DetachTaskRepository(ctx context.Context, taskID, taskReposito
 func (s *Service) DetachTaskRepositoryFromDisk(ctx context.Context, taskID, taskRepositoryID string) error {
 	unlock := s.lockWorkspaceSources(taskID)
 	defer unlock()
+	ctx, release, err := s.holdTaskRepositories(ctx, taskID, "")
+	if err != nil {
+		return err
+	}
+	defer release()
 	if err := s.detachTaskRepositoryLocked(ctx, taskID, taskRepositoryID, false); err != nil {
 		return err
 	}

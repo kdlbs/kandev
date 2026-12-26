@@ -160,6 +160,12 @@ Implemented on `feature/implement-repository-oax`, on upstream main `e78f216d2c`
   and branch updates. Reservations now renew, a refused launch leaves the session
   as it was, suspended provider connections are refused, and results for
   workspace-group members lock both tasks first.
+- **Independent review, round 4:** nine findings, fixed with tests. Repository
+  changes and automation edits now apply only in the workspace their caller was
+  authorized for and reserve the task before preparation. Dispatch reserves it
+  before it persists a dynamic route. Losing a reservation cancels the work. A
+  waiting conversation needs the resume token of its last execution, and a
+  self-hosted repository needs a usable connection even without a pull request.
 
 Verification (SQLite plus disposable PostgreSQL 18, DSN set):
 

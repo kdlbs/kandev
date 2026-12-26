@@ -1148,6 +1148,11 @@ func (s *Service) startCreatedSession(
 	}
 	s.recordManualOverrideIfAdmitted(ctx, taskID, sessionID, seam2Res.manualOverride, seam2Res.population, seam2Res.populationKnown, seam2Res.ceiling)
 
+	ctx, releaseTask, err := s.executor.HoldTaskForSession(ctx, session)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseTask()
 	if effectiveProfileID, err = s.resolveDynamicLaunchExecution(ctx, session, effectiveProfileID, true); err != nil {
 		return nil, err
 	}
@@ -4173,6 +4178,16 @@ func (s *Service) resumeTaskSessionWithContinuationAndReservation(
 	}
 	defer seam4Res.releaseIfNotConsumed()
 
+	// Dispatch preparation persists the resolved route on the session.
+	heldCtx, releaseTask, err := s.executor.HoldTaskForSession(resumeCtx, session)
+	if err != nil {
+		if errors.Is(err, executor.ErrTaskMovedBeforeLaunch) {
+			return nil, err
+		}
+		return nil, decorateResumeFailure(err)
+	}
+	defer releaseTask()
+	resumeCtx = heldCtx
 	dispatchCtx, releaseCeilingDispatch, err := s.prepareResumeDispatch(
 		resumeCtx, taskID, sessionID, session, entryBinding, attempt, decorateResumeFailure,
 	)

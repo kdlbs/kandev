@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	"os"
 	"path/filepath"
 	"sync"
@@ -664,5 +665,71 @@ func TestAttachWorkspaceSourcesHoldsTaskPlacement(t *testing.T) {
 	}
 	if left := reservations(); left != 0 {
 		t.Fatalf("reservations after a failed attachment = %d, want 0", left)
+	}
+}
+
+// movedAfterAuthorizationTasks moves a task right after its first read, which
+// is the one that authorizes the caller.
+type movedAfterAuthorizationTasks struct {
+	*sqliterepo.Repository
+	move func()
+}
+
+func (r *movedAfterAuthorizationTasks) GetTask(ctx context.Context, id string) (*models.Task, error) {
+	task, err := r.Repository.GetTask(ctx, id)
+	if move := r.move; move != nil {
+		r.move = nil
+		move()
+	}
+	return task, err
+}
+
+// Attachments keep their IDs across a move, so access to the source workspace
+// must not reach them in the destination.
+func TestRepositoryChangesRefuseTaskMovedAfterAuthorization(t *testing.T) {
+	for name, change := range map[string]func(context.Context, *Service) error{
+		"detach": func(ctx context.Context, svc *Service) error {
+			return svc.DetachTaskRepository(ctx, "task-replacement", "link-original-b")
+		},
+		"attach": func(ctx context.Context, svc *Service) error {
+			_, err := svc.AttachWorkspaceSources(ctx, AttachWorkspaceSourcesRequest{TaskID: "task-replacement",
+				Sources: []WorkspaceSourceInput{{Kind: WorkspaceSourceFolder, LocalPath: t.TempDir(), DisplayName: "docs"}}})
+			return err
+		},
+		"adopt": func(ctx context.Context, svc *Service) error {
+			_, err := svc.AdoptWorktree(ctx, AdoptWorktreeRequest{TaskID: "task-replacement", Path: t.TempDir()})
+			return err
+		},
+		"base branch": func(ctx context.Context, svc *Service) error {
+			_, err := svc.UpdateRepositoryBaseBranch(ctx, UpdateRepositoryBaseBranchRequest{
+				TaskID: "task-replacement", TaskRepositoryID: "link-original-a", BaseBranch: "main"})
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, _, repo, _ := replacementFixture(t)
+			svc.workspaceFolders = repo
+			ctx := ctxAs("user-a")
+			for _, statement := range []string{
+				`INSERT INTO workspaces (id, name, owner_id, created_at, updated_at) VALUES ('ws-moved', 'Moved', 'user-b', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+				`UPDATE workspaces SET owner_id = 'user-a' WHERE id = 'ws-title'`,
+			} {
+				if _, err := repo.DB().Exec(statement); err != nil {
+					t.Fatal(err)
+				}
+			}
+			svc.tasks = &movedAfterAuthorizationTasks{Repository: repo, move: func() {
+				if _, err := repo.DB().Exec(`UPDATE tasks SET workspace_id = 'ws-moved' WHERE id = 'task-replacement'`); err != nil {
+					t.Fatal(err)
+				}
+			}}
+			if err := change(ctx, svc); !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) || !errors.Is(err, repoerrors.ErrTaskNotFound) {
+				t.Fatalf("stale change error = %v, want a missing task", err)
+			}
+			links, err := repo.ListTaskRepositories(context.Background(), "task-replacement")
+			if err != nil || len(links) != 2 || links[0].BaseBranch != "release" {
+				t.Fatalf("attachments = %+v, %v; want them unchanged", links, err)
+			}
+		})
 	}
 }

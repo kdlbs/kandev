@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	promptcfg "github.com/kandev/kandev/config/prompts"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 )
 
 // defaultMRAutoFixPromptName is the embedded default prompt template name
@@ -248,22 +249,25 @@ func (s *Service) effectiveMRAutoFixPrompt(ctx context.Context, opts *TaskMRAuto
 // Resolution always goes through the strict, non-ambient workspace client
 // (AC32).
 func (s *Service) UpdateTaskMRAutomationOptions(ctx context.Context, taskID string, patch TaskMRAutomationPatch) (*TaskMRAutomationResponse, error) {
-	if err := s.authorizeTaskMRAccess(ctx, taskID); err != nil {
-		return nil, err
-	}
 	store := s.requireStore()
 	if store == nil {
 		return nil, errStoreUnavailable
 	}
+	// See the identical check in GetTaskMRAutomationResponse: rejects an
+	// unknown task ID before it can create an orphan options row. Reading the
+	// workspace before the access check lets the write refuse a task that moved
+	// at any point after it.
+	workspaceID, workspaceErr := store.WorkspaceIDForTask(ctx, taskID)
+	if err := s.authorizeTaskMRAccess(ctx, taskID); err != nil {
+		return nil, err
+	}
+	if workspaceErr != nil {
+		return nil, workspaceErr
+	}
 	if patch.HasPartialMRIdentity() {
 		return nil, ErrTaskMRIdentityIncomplete
 	}
-	// See the identical check in GetTaskMRAutomationResponse: rejects an
-	// unknown task ID before it can create an orphan options row.
-	workspaceID, err := store.WorkspaceIDForTask(ctx, taskID)
-	if err != nil {
-		return nil, err
-	}
+	patch.expectedWorkspaceID = workspaceID
 	targets, err := s.resolveTaskMRAutomationTargets(ctx, taskID, patch)
 	if err != nil {
 		return nil, err
@@ -287,6 +291,9 @@ func (s *Service) UpdateTaskMRAutomationOptions(ctx context.Context, taskID stri
 	opts, err := store.UpdateTaskMRAutomationOptionsWithMRs(
 		ctx, taskID, patch, reviewerUsername, targets, patch.SwitchPatch(),
 	)
+	if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		return nil, fmt.Errorf("%w: %w", ErrNotConfigured, err)
+	}
 	if err != nil {
 		return nil, err
 	}

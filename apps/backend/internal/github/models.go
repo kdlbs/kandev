@@ -880,6 +880,8 @@ type TaskCIOptions struct {
 // currently linked to the task. AutoFixPromptOverride and ReviewReviewerLogin
 // are always task-level regardless of PR identity.
 type TaskCIOptionsPatch struct {
+	// expectedWorkspaceID is the workspace the caller was authorized for.
+	expectedWorkspaceID     string
 	RepositoryID            *string
 	PRNumber                *int
 	AutoFixEnabled          *bool

@@ -4051,9 +4051,6 @@ func (s *Store) UpdateTaskCIOptionsWithPRAutomation(
 		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if err := repositoryfence.LockTaskTx(writeCtx, tx, taskID); err != nil {
-		return nil, err
-	}
 	if err := s.updateTaskCIOptionsTx(writeCtx, tx, taskID, patch); err != nil {
 		return nil, err
 	}
@@ -4076,6 +4073,12 @@ func (s *Store) UpdateTaskCIOptionsWithPRAutomation(
 func (s *Store) updateTaskCIOptionsTx(
 	ctx context.Context, tx *sqlx.Tx, taskID string, patch TaskCIOptionsPatch,
 ) error {
+	if err := repositoryfence.LockTaskTx(ctx, tx, taskID); err != nil {
+		return err
+	}
+	if err := repositoryfence.EnsureWorkspaceTx(ctx, tx, taskID, patch.expectedWorkspaceID); err != nil {
+		return err
+	}
 	now := time.Now().UTC()
 	version, err := s.advanceTaskCIOptionsVersion(ctx, tx, taskID, now)
 	if err != nil {

@@ -23,6 +23,7 @@ import (
 	"github.com/kandev/kandev/internal/task/changes"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
 	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 	"github.com/kandev/kandev/internal/worktree"
 	v1 "github.com/kandev/kandev/pkg/api/v1"
@@ -993,24 +994,42 @@ type workspaceFencedDeleter interface {
 
 // ReserveTaskPlacement holds a task in its workspace until the returned
 // release. Work that changes the task's repositories outside a runtime takes it
-// before its first external effect.
-func (s *Service) ReserveTaskPlacement(ctx context.Context, taskID, workspaceID string) (func(), error) {
+// before its first external effect and uses the returned context.
+func (s *Service) ReserveTaskPlacement(ctx context.Context, taskID, workspaceID string) (context.Context, func(), error) {
 	reserver, ok := s.tasks.(interface {
-		ReserveTaskPlacement(ctx context.Context, taskID, expectedWorkspaceID string) (func(context.Context) error, error)
+		ReserveTaskPlacement(ctx context.Context, taskID, expectedWorkspaceID string) (context.Context, func(context.Context) error, error)
 	})
 	if !ok {
-		return func() {}, nil
+		return ctx, func() {}, nil
 	}
-	release, err := reserver.ReserveTaskPlacement(ctx, taskID, workspaceID)
+	held, release, err := reserver.ReserveTaskPlacement(ctx, taskID, workspaceID)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return func() {
+	return held, func() {
 		if err := release(context.WithoutCancel(ctx)); err != nil {
 			s.logger.Warn("failed to release task placement; it expires on its own",
 				zap.String("task_id", taskID), zap.Error(err))
 		}
 	}, nil
+}
+
+// holdTaskRepositories reserves the task in the workspace its caller was
+// authorized for. A task that has left it is reported as missing. The workspace
+// is empty for a caller that is not limited to one; it gets the current one.
+func (s *Service) holdTaskRepositories(
+	ctx context.Context, taskID, authorizedWorkspaceID string,
+) (context.Context, func(), error) {
+	if authorizedWorkspaceID == "" && s.tasks != nil {
+		if task, err := s.tasks.GetTask(ctx, taskID); err == nil && task != nil {
+			authorizedWorkspaceID = task.WorkspaceID
+		}
+	}
+	held, release, err := s.ReserveTaskPlacement(ctx, taskID, authorizedWorkspaceID)
+	if errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+		return nil, nil, fmt.Errorf("%w: %w", repository.ErrTaskNotFound, err)
+	}
+	return held, release, err
 }
 
 // DeleteTaskWithLifecycleAndReason preserves deletion attribution when the

@@ -219,10 +219,10 @@ func runRepositoryUnsupportedRuntimeScenario(t *testing.T, newRepo func(*testing
 			f.stopConversation(t, "profile", "native-token")
 			mustExecTransferTest(t, f.repo, `UPDATE task_sessions SET execution_profile_id = 'routed-profile' WHERE id = 'session-stopped'`)
 		}},
-		{"idle conversation after runtime cleanup", func(t *testing.T, f *repositoryTransferFixture, _ *models.TaskTransferCommand) {
+		{"conversation without its execution record", func(t *testing.T, f *repositoryTransferFixture, _ *models.TaskTransferCommand) {
 			f.stopConversation(t, "profile", "")
 			mustExecTransferTest(t, f.repo, `DELETE FROM executors_running`)
-			mustExecTransferTest(t, f.repo, `UPDATE task_sessions SET state = 'IDLE', metadata = '{"acp":{"session_id":"native-token"}}'
+			mustExecTransferTest(t, f.repo, `UPDATE task_sessions SET metadata = '{"acp":{"session_id":"native-token"}}'
 				WHERE id = 'session-stopped'`)
 		}},
 		{"source-owned storage", func(_ *testing.T, _ *repositoryTransferFixture, command *models.TaskTransferCommand) {
@@ -278,11 +278,6 @@ func (f *repositoryTransferFixture) stopConversation(t *testing.T, executionProf
 func TestTransferTaskRepositoryKeepsResumableConversation(t *testing.T) {
 	for name, prepare := range map[string]func(*testing.T, *repositoryTransferFixture){
 		"recorded by the last execution": func(t *testing.T, f *repositoryTransferFixture) { f.stopConversation(t, "profile", "native-token") },
-		"kept on the session after cleanup": func(t *testing.T, f *repositoryTransferFixture) {
-			f.stopConversation(t, "profile", "")
-			mustExecTransferTest(t, f.repo, `DELETE FROM executors_running`)
-			mustExecTransferTest(t, f.repo, `UPDATE task_sessions SET metadata = '{"acp":{"session_id":"native-token"}}' WHERE id = 'session-stopped'`)
-		},
 		"waiting before its first turn": func(t *testing.T, f *repositoryTransferFixture) {
 			mustExecTransferTest(t, f.repo, `UPDATE task_sessions SET state = 'WAITING_FOR_INPUT' WHERE id = 'session-stopped'`)
 		},
@@ -313,7 +308,7 @@ func runRuntimeCreationAdmissionScenario(t *testing.T, newRepo func(*testing.T) 
 	t.Helper()
 	ctx := context.Background()
 	fixture := newRepositoryTransferFixture(t, newRepo(t))
-	release, err := fixture.repo.AdmitRuntimeCreation(ctx, fixture.task.ID, transferRepoSession, "ws-source")
+	_, release, err := fixture.repo.AdmitRuntimeCreation(ctx, fixture.task.ID, transferRepoSession, "ws-source")
 	if err != nil {
 		t.Fatalf("AdmitRuntimeCreation: %v", err)
 	}
@@ -328,23 +323,42 @@ func runRuntimeCreationAdmissionScenario(t *testing.T, newRepo func(*testing.T) 
 	if _, err := fixture.repo.TransferTask(ctx, command); err != nil {
 		t.Fatalf("TransferTask after creation: %v", err)
 	}
-	if _, err := fixture.repo.AdmitRuntimeCreation(ctx, fixture.task.ID, transferRepoSession, "ws-source"); !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+	if _, _, err := fixture.repo.AdmitRuntimeCreation(ctx, fixture.task.ID, transferRepoSession, "ws-source"); !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
 		t.Fatalf("stale AdmitRuntimeCreation error = %v, want ErrTaskRepositoryPlacementChanged", err)
 	}
-	if _, err := fixture.repo.AdmitRuntimeCreation(ctx, fixture.task.ID, transferRepoSession, "ws-destination"); err != nil {
+	_, release, err = fixture.repo.AdmitRuntimeCreation(ctx, fixture.task.ID, transferRepoSession, "ws-destination")
+	if err != nil {
 		t.Fatalf("AdmitRuntimeCreation in the destination: %v", err)
+	}
+	if err := release(ctx); err != nil {
+		t.Fatalf("release: %v", err)
 	}
 }
 
 // Attaching and checking out repositories outside a runtime holds the task too.
 func TestTransferRepositoryPlacementReservation(t *testing.T) {
+	for name, prepare := range map[string]func(*testing.T, *repositoryTransferFixture){
+		"with repositories": func(*testing.T, *repositoryTransferFixture) {},
+		// The last repository can be removed while work on it still runs.
+		"after its last repository was removed": func(t *testing.T, f *repositoryTransferFixture) { f.removeRepositories(t) },
+	} {
+		t.Run(name, func(t *testing.T) { runPlacementReservationScenario(t, prepare) })
+	}
+}
+
+func runPlacementReservationScenario(t *testing.T, prepare func(*testing.T, *repositoryTransferFixture)) {
+	t.Helper()
 	ctx := context.Background()
 	fixture := newRepositoryTransferFixture(t, newRepoForWorkflowSourceTests(t))
-	release, err := fixture.repo.ReserveTaskPlacement(ctx, fixture.task.ID, "ws-source")
+	prepare(t, fixture)
+	_, release, err := fixture.repo.ReserveTaskPlacement(ctx, fixture.task.ID, "ws-source")
 	if err != nil {
 		t.Fatalf("ReserveTaskPlacement: %v", err)
 	}
 	command := fixture.command(t, "during-attachment", forwardRepositoryMapping())
+	if len(command.RepositoryProof.Snapshot.References) == 0 {
+		command.RepositoryProof = nil
+	}
 	_, err = fixture.repo.TransferTask(ctx, command)
 	if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != repoerrors.TaskTransferRepositoryRuntimeBusy {
 		t.Fatalf("TransferTask during attachment = %v, want repository_runtime_busy", err)
@@ -355,48 +369,85 @@ func TestTransferRepositoryPlacementReservation(t *testing.T) {
 	if _, err := fixture.repo.TransferTask(ctx, command); err != nil {
 		t.Fatalf("TransferTask after attachment: %v", err)
 	}
-	if _, err := fixture.repo.ReserveTaskPlacement(ctx, fixture.task.ID, "ws-source"); !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
+	if _, _, err := fixture.repo.ReserveTaskPlacement(ctx, fixture.task.ID, "ws-source"); !errors.Is(err, repoerrors.ErrTaskRepositoryPlacementChanged) {
 		t.Fatalf("stale ReserveTaskPlacement error = %v, want ErrTaskRepositoryPlacementChanged", err)
 	}
 }
 
-// Preparation can outlast the first lifetime of its reservation.
-func TestTransferRepositoryReservationIsRenewed(t *testing.T) {
-	ctx := context.Background()
-	repo := newRepoForWorkflowSourceTests(t)
-	mustExecTransferTest(t, repo, `INSERT INTO task_runtime_creations (id, task_id, session_id, expires_at) VALUES ('held', 'task', '', 1)`)
-	stop := repo.renewRuntimeCreation(ctx, "held", time.Millisecond)
-	deadline := time.Now().Add(5 * time.Second)
-	var expires int64
-	for expires <= time.Now().Unix() {
-		if time.Now().After(deadline) {
-			t.Fatal("reservation was never renewed")
-		}
-		if err := repo.db.Get(&expires, `SELECT expires_at FROM task_runtime_creations WHERE id = 'held'`); err != nil {
-			t.Fatal(err)
-		}
+// Preparation can outlast the first lifetime of its reservation. Work whose
+// reservation is gone must stop, because the task can move.
+func TestTransferRepositoryReservationRenewal(t *testing.T) {
+	for name, tc := range map[string]struct {
+		row  string
+		lost bool
+	}{
+		"held":    {`INSERT INTO task_runtime_creations (id, task_id, session_id, expires_at) VALUES ('held', 'task', '', ?)`, false},
+		"removed": {`DELETE FROM task_runtime_creations WHERE expires_at = ?`, true},
+		"expired": {`INSERT INTO task_runtime_creations (id, task_id, session_id, expires_at) VALUES ('held', 'task', '', ? - 7200)`, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := context.Background()
+			repo := newRepoForWorkflowSourceTests(t)
+			first := time.Now().Add(time.Minute)
+			mustExecTransferTest(t, repo, tc.row, first.Unix())
+			lost := make(chan struct{})
+			stop := repo.renewRuntimeCreation(ctx, "held", 50*time.Millisecond, first, func() { close(lost) })
+			defer stop()
+			deadline := time.Now().Add(10 * time.Second)
+			for renewed := false; !renewed; {
+				select {
+				case <-lost:
+					if !tc.lost {
+						t.Fatal("a held reservation was reported lost")
+					}
+					return
+				default:
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("reservation was neither renewed nor reported lost")
+				}
+				if err := repo.db.Get(&renewed, `SELECT EXISTS (SELECT 1 FROM task_runtime_creations WHERE id = 'held' AND expires_at > ?)`, first.Unix()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.lost {
+				t.Fatal("a lost reservation was renewed")
+			}
+		})
 	}
-	stop()
 }
 
-// A first attachment can be rolled back between preflight and the move. The
-// changed inventory is refused even though nothing is left to rebind.
-func TestTransferTaskRepositoryRefusesInventoryRemovedAfterPreflight(t *testing.T) {
-	ctx := context.Background()
-	repo := newRepoForWorkflowSourceTests(t)
-	fixture := newRepositoryTransferFixture(t, repo)
-	command := fixture.command(t, "removed-inventory", forwardRepositoryMapping())
-	for _, statement := range []string{`DELETE FROM task_repositories`, `DELETE FROM task_environment_repos`,
-		`UPDATE task_sessions SET repository_id = ''`} {
-		mustExecTransferTest(t, repo, statement)
-	}
-	for table := range fixture.bindings(t) {
-		if name, _, found := strings.Cut(table, "/"); found {
-			mustExecTransferTest(t, repo, `DELETE FROM `+name)
+// removeRepositories removes every repository reference of the task.
+func (f *repositoryTransferFixture) removeRepositories(t *testing.T) {
+	t.Helper()
+	mustExecTransferTest(t, f.repo, `UPDATE task_sessions SET repository_id = ''`)
+	for table := range f.bindings(t) {
+		if name, _, _ := strings.Cut(table, "/"); name != "task_sessions" {
+			mustExecTransferTest(t, f.repo, `DELETE FROM `+name)
 		}
 	}
-	_, err := repo.TransferTask(ctx, command)
-	if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != repoerrors.TaskTransferRepositoryRuntimeBusy {
-		t.Fatalf("TransferTask error = %v, want repository_runtime_busy", err)
+}
+
+// Attachments can be removed between preflight and the move. The changed
+// inventory is busy work, not a missing destination repository, even when
+// nothing is left to rebind.
+func TestTransferTaskRepositoryRefusesInventoryRemovedAfterPreflight(t *testing.T) {
+	for name, remove := range map[string]func(*testing.T, *repositoryTransferFixture){
+		"all": func(t *testing.T, f *repositoryTransferFixture) { f.removeRepositories(t) },
+		"one": func(t *testing.T, f *repositoryTransferFixture) {
+			for _, table := range []string{"task_repositories", "github_task_prs", "github_pr_watches", "task_delivery_ledger", "task_review_findings"} {
+				mustExecTransferTest(t, f.repo, `DELETE FROM `+table+` WHERE repository_id = ?`, transferRepoSourceGitHub)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			fixture := newRepositoryTransferFixture(t, newRepoForWorkflowSourceTests(t))
+			command := fixture.command(t, "removed-inventory", forwardRepositoryMapping())
+			remove(t, fixture)
+			_, err := fixture.repo.TransferTask(context.Background(), command)
+			if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != repoerrors.TaskTransferRepositoryRuntimeBusy {
+				t.Fatalf("TransferTask error = %v, want repository_runtime_busy", err)
+			}
+		})
 	}
 }

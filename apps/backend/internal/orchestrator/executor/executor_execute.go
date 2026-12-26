@@ -2354,10 +2354,11 @@ func (e *Executor) launchPreparedSession(ctx context.Context, task *v1.Task, ses
 				return nil, err
 			}
 		}
-		releaseCreation, err := e.admitRuntimeCreation(ctx, task, session.ID)
+		held, releaseCreation, err := e.admitRuntimeCreation(ctx, task, session.ID)
 		if err != nil {
 			return nil, err
 		}
+		ctx = held
 		defer releaseCreation()
 		sessionOwned = true
 		if strings.TrimSpace(agentProfileID) == "" {

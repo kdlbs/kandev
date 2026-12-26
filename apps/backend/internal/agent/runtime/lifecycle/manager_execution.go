@@ -1191,7 +1191,7 @@ func (m *Manager) createExecutionWithMode(
 		return nil, err
 	}
 	defer release()
-	releaseCreation, err := m.admitRuntimeCreation(ctx, taskID, info.SessionID, info.WorkspaceID)
+	ctx, releaseCreation, err := m.admitRuntimeCreation(ctx, taskID, info.SessionID, info.WorkspaceID)
 	if err != nil {
 		return nil, err
 	}

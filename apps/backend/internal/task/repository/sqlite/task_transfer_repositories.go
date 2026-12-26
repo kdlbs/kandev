@@ -578,10 +578,7 @@ func (r *Repository) prepareTransferRepositoryRemap(
 		return nil, err
 	}
 	if len(current.References) == 0 && authorityRows == 0 && unknownRows == 0 {
-		if command.RepositoryProof != nil {
-			return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "repository inventory changed since preflight")
-		}
-		return nil, nil
+		return nil, r.validateRepositoryFreeTransfer(ctx, tx, command)
 	}
 	if unknownRows != 0 {
 		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryUnsupported, "unclassified repository reference")
@@ -616,16 +613,16 @@ func validateTransferRepositoryProof(
 	if proof == nil {
 		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "repository inventory changed since preflight")
 	}
-	if !sameTransferRegistrations(proof.Snapshot.Registrations, current.Registrations) ||
-		!sameTransferRegistrations(proof.Snapshot.Candidates, current.Candidates) ||
-		!slices.Equal(proof.Snapshot.Connections, current.Connections) {
-		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryMappingRequired, "repository registrations changed since preflight")
-	}
 	if !slices.Equal(proof.Snapshot.References, current.References) ||
 		!slices.Equal(proof.Snapshot.Environments, current.Environments) ||
 		!slices.Equal(proof.Snapshot.Slots, current.Slots) ||
 		!slices.Equal(proof.Snapshot.Attachments, current.Attachments) {
 		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryRuntimeBusy, "repository inventory changed since preflight")
+	}
+	if !sameTransferRegistrations(proof.Snapshot.Registrations, current.Registrations) ||
+		!sameTransferRegistrations(proof.Snapshot.Candidates, current.Candidates) ||
+		!slices.Equal(proof.Snapshot.Connections, current.Connections) {
+		return nil, repositoryTransferConflict(repoerrors.TaskTransferRepositoryMappingRequired, "repository registrations changed since preflight")
 	}
 	mapping, err := validateTransferRepositoryMapping(proof.Mapping, current)
 	if err != nil {
