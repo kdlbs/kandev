@@ -1537,6 +1537,18 @@ class Upgrade06MatrixEventTests(unittest.TestCase):
                     checkout, overlay_path, editor_overlay, candidate, candidate, "candidate",
                 )
 
+            canonical_source = (checkout / RESULTS.ORDER06_EDITOR_SOURCE).resolve(strict=True)
+            symlink_source = root / "symlink-checkout" / RESULTS.ORDER06_EDITOR_SOURCE
+            symlink_source.parent.mkdir(parents=True)
+            symlink_source.symlink_to(canonical_source)
+            overlay_path.write_text(json.dumps({
+                "Replace": {str(symlink_source): str(editor_overlay)},
+            }), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "candidate editor overlay source key is not canonical"):
+                RESULTS.validate_order06_overlay(
+                    checkout, overlay_path, editor_overlay, candidate, candidate, "candidate",
+                )
+
         def substitute_candidate_source(overlays):
             overlay = json.loads(overlays["candidate"].read_text(encoding="utf-8"))
             target = next(iter(overlay["Replace"].values()))
@@ -1550,6 +1562,22 @@ class Upgrade06MatrixEventTests(unittest.TestCase):
         )
         self.assertEqual(1, status)
         self.assertIn("candidate editor overlay source must resolve under checkout", output)
+
+        def substitute_candidate_source_with_symlink_alias(overlays):
+            overlay = json.loads(overlays["candidate"].read_text(encoding="utf-8"))
+            target = next(iter(overlay["Replace"].values()))
+            source = (checkout / RESULTS.ORDER06_EDITOR_SOURCE).resolve(strict=True)
+            symlink_source = overlays["candidate"].parent / "symlink-checkout" / RESULTS.ORDER06_EDITOR_SOURCE
+            symlink_source.parent.mkdir(parents=True)
+            symlink_source.symlink_to(source)
+            overlay["Replace"] = {str(symlink_source): target}
+            overlays["candidate"].write_text(json.dumps(overlay), encoding="utf-8")
+
+        status, output = self.run_checker(
+            upgrade_order06_events(), mutate_overlay=substitute_candidate_source_with_symlink_alias,
+        )
+        self.assertEqual(1, status)
+        self.assertIn("candidate editor overlay source key is not canonical", output)
 
     def test_editor_clock_overlay_matches_pinned_git_blob_and_generator_in_validator_and_cli(self):
         checkout = Path(__file__).resolve().parents[2]

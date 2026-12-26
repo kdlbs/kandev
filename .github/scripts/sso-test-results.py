@@ -1444,6 +1444,10 @@ def validate_order06_overlay(
                     raise ValueError(
                         "Order 06 candidate editor overlay source must resolve under checkout"
                     )
+                if source != str(expected_source):
+                    raise ValueError(
+                        "Order 06 candidate editor overlay source key is not canonical"
+                    )
             if source_path.exists():
                 actual_source_digest = sha256_file(source_path, f"{role} pinned editor input")
                 if actual_source_digest != expected_source_digest:
