@@ -5,6 +5,7 @@ import type { SeedData } from "../fixtures/test-base";
 import type { ApiClient } from "./api-client";
 import { withDatabase } from "./interrupted-prompt-recovery";
 import { waitForLatestSessionDone } from "./session";
+import { watchWs } from "./causal-waits";
 
 export async function verifyQueuedHandoffRecovery(
   page: Page,
@@ -66,10 +67,13 @@ export async function verifyQueuedHandoffRecovery(
     );
   await expect.poll(read).toEqual({ state: "open" });
   await page.setViewportSize(mobile ? { width: 390, height: 844 } : { width: 1280, height: 800 });
+  const gateway = watchWs(page);
+  const subscribed = gateway.waitForResponse("session.subscribe");
   await page.goto("/t/" + task.id);
+  await subscribed;
   const title = page.getByText("Queued message delivery is uncertain", { exact: true });
   const resume = page.getByTestId("recovery-resume-button");
-  await expect(title.first()).toBeVisible({ timeout: 30000 });
+  await expect(title.first()).toBeVisible();
   await expect(
     page.getByText(/paused retries.*Check the conversation before resuming/),
   ).toBeVisible();
@@ -88,8 +92,10 @@ export async function verifyQueuedHandoffRecovery(
   }
   await expect.poll(read, { timeout: 30000 }).toEqual({ state: "resolved" });
   await expect(title).toHaveCount(0);
+  const reconnected = gateway.waitForResponse("session.subscribe");
   await page.reload();
-  await expect(page.getByText(/simple mock response/).first()).toBeVisible({ timeout: 30000 });
+  await reconnected;
+  await expect(page.getByText(/simple mock response/).first()).toBeVisible();
   await expect(title).toHaveCount(0);
   expect(
     withDatabase(backend.tmpDir, (db) =>

@@ -144,3 +144,31 @@ it("explains an open queue block in the task banner when chat does not own recov
   expect(screen.getByText(/paused retries.*Check the conversation/)).toBeTruthy();
   expect(screen.getByTestId("ensure-session-error-retry")).toBeTruthy();
 });
+
+it("shows an open queue block before an automatic recovery attempt", () => {
+  render(
+    <StateProvider
+      initialState={
+        {
+          taskSessions: {
+            items: {
+              session: {
+                id: "session",
+                session_recovery_blocks: [
+                  {
+                    reason: "unknown_queue_dispatch_outcome",
+                    consumer_reference: "queue_dispatch",
+                  },
+                ],
+              },
+            },
+          },
+        } as unknown as Partial<AppState>
+      }
+    >
+      <SessionRecoveryFeedback sessionId="session" error={null} notice={null} onRetry={vi.fn()} />
+    </StateProvider>,
+  );
+  expect(screen.getByText("Queued message delivery is uncertain")).toBeTruthy();
+  expect(screen.getByTestId("ensure-session-error-retry")).toBeTruthy();
+});
