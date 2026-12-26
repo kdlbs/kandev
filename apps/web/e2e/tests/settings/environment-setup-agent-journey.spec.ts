@@ -76,7 +76,19 @@ test.describe("Environment setup agent journey", () => {
       expect(setupTaskId).toBeTruthy();
       await testPage.goto(`/t/${setupTaskId}`);
       const panel = testPage.getByTestId("environment-setup-panel");
-      await expect(panel).toBeVisible({ timeout: 30_000 });
+      const setupTab = testPage.getByTestId("environment-setup-tab");
+      await expect(setupTab).toBeVisible({ timeout: 30_000 });
+      const centerGroup = testPage.locator(".dv-groupview", { has: setupTab });
+      const sessionTab = centerGroup.locator("[data-testid^='session-tab-']").first();
+      await expect(sessionTab).toBeVisible();
+      await expect(panel).toBeHidden();
+      await expect(setupTab.getByTestId("environment-setup-tab-indicator")).toBeVisible();
+      await prCapture.screenshot("setup-tab-needs-review", {
+        caption: "Setup tab beside the agent session while a proposal waits for review",
+      });
+      await setupTab.click();
+      await expect(panel).toBeVisible();
+      await expect(setupTab.getByTestId("environment-setup-tab-indicator")).toHaveCount(0);
       await expect(panel.getByTestId("environment-setup-approve")).toBeVisible();
       await panel.getByTestId("environment-setup-approve").click();
       await expect
@@ -100,6 +112,7 @@ test.describe("Environment setup agent journey", () => {
           },
         )
         .toBe("Corrected setup proposal");
+      await expect(testPage.getByText(/^Quick Chat, /)).toHaveCount(0);
       const correctedApprove = panel.getByTestId("environment-setup-approve");
       await expect(correctedApprove).toBeVisible({ timeout: 30_000 });
       await expect(correctedApprove).toBeEnabled();
@@ -132,10 +145,12 @@ test.describe("Environment setup agent journey", () => {
       await expect(panel.getByTestId("environment-setup-panel-saved")).toBeVisible({
         timeout: 30_000,
       });
+      await sessionTab.click();
       const completedBanner = testPage.getByTestId("completed-session-banner");
       await expect(completedBanner).toBeVisible({ timeout: 30_000 });
       await expect(completedBanner).toContainText("This session is complete.");
       await expect(testPage.getByText("environment setup saved")).toHaveCount(0);
+      await setupTab.click();
       const profileLink = panel.getByTestId("environment-setup-open-profile");
       await expect(profileLink).toBeVisible();
       await expect(profileLink).toHaveAttribute(
@@ -143,8 +158,10 @@ test.describe("Environment setup agent journey", () => {
         `/settings/executors/${encodeURIComponent(profile.profileId)}`,
       );
       await testPage.reload();
+      await setupTab.click();
       await expect(panel).toBeVisible({ timeout: 30_000 });
       await expect(panel.getByTestId("environment-setup-panel-saved")).toBeVisible();
+      await sessionTab.click();
       await expect(completedBanner).toBeVisible({ timeout: 30_000 });
       const filesPanel = testPage.getByTestId("files-panel");
       await expect(filesPanel.getByTestId("file-tree-ended")).toBeVisible({ timeout: 30_000 });
@@ -162,8 +179,9 @@ test.describe("Environment setup agent journey", () => {
         caption: "Phone setup task Files state after its sandbox is released",
       });
       await testPage.setViewportSize({ width: 1440, height: 900 });
-      await expect(panel).toBeVisible();
       await expect(testPage.getByText("Corrected setup proposal").first()).toBeVisible();
+      await setupTab.click();
+      await expect(panel).toBeVisible();
       await panel.getByTestId("environment-setup-open-profile").click();
       await expect(testPage).toHaveURL(
         new RegExp(`/settings/executors/${encodeURIComponent(profile.profileId)}$`),

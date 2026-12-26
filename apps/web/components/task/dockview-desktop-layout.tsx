@@ -40,6 +40,7 @@ import { ContextMenuTab } from "./tab-context-menu";
 import { ChangesTab } from "./changes-tab";
 import { useChangesPanelAutoFocus } from "./changes-panel-focus";
 import { PlanTab } from "./plan-tab";
+import { EnvironmentSetupTab } from "./environment-setup/environment-setup-tab";
 import { PreviewFileTab, PreviewDiffTab, PreviewCommitTab, PinnedDefaultTab } from "./preview-tab";
 import { PluginPanelTab } from "./plugin-panel-tab";
 import { useCloseRevokedPluginPanels } from "./use-close-revoked-plugin-panels";
@@ -190,6 +191,7 @@ const tabComponents: Record<string, React.FunctionComponent<IDockviewPanelHeader
   permanentTab: PermanentTab,
   changesTab: ChangesTab,
   planTab: PlanTab,
+  environmentSetupTab: EnvironmentSetupTab,
   sessionTab: SessionTab,
   terminalTab: TerminalTab,
   previewFileTab: PreviewFileTab,

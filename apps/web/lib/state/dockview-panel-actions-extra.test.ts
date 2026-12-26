@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { AddPanelOptions, DockviewApi } from "dockview-react";
+import type { DockviewApi } from "dockview-react";
 import { reviewPanelId } from "./dockview-panel-actions";
 import { buildExtraPanelActions } from "./dockview-extra-panel-actions";
 import { CENTER_GROUP } from "./layout-manager";
@@ -303,45 +303,16 @@ describe("addPluginPanel / closePluginPanels", () => {
 });
 
 describe("addEnvironmentSetupPanel", () => {
-  it("opens beside the active session panel instead of behind it as a chat tab", () => {
+  it("opens as a background tab in the center group beside the session tab", () => {
     const api = makeApi();
-    api.addPanel({
-      id: "session:s1",
-      component: "chat",
-      title: "Chat",
-      params: { sessionId: "s1" },
-    });
-    const calls: Array<AddPanelOptions & { id: string }> = [];
-    const originalAddPanel = api.addPanel.bind(api);
-    (api as unknown as { addPanel: typeof api.addPanel }).addPanel = (options) => {
-      calls.push(options);
-      return originalAddPanel(options);
-    };
     const store = makeStore(api);
     const actions = buildExtraPanelActions(store.set, store.get);
 
     actions.addEnvironmentSetupPanel({ quiet: true });
 
-    const added = calls.find((call) => call.id === "environment-setup");
-    expect(added?.position).toEqual({ referencePanel: "session:s1", direction: "right" });
-  });
-
-  it("keeps using the legacy chat anchor when it still exists", () => {
-    const api = makeApi();
-    api.addPanel({ id: "chat", component: "chat", title: "Chat" });
-    const calls: Array<AddPanelOptions & { id: string }> = [];
-    const originalAddPanel = api.addPanel.bind(api);
-    (api as unknown as { addPanel: typeof api.addPanel }).addPanel = (options) => {
-      calls.push(options);
-      return originalAddPanel(options);
-    };
-    const store = makeStore(api);
-    const actions = buildExtraPanelActions(store.set, store.get);
-
-    actions.addEnvironmentSetupPanel({ quiet: true });
-
-    const added = calls.find((call) => call.id === "environment-setup");
-    expect(added?.position).toEqual({ referencePanel: "chat", direction: "right" });
+    const panel = api.getPanel("environment-setup") as unknown as MockPanel;
+    expect(panel.group.id).toBe(CENTER_GROUP);
+    expect(panel.isActive).toBe(false);
   });
 });
 

@@ -158,7 +158,12 @@ function buildSidePanelActions(get: StoreGet) {
       const { api, centerGroupId } = get();
       if (!api) return;
       const id = "environment-setup";
-      addSidePanel(api, centerGroupId, { id, component: id, title: panelTitle(id) }, opts);
+      addSidePanel(
+        api,
+        centerGroupId,
+        { id, component: id, title: panelTitle(id), tabComponent: "environmentSetupTab" },
+        { inCenter: true, ...opts },
+      );
     },
     addTaskGraphPanel: (opts?: SidePanelOpts) => addCenteredPanel("task-graph", opts),
     addWorkflowUsagePanel: (opts?: SidePanelOpts) => addCenteredPanel("workflow-usage", opts),
