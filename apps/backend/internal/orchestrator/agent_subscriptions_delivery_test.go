@@ -372,6 +372,10 @@ func TestAgentSubscriptionEndedFinalNoticeAndFallback(t *testing.T) {
 func TestAgentSubscriptionTaskTargetSettledCyclesAndBlockers(t *testing.T) {
 	fixture := newLifecycleDeliveryFixture(t, false)
 	ctx := context.Background()
+	// Keep the subscriber busy while inspecting its queued occurrence.
+	require.NoError(t, fixture.repo.UpdateTaskSessionState(
+		ctx, "s1", models.TaskSessionStateRunning, "",
+	))
 	require.NoError(t, fixture.repo.CreateTask(ctx, &models.Task{
 		ID: "target-task", WorkspaceID: "ws1", WorkflowID: "wf1", Title: "Target",
 		Priority: "medium",
@@ -418,9 +422,10 @@ func TestAgentSubscriptionTaskTargetSettledCyclesAndBlockers(t *testing.T) {
 	stored, err = fixture.repo.GetAgentSubscription(ctx, watch.ID)
 	require.NoError(t, err)
 	require.EqualValues(t, 1, stored.WakeCount)
-	require.Equal(t, "All 2 sessions settled.",
-		stored.Occurrences[agentSubscriptionEventSettled].Pending.Detail)
-	firstCycle := stored.Occurrences[agentSubscriptionEventSettled].LastKey
+	occurrence := stored.Occurrences[agentSubscriptionEventSettled]
+	require.NotNil(t, occurrence.Pending)
+	require.Equal(t, "All 2 sessions settled.", occurrence.Pending.Detail)
+	firstCycle := occurrence.LastKey
 	require.NotEmpty(t, firstCycle)
 
 	require.NoError(t, fixture.repo.UpdateTaskSessionState(
