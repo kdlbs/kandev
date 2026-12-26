@@ -558,6 +558,7 @@ func buildAgentStreamEventData(event agentctl.AgentEvent) *AgentStreamEventData 
 		MCPAttachmentAttempt:             event.MCPAttachmentAttempt,
 		ContextCompaction:                event.ContextCompaction,
 		BackgroundWork:                   event.BackgroundWork,
+		ReplayShellExits:                 event.ReplayShellExits,
 		BackgroundWorkOutput:             event.BackgroundWorkOutput,
 	}
 }

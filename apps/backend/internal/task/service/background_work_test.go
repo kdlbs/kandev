@@ -432,3 +432,40 @@ func TestTerminalReplayPreservesSettledFinishedAtAndTitle(t *testing.T) {
 	require.Equal(t, "Task", got.Title, "terminal replay erased the launch title")
 	require.Equal(t, int64(3), got.Revision)
 }
+
+func TestCodexReplayExit(t *testing.T) {
+	svc, ctx, task, session, repo := newBackgroundWorkSession(t)
+	const id = `"native":shell:exec-1`
+	launch := streams.WorkloadRunObservation{WorkID: id, Kind: streams.WorkloadKindShell, State: streams.RunStateRunning,
+		Output: "partial", Command: "build", OriginTurnID: "original", SourceCallID: "launch"}
+	require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, launch, task, session))
+	launch.WorkID = `"native":shell:successor`
+	launch.RunID = "newer"
+	require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, launch, task, session))
+	code := -1
+	exit := streams.ReplayShellExit{State: streams.RunStateFailed, ExitCode: &code}
+	exits := map[string]streams.ReplayShellExit{id: exit, launch.WorkID: exit, `"native":shell:foreground`: exit}
+	apply := func(root string) []streams.WorkloadRunObservation {
+		changes, err := svc.ReconcileReplayShellExits(ctx, task, session, root, exits)
+		require.NoError(t, err)
+		return changes
+	}
+	require.Empty(t, apply("other"))
+	require.Len(t, apply("native"), 1)
+	code = 0
+	exits[id] = streams.ReplayShellExit{State: streams.RunStateCompleted, ExitCode: &code}
+	require.Empty(t, apply("native"))
+	saved, err := repo.GetBackgroundWorkload(ctx, session, id)
+	require.NoError(t, err)
+	require.Equal(t, "failed", saved.State)
+	require.Equal(t, -1, *saved.ExitCode)
+	require.Equal(t, "partial", saved.Output)
+	require.Equal(t, "original", saved.OriginTurnID)
+	require.Equal(t, "build", saved.Command)
+	other, err := repo.GetBackgroundWorkload(ctx, session, launch.WorkID)
+	require.NoError(t, err)
+	require.Equal(t, "running", other.State)
+	rows, err := svc.backgroundWork.ListBackgroundWorkloadsBySession(ctx, session)
+	require.NoError(t, err)
+	require.Len(t, rows, 2)
+}

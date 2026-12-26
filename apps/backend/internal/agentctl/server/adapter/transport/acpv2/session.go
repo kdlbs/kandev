@@ -167,6 +167,9 @@ func (a *Adapter) commitAttachment(
 		a.configGeneration++
 		a.projectSettings(options, policy, map[string]any{streams.ConfigOptionsSourceKey: streams.ConfigOptionsSourceSessionSetup}, batch)
 		a.projectCommands(commands, batch)
+		if resume && a.cfg.AgentBackgroundWorkEnabled && a.cfg.AgentID == "codex-acp" {
+			a.projectReplayShellExits(batch)
+		}
 		for _, update := range attach.live {
 			firstEvent := len(batch.events)
 			// Frames staged after replay_complete are live post-marker updates,

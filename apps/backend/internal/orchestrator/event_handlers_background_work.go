@@ -28,6 +28,10 @@ func (s *Service) handleBackgroundWorkUpdatedEvent(ctx context.Context, payload 
 			s.observeStreamBackgroundActivity(ctx, payload, session.State)
 		}
 	}
+	if len(payload.Data.ReplayShellExits) > 0 {
+		s.reconcileReplayShellExits(ctx, payload)
+		return
+	}
 	if payload.Data.BackgroundWork == nil {
 		return
 	}
@@ -723,4 +727,26 @@ func (s *Service) observeStreamBackgroundActivity(ctx context.Context, payload *
 	data, _ := payload.Data.Data.(map[string]any)
 	activity, _ := data[streams.BackgroundActivityMetadata].(string)
 	s.observeBackgroundActivity(ctx, payload.TaskID, payload.SessionID, payload.Data.DeliveryStreamID, payload.Data.DeliverySequence, activity, state)
+}
+
+type replayShellReconciler interface {
+	ReconcileReplayShellExits(context.Context, string, string, string, map[string]streams.ReplayShellExit) ([]streams.WorkloadRunObservation, error)
+}
+
+func (s *Service) reconcileReplayShellExits(ctx context.Context, payload *runtime.AgentStreamEventPayload) {
+	recorder, ok := s.backgroundWorkObserver.(replayShellReconciler)
+	if !ok || payload.AgentType != "codex-acp" {
+		return
+	}
+	changed, err := recorder.ReconcileReplayShellExits(ctx, payload.TaskID, payload.SessionID, payload.Data.ACPSessionID, payload.Data.ReplayShellExits)
+	if err != nil {
+		s.logger.Warn("failed to reconcile replayed shell exits", zap.String("session_id", payload.SessionID), zap.Error(err))
+	}
+	if s.eventBus == nil {
+		return
+	}
+	subject := events.BuildBackgroundWorkUpdatedSubject(payload.SessionID)
+	for i := range changed {
+		_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &changed[i]))
+	}
 }

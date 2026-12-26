@@ -416,7 +416,8 @@ type AgentStreamEventData struct {
 	MCPAttachmentAttempt *streams.MCPAttachmentAttempt `json:"mcp_attachment_attempt,omitempty"`
 
 	// BackgroundWork contains background workload observation data.
-	BackgroundWork *streams.WorkloadRunObservation `json:"background_work,omitempty"`
+	BackgroundWork   *streams.WorkloadRunObservation    `json:"background_work,omitempty"`
+	ReplayShellExits map[string]streams.ReplayShellExit `json:"replay_shell_exits,omitempty"`
 
 	// BackgroundWorkOutput contains background workload output chunk data.
 	BackgroundWorkOutput *streams.WorkloadOutputChunk `json:"background_work_output,omitempty"`

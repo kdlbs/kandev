@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -702,4 +703,55 @@ func (s *Service) AppendBackgroundWorkloadOutput(
 	work.Revision++
 	work.UpdatedAt = time.Now().UTC()
 	return s.backgroundWork.UpsertBackgroundWorkload(ctx, work)
+}
+
+// ReconcileReplayShellExits intersects historical terminal evidence with
+// retained jobs. Foreground terminals never enter the background inventory.
+func (s *Service) ReconcileReplayShellExits(ctx context.Context, taskID, sessionID, root string, exits map[string]streams.ReplayShellExit) ([]streams.WorkloadRunObservation, error) {
+	if s.backgroundWork == nil || root == "" || sessionID == "" || len(exits) == 0 {
+		return nil, nil
+	}
+	jobs, err := s.backgroundWork.ListBackgroundWorkloadsBySession(ctx, sessionID)
+	if err != nil {
+		return nil, err
+	}
+	var changed []streams.WorkloadRunObservation
+	prefix := strconv.Quote(root) + ":shell:"
+	for _, job := range jobs {
+		exit, ok := exits[job.ID]
+		if !ok || !exit.State.IsTerminal() || job.TaskID != taskID || !strings.HasPrefix(job.ID, prefix) {
+			continue
+		}
+		saved, err := s.applyReplayShellExit(ctx, job, exit)
+		if err != nil {
+			return changed, err
+		}
+		if saved != nil {
+			changed = append(changed, committedWorkloadObservation(saved))
+		}
+	}
+	return changed, nil
+}
+
+func (s *Service) applyReplayShellExit(ctx context.Context, job *models.BackgroundWorkload, exit streams.ReplayShellExit) (*models.BackgroundWorkload, error) {
+	for attempt := 0; attempt < backgroundWorkWriteAttempts; attempt++ {
+		// Codex ACP terminals have one lifetime per native ID. An explicit run
+		// identity belongs to another execution and cannot be inferred from replay.
+		if job == nil || job.Kind != string(streams.WorkloadKindShell) || job.RunID != "" || streams.RunState(job.State).IsTerminal() {
+			return nil, nil
+		}
+		next := *job
+		now := time.Now().UTC()
+		next.State, next.ExitCode, next.FinishedAt = string(exit.State), exit.ExitCode, &now
+		next.Revision++
+		saved, _, err := s.backgroundWork.CompareAndSwapBackgroundWorkloadAndRun(ctx, &next, nil, &job.Revision)
+		if !errors.Is(err, repository.ErrBackgroundWorkVersionConflict) {
+			return saved, err
+		}
+		job, err = s.backgroundWork.GetBackgroundWorkload(ctx, job.SessionID, job.ID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return nil, repository.ErrBackgroundWorkVersionConflict
 }
