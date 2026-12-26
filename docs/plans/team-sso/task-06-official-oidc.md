@@ -1514,3 +1514,33 @@ This focused result does not cover the ten-cell SQLite/PostgreSQL matrix or
 issuer exchange. Orders 01–05 remain stale for the current inputs, so the
 implementation handoff and any hosted refresh remain blocked pending the
 separate prerequisite review and authorization.
+
+### Policy editor reapproval lint and regression · 2026-12-26
+
+The normal web lint hook found the policy editor above its function-size limit
+and a duplicated test selector. Extracted the reapproval notice state and
+approval wrapper into `useCoverageReapproval`, then named the repeated test
+selector and password fixtures. The existing reapproval tests continue to
+cover successful approval, preservation of an unrelated draft and clearing the
+notice after renewed suspension, binding replacement or revision change.
+
+On local candidate `d3017b89b012c5eea28b5b1de1c403428fcd7e17` (tree
+`925c701c832217717dc7dda65880cada5ce321ca`),
+`pnpm exec vitest run components/settings/sso/sso-policy-editor.test.tsx`
+passed all 5 tests. The changed-file Oxlint check and formatter check passed.
+The normal pre-commit and commit-message hooks passed with `bypass: false`;
+the private hook log is included with the focused test output in the current
+handoff bundle.
+
+## Resume
+
+```json
+{
+  "code_complete": true,
+  "progress": "Completed the issuer-independent Order 06 host and harness corrections, including per-boot strict parity, measured auth v3 retries, canonical Order 06 table digests, package event chronology checks, and the policy editor reapproval regression. Updated Results and kept the order open for independent and integrated gates.",
+  "files": "apps/backend/internal/backendapp/sso_upgrade_order06_runner_test.go, apps/backend/internal/backendapp/sso_upgrade_order06_test.go, apps/backend/internal/backendapp/sso_upgrade_cells_test.go, .github/scripts/sso-test-results.py, .github/scripts/sso_test_results_test.py, apps/web/components/settings/sso/sso-policy-editor.tsx, apps/web/components/settings/sso/sso-policy-editor.test.tsx, docs/plans/team-sso/task-06-official-oidc.md, and the other 51 source paths in the final snapshot",
+  "evidence": "/root/.cache/kdev-control/runs/team-sso-06-harness-corrections-20261226-v6/review-handoff.md and snapshot.json, source-59.tar, ui-policy-vitest.log, commit-hook.log, and SHA256SUMS in the same directory; unchanged Go/checker evidence is retained in v5",
+  "remaining": "Independent review is pending. Orders 01–05 are stale for the current inputs. The ten-cell SQLite/PostgreSQL matrix, 24 issuer-exchange leaves, Start-time invalid-scope and offline-access controls, and approved artifact transport and routable issuer evidence remain open.",
+  "next": "Send the exact final source inventory to the assigned reviewer after the active review completes. Keep hosted refresh and integrated issuer execution on hold until the prerequisite receipts and infrastructure are approved."
+}
+```
