@@ -306,6 +306,47 @@ class GateTests(unittest.TestCase):
         check("workflow_dispatch", dispatch, True, source_head)
         check("workflow_dispatch", dispatch, False, source_head, "refs/heads/topic")
 
+    def test_preflight_controls_admission(self):
+        jobs = yaml.safe_load((WORKFLOWS / "full-ci.yml").read_text())["jobs"]
+        admission = jobs["admission"]
+        self.assertEqual(admission["outputs"]["admit"], "${{ steps.quick.outputs.admit }}")
+        quick = admission["steps"][-1]
+        self.assertEqual(quick["id"], "quick")
+        self.assertEqual(quick["if"], "steps.admission.outputs.admit == 'true'")
+        self.assertIn("full-ci-gate.py --quick-admission", quick["run"])
+        for name in ("admitted", "backend", "frontend", "e2e", "sso"):
+            self.assertIn("needs.admission.outputs.admit == 'true'", jobs[name]["if"])
+
+    def test_quick_admission_helper_comes_from_the_merge_base_parent(self):
+        steps = yaml.safe_load((WORKFLOWS / "full-ci.yml").read_text())["jobs"]["admission"]["steps"]
+        base, _, merge, helper, quick = steps
+        self.assertEqual(base["with"]["ref"], "${{ github.event.pull_request.base.sha }}")
+        self.assertEqual(helper["with"]["ref"], "${{ steps.merge.outputs.sha }}")
+        self.assertEqual(helper["with"]["path"], ".trusted-helper")
+        self.assertIs(helper["with"]["persist-credentials"], False)
+        self.assertEqual(quick["run"], "python3 -I .trusted-helper/.github/scripts/full-ci-gate.py --quick-admission")
+        for step in (merge, helper, quick):
+            self.assertEqual(step["if"], "steps.admission.outputs.admit == 'true'")
+
+        parent, head = "a" * 40, "b" * 40
+        cases = ((f"{parent} {head}", 0, True), (f"{parent} {parent}", 0, False), (parent, 0, False),
+                 (f"{parent} {head} {parent}", 0, False), (f"{head} {parent}", 0, False),
+                 ("", 0, False), (f"{parent} {head}", 1, False))
+        for parents, status, accepted in cases:
+            with self.subTest(parents=parents, status=status), tempfile.TemporaryDirectory() as root:
+                gh = Path(root) / "gh"
+                gh.write_text(f"#!/bin/sh\necho '{parents}'\nexit {status}\n")
+                gh.chmod(0o755)
+                output = Path(root) / "output"
+                output.touch()
+                result = subprocess.run(
+                    ["bash", "-e", "-c", merge["run"]], capture_output=True, text=True, check=False,
+                    env={**os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "PR_HEAD": head,
+                         "GITHUB_SHA": "c" * 40, "GITHUB_REPOSITORY": "kdlbs/kandev", "GITHUB_OUTPUT": str(output)},
+                )
+                self.assertEqual(result.returncode == 0, accepted, result.stderr)
+                self.assertEqual(output.read_text(), f"sha={parent}\n" if accepted else "")
+
     def test_review_first_full_ci_keeps_one_shot_admission_and_suite_routes(self):
         full_ci = (WORKFLOWS / "full-ci.yml").read_text()
         self.assertIn("pull_request:", full_ci)

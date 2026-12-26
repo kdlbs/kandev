@@ -102,6 +102,18 @@ event or manual reconciliation. Before relying on it, reconcile the PR and
 confirm the gate evaluated the current merge revision. Keep current-revision
 and merge-group checks independently enforced during rollout.
 
+#### Requesting Full CI
+
+Wait for six successful quick checks on the current merge and complete
+review before adding `run-full-ci`. Admission checks the original run
+creation time, including on reruns. A newer `main` tip alone does not deny
+a request. If GitHub has recomputed the test merge, the earlier checks no
+longer cover it, and rerunning them reuses the old merge: update the PR
+branch. If denied, inspect the admission summary and recover the proof it
+names. Once all six checks are green for the current merge and review is
+current, remove and reapply the label if no eligible set exists. Do not rerun
+an early request. Retain the independent required gate.
+
 #### Review-first rollout on Kandev PRs
 
 1. After the workflows land on `main`, leave `KANDEV_REVIEW_FIRST_CI` unset.

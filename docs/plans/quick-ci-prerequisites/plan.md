@@ -1,6 +1,6 @@
 ---
 created: 2026-12-26
-status: in_progress
+status: implemented
 requirements: [REQ-CI-VERIFY-001]
 system_design: [../../specs/ci/system-design/review-first-verification.md]
 legacy_specs: []
@@ -41,7 +41,7 @@ or automatic requests. Nonvisual.
 
 ## Work orders
 
-- [ ] [01 Require six quick successes](task-01-admission.md)
+- [x] [01 Require six quick successes](task-01-admission.md)
 - [x] [02 Bound backend static checkout](task-02-checkout.md)
 
 ## Delivery sequence
@@ -101,7 +101,6 @@ alignment with work that stops reruns caused only by `main` advancing.
 
 ## Verification results
 
-Order 02 and the order 01 helper pass on `8439cce20`. Regressions for the
-decisions above failed before their fix. Order 01 stays open until PR B adds
-the caller. Hosted checkout duration, fallback rate, full builds and savings
-remain unmeasured. No hosted run was requested.
+Both orders pass locally on `8439cce20`. Regressions for the decisions above
+failed before their fix. Hosted admission, checkout duration, fallback rate,
+full builds and savings remain unmeasured. No hosted run was requested.

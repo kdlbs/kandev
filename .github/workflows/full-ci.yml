@@ -25,8 +25,8 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      admit: ${{ steps.admission.outputs.admit }}
-      reason: ${{ steps.admission.outputs.reason }}
+      admit: ${{ steps.quick.outputs.admit }}
+      reason: ${{ steps.quick.outputs.admit == 'false' && 'quick-checks-required' || steps.admission.outputs.reason }}
       run_sso: ${{ steps.admission.outputs.run_sso }}
     steps:
       - name: Check out the trusted base revision
@@ -59,13 +59,13 @@ jobs:
             core.setOutput('reason', result.reason);
             core.setOutput('run_sso', String(result.runSso));
             const messages = {
-              admitted: 'The exact current candidate was admitted for full verification.',
-              'admitted-with-unknown-sso-impact': 'The candidate was admitted; SSO impact could not be established, so SSO verification will run.',
+              admitted: 'Candidate is eligible for quick-check verification.',
+              'admitted-with-unknown-sso-impact': 'SSO impact is unknown. SSO verification will run if admitted.',
               'duplicate-active': 'A full verification set for this exact candidate is already active.',
               'duplicate-completed': 'Full verification already succeeded for this exact candidate.',
               'targeted-recovery-required': 'This candidate has a failed full set. Diagnose it and use targeted recovery before requesting another set.',
               'ambiguous-run-association': 'A prior run maps to multiple PR candidates. Ask a maintainer to reconcile its source and base identity before requesting another set.',
-              'replacement-after-cancellation': 'The cancelled full set was replaced for this exact candidate.',
+              'replacement-after-cancellation': 'Replacement requires current quick checks.',
               'unrelated-label': 'This label does not request full verification.',
               'label-removed': 'The request label was removed before admission completed.',
               'stale-head': 'The PR head moved before admission completed. Review the current head and add the request label again.',
@@ -74,8 +74,43 @@ jobs:
               'closed-pr': 'The PR is closed; no full verification was admitted.',
             };
             const message = messages[result.reason] ?? `Full verification was not admitted: ${result.reason}.`;
+            if (result.admit) {
+              core.info(message);
+              return;
+            }
             await core.summary.addHeading('Full CI admission').addRaw(`${message}\n\nReason: \`${result.reason}\``).write();
-            if (!result.admit) core.notice(message);
+            core.notice(message);
+
+      # The PR's base.sha can predate the helper. The first parent of the
+      # tested merge is the base-branch commit this workflow runs against.
+      - name: Resolve the tested merge's base parent
+        id: merge
+        if: steps.admission.outputs.admit == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          parents="$(gh api "repos/$GITHUB_REPOSITORY/git/commits/$GITHUB_SHA" --jq '[.parents[].sha] | join(" ")')"
+          base="${parents%% *}"
+          [[ "$base" =~ ^[0-9a-f]{40}$ && "$parents" == "$base $PR_HEAD" ]]
+          echo "sha=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the trusted quick-admission helper
+        if: steps.admission.outputs.admit == 'true'
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ steps.merge.outputs.sha }}
+          path: .trusted-helper
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Require six quick checks before the original request
+        id: quick
+        if: steps.admission.outputs.admit == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 -I .trusted-helper/.github/scripts/full-ci-gate.py --quick-admission
 
   admitted:
     name: Full CI Request Admitted

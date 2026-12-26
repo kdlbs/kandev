@@ -2,7 +2,7 @@
 id: "01-admission"
 specification_version: 1
 title: Require six quick successes
-status: in_progress
+status: done
 wave: 1
 depends_on: []
 finishes_after: []
@@ -98,12 +98,6 @@ sequential
 
 REQ-CI-VERIFY-001, quick prerequisites and checkout, existing verified job fixtures.
 
-## Resume
-
-```json
-{"progress": "Helper and its tests are ready in PR A.", "files": ".github/scripts/full-ci-gate.py, .github/scripts/full-ci-gate_test.py", "evidence": "Gate tests pass. Attempt 1 results below predate the Decisions in plan.md.", "remaining": "Caller, contract test, operator instructions and current results.", "next": "Deliver PR B after PR A is on main."}
-```
-
 ## Results
 
 ```json
@@ -143,6 +137,156 @@ REQ-CI-VERIFY-001, quick prerequisites and checkout, existing verified job fixtu
       "/root/.cache/kdev-control/runs/quick-ci.kMrSq2/gate": "72601c2514827336432a0d391c2e8417f5c8f237e558926343cad2152ee6881c",
       "/root/.cache/kdev-control/runs/quick-ci.kMrSq2/contracts": "10d8e5968cc8008df50d3f71a623074a58f50bf2471204ae20c84c2a720890c6",
       "/root/.cache/kdev-control/runs/quick-ci.kMrSq2/admission": "00c71aab1d26ac01e683eb6985a81f80186239c5da976ba9f08cce95b7bf6186"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "early-label",
+    "attempt": 2,
+    "revision": "cce95dd81f + PR A and PR B changes",
+    "digest": "139953dfece9c0d4bf1039dead74c0f5d58fa207257a453c7febf3f8260fc244",
+    "resolution": "Live main tip and base-snapshot parent comparisons removed. Added the caller on top of the helper.",
+    "observed": "A missing, tied or late completion denied the original request including rerun. A later fresh request passed. Only the final decision gates expensive jobs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-ci-prep-caller.vbI1dA/gate",
+      "/root/.cache/kdev-control/runs/quick-ci-prep-caller.vbI1dA/contracts",
+      "/root/.cache/kdev-control/runs/quick-ci-prep-caller.vbI1dA/admission",
+      "/root/.cache/kdev-control/runs/quick-ci-prep-caller.vbI1dA/red-gate.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-ci-prep-caller.vbI1dA/gate": "77eb723cfffe21d45c60b94921cb6c231b4dd140d25544bd0398f3cb84e5ed87",
+      "/root/.cache/kdev-control/runs/quick-ci-prep-caller.vbI1dA/contracts": "f7fdeb14787b7fa6a86311dc80d7083c3049ee7f29c52b0e07d65f055f6bca1a",
+      "/root/.cache/kdev-control/runs/quick-ci-prep-caller.vbI1dA/admission": "571f8042ca00793f3a919eddaf20b6bc4601932fcb3bd8630697e1b1dbd9c33b",
+      "/root/.cache/kdev-control/runs/quick-ci-prep-caller.vbI1dA/red-gate.log": "e0c0e6e5f406e7257ffabac83ed75dcbe8a10d995b0d1657601edcd159a0836c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "candidate-drift",
+    "attempt": 2,
+    "revision": "cce95dd81f + PR A and PR B changes",
+    "digest": "139953dfece9c0d4bf1039dead74c0f5d58fa207257a453c7febf3f8260fc244",
+    "resolution": "Live main tip and base-snapshot parent comparisons removed. Added the caller on top of the helper.",
+    "observed": "All six checks rejected bad verdicts. Changed label, source or merge, wrong parents, unavailable evidence and repeated history denied. A main advance past the base snapshot alone still admitted.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-ci-prep-caller.vbI1dA/gate",
+      "/root/.cache/kdev-control/runs/quick-ci-prep-caller.vbI1dA/contracts",
+      "/root/.cache/kdev-control/runs/quick-ci-prep-caller.vbI1dA/admission",
+      "/root/.cache/kdev-control/runs/quick-ci-prep-caller.vbI1dA/red-gate.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-ci-prep-caller.vbI1dA/gate": "77eb723cfffe21d45c60b94921cb6c231b4dd140d25544bd0398f3cb84e5ed87",
+      "/root/.cache/kdev-control/runs/quick-ci-prep-caller.vbI1dA/contracts": "f7fdeb14787b7fa6a86311dc80d7083c3049ee7f29c52b0e07d65f055f6bca1a",
+      "/root/.cache/kdev-control/runs/quick-ci-prep-caller.vbI1dA/admission": "571f8042ca00793f3a919eddaf20b6bc4601932fcb3bd8630697e1b1dbd9c33b",
+      "/root/.cache/kdev-control/runs/quick-ci-prep-caller.vbI1dA/red-gate.log": "e0c0e6e5f406e7257ffabac83ed75dcbe8a10d995b0d1657601edcd159a0836c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "early-label",
+    "attempt": 3,
+    "revision": "8439cce20 + PR A and PR B changes",
+    "digest": "8f5777bc4be71b1de7eb99e7ddbfc16b79f91e420a1b9733ce71e594652351c9",
+    "resolution": "Helper now runs from the merge base parent and admission links fork runs, both after review of attempt 2 inputs.",
+    "observed": "A missing, tied or late completion denied the original request including rerun. A later fresh request passed. Only the final decision gates expensive jobs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/gate",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/gates-contract",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/admission",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/contracts",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-gate.log",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-helper-source.log",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-fork.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/gate": "05db2d36dc89bd0a9c63b48dd125e270cc19dc2293d34d27510b236183e3b47e",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/gates-contract": "de3ce602a60ac06fa61e2c7125e3e6fc5a10aee814c36b7017f11a64ca73398f",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/admission": "17ed9248143b9b49663a120bc96ced515a754bda16babce215a0bc89777cfeee",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/contracts": "6e74381b3cd3ec0b2626507e6bb5a7aed5540d4a664c2001e32fa3c52e4c801b",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-gate.log": "e0c0e6e5f406e7257ffabac83ed75dcbe8a10d995b0d1657601edcd159a0836c",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-helper-source.log": "19c557d8f9ac6527ed2a7edc81e28e941b83abbb1eeab166c5ec0cd82a931f73",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-fork.log": "27d1b366e6215d2470eb516ffc94b4dbfe3b45194cf83a6f7edda609611a1c28"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "candidate-drift",
+    "attempt": 3,
+    "revision": "8439cce20 + PR A and PR B changes",
+    "digest": "8f5777bc4be71b1de7eb99e7ddbfc16b79f91e420a1b9733ce71e594652351c9",
+    "resolution": "Helper now runs from the merge base parent and admission links fork runs, both after review of attempt 2 inputs.",
+    "observed": "All six checks rejected bad verdicts. Changed label, source or merge, wrong parents, unavailable evidence and repeated history denied. A main advance past the base snapshot alone still admitted.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/gate",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/gates-contract",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/admission",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/contracts",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-gate.log",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-helper-source.log",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-fork.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/gate": "05db2d36dc89bd0a9c63b48dd125e270cc19dc2293d34d27510b236183e3b47e",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/gates-contract": "de3ce602a60ac06fa61e2c7125e3e6fc5a10aee814c36b7017f11a64ca73398f",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/admission": "17ed9248143b9b49663a120bc96ced515a754bda16babce215a0bc89777cfeee",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/contracts": "6e74381b3cd3ec0b2626507e6bb5a7aed5540d4a664c2001e32fa3c52e4c801b",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-gate.log": "e0c0e6e5f406e7257ffabac83ed75dcbe8a10d995b0d1657601edcd159a0836c",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-helper-source.log": "19c557d8f9ac6527ed2a7edc81e28e941b83abbb1eeab166c5ec0cd82a931f73",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-fork.log": "27d1b366e6215d2470eb516ffc94b4dbfe3b45194cf83a6f7edda609611a1c28"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "helper-source",
+    "attempt": 1,
+    "revision": "8439cce20 + PR A and PR B changes",
+    "digest": "8f5777bc4be71b1de7eb99e7ddbfc16b79f91e420a1b9733ce71e594652351c9",
+    "resolution": "Helper now runs from the merge base parent and admission links fork runs, both after review of attempt 2 inputs.",
+    "observed": "The helper ran only from a verified first parent in its own path while the JS decision stayed on the event base. Reordered, missing, extra and unreadable parents failed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/gate",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/gates-contract",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/admission",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/contracts",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-gate.log",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-helper-source.log",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-fork.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/gate": "05db2d36dc89bd0a9c63b48dd125e270cc19dc2293d34d27510b236183e3b47e",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/gates-contract": "de3ce602a60ac06fa61e2c7125e3e6fc5a10aee814c36b7017f11a64ca73398f",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/admission": "17ed9248143b9b49663a120bc96ced515a754bda16babce215a0bc89777cfeee",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/contracts": "6e74381b3cd3ec0b2626507e6bb5a7aed5540d4a664c2001e32fa3c52e4c801b",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-gate.log": "e0c0e6e5f406e7257ffabac83ed75dcbe8a10d995b0d1657601edcd159a0836c",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-helper-source.log": "19c557d8f9ac6527ed2a7edc81e28e941b83abbb1eeab166c5ec0cd82a931f73",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-fork.log": "27d1b366e6215d2470eb516ffc94b4dbfe3b45194cf83a6f7edda609611a1c28"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "fork-association",
+    "attempt": 1,
+    "revision": "8439cce20 + PR A and PR B changes",
+    "digest": "8f5777bc4be71b1de7eb99e7ddbfc16b79f91e420a1b9733ce71e594652351c9",
+    "resolution": "Helper now runs from the merge base parent and admission links fork runs, both after review of attempt 2 inputs.",
+    "observed": "Admission linked a fork run only for one matching open PR. Empty, repeated and wrong results and the gate path linked nothing. A read-only live probe matched two fork PRs that were invisible without the lookup.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/gate",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/gates-contract",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/admission",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/contracts",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-gate.log",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-helper-source.log",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-fork.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/gate": "05db2d36dc89bd0a9c63b48dd125e270cc19dc2293d34d27510b236183e3b47e",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/gates-contract": "de3ce602a60ac06fa61e2c7125e3e6fc5a10aee814c36b7017f11a64ca73398f",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/admission": "17ed9248143b9b49663a120bc96ced515a754bda16babce215a0bc89777cfeee",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/contracts": "6e74381b3cd3ec0b2626507e6bb5a7aed5540d4a664c2001e32fa3c52e4c801b",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-gate.log": "e0c0e6e5f406e7257ffabac83ed75dcbe8a10d995b0d1657601edcd159a0836c",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-helper-source.log": "19c557d8f9ac6527ed2a7edc81e28e941b83abbb1eeab166c5ec0cd82a931f73",
+      "/root/.cache/kdev-control/runs/quick-ci-final-b.lYcTL2/red-fork.log": "27d1b366e6215d2470eb516ffc94b4dbfe3b45194cf83a6f7edda609611a1c28"
     },
     "verdict": "pass"
   }
