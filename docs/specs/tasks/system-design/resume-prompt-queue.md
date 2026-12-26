@@ -1,12 +1,13 @@
 ---
 status: current
 system: tasks
-updated: 2026-10-29
+updated: 2026-12-26
 requirements:
   - REQ-TASKS-RESUME-PROMPT-QUEUE-001
   - REQ-TASKS-RESUME-PROMPT-QUEUE-002
   - REQ-TASKS-RESUME-PROMPT-QUEUE-003
   - REQ-TASKS-RESUME-PROMPT-QUEUE-004
+  - REQ-TASKS-RESUME-PROMPT-QUEUE-005
 ---
 
 # Resume Prompt Queue System Design
@@ -261,6 +262,62 @@ same Auto-run policy, promptability, recovery-block, clarification, and
 in-flight guards as any other drain, so it may offer the restored entry when
 those conditions hold. The cancelled-resume path adds no timer, retry loop, or
 resume attempt of its own (`004.2`).
+
+## Queued handoff delivery across restart
+
+REQ-TASKS-RESUME-PROMPT-QUEUE-005 spans launch, settlement and the existing
+session recovery surfaces. The task owns the queue reservation.
+
+### Preserve the attempt (005.1)
+
+In the orchestrator, `prepareAutoStartStepPrompt` removes the Auto-run head
+via `takeAndMergeHandoffMessage`. Keep the returned `takenMsg` attached to
+the dispatch even when step context changes the outgoing text. Reuse the
+ordinary queue delivery options from `event_handlers_agent.go` for direct
+prompt, created session and missing-execution fallback. Thread the existing
+protocol, submission ID and claim updater through the composed launch helpers
+in `task_operations.go` to `configureInitialDeliveryAdmission`. A launch with
+no reservation keeps its generated identity. Preserve lifecycle ownership,
+attachment validation, reference composition and workflow recipient guards.
+
+Resolve the protocol at admission. Bind the exact claim to the final prepared
+payload before native dispatch, using the existing attempt-scoped update.
+Abort on stale ownership or failed persistence. Preserve the existing
+pre-dispatch restore path and legacy acceptance callback. Only transfer to
+a fresh launch before dispatch is known to have occurred. Never send a second
+copy after an ambiguous attempt. Keep the existing special lifecycle and
+plan-comment acknowledgements separate.
+
+### Reconcile before blocking (005.1, 005.2)
+
+Keep `reconcileAgentDeliverySettlements` ahead of
+`reconcilePendingQueueDispatchesOnStartup`. Reuse durable delivery evidence
+and the exact claim acknowledgement path. For a leftover claim, check the
+stored submission by ID under its session, incarnation and applicable
+generation. Require the matching dispatch attempt and prepared payload hash
+with a validated completed outcome. Handle an already settled submission
+whose cleanup was interrupted without repeating terminal effects. Recheck
+ownership on deletion and treat repeated cleanup as idempotent. Preserve the
+existing handling of accepted claims and entries already back in the queue.
+Propagate storage errors without dropping claims.
+
+Missing, conflicting or legacy evidence without acceptance keeps the
+`unknown_queue_dispatch_outcome` block and retained claim. Never infer identity
+from prompt text, transcript, timestamps or a later successful turn. Preserve
+explicit recovery via `restorePendingQueueDispatchesForRecovery` and the
+existing Auto-run policy. No data migration, background retry or runtime
+launch during reconciliation. Use existing structured identifiers in logs
+and omit prompt content.
+
+### Present the active reason (005.3)
+
+Read the active session's open queue block from `session_recovery_blocks`
+in the shared recovery projection. Map its exact reason to localized task
+copy for both the task warning and chat card. Respect higher priority errors,
+existing authorized choices and pending states. Clear the explanation on
+resolution or session switch. Preserve generic fallback for unknown codes.
+Never expose queue payloads or internal identifiers. Test both layouts with
+wrapping text and keyboard or touch activation.
 
 ## Backend restart
 

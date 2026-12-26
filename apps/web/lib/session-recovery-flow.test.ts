@@ -6,6 +6,7 @@ import {
   RECOVERY_SLOW_AFTER_MS,
   deriveRecoveryProgressFlow,
   isSessionGitReadPaused,
+  hasUnconfirmedQueueDelivery,
   isSessionSubmissionBlocked,
   recoveryIndicatorForSession,
   recoveryProgressSignature,
@@ -163,4 +164,26 @@ describe("recovery session decisions", () => {
       ),
     ).toBeNull();
   });
+});
+
+it("shows only the active uncertain queue reason", () => {
+  const block = {
+    id: "claim",
+    incarnation_id: "incarnation",
+    expected_generation: 1,
+    updated_at: new Date(START).toISOString(),
+    consumer_reference: "queue_dispatch",
+    reason: "unknown_queue_dispatch_outcome",
+  };
+  expect(hasUnconfirmedQueueDelivery({ session_recovery_blocks: [block] })).toBe(true);
+  expect(hasUnconfirmedQueueDelivery({ session_recovery_blocks: [] })).toBe(false);
+  expect(hasUnconfirmedQueueDelivery(undefined)).toBe(false);
+  expect(
+    hasUnconfirmedQueueDelivery({ session_recovery_blocks: [{ ...block, reason: "other" }] }),
+  ).toBe(false);
+  expect(
+    hasUnconfirmedQueueDelivery({
+      session_recovery_blocks: [{ ...block, consumer_reference: "agent_delivery" }],
+    }),
+  ).toBe(false);
 });

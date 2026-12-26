@@ -2648,6 +2648,8 @@
   "providerRestoredResumeSuccessDetails": "Les sélections de mode et de modèle enregistrées restent inchangées pour les prochains lancements. Cette tentative a ignoré les deux remplacements. Le mode d'autorisation restauré peut différer.",
   "sessionRecoveryResolved": "Résolu",
   "sessionRecoveryDismissed": "Ignoré",
+  "queueDeliveryUnconfirmed": "Envoi du message en attente non confirmé",
+  "queueDeliveryCheck": "Kandev a suspendu les tentatives pour éviter un double envoi. Vérifiez la conversation avant de reprendre, car le message pourrait être remis en attente.",
   "sessionRecoveryFailedDetail": "La session n'a pas pu être récupérée.",
   "sessionRecoveryDetails": "Détails de la récupération",
   "sessionRecoveryResumeAttempt": "Tentative de reprise",

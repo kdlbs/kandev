@@ -1,3 +1,4 @@
+import { verifyQueuedHandoffRecovery } from "../../helpers/queued-handoff-recovery";
 import { revealTurnRow } from "../../helpers/chat-activity";
 import { type Page } from "@playwright/test";
 import { test, expect } from "../../fixtures/test-base";
@@ -507,4 +508,14 @@ test.describe("Session recovery", () => {
       await apiClient.deleteAgentProfile(profile.id, true).catch(() => undefined);
     }
   });
+});
+
+test("uncertain queued delivery requires explicit resume", async ({
+  testPage,
+  apiClient,
+  seedData,
+  backend,
+}) => {
+  test.setTimeout(150000);
+  await verifyQueuedHandoffRecovery(testPage, apiClient, seedData, backend, false);
 });

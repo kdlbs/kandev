@@ -7127,10 +7127,11 @@ func (s *Service) launchCreatedAutoStartStepPrompt(state *autoStartStepPromptSta
 	launchCtx := withWorkflowStartPromptAttempt(
 		withWorkflowRequiredSessionState(state.ctx, models.TaskSessionStateCreated), workflowAttempt,
 	)
-	execution, err := s.startCreatedSessionWithComposedPrompt(
+	execution, err := s.startCreatedSessionWithComposedPromptAndLifecycleOwnership(
 		launchCtx, state.taskID, state.sessionID, state.session.AgentProfileID,
 		state.recordedPrompt, state.agentPrompt, state.promptReferenceContext,
 		true, state.planMode, true, state.initialCreatePromptPassthrough, state.attachments, state.references, false,
+		s.handoffLaunchOptions(state.ctx, state.takenMsg, false),
 	)
 	if execution == nil {
 		workflowAttempt.retire()
@@ -7161,23 +7162,58 @@ func (s *Service) launchCreatedAutoStartStepPrompt(state *autoStartStepPromptSta
 	return err
 }
 
+// A merged handoff still belongs to the queue attempt that reserved it.
+func (s *Service) handoffLaunchOptions(ctx context.Context, msg *messagequeue.QueuedMessage, lockHeld bool) startCreatedSessionOptions {
+	options := startCreatedSessionOptions{lifecycleLockHeld: lockHeld}
+	protocol, id, hash := msg.DeliverySubmission()
+	if id == "" || msg.IsDurableDelivery() {
+		return options
+	}
+	options.deliveryProtocol, options.deliverySubmissionID, options.deliveryPayloadHash = protocol, id, hash
+	options.deliveryClaimUpdater = s.queueDeliveryUpdater(msg)
+	options.onInitialPromptAccepted = func(string) {
+		if mode, _, _ := msg.DeliverySubmission(); mode == messagequeue.DeliveryProtocolLegacy {
+			s.acknowledgeOrdinaryQueueEntry(ctx, msg.SessionID, msg)
+		}
+	}
+	return options
+}
+
+func (s *Service) autoStartPromptOptions(state *autoStartStepPromptState) promptTaskOptions {
+	options := promptTaskOptions{
+		requireNonterminalSession: true,
+		promptAlreadyComposed:     true,
+		fallbackLaunchPrompt:      state.recordedPrompt,
+		fallbackRetryPrompt:       state.dispatchPrompt,
+		promptReferenceContext:    state.promptReferenceContext,
+		beforeDispatch:            autoStartStepPromptAdmissionFromContext(state.ctx),
+		beforeProviderAdmission:   autoStartStepPromptAdmissionFromContext(state.ctx),
+		expectedSessionIdentity:   createdAutoStartSessionIdentity(state),
+		cancellationFence:         createdAutoStartCancellationFence(state),
+	}
+	msg := state.takenMsg
+	if protocol, id, hash := msg.DeliverySubmission(); id != "" && !msg.IsDurableDelivery() {
+		options.deliveryProtocol, options.deliverySubmissionID, options.deliveryPayloadHash = protocol, id, hash
+		options.deliveryClaimUpdater = s.queueDeliveryUpdater(msg)
+		// The outer fallback retains the handoff and owns restoration on failure.
+		options.disableDispatchRetry = true
+		options.afterDispatch = s.queuedMessageAfterDispatch(state.ctx, msg, false)
+	}
+	return options
+}
+
 func (s *Service) retryAutoStartStepPrompt(state *autoStartStepPromptState) error {
 	const maxRetryAttempts = 5
 	for attempt := 1; attempt <= maxRetryAttempts; attempt++ {
+		options := s.autoStartPromptOptions(state)
 		_, err := s.promptTask(
 			state.ctx, state.taskID, state.sessionID, state.dispatchPrompt, "",
-			state.planMode, state.attachments, false, launchOriginAutomatic, promptTaskOptions{
-				requireNonterminalSession: true,
-				promptAlreadyComposed:     true,
-				fallbackLaunchPrompt:      state.recordedPrompt,
-				fallbackRetryPrompt:       state.dispatchPrompt,
-				promptReferenceContext:    state.promptReferenceContext,
-				beforeDispatch:            autoStartStepPromptAdmissionFromContext(state.ctx),
-				beforeProviderAdmission:   autoStartStepPromptAdmissionFromContext(state.ctx),
-				expectedSessionIdentity:   createdAutoStartSessionIdentity(state),
-				cancellationFence:         createdAutoStartCancellationFence(state),
-			},
-		)
+			state.planMode, state.attachments, false, launchOriginAutomatic, options)
+		var accepted *acceptedPromptDispatchError
+		if options.deliveryClaimUpdater != nil && (err == nil || errors.As(err, &accepted)) {
+			s.acknowledgeOrdinaryQueueEntry(state.ctx, state.sessionID, state.takenMsg)
+			return err
+		}
 		stop, result := s.handleAutoStartPromptAttemptError(state, err)
 		if stop {
 			return result
@@ -7357,12 +7393,12 @@ func (s *Service) fallbackFreshLaunchOnMissingExecutionWithLifecycleOwnership(
 			launchCtx, taskID, sessionID, fresh.AgentProfileID,
 			prompt, retryPrompt, promptReferenceContext,
 			true, planMode, true, initialCreatePromptPassthrough, attachments, references,
-			promptReferencesPrepared, lifecycleLockHeld,
+			promptReferencesPrepared, s.handoffLaunchOptions(ctx, takenMsg, lifecycleLockHeld),
 		)
 	} else {
-		_, launchErr = s.startCreatedSessionWithLifecycleOwnership(
+		_, launchErr = s.startCreatedSession(
 			launchCtx, taskID, sessionID, fresh.AgentProfileID,
-			prompt, true, planMode, true, attachments, references, promptReferenceContext, lifecycleLockHeld,
+			prompt, true, planMode, true, attachments, references, promptReferenceContext, s.handoffLaunchOptions(ctx, takenMsg, lifecycleLockHeld),
 		)
 	}
 	if launchErr != nil {
@@ -7372,22 +7408,6 @@ func (s *Service) fallbackFreshLaunchOnMissingExecutionWithLifecycleOwnership(
 		return launchErr
 	}
 	return nil
-}
-
-func (s *Service) startCreatedSessionWithLifecycleOwnership(
-	ctx context.Context,
-	taskID, sessionID, agentProfileID, prompt string,
-	skipMessageRecord, planMode, autoStart bool,
-	attachments []v1.MessageAttachment,
-	references []v1.EntityReference,
-	promptReferenceContext string,
-	lifecycleLockHeld bool,
-) (*executor.TaskExecution, error) {
-	return s.startCreatedSession(
-		ctx, taskID, sessionID, agentProfileID, prompt,
-		skipMessageRecord, planMode, autoStart, attachments, references, promptReferenceContext,
-		startCreatedSessionOptions{lifecycleLockHeld: lifecycleLockHeld},
-	)
 }
 
 func (s *Service) resetSessionForFreshFallback(

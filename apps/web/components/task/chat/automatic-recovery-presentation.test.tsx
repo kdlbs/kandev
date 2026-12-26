@@ -115,3 +115,32 @@ it("retains workspace-only success as a notice in the stopped-agent card", () =>
   );
   expect(screen.queryByTestId("session-recovery-error")).toBeNull();
 });
+
+it("explains an open queue block in the task banner when chat does not own recovery", () => {
+  render(
+    <StateProvider
+      initialState={
+        {
+          taskSessions: {
+            items: {
+              session: {
+                id: "session",
+                session_recovery_blocks: [
+                  {
+                    reason: "unknown_queue_dispatch_outcome",
+                    consumer_reference: "queue_dispatch",
+                  },
+                ],
+              },
+            },
+          },
+        } as unknown as Partial<AppState>
+      }
+    >
+      <SessionRecoveryFeedback {...recovery} sessionId="session" onRetry={vi.fn()} />
+    </StateProvider>,
+  );
+  expect(screen.getByText("Queued message delivery is uncertain")).toBeTruthy();
+  expect(screen.getByText(/paused retries.*Check the conversation/)).toBeTruthy();
+  expect(screen.getByTestId("ensure-session-error-retry")).toBeTruthy();
+});

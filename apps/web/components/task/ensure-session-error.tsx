@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils";
 import type { SessionRecoveryFailure } from "@/hooks/domains/session/use-session-resumption";
 import { useResponsiveBreakpoint } from "@/hooks/use-responsive-breakpoint";
 import { useOptionalAppStore } from "@/components/state-provider";
+import { hasUnconfirmedQueueDelivery } from "@/lib/session-recovery-flow";
 import { normalizeRecoverySummary } from "@/lib/session-recovery-summary";
 
 // EnsureSessionErrorInfo wraps a parsed ensure error so UI can offer a targeted action for the missing-agent-profile case.
@@ -79,6 +80,7 @@ export function getSessionRecoveryRetry(source: {
 }
 
 type BannerProps = {
+  sessionId?: string | null;
   error: Error | null;
   onRetry: () => void;
   workspaceId?: string | null;
@@ -158,8 +160,23 @@ function EnsureFailureDetails({
   return <SessionErrorDetails>{error.message}</SessionErrorDetails>;
 }
 
+function useUnconfirmedQueueDelivery(sessionId: string | null | undefined) {
+  return useOptionalAppStore(
+    (state) =>
+      Boolean(sessionId && hasUnconfirmedQueueDelivery(state.taskSessions.items[sessionId])),
+    false,
+  );
+}
+
+function recoveryBannerCopy(uncertain: boolean, t: ReturnType<typeof useTranslation>["t"]) {
+  return uncertain
+    ? { title: t("task:queueDeliveryUnconfirmed"), detail: t("task:queueDeliveryCheck") }
+    : { title: t("task:sessionRecoveryFailed"), detail: t("task:sessionRecoveryFailedDetail") };
+}
+
 /** Slim banner for the task page, rendered above the layout. */
 export function EnsureSessionErrorBanner({
+  sessionId,
   error,
   onRetry,
   workspaceId,
@@ -171,9 +188,11 @@ export function EnsureSessionErrorBanner({
   compact = false,
 }: BannerProps) {
   const { t } = useTranslation();
+  const uncertain = useUnconfirmedQueueDelivery(sessionId);
   const info = describeEnsureError(error, workspaceId);
   if (!info) return null;
   const failedRecovery = recoveryFailure?.outcome === "recovery_failed" ? recoveryFailure : null;
+  const { title, detail } = recoveryBannerCopy(uncertain, t);
   const choices: RecoveryChoice[] = [
     {
       kind: "resume",
@@ -189,9 +208,9 @@ export function EnsureSessionErrorBanner({
     <div className={cn(!compact && "px-3 pt-2")} data-testid={testId}>
       <Alert variant="destructive">
         <IconAlertTriangle />
-        <AlertTitle>{failedRecovery ? t("task:sessionRecoveryFailed") : info.title}</AlertTitle>
+        <AlertTitle>{failedRecovery ? title : info.title}</AlertTitle>
         <AlertDescription className="col-start-2 w-full min-w-0">
-          <span>{failedRecovery ? t("task:sessionRecoveryFailedDetail") : info.detail}</span>
+          <span>{failedRecovery ? detail : info.detail}</span>
           <EnsureFailureDetails
             failure={failedRecovery}
             error={error}
@@ -332,6 +351,7 @@ export function SessionRecoveryFeedback({
         />
       ) : null}
       <EnsureSessionErrorBanner
+        sessionId={sessionId}
         error={error ? new Error(error) : null}
         onRetry={onRetry}
         workspaceId={workspaceId}
