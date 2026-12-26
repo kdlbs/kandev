@@ -1255,6 +1255,23 @@ class UpgradeNegative06ResultsTests(unittest.TestCase):
         self.assertEqual(1, status, output)
         self.assertIn("package pass must follow test events", output)
 
+    def test_upgrade_negative_06_rejects_package_pass_immediately_after_start(self):
+        events = upgrade_negative_06_events()
+        package_pass = next(
+            event for event in events
+            if event.get("Action") == "pass" and event.get("Package") == self.PACKAGE and "Test" not in event
+        )
+        events.remove(package_pass)
+        package_start_index = next(
+            index for index, event in enumerate(events)
+            if event.get("Action") == "start" and event.get("Package") == self.PACKAGE and "Test" not in event
+        )
+        events.insert(package_start_index + 1, package_pass)
+
+        status, output = self.run_checker(events)
+        self.assertEqual(1, status, output)
+        self.assertIn("package pass must follow test events", output)
+
 
 class Upgrade06MatrixEventTests(unittest.TestCase):
     PACKAGE = "github.com/kandev/kandev/internal/backendapp"
