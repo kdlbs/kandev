@@ -30,6 +30,9 @@ Agents use `spawn_session_kandev` to start another session with a selected agent
 
 - **AC-AGENTS-SPAWN-SESSION-EFFECTIVE-PROFILE-001.9:** **GIVEN** existing source session S and a step targeting that source with reuse, **WHEN** an explicit MCP spawn succeeds, **THEN** it returns a persisted and launched session N != S and adds exactly one session. Naming N must not rename S or replace the recorded workflow route.
 - **AC-AGENTS-SPAWN-SESSION-EFFECTIVE-PROFILE-001.10:** **GIVEN** the same reuse target, **WHEN** an ordinary workflow launch runs without explicit spawn intent, **THEN** it may still reuse S.
+- **AC-AGENTS-SPAWN-SESSION-EFFECTIVE-PROFILE-001.11:** **GIVEN** a task whose only session was prepared without starting an agent, has the resolved spawn profile and executor, and is not a recorded workflow recipient, **WHEN** an explicit MCP spawn succeeds, **THEN** the spawn starts that session, adds no session, and returns its ID. The session keeps its primary status and runtime configuration, including a model and options inherited at task creation. This is the only exception to the distinct-session rules in 001.2, 001.3, and 001.9.
+- **AC-AGENTS-SPAWN-SESSION-EFFECTIVE-PROFILE-001.12:** **GIVEN** a prepared session that differs in profile or executor, has any message, turn, or agent conversation, has a sibling session, or is a recorded workflow recipient, **WHEN** an explicit MCP spawn succeeds, **THEN** it creates a distinct session and leaves the prepared session unchanged.
+- **AC-AGENTS-SPAWN-SESSION-EFFECTIVE-PROFILE-001.13:** **GIVEN** one eligible prepared session, **WHEN** two explicit spawns run concurrently, **THEN** exactly one starts the prepared session, the other creates a distinct session, and each prompt reaches only its returned session.
 
 ## Migrated source detail
 
@@ -94,4 +97,4 @@ The successful `spawn_session_kandev` response has this shape:
 
 ## Implementation plan
 
-The original effective-response work remains recorded in [`spawn-session-effective-profile`](../../../plans/spawn-session-effective-profile/plan.md). The distinct-session repair is recorded in [`explicit-mcp-spawn-distinct`](../../../plans/explicit-mcp-spawn-distinct/plan.md). Its explicit-spawn precedence supersedes the original workflow override scenarios; effective-response projection remains required.
+The original effective-response work remains recorded in [`spawn-session-effective-profile`](../../../plans/spawn-session-effective-profile/plan.md). The distinct-session repair is recorded in [`explicit-mcp-spawn-distinct`](../../../plans/explicit-mcp-spawn-distinct/plan.md). Its explicit-spawn precedence supersedes the original workflow override scenarios; effective-response projection remains required. The prepared-session exception is planned in [`spawn-reuse-prepared-session`](../../../plans/spawn-reuse-prepared-session/plan.md).
