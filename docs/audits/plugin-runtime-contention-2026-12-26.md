@@ -10,6 +10,8 @@ The [HTTP benchmark](../../apps/backend/internal/task/handlers/task_create_conte
 
 Each cell is the median of three run statistics. Percentiles are per run. Creates/s is 1 billion divided by ns/op.
 
+For eight streams, the three `create_p95_ms` values in run order were 234.9, 178.6 and 87.52 ms. The summary rounds the minimum and maximum to 88–235 ms. The table shows the median of 178.6 ms.
+
 | Streams | Creates/s | Create p50 / p95 / p99 (ms) | Color p95 (ms) | Offered / projected per second | Projected in window |
 | ---: | ---: | ---: | ---: | ---: | ---: |
 | 0 | 265.4 | 2.89 / 5.16 / 20.81 | 0.77 | 0 / 0 | N/A |
