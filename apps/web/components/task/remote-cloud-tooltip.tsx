@@ -53,6 +53,11 @@ function getCloudState(
     if (state !== "running") return "stale";
   }
   if (status?.remote_status_error) return "error";
+  if (executorType === "ssh") {
+    const state = status?.remote_state;
+    if (state === "disconnected" || state === "agentctl-down") return "error";
+    if (state !== "running") return "stale";
+  }
   if (!status?.remote_checked_at) return "stale";
   const elapsed = Date.now() - new Date(status.remote_checked_at).getTime();
   if (elapsed < CONNECTED_THRESHOLD_MS) return "connected";
@@ -288,6 +293,8 @@ export function RemoteCloudTooltip({
       remoteName={remoteName}
       status={status}
       loading={loading}
+      readFailed={live.readFailed}
+      hasError={cloudState === "error"}
     />
   );
 

@@ -29,8 +29,12 @@ type StatusRow = {
 
 const DEFAULT_TONE = "text-foreground";
 
-function statusPresentation(status: RemoteExecutorStatusData | null, loading: boolean) {
-  if (status?.remote_status_error) {
+function statusPresentation(
+  status: RemoteExecutorStatusData | null,
+  loading: boolean,
+  hasError: boolean,
+) {
+  if (hasError || status?.remote_status_error) {
     return { Icon: IconAlertTriangle, tone: "text-red-600 dark:text-red-400" };
   }
   const state = (status?.sandbox_state ?? status?.remote_state ?? "").toLowerCase();
@@ -71,20 +75,29 @@ function SummaryRow({ row }: { row: StatusRow }) {
   );
 }
 
+type SummaryProps = {
+  executorType?: string | null;
+  remoteName: string;
+  status: RemoteExecutorStatusData | null;
+  loading: boolean;
+  hasError: boolean;
+  readFailed?: boolean;
+};
+
 function stateRows(
-  status: RemoteExecutorStatusData | null,
-  loading: boolean,
+  { status, loading, hasError, executorType, readFailed }: SummaryProps,
   t: TFunction,
 ): StatusRow[] {
-  const presentation = statusPresentation(status, loading);
+  const presentation = statusPresentation(status, loading, hasError);
+  const unknown = executorType === "ssh" && (readFailed || status?.state);
+  const fallback = unknown ? t("task:unknown") : t("task:executorEnvironmentIsUnavailable");
   const rows: StatusRow[] = [
     {
       testId: "remote-executor-status-state",
       label: status?.sandbox_state ? t("executors:kubernetesSandbox") : t("task:status"),
       value: status?.sandbox_state
         ? sandboxStateLabel(status.sandbox_state, t)
-        : (status?.remote_state ??
-          (loading ? t("task:loadingStatus") : t("task:executorEnvironmentIsUnavailable"))),
+        : (status?.remote_state ?? (loading ? t("task:loadingStatus") : fallback)),
       ...presentation,
     },
   ];
@@ -100,12 +113,9 @@ function stateRows(
   return rows;
 }
 
-function statusRows(
-  status: RemoteExecutorStatusData | null,
-  loading: boolean,
-  t: TFunction,
-): StatusRow[] {
-  const rows = stateRows(status, loading, t);
+function statusRows(props: SummaryProps, t: TFunction): StatusRow[] {
+  const { status, readFailed } = props;
+  const rows = stateRows(props, t);
   if (status?.remote_restarts !== undefined) {
     rows.push({
       testId: "remote-executor-status-restarts",
@@ -144,11 +154,14 @@ function statusRows(
       tone: DEFAULT_TONE,
     });
   }
-  if (status?.remote_status_error) {
+  const error = readFailed
+    ? t("task:remoteExecutorStatusUnavailable")
+    : status?.remote_status_error;
+  if (error) {
     rows.push({
       testId: "remote-executor-status-error",
       label: t("task:error"),
-      value: status.remote_status_error,
+      value: error,
       Icon: IconAlertTriangle,
       tone: "text-red-600 dark:text-red-400",
     });
@@ -156,22 +169,13 @@ function statusRows(
   return rows;
 }
 
-export function RemoteExecutorTaskStatusSummary({
-  executorType,
-  remoteName,
-  status,
-  loading,
-}: {
-  executorType?: string | null;
-  remoteName: string;
-  status: RemoteExecutorStatusData | null;
-  loading: boolean;
-}) {
+export function RemoteExecutorTaskStatusSummary(props: SummaryProps) {
+  const { executorType, remoteName, status, loading, hasError } = props;
   const { t } = useTranslation();
   const sprite = executorType === "sprites" ? spriteState(status) : null;
-  const icon = getExecutorStatusIcon(executorType, !sprite && Boolean(status?.remote_status_error));
+  const icon = getExecutorStatusIcon(executorType, !sprite && hasError);
   const Icon = icon.Icon;
-  const rows = statusRows(status, loading, t);
+  const rows = statusRows(props, t);
   if (sprite && (!loading || status)) {
     const state = rows.find((row) => row.testId === "remote-executor-status-state");
     if (state) {
