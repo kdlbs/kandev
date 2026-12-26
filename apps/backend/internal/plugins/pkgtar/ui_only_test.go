@@ -220,3 +220,26 @@ func TestUIOnlyOrphanMetadata(t *testing.T) {
 		})
 	}
 }
+
+func TestUIOnlyInterMemberPadding(t *testing.T) {
+	policy := UIOnlyPolicy{Floor: "9.0.0"}
+	data := buildRawPackageWithChecksums(t, map[string][]byte{manifestFileName: []byte(portableYAML), "ui/index.js": []byte("export default {}")})
+	gz, err := gzip.NewReader(bytes.NewReader(data))
+	require.NoError(t, err)
+	raw, err := io.ReadAll(gz)
+	require.NoError(t, err)
+	require.NoError(t, gz.Close())
+	// Mutate a padding byte right after the first member's payload (block 0 is header, block 1 is payload).
+	tr := tar.NewReader(bytes.NewReader(raw))
+	h1, err := tr.Next()
+	require.NoError(t, err)
+	padOffset := 512 + h1.Size
+	require.NotZero(t, (512-h1.Size%512)%512, "first member must have alignment padding: %s", h1.Name)
+	raw[padOffset] = 0x5a
+	var buf bytes.Buffer
+	writer := gzip.NewWriter(&buf)
+	_, err = writer.Write(raw)
+	require.NoError(t, err)
+	require.NoError(t, writer.Close())
+	rejectArchive(t, policy, buf.Bytes())
+}

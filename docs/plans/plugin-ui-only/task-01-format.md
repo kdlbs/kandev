@@ -418,6 +418,88 @@ Both regressions passed in the final run. Production admission stays closed.
     },
     "verdict": "pass",
     "resolution": "Refreshed against frozen A09 after fixing final uninstall journal recovery and zero-value Service nil guards; all archive and packer files remain identical to A08."
+  },
+  {
+    "id": "portable",
+    "attempt": 5,
+    "revision": "541bf02107880d4de5260bfc8061e718392d781d",
+    "digest": "7881e2cd86e745419f55b3dd858925864ee8b7288fcea22b4750cbaa0071a561",
+    "observed": "Both packing modes round-tripped the injected profile. A 255-byte basename worked. Longer and reserved names, truncated member padding, nonzero inter-member alignment padding (TestUIOnlyInterMemberPadding), missing EOF blocks and bad gzip checksums failed without extraction. Extra complete zero blocks passed. Orphan PAX metadata failed verification and extraction whether or not a terminator followed it.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6215-round2-a/A10.sha256",
+      "~/.cache/kdev-control/runs/6215-round2-a/plugins11-all",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated11-plugins",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated11-boot",
+      "~/.cache/kdev-control/runs/6215-round2-a/pr6281-red-pkgtar",
+      "~/.cache/kdev-control/runs/6215-round2-a/format11focused",
+      "~/.cache/kdev-control/runs/6215-round2-a/packer8",
+      "~/.cache/kdev-control/runs/6215-round2-a/corrections-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-green",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-green",
+      "~/.cache/kdev-control/runs/6215-round2-a/protected-red-both",
+      "~/.cache/kdev-control/runs/6215-round2-a/protected-green"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6215-round2-a/A10.sha256": "1a2a1524844a0b5e5744f422cf02e87eae4f551be79b2f43a0e32f275e6d04ef",
+      "~/.cache/kdev-control/runs/6215-round2-a/plugins11-all": "c1ebdc52fa56def1bdfcc32e99f4152ed5aa98a298d0f0e0b5ab76ef2eac7127",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated11-plugins": "e7f3d1ce7c8cc48d81a998bcd2296f02a3d61f315325a21e3aef2fe415001e05",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated11-boot": "1364e2394ff5bf64c026d44814d7985a63b29d3f908bbbdacdea1eaed76da6d1",
+      "~/.cache/kdev-control/runs/6215-round2-a/pr6281-red-pkgtar": "1e706085fcfa9bddad2f83cfe1c5de4e6420132b29b60e8b719a9d54b5ea37d5",
+      "~/.cache/kdev-control/runs/6215-round2-a/format11focused": "df0f9507065114cc66fd15dbf294e80b8b72925fbd15166539f4ededd2a42be5",
+      "~/.cache/kdev-control/runs/6215-round2-a/packer8": "dabb12834981e8408fc12a3bb300c4fd96b3af47e50dc96a9241c0e796e1bea8",
+      "~/.cache/kdev-control/runs/6215-round2-a/corrections-red": "28d81529078f2a73fe74ab090ec6a4b5fbda41c84fcabb7e53a51570619fe608",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-red": "b8101b0bd5eccd17c54852b9bf9a518a3d8576437326788b8cf63b0344ec35a9",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-green": "d67ac9bee11b99394476e9e4b400cb2750d5aecd73b45d09de0a09b0b95b1b64",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-red": "28795b0ab7b9ac00907ec24df5effde22f558e68f77d76a204013a695c8aa8b6",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-green": "dc411b200223d70ced56dd1e650c5bd06107913a2f4e517b5f697e1e890ac432",
+      "~/.cache/kdev-control/runs/6215-round2-a/protected-red-both": "64b42772434ee5d1d29aa5e0e8e4bf3e0df21314a6da48a4dc5ccc8855748852",
+      "~/.cache/kdev-control/runs/6215-round2-a/protected-green": "65f084a73d2938736182a345d533dac329d27754429b0572305f3dbbcd04d9da"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed against frozen A10 after adding streaming inter-member tar alignment padding verification (Greptile r5062468935; pr6281-red-pkgtar -> format11focused)."
+  },
+  {
+    "id": "legacy",
+    "attempt": 6,
+    "revision": "541bf02107880d4de5260bfc8061e718392d781d",
+    "digest": "7881e2cd86e745419f55b3dd858925864ee8b7288fcea22b4750cbaa0071a561",
+    "observed": "The managed, theme, remote and static profile matrix passed. Confined legacy manifest links worked in both modes. Escapes failed and the prior archive remained intact. Repacking under umask 077 omitted the previous archive, preserved required members and existing output permissions, kept new output private, preserved declared stylesheet bytes, and handled symlink-plus-parent destination aliases and case-variant output names. Native case-insensitive storage runtime testing is unavailable on Linux. The unchanged managed fixture was exercised alongside the UI-only install.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/6215-round2-a/A10.sha256",
+      "~/.cache/kdev-control/runs/6215-round2-a/plugins11-all",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated11-plugins",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated11-boot",
+      "~/.cache/kdev-control/runs/6215-round2-a/pr6281-red-pkgtar",
+      "~/.cache/kdev-control/runs/6215-round2-a/format11focused",
+      "~/.cache/kdev-control/runs/6215-round2-a/packer8",
+      "~/.cache/kdev-control/runs/6215-round2-a/corrections-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-green",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-red",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-green",
+      "~/.cache/kdev-control/runs/6215-round2-a/protected-red-both",
+      "~/.cache/kdev-control/runs/6215-round2-a/protected-green"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/6215-round2-a/A10.sha256": "1a2a1524844a0b5e5744f422cf02e87eae4f551be79b2f43a0e32f275e6d04ef",
+      "~/.cache/kdev-control/runs/6215-round2-a/plugins11-all": "c1ebdc52fa56def1bdfcc32e99f4152ed5aa98a298d0f0e0b5ab76ef2eac7127",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated11-plugins": "e7f3d1ce7c8cc48d81a998bcd2296f02a3d61f315325a21e3aef2fe415001e05",
+      "~/.cache/kdev-control/runs/6215-round2-a/integrated11-boot": "1364e2394ff5bf64c026d44814d7985a63b29d3f908bbbdacdea1eaed76da6d1",
+      "~/.cache/kdev-control/runs/6215-round2-a/pr6281-red-pkgtar": "1e706085fcfa9bddad2f83cfe1c5de4e6420132b29b60e8b719a9d54b5ea37d5",
+      "~/.cache/kdev-control/runs/6215-round2-a/format11focused": "df0f9507065114cc66fd15dbf294e80b8b72925fbd15166539f4ededd2a42be5",
+      "~/.cache/kdev-control/runs/6215-round2-a/packer8": "dabb12834981e8408fc12a3bb300c4fd96b3af47e50dc96a9241c0e796e1bea8",
+      "~/.cache/kdev-control/runs/6215-round2-a/corrections-red": "28d81529078f2a73fe74ab090ec6a4b5fbda41c84fcabb7e53a51570619fe608",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-red": "b8101b0bd5eccd17c54852b9bf9a518a3d8576437326788b8cf63b0344ec35a9",
+      "~/.cache/kdev-control/runs/6215-round2-a/orphan-green": "d67ac9bee11b99394476e9e4b400cb2750d5aecd73b45d09de0a09b0b95b1b64",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-red": "28795b0ab7b9ac00907ec24df5effde22f558e68f77d76a204013a695c8aa8b6",
+      "~/.cache/kdev-control/runs/6215-round2-a/repack-green": "dc411b200223d70ced56dd1e650c5bd06107913a2f4e517b5f697e1e890ac432",
+      "~/.cache/kdev-control/runs/6215-round2-a/protected-red-both": "64b42772434ee5d1d29aa5e0e8e4bf3e0df21314a6da48a4dc5ccc8855748852",
+      "~/.cache/kdev-control/runs/6215-round2-a/protected-green": "65f084a73d2938736182a345d533dac329d27754429b0572305f3dbbcd04d9da"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed against frozen A10 after adding streaming inter-member tar alignment padding verification (Greptile r5062468935; pr6281-red-pkgtar -> format11focused)."
   }
 ]
 ```

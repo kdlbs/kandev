@@ -10,6 +10,14 @@ import (
 	"github.com/kandev/kandev/internal/auth/authn"
 )
 
+const (
+	uiJSONContentType = "application/json"
+	uiActionPromote   = "promote"
+	uiActionDisable   = "disable"
+	uiActionRemove    = "remove"
+	uiActionDiscard   = "discard"
+)
+
 func uiPrivate(c *gin.Context) bool {
 	c.Header("Cache-Control", "private, no-store")
 	c.Header("X-Content-Type-Options", "nosniff")
@@ -26,7 +34,7 @@ func (c *Controller) uiMutation(action string) gin.HandlerFunc {
 		if !uiPrivate(ctx) {
 			return
 		}
-		if ctx.ContentType() != "application/json" {
+		if ctx.ContentType() != uiJSONContentType {
 			ctx.Status(415)
 			return
 		}
@@ -37,7 +45,7 @@ func (c *Controller) uiMutation(action string) gin.HandlerFunc {
 			return
 		}
 		result, err := c.svc.mutateUI(ctx.Request.Context(), ctx.Param("id"), action, q)
-		if action == "promote" || action == "disable" || action == "remove" || action == "discard" {
+		if action == uiActionPromote || action == uiActionDisable || action == uiActionRemove || action == uiActionDiscard {
 			c.svc.notifyUIChange()
 		}
 		if err != nil {
@@ -83,7 +91,7 @@ func (s *Service) uiItem(id string, admin bool) any {
 	if err != nil {
 		return nil
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	r, err := loadUI(root, id)
 	if err != nil || s.uiCollision(id) {
 		if admin {
@@ -121,7 +129,7 @@ func (c *Controller) uiEntry(ctx *gin.Context) {
 		ctx.Status(503)
 		return
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	r, err := loadUI(root, id)
 	if err != nil || r.Current == nil || r.Installation != ctx.Param("installation") || strconv.FormatUint(r.Revision, 10) != ctx.Param("revision") || r.Current.Digest != ctx.Param("digest") {
 		ctx.Status(404)

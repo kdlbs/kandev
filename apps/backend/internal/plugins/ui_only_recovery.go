@@ -54,48 +54,59 @@ func uiOwned(root *os.Root, dir, installation, id, version string) *uiDescriptor
 	return &owner.Descriptor
 }
 
+func (s *Service) removeCollidingLegacy() {
+	if s.registry == nil {
+		return
+	}
+	for _, r := range s.registry.List() {
+		if s.uiReserved(r.ID) {
+			s.registry.Remove(r.ID)
+		}
+	}
+}
+
+func (s *Service) recoverUIEntry(root *os.Root, entry os.DirEntry) {
+	id := entry.Name()
+	if removed, ok := strings.CutPrefix(id, uiRemovalPrefix); ok && entry.Type().IsRegular() {
+		if s.uiOnly.floor != "" {
+			cleanUIRemoval(root, removed)
+		}
+		return
+	}
+	if !entry.IsDir() || s.uiOnly.floor == "" {
+		return
+	}
+	if token, ok := strings.CutPrefix(id, ".stage-"); ok && uuid.Validate(token) == nil {
+		_ = root.RemoveAll(filepath.Join(uiDir, id))
+		return
+	}
+	if !uiID.MatchString(id) || s.uiCollision(id) {
+		return
+	}
+	if r, err := loadUI(root, id); err == nil {
+		s.recoverUI(root, r)
+	}
+}
+
 // Startup runs before any extraction. Later pruning runs under the ID writer
 // and cannot see in-flight private staging directories.
 func (s *Service) prepareUIRoot(dir string) {
 	s.uiOnly.blocked = uiMarker(dir)
-	if s.registry != nil {
-		for _, r := range s.registry.List() {
-			if s.uiReserved(r.ID) {
-				s.registry.Remove(r.ID)
-			}
-		}
-	}
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	entries, err := uiDirs(root, uiDir)
 	if err != nil {
+		if _, statErr := os.Lstat(filepath.Join(dir, uiDir)); !os.IsNotExist(statErr) {
+			s.uiOnly.blocked = true
+		}
 		return
 	}
+	s.removeCollidingLegacy()
 	for _, entry := range entries {
-		id := entry.Name()
-		if removed, ok := strings.CutPrefix(id, uiRemovalPrefix); ok && entry.Type().IsRegular() {
-			if s.uiOnly.floor != "" {
-				cleanUIRemoval(root, removed)
-			}
-			continue
-		}
-		if !entry.IsDir() {
-			continue
-		}
-		if token, ok := strings.CutPrefix(id, ".stage-"); ok && uuid.Validate(token) == nil && s.uiOnly.floor != "" {
-			_ = root.RemoveAll(filepath.Join(uiDir, id))
-			continue
-		}
-		if s.uiOnly.floor == "" || !uiID.MatchString(id) || s.uiCollision(id) {
-			continue
-		}
-		r, err := loadUI(root, id)
-		if err == nil {
-			s.recoverUI(root, r)
-		}
+		s.recoverUIEntry(root, entry)
 	}
 }
 
@@ -108,7 +119,7 @@ func uiDirs(root *os.Root, name string) ([]os.DirEntry, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	return f.ReadDir(-1)
 }
 

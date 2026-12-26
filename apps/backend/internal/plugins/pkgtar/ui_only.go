@@ -53,11 +53,11 @@ func readUIOnly(r io.Reader, m *manifest.Manifest) (map[string][]byte, error) {
 	}
 	defer func() { _ = gz.Close() }()
 	limited := &io.LimitedReader{R: gz, N: maxPackageTotalSize + (1 << 20)}
-	tr := tar.NewReader(limited)
+	checker := &padChecker{r: limited}
+	tr := tar.NewReader(checker)
 	allowed := map[string]bool{manifestFileName: true, checksumsFileName: true, strings.TrimPrefix(m.UI.Bundle, "/"): true}
 	files := make(map[string][]byte)
 	remaining := maxPackageTotalSize
-	var padding int64
 	for len(allowed) > 0 {
 		h, err := tr.Next()
 		if err != nil {
@@ -74,16 +74,37 @@ func readUIOnly(r io.Reader, m *manifest.Manifest) (map[string][]byte, error) {
 		if err != nil {
 			return nil, err
 		}
-		padding = (512 - h.Size%512) % 512
+		// tar.Reader skips inter-member padding on the next header read; arm
+		// the stream checker now so nonzero padding fails before advancing.
+		checker.padding = (512 - h.Size%512) % 512
 		remaining -= h.Size
 		files[h.Name] = data
 	}
 	// Next skips metadata headers. Inspect the remaining bytes directly so
 	// only alignment padding and complete zero blocks can follow the payload.
-	if !validTarPadding(limited, padding) {
+	if !validTarPadding(limited, checker.padding) {
 		return nil, fmt.Errorf("pkgtar: invalid UI-only archive trailer")
 	}
 	return files, nil
+}
+
+type padChecker struct {
+	r       *io.LimitedReader
+	padding int64
+}
+
+func (p *padChecker) Read(b []byte) (int, error) {
+	n, err := p.r.Read(b)
+	if p.padding > 0 && n > 0 {
+		check := min(int64(n), p.padding)
+		for _, c := range b[:check] {
+			if c != 0 {
+				return 0, fmt.Errorf("pkgtar: nonzero UI-only archive padding")
+			}
+		}
+		p.padding -= check
+	}
+	return n, err
 }
 
 func validTarPadding(r *io.LimitedReader, padding int64) bool {

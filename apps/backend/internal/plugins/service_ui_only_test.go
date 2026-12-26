@@ -104,7 +104,7 @@ func readUI(t *testing.T, s *Service) *uiRecord {
 	t.Helper()
 	root, err := os.OpenRoot(s.pluginsDir)
 	require.NoError(t, err)
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	r, err := loadUI(root, "outline")
 	require.NoError(t, err)
 	return r
@@ -329,4 +329,116 @@ func TestUIOnlyFinalRemovalRetry(t *testing.T) {
 	_, err = again.Install(ctx, bytes.NewReader(uiArchive(t, "1.0.0")))
 	require.NoError(t, err)
 	require.NotEqual(t, r.Installation, readUI(t, again).Installation)
+}
+
+// @covers AC-PLUGINS-UI-ONLY-002.3
+func TestUIOnlyInvalidRootPreservesLegacy(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(t *testing.T, path string)
+	}{
+		{"file", func(t *testing.T, path string) {
+			require.NoError(t, os.WriteFile(path, []byte("not-a-dir"), 0600))
+		}},
+		{"symlink", func(t *testing.T, path string) {
+			if err := os.Symlink(t.TempDir(), path); err != nil {
+				t.Skip(err)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, dir, fs, _ := newTestServiceWithDir(t)
+			legacy := installTestPlugin(t, s, "outline")
+			tc.setup(t, filepath.Join(dir, uiDir))
+			for _, floor := range []string{"", "9.0.0"} {
+				again := NewService(fs, NewRegistry(), nil, testLogger(t))
+				t.Cleanup(func() { _ = again.Close() })
+				again.uiOnly.floor = floor
+				again.SetKandevVersion(floor)
+				require.NoError(t, again.registry.Load(fs))
+				require.NoError(t, again.SetPluginsDir(dir))
+				require.True(t, again.uiOnly.blocked)
+				got, ok := again.registry.Get(legacy.ID)
+				require.True(t, ok)
+				require.Equal(t, legacy.ID, got.ID)
+			}
+		})
+	}
+}
+
+// @covers AC-PLUGINS-UI-ONLY-002.2
+func TestUIOnlyDiscardOwnershipAndRetry(t *testing.T) {
+	for _, mode := range []string{"corrupt", "marker", "empty-floor", "old-host"} {
+		t.Run(mode, func(t *testing.T) {
+			s, dir, _, _ := newTestServiceWithDir(t)
+			s.uiOnly.floor = "9.0.0"
+			s.SetKandevVersion("9.0.0")
+			ctx := authn.WithIdentity(t.Context(), operatorUI)
+			archive := uiArchive(t, "1.0.0")
+			_, err := s.Install(ctx, bytes.NewReader(archive))
+			require.NoError(t, err)
+			r := readUI(t, s)
+			switch mode {
+			case "corrupt":
+				require.NoError(t, os.WriteFile(filepath.Join(dir, uiDir, r.ID, "versions", "1.0.0", "ui", "index.js"), []byte("corrupt"), 0600))
+			case "marker":
+				s.uiOnly.blocked = true
+			case "empty-floor":
+				s.uiOnly.floor = ""
+			case "old-host":
+				s.SetKandevVersion("8.0.0")
+			}
+			_, err = s.mutateUI(ctx, r.ID, "discard", uiCommand(r, r.Pending))
+			require.NoError(t, err)
+			require.Nil(t, readUI(t, s).Pending)
+			require.NoDirExists(t, filepath.Join(dir, uiDir, r.ID, "versions", "1.0.0"))
+			s.uiOnly.blocked = false
+			s.uiOnly.floor = "9.0.0"
+			s.SetKandevVersion("9.0.0")
+			_, err = s.Install(ctx, bytes.NewReader(archive))
+			require.NoError(t, err)
+			require.NotNil(t, readUI(t, s).Pending)
+		})
+	}
+	t.Run("missing-owner-retains-pending", func(t *testing.T) {
+		s, dir, _, _ := newTestServiceWithDir(t)
+		s.uiOnly.floor = "9.0.0"
+		s.SetKandevVersion("9.0.0")
+		ctx := authn.WithIdentity(t.Context(), operatorUI)
+		_, err := s.Install(ctx, bytes.NewReader(uiArchive(t, "1.0.0")))
+		require.NoError(t, err)
+		r := readUI(t, s)
+		ownerPath := filepath.Join(dir, uiDir, r.ID, "versions", "1.0.0", ownerFile)
+		savedOwner, err := os.ReadFile(ownerPath)
+		require.NoError(t, err)
+		require.NoError(t, os.Remove(ownerPath))
+		_, err = s.mutateUI(ctx, r.ID, "discard", uiCommand(r, r.Pending))
+		require.Error(t, err)
+		require.NotNil(t, readUI(t, s).Pending)
+		require.NoError(t, os.WriteFile(ownerPath, savedOwner, 0600))
+		_, err = s.mutateUI(ctx, r.ID, "discard", uiCommand(readUI(t, s), r.Pending))
+		require.NoError(t, err)
+		require.Nil(t, readUI(t, s).Pending)
+	})
+}
+
+// @covers AC-PLUGINS-UI-ONLY-002.2
+func TestUIOnlyExpiredTrialRemoved(t *testing.T) {
+	s, _, _ := newTestService(t)
+	s.uiOnly.floor = "9.0.0"
+	s.SetKandevVersion("9.0.0")
+	ctx := authn.WithIdentity(t.Context(), operatorUI)
+	_, err := s.Install(ctx, bytes.NewReader(uiArchive(t, "1.0.0")))
+	require.NoError(t, err)
+	r := readUI(t, s)
+	q := beginUI(t, s, r, "trial", r.Pending)
+	raw, ok := s.uiOnly.trials.Load(r.ID)
+	require.True(t, ok)
+	expired := raw.(uiTrial)
+	expired.Deadline = time.Now().Add(-time.Minute)
+	s.uiOnly.trials.Store(r.ID, expired)
+	_, err = s.mutateUI(ctx, r.ID, "promote", q)
+	require.ErrorIs(t, err, errUIConflict)
+	_, loaded := s.uiOnly.trials.Load(r.ID)
+	require.False(t, loaded)
 }

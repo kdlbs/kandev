@@ -50,7 +50,15 @@ type uiRecord struct {
 
 func uiHash(data []byte) string { return fmt.Sprintf("%x", sha256.Sum256(data)) }
 func uiMarker(dir string) bool {
-	_, err := os.Lstat(filepath.Join(dir, uiDir, "DISABLED"))
+	root := filepath.Join(dir, uiDir)
+	fi, err := os.Lstat(root)
+	if os.IsNotExist(err) {
+		return false
+	}
+	if err != nil || !fi.IsDir() {
+		return true
+	}
+	_, err = os.Lstat(filepath.Join(root, "DISABLED"))
 	return !os.IsNotExist(err)
 }
 
@@ -58,8 +66,13 @@ func (s *Service) uiReserved(id string) bool {
 	if s.pluginsDir == "" || !uiID.MatchString(id) {
 		return false
 	}
-	_, err := os.Lstat(filepath.Join(s.pluginsDir, uiDir, id))
-	return !os.IsNotExist(err)
+	root := filepath.Join(s.pluginsDir, uiDir)
+	fi, err := os.Lstat(root)
+	if err != nil || !fi.IsDir() {
+		return false
+	}
+	_, err = os.Lstat(filepath.Join(root, id))
+	return err == nil
 }
 
 func (s *Service) uiCollision(id string) bool {
@@ -73,6 +86,28 @@ func (s *Service) uiCollision(id string) bool {
 	}
 	_, err := s.store.Get(id)
 	return !errors.Is(err, store.ErrNotFound)
+}
+
+func (s *Service) stageUI(root *os.Root, policy pkgtar.UIOnlyPolicy, data []byte, attempt, source string) (string, *manifest.Manifest, *uiDescriptor, error) {
+	staged, err := policy.Extract(bytes.NewReader(data), filepath.Join(s.pluginsDir, attempt), s.KandevVersion())
+	if err != nil {
+		return "", nil, nil, err
+	}
+	temp := filepath.Join(attempt, filepath.Base(staged.InstallPath))
+	m := staged.Manifest
+	raw, err := root.ReadFile(filepath.Join(temp, manifestFileName))
+	if err != nil {
+		return "", nil, nil, err
+	}
+	entry, err := root.ReadFile(filepath.Join(temp, m.UI.Bundle))
+	if err != nil {
+		return "", nil, nil, err
+	}
+	d := &uiDescriptor{
+		ID: m.ID, Kind: m.PackageKind, Version: m.Version, Minimum: m.MinKandevVersion,
+		Source: source, Digest: uiHash(data), ManifestHash: uiHash(raw), EntryHash: uiHash(entry),
+	}
+	return temp, m, d, nil
 }
 
 func (s *Service) routePackage(ctx context.Context, r io.Reader, source string) (*store.Record, error) {
@@ -93,7 +128,7 @@ func (s *Service) routePackage(ctx context.Context, r io.Reader, source string) 
 	if err != nil {
 		return nil, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	if err = uiEnsureDir(root, uiDir); err != nil {
 		return nil, err
 	}
@@ -105,23 +140,15 @@ func (s *Service) routePackage(ctx context.Context, r io.Reader, source string) 
 	if err = root.Mkdir(attempt, 0700); err != nil {
 		return nil, err
 	}
-	defer root.RemoveAll(attempt)
-	staged, err := policy.Extract(bytes.NewReader(data), filepath.Join(s.pluginsDir, attempt), s.KandevVersion())
+	defer func() { _ = root.RemoveAll(attempt) }()
+	temp, m, d, err := s.stageUI(root, policy, data, attempt, source)
 	if err != nil {
 		return nil, err
 	}
-	temp := filepath.Join(attempt, filepath.Base(staged.InstallPath))
-	m := staged.Manifest
-	d := &uiDescriptor{ID: m.ID, Kind: m.PackageKind, Version: m.Version, Minimum: m.MinKandevVersion, Source: source, Digest: uiHash(data)}
-	raw, err := root.ReadFile(filepath.Join(temp, manifestFileName))
-	if err != nil {
-		return nil, err
-	}
-	entry, err := root.ReadFile(filepath.Join(temp, m.UI.Bundle))
-	if err != nil {
-		return nil, err
-	}
-	d.ManifestHash, d.EntryHash = uiHash(raw), uiHash(entry)
+	return s.commitStagedUI(ctx, root, actor, expected, temp, m, d)
+}
+
+func (s *Service) commitStagedUI(ctx context.Context, root *os.Root, actor authn.Identity, expected uiSelection, temp string, m *manifest.Manifest, d *uiDescriptor) (*store.Record, error) {
 	s.agentToolInstallMu.Lock()
 	defer s.agentToolInstallMu.Unlock()
 	lock := s.lifecycleLocks.lockFor(m.ID)
@@ -149,32 +176,40 @@ func uiEnsureDir(root *os.Root, name string) error {
 	return nil
 }
 
+func checkExistingUIAdoption(rec *uiRecord, d *uiDescriptor) (reuse bool, err error) {
+	if rec.Removing {
+		return false, errUIConflict
+	}
+	if rec.Pending != nil {
+		if rec.Pending.Digest == d.Digest {
+			return true, nil
+		}
+		return false, errUIConflict
+	}
+	if rec.Current == nil {
+		return false, nil
+	}
+	if rec.Current.Digest == d.Digest {
+		return true, nil
+	}
+	if manifest.CompareVersions(d.Version, rec.Current.Version) <= 0 {
+		return false, errUIConflict
+	}
+	return false, nil
+}
+
 func (s *Service) adoptUI(root *os.Root, temp string, d *uiDescriptor) (*uiRecord, error) {
 	base := filepath.Join(uiDir, d.ID)
-	fresh := !s.uiReserved(d.ID)
-	rec := &uiRecord{Schema: 1, ID: d.ID, Installation: uuid.NewString()}
-	if fresh {
-		return createUI(root, temp, rec, d)
-	} else {
-		var err error
-		rec, err = loadUI(root, d.ID)
-		if err != nil || rec.Removing {
-			return nil, errUIConflict
-		}
-		if rec.Pending != nil {
-			if rec.Pending.Digest == d.Digest {
-				return rec, nil
-			}
-			return nil, errUIConflict
-		}
-		if rec.Current != nil {
-			if rec.Current.Digest == d.Digest {
-				return rec, nil
-			}
-			if manifest.CompareVersions(d.Version, rec.Current.Version) <= 0 {
-				return nil, errUIConflict
-			}
-		}
+	if !s.uiReserved(d.ID) {
+		return createUI(root, temp, &uiRecord{Schema: 1, ID: d.ID, Installation: uuid.NewString()}, d)
+	}
+	rec, err := loadUI(root, d.ID)
+	if err != nil {
+		return nil, errUIConflict
+	}
+	reuse, err := checkExistingUIAdoption(rec, d)
+	if err != nil || reuse {
+		return rec, err
 	}
 	versions := filepath.Join(base, "versions")
 	if err := uiEnsureDir(root, versions); err != nil {
@@ -240,18 +275,29 @@ func loadUI(root *os.Root, id string) (*uiRecord, error) {
 	return readUIRecord(root, record, id, journal)
 }
 
+func validUIDescriptor(id string, d *uiDescriptor) bool {
+	return d == nil || (d.ID == id && d.Kind == manifest.UIOnlyKind && uiID.MatchString(d.Version) && len(d.Digest) == 64)
+}
+
+func validUIRecord(rec *uiRecord, id string, journal bool) bool {
+	if rec.Schema != 1 || rec.ID != id || uuid.Validate(rec.Installation) != nil || rec.Revision == 0 {
+		return false
+	}
+	for _, d := range []*uiDescriptor{rec.Current, rec.Pending, rec.Previous} {
+		if !validUIDescriptor(id, d) {
+			return false
+		}
+	}
+	if journal && (!rec.Removing || rec.Enabled) {
+		return false
+	}
+	return !rec.Enabled || rec.Current != nil
+}
+
 func readUIRecord(root *os.Root, path, id string, journal bool) (*uiRecord, error) {
 	data, err := uiRead(root, path, 1<<20)
 	var rec uiRecord
-	if err != nil || json.Unmarshal(data, &rec) != nil || rec.Schema != 1 || rec.ID != id || uuid.Validate(rec.Installation) != nil || rec.Revision == 0 {
-		return nil, errUIConflict
-	}
-	for _, d := range []*uiDescriptor{rec.Current, rec.Pending, rec.Previous} {
-		if d != nil && (d.ID != id || d.Kind != manifest.UIOnlyKind || !uiID.MatchString(d.Version) || len(d.Digest) != 64) {
-			return nil, errUIConflict
-		}
-	}
-	if (journal && (!rec.Removing || rec.Enabled)) || (rec.Enabled && rec.Current == nil) {
+	if err != nil || json.Unmarshal(data, &rec) != nil || !validUIRecord(&rec, id, journal) {
 		return nil, errUIConflict
 	}
 	return &rec, nil
@@ -266,7 +312,7 @@ func uiRead(root *os.Root, name string, limit int64) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 	opened, err := f.Stat()
 	if err != nil || !os.SameFile(opened, fi) {
 		return nil, errUIConflict
@@ -295,7 +341,7 @@ func writeUIRecord(root *os.Root, base string, rec *uiRecord, operation, outcome
 	if err != nil {
 		return err
 	}
-	defer root.Remove(tmp)
+	defer func() { _ = root.Remove(tmp) }()
 	_, err = f.Write(data)
 	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
 		return err

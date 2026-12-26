@@ -26,6 +26,17 @@ type uiTrial struct {
 	Read           bool
 }
 
+func (s *Service) parseUIManifest(raw []byte, d *uiDescriptor) (*manifest.Manifest, error) {
+	m, err := manifest.Parse(raw)
+	if err != nil || m.ValidateUIOnly(s.uiOnly.floor) != nil || m.CheckUIOnlyHost(s.KandevVersion()) != nil {
+		return nil, errUIConflict
+	}
+	if m.Version != d.Version || m.ID != d.ID || m.MinKandevVersion != d.Minimum {
+		return nil, errUIConflict
+	}
+	return m, nil
+}
+
 func (s *Service) uiBytes(root *os.Root, d *uiDescriptor) ([]byte, error) {
 	if d == nil || s.uiOnly.blocked {
 		return nil, errUIConflict
@@ -42,9 +53,9 @@ func (s *Service) uiBytes(root *os.Root, d *uiDescriptor) ([]byte, error) {
 	if err != nil || uiHash(raw) != d.ManifestHash {
 		return nil, errUIConflict
 	}
-	m, err := manifest.Parse(raw)
-	if err != nil || m.ValidateUIOnly(s.uiOnly.floor) != nil || m.CheckUIOnlyHost(s.KandevVersion()) != nil || m.Version != d.Version || m.ID != d.ID || m.MinKandevVersion != d.Minimum {
-		return nil, errUIConflict
+	m, err := s.parseUIManifest(raw, d)
+	if err != nil {
+		return nil, err
 	}
 	data, err := uiRead(root, filepath.Join(version, m.UI.Bundle), pkgtar.MaxPackageBytes)
 	if err != nil || uiHash(data) != d.EntryHash {
@@ -120,55 +131,79 @@ func (s *Service) mutateUI(ctx context.Context, id, action string, q uiRequestBo
 	if err != nil {
 		return nil, err
 	}
-	defer root.Close()
+	defer func() { _ = root.Close() }()
 	r, err := loadUI(root, id)
-	if err != nil || q.Installation != r.Installation || q.Revision != r.Revision || r.Removing && action != "remove" {
+	if err != nil || q.Installation != r.Installation || q.Revision != r.Revision || r.Removing && action != uiActionRemove {
 		return nil, errUIConflict
 	}
 	s.log.Info("UI-only operation", zap.String("actor", a.UserID), zap.String("plugin_id", id), zap.String("action", action), zap.Uint64("revision", r.Revision))
-	if action == "disable" || action == "remove" || action == "discard" {
+	if action == uiActionDisable || action == uiActionRemove || action == uiActionDiscard {
 		return r, s.retireUI(ctx, root, r, action, q)
 	}
+	return s.applyUITrial(root, r, a, action, q)
+}
+
+func (s *Service) applyUITrial(root *os.Root, r *uiRecord, a authn.Identity, action string, q uiRequestBody) (any, error) {
 	d := r.target(q.Digest)
 	if d == nil {
 		return nil, errUIConflict
 	}
-	if _, denied := s.uiOnly.denied.Load(id); denied {
+	if _, denied := s.uiOnly.denied.Load(r.ID); denied {
 		return nil, errUIConflict
 	}
 	if action == "trial" || action == "rollback" {
-		if (action == "rollback") != (d == r.Previous) {
-			return nil, errUIConflict
-		}
-		if _, err = s.reviewedBytes(root, r, d); err != nil {
-			return nil, err
-		}
-		q.Handle = uuid.NewString()
-		s.uiOnly.trials.Store(id, uiTrial{Request: q, Actor: a.UserID, Session: a.SessionID, Deadline: time.Now().Add(2 * time.Minute)})
-		return map[string]string{"Handle": q.Handle}, nil
+		return s.beginUITrial(root, r, d, a, action, q)
 	}
-	raw, _ := s.uiOnly.trials.Load(id)
-	trial, ok := raw.(uiTrial)
-	if !ok || trial.Request != q || trial.Actor != a.UserID || trial.Session != a.SessionID || !time.Now().Before(trial.Deadline) {
-		return nil, errUIConflict
+	trial, err := s.takeUITrial(r.ID, a, q)
+	if err != nil {
+		return nil, err
 	}
 	if action == "cancel" {
-		s.uiOnly.trials.Delete(id)
+		s.uiOnly.trials.Delete(r.ID)
 		return r, nil
 	}
+	return s.finishUITrial(root, r, d, a, action, q, trial)
+}
+
+func (s *Service) beginUITrial(root *os.Root, r *uiRecord, d *uiDescriptor, a authn.Identity, action string, q uiRequestBody) (any, error) {
+	if (action == "rollback") != (d == r.Previous) {
+		return nil, errUIConflict
+	}
+	if _, err := s.reviewedBytes(root, r, d); err != nil {
+		return nil, err
+	}
+	q.Handle = uuid.NewString()
+	s.uiOnly.trials.Store(r.ID, uiTrial{Request: q, Actor: a.UserID, Session: a.SessionID, Deadline: time.Now().Add(2 * time.Minute)})
+	return map[string]string{"Handle": q.Handle}, nil
+}
+
+func (s *Service) takeUITrial(id string, a authn.Identity, q uiRequestBody) (uiTrial, error) {
+	raw, _ := s.uiOnly.trials.Load(id)
+	trial, ok := raw.(uiTrial)
+	if ok && !time.Now().Before(trial.Deadline) {
+		s.uiOnly.trials.Delete(id)
+		return uiTrial{}, errUIConflict
+	}
+	if !ok || trial.Request != q || trial.Actor != a.UserID || trial.Session != a.SessionID {
+		return uiTrial{}, errUIConflict
+	}
+	return trial, nil
+}
+
+func (s *Service) finishUITrial(root *os.Root, r *uiRecord, d *uiDescriptor, a authn.Identity, action string, q uiRequestBody, trial uiTrial) (any, error) {
 	data, err := s.reviewedBytes(root, r, d)
 	if err != nil {
 		return nil, err
 	}
 	if action == "entry" && !trial.Read {
 		trial.Read = true
-		s.uiOnly.trials.Store(id, trial)
+		s.uiOnly.trials.Store(r.ID, trial)
 		return data, nil
 	}
-	if action != "promote" || !trial.Read {
+	if action != uiActionPromote || !trial.Read {
 		return nil, errUIConflict
 	}
-	s.uiOnly.trials.Delete(id)
+	s.uiOnly.trials.Delete(r.ID)
 	return r, s.promoteUI(root, r, d, a.UserID, q.Operation)
 }
 
@@ -180,7 +215,7 @@ func (s *Service) promoteUI(root *os.Root, r *uiRecord, d *uiDescriptor, actor, 
 	r.Current = d
 	r.Enabled = true
 	d.ApprovedBy, d.ApprovedAt = actor, time.Now().UTC()
-	if err := saveUI(root, r, operation, "promote"); err != nil {
+	if err := saveUI(root, r, operation, uiActionPromote); err != nil {
 		return err
 	}
 	s.pruneUI(root, r)
@@ -188,24 +223,42 @@ func (s *Service) promoteUI(root *os.Root, r *uiRecord, d *uiDescriptor, actor, 
 }
 
 func (s *Service) deleteUIVersion(root *os.Root, r *uiRecord, d *uiDescriptor) error {
-	if _, err := s.reviewedBytes(root, r, d); err != nil {
-		return err
+	if d == nil {
+		return errUIConflict
 	}
-	return root.RemoveAll(filepath.Join(uiDir, d.ID, "versions", d.Version))
+	dir := filepath.Join(uiDir, r.ID, "versions", d.Version)
+	owner := uiOwned(root, dir, r.Installation, r.ID, d.Version)
+	expected := *d
+	expected.ApprovedAt = time.Time{}
+	expected.ApprovedBy = ""
+	if owner == nil || *owner != expected {
+		return errUIConflict
+	}
+	return root.RemoveAll(dir)
+}
+
+func (s *Service) discardUI(root *os.Root, r *uiRecord, q uiRequestBody) error {
+	d := r.Pending
+	if d == nil || d.Digest != q.Digest {
+		return errUIConflict
+	}
+	if (r.Current != nil && r.Current.Version == d.Version) || (r.Previous != nil && r.Previous.Version == d.Version) {
+		return errUIConflict
+	}
+	s.uiOnly.trials.Delete(r.ID)
+	dir := filepath.Join(uiDir, r.ID, "versions", d.Version)
+	if _, err := root.Lstat(dir); !os.IsNotExist(err) {
+		if err := s.deleteUIVersion(root, r, d); err != nil {
+			return err
+		}
+	}
+	r.Pending = nil
+	return saveUI(root, r, q.Operation, uiActionDiscard)
 }
 
 func (s *Service) retireUI(ctx context.Context, root *os.Root, r *uiRecord, action string, q uiRequestBody) error {
-	if action == "discard" {
-		d := r.Pending
-		if d == nil || d.Digest != q.Digest {
-			return errUIConflict
-		}
-		r.Pending = nil
-		if err := saveUI(root, r, q.Operation, action); err != nil {
-			return err
-		}
-		s.uiOnly.trials.Delete(r.ID)
-		return s.deleteUIVersion(root, r, d)
+	if action == uiActionDiscard {
+		return s.discardUI(root, r, q)
 	}
 	target := r.Current
 	if target == nil {
@@ -216,7 +269,7 @@ func (s *Service) retireUI(ctx context.Context, root *os.Root, r *uiRecord, acti
 	}
 	s.uiOnly.trials.Delete(r.ID)
 	r.Enabled = false
-	r.Removing = action == "remove"
+	r.Removing = action == uiActionRemove
 	if err := saveUI(root, r, q.Operation, action); err != nil {
 		s.uiOnly.denied.Store(r.ID, true)
 		return err
