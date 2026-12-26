@@ -3,7 +3,6 @@ package controller
 import (
 	"context"
 	"path/filepath"
-	"sync"
 	"testing"
 
 	"github.com/jmoiron/sqlx"
@@ -54,27 +53,26 @@ func TestCreateStepWithoutPositionAcceptsEarlierSessionTarget(t *testing.T) {
 	require.Equal(t, 1, resp.Step.Position)
 }
 
+// Both creates read the same end position before either one inserts.
+//
 // @covers AC-TASKS-WORKFLOW-STEP-ORDERING-002.3
-func TestCreateStepWithoutPositionConcurrently(t *testing.T) {
+func TestAppendStepsThatReadTheSameEndPosition(t *testing.T) {
 	controller, repo := newCreateStepController(t)
 	ctx := context.Background()
-	const count = 8
-	errs := make([]error, count)
-	var wg sync.WaitGroup
-	for i := range count {
-		wg.Go(func() {
-			_, errs[i] = controller.CreateStep(ctx, CreateStepRequest{WorkflowID: "wf", Name: "Step"})
-		})
-	}
-	wg.Wait()
-	for _, err := range errs {
-		require.NoError(t, err)
-	}
+	require.NoError(t, repo.CreateStep(ctx, &models.WorkflowStep{WorkflowID: "wf", Name: "Existing"}))
 
-	steps, err := repo.ListStepsByWorkflow(ctx, "wf")
-	require.NoError(t, err)
-	require.Len(t, steps, count)
-	for i, step := range steps {
-		require.Equal(t, i, step.Position)
+	appended := []*models.WorkflowStep{{WorkflowID: "wf", Name: "First"}, {WorkflowID: "wf", Name: "Second"}}
+	for _, step := range appended {
+		end, err := controller.svc.NextStepPosition(ctx, "wf")
+		require.NoError(t, err)
+		require.Equal(t, 1, end)
+		step.Position = end
+	}
+	for i, step := range appended {
+		_, err := controller.svc.AppendStepWithStartStepUpdates(ctx, step)
+		require.NoError(t, err)
+		stored, err := repo.GetStep(ctx, step.ID)
+		require.NoError(t, err)
+		require.Equal(t, i+1, stored.Position)
 	}
 }

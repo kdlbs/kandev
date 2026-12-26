@@ -716,15 +716,28 @@ func (r *Repository) lockWorkflowRowForStepWrite(
 	return nil
 }
 
+// demoteStartStepsForCreate clears the other start steps when the new step is
+// the start step.
+func (r *Repository) demoteStartStepsForCreate(
+	ctx context.Context, tx *sqlx.Tx, step *models.WorkflowStep, expectedWorkflow *time.Time,
+) ([]*models.WorkflowStep, error) {
+	if !step.IsStartStep {
+		return nil, nil
+	}
+	if expectedWorkflow == nil {
+		return r.demoteOtherStartSteps(ctx, tx, step.WorkflowID, step.ID, step.UpdatedAt)
+	}
+	return r.demoteOtherStartStepsIfWorkflowUnchanged(ctx, tx, step.WorkflowID, step.ID, step.UpdatedAt, *expectedWorkflow)
+}
+
 func (r *Repository) createStepWithDemotedStartSteps(
 	ctx context.Context, step *models.WorkflowStep, expectedWorkflow *time.Time, appendToEnd bool,
 ) ([]*models.WorkflowStep, error) {
 	if step.ID == "" {
 		step.ID = uuid.New().String()
 	}
-	now := time.Now().UTC()
-	step.CreatedAt = now
-	step.UpdatedAt = now
+	step.CreatedAt = time.Now().UTC()
+	step.UpdatedAt = step.CreatedAt
 	step.ProfileSessionStartPolicy = taskmodels.NormalizeWorkflowProfileSessionStartPolicy(string(step.ProfileSessionStartPolicy))
 	step.ProfileSessionEndPolicy = taskmodels.NormalizeWorkflowProfileSessionEndPolicy(string(step.ProfileSessionEndPolicy))
 	sessionTargetJSON, err := marshalSessionTarget(step.SessionTarget)
@@ -759,16 +772,9 @@ func (r *Repository) createStepWithDemotedStartSteps(
 		}
 	}
 
-	var demoted []*models.WorkflowStep
-	if step.IsStartStep {
-		if expectedWorkflow == nil {
-			demoted, err = r.demoteOtherStartSteps(ctx, tx, step.WorkflowID, step.ID, now)
-		} else {
-			demoted, err = r.demoteOtherStartStepsIfWorkflowUnchanged(ctx, tx, step.WorkflowID, step.ID, now, *expectedWorkflow)
-		}
-		if err != nil {
-			return nil, err
-		}
+	demoted, err := r.demoteStartStepsForCreate(ctx, tx, step, expectedWorkflow)
+	if err != nil {
+		return nil, err
 	}
 
 	insertQuery := `

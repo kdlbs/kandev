@@ -248,27 +248,36 @@ func (c *Controller) CreateStep(ctx context.Context, req CreateStepRequest) (*Ge
 	if req.PullFromStepID != nil {
 		step.PullFromStepID = strings.TrimSpace(*req.PullFromStepID)
 	}
-	createStep := c.svc.CreateStepWithStartStepUpdates
-	if req.Position != nil {
-		step.Position = *req.Position
-	} else {
-		// Reference validation compares positions, so it needs the end position
-		// before the insert transaction assigns the final one.
-		position, err := c.svc.NextStepPosition(ctx, req.WorkflowID)
-		if err != nil {
-			return nil, err
-		}
-		step.Position = position
-		createStep = c.svc.AppendStepWithStartStepUpdates
-	}
-	if err := c.ValidateStepReferences(ctx, step); err != nil {
-		return nil, err
-	}
-	demotedStartSteps, err := createStep(ctx, step)
+	demotedStartSteps, err := c.insertStep(ctx, step, req.Position)
 	if err != nil {
 		return nil, err
 	}
 	return &GetStepResponse{Step: step, DemotedStartSteps: demotedStartSteps}, nil
+}
+
+// insertStep validates and stores a new step at position, or after the last
+// step when position is nil.
+func (c *Controller) insertStep(
+	ctx context.Context, step *models.WorkflowStep, position *int,
+) ([]*models.WorkflowStep, error) {
+	if position != nil {
+		step.Position = *position
+		if err := c.ValidateStepReferences(ctx, step); err != nil {
+			return nil, err
+		}
+		return c.svc.CreateStepWithStartStepUpdates(ctx, step)
+	}
+	// Reference validation compares positions, so it needs the end position
+	// before the insert transaction assigns the final one.
+	end, err := c.svc.NextStepPosition(ctx, step.WorkflowID)
+	if err != nil {
+		return nil, err
+	}
+	step.Position = end
+	if err := c.ValidateStepReferences(ctx, step); err != nil {
+		return nil, err
+	}
+	return c.svc.AppendStepWithStartStepUpdates(ctx, step)
 }
 
 // UpdateStepRequest is the request for updating a workflow step.
