@@ -606,6 +606,12 @@ def order06_upgrade_report():
         cell["checkpoints"]["upgrade-installed"]["file_digest"] = "c" * 64
         cell["checkpoints"]["restart-1-installed"]["file_digest"] = "c" * 64
         cell["checkpoints"]["restart-2-installed"]["file_digest"] = "c" * 64
+        restore = cell["checkpoints"]["matched-prior-restore"]
+        restore["details"].update({
+            "prior_reference_table_count": str(restore["table_count"]),
+            "prior_reference_table_digest": restore["table_digest"],
+            "prior_reference_file_digest": restore["file_digest"],
+        })
     return report
 
 
@@ -888,8 +894,11 @@ class SSOTestResultsTests(unittest.TestCase):
             reject(lambda r: r["cells"]["sqlite/legacy-plugin/tenancy-off"]["baseline_probes"]["logins"].__setitem__("legacy-plugin", "denied"), "baseline login legacy-plugin")
             reject(lambda r: r["cells"]["sqlite/legacy-plugin/tenancy-off"]["baseline_probes"]["logins"].__setitem__("legacy-plugin", "accepted"), "baseline login legacy-plugin")
             reject(lambda r: r["cells"]["sqlite/local/tenancy-off"]["checkpoints"]["baseline"].__setitem__("probe_digest", "f" * 64), "does not match the recorded probe data")
-            reject(lambda r: r["cells"][cell]["checkpoints"]["matched-prior-restore"].__setitem__("table_digest", "f" * 64), "matched prior restore table_digest differs")
-            reject(lambda r: r["cells"][cell]["checkpoints"]["matched-prior-restore"].__setitem__("file_digest", "f" * 64), "matched prior restore file_digest differs")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["matched-prior-restore"].__setitem__("table_digest", "f" * 64), "matched prior reference table_digest differs")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["matched-prior-restore"].__setitem__("file_digest", "f" * 64), "matched prior reference file_digest differs")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["matched-prior-restore"]["details"].__setitem__("prior_reference_table_count", "999"), "matched prior reference table_count differs")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["matched-prior-restore"]["details"].__setitem__("prior_reference_table_digest", "f" * 64), "matched prior reference table_digest differs")
+            reject(lambda r: r["cells"][cell]["checkpoints"]["matched-prior-restore"]["details"].__setitem__("prior_reference_file_digest", "f" * 64), "matched prior reference file_digest differs")
             def change_prior_tree_and_references(candidate):
                 candidate["provenance"]["prior"]["source_tree"] = "9" * 40
                 for cell_report in candidate["cells"].values():

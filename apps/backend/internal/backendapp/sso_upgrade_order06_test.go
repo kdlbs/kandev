@@ -49,6 +49,17 @@ func ssoOrder06TableDigests(snapshot *ssoSnapshot) map[string]string {
 	return ssoTableDigests(canonical)
 }
 
+func ssoOrder06PriorReferenceDetails(snapshot *ssoSnapshot, startupCount int) map[string]string {
+	tableDigests := ssoOrder06TableDigests(snapshot)
+	return map[string]string{
+		"comparison":                   "strict prior snapshot after the same startup count",
+		"matched_startups":             fmt.Sprint(startupCount),
+		"prior_reference_table_count":  fmt.Sprint(len(tableDigests)),
+		"prior_reference_table_digest": ssoOverallDigest(tableDigests),
+		"prior_reference_file_digest":  ssoOverallDigest(snapshot.Files),
+	}
+}
+
 type ssoOrder06Evidence struct {
 	PriorRevision       string
 	ControlRevision     string
@@ -461,7 +472,7 @@ func TestSSOOrder06TableDigestsIgnoreColumnOrder(t *testing.T) {
 				{Kind: "string", Value: "legacy"},
 			}},
 		},
-	}}
+	}, Files: map[string]string{"home/config.yml": "config-digest"}}
 	reordered := &ssoSnapshot{Tables: map[string]ssoTableData{
 		"auth_sessions": {
 			Columns: []string{"credential_provenance", "id", "user_id"},
@@ -471,8 +482,10 @@ func TestSSOOrder06TableDigestsIgnoreColumnOrder(t *testing.T) {
 				{Kind: "string", Value: "user-1"},
 			}},
 		},
-	}}
+	}, Files: map[string]string{"home/config.yml": "config-digest"}}
 	require.Equal(t, ssoOrder06TableDigests(first), ssoOrder06TableDigests(reordered))
+	require.Equal(t, ssoOrder06PriorReferenceDetails(first, 2), ssoOrder06PriorReferenceDetails(reordered, 2),
+		"reported matched-prior references must use the canonical table projection")
 
 	changedSessionOwner := cloneSSOSnapshot(first)
 	ownerTable := changedSessionOwner.Tables["auth_sessions"]
@@ -487,6 +500,9 @@ func TestSSOOrder06TableDigestsIgnoreColumnOrder(t *testing.T) {
 	changedSessionValue.Tables["auth_sessions"] = changedTable
 	require.NotEqual(t, ssoOrder06TableDigests(first), ssoOrder06TableDigests(changedSessionValue),
 		"canonical column order must retain named session values in the digest")
+	require.NotEqual(t, ssoOrder06PriorReferenceDetails(first, 2)["prior_reference_table_digest"],
+		ssoOrder06PriorReferenceDetails(changedSessionValue, 2)["prior_reference_table_digest"],
+		"reported prior reference must bind the named session value")
 }
 
 func TestSSOOrder06MainlineControlRequiresStrictZeroDelta(t *testing.T) {

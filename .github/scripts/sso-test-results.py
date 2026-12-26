@@ -1710,10 +1710,21 @@ def verify_order06_upgrade_report(
                 count = {"base-control": "1", "base-control-restart-1": "2", "base-control-restart-2": "3"}[checkpoint]
                 if details.get("schema_delta") != "0" or details.get("matched_startups") != count:
                     raise ValueError(f"{checkpoint_prefix} does not prove zero-delta matched control startup")
-            if checkpoint == "matched-prior-restore" and (
-                details.get("matched_startups") != "2" or "strict prior snapshot" not in details.get("comparison", "")
-            ):
-                raise ValueError(f"{checkpoint_prefix} does not prove a matched prior restore")
+            if checkpoint == "matched-prior-restore":
+                if details.get("matched_startups") != "2" or "strict prior snapshot" not in details.get("comparison", ""):
+                    raise ValueError(f"{checkpoint_prefix} does not prove a matched prior restore")
+                prior_reference_count = details.get("prior_reference_table_count")
+                if not isinstance(prior_reference_count, str) or not re.fullmatch(r"[1-9][0-9]*", prior_reference_count):
+                    raise ValueError(f"{checkpoint_prefix} has an invalid matched prior reference table count")
+                prior_reference_fields = {
+                    "prior_reference_table_count": "table_count",
+                    "prior_reference_table_digest": "table_digest",
+                    "prior_reference_file_digest": "file_digest",
+                }
+                for reference_field, check_field in prior_reference_fields.items():
+                    expected_reference = str(check.get(check_field))
+                    if details.get(reference_field) != expected_reference:
+                        raise ValueError(f"{checkpoint_prefix} matched prior reference {check_field} differs")
 
             expected_details: dict[str, str] = {}
             if checkpoint in {"upgrade", "restart-1", "restart-2"}:

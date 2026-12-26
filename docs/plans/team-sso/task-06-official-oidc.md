@@ -1561,10 +1561,12 @@ handoff bundle.
 ### Order 06 report and overlay provenance correction · 2026-12-26
 
 The legacy-mode baseline now requires the host probe's actual successful
-result, `ok:seed-user-legacy`. The matched prior restore must have the same
-table count, canonical table digest and home-file digest as the matching
-zero-delta control checkpoint. Regression cases reject the old `accepted`
-value and well-formed replacement table and file digests.
+result, `ok:seed-user-legacy`. The matched prior restore records its reference
+table count, canonical table digest and home-file digest from the historical
+prior snapshot at the same startup count. The checker binds the restore to
+those values and to the matching zero-delta control checkpoint. Regression
+cases reject the old `accepted` value and valid-format replacement reference,
+table and file digests.
 
 The report collector now requires the exact eight prior/control overlay
 replacements and the single candidate editor-clock replacement. It checks each

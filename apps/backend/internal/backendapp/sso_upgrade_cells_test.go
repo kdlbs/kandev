@@ -380,8 +380,15 @@ func (h *ssoUpgradeHarness) runUpgradeCell(t *testing.T, cell ssoUpgradeCell) {
 	restoreProbes := h.runPriorAction(t, restoreProbeTarget, cell, "probe")
 	assertMatches("restore", restoreTarget, restoreSnapshot, historicalSnapshots[1], restoreProbes, nil,
 		h.prior.Revision, h.prior.Revision)
+	restoreDetails := map[string]string{
+		"comparison":       "strict prior snapshot after the same startup count",
+		"matched_startups": "2",
+	}
+	if h.order == "06" {
+		restoreDetails = ssoOrder06PriorReferenceDetails(historicalSnapshots[1], 2)
+	}
 	h.recordCheckpoint(t, cellReport, "matched-prior-restore", h.prior, restoreTarget, restoreSnapshot, restoreProbes, true,
-		map[string]string{"comparison": "strict prior snapshot after the same startup count", "matched_startups": "2"})
+		restoreDetails)
 
 	// Roll back the real expansion before commit, then retry startup twice. The
 	// fresh copy lacks the latest applicable expansion table, so the retries
