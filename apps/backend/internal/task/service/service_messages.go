@@ -303,7 +303,7 @@ func (s *Service) CreateMessage(ctx context.Context, req *CreateMessageRequest) 
 				ctx,
 				req.TaskSessionID,
 				messageID,
-				turnDeliveryOrigin{streamID: req.TurnOriginStreamID, sequence: req.TurnOriginSequence},
+				models.TurnDeliveryOrigin{StreamID: req.TurnOriginStreamID, Sequence: req.TurnOriginSequence},
 				messageCreateMaxRetries,
 				messageCreateRetryDelay,
 			)
@@ -825,7 +825,7 @@ func (s *Service) getSessionWithRetry(ctx context.Context, sessionID, messageID 
 func (s *Service) getOrStartTurnWithRetry(
 	ctx context.Context,
 	sessionID, messageID string,
-	origin turnDeliveryOrigin,
+	origin models.TurnDeliveryOrigin,
 	maxRetries int,
 	retryDelay time.Duration,
 ) (*models.Turn, error) {
@@ -880,7 +880,7 @@ func (s *Service) buildMessage(ctx context.Context, id string, req *CreateMessag
 				ctx,
 				req.TaskSessionID,
 				id,
-				turnDeliveryOrigin{streamID: req.TurnOriginStreamID, sequence: req.TurnOriginSequence},
+				models.TurnDeliveryOrigin{StreamID: req.TurnOriginStreamID, Sequence: req.TurnOriginSequence},
 				messageCreateMaxRetries,
 				messageCreateRetryDelay,
 			)
