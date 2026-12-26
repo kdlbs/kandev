@@ -236,6 +236,21 @@ Focused backend checks passed for the installer, discovery, native update status
       "/root/.cache/kdev-control/runs/review6282-0b9/delivery-fixture-delta.log": "064ca60e58c72873e9c76e4ab543a51b895d0cc9c685852c9f55e912aee9c62c",
       "/root/.cache/kdev-control/runs/review6282-0b9/delivery-launcher-green.log": "d57446d1e60b5f99b9df9eb43b18504312917b5206c10171fd85806bcb6243e8"
     }
+  },
+  {
+    "id": "runtime",
+    "attempt": 5,
+    "revision": "92b75e6c71ef",
+    "digest": "170079641d6337ce3b60f12b0c7cb5ba4b6394b83cdf00a60bf99c8b69b64493",
+    "observed": "Grok runtime selections and the launcher PATH cases passed on the rebased tree.",
+    "verdict": "pass",
+    "resolution": "Rechecked after rebasing onto main, which changed backend inputs.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/unified-grok-rebase.TznivT/runtime.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/unified-grok-rebase.TznivT/runtime.log": "24c0b80a04b39f8b34192abcdb4705f3ffe2204d127ea7f9405d467b2273edca"
+    }
   }
 ]
 ```

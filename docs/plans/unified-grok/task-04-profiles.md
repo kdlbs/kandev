@@ -341,6 +341,65 @@ Backend and web implementation completed with public docs updated (`docs/public/
         "visual_verdict": "pass"
       }
     }
+  },
+  {
+    "id": "profiles",
+    "attempt": 3,
+    "revision": "92b75e6c71ef",
+    "digest": "7a4c9bd1f4933d20f6f90c64e5bc50c2f49af81a420ffd68f1a559c552d4c24a",
+    "observed": "Grok ACP and migration tests, typecheck and both journeys passed on the rebased tree.",
+    "verdict": "pass",
+    "resolution": "Rechecked after rebasing onto main, which changed backend inputs. Kept the earlier visual review: its captures predate the rebase and no web input changed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/unified-grok-rebase.TznivT/profiles.log",
+      "/root/.cache/kdev-control/runs/unified-grok-rebase.TznivT/web-types.log",
+      "/root/.cache/kdev-control/runs/unified-grok-rebase.TznivT/desktop.log",
+      "/root/.cache/kdev-control/runs/unified-grok-rebase.TznivT/mobile.log",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--draft.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--unavailable.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--draft.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--unavailable.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/unified-grok-rebase.TznivT/profiles.log": "79b940458d100a7cdb2030d7abd750369270ac807d506dc3b6243aaeaf2472d1",
+      "/root/.cache/kdev-control/runs/unified-grok-rebase.TznivT/web-types.log": "743f36eaad6aa79d0b656ce029061741aa58d4d70f4d67fb220226eb98b8cb5a",
+      "/root/.cache/kdev-control/runs/unified-grok-rebase.TznivT/desktop.log": "605f1e836c2ed85412a56463c69508c81b88871d93546cda30f773eb8c386ff1",
+      "/root/.cache/kdev-control/runs/unified-grok-rebase.TznivT/mobile.log": "ce522135ce23b7a6ae4e15e1c4b7e293c4fcef072ba0222b25571e8c25bb36c3",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--draft.png": "2553d4428792beb83d4c426986fd3ab8516b0d533f88ad77b1e93dafb8d537c6",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--unavailable.png": "30fc1233943a84a3788f236a547acab386bfab45d4a89d66c651473c71d44cf7",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--draft.png": "251150d1250c89cd54665f48f49b84bdc21756c9d92e2bda78032adbc4c6d1c1",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--unavailable.png": "a013e2d566d107fae6d046c79f0a4c2588f02702cba0ca345f2b9257ae33ff1b"
+    },
+    "review": {
+      "desktop/draft": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--draft.png",
+        "simplicity": "The draft lists omitted settings and offers Cancel. Model choice waits for sign-in.",
+        "visual": "The blank picker shows a placeholder. The floating save bar is separate from Cancel.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/unavailable": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--unavailable.png",
+        "simplicity": "The alert asks for a replacement, the picker is blank and Save is disabled. The journey then chose Grok 4.7, saved and read it back.",
+        "visual": "The alert wraps in its panel. The floating save bar overlays the model row until the page scrolls.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/draft": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--draft.png",
+        "simplicity": "The draft lists omitted settings and offers Cancel.",
+        "visual": "The sticky save bar covers the lower edge of Cancel until the page scrolls. Cancel stayed tappable.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/unavailable": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--unavailable.png",
+        "simplicity": "Scrolled to the picker it shows a placeholder and Save is disabled. The journey then chose Grok 4.7, saved and read it back.",
+        "visual": "The picker and save bar are both reachable with no horizontal overflow.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```

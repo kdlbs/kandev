@@ -723,6 +723,151 @@ Verified checks:
         "visual_verdict": "pass"
       }
     }
+  },
+  {
+    "id": "settings-journey",
+    "attempt": 5,
+    "revision": "92b75e6c71ef",
+    "digest": "0006be21f2cadce1908de6db4081cef7f768ed66722dc94e63905ccca7058f99",
+    "observed": "Desktop and phone journeys passed on the rebased tree.",
+    "verdict": "pass",
+    "resolution": "Rechecked after rebasing onto main, which changed backend inputs. Kept the earlier visual review: its captures predate the rebase and no web input changed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/unified-grok-rebase.TznivT/desktop.log",
+      "/root/.cache/kdev-control/runs/unified-grok-rebase.TznivT/mobile.log",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--setup.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--error.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--recovered.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--draft.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--saved.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--chat.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--terminal.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--setup.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--error.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--recovered.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--draft.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--saved.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--chat.png",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--terminal.png"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/unified-grok-rebase.TznivT/desktop.log": "605f1e836c2ed85412a56463c69508c81b88871d93546cda30f773eb8c386ff1",
+      "/root/.cache/kdev-control/runs/unified-grok-rebase.TznivT/mobile.log": "ce522135ce23b7a6ae4e15e1c4b7e293c4fcef072ba0222b25571e8c25bb36c3",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--setup.png": "00ea071ad11de200b0f1f63164f147bc4d2fdf14b2cf19970b428b3b218461ab",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--error.png": "194ecf6316e2fc62cb99e0ef7ef258c9f26b7675c713b082237fe467dd3c2fee",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--recovered.png": "c38f4878c124580cffa94b443c45cb979f463b885bf2261e0ff8cbaf7f6c9a31",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--draft.png": "2553d4428792beb83d4c426986fd3ab8516b0d533f88ad77b1e93dafb8d537c6",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--saved.png": "d656a5829e8b1b279b83841a1e3c068315a6deb4f82e5fdddc207bcc8db12c98",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--chat.png": "c9ce9e7c3c62d01ecf2ba83b3a60cdd863adaae9c99bf7b5112d161ec6400034",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--terminal.png": "c6f41490076baa81156539616c28c46fbc67933d1b429af3342959a584003e5a",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--setup.png": "884980fe5ba93981342deca42e1a6d12cc1ed322a0c127df3f9babbb6813819f",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--error.png": "943dd184a98130a385c74fa8c986e6a3541a7e8b3cbacc08a31a56a1a23264d2",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--recovered.png": "24e4144432a43dd1507a67be7740c36909706fd115798df0ef86e0068d3eb9b8",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--draft.png": "251150d1250c89cd54665f48f49b84bdc21756c9d92e2bda78032adbc4c6d1c1",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--saved.png": "7f1dbe33fe0650e96625fa148482011162cc5162d44530d1d568ff30936d9991",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--chat.png": "99f0f38b933990354813092be5b13c00656e56dc70275a0d0fe83285643d628b",
+      "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--terminal.png": "8a3c30c199c49f5a671f03a701508a55409fbeba02938b941a43136e208acab2"
+    },
+    "review": {
+      "desktop/setup": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--setup.png",
+        "simplicity": "Recommended and legacy badges mark the migration direction.",
+        "visual": "Badges sit beside the agent names. The unchanged Not installed badge also shows on every card in this fixture, although discovery reports Grok and Cursor available.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/error": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--error.png",
+        "simplicity": "Retry sits beside the unknown status with manual guidance.",
+        "visual": "Retry, guidance and Close are visible and unclipped.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/recovered": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--recovered.png",
+        "simplicity": "The checked version 2.0.25, channel and manual command replace Retry. Observed stays Unknown.",
+        "visual": "The recovery lines are readable and do not overlap.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/draft": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--draft.png",
+        "simplicity": "The draft lists omitted settings and offers Cancel. Model choice waits for sign-in.",
+        "visual": "The blank picker shows a placeholder. The floating save bar is separate from Cancel.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/saved": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--saved.png",
+        "simplicity": "Both profiles persist after reload.",
+        "visual": "Rows and actions fit the cards. The unchanged Not installed badge remains as on setup.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/chat": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--chat.png",
+        "simplicity": "Reload restores the reply from the migrated model.",
+        "visual": "Reply and composer fit without overlap.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/terminal": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-desktop/unified-grok--terminal.png",
+        "simplicity": "The terminal connected with the chosen model and explicit approval flag, and listed the Kandev MCP tools.",
+        "visual": "Terminal output fits the session pane.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/setup": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--setup.png",
+        "simplicity": "Recommended and legacy badges mark the migration direction.",
+        "visual": "Cards stack without horizontal overflow. The unchanged Not installed badge also shows on every card in this fixture.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/error": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--error.png",
+        "simplicity": "The drawer offers Retry and manual guidance.",
+        "visual": "Targets are touch sized and the drawer is contained.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/recovered": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--recovered.png",
+        "simplicity": "The checked version 2.0.25, channel and manual command replace Retry.",
+        "visual": "The text wraps inside the drawer without overlap.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/draft": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--draft.png",
+        "simplicity": "The draft lists omitted settings and offers Cancel.",
+        "visual": "The sticky save bar covers the lower edge of Cancel until the page scrolls. Cancel stayed tappable.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/saved": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--saved.png",
+        "simplicity": "Both profiles persist after reload.",
+        "visual": "Rows and actions stay inside the cards.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/chat": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--chat.png",
+        "simplicity": "Reload restores the Grok reply.",
+        "visual": "Reply and composer fit the viewport.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/terminal": {
+        "capture": "/root/.cache/kdev-control/runs/unified-grok-fixup.e65mFx/final-phone/mobile-unified-grok--terminal.png",
+        "simplicity": "The terminal connected with the chosen model and explicit approval flag.",
+        "visual": "Output wraps and the key bar scrolls inside its row.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    }
   }
 ]
 ```
