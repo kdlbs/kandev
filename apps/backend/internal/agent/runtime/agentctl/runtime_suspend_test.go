@@ -1,0 +1,147 @@
+package client
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strconv"
+	"sync/atomic"
+	"testing"
+
+	"github.com/kandev/kandev/internal/common/logger"
+)
+
+func newSuspendTestBinding(t *testing.T, handler http.HandlerFunc) (*RuntimeOwner, *RuntimeBindingCandidate) {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	host, portText, err := net.SplitHostPort(server.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := NewRuntimeOwner(nil, logger.Default(), "boot-one")
+	t.Cleanup(owner.Stop)
+	candidate, err := owner.PrepareBinding()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := candidate.Configure(host, port, "secret", 1, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := candidate.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	return owner, candidate
+}
+
+func TestSuspendedRuntimeKeepsBindingAndRefusesNewRequests(t *testing.T) {
+	var requests atomic.Int32
+	owner, candidate := newSuspendTestBinding(t, func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		w.WriteHeader(http.StatusOK)
+	})
+	lease, err := owner.Acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Close()
+	control := lease.NewControlClient(logger.Default())
+
+	if !candidate.Suspend() {
+		t.Fatal("Suspend() = false for the published binding")
+	}
+	snapshot, _ := owner.Snapshot()
+	if snapshot.Status != AvailabilityStatusUnavailable || snapshot.Reason != AvailabilityReasonOwnershipUnverified ||
+		snapshot.RuntimeEpoch != candidate.Epoch() || snapshot.RetryAllowed {
+		t.Fatalf("suspended snapshot = %+v", snapshot)
+	}
+	if _, err := owner.Acquire(context.Background()); !errors.Is(err, ErrRuntimeUnavailable) {
+		t.Fatalf("Acquire() = %v, want unavailable", err)
+	}
+	if err := lease.CheckCurrent(); !errors.Is(err, ErrRuntimeUnavailable) {
+		t.Fatalf("CheckCurrent() = %v, want unavailable, not retired", err)
+	}
+	if err := control.Health(context.Background()); !errors.Is(err, ErrRuntimeUnavailable) {
+		t.Fatalf("Health() = %v, want unavailable", err)
+	}
+	if requests.Load() != 0 {
+		t.Fatal("a request reached the suspended runtime")
+	}
+	if lease.Context().Err() != nil || !owner.IsEpochBound(candidate.Epoch()) || owner.IsEpochCurrent(candidate.Epoch()) {
+		t.Fatal("suspension retired the binding or left it current")
+	}
+
+	if !candidate.Resume() {
+		t.Fatal("Resume() = false for the suspended binding")
+	}
+	resumed, _ := owner.Snapshot()
+	if resumed.Status != AvailabilityStatusAvailable || resumed.RuntimeEpoch != candidate.Epoch() ||
+		resumed.Revision <= snapshot.Revision {
+		t.Fatalf("resumed snapshot = %+v", resumed)
+	}
+	if err := lease.CheckCurrent(); err != nil {
+		t.Fatalf("lease taken before the outage: %v", err)
+	}
+	if err := control.Health(context.Background()); err != nil {
+		t.Fatalf("client built before the outage: %v", err)
+	}
+}
+
+func TestSuspensionDeliversRequestsAlreadySent(t *testing.T) {
+	var suspend func() bool
+	owner, candidate := newSuspendTestBinding(t, func(w http.ResponseWriter, _ *http.Request) {
+		suspend()
+		_, _ = w.Write([]byte("done"))
+	})
+	suspend = candidate.Suspend
+	lease, err := owner.Acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Close()
+	transport := &runtimeBindingTransport{guard: lease.bindingGuard()}
+	request, err := http.NewRequest(http.MethodPost, "http://"+net.JoinHostPort(lease.binding.host,
+		strconv.Itoa(lease.binding.port)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := transport.RoundTrip(request)
+	if err != nil {
+		t.Fatalf("accepted request reported as failed: %v", err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	if body, err := io.ReadAll(response.Body); err != nil || string(body) != "done" {
+		t.Fatalf("body = %q, %v", body, err)
+	}
+}
+
+func TestRetiredRuntimeCannotBeSuspendedOrResumed(t *testing.T) {
+	owner, candidate := newSuspendTestBinding(t, func(http.ResponseWriter, *http.Request) {})
+	lease, err := owner.Acquire(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Close()
+	if candidate.Resume() {
+		t.Fatal("Resume() = true for a binding that was not suspended")
+	}
+	if !candidate.Suspend() {
+		t.Fatal("suspend")
+	}
+	if !candidate.MarkUnexpectedExitWithReason(AvailabilityReasonOwnershipUnverified) {
+		t.Fatal("a suspended binding must still be retirable")
+	}
+	if candidate.Suspend() || candidate.Resume() || owner.IsEpochBound(candidate.Epoch()) {
+		t.Fatal("retired binding came back")
+	}
+	if err := lease.CheckCurrent(); !errors.Is(err, ErrRuntimeLeaseRetired) {
+		t.Fatalf("CheckCurrent() = %v, want retired", err)
+	}
+}

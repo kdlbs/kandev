@@ -118,35 +118,8 @@ func provideAgentctlLauncher(
 				agentctlclient.WithControlAuthToken(cfg.Agent.StandaloneAuthToken))
 			adoptedMonitor = agentctlclient.NewAdoptedRuntimeMonitor(probe, result.serverIdentity,
 				result.processIdentity, adoptedMonitorInterval, cfg.Agentctl.RecoveryReadTimeout,
-				cfg.Agentctl.RecoveryReadRetries, nil, func(observation agentctlclient.RuntimeObservation) {
-					log.Warn("adopted agentctl runtime requires recovery action",
-						zap.String("evidence", string(observation.Evidence)))
-					if result.stopRenewal != nil {
-						result.stopRenewal()
-					}
-					reason := agentctlclient.AvailabilityReasonOwnershipUnverified
-					safeToReplace := false
-					if observation.Evidence == agentctlclient.RuntimeEvidenceProcessExited {
-						containCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-						containErr := processidentity.TerminateOwnedSession(containCtx, observation.ProcessIdentity, time.Second)
-						cancel()
-						if containErr == nil {
-							reason = agentctlclient.AvailabilityReasonAgentctlExited
-							safeToReplace = true
-						} else {
-							log.Warn("adopted agentctl descendants could not be verified and contained",
-								zap.String("recovery_outcome", "ownership_unverified"))
-						}
-					}
-					if !candidate.MarkUnexpectedExitWithReason(reason) {
-						log.Debug("ignored adopted agentctl health result for a retired runtime epoch",
-							zap.String("evidence", string(observation.Evidence)))
-						return
-					}
-					if options.onRuntimeLoss != nil {
-						options.onRuntimeLoss(candidate.Epoch(), reason, safeToReplace)
-					}
-				})
+				cfg.Agentctl.RecoveryReadRetries, nil,
+				adoptedRuntimeObserver(log, candidate, result.stopRenewal, options.onRuntimeLoss))
 			previousCleanup := result.cleanup
 			result.cleanup = func() error {
 				adoptedMonitor.Stop()
@@ -187,6 +160,69 @@ func provideAgentctlLauncher(
 		fresh.inheritedRecordScope = scope
 	}
 	return fresh, err
+}
+
+// adoptedRuntimeObserver suspends the adopted runtime while its server cannot
+// be verified, keeping renewal running so the server does not reap itself, and
+// retires it only on terminal evidence.
+func adoptedRuntimeObserver(
+	log *logger.Logger,
+	candidate *agentctlclient.RuntimeBindingCandidate,
+	stopRenewal func(),
+	onRuntimeLoss agentctlclient.RuntimeLossHandler,
+) func(agentctlclient.RuntimeObservation) {
+	return func(observation agentctlclient.RuntimeObservation) {
+		evidence := zap.String("evidence", string(observation.Evidence))
+		if observation.Evidence == agentctlclient.RuntimeEvidenceHealthy {
+			if candidate.Resume() {
+				log.Info("adopted agentctl runtime answered again", evidence)
+			}
+			return
+		}
+		if !observation.Evidence.Terminal() {
+			if candidate.Suspend() {
+				log.Warn("adopted agentctl runtime is not answering; checking until it does", evidence)
+			}
+			return
+		}
+		retireAdoptedRuntime(log, candidate, observation, stopRenewal, onRuntimeLoss)
+	}
+}
+
+func retireAdoptedRuntime(
+	log *logger.Logger,
+	candidate *agentctlclient.RuntimeBindingCandidate,
+	observation agentctlclient.RuntimeObservation,
+	stopRenewal func(),
+	onRuntimeLoss agentctlclient.RuntimeLossHandler,
+) {
+	log.Warn("adopted agentctl runtime requires recovery action",
+		zap.String("evidence", string(observation.Evidence)))
+	if stopRenewal != nil {
+		stopRenewal()
+	}
+	reason := agentctlclient.AvailabilityReasonOwnershipUnverified
+	safeToReplace := false
+	if observation.Evidence == agentctlclient.RuntimeEvidenceProcessExited {
+		containCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		containErr := processidentity.TerminateOwnedSession(containCtx, observation.ProcessIdentity, time.Second)
+		cancel()
+		if containErr == nil {
+			reason = agentctlclient.AvailabilityReasonAgentctlExited
+			safeToReplace = true
+		} else {
+			log.Warn("adopted agentctl descendants could not be verified and contained",
+				zap.String("recovery_outcome", "ownership_unverified"))
+		}
+	}
+	if !candidate.MarkUnexpectedExitWithReason(reason) {
+		log.Debug("ignored adopted agentctl health result for a retired runtime epoch",
+			zap.String("evidence", string(observation.Evidence)))
+		return
+	}
+	if onRuntimeLoss != nil {
+		onRuntimeLoss(candidate.Epoch(), reason, safeToReplace)
+	}
 }
 
 // resolveSurvivingAgentctl applies the agent-survival capability gate to a

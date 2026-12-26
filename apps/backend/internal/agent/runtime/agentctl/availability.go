@@ -701,12 +701,17 @@ func (lease *RuntimeLease) IsCurrent() bool {
 }
 
 // CheckCurrent rejects results from a retired binding before callers apply
-// them to durable state or successor-owned caches.
+// them to durable state or successor-owned caches. A suspended binding reports
+// ErrRuntimeUnavailable instead, because it can still resume.
 func (lease *RuntimeLease) CheckCurrent() error {
-	if !lease.IsCurrent() {
-		return ErrRuntimeLeaseRetired
+	if lease.IsCurrent() {
+		return nil
 	}
-	return nil
+	if lease != nil && lease.owner != nil && lease.binding != nil && lease.ctx.Err() == nil &&
+		lease.owner.IsEpochBound(lease.binding.epoch) {
+		return ErrRuntimeUnavailable
+	}
+	return ErrRuntimeLeaseRetired
 }
 
 // NewControlClient constructs a control client without exposing the binding

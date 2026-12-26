@@ -78,6 +78,14 @@ Use existing recovery read timeouts/retries. Network timeout alone is not proces
 A responsive foreign owner, failed authentication, or unverifiable process identity leaves replacement blocked.
 An adopted endpoint can recover its connection without spawning a new process when ownership still matches.
 
+Adopted-server evidence is either terminal or not. Proven exit, a foreign server identity, a rejected
+credential, and a reported process identity that differs from the recorded one are terminal: stop renewal
+and monitoring, retire the binding, and follow containment or blocked recovery. Transport failure and
+unverified ownership are not terminal. They suspend the binding (AC-PLATFORM-AGENT-RUNTIME-AVAILABILITY-002.8):
+publish unavailable with ownership_unverified and refuse new leases and new HTTP or WebSocket requests,
+but keep the epoch, existing leases, open streams, renewal, and monitoring. No recovery episode starts
+and no session is reconciled as lost. A later healthy observation publishes the same epoch as available.
+
 Persist or reuse an owner-scoped process identity record for controlled child cleanup.
 Identify installation, execution, runtime epoch, OS process birth identity, and process group/job where supported.
 A PID or port alone cannot authorize termination. Revalidate identity at the kill boundary.
