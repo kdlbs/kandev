@@ -178,7 +178,7 @@ class GateTests(unittest.TestCase):
         jobs = workflow["jobs"]
         self.assertIn("closed", workflow["on"]["pull_request_target"]["types"])
         self.assertEqual([k for k, v in jobs.items() if v["permissions"]["actions"] == "write"],
-                         ["cancel_obsolete"])
+                         ["cancel_obsolete", "start_full_ci"])
         observer = jobs["observe_cleanup"]
         self.assertEqual(set(observer["permissions"].values()), {"read"})
         checkout, observe = observer["steps"]
@@ -305,6 +305,52 @@ class GateTests(unittest.TestCase):
         dispatch = {"inputs": {"pull_number": "42"}}
         check("workflow_dispatch", dispatch, True, source_head)
         check("workflow_dispatch", dispatch, False, source_head, "refs/heads/topic")
+
+    def test_starter_reruns_only_the_selected_attempt(self):
+        jobs = yaml.safe_load((WORKFLOWS / "full-ci-gate.yml").read_text())["jobs"]
+        resolve, start = jobs["resolve"], jobs["start_full_ci"]
+        find = resolve["steps"][-1]
+        self.assertEqual(find["run"], "python3 .github/scripts/full-ci-gate.py --find-waiting-run")
+        self.assertIs(find["continue-on-error"], True)
+        self.assertEqual(set(resolve["permissions"].values()), {"read"})
+        self.assertEqual(start["needs"], "resolve")
+        self.assertEqual(start["if"], "needs.resolve.outputs.start_run_id != ''")
+        self.assertEqual(start["permissions"], {"actions": "write"})
+        self.assertEqual(start["concurrency"], {
+            "group": "start-full-ci-${{ needs.resolve.outputs.start_run_id }}", "cancel-in-progress": False})
+        (step,) = start["steps"]
+        self.assertNotIn("uses", step)
+
+        # (state before, POST status, state after) -> (exit code, POST count)
+        cases = ((("completed 1", 0, ""), (0, 1)), (("in_progress 2", 0, ""), (0, 0)),
+                 (("completed 2", 0, ""), (0, 0)), (("completed 1", 1, "queued 2"), (0, 1)),
+                 (("completed 1", 1, "completed 1"), (1, 1)), (("", 0, ""), (1, 0)))
+        for (before, post, after), expected in cases:
+            with self.subTest(before=before, post=post, after=after), tempfile.TemporaryDirectory() as root:
+                log = Path(root) / "posts"
+                log.touch()
+                gh = Path(root) / "gh"
+                gh.write_text("#!/bin/sh\ncase \"$*\" in\n"
+                              f"  *POST*) echo \"$*\" >> '{log}'; exit {post} ;;\n"
+                              f"  *) if [ -s '{log}' ]; then echo '{after}'; else echo '{before}'; [ -n '{before}' ]; fi ;;\nesac\n")
+                gh.chmod(0o755)
+                result = subprocess.run(
+                    ["bash", "-e", "-c", step["run"]], capture_output=True, text=True, check=False,
+                    env={**os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}", "RUN_ID": "30",
+                         "ATTEMPT": "1", "GITHUB_REPOSITORY": "kdlbs/kandev"})
+                posts = log.read_text().splitlines()
+                self.assertEqual((result.returncode, len(posts)), expected, result.stderr)
+                self.assertTrue(all("repos/kdlbs/kandev/actions/runs/30/rerun" in line for line in posts))
+
+    def test_all_skipped_full_ci_runs_do_not_wake_the_gate(self):
+        condition = yaml.safe_load((WORKFLOWS / "full-ci-gate.yml").read_text())["jobs"]["resolve"]["if"]
+        for workflow, conclusion, wakes in (("full-ci.yml", "skipped", False), ("full-ci.yml", "success", True),
+                                            ("backend-tests.yml", "skipped", True)):
+            context = {"github": {"event_name": "workflow_run", "ref": "refs/heads/main", "event": {
+                "workflow_run": {"event": "pull_request", "name": "x", "path": f".github/workflows/{workflow}",
+                                 "conclusion": conclusion}}}}
+            with self.subTest(workflow=workflow, conclusion=conclusion):
+                self.assertEqual(bool(actions_condition(condition, context)), wakes)
 
     def test_review_first_full_ci_keeps_one_shot_admission_and_suite_routes(self):
         full_ci = (WORKFLOWS / "full-ci.yml").read_text()

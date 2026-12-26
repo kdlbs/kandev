@@ -39,7 +39,10 @@ jobs:
       (github.event_name != 'workflow_run' ||
       github.event.workflow_run.event != 'push' ||
       github.event.workflow_run.name == 'Full CI Review Signal' ||
-      github.event.workflow_run.path == '.github/workflows/full-ci-review-signal.yml')
+      github.event.workflow_run.path == '.github/workflows/full-ci-review-signal.yml') &&
+      (github.event_name != 'workflow_run' ||
+      github.event.workflow_run.path != '.github/workflows/full-ci.yml' ||
+      github.event.workflow_run.conclusion != 'skipped')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -50,6 +53,8 @@ jobs:
       target_sha: ${{ steps.resolve.outputs.target_sha }}
       review_pull_number: ${{ steps.review_signal.outputs.pull_number }}
       review_head_sha: ${{ steps.review_signal.outputs.head_sha }}
+      start_run_id: ${{ steps.waiting.outputs.start_run_id }}
+      start_attempt: ${{ steps.waiting.outputs.start_attempt }}
     steps:
       - name: Check out the trusted workflow revision
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
@@ -143,6 +148,17 @@ jobs:
           printf 'target_sha=%s\n' "$target_sha" >> "$GITHUB_OUTPUT"
           printf 'review_pull_number=%s\n' "$GITHUB_REVIEW_SIGNAL_PULL_NUMBER" >> "$GITHUB_OUTPUT"
 
+      # A failed lookup must not block status publication. Re-run the PR's
+      # Review-first Full CI run by hand if this step reports an error.
+      - name: Find a labeled PR's waiting Full CI run
+        id: waiting
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request'
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          KANDEV_REVIEW_FIRST_CI: ${{ vars.KANDEV_REVIEW_FIRST_CI }}
+        run: python3 .github/scripts/full-ci-gate.py --find-waiting-run
+
   reconcile:
     name: Publish Full CI Gate status
     needs: resolve
@@ -202,6 +218,39 @@ jobs:
           GITHUB_EVENT_PATH: ${{ github.event_path }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: python3 .github/scripts/full-ci-gate.py --cancel-obsolete
+
+  start_full_ci:
+    name: Start Full CI after quick checks
+    needs: resolve
+    if: needs.resolve.outputs.start_run_id != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    concurrency:
+      group: start-full-ci-${{ needs.resolve.outputs.start_run_id }}
+      cancel-in-progress: false
+    steps:
+      # Re-running a later attempt could repeat a finished full set.
+      - name: Re-run only the selected attempt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ needs.resolve.outputs.start_run_id }}
+          ATTEMPT: ${{ needs.resolve.outputs.start_attempt }}
+        run: |
+          set -euo pipefail
+          run="repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID"
+          state() { gh api "$run" --jq '"\(.status) \(.run_attempt)"'; }
+          current="$(state)"
+          if [[ "$current" == "completed $ATTEMPT" ]]; then
+            gh api --method POST "$run/rerun" --silent && exit 0
+            current="$(state)"
+          fi
+          if [[ "$current" == "completed $ATTEMPT" ]]; then
+            echo "::error::Could not start Full CI. Re-run workflow run $RUN_ID by hand." >&2
+            exit 1
+          fi
+          echo "Run $RUN_ID already started again."
 
   observe_cleanup:
     name: Observe obsolete PR verification

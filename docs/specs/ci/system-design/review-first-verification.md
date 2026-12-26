@@ -61,8 +61,8 @@ recovery, and allow explicit replacement after cancellation or unusable inputs.
 Use a distinct admission marker job; a no-op run never replaces a real one.
 On synchronize cancel only obsolete PR sets after comparing current head;
 never cancel by branch name alone. If a waiter disappears, the admitted run
-continues and other waiters rediscover it. Re-arm by removing and adding the
-label explicitly after checking the head; removal cannot invalidate evidence.
+continues and other waiters rediscover it. Restart a cancelled set by
+removing and adding the label; removal cannot invalidate evidence.
 
 In `feature-workflow` and `pr-fixup`, split the initial wait from final
 delivery. Collect available external feedback under existing bounded waits,
@@ -74,17 +74,27 @@ user-owned workflows, not a migration that rewrites live tasks.
 
 ### Quick prerequisites and checkout
 
-For 001.6, after the JS label, duplicate and impact checks, the admission job
-runs read-only `full-ci-gate.py --quick-admission` before exposing admit. It
-reuses the gate's quick checks and candidate identity, requires strict history
-and completion before the original run creation time, and binds the live PR
-and two-parent merge before and after reads. Main tip movement alone does not
-change the candidate; a recomputed merge does. Fork runs and open fork heads
-carry no PR link, so admission only falls back to the event's head branch.
+For 001.6, full-ci.yml runs on labeled, synchronize and reopened. Admission
+runs when run-full-ci was just added or a pushed PR carries it. It rechecks
+the live label, candidate, duplicates and six quick checks, then admits or
+ends as not admitted. It never waits. JS and helper both run from the
+verified merge's first parent, since the event base can predate them. Fork
+runs carry no PR link, so quick evidence falls back to the head branch.
 
-JS runs from the event base. That base can predate the helper, so the helper
-runs from the verified merge's first parent, checked out in a separate path.
-Any lookup or checkout failure admits nothing. Never wait on Full CI Gate.
+`Full CI Gate` already runs trusted main code when each quick workflow and
+Full CI complete. Its read-only step also names a run to start when the PR
+is open and labeled, all six checks pass for the live merge, no run was
+admitted for it, and its newest not-admitted run started before the last
+quick check completed. That time rule also covers checks that finish during
+admission, and prevents loops. Only then does a separate job with
+`actions: write` re-run that exact run. It checks out no PR code. Admission
+decides again, so a stale or repeated start admits nothing. Serialize starts
+per run and act only on the selected attempt. Runs with every job skipped
+do not wake the gate.
+
+A re-run keeps its event, merge and read-only PR token. A recomputed merge
+is denied until the branch updates. Rejected: a waiting job holds one of 60
+runners; workflow_run suites would run PR code with trusted privileges.
 
 For 001.5, only backend static_checks fetches the PR merge at depth two. It
 verifies github.sha, the source parent and both parent objects, else retries
