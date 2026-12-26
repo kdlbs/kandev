@@ -14,6 +14,7 @@ import (
 	kandevdb "github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/task/models"
 	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 // ListTaskWorkspaceFoldersByTaskIDs loads folders for a task batch in one query.
@@ -188,6 +189,9 @@ func (r *Repository) insertWorkspaceFolderTx(ctx context.Context, tx *sqlx.Tx, t
 func (r *Repository) insertWorkspaceRepositoryTx(ctx context.Context, tx *sqlx.Tx, taskID string, taskRepo *models.TaskRepository, position int, now time.Time) error {
 	if taskRepo.ID == "" {
 		taskRepo.ID = uuid.New().String()
+	}
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, taskID, taskRepo.RepositoryID); err != nil {
+		return err
 	}
 	taskRepo.TaskID, taskRepo.Position = taskID, position
 	taskRepo.CreatedAt, taskRepo.UpdatedAt = now, now

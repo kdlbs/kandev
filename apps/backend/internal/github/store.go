@@ -8,6 +8,7 @@ import (
 	"fmt"
 	executoridentity "github.com/kandev/kandev/internal/executors/identity"
 	"github.com/kandev/kandev/internal/integrations/workspacescope"
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 	"os"
 	"strings"
 	"sync"
@@ -2319,6 +2320,9 @@ func (s *Store) CreatePRWatch(ctx context.Context, w *PRWatch) error {
 	if err := lockPRWatchIdentity(ctx, tx, s.db.DriverName(), w); err != nil {
 		return err
 	}
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, w.TaskID, w.RepositoryID); err != nil {
+		return err
+	}
 	var retiredBranch bool
 	if err := tx.GetContext(ctx, &retiredBranch, tx.Rebind(`
 		SELECT EXISTS(SELECT 1 FROM github_pr_watches
@@ -2985,7 +2989,18 @@ func (s *Store) CreateTaskPR(ctx context.Context, tp *TaskPR) error {
 	tp.UpdatedAt = now
 	tp.WorkflowAttentionJSON = marshalWorkflowAttention(tp.WorkflowAttention)
 	tp.CheckSummaryJSON = marshalCheckSummary(tp.CheckSummary)
-	return insertTaskPR(ctx, s.db, tp)
+	tx, err := s.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, tp.TaskID, tp.RepositoryID); err != nil {
+		return err
+	}
+	if err := insertTaskPR(ctx, tx, tp); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // taskPRColumns is the explicit column list for every github_task_prs read.
@@ -3601,6 +3616,9 @@ func (s *Store) ReplaceTaskPR(ctx context.Context, tp *TaskPR, status *PRStatus)
 // transaction. It is used when a watch result and its task association share
 // the retirement admission boundary.
 func (s *Store) ReplaceTaskPRTx(ctx context.Context, tx *sqlx.Tx, tp *TaskPR, status *PRStatus) error {
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, tp.TaskID, tp.RepositoryID); err != nil {
+		return err
+	}
 	outgoing, err := replaceTaskPROutgoingRow(ctx, tx, tp)
 	if err != nil {
 		return err

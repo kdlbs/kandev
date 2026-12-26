@@ -5,6 +5,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/jmoiron/sqlx"
+
 	"github.com/kandev/kandev/internal/auth/authn"
 	"github.com/kandev/kandev/internal/events"
 	"github.com/kandev/kandev/internal/task/models"
@@ -498,6 +500,13 @@ func serviceTransferAuditRows(t *testing.T, repo *sqliterepo.Repository, key str
 
 func seedServiceTaskTransfer(t *testing.T, repo *sqliterepo.Repository, destinationOwner string) *models.Task {
 	t.Helper()
+	return seedServiceTaskTransferOn(t, repo, sqlx.NewDb(repo.DB(), "sqlite3"), destinationOwner)
+}
+
+func seedServiceTaskTransferOn(
+	t *testing.T, repo *sqliterepo.Repository, db *sqlx.DB, destinationOwner string,
+) *models.Task {
+	t.Helper()
 	ctx := context.Background()
 	for _, workspace := range []*models.Workspace{
 		{ID: "transfer-ws-source", Name: "Source", OwnerID: "owner-1"},
@@ -519,7 +528,7 @@ func seedServiceTaskTransfer(t *testing.T, repo *sqliterepo.Repository, destinat
 		{"transfer-step-source", "transfer-wf-source"},
 		{"transfer-step-destination", "transfer-wf-destination"},
 	} {
-		if _, err := repo.DB().Exec(`INSERT INTO workflow_steps (id, workflow_id, name, position) VALUES (?, ?, 'Work', 0)`,
+		if _, err := db.Exec(db.Rebind(`INSERT INTO workflow_steps (id, workflow_id, name, position) VALUES (?, ?, 'Work', 0)`),
 			step.id, step.workflow); err != nil {
 			t.Fatalf("insert workflow step: %v", err)
 		}

@@ -286,7 +286,7 @@ func setupWatchServiceTest(t *testing.T) (*Service, *Store) {
 		id TEXT PRIMARY KEY
 	);
 	INSERT INTO workspaces (id) VALUES ('ws-1');
-	CREATE TABLE tasks (
+	` + placementTablesSQL + `CREATE TABLE tasks (
 		id TEXT PRIMARY KEY,
 		workspace_id TEXT,
 		title TEXT NOT NULL DEFAULT '',

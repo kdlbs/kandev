@@ -10,6 +10,7 @@ import {
   restoreStepSettings,
   runningTurnScript,
   seedWorkspaceMove,
+  startRepositoryTask,
   transferBody,
 } from "../../helpers/workspace-move";
 import { OfficeApiClient } from "../../helpers/office-api-client";
@@ -48,7 +49,6 @@ test.describe("Task workspace move", () => {
         {
           workflow_id: fixture.sourceWorkflow.id,
           workflow_step_id: fixture.sourceStep.id,
-          repository_ids: [seedData.repositoryId],
           description: runningTurnScript("desktop", gate),
         },
       );
@@ -302,7 +302,6 @@ test.describe("Task workspace move", () => {
       {
         workflow_id: fixture.sourceWorkflow.id,
         workflow_step_id: fixture.sourceStep.id,
-        repository_ids: [seedData.repositoryId],
         description: 'e2e:message("continuity transcript")',
       },
     );
@@ -464,5 +463,104 @@ test.describe("Task workspace move", () => {
     expect(keys).toHaveLength(3);
     expect(keys[1]).toBe(keys[0]);
     expect(keys[2]).not.toBe(keys[0]);
+  });
+
+  // @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.7, 005.2, 005.3
+  test("keeps the same check until the destination registers the repository, then moves the attachment", async ({
+    testPage,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    const fixture = await seedWorkspaceMove(apiClient, seedData, "Repository mapping");
+    const task = await apiClient.createTask(seedData.workspaceId, "Repository mapping task", {
+      workflow_id: fixture.sourceWorkflow.id,
+      workflow_step_id: fixture.sourceStep.id,
+      repository_ids: [seedData.repositoryId],
+    });
+    const requests = recordTransfers(testPage);
+    let dropped = false;
+    await testPage.route(TRANSFER_ROUTE, async (route) => {
+      if (dropped) return route.continue();
+      dropped = true;
+      const response = await route.fetch(); // real 409 repository_mapping_required
+      expect(response.status()).toBe(409);
+      await route.abort("connectionreset");
+    });
+    const kanban = new KanbanPage(testPage);
+    await kanban.goto(fixture.sourceWorkflow.id);
+    await kanban.openWorkspaceMoveForm(task.id);
+    const form = new WorkspaceMovePage(testPage);
+    await form.choose(
+      fixture.destination.id,
+      fixture.destinationWorkflow.id,
+      fixture.destinationStep.id,
+    );
+    await form.submit();
+    await expect(form.outcome).toHaveAttribute("data-status", "uncertain");
+
+    await form.press(testPage.getByTestId("workspace-move-check-result"));
+    await expect(form.outcome).toHaveAttribute("data-status", "check-unavailable");
+    const reason = testPage.getByTestId("workspace-move-check-reason");
+    await expect(reason).toHaveAttribute("data-code", "repository_mapping_required");
+    await expect(form.outcome).not.toContainText(seedData.repositoryPath);
+    await expect(form.submitButton).toBeDisabled();
+    await testPage.screenshot({ path: testInfo.outputPath("ui-01-desktop-mapping-check.png") });
+    expect((await apiClient.getTask(task.id)).workspace_id).toBe(seedData.workspaceId);
+
+    const registered = await apiClient.createRepository(
+      fixture.destination.id,
+      seedData.repositoryPath,
+    );
+    await form.press(testPage.getByTestId("workspace-move-check-result"));
+    await expect(form.outcome).toHaveAttribute("data-status", "committed");
+    expect(new Set(transferKeys(requests)).size).toBe(1);
+    expect(requests).toHaveLength(3);
+    const moved = await apiClient.getTask(task.id);
+    expect(moved.workspace_id).toBe(fixture.destination.id);
+    expect(moved.repositories?.map((repository) => repository.repository_id)).toEqual([
+      registered.id,
+    ]);
+  });
+
+  // @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.7, 001.9, 005.2
+  test("refuses a task whose repository is in use and leaves it in place", async ({
+    testPage,
+    backend,
+    apiClient,
+    seedData,
+  }, testInfo) => {
+    const fixture = await seedWorkspaceMove(apiClient, seedData, "Repository in use");
+    await apiClient.createRepository(fixture.destination.id, seedData.repositoryPath);
+    const gate = join(backend.tmpDir, `workspace-move-${randomUUID()}.release`);
+    try {
+      const task = await startRepositoryTask(apiClient, seedData, fixture, gate, "desktop");
+      const kanban = new KanbanPage(testPage);
+      await kanban.goto(fixture.sourceWorkflow.id);
+      await kanban.openWorkspaceMoveForm(task.id);
+      const form = new WorkspaceMovePage(testPage);
+      await form.choose(
+        fixture.destination.id,
+        fixture.destinationWorkflow.id,
+        fixture.destinationStep.id,
+      );
+      await form.submit();
+      await expect(testPage.getByTestId("workspace-move-rejection")).toHaveAttribute(
+        "data-code",
+        "repository_runtime_busy",
+      );
+      await expect(form.outcome).toHaveAttribute("role", "alert");
+      await expect(form.outcome).toContainText("Stop its sessions");
+      await testPage.screenshot({ path: testInfo.outputPath("ui-01-desktop-repository-busy.png") });
+
+      await testPage.reload();
+      await expect(kanban.taskCard(task.id)).toBeVisible();
+      const unchanged = await apiClient.getTask(task.id);
+      expect(unchanged.workspace_id).toBe(seedData.workspaceId);
+      expect(unchanged.repositories?.map((repository) => repository.repository_id)).toEqual([
+        seedData.repositoryId,
+      ]);
+    } finally {
+      await writeFile(gate, "release");
+    }
   });
 });

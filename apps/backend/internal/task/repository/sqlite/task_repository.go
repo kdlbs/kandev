@@ -15,6 +15,7 @@ import (
 
 	kandevdb "github.com/kandev/kandev/internal/db"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 // CreateTaskRepository creates a new task-repository link
@@ -31,7 +32,15 @@ func (r *Repository) CreateTaskRepository(ctx context.Context, taskRepo *models.
 		metadataJSON = []byte("{}")
 	}
 
-	_, err = r.db.ExecContext(ctx, r.db.Rebind(`
+	tx, err := r.db.BeginTxx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, taskRepo.TaskID, taskRepo.RepositoryID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, r.db.Rebind(`
 		INSERT INTO task_repositories (
 			id, task_id, repository_id, workspace_relative_path, base_branch, checkout_branch, branch_policy_id, branch_policy_name,
 			branch_policy_base_branch, branch_policy_branch_template, branch_policy_pull_request_target,
@@ -40,8 +49,10 @@ func (r *Repository) CreateTaskRepository(ctx context.Context, taskRepo *models.
 	`), taskRepo.ID, taskRepo.TaskID, taskRepo.RepositoryID, taskRepo.WorkspaceRelativePath, taskRepo.BaseBranch, taskRepo.CheckoutBranch,
 		taskRepo.BranchPolicyID, taskRepo.BranchPolicyName, taskRepo.BranchPolicyBaseBranch,
 		taskRepo.BranchPolicyBranchTemplate, taskRepo.BranchPolicyPullRequestTarget,
-		taskRepo.Position, string(metadataJSON), taskRepo.CreatedAt, taskRepo.UpdatedAt)
-	return err
+		taskRepo.Position, string(metadataJSON), taskRepo.CreatedAt, taskRepo.UpdatedAt); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // GetTaskRepository retrieves a task-repository link by ID
@@ -181,6 +192,9 @@ func (r *Repository) UpdateTaskRepository(ctx context.Context, taskRepo *models.
 			!errors.Is(lockErr, kandevdb.ErrTaskRowNotFound) {
 			return lockErr
 		}
+	}
+	if err := repositoryfence.EnsureRepositoryTx(ctx, tx, taskRepo.TaskID, taskRepo.RepositoryID); err != nil {
+		return err
 	}
 
 	result, err := tx.ExecContext(ctx, r.db.Rebind(`

@@ -48,6 +48,7 @@ type transferTaskPlacement struct {
 
 type transferRelationInventory struct {
 	labels, groups, pendingMoves, participants, decisions, treeHolds, agentProfiles, automationCleanupJobs bool
+	repositories                                                                                           transferRepositoryCatalog
 }
 
 type transferStepSemantics struct {
@@ -115,7 +116,7 @@ func (r *Repository) TransferTask(
 		_ = tx.Rollback()
 		return r.handleTaskTransferApplyError(ctx, command, requestDigest, err)
 	}
-	if err := r.lockTaskTransferRelations(ctx, tx, projections, counts, inventory); err != nil {
+	if err := r.lockTaskTransferRelations(ctx, tx, projections, counts, inventory, command.RepositoryProof != nil); err != nil {
 		_ = tx.Rollback()
 		return r.handleTaskTransferApplyError(ctx, command, requestDigest, err)
 	}
@@ -383,7 +384,10 @@ func (r *Repository) applyTaskTransfer(
 	if err != nil {
 		return nil, err
 	}
-
+	repositoryRemap, err := r.prepareTransferRepositoryRemap(ctx, tx, command, inventory.repositories)
+	if err != nil {
+		return nil, err
+	}
 	sessions, err := r.taskTransferSessions(ctx, tx, command.TaskID)
 	if err != nil {
 		return nil, err
@@ -399,6 +403,9 @@ func (r *Repository) applyTaskTransfer(
 	}
 	transitionID, err := r.updateTaskTransferPlacement(ctx, tx, command, destinationStepID, queuedStepID,
 		pendingStepIDs, agentProfileMappings, taskGeneration, projections, inventory)
+	if err == nil {
+		err = r.applyTransferRepositoryRemap(ctx, tx, command, inventory.repositories, repositoryRemap)
+	}
 	if err != nil {
 		return nil, err
 	}

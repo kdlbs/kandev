@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repositoryfence"
 )
 
 // reviewRunColumns is the canonical column list for task_review_runs. Kept as a
@@ -229,6 +230,9 @@ func (r *Repository) CreateTaskReviewFindings(ctx context.Context, findings []*m
 	stmt := tx.Rebind(`INSERT INTO task_review_findings (` + reviewFindingColumns + `)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	for _, f := range findings {
+		if err := repositoryfence.EnsureRepositoryTx(ctx, tx, f.TaskID, f.RepositoryID); err != nil {
+			return err
+		}
 		applyFindingDefaults(f, now)
 		if _, execErr := tx.ExecContext(ctx, stmt,
 			f.ID, f.RunID, f.TaskID, f.RepositoryID, f.RepositoryName, f.FilePath,

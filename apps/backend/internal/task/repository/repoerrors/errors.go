@@ -113,6 +113,11 @@ var ErrMessageIdentityConflict = errors.New("message identity conflict")
 // relation a cross-task mutation was authorized against.
 var ErrTaskParentMismatch = errors.New("task parent relation no longer matches")
 
+// ErrTaskRepositoryPlacementChanged reports a write prepared for a workspace the
+// task no longer belongs to: the repository registration or the captured
+// workspace is not the task's current one.
+var ErrTaskRepositoryPlacementChanged = errors.New("task repository placement changed")
+
 // ErrTaskPlanNotFound reports that no task plan row matched the supplied task id.
 var ErrTaskPlanNotFound = errors.New("task plan not found")
 

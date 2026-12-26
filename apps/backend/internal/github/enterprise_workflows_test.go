@@ -317,8 +317,8 @@ func TestEnterpriseHostPersistedIssueLink(t *testing.T) {
 func TestEnterpriseHostMigrationPreservesRepositoryOriginAndRejectsConflict(t *testing.T) {
 	store := newTestStore(t)
 	ctx := context.Background()
-	if _, err := store.db.Exec(`CREATE TABLE repositories(id TEXT PRIMARY KEY,provider TEXT,provider_host TEXT,provider_owner TEXT,provider_name TEXT,remote_url TEXT);
- INSERT INTO repositories VALUES('repo','github','https://git.example.com','acme','widget','https://git.example.com/acme/widget.git');
+	if _, err := store.db.Exec(`DROP TABLE IF EXISTS repositories; CREATE TABLE repositories(id TEXT PRIMARY KEY,provider TEXT,provider_host TEXT,provider_owner TEXT,provider_name TEXT,remote_url TEXT,workspace_id TEXT);
+ INSERT INTO repositories VALUES('repo','github','https://git.example.com','acme','widget','https://git.example.com/acme/widget.git','workspace');
  INSERT INTO tasks(id,workspace_id) VALUES('task','workspace')`); err != nil {
 		t.Fatal(err)
 	}

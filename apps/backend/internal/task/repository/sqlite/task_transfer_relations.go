@@ -20,6 +20,7 @@ func (r *Repository) lockTaskTransferRelations(
 	projections []transferWorkspaceProjection,
 	counts []transferWorkspaceProjection,
 	inventory transferRelationInventory,
+	repositoryBacked bool,
 ) error {
 	if !dialect.IsPostgres(r.db.DriverName()) {
 		_, err := tx.ExecContext(ctx, `UPDATE task_transfer_serialization SET version = version WHERE id = 1`)
@@ -37,6 +38,13 @@ func (r *Repository) lockTaskTransferRelations(
 	}
 	if inventory.agentProfiles {
 		tableSet["agent_profiles"] = struct{}{}
+	}
+	// A task without repositories needs no repository reservation: every writer
+	// that could give it one also locks the task row reserved above.
+	if repositoryBacked {
+		for _, table := range inventory.repositories.tables() {
+			tableSet[table] = struct{}{}
+		}
 	}
 	for _, relation := range append(append([]transferWorkspaceProjection{}, projections...), counts...) {
 		tableSet[relation.table] = struct{}{}
@@ -106,7 +114,10 @@ func (r *Repository) inspectTaskTransferRelations(
 	if err != nil {
 		return nil, nil, transferRelationInventory{}, err
 	}
-
+	inventory.repositories, err = r.inspectTransferRepositoryCatalog(ctx)
+	if err != nil {
+		return nil, nil, transferRelationInventory{}, err
+	}
 	return projections, counts, inventory, nil
 }
 

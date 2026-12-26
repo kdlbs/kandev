@@ -1,0 +1,162 @@
+---
+status: current
+system: tasks
+requirements:
+  - REQ-TASKS-CROSS-WORKSPACE-TRANSFER-001
+  - REQ-TASKS-CROSS-WORKSPACE-TRANSFER-005
+---
+
+# Repository bindings during cross-workspace task transfer
+
+This design implements AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.7–001.9. The [transfer design](cross-workspace-task-transfer.md) owns authorization, transaction ordering, receipts, and replay. The [workspace system](../../workspaces/README.md) remains the owner of repository registrations and physical checkouts.
+
+## Resolve and reserve
+
+After authorization and receipt replay, enumerate all active destination
+candidates using the new-task identity rules, not its initializer, auto-import,
+default branches, or oldest-match lookup. Prefer immutable provider repository
+identity in its canonical provider/host scope; use verified remote identity
+only where no stronger identity exists. Never downgrade a mismatched
+authoritative ID to a URL match. Local registrations must resolve to the same
+physical Git backing. Require a unique one-to-one mapping for the complete
+set of registrations; equal display names do not count.
+
+Preflight expensive reads outside SQL. Bind the proof to source placement,
+the exact repository/environment/checkout inventory, and registration
+identity and revisions. Under the existing workspace-first transfer
+reservation, re-read the inventory and the entire candidate set and verify
+each live reference is to an active registration in the expected source.
+A destination-owned reference before transfer is still a source inconsistency.
+A changed proof is a conflict, not permission to use a stale mapping. Reserve
+every catalog input and write relation up front (PostgreSQL `NOWAIT`, existing
+SQLite writer transaction); do not introduce a late table lock.
+
+## Repository reference catalog
+
+Use one explicit catalog for inventory, reservation and mutation. Reach
+environment slots through the moving task's owned environments **and** the
+environments of its sessions. Use left joins so missing required registrations
+do not disappear. Blank optional IDs are not references.
+
+| Relation | Transfer treatment |
+| --- | --- |
+| `task_repositories`, `task_sessions` | Remap live `repository_id` values in place. Keep branch and session identity; reject bound branch policies and source credential bindings. |
+| `task_environment_repos` | Remap every slot in an in-scope environment, regardless of status or `deleted_at`: retained rows are still used by reactivation and archived-branch maintenance. Verify exclusive task ownership, stable environment generation and retained branch backing. Keep each slot ID, status and checkout fields; reject key collisions, including with non-active slots. |
+| `task_delivery_ledger`, `github_pr_watches`, `github_task_prs`, `gitlab_mr_watches`, `gitlab_task_mrs` | Rebind observation-only rows under their unchanged identities, with destination repository and workspace IDs where stored. Require exact provider host/resource identity and compatible destination configuration; reject key collisions and configurations with unproven mutation quiescence. |
+| `task_review_findings` | Rebind live checkout anchors only when the checkout is preserved and the review capture has settled. |
+| `turn_repository_changes` and transcript, change set, and archive history | Keep settled historical provenance unchanged. Refuse unfinished capture or cleanup that can still use source repository authority. |
+| Environment recovery claims, operations and artifacts; provider mutation claims and automation state; plugin/inventory records with repository authority | Treat active work as busy. Do not copy or migrate authority or unresolved artifacts. Decline an unsupported binding rather than dropping it. |
+
+Fail closed on unclassified operational references reachable through task,
+owner task, session, environment or change set, including real repository
+foreign keys under other names. Enumerate typed embedded references only;
+do not search text or immutable history for IDs. Unknown relations unrelated
+to the moving task do not block it.
+
+## Admit only quiescent repository context
+
+- **Work:** An active or pending start, resume, passive workspace execution,
+  queued delivery, preparation, cleanup, reset, relocation, recovery or
+  unfinished capture blocks. A stopped UI status, empty in-memory registry,
+  or exit of a setup shell is not proof by itself. Use persisted admissions,
+  task/environment barriers and authoritative runtime inventory. Recheck
+  under the same reservation that admits new writers. If an admission needs
+  source context before its first persistent write, it must first acquire
+  an existing visible launch/environment reservation with the expected task
+  workspace. Where the product cannot prove this, do not admit that shape.
+- **Storage:** Accept an unmaterialized attachment or a local checkout
+  independently usable from both workspaces under existing storage rules.
+  Reuse read-only worktree identity checks: actual common directory, branch
+  registration, slot, root ownership and survivability if the source
+  registration is removed. Keep physical proof stable against Kandev writers
+  until commit using existing admission; if that cannot be done, refuse.
+  Apply the backing check to every slot with a nonempty `worktree_path`,
+  `worktree_branch`, `worktree_recovery_head_sha`, `worktree_source_clone_path`
+  or `worktree_source_common_dir`, regardless of status or which refs and paths
+  still exist. Verify that retained storage metadata identifies the same
+  physical Git backing the destination uses. A source-only managed clone is
+  unsupported context; provider identity alone does not preserve local refs
+  or objects. Only slots with none of those fields qualify for mapping without
+  a backing check.
+  If a retained slot has neither recorded clone path nor common directory,
+  verify the physical backing at the current source registration's local
+  path, which existing readers use for legacy slots. Missing metadata is
+  not a match. Refuse unproved backing; a proved different backing is
+  `repository_context_unsupported`.
+  A source-scoped `.kandev-workspace.json` marker or source-owned path that
+  must change makes a materialized root unsupported. Absent markers are not
+  ownership proof. Do not rewrite markers, relabel legacy roots, relocate
+  storage, materialize a checkout, run setup or run Git hooks as part of a move.
+- **Conversation:** A supported stopped Local/Worktree session must have
+  proved teardown and usable native continuation data independent of source
+  compute. An environment without a recorded executor type is the default host
+  executor. Keep its stopped conversation handle, provider/profile and
+  transcript. The normal destination resume must load that conversation on
+  new compute with destination credentials. Refuse a row that still needs a
+  source executor, sandbox, credential-bearing runtime state or unproved
+  detached processes. No runtime handoff marker or resume protocol change.
+- **Provider:** Rebind read-only observations, not active automation. Reject
+  a live/unsettled action or automation that can still dispatch without a
+  shared ownership check. A disabled option alone is not proof an earlier
+  send ended. If persisted evidence cannot exclude an outstanding provider
+  mutation, refuse the move; do not cancel, resend, transfer fork-CI claims
+  or introduce a provider settlement protocol. Destination observations
+  require only the normal provider configuration, not the source's tokens.
+
+The existing repository-free eligibility and preservation path is unchanged.
+
+## Commit and fence stale writers
+
+After the guards pass, update all live IDs and task placement in the existing
+transaction, before the final preservation census and receipt. Preserve
+stable row identities and verify the resulting operational references,
+including non-active environment slots, point only to the destination.
+A storage/provider read failure is not proof of
+unsupported context. There are no disk or network side effects in the
+transaction and no handoff work after commit.
+
+Use the task-row boundary on both sides: attachments, session bindings,
+`SQLiteStore.CreateWorktree` (including upsert/reactivation), reconstruction,
+review capture and delivery/watch/association writers validate their captured
+workspace and the current registration owner before effects or persistence,
+as applicable. Resolve an environment through its canonical task owner and
+lock/re-read before validating a persisted write. For launch/resume and
+Files/Changes/shell reconstruction, check expected workspace before acquiring
+source runtime authority. The writer admitted first is visible to transfer;
+if transfer wins, an old attempt fails and a fresh destination request resolves
+current bindings. Never silently substitute destination authority into stale
+work. Validate broker issue/redeem/reissue against current task and repository
+ownership, not just the registration's scope; do not carry any previously
+issued usable source credential across an admitted transfer.
+
+The persisted write checks the registration's workspace against the task's
+under the task-row lock. A foreign registration is accepted only while the task
+still has it attached. A transfer rebinds every attachment, so no stale writer
+can meet that condition; it keeps tasks usable that moved before transfers
+rebound repositories. Registration of a new execution compares the workspace it
+was prepared for, and only for a task with repositories: a repository-free
+conversation keeps reporting under its original workspace after a move.
+
+A repository-free transfer takes no reservation on the repository catalog or
+the work-admission tables. Every writer that could attach a repository also
+takes the reserved task row.
+
+## Rejection and replay
+
+| Guard | Authorized Web reason |
+| --- | --- |
+| Destination registration not unique, required host configuration absent, or candidate set or registration proof changed since preflight | `repository_mapping_required` (retryable) |
+| Live, pending or unproved repository work, or inventory, environment generation or admission changed since preflight | `repository_runtime_busy` (retryable) |
+| Existing cleanup or recovery reservation holds the task | `cleanup_active` (retryable) |
+| Confirmed source drift, shared/foreign environment, managed or source-owned root, unsupported resume context, incompatible or unclassified binding | `repository_context_unsupported` (terminal) |
+
+Confirmed source drift requires a persisted operational reference that
+resolves outside the expected source under reservation. A changed snapshot
+alone is not drift. Keep the existing `source_changed` rule for mismatched
+request placement or generation, independent of stale repository proof.
+
+Use the existing serialized Web rejection and audit rules. A stale proof or
+operational error is not grounds for a terminal barrier. Exact receipt replay
+does not touch bindings, open storage or acquire new authority. No MCP error
+text, launcher failure semantics, queue settlement, or primary-session policy
+changes.

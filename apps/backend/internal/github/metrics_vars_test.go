@@ -31,7 +31,7 @@ func readOutcomeCounter(t *testing.T, m *expvar.Map, prefix string) int64 {
 func TestPRWatchCardinalityCountsCurrentCanonicalState(t *testing.T) {
 	_, _, _, store := setupPollerTest(t)
 	ctx := context.Background()
-	if _, err := store.db.Exec(`CREATE TABLE task_repositories (
+	if _, err := store.db.Exec(`DROP TABLE IF EXISTS task_repositories; CREATE TABLE task_repositories (
 		id TEXT PRIMARY KEY, task_id TEXT NOT NULL, repository_id TEXT NOT NULL
 	)`); err != nil {
 		t.Fatalf("create task_repositories: %v", err)

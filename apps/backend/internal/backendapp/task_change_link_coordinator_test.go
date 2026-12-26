@@ -608,9 +608,9 @@ func TestTaskChangeCoordinatorRejectsTaskRepositoryFromAnotherWorkspace(t *testi
 	if err := repos.CreateTask(ctx, &models.Task{ID: "task-1", WorkspaceID: "ws-task", Title: "Task", State: v1.TaskStateTODO, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatalf("create task: %v", err)
 	}
-	if err := repos.CreateTaskRepository(ctx, &models.TaskRepository{
-		ID: "tr-cross", TaskID: "task-1", RepositoryID: "repo-cross", CreatedAt: now, UpdatedAt: now,
-	}); err != nil {
+	// The store refuses new cross-workspace links; older rows can still hold one.
+	if _, err := repos.DB().ExecContext(ctx, `INSERT INTO task_repositories (id, task_id, repository_id, created_at, updated_at)
+		VALUES ('tr-cross', 'task-1', 'repo-cross', ?, ?)`, now, now); err != nil {
 		t.Fatalf("create task repository: %v", err)
 	}
 	coordinator := taskChangeLinkCoordinator{tasks: taskSvc, gitlab: &fakeGitLabChangeLinks{}}

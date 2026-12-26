@@ -211,8 +211,9 @@ not switch your active workspace. On a phone, the form opens in a bottom
 drawer.
 
 The same task moves with its history, plan, sessions, repositories, and pull
-requests, including an agent turn that is still running. A workspace move does
-not enter the step as a new move, so the step's entry actions do not run.
+requests. A task without repositories can move while an agent turn is running.
+A workspace move does not enter the step as a new move, so the step's entry
+actions do not run.
 
 Kandev accepts a workspace move only when it is safe to keep everything intact:
 
@@ -225,6 +226,26 @@ Kandev accepts a workspace move only when it is safe to keep everything intact:
 - Workspace-owned associations such as labels, a project, or a workspace group,
   workspace-specific agent profiles, and a queued move without a matching
   destination step block the move until you resolve them.
+
+A task with repositories has more conditions, because its files, branches, and
+credentials must work in the new workspace without being copied:
+
+- Each repository must match exactly one repository in the destination
+  workspace. A provider repository matches the same repository on a connected
+  provider; a local repository matches the same Git repository on disk. Kandev
+  does not add missing repositories for you.
+- Nothing can still be using the repositories. Stop the task's sessions, and
+  wait for queued messages, reviews, and cleanup to finish.
+- Files and branches already created for the task must belong to a local Git
+  repository that both workspaces use, on the **Local** or **Worktree**
+  executor. A task whose worktree comes from a provider clone, or that ran on a
+  container or remote executor, cannot move. A repository that was attached but
+  never used can.
+- Branch policies, contributions to another person's pull request, pull-request
+  automation settings, and earlier workspace recovery on the task prevent a move.
+
+After the move, the next session resumes the same conversation and checkout with
+the destination workspace's repositories and credentials.
 
 If the move is rejected, the form explains why and keeps your choices. After a
 successful move from a board or list, the listing stays where it is and offers

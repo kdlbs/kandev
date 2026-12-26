@@ -1,0 +1,159 @@
+package service
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/kandev/kandev/internal/auth/authn"
+	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository/repoerrors"
+	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+)
+
+// @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.7
+// @covers AC-TASKS-CROSS-WORKSPACE-TRANSFER-001.9
+
+func seedServiceTransferRepositories(t *testing.T, repo *sqliterepo.Repository, taskID string, registrations ...*models.Repository) {
+	t.Helper()
+	ctx := context.Background()
+	for _, registration := range registrations {
+		if err := repo.CreateRepository(ctx, registration); err != nil {
+			t.Fatalf("CreateRepository %s: %v", registration.ID, err)
+		}
+		if registration.WorkspaceID != "transfer-ws-source" {
+			continue
+		}
+		if err := repo.CreateTaskRepository(ctx, &models.TaskRepository{
+			ID: "attachment-" + registration.ID, TaskID: taskID, RepositoryID: registration.ID, BaseBranch: "main",
+		}); err != nil {
+			t.Fatalf("CreateTaskRepository %s: %v", registration.ID, err)
+		}
+	}
+}
+
+func githubTransferRegistration(id, workspaceID string) *models.Repository {
+	return &models.Repository{ID: id, WorkspaceID: workspaceID, Name: "acme/widgets", SourceType: "provider",
+		Provider: "github", ProviderOwner: "acme", ProviderName: "widgets"}
+}
+
+func initServiceTransferGit(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"init", "-q", "-b", "main"},
+		{"-c", "user.email=transfer@example.invalid", "-c", "user.name=Transfer", "commit", "-q", "--allow-empty", "-m", "initial"},
+	} {
+		if output, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, output)
+		}
+	}
+	return dir
+}
+
+func TestServiceTransferTaskReportsAmbiguousRepositoryMapping(t *testing.T) {
+	svc, _, repo := createTestService(t)
+	task := seedServiceTaskTransfer(t, repo, "owner-1")
+	seedServiceTransferRepositories(t, repo, task.ID,
+		githubTransferRegistration("source-github", "transfer-ws-source"),
+		githubTransferRegistration("destination-github-a", "transfer-ws-destination"),
+		githubTransferRegistration("destination-github-b", "transfer-ws-destination"))
+	ctx := authn.WithIdentity(context.Background(), authn.Identity{UserID: "owner-1", Role: authn.RoleMember})
+
+	_, err := svc.TransferTask(ctx, serviceTaskTransferCommand(task))
+	if reason, _ := repoerrors.TaskTransferConflictReasonOf(err); reason != repoerrors.TaskTransferRepositoryMappingRequired {
+		t.Fatalf("TransferTask error = %v, want repository_mapping_required", err)
+	}
+}
+
+func TestPrepareTaskTransferRepositoryProofMapsEquivalentRegistrations(t *testing.T) {
+	gitDir := initServiceTransferGit(t)
+	otherGitDir := initServiceTransferGit(t)
+	linkedGitDir := filepath.Join(t.TempDir(), "linked")
+	if err := os.Symlink(gitDir, linkedGitDir); err != nil {
+		t.Fatalf("symlink: %v", err)
+	}
+	scoped := func(id, workspaceID, repoID string) *models.Repository {
+		registration := githubTransferRegistration(id, workspaceID)
+		registration.ProviderScope, registration.ProviderRepoID = "github.com", repoID
+		return registration
+	}
+	bare := func(id, workspaceID, repoID string) *models.Repository {
+		registration := githubTransferRegistration(id, workspaceID)
+		registration.ProviderRepoID = repoID
+		return registration
+	}
+	local := func(id, workspaceID, path string) *models.Repository {
+		return &models.Repository{ID: id, WorkspaceID: workspaceID, Name: "app", SourceType: "local", LocalPath: path}
+	}
+	sourceCache, destinationCache := filepath.Join(t.TempDir(), "cache-source"), filepath.Join(t.TempDir(), "cache-destination")
+	cached := func(registration *models.Repository, path string) *models.Repository {
+		registration.LocalPath = path
+		return registration
+	}
+	cases := []struct {
+		name         string
+		destinations []*models.Repository
+		source       *models.Repository
+		want         string
+	}{
+		{"provider identity", []*models.Repository{githubTransferRegistration("dst", "transfer-ws-destination")},
+			githubTransferRegistration("src", "transfer-ws-source"), "dst"},
+		{"provider host spelled out", []*models.Repository{func() *models.Repository {
+			registration := githubTransferRegistration("dst", "transfer-ws-destination")
+			registration.ProviderHost = "https://GitHub.com/"
+			return registration
+		}()}, githubTransferRegistration("src", "transfer-ws-source"), "dst"},
+		{"authoritative id mismatch is never a URL match", []*models.Repository{scoped("dst", "transfer-ws-destination", "2")},
+			scoped("src", "transfer-ws-source", "1"), ""},
+		{"bare provider id mismatch is never a URL match", []*models.Repository{bare("dst", "transfer-ws-destination", "2")},
+			bare("src", "transfer-ws-source", "1"), ""},
+		{"one-sided provider id falls back to host and name", []*models.Repository{bare("dst", "transfer-ws-destination", "2")},
+			githubTransferRegistration("src", "transfer-ws-source"), "dst"},
+		{"duplicate destination registrations are ambiguous", []*models.Repository{
+			githubTransferRegistration("dst-a", "transfer-ws-destination"),
+			githubTransferRegistration("dst-b", "transfer-ws-destination"),
+		}, githubTransferRegistration("src", "transfer-ws-source"), ""},
+		{"local registration with the same Git backing", []*models.Repository{local("dst", "transfer-ws-destination", linkedGitDir)},
+			local("src", "transfer-ws-source", gitDir), "dst"},
+		{"local registration with different Git backing", []*models.Repository{local("dst", "transfer-ws-destination", otherGitDir)},
+			local("src", "transfer-ws-source", gitDir), ""},
+		{"provider registration is not a local backing", []*models.Repository{githubTransferRegistration("dst", "transfer-ws-destination")},
+			func() *models.Repository {
+				registration := local("src", "transfer-ws-source", gitDir)
+				registration.Provider, registration.ProviderOwner, registration.ProviderName = "github", "acme", "widgets"
+				return registration
+			}(), ""},
+		{"provider cache path on the source only", []*models.Repository{githubTransferRegistration("dst", "transfer-ws-destination")},
+			cached(githubTransferRegistration("src", "transfer-ws-source"), sourceCache), "dst"},
+		{"provider cache path on the destination only",
+			[]*models.Repository{cached(githubTransferRegistration("dst", "transfer-ws-destination"), destinationCache)},
+			githubTransferRegistration("src", "transfer-ws-source"), "dst"},
+		{"provider cache paths on both sides",
+			[]*models.Repository{cached(githubTransferRegistration("dst", "transfer-ws-destination"), destinationCache)},
+			cached(githubTransferRegistration("src", "transfer-ws-source"), sourceCache), "dst"},
+		{"scoped identity is not proved against an unscoped registration",
+			[]*models.Repository{scoped("dst", "transfer-ws-destination", "42")},
+			githubTransferRegistration("src", "transfer-ws-source"), ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _, repo := createTestService(t)
+			task := seedServiceTaskTransfer(t, repo, "owner-1")
+			seedServiceTransferRepositories(t, repo, task.ID, append([]*models.Repository{tc.source}, tc.destinations...)...)
+
+			proof, err := svc.prepareTaskTransferRepositoryProof(context.Background(), serviceTaskTransferCommand(task))
+			if err != nil {
+				t.Fatalf("prepareTaskTransferRepositoryProof: %v", err)
+			}
+			if proof == nil {
+				t.Fatal("repository-backed task has no proof")
+			}
+			if got := proof.Mapping[tc.source.ID]; got != tc.want {
+				t.Fatalf("mapping[%s] = %q, want %q", tc.source.ID, got, tc.want)
+			}
+		})
+	}
+}

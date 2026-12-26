@@ -1,5 +1,6 @@
 import type { ApiClient } from "./api-client";
 import type { SeedData } from "../fixtures/test-base";
+import { expect } from "@playwright/test";
 
 export type WorkspaceMoveFixture = Awaited<ReturnType<typeof seedWorkspaceMove>>;
 
@@ -45,6 +46,35 @@ export function runningTurnScript(label: string, gatePath: string) {
     `e2e:await_file(${JSON.stringify(gatePath)})`,
     `e2e:message("${label} after move")`,
   ].join("\n");
+}
+
+/** Starts a repository-backed task and waits until its gated turn is running. */
+export async function startRepositoryTask(
+  api: ApiClient,
+  seed: SeedData,
+  fixture: WorkspaceMoveFixture,
+  gatePath: string,
+  label: string,
+) {
+  const task = await api.createTaskWithAgent(
+    seed.workspaceId,
+    `Repository in use ${label}`,
+    seed.agentProfileId,
+    {
+      workflow_id: fixture.sourceWorkflow.id,
+      workflow_step_id: fixture.sourceStep.id,
+      repository_ids: [seed.repositoryId],
+      description: runningTurnScript(label, gatePath),
+    },
+  );
+  await expect
+    .poll(
+      async () =>
+        (await api.listTaskSessions(task.id)).sessions.map((session) => session.state).join(),
+      { timeout: 30_000 },
+    )
+    .toBe("RUNNING");
+  return task;
 }
 
 /** Builds the exact transfer body from a canonical task read. */

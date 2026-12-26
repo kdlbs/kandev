@@ -203,6 +203,8 @@ func httpTaskTransferConflictCode(reason repoerrors.TaskTransferConflictReason) 
 		repoerrors.TaskTransferStepIncompatible, repoerrors.TaskTransferDestinationFull,
 		repoerrors.TaskTransferWorkspaceRelationUnmapped, repoerrors.TaskTransferProfileMappingRequired,
 		repoerrors.TaskTransferPendingStepUnmapped, repoerrors.TaskTransferCleanupActive, repoerrors.TaskTransferRelationsBusy,
+		repoerrors.TaskTransferRepositoryMappingRequired, repoerrors.TaskTransferRepositoryRuntimeBusy,
+		repoerrors.TaskTransferRepositoryUnsupported,
 		repoerrors.TaskTransferIdempotencyConflict, repoerrors.TaskTransferOperationRejected:
 		return string(reason)
 	default:

@@ -102,6 +102,11 @@ or idempotency-mismatched outcomes to `task transfer conflict` at that boundary,
 without distinguishing task existence. The human Web adapter adds allowlisted
 reason codes only after the caller is authorized for both workspaces.
 
+### Repository binding transfer
+
+The [repository bindings design](cross-workspace-task-transfer-repository-bindings.md)
+owns destination resolution, checkout reuse, and runtime fencing.
+
 ## Control flow
 
 1. The MCP surface decodes and validates the request; schema rejections are
@@ -130,8 +135,7 @@ Cancellation boundary (MCP and Web): the repository uses the initiating context
 until commit, so caller cancellation before commit rolls back with no task or
 context change. Committed work runs its post-commit event and WIP reconciliation
 under a bounded `context.WithoutCancel` deadline, idempotently and exactly once.
-There is no shared background transfer worker or extra retry loop. Tests cover
-both sides of the boundary.
+There is no background retry of the transfer command or storage handoff.
 
 A caller must use a fresh key after its denied or failed attempt. Rejected
 attempts from another actor or session cannot poison that caller's key.
@@ -224,10 +228,9 @@ handler plus repository duplicate.
 
 Introduce a typed reason alongside `repoerrors.ErrTaskTransferConflict`, not
 string matching against Go error messages. Its `Unwrap`/`errors.Is` behavior
-must preserve existing MCP classification. Repository guard conditions stay
-unchanged. The Web operation's durable rejection rule in
-[Cross-workspace task transfer web submission recovery System Design](cross-workspace-task-transfer-web-recovery.md)
-additionally binds the outcome of a reviewed submission; it does not loosen any transfer guard.
+must preserve existing MCP classification. The Web operation's durable
+rejection rule in [Cross-workspace task transfer web submission recovery System Design](cross-workspace-task-transfer-web-recovery.md)
+binds the outcome of a reviewed submission; it does not loosen any transfer guard.
 
 The Web error body is `{ "error": "task transfer conflict", "code": "..." }`.
 Allowlist these proposed codes and translate their recovery copy in the client:
@@ -238,10 +241,13 @@ Allowlist these proposed codes and translate their recovery copy in the client:
 | `destination_unavailable` | Reload destination choices and select a workspace, workflow, and step. |
 | `step_incompatible` | Choose a step with the same saved behavior (its name may differ); ordinary workflow changes are separate. |
 | `destination_full` | Free destination capacity or choose another compatible step. |
-| `workspace_relation_unmapped` | Resolve workspace-scoped labels, project, group, or other associations before moving. |
+| `workspace_relation_unmapped` | Resolve workspace labels, project, group, or other associations before moving. |
+| `repository_mapping_required` | Register missing repositories, resolve duplicate registrations, or connect the destination to the required provider host, then retry. An unresolved check remains unresolved until commit or terminal rejection. |
+| `repository_runtime_busy` | Stop active sessions, close workspace tools and let pending work settle. Retry only when the activity has stopped; if it cannot be verified, leave the task in its current workspace. |
+| `repository_context_unsupported` | The existing repository context cannot be preserved in the destination. Leave the task in its current workspace; the move does not relocate or recreate it. |
 | `profile_mapping_required` | Use compatible globally available profiles; workspace-specific profile transfer is unsupported. |
 | `pending_step_unmapped` | Resolve the existing queued/deferred move or provide equivalent destination steps. |
-| `cleanup_active` | Wait for task cleanup or recovery to finish. |
+| `cleanup_active` | Wait for workspace cleanup or recovery to finish, then retry. |
 | `idempotency_conflict` | Review the operation identity; this alone cannot settle a previously uncertain move or enable a fresh key. |
 | `operation_rejected` | The caller-bound key is durably barred and has no committed receipt; review current placement before a fresh submission. |
 | `transfer_unsupported` | This attempt cannot safely transfer the task; a result check does not establish that the original attempt failed. |

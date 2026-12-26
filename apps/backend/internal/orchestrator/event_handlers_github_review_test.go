@@ -277,6 +277,14 @@ func newReviewWatchGitHubStore(t *testing.T) *github.Store {
 	if _, err := sqlxDB.Exec("INSERT INTO workspaces (id) VALUES (?)", "ws1"); err != nil {
 		t.Fatalf("create workspace: %v", err)
 	}
+	// The store checks repository placement against the task-owned tables.
+	_, err = sqlxDB.Exec(`CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, workspace_id TEXT, archived_at DATETIME);
+		CREATE TABLE IF NOT EXISTS repositories (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL);
+		CREATE TABLE IF NOT EXISTS task_repositories (task_id TEXT NOT NULL, repository_id TEXT NOT NULL,
+			position INTEGER NOT NULL DEFAULT 0)`)
+	if err != nil {
+		t.Fatalf("create task tables: %v", err)
+	}
 	store, err := github.NewStore(sqlxDB, sqlxDB)
 	if err != nil {
 		t.Fatalf("create GitHub store: %v", err)

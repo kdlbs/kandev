@@ -21,7 +21,9 @@ func newStatusSummaryTestStore(t *testing.T) *github.Store {
 	}
 	sqlxDB := sqlx.NewDb(dbConn, "sqlite3")
 	t.Cleanup(func() { _ = sqlxDB.Close() })
-	if _, err := sqlxDB.Exec(`CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT, archived_at DATETIME)`); err != nil {
+	if _, err := sqlxDB.Exec(`CREATE TABLE tasks (id TEXT PRIMARY KEY, workspace_id TEXT, archived_at DATETIME);
+		CREATE TABLE repositories (id TEXT PRIMARY KEY, workspace_id TEXT NOT NULL);
+		CREATE TABLE task_repositories (task_id TEXT NOT NULL, repository_id TEXT NOT NULL, position INTEGER NOT NULL DEFAULT 0)`); err != nil {
 		t.Fatalf("create tasks table: %v", err)
 	}
 	if _, err := sqlxDB.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY)`); err != nil {
