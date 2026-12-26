@@ -9,15 +9,17 @@ requirements:
 # Agent Subscriptions System Design, Part 2: MCP Contract
 
 Delivery status: PR 6188 exposes session and task targets only. GitHub and
-GitLab change-request targets and plugin sources are not shipped yet.
+GitLab change-request targets are deferred to Task 03. The `plugin:` target,
+subscribe `ref` field, and list `sources` option are planned for Task 07 and
+are not accepted by the delivered tools yet.
 
 ## Purpose and boundaries
 
 This part defines the exact agent-facing contract: the built-in package,
 three tool definitions, response and error shapes, and the wake text. The
 behavior behind each call, including admission, evaluation and delivery, is in
-[agent subscriptions](agent-subscriptions.md). Plugin admission and reports
-are in
+[agent subscriptions](agent-subscriptions.md). Future Task 07 plugin admission
+and reports are in
 [plugin subscription sources](../../plugins/system-design/agent-subscription-sources.md).
 
 Every agent that receives these tools pays for their definitions in context on
@@ -59,7 +61,7 @@ Changes follow the existing package pattern:
   `{subscriptions_section}` after `{walkthrough_section}`. The section is:
 
   ```text
-  - subscribe_kandev: get woken later by a session, task, PR/MR or plugin target instead of polling or waiting.
+  - subscribe_kandev: use instead of polling for session/task changes.
   ```
 
 - The web package settings add `builtinMcp.packages.subscriptions.label` and
@@ -85,12 +87,18 @@ Subscriptions panel.
 Schemas set `additionalProperties: false`. Property descriptions are omitted
 where the tool description already defines the value.
 
+PR 6188 ships the session and task targets with `settled`, `needs_input` and
+`failed` events only. Linked GitHub/GitLab change-request targets and events
+are a Task 03 extension. Plugin targets, `ref` and source listing with
+`sources` are Task 07 extensions. These extensions are not accepted by the
+tools shipped in PR 6188.
+
 ### `subscribe_kandev`
 
 Description:
 
 ```text
-Get a queued message when a target changes; returns at once. Use instead of polling. target: session:<id>, task:<id>, a linked PR/MR URL, or plugin:<plugin>/<source> with ref. events: session/task settled|needs_input|failed; PR/MR checks_finished|new_feedback; plugin events via list_subscriptions_kandev sources=true. Endings always arrive. Same target again replaces events. Max 20.
+Get a queued message when a session or task changes; returns at once. Use instead of polling. target: session:<id> or task:<id>. events: settled|needs_input|failed. Endings always arrive. Same target again replaces events. Max 20.
 ```
 
 Input schema:
@@ -100,25 +108,26 @@ Input schema:
   "type": "object",
   "properties": {
     "target": { "type": "string" },
-    "events": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
-    "ref": { "type": "object", "description": "Plugin target fields" }
+    "events": { "type": "array", "items": { "type": "string" }, "minItems": 1 }
   },
   "required": ["target", "events"],
   "additionalProperties": false
 }
 ```
 
-Target grammar, checked before any store or plugin call:
+Target grammar, checked before any store call. Only session and task targets
+are supported in PR 6188; change-request and plugin rows are future extensions:
 
 | Form                                                       | Kind           | Notes                                        |
 | ---------------------------------------------------------- | -------------- | -------------------------------------------- |
 | `session:<session_id>`                                     | session        |                                              |
 | `task:<task_id>`                                           | task           |                                              |
-| `https://…/pull/<n>` or `https://…/-/merge_requests/<iid>` | change request | Parsing and linking rules in the main design |
-| `plugin:<plugin_id>/<source_key>`                          | plugin         | Split on the last `/`; `ref` required        |
+| `https://…/pull/<n>` or `https://…/-/merge_requests/<iid>` | change request | Task 03 extension; parsing and linking rules in the main design |
+| `plugin:<plugin_id>/<source_key>`                          | plugin         | Task 07 extension; split on the last `/`; `ref` required |
 
-`ref` is rejected for every kind except plugin. Duplicate events are
-removed. Event names are case-sensitive.
+In the future Task 07 extension, `ref` is required for plugin targets and
+rejected for other kinds. The delivered tools reject `ref` as an unsupported
+property. Duplicate events are removed. Event names are case-sensitive.
 
 ### `unsubscribe_kandev`
 
@@ -135,19 +144,22 @@ Description: `Stop one of your subscriptions.`
 
 ### `list_subscriptions_kandev`
 
-Description: `List your active subscriptions. sources=true adds subscribable plugin sources.`
+Description: `List your active subscriptions.`
+
+The `sources` argument is a Task 07 extension and is not accepted by the
+delivered tool. When Task 07 ships, `sources=true` will add subscribable plugin
+sources to the response.
 
 ```json
 {
   "type": "object",
-  "properties": { "sources": { "type": "boolean" } },
   "additionalProperties": false
 }
 ```
 
 Built-in kinds are not listed, because the subscribe description already
 names them. The separate `list_subscription_sources_kandev` tool from earlier
-drafts is replaced by `sources`.
+drafts is replaced by the future Task 07 `sources` extension.
 
 ## Responses
 
@@ -169,7 +181,9 @@ whitespace. Empty or default fields are omitted.
 `created` is `false` when an existing row's events were replaced. `detail` is
 added when it adds information, at most 200 characters.
 
-`state` is a closed set per kind:
+`state` is a closed set per kind. PR 6188 returns session and task states;
+change-request states are a Task 03 extension and plugin states are a Task 07
+extension:
 
 | Kind           | `state` values                                                                                                                          | `detail`                                                                               |
 | -------------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
@@ -186,6 +200,10 @@ but it has already ended, the response is `{"id":"3f2a…","ended":false}` and
 not an error.
 
 **List:**
+
+The delivered response includes `subscriptions` only. The `sources` member
+below is a Task 07 extension and is not returned by the tools shipped in PR
+6188.
 
 ```json
 {
@@ -213,36 +231,39 @@ not an error.
 }
 ```
 
-- Subscription rows add `ref` for plugin targets and `pending: true` when a
-  wake is recorded but not yet queued. `last` and `last_at` are omitted
-  before the first wake.
+- Subscription rows add `ref` for plugin targets in the Task 07 extension.
+  `pending: true` marks a wake recorded but not yet queued. `last` and
+  `last_at` are omitted before the first wake.
 - `sources` is present only when requested. Its `ref` field flattens the
-  source's `ref_schema` to one type per property. The automation schema
-  dialect allows only `string`, `boolean` and `string[]`, so the values are
-  those three, or enum values joined with `|`. It lists at most 50 sources ordered by plugin then
-  source key, and adds `"truncated":true` when there are more.
+  source's `ref_schema` to one type per property in the Task 07 extension. The
+  automation schema dialect allows only `string`, `boolean` and `string[]`, so
+  the values are those three, or enum values joined with `|`. It lists at most
+  50 sources ordered by plugin then source key, and adds `"truncated":true`
+  when there are more.
 
 ## Errors
 
 Rejections are tool results with `isError: true` and one text item:
 `{"error":"<code>","message":"<one sentence, at most 160 characters>"}`.
-Codes are stable. Messages may change.
+Codes are stable. Messages may change. The tool shipped in PR 6188 supports
+the session and task errors; change-request errors are a Task 03 extension and
+plugin-specific errors are a Task 07 extension.
 
 | Code                 | When                                                                                             | Message carries                          |
 | -------------------- | ------------------------------------------------------------------------------------------------ | ---------------------------------------- |
 | `no_session`         | Caller principal has no task session                                                             |                                          |
-| `invalid_argument`   | Bad JSON, unknown property, bad target syntax, empty events, `ref` on a non-plugin target        | The problem                              |
-| `not_found`          | Target, subscription or plugin target missing, in another workspace, or owned by another session |                                          |
+| `invalid_argument`   | Bad JSON, unknown property, bad target syntax or empty events; Task 07 adds `ref` on a non-plugin target | The problem                              |
+| `not_found`          | Target or subscription missing, in another workspace, or owned by another session; Task 07 adds plugin targets |                                          |
 | `self_target`        | Target is the calling session                                                                    |                                          |
-| `target_ended`       | Target session, task or plugin target ended; change request merged, closed or locked             | The end state                            |
+| `target_ended`       | Target session or task ended; Task 03 adds change requests and Task 07 adds plugin targets        | The end state                            |
 | `unsupported_event`  | Event not supported by the target kind or source                                                 | Valid events for that target             |
 | `would_never_settle` | `settled` on the caller's own task, or a reciprocal `settled` pair                               |                                          |
 | `limit_reached`      | 20 active subscriptions and a new target                                                         |                                          |
-| `not_linked`         | Change request not linked to the caller's task, or detached                                      | How to link it                           |
-| `source_unavailable` | Plugin or source unknown, disabled, unapproved or unsupported                                    | `list_subscriptions_kandev sources=true` |
-| `invalid_ref`        | `ref` fails the source schema, or the plugin answers `invalid`                                   | First failing field                      |
-| `forbidden`          | Plugin answers `forbidden`                                                                       | Sanitized plugin reason                  |
-| `unavailable`        | Plugin timeout, transport error, or a transient store failure. The only retryable code           | `Retry later.`                           |
+| `not_linked`         | Task 03 extension: change request not linked to the caller's task, or detached                   | How to link it                           |
+| `source_unavailable` | Task 07 extension: plugin source unknown, disabled, unapproved or unsupported                    | `list_subscriptions_kandev sources=true` |
+| `invalid_ref`        | Task 07 extension: `ref` fails the source schema, or the plugin answers `invalid`                | First failing field                      |
+| `forbidden`          | Task 07 extension: plugin answers `forbidden`                                                    | Sanitized plugin reason                  |
+| `unavailable`        | Transient store failure; Task 07 adds plugin timeouts and transport errors. The only retryable code | `Retry later.`                         |
 
 Errors never list all subscriptions or all sources, so a rejection stays
 small.
@@ -252,8 +273,8 @@ small.
 Each wake is at most 600 characters, rendered by the host from a template:
 
 ```text
-[kandev subscription=3f2a… event=checks_finished occurrence=3f2a…:checks_finished:abc1234]
-PR github.com/acme/api#812: checks finished, failed. Head abc1234: 12 passed, 2 failed, 1 skipped. Failed: lint, e2e (+1 more).
+[kandev subscription=3f2a… event=failed occurrence=3f2a…:failed:abc1234]
+Session "API worker" in task "Add billing": failed: process exited.
 Stop: unsubscribe_kandev subscription_id=3f2a…
 ```
 
@@ -270,15 +291,15 @@ Per-event detail:
 | `needs_input`              | `needs input: question.` or `needs input: permission for <tool>.`                               |
 | `failed`                   | `failed: <failure kind>.` using the session's recorded failure classification, never log output |
 | `ended` (final)            | `ended: completed`, `cancelled`, `archived` or `deleted`                                        |
-| `checks_finished`          | Result, short head SHA, counts, and at most 5 failed check names with `(+N more)`               |
-| `new_feedback`             | Increases only: `+1 review (changes requested), +3 comments. Unresolved threads: 2.`            |
-| `merged`, `closed` (final) | `merged.` or `closed without merging.`                                                          |
-| Plugin event               | `<event label>.` then `Plugin-reported: "<summary>"`, summary at most 300 characters            |
-| Plugin terminal event      | As a plugin event, then `Subscription ended.`                                                   |
+| `checks_finished`          | Task 03 extension: result, short head SHA, counts, and at most 5 failed check names with `(+N more)` |
+| `new_feedback`             | Task 03 extension: increases only: `+1 review (changes requested), +3 comments. Unresolved threads: 2.` |
+| `merged`, `closed` (final) | Task 03 extension: `merged.` or `closed without merging.`                                        |
+| Plugin event               | Task 07 extension: `<event label>.` then `Plugin-reported: "<summary>"`, summary at most 300 characters |
+| Plugin terminal event      | Task 07 extension: as a plugin event, then `Subscription ended.`                                |
 
-Labels, check names and plugin text are stripped of control characters and
-newlines before rendering. Plugin text appears only inside the quoted
-summary.
+Labels and check names are stripped of control characters and newlines before
+rendering. The Task 07 extension applies the same rule to plugin text, which
+appears only inside the quoted summary.
 
 ## Budgets
 
@@ -289,19 +310,20 @@ summary.
 - `subscriptions_section` is at most 160 bytes.
 
 Handler tests enforce response bounds: subscribe and unsubscribe at most 400
-bytes, list rows at most 400 bytes each, source entries at most 600 bytes
-each, and every error message at most 160 characters. The renderer test
+bytes, list rows at most 400 bytes each, and every error message at most 160
+characters. Task 07 adds the 600-byte source-entry bound. The renderer test
 enforces the 600-character wake limit.
 
 ## Verification
 
 - Catalog tests: package membership and eligibility per surface, default
   selection, removal through task policy, and the budgets above.
-- Handler tests: each target form and the `invalid_argument` cases, each error
-  code, `created` true and false, `ended` true and false, the `sources` flag
-  and truncation, and the state mapping for each kind.
+- Handler tests shipped in PR 6188: session/task targets and `invalid_argument`
+  cases, each supported error code, `created` true and false, `ended` true and
+  false, and state mapping for each shipped kind.
 - Prompt tests: `subscriptions_section` is present only with the package.
-- Renderer tests: one golden wake per event row above, and plugin text
+- Renderer tests: one golden wake per shipped event. Task 03/07 add
+  change-request and plugin wake cases; Task 07 also tests plugin-text
   sanitizing.
 
 ## Related decisions

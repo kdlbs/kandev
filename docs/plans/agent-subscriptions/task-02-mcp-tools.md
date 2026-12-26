@@ -551,6 +551,176 @@ evidence. It cannot complete any phase before task 01 does.
     },
     "verdict": "pass",
     "resolution": "Rebound the list and removal evidence to the current proof-log hash."
+  },
+  {
+    "id": "mcp-subscribe",
+    "attempt": 8,
+    "revision": "4082383d631983173a7710ba0a4537568f219984 + working tree",
+    "digest": "02935eba175faaea750f9f8504a83fbd54436aadbeb1381de561b7ef9d0de661",
+    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/mcp/handlers ./internal/task/handlers -run 'Subscri')",
+    "observed": "Subscribe and admission paths passed under the race detector. Plugin targets, the deferred sources list argument and ref are rejected with invalid_argument.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/mcp-scope-correction-20261226.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/mcp-scope-correction-20261226.log": "3f15457f58ad50ef8490f49674ba98de641700016dc4a6c814e220849d979750"
+    },
+    "verdict": "pass",
+    "resolution": "Verified the narrowed MCP target contract with explicit unsupported-field regression cases."
+  },
+  {
+    "id": "mcp-unsubscribe-list",
+    "attempt": 8,
+    "revision": "4082383d631983173a7710ba0a4537568f219984 + working tree",
+    "digest": "02935eba175faaea750f9f8504a83fbd54436aadbeb1381de561b7ef9d0de661",
+    "command": "(cd apps/backend && go test -trimpath -tags fts5 -race -count=1 ./internal/mcp/handlers ./internal/task/handlers -run 'Subscri')",
+    "observed": "List and unsubscribe ownership, repeated removal, response bounds and absence of source-listing output passed under the race detector.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/mcp-scope-correction-20261226.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/mcp-scope-correction-20261226.log": "3f15457f58ad50ef8490f49674ba98de641700016dc4a6c814e220849d979750"
+    },
+    "verdict": "pass",
+    "resolution": "Verified list and removal behavior still expose no unimplemented source enumeration."
+  },
+  {
+    "id": "mcp-package",
+    "attempt": 6,
+    "revision": "4082383d631983173a7710ba0a4537568f219984 + working tree",
+    "digest": "45d70d40f65229b3caa2be21abfed54e040a27bb9203397b9e3e766cf8883466",
+    "command": "(cd apps/web && pnpm e2e:run --host --shards 1 --project chromium e2e/tests/automations-mcp-selection.spec.ts)",
+    "observed": "The desktop E2E run had 7 passing and 1 failing test. Test 6's cleanup hit repository_context_unavailable during worktree path-ownership inspection while TMPDIR used the symlink path.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.e2e.tI0kx7vD.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.e2e.tI0kx7vD.log": "521aba8b1f81f70c5a856ea64c4ead983523af58a76e46307d84849a4522209d"
+    },
+    "verdict": "fail",
+    "resolution": "Reran desktop and phone automation selection with canonical TMPDIR; both suites passed."
+  },
+  {
+    "id": "mcp-package",
+    "attempt": 7,
+    "revision": "4082383d631983173a7710ba0a4537568f219984 + working tree",
+    "digest": "45d70d40f65229b3caa2be21abfed54e040a27bb9203397b9e3e766cf8883466",
+    "command": "Focused backend MCP and handler tests; web MCP tests, typecheck, lint and i18n; public-doc and spec validation; desktop and phone automation MCP selection E2E.",
+    "observed": "Backend MCP packages and handlers passed. Web MCP tests passed (6 files, 94 tests); typecheck, lint and i18n passed. Public-doc, spec and plan checks passed. Desktop E2E passed 8 tests and phone E2E passed 5.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task02-packages-final.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task02-handlers-final.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/mcp-package-current-20261226.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.web-check.AalSpPlN.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task02-go-lint-final.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task02-docs-final.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task02-automation-desktop-final.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task02-automation-phone-final.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task02-packages-final.log": "e794548d2f00f6964e55efe56ce4ec75147bd7cf36eeff95990e3c95e8e80574",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task02-handlers-final.log": "664ab4ad73f963869bcaa47115c9fdbd5ad13785b7dc50deb012c16c0b7d4b22",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/mcp-package-current-20261226.log": "51c95a557f747b0c3a9fc7ca1faea5e9e585376afd3d7bfafb08cf4645a5d46c",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/kandev-run.web-check.AalSpPlN.log": "462f486cd9fb6763b968f030671d42d3a151d4374e9886b1d1285fbf1238ced3",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task02-go-lint-final.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task02-docs-final.log": "e5a4d0c29fb9fe872af5b19a993c1924cd189e80f7362ba953682cff622877f7",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task02-automation-desktop-final.log": "8d4a701eb2ff553de8db1d4766b704aaeef551eb155b5de2ddc014b11f6077c4",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task02-automation-phone-final.log": "a093f343dd9e43ecf85b5ce00c63dc01121ae5bb158b8923ff37da02f4395738"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed the current session/task-only MCP package evidence after canonical-TMPDIR E2E reruns."
+  },
+  {
+    "id": "mcp-subscribe",
+    "attempt": 9,
+    "revision": "4082383d631983173a7710ba0a4537568f219984 + working tree",
+    "digest": "45d70d40f65229b3caa2be21abfed54e040a27bb9203397b9e3e766cf8883466",
+    "command": "(cd apps/backend && env -u KANDEV_TEST_POSTGRES_DSN go test -trimpath -tags fts5 -race -count=1 ./internal/mcp/handlers ./internal/task/handlers -run 'Subscri')",
+    "observed": "Subscribe and admission cases passed under the race detector. Plugin targets and the deferred sources/ref arguments are rejected with invalid_argument.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task02-handlers-final.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task02-handlers-final.log": "664ab4ad73f963869bcaa47115c9fdbd5ad13785b7dc50deb012c16c0b7d4b22"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the unsupported-target and input-field regressions against the final contract wording."
+  },
+  {
+    "id": "mcp-unsubscribe-list",
+    "attempt": 9,
+    "revision": "4082383d631983173a7710ba0a4537568f219984 + working tree",
+    "digest": "45d70d40f65229b3caa2be21abfed54e040a27bb9203397b9e3e766cf8883466",
+    "command": "(cd apps/backend && env -u KANDEV_TEST_POSTGRES_DSN go test -trimpath -tags fts5 -race -count=1 ./internal/mcp/handlers ./internal/task/handlers -run 'Subscri')",
+    "observed": "List and unsubscribe ownership, repeated removal, response bounds, and absence of source-list output passed under the race detector.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task02-handlers-final.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/task02-handlers-final.log": "664ab4ad73f963869bcaa47115c9fdbd5ad13785b7dc50deb012c16c0b7d4b22"
+    },
+    "verdict": "pass",
+    "resolution": "Reran list and removal behavior against the contract that exposes no source enumeration."
+  },
+  {
+    "id": "mcp-subscribe",
+    "attempt": 10,
+    "revision": "045500d53aa8256f3b5772197e6801d510cf7676 + working tree",
+    "digest": "e77eb948d4d218d448032c65e2864c7bd37697b3720b2f6810a8463b58e598a2",
+    "command": "(cd apps/backend && env -u KANDEV_TEST_POSTGRES_DSN go test -trimpath -tags fts5 -race -count=1 ./internal/mcp/handlers ./internal/task/handlers -run 'Subscri')",
+    "observed": "Subscribe/admission regressions passed, including invalid_argument for plugin targets and ref; source and ref list arguments were rejected.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-mcp-scope.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-mcp-scope.log": "ad9e7e5b1ff5f4d1f7aba7d0fe5fa66933bc98d14f2d0175920e1ad6ca0feb1d"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the narrowed handler suite after adding explicit rejection coverage for both deferred list fields."
+  },
+  {
+    "id": "mcp-unsubscribe-list",
+    "attempt": 10,
+    "revision": "045500d53aa8256f3b5772197e6801d510cf7676 + working tree",
+    "digest": "e77eb948d4d218d448032c65e2864c7bd37697b3720b2f6810a8463b58e598a2",
+    "command": "(cd apps/backend && env -u KANDEV_TEST_POSTGRES_DSN go test -trimpath -tags fts5 -race -count=1 ./internal/mcp/handlers ./internal/task/handlers -run 'Subscri')",
+    "observed": "List/removal ownership and response tests passed; the list tool rejected both sources and ref arguments under the race detector.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-mcp-scope.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-mcp-scope.log": "ad9e7e5b1ff5f4d1f7aba7d0fe5fa66933bc98d14f2d0175920e1ad6ca0feb1d"
+    },
+    "verdict": "pass",
+    "resolution": "Reran list and removal cases on the sessions-and-tasks-only contract."
+  },
+  {
+    "id": "mcp-package",
+    "attempt": 8,
+    "revision": "045500d53aa8256f3b5772197e6801d510cf7676 + working tree",
+    "digest": "e77eb948d4d218d448032c65e2864c7bd37697b3720b2f6810a8463b58e598a2",
+    "command": "Focused backend MCP race matrix; web MCP Vitest, typecheck, lint and i18n; managed desktop/phone E2E; specification and public-doc validation.",
+    "observed": "Backend MCP packages passed. Web tests passed (141 tests across 10 files); typecheck, lint, i18n and docs checks passed. Desktop E2E passed 15/15 and phone E2E 13/13, including automation MCP selection.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-backend-final.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-mcp-scope.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-web-final.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-desktop-e2e.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-phone-e2e.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-docs-final.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-sleep-ratchet.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-backend-final.log": "345c458f7b9a40b06ecca52ef6f56d857167db87f8474aec205e21431659af5d",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-mcp-scope.log": "ad9e7e5b1ff5f4d1f7aba7d0fe5fa66933bc98d14f2d0175920e1ad6ca0feb1d",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-web-final.log": "90e49942efff85197ac5c40f290f96d2a1129dde3c173e3cddc439f3c45ccb5e",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-desktop-e2e.log": "5bdc6ee91c4bcf164bf7f4272e303b01c0b7c799e95ca9577a18c2e6153a1be4",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-phone-e2e.log": "356255cee9e2e0b4c38fd40d5557cc5459f146fc89cca0db4867d9cf24486a06",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-docs-final.log": "f17e2313810001615f5dcbd8f53c04470db9fec54a5dd3eb9243be8b212ae459",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/main-merge-sleep-ratchet.log": "c6eb7b5242872b4c241f0e4d6088a0ae9405a5e6c8a4768764ea153d83b0a326"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed package-selection, automation, and documentation evidence on the latest merged candidate."
   }
 ]
 ```
