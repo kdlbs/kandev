@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"strings"
-	"time"
 
 	"go.uber.org/zap"
 
@@ -16,6 +15,7 @@ import (
 
 type workflowReviewStore interface {
 	CreateWorkflowReviewCandidate(context.Context, *models.WorkflowReviewCandidate) (*models.WorkflowReviewCandidate, bool, error)
+	RenewWorkflowReviewCandidate(context.Context, *models.WorkflowReviewCandidate, string, int64) (*models.WorkflowReviewCandidate, bool, error)
 	GetLatestWorkflowReviewCandidate(context.Context, string) (*models.WorkflowReviewCandidate, error)
 	GetWorkflowReviewCandidate(context.Context, string) (*models.WorkflowReviewCandidate, error)
 	ListOpenWorkflowReviewFindings(context.Context, string, string) ([]*models.WorkflowReviewFinding, error)
@@ -463,6 +463,19 @@ func (s *Service) RefreshWorkflowReview(ctx context.Context, task *models.Task, 
 	return s.reconcileWorkflowReviewInputChange(ctx, task, nil, sessionID)
 }
 
+func reviewCandidateForRefresh(
+	ctx context.Context, store workflowReviewStore, task *models.Task, sessionID string,
+) (*models.WorkflowReviewCandidate, error) {
+	latest, err := store.GetLatestWorkflowReviewCandidate(ctx, task.ID)
+	if err != nil || latest == nil || latest.ReviewState == models.WorkflowReviewStateSkipped {
+		return nil, err
+	}
+	if sessionID != "" && (latest.ReviewerSessionID != sessionID || latest.DestinationStepID != task.WorkflowStepID) {
+		return nil, nil
+	}
+	return latest, nil
+}
+
 func (s *Service) reconcileWorkflowReviewInputChange(
 	ctx context.Context, task *models.Task, evaluation *models.WorkflowCompletionEvaluation, discoveringSessionID string,
 ) error {
@@ -470,12 +483,9 @@ func (s *Service) reconcileWorkflowReviewInputChange(
 	if !ok || task == nil {
 		return nil
 	}
-	latest, err := store.GetLatestWorkflowReviewCandidate(ctx, task.ID)
-	if err != nil || latest == nil || latest.ReviewState == models.WorkflowReviewStateSkipped {
+	latest, err := reviewCandidateForRefresh(ctx, store, task, discoveringSessionID)
+	if err != nil || latest == nil {
 		return err
-	}
-	if discoveringSessionID != "" && (latest.ReviewerSessionID != discoveringSessionID || latest.DestinationStepID != task.WorkflowStepID) {
-		return nil
 	}
 	if evaluation == nil && s.workflowCompletionStateStore != nil {
 		evaluation, err = s.workflowCompletionStateStore.GetWorkflowCompletionEvaluation(ctx, task.ID)
@@ -495,24 +505,9 @@ func (s *Service) reconcileWorkflowReviewInputChange(
 	if latest.InputDigest == digest && latest.InputGeneration == generation {
 		return nil
 	}
-	renewed := *latest
-	renewed.CandidateRef = ""
-	renewed.RequestID = ""
-	renewed.SourceSignalID = ""
-	renewed.Generation = latest.Generation + 1
-	renewed.EvidenceVersion = latest.EvidenceVersion + 1
-	renewed.ReviewState = models.WorkflowReviewStateRequested
-	renewed.Disposition = ""
-	renewed.InputDigest = digest
-	renewed.InputGeneration = generation
-	renewed.CreatedAt = time.Time{}
-	renewed.UpdatedAt = time.Time{}
-	if changed, err := store.MarkWorkflowReviewCandidateStale(ctx, latest.CandidateRef); err != nil || !changed {
+	stored, created, err := store.RenewWorkflowReviewCandidate(ctx, latest, digest, generation)
+	if err != nil || !created {
 		return err
-	}
-	stored, _, createErr := store.CreateWorkflowReviewCandidate(ctx, &renewed)
-	if createErr != nil {
-		return createErr
 	}
 	// Discovery returns the new request directly to the reviewer.
 	if discoveringSessionID == "" {

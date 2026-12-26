@@ -44,9 +44,11 @@ Reproduce the refused owner signal after an offered review goes stale. Remove th
   "version": 1,
   "inputs": [
     "apps/backend/internal/backendapp/workflow_completion_public_surface_test.go",
+    "apps/backend/internal/backendapp/workflow_review_discovery_test.go",
     "apps/backend/internal/github/workflow_provider_test.go",
     "apps/backend/internal/mcp/handlers/handlers.go",
     "apps/backend/internal/mcp/handlers/step_complete_test.go",
+    "apps/backend/internal/mcp/handlers/workflow_revision_failclosed_test.go",
     "apps/backend/internal/mcp/handlers/workflow_revision_handler_test.go",
     "apps/backend/internal/mcp/handlers/workflow_revision_handlers.go",
     "apps/backend/internal/mcp/handlers/workflow_revision_test.go",
@@ -69,6 +71,7 @@ Reproduce the refused owner signal after an offered review goes stale. Remove th
     "apps/backend/internal/orchestrator/workflow_store.go",
     "apps/backend/internal/task/models/workflow_review.go",
     "apps/backend/internal/task/repository/sqlite/review_candidate.go",
+    "apps/backend/internal/task/repository/sqlite/review_candidate_postgres_test.go",
     "apps/backend/internal/task/repository/sqlite/review_candidate_test.go",
     "apps/backend/internal/task/repository/sqlite/review_input_digest.go",
     "apps/backend/internal/task/repository/sqlite/task.go",
@@ -87,7 +90,7 @@ Reproduce the refused owner signal after an offered review goes stale. Remove th
       "setup": "Offer review via MCP into a signal-only step. Change the PR head and reopen the database with a requested candidate.",
       "action": "Reject an old verdict, then signal as current owner, end the turn and replay completion.",
       "expected": "One durable destination entry and one handoff. No synthetic verdict or lost findings.",
-      "check": "TestWorkflowCompletionPublicTools for MCP, TestWorkflowReviewMoveGuard for restart and ledger, and TestWorkflowReviewInputGenerationABASQLite for generation changes",
+      "check": "TestWorkflowCompletionPublicTools for MCP, TestWorkflowReviewMoveGuard for restart and ledger, and TestWorkflowReviewInputGenerationABASQLite for generation changes plus TestWorkflowReviewDiscoveryRetriesFailedRenewal for public retry after rollback and TestPostgresWorkflowReviewCandidateTwoConnectionsAndRestart for competing renewals",
       "surfaces": []
     },
     {
@@ -123,7 +126,7 @@ Reproduce the refused owner signal after an offered review goes stale. Remove th
 Run the named cases below from the repository root. Start with the retry regression. The highest risk is an accepted signal followed by a silent SQL refusal. Capture the tool result, transition history, destination session and candidate state after reload and duplicate delivery. For parity compare with the no-offer control. For controls retain refusal reasons and unchanged rows before the final success. Record red and green test output by scenario. No browser surface changes.
 
 ```bash
-(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^(TestWorkflowCompletionPublicTools|TestWorkflowJourney|TestWorkflowReviewMoveGuard|TestWorkflowRevision.*|TestWorkflowCompletionReviewAcknowledgment|TestWorkflowReviewCandidate.*|TestWorkflowReviewInputGenerationABASQLite|TestPostgresWorkflowReview.*|TestWorkflowCommit|TestPostgresWorkflowCommit|TestWorkflowOwner|TestWorkflowConditions|TestWorkflowProvider|TestPauseForClarificationInput_SilentlyCancelsTurnWithoutWorkflowTransition|TestWorkflowDedup)$' ./internal/backendapp ./internal/mcp/handlers ./internal/mcp/server ./internal/orchestrator ./internal/task/repository/sqlite ./internal/github)
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run '^(TestWorkflowReviewDiscoveryRetriesFailedRenewal|TestWorkflowCompletionReviewFailsClosedOnReadErrors|TestWorkflowCompletionPublicTools|TestWorkflowJourney|TestWorkflowReviewMoveGuard|TestWorkflowRevision.*|TestWorkflowCompletionReviewAcknowledgment|TestWorkflowReviewCandidate.*|TestWorkflowReviewInputGenerationABASQLite|TestPostgresWorkflowReview.*|TestWorkflowCommit|TestPostgresWorkflowCommit|TestWorkflowOwner|TestWorkflowConditions|TestWorkflowProvider|TestPauseForClarificationInput_SilentlyCancelsTurnWithoutWorkflowTransition|TestWorkflowDedup)$' ./internal/backendapp ./internal/mcp/handlers ./internal/mcp/server ./internal/orchestrator ./internal/task/repository/sqlite ./internal/github)
 git diff --check
 ```
 
@@ -138,6 +141,9 @@ node scripts/validate-public-docs.mjs
 
 ## Files likely touched
 
+- `apps/backend/internal/mcp/handlers/workflow_revision_failclosed_test.go`
+- `apps/backend/internal/backendapp/workflow_review_discovery_test.go`
+- `apps/backend/internal/task/repository/sqlite/review_candidate_postgres_test.go`
 - `apps/backend/internal/mcp/handlers/handlers.go`
 - `apps/backend/internal/mcp/handlers/workflow_revision_handlers.go`
 - `apps/backend/internal/mcp/handlers/workflow_revision_handler_test.go`
@@ -179,6 +185,8 @@ sequential
 Use the advisory review section of the linked design and the existing public journey and review guard fixtures.
 
 ## Results
+
+PR fixup reproduced an interrupted renewal leaving the request stale and an obsolete handler expectation for findings lookup failure. Transactional renewal and the corrected assertion passed the extended Verification command. Separating reviewer selection from renewal resolved the complexity finding. Checked the affected packages with `bash scripts/lint-go-changed` on all five changed Go files.
 
 The handler regression first returned review_disposition_required instead of checking the delivered correction. Removing the disposition veto restored that check. The initial transition fixture omitted a verified turn. Supplying the stamped owner turn exercised the intended path. The first ledger count included task creation. Comparing the ledger before and after the retry isolates the one new movement. Ran the Verification commands above, including the isolated PostgreSQL cases.
 
@@ -223,6 +231,51 @@ The handler regression first returned review_disposition_required instead of che
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/advisory-review.DgJPvUQg/go.log": "c83b8fdbe965bebcd6dcf49a5cd4dc6ee58ed8011f26c5ae8d13964eebf0adf1"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "retry",
+    "attempt": 2,
+    "resolution": "Reran the focused suite after transactional renewal, reviewer discovery coverage and the findings lookup test correction.",
+    "revision": "0d7c383fe035a9ddee28e1a31bfe0fea6ea6e2eb + working tree",
+    "digest": "4e3f6808bc279f8c6c24a76c223d4596848d0b6261ac0c9e54c8d3b0724ea756",
+    "observed": "After restart a changed PR head rejected the old pass. The assigned owner signaled successfully and replay left one destination transition. The public MCP call stored a signal without fabricating a verdict. Public discovery recovered after a failed insert and kept open findings. Two PostgreSQL connections produced one successor.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/advisory-review.DgJPvUQg/fixup/advisory-fix1.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/advisory-review.DgJPvUQg/fixup/advisory-fix1.log": "10890daf1cc9cf690132453708d41d5a439f84f70677eb114f2bcb96f3d713ca"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "parity",
+    "attempt": 2,
+    "resolution": "Reran the focused suite after transactional renewal, reviewer discovery coverage and the findings lookup test correction.",
+    "revision": "0d7c383fe035a9ddee28e1a31bfe0fea6ea6e2eb + working tree",
+    "digest": "4e3f6808bc279f8c6c24a76c223d4596848d0b6261ac0c9e54c8d3b0724ea756",
+    "observed": "Ordinary, requested, correction, blocked, changes requested and approved cases reached Delivery. An open finding survived. SQLite and PostgreSQL rejected stale verdicts without vetoing movement.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/advisory-review.DgJPvUQg/fixup/advisory-fix1.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/advisory-review.DgJPvUQg/fixup/advisory-fix1.log": "10890daf1cc9cf690132453708d41d5a439f84f70677eb114f2bcb96f3d713ca"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "controls",
+    "attempt": 2,
+    "resolution": "Reran the focused suite after transactional renewal, reviewer discovery coverage and the findings lookup test correction.",
+    "revision": "0d7c383fe035a9ddee28e1a31bfe0fea6ea6e2eb + working tree",
+    "digest": "4e3f6808bc279f8c6c24a76c223d4596848d0b6261ac0c9e54c8d3b0724ea756",
+    "observed": "Wrong or replaced owners, pending clarification and unacknowledged corrections remained protected. An agent approval could not substitute for provider proof. Fresh proof committed once. A findings lookup outage allowed completion while a candidate lookup error preserved the correction barrier.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/advisory-review.DgJPvUQg/fixup/advisory-fix1.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/advisory-review.DgJPvUQg/fixup/advisory-fix1.log": "10890daf1cc9cf690132453708d41d5a439f84f70677eb114f2bcb96f3d713ca"
     },
     "verdict": "pass"
   }
