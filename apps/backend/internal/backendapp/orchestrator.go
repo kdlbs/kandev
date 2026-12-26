@@ -113,6 +113,7 @@ func provideOrchestrator(
 		return nil, nil, fmt.Errorf("resolve session capacity settings: %w", err)
 	}
 	serviceCfg.SessionCapacity = effectiveSessionCapacity(sessionCapacityResolution)
+	serviceCfg.SessionMemoryGuardEnabled = cfg != nil && cfg.Features.SessionMemoryGuard
 	log.Info("Session capacity initialized",
 		zap.Int("ceiling", serviceCfg.SessionCapacity),
 		zap.String("source", string(sessionCapacityResolution.Effective.Source)),

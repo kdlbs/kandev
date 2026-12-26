@@ -656,6 +656,11 @@ type FeaturesConfig struct {
 	// adapter and profile catalogue are composed at startup.
 	CodexAppServer bool `mapstructure:"codex_app_server" json:"codexAppServer"`
 
+	// SessionMemoryGuard holds launches that would add an agent process while
+	// the host is low on available memory or above its commit ceiling. Off in
+	// every shipped profile; launches otherwise follow only the session ceiling.
+	SessionMemoryGuard bool `mapstructure:"session_memory_guard" json:"sessionMemoryGuard"`
+
 	// UsageHistory enables retained token and cost history: native admission,
 	// preservation, the migration worker, Host reads, and the Token Usage
 	// surface. Erasure and task/session completion remain active when it is off.
