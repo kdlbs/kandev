@@ -5,9 +5,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/task/models"
 	"go.uber.org/zap"
 )
@@ -164,6 +166,9 @@ func (s *Service) agentSubscriptionSessionBlocked(ctx context.Context, sessionID
 		return true, fmt.Errorf("agent manager is unavailable for permission check")
 	}
 	permissions, err := s.agentManager.ListPendingPermissionsBySessionID(ctx, sessionID)
+	if errors.Is(err, agentruntime.ErrNoExecutionForSession) {
+		permissions, err = nil, nil
+	}
 	if err != nil {
 		return true, err
 	}

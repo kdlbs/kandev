@@ -81,6 +81,7 @@ publicly.
   "version": 1,
   "inputs": [
     "apps/backend/internal/agent/mcpconfig/builtin_policy.go",
+    "apps/backend/internal/agent/mcpconfig/builtin_choices.go",
     "apps/backend/internal/agent/mcpconfig/builtin_policy_test.go",
     "apps/backend/internal/agent/mcpconfig/builtin_policy_view_test.go",
     "apps/backend/internal/common/mcpurl/builtin.go",
@@ -93,12 +94,14 @@ publicly.
     "apps/backend/internal/mcp/server/builtin_registration.go",
     "apps/backend/internal/mcp/server/server.go",
     "apps/backend/internal/mcp/server/handlers.go",
+    "apps/backend/internal/mcp/server/agent_subscription_tools_test.go",
     "apps/backend/internal/mcp/server/tool_argument_validation.go",
     "apps/backend/internal/mcp/server/builtin_catalog_test.go",
     "apps/backend/internal/mcp/server/builtin_packages_test.go",
     "apps/backend/internal/mcp/handlers/handlers.go",
     "apps/backend/internal/mcp/handlers/agent_subscriptions.go",
     "apps/backend/internal/mcp/handlers/agent_subscriptions_test.go",
+    "apps/backend/internal/agent/settings/store/builtin_mcp_policy_test.go",
     "apps/backend/internal/mcp/scope/principal.go",
     "apps/backend/internal/sysprompt/builtin_packages.go",
     "apps/backend/internal/sysprompt/builtin_packages_test.go",
@@ -139,10 +142,10 @@ publicly.
         "AC-TASKS-AGENT-SUBSCRIPTIONS-001.9"
       ],
       "owner": "02-mcp-tools",
-      "setup": "Manifests for a Kanban task with default policy, a Kanban task whose policy removes subscriptions, an automation, an Office task and a configuration chat",
+      "setup": "Manifests for a Kanban task with default policy, a Kanban task whose saved policy predates the subscriptions package, a Kanban task whose policy removes subscriptions, an automation, an Office task and a configuration chat",
       "action": "Build each manifest, register its servers and render its prompt. Serialize the three registered definitions.",
-      "expected": "The web manifest validator accepts manifests with the subscriptions package and the tool-call parser maps kandev-subscriptions tools. The default task and the automation expose kandev-subscriptions with exactly the three tools and the prompt line. The removed policy, Office and configuration manifests have neither the tools nor the line, and an Office manifest naming the package fails validation. Definitions total at most 1,600 bytes and the line at most 160 bytes.",
-      "check": "go test ./internal/common/mcpurl -run TestBuiltinMCPInstanceURL; go test ./internal/mcp/profile ./internal/mcp/server ./internal/sysprompt -run 'Subscription|BuiltinDescriptorsOwnNamesDefaultsAndActions|BuiltinPackageSelectionMatrix|BuiltinGuidanceFollowsBoundManifest'; pnpm --filter @kandev/web test -- builtin-mcp-validation builtin-mcp-view-model builtin-provider-catalog parse; automation MCP desktop and phone selection E2E",
+      "expected": "The web manifest validator accepts manifests with the subscriptions package and the tool-call parser maps kandev-subscriptions tools. The default task and the automation expose kandev-subscriptions with exactly the three tools and the prompt line. A saved policy that predates the package loads with its default selection; the removed policy, Office and configuration manifests have neither the tools nor the line, and an Office manifest naming the package fails validation. Definitions total at most 1,600 bytes and the line at most 160 bytes.",
+      "check": "go test ./internal/common/mcpurl -run TestBuiltinMCPInstanceURL; go test ./internal/agent/settings/store -run '^TestBuiltinStoreLoadsPolicySavedBeforeSubscriptionsPackage$'; go test ./internal/mcp/profile ./internal/mcp/server ./internal/sysprompt -run 'Subscription|BuiltinDescriptorsOwnNamesDefaultsAndActions|BuiltinPackageSelectionMatrix|BuiltinGuidanceFollowsBoundManifest'; pnpm --filter @kandev/web test -- builtin-mcp-validation builtin-mcp-view-model builtin-provider-catalog parse; automation MCP desktop and phone selection E2E",
       "surfaces": []
     },
     {
@@ -169,9 +172,9 @@ publicly.
       ],
       "owner": "02-mcp-tools",
       "setup": "Session A with two active subscriptions, one of them woken once, and session B with one",
-      "action": "A lists, unsubscribes one of its own twice, then tries B's ID",
-      "expected": "List shows A's two rows with target, label and events, and last and last_at only on the woken row, with no sources key. The first unsubscribe returns ended true and the second ended false. B's ID returns not_found and B's row stays active.",
-      "check": "go test ./internal/mcp/handlers -run 'Test(Unsubscribe|ListSubscriptions)Kandev'",
+      "action": "A lists with omitted arguments, unsubscribes one of its own twice, then tries B's ID",
+      "expected": "The list tool forwards an empty object when the client omits arguments. List shows A's two rows with target, label and events, and last and last_at only on the woken row, with no sources key. The first unsubscribe returns ended true and the second ended false. B's ID returns not_found and B's row stays active.",
+      "check": "go test ./internal/mcp/handlers -run 'Test(Unsubscribe|ListSubscriptions)Kandev'; go test ./internal/mcp/server -run '^TestListSubscriptionsForwardsEmptyObjectWhenArgumentsAreOmitted$'",
       "surfaces": []
     }
   ]
@@ -721,6 +724,122 @@ evidence. It cannot complete any phase before task 01 does.
     },
     "verdict": "pass",
     "resolution": "Refreshed package-selection, automation, and documentation evidence on the latest merged candidate."
+  },
+  {
+    "id": "mcp-package",
+    "attempt": 9,
+    "revision": "88a4019067 + working tree",
+    "digest": "c5d42b9b90e3fbcfbb82d792c25c18ea14886acfc31ad0096f894699414402b3",
+    "command": "Focused backend race matrix; six web MCP test files; web typecheck, lint and i18n; managed desktop and phone automation MCP selection.",
+    "observed": "The backend policy, stored-policy compatibility, MCP server and subscription handler cases passed in the nine-package race matrix. All 94 web MCP tests passed. Typecheck, lint and i18n passed; desktop E2E passed 8 tests and phone E2E passed 5.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.backend-test.RJYRwLvj.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.web-test.4wHPK8uf.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.web-check.6oiPaKHS.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.backend-lint.zzzEUqTf.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.e2e.5DDCJ7mH.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.e2e.VFiOmj0L.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.backend-test.RJYRwLvj.log": "59ae3a6b04ef730d9d9ffe3f03b7e2dfe3b9527bfcc757b5331854b9bbc97247",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.web-test.4wHPK8uf.log": "231c9846cb9265308f88921dd41195a5aa9c7635871e9e649b4652cb0baa02d5",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.web-check.6oiPaKHS.log": "545fb54c84150d74c3ee3fa65e0e712157db15bd94443cfb1c83da2e1d518e19",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.backend-lint.zzzEUqTf.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.e2e.5DDCJ7mH.log": "affa5676dbdecbc422fcd41429cae145665da0f4eceb062f1250a5f935ff2c1b",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.e2e.VFiOmj0L.log": "aa527f9588ea5323717fa82645bb9f8687141ccab9d8aedeb9fadb17fdc75f98"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the package, policy compatibility and MCP selection coverage after the review fixes."
+  },
+  {
+    "id": "mcp-subscribe",
+    "attempt": 11,
+    "revision": "88a4019067 + working tree",
+    "digest": "c5d42b9b90e3fbcfbb82d792c25c18ea14886acfc31ad0096f894699414402b3",
+    "command": "(cd apps/backend && env -u KANDEV_TEST_POSTGRES_DSN go test -trimpath -tags fts5 -race -count=1 -p=2 -run 'TestAgentSubscription|TestQueuedLifecycleDelivery|TestTransferTaskEndsAgentSubscriptions|TestListSubscriptionsForwardsEmptyObjectWhenArgumentsAreOmitted|TestBuiltinPolicy|TestBuiltinStoreLoadsPolicySavedBeforeSubscriptionsPackage|TestAgentSubscriptionChangedForwarding|TestTaskPRAutomationSummariesOnlyIncludeEnabledSwitches|Test(Subscribe|Unsubscribe|ListSubscriptions)Kandev|TestSubscriptionToolErrorCodes' ./internal/orchestrator ./internal/task/repository/sqlite ./internal/mcp/server ./internal/task/handlers ./internal/agent/mcpconfig ./internal/agent/settings/store ./internal/gateway/websocket ./internal/backendapp ./internal/mcp/handlers)",
+    "observed": "Subscribe, resubscribe and admission cases passed under the race detector. Plugin targets and the deferred ref/source arguments remain rejected as invalid_argument.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.backend-test.RJYRwLvj.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.backend-test.RJYRwLvj.log": "59ae3a6b04ef730d9d9ffe3f03b7e2dfe3b9527bfcc757b5331854b9bbc97247"
+    },
+    "verdict": "pass",
+    "resolution": "Reran the supported-target and rejected-input tests after the review fixes."
+  },
+  {
+    "id": "mcp-unsubscribe-list",
+    "attempt": 11,
+    "revision": "88a4019067 + working tree",
+    "digest": "c5d42b9b90e3fbcfbb82d792c25c18ea14886acfc31ad0096f894699414402b3",
+    "command": "(cd apps/backend && env -u KANDEV_TEST_POSTGRES_DSN go test -trimpath -tags fts5 -race -count=1 -p=2 -run 'TestAgentSubscription|TestQueuedLifecycleDelivery|TestTransferTaskEndsAgentSubscriptions|TestListSubscriptionsForwardsEmptyObjectWhenArgumentsAreOmitted|TestBuiltinPolicy|TestBuiltinStoreLoadsPolicySavedBeforeSubscriptionsPackage|TestAgentSubscriptionChangedForwarding|TestTaskPRAutomationSummariesOnlyIncludeEnabledSwitches|Test(Subscribe|Unsubscribe|ListSubscriptions)Kandev|TestSubscriptionToolErrorCodes' ./internal/orchestrator ./internal/task/repository/sqlite ./internal/mcp/server ./internal/task/handlers ./internal/agent/mcpconfig ./internal/agent/settings/store ./internal/gateway/websocket ./internal/backendapp ./internal/mcp/handlers)",
+    "observed": "Unsubscribe ownership, repeated removal, list bounds and omitted-arguments forwarding passed under the race detector; the response exposes no source listing.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.backend-test.RJYRwLvj.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.backend-test.RJYRwLvj.log": "59ae3a6b04ef730d9d9ffe3f03b7e2dfe3b9527bfcc757b5331854b9bbc97247"
+    },
+    "verdict": "pass",
+    "resolution": "Reran list and removal behavior after the review fixes."
+  },
+  {
+    "id": "mcp-package",
+    "attempt": 10,
+    "revision": "ff74b108fc + working tree",
+    "digest": "c1f76c909934f0a437c0a39d3d32d3a0da14eba073f974ef1f06e635dabdaa38",
+    "command": "Focused backend race matrix, web tests and static checks, plus desktop and phone E2E for MCP package selection and subscriptions.",
+    "observed": "Saved policies predating the subscriptions package loaded with the default selection. Tool registration and omitted-argument forwarding passed; web checks passed. Desktop E2E passed 11 tests and phone E2E passed 8, including automation MCP selection.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.backend-test.RJYRwLvj.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.web-test.TfSWR6j8.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.web-check.6oiPaKHS.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.backend-lint.zzzEUqTf.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.e2e.aXU7rn0Z.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.e2e.MuBUw4i4.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.backend-test.RJYRwLvj.log": "59ae3a6b04ef730d9d9ffe3f03b7e2dfe3b9527bfcc757b5331854b9bbc97247",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.web-test.TfSWR6j8.log": "4f0844cd55d60585d24918b2367360a8df5f67d90b87c6472fac2848e351f498",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.web-check.6oiPaKHS.log": "545fb54c84150d74c3ee3fa65e0e712157db15bd94443cfb1c83da2e1d518e19",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.backend-lint.zzzEUqTf.log": "e92606b0bf483111dff0a120c315ea165821348f31365020e2468a0059095c47",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.e2e.aXU7rn0Z.log": "4e034e490d58d4fa098e896fc85b536a6d02a2b3be0b3de7b1d942d8bb9367b6",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.e2e.MuBUw4i4.log": "50ccbb9eaac0f2d68b3c3853f991569ed78b4cbbc74a89f0c3850b2eaff521c6"
+    },
+    "verdict": "pass",
+    "resolution": "Reran on the merged candidate after the review fixes."
+  },
+  {
+    "id": "mcp-subscribe",
+    "attempt": 12,
+    "revision": "ff74b108fc + working tree",
+    "digest": "c1f76c909934f0a437c0a39d3d32d3a0da14eba073f974ef1f06e635dabdaa38",
+    "command": "Focused subscription race matrix across orchestrator, SQLite, MCP server and handlers.",
+    "observed": "Subscribe, resubscribe, admission, caller binding and rejected plugin/ref/source inputs passed under the race detector.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.backend-test.RJYRwLvj.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.backend-test.RJYRwLvj.log": "59ae3a6b04ef730d9d9ffe3f03b7e2dfe3b9527bfcc757b5331854b9bbc97247"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the review fixes."
+  },
+  {
+    "id": "mcp-unsubscribe-list",
+    "attempt": 12,
+    "revision": "ff74b108fc + working tree",
+    "digest": "c1f76c909934f0a437c0a39d3d32d3a0da14eba073f974ef1f06e635dabdaa38",
+    "command": "Focused subscription race matrix across orchestrator, SQLite, MCP server and handlers.",
+    "observed": "Unsubscribe ownership, repeated removal, list bounds and omitted-argument forwarding passed under the race detector; the result exposes no source listing.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.backend-test.RJYRwLvj.log"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.backend-test.RJYRwLvj.log": "59ae3a6b04ef730d9d9ffe3f03b7e2dfe3b9527bfcc757b5331854b9bbc97247"
+    },
+    "verdict": "pass",
+    "resolution": "Reran after the review fixes."
   }
 ]
 ```

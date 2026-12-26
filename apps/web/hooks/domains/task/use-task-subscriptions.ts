@@ -29,6 +29,15 @@ export function useTaskSubscriptions(taskId: string | null) {
   const changeVersion = useAppStore((state) =>
     taskId ? (state.agentSubscriptions.changeVersionByTaskId[taskId] ?? 0) : 0,
   );
+  const automationVersion = useAppStore((state) =>
+    taskId
+      ? JSON.stringify([
+          state.taskCIAutomation.byTaskId[taskId]?.updated_at ?? null,
+          state.taskMRAutomation.byTaskId[taskId]?.automation_revision ?? null,
+          state.taskMRAutomation.byTaskId[taskId]?.updated_at ?? null,
+        ])
+      : "",
+  );
   const connectionStatus = useAppStore((state) => state.connection.status);
   const [removingSubscriptionIds, setRemovingSubscriptionIds] = useState<Set<string>>(
     () => new Set(),
@@ -62,6 +71,17 @@ export function useTaskSubscriptions(taskId: string | null) {
     observedChangeRef.current.changeVersion = changeVersion;
     void refresh();
   }, [changeVersion, refresh, taskId]);
+
+  const observedAutomationRef = useRef({ taskId, automationVersion });
+  useEffect(() => {
+    if (observedAutomationRef.current.taskId !== taskId) {
+      observedAutomationRef.current = { taskId, automationVersion };
+      return;
+    }
+    if (observedAutomationRef.current.automationVersion === automationVersion) return;
+    observedAutomationRef.current.automationVersion = automationVersion;
+    void refresh();
+  }, [automationVersion, refresh, taskId]);
 
   const previousConnectionStatusRef = useRef(connectionStatus);
   useEffect(() => {

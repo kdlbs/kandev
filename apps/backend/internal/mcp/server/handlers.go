@@ -548,7 +548,11 @@ func backendToolError(err error) *mcp.CallToolResult {
 func (s *Server) subscriptionToolHandler(action string) server.ToolHandlerFunc {
 	return func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 		var result map[string]interface{}
-		if err := s.backend.RequestPayload(ctx, action, cloneArguments(req.GetArguments()), &result); err != nil {
+		args := cloneArguments(req.GetArguments())
+		if args == nil {
+			args = map[string]interface{}{}
+		}
+		if err := s.backend.RequestPayload(ctx, action, args, &result); err != nil {
 			return backendToolError(err), nil
 		}
 		data, err := json.Marshal(result)

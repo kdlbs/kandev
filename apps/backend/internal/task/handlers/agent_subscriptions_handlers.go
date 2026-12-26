@@ -161,16 +161,17 @@ func projectAgentSubscriptionsPanel(
 		if row == nil || row.WorkspaceID != workspaceID {
 			continue
 		}
-		switch {
-		case row.Status == models.AgentSubscriptionStatusActive &&
-			row.SubscriberTaskID == taskID:
-			response.Watching = append(response.Watching, projectAgentSubscriptionPanelItem(row))
-		case row.Status == models.AgentSubscriptionStatusActive &&
-			row.TargetTaskID == taskID &&
-			(row.TargetKind == models.AgentSubscriptionTargetSession ||
-				row.TargetKind == models.AgentSubscriptionTargetTask):
-			response.WatchedBy = append(response.WatchedBy, projectAgentSubscriptionPanelItem(row))
-		case row.Status == models.AgentSubscriptionStatusEnded && row.SubscriberTaskID == taskID:
+		if row.Status == models.AgentSubscriptionStatusActive {
+			item := projectAgentSubscriptionPanelItem(row)
+			if row.SubscriberTaskID == taskID {
+				response.Watching = append(response.Watching, item)
+			}
+			if row.TargetTaskID == taskID &&
+				(row.TargetKind == models.AgentSubscriptionTargetSession ||
+					row.TargetKind == models.AgentSubscriptionTargetTask) {
+				response.WatchedBy = append(response.WatchedBy, item)
+			}
+		} else if row.Status == models.AgentSubscriptionStatusEnded && row.SubscriberTaskID == taskID {
 			response.History = append(response.History, projectAgentSubscriptionPanelItem(row))
 		}
 	}

@@ -147,6 +147,7 @@ func TestAgentSubscriptionsHandlersReadFiltersAndBoundsHistory(t *testing.T) {
 	rows := []*models.AgentSubscription{
 		active("watching", "task-b", "task-other", models.AgentSubscriptionTargetSession),
 		active("watched-by", "task-other", "task-b", models.AgentSubscriptionTargetTask),
+		active("same-task-watch", "task-b", "task-b", models.AgentSubscriptionTargetSession),
 		active("cr-not-watched-by", "task-other", "task-b", models.AgentSubscriptionTargetChangeRequest),
 	}
 	rows[0].Revision = 7
@@ -187,11 +188,17 @@ func TestAgentSubscriptionsHandlersReadFiltersAndBoundsHistory(t *testing.T) {
 		History   []*models.AgentSubscription `json:"history"`
 	}
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &body))
-	require.Len(t, body.Watching, 1)
+	require.Len(t, body.Watching, 2)
 	require.Equal(t, "watching", body.Watching[0].ID)
+	require.ElementsMatch(t, []string{"same-task-watch", "watching"}, []string{
+		body.Watching[0].ID, body.Watching[1].ID,
+	})
 	require.EqualValues(t, 7, body.Watching[0].Revision)
-	require.Len(t, body.WatchedBy, 1)
+	require.Len(t, body.WatchedBy, 2)
 	require.Equal(t, "watched-by", body.WatchedBy[0].ID)
+	require.ElementsMatch(t, []string{"same-task-watch", "watched-by"}, []string{
+		body.WatchedBy[0].ID, body.WatchedBy[1].ID,
+	})
 	require.Len(t, body.History, 50)
 	require.Equal(t, "history-50", body.History[0].ID)
 	require.Equal(t, "history-1", body.History[49].ID)
