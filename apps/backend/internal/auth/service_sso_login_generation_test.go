@@ -8,7 +8,7 @@ import (
 )
 
 func TestLoginWithBrowserReturnsCommittedGenerationForCookieName(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	if _, err := f.authDB.ExecContext(ctx, `UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`); err != nil {

@@ -2848,7 +2848,6 @@ func (s *Service) initWorkflowEngine() {
 	}
 	store := newWorkflowStore(s.repo, s.workflowStepGetter, s.agentManager, s.publishTaskUpdated, s.logger, &s.operationLedger, s.publishTaskMoved, s.publishTaskQueuePromoted, s.publishTaskStateChanged, s.stepHistoryRecorder)
 	store.setGuardedTransitionLifecycle(s.applyGuardedTransitionLifecycle)
-	store.setWorkflowReviewMoveGuard(s.prepareWorkflowReviewMoveGuard)
 	callbacks := buildWorkflowCallbacks(s)
 	s.workflowStore = store
 	// AC-24/24a: the engine's own structured "guard did not fire" log needs

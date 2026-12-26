@@ -3,6 +3,7 @@ package auth
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/jmoiron/sqlx"
@@ -14,7 +15,7 @@ import (
 )
 
 func TestSSOControlMutationRequiresFreshLocalPasswordSession(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	_, token, err := f.svc.Login(ctx, "admin@x.dev", "adminpass123", "test", "127.0.0.1")
@@ -41,8 +42,83 @@ func TestSSOControlMutationRequiresFreshLocalPasswordSession(t *testing.T) {
 	}
 }
 
+func TestSSOControlsStayDeniedUntilPrepared(t *testing.T) {
+	for _, profileVersion := range []int{1, 2} {
+		t.Run(fmt.Sprintf("auth-v%d", profileVersion), func(t *testing.T) {
+			f := newServiceFixture(t, false)
+			setupEnabled(t, f)
+			if profileVersion == 2 {
+				tx, err := f.authDB.BeginTxx(context.Background(), nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := store.PrepareSSOSchemaInTransaction(context.Background(), tx, 2); err != nil {
+					_ = tx.Rollback()
+					t.Fatalf("prepare 2/2 control fixture: %v", err)
+				}
+				if err := tx.Commit(); err != nil {
+					t.Fatal(err)
+				}
+				prepared, err := store.New(f.authDB, f.authDB)
+				if err != nil {
+					t.Fatalf("reopen v2 auth store: %v", err)
+				}
+				f.svc.store = prepared
+			}
+			ctx := context.Background()
+			_, token, err := f.svc.Login(ctx, "admin@x.dev", "adminpass123", "test", "127.0.0.1")
+			if err != nil {
+				t.Fatalf("login local admin: %v", err)
+			}
+			actor, ok, err := f.svc.ResolveSessionToken(ctx, token, "127.0.0.1")
+			if err != nil || !ok {
+				t.Fatalf("resolve local admin: actor=%+v ok=%v err=%v", actor, ok, err)
+			}
+			if f.svc.SSOAdminCapability(ctx, actor) {
+				t.Fatal("unprepared schema exposed SSO admin capability")
+			}
+			if _, err := f.svc.SSOControlBindings(ctx, actor); !errors.Is(err, ErrSSODenied) {
+				t.Fatalf("binding read error = %v, want denial", err)
+			}
+			if _, err := f.svc.SSOControlLinks(ctx, actor, "binding-1"); !errors.Is(err, ErrSSODenied) {
+				t.Fatalf("link read error = %v, want denial", err)
+			}
+			applyCalled, liveCalled := false, false
+			f.svc.SetSSOBindingLiveConfig(func(context.Context, store.SSOProviderBinding) (string, string, string, error) {
+				liveCalled = true
+				return "config", "slot", "package", nil
+			})
+			if err := f.svc.WithSSOControlMutation(ctx, actor, "adminpass123", func(*sqlx.Tx) error {
+				applyCalled = true
+				return nil
+			}); !errors.Is(err, ErrSSODenied) {
+				t.Fatalf("control mutation error = %v, want denial", err)
+			}
+			if _, err := f.svc.CreateSSODraft(ctx, actor, "adminpass123", SSODraftInput{}); !errors.Is(err, ErrSSODenied) {
+				t.Fatalf("draft create error = %v, want denial", err)
+			}
+			if applyCalled || liveCalled {
+				t.Fatalf("unprepared control reached mutation or adapter: apply=%v live=%v", applyCalled, liveCalled)
+			}
+			var bindings, audits, version int
+			if err := f.authDB.Get(&bindings, `SELECT COUNT(*) FROM auth_sso_bindings`); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.authDB.Get(&audits, `SELECT COUNT(*) FROM auth_sso_audit_events`); err != nil {
+				t.Fatal(err)
+			}
+			if err := f.authDB.Get(&version, `SELECT version FROM auth_sso_schema_version WHERE id = 1`); err != nil {
+				t.Fatal(err)
+			}
+			if bindings != 0 || audits != 0 || version != profileVersion {
+				t.Fatalf("unprepared control changed data: bindings=%d audits=%d version=%d", bindings, audits, version)
+			}
+		})
+	}
+}
+
 func TestSSOControlMutationRejectsPATMappedAndUnprovenSessions(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	_, token, err := f.svc.Login(ctx, "admin@x.dev", "adminpass123", "test", "127.0.0.1")
@@ -79,7 +155,7 @@ func TestSSOControlMutationRejectsPATMappedAndUnprovenSessions(t *testing.T) {
 }
 
 func TestSSOControlAuthorityRequiresIndependentLocalCredentialAcrossTenancyModes(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	if _, err := f.authDB.ExecContext(ctx, `UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`); err != nil {
@@ -138,7 +214,7 @@ func TestSSOControlAuthorityRequiresIndependentLocalCredentialAcrossTenancyModes
 }
 
 func TestDisabledSSOLinkDoesNotRemoveLocalControlAuthority(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	_, token, err := f.svc.Login(ctx, "admin@x.dev", "adminpass123", "test", "127.0.0.1")
@@ -171,7 +247,7 @@ func TestDisabledSSOLinkDoesNotRemoveLocalControlAuthority(t *testing.T) {
 }
 
 func TestTenantOperatorLocalAuthorityRequiresActiveHomeTenant(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	f.svc.cfg.Features.MultiTenancy = true
@@ -197,7 +273,7 @@ func TestTenantOperatorLocalAuthorityRequiresActiveHomeTenant(t *testing.T) {
 }
 
 func TestSSOLinkedAccountCannotBeManuallyPromoted(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	member, err := f.svc.AdminCreateUser(ctx, "linked-member@x.dev", "memberpass123", "Linked member", usermodels.RoleMember)

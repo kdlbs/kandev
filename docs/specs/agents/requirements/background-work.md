@@ -42,10 +42,11 @@ REQ-AGENTS-CODEX-BG-003. Related contracts below remain authoritative.
 **Intent:** Observe independent work across turns and reconnects without confusing ownership.
 
 - **AC-AGENTS-BACKGROUND-WORK-002.1:** When a root turn finishes while a child or command continues, that workload shall remain visible under its original session and origin turn without producing another root completion or creating a Kandev task/session. Late child output and status updates shall neither open a root turn nor make a settled session busy, including after reload.
-- **AC-AGENTS-BACKGROUND-WORK-002.2:** When duplicate, delayed, or reordered observations arrive, one logical workload/run shall be represented once; observations from an old run shall not mutate a successor run or another session.
+- **AC-AGENTS-BACKGROUND-WORK-002.2:** Duplicate, delayed or reordered observations shall represent each workload and run once and never affect a successor or another session.
 - **AC-AGENTS-BACKGROUND-WORK-002.3:** When a browser reconnects or the backend/runtime restarts, retained history shall remain inspectable; unverified live work shall become unknown until the provider establishes current state. Failed or incomplete discovery shall not imply completion.
-- **AC-AGENTS-BACKGROUND-WORK-002.4:** When a provider supplies nested parentage, the system shall display it. Missing or ambiguous parentage shall remain explicitly unresolved rather than attaching work to the most recently active turn.
-- **AC-AGENTS-BACKGROUND-WORK-002.5:** When multiple source calls reference one child, counts shall count the child run once. Completed runs shall remain discoverable after all active work finishes.
+- **AC-AGENTS-BACKGROUND-WORK-002.4:** Show provider-supplied parentage. Leave missing or ambiguous parents unresolved.
+- **AC-AGENTS-BACKGROUND-WORK-002.5:** Count each child run once across source calls. Keep completed runs discoverable after all activity ends.
+- **AC-AGENTS-BACKGROUND-WORK-002.6:** After successful Codex ACP resume, a confirmed shell exit shall clear active status and preserve one history entry with outcome, exit code, output and owner across reloads. Silence, omission or incomplete resume cannot prove exit.
 
 ### REQ-AGENTS-BACKGROUND-WORK-003: Scoped workload controls
 

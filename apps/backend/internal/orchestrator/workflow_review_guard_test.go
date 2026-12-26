@@ -8,6 +8,8 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kandev/kandev/internal/task/models"
+	sqliterepo "github.com/kandev/kandev/internal/task/repository/sqlite"
+	wfmodels "github.com/kandev/kandev/internal/workflow/models"
 )
 
 func seedReviewGuardPRRow(t *testing.T, fixture *profileSwitchFixture, id, headSHA, inboxEvidence string) {
@@ -37,9 +39,7 @@ func TestWorkflowReviewMoveGuard(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, "step-review", task.WorkflowStepID)
 
-		_, allowed, err := fixture.svc.prepareWorkflowReviewMoveGuard(ctx, task, "step-review")
-		require.NoError(t, err)
-		require.False(t, allowed, "a requested review cannot authorize movement")
+		require.NoError(t, fixture.svc.RefreshWorkflowReview(ctx, task, "session-review"))
 
 		approved, err := fixture.repo.RecordWorkflowReviewMessage(ctx, candidate.CandidateRef, candidate.RequestID,
 			"session-review", &models.WorkflowReviewMessage{
@@ -49,19 +49,12 @@ func TestWorkflowReviewMoveGuard(t *testing.T) {
 			})
 		require.NoError(t, err)
 		require.Equal(t, models.WorkflowReviewStateApproved, approved.ReviewState)
-		guarded, allowed, err := fixture.svc.prepareWorkflowReviewMoveGuard(ctx, task, "step-review")
-		require.NoError(t, err)
-		require.True(t, allowed)
-		digest, hasDigest := models.WorkflowReviewMoveDigestFromContext(guarded, task.ID, "step-review")
-		require.True(t, hasDigest)
-		require.NotEmpty(t, digest)
+		require.NoError(t, fixture.svc.RefreshWorkflowReview(ctx, task, "session-review"))
 
 		// A changed persisted PR identity renews the request even though this
 		// workflow step has no optional completion conditions.
 		seedReviewGuardPRRow(t, fixture, "guard-pr", "head-b", `{"base_sha":"base-b"}`)
-		_, allowed, err = fixture.svc.prepareWorkflowReviewMoveGuard(ctx, task, "step-review")
-		require.NoError(t, err)
-		require.False(t, allowed)
+		require.NoError(t, fixture.svc.RefreshWorkflowReview(ctx, task, "session-review"))
 		store, ok := fixture.svc.repo.(workflowReviewStore)
 		require.True(t, ok)
 		renewed, err := store.GetLatestWorkflowReviewCandidate(ctx, task.ID)
@@ -89,9 +82,7 @@ func TestWorkflowReviewMoveGuard(t *testing.T) {
 			UPDATE github_task_prs SET inbox_evidence = ? WHERE id = 'guard-pr'
 		`), `{"base_sha":"base-b","checks":"green","observed_at":"2026-12-22T00:00:00Z"}`)
 		require.NoError(t, err)
-		_, allowed, err = fixture.svc.prepareWorkflowReviewMoveGuard(ctx, task, "step-review")
-		require.NoError(t, err)
-		require.True(t, allowed, "evidence-only updates must not reopen review")
+		require.NoError(t, fixture.svc.RefreshWorkflowReview(ctx, task, "session-review"))
 		unchanged, err := store.GetLatestWorkflowReviewCandidate(ctx, task.ID)
 		require.NoError(t, err)
 		require.Equal(t, renewed.CandidateRef, unchanged.CandidateRef)
@@ -106,9 +97,7 @@ func TestWorkflowReviewMoveGuard(t *testing.T) {
 			 0, 0, '{}', 'live_monitor', '{}', ?, 'local-content-a')
 		`), fixture.current.ID, time.Now().UTC())
 		require.NoError(t, err)
-		_, allowed, err = fixture.svc.prepareWorkflowReviewMoveGuard(ctx, task, "step-review")
-		require.NoError(t, err)
-		require.False(t, allowed)
+		require.NoError(t, fixture.svc.RefreshWorkflowReview(ctx, task, "session-review"))
 		latest, err := store.GetLatestWorkflowReviewCandidate(ctx, task.ID)
 		require.NoError(t, err)
 		require.Equal(t, int64(3), latest.Generation)
@@ -121,56 +110,105 @@ func TestWorkflowReviewMoveGuard(t *testing.T) {
 			})
 		require.NoError(t, err)
 		require.Equal(t, models.WorkflowReviewStateApproved, approved.ReviewState)
-		_, allowed, err = fixture.svc.prepareWorkflowReviewMoveGuard(ctx, task, "step-review")
-		require.NoError(t, err)
-		require.True(t, allowed)
+		require.NoError(t, fixture.svc.RefreshWorkflowReview(ctx, task, "session-review"))
 	})
 
-	t.Run("stale verdict and unresolved findings reject final move", func(t *testing.T) {
-		ctx := context.Background()
-		fixture := newProfileSwitchFixture(t, models.WorkflowProfileSessionStartPolicyReuse, models.WorkflowProfileSessionEndPolicyPark)
-		candidate := launchReviewOffer(t, fixture, true)
-		require.NotNil(t, candidate)
-		task, err := fixture.repo.GetTask(ctx, "t1")
-		require.NoError(t, err)
-		_, err = fixture.repo.RecordWorkflowReviewMessage(ctx, candidate.CandidateRef, candidate.RequestID,
-			"session-review", &models.WorkflowReviewMessage{
-				Version: 1, Kind: models.WorkflowReviewKindCorrection,
-				RequestID: candidate.RequestID, CandidateRef: candidate.CandidateRef,
-			})
-		require.NoError(t, err)
-		_, allowed, err := fixture.svc.prepareWorkflowReviewMoveGuard(ctx, task, "step-review")
-		require.NoError(t, err)
-		require.False(t, allowed, "unresolved findings must block movement")
+	for _, disposition := range []string{"ordinary", "requested", "correction", "blocked", "changes_requested", "pass"} {
+		t.Run(disposition, func(t *testing.T) {
+			ctx := t.Context()
+			fixture := newProfileSwitchFixture(t, models.WorkflowProfileSessionStartPolicyReuse, models.WorkflowProfileSessionEndPolicyPark)
+			if disposition == "requested" {
+				seedReviewGuardPRRow(t, fixture, "review-pr", "head-a", "{}")
+			}
+			candidate := launchReviewOffer(t, fixture, disposition != "ordinary")
+			if disposition != "ordinary" {
+				require.NotNil(t, candidate)
+			}
+			if disposition != "ordinary" && disposition != "requested" {
+				msg := &models.WorkflowReviewMessage{
+					Version: 1, Kind: models.WorkflowReviewKindVerdict,
+					RequestID: candidate.RequestID, CandidateRef: candidate.CandidateRef, Disposition: disposition,
+				}
+				if disposition == "correction" {
+					msg.Kind = models.WorkflowReviewKindCorrection
+					msg.Disposition = ""
+				}
+				_, err := fixture.repo.RecordWorkflowReviewMessage(ctx, candidate.CandidateRef, candidate.RequestID, "session-review", msg)
+				require.NoError(t, err)
+			}
+			review := fixture.stepGetter.steps["step-review"]
+			review.Events.OnTurnComplete = []wfmodels.OnTurnCompleteAction{{
+				Type: wfmodels.OnTurnCompleteMoveToStep, Config: map[string]interface{}{"step_id": "delivery"},
+			}}
+			delivery := &wfmodels.WorkflowStep{ID: "delivery", WorkflowID: "wf1", Name: "Delivery", Position: 2}
+			fixture.stepGetter.steps[delivery.ID] = delivery
+			persistTestWorkflowSteps(t, fixture.repo, delivery)
+			requireReviewTransition(t, fixture, review, disposition == "requested")
+			if candidate != nil {
+				stored, err := fixture.repo.GetLatestWorkflowReviewCandidate(ctx, "t1")
+				require.NoError(t, err)
+				require.Equal(t, candidate.CandidateRef, stored.CandidateRef)
+				if disposition == "correction" {
+					open, err := fixture.repo.ListOpenWorkflowReviewFindings(ctx, "t1", candidate.LineageID)
+					require.NoError(t, err)
+					require.Len(t, open, 1)
+				}
+			}
+		})
+	}
+}
 
-		// Changing input before approval invalidates the old candidate at the
-		// final repository admission barrier.
-		fixture2 := newProfileSwitchFixture(t, models.WorkflowProfileSessionStartPolicyReuse, models.WorkflowProfileSessionEndPolicyPark)
-		candidate2 := launchReviewOffer(t, fixture2, true)
-		require.NotNil(t, candidate2)
-		task2, err := fixture2.repo.GetTask(ctx, "t1")
+func requireReviewTransition(t *testing.T, fixture *profileSwitchFixture, review *wfmodels.WorkflowStep, gated bool) {
+	t.Helper()
+	ctx := t.Context()
+	review.AutoAdvanceRequiresSignal = gated
+	repo, err := sqliterepo.NewWithDB(fixture.repo.DBX(), fixture.repo.DBX(), nil)
+	require.NoError(t, err)
+	task, err := repo.GetTask(ctx, "t1")
+	require.NoError(t, err)
+	if gated {
+		_, err = repo.DBX().ExecContext(ctx, "UPDATE github_task_prs SET head_sha = 'head-b' WHERE id = 'review-pr'")
 		require.NoError(t, err)
-		_, err = fixture2.repo.RecordWorkflowReviewMessage(ctx, candidate2.CandidateRef, candidate2.RequestID,
-			"session-review", &models.WorkflowReviewMessage{
-				Version: 1, Kind: models.WorkflowReviewKindVerdict,
-				RequestID: candidate2.RequestID, CandidateRef: candidate2.CandidateRef,
-				Disposition: models.WorkflowReviewDispositionPass,
-			})
+		offer, err := repo.GetLatestWorkflowReviewCandidate(ctx, task.ID)
 		require.NoError(t, err)
-		guarded, allowed, err := fixture2.svc.prepareWorkflowReviewMoveGuard(ctx, task2, "step-review")
+		_, err = repo.RecordWorkflowReviewMessage(ctx, offer.CandidateRef, offer.RequestID, offer.ReviewerSessionID, &models.WorkflowReviewMessage{
+			Version: 1, Kind: models.WorkflowReviewKindVerdict, CandidateRef: offer.CandidateRef, RequestID: offer.RequestID,
+			EvidenceVersion: offer.EvidenceVersion, Disposition: models.WorkflowReviewDispositionPass,
+		})
+		require.ErrorIs(t, err, models.ErrWorkflowReviewStale)
+	}
+	tasks := newMockTaskRepo()
+	seedMockTaskState(tasks, task.ID, task.State)
+	svc := createTestServiceWithScheduler(repo, fixture.stepGetter, tasks, fixture.agentMgr)
+	svc.initWorkflowEngine()
+	turn := &models.Turn{ID: "review-turn", TaskID: task.ID, TaskSessionID: "session-review", StartedAt: nowUTC(), CreatedAt: nowUTC()}
+	_, err = repo.CreateTurnWithStepStamp(ctx, turn)
+	require.NoError(t, err)
+	ctx = models.WithWorkflowCompletionTurnID(ctx, task.ID, turn.TaskSessionID, turn.ID)
+	if gated {
+		route, ok := models.LoadWorkflowSessionRoute(task.Metadata)
+		require.True(t, ok)
+		_, claimed, err := repo.ClaimStepCompletionSignal(ctx, task.ID, turn.TaskSessionID, models.PendingStepCompletionSignal{
+			StepID: review.ID, WorkflowStepTransitionID: signalEntryForSession(t, repo, turn.TaskSessionID),
+			SourceTurnID: turn.ID, WorkflowSessionOwnerEpoch: route.OwnerEpoch, Summary: "review complete", Handoff: "continue delivery",
+		})
 		require.NoError(t, err)
-		require.True(t, allowed)
-		seedReviewGuardPRRow(t, fixture2, "barrier-pr", "head-a", `{"base_sha":"base-a"}`)
-		_, err = fixture2.repo.DB().ExecContext(ctx, fixture2.repo.DBX().Rebind(`
-			UPDATE github_task_prs SET head_sha = 'head-b' WHERE id = 'barrier-pr'
-		`))
-		require.NoError(t, err)
-		// Build a task snapshot at the review step and attempt repository
-		// admission after the input change; the recomputed semantic digest no
-		// longer matches the approved candidate.
-		task2.WorkflowStepID = "step-review"
-		applied, err := fixture2.repo.UpdateTaskWithWorkflowStepAdmissionIfAtStep(guarded, task2, "step-review", "step-review-next", 0)
-		require.NoError(t, err)
-		require.False(t, applied, "changed actual input must block final admission")
-	})
+		require.True(t, claimed)
+	}
+	before, err := repo.ListTaskStepTransitions(ctx, task.ID, 0, 10)
+	require.NoError(t, err)
+	session := mustGetSession(t, repo, turn.TaskSessionID)
+	done := make(chan struct{})
+	svc.onProcessOnEnterComplete = func() { close(done) }
+	require.True(t, svc.processOnTurnCompleteViaEngine(ctx, task.ID, session))
+	waitForOnEnter(t, done)
+	require.False(t, svc.processOnTurnCompleteViaEngine(ctx, task.ID, session))
+	current, err := repo.GetTask(ctx, task.ID)
+	require.NoError(t, err)
+	require.Equal(t, "delivery", current.WorkflowStepID)
+	history, err := repo.ListTaskStepTransitions(ctx, task.ID, 0, 10)
+	require.NoError(t, err)
+	require.Len(t, history, len(before)+1, "replay must not duplicate the owner transition")
+	require.Equal(t, "delivery", *history[0].ToWorkflowStepID)
+	require.Equal(t, review.ID, *history[0].FromWorkflowStepID)
 }

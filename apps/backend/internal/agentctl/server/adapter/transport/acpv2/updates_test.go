@@ -526,3 +526,43 @@ func TestWireBackgroundShellUsesLaunchDescription(t *testing.T) {
 		require.Equal(t, "go test ./...", observed[0].BackgroundWork.Command)
 	})
 }
+
+func TestWireCodexReplayExit(t *testing.T) {
+	f := newWireFixture(t)
+	f.adapter.cfg.AgentID = codexACPAgentID
+	f.adapter.cfg.AgentBackgroundWorkEnabled = true
+	f.initialize()
+	resume := func(fail bool) error {
+		done := asyncCall(func() error { return f.adapter.ResumeSession(f.ctx, fixtureSession, nil) })
+		req := f.read("session/resume")
+		f.update(fixtureSession, map[string]any{
+			"sessionUpdate": "tool_call_update", "toolCallId": "bad", "status": "failed",
+			"content": []any{map[string]any{"type": "terminal", "terminalId": "bad"}},
+		})
+		f.update("other", map[string]any{"sessionUpdate": "terminal_update", "terminalId": "foreign", "exitStatus": map[string]any{"exitCode": 0}})
+		for id, code := range map[string]int{"bad": -1, "good": 0} {
+			f.update(fixtureSession, map[string]any{"sessionUpdate": "terminal_update", "terminalId": id, "exitStatus": map[string]any{"exitCode": code}})
+		}
+		f.update(fixtureSession, map[string]any{"sessionUpdate": "terminal_update", "terminalId": "quiet", "command": "wait"})
+		f.update(fixtureSession, map[string]any{"sessionUpdate": "replay_complete"})
+		if fail {
+			f.send(map[string]any{"id": req.ID, "error": map[string]any{"code": -32603, "message": "failed"}})
+		} else {
+			f.reply(req, map[string]any{})
+		}
+		return f.wait(done)
+	}
+	require.Error(t, resume(true))
+	require.NoError(t, resume(false))
+	f.event(streams.EventTypeSessionStatus)
+	f.event(streams.EventTypeSessionModels)
+	updates := backgroundEventsBeforeMarker(f, "after-replay")
+	require.Len(t, updates, 1)
+	exits := updates[0].ReplayShellExits
+	require.Len(t, exits, 2)
+	bad := exits[entityID(fixtureSession, "shell:bad")]
+	require.NotNil(t, bad.ExitCode)
+	require.Equal(t, -1, *bad.ExitCode)
+	require.Equal(t, streams.RunStateFailed, bad.State)
+	require.Equal(t, streams.RunStateCompleted, exits[entityID(fixtureSession, "shell:good")].State)
+}

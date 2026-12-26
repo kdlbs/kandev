@@ -2,7 +2,6 @@ package models
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -358,51 +357,6 @@ func WorkflowReviewPRBaseSHA(inboxEvidence string) string {
 		return ""
 	}
 	return strings.TrimSpace(evidence.BaseSHA)
-}
-
-type workflowReviewMoveDigestKey struct{}
-
-type workflowReviewMoveDigest struct {
-	taskID     string
-	stepID     string
-	digest     string
-	generation int64
-}
-
-// WithWorkflowReviewMoveDigest binds the current semantic review inputs to a
-// transition commit so the repository can reject stale review authority.
-func WithWorkflowReviewMoveDigest(ctx context.Context, taskID, stepID, digest string) context.Context {
-	return WithWorkflowReviewMoveGuard(ctx, taskID, stepID, digest, 0)
-}
-
-// WithWorkflowReviewMoveGuard binds the current semantic review inputs and
-// their durable monotonic observation generation to a transition commit.
-func WithWorkflowReviewMoveGuard(
-	ctx context.Context,
-	taskID, stepID, digest string,
-	generation int64,
-) context.Context {
-	return context.WithValue(ctx, workflowReviewMoveDigestKey{}, workflowReviewMoveDigest{
-		taskID: taskID, stepID: stepID, digest: strings.TrimSpace(digest), generation: generation,
-	})
-}
-
-// WorkflowReviewMoveDigestFromContext returns the review input digest bound
-// to one automatic transition admission.
-func WorkflowReviewMoveDigestFromContext(ctx context.Context, taskID, stepID string) (string, bool) {
-	_, digest, ok := WorkflowReviewMoveGuardFromContext(ctx, taskID, stepID)
-	return digest, ok
-}
-
-// WorkflowReviewMoveGuardFromContext returns the bound review digest and
-// durable observation generation. Generation zero is valid until the first
-// observed input write.
-func WorkflowReviewMoveGuardFromContext(ctx context.Context, taskID, stepID string) (int64, string, bool) {
-	value, ok := ctx.Value(workflowReviewMoveDigestKey{}).(workflowReviewMoveDigest)
-	if !ok || value.taskID != taskID || value.stepID != stepID || value.digest == "" {
-		return 0, "", false
-	}
-	return value.generation, value.digest, true
 }
 
 // WorkflowReviewWaitGeneration is the generation-and-disposition identity of

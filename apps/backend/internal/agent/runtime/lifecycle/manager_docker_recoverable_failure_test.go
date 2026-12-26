@@ -20,6 +20,12 @@ func TestDockerRecoverableFailureRetainsEstablishedContainer(t *testing.T) {
 	}{
 		{"recoverable failure", StopReasonRecoverableAgentFailure, false, false},
 		{"attached bootstrap failure", StopReasonAgentBootstrapFailed, true, false},
+		{"account switch", "dynamic route fallback", false, false},
+		{"provider retry", "transient retry: relaunching agent", false, false},
+		{"prompt readiness", "prompt readiness recovery", false, false},
+		{"rejected grant", "copilot grant authentication rejected", false, false},
+		{"cancel attached", "cancelled resume startup", true, false},
+		{"cancel fresh", "cancelled resume startup", false, true},
 		{"fresh bootstrap failure", StopReasonAgentBootstrapFailed, false, true},
 		{"task deleted", StopReasonTaskDeleted, true, true},
 		{"unspecified concrete stop", "", true, true},

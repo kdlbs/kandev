@@ -25,5 +25,5 @@ func TestPluginSSOBridgeSessionCookieName(t *testing.T) {
 // TestSSOUpgradeCompatibility runs ten isolated engine and authentication
 // combinations with KANDEV_TEST_POSTGRES_DSN and KANDEV_SSO_UPGRADE_PRIOR_SOURCE.
 func TestSSOUpgradeCompatibility(t *testing.T) {
-	testSSOUpgradeCompatibility(t)
+	testSSOUpgradeCompatibility(t, prepareUpgradeFixture)
 }

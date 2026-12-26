@@ -2183,7 +2183,7 @@ func (s *Server) registerStepCompleteTool() {
 			mcp.WithString("summary", mcp.Required(), mcp.Description("One-paragraph plain-text summary of what was done in this step. Shown to the user.")),
 			mcp.WithString("handoff", mcp.Description("Optional context for the immediately-following step's agent, delivered once in that step's first prompt and not carried beyond it. Up to 8,192 bytes; longer values are truncated.")),
 			mcp.WithString("blockers", mcp.Description("Optional list of known unresolved issues. Recorded on this step's transition history, not delivered to the next step's agent — do not use it to pass context forward. Use sparingly, only when you cannot make further progress without input. Up to 8,192 bytes; longer values are truncated.")),
-			mcp.WithBoolean("review_request", mcp.Description("Offer this candidate for independent review by the destination of the automatic move. Default false. A verdict alone never advances the step.")),
+			mcp.WithBoolean("review_request", mcp.Description("Offer independent review to the destination of the automatic move. Default false. Review is advisory and does not change completion conditions. A verdict alone never advances the step.")),
 			mcp.WithArray("acknowledged_message_ids", mcp.Description("Exact delivered legacy peer message IDs acknowledged by this owner decision. Typed review findings are never resolved by this field."), mcp.Items(map[string]any{"type": "string"})),
 		),
 		s.wrapHandler("step_complete_kandev", s.stepCompleteHandler()),

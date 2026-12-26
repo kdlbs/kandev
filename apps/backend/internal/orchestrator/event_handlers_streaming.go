@@ -2445,7 +2445,8 @@ func (s *Service) lockLaunchFailureTransition(
 	sessionID string,
 	ownsLaunchFailure bool,
 ) (context.Context, func(), bool) {
-	if !ownsLaunchFailure || workflowProfileSwitchGuardIsHeld(ctx, sessionID) {
+	if !ownsLaunchFailure || workflowProfileSwitchGuardIsHeld(ctx, sessionID) ||
+		executionReplacementStopOwnerGuardHeldForSession(ctx, sessionID) {
 		return ctx, func() {}, false
 	}
 	guard, release := s.acquireCancelInFlightGuard(sessionID)

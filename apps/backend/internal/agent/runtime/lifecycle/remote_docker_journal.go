@@ -234,8 +234,14 @@ func prepareRemoteDockerReconnectJournal(
 		if err := verifyRemoteDockerJournalStorage(ctx, client, &candidate, info.ID); err != nil {
 			return err
 		}
+		// A successor of this session, such as the next account of a dynamic
+		// profile, starts without a previous execution but finds its journal.
+		retained, err := client.ContainerPathExists(ctx, info.ID, binding.DurableJournalContainerPath)
+		if err != nil {
+			return err
+		}
 		recordDockerJournalMetadata(req, binding)
-		req.DurableJournalInitialize = boolPtr(true)
+		req.DurableJournalInitialize = boolPtr(!retained)
 		return nil
 	}
 	return nil

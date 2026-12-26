@@ -226,7 +226,7 @@ var (
 
 const promptFailureCleanupTimeout = 5 * time.Second
 
-const promptReadinessRecoveryStopReason = "prompt readiness recovery"
+const promptReadinessRecoveryStopReason = agentruntime.StopReasonPromptReadinessRecovery
 
 type agentPromptStreamRecoverer interface {
 	RecoverAgentPromptStream(ctx context.Context, sessionID string) error
@@ -12775,7 +12775,7 @@ func (s *Service) stopCancelledResumeStartup(
 
 	unlockGuard()
 	stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cancellationOperationTTL)
-	err := s.executor.StopExecution(stopCtx, executionID, "cancelled resume startup", true)
+	err := s.executor.StopExecution(stopCtx, executionID, agentruntime.StopReasonCancelledResume, true)
 	cancel()
 	relockCtx, cancelRelock := context.WithTimeout(context.WithoutCancel(ctx), cancellationOperationTTL)
 	defer cancelRelock()

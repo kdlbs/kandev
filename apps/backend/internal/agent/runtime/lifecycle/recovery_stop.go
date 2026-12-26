@@ -11,6 +11,34 @@ import (
 // task runtime and credentials needed to resume its session.
 const StopReasonRecoverableAgentFailure = "recoverable agent failure"
 
+// These stops replace an agent whose successor continues in the same workspace.
+// A task container holds the only copy of uncommitted work, so the runtime must
+// survive them.
+const (
+	StopReasonDynamicRouteFallback    = "dynamic route fallback"
+	StopReasonTransientRetry          = "transient retry: relaunching agent"
+	StopReasonPromptReadinessRecovery = "prompt readiness recovery"
+	StopReasonCopilotGrantRejected    = "copilot grant authentication rejected"
+	StopReasonCancelledResume         = "cancelled resume startup"
+)
+
+// continuesInSameWorkspace reports whether reason ends only the agent.
+func continuesInSameWorkspace(reason string) bool {
+	switch reason {
+	case StopReasonRecoverableAgentFailure, StopReasonDynamicRouteFallback, StopReasonTransientRetry,
+		StopReasonPromptReadinessRecovery, StopReasonCopilotGrantRejected:
+		return true
+	default:
+		return false
+	}
+}
+
+// rollsBackOwnAllocation reports whether reason undoes a launch. Compute that
+// the launch only attached to stays.
+func rollsBackOwnAllocation(reason string) bool {
+	return reason == StopReasonAgentBootstrapFailed || reason == StopReasonCancelledResume
+}
+
 // errRecoverableStopUnconfirmed leaves a preserved runtime tracked after the
 // agent process could not be confirmed stopped.
 var errRecoverableStopUnconfirmed = errors.New("agent stop was not confirmed; runtime retained for retry")
@@ -18,7 +46,7 @@ var errRecoverableStopUnconfirmed = errors.New("agent stop was not confirmed; ru
 // shouldPreserveRemoteDockerStopReason keeps an unconfirmed agent stop from
 // stopping or removing a workspace that recovery still owns.
 func shouldPreserveRemoteDockerStopReason(reason string) bool {
-	return reason == StopReasonRecoverableAgentFailure || reason == StopReasonAgentBootstrapFailed
+	return continuesInSameWorkspace(reason) || rollsBackOwnAllocation(reason)
 }
 
 // shouldPreserveKubernetesRuntime retains established Kubernetes resources for
@@ -38,10 +66,10 @@ func shouldPreserveRemoteDockerRuntime(execution *AgentExecution, reason string)
 	if execution == nil || execution.RuntimeName != executor.NameRemoteDocker {
 		return false
 	}
-	if reason == StopReasonRecoverableAgentFailure {
+	if continuesInSameWorkspace(reason) {
 		return true
 	}
-	return reason == StopReasonAgentBootstrapFailed && execution.attachedExistingCompute
+	return rollsBackOwnAllocation(reason) && execution.attachedExistingCompute
 }
 
 // shouldPreserveDockerRuntime retains a Local Docker container this attempt
@@ -50,10 +78,10 @@ func shouldPreserveDockerRuntime(execution *AgentExecution, reason string) bool 
 	if execution == nil || execution.RuntimeName != executor.NameDocker {
 		return false
 	}
-	if reason == StopReasonRecoverableAgentFailure {
+	if continuesInSameWorkspace(reason) {
 		return true
 	}
-	return reason == StopReasonAgentBootstrapFailed && execution.attachedExistingCompute
+	return rollsBackOwnAllocation(reason) && execution.attachedExistingCompute
 }
 
 func shouldPreserveRecoverableRuntime(execution *AgentExecution, reason string) bool {

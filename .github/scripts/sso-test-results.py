@@ -53,46 +53,9 @@ UPGRADE_CHECKPOINTS = {
             "post-commit-retry-2",
         }
     ),
-    "02": frozenset(
-        {
-            "baseline",
-            "base-control",
-            "base-control-restart-1",
-            "base-control-restart-2",
-            "upgrade",
-            "restart-1",
-            "restart-2",
-            "unsupported-opt-in",
-            "matched-prior-restore",
-            "interrupt-before-commit",
-            "interrupt-retry-1",
-            "interrupt-retry-2",
-            "interrupt-after-commit-before-version-ack",
-            "post-commit-retry-1",
-            "post-commit-retry-2",
-        }
-    ),
-    "03": frozenset(
-        {
-            "baseline",
-            "base-control",
-            "base-control-restart-1",
-            "base-control-restart-2",
-            "upgrade",
-            "restart-1",
-            "restart-2",
-            "unsupported-opt-in",
-            "matched-prior-restore",
-            "interrupt-before-commit",
-            "interrupt-retry-1",
-            "interrupt-retry-2",
-            "interrupt-after-commit-before-version-ack",
-            "post-commit-retry-1",
-            "post-commit-retry-2",
-        }
-    ),
 }
-UPGRADE_ORDER04_CHECKPOINTS = frozenset(
+
+ORDINARY_UPGRADE_CHECKPOINTS = frozenset(
     {
         "baseline",
         "base-control",
@@ -103,144 +66,13 @@ UPGRADE_ORDER04_CHECKPOINTS = frozenset(
         "restart-2",
         "unsupported-opt-in",
         "matched-prior-restore",
-        "auth-interrupt-before-commit",
-        "auth-interrupt-retry-1",
-        "auth-interrupt-retry-2",
-        "auth-interrupt-after-commit-before-version-ack",
-        "auth-post-commit-retry-1",
-        "auth-post-commit-retry-2",
-        "orgunit-interrupt-before-commit",
-        "orgunit-interrupt-retry-1",
-        "orgunit-interrupt-retry-2",
-        "orgunit-interrupt-after-commit-before-version-ack",
-        "orgunit-post-commit-retry-1",
-        "orgunit-post-commit-retry-2",
     }
 )
-UPGRADE_CHECKPOINTS["04"] = UPGRADE_ORDER04_CHECKPOINTS
-UPGRADE_ORDER04_MATCH_BASELINE = {
-    checkpoint: checkpoint
-    not in {"auth-interrupt-before-commit", "orgunit-interrupt-before-commit"}
-    for checkpoint in UPGRADE_ORDER04_CHECKPOINTS
-}
-UPGRADE_ORDER04_SCHEMA_MARKERS = {
-    "baseline": "prior",
-    "base-control": "control",
-    "base-control-restart-1": "control",
-    "base-control-restart-2": "control",
-    "upgrade": "candidate",
-    "restart-1": "candidate",
-    "restart-2": "candidate",
-    "unsupported-opt-in": "candidate",
-    "matched-prior-restore": "prior",
-    "auth-interrupt-before-commit": "prior",
-    "auth-interrupt-retry-1": "prior",
-    "auth-interrupt-retry-2": "prior",
-    "auth-interrupt-after-commit-before-version-ack": "prior",
-    "auth-post-commit-retry-1": "candidate",
-    "auth-post-commit-retry-2": "candidate",
-    "orgunit-interrupt-before-commit": "prior",
-    "orgunit-interrupt-retry-1": "prior",
-    "orgunit-interrupt-retry-2": "prior",
-    "orgunit-interrupt-after-commit-before-version-ack": "prior",
-    "orgunit-post-commit-retry-1": "candidate",
-    "orgunit-post-commit-retry-2": "candidate",
-}
-UPGRADE_ORDER04_BUILD_REVISIONS = {
-    "baseline": "prior",
-    "base-control": "control",
-    "base-control-restart-1": "control",
-    "base-control-restart-2": "control",
-    "matched-prior-restore": "prior",
-}
-UPGRADE_ORDER04_BUILDS = {
-    "baseline": "prior",
-    "base-control": "base-control",
-    "base-control-restart-1": "base-control",
-    "base-control-restart-2": "base-control",
-    "matched-prior-restore": "prior",
-}
-UPGRADE_ORDER04_PROBE_CHECKPOINTS = frozenset(
-    {
-        "baseline",
-        "upgrade",
-        "restart-1",
-        "restart-2",
-        "unsupported-opt-in",
-        "matched-prior-restore",
-        "auth-post-commit-retry-1",
-        "auth-post-commit-retry-2",
-        "orgunit-post-commit-retry-1",
-        "orgunit-post-commit-retry-2",
-    }
-)
-UPGRADE_ORDER05_CHECKPOINTS = frozenset(
-    {
-        "baseline",
-        "base-control",
-        "base-control-restart-1",
-        "base-control-restart-2",
-        "upgrade",
-        "restart-1",
-        "restart-2",
-        "unsupported-opt-in",
-        "matched-prior-restore",
-        "auth-interrupt-before-commit",
-        "auth-interrupt-retry-1",
-        "auth-interrupt-retry-2",
-        "auth-interrupt-after-commit-before-version-ack",
-        "auth-post-commit-retry-1",
-        "auth-post-commit-retry-2",
-    }
-)
-UPGRADE_CHECKPOINTS["05"] = UPGRADE_ORDER05_CHECKPOINTS
-UPGRADE_ORDER05_MATCH_BASELINE = {
-    checkpoint: checkpoint != "auth-interrupt-before-commit"
-    for checkpoint in UPGRADE_ORDER05_CHECKPOINTS
-}
-UPGRADE_ORDER05_SCHEMA_MARKERS = {
-    "baseline": "prior",
-    "base-control": "control",
-    "base-control-restart-1": "control",
-    "base-control-restart-2": "control",
-    "upgrade": "candidate",
-    "restart-1": "candidate",
-    "restart-2": "candidate",
-    "unsupported-opt-in": "candidate",
-    "matched-prior-restore": "prior",
-    "auth-interrupt-before-commit": "prior",
-    "auth-interrupt-retry-1": "prior",
-    "auth-interrupt-retry-2": "prior",
-    "auth-interrupt-after-commit-before-version-ack": "prior",
-    "auth-post-commit-retry-1": "candidate",
-    "auth-post-commit-retry-2": "candidate",
-}
-UPGRADE_ORDER05_BUILD_REVISIONS = {
-    "baseline": "prior",
-    "base-control": "control",
-    "base-control-restart-1": "control",
-    "base-control-restart-2": "control",
-    "matched-prior-restore": "prior",
-}
-UPGRADE_ORDER05_BUILDS = {
-    "baseline": "prior",
-    "base-control": "base-control",
-    "base-control-restart-1": "base-control",
-    "base-control-restart-2": "base-control",
-    "matched-prior-restore": "prior",
-}
-UPGRADE_ORDER05_PROBE_CHECKPOINTS = frozenset(
-    {
-        "baseline",
-        "upgrade",
-        "restart-1",
-        "restart-2",
-        "unsupported-opt-in",
-        "matched-prior-restore",
-        "auth-post-commit-retry-1",
-        "auth-post-commit-retry-2",
-    }
-)
+for _order in ("02", "03", "04", "05"):
+    UPGRADE_CHECKPOINTS[_order] = ORDINARY_UPGRADE_CHECKPOINTS
+for _order in ("04", "05"):
+    UPGRADE_CHECKPOINTS[_order] = ORDINARY_UPGRADE_CHECKPOINTS | {"prepared", "prepared-restart"}
+
 REFRESH_SCENARIOS = {
     "replace": (
         "exact-replacement",
@@ -313,53 +145,6 @@ def refresh_required_tests() -> frozenset[str]:
     return frozenset(tests)
 
 
-UPGRADE_ORDER03_MATCH_BASELINE = {
-    checkpoint: checkpoint != "interrupt-before-commit"
-    for checkpoint in UPGRADE_CHECKPOINTS["03"]
-}
-UPGRADE_ORDER03_SCHEMA_MARKERS = {
-    "baseline": "prior",
-    "base-control": "control",
-    "base-control-restart-1": "control",
-    "base-control-restart-2": "control",
-    "upgrade": "candidate",
-    "restart-1": "candidate",
-    "restart-2": "candidate",
-    "unsupported-opt-in": "candidate",
-    "matched-prior-restore": "prior",
-    "interrupt-before-commit": "prior",
-    "interrupt-retry-1": "prior",
-    "interrupt-retry-2": "prior",
-    "interrupt-after-commit-before-version-ack": "prior",
-    "post-commit-retry-1": "candidate",
-    "post-commit-retry-2": "candidate",
-}
-UPGRADE_ORDER03_BUILD_REVISIONS = {
-    "baseline": "prior",
-    "base-control": "control",
-    "base-control-restart-1": "control",
-    "base-control-restart-2": "control",
-    "matched-prior-restore": "prior",
-}
-UPGRADE_ORDER03_BUILDS = {
-    "baseline": "prior",
-    "base-control": "base-control",
-    "base-control-restart-1": "base-control",
-    "base-control-restart-2": "base-control",
-    "matched-prior-restore": "prior",
-}
-UPGRADE_ORDER03_PROBE_CHECKPOINTS = frozenset(
-    {
-        "baseline",
-        "upgrade",
-        "restart-1",
-        "restart-2",
-        "unsupported-opt-in",
-        "matched-prior-restore",
-        "post-commit-retry-1",
-        "post-commit-retry-2",
-    }
-)
 RECOVERY_SELECTORS = (
     "TestOfflineRecoveryPostgresFence/other-home",
     "TestOfflineRecoveryPostgresFence/other-home/ordinary-database-owner-lacks-maintenance-proof",
@@ -604,6 +389,17 @@ PREREQUISITE_FOCUSED_TESTS = {
             "TestSSOProvidersForBootGuards",
             "TestUsageHistoryDisabledStartupReopensCompletedCursors",
         }
+    )
+    | _prefixed(
+        "TestProductionSSOModeAcceptsLegacyAndRefusesActive",
+        (
+            "sqlite/auth-v1",
+            "sqlite/auth-v2",
+            "sqlite/auth-v3",
+            "postgres/auth-v1",
+            "postgres/auth-v2",
+            "postgres/auth-v3",
+        ),
     )
     | _prefixed(
         "TestSSOProvidersForBootGuards",
@@ -1013,7 +809,15 @@ def verify_refresh(events: list[dict[str, Any]]) -> None:
 
 
 def verify_upgrade_report(path: Path, order: str, prior: str, candidate: str) -> None:
-    report = json.loads(path.read_text(encoding="utf-8"))
+    def unique_fields(pairs):
+        fields = {}
+        for key, value in pairs:
+            if key in fields:
+                raise ValueError(f"duplicate upgrade report key {key!r}")
+            fields[key] = value
+        return fields
+
+    report = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
     expected_fixture = f"upgrade-{order}-prior-1"
     if report.get("fixture_revision") != expected_fixture:
         raise ValueError(f"upgrade report fixture = {report.get('fixture_revision')!r}, want {expected_fixture!r}")
@@ -1041,17 +845,50 @@ def verify_upgrade_report(path: Path, order: str, prior: str, candidate: str) ->
             )
         if any("match_baseline" not in check for check in checkpoints.values()):
             raise ValueError(f"upgrade report cell {name} has a checkpoint without an explicit comparison result")
-    if order == "03":
-        verify_order03_upgrade_report(cells, prior, candidate)
-    if order == "04":
-        verify_order04_upgrade_report(cells, prior, candidate)
-    if order == "05":
-        verify_order05_upgrade_report(cells, prior, candidate)
+    verify_ordinary_upgrade_report(cells, order, prior, candidate)
 
 
-def verify_order03_upgrade_report(cells: dict[str, Any], prior: str, candidate: str) -> None:
-    control = UPGRADE_CONTROL_REVISIONS["03"]
+def verify_ordinary_upgrade_report(cells: dict[str, Any], order: str, prior: str, candidate: str) -> None:
+    control = UPGRADE_CONTROL_REVISIONS[order]
     revisions = {"prior": prior, "control": control, "candidate": candidate}
+    profiles = {"01": ("1", "1"), "02": ("1", "1"), "03": ("1", "1"), "04": ("1", "1"), "05": ("2", "2")}
+    build_revisions = {"prior": "prior", "base-control": "control", "candidate": "candidate"}
+    auth_version, grant_version = profiles[order]
+    builds = {
+        "baseline": "prior",
+        "base-control": "base-control",
+        "base-control-restart-1": "base-control",
+        "base-control-restart-2": "base-control",
+        "prepared": "candidate",
+        "prepared-restart": "candidate",
+        "upgrade": "candidate",
+        "restart-1": "candidate",
+        "restart-2": "candidate",
+        "unsupported-opt-in": "candidate",
+        "matched-prior-restore": "prior",
+    }
+    schema_markers = {
+        "baseline": "prior",
+        "base-control": "control",
+        "base-control-restart-1": "control",
+        "base-control-restart-2": "control",
+        "prepared": "candidate",
+        "prepared-restart": "candidate",
+        "upgrade": "candidate",
+        "restart-1": "candidate",
+        "restart-2": "candidate",
+        "unsupported-opt-in": "candidate",
+        "matched-prior-restore": "prior",
+    }
+    rolled_back = {"interrupt-before-commit", "expansion-before-commit"}
+    if order == "01":
+        for name in UPGRADE_CHECKPOINTS[order] - ORDINARY_UPGRADE_CHECKPOINTS:
+            builds[name] = "candidate"
+            schema_markers[name] = "prior" if name in rolled_back or name == "interrupt-after-commit-before-version-ack" else "candidate"
+    probe_checkpoints = {
+        "baseline", "upgrade", "restart-1", "restart-2", "unsupported-opt-in", "matched-prior-restore",
+        "interrupt-retry-2", "expansion-retry", "post-commit-retry-2",
+    }
     for name in UPGRADE_CELLS:
         cell = cells[name]
         engine = name.split("/", 1)[0]
@@ -1061,9 +898,8 @@ def verify_order03_upgrade_report(cells: dict[str, Any], prior: str, candidate: 
         probes = cell.get("baseline_probes")
         if not isinstance(probes, dict):
             raise ValueError(f"{prefix} has no baseline probe object")
-        engine_version = probes.get("engine_version")
-        if not isinstance(engine_version, str) or not engine_version.startswith(engine + ":"):
-            raise ValueError(f"{prefix} engine version = {engine_version!r}")
+        if not isinstance(probes.get("engine_version"), str) or not probes["engine_version"].startswith(engine + ":"):
+            raise ValueError(f"{prefix} engine version = {probes.get('engine_version')!r}")
         if probes.get("readiness") is not True:
             raise ValueError(f"{prefix} readiness probe did not pass")
         mode = "disabled" if "auth-off" in name else "enabled"
@@ -1081,30 +917,29 @@ def verify_order03_upgrade_report(cells: dict[str, Any], prior: str, candidate: 
         if "legacy-plugin" in name and not providers:
             raise ValueError(f"{prefix} baseline probe sso_providers is missing the legacy fixture provider")
         checkpoints = cell.get("checkpoints")
-        baseline_digest = checkpoints["baseline"].get("probe_digest")
+        baseline = checkpoints.get("baseline") if isinstance(checkpoints, dict) else None
+        baseline_digest = baseline.get("probe_digest") if isinstance(baseline, dict) else None
         if not isinstance(baseline_digest, str) or not baseline_digest:
             raise ValueError(f"{prefix} baseline has no probe digest")
-        for checkpoint in sorted(UPGRADE_CHECKPOINTS["03"]):
+        for checkpoint in sorted(UPGRADE_CHECKPOINTS[order]):
             check = checkpoints[checkpoint]
             checkpoint_prefix = f"{prefix} checkpoint {checkpoint}"
             if not isinstance(check, dict):
                 raise ValueError(f"{checkpoint_prefix} is malformed")
-            expected_match = UPGRADE_ORDER03_MATCH_BASELINE[checkpoint]
-            if check.get("match_baseline") is not expected_match:
-                raise ValueError(f"{checkpoint_prefix} match_baseline = {check.get('match_baseline')!r}, want {expected_match!r}")
-            expected_revision = revisions[UPGRADE_ORDER03_BUILD_REVISIONS.get(checkpoint, "candidate")]
+            if check.get("match_baseline") is not (checkpoint not in rolled_back):
+                raise ValueError(f"{checkpoint_prefix} did not match the baseline contract")
+            expected_revision = revisions[build_revisions[builds[checkpoint]]]
             if check.get("revision") != expected_revision:
                 raise ValueError(f"{checkpoint_prefix} revision = {check.get('revision')!r}, want {expected_revision!r}")
-            expected_marker = revisions[UPGRADE_ORDER03_SCHEMA_MARKERS[checkpoint]]
+            expected_marker = revisions[schema_markers[checkpoint]]
             if check.get("schema_version") != expected_marker:
                 raise ValueError(f"{checkpoint_prefix} schema_version = {check.get('schema_version')!r}, want {expected_marker!r}")
             details = check.get("details")
             if not isinstance(details, dict):
                 raise ValueError(f"{checkpoint_prefix} has no details object")
-            expected_build = UPGRADE_ORDER03_BUILDS.get(checkpoint, "candidate")
-            if details.get("build") != expected_build or details.get("engine") != engine:
+            if details.get("build") != builds[checkpoint] or details.get("engine") != engine:
                 raise ValueError(f"{checkpoint_prefix} build/engine = {details.get('build')!r}/{details.get('engine')!r}")
-            expected_probe = baseline_digest if checkpoint in UPGRADE_ORDER03_PROBE_CHECKPOINTS else ""
+            expected_probe = baseline_digest if checkpoint in probe_checkpoints else ""
             if check.get("probe_digest") != expected_probe:
                 raise ValueError(f"{checkpoint_prefix} probe_digest = {check.get('probe_digest')!r}, want {expected_probe!r}")
             for field in ("table_digest", "file_digest"):
@@ -1113,146 +948,27 @@ def verify_order03_upgrade_report(cells: dict[str, Any], prior: str, candidate: 
             table_count = check.get("table_count")
             if isinstance(table_count, bool) or not isinstance(table_count, int) or table_count <= 0:
                 raise ValueError(f"{checkpoint_prefix} table_count = {table_count!r}")
-            schema_checkpoints = {
-                "upgrade", "restart-1", "restart-2", "unsupported-opt-in",
-                "interrupt-retry-1", "interrupt-retry-2",
-                "interrupt-after-commit-before-version-ack",
-                "post-commit-retry-1", "post-commit-retry-2",
-            }
-            if checkpoint in schema_checkpoints and details.get("sso_unit_grant_schema_version") != "2":
-                raise ValueError(f"{checkpoint_prefix} did not record grant schema version 2")
-            if checkpoint in {"upgrade", "restart-1", "restart-2"} and details.get("sso_mode") != "legacy":
-                raise ValueError(f"{checkpoint_prefix} did not preserve legacy mode")
-            if checkpoint == "unsupported-opt-in" and details.get("legacy_login_unchanged") != "true":
-                raise ValueError(f"{checkpoint_prefix} did not preserve legacy login")
-            if checkpoint == "interrupt-before-commit" and details.get("failure") != "SSO unit grant schema version constraint":
-                raise ValueError(f"{checkpoint_prefix} did not record the grant schema constraint failure")
-            if checkpoint in {"interrupt-retry-1", "interrupt-after-commit-before-version-ack"} and details.get("outer_version") != prior:
-                raise ValueError(f"{checkpoint_prefix} outer_version = {details.get('outer_version')!r}, want {prior!r}")
-            if checkpoint == "interrupt-retry-2" and details.get("duplicate_rows") != "0":
-                raise ValueError(f"{checkpoint_prefix} duplicate_rows = {details.get('duplicate_rows')!r}, want '0'")
-            if checkpoint in {"post-commit-retry-1", "post-commit-retry-2"}:
-                if details.get("outer_version") != candidate or details.get("duplicate_rows") != "0":
-                    raise ValueError(f"{checkpoint_prefix} post-commit replay details are incomplete")
-
-
-def verify_order04_upgrade_report(cells: dict[str, Any], prior: str, candidate: str) -> None:
-    control = UPGRADE_CONTROL_REVISIONS["04"]
-    revisions = {"prior": prior, "control": control, "candidate": candidate}
-    for name in UPGRADE_CELLS:
-        cell = cells[name]
-        engine = name.split("/", 1)[0]
-        prefix = f"upgrade report cell {name}"
-        if not isinstance(cell, dict) or cell.get("engine") != engine:
-            raise ValueError(f"{prefix} engine = {cell.get('engine')!r}, want {engine!r}")
-        probes = cell.get("baseline_probes")
-        if not isinstance(probes, dict):
-            raise ValueError(f"{prefix} has no baseline probe object")
-        engine_version = probes.get("engine_version")
-        if not isinstance(engine_version, str) or not engine_version.startswith(engine + ":"):
-            raise ValueError(f"{prefix} engine version = {engine_version!r}")
-        if probes.get("readiness") is not True:
-            raise ValueError(f"{prefix} readiness probe did not pass")
-        mode = "disabled" if "auth-off" in name else "enabled"
-        if probes.get("state_mode") != mode or probes.get("auth_mode") != mode:
-            raise ValueError(f"{prefix} auth/state mode = {probes.get('auth_mode')!r}/{probes.get('state_mode')!r}, want {mode!r}")
-        for key in ("settings", "logins", "credentials", "identity_links"):
-            if not isinstance(probes.get(key), dict) or not probes[key]:
-                raise ValueError(f"{prefix} baseline probe {key} is empty or malformed")
-        for key in ("roles", "manual_grants", "workspace_access"):
-            if not isinstance(probes.get(key), list) or not probes[key]:
-                raise ValueError(f"{prefix} baseline probe {key} is empty or malformed")
-        providers = probes.get("sso_providers")
-        if providers is not None and not isinstance(providers, list):
-            raise ValueError(f"{prefix} baseline probe sso_providers is malformed")
-        if "legacy-plugin" in name and not providers:
-            raise ValueError(f"{prefix} baseline probe sso_providers is missing the legacy fixture provider")
-        checkpoints = cell.get("checkpoints")
-        baseline_digest = checkpoints["baseline"].get("probe_digest")
-        if not isinstance(baseline_digest, str) or not baseline_digest:
-            raise ValueError(f"{prefix} baseline has no probe digest")
-        for checkpoint in sorted(UPGRADE_ORDER04_CHECKPOINTS):
-            check = checkpoints[checkpoint]
-            checkpoint_prefix = f"{prefix} checkpoint {checkpoint}"
-            if not isinstance(check, dict):
-                raise ValueError(f"{checkpoint_prefix} is malformed")
-            expected_match = UPGRADE_ORDER04_MATCH_BASELINE[checkpoint]
-            if check.get("match_baseline") is not expected_match:
-                raise ValueError(f"{checkpoint_prefix} match_baseline = {check.get('match_baseline')!r}, want {expected_match!r}")
-            expected_revision = revisions[UPGRADE_ORDER04_BUILD_REVISIONS.get(checkpoint, "candidate")]
-            if check.get("revision") != expected_revision:
-                raise ValueError(f"{checkpoint_prefix} revision = {check.get('revision')!r}, want {expected_revision!r}")
-            expected_marker = revisions[UPGRADE_ORDER04_SCHEMA_MARKERS[checkpoint]]
-            if check.get("schema_version") != expected_marker:
-                raise ValueError(f"{checkpoint_prefix} schema_version = {check.get('schema_version')!r}, want {expected_marker!r}")
-            details = check.get("details")
-            if not isinstance(details, dict):
-                raise ValueError(f"{checkpoint_prefix} has no details object")
-            expected_build = UPGRADE_ORDER04_BUILDS.get(checkpoint, "candidate")
-            if details.get("build") != expected_build or details.get("engine") != engine:
-                raise ValueError(f"{checkpoint_prefix} build/engine = {details.get('build')!r}/{details.get('engine')!r}")
-            expected_probe = baseline_digest if checkpoint in UPGRADE_ORDER04_PROBE_CHECKPOINTS else ""
-            if check.get("probe_digest") != expected_probe:
-                raise ValueError(f"{checkpoint_prefix} probe_digest = {check.get('probe_digest')!r}, want {expected_probe!r}")
-            for field in ("table_digest", "file_digest"):
-                if not isinstance(check.get(field), str) or not check[field]:
-                    raise ValueError(f"{checkpoint_prefix} has no {field}")
-            table_count = check.get("table_count")
-            if isinstance(table_count, bool) or not isinstance(table_count, int) or table_count <= 0:
-                raise ValueError(f"{checkpoint_prefix} table_count = {table_count!r}")
-            require_detail = lambda key, value: (
-                None if details.get(key) == value else (_ for _ in ()).throw(
-                    ValueError(f"{checkpoint_prefix} {key} = {details.get(key)!r}, want {value!r}")
-                )
-            )
+            if checkpoint in {"upgrade", "restart-1", "restart-2", "unsupported-opt-in"}:
+                for key, value in {
+                    "auth_sso_schema_version": auth_version,
+                    "sso_unit_grant_schema_version": grant_version,
+                }.items():
+                    if details.get(key) != value:
+                        raise ValueError(f"{checkpoint_prefix} {key} = {details.get(key)!r}, want {value!r}")
             if checkpoint in {"upgrade", "restart-1", "restart-2"}:
-                require_detail("auth_sso_schema_version", "3")
-                require_detail("sso_unit_grant_schema_version", "2")
-                require_detail("sso_mode", "legacy")
+                if details.get("sso_mode") != "legacy" or details.get("coverage_column") != "absent":
+                    raise ValueError(f"{checkpoint_prefix} did not preserve legacy mode and the ordinary coverage shape")
+            if checkpoint in {"prepared", "prepared-restart"}:
+                for key, value in {"auth_sso_schema_version": "3", "sso_unit_grant_schema_version": "2",
+                                   "sso_mode": "legacy", "coverage_column": "present"}.items():
+                    if details.get(key) != value:
+                        raise ValueError(f"{checkpoint_prefix} {key} must equal {value}")
             if checkpoint == "unsupported-opt-in":
-                require_detail("auth_sso_schema_version", "3")
-                require_detail("sso_unit_grant_schema_version", "2")
-                require_detail("legacy_login_unchanged", "true")
-                require_detail("declared_v2_files", "1")
-            if checkpoint == "auth-interrupt-before-commit":
-                require_detail("failure", "SSO schema version constraint")
-                require_detail("auth_sso_schema_version", "0")
-                require_detail("outer_version", prior)
-            if checkpoint in {"auth-interrupt-retry-1", "auth-interrupt-retry-2"}:
-                require_detail("auth_sso_schema_version", "3")
-                require_detail("outer_version", prior)
-            if checkpoint == "auth-interrupt-retry-2":
-                require_detail("duplicate_rows", "0")
-            if checkpoint == "auth-interrupt-after-commit-before-version-ack":
-                require_detail("auth_sso_schema_version", "3")
-                require_detail("outer_version", prior)
-                require_detail("table_present", "true")
-            if checkpoint in {"auth-post-commit-retry-1", "auth-post-commit-retry-2"}:
-                require_detail("auth_sso_schema_version", "3")
-                require_detail("sso_unit_grant_schema_version", "2")
-                require_detail("outer_version", candidate)
-                require_detail("duplicate_rows", "0")
-            if checkpoint == "orgunit-interrupt-before-commit":
-                require_detail("failure", "SSO unit grant schema version constraint")
-                require_detail("auth_sso_schema_version", "1")
-                require_detail("sso_unit_grant_schema_version", "0")
-                require_detail("outer_version", prior)
-            if checkpoint in {"orgunit-interrupt-retry-1", "orgunit-interrupt-retry-2"}:
-                require_detail("auth_sso_schema_version", "1")
-                require_detail("sso_unit_grant_schema_version", "2")
-                require_detail("outer_version", prior)
-            if checkpoint == "orgunit-interrupt-retry-2":
-                require_detail("duplicate_rows", "0")
-            if checkpoint == "orgunit-interrupt-after-commit-before-version-ack":
-                require_detail("auth_sso_schema_version", "1")
-                require_detail("sso_unit_grant_schema_version", "2")
-                require_detail("outer_version", prior)
-                require_detail("table_present", "true")
-            if checkpoint in {"orgunit-post-commit-retry-1", "orgunit-post-commit-retry-2"}:
-                require_detail("auth_sso_schema_version", "3")
-                require_detail("sso_unit_grant_schema_version", "2")
-                require_detail("outer_version", candidate)
-                require_detail("duplicate_rows", "0")
+                for key, value in {"legacy_login_unchanged": "true", "declared_v2_files": "1"}.items():
+                    if details.get(key) != value:
+                        raise ValueError(f"{checkpoint_prefix} {key} = {details.get(key)!r}, want {value!r}")
+            if checkpoint == "matched-prior-restore" and details.get("matched_startups") != "2":
+                raise ValueError(f"{checkpoint_prefix} did not record the matched prior startup count")
 
 
 ACCESS_UI_SCENARIOS = {
@@ -1448,103 +1164,6 @@ def verify_access_ui_browser(desktop: Path, phone: Path) -> None:
     verify_browser_report(phone, "mobile-chrome")
     verify_browser_captures(desktop, "desktop")
     verify_browser_captures(phone, "phone")
-
-
-def verify_order05_upgrade_report(cells: dict[str, Any], prior: str, candidate: str) -> None:
-    control = UPGRADE_CONTROL_REVISIONS["05"]
-    revisions = {"prior": prior, "control": control, "candidate": candidate}
-    for name in UPGRADE_CELLS:
-        cell = cells[name]
-        engine = name.split("/", 1)[0]
-        prefix = f"upgrade report cell {name}"
-        if not isinstance(cell, dict) or cell.get("engine") != engine:
-            raise ValueError(f"{prefix} engine = {cell.get('engine')!r}, want {engine!r}")
-        probes = cell.get("baseline_probes")
-        if not isinstance(probes, dict):
-            raise ValueError(f"{prefix} has no baseline probe object")
-        engine_version = probes.get("engine_version")
-        if not isinstance(engine_version, str) or not engine_version.startswith(engine + ":"):
-            raise ValueError(f"{prefix} engine version = {engine_version!r}")
-        if probes.get("readiness") is not True:
-            raise ValueError(f"{prefix} readiness probe did not pass")
-        mode = "disabled" if "auth-off" in name else "enabled"
-        if probes.get("state_mode") != mode or probes.get("auth_mode") != mode:
-            raise ValueError(f"{prefix} auth/state mode = {probes.get('auth_mode')!r}/{probes.get('state_mode')!r}, want {mode!r}")
-        for key in ("settings", "logins", "credentials", "identity_links"):
-            if not isinstance(probes.get(key), dict) or not probes[key]:
-                raise ValueError(f"{prefix} baseline probe {key} is empty or malformed")
-        for key in ("roles", "manual_grants", "workspace_access"):
-            if not isinstance(probes.get(key), list) or not probes[key]:
-                raise ValueError(f"{prefix} baseline probe {key} is empty or malformed")
-        providers = probes.get("sso_providers")
-        if providers is not None and not isinstance(providers, list):
-            raise ValueError(f"{prefix} baseline probe sso_providers is malformed")
-        if "legacy-plugin" in name and not providers:
-            raise ValueError(f"{prefix} baseline probe sso_providers is missing the legacy fixture provider")
-        checkpoints = cell.get("checkpoints")
-        baseline_digest = checkpoints["baseline"].get("probe_digest")
-        if not isinstance(baseline_digest, str) or not baseline_digest:
-            raise ValueError(f"{prefix} baseline has no probe digest")
-        for checkpoint in sorted(UPGRADE_ORDER05_CHECKPOINTS):
-            check = checkpoints[checkpoint]
-            checkpoint_prefix = f"{prefix} checkpoint {checkpoint}"
-            if not isinstance(check, dict):
-                raise ValueError(f"{checkpoint_prefix} is malformed")
-            expected_match = UPGRADE_ORDER05_MATCH_BASELINE[checkpoint]
-            if check.get("match_baseline") is not expected_match:
-                raise ValueError(f"{checkpoint_prefix} match_baseline = {check.get('match_baseline')!r}, want {expected_match!r}")
-            expected_revision = revisions[UPGRADE_ORDER05_BUILD_REVISIONS.get(checkpoint, "candidate")]
-            if check.get("revision") != expected_revision:
-                raise ValueError(f"{checkpoint_prefix} revision = {check.get('revision')!r}, want {expected_revision!r}")
-            expected_marker = revisions[UPGRADE_ORDER05_SCHEMA_MARKERS[checkpoint]]
-            if check.get("schema_version") != expected_marker:
-                raise ValueError(f"{checkpoint_prefix} schema_version = {check.get('schema_version')!r}, want {expected_marker!r}")
-            details = check.get("details")
-            if not isinstance(details, dict):
-                raise ValueError(f"{checkpoint_prefix} has no details object")
-            expected_build = UPGRADE_ORDER05_BUILDS.get(checkpoint, "candidate")
-            if details.get("build") != expected_build or details.get("engine") != engine:
-                raise ValueError(f"{checkpoint_prefix} build/engine = {details.get('build')!r}/{details.get('engine')!r}")
-            expected_probe = baseline_digest if checkpoint in UPGRADE_ORDER05_PROBE_CHECKPOINTS else ""
-            if check.get("probe_digest") != expected_probe:
-                raise ValueError(f"{checkpoint_prefix} probe_digest = {check.get('probe_digest')!r}, want {expected_probe!r}")
-            for field in ("table_digest", "file_digest"):
-                if not isinstance(check.get(field), str) or not check[field]:
-                    raise ValueError(f"{checkpoint_prefix} has no {field}")
-            table_count = check.get("table_count")
-            if isinstance(table_count, bool) or not isinstance(table_count, int) or table_count <= 0:
-                raise ValueError(f"{checkpoint_prefix} table_count = {table_count!r}")
-            expected_details: dict[str, str] = {}
-            if checkpoint in {"upgrade", "restart-1", "restart-2"}:
-                expected_details.update({
-                    "auth_sso_schema_version": "3", "sso_unit_grant_schema_version": "2", "sso_mode": "legacy",
-                })
-            if checkpoint == "unsupported-opt-in":
-                expected_details.update({
-                    "auth_sso_schema_version": "3", "sso_unit_grant_schema_version": "2",
-                    "legacy_login_unchanged": "true", "declared_v2_files": "1",
-                })
-            if checkpoint == "auth-interrupt-before-commit":
-                expected_details.update({
-                    "failure": "SSO schema version constraint", "auth_sso_schema_version": "2",
-                    "outer_version": prior,
-                })
-            if checkpoint in {"auth-interrupt-retry-1", "auth-interrupt-retry-2"}:
-                expected_details.update({"auth_sso_schema_version": "3", "outer_version": prior})
-            if checkpoint == "auth-interrupt-retry-2":
-                expected_details["duplicate_rows"] = "0"
-            if checkpoint == "auth-interrupt-after-commit-before-version-ack":
-                expected_details.update({
-                    "auth_sso_schema_version": "3", "outer_version": prior, "table_present": "true",
-                })
-            if checkpoint in {"auth-post-commit-retry-1", "auth-post-commit-retry-2"}:
-                expected_details.update({
-                    "auth_sso_schema_version": "3", "sso_unit_grant_schema_version": "2",
-                    "outer_version": candidate, "duplicate_rows": "0",
-                })
-            for key, value in expected_details.items():
-                if details.get(key) != value:
-                    raise ValueError(f"{checkpoint_prefix} {key} = {details.get(key)!r}, want {value!r}")
 
 
 def verify_dsn_only(events: list[dict[str, Any]]) -> None:

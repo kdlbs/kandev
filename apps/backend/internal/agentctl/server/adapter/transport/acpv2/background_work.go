@@ -477,3 +477,34 @@ func (a *Adapter) stampBackgroundActivity(batch *eventBatch, start int) {
 		}
 	}
 }
+
+// A fresh adapter has no saved background inventory. Send only exit evidence
+// from the resumed root, without replaying command text or terminal output.
+func (a *Adapter) projectReplayShellExits(batch *eventBatch) {
+	const batchSize = 256
+	prefix := entityID(a.session, "terminal:")
+	exits := make(map[string]streams.ReplayShellExit)
+	flush := func() {
+		batch.add(streams.AgentEvent{Type: streams.EventTypeBackgroundWorkUpdated, SessionID: string(a.session), ReplayShellExits: exits})
+		exits = make(map[string]streams.ReplayShellExit)
+	}
+	for key, terminal := range a.state.terminals {
+		id, root := strings.CutPrefix(key, prefix)
+		exit, ok := terminal.exit.Get()
+		if !root || id == "" || !ok || (exit.ExitCode == nil && exit.Signal == nil) {
+			continue
+		}
+		result := streams.ReplayShellExit{State: terminalRunState(exit)}
+		if exit.ExitCode != nil {
+			code := int(*exit.ExitCode)
+			result.ExitCode = &code
+		}
+		exits[entityID(a.session, "shell:"+id)] = result
+		if len(exits) == batchSize {
+			flush()
+		}
+	}
+	if len(exits) > 0 {
+		flush()
+	}
+}
