@@ -75,7 +75,7 @@ function isSubagentPayloadLive(status: string | undefined): boolean {
   return !isSubagentPayloadTerminal(status);
 }
 
-type SubagentTerminalStatus = "complete" | "error" | "cancelled";
+type SubagentTerminalStatus = "complete" | "error" | "cancelled" | "unknown";
 
 function normalizeSubagentTerminalStatus(
   status: string | undefined,
@@ -98,7 +98,7 @@ function resolveSubagentTerminalStatus(
   const metadataTerminal = normalizeSubagentTerminalStatus(metadataStatus);
   if (payloadTerminal && payloadTerminal !== "complete") return payloadTerminal;
   if (metadataTerminal && metadataTerminal !== "complete") return metadataTerminal;
-  return payloadTerminal ?? metadataTerminal ?? "complete";
+  return payloadTerminal ?? metadataTerminal ?? "unknown";
 }
 
 export function isSubagentEffectivelyActive(
@@ -238,6 +238,14 @@ function SubagentStatusIcon({
     return (
       <span className="shrink-0" title={label} aria-label={label}>
         <IconX aria-hidden className="h-3.5 w-3.5 text-red-500" />
+      </span>
+    );
+  }
+  if (normalized === "unknown") {
+    const unknownLabel = t("common:unknown");
+    return (
+      <span className="shrink-0" title={unknownLabel} aria-label={unknownLabel}>
+        <IconQuestionMark aria-hidden className="h-3.5 w-3.5 text-muted-foreground" />
       </span>
     );
   }

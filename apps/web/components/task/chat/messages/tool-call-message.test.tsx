@@ -52,3 +52,73 @@ describe("ToolCallMessage subagent control labels", () => {
     expect(screen.getByText("wait")).toBeTruthy();
   });
 });
+
+function toolCallMessage(
+  id: string,
+  metadata: Record<string, unknown>,
+  type = "tool_call",
+): Message {
+  return {
+    id,
+    session_id: toSessionId("s1"),
+    task_id: toTaskId("t1"),
+    turn_id: "turn-1",
+    author_type: "agent",
+    type,
+    content: "Run tests",
+    created_at: "2026-12-25T12:00:00Z",
+    metadata,
+  } as Message;
+}
+
+describe("ToolCallMessage status icon", () => {
+  it("shows no check mark for a failed call without a permission", () => {
+    const call = toolCallMessage("m1", {
+      tool_call_id: "c1",
+      title: "Run tests",
+      status: "error",
+    });
+    const { container } = render(<ToolCallMessage comment={call} />);
+
+    expect(container.querySelector(".tabler-icon-check")).toBeNull();
+    expect(container.querySelector(".tabler-icon-x")).toBeTruthy();
+  });
+
+  it("shows the error icon for a failed call with an approved permission", () => {
+    const call = toolCallMessage("m1", {
+      tool_call_id: "c1",
+      title: "Run tests",
+      status: "error",
+    });
+    const request = toolCallMessage(
+      "p1",
+      { tool_call_id: "c1", status: "approved" },
+      "permission_request",
+    );
+    const { container } = render(
+      <ToolCallMessage comment={call} permissionMessage={request} />,
+    );
+
+    expect(container.querySelector(".tabler-icon-check")).toBeNull();
+    expect(container.querySelector(".tabler-icon-x")).toBeTruthy();
+  });
+
+  it("shows the spinner for a running call with an approved permission", () => {
+    const call = toolCallMessage("m1", {
+      tool_call_id: "c1",
+      title: "Run tests",
+      status: "running",
+    });
+    const request = toolCallMessage(
+      "p1",
+      { tool_call_id: "c1", status: "approved" },
+      "permission_request",
+    );
+    const { container } = render(
+      <ToolCallMessage comment={call} permissionMessage={request} />,
+    );
+
+    expect(container.querySelector(".tabler-icon-check")).toBeNull();
+    expect(screen.getByRole("status", { name: "Loading" })).toBeTruthy();
+  });
+});
