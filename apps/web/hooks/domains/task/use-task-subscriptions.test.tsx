@@ -7,6 +7,8 @@ import type {
   AgentSubscription,
   TaskAgentSubscriptions,
 } from "@/lib/api/domains/agent-subscriptions-api";
+import type { TaskCIAutomationOptions } from "@/lib/types/github";
+import type { TaskMRAutomationOptions } from "@/lib/types/gitlab";
 
 const api = vi.hoisted(() => ({
   getTaskAgentSubscriptions: vi.fn(),
@@ -94,7 +96,66 @@ describe("useTaskSubscriptions", () => {
     expect(api.getTaskAgentSubscriptions).toHaveBeenCalledWith(taskId, { cache: "no-store" });
     expect(result.current.data).toEqual(expected);
   });
+});
 
+describe("useTaskSubscriptions PR automation refresh", () => {
+  it.each(["github", "gitlab"] as const)(
+    "refreshes PR automation summaries after %s settings change",
+    async (provider) => {
+      const summary = {
+        provider,
+        number: 42,
+        url: `https://${provider}.test/project/42`,
+        switches: ["auto_fix"],
+      };
+      const refreshed = { ...snapshot([]), pr_automation: [summary] };
+      api.getTaskAgentSubscriptions
+        .mockResolvedValueOnce(snapshot([]))
+        .mockResolvedValueOnce(refreshed);
+      const { result } = renderHook(() => useTaskSubscriptions(taskId), { wrapper });
+      await waitFor(() => expect(result.current.status).toBe("ready"));
+
+      act(() => {
+        const state = testStore().getState();
+        if (provider === "github") {
+          state.setTaskCIAutomationOptions(taskId, {
+            task_id: taskId,
+            auto_fix_enabled: false,
+            auto_merge_enabled: false,
+            auto_fix_prompt_override: null,
+            effective_auto_fix_prompt: "",
+            using_default_prompt: true,
+            updated_at: "2026-12-26T10:01:00Z",
+            pr_states: [],
+            pr_options: [],
+          } satisfies TaskCIAutomationOptions);
+        } else {
+          state.setTaskMRAutomationOptions(taskId, {
+            task_id: taskId,
+            automation_revision: 2,
+            auto_fix_enabled: false,
+            auto_merge_enabled: false,
+            auto_fix_max_rounds: 1,
+            effective_auto_fix_prompt: "",
+            using_default_prompt: true,
+            prompt_on_review_requested: false,
+            prompt_on_merged: false,
+            prompt_on_closed: false,
+            review_reviewer_username: "",
+            updated_at: "2026-12-26T10:01:00Z",
+            mr_states: [],
+            mr_options: [],
+          } satisfies TaskMRAutomationOptions);
+        }
+      });
+
+      await waitFor(() => expect(api.getTaskAgentSubscriptions).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(result.current.data.pr_automation).toEqual([summary]));
+    },
+  );
+});
+
+describe("useTaskSubscriptions", () => {
   it("retries a failed read", async () => {
     api.getTaskAgentSubscriptions
       .mockRejectedValueOnce(new Error("offline"))

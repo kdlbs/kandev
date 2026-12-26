@@ -121,6 +121,7 @@ indicators against those structures.
     "apps/web/e2e/tests/chat/subscriptions-panel-helpers.ts",
     "apps/backend/internal/mcp/server/server.go",
     "apps/backend/internal/mcp/server/handlers.go",
+    "apps/backend/internal/mcp/server/agent_subscription_tools_test.go",
     "apps/backend/internal/mcp/server/tool_argument_validation.go",
     "apps/backend/internal/mcp/server/builtin_catalog_test.go",
     "apps/backend/internal/mcp/profile/builtin_catalog.go",
@@ -133,6 +134,8 @@ indicators against those structures.
     "apps/backend/config/prompts/kandev-context.md",
     "apps/backend/internal/agent/mcpconfig/builtin_policy.go",
     "apps/backend/internal/agent/mcpconfig/builtin_policy_test.go",
+    "apps/backend/internal/agent/mcpconfig/builtin_choices.go",
+    "apps/backend/internal/agent/settings/store/builtin_mcp_policy_test.go",
     "apps/backend/internal/agent/mcpconfig/builtin_policy_view_test.go",
     "apps/web/src/locales/en/settings.json",
     "apps/web/lib/types/builtin-mcp.ts",
@@ -181,6 +184,7 @@ indicators against those structures.
     "apps/backend/internal/task/repository/sqlite/base_schema.go",
     "apps/backend/internal/task/repository/sqlite/base_migrations.go",
     "apps/backend/internal/orchestrator/agent_subscriptions_eval_session_test.go",
+    "apps/backend/internal/orchestrator/agent_subscriptions_no_runtime_test.go",
     "apps/backend/internal/orchestrator/agent_subscriptions_delivery_test.go",
     "apps/backend/internal/orchestrator/agent_subscriptions_reconcile.go",
     "apps/backend/internal/orchestrator/agent_subscriptions_reconcile_test.go",
@@ -635,6 +639,159 @@ See the scenario inputs.
     },
     "verdict": "pass",
     "resolution": "Reran both journeys on the merged current-main candidate. The same unmodified panel captures were rechecked; they show the active subscription, Watched by row, and History with the settled wake and removed_by_user."
+  },
+  {
+    "id": "subscription-journey",
+    "attempt": 6,
+    "revision": "88a4019067 + working tree",
+    "digest": "f5860ed428a3100fa4cba18e10005c5051bad20f0af5cc5ae6b6ac4370c9d50f",
+    "command": "(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project chromium e2e/tests/chat/agent-subscriptions.spec.ts); (cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project mobile-chrome e2e/tests/chat/mobile-agent-subscriptions.spec.ts)",
+    "observed": "The desktop and phone mock-agent journeys each passed 1/1 against real subscription GET and DELETE routes. The coordinator subscribed through subscribe_kandev, the worker settled, and exactly one persisted wake arrived. The panel and bell reflected the subscription, it survived reload, and removal moved it to History.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.e2e.IPI6H8Rs.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.e2e.fGKSxGPk.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watching.png",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watched-by.png",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-history.png",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watching.png",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watched-by.png",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-history.png"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.e2e.IPI6H8Rs.log": "1df5e1c7fc4ecd2d1b6d2b62f8ee4d4b55f7a7c23f25a130872d126b7c256eff",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.e2e.fGKSxGPk.log": "7b65cd448a8557b95ef3e0c88599f040d768449a91e7a6650acfd4e9e1221fd5",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watching.png": "c59c4090ac346ddebe2d4e230aa5c3ee3f5aca81597c58e6ddbce6e1f20bf3da",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watched-by.png": "79e40904e370f8bce80099466a820a6252586f35391629e47255fad9b5fe76c8",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-history.png": "19f2aadfcfd1b5ac71c80a22e4d30673190e6afb7a6ea9ed6ae487d820551cb0",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watching.png": "dcf1395bcc9b1b0d4f0df2ff48f7dea69f6c7864230539d308fe03117282b5e5",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watched-by.png": "e2e17a6ccf8e9a59006455e1d5c6494dabe233a2d4b5d70a732b52586b78acdd",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-history.png": "db27539e64e3033acb571d514ba4bc1f126b7ce25fe79795f70684cdd9c002ea"
+    },
+    "proof_environment": "Managed headless Chromium and mobile-chrome phone viewport.",
+    "simulated_provider": "Mock agent; GET and DELETE subscription endpoints were not stubbed.",
+    "review": {
+      "desktop/watching": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watching.png",
+        "simplicity": "The active watcher and its target, event and wake state are easy to scan.",
+        "visual": "The row is fully visible with no clipping or overlap.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/watched-by": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watched-by.png",
+        "simplicity": "The subscriber and watched session are identified in one focused row.",
+        "visual": "The row and subscriber detail are fully visible with no clipping.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/history": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-history.png",
+        "simplicity": "The ended watcher and removal reason are easy to distinguish.",
+        "visual": "The History row is fully visible with no clipping or overlap.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/watching": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watching.png",
+        "simplicity": "The active watcher, event and remove action remain clear on the narrow screen.",
+        "visual": "The row fits the phone viewport without horizontal overflow or clipping.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/watched-by": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watched-by.png",
+        "simplicity": "The subscriber detail is readable beneath the watched session.",
+        "visual": "The wrapped subscriber detail stays inside the row without clipping.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/history": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-history.png",
+        "simplicity": "The ended state and removal reason are readable at phone width.",
+        "visual": "The History row fits the phone viewport without overflow or clipping.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    },
+    "verdict": "pass",
+    "resolution": "Reran the integrated journey after the review fixes; the panel captures remain representative because no rendered UI changed."
+  }
+  ,
+  {
+    "id": "subscription-journey",
+    "attempt": 7,
+    "revision": "ff74b108fc + working tree",
+    "digest": "85ef7b56c642445c276b4a97a1e9f932fc51db1113f094d21bebbb0152803da9",
+    "command": "(cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project chromium e2e/tests/chat/agent-subscriptions.spec.ts e2e/tests/chat/subscriptions-panel.spec.ts e2e/tests/automations-mcp-selection.spec.ts); (cd apps/web && pnpm e2e:run --host --reuse-build --shards 1 --project mobile-chrome e2e/tests/chat/mobile-agent-subscriptions.spec.ts e2e/tests/chat/mobile-subscriptions-panel.spec.ts e2e/tests/settings/mobile-automations-mcp-selection.spec.ts)",
+    "observed": "Desktop passed 11 tests and phone passed 8. The coordinator subscribed through subscribe_kandev, the worker settled, and exactly one persisted wake arrived over real subscription GET and DELETE routes. Watching, Watched by, the bell, reload persistence, removal and History passed on both viewports.",
+    "evidence": [
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.e2e.aXU7rn0Z.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.e2e.MuBUw4i4.log",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watching.png",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watched-by.png",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-history.png",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watching.png",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watched-by.png",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-history.png"
+    ],
+    "sha256": {
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.e2e.aXU7rn0Z.log": "4e034e490d58d4fa098e896fc85b536a6d02a2b3be0b3de7b1d942d8bb9367b6",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-fix-review/kandev-run.e2e.MuBUw4i4.log": "50ccbb9eaac0f2d68b3c3853f991569ed78b4cbbc74a89f0c3850b2eaff521c6",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watching.png": "c59c4090ac346ddebe2d4e230aa5c3ee3f5aca81597c58e6ddbce6e1f20bf3da",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watched-by.png": "79e40904e370f8bce80099466a820a6252586f35391629e47255fad9b5fe76c8",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-history.png": "19f2aadfcfd1b5ac71c80a22e4d30673190e6afb7a6ea9ed6ae487d820551cb0",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watching.png": "dcf1395bcc9b1b0d4f0df2ff48f7dea69f6c7864230539d308fe03117282b5e5",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watched-by.png": "e2e17a6ccf8e9a59006455e1d5c6494dabe233a2d4b5d70a732b52586b78acdd",
+      "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-history.png": "db27539e64e3033acb571d514ba4bc1f126b7ce25fe79795f70684cdd9c002ea"
+    },
+    "proof_environment": "Managed headless Chromium desktop and mobile-chrome phone viewport.",
+    "simulated_provider": "Mock agent; subscription GET and DELETE endpoints were not stubbed.",
+    "review": {
+      "desktop/watching": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watching.png",
+        "simplicity": "The active watcher and its target, event and wake state are easy to scan.",
+        "simplicity_verdict": "pass",
+        "visual": "The row is fully visible with no clipping or overlap.",
+        "visual_verdict": "pass"
+      },
+      "desktop/watched-by": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-watched-by.png",
+        "simplicity": "The subscriber and watched session are identified in one focused row.",
+        "simplicity_verdict": "pass",
+        "visual": "The row and subscriber detail are fully visible with no clipping.",
+        "visual_verdict": "pass"
+      },
+      "desktop/history": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/desktop-final/chat-agent-subscriptions-d-12adb-rsisted-wake-and-removes-it-chromium/desktop-history.png",
+        "simplicity": "The ended watcher and removal reason are easy to distinguish.",
+        "simplicity_verdict": "pass",
+        "visual": "The History row is fully visible with no clipping or overlap.",
+        "visual_verdict": "pass"
+      },
+      "phone/watching": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watching.png",
+        "simplicity": "The active watcher, event and remove action remain clear on the narrow screen.",
+        "simplicity_verdict": "pass",
+        "visual": "The row fits the phone viewport without horizontal overflow or clipping.",
+        "visual_verdict": "pass"
+      },
+      "phone/watched-by": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-watched-by.png",
+        "simplicity": "The subscriber detail is readable beneath the watched session.",
+        "simplicity_verdict": "pass",
+        "visual": "The wrapped subscriber detail stays inside the row without clipping.",
+        "visual_verdict": "pass"
+      },
+      "phone/history": {
+        "capture": "/Users/cfl12/.cache/kdev-control/runs/agent-subscriptions-final/phone-verified/chat-mobile-agent-subscrip-0273a-rsisted-wake-and-removes-it-mobile-chrome/phone-history.png",
+        "simplicity": "The ended state and removal reason are readable at phone width.",
+        "simplicity_verdict": "pass",
+        "visual": "The History row fits the phone viewport without overflow or clipping.",
+        "visual_verdict": "pass"
+      }
+    },
+    "verdict": "pass",
+    "resolution": "Reran both viewports after the review fixes; the retained captures remain representative."
   }
 ]
 ```

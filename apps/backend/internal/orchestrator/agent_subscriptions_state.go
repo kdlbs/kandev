@@ -7,6 +7,7 @@ import (
 	"sort"
 	"time"
 
+	agentruntime "github.com/kandev/kandev/internal/agent/runtime"
 	"github.com/kandev/kandev/internal/task/models"
 )
 
@@ -244,6 +245,9 @@ func (s *Service) agentSubscriptionCurrentInputOccurrences(
 	}
 	if s.agentManager != nil {
 		permissions, err := s.agentManager.ListPendingPermissionsBySessionID(ctx, sessionID)
+		if errors.Is(err, agentruntime.ErrNoExecutionForSession) {
+			permissions, err = nil, nil
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -391,6 +395,9 @@ func (s *Service) agentSubscriptionNeedsInput(ctx context.Context, sessionID str
 		return false, nil
 	}
 	permissions, err := s.agentManager.ListPendingPermissionsBySessionID(ctx, sessionID)
+	if errors.Is(err, agentruntime.ErrNoExecutionForSession) {
+		permissions, err = nil, nil
+	}
 	return len(permissions) > 0, err
 }
 
