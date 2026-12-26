@@ -139,7 +139,10 @@ The history mapping adds `StepTransitionTriggerPRMerged` (`on_pr_merged`) and
 actor id, so it is a system move. The task-step transition ledger records the
 move as `engine_transition` with a system actor, like `on_children_completed`.
 As with `on_children_completed`, a live session that is still `RUNNING` when
-the transition commits is set to `WAITING_FOR_INPUT`.
+the transition commits is set to `WAITING_FOR_INPUT`, unless it is in an active
+turn and the destination auto-starts the agent. That
+[move during an active turn](subtask-completion-busy-parent-wake.md#move-during-an-active-turn)
+keeps the turn and queues the step prompt.
 
 ## Retries
 
