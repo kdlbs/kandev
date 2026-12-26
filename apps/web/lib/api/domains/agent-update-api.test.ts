@@ -10,6 +10,7 @@ import {
   previewAgentUpdate,
   previewAgentUpdateToFamily,
   previewAgentUpdateUseDefault,
+  retryGrokUpdateCheck,
   updateAgent,
   updateAgentToFamily,
   updateAgentUseDefault,
@@ -42,6 +43,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("managed runtime update API", () => {
+  it("posts the Grok check retry to its authorized route", async () => {
+    await retryGrokUpdateCheck();
+
+    const [input, init] = fetchSpy.mock.calls[0] ?? [];
+    expect(String(input)).toBe(`${API_BASE_URL}/api/v1/agent-update/grok-acp/retry`);
+    expect(init?.method).toBe("POST");
+  });
+
   it("encodes an optional exact target in the preview query", async () => {
     await previewAgentUpdate(AGENT_NAME, TARGET_VERSION, { cache: "no-store" });
 

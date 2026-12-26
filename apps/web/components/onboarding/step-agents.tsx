@@ -19,6 +19,7 @@ import { canInstallAgent } from "@/components/settings/install-agent-card";
 import { useIsAdmin } from "@/hooks/domains/auth/use-is-admin";
 import { AGENTS_BROWSE_SETTINGS_HREF } from "@/lib/settings-discovery/catalog/agents";
 import { AgentLogo } from "@/components/agent-logo";
+import { AgentLifecycleBadge } from "@/components/settings/agent-lifecycle-badge";
 import { AgentSetupFields } from "@/components/onboarding/agent-setup-fields";
 import type { AgentSetting, OnboardingAgentDraft } from "@/components/onboarding/agent-settings";
 import type { AvailableAgent, CapabilityStatus, ToolStatus } from "@/lib/types/http";
@@ -146,7 +147,10 @@ function AgentRowTrigger({
           >
             <AgentLogo agentName={agent.name} size={28} className="shrink-0" />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium truncate">{agent.display_name}</p>
+              <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium">
+                <span className="truncate">{agent.display_name}</span>
+                <AgentLifecycleBadge agentName={agent.name} />
+              </p>
             </div>
             {showModelPill && (
               <span className="text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground font-medium truncate max-w-[120px]">

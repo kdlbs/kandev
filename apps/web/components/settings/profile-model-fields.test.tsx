@@ -258,3 +258,34 @@ it("keeps CLI models selectable alongside ACP model config options", () => {
   fireEvent.click(cliRow);
   expect(onChange).toHaveBeenCalledWith({ model: "new-cli-model" });
 });
+
+// @covers AC-AGENTS-GROK-002.2
+it("shows no model when a choice is required and none was made", () => {
+  render(
+    <TooltipProvider>
+      <ModelPicker
+        profile={formData({ model: "" })}
+        models={models}
+        currentModelId="mock-fast"
+        configOptions={[
+          {
+            type: "select",
+            id: "model",
+            name: "Model",
+            category: "model",
+            currentValue: "mock-fast",
+            options: models.map((model) => ({ value: model.id, name: model.name })),
+          },
+        ]}
+        onChange={vi.fn()}
+        ariaLabel={startModelAria}
+        goneModelLabel={goneLabel}
+        requireModelChoice
+      />
+    </TooltipProvider>,
+  );
+
+  expect(screen.getByRole("button", { name: startModelAria }).textContent).not.toContain(
+    "Mock Fast",
+  );
+});

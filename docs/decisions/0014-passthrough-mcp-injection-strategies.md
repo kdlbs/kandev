@@ -30,7 +30,7 @@ type PassthroughMCPStrategy interface {
 // PassthroughArtifacts: Files (to write, with SkipIfExists), Args (appended to cmd), Env (merged into process env)
 ```
 
-Four implementations:
+Implementations:
 
 | CLI | Mechanism | Schema | Global config touched |
 |-----|-----------|--------|----------------------|
@@ -38,6 +38,7 @@ Four implementations:
 | Codex | repeated `-c mcp_servers.<name>.<key>=<json>` args | transport inferred from `command` vs `url`; no `type` key | No |
 | Cursor | project-local `<workspace>/.cursor/mcp.json` (merged into an existing file, else created) | `{"mcpServers":{…}}` | No |
 | OpenCode | temp file + `OPENCODE_CONFIG` env var | `{"mcp":{name:{type:"local"\|"remote",…}}}` | No |
+| Grok (unified) | new project-local `.grok/config.toml` in a verified local worktree; values delivered as environment references | `[mcp_servers.<name>]` TOML; stdio and HTTP only | No |
 
 Runtime wiring (`internal/agent/runtime/lifecycle/manager_passthrough.go`, `applyPassthroughMCP`):
 

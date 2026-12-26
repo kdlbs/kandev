@@ -646,6 +646,40 @@ func TestApplySessionProbeFields_GrokLegacyModelsExposeReasoning(t *testing.T) {
 	}
 }
 
+// @covers AC-AGENTS-GROK-002.2
+func TestApplySessionProbeFields_GrokAdvertisedModelAddsNoReasoning(t *testing.T) {
+	t.Parallel()
+
+	modelCat := acp.SessionConfigOptionCategoryModel
+	choices := acp.SessionConfigSelectOptionsUngrouped{{Value: "grok-4.5", Name: "Grok 4.5"}}
+	resp := acp.NewSessionResponse{
+		ConfigOptions: []acp.SessionConfigOption{{Select: &acp.SessionConfigOptionSelect{
+			Category:     &modelCat,
+			CurrentValue: "grok-4.5",
+			Id:           "model",
+			Name:         "Model",
+			Options:      acp.SessionConfigSelectOptions{Ungrouped: &choices},
+		}}},
+		LegacyModels: &acp.LegacyModels{
+			CurrentModelId: "grok-4.5",
+			AvailableModels: []acp.LegacyModelInfo{{
+				ModelId: "grok-4.5",
+				Meta: map[string]any{
+					"supportsReasoningEffort": true,
+					"reasoningEfforts":        []any{"high", "low"},
+				},
+			}},
+		},
+	}
+
+	out := &ProbeResponse{}
+	applySessionProbeFields(out, resp, "grok-acp")
+
+	if len(out.ConfigOptions) != 1 || out.ConfigOptions[0].ID != "model" {
+		t.Fatalf("ConfigOptions = %+v, want only the advertised model", out.ConfigOptions)
+	}
+}
+
 // When both surfaces are present the typed configOptions list wins — the
 // legacy field is only a fallback for unmigrated agents.
 func TestApplySessionProbeFields_TypedConfigOptionsBeatLegacyModels(t *testing.T) {
@@ -811,5 +845,20 @@ func TestSanitizeEnvForAgentAppliesRuntimeOverrides(t *testing.T) {
 	env := sanitizeEnvForAgent(&cfg)
 	if !slices.Contains(env, envKey+"=1") {
 		t.Errorf("runtime override missing from subprocess env: %v", env)
+	}
+}
+
+// @covers AC-AGENTS-GROK-001.2
+func TestGrokInitializeProbeVersion(t *testing.T) {
+	response := acp.InitializeResponse{Meta: map[string]any{"agentVersion": "2.0.25"}}
+	if got := buildInitProbeFields("grok-acp", response).AgentVersion; got != "2.0.25" {
+		t.Fatalf("Grok metadata version = %q", got)
+	}
+	if got := buildInitProbeFields("cursor-acp", response).AgentVersion; got != "" {
+		t.Fatalf("Cursor metadata version = %q", got)
+	}
+	response.AgentInfo = &acp.Implementation{Version: "2.0.24"}
+	if got := buildInitProbeFields("grok-acp", response).AgentVersion; got != "2.0.24" {
+		t.Fatalf("standard version = %q", got)
 	}
 }

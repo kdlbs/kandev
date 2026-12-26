@@ -22,8 +22,8 @@ func TestGrokACP_IDAndDisplay(t *testing.T) {
 	if !a.Enabled() {
 		t.Error("Enabled() = false, want true")
 	}
-	if got := a.DisplayOrder(); got != 20 {
-		t.Errorf("DisplayOrder() = %d, want 20", got)
+	if got := a.DisplayOrder(); got != 13 {
+		t.Errorf("DisplayOrder() = %d, want 13", got)
 	}
 }
 
@@ -48,17 +48,17 @@ func TestGrokACP_AllCommandSurfaces(t *testing.T) {
 	}
 	assertArgvEqual(t, "InferenceConfig.Command", ic.Command.Args(), want)
 
-	// ACP-only slice: no PassthroughAgent.
-	if _, ok := any(a).(PassthroughAgent); ok {
-		t.Error("GrokACP must not implement PassthroughAgent in this slice")
+	pt, ok := any(a).(PassthroughAgent)
+	if !ok {
+		t.Fatal("GrokACP must offer a terminal")
 	}
+	assertArgvEqual(t, "PassthroughCmd", pt.PassthroughConfig().PassthroughCmd.Args(), []string{"grok"})
 }
 
 func TestGrokACP_InstallScript(t *testing.T) {
 	got := NewGrokACP().InstallScript()
-	want := "npm install -g @xai-official/grok"
-	if got != want {
-		t.Errorf("InstallScript() = %q, want %q", got, want)
+	if strings.Contains(got, "\n") || !strings.Contains(got, grokInstallerURL) || !strings.Contains(got, "version --json") {
+		t.Errorf("expected a single line with unified install and version verification, got %q", got)
 	}
 }
 
@@ -186,8 +186,9 @@ func TestGrokACP_SessionAndSkills(t *testing.T) {
 
 func TestGrokACP_PermissionAndBillingDefaults(t *testing.T) {
 	a := NewGrokACP()
-	if len(a.PermissionSettings()) != 0 {
-		t.Errorf("PermissionSettings() = %#v, want empty (agentctl auto-approve is authoritative)", a.PermissionSettings())
+	settings := a.PermissionSettings()
+	if len(settings) != 1 || !settings[PermissionKeyGrokAlwaysApprove].PassthroughOnly {
+		t.Errorf("PermissionSettings() = %#v, want only the terminal approval opt-in", settings)
 	}
 	if got := a.BillingType(); got != usage.BillingTypeAPIKey {
 		t.Errorf("BillingType() = %q, want %q", got, usage.BillingTypeAPIKey)
