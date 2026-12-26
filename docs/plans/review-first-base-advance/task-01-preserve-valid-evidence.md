@@ -52,27 +52,18 @@ give targeted recovery without pretending old results cover it.
 
 ## Acceptance
 
-- Human and agent instructions say that movement of the live base alone does
-  not require branch update, rebase, label cycle or another CI set while source
-  head, tested merge SHA and successful exact hosted markers are unchanged.
-- A regenerated merge SHA with no successful hosted markers for that SHA
-  remains blocked, including before Full CI admission. The message identifies
-  the actual missing/queued/failed check and gives targeted recovery. If no
-  existing authorized job can produce current-SHA markers, report that fact
-  and remain blocked. When nothing ran for a regenerated SHA, a manual,
-  authorized PR branch update is that recovery (see the plan's Decisions).
-  Never call old markers current or start an automatic branch, label or CI
-  loop.
-- `MERGEABLE/BLOCKED` is reported as an outstanding check/review state unless
-  GitHub separately reports a conflict. Review, trust, association, current
-  SHA, approval and merge-group protections remain unchanged.
-- Local merge-tree/path checks run only after mergeability and hosted evidence
-  inspection. A disjoint case avoids checkout/install/test. A material
-  shared-contract case can run a focused local check on the synthetic merge,
-  but that result cannot satisfy a hosted marker or admission.
-- `pr-await` relies on the exact Full CI Gate/current check result; its
-  ancestry flag alone does not claim that checks missed the tested base or add
-  a false blocker.
+- Instructions and tools say that movement of the live base alone needs no
+  branch update, rebase, label cycle or CI set while source head, tested merge
+  SHA and successful hosted markers are unchanged. `pr-await` adds no blocker
+  from its ancestry flag.
+- A regenerated merge SHA without its own successful markers stays blocked and
+  the message names the check. Recovery is targeted, or a manual authorized
+  branch update when nothing ran for that SHA (see the plan's Decisions). No
+  old marker counts and no branch, label or CI loop starts automatically.
+  Review, trust, association, approval and merge-group protections are
+  unchanged, and `MERGEABLE/BLOCKED` is not reported as a conflict.
+- Local merge review runs after mergeability and hosted evidence inspection,
+  skips heavy work for a disjoint change and never satisfies a hosted marker.
 
 ## Scenarios
 
@@ -399,6 +390,101 @@ The advanced-base change also required matching edits to
   ],
   "sha256": {
    "~/.cache/kdev-control/runs/review-first-base-advance/stacked.log": "98355750d89e90d37d1176c9a1cc79277cbde4764d3dee484a5a2ceaf5a21dee"
+  },
+  "verdict": "pass"
+ },
+ {
+  "id": "live-tip-same-candidate",
+  "attempt": 3,
+  "revision": "005bf1f82d+dirty",
+  "digest": "a50152ab66752ea8b81d7bde1755c8e89f083fb2d2ca09ca152f332670624e01",
+  "resolution": "Rechecked after review fixes to the local review commands, work order wording and a pr-await comment.",
+  "observed": "Listed suites and linters pass; the throwaway-repository trace gives the same outcomes.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/review-first-base-advance/fixup.log",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.log",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.sh"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/review-first-base-advance/fixup.log": "f2a48d1c64f14263920b643063d86c780501c39bc4e8a0b58590a77341882840",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.log": "8fe56cb20034693ad448e37d70a29452616941ddedb8525ccda03b4a91f45e26",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.sh": "776fef2ec70b465de2a42125c41a7db6ed0ef63cc07fa99f347ac16375615c3f"
+  },
+  "verdict": "pass"
+ },
+ {
+  "id": "regenerated-sha-before-admission",
+  "attempt": 3,
+  "revision": "005bf1f82d+dirty",
+  "digest": "a50152ab66752ea8b81d7bde1755c8e89f083fb2d2ca09ca152f332670624e01",
+  "resolution": "Rechecked after review fixes to the local review commands, work order wording and a pr-await comment.",
+  "observed": "Listed suites and linters pass; the throwaway-repository trace gives the same outcomes.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/review-first-base-advance/fixup.log",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.log",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.sh"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/review-first-base-advance/fixup.log": "f2a48d1c64f14263920b643063d86c780501c39bc4e8a0b58590a77341882840",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.log": "8fe56cb20034693ad448e37d70a29452616941ddedb8525ccda03b4a91f45e26",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.sh": "776fef2ec70b465de2a42125c41a7db6ed0ef63cc07fa99f347ac16375615c3f"
+  },
+  "verdict": "pass"
+ },
+ {
+  "id": "disjoint-local-review",
+  "attempt": 3,
+  "revision": "005bf1f82d+dirty",
+  "digest": "a50152ab66752ea8b81d7bde1755c8e89f083fb2d2ca09ca152f332670624e01",
+  "resolution": "Rechecked after review fixes to the local review commands, work order wording and a pr-await comment.",
+  "observed": "Listed suites and linters pass; the throwaway-repository trace gives the same outcomes.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/review-first-base-advance/fixup.log",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.log",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.sh"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/review-first-base-advance/fixup.log": "f2a48d1c64f14263920b643063d86c780501c39bc4e8a0b58590a77341882840",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.log": "8fe56cb20034693ad448e37d70a29452616941ddedb8525ccda03b4a91f45e26",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.sh": "776fef2ec70b465de2a42125c41a7db6ed0ef63cc07fa99f347ac16375615c3f"
+  },
+  "verdict": "pass"
+ },
+ {
+  "id": "shared-contract-advisory",
+  "attempt": 3,
+  "revision": "005bf1f82d+dirty",
+  "digest": "a50152ab66752ea8b81d7bde1755c8e89f083fb2d2ca09ca152f332670624e01",
+  "resolution": "Rechecked after review fixes to the local review commands, work order wording and a pr-await comment.",
+  "observed": "Listed suites and linters pass; the throwaway-repository trace gives the same outcomes.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/review-first-base-advance/fixup.log",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.log",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.sh"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/review-first-base-advance/fixup.log": "f2a48d1c64f14263920b643063d86c780501c39bc4e8a0b58590a77341882840",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.log": "8fe56cb20034693ad448e37d70a29452616941ddedb8525ccda03b4a91f45e26",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.sh": "776fef2ec70b465de2a42125c41a7db6ed0ef63cc07fa99f347ac16375615c3f"
+  },
+  "verdict": "pass"
+ },
+ {
+  "id": "real-blockers",
+  "attempt": 3,
+  "revision": "005bf1f82d+dirty",
+  "digest": "a50152ab66752ea8b81d7bde1755c8e89f083fb2d2ca09ca152f332670624e01",
+  "resolution": "Rechecked after review fixes to the local review commands, work order wording and a pr-await comment.",
+  "observed": "Listed suites and linters pass; the throwaway-repository trace gives the same outcomes.",
+  "evidence": [
+   "~/.cache/kdev-control/runs/review-first-base-advance/fixup.log",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.log",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.sh"
+  ],
+  "sha256": {
+   "~/.cache/kdev-control/runs/review-first-base-advance/fixup.log": "f2a48d1c64f14263920b643063d86c780501c39bc4e8a0b58590a77341882840",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.log": "8fe56cb20034693ad448e37d70a29452616941ddedb8525ccda03b4a91f45e26",
+   "~/.cache/kdev-control/runs/review-first-base-advance/trace.sh": "776fef2ec70b465de2a42125c41a7db6ed0ef63cc07fa99f347ac16375615c3f"
   },
   "verdict": "pass"
  }

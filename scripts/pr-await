@@ -1159,8 +1159,9 @@ case "$OUTCOME" in
       printf 'clean at this head.\n'
     elif [[ "$failed_n" -eq 0 && "$threads_total_n" -eq 0 ]]; then
       # The finding is entirely from a category the "N failed / M thread"
-      # phrasing below cannot name: an issue comment or a blocking review. Saying "fix 0 failed check(s) and 0 thread(s)" here
-      # would tell the caller there is nothing to do while findings > 0.
+      # phrasing below cannot name: an issue comment or a blocking review.
+      # Saying "fix 0 failed check(s) and 0 thread(s)" here would tell the
+      # caller there is nothing to do while findings > 0.
       printf 'review the findings reported above (comments or blocking reviews), then push once.\n'
     else
       printf 'fix %s failed check(s) and %s thread(s) in one pass, then push once.\n' \

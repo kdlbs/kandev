@@ -158,16 +158,22 @@ that answers the question.
 1. Inspect GitHub mergeability and the hosted evidence for the current merge
    SHA. Resolve conflicts with the section above. Recover missing or failed
    current-SHA checks through [full verification](../../feature-workflow/references/ci.md#review-first-full-verification).
-2. Check the merge against both the PR-recorded and the live base:
+2. Pin the PR head and both bases to commit SHAs, whatever is checked out.
+   Use these values in every later command:
    ```bash
-   git fetch <base-remote> <baseRefName>
-   git merge-tree --write-tree <recorded-base> HEAD >/dev/null
-   git merge-tree --write-tree <base-remote>/<baseRefName> HEAD >/dev/null
+   HEAD_SHA=<pr.head_ref_oid>
+   RECORDED_BASE=<pr.base_head_oid>
+   git fetch <base-remote> <baseRefName> pull/<PR>/head
+   LIVE_BASE="$(git rev-parse <base-remote>/<baseRefName>)"
+   git cat-file -e "$HEAD_SHA^{commit}" && git cat-file -e "$RECORDED_BASE^{commit}"
+   git merge-tree --write-tree "$RECORDED_BASE" "$HEAD_SHA" >/dev/null
+   git merge-tree --write-tree "$LIVE_BASE" "$HEAD_SHA" >/dev/null
    ```
-3. Compare the paths changed on both sides of the old merge base:
+3. Compare the paths changed on both sides of the merge base:
    ```bash
-   git diff --name-only <old-merge-base>..<authoritative-base> > /tmp/base-paths
-   git diff --name-only <old-merge-base>..HEAD > /tmp/head-paths
+   MERGE_BASE="$(git merge-base "$LIVE_BASE" "$HEAD_SHA")"
+   git diff --name-only "$MERGE_BASE..$LIVE_BASE" > /tmp/base-paths
+   git diff --name-only "$MERGE_BASE..$HEAD_SHA" > /tmp/head-paths
    comm -12 <(sort /tmp/base-paths) <(sort /tmp/head-paths)
    ```
    Disjoint paths can still interact through a shared API, schema, import,
@@ -185,9 +191,9 @@ for workspace placement, task registration, child environments and caller
 checks. Set `MERGE_CHECK_PATH` to an unused absolute path in the task workspace.
 
 ```bash
-SYNTHETIC_TREE="$(git merge-tree --write-tree <authoritative-base> HEAD)"
+SYNTHETIC_TREE="$(git merge-tree --write-tree "$LIVE_BASE" "$HEAD_SHA")"
 SYNTHETIC_COMMIT="$(printf 'review synthetic merge\n' | \
-  git commit-tree "$SYNTHETIC_TREE" -p <authoritative-base> -p HEAD)"
+  git commit-tree "$SYNTHETIC_TREE" -p "$LIVE_BASE" -p "$HEAD_SHA")"
 git worktree add --detach "${MERGE_CHECK_PATH:?}" "$SYNTHETIC_COMMIT"
 # Run focused checks for affected paths and shared contracts in that worktree.
 git worktree remove "${MERGE_CHECK_PATH:?}"
