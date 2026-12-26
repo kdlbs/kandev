@@ -260,6 +260,7 @@ scope_quick_checks() {
     .full_ci = (
       if (.approval_required_runs | length) > 0 then "approval-required"
       elif any(.failed_checks[]?; full) then "failed"
+      elif .required_status_checks_known != true then "unverified"
       elif any(.successful_checks[]?; .name == "Full CI Gate") then "gate-passed"
       elif any(.successful_checks[]?; full and .name == "Full CI Request Admitted") then "admitted"
       elif any(.pending_checks[]?; .workflow == "Review-first Full CI") then "request-pending"

@@ -92,8 +92,8 @@ review comments, run local checks, and push permitted fixes, then report that
 CI awaits maintainer approval. If access is unknown or approval fails, report
 the blocker without calling CI clean. A read-only poller cannot approve runs.
 
-Before opt-in full CI, use the [quick waiter](references/waiting.md#before-full-ci-admission).
-Otherwise after promotion use the [post-ready waiter](references/waiting.md#after-marking-ready).
+Always use [`--after-ready` after promotion](references/waiting.md#after-marking-ready),
+including with the [pre-admission quick waiter](references/waiting.md#before-full-ci-admission).
 For pending checks or before cancellation, dispatch or retry, follow
 [waiting and retry limits](references/waiting.md#recover-a-slow-or-failed-run).
 Use `scripts/pr-await` and its final exit code.

@@ -9,17 +9,19 @@ Use one `scripts/pr-await` process. Do not run `pr-state` on a timer.
 
 When the repository enables review-first CI, use
 `scripts/pr-await <PR> --mode quick-checks --format json` during Review,
-after correction pushes and before requesting full CI. This takes precedence
-over the ordinary full wait below. Bound any initial feedback wait to the
-remaining review window. Inspect late reviews separately.
+after correction pushes and before requesting full CI. After draft promotion,
+also pass `--after-ready` for the [registration window](#after-marking-ready).
+Use this mode instead of the ordinary full wait below. Bound initial feedback
+to the remaining review window. Inspect late reviews separately.
 
 The waiter checks six named workflow jobs. Missing jobs remain pending.
 Skipped or neutral quick jobs and failures anywhere on the PR count as
 findings. Exit 0 with `quick-complete` covers quick feedback only. Inspect
 `summary.deferred_checks` and `summary.full_ci` for the remaining work.
-These are rollup observations. Verify the actual label event, run and
-tested revision before acting. Never infer permission or trigger a duplicate
-run from the absence of an admission marker.
+An `unverified` result means the required policy or publisher could not be
+confirmed. Resolve that blocker before relying on a successful status.
+Verify the actual label event, run and tested revision before acting. Never
+infer permission or trigger a duplicate run from a missing admission marker.
 
 Delivery follows the [admission procedure](../../feature-workflow/references/ci.md#review-first-full-verification).
 Once admitted, switch to the default full waiter. Only full verification

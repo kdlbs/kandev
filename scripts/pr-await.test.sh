@@ -176,6 +176,16 @@ out="$(run_await "$d" 12 --mode quick-checks --after-ready --deadline-min 0 --qu
 [[ $rc == 2 ]] && jq -e '.summary.full_ci=="gate-passed"' <<<"$out" >/dev/null || fail "post-ready window bypassed" "$out"
 pass "quick mode requires matching successful jobs, retains failures and reports admission"
 
+quick_snapshot "$d" '.required_status_checks_known=false
+  | .successful_checks+=[{name:"Full CI Gate",status:"success",conclusion:"success"}]'
+out="$(run_await "$d" 12 --mode quick-checks --deadline-min 0 --quiet --format json)" && rc=0 || rc=$?
+[[ $rc == 3 ]] && jq -e '.outcome=="blocked-required-statuses" and .summary.full_ci=="unverified"' <<<"$out" >/dev/null ||
+  fail "unknown publisher reported as a verified gate" "$out"
+out="$(run_await "$d" 12 --mode quick-checks --deadline-min 0 --quiet)" && rc=0 || rc=$?
+[[ $rc == 3 && $out == *"full CI: unverified"* && $out != *"gate-passed"* ]] ||
+  fail "text report credited an unverified gate" "$out"
+pass "unknown required policy blocks a successful-looking gate in JSON and text"
+
 for event_status in 0 8 1; do
   d="$(make_tmp_dir)"; setup_fake "$d"
   echo "$event_status" > "$d/event-status"
