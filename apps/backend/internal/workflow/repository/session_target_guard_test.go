@@ -26,6 +26,28 @@ func TestCreateStepAllowsSessionTargetWrittenLater(t *testing.T) {
 	require.NoError(t, repo.CreateStep(context.Background(), dependentStep()))
 }
 
+// forEachWorkspaceLock runs test with a workflow outside any workspace, which
+// locks an advisory key, and with one that locks its workspace row.
+func forEachWorkspaceLock(t *testing.T, test func(*testing.T, *Repository)) {
+	t.Helper()
+	dsn := testutil.PostgresDSNFromEnv(t)
+	for name, workspaceID := range map[string]string{"advisory key": "", "workspace row": "ws-test"} {
+		t.Run(name, func(t *testing.T) {
+			repo := setupPostgresDecisionTestRepo(t, dsn, 2)
+			if workspaceID != "" {
+				_, err := repo.db.Exec(`CREATE TABLE workspaces (id TEXT PRIMARY KEY)`)
+				require.NoError(t, err)
+				_, err = repo.db.Exec(`INSERT INTO workspaces (id) VALUES ($1)`, workspaceID)
+				require.NoError(t, err)
+				_, err = repo.db.Exec(`UPDATE workflows SET workspace_id = $1 WHERE id = 'wf-test'`, workspaceID)
+				require.NoError(t, err)
+			}
+			seedReorderSteps(t, repo)
+			test(t, repo)
+		})
+	}
+}
+
 // commitWhileWaiting runs mutate in a transaction that holds the workflow's
 // locks, starts operation, waits until it blocks, then commits.
 func commitWhileWaiting(t *testing.T, repo *Repository, mutate func(context.Context, *sqlx.Tx) error, operation func(context.Context) error) error {
@@ -55,31 +77,31 @@ func commitWhileWaiting(t *testing.T, repo *Repository, mutate func(context.Cont
 
 // @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.14
 func TestPostgresCreateStepRefusesConcurrentlyDeletedSessionTarget(t *testing.T) {
-	repo := setupPostgresDecisionTestRepo(t, testutil.PostgresDSNFromEnv(t), 2)
-	seedReorderSteps(t, repo)
-	err := commitWhileWaiting(t, repo, func(ctx context.Context, tx *sqlx.Tx) error {
-		return repo.deleteStepTx(ctx, tx.Tx, "a")
-	}, func(ctx context.Context) error {
-		_, err := repo.CreateStepWithDemotedStartSteps(ctx, dependentStep())
-		return err
+	forEachWorkspaceLock(t, func(t *testing.T, repo *Repository) {
+		err := commitWhileWaiting(t, repo, func(ctx context.Context, tx *sqlx.Tx) error {
+			return repo.deleteStepTx(ctx, tx.Tx, "a")
+		}, func(ctx context.Context) error {
+			_, err := repo.CreateStepWithDemotedStartSteps(ctx, dependentStep())
+			return err
+		})
+		require.ErrorIs(t, err, models.ErrWorkflowStepNotFound)
+		steps, err := repo.ListStepsByWorkflow(context.Background(), "wf-test")
+		require.NoError(t, err)
+		require.Len(t, steps, 2)
 	})
-	require.ErrorIs(t, err, models.ErrWorkflowStepNotFound)
-	steps, err := repo.ListStepsByWorkflow(context.Background(), "wf-test")
-	require.NoError(t, err)
-	require.Len(t, steps, 2)
 }
 
 // @covers AC-TASKS-WORKFLOW-PROFILE-SESSIONS-002.14
 func TestPostgresDeleteStepRefusesConcurrentlyAddedDependent(t *testing.T) {
-	repo := setupPostgresDecisionTestRepo(t, testutil.PostgresDSNFromEnv(t), 2)
-	seedReorderSteps(t, repo)
-	err := commitWhileWaiting(t, repo, func(ctx context.Context, tx *sqlx.Tx) error {
-		_, err := tx.ExecContext(ctx, `UPDATE workflow_steps SET session_target = '{"kind":"step","step_id":"a"}' WHERE id = 'b'`)
-		return err
-	}, func(ctx context.Context) error {
-		return repo.DeleteStepWithReferences(ctx, "wf-test", "a")
+	forEachWorkspaceLock(t, func(t *testing.T, repo *Repository) {
+		err := commitWhileWaiting(t, repo, func(ctx context.Context, tx *sqlx.Tx) error {
+			_, err := tx.ExecContext(ctx, `UPDATE workflow_steps SET session_target = '{"kind":"step","step_id":"a"}' WHERE id = 'b'`)
+			return err
+		}, func(ctx context.Context) error {
+			return repo.DeleteStepWithReferences(ctx, "wf-test", "a")
+		})
+		require.ErrorContains(t, err, "is the session target of")
+		_, err = repo.GetStep(context.Background(), "a")
+		require.NoError(t, err)
 	})
-	require.ErrorContains(t, err, "is the session target of")
-	_, err = repo.GetStep(context.Background(), "a")
-	require.NoError(t, err)
 }

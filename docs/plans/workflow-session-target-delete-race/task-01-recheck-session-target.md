@@ -22,7 +22,8 @@ system_design:
 - Create and update refuse a target that was deleted after validation.
 - Delete refuses a step that became a target after validation, and then leaves
   every other step unchanged.
-- Import and sync keep writing steps in document order.
+- Import and sync keep writing steps in document order. This is covered by
+  TestApplySyncedWorkflowsUpdatesStepBeforeItsNewSessionTarget.
 
 ## Out of scope
 
@@ -41,7 +42,8 @@ system_design:
     "apps/backend/internal/workflow/repository/session_target_guard.go",
     "apps/backend/internal/workflow/repository/session_target_guard_test.go",
     "apps/backend/internal/workflow/repository/sqlite.go",
-    "apps/backend/internal/workflow/service/service.go"
+    "apps/backend/internal/workflow/service/service.go",
+    "apps/backend/internal/workflow/service/sync_session_target_test.go"
   ],
   "scenarios": [
     {
@@ -92,8 +94,8 @@ git diff --check
   {
     "id": "target-deleted",
     "attempt": 1,
-    "revision": "a259c5fe3 + working tree",
-    "digest": "d24ad40df408a4daa304762137ddb0fd6301604500acbfdf450e0a2065683d6a",
+    "revision": "17718ec58 + working tree",
+    "digest": "5a1a235a7ecd207204b8e5e3181188ccafd90a606b52b8616db74f98ba34c25a",
     "proof_kind": "local",
     "observed": "Without the change, create and update succeeded and stored a target to the deleted step. With the change both return the missing-step error and store nothing. On PostgreSQL 17, a create that waited for the deleting transaction was refused.",
     "commands": [
@@ -104,16 +106,16 @@ git diff --check
       "~/.cache/kdev-control/runs/workflow-session-target-delete-race/postgres.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/workflow-session-target-delete-race/workflow.log": "54f6e3304d80c162e0755bede479f857f610236a26a933bfc291f1e590f09246",
-      "~/.cache/kdev-control/runs/workflow-session-target-delete-race/postgres.log": "d20ed44fb410112fd46df71cdd05027644cc70c0dbdf4a7fe5d72ca17cdf1da4"
+      "~/.cache/kdev-control/runs/workflow-session-target-delete-race/workflow.log": "da279bc0d41b9e5b1fdf62b8e1ac0871f248d4a2345549a9ed0040bbf5442e2a",
+      "~/.cache/kdev-control/runs/workflow-session-target-delete-race/postgres.log": "8ea57630858db3e1d91e3dd334dc685b2ccbf64931a367ff12ac416169943f75"
     },
     "verdict": "pass"
   },
   {
     "id": "dependent-added",
     "attempt": 1,
-    "revision": "a259c5fe3 + working tree",
-    "digest": "d24ad40df408a4daa304762137ddb0fd6301604500acbfdf450e0a2065683d6a",
+    "revision": "17718ec58 + working tree",
+    "digest": "5a1a235a7ecd207204b8e5e3181188ccafd90a606b52b8616db74f98ba34c25a",
     "proof_kind": "local",
     "observed": "Without the change, the delete succeeded and left the new step with a target to the deleted step. With the change it is refused and the pull and transition references remain. On PostgreSQL 17, a delete that waited for the transaction adding the target was refused.",
     "commands": [
@@ -124,8 +126,8 @@ git diff --check
       "~/.cache/kdev-control/runs/workflow-session-target-delete-race/postgres.log"
     ],
     "sha256": {
-      "~/.cache/kdev-control/runs/workflow-session-target-delete-race/workflow.log": "54f6e3304d80c162e0755bede479f857f610236a26a933bfc291f1e590f09246",
-      "~/.cache/kdev-control/runs/workflow-session-target-delete-race/postgres.log": "d20ed44fb410112fd46df71cdd05027644cc70c0dbdf4a7fe5d72ca17cdf1da4"
+      "~/.cache/kdev-control/runs/workflow-session-target-delete-race/workflow.log": "da279bc0d41b9e5b1fdf62b8e1ac0871f248d4a2345549a9ed0040bbf5442e2a",
+      "~/.cache/kdev-control/runs/workflow-session-target-delete-race/postgres.log": "8ea57630858db3e1d91e3dd334dc685b2ccbf64931a367ff12ac416169943f75"
     },
     "verdict": "pass"
   }
