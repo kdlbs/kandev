@@ -166,48 +166,117 @@ func TestOwnedTeardownKeepsWorkWhenLivenessProbeFails(t *testing.T) {
 	require.Empty(t, observer.settledSessions())
 }
 
-// TestIdleReclaimSettlesOpenBackgroundWork covers the idle-reclaim path: the
-// released runtime can no longer report completion for its workloads.
+type idleCleanupResultManager struct {
+	*mockAgentManager
+	cleanup func() bool
+}
+
+func (m *idleCleanupResultManager) CleanupStaleExecutionBySessionIDIfCurrentResult(
+	context.Context, string, string, time.Time,
+) (bool, error) {
+	return m.cleanup(), nil
+}
+
+// @covers AC-AGENTS-BACKGROUND-WORK-010.1
 func TestIdleReclaimSettlesOpenBackgroundWork(t *testing.T) {
-	ctx := context.Background()
-	repo := setupTestRepo(t)
-	now := time.Now().UTC()
-	const (
-		taskID      = "task-reclaim-settle"
-		sessionID   = "session-reclaim-settle"
-		executionID = "exec-reclaim-settle"
-	)
-	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateWaitingForInput)
-	require.NoError(t, repo.UpsertExecutorRunning(ctx, &models.ExecutorRunning{
-		ID:               sessionID,
-		SessionID:        sessionID,
-		TaskID:           taskID,
-		AgentExecutionID: executionID,
-		ResumeToken:      "resume-keep",
-		Runtime:          agentruntime.RuntimeStandalone,
-		Status:           models.ExecutorRunningStatusRunning,
-		LocalPID:         4242,
-		CreatedAt:        now,
-		UpdatedAt:        now,
-	}))
-
-	agentManager := &mockAgentManager{
-		isAgentRunning: false,
-		getExecutionIDForSessionFunc: func(context.Context, string) (string, error) {
-			return executionID, nil
-		},
-		rowLivenessFn: func(*models.ExecutorRunning) models.ProcessLiveness {
-			return models.ProcessLivenessDead
-		},
+	for _, name := range []string{"tracked", "untracked", "rotated", "refreshed", "alive", "unknown", "recovery", "repair failure"} {
+		t.Run(name, func(t *testing.T) { checkIdleSettlement(t, name) })
 	}
-	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), agentManager)
+}
+
+func checkIdleSettlement(t *testing.T, name string) {
+	ctx := t.Context()
+	repo := setupTestRepo(t)
+	const taskID, sessionID = "task-reclaim-settle", "session-reclaim-settle"
+	seedTaskAndSession(t, repo, taskID, sessionID, models.TaskSessionStateWaitingForInput)
+	row := &models.ExecutorRunning{
+		ID: sessionID, SessionID: sessionID, TaskID: taskID, AgentExecutionID: "exec",
+		ResumeToken: "resume-keep", Runtime: agentruntime.RuntimeStandalone,
+		Status: models.ExecutorRunningStatusRunning, LocalPID: 4242,
+	}
+	require.NoError(t, repo.UpsertExecutorRunning(ctx, row))
+	for _, id := range []string{"one", "two"} {
+		seedStartupLaunchWorkload(t, repo, taskID, sessionID, id, id, "running")
+	}
+	seedStartupLaunchWorkload(t, repo, taskID, sessionID, "done", "done", "completed")
+	recovery := false
+	manager := idleSettlementManager(t, repo, row, name, &recovery)
+	svc := createTestServiceWithAgent(repo, newMockStepGetter(), newMockTaskRepo(), manager)
 	svc.turnService = &inactiveTurnService{}
-	observer := &settlingBackgroundWorkObserver{}
-	svc.SetBackgroundWorkObserver(observer)
+	svc.SetPendingRemoteRecoveryChecker(func(string, string) bool { return recovery })
+	svc.SetBackgroundWorkObserver(taskservice.NewService(taskservice.Repos{BackgroundWork: repo}, nil, testLogger(), taskservice.RepositoryDiscoveryConfig{}))
+	recorded := &recordingEventBus{}
+	svc.eventBus = recorded
+	err := svc.reclaimIdleSession(ctx, sessionID)
+	if name == "repair failure" {
+		require.ErrorContains(t, err, "repair rejected")
+	} else {
+		require.NoError(t, err)
+	}
+	released := name == "tracked" || name == "untracked"
+	if released {
+		require.NoError(t, svc.reclaimIdleSession(ctx, sessionID))
+	}
+	stored, err := repo.GetExecutorRunningBySessionID(ctx, sessionID)
+	require.NoError(t, err)
+	require.Equal(t, row.AgentExecutionID, stored.AgentExecutionID)
+	require.Equal(t, "resume-keep", stored.ResumeToken)
+	want := "running"
+	if released {
+		require.Equal(t, models.ExecutorRunningStatusStopped, stored.Status)
+		require.Zero(t, stored.LocalPID)
+		want = "ended"
+	} else {
+		require.Equal(t, models.ExecutorRunningStatusRunning, stored.Status)
+	}
+	for id, state := range map[string]string{"one": want, "two": want, "done": "completed"} {
+		work, err := repo.GetBackgroundWorkload(ctx, sessionID, id)
+		require.NoError(t, err)
+		require.Equal(t, state, work.State)
+		require.Nil(t, work.ExitCode)
+	}
+	var published []string
+	for _, update := range backgroundWorkUpdates(recorded) {
+		published = append(published, update.WorkID)
+	}
+	if released {
+		require.ElementsMatch(t, []string{"one", "two"}, published)
+	} else {
+		require.Empty(t, published)
+	}
+}
 
-	require.NoError(t, svc.reclaimIdleSession(ctx, sessionID))
-
-	require.Equal(t, []string{sessionID}, observer.settledSessions())
+func idleSettlementManager(t *testing.T, repo *sqliterepo.Repository, row *models.ExecutorRunning, name string, recovery *bool) *idleCleanupResultManager {
+	t.Helper()
+	ctx := t.Context()
+	return &idleCleanupResultManager{mockAgentManager: &mockAgentManager{
+		getExecutionIDForSessionFunc: func(context.Context, string) (string, error) { return "", nil },
+		rowLivenessFn: func(*models.ExecutorRunning) models.ProcessLiveness {
+			switch name {
+			case "alive":
+				return models.ProcessLivenessAlive
+			case "unknown":
+				return models.ProcessLivenessUnknown
+			default:
+				return models.ProcessLivenessDead
+			}
+		},
+	}, cleanup: func() bool {
+		switch name {
+		case "rotated", "refreshed":
+			if name == "rotated" {
+				row.AgentExecutionID = "successor"
+			}
+			_, err := repo.DB().ExecContext(ctx, `UPDATE executors_running SET agent_execution_id = ?, updated_at = ? WHERE session_id = ?`, row.AgentExecutionID, row.UpdatedAt.Add(time.Second), row.SessionID)
+			require.NoError(t, err)
+		case "recovery":
+			*recovery = true
+		case "repair failure":
+			_, err := repo.DB().ExecContext(ctx, "CREATE TRIGGER reject_repair BEFORE UPDATE ON executors_running BEGIN SELECT RAISE(FAIL, 'repair rejected'); END")
+			require.NoError(t, err)
+		}
+		return name == "tracked"
+	}}
 }
 
 func TestDeferredBackgroundWorkSettlementStopsWithService(t *testing.T) {

@@ -182,7 +182,9 @@ Resume invokes settlement under the lifecycle fence after successful cleanup.
 Startup settlement follows runtime recovery and session reconciliation. After
 a verified stop, terminal row status preserves evidence if reconciliation
 clears the PID. Live or failed probes keep work open. Idle reclaim handles
-released runtimes without restart.
+released runtimes without restart. For skipped cleanup, require independent
+proof of local death and a committed repair matching the observed execution
+and timestamp before settlement under the lifecycle lock.
 
 An event handler never waits on the lifecycle lock because `agent.stopped` may
 be published by its owner. That owner settles before relaunch; otherwise a
