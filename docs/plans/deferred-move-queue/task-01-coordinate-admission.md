@@ -47,6 +47,7 @@ Live task edits, warning suppression, schema changes and provider retries.
 {
   "version": 1,
   "inputs": [
+    ".changelog/pr-6266.json",
     "apps/backend/internal/orchestrator/agent_delivery_settlement_test.go",
     "apps/backend/internal/orchestrator/event_handlers_queue_round64_test.go",
     "apps/backend/internal/orchestrator/agent_delivery_submission_test.go",
@@ -211,6 +212,57 @@ Use the existing pending move and recovery fixtures listed in Scenarios.
     ],
     "sha256": {
       "/root/.cache/kdev-control/runs/deferred-move-86f/verification.log": "0fc5765ee06916bdef0b1dd1bc137c828e80d2c87e2aaacd2032f79bde7b49d9"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "switch",
+    "attempt": 2,
+    "resolution": "Reran the focused suite after annotating regression coverage.",
+    "revision": "6241bab4808036e0e8c9940599307b822a66ce75",
+    "digest": "3c269d965095896ff502b44f2086de7e9bff9a24a2c5b9fd530b6a3b27b20c76",
+    "observed": "Pausing destination launch exposed an outgoing drain on the baseline. Both messages now remained queued until release. The destination accepted the handoff and received the second message with its attachment. No source recovery block or outstanding dispatch remained.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/deferred-move-86f/traceability.log",
+      "/root/.cache/kdev-control/runs/deferred-move-86f/traceability-full.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/deferred-move-86f/traceability.log": "d01ca68175875f6d40855de2e4ea2d568dcaa1e958adfc48b2ff5d7ee347e710",
+      "/root/.cache/kdev-control/runs/deferred-move-86f/traceability-full.log": "6bbb66c5ab9639e46f481185942ad96e302c2444f50bcf5d7c29d5385e064695"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "claimed",
+    "attempt": 2,
+    "resolution": "Reran the focused suite after annotating regression coverage.",
+    "revision": "6241bab4808036e0e8c9940599307b822a66ce75",
+    "digest": "3c269d965095896ff502b44f2086de7e9bff9a24a2c5b9fd530b6a3b27b20c76",
+    "observed": "The baseline consumed the move despite an outstanding submission. The fixed path kept its exact ID on the source across two startup reconciliations. A matching completed attempt cleared without replay. Legacy acceptance and durable restart checks passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/deferred-move-86f/traceability.log",
+      "/root/.cache/kdev-control/runs/deferred-move-86f/traceability-full.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/deferred-move-86f/traceability.log": "d01ca68175875f6d40855de2e4ea2d568dcaa1e958adfc48b2ff5d7ee347e710",
+      "/root/.cache/kdev-control/runs/deferred-move-86f/traceability-full.log": "6bbb66c5ab9639e46f481185942ad96e302c2444f50bcf5d7c29d5385e064695"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "release",
+    "attempt": 2,
+    "resolution": "Reran the focused suite after annotating regression coverage.",
+    "revision": "6241bab4808036e0e8c9940599307b822a66ce75",
+    "digest": "3c269d965095896ff502b44f2086de7e9bff9a24a2c5b9fd530b6a3b27b20c76",
+    "observed": "A same-profile step delivered once with Auto-run enabled and retained the entry when disabled. Superseded moves, reusable sessions and parking and transfer rollback controls passed.",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/deferred-move-86f/traceability.log",
+      "/root/.cache/kdev-control/runs/deferred-move-86f/traceability-full.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/deferred-move-86f/traceability.log": "d01ca68175875f6d40855de2e4ea2d568dcaa1e958adfc48b2ff5d7ee347e710",
+      "/root/.cache/kdev-control/runs/deferred-move-86f/traceability-full.log": "6bbb66c5ab9639e46f481185942ad96e302c2444f50bcf5d7c29d5385e064695"
     },
     "verdict": "pass"
   }

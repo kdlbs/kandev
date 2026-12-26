@@ -20,6 +20,7 @@ func TestDeferredMoveQueue(t *testing.T) {
 	t.Run("claimed-completed", testDeferredMoveCompletedClaim)
 }
 
+// @covers AC-TASKS-RESUME-PROMPT-QUEUE-006.1
 func testDeferredMoveSwitch(t *testing.T) {
 	sc := buildPendingMoveScenarioWithQueue(t, true)
 	sc.stepGetter.steps[stepInReviewID].ProfileSessionEndPolicy = models.WorkflowProfileSessionEndPolicyPark
@@ -84,6 +85,7 @@ func testDeferredMoveSwitch(t *testing.T) {
 	require.Nil(t, block)
 }
 
+// @covers AC-TASKS-RESUME-PROMPT-QUEUE-006.2
 func testDeferredMoveClaimed(t *testing.T) {
 	sc, _, id := reserveDeferredMoveClaim(t)
 	q := sc.svc.messageQueue
@@ -108,6 +110,7 @@ func testDeferredMoveClaimed(t *testing.T) {
 	}
 }
 
+// @covers AC-TASKS-RESUME-PROMPT-QUEUE-006.3
 func testDeferredMoveRelease(t *testing.T) {
 	for _, auto := range []bool{true, false} {
 		sc := buildPendingMoveScenarioWithQueue(t, true)
@@ -142,6 +145,7 @@ func testDeferredMoveRelease(t *testing.T) {
 	}
 }
 
+// @covers AC-TASKS-RESUME-PROMPT-QUEUE-006.2
 func testDeferredMoveCompletedClaim(t *testing.T) {
 	sc, msg, id := reserveDeferredMoveClaim(t)
 	q := sc.svc.messageQueue
