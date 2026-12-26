@@ -40,6 +40,7 @@ type BackgroundWorkMobileSurfaceProps = {
   workloads: WorkloadRunObservation[];
   isLoading: boolean;
   initialWorkId?: string;
+  onBackToSummary?: (workId: string) => void;
   onClose: () => void;
   loadError?: boolean;
   onRetry?: () => void;
@@ -52,6 +53,7 @@ export function BackgroundWorkMobileSurface({
   workloads,
   isLoading,
   initialWorkId,
+  onBackToSummary,
   onClose,
   loadError = false,
   onRetry,
@@ -73,7 +75,8 @@ export function BackgroundWorkMobileSurface({
   }
   const backFromDetail = () => {
     if (fromSummary && inspected?.state === "running") {
-      onClose();
+      if (onBackToSummary) onBackToSummary(inspected.work_id);
+      else onClose();
       return;
     }
     if (fromSummary) {

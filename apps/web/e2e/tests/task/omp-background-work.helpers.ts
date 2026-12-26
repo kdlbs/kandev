@@ -158,9 +158,8 @@ export async function expectOMPBashJobLifecycle(
       locator: captured,
     });
     if (mobile) {
-      // The running list stays open under the job. Closing it restores the chip.
+      // Closing the job detail returns directly to chat with the summary drawer closed.
       await page.getByTestId("background-work-drawer-close").tap();
-      await page.getByTestId("background-work-summary-close").tap();
     } else {
       await session.clickSessionChatTab();
     }

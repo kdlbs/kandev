@@ -287,7 +287,7 @@ function ChatStatusBarActions({
   const status = (
     <div
       key="status"
-      className="mr-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5 max-md:contents has-[[data-background-summary]]:contents [&:not(:has(>_:not(:empty)))]:hidden"
+      className="mr-auto flex min-w-0 max-w-full flex-wrap items-center gap-1.5 max-md:contents [&:not(:has(>_:not(:empty)))]:hidden"
     >
       {children}
       <ChatStatusBarArchiveBanners taskId={taskId} />
@@ -332,8 +332,6 @@ function useActiveAgentGoal(sessionId: string | null) {
 function chatStatusBarClassName(compactKeyboardDocked: boolean) {
   return cn(
     "flex min-w-0 shrink-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground",
-    // On short screens scroll the actions and jobs together so the editor stays reachable.
-    "[@media(max-height:30rem)]:has-[[data-background-summary]]:py-0 [@media(max-height:30rem)]:has-[[data-background-summary]]:max-h-[25dvh] [@media(max-height:30rem)]:has-[[data-background-summary]]:overflow-y-auto",
     compactKeyboardDocked ? "py-0" : "py-1",
   );
 }
