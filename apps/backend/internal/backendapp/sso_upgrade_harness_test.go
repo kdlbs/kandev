@@ -597,6 +597,9 @@ func (h *ssoUpgradeHarness) boot(ctx context.Context, build ssoUpgradeBuild, tar
 		return fail(fmt.Errorf("plugin service: %w", err))
 	}
 	rt.pluginSv = pluginSvc
+	if h.order == "06" {
+		pluginSvc.StartActivePlugins(ctx)
+	}
 	if pluginCleanup != nil {
 		rt.cleanups = append(rt.cleanups, pluginCleanup)
 	}
