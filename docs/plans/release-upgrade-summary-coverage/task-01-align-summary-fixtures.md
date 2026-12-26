@@ -165,6 +165,32 @@ The verification command above exited 1 before the edit with 13 passes and 2 fai
       "~/.cache/kdev-control/runs/release-upgrade-summary-implement.YmaIf5/omission-mutation.tap": "4d862f69dc8cf5f59daf7e1923ff0d73e59ece6e796d847eb1089018d4df0891"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "complete-summary",
+    "attempt": 3,
+    "revision": "f183c552525db36007521505a83ba4938379b6b9",
+    "digest": "a2ce79054a60281dbaf9edf0bbb3360571c91a47c9bca098c4db7473c31e3ad7",
+    "resolution": "Reran the exact harness after rebasing the PR branch onto current main.",
+    "observed": "All 17 harness tests passed, including the complete four desktop rows, four/four/one planned matrix and one SQLite mobile scenario.",
+    "evidence": ["~/.cache/kdev-control/runs/release-upgrade-summary-implement.YmaIf5/rebased-harness.tap"],
+    "sha256": {
+      "~/.cache/kdev-control/runs/release-upgrade-summary-implement.YmaIf5/rebased-harness.tap": "72369e69d9bca4a4dcba89adb2511b3ba0620d0531956681d2866c46d54c240c"
+    },
+    "verdict": "pass"
+  },
+  {
+    "id": "incomplete-summary",
+    "attempt": 3,
+    "revision": "f183c552525db36007521505a83ba4938379b6b9",
+    "digest": "a2ce79054a60281dbaf9edf0bbb3360571c91a47c9bca098c4db7473c31e3ad7",
+    "resolution": "Reran the exact harness after rebasing the PR branch onto current main.",
+    "observed": "The missing rollback row remains explicit at three passed and one not run. Mixed failure, skip and missing statuses, retry accounting and the existing runner rejection all passed.",
+    "evidence": ["~/.cache/kdev-control/runs/release-upgrade-summary-implement.YmaIf5/rebased-harness.tap"],
+    "sha256": {
+      "~/.cache/kdev-control/runs/release-upgrade-summary-implement.YmaIf5/rebased-harness.tap": "72369e69d9bca4a4dcba89adb2511b3ba0620d0531956681d2866c46d54c240c"
+    },
+    "verdict": "pass"
   }
 ]
 ```

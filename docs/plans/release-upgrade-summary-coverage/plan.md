@@ -20,7 +20,7 @@ Platform owns the release-evidence contract. Reuse its [requirements](../../spec
 
 Repair the synthetic report fixtures and assertions in `scripts/upgrade/summary.test.mjs` as one work order. Exercise four desktop titles, exact status counts and explicit rollback omission. Preserve the one-scenario SQLite mobile result. `renderSummary` already reads the required titles from the runner and reports absent cases. `assertComplete` remains the fail-closed acceptance gate.
 
-The real Playwright rollback case continues to use published Stable → candidate → same Stable → same candidate on one database per engine, with the original PAT and logged-in session and persisted reads and writes across those switches. The implementation scope excludes runner, renderer, workflow and browser-fixture edits, Team SSO performance, schema work, and deployment. Analysis stops at the plan checkpoint.
+The real Playwright rollback case continues to use published Stable → candidate → same Stable → same candidate on one database per engine, with the original PAT and logged-in session and persisted reads and writes across those switches. The implementation scope excludes runner, renderer, workflow and browser-fixture edits, Team SSO performance, schema work, and deployment. Analysis ended at the plan checkpoint, and implementation followed the user's later authorization.
 
 ## Work orders
 
