@@ -69,6 +69,10 @@ type ServiceConfig struct {
 	Scheduler              scheduler.SchedulerConfig
 	QueueSize              int
 	QueueGroup             string
+
+	// ResumeQueueAfterSilentRestore re-enables Auto-run that a successful
+	// silent restart restore paused.
+	ResumeQueueAfterSilentRestore bool
 	// CodexAppServerEnabled controls native-only lifecycle actions such as
 	// conversation forks. It is restart-required, matching agentctl transport
 	// composition and the feature's runtime flag.
