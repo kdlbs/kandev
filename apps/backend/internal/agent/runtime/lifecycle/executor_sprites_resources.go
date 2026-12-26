@@ -20,10 +20,18 @@ const (
 	spriteAutoIdleKeepAwake = "false"
 )
 
-// spriteResourceConfig reads the profile's Sprite resources. The second result
-// is false when every setting is blank, which leaves the provider defaults.
+// spriteResourceConfig reads the profile's Sprite resources, which apply only
+// when the profile selects Sprites 2. The second result is false when there is
+// nothing to send, which leaves the provider defaults.
 func spriteResourceConfig(metadata map[string]interface{}) (spritesv2.SpriteConfigParams, bool, error) {
 	var params spritesv2.SpriteConfigParams
+	switch version := strings.TrimSpace(getMetadataString(metadata, MetadataKeySpritesVersion)); version {
+	case "", "1":
+		return params, false, nil
+	case "2":
+	default:
+		return params, false, fmt.Errorf("%s must be 1 or 2: %q", MetadataKeySpritesVersion, version)
+	}
 	settings := []struct {
 		key   string
 		apply func(raw string) error
@@ -122,8 +130,8 @@ func requireSpriteResourceSupport(backend spriteBackend, metadata map[string]int
 		return err
 	}
 	if configured && backend != spriteBackendV2 {
-		return errors.New("this organization creates Sprites 1 sandboxes, which do not support Sprite resources; " +
-			"turn on Sprites 2 for the organization or set the resources to the Sprites default in this profile")
+		return errors.New("this profile is set to Sprites 2, but its Fly.io organization creates Sprites 1 sandboxes; " +
+			"choose Sprites 1 in the profile or turn on Sprites 2 in the organization's settings")
 	}
 	return nil
 }

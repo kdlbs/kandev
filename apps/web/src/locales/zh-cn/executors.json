@@ -906,5 +906,11 @@
   "spriteIdleKeepRunning": "保持运行",
   "spriteIdleKeepRunningDescription": "全程计费。",
   "spriteIdleAfter": "空闲等待时间",
-  "spriteCannotSuspend": "内存超过 16 GB 的 Sprite 会停止，而不会挂起。"
+  "spriteCannotSuspend": "内存超过 16 GB 的 Sprite 会停止，而不会挂起。",
+  "spriteVersion": "Sprites 版本",
+  "spriteVersionDescription": "选择您的 Fly.io 组织为新 Sprite 使用的版本。",
+  "spriteVersion1": "Sprites 1",
+  "spriteVersion1Description": "由 Sprites.dev 决定大小和空闲行为。",
+  "spriteVersion2": "Sprites 2",
+  "spriteVersion2Description": "可选择处理器、内存、磁盘和空闲行为。"
 }

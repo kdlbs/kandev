@@ -906,5 +906,11 @@
   "spriteIdleKeepRunning": "Ķēēƥ ŕũńńĩńĝ",
   "spriteIdleKeepRunningDescription": "Ɓĩĺĺēď ţĥē ŵĥōĺē ţĩḿē.",
   "spriteIdleAfter": "Ĩďĺē àƒţēŕ",
-  "spriteCannotSuspend": "Śƥŕĩţēś ŵĩţĥ ḿōŕē ţĥàń 16 ĜƁ ōƒ ḿēḿōŕŷ śţōƥ ĩńśţēàď ōƒ śũśƥēńďĩńĝ."
+  "spriteCannotSuspend": "Śƥŕĩţēś ŵĩţĥ ḿōŕē ţĥàń 16 ĜƁ ōƒ ḿēḿōŕŷ śţōƥ ĩńśţēàď ōƒ śũśƥēńďĩńĝ.",
+  "spriteVersion": "Śƥŕĩţēś vēŕśĩōń",
+  "spriteVersionDescription": "Ćĥōōśē ţĥē vēŕśĩōń ŷōũŕ Ƒĺŷ.ĩō ōŕĝàńĩźàţĩōń ũśēś ƒōŕ ńēŵ śƥŕĩţēś.",
+  "spriteVersion1": "Śƥŕĩţēś 1",
+  "spriteVersion1Description": "Śƥŕĩţēś.ďēv śēţś ţĥē śĩźē àńď ĩďĺē ƀēĥàvĩōŕ.",
+  "spriteVersion2": "Śƥŕĩţēś 2",
+  "spriteVersion2Description": "Ćĥōōśē ţĥē ĆƤŨ, ḿēḿōŕŷ, ďĩśķ àńď ĩďĺē ƀēĥàvĩōŕ."
 }

@@ -919,5 +919,11 @@
   "spriteIdleKeepRunning": "Laisser tourner",
   "spriteIdleKeepRunningDescription": "Facturé en permanence.",
   "spriteIdleAfter": "Inactif après",
-  "spriteCannotSuspend": "Les sprites de plus de 16 Go de mémoire s'arrêtent au lieu d'être suspendus."
+  "spriteCannotSuspend": "Les sprites de plus de 16 Go de mémoire s'arrêtent au lieu d'être suspendus.",
+  "spriteVersion": "Version de Sprites",
+  "spriteVersionDescription": "Choisissez la version que votre organisation Fly.io utilise pour les nouveaux sprites.",
+  "spriteVersion1": "Sprites 1",
+  "spriteVersion1Description": "Sprites.dev définit la taille et le comportement en cas d'inactivité.",
+  "spriteVersion2": "Sprites 2",
+  "spriteVersion2Description": "Choisissez le processeur, la mémoire, le disque et le comportement en cas d'inactivité."
 }

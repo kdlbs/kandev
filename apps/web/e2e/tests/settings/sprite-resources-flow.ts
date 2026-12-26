@@ -16,7 +16,7 @@ export async function saveSpriteResources(
   const secret = await api.createSecret(`e2e-resources-${suffix}`, "fixture-token");
   const profile = await api.createExecutorProfile(executor.id, {
     name: "E2E Sprite resources",
-    config: { sprites_max_cpus: "4" },
+    config: { sprites_version: "2", sprites_max_cpus: "4" },
     prepare_script: "",
     cleanup_script: "",
     env_vars: [{ key: "SPRITES_API_TOKEN", secret_id: secret.id }],
@@ -62,6 +62,7 @@ export async function saveSpriteResources(
     expect((await saved).ok()).toBe(true);
     const { config } = await api.getExecutorProfile(executor.id, profile.id);
     expect(config).toMatchObject({
+      sprites_version: "2",
       sprites_max_ram_gb: "16",
       sprites_auto_idle: "suspend",
       sprites_idle_timeout_ms: "300000",
@@ -73,6 +74,24 @@ export async function saveSpriteResources(
     await expect(card.getByRole("radio", { name: /^Suspend/ })).toBeChecked();
     await card.getByRole("radio", { name: /^Keep running/ }).click();
     await expect(card.getByRole("combobox", { name: "Idle after" })).toHaveCount(0);
+
+    await card.getByRole("radio", { name: /^Sprites 1/ }).click();
+    await expect(card.getByRole("combobox")).toHaveCount(0);
+    await capture.screenshot(`sprites-version-1-${suffix}`, {
+      caption: `Sprites 1 has nothing else to set (${suffix})`,
+      locator: card,
+    });
+    const savedVersion1 = waitForHttp(page, "PATCH", new RegExp(`/profiles/${profile.id}$`));
+    await page
+      .getByTestId("settings-floating-save")
+      .getByRole("button", { name: "Save changes" })
+      .click();
+    expect((await savedVersion1).ok()).toBe(true);
+    const version1 = await api.getExecutorProfile(executor.id, profile.id);
+    expect(
+      Object.keys(version1.config ?? {}).filter((key) => key.startsWith("sprites_max")),
+    ).toEqual([]);
+    expect(version1.config).not.toHaveProperty("sprites_version");
   } finally {
     await api.deleteExecutorProfile(profile.id).catch(() => undefined);
     await api.deleteSecret(secret.id).catch(() => undefined);

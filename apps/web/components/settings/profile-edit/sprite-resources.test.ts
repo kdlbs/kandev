@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { applySpriteResources, parseSpriteResources } from "./sprite-resources";
+import {
+  applySpriteResources,
+  parseSpriteResources,
+  spriteResourcesEqual,
+} from "./sprite-resources";
 
 const SAVED = {
+  sprites_version: "2",
   sprites_max_cpus: "4",
   sprites_max_ram_gb: "16",
   sprites_max_disk_gb: "250",
@@ -27,6 +32,14 @@ describe("sprite resources", () => {
     applySpriteResources(config, true, { ...parseSpriteResources(SAVED), autoIdle: "false" });
     expect(config.sprites_auto_idle).toBe("false");
     expect(config).not.toHaveProperty("sprites_idle_timeout_ms");
+  });
+
+  it("drops resources on Sprites 1 and ignores the hidden values", () => {
+    const config: Record<string, string> = { ...SAVED };
+    const resources = { ...parseSpriteResources(SAVED), version: "1" };
+    applySpriteResources(config, true, resources);
+    expect(config).toEqual({});
+    expect(spriteResourcesEqual(resources, parseSpriteResources())).toBe(true);
   });
 
   it("writes nothing for other executors", () => {

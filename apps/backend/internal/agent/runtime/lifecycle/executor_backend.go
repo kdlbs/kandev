@@ -244,6 +244,7 @@ const (
 	MetadataKeyDockerLogMaxSize         = "docker_log_max_size"
 	MetadataKeyDockerLogMaxFiles        = "docker_log_max_files"
 	MetadataKeyContainerID              = "container_id"
+	MetadataKeySpritesVersion           = "sprites_version"
 	MetadataKeySpritesMaxCPUs           = "sprites_max_cpus"
 	MetadataKeySpritesMaxRAMGb          = "sprites_max_ram_gb"
 	MetadataKeySpritesMaxDiskGb         = "sprites_max_disk_gb"
@@ -524,6 +525,7 @@ var persistentMetadataKeys = map[string]bool{
 	"remote_auth_secrets":               true,
 	"executor_mcp_policy":               true,
 	"sprites_network_policy_rules":      true,
+	MetadataKeySpritesVersion:           true,
 	MetadataKeySpritesMaxCPUs:           true,
 	MetadataKeySpritesMaxRAMGb:          true,
 	MetadataKeySpritesMaxDiskGb:         true,

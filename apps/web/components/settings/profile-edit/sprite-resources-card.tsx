@@ -1,6 +1,5 @@
 "use client";
 
-import { Badge } from "@kandev/ui/badge";
 import { CardContent } from "@kandev/ui/card";
 import { Label } from "@kandev/ui/label";
 import { RadioGroup, RadioGroupItem } from "@kandev/ui/radio-group";
@@ -10,6 +9,7 @@ import { SettingsCard } from "@/components/settings/settings-card";
 import { SettingsCardHeader } from "@/components/settings/settings-card-header";
 import {
   SPRITE_KEEP_RUNNING,
+  SPRITES_2,
   spriteResourcesEqual,
   type SpriteResources,
 } from "./sprite-resources";
@@ -24,7 +24,23 @@ const MEMORY_OPTIONS = ["2", "4", "8", "16", "24", "32"];
 const DISK_OPTIONS = ["50", "100", "250", "500", "1024"];
 const IDLE_TIMEOUT_OPTIONS = ["10000", "30000", "60000", "300000", "900000", "3600000", "86400000"];
 
-const IDLE_MODES = [
+type RadioOption = { value: string; labelKey: string; descriptionKey: string };
+
+const SPRITES_1 = "1";
+const VERSIONS: RadioOption[] = [
+  {
+    value: SPRITES_1,
+    labelKey: "executors:spriteVersion1",
+    descriptionKey: "executors:spriteVersion1Description",
+  },
+  {
+    value: SPRITES_2,
+    labelKey: "executors:spriteVersion2",
+    descriptionKey: "executors:spriteVersion2Description",
+  },
+];
+
+const IDLE_MODES: RadioOption[] = [
   {
     value: DEFAULT_VALUE,
     labelKey: "executors:spriteDefault",
@@ -73,10 +89,8 @@ type SpriteResourcesCardProps = {
 };
 
 export function SpriteResourcesCard({ value, baseline, onChange }: SpriteResourcesCardProps) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const update = (patch: Partial<SpriteResources>) => onChange({ ...value, ...patch });
-  const cannotSuspend =
-    Number(value.memoryGb) > MAX_SUSPENDABLE_MEMORY_GB && value.autoIdle === SUSPEND;
 
   return (
     <SettingsCard
@@ -84,86 +98,128 @@ export function SpriteResourcesCard({ value, baseline, onChange }: SpriteResourc
       data-testid="sprite-resources-card"
     >
       <SettingsCardHeader
-        title={t("executors:spriteResources")}
-        description={t("executors:spriteResourcesDescription")}
-        actions={<Badge variant="outline">{t("executors:spriteResourcesVersion")}</Badge>}
+        title={t("executors:spriteVersion")}
+        description={t("executors:spriteVersionDescription")}
       />
       <CardContent className="space-y-5">
-        <div className="grid gap-4 md:grid-cols-3">
-          <ResourceSelect
-            id="sprite-cpu"
-            label={t("executors:spriteCpu")}
-            value={value.cpus}
-            options={CPU_OPTIONS}
-            format={virtualCpus}
-            onChange={(cpus) => update({ cpus })}
-          />
-          <ResourceSelect
-            id="sprite-memory"
-            label={t("executors:spriteMemory")}
-            value={value.memoryGb}
-            options={MEMORY_OPTIONS}
-            format={gigabytes}
-            onChange={(memoryGb) => update({ memoryGb })}
-          />
-          <ResourceSelect
-            id="sprite-disk"
-            label={t("executors:spriteDisk")}
-            value={value.diskGb}
-            options={DISK_OPTIONS}
-            format={gigabytes}
-            onChange={(diskGb) => update({ diskGb })}
-          />
-        </div>
-        <IdleModeChoice value={value.autoIdle} onChange={(autoIdle) => update({ autoIdle })} />
-        {cannotSuspend && (
-          <p role="status" className="text-sm text-amber-600 dark:text-amber-400">
-            {t("executors:spriteCannotSuspend")}
-          </p>
-        )}
-        {value.autoIdle !== SPRITE_KEEP_RUNNING && (
-          <div className="grid gap-4 md:grid-cols-3">
-            <ResourceSelect
-              id="sprite-idle-timeout"
-              label={t("executors:spriteIdleAfter")}
-              value={value.idleTimeoutMs}
-              options={IDLE_TIMEOUT_OPTIONS}
-              format={(timeout) => formatDuration(timeout, i18n.language)}
-              onChange={(idleTimeoutMs) => update({ idleTimeoutMs })}
-            />
-          </div>
-        )}
-        <p className="text-sm text-muted-foreground">{t("executors:spriteResourcesNote")}</p>
+        <RadioChoice
+          id="sprite-version"
+          label={t("executors:spriteVersion")}
+          hideLabel
+          options={VERSIONS}
+          value={value.version === SPRITES_2 ? SPRITES_2 : SPRITES_1}
+          onChange={(version) => update({ version })}
+        />
+        {value.version === SPRITES_2 && <ResourceFields value={value} update={update} />}
       </CardContent>
     </SettingsCard>
   );
 }
 
-function IdleModeChoice({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function ResourceFields({
+  value,
+  update,
+}: {
+  value: SpriteResources;
+  update: (patch: Partial<SpriteResources>) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const cannotSuspend =
+    Number(value.memoryGb) > MAX_SUSPENDABLE_MEMORY_GB && value.autoIdle === SUSPEND;
+  return (
+    <div className="space-y-5 border-t pt-5">
+      <p className="text-sm text-muted-foreground">{t("executors:spriteResourcesDescription")}</p>
+      <div className="grid gap-4 md:grid-cols-3">
+        <ResourceSelect
+          id="sprite-cpu"
+          label={t("executors:spriteCpu")}
+          value={value.cpus}
+          options={CPU_OPTIONS}
+          format={virtualCpus}
+          onChange={(cpus) => update({ cpus })}
+        />
+        <ResourceSelect
+          id="sprite-memory"
+          label={t("executors:spriteMemory")}
+          value={value.memoryGb}
+          options={MEMORY_OPTIONS}
+          format={gigabytes}
+          onChange={(memoryGb) => update({ memoryGb })}
+        />
+        <ResourceSelect
+          id="sprite-disk"
+          label={t("executors:spriteDisk")}
+          value={value.diskGb}
+          options={DISK_OPTIONS}
+          format={gigabytes}
+          onChange={(diskGb) => update({ diskGb })}
+        />
+      </div>
+      <RadioChoice
+        id="sprite-idle"
+        label={t("executors:spriteWhenIdle")}
+        options={IDLE_MODES}
+        value={value.autoIdle || DEFAULT_VALUE}
+        onChange={(next) => update({ autoIdle: next === DEFAULT_VALUE ? "" : next })}
+      />
+      {cannotSuspend && (
+        <p role="status" className="text-sm text-amber-600 dark:text-amber-400">
+          {t("executors:spriteCannotSuspend")}
+        </p>
+      )}
+      {value.autoIdle !== SPRITE_KEEP_RUNNING && (
+        <div className="grid gap-4 md:grid-cols-3">
+          <ResourceSelect
+            id="sprite-idle-timeout"
+            label={t("executors:spriteIdleAfter")}
+            value={value.idleTimeoutMs}
+            options={IDLE_TIMEOUT_OPTIONS}
+            format={(timeout) => formatDuration(timeout, i18n.language)}
+            onChange={(idleTimeoutMs) => update({ idleTimeoutMs })}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RadioChoice({
+  id,
+  label,
+  hideLabel,
+  options,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  hideLabel?: boolean;
+  options: RadioOption[];
+  value: string;
+  onChange: (value: string) => void;
+}) {
   const { t } = useTranslation();
   return (
     <div className="space-y-2">
-      <Label id="sprite-idle-mode-label">{t("executors:spriteWhenIdle")}</Label>
+      {!hideLabel && <Label id={`${id}-label`}>{label}</Label>}
       <RadioGroup
-        value={value || DEFAULT_VALUE}
-        onValueChange={(next) => onChange(next === DEFAULT_VALUE ? "" : next)}
-        aria-labelledby="sprite-idle-mode-label"
+        value={value}
+        onValueChange={onChange}
+        {...(hideLabel ? { "aria-label": label } : { "aria-labelledby": `${id}-label` })}
         className="gap-1"
       >
-        {IDLE_MODES.map((mode) => (
+        {options.map((option) => (
           <Label
-            key={mode.value}
-            htmlFor={`sprite-idle-${mode.value}`}
+            key={option.value}
+            htmlFor={`${id}-${option.value}`}
             className="flex cursor-pointer items-start gap-3 py-1.5 font-normal max-md:min-h-11"
           >
-            <RadioGroupItem
-              id={`sprite-idle-${mode.value}`}
-              value={mode.value}
-              className="mt-0.5"
-            />
+            <RadioGroupItem id={`${id}-${option.value}`} value={option.value} className="mt-0.5" />
             <span className="min-w-0 space-y-0.5">
-              <span className="block text-sm">{t(mode.labelKey)}</span>
-              <span className="block text-sm text-muted-foreground">{t(mode.descriptionKey)}</span>
+              <span className="block text-sm">{t(option.labelKey)}</span>
+              <span className="block text-sm text-muted-foreground">
+                {t(option.descriptionKey)}
+              </span>
             </span>
           </Label>
         ))}

@@ -70,18 +70,29 @@ func createSpriteWithMetadata(t *testing.T, exec *SpritesExecutor, metadata map[
 	return err
 }
 
+func sprites2Profile(key, value string) map[string]interface{} {
+	metadata := map[string]interface{}{MetadataKeySpritesVersion: "2"}
+	metadata[key] = value
+	return metadata
+}
+
 func TestSpritesCreateSendsProfileResources(t *testing.T) {
 	tests := []struct {
 		name     string
 		metadata map[string]interface{}
 		want     string
 	}{
-		{"defaults send no config", map[string]interface{}{MetadataKeySpritesMaxCPUs: " "}, ""},
+		{"defaults send no config", sprites2Profile(MetadataKeySpritesMaxCPUs, " "), ""},
+		{"Sprites 1 sends no config", map[string]interface{}{
+			MetadataKeySpritesVersion: "1", MetadataKeySpritesMaxRAMGb: "16",
+		}, ""},
+		{"no version sends no config", map[string]interface{}{MetadataKeySpritesMaxRAMGb: "16"}, ""},
 		{"every setting", map[string]interface{}{
+			MetadataKeySpritesVersion: "2",
 			MetadataKeySpritesMaxCPUs: "4", MetadataKeySpritesMaxRAMGb: "16", MetadataKeySpritesMaxDiskGb: "250",
 			MetadataKeySpritesAutoIdle: "suspend", MetadataKeySpritesIdleTimeoutMs: "300000",
 		}, `{"max_cpus":4,"max_ram_gb":16,"max_disk_gb":250,"auto_idle":"suspend","idle_timeout_ms":300000}`},
-		{"keep running", map[string]interface{}{MetadataKeySpritesAutoIdle: "false"}, `{"auto_idle":false}`},
+		{"keep running", sprites2Profile(MetadataKeySpritesAutoIdle, "false"), `{"auto_idle":false}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -107,14 +118,14 @@ func TestSpritesCreateSendsProfileResources(t *testing.T) {
 func TestSpritesResourcesFailInsteadOfBeingIgnored(t *testing.T) {
 	t.Run("Sprites 1 sandbox is removed and the launch fails", func(t *testing.T) {
 		exec, captured := spriteResourceServer(t, "sprites_1", http.StatusCreated)
-		err := createSpriteWithMetadata(t, exec, map[string]interface{}{MetadataKeySpritesMaxRAMGb: "16"})
-		require.ErrorContains(t, err, "do not support Sprite resources")
+		err := createSpriteWithMetadata(t, exec, sprites2Profile(MetadataKeySpritesMaxRAMGb, "16"))
+		require.ErrorContains(t, err, "choose Sprites 1 in the profile")
 		_, requests := captured()
 		require.Contains(t, requests[len(requests)-1], "DELETE /v1/sprites/kandev-resources")
 	})
 	t.Run("provider rejection names the profile setting and is not retried", func(t *testing.T) {
 		exec, captured := spriteResourceServer(t, "sprites_2", http.StatusUnprocessableEntity)
-		err := createSpriteWithMetadata(t, exec, map[string]interface{}{MetadataKeySpritesMaxRAMGb: "16"})
+		err := createSpriteWithMetadata(t, exec, sprites2Profile(MetadataKeySpritesMaxRAMGb, "16"))
 		require.ErrorContains(t, err, "rejected the Sprite resources")
 		_, requests := captured()
 		require.Equal(t, []string{"POST /v1/sprites"}, requests)
@@ -123,6 +134,7 @@ func TestSpritesResourcesFailInsteadOfBeingIgnored(t *testing.T) {
 
 func TestSpriteResourceConfigRejectsInvalidValues(t *testing.T) {
 	for key, values := range map[string][]string{
+		MetadataKeySpritesVersion:       {"3", "v2"},
 		MetadataKeySpritesMaxCPUs:       {"0", "17", "1.5", "many"},
 		MetadataKeySpritesMaxRAMGb:      {"0", "33", "NaN", "8GB"},
 		MetadataKeySpritesMaxDiskGb:     {"-1", "1025"},
@@ -130,7 +142,7 @@ func TestSpriteResourceConfigRejectsInvalidValues(t *testing.T) {
 		MetadataKeySpritesIdleTimeoutMs: {"9999", "86400001", "30s"},
 	} {
 		for _, value := range values {
-			_, _, err := spriteResourceConfig(map[string]interface{}{key: value})
+			_, _, err := spriteResourceConfig(sprites2Profile(key, value))
 			require.ErrorContains(t, err, key, "value %q", value)
 		}
 	}

@@ -75,6 +75,7 @@ const profile: ExecutorProfile = {
     "workspace.size": "20Gi",
     "workspace.storage_class": "fast",
     "workspace.access_modes": '["ReadWriteMany"]',
+    sprites_version: "2",
     sprites_max_ram_gb: "8",
     sprites_auto_idle: "suspend",
     sprites_network_policy_rules: '[{"domain":"saved.example","action":"allow"}]',

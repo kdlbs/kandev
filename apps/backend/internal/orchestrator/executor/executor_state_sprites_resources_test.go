@@ -9,7 +9,7 @@ import (
 
 func TestResolveExecutorConfig_SpritesResourcesComeOnlyFromProfile(t *testing.T) {
 	for _, key := range []string{
-		"sprites_max_cpus", "sprites_max_ram_gb", "sprites_max_disk_gb",
+		"sprites_version", "sprites_max_cpus", "sprites_max_ram_gb", "sprites_max_disk_gb",
 		"sprites_auto_idle", "sprites_idle_timeout_ms",
 	} {
 		for _, saved := range []string{"profile-value", ""} {

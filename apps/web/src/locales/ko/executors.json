@@ -906,5 +906,11 @@
   "spriteIdleKeepRunning": "계속 실행",
   "spriteIdleKeepRunningDescription": "전체 시간 동안 요금이 청구됩니다.",
   "spriteIdleAfter": "유휴 전환 시간",
-  "spriteCannotSuspend": "메모리가 16GB를 넘는 Sprite는 일시 중단되지 않고 중지됩니다."
+  "spriteCannotSuspend": "메모리가 16GB를 넘는 Sprite는 일시 중단되지 않고 중지됩니다.",
+  "spriteVersion": "Sprites 버전",
+  "spriteVersionDescription": "Fly.io 조직에서 새 Sprite에 사용하는 버전을 선택하세요.",
+  "spriteVersion1": "Sprites 1",
+  "spriteVersion1Description": "크기와 유휴 동작은 Sprites.dev에서 정합니다.",
+  "spriteVersion2": "Sprites 2",
+  "spriteVersion2Description": "프로세서, 메모리, 디스크, 유휴 동작을 선택합니다."
 }

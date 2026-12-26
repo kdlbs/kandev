@@ -956,12 +956,14 @@ Kandev supports Sprites 1 and Sprites 2. It reads the version from each sandbox 
 1. Open **Settings > Executors** and choose **Sprites.dev** under **Create New Profile**. You can also choose **Add** on the Sprites.dev executor page.
 2. Name the profile. Under **API Key > Secret**, select a personal global secret or choose **Create new secret** to save your Sprites token. Kandev uses that secret for `SPRITES_API_TOKEN`.
 3. Choose **Test Connection** to check that Kandev can list Sprites with the token.
-4. Optionally choose the size and idle behavior under **Sprite resources**.
+4. Under **Sprites version**, choose the version your Fly.io organization uses for new sprites. With **Sprites 2**, you can also choose the size and idle behavior.
 5. Review remote credentials, Git identity, scripts, and network policy, then choose **Save changes**.
 
-### Sprite resources
+### Sprites version
 
-Use **Sprite resources** to size new Sprites and choose what they do when idle. These settings need Sprites 2. Existing tasks keep the Sprite they have.
+Fly.io sets the version for the whole organization, under **Settings** in its dashboard. Choose the same version in Kandev. Your choice here does not change the organization. Profiles use **Sprites 1** until you change them.
+
+**Sprites 2** shows these settings. They apply to new Sprites. Existing tasks keep the Sprite they have.
 
 | Setting | Range | Notes |
 |---|---|---|
@@ -971,7 +973,7 @@ Use **Sprite resources** to size new Sprites and choose what they do when idle. 
 | When idle | Suspend, Stop, Keep running | **Suspend** continues processes where they left off. **Stop** keeps files, but processes may restart. **Keep running** is billed the whole time. |
 | Idle after | 10 seconds to 24 hours | Hidden while **Keep running** is selected. |
 
-**Sprites default** leaves a setting to Sprites.dev. If your organization still creates Sprites 1 sandboxes, keep every setting on the default. Kandev stops the launch when it cannot apply a chosen setting, and removes the new Sprite.
+**Sprites default** leaves a setting to Sprites.dev. If you choose resources but the organization still creates Sprites 1 sandboxes, Kandev stops the launch and removes the new Sprite. Choose **Sprites 1** in the profile, or turn on Sprites 2 in Fly.io.
 
 ### Use a host GitHub account
 

@@ -486,6 +486,7 @@ var profileConfigAuthoritativeKeys = []string{
 	lifecycle.MetadataKeyDockerLogMaxFiles,
 	// Sprite size and idle behavior set the provider bill, so a task must not
 	// exceed what its profile chose.
+	lifecycle.MetadataKeySpritesVersion,
 	lifecycle.MetadataKeySpritesMaxCPUs,
 	lifecycle.MetadataKeySpritesMaxRAMGb,
 	lifecycle.MetadataKeySpritesMaxDiskGb,

@@ -906,5 +906,11 @@
   "spriteIdleKeepRunning": "実行し続ける",
   "spriteIdleKeepRunningDescription": "常に課金されます。",
   "spriteIdleAfter": "アイドルになるまでの時間",
-  "spriteCannotSuspend": "メモリが 16 GB を超える Sprite は、一時停止せずに停止します。"
+  "spriteCannotSuspend": "メモリが 16 GB を超える Sprite は、一時停止せずに停止します。",
+  "spriteVersion": "Sprites のバージョン",
+  "spriteVersionDescription": "Fly.io の組織が新しい Sprite に使用するバージョンを選択してください。",
+  "spriteVersion1": "Sprites 1",
+  "spriteVersion1Description": "サイズとアイドル時の動作は Sprites.dev が決めます。",
+  "spriteVersion2": "Sprites 2",
+  "spriteVersion2Description": "プロセッサ、メモリ、ディスク、アイドル時の動作を選択できます。"
 }

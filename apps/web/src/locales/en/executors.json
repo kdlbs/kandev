@@ -906,5 +906,11 @@
   "spriteIdleKeepRunning": "Keep running",
   "spriteIdleKeepRunningDescription": "Billed the whole time.",
   "spriteIdleAfter": "Idle after",
-  "spriteCannotSuspend": "Sprites with more than 16 GB of memory stop instead of suspending."
+  "spriteCannotSuspend": "Sprites with more than 16 GB of memory stop instead of suspending.",
+  "spriteVersion": "Sprites version",
+  "spriteVersionDescription": "Choose the version your Fly.io organization uses for new sprites.",
+  "spriteVersion1": "Sprites 1",
+  "spriteVersion1Description": "Sprites.dev sets the size and idle behavior.",
+  "spriteVersion2": "Sprites 2",
+  "spriteVersion2Description": "Choose the CPU, memory, disk and idle behavior."
 }

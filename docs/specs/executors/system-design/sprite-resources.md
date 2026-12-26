@@ -9,16 +9,22 @@ requirements:
 
 ## Profile settings
 
-Store optional strings in `ExecutorProfile.Config`. Blank and absent values
-both mean the provider default.
+Store optional strings in `ExecutorProfile.Config`. Blank and absent resource
+values both mean the provider default.
 
 | Profile key | Provider field | Accepted values |
 | --- | --- | --- |
+| `sprites_version` | None | `1` or `2`; blank means `1` |
 | `sprites_max_cpus` | `max_cpus` | Whole number, 1 to 16 |
 | `sprites_max_ram_gb` | `max_ram_gb` | More than 0, up to 32 |
 | `sprites_max_disk_gb` | `max_disk_gb` | More than 0, up to 1024 |
 | `sprites_auto_idle` | `auto_idle` | `suspend`, `warm` or `false` |
 | `sprites_idle_timeout_ms` | `idle_timeout_ms` | 10000 to 86400000 |
+
+Resource values apply only when `sprites_version` is `2`. The provider sets the
+version per organization and its create request cannot select one, so the
+profile records the user's answer and Kandev does not detect it. Saving
+Sprites 1 removes the version and resource keys.
 
 These keys are authoritative profile keys, like the Docker storage limits, so
 launch metadata from a task cannot replace or add them.
@@ -38,8 +44,9 @@ Reconnects never read these settings.
 
 ## Profile editor
 
-One Sprite resources card follows Environment setup and precedes the running
-Sprites list. The create form shows the same card after the API key. It uses
+One Sprites version card follows Environment setup and precedes the running
+Sprites list. The create form shows the same card after the API key. Radio
+buttons choose the version, and Sprites 2 reveals the resources. It uses
 selects for sizes and delay, and radio buttons for the idle action. Do not
 display provider default numbers, since the provider owns and can change them.
 A saved value outside the offered choices stays selectable. Always running
