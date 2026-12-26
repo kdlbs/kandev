@@ -67,13 +67,15 @@ func (m *Manager) stopAgentProcessLocked(ctx context.Context, comparisonStopErr 
 
 	auxiliaryStopErr := errors.Join(comparisonStopErr, m.stopWorkspaceProcessesIfRequested(ctx, workspace))
 	m.captureTurnProcessGroupsBeforeStopLocked()
+	m.captureOpenCodeServers()
 	m.closeAdapterAndStdin()
 	m.killProcessGroupIfRequired()
 	mainStopErr := m.waitForProcessExitWithGrace(ctx, grace)
+	serverErr := m.reapOpenCodeServers(ctx)
 
 	m.status.Store(StatusStopped)
 	m.logger.Info("stopping agent process - COMPLETE")
-	if stopErr := errors.Join(auxiliaryStopErr, mainStopErr); stopErr != nil {
+	if stopErr := errors.Join(auxiliaryStopErr, mainStopErr, serverErr); stopErr != nil {
 		m.mainReapPending.Store(mainStopErr != nil)
 		return stopErr
 	}
@@ -89,22 +91,27 @@ func (m *Manager) finishStoppedProvider(ctx context.Context, workspace bool, com
 	// stay alive for the lifetime of the manager. The call is a no-op
 	// after a normal stop, in which case behaviour is unchanged.
 	tornDown := m.closeAdapterAndStdin()
+	stopErr := errors.Join(comparisonStopErr, m.reapOpenCodeServers(ctx))
 	if err := m.stopWorkspaceProcessesIfRequested(ctx, workspace); err != nil {
-		return errors.Join(comparisonStopErr, err)
+		return errors.Join(stopErr, err)
 	}
 	switch {
 	case m.mainReapPending.Load():
 		if err := m.waitForProcessExit(ctx); err != nil {
-			return errors.Join(comparisonStopErr, err)
+			return errors.Join(stopErr, err)
 		}
 		m.mainReapPending.Store(false)
 	case tornDown:
 		m.drainAfterLateTeardown(ctx)
 	}
-	return comparisonStopErr
+	return stopErr
 }
 
-// ProviderTerminationConfirmed requires the main group to be fully reaped.
+func (m *Manager) providerCleanupPending() bool {
+	return m.mainReapPending.Load() || m.openCodeServers.Load() != nil
+}
+
+// ProviderTerminationConfirmed requires all owned provider processes to exit.
 func (m *Manager) ProviderTerminationConfirmed() bool {
-	return m.Status() == StatusStopped && !m.mainReapPending.Load() && m.AgentProcessIdentity() == nil
+	return m.Status() == StatusStopped && !m.providerCleanupPending() && m.AgentProcessIdentity() == nil
 }
