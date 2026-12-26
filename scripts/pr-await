@@ -35,7 +35,7 @@
 #
 # Exit codes:
 #   0  terminal and clean      - no failed checks, no unresolved threads
-#   1  terminal with findings  - failures, reviews, conflicts, or base findings
+#   1  terminal with findings  - failures, reviews, comments, or conflicts
 #   2  deadline reached        - checks still pending or terminal rollup not confirmed
 #   3  blocked                 - merged/closed, approval required, or access lost
 #
@@ -996,7 +996,7 @@ conflicted=0
 # A CHANGES_REQUESTED review, or one whose body carries an explicit blocker,
 # can exist with no unresolved thread and no issue comment attached. Counting
 # only threads would report such a PR clean.
-findings=$((failed_n + threads_total_n + comments_n + conflicted + changes_req_n + blocked_rev_n + base_advanced))
+findings=$((failed_n + threads_total_n + comments_n + conflicted + changes_req_n + blocked_rev_n))
 
 finding_reasons="$(jq -cn \
   --argjson failed "$failed_n" \
@@ -1005,7 +1005,6 @@ finding_reasons="$(jq -cn \
   --argjson conflicted "$conflicted" \
   --argjson changes_requested "$changes_req_n" \
   --argjson blocked_review "$blocked_rev_n" \
-  --argjson base_advanced "$base_advanced" \
   --argjson pending "$pending_n" \
   --argjson check_count "$check_count_n" \
   --argjson provisional "$TERMINAL_ROLLUP_PROVISIONAL" \
@@ -1017,7 +1016,6 @@ finding_reasons="$(jq -cn \
     (if $conflicted > 0 then "merge_conflict" else empty end),
     (if $changes_requested > 0 then "changes_requested" else empty end),
     (if $blocked_review > 0 then "blocked_review" else empty end),
-    (if $base_advanced > 0 then "base_advanced" else empty end),
     (if $pending > 0 then "pending_checks" else empty end),
     (if $provisional > 0 then "unconfirmed_terminal_rollup" else empty end),
     (if $check_count == 0 then "no_checks_registered" else empty end),
@@ -1111,10 +1109,8 @@ fi
 [[ "$comments_n" -gt 0 ]] && printf '\nACTIONABLE ISSUE COMMENTS: %s\n' "$comments_n"
 
 if [[ "$base_advanced" -eq 1 ]]; then
-  # code-review/SKILL.md: mergeable=MERGEABLE proves conflict compatibility, not
-  # that the merged result was tested. Green checks here ran against an older base.
-  printf '\nBASE ADVANCED since this head: checks did not run against the current base.\n'
-  printf '  Validate the merge result before treating this PR as ready.\n'
+  # Ancestry only: the Full CI Gate and check results decide what was tested.
+  printf '\nnote: base advanced since this head; this alone is not a finding.\n'
 fi
 
 if [[ "$changes_req_n" -gt 0 || "$blocked_rev_n" -gt 0 ]]; then
@@ -1163,10 +1159,9 @@ case "$OUTCOME" in
       printf 'clean at this head.\n'
     elif [[ "$failed_n" -eq 0 && "$threads_total_n" -eq 0 ]]; then
       # The finding is entirely from a category the "N failed / M thread"
-      # phrasing below cannot name: an issue comment, a blocking review, or an
-      # advanced base. Saying "fix 0 failed check(s) and 0 thread(s)" here
+      # phrasing below cannot name: an issue comment or a blocking review. Saying "fix 0 failed check(s) and 0 thread(s)" here
       # would tell the caller there is nothing to do while findings > 0.
-      printf 'review the findings reported above (comments, blocking reviews, or an advanced base), then push once.\n'
+      printf 'review the findings reported above (comments or blocking reviews), then push once.\n'
     else
       printf 'fix %s failed check(s) and %s thread(s) in one pass, then push once.\n' \
         "$failed_n" "$threads_total_n"

@@ -150,31 +150,37 @@ merge. Recheck it immediately before pushing; use the explicit lease shown in
 
 ### When the base advanced without conflicts
 
-An advanced base is not itself a reason to rebase or merge the PR. When exact-
-head CI is green, the base advanced, and GitHub reports no file conflict,
-compare the paths changed on both sides of the old merge base:
+An advanced base is not itself a reason to rebase or merge the PR, cycle a
+label or rerun CI. Local checks here are advisory: they never satisfy a hosted
+tested-SHA marker, Full CI admission or a merge group. Stop at the first step
+that answers the question.
 
-```bash
-git diff --name-only <old-merge-base>..<authoritative-base> > /tmp/base-paths
-git diff --name-only <old-merge-base>..HEAD > /tmp/head-paths
-comm -12 <(sort /tmp/base-paths) <(sort /tmp/head-paths)
-```
+1. Inspect GitHub mergeability and the hosted evidence for the current merge
+   SHA. Resolve conflicts with the section above. Recover missing or failed
+   current-SHA checks through [full verification](../../feature-workflow/references/ci.md#review-first-full-verification).
+2. Check the merge against both the PR-recorded and the live base:
+   ```bash
+   git fetch <base-remote> <baseRefName>
+   git merge-tree --write-tree <recorded-base> HEAD >/dev/null
+   git merge-tree --write-tree <base-remote>/<baseRefName> HEAD >/dev/null
+   ```
+3. Compare the paths changed on both sides of the old merge base:
+   ```bash
+   git diff --name-only <old-merge-base>..<authoritative-base> > /tmp/base-paths
+   git diff --name-only <old-merge-base>..HEAD > /tmp/head-paths
+   comm -12 <(sort /tmp/base-paths) <(sort /tmp/head-paths)
+   ```
+   Disjoint paths can still interact through a shared API, schema, import,
+   configuration or build contract. With disjoint paths and no shared contract,
+   record the result and stop: no detached checkout, dependency install or test.
+4. Only for a material integration risk, run an existing focused test on the
+   synthetic merge below.
 
 Build the exact conflict-free synthetic merge without changing the PR branch.
 Use the overlapping paths and shared contracts to select focused checks.
-Disjoint paths can still interact through imports, schemas, or configuration.
-`git merge-tree --write-tree` returns a tree object;
-when a wrapper uses it only as a conflict-free predicate, redirect that stdout
-so the tree hash cannot be mistaken for a command result:
-
-```bash
-git fetch <base-remote> <baseRefName>
-git merge-tree --write-tree <base-remote>/<baseRefName> HEAD >/dev/null
-```
-
-Capture stdout explicitly when constructing the synthetic commit below. Then
-turn it into an unreachable merge commit and inspect it in a detached
-worktree. Follow [Git check isolation](../../../../TOOLING-GUIDANCE.md#isolating-git-checks)
+`git merge-tree --write-tree` returns a tree object. Capture it for the
+synthetic commit, then turn that into an unreachable merge commit and inspect
+it in a detached worktree. Follow [Git check isolation](../../../../TOOLING-GUIDANCE.md#isolating-git-checks)
 for workspace placement, task registration, child environments and caller
 checks. Set `MERGE_CHECK_PATH` to an unused absolute path in the task workspace.
 
@@ -191,13 +197,13 @@ Do not push or create a branch for the synthetic commit. Frontend checks need
 the detached worktree's own `apps/node_modules` installation; do not assume a
 sibling worktree's dependencies are available. Verify the synthetic merge,
 focused tests, clean normal worktree, local `HEAD` equal to its upstream and PR
-head, and a fresh GitHub query still reporting `MERGEABLE`/`CLEAN`.
+head, and a fresh GitHub query reporting no conflict.
 
-Record the immutable PR head, authoritative base, synthetic commit, commands,
-and results. This evidence satisfies the base-drift completion gate only while
-both input SHAs remain current. `base_advanced_since_head` remains true because
-the PR branch did not change. Preserve the helper's exit code and report the
-separate merge-result validation. Human approval and merge-queue gates still apply.
+Record the immutable PR head, authoritative base, commands and results, plus
+the synthetic commit when one was built. The record is integration review input
+and holds only while both input SHAs remain current. `base_advanced_since_head`
+remains true because the PR branch did not change. Required hosted checks,
+human approval and merge-queue gates still apply.
 
 ### When related PRs conflict semantically without file conflicts
 

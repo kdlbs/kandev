@@ -872,7 +872,7 @@ def evaluate_pull(api: GateApi, pull: dict[str, Any], review_first: bool) -> Dec
         if pending_quick is not None:
             return Decision(
                 "pending",
-                "Quick checks do not cover this merge yet. If main advanced, update the PR branch.",
+                f"{pending_quick.description} If its run is done, update the branch.",
                 pending_quick.target_url,
             )
         decisions.append(evaluate_full_ci(api, pull, tested_sha))
