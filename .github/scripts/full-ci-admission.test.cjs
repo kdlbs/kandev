@@ -123,7 +123,7 @@ function request(github, overrides = {}) {
   });
 }
 
-test("only a fresh run-full-ci label event can request a full set", async () => {
+test("only the run-full-ci label event can request a full set", async () => {
   const { github, calls } = githubFixture();
 
   const result = await request(github, { eventLabel: "bug" });
@@ -133,8 +133,18 @@ test("only a fresh run-full-ci label event can request a full set", async () => 
   assert.equal(calls.runs, 0);
 });
 
+test("a push or reopen counts while the label is live", async (t) => {
+  for (const eventAction of ["synchronize", "reopened"]) {
+    await t.test(eventAction, async () => {
+      const { github } = githubFixture();
+      const result = await request(github, { eventAction, eventLabel: undefined });
+      assert.equal(result.admit, true);
+    });
+  }
+});
+
 test("label removal and other event actions never admit work", async (t) => {
-  for (const eventAction of ["unlabeled", "synchronize", "opened"]) {
+  for (const eventAction of ["unlabeled", "edited", "opened"]) {
     await t.test(eventAction, async () => {
       const { github, calls } = githubFixture();
       const result = await request(github, { eventAction });
