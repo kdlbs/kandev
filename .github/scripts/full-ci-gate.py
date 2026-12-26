@@ -12,6 +12,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -728,6 +729,7 @@ def evaluate_job(
     tested_sha: str,
     event: str,
     pull: dict[str, Any] | None = None,
+    *, cutoff: datetime | None = None,
 ) -> Decision:
     runs = matching_runs(api, check.workflow, tested_sha, event, pull)
     if not runs:
@@ -753,6 +755,10 @@ def evaluate_job(
     if run.get("status") != "completed":
         return Decision("pending", f"{check.job} is queued, running, or awaiting approval.", target_url)
     if job.get("conclusion") == "success" and run.get("conclusion") == "success":
+        if cutoff is not None:
+            completed = github_time(job.get("completed_at"))
+            if job.get("status") != "completed" or completed is None or completed >= cutoff:
+                return Decision("pending", f"{check.job} has no verified pass before this request.", target_url)
         return Decision("success", f"{check.job} passed for the current candidate.", target_url)
     if job.get("conclusion") == "skipped":
         return Decision("failure", f"Required check {check.job} was skipped.", target_url)
@@ -980,6 +986,8 @@ class GitHubApi:
         self.token = token
         self.api_url = api_url.rstrip("/")
         self.workflow_ids: dict[str, int] = {}
+        self.strict_history = False
+        self.admission_head: dict[str, Any] | None = None
 
     def request(
         self,
@@ -1029,7 +1037,15 @@ class GitHubApi:
 
     def list_pull_requests_for_commit(self, sha: str) -> list[dict[str, Any]]:
         path_sha = urllib.parse.quote(sha, safe="")
-        return self.list_pages(self.repository_path(f"/commits/{path_sha}/pulls"), {})
+        pulls = self.list_pages(self.repository_path(f"/commits/{path_sha}/pulls"), {})
+        head = self.admission_head
+        if pulls or head is None or sha != head["sha"]:
+            return pulls
+        # GitHub links neither a fork's runs nor its open head commit to the PR.
+        branch = f"{head['repo']['owner']['login']}:{head['ref']}"
+        return self.list_pages(
+            self.repository_path("/pulls"), {"state": "open", "base": DEFAULT_BRANCH, "head": branch}
+        )
 
     def get_workflow_id(self, workflow: str) -> int:
         if workflow in self.workflow_ids:
@@ -1066,7 +1082,7 @@ class GitHubApi:
         return self.list_pages(
             path,
             params,
-            array_key="workflow_runs",
+            array_key="workflow_runs", strict=self.strict_history,
         )
 
     def list_jobs(self, run: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1081,7 +1097,7 @@ class GitHubApi:
             jobs = self.list_pages(
                 self.repository_path(f"/actions/runs/{run_id}/attempts/{attempt}/jobs"),
                 {},
-                array_key="jobs",
+                array_key="jobs", strict=self.strict_history,
             )
             attempt_by_name: dict[str, list[dict[str, Any]]] = {}
             for job in jobs:
@@ -1124,12 +1140,16 @@ class GitHubApi:
                 or len(items) != min(PAGE_SIZE, count - len(values))
                 or not all(isinstance(item, dict) for item in items)
             ):
-                raise GateError("Incomplete or changing cleanup pages")
+                raise GateError("Incomplete or changing workflow pages")
             if count is not None:
                 if not isinstance(count, int) or count < 0:
                     raise GateError(f"GitHub returned an invalid item count for {path}")
                 if expected_count is None:
                     expected_count = count
+            if strict and self.strict_history:
+                ids = [row.get("id") for row in values + items]
+                if not all(positive_id(i) for i in ids) or len(set(ids)) != len(ids):
+                    raise GateError("Invalid or repeated workflow history entry")
             values.extend(items)
             if expected_count is None and len(items) < PAGE_SIZE:
                 return values
@@ -1472,15 +1492,82 @@ def parse_dispatch_inputs(event: dict[str, Any]) -> tuple[int | None, str | None
     return number, group
 
 
-def write_summary(decision: Decision) -> None:
+def write_summary(decision: Decision, heading: str = "Full CI Gate") -> None:
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if not summary_path:
         return
     with Path(summary_path).open("a", encoding="utf-8") as summary:
-        summary.write("## Full CI Gate\n\n")
+        summary.write(f"## {heading}\n\n")
         summary.write(f"State: **{decision.state}**\n\n{decision.description}\n")
         if decision.target_url:
             summary.write(f"\n[Open the relevant PR or workflow run]({decision.target_url})\n")
+
+
+def github_time(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", value):
+        return None
+    try:
+        return datetime.fromisoformat(value[:-1] + "+00:00")
+    except ValueError:
+        return None
+
+
+def current_request(api: GitHubApi, event_pull: dict[str, Any], tested_sha: str) -> bool:
+    pull = api.get_pull(event_pull["number"])
+    return (
+        pull.get("state") == "open"
+        and positive_id(pull["head"]["repo"]["id"])
+        and positive_id(pull["base"]["repo"]["id"])
+        and exact_sha(pull["head"]["sha"])
+        and exact_sha(pull["base"]["sha"])
+        and pull_association_matches(event_pull, pull)
+        and pull["base"]["ref"] == DEFAULT_BRANCH
+        and pull["base"]["repo"].get("full_name") == api.repository
+        and pull["head"]["sha"] == event_pull["head"]["sha"]
+        and pull.get("merge_commit_sha") == tested_sha
+        and any(label.get("name") == "run-full-ci" for label in pull["labels"])
+    )
+
+
+def quick_admission(api: GitHubApi, pull: dict[str, Any], tested_sha: str, run_id: int) -> Decision:
+    stale = Decision("pending", "Candidate or label changed. Confirm the current revision and its quick checks.")
+    if not exact_sha(tested_sha) or not current_request(api, pull, tested_sha):
+        return stale
+    merge = api.request("GET", api.repository_path(f"/git/commits/{tested_sha}"))
+    # The first parent may be newer than the PR's base snapshot.
+    parents = [parent["sha"] for parent in merge["parents"]]
+    if len(parents) != 2 or parents[1] != pull["head"]["sha"]:
+        return stale
+
+    # A rerun retains the original creation time even when its start is delayed.
+    request = api.request("GET", api.repository_path(f"/actions/runs/{run_id}"))
+    cutoff = github_time(request.get("created_at"))
+    if not cutoff or request.get("id") != run_id or request.get("head_sha") != pull["head"]["sha"]:
+        return Decision("pending", "Cannot verify the original Full CI request.")
+    for check in checks_for_pull(True):
+        decision = evaluate_job(api, check, tested_sha, "pull_request", pull, cutoff=cutoff)
+        if decision.state != "success":
+            return decision
+    if not current_request(api, pull, tested_sha):
+        return stale
+    return Decision("success", "All six quick checks passed before the request for this merge.")
+
+
+def report_admission(api: GitHubApi, event: dict[str, Any]) -> None:
+    try:
+        decision = quick_admission(api, event["pull_request"], os.environ["GITHUB_SHA"],
+                                   int(os.environ["GITHUB_RUN_ID"]))
+    except (GateError, KeyError, TypeError, ValueError, AttributeError, OSError):
+        decision = Decision("pending", "Quick-check evidence is unavailable or ambiguous. Inspect the run history.")
+    admitted = decision.state == "success"
+    with Path(os.environ["GITHUB_OUTPUT"]).open("a", encoding="utf-8") as output:
+        print(f"admit={'true' if admitted else 'false'}", file=output)
+    message = decision.description
+    if not admitted:
+        message += (" After all six checks pass, remove and reapply run-full-ci to request a new run."
+                    " If passed checks cover an older test merge, update the PR branch first.")
+    print(message)
+    write_summary(Decision(decision.state, message, decision.target_url), "Full CI quick prerequisites")
 
 
 def main() -> int:
@@ -1502,6 +1589,15 @@ def main() -> int:
         os.environ.get("GITHUB_REVIEW_SIGNAL_PULL_NUMBER")
     )
     review_head_sha = os.environ.get("GITHUB_REVIEW_SIGNAL_HEAD_SHA")
+
+    if sys.argv[1:] == ["--quick-admission"]:
+        if (event_name != "pull_request" or event.get("action") != "labeled"
+                or event.get("label", {}).get("name") != "run-full-ci"):
+            raise GateError("Expected a run-full-ci label request")
+        api.strict_history = True
+        api.admission_head = event["pull_request"]["head"]
+        report_admission(api, event)
+        return 0
 
     if sys.argv[1:] == ["--observe-obsolete"]:
         if event_name != "pull_request_target" or os.environ.get("KANDEV_PR_CLEANUP") != "observe":

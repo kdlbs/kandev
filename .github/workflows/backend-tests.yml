@@ -81,8 +81,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
-          # The base commit has to be present locally for the diff below. Every
-          # other job in this workflow already pays for a full clone.
+          # Change detection needs the base commit for the diff below.
           fetch-depth: 0
           persist-credentials: false
 
@@ -286,6 +285,32 @@ jobs:
 
     steps:
       - name: Checkout code
+        id: checkout
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 0 }}
+          persist-credentials: false
+
+      - name: Validate PR history
+        id: history
+        if: github.event_name == 'pull_request' && steps.checkout.outcome == 'success'
+        continue-on-error: true
+        working-directory: ${{ github.workspace }}
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$PWD"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          parents="$(git show -s --format=%P HEAD)"
+          merge_base_parent="${parents%% *}"
+          test "$parents" = "$merge_base_parent $PR_HEAD"
+          git cat-file -e "${merge_base_parent}^{tree}"
+          git cat-file -e "${PR_HEAD}^{commit}"
+
+      - name: Retry PR checkout with full history
+        if: github.event_name == 'pull_request' && steps.history.outcome != 'success'
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
           fetch-depth: 0
@@ -304,6 +329,49 @@ jobs:
         env:
           EXPECTED_TESTED_REVISION: ${{ github.sha }}
         run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
+
+      - name: Resolve base SHA
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
+          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+
+          # On `pull_request` the checkout is the merge ref, whose first parent
+          # is the current base branch tip. `pull_request.base.sha` is the base
+          # tip from when the PR event fired, so it can be stale after main
+          # advances. Use the merge ref's actual base tip to keep the diff and
+          # incremental lint scoped to this PR.
+          #
+          # A merge_group run has no pull request behind it, so the queue branch
+          # is cut from `merge_group.base_sha`, which is the equivalent base.
+          # A manual run has no push before-SHA; compare it with the checked-out
+          # main branch so incremental lint does not scan historical findings.
+          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
+            # The test merge's first parent is the baseline. The event's
+            # base.sha can be older than it once main advances.
+            parents="$(git show -s --format=%P HEAD)"
+            BASE_SHA="${parents%% *}"
+            test "$parents" = "$BASE_SHA $PR_HEAD"
+          elif [[ "${EVENT_NAME}" == "merge_group" ]]; then
+            BASE_SHA="${MERGE_GROUP_BASE_SHA}"
+          elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
+            BASE_SHA="$(git merge-base HEAD "origin/${BASE_REF}")"
+          else
+            BASE_SHA="${PUSH_BEFORE}"
+          fi
+
+          if [[ -z "${BASE_SHA}" || "${BASE_SHA}" == "0000000000000000000000000000000000000000" ]]; then
+            BASE_SHA="$(git rev-list --max-parents=0 HEAD)"
+          fi
+
+          echo "BASE_SHA=${BASE_SHA}" >> "$GITHUB_ENV"
+          echo "Base SHA: ${BASE_SHA}"
 
       - name: Cache Go modules and compilation
         uses: ./.github/actions/cache-go
@@ -338,44 +406,6 @@ jobs:
       - name: Check backend lint workflow contract
         run: node --test ../../scripts/backend-lint-workflow.test.mjs
 
-      - name: Resolve base SHA
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
-          MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-          PUSH_BEFORE: ${{ github.event.before }}
-        run: |
-          set -euo pipefail
-
-          # On `pull_request` the checkout is the merge ref, whose first parent
-          # is the current base branch tip. `pull_request.base.sha` is the base
-          # tip from when the PR event fired, so it can be stale after main
-          # advances. Use the merge ref's actual base tip to keep the diff and
-          # incremental lint scoped to this PR.
-          #
-          # A merge_group run has no pull request behind it, so the queue branch
-          # is cut from `merge_group.base_sha`, which is the equivalent base.
-          # A manual run has no push before-SHA; compare it with the checked-out
-          # main branch so incremental lint does not scan historical findings.
-          if [[ "${EVENT_NAME}" == "pull_request" ]]; then
-            BASE_SHA="$(git merge-base HEAD "origin/${BASE_REF}")"
-          elif [[ "${EVENT_NAME}" == "merge_group" ]]; then
-            BASE_SHA="${MERGE_GROUP_BASE_SHA}"
-          elif [[ "${EVENT_NAME}" == "workflow_dispatch" ]]; then
-            BASE_SHA="$(git merge-base HEAD "origin/${BASE_REF}")"
-          else
-            BASE_SHA="${PUSH_BEFORE}"
-          fi
-
-          if [[ -z "${BASE_SHA}" || "${BASE_SHA}" == "0000000000000000000000000000000000000000" ]]; then
-            BASE_SHA="$(git rev-list --max-parents=0 HEAD)"
-          fi
-
-          echo "BASE_SHA=${BASE_SHA}" >> "$GITHUB_ENV"
-          echo "Base SHA: ${BASE_SHA}"
-
       - name: Check SDK artifacts and clean consumers
         working-directory: ${{ github.workspace }}
         run: |
@@ -395,18 +425,16 @@ jobs:
         run: |
           set -euo pipefail
 
-          CHANGED_GO_FILES="$(
-            git diff --name-only --diff-filter=ACMRT "${BASE_SHA}...${{ github.sha }}" -- ':(top)apps/backend' \
-            | grep -E '^apps/backend/.*\.go$' \
-            || true
-          )"
+          files="$(mktemp)"
+          trap 'rm -f "$files"' EXIT
+          git diff --relative --name-only -z --diff-filter=ACMRT "${BASE_SHA}...${{ github.sha }}" -- '*.go' > "$files"
 
-          if [[ -z "${CHANGED_GO_FILES}" ]]; then
+          if [[ ! -s "$files" ]]; then
             echo "No backend Go files changed."
             exit 0
           fi
 
-          UNFORMATTED="$(echo "${CHANGED_GO_FILES}" | sed 's#^apps/backend/##' | xargs gofmt -l)"
+          UNFORMATTED="$(xargs -0 gofmt -l -- < "$files")"
           if [[ -n "${UNFORMATTED}" ]]; then
             echo "The following changed Go files are not formatted with gofmt:"
             echo "${UNFORMATTED}"
