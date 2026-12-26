@@ -2,7 +2,7 @@
 id: "04-hold-controls"
 specification_version: 1
 title: "Show the hold and resume the agent"
-status: in_progress
+status: done
 wave: 3
 depends_on: ["03-hold-guard"]
 finishes_after: []
@@ -106,7 +106,7 @@ The chat is the only scroll owner. Phone targets are at least 44px.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/task/service/background_work_actions.go","apps/backend/internal/task/service/background_work_actions_test.go","apps/backend/internal/task/service/service.go","apps/backend/internal/task/handlers/background_work_handlers.go","apps/backend/internal/orchestrator/wakeup_hold.go","apps/backend/internal/orchestrator/wakeup_hold_actions.go","apps/backend/internal/orchestrator/wakeup_hold_actions_test.go","apps/backend/cmd/mock-agent/main.go","apps/backend/cmd/mock-agent/scenarios.go","apps/backend/cmd/mock-agent/wakeup_hold_fixture.go","apps/backend/cmd/mock-agent/wakeup_hold_fixture_test.go","apps/web/components/task/chat/background-work/wakeup-hold.tsx","apps/web/components/task/chat/background-work/wakeup-hold.test.tsx","apps/web/components/task/chat/background-work/background-work.test.tsx","apps/web/components/task/chat/chat-status-bar.tsx","apps/web/hooks/domains/session/use-wakeup-hold-action.ts","apps/web/lib/background-work/wakeup-hold.ts","apps/web/lib/types/background-work.ts","apps/web/lib/types/http.ts","apps/web/lib/types/session-events.ts","apps/web/lib/ws/handlers/agent-session.ts","apps/web/src/locales/en/task.json","apps/web/src/locales/pseudo/task.json","apps/web/src/locales/fr/task.json","apps/web/src/locales/ja/task.json","apps/web/src/locales/ko/task.json","apps/web/src/locales/pt-pt/task.json","apps/web/src/locales/zh-cn/task.json","apps/web/src/locales/zh-hk/task.json","apps/web/src/locales/zh-tw/task.json","apps/web/e2e/tests/task/wakeup-hold.spec.ts","apps/web/e2e/tests/task/mobile-wakeup-hold.spec.ts","apps/web/e2e/tests/task/wakeup-hold-helpers.ts","apps/web/e2e/tests/task/opencode-background-work.spec.ts","apps/web/e2e/tests/task/mobile-opencode-background-work.spec.ts","docs/public/agents-and-profiles.md","apps/backend/internal/agent/runtime/lifecycle/manager_events.go","apps/backend/internal/agent/runtime/lifecycle/manager.go","apps/backend/internal/agent/runtime/lifecycle/manager_wakeup_hold.go","apps/backend/internal/agent/runtime/lifecycle/manager_wakeup_hold_test.go","apps/backend/internal/agent/runtime/lifecycle/stream_event_processor.go","apps/backend/internal/agent/runtime/lifecycle/streams.go","apps/backend/internal/agent/runtime/lifecycle/streams_events.go","apps/backend/internal/agentctl/types/streams/agent.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go","apps/backend/internal/agent/runtime/lifecycle/manager_idle_parking.go","apps/backend/internal/agent/runtime/lifecycle/execution_store.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/orchestrator/task_operations.go","apps/backend/internal/orchestrator/task_operations_test.go","apps/backend/internal/orchestrator/task_operations_cancellation_deadline_test.go","apps/backend/internal/orchestrator/queue_idle_drain.go","apps/backend/internal/orchestrator/wakeup_hold_test.go","apps/backend/internal/orchestrator/cancel_turn_test.go","apps/backend/internal/orchestrator/event_handlers_wakeup_hold.go","apps/backend/internal/orchestrator/event_handlers_wakeup_hold_test.go","apps/backend/internal/task/models/models.go","apps/backend/internal/task/models/wakeup_hold.go","apps/backend/internal/task/repository/sqlite/session_manual_stop.go","apps/backend/internal/task/repository/sqlite/metadata_initial_prompt_submission_cas_test.go","apps/backend/internal/task/repository/sqlite/session.go","apps/backend/internal/agentctl/types/streams/background_work_contract.go","apps/backend/internal/agentctl/server/adapter/transport/shared/automatic_control.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_wakeup_hold.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_wakeup_hold_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/wakeup.go","apps/backend/internal/agentctl/server/adapter/transport/acp/wakeup_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_plugin_claims.go","apps/backend/internal/agentctl/server/adapter/transport/acpv2/opencode_plugin_scheduled.go","apps/backend/internal/backendapp/adapters.go","apps/backend/internal/backendapp/main.go","apps/backend/internal/backendapp/orchestrator.go","apps/backend/internal/backendapp/adapters_acp_session_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_execution.go","apps/backend/internal/agent/runtime/lifecycle/manager_launch.go","apps/backend/internal/agent/runtime/lifecycle/manager_lifecycle.go","apps/backend/internal/agent/runtime/lifecycle/remote_recovery.go","apps/backend/internal/agent/runtime/lifecycle/metrics/metrics.go","apps/backend/internal/agent/runtime/lifecycle/metrics/metrics_test.go","apps/backend/internal/agentctl/server/process/opencode_plugin_delivery.go","apps/backend/internal/agentctl/server/process/wakeup_hold_control_test.go","apps/backend/internal/orchestrator/event_handlers_streaming.go","apps/backend/internal/orchestrator/event_handlers_workflow.go","apps/backend/internal/orchestrator/queue_idle_drain_test.go","apps/backend/internal/orchestrator/queue_auto_run_review_test.go","apps/backend/internal/agent/runtime/lifecycle/wakeup_hold_canonical_projection_test.go","apps/web/hooks/domains/session/use-background-work-race.test.ts","docs/decisions/2026-12-24-wakeup-hold-after-stop.md","docs/specs/agents/requirements/background-work.md","docs/specs/agents/system-design/background-work-opencode.md","apps/backend/internal/orchestrator/service.go","apps/backend/internal/agent/runtime/lifecycle/delivery_reconciliation.go","apps/backend/internal/agent/runtime/lifecycle/executor_ssh_recovery_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_ssh_delivery_recovery.go","apps/backend/internal/agent/runtime/lifecycle/ssh_delivery_reattach_test.go","apps/backend/internal/orchestrator/ceiling_boot_deadlock_test.go","apps/backend/internal/orchestrator/ceiling_replay.go","apps/backend/internal/orchestrator/dynamic_midturn_agent_turn_test.go","apps/backend/internal/orchestrator/dynamic_midturn_failover.go","apps/backend/internal/orchestrator/dynamic_midturn_failover_test.go","apps/backend/internal/orchestrator/event_handlers_agent.go","apps/backend/internal/orchestrator/session_delivery_recovery.go","apps/backend/internal/orchestrator/session_delivery_retry_test.go","docs/agent-observability.md"],"scenarios":[{"id":"hold-actions","ac":["AC-AGENTS-WAKEUP-HOLD-001.3","AC-AGENTS-WAKEUP-HOLD-002.4","AC-AGENTS-WAKEUP-HOLD-002.6"],"owner":"04-hold-controls","setup":"Held and blocked sessions, one without native resume and one stale revision","action":"Allow, resume twice, and call without permission","expected":"One message; stale and unauthorized calls rejected; new-conversation notice data present","check":"TestWakeupHoldActions","surfaces":[]},{"id":"hold-component","ac":["AC-AGENTS-WAKEUP-HOLD-002.3","AC-AGENTS-WAKEUP-HOLD-004.2","AC-AGENTS-WAKEUP-HOLD-004.4"],"owner":"04-hold-controls","setup":"Known, unknown and long job names, pending and failed actions","action":"Hover, focus, tap, fail and retry","expected":"Correct copy, last confirmed state kept, alert announced","check":"wakeup-hold.test.tsx and i18n:check","surfaces":["desktop/held","desktop/blocked","desktop/failed"]},{"id":"hold-journey","ac":["AC-AGENTS-WAKEUP-HOLD-001.3","AC-AGENTS-WAKEUP-HOLD-002.2","AC-AGENTS-WAKEUP-HOLD-002.3","AC-AGENTS-WAKEUP-HOLD-002.4","AC-AGENTS-WAKEUP-HOLD-004.1","AC-AGENTS-WAKEUP-HOLD-004.3","AC-AGENTS-WAKEUP-HOLD-004.5"],"owner":"04-hold-controls","setup":"Mock custom ACP agent with a draft and an unreported shell","action":"Stop, let the shell finish, reload, select Resume agent. Repeat with Allow wakeups before the shell finishes","expected":"Session stays idle and the alert survives reload; resume gives one message and one turn; Allow lets the wakeup run","check":"Playwright wakeup-hold.spec.ts and mobile-wakeup-hold.spec.ts with UI review","surfaces":["desktop/held","desktop/blocked","phone/held","phone/blocked"],"cadence":"integrated"}],"deleted":["apps/web/components/task/chat/background-work/wakeup-chip.tsx","apps/web/e2e/tests/task/opencode-wakeup-fixture.ts","apps/web/hooks/domains/session/use-wakeups.ts"]}
+{"version":1,"inputs":["apps/backend/internal/task/service/background_work_actions.go","apps/backend/internal/task/service/background_work_actions_test.go","apps/backend/internal/task/service/service.go","apps/backend/internal/task/handlers/background_work_handlers.go","apps/backend/internal/orchestrator/wakeup_hold.go","apps/backend/internal/orchestrator/wakeup_hold_actions.go","apps/backend/internal/orchestrator/wakeup_hold_actions_test.go","apps/backend/cmd/mock-agent/main.go","apps/backend/cmd/mock-agent/scenarios.go","apps/backend/cmd/mock-agent/wakeup_hold_fixture.go","apps/backend/cmd/mock-agent/wakeup_hold_fixture_test.go","apps/web/components/task/chat/background-work/wakeup-hold.tsx","apps/web/components/task/chat/background-work/wakeup-hold.test.tsx","apps/web/components/task/chat/background-work/background-work.test.tsx","apps/web/components/task/chat/chat-status-bar.tsx","apps/web/hooks/domains/session/use-wakeup-hold-action.ts","apps/web/lib/background-work/wakeup-hold.ts","apps/web/lib/types/background-work.ts","apps/web/lib/types/http.ts","apps/web/lib/types/session-events.ts","apps/web/lib/ws/handlers/agent-session.ts","apps/web/src/locales/en/task.json","apps/web/src/locales/pseudo/task.json","apps/web/src/locales/fr/task.json","apps/web/src/locales/ja/task.json","apps/web/src/locales/ko/task.json","apps/web/src/locales/pt-pt/task.json","apps/web/src/locales/zh-cn/task.json","apps/web/src/locales/zh-hk/task.json","apps/web/src/locales/zh-tw/task.json","apps/web/e2e/tests/task/wakeup-hold.spec.ts","apps/web/e2e/tests/task/mobile-wakeup-hold.spec.ts","apps/web/e2e/tests/task/wakeup-hold-helpers.ts","apps/web/e2e/helpers/session-resume-settings-recovery.ts","apps/web/e2e/tests/task/opencode-background-work.spec.ts","apps/web/e2e/tests/task/mobile-opencode-background-work.spec.ts","docs/public/agents-and-profiles.md","apps/backend/internal/agent/runtime/lifecycle/manager_events.go","apps/backend/internal/agent/runtime/lifecycle/manager.go","apps/backend/internal/agent/runtime/lifecycle/manager_boot_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_wakeup_hold.go","apps/backend/internal/agent/runtime/lifecycle/manager_wakeup_hold_retirement.go","apps/backend/internal/agent/runtime/lifecycle/manager_wakeup_hold_test.go","apps/backend/internal/agent/runtime/lifecycle/stream_event_processor.go","apps/backend/internal/agent/runtime/lifecycle/streams.go","apps/backend/internal/agent/runtime/lifecycle/streams_events.go","apps/backend/internal/agentctl/types/streams/agent.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go","apps/backend/internal/agent/runtime/lifecycle/manager_idle_parking.go","apps/backend/internal/agent/runtime/lifecycle/execution_store.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/orchestrator/task_operations.go","apps/backend/internal/orchestrator/task_operations_wakeup_hold.go","apps/backend/internal/orchestrator/task_operations_test.go","apps/backend/internal/orchestrator/task_operations_cancellation_deadline_test.go","apps/backend/internal/orchestrator/queue_idle_drain.go","apps/backend/internal/orchestrator/wakeup_hold_test.go","apps/backend/internal/orchestrator/cancel_turn_test.go","apps/backend/internal/orchestrator/event_handlers_wakeup_hold.go","apps/backend/internal/orchestrator/event_handlers_wakeup_hold_test.go","apps/backend/internal/task/models/models.go","apps/backend/internal/task/models/wakeup_hold.go","apps/backend/internal/task/repository/sqlite/session_manual_stop.go","apps/backend/internal/task/repository/sqlite/metadata_initial_prompt_submission_cas_test.go","apps/backend/internal/task/repository/sqlite/session.go","apps/backend/internal/agentctl/types/streams/background_work_contract.go","apps/backend/internal/agentctl/server/adapter/transport/shared/automatic_control.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_wakeup_hold.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_wakeup_hold_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/wakeup.go","apps/backend/internal/agentctl/server/adapter/transport/acp/wakeup_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_plugin_claims.go","apps/backend/internal/agentctl/server/adapter/transport/acpv2/opencode_plugin_scheduled.go","apps/backend/internal/backendapp/adapters.go","apps/backend/internal/backendapp/main.go","apps/backend/internal/backendapp/orchestrator.go","apps/backend/internal/backendapp/adapters_acp_session_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_execution.go","apps/backend/internal/agent/runtime/lifecycle/manager_launch.go","apps/backend/internal/agent/runtime/lifecycle/manager_lifecycle.go","apps/backend/internal/agent/runtime/lifecycle/remote_recovery.go","apps/backend/internal/agent/runtime/lifecycle/metrics/metrics.go","apps/backend/internal/agent/runtime/lifecycle/metrics/metrics_test.go","apps/backend/internal/agentctl/server/process/opencode_plugin_delivery.go","apps/backend/internal/agentctl/server/process/wakeup_hold_control_test.go","apps/backend/internal/orchestrator/event_handlers_streaming.go","apps/backend/internal/orchestrator/event_handlers_workflow.go","apps/backend/internal/orchestrator/queue_idle_drain_test.go","apps/backend/internal/orchestrator/queue_auto_run_review_test.go","apps/backend/internal/agent/runtime/lifecycle/wakeup_hold_canonical_projection_test.go","apps/web/hooks/domains/session/use-background-work-race.test.ts","docs/decisions/2026-12-24-wakeup-hold-after-stop.md","docs/specs/agents/requirements/background-work.md","docs/specs/agents/system-design/background-work-opencode.md","apps/backend/internal/orchestrator/service.go","apps/backend/internal/agent/runtime/lifecycle/delivery_reconciliation.go","apps/backend/internal/agent/runtime/lifecycle/executor_ssh_recovery_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_ssh_delivery_recovery.go","apps/backend/internal/agent/runtime/lifecycle/ssh_delivery_reattach_test.go","apps/backend/internal/orchestrator/ceiling_boot_deadlock_test.go","apps/backend/internal/orchestrator/ceiling_replay.go","apps/backend/internal/orchestrator/dynamic_midturn_agent_turn_test.go","apps/backend/internal/orchestrator/dynamic_midturn_failover.go","apps/backend/internal/orchestrator/dynamic_midturn_failover_test.go","apps/backend/internal/orchestrator/event_handlers_agent.go","apps/backend/internal/orchestrator/session_delivery_recovery.go","apps/backend/internal/orchestrator/session_delivery_retry_test.go","docs/agent-observability.md"],"scenarios":[{"id":"hold-actions","ac":["AC-AGENTS-WAKEUP-HOLD-001.3","AC-AGENTS-WAKEUP-HOLD-002.4","AC-AGENTS-WAKEUP-HOLD-002.6"],"owner":"04-hold-controls","setup":"Held and blocked sessions, one without native resume and one stale revision","action":"Allow, resume twice, and call without permission","expected":"One message; stale and unauthorized calls rejected; new-conversation notice data present","check":"TestWakeupHoldActions","surfaces":[]},{"id":"hold-component","ac":["AC-AGENTS-WAKEUP-HOLD-002.3","AC-AGENTS-WAKEUP-HOLD-004.2","AC-AGENTS-WAKEUP-HOLD-004.4"],"owner":"04-hold-controls","setup":"Known, unknown and long job names, pending and failed actions","action":"Hover, focus, tap, fail and retry","expected":"Correct copy, last confirmed state kept, alert announced","check":"wakeup-hold.test.tsx and i18n:check","surfaces":["desktop/held","desktop/blocked","desktop/failed"]},{"id":"hold-journey","ac":["AC-AGENTS-WAKEUP-HOLD-001.3","AC-AGENTS-WAKEUP-HOLD-002.2","AC-AGENTS-WAKEUP-HOLD-002.3","AC-AGENTS-WAKEUP-HOLD-002.4","AC-AGENTS-WAKEUP-HOLD-004.1","AC-AGENTS-WAKEUP-HOLD-004.3","AC-AGENTS-WAKEUP-HOLD-004.5"],"owner":"04-hold-controls","setup":"Mock custom ACP agent with a draft and an unreported shell","action":"Stop, let the shell finish, reload, select Resume agent. Repeat with Allow wakeups before the shell finishes","expected":"Session stays idle and the alert survives reload; resume gives one message and one turn; Allow lets the wakeup run","check":"Playwright wakeup-hold.spec.ts and mobile-wakeup-hold.spec.ts with UI review","surfaces":["desktop/held","desktop/blocked","phone/held","phone/blocked"],"cadence":"integrated"}],"deleted":["apps/web/components/task/chat/background-work/wakeup-chip.tsx","apps/web/e2e/tests/task/opencode-wakeup-fixture.ts","apps/web/hooks/domains/session/use-wakeups.ts"]}
 ```
 
 ## Verification
@@ -163,7 +163,9 @@ git diff --check
     "digest": "ef1accdef280752aeb1062cf796e13e979ad7832fae93edff420bcd6a096caaa",
     "command": "cd apps/backend && go test -race -trimpath -tags fts5 -count=1 ./internal/task/service ./internal/task/handlers ./internal/orchestrator ./cmd/mock-agent -run 'WakeupHold'",
     "observed": "Wakeup hold actions, cancellation and retirement paths, and mock-agent wakeup fixture tests passed with the race detector.",
-    "evidence": ["~/.cursor/projects/Users-cfl12-kandev-tasks-task-id2b95f9b4-0f4e-4h8r2mge-kdlbs-kandev/terminals/57030.txt"],
+    "evidence": [
+      "~/.cursor/projects/Users-cfl12-kandev-tasks-task-id2b95f9b4-0f4e-4h8r2mge-kdlbs-kandev/terminals/57030.txt"
+    ],
     "sha256": {
       "~/.cursor/projects/Users-cfl12-kandev-tasks-task-id2b95f9b4-0f4e-4h8r2mge-kdlbs-kandev/terminals/57030.txt": "b7c58d88882d15e5f1508f0c32eaed4e72eb0db85d93954deb3efbf60e04cf3a"
     },
@@ -176,7 +178,9 @@ git diff --check
     "digest": "ef1accdef280752aeb1062cf796e13e979ad7832fae93edff420bcd6a096caaa",
     "command": "cd apps/web && pnpm test components/task/chat/background-work && pnpm run i18n:check",
     "observed": "All 70 background-work UI tests across six files passed. The i18n check passed for all supported locales; only the existing orphan-catalog warning remained.",
-    "evidence": ["~/.cursor/projects/Users-cfl12-kandev-tasks-task-id2b95f9b4-0f4e-4h8r2mge-kdlbs-kandev/terminals/57033.txt"],
+    "evidence": [
+      "~/.cursor/projects/Users-cfl12-kandev-tasks-task-id2b95f9b4-0f4e-4h8r2mge-kdlbs-kandev/terminals/57033.txt"
+    ],
     "sha256": {
       "~/.cursor/projects/Users-cfl12-kandev-tasks-task-id2b95f9b4-0f4e-4h8r2mge-kdlbs-kandev/terminals/57033.txt": "8980d4cc82e1d7cffc836db2ffdf67fa7afb9c6ea03a6f0b258075910a7b1f16"
     },
@@ -247,7 +251,9 @@ git diff --check
     "resolution": "Reran the affected backend checks after the shared hold inputs were finalized and recorded the run in the repository cache.",
     "command": "cd apps/backend && go test -race -trimpath -tags fts5 -count=1 ./internal/task/service ./internal/task/handlers ./internal/orchestrator ./cmd/mock-agent -run 'WakeupHold'",
     "observed": "Wakeup hold actions, cancellation and retirement paths, and mock-agent wakeup fixtures passed with the race detector.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/task-04-final-backend-attempt2.log"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-04-final-backend-attempt2.log"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/task-04-final-backend-attempt2.log": "5780b2433b5583be8852554d622bc965e5ecb7afbb42867bdca8ae359df1d9e0"
     },
@@ -365,7 +371,9 @@ git diff --check
     "digest": "76b917932f31ca43d3c142090ef583f34440c744b4c58e2a90f528ca2f24f979",
     "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/task/service ./internal/task/handlers ./internal/orchestrator ./cmd/mock-agent -run 'WakeupHold'",
     "observed": "Wakeup hold actions, cancellation and retirement paths, and mock-agent wakeup fixtures passed with the race detector.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/final/focused-go/task04-actions.log"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/focused-go/task04-actions.log"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/final/focused-go/task04-actions.log": "5e59edd2e6bdb6f529d12218c7bc0c055c915e7646dc43cb9629fbf851c14dfc"
     },
@@ -554,8 +562,7 @@ git diff --check
     },
     "verdict": "pass",
     "resolution": "Replaced the unsafe temporary E2E proof with the final durable runs and current captures."
-  }
-  ,
+  },
   {
     "id": "hold-actions",
     "attempt": 4,
@@ -563,7 +570,9 @@ git diff --check
     "digest": "d9fc96f9bca11dfeb8c45cdf196f3f58ef1e6c2ea440ca90dfc0f04451202279",
     "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/task/service ./internal/task/handlers ./internal/orchestrator ./cmd/mock-agent -run 'WakeupHold'",
     "observed": "Wakeup-hold service actions, authorization, cancellation, retirement and mock-agent fixture checks passed with the race detector.",
-    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task04-backend.log"],
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task04-backend.log"
+    ],
     "sha256": {
       "~/.cache/kdev-control/runs/wakeup-hold/review-fix/final-20261225/backend/task04-backend.log": "47357ca725a6d5091700fc9b1f2abb37bce1ef949a5ff8b9f96e0b34e5858099"
     },
@@ -678,6 +687,131 @@ git diff --check
     },
     "verdict": "pass",
     "resolution": "Rebuilt backend and web artifacts, reran both projects, and inspected the fresh captures."
+  },
+  {
+    "id": "hold-actions",
+    "attempt": 5,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "941470b1dbd98f68f7ebd14ff17f32e5a32a3b795ba9b1197db171239ba0291f",
+    "command": "See Verification and linked evidence.",
+    "observed": "Wakeup-hold service actions, authorization, cancellation, retirement and mock-agent fixture checks passed with the race detector on the rebased code.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task04-hold-actions.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task04-hold-actions.log": "298daacd693400a8d04c9f6ec52e539567f574ffa681172873bcde73f48f61c2"
+    },
+    "verdict": "pass",
+    "resolution": "Recorded the passing current-main checks against the complete declared inputs."
+  },
+  {
+    "id": "hold-component",
+    "attempt": 6,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "941470b1dbd98f68f7ebd14ff17f32e5a32a3b795ba9b1197db171239ba0291f",
+    "command": "See Verification and linked evidence.",
+    "observed": "All 71 background-work UI tests passed. Locale validation, web lint and typecheck passed. Reviewed held, blocked and failed action states at desktop size.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/web/main-382/task04-background-work.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/web/main-382/i18n-check.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/web/main-382/lint.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/web/main-382/typecheck.log",
+      "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold--held-desktop.png",
+      "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold--blocked-desktop.png",
+      "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold--failed-desktop.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/web/main-382/task04-background-work.log": "bfde0964dbf7076f216de2b89124ddf20736c58ce4341b46fa1cd086d713e3ed",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/web/main-382/i18n-check.log": "29a55312ae9fbfaafc532f3d0c9ed62733a9b2ba8c158ddb207c3a805216bac8",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/web/main-382/lint.log": "b8fb59404c2425148b482b0d5fd01b26932a37e18ce8cb65eaabb1ae586e9d6e",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/web/main-382/typecheck.log": "891304d7611323942591235dbe39e9e826d1407fdbc5748ae547a2cb8406260e",
+      "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold--held-desktop.png": "bf247e8ecb5cf16a82d3269905f086fa0b4b7f015205f7e24fba8d663249d02b",
+      "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold--blocked-desktop.png": "8cfa4c485e36c0c32f977401a3b646c368a1a90fa4b6f5d94fb9a3b117155ffb",
+      "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold--failed-desktop.png": "2deddac6aafef40641c1a7299b00a40c3cbf7aa14645dcd9e747776c640b34c7"
+    },
+    "review": {
+      "desktop/held": {
+        "capture": "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold--held-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Allow wakeups sits beside the hold explanation and retained draft.",
+        "visual_verdict": "pass",
+        "visual": "Status, action and draft are visible without clipping."
+      },
+      "desktop/blocked": {
+        "capture": "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold--blocked-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The blocked alert offers one Resume action.",
+        "visual_verdict": "pass",
+        "visual": "Warning, cause and action remain readable above the composer."
+      },
+      "desktop/failed": {
+        "capture": "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold--failed-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Failure feedback and retry are shown while Allow remains available.",
+        "visual_verdict": "pass",
+        "visual": "Failure copy is legible and does not obstruct the composer."
+      }
+    },
+    "verdict": "pass",
+    "resolution": "Recorded the passing current-main checks against the complete declared inputs."
+  },
+  {
+    "id": "hold-journey",
+    "attempt": 6,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "941470b1dbd98f68f7ebd14ff17f32e5a32a3b795ba9b1197db171239ba0291f",
+    "command": "See Verification and linked evidence.",
+    "observed": "Fresh production builds passed all seven desktop and five phone E2E cases. The hold and draft survived reload, Resume sent one message, Allow released the hold, OpenCode background work remained covered, and the settings-recovery journey passed. Reviewed fresh desktop and phone captures.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/e2e-382/logs/kandev-run.e2e.xAr08zuw.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/e2e-382/logs/kandev-run.e2e.jxUA1Qo6.log",
+      "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold--held-desktop.png",
+      "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold--blocked-desktop.png",
+      "apps/web/.pr-assets/mobile-wakeup-hold--held-phone.png",
+      "apps/web/.pr-assets/mobile-wakeup-hold--blocked-phone.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/e2e-382/logs/kandev-run.e2e.xAr08zuw.log": "d03cb3c954467cc154573d6f3611d8a678276016d3d8057de64aa1f74209125a",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/e2e-382/logs/kandev-run.e2e.jxUA1Qo6.log": "8006355320716c0a0048e175edcb0e1151b863e4f009785d42bafc7034b904bc",
+      "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold--held-desktop.png": "bf247e8ecb5cf16a82d3269905f086fa0b4b7f015205f7e24fba8d663249d02b",
+      "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold--blocked-desktop.png": "8cfa4c485e36c0c32f977401a3b646c368a1a90fa4b6f5d94fb9a3b117155ffb",
+      "apps/web/.pr-assets/mobile-wakeup-hold--held-phone.png": "9d792bb62a309b3bb5879fa833e836e5bcd32330ed76ea59401a01e50e740d2a",
+      "apps/web/.pr-assets/mobile-wakeup-hold--blocked-phone.png": "b1d2b6a26ffdc9f652f7cf4e357172fcf41f0d0aa15e23993fb653c163674a2a"
+    },
+    "proof_environment": "Local macOS production builds; Chromium 1280x720 and Pixel 5 emulation 393x727 at DPR 2.75 with the mock ACP provider.",
+    "simulated_provider": true,
+    "review": {
+      "desktop/held": {
+        "capture": "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold--held-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Allow wakeups stays beside the hold explanation and retained draft.",
+        "visual_verdict": "pass",
+        "visual": "Status, action and draft are visible without clipping."
+      },
+      "desktop/blocked": {
+        "capture": "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold--blocked-desktop.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "The blocked alert offers one Resume action while preserving the draft.",
+        "visual_verdict": "pass",
+        "visual": "Warning, cause and action remain readable above the composer."
+      },
+      "phone/held": {
+        "capture": "apps/web/.pr-assets/mobile-wakeup-hold--held-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Allow wakeups is directly reachable in the held chat.",
+        "visual_verdict": "pass",
+        "visual": "The action, explanation and draft fit the phone layout."
+      },
+      "phone/blocked": {
+        "capture": "apps/web/.pr-assets/mobile-wakeup-hold--blocked-phone.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Resume remains directly available in the blocked state.",
+        "visual_verdict": "pass",
+        "visual": "The warning, cause and action wrap without horizontal overflow."
+      }
+    },
+    "verdict": "pass",
+    "resolution": "Recorded the passing current-main checks against the complete declared inputs."
   }
 ]
 ```

@@ -56,7 +56,7 @@ every managed agent, before any new UI.
 ## Scenarios
 
 ```json
-{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/manager_events.go","apps/backend/internal/agent/runtime/lifecycle/manager.go","apps/backend/internal/agent/runtime/lifecycle/manager_wakeup_hold.go","apps/backend/internal/agent/runtime/lifecycle/manager_wakeup_hold_test.go","apps/backend/internal/agent/runtime/lifecycle/streams.go","apps/backend/internal/agent/runtime/lifecycle/streams_events.go","apps/backend/internal/agent/runtime/lifecycle/stream_event_processor.go","apps/backend/internal/agentctl/types/streams/agent.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go","apps/backend/internal/agent/runtime/lifecycle/manager_idle_parking.go","apps/backend/internal/agent/runtime/lifecycle/execution_store.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/orchestrator/task_operations.go","apps/backend/internal/orchestrator/task_operations_test.go","apps/backend/internal/orchestrator/task_operations_cancellation_deadline_test.go","apps/backend/internal/orchestrator/queue_idle_drain.go","apps/backend/internal/orchestrator/wakeup_hold.go","apps/backend/internal/orchestrator/wakeup_hold_test.go","apps/backend/internal/orchestrator/cancel_turn_test.go","apps/backend/internal/orchestrator/event_handlers_wakeup_hold.go","apps/backend/internal/orchestrator/event_handlers_wakeup_hold_test.go","apps/backend/internal/task/models/models.go","apps/backend/internal/task/models/wakeup_hold.go","apps/backend/internal/task/repository/sqlite/metadata_initial_prompt_submission_cas_test.go","apps/backend/internal/task/repository/sqlite/session.go","apps/backend/internal/task/repository/sqlite/session_manual_stop.go","apps/backend/internal/agentctl/types/streams/background_work_contract.go","apps/backend/internal/agentctl/server/adapter/transport/shared/automatic_control.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_wakeup_hold.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_wakeup_hold_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/wakeup.go","apps/backend/internal/agentctl/server/adapter/transport/acp/wakeup_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_plugin_claims.go","apps/backend/internal/agentctl/server/adapter/transport/acpv2/opencode_plugin_scheduled.go","apps/backend/internal/backendapp/adapters.go","apps/backend/internal/backendapp/main.go","apps/backend/internal/backendapp/adapters_acp_session_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_execution.go","apps/backend/internal/agent/runtime/lifecycle/manager_launch.go","apps/backend/internal/agent/runtime/lifecycle/manager_lifecycle.go","apps/backend/internal/agent/runtime/lifecycle/remote_recovery.go","apps/backend/internal/agent/runtime/lifecycle/metrics/metrics.go","apps/backend/internal/agent/runtime/lifecycle/metrics/metrics_test.go","apps/backend/internal/agentctl/server/process/opencode_plugin_delivery.go","apps/backend/internal/agentctl/server/process/wakeup_hold_control_test.go","apps/backend/internal/orchestrator/event_handlers_streaming.go","apps/backend/internal/orchestrator/event_handlers_workflow.go","apps/backend/internal/orchestrator/queue_idle_drain_test.go","apps/backend/internal/orchestrator/queue_auto_run_review_test.go","apps/backend/internal/agent/runtime/lifecycle/wakeup_hold_canonical_projection_test.go","apps/backend/internal/orchestrator/service.go","apps/backend/internal/orchestrator/ceiling_replay.go","apps/backend/internal/orchestrator/ceiling_boot_deadlock_test.go","apps/backend/internal/orchestrator/dynamic_midturn_failover.go","apps/backend/internal/orchestrator/dynamic_midturn_failover_test.go","apps/backend/internal/orchestrator/dynamic_midturn_agent_turn_test.go","apps/backend/internal/orchestrator/event_handlers_agent.go","apps/backend/internal/agent/runtime/lifecycle/delivery_reconciliation.go","apps/backend/internal/agent/runtime/lifecycle/manager_ssh_delivery_recovery.go","apps/backend/internal/agent/runtime/lifecycle/ssh_delivery_reattach_test.go","apps/backend/internal/agent/runtime/lifecycle/executor_ssh_recovery_test.go","apps/backend/internal/orchestrator/session_delivery_recovery.go","apps/backend/internal/orchestrator/session_delivery_retry_test.go","docs/agent-observability.md","docs/decisions/2026-12-24-wakeup-hold-after-stop.md"],"scenarios":[{"id":"hold-wake","ac":["AC-AGENTS-WAKEUP-HOLD-001.1","AC-AGENTS-WAKEUP-HOLD-001.2","AC-AGENTS-WAKEUP-HOLD-001.6","AC-AGENTS-WAKEUP-HOLD-002.1"],"owner":"03-hold-guard","setup":"Custom ACP peer that reports no background work, with a running shell, plus merged mid-turn, deferred-prompt and SSH-recovery paths","action":"Stop, send late output from the stopped turn, settle cancellation, end the shell, then exercise agent-started failure, prompt_ensure replay and SSH stream recovery","expected":"Late output stays historical on the stopped turn; automatic completion, agent-started failover and deferred prompt_ensure cannot wake a held session; SSH recovery reattaches the accepted submission without resending it; only a user-accepted prompt releases the hold; sibling unaffected","check":"TestCancelAgent_TriggersConfiguredTurnComplete and TestWakeupHold_UserStopStillRunsConfiguredCompletion; TestWakeupHold_BlocksWakeup across orchestrator and lifecycle; TestWakeupHold_SuppressesCanonicalProjectionBeforePersistingHeldEvent and TestWakeupHold_DurableLateOutputDoesNotCreateTurnDuringRetirement; TestMidTurnFailover_AgentStartedTurn and TestMidTurnFailover_HoldAddedBeforeAdmissionDoesNotWakeSession; TestCeilingReplayPromptEnsureStaysDeferredWhileWakeupHeld; TestSSHStreamDropRecoversOriginalSubmission and TestSSHRecoveryReattachesRecordedRemoteProcessWithoutStartingWork","surfaces":[],"risk":"high","cadence":"early"},{"id":"hold-release","ac":["AC-AGENTS-WAKEUP-HOLD-001.3","AC-AGENTS-WAKEUP-HOLD-002.2"],"owner":"03-hold-guard","setup":"Held and blocked sessions with queued messages","action":"Drain the queue unattended, reject a prompt, then accept one while retirement is still running","expected":"Only the accepted prompt ends the hold; one delivery to the same conversation; a later wakeup is allowed","check":"TestWakeupHold_Release","surfaces":[]},{"id":"hold-scope","ac":["AC-AGENTS-WAKEUP-HOLD-001.5","AC-AGENTS-WAKEUP-HOLD-001.7"],"owner":"03-hold-guard","setup":"Running, idle and Send Now sessions, and a peer that rejects cancel","action":"Complete naturally, Send Now, stop while idle, fail a Stop","expected":"No hold in any case","check":"TestWakeupHold_NotCreated","surfaces":[]},{"id":"hold-restart","ac":["AC-AGENTS-WAKEUP-HOLD-001.4"],"owner":"03-hold-guard","setup":"Holds in arming, held and blocked state with retained wakeup events; one old OpenCode pause","action":"Restart the backend, reconnect and resume from idle suspension","expected":"Guard armed before replay; retained wakeup blocked once; old pause honoured","check":"TestWakeupHold_Restart on SQLite, and the metadata case on PostgreSQL in CI; ensureWakeupHoldLoaded runs before recovered SSH delivery replay","surfaces":[],"risk":"high","cadence":"early"},{"id":"hold-unconfirmed","ac":["AC-AGENTS-WAKEUP-HOLD-002.5"],"owner":"03-hold-guard","setup":"Peer that wakes and does not exit","action":"Let retirement time out, then select Stop","expected":"Buffered output appears in order, a status message says the wakeup was not blocked, hold removed, session running, second Stop works","check":"TestWakeupHold_UnconfirmedExit","surfaces":[]},{"id":"hold-native","ac":["AC-AGENTS-WAKEUP-HOLD-001.2"],"owner":"03-hold-guard","setup":"Claude adapter with a due schedule and OpenCode with a verified plugin","action":"Hold, reach the schedule, finish a job, reconnect the adapter","expected":"No scheduled prompt or model call; native state set again after reconnect","check":"TestWakeupHold_ScheduledPrompt and TestOpenCodeStopResume","surfaces":[]}]}
+{"version":1,"inputs":["apps/backend/internal/agent/runtime/lifecycle/manager_events.go","apps/backend/internal/agent/runtime/lifecycle/manager.go","apps/backend/internal/agent/runtime/lifecycle/manager_boot_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_wakeup_hold.go","apps/backend/internal/agent/runtime/lifecycle/manager_wakeup_hold_retirement.go","apps/backend/internal/agent/runtime/lifecycle/manager_wakeup_hold_test.go","apps/backend/internal/agent/runtime/lifecycle/streams.go","apps/backend/internal/agent/runtime/lifecycle/streams_events.go","apps/backend/internal/agent/runtime/lifecycle/stream_event_processor.go","apps/backend/internal/agentctl/types/streams/agent.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction.go","apps/backend/internal/agent/runtime/lifecycle/manager_interaction_copilot_async.go","apps/backend/internal/agent/runtime/lifecycle/manager_idle_parking.go","apps/backend/internal/agent/runtime/lifecycle/execution_store.go","apps/backend/internal/agent/runtime/lifecycle/types.go","apps/backend/internal/orchestrator/task_operations.go","apps/backend/internal/orchestrator/task_operations_wakeup_hold.go","apps/backend/internal/orchestrator/task_operations_test.go","apps/backend/internal/orchestrator/task_operations_cancellation_deadline_test.go","apps/backend/internal/orchestrator/queue_idle_drain.go","apps/backend/internal/orchestrator/wakeup_hold.go","apps/backend/internal/orchestrator/wakeup_hold_test.go","apps/backend/internal/orchestrator/cancel_turn_test.go","apps/backend/internal/orchestrator/event_handlers_wakeup_hold.go","apps/backend/internal/orchestrator/event_handlers_wakeup_hold_test.go","apps/backend/internal/task/models/models.go","apps/backend/internal/task/models/wakeup_hold.go","apps/backend/internal/task/repository/sqlite/metadata_initial_prompt_submission_cas_test.go","apps/backend/internal/task/repository/sqlite/session.go","apps/backend/internal/task/repository/sqlite/session_manual_stop.go","apps/backend/internal/agentctl/types/streams/background_work_contract.go","apps/backend/internal/agentctl/server/adapter/transport/shared/automatic_control.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_prompt.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_wakeup_hold.go","apps/backend/internal/agentctl/server/adapter/transport/acp/adapter_wakeup_hold_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/wakeup.go","apps/backend/internal/agentctl/server/adapter/transport/acp/wakeup_test.go","apps/backend/internal/agentctl/server/adapter/transport/acp/opencode_plugin_claims.go","apps/backend/internal/agentctl/server/adapter/transport/acpv2/opencode_plugin_scheduled.go","apps/backend/internal/backendapp/adapters.go","apps/backend/internal/backendapp/main.go","apps/backend/internal/backendapp/adapters_acp_session_test.go","apps/backend/internal/agent/runtime/lifecycle/manager_execution.go","apps/backend/internal/agent/runtime/lifecycle/manager_launch.go","apps/backend/internal/agent/runtime/lifecycle/manager_lifecycle.go","apps/backend/internal/agent/runtime/lifecycle/remote_recovery.go","apps/backend/internal/agent/runtime/lifecycle/metrics/metrics.go","apps/backend/internal/agent/runtime/lifecycle/metrics/metrics_test.go","apps/backend/internal/agentctl/server/process/opencode_plugin_delivery.go","apps/backend/internal/agentctl/server/process/wakeup_hold_control_test.go","apps/backend/internal/orchestrator/event_handlers_streaming.go","apps/backend/internal/orchestrator/event_handlers_workflow.go","apps/backend/internal/orchestrator/queue_idle_drain_test.go","apps/backend/internal/orchestrator/queue_auto_run_review_test.go","apps/backend/internal/agent/runtime/lifecycle/wakeup_hold_canonical_projection_test.go","apps/backend/internal/orchestrator/service.go","apps/backend/internal/orchestrator/ceiling_replay.go","apps/backend/internal/orchestrator/ceiling_boot_deadlock_test.go","apps/backend/internal/orchestrator/dynamic_midturn_failover.go","apps/backend/internal/orchestrator/dynamic_midturn_failover_test.go","apps/backend/internal/orchestrator/dynamic_midturn_agent_turn_test.go","apps/backend/internal/orchestrator/event_handlers_agent.go","apps/backend/internal/agent/runtime/lifecycle/delivery_reconciliation.go","apps/backend/internal/agent/runtime/lifecycle/manager_ssh_delivery_recovery.go","apps/backend/internal/agent/runtime/lifecycle/ssh_delivery_reattach_test.go","apps/backend/internal/agent/runtime/lifecycle/executor_ssh_recovery_test.go","apps/backend/internal/orchestrator/session_delivery_recovery.go","apps/backend/internal/orchestrator/session_delivery_retry_test.go","docs/agent-observability.md","docs/decisions/2026-12-24-wakeup-hold-after-stop.md"],"scenarios":[{"id":"hold-wake","ac":["AC-AGENTS-WAKEUP-HOLD-001.1","AC-AGENTS-WAKEUP-HOLD-001.2","AC-AGENTS-WAKEUP-HOLD-001.6","AC-AGENTS-WAKEUP-HOLD-002.1"],"owner":"03-hold-guard","setup":"Custom ACP peer that reports no background work, with a running shell, plus merged mid-turn, deferred-prompt and SSH-recovery paths","action":"Stop, send late output from the stopped turn, settle cancellation, end the shell, then exercise agent-started failure, prompt_ensure replay and SSH stream recovery","expected":"Late output stays historical on the stopped turn; automatic completion, agent-started failover and deferred prompt_ensure cannot wake a held session; SSH recovery reattaches the accepted submission without resending it; only a user-accepted prompt releases the hold; sibling unaffected","check":"TestCancelAgent_TriggersConfiguredTurnComplete and TestWakeupHold_UserStopStillRunsConfiguredCompletion; TestWakeupHold_BlocksWakeup across orchestrator and lifecycle; TestWakeupHold_SuppressesCanonicalProjectionBeforePersistingHeldEvent and TestWakeupHold_DurableLateOutputDoesNotCreateTurnDuringRetirement; TestMidTurnFailover_AgentStartedTurn and TestMidTurnFailover_HoldAddedBeforeAdmissionDoesNotWakeSession; TestCeilingReplayPromptEnsureStaysDeferredWhileWakeupHeld; TestSSHStreamDropRecoversOriginalSubmission and TestSSHRecoveryReattachesRecordedRemoteProcessWithoutStartingWork","surfaces":[],"risk":"high","cadence":"early"},{"id":"hold-release","ac":["AC-AGENTS-WAKEUP-HOLD-001.3","AC-AGENTS-WAKEUP-HOLD-002.2"],"owner":"03-hold-guard","setup":"Held and blocked sessions with queued messages","action":"Drain the queue unattended, reject a prompt, then accept one while retirement is still running","expected":"Only the accepted prompt ends the hold; one delivery to the same conversation; a later wakeup is allowed","check":"TestWakeupHold_Release","surfaces":[]},{"id":"hold-scope","ac":["AC-AGENTS-WAKEUP-HOLD-001.5","AC-AGENTS-WAKEUP-HOLD-001.7"],"owner":"03-hold-guard","setup":"Running, idle and Send Now sessions, and a peer that rejects cancel","action":"Complete naturally, Send Now, stop while idle, fail a Stop","expected":"No hold in any case","check":"TestWakeupHold_NotCreated","surfaces":[]},{"id":"hold-restart","ac":["AC-AGENTS-WAKEUP-HOLD-001.4"],"owner":"03-hold-guard","setup":"Holds in arming, held and blocked state with retained wakeup events; one old OpenCode pause","action":"Restart the backend, reconnect and resume from idle suspension","expected":"Guard armed before replay; retained wakeup blocked once; old pause honoured","check":"TestWakeupHold_Restart on SQLite, and the metadata case on PostgreSQL in CI; ensureWakeupHoldLoaded runs before recovered SSH delivery replay","surfaces":[],"risk":"high","cadence":"early"},{"id":"hold-unconfirmed","ac":["AC-AGENTS-WAKEUP-HOLD-002.5"],"owner":"03-hold-guard","setup":"Peer that wakes and does not exit","action":"Let retirement time out, then select Stop","expected":"Buffered output appears in order, a status message says the wakeup was not blocked, hold removed, session running, second Stop works","check":"TestWakeupHold_UnconfirmedExit","surfaces":[]},{"id":"hold-native","ac":["AC-AGENTS-WAKEUP-HOLD-001.2"],"owner":"03-hold-guard","setup":"Claude adapter with a due schedule and OpenCode with a verified plugin","action":"Hold, reach the schedule, finish a job, reconnect the adapter","expected":"No scheduled prompt or model call; native state set again after reconnect","check":"TestWakeupHold_ScheduledPrompt and TestOpenCodeStopResume","surfaces":[]}]}
 ```
 
 ## Verification
@@ -1025,6 +1025,108 @@ git diff --check
     },
     "verdict": "pass",
     "resolution": "Reran native scheduled-wakeup controls and adapter reconnect checks against the finalized plan inputs."
+  },
+  {
+    "id": "hold-wake",
+    "attempt": 10,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "fd9231a5ab5a51aeca547b0c17bf3fa25c215932a1ec91120021a851ec2fddc6",
+    "command": "See Verification and linked evidence.",
+    "observed": "Held wakeups stayed historical and created no turn. Agent-started turns, deferred prompt_ensure and SSH recovery did not wake the held session; the recovery regressions merged from #6201, #6198 and #5812 passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-core.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-6201-6198-5812.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-core.log": "65d95dc8a8d21c054ad392d4013d4adcff6d44547885aabfcd39e9fd8c2710bf",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-6201-6198-5812.log": "d70163b368faa2d319dcc76862bbe4b48b241f0da17262b50fe3a092aa6393ba"
+    },
+    "verdict": "pass",
+    "resolution": "Recorded the passing current-main checks against the complete declared inputs."
+  },
+  {
+    "id": "hold-release",
+    "attempt": 10,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "fd9231a5ab5a51aeca547b0c17bf3fa25c215932a1ec91120021a851ec2fddc6",
+    "command": "See Verification and linked evidence.",
+    "observed": "Only an accepted user prompt released the hold; unattended queue drain and rejected prompts left it in place.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-core.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-core.log": "65d95dc8a8d21c054ad392d4013d4adcff6d44547885aabfcd39e9fd8c2710bf"
+    },
+    "verdict": "pass",
+    "resolution": "Recorded the passing current-main checks against the complete declared inputs."
+  },
+  {
+    "id": "hold-scope",
+    "attempt": 10,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "fd9231a5ab5a51aeca547b0c17bf3fa25c215932a1ec91120021a851ec2fddc6",
+    "command": "See Verification and linked evidence.",
+    "observed": "Natural completion, Send Now and failed Stop did not retain a hold; configured user-Stop completion remained enabled.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-core.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-core.log": "65d95dc8a8d21c054ad392d4013d4adcff6d44547885aabfcd39e9fd8c2710bf"
+    },
+    "verdict": "pass",
+    "resolution": "Recorded the passing current-main checks against the complete declared inputs."
+  },
+  {
+    "id": "hold-restart",
+    "attempt": 10,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "fd9231a5ab5a51aeca547b0c17bf3fa25c215932a1ec91120021a851ec2fddc6",
+    "command": "See Verification and linked evidence.",
+    "observed": "Restart recovery restored holds before event replay and retained the legacy OpenCode pause behavior; all native adapter wakeup-control tests passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-core.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-adapters.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-core.log": "65d95dc8a8d21c054ad392d4013d4adcff6d44547885aabfcd39e9fd8c2710bf",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-adapters.log": "21ce5b85640ac53472de13fc0775b3f6b5f5fb051766bcddf52dfc4a617244fa"
+    },
+    "verdict": "pass",
+    "resolution": "Recorded the passing current-main checks against the complete declared inputs."
+  },
+  {
+    "id": "hold-unconfirmed",
+    "attempt": 11,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "fd9231a5ab5a51aeca547b0c17bf3fa25c215932a1ec91120021a851ec2fddc6",
+    "command": "See Verification and linked evidence.",
+    "observed": "Unconfirmed retirement replayed buffered events in order, emitted the failure notice, removed the hold and left Stop available.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-core.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-core.log": "65d95dc8a8d21c054ad392d4013d4adcff6d44547885aabfcd39e9fd8c2710bf"
+    },
+    "verdict": "pass",
+    "resolution": "Recorded the passing current-main checks against the complete declared inputs."
+  },
+  {
+    "id": "hold-native",
+    "attempt": 10,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "fd9231a5ab5a51aeca547b0c17bf3fa25c215932a1ec91120021a851ec2fddc6",
+    "command": "See Verification and linked evidence.",
+    "observed": "OpenCode and Claude scheduled-wakeup controls, including reconnect, passed while held sessions remained blocked.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-core.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-adapters.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-core.log": "65d95dc8a8d21c054ad392d4013d4adcff6d44547885aabfcd39e9fd8c2710bf",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task03-adapters.log": "21ce5b85640ac53472de13fc0775b3f6b5f5fb051766bcddf52dfc4a617244fa"
+    },
+    "verdict": "pass",
+    "resolution": "Recorded the passing current-main checks against the complete declared inputs."
   }
 ]
 ```

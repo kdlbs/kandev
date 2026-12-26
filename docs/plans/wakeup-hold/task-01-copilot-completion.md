@@ -139,6 +139,40 @@ and lifecycle proof on top of that implementation.
       "~/.cache/kdev-control/runs/wakeup-hold/final/backend/task01-copilot.log": "6e736aaa837787d241d88834d3721fc460ea0faa9850fee9c5760ab1388c6100"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "native-settle",
+    "attempt": 2,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "0e5d3a752107368a125006b1d8a0cc51747624df963389bf867af8bdb373ba30",
+    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/agentctl/server/adapter/transport/acp ./internal/agent/runtime/lifecycle -run Copilot",
+    "observed": "On the rebased code, a native shell_completed report settled the tracked shell once with its exit code; lifecycle projection kept the cancelled session Ready and held without starting a turn or wakeup.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/task-01/copilot-native-red-integrated.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/task-01/copilot-native-green.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task01-copilot.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/task-01/copilot-native-red-integrated.log": "34ec86aa1d0b75d08392f4708fde2acd27077df6db0e98d9dc260895f113f18a",
+      "~/.cache/kdev-control/runs/wakeup-hold/task-01/copilot-native-green.log": "e5e571a52af523b50d646aacac5b72c005dd83a3ecec2f02e6fff5db90651c06",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task01-copilot.log": "b0529d7294265f8be7e00e98bc5b551e0645868f52f9ad98d52c6d62ce0ab2d7"
+    },
+    "verdict": "pass",
+    "resolution": "Reran native completion transport and lifecycle checks against origin/main 382d234e7f; original TDD RED/GREEN evidence retained."
+  },
+  {
+    "id": "native-reject",
+    "attempt": 2,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "0e5d3a752107368a125006b1d8a0cc51747624df963389bf867af8bdb373ba30",
+    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/agentctl/server/adapter/transport/acp ./internal/agent/runtime/lifecycle -run Copilot",
+    "observed": "Native reports with missing, unknown, child-agent, foreign-session, omitted-data or unsupported event shapes were rejected; malformed exit codes settled without an outcome and shell-result fallback remained covered.",
+    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task01-copilot.log"],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task01-copilot.log": "b0529d7294265f8be7e00e98bc5b551e0645868f52f9ad98d52c6d62ce0ab2d7"
+    },
+    "verdict": "pass",
+    "resolution": "Reran invalid-event and shell-result fallback cases on the rebased code."
   }
 ]
 ```

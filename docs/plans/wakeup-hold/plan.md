@@ -163,8 +163,8 @@ The chat is the only scroll owner. Phone targets are at least 44px.
 - [x] [Task 01: Settle Copilot shells from native events](task-01-copilot-completion.md)
 - [x] [Task 02: Confirm Stop for every agent-started turn](task-02-confirm-stop.md)
 - [x] [Task 03: Hold sessions after Stop and block wakeups](task-03-hold-guard.md)
-- [ ] [Task 04: Show the hold and resume the agent](task-04-hold-controls.md)
-- [ ] [Task 05: List and stop commands left running](task-05-stop-commands.md)
+- [x] [Task 04: Show the hold and resume the agent](task-04-hold-controls.md)
+- [x] [Task 05: List and stop commands left running](task-05-stop-commands.md)
 
 Task 03 has no start dependency and finishes after Task 02; its final evidence
 must follow Task 02 because both change the Stop path. Task 05 also has no start
@@ -174,38 +174,47 @@ locale, and public-doc files.
 
 ## Verification results
 
-The review corrections restore the configured user-Stop completion path,
-including signal-gate bypass, terminal transitions and destination auto-start.
-The hold gates automatic wakeup completion only; accepting the destination
-auto-start prompt releases the hold. Durable projection regressions cover
-active prompt and Resume output before hold release, stopped-turn history,
-unowned wakeups and the no-hold retained-event controls. A session-read failure
-leaves workflow delivery pending for retry. The process matcher treats
-versioned and aliased npx cache binaries as uncertain, and excludes other
-orphaned npx-cache processes when npx-based MCP servers are configured.
+The branch is rebased onto `origin/main` at `382d234e7f` (#6238). Tasks 01–05
+are implemented with current receipts. Copilot `system.notification` completion
+settles only the matching tracked shell once; lifecycle projection keeps the
+cancelled turn Ready and held, without adding turn content or releasing the
+hold. Stop honors the configured completion path. Automatic `agent_started`
+turns, deferred `prompt_ensure`, and SSH recovery cannot restart a held session;
+only an accepted user prompt releases the hold. The recovery regressions from
+#6201, #6198 and #5812 pass. The process matcher treats versioned and aliased
+npx cache binaries as uncertain and excludes orphaned npx-cache processes when
+npx-based MCP servers are configured.
 
-The full backend package sweep on the pre-rebase candidate exposed 119 failing
-top-level tests across
-`lifecycle` (34), `orchestrator` (11), `agentctl/server/process` (8),
-`agentctl/server/api` (5), `task/service` (48), and `backendapp` (13), plus
-`TestHTTPCreateTaskRepositoryIDsPresence` in `task/handlers`. Every one was
-rerun by exact anchored test name, one package at a time, on this tree and on a
-clean checkout of `295305842679a9280da25607aec5f21f5e894310`. All 120 failures
-reproduced on both trees at that time; none was feature-only. This is historical
-evidence for the pre-rebase candidate, not a result for the current base. The
-full test matrix is in
-`~/.cache/kdev-control/runs/wakeup-hold/review-fix/test-comparison/outcomes.tsv`;
-comparison logs are in the same directory.
+The #6174 shard-16 recovery failure came from asserting on a
+`session-recovery-resolved` DOM row that the UI does not render. The desktop and
+phone recovery specs now verify persisted resolution metadata and the
+provider-restored notice while retaining the saved-override and ACP-identity
+assertions. Fresh builds passed 7 desktop and 5 phone E2E tests, including
+wakeup hold, surviving-command stop, OpenCode background work, and recovery.
+The reported #6174 lint job was cancelled before its steps and has no lint
+diagnostic; local web lint passes. Main run `51862427766` was cancelled without
+jobs.
 
-Tasks 02 through 05 have fresh passing receipts. Their focused race checks,
-`go vet`, Linux and Windows cross-builds, related web Vitest suites,
-`i18n:check`, changed-file lint, repository typecheck, fresh six-test desktop
-and four-test phone E2E runs, gofmt, diff checks, and specification/document
-validators passed. The broad package failures above are confirmed baseline
-failures, not feature-only regressions. Desktop and phone captures were
-inspected and are referenced in Tasks 04 and 05. Task 01 is being completed
-against the merged #6174 implementation. The full package remains in progress
-until its post-rebase checks and current receipts pass.
+Focused Task 01–05 backend checks, `go vet`, Linux/Windows cross-builds in
+Docker, related web Vitest, i18n, lint, typecheck, E2E, `gofmt`, and diff checks
+passed. The `make build-cross` host attempt fails because macOS Apple clang
+cannot cross-compile Linux cgo; the required Linux and Windows builds passed in
+Docker. The full Vitest run had 9 failures (36,470 passed, 4 skipped); those
+host-dependent cases were reproduced on clean main. The broad changed-package
+sweep had 103 exact test failures in `lifecycle` (30), `agentctl/server/api`
+(5), `agentctl/server/process` (6), `backendapp` (13), `task/handlers` (1),
+and `task/service` (48). Each failure reproduced on a clean checkout of
+`origin/main` and on this branch; `orchestrator` and SQLite passed. There were
+no feature-only failures. The full comparison is recorded in
+`~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/clean-main-exact-tests-independent/summary.tsv`
+and `~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/feature-exact-tests-final/summary.tsv`; Vitest results are in
+`~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/web/main-382/summary.tsv`.
+Fresh desktop and phone captures were inspected and are referenced in Tasks 04
+and 05. `python3 scripts/lint-spec-files.py --all` and
+`python3 scripts/list-docs.py validate` passed (524 decisions and 2,461
+specifications validated). The formatter-backed implementation handoff against
+`origin/main` returned `action=complete`, identity
+`f46422002367503b899d219de4ea41ec0a1bebda0adf3a78f3aa9c1aeb0aeb75`.
 
 ## Risks
 

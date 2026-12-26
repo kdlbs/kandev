@@ -429,6 +429,52 @@ None.
     },
     "verdict": "pass",
     "resolution": "Reran Send Now and cancellation ownership regressions against the finalized plan inputs."
+  },
+  {
+    "id": "generic-stop",
+    "attempt": 8,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "f86e09531efb23aebc0db6ff99f1cc2a999e3bf030b2b441d70a077e9f7f885c",
+    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/backendapp -run 'AgentStarted|CopilotAsync|CancelAgent|SendNow|OpenCodeAutomaticCancel'",
+    "observed": "On the rebased code, custom ACP Stop retired its unresponsive agent-started process before success; the next prompt resumed with one delivery.",
+    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task02-lifecycle.log"],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task02-lifecycle.log": "90bc7e0c97f130392aba21ab8c091896c1d8dd461f21d92bc5e09ad9d9ddb399"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed lifecycle race evidence after rebasing onto origin/main 382d234e7f."
+  },
+  {
+    "id": "native-stop",
+    "attempt": 8,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "f86e09531efb23aebc0db6ff99f1cc2a999e3bf030b2b441d70a077e9f7f885c",
+    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/backendapp -run 'AgentStarted|CopilotAsync|CancelAgent|SendNow|OpenCodeAutomaticCancel'; cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/acp ./internal/agentctl/server/adapter/transport/acpv2 ./internal/agentctl/server/adapter/transport/codexappserver ./internal/agent/runtime/agentctl ./internal/agentctl/server/api -run 'TurnEndEvidence|CancelEvidence|Cancel'",
+    "observed": "Turn-correlated native interrupt and explicit provider end evidence preserved the process; stale and synthetic completion evidence did not. All selected transport adapter tests passed.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task02-lifecycle.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task02-adapters.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task02-lifecycle.log": "90bc7e0c97f130392aba21ab8c091896c1d8dd461f21d92bc5e09ad9d9ddb399",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task02-adapters.log": "7725852dadc455e4a5ea44c7cfba2fc1b9cbafeb57d534a0ecd1a1e42800a55b"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed lifecycle and transport adapter race evidence on the rebased code."
+  },
+  {
+    "id": "replace-any",
+    "attempt": 9,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "f86e09531efb23aebc0db6ff99f1cc2a999e3bf030b2b441d70a077e9f7f885c",
+    "command": "cd apps/backend && /Users/cfl12/.local/share/mise/installs/go/1.26.0/bin/go test -race -trimpath -tags fts5 -count=1 ./internal/agent/runtime/lifecycle ./internal/orchestrator ./internal/backendapp -run 'AgentStarted|CopilotAsync|CancelAgent|SendNow|OpenCodeAutomaticCancel'",
+    "observed": "Send Now delivered the queued prompt once after confirmed retirement; an unconfirmed exit retained the queue.",
+    "evidence": ["~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task02-lifecycle.log"],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task02-lifecycle.log": "90bc7e0c97f130392aba21ab8c091896c1d8dd461f21d92bc5e09ad9d9ddb399"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed Send Now and cancellation ownership evidence on the rebased code."
   }
 ]
 ```

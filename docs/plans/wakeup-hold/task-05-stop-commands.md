@@ -2,7 +2,7 @@
 id: "05-stop-commands"
 specification_version: 1
 title: "List and stop commands left running"
-status: in_progress
+status: done
 wave: 4
 depends_on: []
 finishes_after: ["04-hold-controls"]
@@ -377,6 +377,93 @@ git diff --check
     },
     "verdict": "pass",
     "resolution": "Reran the desktop and phone journeys against freshly rebuilt artifacts and inspected the current captures."
+  },
+  {
+    "id": "list-groups",
+    "attempt": 4,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "4eefd3468d8fbce6fc8ebe925b2d7b0389fb63c1d977a11f2a50de5a700707df",
+    "command": "cd apps/backend && go test -v -race -trimpath -count=1 ./internal/agentctl/server/process/probe -run '^(TestMatchConfiguredMCPProcessRecognizesNpxLaunchers|TestListTurnProcessGroupsExcludesNpxTitleLauncherAndOwnGroupChild|TestListTurnProcessGroupsUnreadableMCPAncestorMakesInventoryIncomplete|TestListTurnProcessGroupsExcludesReparentedNpxServerAsUnknown|TestListTurnProcessGroups_UsesAgentMarkerForDetachedOwnership)$'; cd apps/backend && go test -v -race -trimpath -count=1 ./internal/agentctl/server/process/... ./internal/agentctl/server/api ./internal/orchestrator -run 'TurnProcessGroup|ProbeBackground'; cd apps/backend && go test -v -race -trimpath -count=1 ./internal/agentctl/server/adapter/transport/acp -run '^TestConvertToolCallUpdateCarriesStartedAtIntoBackgroundWork$'",
+    "observed": "The npx/npm exec launcher and cache-matching cases passed. Exact launches and descendants were excluded; uncertain and reparented cache processes were excluded and marked incomplete. Unreadable unrelated processes did not make inventory incomplete.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task05-probe.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task05-groups.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task05-acp-started-at.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task05-probe.log": "3b40c852da0093507b84eadeab84238d6d2c3fa0af07eafad2390de948e39cdb",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task05-groups.log": "413022566492eef01ec286a79c001cdbd9c14f7846004d28114d56c7e76edaaa",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task05-acp-started-at.log": "cf70a85c23c96ad5283f5d6164c0f62a0c6c2493c33b55431dae9194751bc6b6"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed process inventory and ACP timestamp regressions after rebase."
+  },
+  {
+    "id": "stop-group",
+    "attempt": 4,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "4eefd3468d8fbce6fc8ebe925b2d7b0389fb63c1d977a11f2a50de5a700707df",
+    "command": "cd apps/backend && go test -v -race -trimpath -count=1 ./internal/agentctl/server/process/... ./internal/agentctl/server/api ./internal/orchestrator -run 'TurnProcessGroup|ProbeBackground'; cd apps/backend && go test -v -race -trimpath -tags fts5 -count=1 ./internal/task/service ./internal/agent/runtime/lifecycle -run 'TurnProcessGroup|BackgroundWork|WakeupHold'",
+    "observed": "Real-process tests passed: only the selected captured group stopped; its sibling and same-session unmarked terminal stayed live; agent-group children ended with the agent; stale identity, inventory and generation handles were rejected.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task05-groups.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task05-service.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task05-groups.log": "413022566492eef01ec286a79c001cdbd9c14f7846004d28114d56c7e76edaaa",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/backend/task-01-05-current-main-382/task05-service.log": "5c1718b92c1f446db8381b79101e24c66b866edb55a086e58ecddcb814cdc787"
+    },
+    "verdict": "pass",
+    "resolution": "Refreshed real-process identity, stop authorization and lifecycle regressions after rebase."
+  },
+  {
+    "id": "stop-journey",
+    "attempt": 4,
+    "revision": "4fd85c226b137d717c56f4e0f768c00d4329f343",
+    "digest": "4eefd3468d8fbce6fc8ebe925b2d7b0389fb63c1d977a11f2a50de5a700707df",
+    "command": "scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --shards 1 --project chromium tests/task/wakeup-hold.spec.ts tests/task/wakeup-hold-commands.spec.ts tests/task/opencode-background-work.spec.ts tests/session/session-resume-settings-recovery.spec.ts; scripts/run-quiet e2e --summary -- pnpm --dir apps/web e2e:run --host --shards 1 --project mobile-chrome tests/task/mobile-wakeup-hold.spec.ts tests/task/mobile-wakeup-hold-commands.spec.ts tests/task/mobile-opencode-background-work.spec.ts tests/session/mobile-session-resume-settings-recovery.spec.ts",
+    "observed": "Fresh desktop and phone E2E runs passed all twelve cases. The desktop list showed both surviving groups with Terminal open; stopping the unreported command left its sibling and the held session intact. Reviewed desktop list/detail and phone detail.",
+    "evidence": [
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/e2e-382/logs/kandev-run.e2e.xAr08zuw.log",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/e2e-382/logs/kandev-run.e2e.jxUA1Qo6.log",
+      "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold-commands--stop-unreported-command-desktop-list.png",
+      "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold-commands--stop-unreported-command-desktop-detail.png",
+      "apps/web/.pr-assets/mobile-wakeup-hold-commands--stop-unreported-command-phone-detail.png"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/e2e-382/logs/kandev-run.e2e.xAr08zuw.log": "d03cb3c954467cc154573d6f3611d8a678276016d3d8057de64aa1f74209125a",
+      "~/.cache/kdev-control/runs/wakeup-hold/final/post-rebase/e2e-382/logs/kandev-run.e2e.jxUA1Qo6.log": "8006355320716c0a0048e175edcb0e1151b863e4f009785d42bafc7034b904bc",
+      "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold-commands--stop-unreported-command-desktop-list.png": "b50132aa61520502882c10c33bb76c38efcbba4e3b208c2728b99c206f3ff64b",
+      "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold-commands--stop-unreported-command-desktop-detail.png": "d213b02860ae0ce31a6f2a80b29909243e7440b0560bf5d81db7ad72a092294f",
+      "apps/web/.pr-assets/mobile-wakeup-hold-commands--stop-unreported-command-phone-detail.png": "57d6bc834618c9540ab24867c2c8850f25e6bcadb498ebf6b9313c3a17d73cd7"
+    },
+    "proof_environment": "Local macOS production builds; Chromium 1280x720 and Pixel 5 emulation 393x727 at DPR 2.75 with the mock ACP provider.",
+    "simulated_provider": true,
+    "review": {
+      "desktop/list": {
+        "capture": "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold-commands--stop-unreported-command-desktop-list.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Both surviving groups are directly listed while Terminal remains open.",
+        "visual_verdict": "pass",
+        "visual": "Both command identities and states are readable at desktop width."
+      },
+      "desktop/detail": {
+        "capture": "apps/web/.pr-assets-history/run.wAXiGVIF/assets/wakeup-hold-commands--stop-unreported-command-desktop-detail.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "One clear Stop command action is available for the selected group.",
+        "visual_verdict": "pass",
+        "visual": "Command identity, state and action are legible."
+      },
+      "phone/detail": {
+        "capture": "apps/web/.pr-assets/mobile-wakeup-hold-commands--stop-unreported-command-phone-detail.png",
+        "simplicity_verdict": "pass",
+        "simplicity": "Stop command is available beside the selected command state.",
+        "visual_verdict": "pass",
+        "visual": "The touch-sized action and command details fit the phone surface."
+      }
+    },
+    "verdict": "pass",
+    "resolution": "Reran both project journeys from fresh artifacts and inspected the current desktop and phone captures."
   }
 ]
 ```
