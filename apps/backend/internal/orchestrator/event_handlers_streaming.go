@@ -954,7 +954,13 @@ func (s *Service) getActiveTurnIDForStreamEvent(
 	ctx context.Context,
 	payload *lifecycle.AgentStreamEventPayload,
 ) string {
-	turnID, created := s.startTurnForSessionWithOwnership(ctx, payload.SessionID)
+	startCtx := ctx
+	if payload.Data != nil {
+		startCtx = models.WithTurnDeliveryOrigin(ctx, models.TurnDeliveryOrigin{
+			StreamID: payload.Data.DeliveryStreamID, Sequence: payload.Data.DeliverySequence,
+		})
+	}
+	turnID, created := s.startTurnForSessionWithOwnership(startCtx, payload.SessionID)
 	if created {
 		s.stampTurnDeliveryOrigin(ctx, payload, turnID)
 	}
