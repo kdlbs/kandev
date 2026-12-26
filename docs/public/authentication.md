@@ -60,6 +60,45 @@ Saving a live policy revokes existing managed access for that provider. Changing
 
 Members can connect an existing account in **Settings > Profile & password**. Sign in through SSO to receive or refresh managed access. Manual membership survives expiry or revocation of a managed role. If the provider is unavailable, use your local password or contact your operator.
 
+### Prepare Team SSO storage after the rollback window
+
+Ordinary startup keeps legacy storage at auth 1 / grants 1. You can return to v0.110.0 on the same database while it stays at 1/1. Existing 2/2 and 3/2 installations also start unchanged in legacy mode, but v0.110.0 cannot open them. Only 3/2 makes the draft controls available. Production startup refuses active mode on all three profiles.
+
+The explicit `prepare-sso` maintenance command adds the newer SSO storage needed for staged controls. It does not activate provider sign-in. Once preparation commits, official v0.110.0 will refuse to start the database, even if Team SSO remains in legacy mode.
+
+Stop every Kandev process that uses the database, including other hosts. First inspect the selected home without changing the database:
+
+```bash
+kandev maintenance auth prepare-sso --home-dir /path/to/kandev-home
+```
+
+Use the same file-backed configuration, data directory and service account as the stopped host. Preserve the environment settings and installed binaries separately. For PostgreSQL 16 or 18, install matching `pg_dump` and `pg_restore` tools. The application role must own the SSO tables. Supply a separate maintenance superuser on a trusted endpoint. Enter its password at the terminal.
+
+```bash
+kandev maintenance auth prepare-sso --home-dir /path/to/kandev-home --recovery-user kandev_maintenance
+```
+
+The inspection prints the exact target and a confirmation token. After checking both, prepare the same target while every host remains stopped:
+
+```bash
+kandev maintenance auth prepare-sso \
+  --home-dir /path/to/kandev-home \
+  --execute \
+  --confirm-target <token-from-inspection> \
+  --confirm-offline \
+  --accept-no-v0-110-rollback
+```
+
+Add `--recovery-user <name>` to the PostgreSQL command. The command keeps a private backup under `<home>/maintenance/sso-preparation/`, restores it to an isolated target, and compares schema and stored rows before preparing auth 3 / grants 2 in one transaction. It retains the configuration, `master.key` and plugin files with the backup. Protect this directory as you would the original data directory. A valid 3/2 database in legacy mode is already prepared and needs no write.
+
+### Recover an interrupted preparation
+
+1. Keep all writers stopped. On PostgreSQL, preparation temporarily closes new connections to the target. If interrupted, have a DBA check the recorded database name, cluster and OID from the control database. Once the maintenance process has exited, restore the original `ALLOW_CONNECTIONS=true` setting on that exact target if needed.
+2. Run the inspection command again, including after a lost response. If the original pair remains, verify the cause and retry with a fresh confirmation. If you see 3/2 in legacy mode, restart the compatible host. Leave active, malformed or unknown profiles untouched for investigation. Never edit version markers.
+3. For an older interrupted upgrade at 2/1, 3/1, 1/2 or auth 2 or 3 with grants absent, run explicit preparation to finish the missing steps. Prefer forward recovery. Preparation never switches login authority.
+4. If you must recover from backup, quarantine the complete live target and any SQLite WAL and SHM files. Restore `database.sqlite` to a new path or use `pg_restore --exit-on-error` into an empty isolated database under the application owner. Restore the matching configuration, master key and plugin files privately. Keep outbound activity disabled and compare the schema and data with the recorded source. An interrupted backup still needs preparation.
+5. Check login mode, credentials, sessions and access with a compatible host. Reconcile any writes made since the backup before switching to the recovered copy. Keep both copies until verification and reconciliation are complete.
+
 ## Users and invites
 
 `Settings > Access Control > Users` (admin only):

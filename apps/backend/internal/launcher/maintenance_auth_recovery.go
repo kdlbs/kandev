@@ -9,6 +9,7 @@ import (
 const maintenanceAuthHelp = `kandev maintenance auth — host-local authentication maintenance
 
 Usage:
+  kandev maintenance auth prepare-sso --help
   kandev maintenance auth recover --help
 `
 
@@ -57,6 +58,18 @@ func runMaintenanceAuth(argv []string) int {
 	if len(argv) == 0 || argv[0] == flagHelp || argv[0] == "-h" {
 		fmt.Print(maintenanceAuthHelp)
 		return 0
+	}
+	if argv[0] == "prepare-sso" {
+		args, err := parseMaintenanceAuthPrepareSSOArgs(argv[1:])
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "[kandev] "+err.Error())
+			return 2
+		}
+		if args.ShowHelp {
+			fmt.Print(maintenanceAuthPrepareSSOHelp)
+			return 0
+		}
+		return runMaintenanceAuthPrepareSSOCommand(args)
 	}
 	if argv[0] != "recover" {
 		fmt.Fprintf(os.Stderr, "[kandev] unknown maintenance auth action %q\n", argv[0])

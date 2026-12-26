@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 import pseudoSettings from "../../../src/locales/pseudo/settings.json";
-import { startTeamSsoFixture, type TeamSsoFixture } from "../../fixtures/team-sso";
+import { checkStaleDraft, startTeamSsoFixture, type TeamSsoFixture } from "../../fixtures/team-sso";
 import { waitForHttp } from "../../helpers/causal-waits";
 
 const DESKTOP_VIEWPORT = { width: 1440, height: 900 };
@@ -19,6 +19,65 @@ async function loginLocal(page: Page, baseUrl: string, email: string, password: 
 async function loginOperator(page: Page, fixture: TeamSsoFixture) {
   await loginLocal(page, fixture.baseUrl, "operator@example.com", "operator-password");
 }
+
+async function loginLegacyOperator(page: Page, baseUrl: string) {
+  await loginLocal(page, baseUrl, "admin@example.test", "correct-horse-battery");
+}
+
+for (const variant of ["upgrade", "upgrade-v2"] as const) {
+  test(`@rollback-unprepared ${variant} hides SSO controls and rejects direct requests`, async ({
+    page,
+  }) => {
+    const fixture = await startTeamSsoFixture(variant);
+    try {
+      await loginLegacyOperator(page, fixture.baseUrl);
+      await page.goto(`${fixture.baseUrl}/settings/sso`);
+      await expect(page.getByTestId("sso-access-denied")).toBeVisible();
+      await expect(page.getByTestId("sso-create-draft-toggle")).toHaveCount(0);
+      await page.screenshot({
+        path: test.info().outputPath("desktop-denied.png"),
+        animations: "disabled",
+      });
+      const statuses = await page.evaluate(async () => {
+        const bindings = await fetch("/api/v1/sso/admin/bindings");
+        const draft = await fetch("/api/v1/sso/admin/bindings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            password: "correct-horse-battery",
+            plugin_id: "missing-adapter",
+            provider_id: "provider",
+            issuer: "https://id.example.test",
+            authorization_endpoint: "https://id.example.test/authorize",
+            client_id: "client",
+            group_claim: "groups",
+            client_secret_ref: "secret",
+            scope_kind: "instance",
+            admission_domains: ["example.test"],
+            admission_groups: [],
+            role_rules: [],
+          }),
+        });
+        return [bindings.status, draft.status];
+      });
+      expect(statuses).toEqual([403, 403]);
+    } finally {
+      await fixture.stop();
+    }
+  });
+}
+
+test("@rollback-prepared prepared legacy operators can save and reload a draft", async ({
+  page,
+}) => {
+  const fixture = await startTeamSsoFixture("prepared-legacy");
+  try {
+    await saveAndReloadDraft(page, fixture);
+    await checkStaleDraft(page, "provider-draft", "desktop");
+  } finally {
+    await fixture.stop();
+  }
+});
 
 async function saveAndReloadDraft(page: Page, fixture: TeamSsoFixture) {
   await loginOperator(page, fixture);

@@ -12,7 +12,7 @@ import (
 )
 
 func TestOfflineRecoveryRotatesOnlySelectedLocalAuthority(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	seedOfflineRecoveryFeatures(t, f, true, false)
@@ -103,7 +103,7 @@ func TestOfflineRecoveryRotatesOnlySelectedLocalAuthority(t *testing.T) {
 }
 
 func TestOfflineRecoveryAuditFailureRollsBackCredentialAndRevocations(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	seedOfflineRecoveryFeatures(t, f, true, false)
@@ -169,7 +169,7 @@ func TestOfflineRecoveryAuditFailureRollsBackCredentialAndRevocations(t *testing
 }
 
 func TestOfflineRecoveryRequiresLocalRecoveryAuthorityInBoundScope(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	seedOfflineRecoveryFeatures(t, f, true, true)
@@ -293,7 +293,7 @@ func TestOfflineRecoveryPreflightRejectsIneligibleTargets(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			f := newServiceFixture(t, true)
+			f := newPreparedSSOFixture(t)
 			ctx := context.Background()
 			setupEnabled(t, f)
 			seedOfflineRecoveryFeatures(t, f, true, tc.name == "foreign-operator")
@@ -324,7 +324,7 @@ func TestOfflineRecoveryPreflightRejectsIneligibleTargets(t *testing.T) {
 }
 
 func TestOfflineRecoveryAllowsTenancyLocalOperatorMember(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	seedOfflineRecoveryFeatures(t, f, true, true)

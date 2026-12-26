@@ -1,0 +1,448 @@
+---
+id: "02-prepare"
+specification_version: 1
+title: "Offline preparation and recovery"
+status: done
+wave: 2
+depends_on: ["01-ordinary"]
+finishes_after: []
+plan: "plan.md"
+requirements:
+  - REQ-AUTH-ROLLBACK-002
+acceptance_criteria:
+  - AC-AUTH-ROLLBACK-002.1
+  - AC-AUTH-ROLLBACK-002.2
+  - AC-AUTH-ROLLBACK-002.3
+system_design:
+  - ../../specs/auth/system-design/sso-binary-rollback.md
+---
+
+# Task 02: Offline preparation and recovery
+
+## Summary
+
+Prepare both schemas atomically and retain legacy sessions. Support diagnosed forward recovery and staged controls.
+
+## In scope
+
+Own the prepared and recovery profiles after parent coordination. Separate 04 atomic 1/1 to 3/2 from 05 optional 2/2 to 3/2. Own explicit prepared setup for draft, approval and isolated active service fixtures, including browser seeds. Coordinate Team SSO 005.1 and 006.3/.5/.6 documentation with parent before shared edits. Preserve original receipts. Validate strict reports for both orders together with 01 ordinary expectations.
+
+Implement launcher inspection, acknowledgement, transaction and retry. Document offline prerequisites and irreversible boundary in authentication help. Coordinate shared fixture and marker changes with parent before edits. Update strict comparators and verifier together for approved cases only.
+
+## Out of scope
+
+Activation, deployment, external adapter work and uncoordinated edits to shared Team SSO contracts.
+
+## Acceptance criteria
+
+1. Verified offline restore and operator-target confirmation precede every mutation. No partial new pair survives any injected failure.
+2. Known expanded inputs converge without lost records. Unknown states fail closed.
+3. Prepared control flows preserve legacy login and managed security.
+
+## ASCII UI preview
+
+UI-01. Settings on desktop and phone, eligible local operator in legacy mode.
+Reuse existing layouts, labels and focus behavior. No new preparation control.
+
+```text
+Unprepared                     Prepared
+Settings                       Settings > Single sign-on
+  Security                       [Create draft]
+  (no SSO entry)                 Policy  [Save draft]
+Direct link > Access denied      Reload > Draft (disabled)
+  [Back to settings]             Failed save > Error + edits
+```
+
+Phone uses the existing settings list then a single scrolling page with wrapped fields and a reachable back action. Desktop retains its sidebar. Never flash the editor on denied or loading states.
+
+## Scenarios
+
+```json
+{
+  "version": 1,
+  "inputs": [
+    "apps/backend/internal/backendapp/sso_binary_process_test.go",
+    "apps/backend/internal/backendapp/sso_binary_rollback_test.go",
+    "apps/backend/internal/auth/httpapi/sso_browser_test.go",
+    "apps/backend/internal/auth/service_sso_authority_mutation_test.go",
+    "apps/backend/internal/auth/service_sso_database_lifecycle_test.go",
+    "apps/backend/internal/auth/service_sso_link_authority_test.go",
+    "apps/backend/internal/auth/service_sso_login_generation_test.go",
+    "apps/backend/internal/auth/service_sso_policy_recovery_test.go",
+    "apps/backend/internal/auth/service_sso_recovery_test.go",
+    "apps/backend/internal/auth/service_sso_v2_test.go",
+    "apps/backend/internal/auth/service_test.go",
+    "apps/backend/internal/auth/store/sso_attempts_test.go",
+    "apps/backend/internal/auth/store/store.go",
+    "apps/backend/internal/backendapp/auth_test.go",
+    "apps/backend/internal/backendapp/boot_state_sso_active_test.go",
+    "apps/backend/internal/backendapp/orgunits.go",
+    "apps/backend/internal/backendapp/sso_account_lifecycle_test.go",
+    "apps/backend/internal/backendapp/sso_refresh_test.go",
+    "apps/backend/internal/backendapp/sso_unit_grants_test.go",
+    "apps/backend/internal/db/sqlguard/exemptions.json",
+    "apps/backend/internal/orgunit/sso_grants_projection_test.go",
+    "apps/backend/internal/auth/store/sso_schema_validation.go",
+    "apps/backend/internal/db/schema_checks.go",
+    "apps/backend/internal/backendapp/services.go",
+    "apps/backend/internal/backendapp/sso_upgrade_prepared_test.go",
+    "apps/web/e2e/fixtures/team-sso.ts",
+    "apps/web/lib/api/domains/org-units-api.ts",
+    "apps/backend/internal/orgunit/sso_grants_checks_test.go",
+    "apps/backend/internal/auth/httpapi/sso_control_test.go",
+    "apps/backend/internal/auth/service_sso_controls_test.go",
+    "apps/backend/internal/launcher/maintenance_sso_backup.go",
+    "apps/backend/internal/launcher/maintenance_sso_digest.go",
+    "apps/backend/internal/launcher/maintenance_sso_postgres.go",
+    "apps/backend/internal/launcher/maintenance_sso_interrupt_test.go",
+    "apps/backend/internal/auth/store/sso_schema.go",
+    "apps/backend/internal/orgunit/sso_grants_schema.go",
+    "apps/backend/internal/orgunit/sso_grants_checks.go",
+    "apps/backend/internal/auth/store/sso_schema_test.go",
+    "apps/backend/internal/orgunit/sso_grants_test.go",
+    "apps/backend/internal/auth/service_sso_access.go",
+    "apps/backend/internal/auth/service_sso_controls.go",
+    "apps/backend/internal/auth/service_sso_cleanup.go",
+    "apps/backend/internal/auth/service_sso_refresh.go",
+    "apps/backend/internal/auth/store/sso_links.go",
+    "apps/backend/internal/auth/store/sso_bindings.go",
+    "apps/backend/internal/auth/store/sso_attempts.go",
+    "apps/backend/internal/auth/store/sso_refresh.go",
+    "apps/backend/internal/orgunit/sso_grants.go",
+    "apps/backend/internal/orgunit/unit_member_access.go",
+    "apps/backend/internal/orgunit/sso_rule_targets.go",
+    "apps/backend/internal/backendapp/auth.go",
+    "apps/web/e2e/tests/auth/team-sso.spec.ts",
+    "apps/web/e2e/tests/auth/mobile-team-sso.spec.ts",
+    "apps/backend/internal/backendapp/sso_access_ui_browser_fixture_test.go",
+    "apps/web/components/settings/sso/sso-settings.tsx",
+    "apps/backend/internal/launcher/maintenance_auth_recovery_run.go",
+    "apps/backend/internal/launcher/maintenance_auth_recovery.go",
+    "apps/backend/internal/launcher/maintenance_sso.go",
+    "apps/backend/internal/launcher/maintenance_sso_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_comparison_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order02_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order03_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order04_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order04_runner_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order05_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_order05_runner_test.go",
+    "docs/public/authentication.md",
+    "docs/plans/team-sso/plan.md",
+    "docs/specs/auth/requirements/team-sso.md",
+    "docs/specs/auth/system-design/team-sso.md",
+    ".github/scripts/sso-test-results.py",
+    ".github/scripts/sso_test_results_test.py",
+    "apps/backend/internal/orgunit/store.go",
+    "apps/backend/internal/launcher/backup_sqlite.go",
+    "apps/backend/internal/backendapp/auth_plugin_bridge_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_harness_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_control_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_cells_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_ordinary_profiles_test.go",
+    "apps/backend/internal/backendapp/sso_upgrade_snapshot_test.go"
+  ],
+  "scenarios": [
+    {
+      "id": "atomic",
+      "ac": [
+        "AC-AUTH-ROLLBACK-002.1"
+      ],
+      "setup": "SQLite and PostgreSQL 16, fresh and populated legacy across auth off without tenancy and local or old plugin with tenancy off/on. Include inactive adapter. Quiesced initialized database with preserved credentials. Verify backup and restore first.",
+      "action": "Inspect, omit confirmation, contend, cancel, fail after each DDL family and marker write, kill before commit, then lose acknowledgement after commit and repeat concurrently.",
+      "expected": "Compare exact precommit snapshots and original cookie and PAT access. Retry commits one validated 3/2, no mode, session, role or existing row changes. Capture redacted command results and locks.",
+      "check": "TestSSOPrepareAtomic",
+      "owner": "02-prepare",
+      "surfaces": []
+    },
+    {
+      "id": "recovery",
+      "ac": [
+        "AC-AUTH-ROLLBACK-002.2"
+      ],
+      "setup": "Both engines with each design pair, populated active and legacy predecessors, suspended writes, retained targets and malformed variants.",
+      "action": "Without booting first, inspect and repair interrupted legacy 2/absent, 3/absent, 2/1, 3/1 and 1/2 twice, including absent base unit tables. Prepare valid 2/2 and retry 3/2. Try active or unknown modes on each pair. Mutate singleton, index, FK, check, default, column count and marker independently.",
+      "expected": "After verified backup only supported legacy inputs advance. 2/2 gains only coverage and auth marker. 3/2 retry makes no changes. Preserve drafts, fences, grants, links and sessions. Active, unknown and malformed inputs reject startup and writes unchanged. Keep expiry, stale coverage and revocation tests in isolated active fixtures.",
+      "check": "TestSSOPrepareRecovery",
+      "owner": "02-prepare",
+      "surfaces": []
+    },
+    {
+      "id": "draft",
+      "ac": [
+        "AC-AUTH-ROLLBACK-002.3"
+      ],
+      "setup": "Prepared legacy on both engines, eligible operator, mapped administrator and stale editor.",
+      "action": "Create disabled draft, save and reload, fail stale save, retry after refresh, restart with old cookie and delete an unused draft target. Attempt unauthorized changes.",
+      "expected": "Only local operator saves. Callback and draft persist, stale error retains edits, removed target cannot be approved. No new reach, deletion hold, invalidation or login switch.",
+      "check": "TestSSOPrepareRecovery and @rollback-prepared",
+      "owner": "02-prepare",
+      "surfaces": [
+        "desktop/draft",
+        "phone/draft",
+        "desktop/stale",
+        "phone/stale"
+      ]
+    },
+    {
+      "id": "backup",
+      "ac": [
+        "AC-AUTH-ROLLBACK-002.1",
+        "AC-AUTH-ROLLBACK-002.2"
+      ],
+      "setup": "Both engines, stopped legacy targets, distinct wrong target, private snapshots and isolated restore destinations.",
+      "action": "Try app-only authority, wrong owner, swapped identity, missing, corrupt and stale backups, failed restore and post-check drift. Rehearse offline recovery using the matching host and assets, including a split profile and later writes.",
+      "expected": "No mutation on refusal. Compare restored schema, row digests, credentials and access before allowing preparation. Quarantine originals, prevent overwrite of newer writes and retain redacted identity and verification receipt. No restore in binary proof.",
+      "check": "TestSSOPrepareBackup",
+      "owner": "02-prepare",
+      "surfaces": []
+    },
+    {
+      "id": "reports",
+      "ac": [
+        "AC-AUTH-ROLLBACK-002.1",
+        "AC-AUTH-ROLLBACK-002.2"
+      ],
+      "setup": "Prior and control fixtures for 01 through 05 on both engines with isolated reports per order.",
+      "action": "Run ordinary and explicit prepared comparisons. Inject incorrect markers, missing and duplicate cells, skipped cases, wrong mode, outer revision, file, row, constraint and index deltas.",
+      "expected": "Accept only exact per-profile checkpoints and expected runs. Reject each mutation, including a valid marker from the wrong phase. Preserve prior reports separately.",
+      "check": "TestSSOUpgradeCompatibility, TestSSOUpgradeComparatorRejectsUnapprovedDifferences and sso_test_results_test.py",
+      "owner": "02-prepare",
+      "surfaces": []
+    }
+  ]
+}
+```
+
+## Verification
+
+Run from the root with private disposable databases. Require named cases on both engines without skips. Keep per-scenario logs, input hashes and sanitized observations under ~/.cache/kdev-control/runs/. Compare expected outcomes above and retain first failure and retry separately.
+
+```bash
+set -euo pipefail
+test -n "$KANDEV_TEST_POSTGRES_DSN"
+test -n "$KANDEV_TEST_POSTGRES_MAINTENANCE_DSN"
+(cd apps/backend && go test -trimpath -tags fts5 -count=1 -v -run 'Test(SSOPrepare|SSOOrder|SSOUpgradeComparator|SSOCandidateSchema)' ./internal/launcher ./internal/backendapp)
+(cd apps/backend && go test -race -trimpath -tags fts5 -count=1 -run '^TestSSOPrepareAtomic$' ./internal/launcher)
+python3 .github/scripts/sso_test_results_test.py
+(cd apps && pnpm install --frozen-lockfile)
+(cd apps/web && pnpm exec playwright install chromium)
+make -C apps/backend build-dev e2e-plugin-package build-e2e-sso-fixture
+make build-web-e2e
+(cd apps/web && pnpm e2e:raw --project=auth e2e/tests/auth/team-sso.spec.ts --grep '@rollback-|@sso05-policy' --retries=0)
+(cd apps/web && pnpm e2e:raw --project=mobile-chrome e2e/tests/auth/mobile-team-sso.spec.ts --grep '@rollback-|@sso05-policy' --retries=0)
+git diff --check
+```
+
+Set KANDEV_SSO_UPGRADE_CANDIDATE_REVISION to the full HEAD SHA with the harness suffix -dirty for a modified checkout. Use separate disposable clusters for application-role restore tests and historical fixture imports that require PostgreSQL maintenance privileges. Run the following integrated check once per order 01 through 05 with its pinned prior revision, matching source and editor overlay from the Team SSO order, a separate absolute private evidence directory and fresh report path. Require all ten cells per order. Missing fixtures block evidence. No hosted dispatch implied.
+
+```bash
+set -euo pipefail
+test -n "$KANDEV_TEST_POSTGRES_DSN"
+test -d "$KANDEV_SSO_UPGRADE_PRIOR_SOURCE"
+test -f "$KANDEV_SSO_EDITOR_OVERLAY_FILE"
+test -f "$KANDEV_SSO_EDITOR_OVERLAY_SOURCE"
+test -d "$SSO_EVIDENCE_DIR"
+test -n "$KANDEV_SSO_UPGRADE_REPORT"
+log="$SSO_EVIDENCE_DIR/upgrade-$KANDEV_SSO_UPGRADE_ORDER.jsonl"
+(cd apps/backend && go test -p=1 -parallel=1 -trimpath -tags fts5 -overlay="$KANDEV_SSO_EDITOR_OVERLAY_FILE" -timeout 120m -count=1 -json -run '^TestSSOUpgradeCompatibility$' ./internal/backendapp) > "$log"
+python3 .github/scripts/sso-test-results.py verify upgrade --order "$KANDEV_SSO_UPGRADE_ORDER" --prior "$KANDEV_SSO_UPGRADE_PRIOR_REVISION" --candidate "$KANDEV_SSO_UPGRADE_CANDIDATE_REVISION" --jsonl "$log" --report "$KANDEV_SSO_UPGRADE_REPORT"
+```
+
+## Files likely touched
+
+- `apps/backend/internal/auth/store/sso_schema.go`
+- `apps/backend/internal/orgunit/sso_grants_schema.go`
+- `apps/backend/internal/orgunit/sso_grants_checks.go`
+- `apps/backend/internal/auth/store/sso_schema_test.go`
+- `apps/backend/internal/orgunit/sso_grants_test.go`
+- `apps/backend/internal/auth/service_sso_access.go`
+- `apps/backend/internal/auth/service_sso_controls.go`
+- `apps/backend/internal/auth/service_sso_cleanup.go`
+- `apps/backend/internal/auth/service_sso_refresh.go`
+- `apps/backend/internal/auth/store/sso_links.go`
+- `apps/backend/internal/auth/store/sso_bindings.go`
+- `apps/backend/internal/auth/store/sso_attempts.go`
+- `apps/backend/internal/auth/store/sso_refresh.go`
+- `apps/backend/internal/orgunit/sso_grants.go`
+- `apps/backend/internal/orgunit/unit_member_access.go`
+- `apps/backend/internal/orgunit/sso_rule_targets.go`
+- `apps/backend/internal/backendapp/auth.go`
+- `apps/backend/internal/backendapp/sso_binary_rollback_test.go`
+- `apps/web/e2e/tests/auth/team-sso.spec.ts`
+- `apps/web/e2e/tests/auth/mobile-team-sso.spec.ts`
+- `apps/backend/internal/backendapp/sso_access_ui_browser_fixture_test.go`
+- `apps/web/components/settings/sso/sso-settings.tsx`
+- `apps/backend/internal/launcher/maintenance_auth_recovery_run.go`
+- `apps/backend/internal/launcher/maintenance_auth_recovery.go`
+- `apps/backend/internal/launcher/maintenance_sso.go`
+- `apps/backend/internal/launcher/maintenance_sso_test.go`
+- `apps/backend/internal/backendapp/sso_upgrade_comparison_test.go`
+- `apps/backend/internal/backendapp/sso_upgrade_order02_test.go`
+- `apps/backend/internal/backendapp/sso_upgrade_order03_test.go`
+- `apps/backend/internal/backendapp/sso_upgrade_order04_test.go`
+- `apps/backend/internal/backendapp/sso_upgrade_order04_runner_test.go`
+- `apps/backend/internal/backendapp/sso_upgrade_order05_test.go`
+- `apps/backend/internal/backendapp/sso_upgrade_order05_runner_test.go`
+- `docs/public/authentication.md`
+- `.github/scripts/sso-test-results.py`
+- `.github/scripts/sso_test_results_test.py`
+- `apps/backend/internal/orgunit/store.go`
+- `apps/backend/internal/launcher/backup_sqlite.go`
+- `apps/backend/internal/backendapp/auth_plugin_bridge_test.go`
+- `apps/backend/internal/backendapp/sso_upgrade_harness_test.go`
+- `apps/backend/internal/backendapp/sso_upgrade_cells_test.go`
+- `apps/backend/internal/backendapp/sso_upgrade_control_test.go`
+- `apps/backend/internal/backendapp/sso_upgrade_ordinary_profiles_test.go`
+- `apps/backend/internal/backendapp/sso_upgrade_snapshot_test.go`
+
+## Dependencies
+
+01-ordinary
+
+## Risks
+
+A second store commit could strand the first. Compare schema and row digests after forced grant failure. Capture draft and recovery on both layouts with keyboard focus, wrapping and reachable save.
+
+## Parallelism
+
+sequential
+
+## Inputs
+
+Use the linked design, the plan's pinned revisions and the scenario inputs above.
+
+## Results
+
+```json
+[
+  {
+    "id": "atomic",
+    "attempt": 1,
+    "verdict": "pass",
+    "observed": "Both engines rolled back after auth and grant changes, cancellation and process exit. Retry committed once. CLI rejected mismatched confirmation and repeated preparation kept one backup.",
+    "revision": "2d07ee808dc921f337e3140f275a9f67c0155d0a-dirty",
+    "digest": "e300395c57c62e3f60285099dfb3ce6d103a6a4c893ea9e5bb076ae69e87205a",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/roles-GUgP9C",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/qualified-race.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/roles-GUgP9C": "88ac3b23b0997a3f664b3ab7fa24960ed267d41908aa2c8537634ac99794924e",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/qualified-race.log": "500742656e8ca839c8816e491b8f7b1f792506758009b44973592b366a885c32"
+    }
+  },
+  {
+    "id": "recovery",
+    "attempt": 1,
+    "verdict": "pass",
+    "observed": "Both engines repaired 2/absent, 3/absent, 2/1, 3/1 and 1/2 without startup. Prepared retry and active refusal passed.",
+    "revision": "2d07ee808dc921f337e3140f275a9f67c0155d0a-dirty",
+    "digest": "e300395c57c62e3f60285099dfb3ce6d103a6a4c893ea9e5bb076ae69e87205a",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/roles-GUgP9C",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/qualified-packages.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/roles-GUgP9C": "88ac3b23b0997a3f664b3ab7fa24960ed267d41908aa2c8537634ac99794924e",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/qualified-packages.log": "4c31dc30b48b5ea69bbc756493540ea40be6e731b9b3da0595de1e31771f8c8d"
+    }
+  },
+  {
+    "id": "draft",
+    "attempt": 1,
+    "verdict": "pass",
+    "observed": "Saved inactive drafts survived reload. The stale tab kept its edit after a 409 and saved after refresh on both viewports.",
+    "revision": "2d07ee808dc921f337e3140f275a9f67c0155d0a-dirty",
+    "digest": "e300395c57c62e3f60285099dfb3ce6d103a6a4c893ea9e5bb076ae69e87205a",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/qualified-packages.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-YyXzUQ/auth.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-YyXzUQ/mobile-chrome.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/qualified-packages.log": "4c31dc30b48b5ea69bbc756493540ea40be6e731b9b3da0595de1e31771f8c8d",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-YyXzUQ/auth.log": "3bb1a88a59b0e75087a96dcbe94f1ae56943fb1d7944b6da8ceaddfd92f6352d",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-YyXzUQ/mobile-chrome.log": "0440d27dce1f888c8111cf9a6529237dfb8ed8803f21e4010df2feedf5dbf4a8",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-YyXzUQ/auth/auth-team-sso--rollback-pr-9c667-can-save-and-reload-a-draft-auth/desktop-draft.png": "28c1c29946a9bc5b53d8df4c026adc183122b5eaad49d0bf26a7959415f963e6",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-YyXzUQ/mobile-chrome/auth-mobile-team-sso--roll-0aeb8-load-a-draft-in-legacy-mode-mobile-chrome/phone-draft.png": "63b494762d8fe9251bc7753170f8a80b5241a3ffaaf7866cffb4508bfd1db5e7",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-YyXzUQ/auth/auth-team-sso--rollback-pr-9c667-can-save-and-reload-a-draft-auth/desktop-stale.png": "24d2813fb519540e86cf43c1e5ba3b31eae7e1868c6489b4deb4dbd307e7181e",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-YyXzUQ/mobile-chrome/auth-mobile-team-sso--roll-0aeb8-load-a-draft-in-legacy-mode-mobile-chrome/phone-stale.png": "d6ecf6d151c7b053b7c36f2e34c400b7ee5e6a5509464585ae361317653c24cd"
+    },
+    "review": {
+      "desktop/draft": {
+        "capture": "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-YyXzUQ/auth/auth-team-sso--rollback-pr-9c667-can-save-and-reload-a-draft-auth/desktop-draft.png",
+        "simplicity": "The selected provider shows a disabled draft and its callback after reload.",
+        "visual": "Provider tabs, draft status and callback copy control remain distinct. The content is clear of the settings sidebar.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/draft": {
+        "capture": "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-YyXzUQ/mobile-chrome/auth-mobile-team-sso--roll-0aeb8-load-a-draft-in-legacy-mode-mobile-chrome/phone-draft.png",
+        "simplicity": "The selected provider shows a disabled draft and its callback after reload.",
+        "visual": "Provider tabs, draft status and callback copy control remain distinct. The phone layout wraps labels into one column.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "desktop/stale": {
+        "capture": "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-YyXzUQ/auth/auth-team-sso--rollback-pr-9c667-can-save-and-reload-a-draft-auth/desktop-stale.png",
+        "simplicity": "The conflict explains the newer revision and offers keep or discard while preserving the edited domain.",
+        "visual": "The outlined conflict panel appears above the retained domain entry with both recovery actions visible. The content is clear of the settings sidebar.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      },
+      "phone/stale": {
+        "capture": "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/visual-YyXzUQ/mobile-chrome/auth-mobile-team-sso--roll-0aeb8-load-a-draft-in-legacy-mode-mobile-chrome/phone-stale.png",
+        "simplicity": "The conflict explains the newer revision and offers keep or discard while preserving the edited domain.",
+        "visual": "The outlined conflict panel appears above the retained domain entry with both recovery actions visible. The phone layout wraps labels into one column.",
+        "simplicity_verdict": "pass",
+        "visual_verdict": "pass"
+      }
+    }
+  },
+  {
+    "id": "backup",
+    "attempt": 1,
+    "verdict": "pass",
+    "observed": "SQLite snapshot and PostgreSQL custom dump matched their isolated restores. A separate application owner reopened the prepared PostgreSQL target. Changed backups, changed rows and unsafe host state were refused.",
+    "revision": "2d07ee808dc921f337e3140f275a9f67c0155d0a-dirty",
+    "digest": "e300395c57c62e3f60285099dfb3ce6d103a6a4c893ea9e5bb076ae69e87205a",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/roles-GUgP9C",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/docs.log"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/roles-GUgP9C": "88ac3b23b0997a3f664b3ab7fa24960ed267d41908aa2c8537634ac99794924e",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/docs.log": "ced9fe1bbd2692ad89ac17af81003d94a645fda32d01040f4e27df119ae9b968"
+    }
+  },
+  {
+    "id": "reports",
+    "attempt": 1,
+    "verdict": "pass",
+    "observed": "Verified ten cells for each pinned Order 01–05. Strict comparator and negative report tests passed.",
+    "revision": "2d07ee808dc921f337e3140f275a9f67c0155d0a-dirty",
+    "digest": "e300395c57c62e3f60285099dfb3ce6d103a6a4c893ea9e5bb076ae69e87205a",
+    "evidence": [
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/qualified-packages.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/ordinary-profile.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/strict2.log",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/matrix01-tfkg_43d/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/matrix02-444ru3pu/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/matrix03-52jiwnzq/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/matrix04-icnpko50/report.json",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/matrix05-91d73nw_/report.json"
+    ],
+    "sha256": {
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/qualified-packages.log": "4c31dc30b48b5ea69bbc756493540ea40be6e731b9b3da0595de1e31771f8c8d",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/ordinary-profile.log": "ed0ba9ed894068371c7095e2c4c85340b5a1f9f77a8873bec6117ca4be4d1abc",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/strict2.log": "669f2a41f398b9803016d770246c16dda804a5bf9acd011678b2e8c0873e7311",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/matrix01-tfkg_43d/report.json": "5840a8b0649204a21cd358f5aa63ea57a07cc307d4c0eeabc5129b1eff94e472",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/matrix02-444ru3pu/report.json": "113fdc596d47cf0f6ade44baeb1bbb09d06f58eb0216ff12bf0aa16e586ac69e",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/matrix03-52jiwnzq/report.json": "ee701b23b802d260fa3f7090deefb0afbb385c669438c3318ade81199ff93b0d",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/matrix04-icnpko50/report.json": "2fb92491ddf3cb6cba799c2b5c7a2c9dff53e2759e1d6d5f9f812a8423c32dbf",
+      "~/.cache/kdev-control/runs/sso-binary-rollback-20261226/matrix05-91d73nw_/report.json": "26f171cf9b6329553b0de532acfec660e25ed87bb7772d355fa8fdf8b194967a"
+    }
+  }
+]
+```

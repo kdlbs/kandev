@@ -60,7 +60,7 @@ func TestSSOInstanceScopeIgnoresRetainedTenantAssignmentWhenTenancyIsOff(t *test
 }
 
 func TestSSOAdminGroupCannotBeTheOnlyAdmissionConstraint(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	f.svc.cfg.Features.MultiTenancy = true
 	f.svc.SetOrgStatusChecker(func(context.Context, string) (bool, error) { return true, nil })
 	f.svc.SetSSOTenantGuard(func(context.Context, *sqlx.Tx, string) (bool, error) { return true, nil })
@@ -89,7 +89,7 @@ func TestValidCanonicalSSOOriginRejectsEmptyValue(t *testing.T) {
 }
 
 func TestSSOV2BindingCurrentRequiresActiveModeAndEnabledAuth(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	binding := seedSSOV2TestBinding(t, f, "binding-current", "instance", "", []string{"example.com"})
@@ -124,7 +124,7 @@ func TestSSOV2BindingCurrentRequiresActiveModeAndEnabledAuth(t *testing.T) {
 }
 
 func TestSSOInstanceBindingIsRejectedAtCommitWhenTenancyIsEnabled(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	f.svc.cfg.Features.MultiTenancy = true
@@ -138,7 +138,7 @@ func TestSSOInstanceBindingIsRejectedAtCommitWhenTenancyIsEnabled(t *testing.T) 
 }
 
 func TestSSOConnectCredentialStoreFailureRemainsRetryable(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	setupEnabled(t, f)
 	if _, err := f.authDB.Exec(`DROP TABLE auth_identities`); err != nil {
 		t.Fatalf("remove credential table: %v", err)
@@ -154,7 +154,7 @@ func TestSSOConnectCredentialStoreFailureRemainsRetryable(t *testing.T) {
 }
 
 func TestSSOAttemptStoreFailureRemainsRetryable(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	binding := seedSSOV2TestBinding(t, f, "binding-instance", "instance", "", []string{"example.com"})
@@ -179,7 +179,7 @@ func TestSSOAttemptStoreFailureRemainsRetryable(t *testing.T) {
 }
 
 func TestSSOProvisioningRejectsNormalizedEmailCollisionAcrossTenants(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	foreign := &usermodels.User{
@@ -208,7 +208,7 @@ func TestSSOProvisioningRejectsNormalizedEmailCollisionAcrossTenants(t *testing.
 }
 
 func TestSSOConnectDefersMappedAuthorityUntilAdmittedSignIn(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	now := time.Now().UTC()
@@ -282,7 +282,7 @@ func TestSSOConnectDefersMappedAuthorityUntilAdmittedSignIn(t *testing.T) {
 }
 
 func TestSSOConnectRejectsPrivilegedUserAtCommitEvenWithMemberProjection(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	ctx := context.Background()
 	setupEnabled(t, f)
 	now := time.Now().UTC()
@@ -351,7 +351,7 @@ func TestSSOConnectRejectsPrivilegedUserAtCommitEvenWithMemberProjection(t *test
 }
 
 func TestSSOV2ProvisioningLinksSubjectAndPreservesStoredEmail(t *testing.T) {
-	f := newServiceFixture(t, true)
+	f := newPreparedSSOFixture(t)
 	setupEnabled(t, f)
 	binding := seedSSOV2TestBinding(t, f, "binding-instance", "instance", "", []string{"example.com"})
 	if _, err := f.authDB.Exec(`UPDATE auth_sso_mode SET mode = 'active' WHERE id = 1`); err != nil {
