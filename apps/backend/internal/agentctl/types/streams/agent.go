@@ -777,7 +777,9 @@ type AgentEvent struct {
 	// --- Background work fields (for "background_work_updated" and "background_work_output") ---
 
 	// BackgroundWork contains a normalized workload observation.
-	BackgroundWork   *WorkloadRunObservation    `json:"background_work,omitempty"`
+	BackgroundWork *WorkloadRunObservation `json:"background_work,omitempty"`
+
+	// ReplayShellExits carries confirmed outcomes for previously recorded shells.
 	ReplayShellExits map[string]ReplayShellExit `json:"replay_shell_exits,omitempty"`
 
 	// BackgroundWorkOutput contains an incremental output stream chunk.

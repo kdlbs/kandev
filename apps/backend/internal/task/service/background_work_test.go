@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/kandev/kandev/internal/agentctl/types/streams"
 	"github.com/kandev/kandev/internal/task/models"
+	"github.com/kandev/kandev/internal/task/repository"
 )
 
 func TestBackgroundWorkOutputMergeUsesJSONDeliveredUTF8Offsets(t *testing.T) {
@@ -434,6 +436,8 @@ func TestTerminalReplayPreservesSettledFinishedAtAndTitle(t *testing.T) {
 }
 
 func TestCodexReplayExit(t *testing.T) {
+	t.Run("partial failure", testReplayPartialFailure)
+	t.Run("concurrent update", testReplayConcurrentUpdate)
 	svc, ctx, task, session, repo := newBackgroundWorkSession(t)
 	const id = `"native":shell:exec-1`
 	launch := streams.WorkloadRunObservation{WorkID: id, Kind: streams.WorkloadKindShell, State: streams.RunStateRunning,
@@ -468,4 +472,74 @@ func TestCodexReplayExit(t *testing.T) {
 	rows, err := svc.backgroundWork.ListBackgroundWorkloadsBySession(ctx, session)
 	require.NoError(t, err)
 	require.Len(t, rows, 2)
+}
+
+type replayWriteFailures struct {
+	repository.BackgroundWorkRepository
+	transient bool
+}
+
+func (r *replayWriteFailures) CompareAndSwapBackgroundWorkloadAndRun(
+	ctx context.Context, job *models.BackgroundWorkload, run *models.BackgroundRun, revision *int64,
+) (*models.BackgroundWorkload, *models.BackgroundRun, error) {
+	switch job.ID {
+	case `"native":shell:broken`:
+		return nil, nil, errors.New("persistent failure")
+	case `"native":shell:retry`:
+		if !r.transient {
+			r.transient = true
+			return nil, nil, errors.New("temporary failure")
+		}
+	}
+	return r.BackgroundWorkRepository.CompareAndSwapBackgroundWorkloadAndRun(ctx, job, run, revision)
+}
+
+func testReplayPartialFailure(t *testing.T) {
+	svc, ctx, task, session, _ := newBackgroundWorkSession(t)
+	exits := map[string]streams.ReplayShellExit{}
+	for _, id := range []string{`"native":shell:broken`, `"native":shell:retry`, `"native":shell:healthy`} {
+		require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, streams.WorkloadRunObservation{
+			WorkID: id, Kind: streams.WorkloadKindShell, State: streams.RunStateRunning,
+		}, task, session))
+		exits[id] = streams.ReplayShellExit{State: streams.RunStateInterrupted}
+	}
+	svc.backgroundWork = &replayWriteFailures{BackgroundWorkRepository: svc.backgroundWork}
+	changes, err := svc.ReconcileReplayShellExits(ctx, task, session, "native", exits)
+	require.ErrorContains(t, err, "persistent failure")
+	require.Len(t, changes, 2)
+	require.ElementsMatch(t, []string{`"native":shell:retry`, `"native":shell:healthy`}, []string{changes[0].WorkID, changes[1].WorkID})
+}
+
+func testReplayConcurrentUpdate(t *testing.T) {
+	for _, successor := range []bool{false, true} {
+		svc, ctx, task, session, repo := newBackgroundWorkSession(t)
+		const id = `"native":shell:busy`
+		launch := streams.WorkloadRunObservation{WorkID: id, Kind: streams.WorkloadKindShell, State: streams.RunStateRunning}
+		require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, launch, task, session))
+		stale, err := repo.GetBackgroundWorkload(ctx, session, id)
+		require.NoError(t, err)
+		appendOutput := func() {
+			require.NoError(t, svc.AppendBackgroundWorkloadOutput(ctx, streams.WorkloadOutputChunk{WorkID: id, Chunk: "more"}, session))
+		}
+		if successor {
+			launch.RunID = "replacement"
+			require.NoError(t, svc.RecordBackgroundWorkloadObservation(ctx, launch, task, session))
+		} else {
+			appendOutput()
+		}
+		changed, err := svc.applyReplayShellExit(ctx, stale, streams.ReplayShellExit{State: streams.RunStateInterrupted})
+		require.NoError(t, err)
+		appendOutput()
+		saved, err := repo.GetBackgroundWorkload(ctx, session, id)
+		require.NoError(t, err)
+		if successor {
+			require.Nil(t, changed)
+			require.Equal(t, "replacement", saved.RunID)
+			require.Equal(t, "running", saved.State)
+		} else {
+			require.NotNil(t, changed)
+			require.Equal(t, "moremore", saved.Output)
+			require.Equal(t, "interrupted", saved.State)
+		}
+	}
 }

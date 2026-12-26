@@ -230,7 +230,7 @@ func TestCodexReplayExitDelivery(t *testing.T) {
 	})
 	require.NoError(t, err)
 	publisher := lifecycle.NewEventPublisher(bus, log)
-	execution := &lifecycle.AgentExecution{TaskID: taskID, SessionID: sessionID, AgentID: "codex-acp"}
+	execution := &lifecycle.AgentExecution{TaskID: taskID, SessionID: sessionID, AgentID: codexACPAgentType}
 	encoded, err := json.Marshal(streams.AgentEvent{
 		Type: streams.EventTypeBackgroundWorkUpdated, SessionID: "native",
 		ReplayShellExits: map[string]streams.ReplayShellExit{id: {State: streams.RunStateFailed, ExitCode: exitCodePtr(-1)}},

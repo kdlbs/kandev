@@ -529,7 +529,7 @@ func TestWireBackgroundShellUsesLaunchDescription(t *testing.T) {
 
 func TestWireCodexReplayExit(t *testing.T) {
 	f := newWireFixture(t)
-	f.adapter.cfg.AgentID = "codex-acp"
+	f.adapter.cfg.AgentID = codexACPAgentID
 	f.adapter.cfg.AgentBackgroundWorkEnabled = true
 	f.initialize()
 	resume := func(fail bool) error {

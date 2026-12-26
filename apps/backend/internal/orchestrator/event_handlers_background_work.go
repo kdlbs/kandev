@@ -729,13 +729,15 @@ func (s *Service) observeStreamBackgroundActivity(ctx context.Context, payload *
 	s.observeBackgroundActivity(ctx, payload.TaskID, payload.SessionID, payload.Data.DeliveryStreamID, payload.Data.DeliverySequence, activity, state)
 }
 
+const codexACPAgentType = "codex-acp"
+
 type replayShellReconciler interface {
 	ReconcileReplayShellExits(context.Context, string, string, string, map[string]streams.ReplayShellExit) ([]streams.WorkloadRunObservation, error)
 }
 
 func (s *Service) reconcileReplayShellExits(ctx context.Context, payload *runtime.AgentStreamEventPayload) {
 	recorder, ok := s.backgroundWorkObserver.(replayShellReconciler)
-	if !ok || payload.AgentType != "codex-acp" {
+	if !ok || payload.AgentType != codexACPAgentType {
 		return
 	}
 	changed, err := recorder.ReconcileReplayShellExits(ctx, payload.TaskID, payload.SessionID, payload.Data.ACPSessionID, payload.Data.ReplayShellExits)
@@ -747,6 +749,9 @@ func (s *Service) reconcileReplayShellExits(ctx context.Context, payload *runtim
 	}
 	subject := events.BuildBackgroundWorkUpdatedSubject(payload.SessionID)
 	for i := range changed {
-		_ = s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &changed[i]))
+		if err := s.eventBus.Publish(ctx, subject, bus.NewEvent(events.BackgroundWorkUpdated, "orchestrator", &changed[i])); err != nil {
+			s.logger.Warn("failed to publish replayed shell exit", zap.String("subject", subject),
+				zap.String("work_id", changed[i].WorkID), zap.Error(err))
+		}
 	}
 }

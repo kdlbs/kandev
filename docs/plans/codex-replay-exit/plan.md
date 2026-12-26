@@ -57,7 +57,7 @@ a native wire resume. No new Playwright journey.
 
 ## Verification results
 
-All five focused Go tests passed. The [work order](task-01-reconcile.md#results) records the replay, delivery and persistence evidence.
+All five focused Go tests passed. The [work order](task-01-reconcile.md#results) records the replay, delivery and persistence evidence, including partial write failures and concurrent updates.
 
 ## Risks
 

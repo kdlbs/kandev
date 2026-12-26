@@ -716,25 +716,44 @@ func (s *Service) ReconcileReplayShellExits(ctx context.Context, taskID, session
 		return nil, err
 	}
 	var changed []streams.WorkloadRunObservation
+	var failures []error
 	prefix := strconv.Quote(root) + ":shell:"
 	for _, job := range jobs {
+		if err := ctx.Err(); err != nil {
+			failures = append(failures, err)
+			break
+		}
 		exit, ok := exits[job.ID]
 		if !ok || !exit.State.IsTerminal() || job.TaskID != taskID || !strings.HasPrefix(job.ID, prefix) {
 			continue
 		}
 		saved, err := s.applyReplayShellExit(ctx, job, exit)
 		if err != nil {
-			return changed, err
+			failures = append(failures, fmt.Errorf("settle replayed shell %q: %w", job.ID, err))
+			continue
 		}
 		if saved != nil {
 			changed = append(changed, committedWorkloadObservation(saved))
 		}
 	}
-	return changed, nil
+	return changed, errors.Join(failures...)
 }
 
 func (s *Service) applyReplayShellExit(ctx context.Context, job *models.BackgroundWorkload, exit streams.ReplayShellExit) (*models.BackgroundWorkload, error) {
+	sessionID, workID := job.SessionID, job.ID
+	var lastErr error
 	for attempt := 0; attempt < backgroundWorkWriteAttempts; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if attempt > 0 {
+			var err error
+			job, err = s.backgroundWork.GetBackgroundWorkload(ctx, sessionID, workID)
+			if err != nil {
+				lastErr = err
+				continue
+			}
+		}
 		// Codex ACP terminals have one lifetime per native ID. An explicit run
 		// identity belongs to another execution and cannot be inferred from replay.
 		if job == nil || job.Kind != string(streams.WorkloadKindShell) || job.RunID != "" || streams.RunState(job.State).IsTerminal() {
@@ -745,13 +764,10 @@ func (s *Service) applyReplayShellExit(ctx context.Context, job *models.Backgrou
 		next.State, next.ExitCode, next.FinishedAt = string(exit.State), exit.ExitCode, &now
 		next.Revision++
 		saved, _, err := s.backgroundWork.CompareAndSwapBackgroundWorkloadAndRun(ctx, &next, nil, &job.Revision)
-		if !errors.Is(err, repository.ErrBackgroundWorkVersionConflict) {
-			return saved, err
+		if err == nil {
+			return saved, nil
 		}
-		job, err = s.backgroundWork.GetBackgroundWorkload(ctx, job.SessionID, job.ID)
-		if err != nil {
-			return nil, err
-		}
+		lastErr = err
 	}
-	return nil, repository.ErrBackgroundWorkVersionConflict
+	return nil, lastErr
 }

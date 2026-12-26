@@ -305,6 +305,11 @@ the same native root, terminal and run identity. Apply the existing ownership
 fences and skip ambiguous matches, superseded runs and final rows. Never insert
 a row for a replayed foreground terminal. Preserve origin, command and output.
 
+Retry writes a bounded number of times, reloading the row before each retry.
+A shell that still fails to save must not prevent later shells from settling.
+Log exhausted writes and failed publications. A later successful resume can
+reconcile a shell whose exit could not be saved.
+
 Publish only committed changes through the normal background update channel.
 Repeated resumes converge on one result without foreground turn events or
 changes to queue admission. Keep live list handling and other adapters intact.

@@ -87,7 +87,7 @@ Other providers, UI layout and changes to foreground or queue behavior.
       ],
       "setup": "Persist running shell with output and another active run",
       "action": "Apply exit twice and reload. Try unmatched foreground, different root, successor, silence and missing list",
-      "expected": "One failed history record with original output and origin, no active entry for it, no insertion or unrelated settlement",
+      "expected": "One failed history record with original output and origin, no active entry for it, no insertion or unrelated settlement. A transient write error recovers, a persistent failure leaves other jobs eligible, and retries preserve concurrent output and successor runs",
       "check": "TestCodexReplayExit",
       "surfaces": []
     }
@@ -132,6 +132,8 @@ Reuse the wire resume fixture and existing workload service tests.
 
 The Verification command ran on the base revision plus the changes identified by the digest. The initial failing wire test is retained alongside the passing run in `red.log`.
 
+The review regression first failed with zero committed updates when a shell write failed. The private evidence includes that run in `fixup-red.log` and the passing run in `fixup.log`.
+
 ```json
 [
   {
@@ -175,6 +177,51 @@ The Verification command ran on the base revision plus the changes identified by
       "/root/.cache/kdev-control/runs/codex-exit.tX4FeD/tests.log": "6aa082341b700dfa85470436e2ee2865eaedffb4e3aa8e170270ea2f51da6c7e"
     },
     "verdict": "pass"
+  },
+  {
+    "id": "wire",
+    "attempt": 2,
+    "resolution": "Reran on the review correction after adding bounded retries, publication logging and CI lint fixes.",
+    "revision": "fe48cb359967be651e718abbf04165b96d82ea2d",
+    "digest": "bd88e32fe352204ccfc10597408a78e034dd4889d84a9e8dc3c06de9d4640479",
+    "observed": "Only successful resume emitted a batch with failed and completed exits. Quiet and foreign terminals were excluded.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/codex-exit.tX4FeD/fixup.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/codex-exit.tX4FeD/fixup.log": "ba44412b488879a4ceab07bf30943afdb5948a0958b13efbf0fba5cfced58bbf"
+    }
+  },
+  {
+    "id": "delivery",
+    "attempt": 2,
+    "resolution": "Reran on the review correction after adding bounded retries, publication logging and CI lint fixes.",
+    "revision": "fe48cb359967be651e718abbf04165b96d82ea2d",
+    "digest": "bd88e32fe352204ccfc10597408a78e034dd4889d84a9e8dc3c06de9d4640479",
+    "observed": "Two serialized deliveries produced one committed update with retained output and exit -1.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/codex-exit.tX4FeD/fixup.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/codex-exit.tX4FeD/fixup.log": "ba44412b488879a4ceab07bf30943afdb5948a0958b13efbf0fba5cfced58bbf"
+    }
+  },
+  {
+    "id": "history",
+    "attempt": 2,
+    "resolution": "Reran on the review correction after adding bounded retries, publication logging and CI lint fixes.",
+    "revision": "fe48cb359967be651e718abbf04165b96d82ea2d",
+    "digest": "bd88e32fe352204ccfc10597408a78e034dd4889d84a9e8dc3c06de9d4640479",
+    "observed": "Transient errors were retried, a persistent error did not stop other jobs, and a stale row revision preserved appended output or skipped a replacement run.",
+    "verdict": "pass",
+    "evidence": [
+      "/root/.cache/kdev-control/runs/codex-exit.tX4FeD/fixup.log"
+    ],
+    "sha256": {
+      "/root/.cache/kdev-control/runs/codex-exit.tX4FeD/fixup.log": "ba44412b488879a4ceab07bf30943afdb5948a0958b13efbf0fba5cfced58bbf"
+    }
   }
 ]
 ```
