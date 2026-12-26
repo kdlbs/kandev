@@ -54,7 +54,7 @@ Open **Settings > Agents** (`/settings/agents`). Kandev scans the host on which 
 
 ![Settings > Agents showing detected agent CLIs, profiles, configured status, unavailable status, update indicators, and New profile controls.](../screenshots/settings-agents.png)
 
-The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, MiniMax, FreeHand, and ZCode. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
+The production registry currently shows Auggie, Claude, Codex, Copilot, Gemini, OpenCode, Amp, Qwen, iFlow (beta), Droid, Kilocode, Pi, Cursor, Kimi, Kiro, Qoder, Trae, `omp`, Devin, Grok, Hermes, Goose, Muse, Antigravity, MiniMax, FreeHand, ZCode, and Maki. An entry is usable only when its executable is supported on the current platform and available to the Kandev process. Development and E2E profiles can add mock agents that are not product integrations.
 
 Hermes launches with `hermes acp`. Install the required `hermes` executable from its **Settings > Agents** card, which runs the official Hermes installer. Hermes currently supports task and workspace sessions. Office-assigned skill injection is not yet supported.
 
@@ -431,6 +431,58 @@ copied auth file. Containers keep an isolated FreeHand home at
 Kandev does not copy sessions, `config.json`, or the host home. A copied
 ChatGPT sign-in can refresh and invalidate the host copy. Renew it with
 `freehand login` on the host, then reset or reprovision the environment.
+
+### Maki
+
+[Maki](https://maki.sh) runs through its native ACP server at `maki acp`.
+Kandev detects Maki when `maki` is on the backend's `PATH` and
+`maki acp --help` succeeds. The models and the `build` and `plan` modes come
+from Maki.
+
+Maki needs a model provider before Kandev can read its models. Set a provider
+key such as `ANTHROPIC_API_KEY`, or run `maki auth login` on the Kandev host.
+Without a provider, the Maki profile shows a login warning. **Open terminal**
+in that warning runs `maki auth login`. The provider list is long, so scroll
+up for the built-in providers.
+
+On POSIX hosts, the Maki install action runs the official
+`https://maki.sh/install.sh` installer into the first writable directory on
+the backend's `PATH`. On Windows, use Maki's
+[PowerShell installer](https://maki.sh/docs/quick-start/).
+
+By default, Maki edits files inside the task workspace without asking. It asks
+before shell commands, web requests, and MCP tools, including Kandev's own. To
+allow Kandev's task tools without a prompt, add this to
+`~/.config/maki/permissions.toml`:
+
+```toml
+[mcp.kandev]
+default = "allow"
+```
+
+Maki loads a repository's `.maki` configuration only from folders you trust,
+and every task worktree is a new folder. To load it in worktrees, add their
+location to `~/.config/maki/init.lua`. Trusted repositories can run code when
+Maki starts, so do this only when you trust every repository you open:
+
+```lua
+maki.setup({ trust = { paths = { "~/.kandev/tasks/**" } } })
+```
+
+Kandev adds profile CLI flags after `maki acp`, which accepts only `--model`
+and `--yolo`. `--yolo` turns off Maki's permission prompts.
+
+For remote and container executors, select **Copy auth files** to deliver the
+Anthropic, OpenAI, Google, Copilot, xAI, and Z.AI sign-ins saved in
+`~/.local/state/maki/auth`. You can also bind `ANTHROPIC_API_KEY`,
+`OPENAI_API_KEY`, `GEMINI_API_KEY`, or `OPENROUTER_API_KEY` from a secret.
+Kandev removes an `XDG_STATE_HOME` override from Maki processes, so sign-ins
+and sessions always use that default location. If you set the variable, sign in
+again from Kandev. Containers keep sign-ins and sessions in an isolated
+`/root/.local/state/maki`. Kandev does not copy host sessions or
+`~/.config/maki`. A copied OAuth sign-in can refresh on the executor and
+invalidate the host copy. To recover, run `maki auth login` on the host, then
+reset the environment.
 
 ### Pi command surfaces
 
