@@ -14,9 +14,20 @@ on:
   merge_group:
     types: [checks_requested]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      full_suite:
+        description: Run the complete frontend verification suite
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      verdict:
+        description: Successful frontend verification verdict
+        value: ${{ jobs.frontend-gate.outputs.verdict }}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ inputs.full_suite && format('full-ci-frontend-{0}', github.ref) || format('{0}-{1}', github.workflow, github.ref) }}
   # Never cancel a merge-queue run. Its ref is unique per queue entry, so a
   # cancellation here could only come from a mis-keyed group, and the queue
   # would read the cancelled check as a failure and eject the pull request.
@@ -52,6 +63,7 @@ jobs:
     outputs:
       plan: ${{ steps.plan.outputs.plan }}
       run: ${{ steps.detect.outputs.run }}
+      full: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
       timing_digest: ${{ steps.timing-snapshot.outputs.digest }}
       timing_run_id: ${{ steps.timing-snapshot.outputs.run_id }}
       timing_attempt: ${{ steps.timing-snapshot.outputs.attempt }}
@@ -68,6 +80,11 @@ jobs:
           # other job in this workflow already pays for a full clone.
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
 
       - name: Classify cumulative PR impact
         id: impact
@@ -114,8 +131,10 @@ jobs:
             scripts/web-native-toolchain.test.mjs
             .github/scripts/ci-*
             .github/scripts/changed-paths.py
+            .github/scripts/full-ci-admission.cjs
             .github/scripts/runner-plan.py
             .github/actions/plan-external-runners/**
+            .github/workflows/full-ci.yml
             !**/*.md
             !**/*.mdx
             !**/*.markdown
@@ -223,6 +242,11 @@ jobs:
         shell: bash
         working-directory: ${{ github.workspace }}
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
 
       - name: Resolve pnpm store path
         id: pnpm-store
@@ -460,7 +484,7 @@ jobs:
   frontend_tests:
     name: Frontend Tests (${{ matrix.shard }}/2)
     needs: [changes]
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -477,16 +501,21 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Mark workspace safe for git
+        shell: bash
+        working-directory: ${{ github.workspace }}
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
+
       - name: Download frozen frontend timing input
         uses: ./.github/actions/download-artifact-retry
         with:
           name: ${{ needs.changes.outputs.timing_artifact_name }}
           path: ${{ runner.temp }}/frontend-timing-input
-
-      - name: Mark workspace safe for git
-        shell: bash
-        working-directory: ${{ github.workspace }}
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Resolve pnpm store path
         id: pnpm-store
@@ -573,18 +602,27 @@ jobs:
   # frontend verification jobs above are correctly skipped, so the merge queue
   # always has a conclusion to read instead of a check that stays pending.
   frontend-gate:
-    name: Frontend Tests Passed
+    name: ${{ inputs.full_suite && 'Frontend suite verdict' || (vars.KANDEV_REVIEW_FIRST_CI == 'true' && github.event_name == 'pull_request' && 'Frontend quick checks' || 'Frontend Tests Passed') }}
     runs-on: ${{ fromJSON(needs.changes.outputs.plan || '{"frontend_gate_runner":"ubuntu-latest"}').frontend_gate_runner }}
     needs: [changes, frontend, frontend_tests]
     if: always()
+    outputs:
+      verdict: ${{ steps.suite-verdict.outputs.verdict }}
 
     steps:
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$GITHUB_SHA" = "$EXPECTED_TESTED_REVISION"
+
       - name: Verify required jobs and evidence
+        id: verify
         if: always()
         env:
           CHANGES_RESULT: ${{ needs.changes.result }}
           RUNNER_PLAN: ${{ needs.changes.outputs.plan }}
           RUN_REQUIRED: ${{ needs.changes.outputs.run }}
+          FULL_REQUIRED: ${{ needs.changes.outputs.full }}
           FRONTEND_RESULT: ${{ needs.frontend.result }}
           FRONTEND_TESTS_RESULT: ${{ needs.frontend_tests.result }}
         run: |
@@ -597,16 +635,22 @@ jobs:
             echo "Missing change-selection verdict." >&2
             exit 1
           fi
-          expected=skipped
-          if [[ "${RUN_REQUIRED}" == "true" ]]; then expected=success; fi
-          for entry in "frontend:${FRONTEND_RESULT}" "frontend_tests:${FRONTEND_TESTS_RESULT}"; do
-            name="${entry%%:*}"
-            result="${entry#*:}"
-            if [[ "${result}" != "${expected}" ]]; then
-              echo "${name}: expected ${expected}, got ${result}" >&2
-              exit 1
-            fi
-          done
+          if [[ "${FULL_REQUIRED}" != "true" && "${FULL_REQUIRED}" != "false" ]]; then
+            echo "Missing full-suite selection verdict." >&2
+            exit 1
+          fi
+          quick_expected=skipped
+          full_expected=skipped
+          if [[ "${RUN_REQUIRED}" == "true" ]]; then quick_expected=success; fi
+          if [[ "${RUN_REQUIRED}" == "true" && "${FULL_REQUIRED}" == "true" ]]; then full_expected=success; fi
+          if [[ "${FRONTEND_RESULT}" != "${quick_expected}" ]]; then
+            echo "frontend: expected ${quick_expected}, got ${FRONTEND_RESULT}" >&2
+            exit 1
+          fi
+          if [[ "${FRONTEND_TESTS_RESULT}" != "${full_expected}" ]]; then
+            echo "frontend_tests: expected ${full_expected}, got ${FRONTEND_TESTS_RESULT}" >&2
+            exit 1
+          fi
 
       - name: Checkout source for local actions
         if: needs.changes.outputs.run == 'true' && needs.frontend.result == 'success' && needs.frontend_tests.result == 'success'
@@ -664,3 +708,7 @@ jobs:
         with:
           path: .github/cache/frontend-timing-profile
           key: frontend-timings-v1-${{ runner.os }}-${{ runner.arch }}-${{ needs.changes.outputs.timing_compatibility_hash }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Publish frontend suite verdict
+        id: suite-verdict
+        run: echo "verdict=success" >> "$GITHUB_OUTPUT"

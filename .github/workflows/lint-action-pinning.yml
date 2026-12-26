@@ -44,6 +44,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
+
       - name: Test action-pinning lint
         run: python3 .github/scripts/lint-action-pinning_test.py
 
@@ -73,6 +78,9 @@ jobs:
       - name: Test automatic review input isolation
         run: python3 .github/scripts/automatic-review-inputs_test.py
 
+      - name: Test Claude review posting guard
+        run: python3 .github/scripts/claude-post-pr-review_test.py
+
       - name: Test OpenCode code review workflow contract
         run: python3 .github/scripts/opencode-code-review-workflow-contract_test.py
 
@@ -90,6 +98,8 @@ jobs:
       - name: Test CI efficiency and required gates
         run: |
           python3 .github/scripts/ci-efficiency_test.py
+          python3 .github/scripts/full-ci-gate_test.py
+          node --test .github/scripts/full-ci-admission.test.cjs
           python3 .github/scripts/ci-impact_test.py
           python3 .github/scripts/ci-dependencies_test.py
           node --test .github/scripts/ci-web-dependencies.test.mjs

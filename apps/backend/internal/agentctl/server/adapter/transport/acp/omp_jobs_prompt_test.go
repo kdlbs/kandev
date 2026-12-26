@@ -297,17 +297,15 @@ func TestOMPQueuedLaunchDefersProviderReplacement(t *testing.T) {
 			<-hang
 			return acp.PromptResponse{}, nil
 		}
-		done := make(chan struct{})
-		go func() {
-			defer close(done)
-			_ = a.Prompt(context.Background(), "hang", nil, 1)
-		}()
+		done := make(chan error, 1)
+		go func() { done <- a.Prompt(context.Background(), "hang", nil, 1) }()
 		synctest.Wait()
 		feedOMPSession(a, a.GetSessionID(), 1, ompBashLaunch(ompTestCall))
 		a.notifQueue <- notifWork{sync: make(chan struct{}), afterBarrier: func() { <-stalled }}
 		a.enqueueACPUpdate(makeNotification(a.GetSessionID(), ompBashRunning(ompTestCall, "bg_1")), 1)
-		require.Error(t, a.Cancel(t.Context()))
-		<-done
+		// The prompt result records whether cancellation abandoned the local RPC.
+		_ = a.Cancel(t.Context())
+		require.ErrorIs(t, <-done, errPromptAbandonedAfterCancel)
 		require.Error(t, a.ProviderMCPReplacementReady(t.Context()), "the launch is received but not processed")
 		close(stalled)
 		requireOMPStates(t, agedOMPJobs(a), streams.RunStateRunning)
@@ -353,8 +351,8 @@ func TestOMPJobEvidenceAfterAnAbandonedPromptAges(t *testing.T) {
 		done := make(chan error, 1)
 		go func() { done <- a.Prompt(context.Background(), "hang", nil, 1) }()
 		synctest.Wait()
-		require.Error(t, a.Cancel(t.Context()), "the agent never answers the cancel")
-		require.Error(t, <-done)
+		_ = a.Cancel(t.Context())
+		require.ErrorIs(t, <-done, errPromptAbandonedAfterCancel)
 		time.Sleep(ompJobGrace)
 		requireOMPStates(t, agedOMPJobs(a), streams.RunStateUnknown)
 
