@@ -2,6 +2,7 @@ package promptsync
 
 import (
 	"context"
+	"fmt"
 	"sort"
 
 	promptmodels "github.com/kandev/kandev/internal/prompts/models"
@@ -45,7 +46,11 @@ func (s *Service) Check(ctx context.Context, req *SetConfigRequest) (*CheckResul
 	if err := s.checkWorkspace(ctx, cfg.WorkspaceID); err != nil {
 		return nil, err
 	}
-	if cfg.Provider != reposync.ProviderGitLab && s.github != nil {
+	if cfg.Provider != reposync.ProviderGitHub && cfg.Provider != reposync.ProviderGitLab &&
+		!s.catalog().IsPluginProvider(cfg.Provider) {
+		return nil, fmt.Errorf("%w (%q)", reposync.ErrProviderUnavailable, cfg.Provider)
+	}
+	if cfg.Provider != reposync.ProviderGitLab && !s.usesPluginFetch(cfg) && s.github != nil {
 		if ctx, err = s.github.BindWorkspaceGitHubHost(ctx, cfg.WorkspaceID, cfg.GitHubHost); err != nil {
 			return nil, err
 		}
@@ -68,7 +73,7 @@ func (s *Service) checkTarget(ctx context.Context, req *SetConfigRequest) (*Conf
 		defer s.mu.Unlock()
 		return s.lockedAuthorizedConfig(ctx)
 	}
-	if err := req.Normalize(); err != nil {
+	if err := req.Normalize(s.catalog()); err != nil {
 		return nil, err
 	}
 	if err := s.authorize(ctx, req.WorkspaceID); err != nil {
@@ -101,7 +106,7 @@ func findConflicts(desired []promptservice.SyncedPromptFile, prompts []*promptmo
 // SaveAndSync stores the configuration and runs one sync with the user's
 // conflict choices, under one hold of the service lock.
 func (s *Service) SaveAndSync(ctx context.Context, req *SetConfigRequest) (*SaveOutcome, error) {
-	if err := req.Normalize(); err != nil {
+	if err := req.Normalize(s.catalog()); err != nil {
 		return nil, err
 	}
 	if err := s.authorize(ctx, req.WorkspaceID); err != nil {

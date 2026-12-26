@@ -1,6 +1,12 @@
 package models
 
-import "time"
+import (
+	"context"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+)
 
 const (
 	WorkflowWaitKindCI              = "ci"
@@ -14,6 +20,7 @@ const (
 	WorkflowWaitStateCancelled      = "cancelled"
 	WorkflowWaitStateSuperseded     = "superseded"
 	WorkflowWaitStateDispatched     = "dispatched"
+	WorkflowWaitStateDelivered      = "delivered"
 	WorkflowWaitStateAbandoned      = "abandoned"
 	WorkflowWaitObservationInterval = 5 * time.Minute
 	WorkflowWaitMaxEvaluations      = 578
@@ -96,4 +103,46 @@ func (wait WorkflowWait) EvaluationBudget() int {
 		return WorkflowWaitMaxEvaluations
 	}
 	return budget
+}
+
+const WorkflowWaitCICursorPrefix = "ci2:"
+
+type WorkflowWaitCIObservation struct {
+	Cursor string
+	State  string
+}
+
+// Compare leaves an unknown observation alone. Legacy baselines and confirmed
+// reruns advance silently so only a new terminal outcome wakes the agent.
+func (o WorkflowWaitCIObservation) Compare(previous string) (result string, rebase bool) {
+	if o.Cursor == previous || !strings.HasPrefix(o.Cursor, WorkflowWaitCICursorPrefix) {
+		return "", false
+	}
+	switch o.State {
+	case "pending":
+		return "", true
+	case "success", "failure":
+		if !strings.HasPrefix(previous, WorkflowWaitCICursorPrefix) {
+			return "", true
+		}
+		return "ci:updated:" + o.State, false
+	default:
+		return "", false
+	}
+}
+
+type workflowWaitDeliveryKey struct{}
+
+// WithWorkflowWaitDelivery binds a server admission or transcript write to its queue entry.
+func WithWorkflowWaitDelivery(ctx context.Context, queueID string) context.Context {
+	return context.WithValue(ctx, workflowWaitDeliveryKey{}, queueID)
+}
+
+func WorkflowWaitDeliveryID(ctx context.Context) string {
+	id, _ := ctx.Value(workflowWaitDeliveryKey{}).(string)
+	return id
+}
+
+func QueuedTranscriptMessageID(taskID, sessionID string, sourceIDs []string) string {
+	return uuid.NewSHA1(uuid.NameSpaceOID, []byte("kandev:queued-transcript:"+taskID+":"+sessionID+":"+strings.Join(sourceIDs, ","))).String()
 }

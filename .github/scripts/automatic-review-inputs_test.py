@@ -87,8 +87,31 @@ class AutomaticReviewInputsTest(unittest.TestCase):
         self.git(self.origin, "update-ref", "refs/pull/42/head", self.head)
         self.work = self.directory / "work"
         self.git(self.directory, "clone", "--no-local", str(self.origin), str(self.work))
+        self.gh_bin = self.directory / "bin"
+        self.gh_bin.mkdir()
+        gh = self.gh_bin / "gh"
+        gh.write_text(
+            "#!/usr/bin/env python3\n"
+            "import os\n"
+            "from pathlib import Path\n"
+            "import sys\n"
+            "if sys.argv[1:3] != ['api', 'repos/fixture/repo/pulls/42']:\n"
+            "    raise SystemExit('unexpected gh command')\n"
+            "values = Path(os.environ['GH_HEAD_SEQUENCE_FILE']).read_text().splitlines()\n"
+            "index_file = Path(os.environ['GH_HEAD_INDEX_FILE'])\n"
+            "index = int(index_file.read_text()) if index_file.exists() else 0\n"
+            "index_file.write_text(str(index + 1))\n"
+            "value = values[min(index, len(values) - 1)]\n"
+            "if value == 'ERROR':\n"
+            "    print('fixture API failure', file=sys.stderr)\n"
+            "    raise SystemExit(1)\n"
+            "print(value)\n"
+        )
+        gh.chmod(0o755)
         self.env = {
-            **os.environ,
+            **{k: v for k, v in os.environ.items() if k not in {"BASH_ENV", "BASH_FUNC_gh%%"}},
+            "PATH": f"{self.gh_bin}{os.pathsep}{os.environ.get('PATH', '')}",
+            "GITHUB_REPOSITORY": "fixture/repo",
             "TRUSTED_SHA": self.trusted,
             "BASE_SHA": self.base,
             "HEAD_SHA": self.head,
@@ -112,16 +135,21 @@ class AutomaticReviewInputsTest(unittest.TestCase):
         entry = next(item for item in manifest["files"] if item["path"] == path)
         return context / entry["context_path"]
 
-    def prepare(self, job_name: str, *, head: str | None = None, workflow: str = "opencode-code-review", overrides: dict | None = None) -> subprocess.CompletedProcess[str]:
+    def prepare(self, job_name: str, *, head: str | None = None, workflow: str = "opencode-code-review", overrides: dict | None = None, live_heads: list[str] | None = None) -> subprocess.CompletedProcess[str]:
         source = (ROOT / f".github/workflows/{workflow}.yml").read_text()
         block = job(source, job_name)
         checkout = re.search(r"(?m)^          ref: (.+)$", block).group(1)
         selected = self.trusted if checkout == "${{ github.workflow_sha }}" else self.head
         self.git(self.work, "checkout", "--detach", selected)
         script = step_run(block, "Build review inputs")
+        sequence = self.directory / "gh-head-sequence"
+        index = self.directory / "gh-head-index"
+        sequence.write_text("\n".join(live_heads or [self.head]) + "\n")
+        index.unlink(missing_ok=True)
+        use_live_head = workflow == "claude-code-review" and job_name == "claude-review-fork"
         return subprocess.run(
             ["bash", "-euo", "pipefail", "-c", script], cwd=self.work,
-            env={**self.env, "HEAD_SHA": head or self.head, **(overrides or {})}, text=True, capture_output=True,
+            env={**self.env, "HEAD_SHA": head or self.head, "GH_HEAD_SEQUENCE_FILE": str(sequence), "GH_HEAD_INDEX_FILE": str(index), **({"VERIFY_CURRENT_HEAD": "1"} if use_live_head else {}), **(overrides or {})}, text=True, capture_output=True,
         )
 
     # @covers AC-CI-ACTIONS-SECURITY-001.1, AC-CI-ACTIONS-SECURITY-001.2
@@ -173,9 +201,91 @@ class AutomaticReviewInputsTest(unittest.TestCase):
     def test_claude_fork_prepares_the_same_immutable_data_boundary(self) -> None:
         result = self.prepare("claude-review-fork", workflow="claude-code-review", overrides={"REVIEW_DIR": ".claude-review"})
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("review_result=ready", (self.directory / "outputs").read_text())
         self.assertEqual(self.git(self.work, "rev-parse", "HEAD").stdout.strip(), self.trusted)
         self.assertIn("trusted workflow review skill", (self.work / ".claude-review/guidelines.md").read_text())
         self.assertEqual(self.prepared_file(self.work / ".claude-review/head-context", "new-file.txt").read_text(), "exact event-head file\n")
+
+    # @covers AC-CI-VERIFY-003.2
+    def test_confirmed_head_movement_before_preparation_is_superseded(self) -> None:
+        result = self.prepare(
+            "claude-review-fork",
+            workflow="claude-code-review",
+            overrides={"REVIEW_DIR": ".claude-review"},
+            live_heads=[self.trusted],
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("review_result=superseded", (self.directory / "outputs").read_text())
+        self.assertIn("remove and reapply `safe-to-review`", (self.directory / "summary").read_text())
+        self.assertFalse((self.work / ".claude-review/review.patch").exists())
+
+    # @covers AC-CI-VERIFY-003.2
+    def test_confirmed_head_movement_during_history_fetch_is_superseded(self) -> None:
+        self.git(self.origin, "checkout", "hostile")
+        self.git(self.origin, "commit", "--allow-empty", "-m", "new PR head")
+        moved_head = self.git(self.origin, "rev-parse", "HEAD").stdout.strip()
+        self.git(self.origin, "update-ref", "refs/pull/42/head", moved_head)
+
+        result = self.prepare(
+            "claude-review-fork",
+            workflow="claude-code-review",
+            overrides={"REVIEW_DIR": ".claude-review"},
+            live_heads=[self.head, moved_head],
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("review_result=superseded", (self.directory / "outputs").read_text())
+        self.assertNotIn("fetched PR head does not match HEAD_SHA", result.stderr)
+        self.assertFalse((self.work / ".claude-review/head-context/manifest.json").exists())
+
+    # @covers AC-CI-VERIFY-003.2
+    def test_history_mismatch_with_unchanged_live_head_remains_a_failure(self) -> None:
+        self.git(self.origin, "checkout", "hostile")
+        self.git(self.origin, "commit", "--allow-empty", "-m", "new PR head")
+        moved_head = self.git(self.origin, "rev-parse", "HEAD").stdout.strip()
+        self.git(self.origin, "update-ref", "refs/pull/42/head", moved_head)
+
+        for recheck in (self.head, "ERROR"):
+            with self.subTest(recheck=recheck):
+                result = self.prepare(
+                    "claude-review-fork",
+                    workflow="claude-code-review",
+                    overrides={"REVIEW_DIR": ".claude-review"},
+                    live_heads=[self.head, recheck],
+                )
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("fetched PR head does not match HEAD_SHA", result.stderr)
+                if recheck == "ERROR":
+                    self.assertIn("Unable to verify the current PR head", result.stderr)
+                outputs = self.directory / "outputs"
+                self.assertNotIn("review_result=superseded", outputs.read_text() if outputs.exists() else "")
+
+    # @covers AC-CI-VERIFY-003.2
+    def test_unavailable_head_lookup_preserves_a_visible_failure(self) -> None:
+        result = self.prepare(
+            "claude-review-fork",
+            workflow="claude-code-review",
+            overrides={"REVIEW_DIR": ".claude-review"},
+            live_heads=["ERROR"],
+        )
+
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Unable to verify the current PR head", result.stderr)
+        self.assertFalse((self.work / ".claude-review/review.patch").exists())
+
+    # @covers AC-CI-VERIFY-003.2
+    def test_current_head_after_preparation_blocks_obsolete_review_input(self) -> None:
+        result = self.prepare(
+            "claude-review-fork",
+            workflow="claude-code-review",
+            overrides={"REVIEW_DIR": ".claude-review"},
+            live_heads=[self.head, self.trusted],
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("review_result=superseded", (self.directory / "outputs").read_text())
+        self.assertFalse((self.work / ".claude-review/review.patch").exists())
 
     def test_invalid_base_or_output_path_fails_before_writing(self) -> None:
         for overrides in ({"BASE_SHA": "--upload-pack=other"}, {"REVIEW_DIR": "../private"}):

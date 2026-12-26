@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -176,6 +177,10 @@ func testSSOUpgradeCompatibility(t *testing.T) {
 	for _, cell := range cells {
 		cell := cell
 		t.Run(cell.Name, func(t *testing.T) {
+			// The current and pinned runtimes must boot with the same cell settings.
+			t.Setenv("KANDEV_FEATURES_AUTH", strconv.FormatBool(cell.Mode.Auth))
+			t.Setenv("KANDEV_FEATURES_MULTI_TENANCY", strconv.FormatBool(cell.Mode.MultiTenancy))
+			t.Setenv("KANDEV_FEATURES_USAGE_HISTORY", strconv.FormatBool(cell.Mode.UsageHistory))
 			harness.runUpgradeCell(t, cell)
 		})
 	}

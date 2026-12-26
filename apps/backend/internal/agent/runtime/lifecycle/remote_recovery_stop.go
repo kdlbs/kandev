@@ -418,7 +418,7 @@ func (m *Manager) validatePendingRemoteStopOwner(ctx context.Context, entry *rem
 			return errRemoteRecoveryFenced
 		}
 	}
-	if !sameRemoteRecoveryOwner(entry.snapshot, current, entry.record) {
+	if !sameRemoteRecoveryOwner(entry.snapshot, current, entry.record) && !sshReplaySettledPinnedOwner(entry, current) {
 		m.removeRemoteRecovery(entry, true)
 		return errRemoteRecoveryFenced
 	}

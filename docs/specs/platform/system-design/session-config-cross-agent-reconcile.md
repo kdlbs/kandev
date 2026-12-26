@@ -184,8 +184,10 @@ disabled.
 Share the unique ID lookup and boolean conversion with startup. Convert only
 outgoing values for unambiguous booleans. Keep ordinary validation for other
 tokens and existing filtering for missing evidence. Always issue the ordered
-reset writes, even on a reported match. Startup match suppression and Codex
-speed mappings stay local to startup and resume. Preserve captured data and
+reset writes, even on a reported match. Startup match suppression stays
+local to startup and resume. Codex speed mappings also apply here, and
+[saved launch settings](saved-launch-settings.md) defines how a value that is no
+longer offered is skipped. Preserve captured data and
 the strict ACP validator. Propagate setter failures before readiness and
 automatic prompts. Process restart uses the same restoration path.
 

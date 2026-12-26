@@ -30,6 +30,7 @@ type workflowWaitStore interface {
 	CancelWorkflowWait(context.Context, string, string, string, string, string, string, time.Time) (*models.WorkflowWait, bool, error)
 	ClaimWorkflowWaitEvaluation(context.Context, string, time.Time, bool) (*models.WorkflowWait, bool, bool, error)
 	ReleaseWorkflowWaitEvaluation(context.Context, string, int64) error
+	RebaseWorkflowWaitCI(context.Context, string, int64, string) error
 	ReleaseWorkflowWaitEventEvaluation(context.Context, string, int64) error
 	SettleWorkflowWait(context.Context, string, int64, string, string, time.Time) (*models.WorkflowWait, bool, error)
 	GetWorkflowWait(context.Context, string, string) (*models.WorkflowWait, error)
@@ -267,9 +268,14 @@ func (h *Handlers) reconcileClaimedCIWorkflowWait(
 		return settleRegisteredWorkflowWait(ctx, store, wait.WaitID, claimed.Version,
 			models.WorkflowWaitStateSuperseded, "ci:source_changed", claimed)
 	}
-	if workflowWaitPRCursor(*current) != wait.SourceCursor {
+	result, rebase := current.WorkflowWaitCI.Compare(claimed.SourceCursor)
+	if result != "" {
 		return settleRegisteredWorkflowWait(ctx, store, wait.WaitID, claimed.Version,
-			models.WorkflowWaitStateReady, "ci:updated", claimed)
+			models.WorkflowWaitStateReady, result, claimed)
+	}
+	if rebase {
+		_ = store.RebaseWorkflowWaitCI(ctx, wait.WaitID, claimed.Version, current.WorkflowWaitCI.Cursor)
+		return claimed
 	}
 	_ = store.ReleaseWorkflowWaitEvaluation(ctx, wait.WaitID, claimed.Version)
 	return claimed
@@ -462,7 +468,7 @@ func workflowWaitRegistrationPayload(wait *models.WorkflowWait, inserted bool) m
 		status = "cancelled"
 	case models.WorkflowWaitStateReady, models.WorkflowWaitStateExpired,
 		models.WorkflowWaitStateSuperseded, models.WorkflowWaitStateDispatching,
-		models.WorkflowWaitStateDispatched, models.WorkflowWaitStateAbandoned:
+		models.WorkflowWaitStateDispatched, models.WorkflowWaitStateDelivered, models.WorkflowWaitStateAbandoned:
 		status = "already_settled"
 	}
 	payload := map[string]any{

@@ -154,6 +154,7 @@
   "task:worktree": "Technical term kept in English across localized developer tooling.",
   "task:worktreeNumbered": "Technical term kept in English across localized developer tooling.",
   "workflows:branchLabel": "Technical term kept in English across localized developer tooling.",
+  "workflows:gitRemoteLabel": "Technical term kept in English across localized developer tooling.",
   "workspaces:globalSecretScope": "Technical term kept in English across localized developer tooling.",
   "workspaces:sourceLocal": "Technical term kept in English across localized developer tooling."
 }

@@ -5,8 +5,10 @@ recheck and direct verdict to delivery. Do not signal completion of PR.
 The full initial Review procedure follows.
 
 When a PR exists, check the remote head and [CI obligations](ci.md).
-Use [integrated QA](../../../../VERIFICATION.md) while CI runs. A held fork run may remain an explicit
-delivery blocker. Report its URL without taking privileged actions.
+Use [integrated QA](../../../../VERIFICATION.md) while lightweight CI runs;
+don't wait for a full matrix that has not been requested. A held fork run may
+remain an explicit delivery blocker. Report its URL to a maintainer without
+taking privileged actions.
 
 Read the original request, design, acceptance criteria and
 [evidence handoff](evidence-handoff.md). Revalidate the package and compare
@@ -93,6 +95,10 @@ Keep the candidate read-only. For a published PR apply the [initial review
 window](../../pr-fixup/references/waiting.md#initial-review-window).
 Group QA, CI and external findings against one stable candidate before
 requesting corrections. Avoid a push per comment.
+After accepted findings are grouped, send one correction batch. Recheck the
+updated candidate, renew approval, and request full verification only after
+the reviewer confirms that new head. A late finding invalidates approval and
+evidence for the changed head.
 When a probe fails, test related cases that share the same cause. For a
 timing issue, try partial state, local edits and a stale reply after a fresh
 update. Include regressions already checked in the same message so the

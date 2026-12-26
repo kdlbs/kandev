@@ -348,6 +348,9 @@ func (m *Manager) settledRemoteRecoveryDeliveryEvidence(
 		}
 		return errors.New("authenticated remote delivery descriptor changed the pinned submission owner")
 	}
+	if instance.RuntimeName == agentruntime.RuntimeSSH && sshRetainsInterruptedSubmission(ctx, snapshot, instance) {
+		return nil
+	}
 	return m.settledRemoteOmissionAllowed(ctx, snapshot, status, instance)
 }
 

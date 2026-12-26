@@ -14,6 +14,9 @@ from pathlib import Path
 
 # A valid pinned ref is exactly 40 lowercase hex characters.
 SHA_RE = re.compile(r"^[0-9a-f]{40}$")
+SELF_REPOSITORY_WORKFLOW_RE = re.compile(
+    r"^\$/\.github/workflows/[A-Za-z0-9_.-]+\.ya?ml$"
+)
 
 # Docker container actions are pinned by immutable registry digest.
 DOCKER_DIGEST_RE = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -37,6 +40,10 @@ def strip_balanced_quotes(value: str) -> str:
     return value
 
 
+def is_self_repository_workflow(value: str) -> bool:
+    return SELF_REPOSITORY_WORKFLOW_RE.fullmatch(value) is not None
+
+
 for path in sorted(p for ext in ("*.yml", "*.yaml") for p in workflows_dir.glob(ext)):
     for lineno, line in enumerate(path.read_text().splitlines(), start=1):
         m = USES_RE.match(line)
@@ -45,14 +52,14 @@ for path in sorted(p for ext in ("*.yml", "*.yaml") for p in workflows_dir.glob(
 
         uses_value = strip_balanced_quotes(m.group(1).strip())
 
-        # Local actions and reusable workflows reference checked-out source, not
-        # an external registry.
-        if uses_value.startswith("./"):
-            continue
-
         if "${{" in uses_value:
             rel = path.relative_to(Path(__file__).parent.parent.parent)
             violations.append((str(rel), lineno, line.strip()))
+            continue
+
+        # Local actions and reusable workflows reference checked-out source, not
+        # an external registry.
+        if uses_value.startswith("./") or is_self_repository_workflow(uses_value):
             continue
 
         # Split on the last `@` to separate the action name from its ref.

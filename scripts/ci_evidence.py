@@ -5,11 +5,21 @@ import json
 import re
 import subprocess
 import tempfile
-from urllib.parse import urlencode
+from datetime import datetime
 from zipfile import BadZipFile, ZipFile
 
 REPO = "kdlbs/kandev"
 LIMIT = 128 * 1024 * 1024
+PARENT_WORKFLOW = "full-ci.yml"
+PARENT_JOB_PREFIX = {
+    "backend-tests.yml": "Backend full suite",
+    "frontend-tests.yml": "Frontend full suite",
+    "e2e-tests.yml": "E2E full suite",
+    "sso-account-lifecycle-validation.yml": "SSO full suite",
+}
+FULL_CI_ADMITTED_JOB = "Full CI Request Admitted"
+CANDIDATE_REVISION_STEP_PREFIX = "Verify tested revision "
+WORKFLOW_DEFINITION_STEP_PREFIX = "Verify workflow definition revision "
 
 
 def validate(spec):
@@ -33,11 +43,15 @@ def validate(spec):
         raise ValueError("ci selectors and approval must be nonempty strings")
 
 
-def api(endpoint, binary=False):
+def api(endpoint, binary=False, paginate=False):
     # Never extract or execute contributor artifacts. Keep diagnostics free of response bodies.
     try:
         with tempfile.TemporaryFile() as output:
-            subprocess.run(["gh", "api", "--hostname", "github.com", f"repos/{REPO}/{endpoint}"],
+            command = ["gh", "api", "--hostname", "github.com"]
+            if paginate:
+                command.extend(["--paginate", "--slurp"])
+            command.append(f"repos/{REPO}/{endpoint}")
+            subprocess.run(command,
                            stdout=output, stderr=subprocess.DEVNULL, timeout=60, check=True)
             if output.tell() > LIMIT:
                 raise ValueError("CI evidence exceeds size limit")
@@ -85,26 +99,261 @@ def go_tests(blob, spec):
 
 
 def page(endpoint, field):
-    payload = api(endpoint + ("&" if "?" in endpoint else "?") + "per_page=100")
-    if len(payload[field]) != payload["total_count"]:
+    payloads = api(endpoint + ("&" if "?" in endpoint else "?") + "per_page=100", paginate=True)
+    if not isinstance(payloads, list):
         raise ValueError(f"incomplete {field} response")
-    return payload[field]
+    items, total_count = [], None
+    for payload in payloads:
+        values = payload.get(field) if isinstance(payload, dict) else None
+        count = payload.get("total_count") if isinstance(payload, dict) else None
+        if not isinstance(values, list) or not isinstance(count, int) or count < 0:
+            raise ValueError(f"invalid {field} response")
+        if total_count is None:
+            total_count = count
+        elif count != total_count:
+            raise ValueError(f"inconsistent {field} response")
+        items.extend(values)
+    if total_count is None or len(items) != total_count:
+        raise ValueError(f"incomplete {field} response")
+    return items
 
 
-def belongs_to_pr(run, pull):
-    source = pull["head"]
-    if run["pull_requests"]:
-        return any(entry["number"] == pull["number"] for entry in run["pull_requests"])
-    # GitHub can omit PR links for forks. Require unambiguous branch ownership
-    # across closed and open PRs as well as the exact repository and SHA.
-    if source["repo"]["full_name"] == REPO:
+def paginated_array(endpoint):
+    payloads = api(endpoint, paginate=True)
+    if not isinstance(payloads, list) or any(not isinstance(page, list) for page in payloads):
+        raise ValueError("incomplete pull request association response")
+    return [item for page in payloads for item in page]
+
+
+def pull_association_matches(association, pull):
+    if not isinstance(association, dict):
         return False
-    owner = source["repo"]["full_name"].split("/")[0]
-    query = urlencode(dict(state="all", head=owner + ":" + source["ref"], per_page=2))
-    candidates = api("pulls?" + query)
-    return (len(candidates) == 1 and candidates[0]["number"] == pull["number"]
-            and candidates[0]["head"]["sha"] == source["sha"]
-            and run["created_at"] >= pull["created_at"])
+    source = pull.get("head") if isinstance(pull.get("head"), dict) else {}
+    base = pull.get("base") if isinstance(pull.get("base"), dict) else {}
+    source_repo = source.get("repo") if isinstance(source.get("repo"), dict) else {}
+    associated_head = association.get("head") or {}
+    associated_base = association.get("base") or {}
+    return (
+        association.get("number") == pull["number"]
+        and (associated_head.get("repo") or {}).get("id") == source_repo.get("id")
+        and associated_head.get("ref") == source.get("ref")
+        and (associated_base.get("repo") or {}).get("id") == (base.get("repo") or {}).get("id")
+        and associated_base.get("sha") == base.get("sha")
+        and associated_base.get("ref") == base.get("ref")
+    )
+
+
+def belongs_to_pr(run, pull, source_sha):
+    source = pull.get("head") if isinstance(pull.get("head"), dict) else {}
+    source_repo = source.get("repo") if isinstance(source.get("repo"), dict) else {}
+    if run.get("head_sha") != source_sha or (run.get("head_repository") or {}).get("id") != source_repo.get("id"):
+        return False
+    associations = run.get("pull_requests")
+    if isinstance(associations, list) and associations:
+        return len(associations) == 1 and pull_association_matches(associations[0], pull)
+    candidates = paginated_array(f"commits/{source_sha}/pulls?per_page=100")
+    if len(candidates) != 1:
+        return False
+    matches = [item for item in candidates if pull_association_matches(item, pull)]
+    return len(matches) == 1
+
+
+def workflow_runs(filename, pull, source, source_repo):
+    source_sha = source.get("sha")
+    runs = page(f"actions/workflows/{filename}/runs?event=pull_request&head_sha={source_sha}", "workflow_runs")
+    return sorted(
+        [
+            run for run in runs
+            if run.get("event") == "pull_request"
+            and run.get("head_sha") == source_sha
+            and run.get("path", "").split("@", 1)[0] == ".github/workflows/" + filename
+            and run.get("head_branch") == source.get("ref")
+            and (run.get("head_repository") or {}).get("id") == source_repo.get("id")
+            and belongs_to_pr(run, pull, source_sha)
+        ],
+        key=lambda item: item.get("id", 0),
+        reverse=True,
+    )
+
+
+def run_attempts(run):
+    count = run.get("run_attempt")
+    if not isinstance(count, int) or count < 1 or count > 20:
+        raise ValueError("CI run attempt history is invalid or exceeds the supported limit")
+    attempts = []
+    for attempt in range(1, count + 1):
+        jobs = page(f"actions/runs/{run['id']}/attempts/{attempt}/jobs", "jobs")
+        attempts.append((attempt, jobs))
+    return attempts
+
+
+def latest_job(attempts, name):
+    for attempt, jobs in reversed(attempts):
+        matches = [job for job in jobs if job.get("name") == name]
+        if len(matches) > 1:
+            raise ValueError(f"missing or ambiguous CI evidence: {name}")
+        if matches:
+            return attempt, matches[0]
+    raise ValueError(f"missing CI evidence: {name}")
+
+
+def complete_run(run):
+    if "action_required" in (run.get("status"), run.get("conclusion")):
+        raise ValueError("CI awaits maintainer approval")
+    if run.get("status") != "completed":
+        raise ValueError(f"CI incomplete: {run.get('status')} {run.get('conclusion')}")
+    if run.get("conclusion") != "success":
+        raise ValueError(f"CI aggregate run did not succeed: {run.get('conclusion') or 'unknown'}")
+
+
+def complete_skipped_noop_run(run):
+    if run.get("status") != "completed":
+        raise ValueError(f"CI incomplete: {run.get('status')} {run.get('conclusion')}")
+    if run.get("conclusion") not in {"success", "skipped"}:
+        raise ValueError(
+            f"CI all-skipped no-op run concluded {run.get('conclusion') or 'unknown'}"
+        )
+
+
+def is_completed_skipped_noop(attempts, markers, admission):
+    if (
+        not markers
+        or admission is None
+        or admission.get("status") != "completed"
+        or admission.get("conclusion") != "skipped"
+    ):
+        return False
+    return bool(attempts) and all(
+        bool(jobs)
+        and all(
+            isinstance(job, dict)
+            and job.get("status") == "completed"
+            and job.get("conclusion") == "skipped"
+            for job in jobs
+        )
+        for _, jobs in attempts
+    )
+
+
+def candidate_revision(job):
+    return revision_from_step(job, CANDIDATE_REVISION_STEP_PREFIX)
+
+
+def workflow_definition_revision(job):
+    return revision_from_step(job, WORKFLOW_DEFINITION_STEP_PREFIX)
+
+
+def revision_from_step(job, prefix):
+    steps = job.get("steps") if isinstance(job, dict) else None
+    if not isinstance(steps, list):
+        return None
+    matches = [
+        step for step in steps
+        if isinstance(step, dict)
+        and isinstance(step.get("name"), str)
+        and step["name"].startswith(prefix)
+    ]
+    if len(matches) != 1:
+        return None
+    step = matches[0]
+    sha = step["name"][len(prefix):]
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        return None
+    if step.get("status") != "completed" or step.get("conclusion") != "success":
+        return None
+    return sha
+
+
+def admitted_parent(pull, source, source_repo, tested_sha):
+    runs = workflow_runs(PARENT_WORKFLOW, pull, source, source_repo)
+    for run in runs:
+        attempts = run_attempts(run)
+        markers = []
+        admission = None
+        for _, jobs in attempts:
+            found = [job for job in jobs if job.get("name") == FULL_CI_ADMITTED_JOB]
+            if len(found) > 1:
+                raise ValueError("Full CI admission marker is ambiguous")
+            if found:
+                markers.append(found[0])
+            found_admission = [job for job in jobs if job.get("name") == "Admit Full CI Request"]
+            if len(found_admission) > 1:
+                raise ValueError("Full CI admission job is ambiguous")
+            if found_admission:
+                admission = found_admission[0]
+        marker = next((job for job in reversed(markers) if job.get("conclusion") != "skipped"), None)
+        if marker is None:
+            if is_completed_skipped_noop(attempts, markers, admission):
+                complete_skipped_noop_run(run)
+                continue
+            if admission is not None and admission.get("conclusion") != "success":
+                raise ValueError("newest Full CI admission failed or did not complete successfully")
+            explicitly_not_admitted = (
+                bool(markers)
+                and admission is not None
+                and admission.get("status") == "completed"
+                and admission.get("conclusion") == "success"
+            )
+            if explicitly_not_admitted:
+                complete_run(run)
+                continue
+            raise ValueError("newest Full CI run has no explicit admission evidence")
+        if marker.get("head_sha") != source.get("sha"):
+            continue
+        revision = candidate_revision(marker)
+        if revision is None:
+            raise ValueError("newest Full CI admission marker does not prove its tested revision")
+        if revision != tested_sha:
+            continue
+        if workflow_definition_revision(marker) != tested_sha:
+            raise ValueError("Full CI admission marker does not prove the current workflow definition revision")
+        complete_run(run)
+        if marker.get("status") != "completed" or marker.get("conclusion") != "success":
+            raise ValueError("Full CI admission did not complete successfully")
+        return run, attempts
+    return None
+
+
+def selected_job(run, attempts, name, source_sha, tested_sha, step_name):
+    attempt, job = latest_job(attempts, name)
+    if job.get("head_sha") != source_sha:
+        raise ValueError(f"{name} does not match the immutable PR source head")
+    if candidate_revision(job) != tested_sha:
+        raise ValueError(f"{name} does not prove the current PR merge revision")
+    passed(job)
+    passed(one(job.get("steps", []), step_name))
+    return attempt, job
+
+
+def timestamp(value):
+    if not isinstance(value, str):
+        raise ValueError("CI evidence timestamp is missing")
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("CI evidence timestamp is invalid") from exc
+
+
+def artifact_for_job(artifacts, name, run, job, pull):
+    candidates = [item for item in artifacts if item.get("name") == name]
+    source = pull.get("head") if isinstance(pull.get("head"), dict) else {}
+    source_repo = source.get("repo") if isinstance(source.get("repo"), dict) else {}
+    base = pull.get("base") if isinstance(pull.get("base"), dict) else {}
+    base_repo = base.get("repo") if isinstance(base.get("repo"), dict) else {}
+    matching = []
+    for item in candidates:
+        workflow_run = item.get("workflow_run") if isinstance(item.get("workflow_run"), dict) else {}
+        if (workflow_run.get("id") != run.get("id")
+                or workflow_run.get("repository_id") != base_repo.get("id")
+                or workflow_run.get("head_repository_id") != source_repo.get("id")
+                or workflow_run.get("head_sha") != source.get("sha")):
+            continue
+        created_at = timestamp(item.get("created_at"))
+        if timestamp(job.get("started_at")) <= created_at <= timestamp(job.get("completed_at")):
+            matching.append(item)
+    if len(matching) != 1:
+        raise ValueError(f"missing, ambiguous or stale artifact for current candidate and selected job: {name}")
+    return matching[0]
 
 
 def clean_head():
@@ -118,38 +367,48 @@ def collect(pr, obligations):
         raise ValueError("CI evidence requires declared checks and --pr NUMBER")
     head = clean_head()
     pull = api(f"pulls/{pr}")
-    if (pull["number"] != pr or pull["state"] != "open" or pull["base"]["repo"]["full_name"] != REPO
-            or pull["base"]["ref"] != "main" or pull["head"]["sha"] != head):
+    if not isinstance(pull, dict):
         raise ValueError("expected open Kandev PR to main at current head")
-    source = pull["head"]
-    results, workflows = [], {}
+    base = pull.get("base") if isinstance(pull.get("base"), dict) else {}
+    source = pull.get("head") if isinstance(pull.get("head"), dict) else {}
+    source_repo = source.get("repo") if isinstance(source.get("repo"), dict) else {}
+    base_repo = base.get("repo") if isinstance(base.get("repo"), dict) else {}
+    if (pull.get("number") != pr or pull.get("state") != "open" or base_repo.get("full_name") != REPO
+            or base.get("ref") != "main" or source.get("sha") != head or not isinstance(source_repo.get("id"), int)):
+        raise ValueError("expected open Kandev PR to main at current head")
+    tested_sha = pull.get("merge_commit_sha")
+    if not isinstance(tested_sha, str) or not re.fullmatch(r"[0-9a-f]{40}", tested_sha):
+        raise ValueError("current PR merge revision is unavailable")
+    results, direct_workflows = [], {}
+    parent = None
+    if any(item["ci"]["workflow"] in PARENT_JOB_PREFIX for item in obligations):
+        parent = admitted_parent(pull, source, source_repo, tested_sha)
     for item in obligations:
         spec = item["ci"]
         filename = spec["workflow"]
-        if filename not in workflows:
-            runs = page(f"actions/workflows/{filename}/runs?event=pull_request&head_sha={head}", "workflow_runs")
-            matching = [r for r in runs if r["event"] == "pull_request" and r["head_sha"] == head
-                        and r["path"] == ".github/workflows/" + filename and r["head_branch"] == source["ref"]
-                        and (r.get("head_repository") or {}).get("full_name") == source["repo"]["full_name"]
-                        and belongs_to_pr(r, pull)]
-            if not matching:
-                raise ValueError(f"{filename}: no run attributable to this PR head. Check filters and fork approval.")
-            run = max(matching, key=lambda r: r["id"])
-            passed(run)
-            jobs = page(f"actions/runs/{run['id']}/attempts/{run['run_attempt']}/jobs", "jobs")
-            workflows[filename] = run, jobs
-        run, jobs = workflows[filename]
-        job = one(jobs, spec["job"])
-        passed(job)
-        passed(one(job["steps"], spec["step"]))
-        result = dict(order=item["order"], scenario=item["scenario"], pr=pr, head=head,
-                      workflow=filename, run=run["id"], attempt=run["run_attempt"], job=job["id"],
-                      step=spec["step"], verdict="pass")
+        if parent is not None and filename in PARENT_JOB_PREFIX:
+            run, attempts = parent
+            job_name = f"{PARENT_JOB_PREFIX[filename]} / {spec['job']}"
+            attempt, job = selected_job(run, attempts, job_name, source["sha"], tested_sha, spec["step"])
+            parent_fields = {"parent_workflow": PARENT_WORKFLOW, "parent_job": job_name}
+        else:
+            if filename not in direct_workflows:
+                matching = workflow_runs(filename, pull, source, source_repo)
+                if not matching:
+                    raise ValueError(f"{filename}: no run attributable to this PR head. Check filters and fork approval.")
+                run = matching[0]
+                complete_run(run)
+                direct_workflows[filename] = run, run_attempts(run)
+            run, attempts = direct_workflows[filename]
+            attempt, job = selected_job(run, attempts, spec["job"], source["sha"], tested_sha, spec["step"])
+            parent_fields = {}
+        result = dict(order=item["order"], scenario=item["scenario"], pr=pr, head=head, tested_sha=tested_sha,
+                      workflow=filename, run=run["id"], attempt=attempt, job=job["id"],
+                      step=spec["step"], verdict="pass", **parent_fields)
         if "go" in spec:
             go = spec["go"]
-            artifact = one(page(f"actions/runs/{run['id']}/artifacts", "artifacts"), go["artifact"])
-            if (artifact["expired"] or artifact["size_in_bytes"] > LIMIT
-                    or artifact["created_at"] < run["run_started_at"]):
+            artifact = artifact_for_job(page(f"actions/runs/{run['id']}/artifacts", "artifacts"), go["artifact"], run, job, pull)
+            if artifact["expired"] or artifact["size_in_bytes"] > LIMIT:
                 raise ValueError("expired, oversized or stale CI artifact")
             blob = api(f"actions/artifacts/{artifact['id']}/zip", binary=True)
             digest = hashlib.sha256(blob).hexdigest()
@@ -159,7 +418,14 @@ def collect(pr, obligations):
             result.update(artifact=artifact["id"], sha256=digest, tests=go["tests"])
         results.append(result)
     latest = api(f"pulls/{pr}")
-    if (clean_head() != head or latest["head"]["sha"] != head or latest["state"] != "open"
-            or latest["base"]["sha"] != pull["base"]["sha"] or latest["base"]["ref"] != "main"):
+    latest = latest if isinstance(latest, dict) else {}
+    latest_head = latest.get("head") if isinstance(latest.get("head"), dict) else {}
+    latest_base = latest.get("base") if isinstance(latest.get("base"), dict) else {}
+    latest_head_repo = latest_head.get("repo") if isinstance(latest_head.get("repo"), dict) else {}
+    if (clean_head() != head or latest_head.get("sha") != head or latest.get("state") != "open"
+            or latest_base.get("sha") != base.get("sha") or latest_base.get("ref") != "main"
+            or latest.get("merge_commit_sha") != tested_sha
+            or latest_head_repo.get("id") != source_repo["id"]
+            or (latest_base.get("repo") or {}).get("id") != base_repo.get("id")):
         raise ValueError("PR changed while collecting CI evidence")
     return results

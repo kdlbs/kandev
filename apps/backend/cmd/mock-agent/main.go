@@ -596,6 +596,9 @@ func (a *mockAgent) Prompt(ctx context.Context, req acp.PromptRequest) (acp.Prom
 	if resp, err, handled := a.handleCopilotInterruptionFixture(promptCtx, req.SessionId, prompt); handled {
 		return resp, err
 	}
+	if resp, err, handled := a.handleCopilotBackgroundShellFixture(promptCtx, req.SessionId, prompt); handled {
+		return resp, err
+	}
 	a.emitAvailableCommandsOnce(promptCtx, req.SessionId)
 	if handled, commandErr := a.handleConfigurationCommandFeedback(promptCtx, req.SessionId, prompt); handled {
 		return acp.PromptResponse{StopReason: acp.StopReasonEndTurn}, commandErr

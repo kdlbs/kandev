@@ -151,6 +151,8 @@ export type MockRepo = {
   owner: string;
   name: string;
   private?: boolean;
+  /** RFC 3339 time of the last push; the recent list orders by it. */
+  pushed_at?: string;
 };
 
 export type MockGitHubRepositoryDetails = {
@@ -240,6 +242,19 @@ export type MockGitLabMRSeed = Pick<MockGitLabMR, "iid" | "title"> &
     blocking_discussions_resolved?: boolean;
   };
 export type MockGitLabIssueSeed = Pick<MockGitLabIssue, "iid" | "title"> & Partial<MockGitLabIssue>;
+
+/** A GitLab project seeded into the mock. Seeds are ordered most recently active first. */
+export type MockGitLabProjectSeed = {
+  id: number;
+  path_with_namespace: string;
+  namespace: string;
+  path: string;
+  name: string;
+  web_url: string;
+  default_branch: string;
+  visibility?: string;
+  last_activity_at?: string;
+};
 
 function setIf(body: Record<string, unknown>, key: string, value: unknown) {
   if (value !== undefined && value !== null) body[key] = value;
@@ -2825,6 +2840,18 @@ export class ApiClient {
     await this.request("PUT", this.gitLabWorkspacePath("/api/v1/gitlab/mock/user", workspaceId), {
       username,
     });
+  }
+
+  /** Seeds projects for the recent list and search. Configure GitLab first: that rebuilds the mock client. */
+  async mockGitLabAddProjects(
+    workspaceId: string,
+    projects: MockGitLabProjectSeed[],
+  ): Promise<void> {
+    await this.request(
+      "POST",
+      this.gitLabWorkspacePath("/api/v1/gitlab/mock/projects", workspaceId),
+      { projects },
+    );
   }
 
   async mockGitLabAddMRs(

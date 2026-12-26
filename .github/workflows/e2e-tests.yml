@@ -16,9 +16,20 @@ on:
   # Manual trigger for verifying CI on draft PRs and ad-hoc reruns. The
   # default sharded run uses the same ref the user picks in the dispatch UI.
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      full_suite:
+        description: Run the complete E2E verification suite
+        required: false
+        type: boolean
+        default: false
+    outputs:
+      verdict:
+        description: Successful E2E verification verdict
+        value: ${{ jobs.e2e-report.outputs.verdict }}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ inputs.full_suite && format('full-ci-e2e-{0}', github.ref) || format('{0}-{1}', github.workflow, github.ref) }}
   # Never cancel a merge-queue run. Its ref is unique per queue entry, so a
   # cancellation here could only come from a mis-keyed group, and the queue
   # would read the cancelled check as a failure and eject the pull request.
@@ -60,6 +71,7 @@ jobs:
       impact: ${{ steps.impact.outputs.impact }}
       run: ${{ steps.test-only.outputs.run || steps.detect.outputs.run }}
       reason: ${{ steps.test-only.outputs.reason }}
+      full: ${{ inputs.full_suite || vars.KANDEV_REVIEW_FIRST_CI != 'true' || github.event_name != 'pull_request' }}
 
     steps:
       - name: Checkout code
@@ -68,6 +80,11 @@ jobs:
           # The base commit has to be present locally for the diff below.
           fetch-depth: 0
           persist-credentials: false
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
 
       - name: Classify cumulative PR impact
         id: impact
@@ -121,8 +138,10 @@ jobs:
             .github/scripts/ci-test-only-changes.py
             .github/scripts/ci-*
             .github/scripts/changed-paths.py
+            .github/scripts/full-ci-admission.cjs
             .github/scripts/runner-plan.py
             .github/actions/plan-external-runners/**
+            .github/workflows/full-ci.yml
             !**/*.md
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
@@ -171,7 +190,7 @@ jobs:
   helper_compile:
     name: Compile remaining helper platforms
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     container: ghcr.io/kdlbs/kandev-ci:build-latest
     timeout-minutes: 20
@@ -201,7 +220,7 @@ jobs:
   build:
     name: Build
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     # Build reads the GitHub API and downloads a timing artifact with the job token.
     # Select before checkout. Only canonical positive percentages enable burst prerequisites.
     runs-on: >-
@@ -236,6 +255,14 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 2
+
+      - name: Mark workspace safe for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
 
       - name: Set up pnpm
         uses: pnpm/action-setup@a8198c4bff370c8506180b035930dea56dbd5288 # v5
@@ -556,7 +583,7 @@ jobs:
   e2e:
     name: E2E Shard ${{ matrix.shard }}/${{ needs.build.outputs.count }}
     needs: [changes, build]
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ${{ matrix.runner }}
     # Pre-baked image bundles Node 24, pnpm 9.15.9, and the Playwright browser
     # binaries (Chromium etc.) — see .github/docker/ci-base/Dockerfile. This is
@@ -604,6 +631,11 @@ jobs:
 
       - name: Mark workspace safe for git
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
 
       - name: Resolve pnpm store path
         id: pnpm_store
@@ -733,7 +765,7 @@ jobs:
   playwright_image:
     name: Resolve Playwright runtime image
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -777,7 +809,7 @@ jobs:
   e2e-containers:
     name: E2E Containers Shard ${{ matrix.shard }}/${{ needs.build.outputs.containers }}
     needs: [changes, build, playwright_image]
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     # This job intentionally runs on the host ubuntu runner (NOT the kandev-ci
     # container image): the containers project needs direct access to the
     # host Docker daemon, and a docker-in-docker setup would break the tests'
@@ -806,6 +838,11 @@ jobs:
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
           persist-credentials: false
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
 
       - name: Verify Docker is available
         run: docker info
@@ -1193,7 +1230,7 @@ jobs:
   e2e-kubernetes-compatibility:
     name: Kubernetes Compatibility (${{ matrix.kubernetes_version }})
     needs: [changes, build]
-    if: needs.changes.outputs.run == 'true' && needs.build.outputs.selection == ''
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true' && needs.build.outputs.selection == ''
     runs-on: ubuntu-latest
     timeout-minutes: 35
     strategy:
@@ -1214,6 +1251,11 @@ jobs:
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
           persist-credentials: false
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
 
       - name: Verify Docker is available
         run: docker info
@@ -1365,7 +1407,7 @@ jobs:
   desktop-e2e:
     name: Desktop E2E Smoke
     needs: changes
-    if: needs.changes.outputs.run == 'true'
+    if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
     runs-on: ubuntu-latest
     # The desktop image contains the Rust toolchain, Tauri dependencies, and
     # Xvfb. Go is installed below for the packaged-launcher smoke.
@@ -1383,6 +1425,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Mark workspace safe for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$(git -C "$GITHUB_WORKSPACE" rev-parse HEAD)" = "$EXPECTED_TESTED_REVISION"
+
       - name: Set up Go
         uses: actions/setup-go@5064d95ba18d4a9dda7c4cc67adeb03aea1a2a14 # v7.0.0 + upstream dependency refresh
         with:
@@ -1390,9 +1440,6 @@ jobs:
           # Leave room for Rust artifacts and the release-shaped Go rebuild.
           # The shared setup-go cache also contains unrelated test builds.
           cache: false
-
-      - name: Mark workspace safe for git
-        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
 
       - name: Resolve pnpm store path
         id: pnpm_store
@@ -1434,9 +1481,11 @@ jobs:
         run: pnpm --filter @kandev/desktop e2e
 
   e2e-report:
-    name: E2E Tests Passed
+    name: ${{ inputs.full_suite && 'E2E suite verdict' || (vars.KANDEV_REVIEW_FIRST_CI == 'true' && github.event_name == 'pull_request' && 'E2E quick checks' || 'E2E Tests Passed') }}
     needs: [changes, helper_compile, build, playwright_image, e2e, e2e-containers, e2e-kubernetes-compatibility, desktop-e2e]
     if: always()
+    outputs:
+      verdict: ${{ steps.suite-verdict.outputs.verdict }}
     # Report aggregation queries GitHub history and downloads artifacts with the
     # job token, so it remains on a GitHub-hosted runner during the pilot.
     runs-on: ubuntu-latest
@@ -1456,18 +1505,23 @@ jobs:
         shell: bash
 
     steps:
+      - name: Verify tested revision ${{ github.sha }}
+        env:
+          EXPECTED_TESTED_REVISION: ${{ github.sha }}
+        run: test "$GITHUB_SHA" = "$EXPECTED_TESTED_REVISION"
+
       - name: Checkout code
-        if: needs.changes.outputs.run == 'true'
+        if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
         with:
           persist-credentials: false
 
       - name: Record report start time
-        if: needs.changes.outputs.run == 'true'
+        if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         run: echo "KANDEV_E2E_REPORT_STARTED_AT=$(date +%s)" >> "$GITHUB_ENV"
 
       - name: Set up pnpm
-        if: needs.changes.outputs.run == 'true'
+        if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         uses: pnpm/action-setup@a8198c4bff370c8506180b035930dea56dbd5288 # v5
         with:
           dest: ${{ runner.temp }}/kandev-e2e-pnpm
@@ -1475,19 +1529,19 @@ jobs:
           run_install: false
 
       - name: Set up Node.js
-        if: needs.changes.outputs.run == 'true'
+        if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
           node-version: '24'
 
       - name: Resolve pnpm store
-        if: needs.changes.outputs.run == 'true'
+        if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         id: pnpm_store
         working-directory: apps
         run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
 
       - name: Cache pnpm store
-        if: needs.changes.outputs.run == 'true'
+        if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.pnpm_store.outputs.path }}
@@ -1495,18 +1549,18 @@ jobs:
           restore-keys: pnpm-e2e-host-${{ runner.os }}-
 
       - name: Install dependencies
-        if: needs.changes.outputs.run == 'true'
+        if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         working-directory: apps
         run: pnpm install --frozen-lockfile
 
       - name: Verify timing report tools
-        if: needs.changes.outputs.run == 'true'
+        if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         run: |
           command -v unzip
           command -v gh
 
       - name: Download blob reports
-        if: needs.changes.outputs.run == 'true'
+        if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -1516,14 +1570,14 @@ jobs:
             --output apps/web/e2e/blob-reports
 
       - name: Download E2E shard manifests
-        if: needs.changes.outputs.run == 'true'
+        if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         uses: ./.github/actions/download-artifact-retry
         with:
           name: e2e-shard-manifests
           path: e2e-manifests
 
       - name: Download selected main timing profile
-        if: needs.changes.outputs.run == 'true'
+        if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         uses: ./.github/actions/download-artifact-retry
         continue-on-error: true
         with:
@@ -1531,7 +1585,7 @@ jobs:
           path: e2e/previous-profile
 
       - name: Collect timing and retry diagnostics
-        if: always() && needs.changes.outputs.run == 'true'
+        if: always() && needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         working-directory: apps/web
         run: |
           set -euo pipefail
@@ -1563,7 +1617,7 @@ jobs:
             --artifact-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID#artifacts"
 
       - name: Write E2E timing summary
-        if: always() && needs.changes.outputs.run == 'true'
+        if: always() && needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         working-directory: apps/web
         run: |
           node <<'NODE'
@@ -1644,7 +1698,7 @@ jobs:
           NODE
 
       - name: Upload timing profile candidate
-        if: always() && needs.changes.outputs.run == 'true'
+        if: always() && needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: e2e-timing-profile
@@ -1653,7 +1707,7 @@ jobs:
           retention-days: 30
 
       - name: Upload retry and shard timing summary
-        if: always() && needs.changes.outputs.run == 'true'
+        if: always() && needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: e2e-retry-summary
@@ -1662,7 +1716,7 @@ jobs:
           retention-days: 14
 
       - name: Merge reports
-        if: needs.changes.outputs.run == 'true' && hashFiles('apps/web/e2e/blob-reports/**/*.zip') != ''
+        if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true' && hashFiles('apps/web/e2e/blob-reports/**/*.zip') != ''
         working-directory: apps/web
         # `-c e2e/playwright.config.ts` is required because the blobs come from
         # two different absolute checkout paths: the containerized `e2e` shards
@@ -1694,7 +1748,7 @@ jobs:
       # to match the other lookup.
       - name: Locate latest main flake history
         id: flake-history-run
-        if: always() && needs.changes.outputs.run == 'true'
+        if: always() && needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_API_URL: ${{ github.api_url }}
@@ -1739,7 +1793,7 @@ jobs:
           NODE
 
       - name: Download previous flake history
-        if: always() && needs.changes.outputs.run == 'true' && steps.flake-history-run.outputs.run_id != ''
+        if: always() && needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true' && steps.flake-history-run.outputs.run_id != ''
         continue-on-error: true
         uses: ./.github/actions/download-artifact-retry
         with:
@@ -1750,7 +1804,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Write E2E flake report
-        if: always() && needs.changes.outputs.run == 'true'
+        if: always() && needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         working-directory: apps/web
         run: |
           set -euo pipefail
@@ -1777,7 +1831,7 @@ jobs:
             --sha "$GITHUB_SHA"
 
       - name: Upload flake history
-        if: always() && needs.changes.outputs.run == 'true'
+        if: always() && needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: e2e-flake-history
@@ -1786,7 +1840,7 @@ jobs:
           retention-days: 90
 
       - name: Upload merged report
-        if: needs.changes.outputs.run == 'true'
+        if: needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: playwright-report
@@ -1800,6 +1854,7 @@ jobs:
           CHANGES_RESULT: ${{ needs.changes.result }}
           RUNNER_PLAN: ${{ needs.changes.outputs.plan }}
           RUN_REQUIRED: ${{ needs.changes.outputs.run }}
+          FULL_REQUIRED: ${{ needs.changes.outputs.full }}
           REPORT_RESULT: ${{ job.status }}
           SKIP_REASON: ${{ needs.changes.outputs.reason }}
           HELPER_COMPILE_RESULT: ${{ needs.helper_compile.result }}
@@ -1819,8 +1874,12 @@ jobs:
             echo "Missing change-selection verdict." >&2
             exit 1
           fi
+          if [[ "${FULL_REQUIRED}" != "true" && "${FULL_REQUIRED}" != "false" ]]; then
+            echo "Missing full-suite selection verdict." >&2
+            exit 1
+          fi
           expected=skipped
-          if [[ "${RUN_REQUIRED}" == "true" ]]; then expected=success; fi
+          if [[ "${RUN_REQUIRED}" == "true" && "${FULL_REQUIRED}" == "true" ]]; then expected=success; fi
           for entry in \
             "helper_compile:${HELPER_COMPILE_RESULT}" \
             "build:${BUILD_RESULT}" \
@@ -1848,6 +1907,10 @@ jobs:
             echo "Application E2E skipped: ${SKIP_REASON:-irrelevant-paths}" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          if [[ "${FULL_REQUIRED}" == "false" ]]; then
+            echo "Full E2E verification is awaiting the authorized run-full-ci request." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           for report in retry-summary timing-profile merged-report; do
             if [[ ! -s "apps/web/e2e/${report}.json" ]]; then
               echo "Missing required E2E evidence: ${report}.json" >&2
@@ -1857,7 +1920,7 @@ jobs:
 
       - name: Compare proposed selection with full results
         id: compare
-        if: always() && needs.changes.outputs.run == 'true'
+        if: always() && needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         env:
           ALL_SUCCESS: ${{ job.status == 'success' && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
         run: python3 .github/scripts/ci-shadow.py report
@@ -1866,7 +1929,7 @@ jobs:
       # the required gate above. Runs after evidence and comparison checks.
       - name: Publish source coverage candidate
         id: source_coverage
-        if: always() && env.E2E_SOURCE_COVERAGE == '1' && needs.changes.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: always() && env.E2E_SOURCE_COVERAGE == '1' && needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         timeout-minutes: 2
         continue-on-error: true
         working-directory: apps/web
@@ -1892,7 +1955,7 @@ jobs:
             --lookup-bytes "${KANDEV_E2E_SOURCE_LOOKUP_BYTES:-}"
 
       - name: Upload source coverage candidate
-        if: always() && env.E2E_SOURCE_COVERAGE == '1' && needs.changes.outputs.run == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.source_coverage.outcome == 'success' && hashFiles('apps/web/e2e/source-index.json') != ''
+        if: always() && env.E2E_SOURCE_COVERAGE == '1' && needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.source_coverage.outcome == 'success' && hashFiles('apps/web/e2e/source-index.json') != ''
         continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -1902,7 +1965,7 @@ jobs:
           retention-days: 7
 
       - name: Upload timing diagnostics bundle
-        if: always() && needs.changes.outputs.run == 'true'
+        if: always() && needs.changes.outputs.run == 'true' && needs.changes.outputs.full == 'true'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: e2e-timing-diagnostics
@@ -1914,3 +1977,7 @@ jobs:
             apps/web/e2e/blob-reports/*metadata.json
           if-no-files-found: ignore
           retention-days: 14
+
+      - name: Publish E2E suite verdict
+        id: suite-verdict
+        run: echo "verdict=success" >> "$GITHUB_OUTPUT"

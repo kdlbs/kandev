@@ -277,7 +277,10 @@ class FrontendTestsWorkflowContractTest(unittest.TestCase):
         gate = frontend_gate_job(WORKFLOW.read_text(encoding="utf-8"))
         self.assertIn("needs: [changes, frontend, frontend_tests]", gate)
         self.assertIn("FRONTEND_TESTS_RESULT: ${{ needs.frontend_tests.result }}", gate)
-        self.assertIn('"frontend_tests:${FRONTEND_TESTS_RESULT}"', gate)
+        self.assertIn(
+            '"frontend_tests: expected ${full_expected}, got ${FRONTEND_TESTS_RESULT}"',
+            gate,
+        )
 
     def test_test_step_reproduces_the_production_environment(self) -> None:
         step = run_tests_step(WORKFLOW.read_text(encoding="utf-8"))

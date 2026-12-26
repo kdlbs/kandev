@@ -111,8 +111,14 @@ export const MemoizedMarkdown = memo(function MemoizedMarkdown({
       sourcePrefixes: sourcePrefixes ?? inheritedContext.sourcePrefixes,
       onOpenFile: onOpenFile ?? inheritedContext.onOpenFile,
       fileRootAliases: fileRootAliases ?? inheritedContext.fileRootAliases,
+      // The opener maps paths against the inherited root only.
+      vscodeFileOpener:
+        worktreePath && worktreePath !== inheritedContext.worktreePath
+          ? undefined
+          : inheritedContext.vscodeFileOpener,
     }),
     [
+      inheritedContext.vscodeFileOpener,
       fileRootAliases,
       inheritedContext.sessionId,
       inheritedContext.fileRootAliases,

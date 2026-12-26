@@ -1,0 +1,198 @@
+name: Full CI Gate
+
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] trusted metadata-only status reconciliation
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review, labeled, unlabeled]
+  workflow_run:
+    workflows:
+      - Review-first Full CI
+      - Backend Tests
+      - Frontend Tests
+      - E2E Tests
+      - Architecture Lint
+      - Lint Action Pinning
+      - Lint Harness Files
+      - Full CI Review Signal
+    types: [completed]
+  merge_group:
+    types: [checks_requested]
+  workflow_dispatch:
+    inputs:
+      pull_number:
+        description: Open main pull request to reconcile
+        required: false
+        type: number
+      merge_group_sha:
+        description: Synthetic merge-group commit to reconcile
+        required: false
+        type: string
+
+permissions: {}
+
+jobs:
+  resolve:
+    name: Resolve status target
+    if: github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      target_sha: ${{ steps.resolve.outputs.target_sha }}
+      review_pull_number: ${{ steps.review_signal.outputs.pull_number }}
+      review_head_sha: ${{ steps.review_signal.outputs.head_sha }}
+    steps:
+      - name: Check out the trusted workflow revision
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || 'refs/heads/main' }}
+          persist-credentials: false
+
+      - name: Download the completed review signal
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request_review' && github.event.workflow_run.status == 'completed'
+        continue-on-error: true
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: full-ci-review-signal
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/full-ci-review-signal
+
+      - name: Read the review signal PR locator
+        id: review_signal
+        if: always() && github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request_review' && github.event.workflow_run.status == 'completed'
+        continue-on-error: true
+        env:
+          REVIEW_SIGNAL_FILE: ${{ runner.temp }}/full-ci-review-signal/review-event.json
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$REVIEW_SIGNAL_FILE" ]]; then
+            echo "::warning::Review signal artifact is unavailable; PR associations cannot prove the event-time source head, so automatic reconciliation will stop."
+            exit 1
+          fi
+          test -f "$REVIEW_SIGNAL_FILE"
+          size="$(wc -c < "$REVIEW_SIGNAL_FILE")"
+          if (( size > 160 )); then
+            echo "Review signal artifact exceeds the metadata size limit." >&2
+            exit 1
+          fi
+          signal_fields="$(python3 - "$REVIEW_SIGNAL_FILE" <<'PY'
+          import json
+          import re
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as signal_file:
+              payload = json.load(signal_file)
+          if (
+              not isinstance(payload, dict)
+              or set(payload) != {"pull_number", "head_sha"}
+              or type(payload["pull_number"]) is not int
+              or payload["pull_number"] <= 0
+              or not isinstance(payload["head_sha"], str)
+              or not re.fullmatch(r"[0-9a-f]{40}", payload["head_sha"])
+          ):
+              raise SystemExit("Review signal must contain a positive PR number and exact source-head SHA.")
+          print(payload["pull_number"])
+          print(payload["head_sha"])
+          PY
+          )"
+          mapfile -t signal_fields <<< "$signal_fields"
+          [[ "${#signal_fields[@]}" -eq 2 ]] || {
+            echo "Review signal did not contain exactly two identity fields." >&2
+            exit 1
+          }
+          printf 'pull_number=%s\nhead_sha=%s\n' "${signal_fields[0]}" "${signal_fields[1]}" >> "$GITHUB_OUTPUT"
+
+      - name: Resolve status target SHA
+        id: resolve
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REVIEW_SIGNAL_PULL_NUMBER: ${{ steps.review_signal.outputs.pull_number }}
+          GITHUB_REVIEW_SIGNAL_HEAD_SHA: ${{ steps.review_signal.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          if ! target_sha="$(python3 .github/scripts/full-ci-gate.py --resolve-target 2>&1)"; then
+            printf '%s\n' "$target_sha" >&2
+            echo "::error::Full CI Gate could not safely resolve this event. Manually reconcile the open main PR using GITHUB-OPERATIONS.md."
+            {
+              echo "## Full CI Gate requires manual reconciliation"
+              echo
+              echo "The event could not be safely resolved to one current PR head. Use a trusted maintainer checkout to run:"
+              echo
+              echo '```bash'
+              echo 'gh workflow run full-ci-gate.yml --ref main -f pull_number=<PR>'
+              echo '```'
+              echo
+              echo "See [GITHUB-OPERATIONS.md](https://github.com/${GITHUB_REPOSITORY}/blob/main/GITHUB-OPERATIONS.md) for recovery guidance."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          printf 'target_sha=%s\n' "$target_sha" >> "$GITHUB_OUTPUT"
+          printf 'review_pull_number=%s\n' "$GITHUB_REVIEW_SIGNAL_PULL_NUMBER" >> "$GITHUB_OUTPUT"
+
+  reconcile:
+    name: Publish Full CI Gate status
+    needs: resolve
+    if: (github.event_name != 'workflow_dispatch' || github.ref == 'refs/heads/main') && needs.resolve.outputs.target_sha != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+      statuses: write
+    concurrency:
+      group: full-ci-gate-${{ needs.resolve.outputs.target_sha }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - name: Check out the trusted workflow revision
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.base.sha || github.event_name == 'merge_group' && github.event.merge_group.base_sha || 'refs/heads/main' }}
+          persist-credentials: false
+
+      - name: Recompute exact candidate evidence and publish status
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_STATUS_TARGET_SHA: ${{ needs.resolve.outputs.target_sha }}
+          GITHUB_REVIEW_SIGNAL_PULL_NUMBER: ${{ needs.resolve.outputs.review_pull_number }}
+          GITHUB_REVIEW_SIGNAL_HEAD_SHA: ${{ needs.resolve.outputs.review_head_sha }}
+          KANDEV_REVIEW_FIRST_CI: ${{ vars.KANDEV_REVIEW_FIRST_CI }}
+        run: python3 .github/scripts/full-ci-gate.py
+
+  cancel_obsolete:
+    name: Cancel obsolete Full CI after head update
+    if: github.event_name == 'pull_request_target' && github.event.action == 'synchronize'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out the trusted workflow revision
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - name: Cancel only this PR's obsolete Full CI runs
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_EVENT_PATH: ${{ github.event_path }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 .github/scripts/full-ci-gate.py --cancel-obsolete

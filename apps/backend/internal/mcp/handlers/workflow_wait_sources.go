@@ -318,7 +318,7 @@ func workflowWaitSourceForPR(
 }
 
 func workflowWaitPRCursor(pr TaskPRInfo) string {
-	if cursor := strings.TrimSpace(pr.WorkflowWaitCursor); cursor != "" {
+	if cursor := strings.TrimSpace(pr.WorkflowWaitCI.Cursor); cursor != "" {
 		return cursor
 	}
 	canonical, _ := json.Marshal(struct{ CandidateID, State, HeadSHA string }{

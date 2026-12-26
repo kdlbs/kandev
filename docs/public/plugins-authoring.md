@@ -94,11 +94,57 @@ The checker rejects SDK replacements, links to substituted SDK packages, local
 lockfile resolutions, missing metadata, insufficient host minima, and unsupported
 API versions. It does not rewrite project files.
 
-Keep exact pins and upgrade deliberately. Before committing an upgrade, install
-the new versions, rerun the checker and plugin tests, and test on the declared
-minimum host. A plugin that uses only a small part of an SDK still inherits that
-SDK's whole host floor. The local Kandev workspace replacement is for host
-contributors; it is not the external plugin release path.
+### Upgrade or roll back an SDK
+
+SDK maintainers own the Go module dependencies and keep the frontend SDK
+free of runtime and peer dependencies. The host supplies React and UI controls.
+Plugin authors own their exact SDK pins, manifest and lockfiles.
+
+1. Save the last working manifest, Go and npm pins and lockfiles together.
+   Read the target release notes for replacements and the support window.
+2. Install the selected versions as above. Choose a common manifest API and
+   the highest required host minimum across both SDKs. Each floor applies
+   even if the plugin uses only one method. A new SDK grants no permissions.
+3. Rerun `kandev-sdk-check` and your plugin tests. Test on the minimum host.
+   For example, a plugin that previously called `renderButtons()` can use
+   `if (ui.ActionMenu) ui.ActionMenu(props); else renderButtons();` when
+   compiled against a version exposing the optional menu. Exercise both paths.
+4. If verification fails, restore the saved files together, reinstall from
+   those pins, and rerun the same checks before deploying. Keep checkout
+   replacements confined to host development.
+
+### Review a proposed SDK change
+
+From a trusted Kandev checkout with workspace dependencies installed, Go,
+Make and Node available, select a [verified SDK release](release-process.md#plugin-sdk-publication).
+Match its signed receipt's `sdk_tag` and `source_commit` to the signed local
+tag. Refresh both values together. This example uses SDK 0.10.0.
+
+```bash
+node scripts/pluginsdk/check-contract.mjs --base pluginsdk/v0.10.0 \
+  --commit a7cdfb9b4da941f5ae7008bbde3943a733da85f0
+```
+
+The command reads working files, including untracked SDK inputs, and runs
+the candidate's generation tools in a temporary directory. It reports the
+candidate commit and digest, TypeScript declaration and protocol changes,
+manifest API differences and version policy errors. Exit 0 still requires
+review of listed paths, particularly handwritten Go and host behavior.
+Exit 1 identifies a break or policy error. Exit 2 means restore missing
+evidence or tools, or investigate an unsupported comparison, then rerun.
+Use the pinned Node and npm versions in `scripts/pluginsdk/pack-config.json`
+to run `node --test scripts/pluginsdk/pack-candidate.test.mjs` and
+`node scripts/pluginsdk/consumer-smoke.mjs --mode local` before release.
+Local packaging cannot establish registry availability or runtime safety.
+
+Introduce a replacement alongside the deprecated API. Publish old and new
+usage, first deprecated version, supported host range, fallback and earliest
+removal release. Keep both paths through that window. Before removal, record
+maintainer approval of the migration, breaking report and consumer results
+in the PR. Declare `breaking` even when a minor bump would also allow an
+addition. Breaks require a minor bump before 1.0 and a major bump afterward.
+Plan the Go import path migration before v2. Manifest and transport versions
+remain independent. Advance the baseline only after release verification.
 
 ### Support for existing plugins
 

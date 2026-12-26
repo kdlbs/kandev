@@ -72,7 +72,7 @@ async function loadPluginRepositories(
   );
 }
 
-async function settleRepositoryRequests(
+export async function settleRepositoryRequests(
   requests: RepositoryRequest[],
 ): Promise<RemoteRepositoryLoad> {
   const results = await Promise.allSettled(requests.map((request) => request.load));
@@ -148,6 +148,7 @@ export function toGitLabRemoteRepository(project: GitLabProject): RemoteReposito
     name: project.path,
     fullName: project.path_with_namespace,
     url: project.web_url || `https://gitlab.com/${project.path_with_namespace}.git`,
+    displayName: project.name,
     activityAt: project.last_activity_at,
     defaultBranch: project.default_branch || "main",
     private: project.visibility === "private",
@@ -194,7 +195,7 @@ function readString(value: unknown): string | undefined {
   return typeof value === "string" && value ? value : undefined;
 }
 
-function toError(cause: unknown): Error {
+export function toError(cause: unknown): Error {
   return cause instanceof Error ? cause : new Error(String(cause));
 }
 

@@ -1,7 +1,7 @@
 ---
 status: current
 system: agents
-updated: 2026-12-09
+updated: 2026-12-10
 requirements:
   - REQ-AGENTS-SESSION-CEILING-001
   - REQ-AGENTS-SESSION-CEILING-002
@@ -224,9 +224,11 @@ foreign, released, superseded and expired claims remain blocked. Renewal errors
 remain retryable and preserve the queued record. A replay that no longer has
 idle-suspension provenance is dropped. Final provider admission
 still revalidates claim and route ownership.
-The sweep clears a record only after
-successful dispatch. A repeated refusal leaves the original timestamp and
-payload in place.
+The sweep clears a record only after dispatch. Repeat refusals keep the
+original timestamp and payload. Replayed `prompt_ensure` and
+`workflow_step_ensure` launches run dispatch-only on the single sweeper;
+equivalence ignores `dispatch_only` for `prompt_ensure` so repeat refusals
+reconcile. Turn errors settle on the session path.
 
 With effective capacity zero, `admit` returns an ordinary admission before the
 population lookup can refuse it. Retain reservation ownership needed by launch

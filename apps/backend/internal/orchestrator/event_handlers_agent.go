@@ -1723,8 +1723,8 @@ func (s *Service) recordQueuedUserMessageWithPromptContent(
 		return nil
 	}
 	if s.messageCreator == nil {
-		if queuedMsg.IsDurablePlanComment() {
-			return errors.New("message creator is unavailable for durable plan-comment delivery")
+		if queuedMsg.IsDurablePlanComment() || isServerWorkflowWaitWake(queuedMsg) {
+			return errors.New("message creator is unavailable for durable queue delivery")
 		}
 		return nil
 	}
@@ -1736,6 +1736,9 @@ func (s *Service) recordQueuedUserMessageWithPromptContent(
 	record, err := queuedUserMessageRecordFor(queuedMsg, attachments, preparedPromptContent, sourceIDs)
 	if err != nil {
 		return err
+	}
+	if isServerWorkflowWaitWake(queuedMsg) {
+		ctx = models.WithWorkflowWaitDelivery(ctx, queuedMsg.ID)
 	}
 	if err := s.messageCreator.CreateUserMessageIdempotent(
 		ctx, record.messageID, queuedMsg.TaskID, record.content, queuedMsg.SessionID, turnID, record.metadata,
@@ -1797,10 +1800,7 @@ type queuedUserMessageRecord struct {
 }
 
 func queuedTranscriptMessageID(queuedMsg *messagequeue.QueuedMessage, sourceIDs []string) string {
-	return uuid.NewSHA1(
-		uuid.NameSpaceOID,
-		[]byte("kandev:queued-transcript:"+queuedMsg.TaskID+":"+queuedMsg.SessionID+":"+strings.Join(sourceIDs, ",")),
-	).String()
+	return models.QueuedTranscriptMessageID(queuedMsg.TaskID, queuedMsg.SessionID, sourceIDs)
 }
 
 func (s *Service) executeQueuedMessage(callerSessionID string, queuedMsg *messagequeue.QueuedMessage) {
@@ -2457,7 +2457,7 @@ func (s *Service) queuedMessageAfterClaim(
 			if err := s.recordQueuedUserMessageWithPromptContent(
 				ctx, queuedMsg, attachments, preparedPromptContent,
 			); err != nil {
-				if lifecyclePrompt || queuedMsg.IsDurablePlanComment() {
+				if lifecyclePrompt || isServerWorkflowWaitWake(queuedMsg) {
 					return err
 				}
 			} else if userMessageRecorded != nil && s.messageCreator != nil {
@@ -3945,6 +3945,9 @@ type executionTeardownClaim struct {
 	expiresAt          time.Time
 	cleanupCompleted   bool
 	preserveActiveTurn bool
+	// failureCleanup marks the teardown of a recoverable failure. A launch that
+	// replaces the failed execution may take it over; a requested stop may not.
+	failureCleanup bool
 }
 
 // claimExecutionTeardown accepts the first teardown intent for one concrete
@@ -4137,7 +4140,7 @@ func (s *Service) registerExecutionStopOwnerWithRollback(
 		}
 	}
 	if !force {
-		return nil
+		return s.blockReplacementTakeoverLocked(sessionID, executionID)
 	}
 
 	// An explicit force request escalates advisory metadata, but it always runs
@@ -4145,8 +4148,11 @@ func (s *Service) registerExecutionStopOwnerWithRollback(
 	key := terminalExecutionKey(sessionID, executionID)
 	value, ok := s.executionTeardownClaims.Load(key)
 	current, valid := value.(executionTeardownClaim)
-	if !ok || !valid || current.intent != executionTeardownIntentGraceful {
+	if !ok || !valid {
 		return nil
+	}
+	if current.intent != executionTeardownIntentGraceful {
+		return s.blockReplacementTakeoverLocked(sessionID, executionID)
 	}
 	upgraded := executionTeardownClaim{
 		intent:    executionTeardownIntentForce,
@@ -4158,6 +4164,27 @@ func (s *Service) registerExecutionStopOwnerWithRollback(
 	})
 	return func() {
 		s.executionTeardownClaims.CompareAndSwap(key, upgraded, current)
+	}
+}
+
+// blockReplacementTakeoverLocked clears failureCleanup when a requested stop
+// joins an active recoverable-failure claim so a later replacement cannot take
+// over a stop the user requested.
+func (s *Service) blockReplacementTakeoverLocked(sessionID, executionID string) func() {
+	key := terminalExecutionKey(sessionID, executionID)
+	for {
+		value, ok := s.executionTeardownClaims.Load(key)
+		current, valid := value.(executionTeardownClaim)
+		if !ok || !valid || !current.failureCleanup || current.preserveActiveTurn {
+			return nil
+		}
+		updated := current
+		updated.failureCleanup = false
+		if s.executionTeardownClaims.CompareAndSwap(key, current, updated) {
+			return func() {
+				s.executionTeardownClaims.CompareAndSwap(key, updated, current)
+			}
+		}
 	}
 }
 
@@ -4197,8 +4224,28 @@ func (s *Service) registerExecutionReplacementStopOwnerLocked(sessionID, executi
 	if claimed {
 		return true
 	}
-	claim, exists := s.executionTeardownClaimFor(sessionID, executionID)
-	return exists && claim.preserveActiveTurn
+	return s.takeOverFailureCleanup(sessionID, executionID)
+}
+
+// takeOverFailureCleanup lets a replacement own the teardown of a failed
+// execution. The cleanup records its completion without the session guard, so
+// the swap retries on that concurrent update.
+func (s *Service) takeOverFailureCleanup(sessionID, executionID string) bool {
+	key := terminalExecutionKey(sessionID, executionID)
+	for {
+		claim, exists := s.executionTeardownClaimFor(sessionID, executionID)
+		if !exists || claim.preserveActiveTurn {
+			return exists
+		}
+		if !claim.failureCleanup {
+			return false
+		}
+		replacement := claim
+		replacement.preserveActiveTurn = true
+		if s.executionTeardownClaims.CompareAndSwap(key, claim, replacement) {
+			return true
+		}
+	}
 }
 
 func (s *Service) deleteExecutionTeardownClaimIfExpired(key string, expiresAt time.Time) {

@@ -1,6 +1,6 @@
 ---
 created: 2026-12-26
-status: draft
+status: implemented
 requirements:
   - REQ-PLUGINS-SDK-COMPATIBILITY-001
 system_design:
@@ -22,8 +22,8 @@ pre-release decision. One order exercises that decision with existing consumers.
 Compare public TypeScript, protobuf and manifest API support. Document
 unclassified paths, deprecation and rollback in the author guide.
 Exclude new runtime APIs, release mutations, CI changes and UI work.
-The design review is stacked on R16 #6246, which includes R06 #6244.
-Implementation and its publication require separate authorization.
+R05 is stacked on R16 #6246, which includes R06 #6244. The comparison
+assesses a candidate locally. Publication of SDK artifacts stays with Stable.
 
 ## Technical approach
 
@@ -43,18 +43,34 @@ verified byte integrity and complete inventory` and `smokeGo` in local mode.
 
 ## Work orders
 
-- [ ] [Task 01 – Compare a candidate and prove consumption](task-01-compare.md)
+- [x] [Task 01 – Compare a candidate and prove consumption](task-01-compare.md)
 
 ## Decisions
 
 2026-12-26. The coordinator allowed design against provisional R04 #6240
 and R02 #6242 at 57bbf4ebf890 (combined checkout). Release and merge
-acceptance remain pending. The proposed baseline is pluginsdk/v0.10.0,
-peeled to a7cdfb9b4da941f5ae7008bbde3943a733da85f0. Recheck before implementation.
+acceptance remain pending. The verified baseline is pluginsdk/v0.10.0,
+peeled to a7cdfb9b4da941f5ae7008bbde3943a733da85f0. Its signed receipt matches the
+canonical record digest. Refresh the pair when selecting another release.
 
 ## Verification results
 
-Pending.
+Local implementation proof passed for all three scenarios. The work order
+contains the commands, test history, input digest and evidence hashes.
+Both comparisons of the draft SDK 0.11.0 returned identical JSON and exit 0.
+The SDK input digest was
+`0ec85f240e957943bdfd6e34038df4069d2cc0b34cdcea3e791b804458e41aad`.
+
+- The eight TypeScript additions cover Changes and ActionMenu. Both new
+  protocol fields carry agent registry IDs. No manifest API was dropped.
+- Manual review found only a version change in the npm manifest, new menu
+  wiring and Changes aliases in the two web files, new registry ID fields
+  and conversions in Go session and usage types, and transcript helpers in
+  the ownership code. Check downstream unkeyed Go struct literals and method
+  collisions before upgrading. No exhaustive Go compatibility claim follows.
+- Packed and combined consumers passed locally. Only the combined check
+  fills in draft host values in its disposable copy. Registry availability,
+  host runtime behavior and release acceptance remain separate checks.
 
 ## Risks
 
